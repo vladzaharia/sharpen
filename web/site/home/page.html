@@ -224,12 +224,12 @@
     </section>
 
     <section class="open h-ring" id="sharpener" data-chapter="grind" data-scene="sharpener" aria-labelledby="sharpener-h">
-      <div class="h-ring__ring h-pic" data-moves><s-blade view="ring" hollow="1/2" role="img" aria-label="1/2 inch hollow"/><div class="moves" role="group" aria-label="The ring"><button type="button" class="moves__hold" aria-label="Play the ring" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay the ring"><s-icon name="rotate-ccw"/></button></div></div>
+      <div class="h-ring__ring h-pic" data-moves><s-blade aria-label="A skate held still while the ring runs along its blade"/><div class="moves" role="group" aria-label="The ring"><button type="button" class="moves__hold" aria-label="Play the ring" hidden><s-icon name="play"/></button><button type="button" class="moves__again" aria-label="Replay the ring"><s-icon name="rotate-ccw"/></button></div></div>
       <div class="h-ring__say">
         <h2 class="title" id="sharpener-h">How long will the ring last?</h2>
         <p class="h-ring__left"><b class="roll" id="ring-left" data-value="115"><span class="vh">115</span><span aria-hidden="true"><b><i>1</i></b><b><i>1</i></b><b><i>5</i></b></span></b><span>cycles left</span></p>
         <div class="meter" id="ring-meter" aria-hidden="true"><i class="is-left" style="--v: 115;"></i><i class="is-held" style="--v: 20;"></i><i style="--v: 185;"></i></div>
-        <div class="demo passes"><button class="btn btn--icon" type="button" data-pass="-1" aria-label="One pass less"><s-icon name="minus"/></button><p><b class="roll" id="passes" data-value="10"><span class="vh">10</span><span aria-hidden="true"><b><i>1</i></b><b><i>0</i></b></span></b> passes on each blade, <b id="cycles">20</b> cycles</p><button class="btn btn--icon" type="button" data-pass="1" aria-label="One pass more"><s-icon name="plus"/></button></div>
+        <div class="demo passes"><button class="btn btn--icon" type="button" data-pass="-1" aria-label="One pass less"><s-icon name="minus"/></button><p><b class="roll" id="passes" data-value="10"><span class="vh">10</span><span aria-hidden="true"><b><i>1</i></b><b><i>0</i></b></span></b> <span id="passes-word">passes</span> on each blade, <b id="cycles">20</b> cycles</p><button class="btn btn--icon" type="button" data-pass="1" aria-label="One pass more"><s-icon name="plus"/></button></div>
         <div class="slab demo" id="cut-kind" role="group" aria-label="The pair" data-i="0" data-value="10" style="--n: 2; --i: 0;"><span class="slab__thumb" aria-hidden="true"><i></i></span><button type="button" data-value="10" aria-pressed="true">Same hollow</button><button type="button" data-value="13" aria-pressed="false">New hollow</button></div>
         <p class="vh" role="status" id="ring-said">10 passes, 20 cycles, 115 left on the ring</p>
         <p>A reservation never uses a cycle, and neither does a pair that was not sharpened.</p>

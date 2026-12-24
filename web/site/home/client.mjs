@@ -5,6 +5,7 @@ import { celly } from "../../../packages/ui/src/celly.ts";
 import { feel, feelThrough } from "../../../packages/ui/src/feel.ts";
 import { ask, enlarge, light, roll, signal, slab, tell } from "./controls.mjs";
 import { $, $$, move, node, root, say, still } from "./dom.mjs";
+import { grinder, LIFT } from "./grind.mjs";
 import { digits, emoji, glyph, icon, sweater } from "./parts.mjs";
 import { rink } from "./rink.mjs";
 import { loud, scene, settle } from "./scene.mjs";
@@ -772,42 +773,78 @@ const fill = (...parts) => {
   });
 };
 let passes = 10;
-const pair = slab($("#cut-kind"), (value) => ring(+value));
+/** What the ring has cut: in the scene it counts up to `passes`. */
+const wear = (n) => {
+  roll($("#passes"), String(n));
+  say("passes-word", n === 1 ? "pass" : "passes");
+  say("cycles", String(n * 2));
+  roll($("#ring-left"), String(LEFT - n * 2));
+  fill(LEFT - n * 2, n * 2, RING - LEFT);
+};
+const pair = slab($("#cut-kind"), (value) => cut(+value));
 function ring(n) {
   passes = n;
   const used = passes * 2;
-  roll($("#passes"), String(passes));
-  roll($("#ring-left"), String(LEFT - used));
-  say("cycles", String(used));
+  wear(passes);
   say(
     "ring-said",
     `${passes} ${passes === 1 ? "pass" : "passes"}, ${used} cycles, ${LEFT - used} left on the ring`,
   );
-  fill(LEFT - used, used, RING - LEFT);
   $('[data-pass="1"]').disabled = passes >= 20;
   $('[data-pass="-1"]').disabled = passes <= 1;
   pair(String(passes));
 }
-const steel = $(".h-ring__ring");
+const steel = grinder($(".h-ring__ring"));
+let left = 0; // passes the ring still has to make
+let drawn = 0; // the time of the scene that is drawn
+let grinding = 0;
+/** One pass; all of them together take six seconds at most. */
+const trip = () => Math.min(620, 6000 / passes);
 const sharpener = scene("sharpener", {
   reset() {
-    fill(LEFT, 0, RING - LEFT);
-    roll($("#ring-left"), String(LEFT));
-    steel.dataset.spin = "";
+    cancelAnimationFrame(grinding);
+    left = passes;
+    drawn = 0;
+    this.long = left * trip() + LIFT * 2 + 200;
+    steel.start();
+    wear(0);
+  },
+  tick(ms) {
+    const done = Math.floor(passes - left);
+    left = steel.step(ms - drawn, left, trip());
+    drawn = ms;
+    const now = Math.floor(passes - left);
+    if (now !== done) wear(now);
   },
   end() {
-    delete steel.dataset.spin;
+    cancelAnimationFrame(grinding);
+    left = 0;
+    steel.rest(passes);
     ring(passes);
   },
-  at: [
-    [1000, () => ring(passes)],
-    [2600, () => delete steel.dataset.spin],
-  ],
 });
+if (still()) steel.rest(passes);
+/** Another count is ground at once: the ring makes the passes between. */
+function cut(n) {
+  sharpener.yield();
+  left += Math.abs(n - passes);
+  ring(n);
+  if (still()) return;
+  cancelAnimationFrame(grinding);
+  let was = performance.now();
+  let after = 0;
+  const step = (now) => {
+    const ms = Math.min(80, Math.max(0, now - was));
+    was = now;
+    left = steel.step(ms, left, Math.min(560, 1500 / left));
+    if (!left) after += ms;
+    if (after <= LIFT + 40) grinding = requestAnimationFrame(step);
+  };
+  grinding = requestAnimationFrame(step);
+}
 for (const button of $$("[data-pass]"))
   button.addEventListener("click", () => {
-    sharpener.yield();
-    ring(passes + +button.dataset.pass);
+    cut(passes + +button.dataset.pass);
     feel("tick");
   });
 
