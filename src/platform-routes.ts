@@ -202,11 +202,7 @@ async function appWrite(
   const app = APP_IDS.find((id) => id === body?.app);
   if (!body || !app) return stale();
   const directory = env.WORKSHOPS.getByName("member-directory");
-  let result: | "saved"
-    | "changed"
-    | "unknown"
-    | "too-new"
-    | "below-minimum";
+  let result: "saved" | "changed" | "unknown" | "too-new" | "below-minimum";
   if (path === "/api/platform/apps/newest") {
     const { build, seen } = body;
     if (!isBuild(build) || (seen !== null && !isBuild(seen)))

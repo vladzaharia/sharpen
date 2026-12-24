@@ -52,9 +52,7 @@ async function minimums(env: Env): Promise<AppMinimum[]> {
       // A save since it began, or a newer read, makes this one out of date.
       if (pending !== mine) return;
       pending = undefined;
-      kept = rows
-        ? { at: Date.now(), good: Date.now(), rows }
-        : unanswered();
+      kept = rows ? { at: Date.now(), good: Date.now(), rows } : unanswered();
     })();
     waitUntil(mine.read);
   }

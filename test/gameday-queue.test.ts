@@ -5,6 +5,7 @@ import {
   applySaved,
   type Conflict,
   classifyGameday,
+  classifyTeamWrite,
   conflictOf,
   conflictRows,
   createSettle,
@@ -22,6 +23,7 @@ import {
   stampMark,
   submitOp,
 } from "../web/apps/gameday/ops";
+import { classify } from "../web/apps/player/answers";
 import {
   createQueue,
   type Outcome,
@@ -34,6 +36,7 @@ import {
   type Op,
   type QueueStore,
 } from "../web/apps/queue-store";
+import { ApiError } from "../web/client";
 
 class Refusal extends Error {
   constructor(
@@ -1583,5 +1586,19 @@ describe("sending under one person’s session", () => {
       ),
     ).rejects.toMatchObject({ status: 401 });
     expect(tokens).toEqual(["token"]);
+  });
+});
+
+describe("an app too old to be served", () => {
+  it("has its queued writes kept by every queue", () => {
+    const refusal = new ApiError(
+      "Update Rally",
+      503,
+      undefined,
+      undefined,
+      "update-app",
+    );
+    for (const sort of [classify, classifyGameday, classifyTeamWrite])
+      expect(sort(refusal), sort.name).not.toBe("drop");
   });
 });

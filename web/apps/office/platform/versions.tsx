@@ -19,7 +19,7 @@ import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
 import { Task } from "../../../shell/side";
 import { Sign } from "../../../shell/sign";
-import { day as dayOf } from "./days";
+import { newestWords } from "./days";
 import { Facts, Screen } from "./parts";
 
 type Read = { csrf: string; apps: AppVersion[] };
@@ -40,21 +40,6 @@ export const minimumWords = (minimum: Minimum | null) => {
     ? `Build ${held} and newer, ${build} ${from}`
     : `Build ${build} ${from}`;
 };
-export const newestWords = ({
-  system,
-  newest,
-  seenAt,
-  typed,
-}: AppVersion) => {
-  if (newest === null)
-    return system === "iOS"
-      ? `Open the newest one on your iPhone while signed in`
-      : "Newest build unavailable";
-  return seenAt
-    ? `Newest build ${newest}, ${typed ? "entered" : "seen"} ${dayOf(seenAt)}`
-    : `Newest build ${newest}`;
-};
-
 export function VersionsPage() {
   const query = useQuery({
     refetchOnWindowFocus: "always",
@@ -155,7 +140,11 @@ function Versioned({
       const { to, seen } = sent.body;
       close();
       const dropped = planned && to && !to.day && to.build === seen?.held;
-      const said = dropped ? "Plan dropped" : to ? "Minimum set" : "Minimum removed";
+      const said = dropped
+        ? "Plan dropped"
+        : to
+          ? "Minimum set"
+          : "Minimum removed";
       toast(said, "success", {
         scope: "platform:apps",
         undo: () =>
@@ -215,7 +204,7 @@ function Versioned({
             ? `Drop build ${minimum?.build} from ${dateLabel(planned ?? "", null)}?`
             : to
               ? `Require ${app} build ${to.build}?`
-            : `Remove the ${app} minimum?`
+              : `Remove the ${app} minimum?`
         }
         confirm={
           drop
@@ -245,8 +234,7 @@ function Versioned({
           <p>Everyone can use {who} again within a minute.</p>
         ) : later ? (
           <p>
-            {inForce !== null &&
-              `Build ${inForce} stays required until then. `}
+            {inForce !== null && `Build ${inForce} stays required until then. `}
             From {dateLabel(later, null)}, people with an older {who} must
             update before they can go on. Until then they see “Update by{" "}
             {dateLabel(later, null)}”.

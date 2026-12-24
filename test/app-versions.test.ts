@@ -4,15 +4,15 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppVersion } from "../src/core/app-versions";
 import {
   forgetMinimums,
   oldestBuild,
   updateBy,
 } from "../src/core/oldest-build";
-import type { AppVersion } from "../src/core/app-versions";
 import type { Env } from "../src/env";
 import worker from "../src/index";
-import { newestWords } from "../web/apps/office/platform/versions";
+import { newestWords } from "../web/apps/office/platform/days";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 
