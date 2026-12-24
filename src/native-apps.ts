@@ -35,7 +35,7 @@ export function nativeAppAt(hostname: string): NativeApp | null {
 }
 
 export function nativeDestination(app: NativeApp, path: string | null) {
-  if (!path) return null;
+  if (!path || !URL.canParse(path, CANONICAL_ORIGIN)) return null;
   const { root, role } = products[app];
   const parsed = new URL(path, CANONICAL_ORIGIN);
   if (parsed.searchParams.has("legacyInstall")) return null;
@@ -44,7 +44,10 @@ export function nativeDestination(app: NativeApp, path: string | null) {
     parsed.pathname === HOME_ME ||
     (parsed.pathname === "/profile" && !parsed.searchParams.has("id"))
       ? playerPaths.me + parsed.search
-      : movedProfile(path)?.replace(HOME_ME, playerPaths.me);
+      : movedProfile(parsed.pathname + parsed.search)?.replace(
+          HOME_ME,
+          playerPaths.me,
+        );
   if (own && app === "stride") return own;
   if (parsed.pathname === "/go" || parsed.pathname === "/apps") {
     const scope = new URLSearchParams();

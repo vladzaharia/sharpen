@@ -56,39 +56,37 @@ export function RecordFacts({
         )}
       </p>
       {!!suspension.rows.length && (
-        <Group name="Suspensions">
-          <RowList label="Suspensions" cells={{ action: true }}>
-            {suspension.rows.map((row) => (
-              <ListRow
-                key={row.id}
-                item={row.id}
-                name={gamesLeft(row.left)}
-                meta={[
-                  row.teamName,
-                  row.appealSentOn
-                    ? appealSent(dateLabel(row.appealSentOn, today()))
-                    : row.appealable &&
-                      row.appealDeadline &&
-                      appealDeadlineStatus(row.appealDeadline, suspension.today)
-                        .label,
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
-                action={
-                  row.appealable && !row.appealSentOn ? (
-                    <Button
-                      disabled={suspension.working}
-                      blocked={suspension.blocked}
-                      onClick={() => suspension.record(row)}
-                    >
-                      {APPEAL_RECORD}
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ))}
-          </RowList>
-        </Group>
+        <RowList label="Suspensions" cells={{ action: true }}>
+          {suspension.rows.map((row) => (
+            <ListRow
+              key={row.id}
+              item={row.id}
+              name={gamesLeft(row.left)}
+              meta={[
+                row.teamName,
+                row.appealSentOn
+                  ? appealSent(dateLabel(row.appealSentOn, today()))
+                  : row.appealable &&
+                    row.appealDeadline &&
+                    appealDeadlineStatus(row.appealDeadline, suspension.today)
+                      .label,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              action={
+                row.appealable && !row.appealSentOn ? (
+                  <Button
+                    disabled={suspension.working}
+                    blocked={suspension.blocked}
+                    onClick={() => suspension.record(row)}
+                  >
+                    {APPEAL_RECORD}
+                  </Button>
+                ) : undefined
+              }
+            />
+          ))}
+        </RowList>
       )}
       {kept && (!!kept.of || !!kept.played || !!kept.noShows) && (
         <Group name="Replies">

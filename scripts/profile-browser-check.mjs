@@ -1586,6 +1586,7 @@ try {
             guildId,
             personId: profile.person.id,
             name: profile.name,
+            ...clubClock,
             discipline: ownDisciplineFixture,
           },
         });
@@ -1704,9 +1705,6 @@ try {
           });
           await page.setViewportSize({ width, height });
         }
-        const own = page.locator(".profile-rulings", {
-          has: page.getByRole("heading", { name: "Suspensions", exact: true }),
-        });
         // A stale profile can still contain team data after Teams is disabled.
         for (const name of ["Positions", "Suspensions"])
           assert.equal(
@@ -1788,8 +1786,8 @@ try {
               ).searchParams.get("id"),
               profile.discord_id,
             );
-          // The pane covers a phone: it is closed before the menu is opened.
-          if (device === "phone") {
+          // Below a wide screen the pane covers the page: it is closed before the menu is opened.
+          if (device !== "desktop") {
             await pane
               .getByRole("button", { name: "Close", exact: true })
               .click();
@@ -4267,7 +4265,10 @@ try {
         preferred_hollow: null,
         current_hollow: null,
       };
+      // Every member holds Stride: My profile is its page, without the team module too.
+      playerApp = true;
       await page.goto(`${origin}/profile?guild=${guildId}`);
+      await page.waitForURL((url) => url.pathname === "/apps/player/me");
       await page
         .getByRole("button", { name: "Set up profile", exact: true })
         .click();
@@ -4345,25 +4346,21 @@ try {
         );
       }
       await screenshot("member-only");
-      // Holding the Player app, my own profile is its Profile; a manager's view of someone else stays here.
-      playerApp = true;
+      // My own profile is Stride's page; a manager's view of someone else stays here.
       await page.goto(`${origin}/profile?guild=${guildId}`);
       await page.waitForURL(
         (url) =>
-          url.pathname === "/apps/player/profile" &&
+          url.pathname === "/apps/player/me" &&
           url.searchParams.get("guild") === guildId,
       );
-      // The Player app is still arriving at that address: the next visit waits for it.
-      await page.waitForLoadState("networkidle");
-      playerApp = false;
       // A Captain or Alternate with no dashboard standing has no Team pages in the header: Game Day is one link away.
       teamsOn = true;
       teamsManager = false;
       captainOnly = true;
       await page.goto(`${origin}/profile?guild=${guildId}`);
-      const header = page.locator(".office-member .shell-header");
+      const header = page.getByRole("banner");
       await page
-        .getByRole("region", { name: "My profile", exact: true })
+        .getByRole("heading", { name: "My profile", level: 1, exact: true })
         .waitFor();
       // Captains switch apps from the wordmark, with no administration menu.
       const switcher = header.getByRole("button", {
@@ -4456,16 +4453,8 @@ try {
       // A manager with no Sharpener role keeps Games and People.
       managerSettings = true;
       teamsManager = true;
-      await page.goto(`${origin}/profile?guild=${guildId}`);
-      await page
-        .getByRole("region", { name: "My profile", exact: true })
-        .waitFor();
-      const links = officeBar(page);
-      assert.equal(
-        await links.locator("a[aria-current],button[data-active]").count(),
-        0,
-        "My profile is outside the staff directory",
-      );
+      await page.goto(`${origin}/teams?guild=${guildId}`);
+      await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
       const gamesMenu = await openOfficeGroup(page, "Games");
       await gamesMenu
         .getByRole("link", { name: "Games", exact: true })
@@ -4490,10 +4479,8 @@ try {
         .filter({ hasText: "Checking again" })
         .waitFor();
       await screenshot("manager-check-again");
-      await page.goto(`${origin}/profile?guild=${guildId}`);
-      await page
-        .getByRole("region", { name: "My profile", exact: true })
-        .waitFor();
+      await page.goto(`${origin}/teams?guild=${guildId}`);
+      await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
       // A manager who is not an operator lists people and fills in a phone number, and nothing else.
       managerPhone = true;
       managerPhoneSaved = "";
@@ -4663,60 +4650,6 @@ try {
       managerSettings = false;
       teamsManager = true;
       teamsOn = true;
-      await page.goto(`${origin}/profile?guild=${guildId}`);
-      const editRanks = page.getByRole("button", { name: "Edit positions" });
-      await editRanks.click();
-      const panel = page.getByRole("dialog", {
-        name: "Positions",
-        exact: true,
-      });
-      const pick = async (position, rank) => {
-        await panel
-          .getByRole("combobox", { name: position, exact: true })
-          .click();
-        await page.getByRole("option", { name: rank, exact: true }).click();
-      };
-      const save = panel.getByRole("button", { name: "Save", exact: true });
-      assert.equal(await save.isDisabled(), true);
-      await screenshot("positions");
-      // A first and second swap is one save of the whole ranking.
-      await pick("Center", "2nd");
-      await pick("Wing", "1st");
-      assert.equal(await save.isDisabled(), false);
-      await screenshot("positions-swapped");
-      const positionsSaved = await written(() => save.click());
-      await page
-        .getByRole("status")
-        .filter({ hasText: "Positions saved." })
-        .waitFor();
-      assert.deepEqual(positionsSaved.positions, {
-        kind: "skater",
-        C: 2,
-        W: 1,
-        D: 3,
-      });
-      await panel.waitFor({ state: "hidden" });
-      await editRanks.click();
-      await pick("Wing", "2nd");
-      await panel.getByText("Use each rank once", { exact: true }).waitFor();
-      assert.equal(await save.isDisabled(), true);
-      await screenshot("positions-error");
-      // Goalie removes the ranking only on Save.
-      const beforeGoalie = writes.length;
-      await panel.getByRole("button", { name: "Goalie", exact: true }).click();
-      assert.equal(writes.length, beforeGoalie);
-      assert.equal(
-        await panel
-          .getByRole("combobox", { name: "Center", exact: true })
-          .count(),
-        0,
-      );
-      assert.equal(await save.isDisabled(), false);
-      const goalieSaved = await written(() => save.click());
-      assert.deepEqual(goalieSaved.positions, { kind: "goalie" });
-      await panel.waitFor({ state: "hidden" });
-      await page.locator(".member-positions").getByText("Goalie").waitFor();
-      await screenshot("positions-goalie");
       if (device === "phone")
         await checkProfileEditors({
           page,
@@ -4927,13 +4860,12 @@ try {
         teamsManager = !self;
         clubClock.now = midnight / 1000 - 60;
         await page.clock.setFixedTime(midnight);
+        playerApp = self;
         const path = self ? "/profile" : `/teams/${team.id}`;
         await page.goto(
           `${origin}${path}?guild=${guildId}${self ? "" : "&part=discipline"}`,
         );
-        const list = self
-          ? page.locator(".profile-discipline")
-          : page.getByRole("list", { name: "Suspensions" });
+        const list = page.getByRole("list", { name: "Suspensions" });
         await list.getByText("Appeal by Dec 14").waitFor();
         await list.scrollIntoViewIfNeeded();
         const view = self
