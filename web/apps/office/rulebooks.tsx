@@ -111,6 +111,33 @@ function Matrix({
   // Another team's "Change" replaces the pane, so it asks what Close would.
   const unsaved = useRef(false);
   const [next, setNext] = useState<string>();
+  const failed = (error: Error) => toast(error.message, "error");
+  /** Puts a team's books back, unless they were changed again since. */
+  const putBack = async (before: BookTeam, saved: BookId[]) => {
+    const read = await refresh();
+    const now =
+      read && [serverOf(read), ...read.teams].find((t) => t.id === before.id);
+    if (!now) return;
+    if (!sameBooks(now.selected, saved))
+      return toast(`The books of ${now.name} changed since`, "error");
+    write.mutate(
+      {
+        action: "team-rulebook-set",
+        ...(before.id ? { teamId: before.id } : { scope: "server" }),
+        ...(before.inherited
+          ? { rulebook: "default" }
+          : { rulebooks: before.selected }),
+        expectedVersion: now.version,
+        confirmed: true,
+      },
+      { onError: failed },
+    );
+  };
+  const setBook = (id: BookId, on: boolean, after?: () => void) =>
+    write.mutate(
+      { action: "rulebooks-set", rulebook: id, enabled: on },
+      { onSuccess: after, onError: failed },
+    );
   const server = serverOf(data);
   const columns = [server, ...data.teams];
   const enabled = data.books.filter((book) => book.enabled);
@@ -184,17 +211,12 @@ function Matrix({
                     columns.some((team) => team.selected.includes(book.id))
                   }
                   onCheckedChange={() =>
-                    write.mutate(
-                      {
-                        action: "rulebooks-set",
-                        rulebook: book.id,
-                        enabled: !book.enabled,
-                      },
-                      {
-                        onSuccess: () =>
-                          toast(`${book.name} ${book.enabled ? "off" : "on"}`),
-                        onError: (error) => toast(error.message, "error"),
-                      },
+                    setBook(book.id, !book.enabled, () =>
+                      toast(
+                        `${book.name} turned ${book.enabled ? "off" : "on"}`,
+                        "success",
+                        { undo: () => setBook(book.id, !!book.enabled) },
+                      ),
                     )
                   }
                 />
@@ -231,6 +253,16 @@ function Matrix({
             unsaved.current = value;
           }}
           onClose={() => setEditing(undefined)}
+          onSaved={(before, saved) =>
+            // A first book counts earlier games, which nothing takes back.
+            toast(
+              "Rulebooks saved",
+              "success",
+              before.selected.length
+                ? { undo: () => void putBack(before, saved) }
+                : {},
+            )
+          }
         />
       )}
       {next !== undefined && (
@@ -256,6 +288,7 @@ function Chooser({
   refresh,
   onUnsaved,
   onClose,
+  onSaved,
 }: {
   data: RulebookSettings;
   csrf: string;
@@ -263,6 +296,7 @@ function Chooser({
   refresh: Refresh;
   onUnsaved(value: boolean): void;
   onClose(): void;
+  onSaved(before: BookTeam, saved: BookId[]): void;
 }) {
   const { guild } = useWorkspace();
   const write = useWrite(guild, csrf, "team");
@@ -309,7 +343,7 @@ function Chooser({
       },
       {
         onSuccess: () => {
-          toast("Rulebooks saved");
+          onSaved(from, chosen);
           onClose();
         },
         onError: () => setConfirming(false),
