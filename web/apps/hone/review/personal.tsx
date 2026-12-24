@@ -11,6 +11,7 @@ import {
 } from "../../../../packages/ui/src";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
 import { decisionExample } from "../../../../src/team/coaching/practice-reads";
+import { count, unitOf } from "../../../../src/team/coaching/reads";
 import {
   shirtColors,
   validColor,
@@ -232,8 +233,7 @@ function Coaching({
       <div className="hr-tight">
         <FindingTitle finding={focus} />
         <p className="hr-meta">
-          Reviewed {topic.denom}
-          {focus.unclear > 0 && ` · ${focus.unclear} unclear, excluded`}
+          {count(focus)} {unitOf(focus.key, focus.seen)}
         </p>
         <p className="hr-cue">{action}</p>
       </div>

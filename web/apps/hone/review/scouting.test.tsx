@@ -6,6 +6,7 @@ import {
   benchCall,
   goalieCounters,
   sampleLabel,
+  unitOf,
 } from "../../../../src/team/coaching/reads";
 import { keyOf } from "../../../../src/team/coaching/report-key";
 import {
@@ -356,14 +357,16 @@ describe("Scouting and team adjustments", () => {
     const surface = build(keys);
     for (const key of keys) {
       const html = render(<Opponent surface={surface} id="s" selected={key} />);
-      const rows = html.match(/<li>[\s\S]*?<\/li>/g) ?? [];
+      const rows = (html.match(/<li>[\s\S]*?<\/li>/g) ?? []).filter((li) =>
+        li.includes("aria-pressed"),
+      );
       expect(rows).toHaveLength(keys.length);
       const row = rows[keys.indexOf(key)];
       expect(row).toContain('aria-pressed="true"');
       const t = topics[key];
       for (const content of [t.name, "2 of 3"]) expect(row).toContain(content);
       // What is counted stands under every name.
-      expect(row).toContain(t.denom);
+      expect(row).toContain(unitOf(key, 3));
       expect(html).not.toContain("unclear, excluded");
       for (const content of [
         t.observed,

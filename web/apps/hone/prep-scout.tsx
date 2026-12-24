@@ -15,6 +15,7 @@ import {
   directGames,
   forGame,
   gameDates,
+  unitOf,
 } from "../../../src/team/coaching/reads";
 import type { Metric } from "../../../src/team/coaching/topics";
 import { topics } from "../../../src/team/coaching/topics";
@@ -159,16 +160,13 @@ export function Opponent({
               {side.name} <span>Opponents</span>
               <ChevronDown aria-hidden />
             </button>
-            <small className="hone-prep__facts">
-              {[
-                plural(retained(findings), "clip"),
-                !game && `Through ${dayLabel(side.last, data.timeZone)}`,
-                data.next?.opponent === id &&
-                  `Upcoming opponent ${dayLabel(data.next.startsAt, data.timeZone)}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </small>
+            <ul className="hone-prep__facts">
+              <li>{plural(retained(findings), "clip")}</li>
+              {!game && <li>Through {dayLabel(side.last, data.timeZone)}</li>}
+              {data.next?.opponent === id && (
+                <li>Plays you {dayLabel(data.next.startsAt, data.timeZone)}</li>
+              )}
+            </ul>
           </div>
         }
         games={
@@ -303,7 +301,7 @@ function ByGame({
   );
   return (
     <>
-      <p className="hone-prep__of">{topics[read.finding.key].denom}</p>
+      <p className="hone-prep__of">{unitOf(read.finding.key, 2)}</p>
       <RowList label="By game" cells={{ fact: true }}>
         {rows.map((g) => (
           <ListRow

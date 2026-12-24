@@ -112,8 +112,13 @@
     display: contents;
   }
   .hone-prep__facts {
-    display: block;
-    padding-block: 4px 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 0;
+    padding: 4px 0 10px;
+    font-size: 0.8125rem;
+    list-style: none;
   }
   .hone-prep__strip:empty {
     display: none;

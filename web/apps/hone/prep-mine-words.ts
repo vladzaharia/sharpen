@@ -3,6 +3,7 @@ import {
   count,
   forGame,
   goalieCounters,
+  unitOf,
 } from "../../../src/team/coaching/reads";
 import { type Finding, topics } from "../../../src/team/coaching/topics";
 import type {
@@ -135,14 +136,8 @@ export function answerTo({ finding, subject }: Read) {
 }
 
 /** "3 of 5 entries": the count with the thing counted, and nothing on how. */
-export const countOf = (finding: Finding) => {
-  const [thing] = topics[finding.key].denom
-    .replace(/^(?:visible|playable|controllable|their puck|their) /, "")
-    .split(
-      /,| (?:along|around|at|behind|below|by|from|in|of|off|on|passing|sent|under|against|with) /,
-    );
-  return `${count(finding)} ${thing}`;
-};
+export const countOf = (finding: Finding) =>
+  `${count(finding)} ${unitOf(finding.key, finding.seen)}`;
 
 /** A title inside a sentence: "Staggered entry" follows "Practice". */
 export const within = (title: string) =>
@@ -161,7 +156,7 @@ const places: Record<string, Spot> = {
 export type Mate = HoneGame["unit"][number] & { spot: Spot };
 
 /** My unit on the ice, or nothing when a place is not known. */
-export function unitOf({ unit }: HoneGame): Mate[] {
+export function matesOf({ unit }: HoneGame): Mate[] {
   if (unit.length < 2) return [];
   const mates = unit.flatMap((p) => {
     const spot = places[p.position];

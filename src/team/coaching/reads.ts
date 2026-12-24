@@ -50,6 +50,9 @@ export function supportGames(f: Finding) {
     ? games.filter((g) => g.seen > 0)
     : games;
 }
+/** The thing a habit's count counts, in one or two words. */
+export const unitOf = (key: Metric, seen: number) =>
+  topics[key].unit[seen === 1 ? 0 : 1];
 export function sampleLabel(f: Finding) {
   const group = supportGames(f);
   const unit = group[0]?.session ?? "game";

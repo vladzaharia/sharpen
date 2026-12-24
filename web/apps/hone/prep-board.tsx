@@ -10,7 +10,7 @@ import {
 } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { decisionExample } from "../../../src/team/coaching/practice-reads";
-import { count, sampleLabel } from "../../../src/team/coaching/reads";
+import { count, sampleLabel, unitOf } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { Scene } from "../../../src/training/motion";
 import { dayLabel } from "../../team/format";
@@ -230,7 +230,7 @@ function Habit({
       {filmed && <strong>{topics[finding.key].name}</strong>}{" "}
       <b>{count(finding)}</b>
       {sums && <small>{sampleLabel(finding)}</small>}
-      <span className="hone-prep__of">{topics[finding.key].denom}</span>
+      <span className="hone-prep__of">{unitOf(finding.key, finding.seen)}</span>
     </p>
   );
   const under = (
@@ -601,7 +601,7 @@ function Habits({ items, read, choose, label }: Rows) {
                 {topics[finding.key].name}
                 <small>
                   {mixed && subject.kind !== "scout" && "Our team · "}
-                  {topics[finding.key].denom}
+                  {unitOf(finding.key, finding.seen)}
                 </small>
               </span>
               <Ticks hits={finding.hits} seen={finding.seen} />
@@ -686,7 +686,7 @@ export function Other({
         {by ?? (
           <>
             {ours && "Our team · "}
-            {topics[finding.key].denom}
+            {unitOf(finding.key, finding.seen)}
           </>
         )}
       </small>

@@ -23,6 +23,7 @@ import {
   InFlight,
   Options,
 } from "../../../../packages/ui/src";
+import { unitOf } from "../../../../src/team/coaching/reads";
 import {
   type ClipMarker,
   type EvidenceGame,
@@ -440,9 +441,7 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
                   <>
                     <p className="hr-meta">
                       {row.seen > 0 &&
-                        `${count(row)} ${topics[finding.key].denom}`}
-                      {row.unclear > 0 &&
-                        `${row.seen ? " · " : ""}${row.unclear} unclear, excluded`}
+                        `${count(row)} ${unitOf(finding.key, row.seen)}`}
                     </p>
                     <Player
                       game={row}

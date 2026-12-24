@@ -20,7 +20,7 @@ import type {
 } from "./learning-types";
 import { sessionCode } from "./lesson-links";
 import { lessonSession, lessonWorkout } from "./lesson-session";
-import { count } from "./reads";
+import { count, unitOf } from "./reads";
 import { scrimmageResources } from "./scrimmage-resources";
 import { scrimmageKey } from "./scrimmage-types";
 import { teaching, topics } from "./topics";
@@ -67,12 +67,11 @@ function times(s: LearningSample) {
     .join(" and ");
 }
 
-function example(label: string, s: LearningSample) {
+function example(label: string, s: LearningSample, key: Opportunity["key"]) {
   return [
     `**${label}** ${escapeMarkdown(s.title)} · <t:${s.startsAt}:f>`,
     times(s),
-    s.count &&
-      `${count(s.count)}${s.count.unclear ? ` · ${s.count.unclear} unclear, excluded` : ""}`,
+    s.count && `${count(s.count)}${key ? ` ${unitOf(key, s.count.seen)}` : ""}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -239,15 +238,14 @@ function progress(
     `**${escapeMarkdown(card.title)}** · ${context(card)}`,
     escapeMarkdown(card.lesson.cue),
     topic ? `**Counted** ${topic.observed}` : "",
-    topic ? `${textEmoji("stats")} Reviewed · ${topic.denom}` : "",
-    example(focus ? "Starting point" : "Example", baseline),
+    example(focus ? "Starting point" : "Example", baseline, card.key),
     privateView && card.source === "report" && baseline.fact
       ? escapeMarkdown(baseline.fact)
       : "",
     privateView && baseline.shift !== undefined
       ? `During reported shift ${baseline.shift}`
       : "",
-    focus?.latest ? example("Latest", focus.latest) : "",
+    focus?.latest ? example("Latest", focus.latest, card.key) : "",
     focus?.baseline.count && !focus.latest
       ? "No comparable follow-up yet."
       : "",

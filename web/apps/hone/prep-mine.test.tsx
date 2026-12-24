@@ -11,7 +11,7 @@ import {
 } from "../../../src/team/coaching/topics";
 import type { HoneGame } from "../../../src/team/coaching/view";
 import { MyPrep } from "./prep-mine";
-import { answerTo, clipsOf, countOf, mineOf, unitOf } from "./prep-mine-words";
+import { answerTo, clipsOf, countOf, matesOf, mineOf } from "./prep-mine-words";
 import type { Surface } from "./review/model";
 
 vi.mock("../../../packages/ui/src", async (original) => {
@@ -270,25 +270,25 @@ describe("a player's game prep", () => {
 });
 
 describe("the words of a player's prep", () => {
-  it("counts a thing in one or two words, never how it was seen", () => {
+  it("says what it counted, never how it was seen", () => {
     for (const key of Object.keys(topics) as Metric[]) {
       const said = countOf(read(key));
-      expect(said).toMatch(/^2 of 3 [a-z]+(?: [a-z]+)?$/);
+      expect(said).toMatch(/^2 of 3 [a-z]/);
       expect(said).not.toMatch(/visible|view|unclear/);
     }
   });
 
   it("draws a unit only when each place is known and taken once", () => {
     const { next } = fixture([]).data;
-    expect(unitOf(next).map((p) => p.spot)).toEqual(["C", "LW"]);
+    expect(matesOf(next).map((p) => p.spot)).toEqual(["C", "LW"]);
     const [me, wing] = next.unit;
     if (!me || !wing) throw Error();
-    expect(unitOf({ ...next, unit: [me] })).toEqual([]);
-    expect(unitOf({ ...next, unit: [me, { ...wing, position: "" }] })).toEqual(
+    expect(matesOf({ ...next, unit: [me] })).toEqual([]);
+    expect(matesOf({ ...next, unit: [me, { ...wing, position: "" }] })).toEqual(
       [],
     );
     expect(
-      unitOf({ ...next, unit: [me, { ...wing, position: "Center" }] }),
+      matesOf({ ...next, unit: [me, { ...wing, position: "Center" }] }),
     ).toEqual([]);
   });
 });

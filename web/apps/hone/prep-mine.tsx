@@ -28,10 +28,10 @@ import { Unit } from "./prep-mine-unit";
 import {
   answerTo,
   countOf,
+  matesOf,
   mineOf,
   mineShown,
   playedOf,
-  unitOf,
   within,
 } from "./prep-mine-words";
 import { paintOf } from "./prep-paint";
@@ -78,7 +78,7 @@ function Before({ surface, game, selected }: PageProps) {
   const paint = paintOf(surface.color);
   useTop(paint);
   const { zone, day } = { zone: data.timeZone, day: game.startsAt };
-  const unit = mine.goalie ? [] : unitOf(game);
+  const unit = mine.goalie ? [] : matesOf(game);
   const club = scout(data, game.opponent)?.name ?? game.title;
   // My own report leads when nothing of mine was counted.
   const own = mine.items[0]?.subject.kind === "personal";

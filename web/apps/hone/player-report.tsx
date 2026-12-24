@@ -4,13 +4,14 @@ import {
   forGame,
   gameDates,
   roleOf,
+  unitOf,
 } from "../../../src/team/coaching/reads";
 import { isMetric, topics } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import { useWorkspace } from "../../workspace";
 import type { Today } from "../gameday/ops";
 import { useRallyQueues } from "../gameday/queues";
-import { reviewedUnit, sampleScope } from "./card";
+import { sampleScope } from "./card";
 import { iceTime, when } from "./data";
 import { HoneLink, useCurrentFilmAccess } from "./entry";
 import { HoneMark } from "./mark";
@@ -142,7 +143,7 @@ function CurrentReport({
           {finding && (
             <span>
               {topics[finding.key].name} · <strong>{count(finding)}</strong>{" "}
-              {reviewedUnit(finding)}
+              {unitOf(finding.key, finding.seen)}
             </span>
           )}
           {sample && <span>{sample}</span>}

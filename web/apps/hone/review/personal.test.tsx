@@ -440,7 +440,7 @@ describe("personal coaching", () => {
     expect(lead).toContain("12:04");
     expect(lead).toContain("1:22");
     expect(lead).toContain("1 of 2");
-    expect(lead).toContain("1 unclear, excluded");
+    expect(lead).not.toContain("unclear");
     expect(lead).toContain(topics.onTime.action);
     expect(lead).toContain(topics.onTime.observed);
     expect(lead).toContain("Watch 0:37");

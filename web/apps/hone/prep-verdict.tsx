@@ -1,6 +1,6 @@
 import { Check, RotateCcw } from "lucide-react";
 import { ListRow, RowList } from "../../../packages/ui/src";
-import { count } from "../../../src/team/coaching/reads";
+import { count, unitOf } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import { dayLabel } from "../../team/format";
 import { place, type Verdict } from "./prep-words";
@@ -24,7 +24,9 @@ export function Counted({
             {dayLabel(before.at, zone)}
           </span>
         )}
-        <span className="hone-prep__of">{topics[finding.key].denom}</span>
+        <span className="hone-prep__of">
+          {unitOf(finding.key, finding.seen)}
+        </span>
       </p>
     </div>
   );

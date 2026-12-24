@@ -10,7 +10,7 @@ import {
 } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
 import { monthDay } from "../../../src/core/game-clock";
-import { lineDrills } from "../../../src/team/coaching/reads";
+import { lineDrills, unitOf } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import { filmClock } from "../../../src/team/film-facts";
 import { slotTitle } from "../../../src/team/lineup-slots";
@@ -367,9 +367,9 @@ function Unit({
           <strong>
             {hits} of {seen}
           </strong>{" "}
-          {topics[key].denom}
+          {unitOf(key, seen)}
         </p>
-        <Sample games={unit.games} unclear={unit.unclear} />
+        <Sample games={unit.games} />
       </div>
       {(example || contrast) && (
         <div className="hone-draft-examples">
@@ -394,13 +394,8 @@ function Unit({
   );
 }
 
-function Sample({ games, unclear }: { games: number; unclear?: number }) {
-  return (
-    <p className="hone-draft-facts">
-      {counted(games, "game")}
-      {unclear ? ` · ${unclear} unclear, excluded` : ""}
-    </p>
-  );
+function Sample({ games }: { games: number }) {
+  return <p className="hone-draft-facts">{counted(games, "game")}</p>;
 }
 
 const forecheck = { one: "One forechecker", two: "Two forecheckers" };
@@ -414,15 +409,8 @@ function Matchup({
   matchup: NonNullable<DraftInsights["matchup"]>;
   opponent?: string;
 }) {
-  const {
-    pressure,
-    games,
-    attempts,
-    matched,
-    unclear,
-    reviewedOnly,
-    examples,
-  } = matchup;
+  const { pressure, games, attempts, matched, reviewedOnly, examples } =
+    matchup;
   return (
     <section className="hone-draft-section">
       <div className="hone-draft-heading">
@@ -437,9 +425,9 @@ function Matchup({
         <p>
           {forecheck[pressure]}
           {matched === undefined ? " · " : ` on ${matched} of `}
-          {counted(attempts, reviewedOnly ? "reviewed exit" : "exit")}
+          {counted(attempts, "exit")}
         </p>
-        <Sample games={games} unclear={unclear} />
+        <Sample games={games} />
       </div>
       {examples?.map((e) => (
         <HoneLink

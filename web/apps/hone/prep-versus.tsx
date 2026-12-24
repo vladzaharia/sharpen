@@ -13,7 +13,12 @@ import {
 import { ICE } from "../../../packages/ui/src/ice";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
-import { count, directGames, forGame } from "../../../src/team/coaching/reads";
+import {
+  count,
+  directGames,
+  forGame,
+  unitOf,
+} from "../../../src/team/coaching/reads";
 import { topics } from "../../../src/team/coaching/topics";
 import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
@@ -238,7 +243,7 @@ export function Match({
                           {count(row.team)}
                         </b>
                         <span className="hone-prep__of">
-                          {topics[row.key].denom}
+                          {unitOf(row.key, 2)}
                         </span>
                       </button>
                     </li>

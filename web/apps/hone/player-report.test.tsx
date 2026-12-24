@@ -279,9 +279,9 @@ describe("Rally player sheet", () => {
       expect(html).toContain("Bears · Jan 6");
       expect(html).toContain(topics.touch.action);
       expect(html).toContain(
-        "Wall receptions · <strong>1 of 3</strong> reviewed wall passes",
+        "Wall receptions · <strong>1 of 3</strong> wall passes",
       );
-      expect(html).toContain("1 unclear, excluded");
+      expect(html).not.toContain("unclear");
       expect(html).not.toMatch(/Ravens|3 of 7|Private|rating|standings/i);
       expect(linked).toHaveBeenCalledTimes(1);
       expect(linked).toHaveBeenCalledWith(
@@ -416,7 +416,7 @@ describe("Rally player sheet", () => {
     data.reviews = [recap("goalie")];
     const html = render();
     expect(html).toContain(topics.hold.action);
-    expect(html).toContain("<strong>0 of 1</strong> reviewed shot in reach");
+    expect(html).toContain("<strong>0 of 1</strong> shot in reach");
     expect(html).not.toContain(topics.touch.action);
     expect(html).not.toMatch(/Private|Pause at release|on ice|in net/);
   });
