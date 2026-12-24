@@ -161,7 +161,15 @@
   --th-tick-h: 5px;
   --th-tick: linear-gradient(#ffdc92 0 1.5px, #f3b750 0 4px, #c4741d 0);
 }
-[data-worn="thanksgiving"] .ui-stack__block:nth-child(even) {
+[data-worn="thanksgiving"]
+  .ui-stack__block:is(
+    [data-wear="0"],
+    [data-wear="2"],
+    [data-wear="4"],
+    [data-wear="6"],
+    [data-wear="8"],
+    [data-wear="10"]
+  ) {
   --th-tick: linear-gradient(#ff8f33 0 1.5px, #e8610c 0 4px, #a53f03 0);
 }
 [data-worn="thanksgiving"][data-volume="working"] .ui-stack__block,

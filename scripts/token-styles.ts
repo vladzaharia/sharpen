@@ -240,6 +240,11 @@ function paintRules() {
       "--paint-sign": "var(--paint-edge)",
     }),
     ...named,
+    // The bench: red to be found from the ice, stronger than a page.
+    rule(
+      '[data-paint="danger"][data-loud]',
+      paintVariables(paintColors("#ff5064", paints.danger.ink)),
+    ),
     rule('[data-scheme="light"] [data-paint="team"]', {
       "--paint-sign": "var(--line-strong)",
     }),

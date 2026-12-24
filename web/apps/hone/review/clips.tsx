@@ -23,6 +23,7 @@ import {
   InFlight,
   Options,
 } from "../../../../packages/ui/src";
+import { unitOf } from "../../../../src/team/coaching/reads";
 import {
   type ClipMarker,
   type EvidenceGame,
@@ -30,8 +31,8 @@ import {
   teaching,
   topics,
 } from "../../../../src/team/coaching/topics";
-import { dayLabel } from "../../../team/format";
 import { scrollerOf, viewOf } from "../../scroller";
+import { clubDay } from "../club-zone";
 import { SpeedButton, stopPlayback } from "../lesson";
 import { decoderOffset } from "../replay/clock";
 import { AngleContext } from "../replay/context";
@@ -269,7 +270,7 @@ function Player({
       : undefined;
   const window = paired ? item.net : item.replay;
   const title = teaching(finding.key, item.matched);
-  const label = `${topics[finding.key].name} · ${title} · ${dayLabel(game.at, Date.now() / 1000)} · ${game.title} · ${markerLabel(item)}`;
+  const label = `${topics[finding.key].name} · ${title} · ${clubDay(game.at)} · ${game.title} · ${markerLabel(item)}`;
   const pick = (at: number) => select(list[at]?.id);
   const last = current === list.length - 1;
   const original = (
@@ -415,7 +416,7 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
                   <span>
                     <span className="hr-spread">
                       <strong>
-                        {dayLabel(row.at, Date.now() / 1000)} · {row.title}
+                        {clubDay(row.at)} · {row.title}
                       </strong>
                       <span>{row.seen ? count(row) : "No clear view"}</span>
                     </span>
@@ -440,9 +441,7 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
                   <>
                     <p className="hr-meta">
                       {row.seen > 0 &&
-                        `${count(row)} ${topics[finding.key].denom}`}
-                      {row.unclear > 0 &&
-                        `${row.seen ? " · " : ""}${row.unclear} unclear, excluded`}
+                        `${count(row)} ${unitOf(finding.key, row.seen)}`}
                     </p>
                     <Player
                       game={row}

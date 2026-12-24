@@ -62,6 +62,29 @@ export async function discordRequest<T>(
   return send<T>(method, path, payload, botToken, timeoutMs, onRate);
 }
 
+/**
+ * A read that waits out one short rate limit. Pages refresh several views together; only reads
+ * are asked again, never the operation being authorized, and a long wait is left to the caller.
+ */
+export async function discordRead<T>(
+  path: string,
+  botToken?: string,
+): Promise<T | null> {
+  const read = () => discordRequest<T>("GET", path, undefined, botToken);
+  try {
+    return await read();
+  } catch (error) {
+    if (
+      !(error instanceof DiscordError) ||
+      error.status !== 429 ||
+      error.retryAfterMs > 2000
+    )
+      throw error;
+    await scheduler.wait(error.retryAfterMs);
+    return read();
+  }
+}
+
 /** A message with its files, as `multipart/form-data`. A file that is not named again is dropped by an edit. */
 export async function discordUpload<T>(
   method: string,

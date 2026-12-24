@@ -1,151 +1,570 @@
-@layer tokens, base, components, layout, features, print;
 @layer features {
-  .hone-ice {
-    --gutter: max(var(--pad), (100% - 70rem) / 2);
-    container: hone-ice / inline-size;
-    grid-auto-rows: max-content;
-    gap: var(--space-sm);
-    overflow-wrap: anywhere;
-    font-variant-numeric: tabular-nums;
-  }
-  .hone-ice :is(h1, h2, h3, p) {
-    margin: 0;
-  }
-  .hi-heading {
-    display: flex;
-    gap: var(--control-gap);
-    align-items: center;
-  }
-  .hi-heading > h1 {
-    flex: 1;
-    min-inline-size: 0;
-  }
-  .hi-heading > .icon-button:first-child {
-    margin-inline-start: calc(-1 * var(--space-sm));
-  }
-  .hi-heading > :last-child {
-    margin-inline-end: calc(-1 * var(--space-sm));
-  }
-  .hi-workspace,
-  .hi-details,
-  .hi-jersey,
-  .hi-sessions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-inline-size: 0;
-    align-items: start;
-    gap: var(--space-sm);
-  }
-  .hi-workspace {
-    gap: calc(1.5 * var(--space));
-    margin-block-start: var(--space-sm);
-  }
-  .hi-line,
-  .hi-actions,
-  .hi-state {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--control-gap);
-    align-items: center;
-  }
-  .hi-line {
-    justify-content: space-between;
-  }
-  .hi-reads {
-    margin-block-start: var(--space-sm);
-  }
-  .hi-reads ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .hi-reads li {
-    padding-block: var(--space-sm);
-    border-block-end: 1px solid var(--line);
-  }
-  .hi-line > * {
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-  .hi-sessions .ui-search {
-    flex: 1 1 12rem;
-    max-inline-size: min(100%, 20rem);
-  }
-  .hi-details {
-    scroll-margin-block: var(--space);
-    outline-offset: var(--space-xs);
-  }
-  .hi-info,
-  .hi-going {
-    color: var(--dim);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-  }
-  .hi-actions:empty,
-  .hi-info:empty {
+  /* The page paints its own field up to the top of the screen. */
+  .old-page:has(.hone-ice) > .old-page__back {
     display: none;
   }
-  .hi-actions:not(:empty) {
-    margin-block-start: var(--space-xs);
+  .old-page.old-page--own:has(.shell-place__bare .hone-ice) {
+    padding-block: 0;
   }
-  .hi-jersey {
-    border-block-start: 1px solid var(--line);
-    margin-block-start: var(--space-sm);
-    padding-block-start: var(--space);
+}
+@layer screens {
+  /* The chosen session is a poster on black, the list stands beside it. */
+  .hone-ice {
+    display: grid;
+    align-content: start;
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom)
+    );
+    background: var(--block);
+    color: var(--ink);
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
   }
-  .hi-jersey .field {
-    max-inline-size: min(100%, 22rem);
+  .hone-ice > .ui-group {
+    padding: 28px var(--pad-r) 24px var(--pad);
+  }
+  .hone-ice__alone {
+    padding: calc(var(--head) + var(--safe-top) + 24px) var(--pad-r) 24px
+      var(--pad);
+  }
+  .hone-ice__details {
+    position: relative;
+    min-inline-size: 0;
+    outline: none;
+  }
+
+  .hone-ice__poster {
+    --button: var(--accent);
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom)
+    );
+  }
+  .hone-ice__poster .ui-band {
+    --band-top: calc(var(--head) + var(--safe-top));
+    position: relative;
+    z-index: 1;
+  }
+  .hone-ice__day {
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 80%;
+    white-space: nowrap;
+  }
+  /* In trouble nothing is painted: a red line stands where the band ends. */
+  .hone-ice__trouble {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 16px;
+    position: relative;
+    padding: calc(var(--head) + var(--safe-top) + 4px) var(--pad-r)
+      calc(100cqi * var(--tan) + 10px) var(--pad);
+  }
+  .hone-ice__trouble::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: auto 0 0;
+    block-size: 6px;
+    background: var(--danger);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-ice__trouble h2 {
+    margin: 0;
+    font: 900 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+  .hone-ice__trouble span {
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 80%;
+  }
+
+  .hone-ice__picture {
+    --ratio: 1.9;
+    --rise: calc(100cqi * var(--tan));
+    position: relative;
+    flex: none;
+    margin-block-start: calc(var(--rise) * -1);
+  }
+  .hone-ice__poster:is([data-state="new"], [data-state="failed"])
+    .hone-ice__picture {
+    --ratio: 2.5;
+  }
+  .hone-ice__picture .hone-still {
+    --still: 100%;
+    margin-inline: 0;
+    inline-size: 100%;
+  }
+  .hone-ice__picture:has(.hone-still) {
+    margin-block-start: calc(var(--rise) * -1 - 8px);
+    /* What the band covers is not part of the picture, to the eye or to a finger. */
+    clip-path: polygon(0 calc(var(--rise) + 8px), 100% 8px, 100% 100%, 0 100%);
+  }
+  /* A wide poster keeps its words and its action on one screen. */
+  @container (min-width: 36rem) {
+    .hone-ice__poster .hone-ice__picture.hone-ice__picture {
+      --ratio: 2.8;
+    }
+  }
+  /* With no list beside it the poster has the whole width. */
+  @container (min-width: 56rem) {
+    .hone-ice__poster .hone-ice__picture.hone-ice__picture {
+      --ratio: 3.8;
+    }
+  }
+  .hone-ice__film {
+    position: relative;
+    overflow: clip;
+    inline-size: 100%;
+    aspect-ratio: var(--ratio);
+    background: var(--film);
+    color: var(--film-ink);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .hone-ice__film svg {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    inline-size: 124%;
+    translate: -50% -50%;
+    transform: perspective(90cqi) rotateX(calc(var(--cut) * -9.6))
+      rotateZ(var(--slant));
+  }
+  .hone-ice__film__name {
+    position: absolute;
+    z-index: 2;
+    inset: auto auto 0 0;
+    padding: 5px 16px 6px var(--pad);
+    background: var(--film);
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 84%;
+    clip-path: polygon(0 0, calc(100% - 7px * var(--lip)) 0, 100% 100%, 0 100%);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-ice__picture[data-look="dim"] :is(svg, .hone-shot):not(b svg) {
+    filter: grayscale(1) brightness(0.42);
+  }
+  .hone-ice__picture[data-look="read"] :is(svg, .hone-shot):not(b svg) {
+    filter: brightness(0.5);
+  }
+  .hone-ice__picture[data-look="read"] > ::before,
+  .hone-ice__picture[data-look="read"] > ::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 0 auto 0 -34%;
+    inline-size: 34%;
+    transform: skewX(var(--slant));
+    translate: 180% 0;
+    mix-blend-mode: screen;
+    pointer-events: none;
+  }
+  .hone-ice__picture[data-look="read"] > ::before {
+    background: var(--hone);
+    opacity: 0.55;
+  }
+  .hone-ice__picture[data-look="read"] > ::after {
+    border-inline: 4px solid var(--hone);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-ice__picture[data-look="read"] > ::before,
+    .hone-ice__picture[data-look="read"] > ::after {
+      animation: hone-ice-read 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite
+        alternate;
+    }
+    .hone-ice__state .ui-poster__line {
+      animation: hone-ice-hop 360ms var(--ease) backwards;
+    }
+    .hone-ice__state .ui-poster__line + .ui-poster__line {
+      animation-delay: 60ms;
+    }
+  }
+  @keyframes hone-ice-read {
+    from {
+      translate: 20% 0;
+    }
+    to {
+      translate: 330% 0;
+    }
+  }
+  @keyframes hone-ice-hop {
+    from {
+      opacity: 0;
+      translate: 0 18px;
+    }
+  }
+
+  .hone-ice__body {
+    display: grid;
+    gap: 14px;
+    /* An f or a d stands higher than the line it is in, the more the larger it is. */
+    padding: calc(12px + 1.6cqi) var(--pad-r) 16px var(--pad);
+  }
+  .hone-ice__poster[data-state="match"] .hone-ice__body {
+    padding-block-start: 20px;
+  }
+  .hone-ice__when,
+  .hone-ice__topic {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 16px;
+    margin: 0;
+    font: 700 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 88%;
+  }
+  .hone-ice__when span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--dim);
+  }
+  .hone-ice__when svg {
+    inline-size: 18px;
+    block-size: 18px;
+    stroke-width: 3;
+  }
+  .hone-ice__topic {
+    justify-content: flex-start;
+    font-weight: 800;
+    font-size: calc(var(--t-lead) * 1.2);
+    font-stretch: 80%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-ice__topic span,
+  .hone-ice__none {
+    margin: 0;
+    color: var(--dim);
+  }
+  .hone-ice__figures {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 32px;
+    max-inline-size: 30rem;
+    margin: 0;
+  }
+  .hone-ice__figures > div {
+    display: flex;
+    flex-direction: column;
+  }
+  .hone-ice__figures dt {
+    color: var(--dim);
+    font-size: var(--t-small);
+  }
+  .hone-ice__figures dd {
+    margin: 0;
+    font: 900 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-ice__body .list-row .hone-still {
+    --still: 92px;
+  }
+
+  /* The sweaters hang on a bar that climbs with everything else. */
+  .hone-ice__rail {
+    --cols: 4;
+    /* Edge to edge on a phone; beside the slant only the rod runs on. */
+    --bleed: min(0px, (var(--pad-r) - var(--pad)) * 99 - var(--pad));
+    --over: calc(var(--pad-r) + var(--bleed));
+    container-type: inline-size;
+    margin-inline: calc(var(--pad) * -1) var(--bleed);
+  }
+  .hone-ice__rail fieldset {
+    --cell: calc(100cqi / var(--cols));
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: start;
+    row-gap: 12px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 6px 0 0;
+    border: 0;
+  }
+  @container (min-width: 44rem) {
+    .hone-ice__rail fieldset {
+      --cols: 6;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+  .hone-ice__rail label {
+    --col: mod(var(--i), var(--cols));
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    min-inline-size: 0;
+    margin-block-start: calc(
+      (var(--cols) - var(--col) - 1) *
+      var(--cell) *
+      var(--tan)
+    );
+    padding: calc(19px + var(--cell) * var(--tan) / 2) 2px 6px;
+    font: 800 1rem / 1.1 var(--heading);
+    font-stretch: 80%;
+    text-align: center;
+    cursor: pointer;
+  }
+  .hone-ice__rail fieldset:disabled label {
+    cursor: default;
+  }
+  .hone-ice__rail label::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--cell) * var(--tan))
+      calc(max(0, var(--col) - var(--cols) + 2) * var(--over) * -1) auto 0;
+    block-size: 7px;
+    background: var(--ink);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-ice__rail label:last-child::before {
+    inset-inline-end: calc(
+      (var(--cols) - var(--col) - 1) *
+      var(--cell) *
+      -1 -
+      var(--over)
+    );
+  }
+  .hone-ice__rail label::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--cell) * var(--tan) / 2 - 5px) auto auto 50%;
+    inline-size: 15px;
+    block-size: 34px;
+    border: 4px solid var(--ink);
+    border-block-end: 0;
+    border-inline-start-color: transparent;
+    border-radius: 9px 9px 0 0;
+    translate: -50% 0;
+  }
+  .hone-ice__rail input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+  .hone-ice__rail label > .ui-sweater {
+    --sweater: min(86%, 11rem);
+    transform-origin: 50% 0;
+    transition: rotate 200ms var(--ease);
+  }
+  .hone-ice__rail b {
+    padding: 3px 7px;
+  }
+  .hone-ice__rail small {
+    color: var(--dim);
+    font-size: var(--t-small);
+  }
+  .hone-ice__rail [data-taken] > .ui-sweater {
+    filter: grayscale(1) contrast(0.28) brightness(0.8);
+  }
+  .hone-ice__rail [data-taken] b {
+    color: var(--dim);
+  }
+  .hone-ice__rail input:checked ~ b {
+    background: var(--accent);
+    color: var(--on-accent);
+    clip-path: polygon(
+      calc(5px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 5px * var(--lip)) 100%,
+      0 100%
+    );
+  }
+  .hone-ice__rail input:focus-visible ~ .ui-sweater {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-ice__rail label:hover > .ui-sweater {
+      rotate: calc(var(--cut) * 0.8);
+    }
+    .hone-ice__rail input:checked ~ .ui-sweater {
+      animation: hone-ice-swing 420ms var(--ease);
+    }
+  }
+  @keyframes hone-ice-swing {
+    30% {
+      rotate: calc(var(--cut) * 1.6);
+    }
+    65% {
+      rotate: calc(var(--cut) * -1);
+    }
+  }
+  .hone-ice__chosen {
+    display: grid;
+    gap: 10px;
+  }
+  .hone-ice__jumps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-ice__jumps button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hone-ice__jumps button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .hone-ice__jumps .hone-still {
+    --still: 116px;
+  }
+  .hone-ice__mine {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    margin-block-end: 8px;
+  }
+  .hone-ice__mine > .ui-sweater {
+    --sweater: 100%;
+  }
+  .hone-ice__mine > div {
+    display: grid;
+  }
+  .hone-ice__mine span {
+    color: var(--dim);
+    font-size: var(--t-small);
+  }
+  .hone-ice__confirm {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .hone-ice__confirm > .ui-sweater {
+    --sweater: 76px;
+  }
+
+  /* The one thing to press stands at the foot of the poster. */
+  .hone-ice__foot {
+    margin-block-start: auto;
+    padding: 12px var(--pad-r) 16px var(--pad);
+    background: var(--block);
+  }
+  .hone-ice__foot:not(:has(> :not(:empty))) {
+    display: none;
+  }
+  .hone-ice__foot[data-priced] {
+    border-block-start: 1px solid var(--rule);
+  }
+  .hone-ice__foot .button--primary:not(:disabled) {
+    --button: var(--accent);
+    --button-ink: var(--on-accent);
+  }
+  .hone-ice__foot .ui-cost__price small {
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  /* The price, and beside it whose credits pay. */
+  .hone-ice__fare {
+    --on: var(--accent);
+    display: grid;
+    gap: 12px;
+  }
+  .hone-ice__fare > fieldset {
+    inline-size: 100%;
+  }
+  @container (min-width: 40rem) {
+    .hone-ice__fare:has(> fieldset) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 21rem);
+      align-items: end;
+    }
+  }
+  .hone-ice__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .hone-ice__actions:empty {
+    display: none;
+  }
+  .hone-ice__actions > .button {
+    flex: 1 1 9.5rem;
+  }
+  .hone-ice__seen {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--dim);
+    font-size: var(--t-small);
+  }
+  .hone-ice__seen li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .hone-ice__seen svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  /* It stays in view only where the poster does too: on a short screen, or with
+     large text, the offset is far below the edge and it scrolls along. */
+  .hone-ice__foot {
+    position: sticky;
+    z-index: 2;
+    inset-block-end: min(
+      var(--nav) +
+      var(--safe-bottom),
+      (100dvh - 44rem) *
+      999
+    );
+  }
+
+  .hone-ice__body,
+  .hone-ice__sessions {
+    --list-inset: 0;
+  }
+  .hone-ice__sessions {
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+    --on: var(--hone);
     min-inline-size: 0;
   }
-  .hi-sessions .list-row__open {
-    justify-self: stretch;
+  .hone-ice__sessions > * + * {
+    margin-block-start: 20px;
   }
-  .hi-sessions .list-row__meta {
+  .hone-ice__sessions > .ui-group {
+    padding-block-start: 0;
+  }
+  .hone-ice__find {
     display: grid;
-    gap: 2px;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
   }
-  .hi-sessions .list-row {
-    border-inline-start: 3px solid transparent;
+  .hone-ice__word {
+    font-weight: 700;
   }
-  .hi-sessions .list-row:has([aria-current="true"]) {
-    border-inline-start-color: var(--accent);
-    background-color: color-mix(in srgb, var(--accent) 8%, transparent);
-  }
-  .hi-sessions .list-row:has(button:disabled) {
-    opacity: 0.6;
-  }
-  /* Dates provide the order. */
-  .hi-sessions .list-rows > ol > .list-row .list-row__name::before {
-    content: none;
-  }
-  @container hone-ice (min-width: 44rem) {
-    .hi-workspace {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr);
-      column-gap: clamp(calc(1.5 * var(--space)), 5cqi, 3.25rem);
-    }
-    @media (min-height: 35rem) {
-      .hi-details {
-        position: sticky;
-        inset-block-start: var(--space);
-      }
-    }
-    .hi-sessions .hi-state {
-      grid-row: 2;
-      grid-column: 2;
-      justify-content: end;
-    }
-    .hi-sessions .list-row__meta:has(.hi-state) {
-      gap: var(--space-xs) var(--space-sm);
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .hi-sessions .list-row__meta > :first-child {
-      grid-column: 1 / -1;
-    }
-  }
-  @container hone-ice (width < 24rem) {
-    .hi-actions > .button {
-      flex: 1 1 auto;
-    }
+  .hone-ice__word[data-failed] {
+    color: var(--danger);
   }
 }

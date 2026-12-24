@@ -1,5 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { expect, it } from "vitest";
+import { DiscordError } from "../src/discord";
 import { fault } from "../src/fault";
 import { workshop } from "./helpers";
 
@@ -28,4 +29,10 @@ it("says why the database refused and nothing a person wrote", async () => {
   expect(fault(new TypeError("Bring tape"))).toBe("TypeError");
   expect(fault(new Error("SQLITE_ERROR: Bring tape"))).toBe("Error");
   expect(fault("Bring tape")).toBe("string");
+  expect(fault(new DiscordError(429, 1000))).toBe(
+    "Error: Discord request failed (429)",
+  );
+  expect(fault(new Error("Bring tape. Discord request failed (429)"))).toBe(
+    "Error",
+  );
 });

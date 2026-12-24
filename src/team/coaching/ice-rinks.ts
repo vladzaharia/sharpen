@@ -1,4 +1,8 @@
-import { rinkGuideFor } from "../../core/rink-guides";
+import {
+  gameSheet,
+  type RinkGuideId,
+  rinkGuideFor,
+} from "../../core/rink-guides";
 
 // Calendar labels stay with the session. Only the processor uses the exact
 // directory labels. Authorize its quote against the pinned pair of IDs as
@@ -78,6 +82,29 @@ register("Planet Ice Maple Ridge", "1054", [["Rink 2", "1723"]]);
 
 export function iceRink(rink: Rink): Sheet | undefined {
   return sheets.get(key(rink.venue, rink.surface));
+}
+
+// The registered name of each building's sheets, in the order the schedule counts them.
+const gameSheets: Partial<
+  Record<RinkGuideId, readonly [venue: string, ...surfaces: string[]]>
+> = {
+  iceplex: ["Kraken Community Iceplex", "Rink 1", "Rink 2", "Rink 3"],
+  kirkland: ["Sno-King Kirkland", "Kirkland Ice"],
+  renton: ["Sno-King Renton", "Large Ice", "Small Ice"],
+  snoqualmie: ["Sno-King Snoqualmie", "Rink A", "Rink B"],
+  olympicview: ["Olympicview Arena", "Olympicview"],
+  lynnwood: ["Lynnwood Ice Center", "Lynnwood"],
+  "kent-valley": ["Kent Valley Ice Centre", "Kent Valley"],
+  everett: ["Everett Community Ice Rink", "Community Rink"],
+};
+
+/** The recording of a game's sheet, only when its rink names one sheet. */
+export function gameRecording(rink: string): Rink | undefined {
+  const guide = rinkGuideFor(rink);
+  const names = guide && gameSheets[guide.id];
+  const sheet = names && gameSheet(guide, rink);
+  const surface = sheet ? names[sheet] : undefined;
+  return names && surface ? { venue: names[0], surface } : undefined;
 }
 
 const recorded = new Set(

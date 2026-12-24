@@ -28,6 +28,7 @@ import { connectLayers } from "./shell/layers";
 import { MissingPage } from "./shell/missing";
 import { pageMoves } from "./shell/moves";
 import { staysOnPage } from "./shell/page-overlay";
+import { sideNow } from "./shell/side-address";
 import { followVolume } from "./theme";
 import { Crashed } from "./ui";
 import {
@@ -62,7 +63,11 @@ const oldGuide =
     });
   };
 const root = createRootRoute({
-  validateSearch: (search: Search): Search => search,
+  // An old name of a side is read as today's before anything is drawn.
+  validateSearch: (search: Search): Search =>
+    typeof search.side === "string"
+      ? { ...search, side: sideNow(search.side) }
+      : search,
   search: { middlewares: [keepSide] },
   component: Workspace,
   notFoundComponent: NotFound,

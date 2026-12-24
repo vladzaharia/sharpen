@@ -1,5 +1,6 @@
 import { localSeconds } from "../../../../packages/ui/src/date-values";
 import { jerseyColors } from "../../../../src/core/jerseys";
+import { gameRecording } from "../../../../src/team/coaching/ice-rinks";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import {
   printKey,
@@ -76,6 +77,8 @@ export type Draft = {
   players: Player[];
   playersConfirmed: boolean;
   recording?: Recording;
+  /** A person switched LiveBarn, or typed its venue or sheet. */
+  recordingChosen?: boolean;
   sources: Source[];
 };
 export type Edit = (changes: Partial<Draft>) => void;
@@ -186,16 +189,29 @@ export function initial(
         : [],
     playersConfirmed: false,
     recording:
-      options.livebarn && (recent || !options.upload)
+      options.livebarn &&
+      (recent || !options.upload || (game && game.kind !== "practice"))
         ? liveBarn({ game, recent })
         : undefined,
   };
 }
 export function liveBarn({ game, recent }: Target): Recording {
+  const sheet = game && gameRecording(game.rink);
   return {
-    venue: recent?.venue ?? game?.rink ?? "",
-    surface: recent?.surface ?? "",
+    venue: recent?.venue ?? sheet?.venue ?? game?.rink ?? "",
+    surface: recent?.surface ?? sheet?.surface ?? "",
     view: "pano",
+  };
+}
+
+/** A new rink file replaces a LiveBarn choice nobody touched, so an upload doesn't order the recording too. */
+export function withSources(d: Draft, sources: Source[]): Partial<Draft> {
+  const added = sources.some(
+    (s) => s.angle === "rink" && !d.sources.some((o) => o.file === s.file),
+  );
+  return {
+    sources,
+    ...(added && !d.recordingChosen && { recording: undefined }),
   };
 }
 

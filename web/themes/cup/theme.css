@@ -94,10 +94,22 @@
     )
     var(--at) 0 / 170% 100%;
 }
-[data-worn="cup"] .ui-stack__block:nth-child(3n) {
+[data-worn="cup"]
+  .ui-stack__block:is(
+    [data-wear="0"],
+    [data-wear="3"],
+    [data-wear="6"],
+    [data-wear="9"]
+  ) {
   --at: 85%;
 }
-[data-worn="cup"] .ui-stack__block:nth-child(3n + 1) {
+[data-worn="cup"]
+  .ui-stack__block:is(
+    [data-wear="1"],
+    [data-wear="4"],
+    [data-wear="7"],
+    [data-wear="10"]
+  ) {
   --at: 50%;
 }
 [data-worn="cup"][data-volume="working"] .ui-stack__block,

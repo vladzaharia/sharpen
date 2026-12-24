@@ -453,6 +453,10 @@
     font-size: 0.75rem;
     line-height: 1;
   }
+  /* In large type the name goes under its word instead of off the screen. */
+  .rally-board__who:has(> .rally-board__seat > small) {
+    flex-wrap: wrap;
+  }
   .rally-board__who:last-child {
     margin-inline-end: -4px;
   }

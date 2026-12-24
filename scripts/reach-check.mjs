@@ -4,11 +4,19 @@
 // and doubled text on a phone and a desktop.
 import assert from "node:assert/strict";
 import { chromium, webkit } from "./browsers.mjs";
-import { emptyRally, emptyStride, PINNED_NOW } from "./empty-team-fixture.mjs";
+import {
+  emptyRally,
+  emptyStride,
+  honeRead,
+  PINNED_NOW,
+  viewer,
+} from "./empty-team-fixture.mjs";
+import { iceCatalog } from "./hone-ice-fixture.mjs";
+import { planRead } from "./hone-plan-read.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
-import { guildId } from "./player-checks/fixture.mjs";
+import { guildId, mePayload } from "./player-checks/fixture.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
@@ -23,6 +31,11 @@ const shots = [
   { width: 1440, height: 1000, text: 2 },
 ];
 
+const narrow = [
+  { width: 320, height: 700, text: 1 },
+  { width: 320, height: 700, text: 2 },
+];
+
 const stride = [
   "",
   "/schedule",
@@ -34,6 +47,8 @@ const stride = [
   "/blocked",
   "/settings",
   "/hone",
+  "/hone?section=scrimmages",
+  "/hone?section=ice",
   "/players/p1",
   // What opens beside Next.
   "?side=credits",
@@ -51,12 +66,40 @@ const rally = [
   "/team/settings",
   "/team/discipline",
   "/team/hone",
+  "/team/hone?section=team",
+  "/team/hone?section=scrimmages",
+  "/team/hone?section=ice",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
 const home = ["", "&side=profile", "&side=account"].map((side) => ({
   app: "home",
   path: `/apps?from=app&guild=${guildId}${side}`,
 }));
 const office = officePaths.map(([, path]) => ({ app: "office", path }));
+// The plan, what is shared and, once there is a plan, the session running from it. The running
+// session is started from the plan and stays in the tab, so it is the last.
+const training = (app, state) => ({
+  app,
+  ahead: false,
+  plan: state,
+  places: ["plan", "shared", ...(state === "full" ? ["plan!run"] : [])]
+    .map(
+      (section) =>
+        `${app === "rally" ? "/apps/gameday/team" : "/apps/player"}/hone?section=${section}`,
+    )
+    .filter((path) => !only || path.includes(only)),
+});
+// Open ice with a session to ask for, one to match and one reviewed.
+const sessions = (app) => ({
+  app,
+  ahead: false,
+  ice: true,
+  places: iceCatalog()
+    .catalog.events.map(
+      ({ id }) =>
+        `${app === "rally" ? "/apps/gameday/team" : "/apps/player"}/hone?section=ice&detail=${id}`,
+    )
+    .filter((path) => !only || path.includes(only)),
+});
 const aheadOnly = [
   { app: "stride", path: "/apps/player/games/u1" },
   ...["game", "lineup", "roll", "after"].map((tab) => ({
@@ -189,7 +232,15 @@ function blocked() {
           el.contains(hit) ||
           [...(el.labels ?? [])].some((label) => label.contains(hit)));
       if (own) continue;
-      if (at !== "centre" && hit?.contains(el) && shaped(el, hit)) continue;
+      // A corner a cut shape leaves out: the ground shows there, or whatever lies beside it, and
+      // the control is not under the point at all. One that is only covered still is.
+      if (
+        at !== "centre" &&
+        shaped(el, hit) &&
+        (hit?.contains(el) ||
+          !document.elementsFromPoint(x, y).some((node) => el.contains(node)))
+      )
+        continue;
       if (at !== "centre" && cutAway(el, x, y)) continue;
       found.push(`${name(el)}: ${at} is ${name(hit)}`);
       break;
@@ -217,7 +268,11 @@ async function quiet(page, pending) {
 }
 
 /** One app in one state, in one page: the first place is loaded, the rest are moved to inside it. */
-async function visit(browser, engine, { places, app, ahead, failed }) {
+async function visit(
+  browser,
+  engine,
+  { places, app, ahead, failed, plan, ice },
+) {
   const context = await browser.newContext({
     viewport: shots[0],
     reducedMotion: "reduce",
@@ -239,6 +294,38 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
   else if (app === "operator") await operatorReads(page);
   else
     await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
+  // Over the empty team's own answer: a plan and what was shared, or neither.
+  if (plan)
+    await page.route(
+      (url) =>
+        url.origin === origin &&
+        url.pathname === `/api/${app === "rally" ? "gameday" : "player"}/hone`,
+      (route) =>
+        route.fulfill({
+          json: planRead(
+            app === "rally" ? { ...honeRead, viewer } : honeRead,
+            plan,
+            PINNED_NOW,
+          ),
+        }),
+    );
+  if (ice) {
+    const { catalog } = iceCatalog();
+    const read = `/api/${app === "rally" ? "gameday" : "player"}/hone/ice`;
+    await page.route(
+      (url) => url.origin === origin && url.pathname === read,
+      (route) => route.fulfill({ json: { ...catalog, teamId: honeRead.team } }),
+    );
+    // The film itself has no picture here: the page shows its place for one.
+    await page.route(`${origin}/api/*/hone/replay?**`, (route) =>
+      route.fulfill({ contentType: "video/mp4", body: "" }),
+    );
+    await page.route(`${origin}/api/*/credits?**`, (route) =>
+      route.fulfill({
+        json: { balance: { available: 84, included: 300, month: "2026-12" } },
+      }),
+    );
+  }
   // Home lists the person's apps, and its profile reads what Stride's does.
   if (app === "home") await mockAccount(page, origin);
   if (app === "home")
@@ -258,7 +345,7 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
                   icon: null,
                   context: "",
                   today: false,
-                  identity: { name: "Kim", number: "19" },
+                  identity: { name: "Hollander", number: "24" },
                 },
               ],
             },
@@ -271,6 +358,11 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
   if (!failed && ["stride", "rally"].includes(app))
     await page.route(`${origin}/api/people/blocks**`, (route) =>
       route.fulfill({ json: { players: [], blocked: [] } }),
+    );
+  // Rally's Settings says what the person has chosen.
+  if (!failed && app === "rally")
+    await page.route(`${origin}/api/player/me**`, (route) =>
+      route.fulfill({ json: mePayload() }),
     );
   // A read the server refuses leaves a failure where the page's controls would be.
   const refused = new Set();
@@ -285,30 +377,49 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
     const from = Date.now();
     const state = failed
       ? "reads refused"
-      : ahead
-        ? "one game ahead"
-        : "no games";
+      : plan
+        ? `${plan} plan`
+        : ice
+          ? "open ice"
+          : ahead
+            ? "one game ahead"
+            : "no games";
     const where = `${engine} ${state} ${path}`;
     try {
       await page.setViewportSize(shots[0]);
       await page.evaluate(() => {
         document.documentElement.style.fontSize = "";
       });
+      // "!run" is the plan with its session started: a running session has no address.
+      const [address, run] = path.split("!");
       if (loaded)
         await page.evaluate((to) => {
           history.pushState(null, "", to);
           dispatchEvent(new PopStateEvent("popstate"));
-        }, path);
-      else await page.goto(`${origin}${path}`);
+        }, address);
+      else await page.goto(`${origin}${address}`);
       loaded = true;
       await quiet(page, pending);
+      if (run) {
+        await page
+          .getByRole("button", { name: /^(Start session|Run practice)$/ })
+          .first()
+          .click({ timeout: 10_000 });
+        await page
+          .getByRole("heading", { level: 1, name: /^Drill 1 of/ })
+          .waitFor({ timeout: 10_000 });
+        await quiet(page, pending);
+      }
       await page.locator("main").first().waitFor({ state: "attached" });
       if (path.includes("side="))
         await page
           .locator('[class*="shell-side--"] .layer-heading h2')
           .first()
           .waitFor({ timeout: 10_000 });
-      for (const { width, height, text } of shots) {
+      // The training pages are asked at the narrowest phone too.
+      for (const { width, height, text } of plan
+        ? [...narrow, ...shots]
+        : shots) {
         await page.setViewportSize({ width, height });
         await page.evaluate(async (scale) => {
           document.documentElement.style.fontSize = scale === 1 ? "" : "200%";
@@ -390,6 +501,9 @@ for (const [engine, type] of engines) {
       .map((place) => place.path)
       .filter((path) => !only || path.includes(only)),
   });
+  for (const app of ["stride", "rally"])
+    for (const state of ["empty", "full"]) jobs.push(training(app, state));
+  jobs.push(sessions("stride"), sessions("rally"));
   // The failure a page draws has controls of its own.
   jobs.push({
     app: "operator",

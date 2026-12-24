@@ -447,6 +447,31 @@
       --short: 0px;
     }
   }
+  /* Beside the pane at its narrowest, every key gives a little, so that the last
+   * one keeps its distance from the slant. */
+  @media (min-width: 68.75em) {
+    @container (max-width: 22em) {
+      .hone-keys button:is(.hone-keys *) {
+        min-width: 38px;
+      }
+      .hone-keys__play:is(.hone-keys *) {
+        width: 52px;
+      }
+      .hone-keys__clock:is(.hone-keys *) {
+        margin-left: 4px;
+        font-size: 1.125rem;
+      }
+      .hone-keys__word:is(.hone-keys *):is(button)[data-angle] {
+        padding-inline: 0;
+      }
+      .hone-keys__word[data-angle] > :is(span, svg:last-child) {
+        display: none;
+      }
+      .hone-keys__word[data-angle] > span + svg {
+        display: block;
+      }
+    }
+  }
   @container (max-width: 700px) {
     .hone-keys__of:is(.hone-keys *),
     .hone-keys [data-playerview] span {

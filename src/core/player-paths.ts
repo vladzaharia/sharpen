@@ -18,10 +18,25 @@ export const playerPaths = {
 /** What opens beside a page of the Player app: the first part of the `side` field. */
 export const playerSides = [
   "settings",
+  "sub-requests",
+  "reminders",
+  "duties",
+  "trips",
   "credits",
   "account",
   "blocked",
   "messages",
   "profile",
+  "rink",
+];
+
+/** The same beside a page of Rally. */
+export const rallySides = [
+  "settings",
+  "sub-requests",
+  "reminders",
+  "trips",
+  "credits",
+  "blocked",
   "rink",
 ];

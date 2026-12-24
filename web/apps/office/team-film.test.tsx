@@ -43,6 +43,8 @@ describe("Front Office team analysis", () => {
         busy={false}
         blocked={false}
         change={vi.fn()}
+        film={false}
+        changeFilm={vi.fn()}
       />,
     );
     expect(html).toContain("Hone+");

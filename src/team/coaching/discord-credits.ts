@@ -64,13 +64,10 @@ export function usagePage(c: Training, monthPicker: boolean) {
   }
   const last = shown.at(-1);
   const url = new URL(
-    webUrl(
-      c.staff ? "/apps/gameday/team/settings" : playerPaths.settings,
-      guildId,
-    ),
+    webUrl(c.staff ? "/apps/gameday" : playerPaths.home, guildId),
   );
   url.searchParams.set("team", teamId);
-  url.searchParams.set("tab", "extra-usage");
+  url.searchParams.set("side", `credits/${teamId}`);
   rows.push(
     row(
       c.home,
@@ -80,7 +77,7 @@ export function usagePage(c: Training, monthPicker: boolean) {
       ...(last && entries.length > shown.length
         ? [c.button("usage", "Older activity", `${month}.${last.id}`)]
         : []),
-      link("Open settings", url.href),
+      link("Credits", url.href),
     ),
   );
   return c.page("Credits", lines, rows);

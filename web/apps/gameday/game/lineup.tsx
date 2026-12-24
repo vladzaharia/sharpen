@@ -9,6 +9,7 @@ import {
   Segmented,
 } from "../../../../packages/ui/src";
 import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
+import { wearOf } from "../../../../packages/ui/src/wear";
 import { runningLateWords } from "../../../../src/copy";
 import {
   isSkaterSlot,
@@ -146,6 +147,7 @@ export function LineupBody({
           {rest.map(({ person, slot }) => (
             <ListRow
               key={slot}
+              item={slot}
               lead={<Plate number={person.number} />}
               name={person.name}
               meta={slotTitle(slot)}
@@ -166,9 +168,9 @@ export function WhoIsIn({ game }: Pick<ScreenProps, "game">) {
   if (!inside.length)
     return game.lineupEnabled === false ? <p>Nobody is in yet.</p> : null;
   return (
-    <ul className="rally-game__in">
+    <ul className="rally-game__in" data-plain="">
       {inside.map(({ id, name, number }) => (
-        <li key={id}>
+        <li key={id} data-wear={wearOf(id)}>
           <Plate number={number} />
           <span>{name}</span>
           {game.fallbackGoalies?.includes(id) && <small>Goalie</small>}

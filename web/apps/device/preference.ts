@@ -9,12 +9,12 @@ export const isPlace = (value?: string) =>
   /^(trips|ice)(\.|$)/.test(value ?? "");
 
 /** The side that holds the trips' settings. */
-export const TRIPS_SIDE = "settings/trips";
+export const TRIPS_SIDE = "trips";
 
 /** Whether the trips' settings are drawn in that side, and not on a page of their own. */
 export const Beside = createContext(false);
 
-/** The address of one part in the side: `settings/trips/<page>/<its part>/<trip>`. */
+/** The address of one part in the side: `trips/<page>/<its part>/<trip>`. */
 export const tripsSide = (value?: string, trip?: string) =>
   [TRIPS_SIDE, ...(value ? [...value.split("."), trip] : [])]
     .filter(Boolean)
@@ -29,7 +29,7 @@ export function usePreference() {
   const { trip } = useSearch({ strict: false });
   const side = useSide();
   if (!beside) return { ...page, trip, beside };
-  const path = side.rest.split("/").slice(1);
+  const path = side.rest.split("/").filter(Boolean);
   // Every trip's key has a dash, and no part's name has one.
   const at = path.findIndex((step) => step.includes("-"));
   const parts = at < 0 ? path : path.slice(0, at);

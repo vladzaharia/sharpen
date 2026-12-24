@@ -60,7 +60,15 @@
   --th-tick-h: 5px;
   --th-tick: linear-gradient(#93c414 2px, #f0ffc4 0 3px, #467c05 0);
 }
-[data-worn="patrick"] .ui-stack__block:nth-child(even) {
+[data-worn="patrick"]
+  .ui-stack__block:is(
+    [data-wear="0"],
+    [data-wear="2"],
+    [data-wear="4"],
+    [data-wear="6"],
+    [data-wear="8"],
+    [data-wear="10"]
+  ) {
   --th-tick: linear-gradient(#467c05 2px, #f0ffc4 0 3px, #93c414 0);
 }
 [data-worn="patrick"][data-volume="working"] .ui-stack__block,

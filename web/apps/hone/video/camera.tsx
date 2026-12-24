@@ -32,7 +32,6 @@ import { stamp } from "../../../team/format";
 import { Failure, Pending } from "../../../ui";
 import { ExternalLink } from "../../../workspace";
 import { CostLine, useAccount, useClub } from "../cost-sheet";
-import { CREDITS_TAB } from "../credits";
 import { clock, type HubData, type Screen, type Visit } from "../data";
 import { fixtureOf } from "../replay/paired";
 import { cameraPath, uploadVideo } from "../upload";
@@ -398,13 +397,12 @@ function Upload({
             variant="primary"
             onClick={() =>
               void navigate({
-                to: "/apps/gameday/team/$view",
-                params: { view: "settings" },
+                to: "/apps/gameday",
                 search: {
                   ...search,
                   guild,
                   team: data.team,
-                  tab: CREDITS_TAB,
+                  side: `credits/${data.team}`,
                 },
               })
             }
@@ -581,6 +579,7 @@ export function Camera({
                   return (
                     <ListRow
                       key={c.id}
+                      item={c.id}
                       name={title}
                       meta={`${time} PT · ${clock(c.seconds)}`}
                       badge={
@@ -634,6 +633,7 @@ export function Camera({
                 return (
                   <ListRow
                     key={key}
+                    item={key}
                     name={topics[key].name}
                     meta={goalieQuestions[key]}
                     open={

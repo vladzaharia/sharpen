@@ -7,7 +7,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
 import {
   ChevronLeft,
   ChevronRight,
@@ -35,12 +34,10 @@ import {
   Crest,
   Group,
   LineChange,
-  ListRow,
   Page,
   Pending,
   Poster,
   Roll,
-  RowList,
   Sheet,
   toast,
   useReducedMotion,
@@ -66,8 +63,9 @@ import { useLayer } from "../../shell/layers";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { clock, dayLabel } from "../../team/format";
+import { clock } from "../../team/format";
 import { Failure } from "../../ui";
+import { clubDay } from "./club-zone";
 import { accountOf, CostSheet } from "./cost-sheet";
 import {
   entryView,
@@ -85,6 +83,7 @@ import {
 } from "./credit-view";
 import styles from "./credits.css?url";
 import { useCurrentFilmAccess } from "./entry";
+import { FilmAutoSwitch } from "./film-auto";
 import { iceAction, iceQuery } from "./ice/api";
 import { approval, canStart, type Review } from "./ice/model";
 import { HoneMark } from "./mark";
@@ -177,40 +176,6 @@ function useBalances(scope: Omit<Scope, "team">, teams: CreditTeam[]) {
         failed: !data && errorUpdatedAt > 0,
       })),
   });
-}
-
-/** The place of the credits in the address, as the links in messages have it. */
-export const CREDITS_TAB = "extra-usage";
-
-/** The row in Settings that leads here. */
-export function CreditsRow({
-  teams,
-  at,
-  ...scope
-}: Omit<Scope, "team"> & { teams: CreditTeam[]; at?: string }) {
-  const search = useSearch({ strict: false });
-  const open = useCreditTeams(scope, teams);
-  const first = open.find(({ team }) => team.id === at) ?? open[0];
-  if (!first) return null;
-  return (
-    <RowList
-      className="preference-links"
-      label="Credits"
-      cells={{ lead: true }}
-    >
-      <ListRow
-        lead={<Coins size={21} aria-hidden />}
-        name="Credits"
-        meta={first.left !== undefined && `${first.left} left`}
-        open={
-          <Link
-            to="."
-            search={{ ...search, tab: CREDITS_TAB, team: first.team.id }}
-          />
-        }
-      />
-    </RowList>
-  );
 }
 
 /**
@@ -708,7 +673,7 @@ function Takes({
           <ul className="hone-credits__takes">
             {takes.map((event) => {
               const { name, credits } = features[kindOf(event)];
-              const day = dayLabel(event.startsAt, Date.now() / 1000);
+              const day = clubDay(event.startsAt);
               return (
                 <li className="hone-credits__take" key={event.id}>
                   <span className="hone-credits__frame">
@@ -745,7 +710,7 @@ function Takes({
       {paper && (
         <CostSheet
           title={features[kindOf(paper)].name}
-          fact={dayLabel(paper.startsAt, Date.now() / 1000)}
+          fact={clubDay(paper.startsAt)}
           cost={preview?.credits ?? features[kindOf(paper)].credits}
           payer={payer}
           club={{ id: team, name: costs.team }}
@@ -1067,6 +1032,14 @@ export function Credits({
           ) : (
             <Fragment key={scope.team}>
               <div className="hone-credits__main">
+                {statement.filmAuto !== undefined && (
+                  <FilmAutoSwitch
+                    guild={scope.guild}
+                    team={scope.team}
+                    on={statement.filmAuto}
+                    saved={() => query.refetch()}
+                  />
+                )}
                 {plus && (
                   <Takes
                     scope={scope}

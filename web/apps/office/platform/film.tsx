@@ -134,6 +134,7 @@ export function FilmReview({
               {reservations.map((reservation) => (
                 <ListRow
                   key={reservation.jobId}
+                  item={reservation.jobId}
                   className="list-row--wrap"
                   name={when(reservation.created)}
                   meta={reservation.jobId}

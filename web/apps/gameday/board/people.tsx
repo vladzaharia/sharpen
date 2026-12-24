@@ -116,6 +116,7 @@ export function LineupPeople({
     return (
       <ListRow
         key={person.id}
+        item={person.id}
         lead={
           <Plate
             number={person.number}
@@ -200,6 +201,7 @@ export function LineupPeople({
           .map((at) => (
             <ListRow
               key={at.slot}
+              item={at.slot}
               lead={<Plate state="open" position={at.position ?? undefined} />}
               name={`${places.get(at.slot) ?? slotTitle(at.slot)} is open`}
               open={

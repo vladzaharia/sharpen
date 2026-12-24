@@ -3,6 +3,8 @@ export type Measured = {
   pauses?: [number, number][];
 };
 export const maxWorkoutSeconds = 24 * 60 * 60;
+/** How long after it stopped a session can still be logged at its own hour. */
+export const maxAgoSeconds = 30 * 24 * 60 * 60;
 /** Native bridge instants are epoch milliseconds, like the phone agenda. */
 export type HealthWorkout = {
   id: string;

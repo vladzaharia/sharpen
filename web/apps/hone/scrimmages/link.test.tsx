@@ -6,8 +6,6 @@ import type {
 } from "../../../../src/team/coaching/scrimmage-types";
 import { jerseyReview, jerseyTarget, LinkJersey } from "./link";
 
-vi.mock("./link.css?url", () => ({ default: "/link.css" }));
-
 const date = "2030-01-13";
 const earlier = "2030-01-06";
 const later = "2030-01-20";

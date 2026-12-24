@@ -24,9 +24,8 @@ import { stamp } from "../../../team/format";
 import { SaveWorkout } from "../health";
 import { Choice } from "../practice/catalog";
 import { Heading } from "../practice/drill";
-import { PlannerStyles } from "../practice/planner";
 import { SheetList } from "./routines";
-import { clock, type Tools } from "./tools";
+import type { Tools } from "./tools";
 
 export function ProgressHistory({
   state,
@@ -106,6 +105,7 @@ export function ProgressHistory({
         {history.map(({ item, line }) => (
           <ListRow
             key={item.id}
+            item={item.id}
             name={stamp(item.at, Date.now() / 1000)}
             meta={line.sets.map((s) => doseText(x, s, unit)).join(" · ")}
             open={

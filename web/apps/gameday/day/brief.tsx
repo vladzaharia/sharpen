@@ -18,7 +18,7 @@ import { DetailsPlace } from "../../../shell/place";
 import { Styles } from "../../../shell/styles";
 import { scopedSearch } from "../../../workspace";
 import { DrillPreview } from "../../hone/lesson/preview";
-import { role } from "../../hone/review/tactics";
+import { role } from "../../hone/prep-words";
 import { drillFor } from "../../hone/training-choice";
 import styles from "../brief.css?url";
 import { type JobOf, useDay } from "./context";
@@ -131,6 +131,7 @@ export function BriefBody({ job, turn }: { job: JobOf<"brief">; turn: Turn }) {
               {cues.map((one) => (
                 <ListRow
                   key={one.key}
+                  item={one.key}
                   lead={<Play cue={one} />}
                   name={topics[one.key].right}
                   meta={whose(one)}

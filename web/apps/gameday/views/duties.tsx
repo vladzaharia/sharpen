@@ -561,6 +561,7 @@ function Turns({
           .map((one) => (
             <ListRow
               key={one.personId}
+              item={one.personId}
               lead={
                 <Plate
                   number={one.number}

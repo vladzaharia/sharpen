@@ -1,6 +1,7 @@
 import { Check, SquarePen, Tv, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, ListRow, PlanBar, RowList } from "../../../../packages/ui/src";
+import { BUILD_PLAN } from "../../../../src/copy";
 import { topics } from "../../../../src/team/coaching/topics";
 import { Touches } from "../../../shell/side";
 import { plural } from "../../../team/format";
@@ -47,8 +48,6 @@ export function FilmTouches({
   const { game, list } = film;
   const day = dayName(game.startsAt, data.now);
   const current = list[Math.min(shown.index, list.length - 1)];
-  const { myNumber: number, myColor: color } = game;
-  const viewer = number === undefined ? undefined : { number, color };
   const drill = (current && drillOf(current)) ?? fixesOf(list)[0];
   const others = list.flatMap((moment, index) =>
     moment === current ? [] : [{ moment, index }],
@@ -59,7 +58,7 @@ export function FilmTouches({
         {head && current && (
           <ClipIce
             film={head}
-            own={current.print ?? viewer}
+            own={current.print}
             label={`On the ice at ${replayClock(current.decision)}`}
           >
             {drill && <DrillStill drill={drill.x} />}
@@ -81,6 +80,7 @@ export function FilmTouches({
               {others.map(({ moment, index }) => (
                 <ListRow
                   key={moment.id}
+                  item={moment.id}
                   lead={
                     <Still
                       film={{ id: game.id }}
@@ -164,6 +164,7 @@ export function HoneTouches({
                 <ListRow
                   // biome-ignore lint/suspicious/noArrayIndexKey: a plan can hold a drill twice
                   key={at}
+                  item={name}
                   name={name}
                   meta={`${minutes} min`}
                 />
@@ -172,8 +173,7 @@ export function HoneTouches({
           </>
         )}
         <Button wide onClick={() => go("plan")}>
-          <SquarePen aria-hidden />{" "}
-          {parts.length ? "Open plan" : "Build a plan"}
+          <SquarePen aria-hidden /> {parts.length ? "Open plan" : BUILD_PLAN}
         </Button>
         {more}
         {!staff && log.length > 0 && (
@@ -181,6 +181,7 @@ export function HoneTouches({
             {log.slice(0, 3).map((entry) => (
               <ListRow
                 key={entry.at}
+                item={entry.at}
                 name={when(entry.at, Date.now() / 1000)}
                 meta={`${entry.minutes} min · ${plural(entry.drills.length, "drill")}`}
                 open={<button type="button" onClick={() => go("log")} />}

@@ -3,13 +3,18 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { PageBack } from "../../../shell/back";
+import { Styles } from "../../../shell/styles";
 import { scrollerOf } from "../../scroller";
 import { stopPlayback } from "../lesson";
 import { reviewLink } from "../links";
 import { useHonePages } from "../pages";
+import { Prep } from "../prep";
+import prep from "../prep.css?url";
+import { MyPrep } from "../prep-mine";
+import { Meeting, Opponent, Scouting } from "../prep-scout";
+import { Match, Matchups } from "../prep-versus";
 import { Film } from "./findings";
 import { JerseyDispute } from "./jersey-dispute";
-import { Match, Matchups } from "./matchups";
 import {
   type Page,
   personalGame,
@@ -19,11 +24,10 @@ import {
   reviewScope,
   type Surface,
 } from "./model";
-import { PlayerReview, Players, Preparation } from "./personal";
+import { PlayerReview, Players } from "./personal";
 import { reportLink } from "./report-model";
 import styles from "./review.css?url";
-import { Meeting, Opponent, Scouting } from "./scouting";
-import { Brief, Team } from "./team";
+import { Team } from "./team";
 
 function first({
   start,
@@ -41,7 +45,9 @@ function first({
     return reportLink(data, start, opponentRef, game);
   switch (start) {
     case "prep":
-      return { name: "prep", ...(staff && prep) };
+      return { name: "prep", ...prep };
+    case "team":
+      return { name: "team", game, key: prep?.key };
     case "review":
       if (staff && !player)
         return { name: "team", game: game ?? data.last?.id };
@@ -55,6 +61,17 @@ function first({
     default:
       return { name: start, game };
   }
+}
+
+function phaseName(
+  { next, now }: ReviewProps["data"],
+  { phase }: { phase?: number },
+  staff: boolean,
+) {
+  // A player has no bench: the page is the same until the game is over.
+  if (!staff) return phase === 2 ? "After the game" : "Game prep";
+  const at = phase ?? (!next ? 2 : next.startsAt <= now ? 1 : 0);
+  return ["Before the game", "Bench cues", "After the game"][at];
 }
 
 function title(page: Page, staff: boolean) {
@@ -85,12 +102,12 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
   switch (page.name) {
     case "prep":
       return surface.staff ? (
-        <Brief surface={surface} phase={page.phase} selected={page.key} />
+        <Prep surface={surface} phase={page.phase} selected={page.key} />
       ) : (
-        <Preparation surface={surface} />
+        <MyPrep surface={surface} phase={page.phase} selected={page.key} />
       );
     case "team":
-      return <Team surface={surface} game={page.game} />;
+      return <Team surface={surface} game={page.game} selected={page.key} />;
     case "review":
       return (
         <PlayerReview surface={surface} game={page.game} player={page.player} />
@@ -112,7 +129,14 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
         />
       );
     case "meeting":
-      return <Meeting surface={surface} game={page.game} reads={page.reads} />;
+      return (
+        <Meeting
+          surface={surface}
+          game={page.game}
+          club={page.club}
+          reads={page.reads}
+        />
+      );
     case "matchups":
       return <Matchups surface={surface} game={page.game} />;
     case "match":
@@ -242,6 +266,8 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   const surface: Surface = {
     data,
     staff,
+    color: props.color,
+    logo: props.logo,
     reports,
     observations: {
       choice: view.choice,
@@ -261,6 +287,19 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     practice: (drill, detail) => practice(drill, detail, leave()),
     open,
     report,
+    stepOut(to) {
+      const prior = pages?.previous?.review?.page;
+      const begun = data.next && data.next.startsAt <= data.now;
+      if (prior?.name === "prep" && (prior.phase ?? (begun ? 1 : 0)) !== 1)
+        return back();
+      stopPlayback();
+      pages?.open(
+        reviewLink(to),
+        { review: { page: to, top: -1 } },
+        { review: capture() },
+        "replace",
+      );
+    },
     select(next, choice) {
       // The game picker can return to the overview that opened this row.
       // Keep focus on the picker and avoid a second copy of that visit.
@@ -298,6 +337,34 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
       );
     },
   };
+  const whole =
+    allowed &&
+    (page.name === "prep" ||
+      page.name === "team" ||
+      page.name === "scouting" ||
+      page.name === "opponent" ||
+      page.name === "meeting" ||
+      page.name === "matchups" ||
+      page.name === "match");
+  if (whole)
+    return (
+      <div className="hone-prep" ref={root} tabIndex={-1}>
+        <Styles href={prep} />
+        <fieldset className="hone-prep__field" disabled={props.busy}>
+          <PageBack
+            onBack={back}
+            disabled={props.busy}
+            listed={pages?.fromHome}
+          />
+          <h1 className="sr-only">
+            {page.name === "prep"
+              ? phaseName(data, page, staff)
+              : title(page, staff)}
+          </h1>
+          {screen(page, surface, clip)}
+        </fieldset>
+      </div>
+    );
   return (
     <div className="app-content hone-review" ref={root} tabIndex={-1}>
       <link rel="stylesheet" href={styles} precedence="hone-review" />
@@ -346,7 +413,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
             <Button
               className="hr-team-link"
               variant="quiet"
-              aria-label="Team review"
+              aria-label="Team findings"
               onClick={() => open({ name: "team", game: teamDate })}
             >
               Team <ArrowRight size={16} aria-hidden />

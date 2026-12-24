@@ -2,9 +2,13 @@
 import { readFileSync } from "node:fs";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { fixtureMedia } from "./browser-media.mjs";
+import { creditFixture } from "./credit-checks.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
-import { fixture as honeData } from "./hone-browser-fixture.mjs";
+import { fixture as honeData, mockHone } from "./hone-browser-fixture.mjs";
+import { iceCatalog } from "./hone-ice-fixture.mjs";
+import { planRead } from "./hone-plan-read.mjs";
+import { sessions } from "./hone-replay-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
@@ -30,9 +34,61 @@ const dashboard = JSON.parse(
 /** The hub of one team, as Hone's own fixture builds it. */
 const hub = (hone, staff) =>
   honeData(
-    { id: "t1", name: "Blue Team", logo: null, color: "#ffca46", hone },
+    { id: "t1", name: "Ice Owls", logo: null, color: "#ffca46", hone },
     staff,
   );
+
+/** An entry whose team has scrimmages to show. */
+const filmed = (entry, app) => ({
+  ...entry,
+  async open(harness) {
+    const page = await entry.open(harness);
+    const staff = app === "gameday";
+    await page.route(`${origin}/api/${app}/hone**`, (route) =>
+      route.fulfill({
+        json: {
+          ...hub("plus", staff),
+          scrimmages: {
+            sessions: sessions(staff),
+            ...(staff && { version: "a".repeat(24), roster: [] }),
+          },
+          guildId,
+        },
+      }),
+    );
+    return page;
+  },
+});
+/** A session held on its first drill, as the tab keeps it for a page loaded again. The place is
+ * said as the page asks for it: the app completes its address first. */
+function running(page, now) {
+  return page.addInitScript(
+    ({ at }) => {
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (key) {
+        if (key !== "sharpen:hone:session") return read.call(this, key);
+        return JSON.stringify({
+          skate: {
+            drills: [0, 1, 2],
+            people: 2,
+            goalie: false,
+            participants: ["p1", "p2"],
+          },
+          run: { step: 0, rest: false, total: 480_000, left: 480_000 },
+          offset: 0,
+          started: at,
+          at,
+          place: JSON.stringify([location.pathname, location.search, "p1"]),
+        });
+      };
+    },
+    { at: now * 1000 },
+  );
+}
+
+/** The team's read, with the training pages' state when a page asks for one. */
+const honeRead = (read, plan, now = PINNED_NOW) =>
+  plan ? planRead(read, plan, now) : read;
 
 /** A signed-in player, on a desktop and on a phone. `edit` changes what single reads answer. */
 function stride(name, path, options) {
@@ -43,7 +99,7 @@ function stride(name, path, options) {
 }
 
 function at(viewport, name, path, options = {}) {
-  const { scenario = "day", mock, edit = {}, side, wear } = options;
+  const { scenario = "day", mock, edit = {}, side, wear, plan, run } = options;
   const [route, query] = path.split("?");
   return {
     name: `stride ${name}`,
@@ -68,9 +124,13 @@ function at(viewport, name, path, options = {}) {
       state.sharpening ??= sharpeningPayload(state.now);
       await page.route(`${origin}/api/player/hone**`, (route) =>
         route.fulfill({
-          json: { ...hub(edit.hone ?? "training", false), guildId },
+          json: {
+            ...honeRead(hub(edit.hone ?? "training", false), plan),
+            guildId,
+          },
         }),
       );
+      if (run) await running(page, PINNED_NOW);
       for (const [read, change] of Object.entries(edit))
         if (read !== "hone")
           await page.route(
@@ -98,9 +158,17 @@ const rostered = (hone) => ({
 const blocks = {
   "/api/people/blocks": () => ({
     players: [],
-    blocked: [{ id: "block-1", name: "Sam", at: PINNED_NOW - 86400 }],
+    blocked: [{ id: "block-1", name: "Dolo", at: PINNED_NOW - 86400 }],
   }),
 };
+
+const training = [
+  ["plan, empty", "plan", "empty"],
+  ["plan", "plan", "full"],
+  ["shared practice, empty", "shared", "empty"],
+  ["shared practice", "shared", "full"],
+  ["running session", "plan", "full", true],
+];
 
 const stridePages = [
   stride("next, a game tonight", ""),
@@ -131,6 +199,13 @@ const stridePages = [
   }),
   stride("training", "/hone"),
   stride("Hone+", "/hone", { mock: rostered("plus"), edit: { hone: "plus" } }),
+  stride("open ice", "/hone?section=ice", {
+    mock: rostered("plus"),
+    edit: {
+      hone: "plus",
+      "/api/player/hone/ice": () => iceCatalog().catalog,
+    },
+  }),
   stride("sharpening", "/sharpening"),
   stride("my season", "/profile", { mock: { meFields: {} } }),
   stride("my season, without numbers", "/profile", {
@@ -143,8 +218,8 @@ const stridePages = [
       ...blocks,
       "/api/player/players/p3": () => ({
         personId: "p3",
-        name: "Sam Ortiz",
-        numeral: "17",
+        name: "Dolo",
+        numeral: "3",
         kind: "skater",
         positions: ["W"],
         teams: [teams[0]],
@@ -164,10 +239,26 @@ const stridePages = [
     wear: "holidays",
     mock: { meFields: {} },
   }),
+  ...stride("scrimmages", "/hone?section=scrimmages", {
+    mock: rostered("plus"),
+    edit: { hone: "plus" },
+  }).map((entry) => filmed(entry, "player")),
+  // The training plan, what is shared and a session on the ice.
+  ...training.map(([name, section, plan, run]) =>
+    stride(name, `/hone?section=${section}`, {
+      plan,
+      run,
+      mock: rostered("plus"),
+      edit: { hone: "plus" },
+    }),
+  ),
   // What opens beside Next.
   ...[
     "settings",
-    "settings/duties",
+    "sub-requests",
+    "reminders",
+    "duties",
+    "trips",
     "credits",
     "account",
     "profile",
@@ -184,16 +275,18 @@ const stridePages = [
 ].flat();
 
 /** A Captain's Rally, from its harness. */
-function rally(name, path, setup, hone = "plus") {
+/** `film` is what Hone's own fixture serves instead of the plain hub. */
+function rally(name, path, { setup, hone = "plus", plan, run, film } = {}) {
   return {
     name: `rally ${name}`,
     width: DESKTOP.width,
     url: `${origin}/apps/gameday${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
     async open(harness) {
-      const { page, context, server } = await harness.open(
+      const opened = await harness.open(
         ["desktop", DESKTOP.width, DESKTOP.height],
         setup,
       );
+      const { page, context, server } = opened;
       await context.clock.install({ time: server.now * 1000 });
       await context.clock.pauseAt(server.now * 1000 + 1000);
       // What the harness does not serve, as a team with nothing to list answers it.
@@ -210,11 +303,29 @@ function rally(name, path, setup, hone = "plus") {
           json: { progress: {}, available: [], csrf: "csrf" },
         }),
       );
+      // Settings says what the person has chosen.
+      await page.route(`${origin}/api/player/me**`, (route) =>
+        route.fulfill({ json: mePayload() }),
+      );
       await page.route(`${origin}/api/people/blocks**`, (route) =>
         route.fulfill({ json: blocks["/api/people/blocks"]() }),
       );
-      await page.route(`${origin}/api/gameday/hone**`, (route) =>
-        route.fulfill({ json: { ...hub(hone, true), guildId } }),
+      if (film) await mockHone(opened, origin, { staff: true, ...film });
+      else
+        await page.route(`${origin}/api/gameday/hone**`, (route) =>
+          route.fulfill({
+            json: { ...honeRead(hub(hone, true), plan, server.now), guildId },
+          }),
+        );
+      if (run) await running(page, server.now);
+      await page.route(`${origin}/api/gameday/hone/ice?*`, (route) =>
+        route.fulfill({ json: iceCatalog().catalog }),
+      );
+      // A Captain's own credits stand beside the team's.
+      await page.route(`${origin}/api/player/credits?*`, (route) =>
+        route.fulfill({
+          json: creditFixture(new URL(route.request().url()), true),
+        }),
       );
       return page;
     },
@@ -236,6 +347,17 @@ const rallyPages = [
     "settings",
     "subs",
   ].map((view) => rally(view, `/team/${view}`)),
+  rally("open ice", "/team/hone?section=ice"),
+  rally("team findings", "/team/hone?team=t1&section=team", {
+    film: { tier: "plus", drawn: true },
+  }),
+  rally("team film", "/team/hone?team=t1&section=findings&subject=recordings", {
+    film: { tier: "plus", archive: true, learning: true, drawn: true },
+  }),
+  filmed(rally("scrimmages", "/team/hone?section=scrimmages"), "gameday"),
+  ...training.map(([name, section, plan, run]) =>
+    rally(name, `/team/hone?section=${section}`, { plan, run }),
+  ),
 ];
 
 /** A page with a browser context of its own. `routes` says what its reads answer. */
@@ -279,7 +401,7 @@ const home = own(
         ? route.fulfill({
             json: {
               apps: [
-                server("player", "Blue Team"),
+                server("player", "Ice Owls"),
                 server("gameday", "Ice Owls"),
                 server("sharpening", "Walk-in"),
               ],
@@ -300,9 +422,9 @@ const homeSide = [
     `${origin}/apps?from=app&guild=${guildId}&side=profile`,
     PINNED_NOW,
     async (page) => {
-      const player = server("player", "Blue Team");
+      const player = server("player", "Ice Owls");
       player.servers[0].guildId = guildId;
-      player.servers[0].identity = { name: "Kim", number: "19" };
+      player.servers[0].identity = { name: "Hollander", number: "24" };
       // It answers `/api/profile` and `/api/player/me` too.
       await mockPlayer(page, origin, { apps: [player] });
     },
@@ -320,9 +442,9 @@ const accountSide = [
     `${origin}/apps?from=app&guild=${guildId}&side=account`,
     PINNED_NOW,
     async (page) => {
-      const player = server("player", "Blue Team");
+      const player = server("player", "Ice Owls");
       player.servers[0].guildId = guildId;
-      player.servers[0].identity = { name: "Kim", number: "19" };
+      player.servers[0].identity = { name: "Hollander", number: "24" };
       await mockPlayer(page, origin, { apps: [player] });
       await mockAccount(page, origin);
     },

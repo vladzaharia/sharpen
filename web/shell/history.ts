@@ -443,7 +443,8 @@ export function shellHistory(
       const inPlace = step.kind === "replace";
       // A step inside the side leaves alone what stands over it.
       const inside =
-        inPlace && side.split("/", 1)[0] === at.side.split("/", 1)[0];
+        inPlace &&
+        plain(side).split("/", 1)[0] === plain(at.side).split("/", 1)[0];
       if (open.length && !inside) {
         waiting = { step };
         return;

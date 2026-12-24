@@ -121,6 +121,7 @@ export function SessionList({
         return (
           <ListRow
             key={session.id}
+            item={session.id}
             className="session-row list-row--wrap"
             name={session.description}
             tour={session.id === upcoming[0]?.id ? "session-first" : undefined}

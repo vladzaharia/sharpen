@@ -2,6 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { AddButton, Sweater } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { PLAYER_ADD, SUSPENDED } from "../../../src/copy";
 import type {
   GamedayPlayer,
@@ -132,11 +133,13 @@ export function Rail({
           <ul
             key={rack[0]?.personId}
             className="stride-season__rail-rack"
+            data-plain=""
             style={{ "--n": many } as CSSProperties}
           >
             {rack.map((player, column) => (
               <li
                 key={player.personId}
+                data-wear={wearOf(player.personId)}
                 style={
                   {
                     "--i": column,

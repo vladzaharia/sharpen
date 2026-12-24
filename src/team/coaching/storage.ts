@@ -308,10 +308,17 @@ onGameMerged(
   "coaching",
   (sql, from, to) => {
     sql.exec("UPDATE hone_jobs SET game_id=? WHERE game_id=?", to, from);
+    // The survivor's own automatic order stands; otherwise it takes this one.
+    sql.exec(
+      "UPDATE OR IGNORE hone_film_auto SET game_id=? WHERE game_id=?",
+      to,
+      from,
+    );
+    sql.exec("DELETE FROM hone_film_auto WHERE game_id=?", from);
     disputeMergedAssignments(sql, to);
     // The survivor keeps one reviewed film set but adopts the absorbed
     // game's date and kind immediately after these handlers run.
     disputeFilmConflicts(sql, to, from);
   },
-  { tables: ["hone_jobs"], after: ["film", "attendance"] },
+  { tables: ["hone_jobs", "hone_film_auto"], after: ["film", "attendance"] },
 );

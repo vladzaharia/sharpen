@@ -69,6 +69,7 @@ export function FillSlot({
               return (
                 <ListRow
                   key={row.slot}
+                  item={row.slot}
                   lead={<Plate number={person?.number} />}
                   name={person?.name ?? ""}
                   meta={slotTitle(row.slot)}

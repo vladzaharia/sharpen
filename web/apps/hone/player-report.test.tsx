@@ -73,7 +73,7 @@ vi.mock("@tanstack/react-router", async (load) => ({
   },
 }));
 
-const target = { id: "selected", name: "Kim", number: "0" };
+const target = { id: "selected", name: "Hollander", number: "0" };
 const other = { ...target, id: "other" };
 const at = Date.UTC(2030, 0, 7, 2) / 1000;
 function read(key: Metric = "touch"): Finding {
@@ -95,7 +95,7 @@ function read(key: Metric = "touch"): Finding {
       {
         id: "latest",
         at,
-        title: "Bears",
+        title: "Lakers",
         hits: 1,
         seen: 3,
         unclear: 1,
@@ -111,7 +111,7 @@ function recap(role: Recap["role"]): Recap {
     name: target.name,
     number: 0,
     role,
-    title: "Bears",
+    title: "Lakers",
     gameId: "latest",
     startsAt: at,
     seconds: 380,
@@ -136,7 +136,7 @@ function recap(role: Recap["role"]): Recap {
 }
 
 function fixture(rank: "captain" | "alternate" = "captain") {
-  const self = { id: rank, name: "Sam", number: "8" };
+  const self = { id: rank, name: "Dolo", number: "3" };
   const viewer = { discordId: "account", personId: self.id };
   const team: Today["teams"][number] = {
     id: "club",
@@ -277,12 +277,12 @@ describe("Rally player sheet", () => {
         [["workshop", "server", "gameday", "hone", "club"]],
       ]);
       expect(html).toContain("Contact");
-      expect(html).toContain("Bears · Jan 6");
+      expect(html).toContain("Lakers · Jan 6");
       expect(html).toContain(topics.touch.action);
       expect(html).toContain(
-        "Wall receptions · <strong>1 of 3</strong> reviewed wall passes",
+        "Wall receptions · <strong>1 of 3</strong> wall passes",
       );
-      expect(html).toContain("1 unclear, excluded");
+      expect(html).not.toContain("unclear");
       expect(html).not.toMatch(/Ravens|3 of 7|Private|rating|standings/i);
       expect(linked).toHaveBeenCalledTimes(1);
       expect(linked).toHaveBeenCalledWith(
@@ -417,7 +417,7 @@ describe("Rally player sheet", () => {
     data.reviews = [recap("goalie")];
     const html = render();
     expect(html).toContain(topics.hold.action);
-    expect(html).toContain("<strong>0 of 1</strong> reviewed shot in reach");
+    expect(html).toContain("<strong>0 of 1</strong> shot in reach");
     expect(html).not.toContain(topics.touch.action);
     expect(html).not.toMatch(/Private|Pause at release|on ice|in net/);
   });

@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { createContext, type ReactNode, useContext } from "react";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { dayLabel, gameDateTime } from "../../../src/core/game-clock";
 import { Crest, type CrestTeam, DayBlock } from "../../brand";
 import {
@@ -46,6 +47,8 @@ export function CalendarTime({
 }
 
 type RowProps = CalendarTimeProps & {
+  /** The id of the game, for a row outside the calendar. */
+  item?: string;
   title: ReactNode;
   team?: string | null;
   marker?: CrestTeam | null;
@@ -64,6 +67,7 @@ type RowProps = CalendarTimeProps & {
 /** The crest stays with the name. Answers, game links and supplementary
  * controls are siblings so the same row can also appear in Game details. */
 export function CalendarRow({
+  item,
   title,
   team,
   marker,
@@ -78,6 +82,7 @@ export function CalendarRow({
   ...clock
 }: RowProps) {
   const entry = useContext(CalendarEntry);
+  const worn = item ?? entry?.key;
   const start = gameDateTime(clock.startsAt, clock.timeZone).toPlainDate();
   const date = entry ? Temporal.PlainDate.from(entry.day) : start;
   const today =
@@ -111,7 +116,12 @@ export function CalendarRow({
     </span>
   );
   return (
-    <li className="calendar-row" data-bar={bar} data-calendar-key={entry?.key}>
+    <li
+      className="calendar-row"
+      data-bar={bar}
+      data-calendar-key={entry?.key}
+      data-wear={worn && wearOf(worn)}
+    >
       <time dateTime={date.toString()}>
         <DayBlock
           weekday={weekday(date)}

@@ -3,6 +3,7 @@ import { CalendarClock, ClipboardList, Clock3 } from "lucide-react";
 import { Empty, Plate } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { cycles, pairs, passes, WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { reservationArrival } from "../../../src/session-state";
@@ -262,7 +263,11 @@ function Roster({
       {rows.length ? (
         <ul className="grind-session-page__list">
           {rows.map((row) => (
-            <li key={row.id} data-chosen={selected === row.id || undefined}>
+            <li
+              key={row.id}
+              data-wear={wearOf(row.id)}
+              data-chosen={selected === row.id || undefined}
+            >
               <time>{row.time}</time>
               <Plate number={row.number} />
               <div>

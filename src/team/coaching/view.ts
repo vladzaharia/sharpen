@@ -11,6 +11,7 @@ import { type DraftInsights, draftInsights } from "../smartmatch/insights";
 import { lineupSettings } from "../smartmatch/method";
 import { type DraftRoster, draftLabels } from "../smartmatch/reasons";
 import { type GameLine, gameLines } from "../stats";
+import { fixtureHome, opponentMark, teamMarks } from "../team-marks";
 import { type Evidence, reviewEvidence } from "./evidence";
 import { type FilmSide, filmSides } from "./film-sides";
 import { iceReviewSql } from "./ice-sql";
@@ -42,6 +43,12 @@ export type HoneGame = {
   title: string;
   rink?: string;
   opponent: string;
+  /** The other club's color. Without one the page keeps its own paint. */
+  color?: string;
+  /** Whether we are the home team, which changes last. */
+  home?: boolean;
+  /** The final score, ours first. */
+  score?: [number, number];
   startsAt: number;
   endsAt: number;
   kind: string;
@@ -64,6 +71,8 @@ export type HoneData = {
   team: string;
   name: string;
   now: number;
+  /** The team's. Every date a person reads is in it. */
+  timeZone?: string;
   hone: boolean;
   plus: boolean;
   practice: PracticeState;
@@ -137,6 +146,11 @@ function gameView(
 ): HoneGame | null {
   if (!game) return null;
   const id = game.id;
+  const home = fixtureHome(game);
+  const color = opponentMark(
+    game,
+    teamMarks(sql, [game.opponent_team_id]),
+  ).opponentColor;
   const roster = readRoster(sql, id);
   const available = game.status === "scheduled" ? seated(sql, id) : null;
   const published =
@@ -202,6 +216,12 @@ function gameView(
       game.kind === "game" || game.kind === "playoff"
         ? resolvedOpponent(sql, game)
         : "",
+    ...(color && { color }),
+    ...(home !== null && { home }),
+    ...(game.goals_for !== null &&
+      game.goals_against !== null && {
+        score: [game.goals_for, game.goals_against] as [number, number],
+      }),
     startsAt: game.starts_at,
     endsAt: game.ends_at,
     spot,

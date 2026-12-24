@@ -22,6 +22,8 @@ export const ACCESS_ERRORS = {
   servers: "We couldn’t load your Discord servers. Try again in a moment.",
   apps: "We couldn’t load your apps. Try again in a moment.",
   membership: "We couldn’t check your Discord access. Try again in a moment.",
+  lists:
+    "We couldn’t load this server’s channels and roles. Try again in a moment.",
   denied:
     "You don’t have access to this server. Check your Discord account or ask a server admin.",
   "timed-out": "You’re timed out in this server. Try again when it ends.",
@@ -1396,8 +1398,16 @@ export const TEAM_LINEUPS = "Team lineups";
 export const ALLOW_HONE = "Allow Hone";
 export const HONE_PLUS = "Hone+";
 export const MANAGE_FILM = "Manage film";
+export const FILM_AUTO = "LiveBarn Pano for every game";
 export const UPLOAD_GOALIE_CLIP = "Upload goalie clip";
 export const GOALIE_TRAINING = "Goalie training";
+/** Ice training is a "plan" before the ice and a "session" on it. */
+export const BUILD_PLAN = "Build a plan";
+export const REBUILD_PLAN = "Rebuild plan";
+export const SHARE_PLAN = "Share plan";
+export const SHARED_PLANS = "Shared plans";
+export const NO_SHARED_PLANS = "No shared plans";
+export const END_SESSION = "End session";
 export const TRAINING_TITLES = {
   onice: "OnIce Training",
   away: "TrainAway Training",

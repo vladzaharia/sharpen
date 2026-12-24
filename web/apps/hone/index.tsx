@@ -32,6 +32,7 @@ import { Failure, Pending } from "../../ui";
 
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
+import { setClubZone } from "./club-zone";
 import { type HubData, honeQuery, type Screen } from "./data";
 import { Hub } from "./hub";
 import { Standing, Unread } from "./hub/states";
@@ -87,6 +88,7 @@ type Props = {
   name?: string;
   /** The team's own color. */
   color?: string;
+  logo?: string | null;
 };
 
 export function Hone(props: Props) {
@@ -99,7 +101,7 @@ export function Hone(props: Props) {
   );
 }
 
-function Workspace({ guild, team, staff, name, color }: Props) {
+function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const options = honeQuery(guild, team, staff);
   const query = useQuery(options);
   const client = useQueryClient();
@@ -107,7 +109,8 @@ function Workspace({ guild, team, staff, name, color }: Props) {
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
   const { visit, navigate, select, back, pane, origin, nested } =
-    useHoneHistory(guild, team);
+    useHoneHistory(guild, team, query.data?.practice.self?.id);
+  setClubZone(query.data?.timeZone);
   const {
     page,
     at,
@@ -197,9 +200,21 @@ function Workspace({ guild, team, staff, name, color }: Props) {
   }, [surface, pane]);
   const retry = () => void query.refetch();
   const read = data?.guildId === guild && data.team === team;
-  // Workouts keep what was read when a newer read does not come, unless refused.
+  const training =
+    typeof page === "number" ||
+    page === "onice" ||
+    page === "goalies" ||
+    page === "plan" ||
+    page === "skate" ||
+    page === "sessions" ||
+    page === "library" ||
+    page === "log" ||
+    page === "shared" ||
+    page === "basics";
+  // Workouts and ice training, a running session with them, keep what was read
+  // when a newer read does not come, unless refused.
   const refused = query.error instanceof ApiError && query.error.status < 500;
-  const kept = page === "away" && read && !refused;
+  const kept = (page === "away" || training) && read && !refused;
   if (query.error && !kept) {
     if (page !== "away" || refused)
       return (
@@ -252,14 +267,14 @@ function Workspace({ guild, team, staff, name, color }: Props) {
       setBusy(false);
     }
   };
-  const send = async (change: PracticeChange) => {
+  const send = async (change: PracticeChange, id?: string) => {
     const saved = await write(
       {
         action: "practice",
         revision: data.practice.revision,
         change,
       },
-      change.op === "watch" ? change.result.id : undefined,
+      change.op === "watch" ? change.result.id : id,
     );
     if (saved && phone?.native) phone.refresh();
     return saved;
@@ -270,6 +285,7 @@ function Workspace({ guild, team, staff, name, color }: Props) {
   const shared = {
     data,
     color,
+    logo,
     jump,
     staff,
     go,
@@ -321,13 +337,17 @@ function Workspace({ guild, team, staff, name, color }: Props) {
     <Review
       {...target}
       staff={staff}
+      color={color}
+      logo={logo}
       start={start}
       move={visit.move}
       choice={{ spacing: filters?.spacing, teamNote: filters?.teamNote }}
       prep={
         page === "prep"
           ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }
-          : undefined
+          : page === "team"
+            ? { key: isMetric(detail) ? detail : undefined }
+            : undefined
       }
       busy={busy}
       clip={clip}
@@ -406,18 +426,7 @@ function Workspace({ guild, team, staff, name, color }: Props) {
         />
       );
     }
-    if (
-      typeof page === "number" ||
-      page === "onice" ||
-      page === "goalies" ||
-      page === "plan" ||
-      page === "skate" ||
-      page === "sessions" ||
-      page === "library" ||
-      page === "log" ||
-      page === "shared" ||
-      page === "basics"
-    )
+    if (training)
       return (
         <Practice
           learning={plus ? data.learning : undefined}
@@ -544,10 +553,10 @@ function Workspace({ guild, team, staff, name, color }: Props) {
         </FilmSides>
       );
     }
-    if (page === "scrimmages" && plus && data.scrimmages?.sessions.length)
+    if (page === "scrimmages" && plus)
       return (
         <Scrimmages
-          history={data.scrimmages}
+          history={data.scrimmages ?? { sessions: [] }}
           reviews={data.reviews}
           guild={data.guildId}
           origin={origin}

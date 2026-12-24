@@ -27,18 +27,11 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  BLOCKED_PEOPLE,
-  RULEBOOK,
-  SEASON,
-  SUB_LIST,
-  SUBS,
-} from "../../../src/copy";
+import { RULEBOOK, SEASON, SUB_LIST, SUBS } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { useRinkTab } from "../../rinks/browse";
+import type { Search } from "../../router";
 import { serverNowMs } from "../../session-clock";
-import { useBlockedCount } from "../../shell/account/block";
-import { Sign } from "../../shell/sign";
 import { plural } from "../../team/format";
 import {
   Button,
@@ -83,7 +76,7 @@ import {
 import { RallyPage } from "./page";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll";
-import { Settings } from "./settings";
+import { Settings, ToSide } from "./settings";
 import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
 import { useTeam } from "./team";
 import { WrapUp } from "./wrap-up";
@@ -103,7 +96,6 @@ const views = import.meta.glob<{
 
 /** A view's heading before its file is in, or when the file cannot be had. */
 const VIEW_NAMES: Record<string, string> = {
-  blocked: BLOCKED_PEOPLE,
   calendar: "Calendar",
   discipline: "Suspensions",
   events: "Team events",
@@ -171,6 +163,8 @@ function LegacyTeamView({ view }: { view: "games" | "add-player" }) {
   return <Pending page />;
 }
 
+const toBlocked = (search: Search): Search => ({ ...search, side: "blocked" });
+
 /** These stand over Next: a sheet on a phone, a pane beside it on a desktop. */
 const OVER = {
   subs: {
@@ -203,6 +197,8 @@ export function GameDay() {
         <LegacyTeamView key={view} view={view} />
       ) : view === "settings" ? (
         <Settings />
+      ) : view === "blocked" ? (
+        <ToSide to={toBlocked} />
       ) : view === "subs" || view === "find-sub" ? (
         <GateName.Provider value={OVER[view].title}>
           <Home over={OVER[view]} />
@@ -237,7 +233,6 @@ function TeamView({ view }: { view: string }) {
     !list.error &&
     (!today || !!team);
   usePageDefaults({ guild, team: team?.id });
-  const blocked = useBlockedCount(guild);
   const search = useSearch({ strict: false });
   const types = calendar ? rallySelection(search).types?.split(",") : undefined;
   const load = views[`./views/${view}.tsx`];
@@ -274,12 +269,6 @@ function TeamView({ view }: { view: string }) {
             }
           : undefined
       }
-      {...(view === "blocked" && {
-        sign: <Sign of="blocked" />,
-        paint: "steel" as const,
-        wide: true,
-        fact: blocked,
-      })}
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}

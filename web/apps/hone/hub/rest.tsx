@@ -30,6 +30,7 @@ import {
   RowList,
   ToScale,
 } from "../../../../packages/ui/src";
+import { START_SESSION } from "../../../../src/copy";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
 import {
   scrimmageKey,
@@ -156,7 +157,7 @@ export function planBlock({
             disabled={busy || !ready}
             onClick={() => go("skate")}
           >
-            <Play aria-hidden /> {staff ? "Run practice" : "Start session"}
+            <Play aria-hidden /> {START_SESSION}
           </Button>
         </div>
         <Foot>
@@ -369,6 +370,7 @@ function Games({ data, staff }: HomeProps) {
           g ? (
             <ListRow
               key={g.id}
+              item={g.id}
               name={
                 g === last
                   ? "Game report"
@@ -503,6 +505,7 @@ function Started({
           {sheet.lines.map((line) => (
             <ListRow
               key={line.id}
+              item={line.id}
               name={movementFor(line.id).title}
               fact={<b className="hone-home__min">{dose(line)}</b>}
             />

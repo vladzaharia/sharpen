@@ -242,6 +242,7 @@ function Past({ x, state, open }: Room & { x: Exercise }) {
         {rows.slice(0, 6).map(({ item, line, unit }) => (
           <ListRow
             key={item.id}
+            item={item.id}
             open={
               <button type="button" onClick={() => open(`log-${item.id}`)} />
             }

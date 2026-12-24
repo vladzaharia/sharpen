@@ -22,10 +22,10 @@ import { canEstimate, firstTrip, upcoming } from "./plans";
 import { Beside, isPlace, usePreference } from "./preference";
 import { nextTime } from "./timeline";
 
-/** Stride's open beside a page, Rally's stand on one. */
+/** They open beside the page the person is on. */
 export function PlanPreferences(props: { phone: Phone; player: boolean }) {
   return (
-    <Beside value={props.player}>
+    <Beside value>
       <Parts {...props} />
     </Beside>
   );
@@ -49,6 +49,7 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
   const row = ([key, Icon, summary]: Row) => (
     <ListRow
       key={key}
+      item={key}
       name={menu[key]}
       lead={<Icon size={21} aria-hidden />}
       meta={summary}

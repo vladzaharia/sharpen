@@ -171,9 +171,11 @@ export async function run(h, size) {
             .locator(".parts-rulebook__back")
             .getByRole("link", { name, exact: true })
             .click();
+  // From another page: over the book itself, its row only closes Settings.
+  await page.goto(url(""));
   await h.toPlace(page, "Settings");
   const settings = page
-    .getByRole("list", { name: "Settings" })
+    .locator(".stride-settings")
     .getByRole("link", { name: "Rulebook" });
   await settings.focus();
   await noOverflow(t, "Rulebook in Settings");

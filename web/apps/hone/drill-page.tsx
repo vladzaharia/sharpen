@@ -70,10 +70,10 @@ export function DrillPage(props: Props) {
       <Film key={`${x.idKey}-${x.selectedCount}`} {...props} />
       {useSide() ? (
         <Touches of={`${x.idKey}-${x.selectedCount}`} title={x.title}>
-          <Details {...props.choice} />
+          <DrillNotes {...props.choice} />
         </Touches>
       ) : (
-        <Details {...props.choice} />
+        <DrillNotes {...props.choice} />
       )}
     </article>
   );
@@ -289,12 +289,13 @@ export function DrillPeek({
           {inPlan ? "In plan" : "Add to plan"}
         </Button>
       </div>
-      <Details {...choice} />
+      <DrillNotes {...choice} />
     </div>
   );
 }
 
-function Details({ i, x }: DrillChoice) {
+/** Everything written about a drill. */
+export function DrillNotes({ i, x }: DrillChoice) {
   const { difficulty, intensity } = ratingFor(x);
   const { selectedCount: people, selectedGoalie: goalie } = x;
   const [compare, setCompare] = useState(false);

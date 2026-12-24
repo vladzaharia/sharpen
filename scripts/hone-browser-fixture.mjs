@@ -75,6 +75,9 @@ export function fixture(team, staff, jerseyFrames = false) {
     startsAt: row.startsAt,
     endsAt: row.endsAt,
     kind: "game",
+    color: "#0b6b46",
+    home: true,
+    ...(row === final && { score: [5, 3] }),
     spot: row.spot,
     official: row.myLine ?? null,
     unit: row.spot
@@ -273,6 +276,26 @@ export function fixture(team, staff, jerseyFrames = false) {
   return data;
 }
 
+/** What was counted in one meeting, for the team or for one line.
+ * @param {import("../src/team/coaching/topics").EvidenceGame} game
+ * @param {[import("../src/team/coaching/topics").Metric, number, number][]} counts */
+const together = (game, counts) =>
+  counts.map(([key, hits, seen]) => ({
+    key,
+    hits,
+    seen,
+    unclear: 0,
+    games: [{ ...game, hits, seen, unclear: 0, clips: [] }],
+  }));
+/** @param {Hub["practice"]} practice @param {string[]} ids */
+function skaters({ roster }, ids) {
+  return ids.map((id) => {
+    const person = roster.find((p) => p.id === id);
+    assert.ok(person, "Only the team skates");
+    return person;
+  });
+}
+
 /** @param {Hub} data @param {Write} body @param {boolean} staff */
 function save(data, body, staff) {
   const { practice } = data;
@@ -392,10 +415,9 @@ function save(data, body, staff) {
       practice.favorites = change.save ? [change.drill] : [];
       break;
     case "build":
-      assert.deepEqual(change.participants, []);
       practice.plan = {
         ...change.setup,
-        participants: [],
+        participants: skaters(practice, change.participants),
         drills: selectSession({
           ...change.setup,
           group: change.setup.people > 1,
@@ -410,13 +432,31 @@ function save(data, body, staff) {
       };
       break;
     case "edit":
-      assert.deepEqual(change.participants, []);
       practice.plan = {
         ...change.setup,
         drills: change.drills,
-        participants: [],
+        participants: skaters(practice, change.participants),
       };
       break;
+    case "share": {
+      const { plan, self } = practice;
+      assert.ok(plan && self && plan.participants.length === plan.people);
+      practice.shared = [
+        { ...plan, id: "mine", mine: true, owner: self.name, at: data.now },
+        ...practice.shared.filter((s) => !s.mine),
+      ];
+      break;
+    }
+    case "unshare":
+      practice.shared = practice.shared.filter((s) => s.id !== change.id);
+      break;
+    case "copy": {
+      const from = practice.shared.find((s) => s.id === change.id);
+      assert.ok(from);
+      const { id, mine, owner, at, ...plan } = from;
+      practice.plan = plan;
+      break;
+    }
     case "complete":
       practice.log = [
         {
@@ -510,8 +550,21 @@ export async function mockHone(
       id: side.id,
       name: side.name,
       meetings: [{ id: recent.id, at: recent.at, title: side.name }],
-      findings: [],
-      units: [],
+      findings: together(recent, [
+        ["support", 3, 7],
+        ["onTime", 4, 9],
+        ["press1", 2, 6],
+      ]),
+      units: [roster.slice(0, 3), roster.slice(1, 4)]
+        .filter((line) => line.length > 1)
+        .map((line, i) => ({
+          players: line.map((p) => p.id),
+          findings: together(recent, [
+            ["support", 2 - i, 3],
+            ["onTime", 1 + i, 3],
+            ["press1", 1, 2],
+          ]),
+        })),
     });
   }
   if (legacyLogs) {
@@ -619,9 +672,9 @@ export async function mockHone(
     const games = [
       latest.title,
       "Falcons",
-      "Hawks",
+      "Fog Hawks",
       "Cranes",
-      "Bears",
+      "Lakers",
       "Wolves",
     ].map((title, i) => ({
       ...latest,
@@ -701,9 +754,9 @@ export async function mockHone(
       },
     ];
   }
-  if (openIce && !staff && data.plus) {
+  if (openIce && data.plus) {
     const played = data.replays?.[0];
-    if (played) {
+    if (played && !staff) {
       played.kind = "scrimmage";
       played.sessionId = "b".repeat(32);
     }
@@ -1083,7 +1136,7 @@ export async function mockHone(
       ...(data.draft && {
         draftInsights: data.draft,
         method: "smart",
-        rollCall: { by: "Sam", at: now },
+        rollCall: { by: "Dolo", at: now },
         roster: {
           state: "draft",
           revision: data.draft.revision,
@@ -1134,8 +1187,8 @@ export async function mockHone(
           leagueSuggestions: [
             {
               target: "p:l:123456",
-              name: "Alex Test",
-              numeral: "8",
+              name: "Wu Test",
+              numeral: "16",
               teamName: team.name,
               league: "Test League",
               logo: null,

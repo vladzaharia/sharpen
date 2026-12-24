@@ -41,6 +41,7 @@ type RecordRow = {
   number: number | null;
   role: GameJersey["role"] | "chart" | null;
   other: string | null;
+  sheet: number;
 };
 
 // Include unlinked lines when checking for a second wearer. A sheet from
@@ -50,11 +51,11 @@ export function jerseyRecords(sql: Sql, teamId: string, games: string) {
     `${fixtures}
     SELECT g.id game,f.person_id person,
       CASE WHEN json_type(f.report,'$.number')='integer' THEN f.report->>'$.number' ELSE -1 END number,
-      f.report->>'$.role' role,NULL other
+      f.report->>'$.role' role,NULL other,0 sheet
     FROM fixtures g JOIN game_film f ON f.game_id=g.id
     WHERE CASE WHEN json_valid(f.report) THEN ${filmDateAgrees} END
     UNION ALL
-    SELECT g.id,l.person_id,l.number,'chart',NULL FROM fixtures g
+    SELECT g.id,l.person_id,l.number,'chart',NULL,0 FROM fixtures g
     JOIN hone_scrimmages s ON ${sameSession}
     JOIN hone_scrimmage_links l ON l.team_id=s.team_id AND l.local_date=s.local_date
     UNION ALL
@@ -64,7 +65,7 @@ export function jerseyRecords(sql: Sql, teamId: string, games: string) {
         ELSE -1 END,
       CASE WHEN p.conflict IS NOT NULL OR (p.person_id IS NOT NULL AND s.person_id IS NOT NULL AND p.person_id<>s.person_id)
         THEN NULL WHEN s.goalie=1 THEN 'goalie' ELSE 'skater' END,
-      CASE WHEN s.person_id<>p.person_id THEN p.person_id END
+      CASE WHEN s.person_id<>p.person_id THEN p.person_id END,1
     FROM fixtures g JOIN game_player_stats s ON ${sheetRowOf("s", "g")}
     LEFT JOIN player_league_links p ON p.provider=g.provider AND p.league_ref=g.league_ref AND p.player_ref=s.player_ref
     WHERE NOT EXISTS (SELECT 1 FROM league_review v WHERE v.kind='sheet' AND v.subject=g.id AND v.decision IS NULL)

@@ -62,6 +62,11 @@
   .hone-home__rink {
     --reel: 212px;
   }
+  /* The ice is drawn up into the strip above it: the strip still takes the press there. */
+  .hone-home .ui-stack__inside:has(.hone-home__rink) .ui-strip__press {
+    position: relative;
+    z-index: 1;
+  }
   .hone-home__stage {
     --rise: calc(100cqi * var(--tan));
     position: absolute;

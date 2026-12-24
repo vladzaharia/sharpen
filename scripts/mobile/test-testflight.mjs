@@ -296,7 +296,7 @@ test("only Stride testers get Watch and workout instructions", () => {
   assert.match(stride, /team names, kit and training details stay private/);
   assert.match(playNotes("Stride"), /Save to Health Connect/);
   const rally = whatToTest("Rally", "1.0.0", "1100");
-  assert.match(rally, /Run practice.*Switch roles.*Next drill/);
+  assert.match(rally, /Start session.*Switch roles.*Next drill/);
   assert.match(rally, /shot pace/);
   assert.match(rally, /Saved in Rally/);
   assert.match(rally, /team names, players and practice details stay private/);

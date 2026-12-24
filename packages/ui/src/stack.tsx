@@ -34,8 +34,15 @@ import {
   placeOf,
   type Scene,
 } from "./stack-state.js";
-import { type Line, StripArt, StripLine, stripProps } from "./strip.js";
+import {
+  type Line,
+  type OpenLine,
+  StripArt,
+  StripLine,
+  stripProps,
+} from "./strip.js";
 import { durations } from "./tokens.js";
+import { wearOf } from "./wear.js";
 
 export type BlockProps = {
   id: string;
@@ -48,7 +55,7 @@ export type BlockProps = {
   /** Its one line while it waits: the job. */
   shut: Line;
   /** Its one line while it is open: the event. */
-  opened?: Omit<Line, "art">;
+  opened?: OpenLine;
   /** Stays above the open one, so its facts never leave the screen. */
   pinned?: boolean;
   /** A further thing of the block above: a screen may draw it as a line under that one. */
@@ -107,6 +114,7 @@ export function Block({
       {...paintProps(paint, quiet)}
       className="ui-stack__block"
       data-job={id}
+      data-wear={wearOf(id)}
       data-form={form}
       data-bar={bar}
       data-dress={dress ? "" : undefined}
@@ -550,7 +558,8 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     }
     if (gone.length && said && target) {
       const { shut, opened = shut } = target.kid.props;
-      said.textContent = (open === null ? shut : opened).name;
+      const { name } = open === null ? shut : opened;
+      said.textContent = typeof name === "string" ? name : shut.name;
     }
     return null;
   }

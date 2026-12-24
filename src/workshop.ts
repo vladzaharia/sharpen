@@ -15,11 +15,14 @@ import {
   canViewChannel,
   channelFits,
   channelPermissions,
+  type GuildLists,
   hasPanelPermissions,
   hasPostPermissions,
   healthReads,
+  type KnownLists,
   knownSlotHealth,
   memberMayPost,
+  readGuildList,
   slotHealth,
   validateSlotChannel,
 } from "./channel-permissions";
@@ -474,6 +477,7 @@ import {
 import { dismissAnnouncement } from "./team/announcements";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
+import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
 import {
@@ -493,7 +497,11 @@ import {
   drainReplayCleanup,
   replayCleanupWake,
 } from "./team/coaching/replay-cleanup";
-import { filmRates, videoUsage } from "./team/coaching/resources";
+import {
+  filmRates,
+  mediaPermission,
+  videoUsage,
+} from "./team/coaching/resources";
 import {
   coachingAccess,
   coachingPanel,
@@ -525,6 +533,7 @@ import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
 import { levelSends } from "./team/reminders";
+import { lineupSettings } from "./team/smartmatch/method";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import { saveDefault, serverDefault } from "./team/defaults";
@@ -739,6 +748,10 @@ const BENCH_SECONDS = 3600;
 const MESSAGE_EDITED_TOO_OFTEN = 30046;
 const MESSAGE_GONE = 10008;
 const PERMANENT = [400, 403, 404];
+/** Reads of a server's channels and roles that come this close together share one answer. */
+const LISTS_SHARED_MS = 3_000;
+/** How old an answer may be while Discord gives no newer one. */
+const LISTS_KEPT_MS = 60_000;
 /** A settings save that names a seat maximum: seats settle in its transaction. */
 const changesSeats = (patch: Record<string, unknown>) =>
   "max_skaters" in patch || "max_goalies" in patch;
@@ -2760,6 +2773,32 @@ export class Workshop extends DurableObject<Env> {
       review: isReviewGuild(guildId),
     };
   }
+  /** A Captain's or Alternate's switch for automatic film, from Rally. */
+  async filmAutoSwitch(actor: Actor, team: unknown, enabled: unknown) {
+    let status = 403;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, "gameday", team);
+      const { storage } = this.ctx;
+      mediaPermission(storage.sql, who);
+      status = 400;
+      storage.transactionSync(() =>
+        setTeamHone(
+          storage.sql,
+          who.teamId,
+          "film-auto",
+          enabled,
+          actor.id,
+          who.now,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message, status };
+      throw error;
+    }
+    await this.schedule();
+    return { result: { filmAuto: enabled === true } };
+  }
   extraUsage(
     actor: Actor,
     surface: "player" | "gameday",
@@ -2771,16 +2810,18 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       if (who.review || who.admin) throw new InputError("Usage unavailable.");
       status = 400;
+      const { sql } = this.ctx.storage;
+      const film = who.staff ? lineupSettings(sql, who.teamId) : undefined;
       return {
-        result: creditStatement(
-          this.ctx.storage.sql,
-          {
-            teamId: who.teamId,
-            userId: who.staff ? null : who.userId,
-          },
-          who.now,
-          page,
-        ),
+        result: {
+          ...creditStatement(
+            sql,
+            { teamId: who.teamId, userId: who.staff ? null : who.userId },
+            who.now,
+            page,
+          ),
+          ...(film?.honePlusEnabled && { filmAuto: film.filmAuto }),
+        },
       };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message, status };
@@ -4437,7 +4478,11 @@ export class Workshop extends DurableObject<Env> {
         // A raised or cleared maximum moves waiters in with the save.
         if (payload.useDefaults === true || changesSeats(patch))
           rebalanceTeam(sql, teamId, now);
-      } else if (action === "hone" || action === "hone-plus") {
+      } else if (
+        action === "hone" ||
+        action === "hone-plus" ||
+        action === "film-auto"
+      ) {
         deny(
           access.administrator,
           "Only an administrator can change Hone access.",
@@ -9446,6 +9491,72 @@ export class Workshop extends DurableObject<Env> {
       this.memberReads.delete(key);
     }
   }
+  // This server's channels and roles, for a page to show. A page opens with several reads that
+  // each want them, and Discord counts them with the role reads every write is checked by.
+  private readonly lists: {
+    [List in keyof GuildLists]?: { at: number; found: GuildLists[List] };
+  } = {};
+  private readonly listReads: {
+    [List in keyof GuildLists]?: Promise<GuildLists[List] | null>;
+  } = {};
+  /** When Discord may be asked for a list again. A long wait it names is tried again after a minute. */
+  private readonly listWaits: { [List in keyof GuildLists]?: number } = {};
+  /**
+   * A list is null when Discord will not give it just now and nothing recent is known. `fresh` is
+   * for a person who asks for the lists again: an earlier answer is not passed off as a new one.
+   * A choice is checked again when it is saved.
+   */
+  async guildLists(guildId: string, fresh = false): Promise<KnownLists> {
+    const [channels, roles] = await Promise.all([
+      this.guildList(guildId, "channels", fresh),
+      this.guildList(guildId, "roles", fresh),
+    ]);
+    return { channels, roles };
+  }
+  private async guildList<List extends keyof GuildLists>(
+    guildId: string,
+    list: List,
+    fresh: boolean,
+  ): Promise<GuildLists[List] | null> {
+    const { lists, listReads, listWaits } = this;
+    const known = (within: number) => {
+      const kept = lists[list];
+      return kept && Date.now() - kept.at < within ? kept.found : undefined;
+    };
+    const shared = known(LISTS_SHARED_MS);
+    if (shared) return shared;
+    if (Date.now() >= (listWaits[list] ?? 0)) {
+      listReads[list] ??= this.readList(guildId, list).finally(() => {
+        delete listReads[list];
+      }) as (typeof listReads)[List];
+      const found = await listReads[list];
+      if (found) return found;
+    }
+    return (fresh ? undefined : known(LISTS_KEPT_MS)) ?? null;
+  }
+  /** Asks Discord, keeps what it says, and never throws: null is a refusal. */
+  private async readList<List extends keyof GuildLists>(
+    guildId: string,
+    list: List,
+  ): Promise<GuildLists[List] | null> {
+    const { lists, listWaits } = this;
+    try {
+      const found = await readGuildList(this.env, guildId, list);
+      lists[list] = { at: Date.now(), found } as (typeof lists)[List];
+      return found;
+    } catch (error) {
+      const status = error instanceof DiscordError ? error.status : 0;
+      console.warn(
+        JSON.stringify({ event: "guild_list_refused", list, status }),
+      );
+      if (error instanceof DiscordError && status === 429)
+        listWaits[list] =
+          Date.now() + Math.min(error.retryAfterMs, LISTS_KEPT_MS);
+      // The bot was removed, or may not look: what it saw before is not an answer.
+      else if (status >= 400 && status < 500) delete lists[list];
+      return null;
+    }
+  }
   // Reject a misrouted approval before even creating the sign-in table
   // in a server or another session directory.
   private nativeDirectory(key: string) {
@@ -11664,6 +11775,11 @@ export class Workshop extends DurableObject<Env> {
         await runModuleStep(this.ctx.storage, module.id, "tick", () =>
           module.tick(this.leagueCore()),
         );
+    // A step of its own: its backoff must not hold back any team work.
+    if (enabled.has("team") && !this.review)
+      await runModuleStep(this.ctx.storage, "film", "order", () =>
+        runAutoFilm(this.leagueCore(), Math.floor(Date.now() / 1000)),
+      );
     await this.schedule();
   }
   // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
@@ -12961,6 +13077,27 @@ export class Workshop extends DurableObject<Env> {
           activeBackoff(this.ctx.storage, "team", "sweeps")?.until ?? 0,
         ),
       );
+    if (enabled.has("team") && !this.review) {
+      const held = activeBackoff(this.ctx.storage, "film", "order")?.until ?? 0;
+      let film: number[];
+      try {
+        film = autoFilmWake(
+          this.ctx.storage.sql,
+          Math.floor(now / 1000),
+          this.ctx.storage.kv.get<number>("film-ran"),
+        );
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "module_wake_failed",
+            module: "film",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        film = [now + 60_000];
+      }
+      for (const time of film) times.push(Math.max(now + 100, time, held));
+    }
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
         `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,

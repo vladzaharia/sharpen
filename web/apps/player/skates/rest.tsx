@@ -2,6 +2,7 @@ import { Link2, Plus } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Group } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
+import { wearOf } from "../../../../packages/ui/src/wear";
 import { passes, WALK_IN } from "../../../../src/copy";
 import { Ring } from "../../../hollows/ring";
 import { usePlayerIdentity } from "../app";
@@ -33,7 +34,11 @@ function AlsoBooked() {
           const at = slot.at ?? slot.startsAt;
           const day = dayInWords(at, now, zone);
           return (
-            <li key={slot.sessionId} className="stride-skates-rest__row">
+            <li
+              key={slot.sessionId}
+              data-wear={wearOf(slot.sessionId)}
+              className="stride-skates-rest__row"
+            >
               <Day at={at} zone={zone} />
               <div>
                 <b>{slot.at === null ? day : clock(slot.at, zone)}</b>
@@ -97,7 +102,11 @@ function Sessions() {
             </>
           );
           return (
-            <li key={session.id} className="stride-skates-rest__row">
+            <li
+              key={session.id}
+              data-wear={wearOf(session.id)}
+              className="stride-skates-rest__row"
+            >
               <Day at={session.startsAt} zone={zone} />
               <SessionMark session={session} />
               {session.game ? (
@@ -159,7 +168,11 @@ function Pairs() {
           const steel = steelOf(own, pair.id, data);
           const used = skates.length;
           return (
-            <li key={pair.id} className="stride-skates-rest__row">
+            <li
+              key={pair.id}
+              data-wear={wearOf(pair.id)}
+              className="stride-skates-rest__row"
+            >
               <div>
                 <b>{pair.name}</b>
                 {pair.interval <= 40 && (
@@ -230,7 +243,11 @@ function Requested() {
       {data.requests.length > 0 && (
         <ul className="stride-skates-rest__rows">
           {data.requests.map(({ hollowId, hollow, note, createdAt }) => (
-            <li key={hollowId} className="stride-skates-rest__row">
+            <li
+              key={hollowId}
+              data-wear={wearOf(hollowId)}
+              className="stride-skates-rest__row"
+            >
               <Ring id={hollow} />
               <div>
                 <b>{hollowWords(hollow)}</b>

@@ -33,6 +33,7 @@ export function FilmMoments({
   label = "The moment",
   middle,
   times,
+  plain,
   onPick,
 }: {
   film: Playhead;
@@ -45,12 +46,18 @@ export function FilmMoments({
   middle?: string;
   /** The clock under each frame. */
   times?: readonly string[];
+  /** Words alone, under a film that shows the frames itself. */
+  plain?: boolean;
   onPick?(part: MomentPart): void;
 }) {
   const now = useFilmValue(film, ({ seconds }) => partAt(moment, seconds));
   const opened = useFilmValue(film, ({ shown }) => shown);
   return (
-    <fieldset className="hone-moments" aria-label={label}>
+    <fieldset
+      className="hone-moments"
+      data-plain={plain || undefined}
+      aria-label={label}
+    >
       <FilmStyles href={href} />
       <div className="hone-moments__row">
         {parts.map(([part, name], i) => (
@@ -64,13 +71,15 @@ export function FilmMoments({
               onPick?.(part);
             }}
           >
-            <span className="hone-moments__frame" aria-hidden>
-              {pictures?.[part] ? (
-                <img src={pictures[part]} alt="" />
-              ) : (
-                opened && <Frame film={film} at={moment[part]} />
-              )}
-            </span>
+            {!plain && (
+              <span className="hone-moments__frame" aria-hidden>
+                {pictures?.[part] ? (
+                  <img src={pictures[part]} alt="" />
+                ) : (
+                  opened && <Frame film={film} at={moment[part]} />
+                )}
+              </span>
+            )}
             <b>{(part === "decision" && middle) || name}</b>
             {times && <small>{times[i]}</small>}
           </button>
