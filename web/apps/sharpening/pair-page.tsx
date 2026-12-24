@@ -210,7 +210,11 @@ export function PairPage({
         <Alert className="grind-pair__stale">
           <CircleAlert aria-hidden />
           <strong>{trouble.said}</strong>
-          <Button onClick={stale.run}>{stale.label}</Button>
+          <Button onClick={stale.run}>
+            {trouble.said === "This reservation changed"
+              ? "Use latest"
+              : stale.label}
+          </Button>
         </Alert>
       )}
       <SelectedTours
@@ -312,7 +316,7 @@ export function PairPage({
           search={scopedSearch(search, guild, { player })}
           sign={ExternalLink}
         >
-          Front Office
+          {quiet ? profile.person.name : "Front Office"}
         </Way>
         {booking && !quiet && (
           <Action

@@ -50,6 +50,7 @@ export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const passes = (count: number) => counted(count, "pass", PASSES);
 export const confirmPasses = (count: number) => `Confirm ${passes(count)}`;
+export const confirmHollow = (size: string) => `Confirm ${size}`;
 
 /** Ring life is counted in cycles: one pass of one blade is one cycle. */
 export const CYCLES = "cycles";

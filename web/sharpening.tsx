@@ -1,6 +1,7 @@
 import { ArrowRight, Minus, Plus, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import {
+  confirmHollow,
   confirmPasses,
   cycles,
   PASSES_PER_BLADE,
@@ -459,7 +460,9 @@ export function HollowConfirmation({
   return (
     <ConfirmDialog
       title="Hollow changed"
-      confirm={confirmPasses(passes)}
+      confirm={
+        quiet ? confirmHollow(hollowLabel(actual)) : confirmPasses(passes)
+      }
       cancel="Back"
       busy={busy}
       error={error}
