@@ -94,16 +94,23 @@
     drop-shadow(0 var(--hw-rim) 0 var(--block))
     drop-shadow(0 calc(var(--hw-rim) * -1) 0 var(--block));
 }
-/* Where the word leaves no room, the moon stands behind its end. */
+/* The big word gives up a little of its size so the moon stands clear of its
+   last digit. */
 [data-worn="halloween"]:not([data-volume="working"], [data-volume="calm"])
-  .ui-poster__text:not([data-measure])::before {
-  inline-size: clamp(
-    1.15em,
-    100cqi -
-    1em *
-    var(--run, var(--sum)) +
-    var(--pad-r, 0px),
-    100%
+  :is(
+    .ui-stack__block[data-form="open"][data-paint="accent"],
+    .shell-next__jobs
+      .ui-stack__block[data-form="open"]:not(
+        [data-paint="trouble"],
+        [data-dress]
+      )
+  ):not([data-quiet])
+  .ui-poster__text:not([data-measure]) {
+  --fits: min(
+    var(--by-width),
+    var(--most),
+    (99.6cqi - 90px) /
+    var(--run, var(--sum))
   );
 }
 
