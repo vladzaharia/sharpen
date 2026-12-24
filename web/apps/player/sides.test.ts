@@ -30,14 +30,10 @@ describe("old settings address", () => {
         trip: "game-g1",
       }),
     ).toEqual({ preference: "trips.drive", trip: "game-g1" });
-    expect(fromSettings({ preference: "times" }).side).toBe(
-      "trips/times",
-    );
+    expect(fromSettings({ preference: "times" }).side).toBe("trips/times");
   });
 
   test("keeps the team of the duties part", () => {
-    expect(fromSettings({ tab: "duties", team: "t2" }).side).toBe(
-      "duties/t2",
-    );
+    expect(fromSettings({ tab: "duties", team: "t2" }).side).toBe("duties/t2");
   });
 });

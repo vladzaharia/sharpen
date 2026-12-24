@@ -144,7 +144,7 @@ describe("the sides of Settings", () => {
       ...paused,
       isPaused: false,
       isPending: false,
-      data: { personId: null, teams: [] },
+      data: { personId: null, teams: [], blocked: [] },
     };
     const html = side("credits");
     expect(html).toContain("No profile yet");

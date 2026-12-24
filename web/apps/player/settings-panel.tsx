@@ -83,10 +83,22 @@ export function SettingsList({ children }: { children: ReactNode }) {
   useEffect(() => {
     const from = left;
     left = undefined;
-    if (from)
-      list.current
-        ?.querySelector<HTMLElement>(`[data-panel="${from}"] .list-row__open`)
-        ?.focus({ preventScroll: true });
+    if (!from) return;
+    const row = list.current?.querySelector<HTMLElement>(
+      `[data-panel="${from}"] .list-row__open`,
+    );
+    row?.focus({ preventScroll: true });
+    // The sheet takes the focus a frame after the pressed button went, so the row takes it back.
+    const again = () => {
+      const now = document.activeElement;
+      if (now === document.body || now?.matches(".sheet"))
+        row?.focus({ preventScroll: true });
+    };
+    let frame = requestAnimationFrame(() => {
+      again();
+      frame = requestAnimationFrame(again);
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
   return (
     <div ref={list} className="stride-settings__groups">
