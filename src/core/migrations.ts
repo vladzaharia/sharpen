@@ -456,6 +456,12 @@ export const CORE_MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    // When a label's code was claimed for this server.
+    name: "core-0021-label-published",
+    run: (sql) =>
+      addColumns(sql, "skate_labels", [["published_at", "INTEGER"]]),
+  },
 ];
 
 /**
