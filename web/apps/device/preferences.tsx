@@ -1,18 +1,16 @@
 import { Fragment, useState } from "react";
-import { Accordion, Disclosure } from "../../../packages/ui/src";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import {
   calendarKinds,
-  limits,
   type PersonalKind,
   type Preferences,
   planned,
-  type Trip,
 } from "../../../src/mobile/planner";
 import { Button, Checkbox, Fieldset, Form, Switch } from "../../ui";
-import { MinuteField } from "./minutes";
-import { previewTrip, savedDrive } from "./plans";
+import { previewTrip } from "./plans";
 import { clock, dateLabel, TripSummary } from "./timeline";
+import { UsualTimes } from "./trip-minutes";
+import styles from "./trip-settings.css?url";
 
 const kindNames: Record<PersonalKind, string> = {
   game: "Games",
@@ -20,16 +18,6 @@ const kindNames: Record<PersonalKind, string> = {
   event: "Team events",
   ice: "Public ice",
   sharpening: "Sharpening",
-};
-const allowances: Record<keyof Trip, string> = {
-  drive: "Drive to rink",
-  parking: "Parking each way",
-  before: "Dressed before start",
-  skater: "Change as skater",
-  goalie: "Change as goalie",
-  returning: "Drive home",
-  pack: "Pack my bag",
-  breakfast: "Wake before packing",
 };
 type Edit = { settings: Preferences; save: (value: Preferences) => void };
 
@@ -45,22 +33,6 @@ export function TravelForm({
     agenda && plan?.arrive !== undefined
       ? previewTrip(agenda, { ...settings, trip: draft }, plan)
       : undefined;
-  const drive = preview && savedDrive(settings, preview);
-  const groups = [
-    [
-      "Driving",
-      ["drive", "returning", "parking"],
-      draft.drive === draft.returning
-        ? `${draft.drive} min each way`
-        : `${draft.drive} min there · ${draft.returning} back`,
-    ],
-    [
-      "At the rink",
-      ["skater", "goalie", "before"],
-      `${draft.skater} min skater · ${draft.goalie} goalie`,
-    ],
-    ["At home", ["pack", "breakfast"], `${draft.pack} min to pack`],
-  ] as const;
   return (
     <Form
       className="trip-stack"
@@ -71,48 +43,14 @@ export function TravelForm({
         save({ ...settings, trip: draft });
       }}
     >
+      <link rel="stylesheet" href={styles} precedence="trip" />
       {preview && (
         <div className="trip-stack" aria-live="polite" aria-atomic="true">
           <strong>{preview.title}</strong>
           <TripSummary plan={preview} />
         </div>
       )}
-      <p className="trip-explanation">
-        Set your usual times in minutes.{" "}
-        {drive
-          ? `This trip uses a separate ${drive.minutes} min drive.`
-          : "A drive estimate only changes one trip."}
-      </p>
-      <Accordion label="Travel times" className="trip-editor">
-        {groups.map(([label, names, summary], index) => (
-          <Disclosure
-            key={label}
-            open={index === 0}
-            summary={
-              <>
-                <strong>{label}</strong>
-                <span>{summary}</span>
-              </>
-            }
-          >
-            <div className="trip-stack">
-              {names.map((name) => (
-                <MinuteField
-                  key={name}
-                  label={allowances[name]}
-                  name={name}
-                  max={limits[name]}
-                  value={settings.trip[name]}
-                  onValue={(n) => {
-                    if (n !== undefined)
-                      update((prev) => ({ ...prev, [name]: n }));
-                  }}
-                />
-              ))}
-            </div>
-          </Disclosure>
-        ))}
-      </Accordion>
+      <UsualTimes draft={draft} update={update} />
     </Form>
   );
 }

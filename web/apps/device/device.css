@@ -235,28 +235,19 @@
     font-size: var(--text-md);
     color: var(--ink);
   }
-  .trip-steps > summary,
-  .trip-editor summary {
+  .trip-steps > summary {
     min-block-size: var(--control-height);
     padding-block: var(--space-sm);
   }
-  .trip-steps > :where(summary) > span,
-  .trip-editor :where(summary) > span {
+  .trip-steps > :where(summary) > span {
     margin-inline-start: auto;
     font-size: var(--text-sm);
     font-weight: var(--weight-regular);
     text-align: end;
     color: var(--muted);
   }
-  .trip-steps:where([open]) > :where(summary) > span,
-  .trip-editor :where([open]) > :where(summary) > span {
+  .trip-steps:where([open]) > :where(summary) > span {
     display: none;
-  }
-  .trip-editor .ui-disclosure[open] > summary {
-    color: var(--accent);
-  }
-  .trip-editor .ui-disclosure[open] {
-    padding-block-end: var(--space);
   }
   .trip-minutes .ui-input-row {
     gap: var(--space-xs);
