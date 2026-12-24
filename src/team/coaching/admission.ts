@@ -177,6 +177,29 @@ function colors(values: JerseyColors | undefined) {
   return { home, away };
 }
 
+type CameraLink = {
+  person: string;
+  number: number;
+  color: number;
+  side: string;
+  disputed: number;
+};
+const cameraLinks = (sql: Sql, teamId: string, gameId: string) =>
+  sql
+    .exec<CameraLink>(
+      `SELECT n.person_id person,n.number,n.color,j.our_side side,n.disputed
+       FROM hone_jobs j JOIN hone_numbers n ON n.job=j.id
+       WHERE j.game_id=? AND j.team_id=? AND j.request->>'$.goalieCamera' IS NOT NULL
+       AND j.state IN('reserved','running','complete','uncertain')`,
+      gameId,
+      teamId,
+    )
+    .toArray();
+function agrees(p: CameraLink, n: Assignment["numbers"][number]) {
+  const same = n.number === p.number && (n.color ?? 0) === p.color;
+  return n.personId === p.person ? same && n.goalie && !p.disputed : !same;
+}
+
 function assignment(
   sql: Sql,
   a: CoachingActor,
@@ -232,28 +255,9 @@ function assignment(
   if (game.id && game.kind !== "scrimmage") {
     // A secondary view has its own receipt. Do not silently change the
     // goalie or reuse their sweater when the rink recording arrives later.
-    for (const p of sql.exec<{
-      person: string;
-      number: number;
-      color: number;
-      side: string;
-      disputed: number;
-    }>(
-      `SELECT n.person_id person,n.number,n.color,j.our_side side,n.disputed
-       FROM hone_jobs j JOIN hone_numbers n ON n.job=j.id
-       WHERE j.game_id=? AND j.team_id=? AND j.request->>'$.goalieCamera' IS NOT NULL
-       AND j.state IN('reserved','running','complete','uncertain')`,
-      game.id,
-      a.teamId,
-    )) {
+    for (const p of cameraLinks(sql, a.teamId, game.id)) {
       expectVideo(
-        p.side === expectedSide &&
-          numbers.every((n) => {
-            const same = n.number === p.number && (n.color ?? 0) === p.color;
-            return n.personId === p.person
-              ? same && n.goalie && !p.disputed
-              : !same;
-          }),
+        p.side === expectedSide && numbers.every((n) => agrees(p, n)),
         "Check the goalie and jersey on the existing review.",
       );
     }
@@ -587,31 +591,37 @@ export function admitGame(
           { auto: true },
         ),
       );
-    let dispatch: VideoDispatch | undefined;
+    // A goalie camera review may disagree with the sheet: leave that player out.
+    const links = cameraLinks(sql, teamId, gameId);
+    const numbers = sheet.numbers.filter((n) =>
+      links.every((p) => agrees(p, n)),
+    );
+    let decision: Decision;
     try {
       try {
-        dispatch = attempt(sheet.numbers).dispatch;
+        decision = attempt(numbers);
       } catch (error) {
-        // An earlier report may disagree with the sheet: name nobody.
-        if (!(error instanceof InputError) || !sheet.numbers.length)
-          throw error;
-        dispatch = attempt([]).dispatch;
+        // Whatever else disagrees with the sheet: name nobody.
+        if (!(error instanceof InputError) || !numbers.length) throw error;
+        decision = attempt([]);
       }
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
       return skip("unavailable");
     }
-    if (!dispatch) return;
+    // Without a dispatch, a standing review already answers for this game.
+    const { dispatch } = decision;
+    const job = dispatch?.id ?? decision.quote.jobId;
     sql.exec(
       `INSERT INTO hone_film_auto(team_id,game_id,job,at) VALUES(?,?,?,?)
        ON CONFLICT(team_id,game_id) DO UPDATE SET job=excluded.job,reason=NULL,at=excluded.at,
        attempts=attempts+(job IS NOT NULL)`,
       teamId,
       gameId,
-      dispatch.id,
+      job,
       now,
     );
-    return { dispatch };
+    return dispatch && { dispatch };
   });
 }
 

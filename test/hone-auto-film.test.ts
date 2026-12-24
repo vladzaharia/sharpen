@@ -10,6 +10,7 @@ import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { deliverReserved, lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
 import type { RunRequest } from "../src/team/coaching/video-api";
+import { setTeamHone } from "../src/team/hone";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -123,7 +124,7 @@ beforeEach(() =>
       now - 26 * HOUR,
     );
     sql.exec(
-      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t',1,1)",
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted,film_from) VALUES('t',1,1,1)",
     );
     sql.exec(
       "INSERT INTO profiles(discord_id,person_id) VALUES('account-a','t-a'),('account-b','t-b'),(?,'t-d')",
@@ -732,11 +733,116 @@ it("never orders a season when the switch goes on", () =>
   runInDurableObject(workshop(), async (_, { storage }) => {
     const { sql } = storage;
     for (let n = 2; n < 8; n++) another(sql, `g${n}`, n, 24 * n);
-    sql.exec("UPDATE team_hone SET film_from=?", now);
     const { core, started } = served(storage);
+    setTeamHone(sql, "t", "film-auto", false, "admin", now - HOUR);
+    setTeamHone(sql, "t", "film-auto", true, "admin", now);
     await runAutoFilm(core, now);
     expect(started).toEqual([]);
     expect(autoFilmWake(sql, now)).toEqual([]);
+  }));
+
+it("counts a row nobody marked from its first pass", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    sql.exec("UPDATE team_hone SET film_from=0");
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    expect(started).toEqual([]);
+    expect(rows(sql, "SELECT film_from FROM team_hone")).toEqual([
+      { film_from: now },
+    ]);
+  }));
+
+it("remembers its pass even where it cannot order", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { core } = served(storage);
+    await runAutoFilm({ ...core, env: undefined } as unknown as Core, now);
+    expect(storage.kv.get("film-ran")).toBe(now);
+  }));
+
+it.each([
+  ["no grant", "UPDATE team_hone SET plus_granted=0"],
+  ["Hone off for the team", "UPDATE team_hone SET enabled=0"],
+  [
+    "Hone off for the server",
+    "INSERT INTO server_hone(id,enabled) VALUES(1,0)",
+  ],
+])("never wakes for a game with %s", (_, change) =>
+  run(({ sql }) => {
+    sql.exec(change);
+    expect(autoFilmWake(sql, now)).toEqual([]);
+  }),
+);
+
+it("writes the standing review's row when it answers for this game", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const id = order(storage)?.dispatch?.id;
+    // Its job no longer names this entry; the recording's receipt still does.
+    sql.exec("UPDATE hone_jobs SET game_id=NULL,state='complete'");
+    sql.exec("DELETE FROM hone_film_auto");
+    expect(order(storage)).toBeUndefined();
+    expect(auto(sql)).toEqual([{ job: id, reason: null, attempts: 1 }]);
+    expect(jobs(sql)).toHaveLength(1);
+    expect(autoFilmWake(sql, now)).toEqual([]);
+  }));
+
+it("leaves out only the player an earlier camera review disputes", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sheet(sql, "a", "9");
+    sheet(sql, "b", "31");
+    order(storage);
+    // As a goalie camera review that put the first player in goal.
+    sql.exec(`UPDATE hone_jobs SET state='complete',fixture='["camera"]',
+      request=json_set(request,'$.goalieCamera',json('{}'))`);
+    sql.exec("UPDATE hone_numbers SET goalie=1 WHERE person_id='t-a'");
+    sql.exec("DELETE FROM hone_numbers WHERE person_id='t-b'");
+    sql.exec("DELETE FROM hone_budget_jobs");
+    sql.exec("DELETE FROM hone_film_auto");
+    const id = order(storage)?.dispatch?.id;
+    expect(
+      rows(sql, `SELECT person_id FROM hone_numbers WHERE job='${id}'`),
+    ).toEqual([{ person_id: "t-b" }]);
+  }));
+
+it("releases an order no runner began in 30 minutes, and only an automatic one", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    const { core, started } = served(storage);
+    await runAutoFilm(core, now);
+    await runAutoFilm(core, now + 1800);
+    expect(jobs(sql).map((j) => j.state)).toEqual(["reserved"]);
+    await runAutoFilm(core, now + 1801);
+    expect(jobs(sql).map((j) => j.state)).toEqual(["cancelled", "reserved"]);
+    expect(spent(sql)).toBe(15);
+    begin(storage, started[1] as string, now + 1801);
+    await runAutoFilm(core, now + 2 * HOUR);
+    expect(jobs(sql).map((j) => j.state)).toEqual(["cancelled", "running"]);
+    forget(sql);
+    byHand(storage);
+    await runAutoFilm(core, now + 2 * HOUR);
+    expect(jobs(sql).map((j) => j.state)).toEqual(["reserved"]);
+  }));
+
+it("delivers the other reservations when one start throws", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const { sql } = storage;
+    another(sql, "g2", 2, 27);
+    order(storage);
+    admitGame(storage, runtime, { guildId, teamId: "t", gameId: "g2" }, now);
+    sql.exec("UPDATE hone_jobs SET updated=0");
+    let calls = 0;
+    const { core } = served(storage);
+    (core.env as unknown as { HONE_RUNNERS: object }).HONE_RUNNERS = {
+      getByName: () => ({
+        start: async () => {
+          if (!calls++) throw new Error("lost");
+        },
+      }),
+    };
+    await expect(deliverReserved(core)).rejects.toThrow("lost");
+    expect(calls).toBe(2);
   }));
 
 it.each([

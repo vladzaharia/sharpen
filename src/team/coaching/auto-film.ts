@@ -8,7 +8,7 @@ import {
   FILM_RETRY,
   unbought,
 } from "./admission";
-import { runner } from "./jobs";
+import { lifecycle, runner } from "./jobs";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -25,7 +25,9 @@ const open = (sql: Sql, now: number) =>
        JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
        LEFT JOIN hone_film_auto a ON a.team_id=g.team_id AND a.game_id=g.id
        LEFT JOIN hone_jobs j ON j.id=a.job
-       WHERE h.plus_enabled=1 AND h.film_auto=1 AND g.archived_at IS NULL
+       WHERE h.plus_granted=1 AND h.plus_enabled=1 AND coalesce(h.enabled,1)<>0
+       AND NOT EXISTS(SELECT 1 FROM server_hone WHERE id=1 AND enabled=0)
+       AND h.film_auto=1 AND g.archived_at IS NULL
        AND g.status IN ('scheduled','final') AND g.kind IN ('game','playoff','scrimmage')
        AND g.ends_at>h.film_from AND g.ends_at>=?4-?3
        AND (a.job IS NULL OR (${unbought("j")} AND a.attempts<3))
@@ -52,8 +54,33 @@ export function autoFilmWake(sql: Sql, now: number, ran = 0): number[] {
 export async function runAutoFilm(core: Core, now: number) {
   const guildId = core.league?.guildId;
   const { env, storage } = core;
-  if (!guildId || !env) return;
+  // First, so that a wake never asks again at once.
   storage.kv.put("film-ran", now);
+  if (!guildId || !env) return;
+  // A grant made outside the team's own switch starts from its first pass.
+  storage.sql.exec(
+    "UPDATE team_hone SET film_from=? WHERE film_from=0 AND plus_granted=1 AND plus_enabled=1",
+    now,
+  );
+  // No runner began this within its 30 minutes, and none holds a reserved job.
+  // The same rule as a late claim cancels it and releases its credits.
+  for (const ticket of storage.sql
+    .exec<{ teamId: string; id: string }>(
+      "SELECT team_id teamId,id FROM hone_jobs WHERE state='reserved' AND owner='auto' AND created<?",
+      now - 1800,
+    )
+    .toArray())
+    storage.transactionSync(() =>
+      lifecycle(
+        storage.sql,
+        { guildId, ...ticket },
+        env,
+        now,
+        true,
+        { action: "begin" },
+        storage,
+      ),
+    );
   // Nothing is awaited from this check to the order, so two passes cannot both order.
   if (
     storage.sql
