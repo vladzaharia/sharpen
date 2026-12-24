@@ -1,5 +1,6 @@
 /** A fact about a person has one answer, worked out here for every screen and message. */
 import { currentRoster } from "../team/league/matching";
+import { sourceOf } from "../team/league/sources";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -576,5 +577,92 @@ export function mayActFor(
     !!profile &&
     readPlaces(sql, { personIds: [profile.person_id], teamId }, actor.roles)
       .length > 0
+  );
+}
+
+/** What a row's two signs say: the Discord name, the league that has them, and what is missing. */
+export type KnownSigns = {
+  discord: string | null;
+  league: { name: string; number: string; mark?: string } | null;
+  missing: "discord" | "league" | null;
+};
+
+export const leagueSign = (provider: string, number: string) => {
+  const source = sourceOf(provider);
+  return {
+    name: source?.name ?? "League",
+    number,
+    ...(source?.mark && { mark: source.mark }),
+  };
+};
+
+/** The signs of the members of one team. */
+export function teamSigns(
+  sql: Sql,
+  personIds: readonly string[],
+  teamId: string,
+): Map<string, KnownSigns> {
+  const ids = JSON.stringify(personIds);
+  const accounts = new Map(
+    sql
+      .exec<{ person_id: string; name: string }>(
+        `SELECT a.person_id, COALESCE(m.name, '') AS name FROM profiles a LEFT JOIN members m ON m.id = a.discord_id
+         WHERE a.discord_id IS NOT NULL AND a.person_id IN (SELECT value FROM json_each(?))`,
+        ids,
+      )
+      .toArray()
+      .map((row) => [row.person_id, row.name]),
+  );
+  const roster = fromTeam(() => currentRoster(sql), []);
+  const linked = new Map<string, ReturnType<typeof leagueSign>>();
+  for (const link of sql
+    .exec<{
+      person_id: string;
+      provider: string;
+      league_ref: string;
+      player_ref: string;
+    }>(
+      `SELECT person_id, provider, league_ref, player_ref FROM player_league_links
+       WHERE conflict IS NULL AND person_id IN (SELECT value FROM json_each(?))
+       ORDER BY confirmed_at`,
+      ids,
+    )
+    .toArray()) {
+    const rows = roster.filter(
+      (row) =>
+        row.provider === link.provider &&
+        row.league_ref === link.league_ref &&
+        row.player_ref === link.player_ref,
+    );
+    const here = rows.find((row) => row.team_id === teamId);
+    // A link to this team's roster is not displaced by a later one elsewhere.
+    if (!here && linked.has(link.person_id)) continue;
+    linked.set(
+      link.person_id,
+      leagueSign(link.provider, (here ?? rows[0])?.roster_number ?? ""),
+    );
+  }
+  const reads = {
+    role: !!sql
+      .exec("SELECT 1 FROM team_roles WHERE team_id = ? LIMIT 1", teamId)
+      .toArray().length,
+    roster: roster.some((row) => row.team_id === teamId),
+  };
+  return new Map(
+    personIds.map((id) => {
+      const discord = accounts.get(id) ?? null;
+      const league = linked.get(id) ?? null;
+      return [
+        id,
+        {
+          discord,
+          league,
+          missing: knownFrom(
+            { discord: discord !== null, league: !!league },
+            reads,
+          ).missing,
+        },
+      ];
+    }),
   );
 }

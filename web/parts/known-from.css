@@ -1,0 +1,32 @@
+.known {
+  display: inline-flex;
+  flex: none;
+}
+
+.known__sign {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.known__missing::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  border: 1.5px dashed currentColor;
+  border-radius: 50%;
+}
+
+button.known__missing {
+  height: var(--control-height, 44px);
+  cursor: pointer;
+}
+
+button.known__missing:hover {
+  color: var(--text);
+}

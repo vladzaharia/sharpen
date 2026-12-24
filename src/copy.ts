@@ -1947,3 +1947,8 @@ export const FIND_ACCOUNT = "Find an account";
 export const FIND_ACTION = "Find an action";
 export const FIND_ROLE = "Find a role";
 export const FIND_CHANNEL = "Find a channel";
+
+/** Where a person is known from, as each sign is named. */
+export const KNOWN_DISCORD = "In Discord";
+export const KNOWN_LEAGUE = "In the league";
+export const NOT_LINKED = "Not linked";

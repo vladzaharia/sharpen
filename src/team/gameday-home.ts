@@ -1,6 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { scheduleRange } from "../core/calendar-range";
-import { namesOf, numbersOf } from "../people/facts";
+import {
+  type KnownSigns,
+  namesOf,
+  numbersOf,
+  teamSigns,
+} from "../people/facts";
 import { answersFor, goaliesIn, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
 import { contactLimits } from "./contact";
@@ -764,6 +769,7 @@ export type GamedayPlayer = {
   suspended: boolean;
   /** Added by hand to this team with no account: the only players Remove from team takes off. */
   removable: boolean;
+  known: KnownSigns;
 };
 export type GamedayPlayers = {
   team: ReturnType<typeof teamRef>;
@@ -873,6 +879,7 @@ export function gamedayPlayers(
       .map((row) => row.id),
   );
   const numbers = numbersOf(sql, ids, id);
+  const signs = teamSigns(sql, ids, id);
   const members = ids.flatMap((personId) => {
     const name = named.get(personId);
     if (name === undefined || merged.has(personId)) return [];
@@ -890,6 +897,7 @@ export function gamedayPlayers(
           phones.has(personId)),
       suspended: suspended.has(personId),
       removable: removable(sql, id, personId),
+      known: signs.get(personId) as KnownSigns,
     };
     return [player];
   });

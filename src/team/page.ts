@@ -6,7 +6,13 @@ import {
 } from "../copy";
 import type { Access } from "../core/access";
 import { InputError } from "../model";
-import { accountNames, namesOf, numbersOf } from "../people/facts";
+import {
+  accountNames,
+  type KnownSigns,
+  namesOf,
+  numbersOf,
+  teamSigns,
+} from "../people/facts";
 import type { Actor } from "../settings";
 import { teamMembership } from "./league/matching";
 import { type Rank, type RankRoles, rankDetail, setOverride } from "./ranks";
@@ -35,6 +41,7 @@ export type Member = {
   eligible: boolean;
   /** Why there is no rank to set. */
   reason: "account" | "role" | null;
+  known: KnownSigns;
 };
 export type HistoryRow = { id: number; at: number; who: string; what: string };
 export type TeamPage = {
@@ -126,6 +133,7 @@ export function teamPage(
   const numbers = numbersOf(sql, [...candidates], teamId);
   const called = namesOf(sql, [...candidates]);
   const members: Member[] = [];
+  const signs = teamSigns(sql, [...candidates], teamId);
   for (const personId of candidates) {
     const person = people.get(personId);
     if (!person) continue;
@@ -142,6 +150,7 @@ export function teamPage(
       inactive: detail.override !== null && !detail.onTeam,
       eligible: detail.account && detail.onTeam,
       reason: !detail.account ? "account" : detail.onTeam ? null : "role",
+      known: signs.get(personId) as KnownSigns,
     });
   }
   members.sort(

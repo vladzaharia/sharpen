@@ -7,6 +7,7 @@ import type {
   GamedayPlayer,
   GamedayPlayers,
 } from "../../../src/team/gameday-home";
+import { KnownFrom } from "../../parts/known-from";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -157,6 +158,7 @@ export function Rail({
                       </>
                     )}
                   </b>
+                  <KnownFrom known={player.known} />
                   <Under player={player} />
                 </Link>
               </li>

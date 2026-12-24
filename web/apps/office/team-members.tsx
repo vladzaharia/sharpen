@@ -11,6 +11,7 @@ import {
 import type { Member } from "../../../src/team/page";
 import type { Rank } from "../../../src/team/ranks";
 import { EmptyRowMenu } from "../../list";
+import { KnownFrom } from "../../parts/known-from";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { Empty, StatusBadge } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -79,12 +80,13 @@ function MemberRow({
   const clear = () =>
     void act({ action: "rank-clear", personId: member.personId });
   const live = !member.inactive && member.eligible;
+  // A missing account is said by the signs.
   const note = member.inactive
     ? rankLabel(member.override)
     : !member.eligible
-      ? member.reason === "account"
-        ? "No Discord account"
-        : `No ${team} role`
+      ? member.reason === "role"
+        ? `No ${team} role`
+        : ""
       : rankLabel(member.rank);
   const canChange = editable && (member.inactive || member.eligible);
   return (
@@ -108,6 +110,7 @@ function MemberRow({
           </small>
         )}
       </span>
+      <KnownFrom known={member.known} />
       {member.inactive && <StatusBadge status="not-on-team" />}
       {!canChange && editable && (
         <EmptyRowMenu label={`${CHANGE_RANK}: ${member.name}`} />
