@@ -844,6 +844,9 @@ export class HoneRunner extends DurableObject<Env> {
     if (!run) return;
     if (run.receipt) return this.finish(run, run.receipt);
     if (!run.job) {
+      // Set first: a claim whose reply is lost must still be asked again after
+      // the platform's own alarm retries run out.
+      await this.next(run, 30000);
       const { dispatch, state, allowed } = await this.call(run, {
         action: "begin",
       });
@@ -852,6 +855,7 @@ export class HoneRunner extends DurableObject<Env> {
       if (!dispatch && state === "running" && allowed === false)
         return this.finish(run, preflight(run, "disabled"));
       if (!dispatch) {
+        await this.ctx.storage.deleteAlarm();
         this.ctx.storage.kv.delete("run");
         this.ctx.storage.kv.put("closed", true);
         return;

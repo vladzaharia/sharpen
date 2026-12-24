@@ -1,7 +1,9 @@
 import { runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { creditBalance } from "../src/credits/ledger";
+import type { Env } from "../src/env";
 import { admit, admitGame } from "../src/team/coaching/admission";
 import { autoFilmWake, runAutoFilm } from "../src/team/coaching/auto-film";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
@@ -837,3 +839,31 @@ it("backs off alone when it fails, leaving the team's other work on time", () =>
     expect(keys).toEqual(["module-backoff:film:order"]);
     expect(await storage.getAlarm()).not.toBeNull();
   }));
+
+it("keeps a runner's alarm when the reply to its claim is lost", () =>
+  runInDurableObject(
+    (env as unknown as Env).HONE_RUNNERS.getByName("lost-claim"),
+    async (instance, { storage }) => {
+      storage.kv.put("run", {
+        ticket: { guildId, teamId: "t", id: "job" },
+        token: "token",
+        staged: 0,
+        received: 0,
+        stored: [],
+      });
+      const own = instance as unknown as { env: object };
+      own.env = {
+        ...own.env,
+        WORKSHOPS: {
+          getByName: () => ({
+            honeLifecycle: async () => {
+              throw new Error("lost");
+            },
+          }),
+        },
+      };
+      const before = Date.now();
+      await expect(instance.alarm()).rejects.toThrow("lost");
+      expect(await storage.getAlarm()).toBeGreaterThan(before);
+    },
+  ));
