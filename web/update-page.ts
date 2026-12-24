@@ -1,7 +1,9 @@
 import { nativeClient } from "../src/core/native-client";
 
+const AGAIN_MS = 60_000;
+
 /**
- * Reloads once for this address and build, so an app that is too old gives way to the Update page.
+ * Reloads for this address and build, at most once a minute, so an app that is too old gives way to the Update page.
  * The worker goes first: it may answer the reload with the saved page. What the person saved stays.
  */
 export async function showUpdatePage() {
@@ -20,8 +22,10 @@ export async function showUpdatePage() {
   try {
     const build = nativeClient(navigator.userAgent)?.build ?? 0;
     const key = `sharpen-update-app:${build}:${location.href}`;
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, "1");
+    // The reload may meet a server that has not read the new setting yet.
+    const last = Number(sessionStorage.getItem(key));
+    if (last && Date.now() - last < AGAIN_MS) return;
+    sessionStorage.setItem(key, String(Date.now()));
   } catch {
     return;
   }

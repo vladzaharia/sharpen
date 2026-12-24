@@ -37,4 +37,18 @@ describe("giving way to the Update page", () => {
     await showUpdatePage();
     expect(order).toEqual(["unregister", "reload", "unregister", "reload"]);
   });
+
+  it("reloads again after a minute, never at once", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { order } = page(1000);
+    await showUpdatePage();
+    vi.setSystemTime(Date.now() + 59_000);
+    await showUpdatePage();
+    expect(order).toHaveLength(2);
+    vi.setSystemTime(Date.now() + 1_000);
+    await showUpdatePage();
+    await showUpdatePage();
+    expect(order).toHaveLength(4);
+    vi.useRealTimers();
+  });
 });
