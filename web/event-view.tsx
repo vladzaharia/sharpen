@@ -7,7 +7,13 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { ArrowUpRight, CalendarDays, Clock3 } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { buttonClass } from "../packages/ui/src/buttons";
 import { cycles, pairs, passes, SHARPENER_NOTE, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
@@ -44,6 +50,7 @@ import { grindPaths, isGrindPath } from "./routes";
 import { RowMenuItem } from "./row-menu";
 import { sessionWhen, useSessionClock } from "./session-clock";
 import { WorkFacts, WorkPane, WorkPlayer, WorkStyles } from "./sharpening";
+import type { Leaving } from "./shell/side";
 import {
   Button,
   Failure,
@@ -159,6 +166,7 @@ export type SessionParts = {
   Player?: (props: {
     event: EventRoster;
     player: string;
+    leaving: Ref<Leaving>;
     name: string;
     close: () => void;
     error: Error | null;
@@ -256,8 +264,15 @@ export function SessionWork({
     guild,
     event.id,
   ]);
+  // What is set on the open pair is asked about before another takes its place.
+  const leaving = useRef<Leaving>(null);
   function selectPlayer(id?: string) {
     if (busy) return;
+    if (id && id !== player && leaving.current)
+      return leaving.current(() => takeUp(id));
+    takeUp(id);
+  }
+  function takeUp(id?: string) {
     if (id === player && id && inline) {
       editor.current?.focus();
       return;
@@ -477,6 +492,7 @@ export function SessionWork({
               event.status !== "cancelled" && (
                 <page.Player
                   key={player}
+                  leaving={leaving}
                   event={event}
                   player={player}
                   name={booking.name}

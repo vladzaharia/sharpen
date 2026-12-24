@@ -13,7 +13,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { type Ref, useState } from "react";
 import {
   Action,
   Actions,
@@ -31,7 +31,7 @@ import { clubCrest } from "../../brand";
 import type { EventRoster, ProfileContext } from "../../client";
 import { Ring as Drawn } from "../../hollows/ring";
 import { HollowConfirmation } from "../../sharpening";
-import { Task } from "../../shell/side";
+import { type Leaving, Task } from "../../shell/side";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { Alert } from "./alert";
 import { inches } from "./bench/art";
@@ -89,6 +89,7 @@ export function PairPage({
   tries,
   keep,
   held,
+  leaving,
   onClose,
   onDone,
   onRemove,
@@ -110,6 +111,8 @@ export function PairPage({
   keep: (draft: PairSet) => void;
   /** What is set stays on the bench when this closes. */
   held: boolean;
+  /** Filled with the way out for another pair that would take this one's place. */
+  leaving?: Ref<Leaving>;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -173,7 +176,14 @@ export function PairPage({
       className={`grind-pair${quiet ? " grind-pair--quiet" : ""}${behind && asked ? " grind-pair--behind" : ""}${trouble && !stale ? " grind-pair--said" : ""}`}
       fact={<WorkTours />}
       busy={busy}
-      unsaved={held ? false : undefined}
+      unsaved={
+        !held &&
+        (skipping ||
+          work.moved ||
+          (draft.note !== undefined && draft.note !== note))
+      }
+      links={quiet}
+      leaving={leaving}
       onClose={onClose}
       footer={
         <>

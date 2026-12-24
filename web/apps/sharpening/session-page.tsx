@@ -177,9 +177,10 @@ const QUIET: SessionParts = {
   Head: headOf(true),
   Roster: (props) => <Roster {...props} quiet />,
   Side: (props) => <Side {...props} quiet />,
-  Player: ({ event, player, name, close, error, retry }) => (
+  Player: ({ event, player, name, close, error, retry, leaving }) => (
     <PairWork
       quiet
+      leaving={leaving}
       player={player}
       name={name}
       event={event}

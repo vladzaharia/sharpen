@@ -312,6 +312,10 @@ export function usePairWork({
     holes,
     known,
     edited: !!edited,
+    /** The hollow or the passes were set to something other than what was asked. */
+    moved:
+      (draft.hollow !== undefined && draft.hollow !== asked) ||
+      (draft.passes !== undefined && Number(draft.passes) !== start),
     editHoles: (next: Partial<typeof own>) => {
       write.reset();
       setEdited({ ...holes, ...next });

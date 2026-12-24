@@ -146,6 +146,12 @@ export function SessionList({ data }: { data: Dashboard }) {
     now,
   });
   const change = changed ? undefined : requested;
+  // Another session taken up, after whatever was typed was asked about: its form is left.
+  const [beside, setBeside] = useState(search.session);
+  if (beside !== search.session) {
+    setBeside(search.session);
+    setRequested(undefined);
+  }
   const show = (next?: SessionChange) => {
     write.reset();
     setRequested(next);

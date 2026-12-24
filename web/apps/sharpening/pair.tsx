@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError, type EventRoster } from "../../client";
 import { canRetainWork } from "../../event-reservations";
 import { priorWork } from "../../player";
-import { Task } from "../../shell/side";
+import { type Leaving, Task } from "../../shell/side";
 import { Failure, Pending } from "../../ui";
 import { SignIn, useWorkspace } from "../../workspace";
 import type { Attempt, PairSet } from "./jobs";
@@ -27,6 +27,7 @@ export function PairWork({
   stop,
   onDenied,
   quiet,
+  leaving,
   ...ways
 }: Ways & {
   player: string;
@@ -44,6 +45,7 @@ export function PairWork({
   /** Nothing can be recorded at all: the session closed, or its list could not be read. */
   stop?: Trouble;
   onDenied?: () => void;
+  leaving?: Ref<Leaving>;
 }) {
   const { guild } = useWorkspace();
   const work = useWorkProfile(guild, player, event);
@@ -130,6 +132,7 @@ export function PairWork({
         tries={tries}
         keep={keepIt ?? setOwn}
         held={!!keepIt}
+        leaving={leaving}
       />
     );
   const shown = {

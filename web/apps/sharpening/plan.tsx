@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
+  useBlocker,
   useLocation,
   useNavigate,
   useSearch,
@@ -28,7 +29,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { DateField, Empty } from "../../../packages/ui/src";
+import { ConfirmDialog, DateField, Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -257,6 +258,25 @@ function PlanForm({
     until: "",
     count: "4",
   });
+  const [begun] = useState(() => JSON.stringify([input, repeat]));
+  const scheduled = useRef(false);
+  const unsaved = JSON.stringify([input, repeat]) !== begun;
+  // Leaving with something set is asked about; the page's own way out after a save is not.
+  const question = useBlocker({
+    withResolver: true,
+    enableBeforeUnload: () => unsaved && !scheduled.current,
+    shouldBlockFn: ({ current, next }) => {
+      const to = next.search as { guild?: string; view?: string };
+      const from = current.search as { guild?: string; view?: string };
+      return (
+        unsaved &&
+        !scheduled.current &&
+        (current.pathname !== next.pathname ||
+          from.view !== to.view ||
+          from.guild !== to.guild)
+      );
+    },
+  });
   const [sent, setSent] = useState(0);
   const [refusal, setRefusal] = useState("");
   const form = useRef<HTMLDivElement>(null);
@@ -364,6 +384,7 @@ function PlanForm({
         { queryKey: dashboardQuery(guild).queryKey },
         { cancelRefetch: false },
       );
+      scheduled.current = true;
       if (data.schedulingOnly) {
         // Nothing else is open to this person: the page says it and starts over.
         if (isCurrent()) onStay(created);
@@ -436,6 +457,15 @@ function PlanForm({
   return (
     <>
       <Sheets />
+      {question.status === "blocked" && (
+        <ConfirmDialog
+          title="Discard changes?"
+          tone="danger"
+          confirm="Discard"
+          onConfirm={question.proceed}
+          onClose={question.reset}
+        />
+      )}
       <Place
         id={importing ? "Import schedule" : "Schedule"}
         title={importing ? "Import schedule" : "Schedule"}
