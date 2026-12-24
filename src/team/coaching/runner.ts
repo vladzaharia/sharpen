@@ -151,11 +151,12 @@ export function meter(
 export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
   const { assignment, feeds } = j.request;
   let { recording } = j.request;
-  if (j.request.sessionId) {
-    const sheet = recording && iceRink(recording);
-    expectVideo(sheet && recording?.view === "pano");
+  // The order keeps the registered labels; the recorder knows the building's own
+  // names. A game's rink typed by hand may name no registered sheet.
+  const sheet = recording && iceRink(recording);
+  if (j.request.sessionId) expectVideo(sheet && recording?.view === "pano");
+  if (sheet)
     recording = { venue: sheet.venue, surface: sheet.surface, view: "pano" };
-  }
   const session = privateSession(j.kind);
   const {
     openaiMicros,

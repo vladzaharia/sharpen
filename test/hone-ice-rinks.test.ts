@@ -6,6 +6,8 @@ import {
   gameRecording,
   iceRink,
 } from "../src/team/coaching/ice-rinks";
+import type { Dispatch } from "../src/team/coaching/jobs";
+import { envelope } from "../src/team/coaching/runner";
 
 it("resolves the exact calendar names even where directory order is reversed", () => {
   const mapped: Record<string, string[]> = {};
@@ -79,7 +81,7 @@ it.each([
   expect(iceRink({ venue, surface })).toBeUndefined();
 });
 
-it.each([
+const gameRinks = [
   ["Kraken Community Iceplex Rink 1", "Kraken Community Iceplex", "Rink 1"],
   ["KCI Smartsheet", "Kraken Community Iceplex", "Rink 2"],
   ["Iceplex Rink 3", "Kraken Community Iceplex", "Rink 3"],
@@ -96,7 +98,9 @@ it.each([
     "Everett Community Ice Rink",
     "Community Rink",
   ],
-])("reads the recorded sheet of a game at %s", (rink, venue, surface) => {
+] as const;
+
+it.each(gameRinks)("reads the recorded sheet of a game at %s", (rink, venue, surface) => {
   const recording = gameRecording(rink);
   expect(recording).toEqual({ venue, surface });
   expect(iceRink({ venue, surface })).toBeDefined();
@@ -116,4 +120,46 @@ it.each([
   "",
 ])("gives no sheet for %s", (rink) => {
   expect(gameRecording(rink)).toBeUndefined();
+});
+
+// A game's order names the sheet by its registered label; the recorder knows the building's own names.
+it.each(gameRinks)(
+  "sends the recorder's names for a game at %s",
+  (_, venue, surface) => {
+    const job = {
+      kind: "game",
+      level: "own",
+      startsAt: 0,
+      endsAt: 3600,
+      quote: {},
+      request: {
+        gameId: "game",
+        feeds: [],
+        recording: { venue, surface, view: "pano" },
+        assignment: { expectedSide: "home", numbers: [] },
+      },
+    } as unknown as Dispatch;
+    const sheet = iceRink({ venue, surface });
+    expect(sheet).toBeDefined();
+    expect(envelope(job, {}).recording).toEqual({
+      venue: sheet?.venue,
+      surface: sheet?.surface,
+      view: "pano",
+    });
+  },
+);
+
+it("sends a rink typed by hand that names no registered sheet as written", () => {
+  const recording = { venue: "Other arena", surface: "Rink 2", view: "pano" };
+  const job = {
+    kind: "game",
+    level: "own",
+    quote: {},
+    request: {
+      feeds: [],
+      recording,
+      assignment: { expectedSide: "home", numbers: [] },
+    },
+  } as unknown as Dispatch;
+  expect(envelope(job, {}).recording).toEqual(recording);
 });
