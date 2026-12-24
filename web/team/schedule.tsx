@@ -25,6 +25,7 @@ export function gameSearch(values: Search, guild: string): Search {
     range: values.range === "past" ? "past" : undefined,
     page: gamePage(values.page),
     q: values.q?.trim() || undefined,
+    goalie: values.goalie === "none" ? "none" : undefined,
   });
 }
 

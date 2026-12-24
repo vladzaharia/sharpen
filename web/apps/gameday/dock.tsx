@@ -1,7 +1,6 @@
-import { Lock, SlidersHorizontal, Users, WifiOff } from "lucide-react";
+import { Lock, Users, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button, IconButton, InFlight } from "../../ui";
-import { rulebookTarget } from "../rulebook-link";
+import { Button, InFlight } from "../../ui";
 import { type DockKey, type DockLine, dockLine, type Sync } from "./dock-line";
 import { conflictLine } from "./review";
 
@@ -41,35 +40,6 @@ function shown(
     };
   if (key === "saving") return { text: <InFlight>Saving…</InFlight> };
   return null;
-}
-
-/** The dock: one status line that never changes height, then the actions. */
-export function Dock({
-  sync,
-  status,
-  actions,
-  tools,
-  onOptions,
-}: {
-  sync: Sync;
-  status?: DockLine;
-  actions: ReactNode;
-  /** Icon buttons beside Options, such as Find player. */
-  tools?: ReactNode;
-  onOptions: () => void;
-}) {
-  return (
-    <>
-      <DockStatus sync={sync} status={status} />
-      <div className="scan-footer">
-        <div className="scan-primary">{actions}</div>
-        {tools}
-        <IconButton ref={rulebookTarget} label="Options" onClick={onOptions}>
-          <SlidersHorizontal size={17} aria-hidden />
-        </IconButton>
-      </div>
-    </>
-  );
 }
 
 /** Home can save a mark directly, with identical pending, receipt and conflict behavior. */

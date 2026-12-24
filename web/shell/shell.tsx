@@ -35,6 +35,7 @@ import {
   type Where,
 } from "./header";
 import type { ShellHistory } from "./history";
+import { leavePage } from "./layers";
 import { useRemembered } from "./memory";
 import { SignTeams } from "./sign";
 import { type Signal, SignalStrip } from "./signal";
@@ -275,10 +276,10 @@ export function Shell({
                   noBack
                     ? undefined
                     : (own.step?.press ??
-                      (() =>
-                        router.history.canGoBack()
-                          ? router.history.back()
-                          : void router.navigate(placeAt(router, bar.next))))
+                      (() => {
+                        if (!leavePage())
+                          void router.navigate(placeAt(router, bar.next));
+                      }))
                 }
                 backDisabled={own.step?.disabled}
                 own={!!own.step}

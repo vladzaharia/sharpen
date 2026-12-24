@@ -1,52 +1,47 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarClock } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
-import { Group } from "../../../packages/ui/src";
-import { MODULE_NAMES, SERVER_PAUSED } from "../../../src/copy";
+import { CalendarClock, CalendarDays, Plus } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { Button, Group } from "../../../packages/ui/src";
+import {
+  counted,
+  MODULE_NAMES,
+  NO_GOALIE,
+  SERVER_PAUSED,
+} from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
-import { officeAccess, officeAttention } from "../../../src/core/office";
-import type { overviewGames } from "../../../src/team/overview-games";
+import { officeAccess } from "../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest, clubCrest } from "../../brand";
 import {
-  dashboardQuery,
   get,
   type ManagerSettings,
-  officeHomeQuery,
   settingsQuery,
-  syncHistoryQuery,
   workspaceKey,
 } from "../../client";
 import { QueryFailure } from "../../dashboard";
-import { syncOverview } from "../../office-home";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
-import { ModulesSection } from "../../settings/modules";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
-import { fetchLeague } from "../../team/league";
 import { Empty, Failure } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
 import { booked } from "../sharpening/session-status";
 import { Fixes } from "./fix";
-import { jobCount, officeJobs, readsOf, weekGroup, weekTitle } from "./jobs";
+import { AddGame } from "./game-forms";
+import gamesCss from "./games.css?url";
+import type { GamesView } from "./games-list";
+import { jobCount, weekGroup, weekTitle } from "./jobs";
 import { type Lane, Lanes, weekDays } from "./lanes";
-import { Quiet } from "./quiet";
+import { ModulesSection } from "./module-switch";
+import { lacksGoalie } from "./short";
+import { useOfficeJobs } from "./use-jobs";
 import css from "./week.css?url";
+import type { Week } from "./week-games";
 
-type Week = ReturnType<typeof overviewGames>;
 export type WeekGame = Week["games"][number];
 export type WeekTeam = Week["teams"][number];
-
-/** The coming games of every team, with who is in and whose post failed. */
-export const weekGamesQuery = (guild: string) =>
-  queryOptions({
-    queryKey: [...workspaceKey(guild), "team-overview-games"],
-    queryFn: ({ signal }) =>
-      get<Week>("/api/team/overview-games", { guild, signal }),
-  });
 
 function Frame({
   title,
@@ -81,11 +76,26 @@ function Ghost() {
     <div role="status" aria-label="Loading">
       <div aria-hidden="true">
         {bones([46, 58, 38], "office-week__ghost")}
-        <Group name="This week">
-          {bones([72, 64, 80], "office-week__ghost office-week__ghost--lanes")}
-        </Group>
+        {bones([72, 64, 80], "office-week__ghost office-week__ghost--lanes")}
       </div>
     </div>
+  );
+}
+
+/** The skaters coming and whether a goalie is in. */
+function Seats({ game }: { game: WeekGame }) {
+  if (!game.seats) return null;
+  const { skaters, goalies } = game.seats;
+  if (skaters === null) return "Not asked";
+  return (
+    <>
+      {counted(skaters, "skater")},{" "}
+      {lacksGoalie(game) ? (
+        <b data-tone="danger">{NO_GOALIE}</b>
+      ) : (
+        counted(goalies.length, "goalie")
+      )}
+    </>
   );
 }
 
@@ -95,39 +105,34 @@ export function OfficeWeek() {
   const { guild } = scope;
   const search = useSearch({ strict: false });
   const link = scopedSearch(search, guild);
+  const [adding, setAdding] = useState(false);
+  // What the form needs, read once it is asked for.
+  const form = useQuery({
+    queryKey: [...workspaceKey(guild), "team-games", "add"],
+    queryFn: ({ signal }) =>
+      get<GamesView>("/api/team/games", { guild, signal }),
+    enabled: adding,
+  });
   const access = officeAccess(scope);
-  const home = useQuery(officeHomeQuery(scope));
-  const history = useQuery(syncHistoryQuery(scope));
   const reads = !!guild && access.home;
-  const games = useQuery({
-    ...weekGamesQuery(guild),
-    enabled: reads && access.teams,
-  });
-  const work = useQuery({
-    ...dashboardQuery(guild),
-    enabled: reads && access.sharpening,
-  });
+  const {
+    home,
+    history,
+    games,
+    work,
+    league,
+    review,
+    server,
+    teams,
+    sharpening,
+    syncs,
+    jobs,
+    answered,
+    counting,
+  } = useOfficeJobs();
   const settings = useQuery({
     ...settingsQuery(guild),
     enabled: reads && access.server,
-  });
-  const server = access.server ? home.data?.server : undefined;
-  const teams = access.teams ? server?.teams : undefined;
-  const sharpening = access.sharpening ? home.data?.sharpening : undefined;
-  const ice = access.ice ? server?.ice : undefined;
-  const due = officeAttention({
-    server: server && { ...server, teams },
-    sharpening,
-  });
-  const syncs = useMemo(
-    () =>
-      history.isError ? undefined : history.data && syncOverview(history.data),
-    [history.data, history.isError],
-  );
-  const failed = syncs?.sources.some((row) => row.status === "Failed") ?? false;
-  const league = useQuery({
-    ...fetchLeague(guild),
-    enabled: reads && access.teams && (!!due.held || failed),
   });
   const zone = home.data?.timeZone;
   const now = useSessionClock([], zone, league.data?.serverClock, true);
@@ -136,6 +141,7 @@ export function OfficeWeek() {
     void home.refetch();
     if (access.server) void history.refetch();
     if (access.teams) void games.refetch();
+    if (access.teams) void review.refetch();
     if (access.sharpening) void work.refetch();
     if (league.isEnabled) void league.refetch();
   };
@@ -195,24 +201,9 @@ export function OfficeWeek() {
       {SERVER_PAUSED}
     </p>
   );
-  const quiet = (
-    <Quiet
-      data={home.data}
-      syncs={syncs}
-      history={
-        history.isError ? (
-          <QueryFailure
-            error={history.error}
-            retry={() => void history.refetch()}
-          />
-        ) : undefined
-      }
-      reading={history.isPending}
-    />
-  );
   if (server?.modulesOn === 0)
     return (
-      <Frame title="Modules">
+      <Frame title="What’s on">
         {strip}
         {scope.administrator && manager ? (
           <ModulesSection data={manager} />
@@ -224,36 +215,19 @@ export function OfficeWeek() {
                 to="/settings"
                 search={link}
               >
-                {scope.administrator ? "Choose modules" : "Settings"}
+                {scope.administrator ? "Choose what’s on" : "Settings"}
               </Link>
             }
           >
-            No modules
+            Nothing is on
           </Empty>
         )}
-        {quiet}
       </Frame>
     );
 
   const sessions = (work.data?.sessions ?? []).filter(
     (session) => !session.cancelled,
   );
-  const jobs = officeJobs({
-    ringsUnknown: sharpening?.lowRings === null,
-    unavailable: server?.unavailable ?? [],
-    syncs: syncs?.sources ?? [],
-    games: games.data?.games.filter((game) => game.postFailed) ?? [],
-    failedPanels: due.failedPanels,
-    held: due.held,
-    changes: league.data?.held,
-    requests: due.requests,
-    lowRings: due.lowRings ?? 0,
-    noTeams: teams?.count === 0,
-    noSessions:
-      !!work.data && !work.data.sessions.length && sharpening?.completed === 0,
-    noRinks: ice?.rinks === null,
-  });
-
   const days = weekDays(today);
   const soon = (at: number) => days.includes(calendarDay(at, zone));
   const lanes: Lane[] = (games.data?.teams ?? []).map((team) => ({
@@ -278,7 +252,7 @@ export function OfficeWeek() {
               decorative
             />
           ),
-        under: `${game.counts.in} in`,
+        under: <Seats game={game} />,
         moved:
           league.data?.held.find(
             (row) =>
@@ -318,6 +292,20 @@ export function OfficeWeek() {
           ),
         })),
     });
+  if (home.data.openIce)
+    lanes.push({
+      id: "ice",
+      name: "Open ice",
+      mark: <CalendarDays size={24} aria-hidden />,
+      items: home.data.openIce
+        .filter((time) => soon(time.at))
+        .map((time) => ({
+          id: time.id,
+          at: time.at,
+          name: time.name,
+          under: time.rink,
+        })),
+    });
   const waiting =
     (access.teams && games.isPending) || (access.sharpening && work.isPending);
   const lost =
@@ -326,12 +314,8 @@ export function OfficeWeek() {
       : access.sharpening && work.isError
         ? work
         : undefined;
-  const answered = readsOf([
-    access.server && history,
-    access.teams && games,
-    access.sharpening && work,
-  ]);
-  if (!jobs.length && answered === "reading")
+  // A read that can add a job, or the pause notice, would push the week down: all are waited for.
+  if (counting || (reads && access.server && settings.isLoading))
     return (
       <Frame title={weekTitle(jobs, answered)}>
         {strip}
@@ -359,6 +343,12 @@ export function OfficeWeek() {
           done={again}
         />
       )}
+      {access.server && history.isError && (
+        <QueryFailure
+          error={history.error}
+          retry={() => void history.refetch()}
+        />
+      )}
       {group.shown && (
         <Group
           name="This week"
@@ -372,6 +362,15 @@ export function OfficeWeek() {
                 >
                   All games
                 </Link>
+              )}
+              {group.games && !!games.data?.teams.length && (
+                <Button
+                  disabled={form.isFetching}
+                  onClick={() => setAdding(true)}
+                >
+                  <Plus aria-hidden />
+                  Add
+                </Button>
               )}
               {access.sharpening && (
                 <Link
@@ -406,7 +405,22 @@ export function OfficeWeek() {
           )}
         </Group>
       )}
-      {quiet}
+      {adding && form.isError && (
+        <QueryFailure error={form.error} retry={() => void form.refetch()} />
+      )}
+      {adding && form.data && (
+        <>
+          <Styles href={gamesCss} />
+          <AddGame
+            data={form.data}
+            initialTeam={form.data.teams[0]?.id ?? ""}
+            onClose={() => {
+              setAdding(false);
+              void games.refetch();
+            }}
+          />
+        </>
+      )}
     </Frame>
   );
 }

@@ -7,14 +7,18 @@ import { userAgent } from "../mobile-browser-fixture.mjs";
 
 const endpoint = "/api/gameday/bench/events";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
-// The game's page lists with a menu on each row. Home lists the newest, with Edit.
-const menu = (page, text) => button(page, `Announcement options · ${text}`);
+// Each row of the game's page and of Home carries Edit.
+const menu = (page, text) => button(page, `Edit announcement ${text}`);
 const edit = async (page, text) => {
   await menu(page, text).click();
-  await page.getByRole("menuitem", { name: "Edit announcement" }).click();
-  return page.getByRole("dialog", { name: "Edit announcement" });
+  return composer(page);
 };
 const listed = (page, text) => button(page, `Edit announcement ${text}`);
+// Writing is a sheet, or takes the side pane where there is one.
+const composer = (page) =>
+  page
+    .getByRole("dialog", { name: "Announcement", exact: true })
+    .or(page.getByRole("region", { name: "Announcement", exact: true }));
 
 /** Two authorized devices use the same game. The Workshop suite exercises
  * their real role grants and request ledger with the network blocked. */
@@ -133,7 +137,8 @@ export async function run(h, size) {
         ? size[0] === "desktop"
           ? button(page, "Announce")
           : button(page, "Details")
-        : button(page, "Add announcement"),
+        : // The game's page keeps it behind Details below the desktop width.
+          button(page, size[0] === "desktop" ? "Announce" : "Details"),
       // An installed app stays where it is: its name leads home.
       home && phone
         ? page.getByRole("banner").getByRole("link", { name: "Rally, home" })
@@ -155,6 +160,18 @@ export async function run(h, size) {
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
   };
+  // The game's page is the same, with its own "Details".
+  const details = (p) =>
+    p.getByRole("dialog", { name: "Details", exact: true });
+  const theirPane = async (p) => {
+    if (size[0] !== "desktop" && !(await details(p).isVisible()))
+      await button(p, "Details").click();
+  };
+  const theirAway = async (p) => {
+    if (!(await details(p).isVisible())) return;
+    await p.keyboard.press("Escape");
+    await details(p).waitFor({ state: "hidden" });
+  };
   const acknowledgements = await dismissals(page, h.origin, {
     guildId: h.guildId,
     csrf: captain.server.csrf,
@@ -162,11 +179,12 @@ export async function run(h, size) {
   const first = "Use the west entrance. The lobby doors are locked.";
   await pane();
   await button(page, "Announce").click();
-  const add = page.getByRole("dialog", { name: "Add announcement" });
-  const field = add.getByLabel("Visible to Blue Team members");
+  const add = composer(page);
+  const field = add.getByRole("textbox", { name: "Message" });
+  await add.getByText("Visible to Blue Team members").waitFor();
   assert.equal(await field.inputValue(), "");
   assert.equal(await field.getAttribute("maxlength"), "300");
-  await h.noOverflow(captain, "Add announcement");
+  await h.noOverflow(captain, "Announce");
   await h.shot(captain, "announcement-add");
   await field.fill("    ");
   await button(add, "Post").click();
@@ -226,43 +244,66 @@ export async function run(h, size) {
   ).waitFor();
   await other.keyboard.press("Escape");
   await account.waitFor({ state: "hidden" });
-  const section = other.locator(".game-announcements");
-  await section.getByText("Sam Ortiz").waitFor();
-  assert.ok(!(await section.textContent()).includes(game.note));
+  const section = other
+    .locator(".ui-group", {
+      has: other.getByRole("heading", { name: "Announcements" }),
+    })
+    .filter({ visible: true });
   await other.getByText(game.note).waitFor();
+  // Unread words are over the page on arrival, before anything is opened.
   const otherNotice = gameNotice(other);
   await otherNotice.shows(first);
+  await theirPane(other);
+  await section.getByText("Sam Ortiz").waitFor();
+  assert.ok(!(await section.textContent()).includes(game.note));
   const old = await edit(other, first);
-  await otherNotice.region.waitFor({ state: "hidden" });
+  // The notice is a line of the page: it lies over no part of the composer.
+  for (const part of [old.getByRole("textbox"), button(old, "Save")])
+    assert.ok(
+      await part.evaluate((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return node.contains(
+          document.elementFromPoint(x + width / 2, y + height / 2),
+        );
+      }),
+      "The notice covers the composer",
+    );
   const draft = "Use the west entrance. Locker room 4.";
-  const altText = old.getByLabel("Visible to Blue Team members");
+  const altText = old.getByRole("textbox", { name: "Message" });
+  await old.getByText("Visible to Blue Team members").waitFor();
   await altText.fill(draft);
   await pane();
   await listed(page, first).click();
-  const mine = page.getByRole("dialog", { name: "Edit announcement" });
+  const mine = composer(page);
   const newer = "Use the front door.";
   await mine.getByRole("textbox").fill(newer);
-  await button(mine, "Save changes").click();
+  await button(mine, "Save").click();
   await mine.waitFor({ state: "hidden" });
   await away();
   await notice.shows(newer);
-  await button(old, "Save changes").click();
-  await old.getByText("This announcement changed.").waitFor();
+  await button(old, "Save").click();
+  await old.getByText("Sam Ortiz changed this").waitFor();
   await old.getByText(newer, { exact: true }).waitFor();
   assert.equal(await altText.inputValue(), draft);
   await h.shot(alternate, "announcement-conflict");
+  // "Replace" answers the other change; the draft stays until it is saved.
   await button(old, "Replace").click();
+  assert.equal(await altText.inputValue(), draft);
+  await button(old, "Save").click();
   await old.waitFor({ state: "hidden" });
   assert.equal(posts.at(-1).expectedVersion, 2);
+  await theirPane(other);
   await section.getByText("Kim Lee").waitFor();
   await menu(other, draft).waitFor();
+  await theirAway(other);
   await otherNotice.shows(draft);
+  await theirPane(other);
 
   // Lose the receipt once. The retry must keep the UUID.
   alternate.drop = true;
   const second = "Bring both jerseys.";
-  await button(other, "Add announcement").click();
-  const more = other.getByRole("dialog", { name: "Add announcement" });
+  await button(other, "Announce").click();
+  const more = composer(other);
   await more.getByRole("textbox").fill(second);
   await button(more, "Post").click();
   await more.waitFor({ state: "hidden" });
@@ -270,12 +311,15 @@ export async function run(h, size) {
   const sends = posts.filter((p) => p.text === second);
   assert.equal(sends.length, 2);
   assert.equal(new Set(sends.map((p) => p.requestId)).size, 1);
-  assert.deepEqual(await section.locator("p").allTextContents(), [
-    second,
-    draft,
-  ]);
-  await otherNotice.shows(second);
+  assert.deepEqual(
+    await section
+      .getByRole("button", { name: /^Edit announcement / })
+      .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label"))),
+    [second, draft].map((text) => `Edit announcement ${text}`),
+  );
   await h.shot(alternate, "announcement-details");
+  await theirAway(other);
+  await otherNotice.shows(second);
   await page.reload();
   await notice.shows(second);
   await pane();
@@ -286,13 +330,15 @@ export async function run(h, size) {
     1,
   );
   await listed(page, second).click();
-  const stale = page.getByRole("dialog", { name: "Edit announcement" });
+  const stale = composer(page);
   await stale.getByRole("textbox").fill("Stale draft");
-  await menu(other, second).click();
-  await other.getByRole("menuitem", { name: "Remove announcement" }).click();
+  await theirPane(other);
+  const removing = await edit(other, second);
+  await button(removing, "Remove").click();
   const remove = other.getByRole("dialog", { name: "Remove announcement?" });
   await button(remove, "Remove").click();
   await remove.waitFor({ state: "hidden" });
+  await theirAway(other);
   await otherNotice.shows(draft);
   // The alternate dismissed this version on another device. A same-revision
   // poll must clear the popover while preserving the editable row.
@@ -304,13 +350,15 @@ export async function run(h, size) {
   ]);
   assert.equal((await poll.json()).unchanged, true);
   await otherNotice.region.waitFor({ state: "hidden" });
+  await theirPane(other);
   await menu(other, draft).waitFor();
-  await button(stale, "Save changes").click();
-  await stale.getByText("This announcement was removed.").waitFor();
-  assert.ok(await button(stale, "Save changes").isDisabled());
+  await theirAway(other);
+  await button(stale, "Save").click();
+  await stale.getByText("This was removed").waitFor();
+  assert.ok(await button(stale, "Save").isDisabled());
   assert.equal(await stale.getByRole("textbox").inputValue(), "Stale draft");
   await h.shot(captain, "announcement-removed");
-  await page.keyboard.press("Escape");
+  await button(stale, "Leave it").click();
   await stale.waitFor({ state: "hidden" });
   await away();
   await notice.shows(draft);
@@ -340,22 +388,79 @@ export async function run(h, size) {
 
   // Home removes from the edit sheet, and still asks first.
   await listed(page, "Room 5 after all.").click();
-  await button(
-    page.getByRole("dialog", { name: "Edit announcement" }),
-    "Remove",
-  ).click();
+  const typed = composer(page).getByRole("textbox");
+  await typed.fill("Room 6 after all.");
+  await button(composer(page), "Remove").click();
   const gone = page.getByRole("dialog", { name: "Remove announcement?" });
+  await button(gone, "Keep it").click();
+  assert.equal(await typed.inputValue(), "Room 6 after all.", "Home: Keep it");
+  await button(composer(page), "Remove").click();
   await button(gone, "Remove").click();
   await gone.waitFor({ state: "hidden" });
   await listed(page, "Room 5 after all.").waitFor({ state: "hidden" });
   assert.ok(!game.announcements.some((n) => n.text === "Room 5 after all."));
 
-  await button(other, "Add announcement").click();
+  // A change that waited for a signal and met a newer one is held for her.
+  const newerOne = (text) => {
+    const [note] = game.announcements;
+    game.announcements = [
+      { ...note, by: "Sam Ortiz", text, version: note.version + 1 },
+    ];
+    changed();
+  };
+  const hers = "Use the side door.";
+  await theirPane(other);
+  const offline = await edit(other, draft);
+  await alternate.context.setOffline(true);
+  await offline.getByRole("textbox").fill(hers);
+  await button(offline, "Save").click();
+  await offline.waitFor({ state: "hidden" });
+  newerOne("Use the north door.");
+  await alternate.context.setOffline(false);
+  const held = composer(other);
+  await held.getByText("Sam Ortiz changed this").waitFor();
+  assert.equal(await held.getByRole("textbox").inputValue(), hers);
+  await button(held, "Replace").click();
+  await button(held, "Remove").click();
+  const asked = other.getByRole("dialog", { name: "Remove announcement?" });
+  await asked.waitFor();
+  assert.ok(
+    await button(asked, "Remove").isEnabled(),
+    "The change she answered holds Remove back",
+  );
+  await button(asked, "Keep it").click();
+  assert.equal(await held.getByRole("textbox").inputValue(), hers, "Keep it");
+  await button(held, "Save").click();
+  await held.waitFor({ state: "hidden" });
+  assert.equal(posts.at(-1).text, hers);
+  await other.reload();
+  await theirPane(other);
+  await menu(other, hers).waitFor();
+  assert.equal(await held.count(), 0, "The held draft outlived its save");
+
+  // A removal that meets a change goes back to the words.
+  const last = await edit(other, hers);
+  await last.getByRole("textbox").fill("Half a thought");
+  await button(last, "Remove").click();
+  await asked.waitFor();
+  newerOne("Use the south door.");
+  await alternate.advance(11000);
+  await asked.getByText("This announcement changed.").waitFor();
+  await button(asked, "Close").click();
+  await last.getByText("Sam Ortiz changed this").waitFor({ timeout: 5000 });
+  assert.equal(await last.getByRole("textbox").inputValue(), "Half a thought");
+  await last.getByRole("button", { name: "Close" }).click();
+  await last.waitFor({ state: "hidden" });
+
+  await theirPane(other);
+  await button(other, "Announce").click();
   await more.getByRole("textbox").fill("Use the west stairs.");
   await button(more, "Post").click();
   await more.waitFor({ state: "hidden" });
+  await theirAway(other);
   await otherNotice.shows("Use the west stairs.");
-  await button(other, "Add announcement").click();
+  await theirPane(other);
+  await button(other, "Announce").click();
   await more.getByRole("textbox").fill("Must be refused");
   alternate.revoked = true;
   await other.route(`${h.origin}/api/gameday/game?**`, (route) =>
@@ -367,7 +472,7 @@ export async function run(h, size) {
   await button(more, "Post").click();
   await section.waitFor({ state: "hidden" });
   await more.waitFor({ state: "hidden" });
-  assert.equal(await button(other, "Add announcement").count(), 0);
+  assert.equal(await button(other, "Announce").count(), 0);
   assert.equal(await other.locator(".game-notice").count(), 0);
   await other
     .getByText("Captains and Alternates only", { exact: true })
@@ -390,4 +495,29 @@ export async function run(h, size) {
   assert.deepEqual(alternate.writes, []);
   await alternate.context.close();
   await captain.context.close();
+  // Two unread: the line says Read, and reading shows every one of them.
+  const note = (id, text) => ({
+    ...{ id, text, gameId: game.id, audience: "team", by: "Sam Ortiz" },
+    ...{ createdAt: h.now, updatedAt: h.now, version: 1 },
+  });
+  const reader = await h.open(size, (s) => {
+    s.games = [
+      h.lineupGame({
+        announcements: [note("a1", "Wear white."), note("a2", "Door two.")],
+        events: [],
+      }),
+    ];
+  });
+  await reader.page.goto(`${h.url("/g1")}&tab=game`);
+  const both = gameNotice(reader.page);
+  await both.shows("Wear white.");
+  await button(both.region, "Read").click();
+  await both.region.getByText("Door two.", { exact: true }).waitFor();
+  await h.noOverflow(reader, "two announcements");
+  await h.shot(reader, "announcement-both");
+  await button(both.region, "Less").click();
+  await both.region
+    .getByText("Door two.", { exact: true })
+    .waitFor({ state: "hidden" });
+  await reader.context.close();
 }

@@ -27,12 +27,12 @@ import { RallyActions } from "../device/phone";
 import { useAttendance } from "./attendance";
 import {
   BenchPage,
-  LineupAction,
   lineOf,
   OneBlock,
   Queue,
   ShutBlock,
   Unsent,
+  Ways,
 } from "./bench";
 import { MARKED, onBoard } from "./day/roll";
 import { firstName, markLetter, timeParts } from "./day/words";
@@ -702,11 +702,11 @@ export function RollCall(props: ScreenProps) {
                   >
                     <Search aria-hidden />
                   </IconButton>
-                  <LineupAction {...props} />
                 </div>
               </div>
             </>
           )}
+          <Ways props={props} tabs={["lineup"]} />
           <DetailsPlace />
         </OneBlock>
       </div>

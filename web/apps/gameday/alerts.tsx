@@ -2,15 +2,15 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import {
   ALERT_NOT_SAVED,
-  ALERTS_TITLE,
-  DISC_ADD,
-  DISC_DISMISS,
+  findWho,
+  isOnIt,
   LEAGUE_DECIDING,
+  OPEN_LINEUP,
   POST_RETRYING,
-  sheetDiffersTitle,
 } from "../../../src/copy";
-import { Button, Sheet, toast } from "../../ui";
+import { Button, toast } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import { lineupAlertWords } from "./alert-words";
 import {
   type AlertOp,
   hasNeeds,
@@ -21,10 +21,11 @@ import {
   receipt,
   type Snapshot,
 } from "./alerts-model";
+import { AlertRow, AlertsSheet } from "./alerts-sheet";
+import type { ScreenProps } from "./frame";
 import { useListSend } from "./game-actions";
 import { bannerAlerts, slotTitle } from "./lineup-model";
 import type { Game, Payload } from "./ops";
-import { Alert } from "./parts";
 import { ReviewButtons, ReviewSheet } from "./review-form";
 import type { GameStep } from "./steps";
 import { RallyTells } from "./tells";
@@ -79,6 +80,8 @@ export function useGameAlerts({
   send,
   onStep,
   step,
+  findGoalie,
+  settled,
 }: {
   game: Game;
   time: { lineupOpen: boolean };
@@ -87,6 +90,9 @@ export function useGameAlerts({
   send: (payload: Payload) => Promise<unknown>;
   onStep: (step: GameStep) => void;
   step: GameStep;
+  /** Opens the goalie sheet where the page has one. */
+  findGoalie?: () => void;
+  settled: ScreenProps["settled"];
 }) {
   inPlace(game, "");
   const needs = useNeeds(game);
@@ -95,14 +101,13 @@ export function useGameAlerts({
     need: Need;
     decision: "apply" | "keep";
   } | null>(null);
-  const [acted, setActed] = useState(new Map<string, LineupAlertData>());
   const [dismissed, setDismissed] = useState(new Set<string>());
   const waiting = pendingKeys(ops, game.id);
   const later = [
     ...bannerAlerts(game).filter(
       (alert) => step !== "lineup" || !inPlace(game, alert.id),
     ),
-    ...[...acted.values()].filter(
+    ...settled.alerts.filter(
       (alert) => !game.alerts.some((item) => item.id === alert.id),
     ),
   ].filter((alert) => !dismissed.has(alert.id));
@@ -110,95 +115,94 @@ export function useGameAlerts({
     needs.shown.filter(({ done }) => done === null).length +
     later.filter((alert) => game.alerts.some((item) => item.id === alert.id))
       .length;
+  // The bell stays while it has something to show; its count is what still waits.
+  const listed = needs.shown.length + later.length > 0;
   const tell = useContext(RallyTells);
   useLayoutEffect(() => {
     tell({
-      alerts: count ? { count, open: () => setOpen(true) } : undefined,
+      alerts: listed ? { count, open: () => setOpen(true) } : undefined,
     });
     return () => tell({ alerts: undefined });
-  }, [count, tell]);
+  }, [count, listed, tell]);
+  const goTo = (to: GameStep) => {
+    setOpen(false);
+    onStep(to);
+  };
   const sheet = open && (
-    <Sheet title={ALERTS_TITLE} onClose={() => setOpen(false)}>
-      <ul className="alert-list gd-alert-sheet">
-        {needs.shown.map(({ need, done }) => {
-          const pending = waiting.has(need.key);
-          return (
-            <li key={need.key}>
-              <Alert
-                title={need.title}
-                tone={need.error ? "error" : "warning"}
-                note={
-                  pending
-                    ? !online
-                      ? ALERT_NOT_SAVED
-                      : need.error
-                        ? POST_RETRYING
-                        : LEAGUE_DECIDING
-                    : need.note
-                }
-                dealt={done !== null}
-                done={done}
-                fixes={[
-                  ...(need.review
-                    ? (["apply", "keep"] as const).map((decision) => ({
-                        label: decision === "apply" ? DISC_ADD : DISC_DISMISS,
-                        disabled: pending,
-                        onClick: () => {
-                          setOpen(false);
-                          setAsk({ need, decision });
-                        },
-                      }))
-                    : []),
-                  ...(need.go
-                    ? [
-                        {
-                          label: need.go.label,
-                          onClick: () => {
-                            setOpen(false);
-                            onStep("lineup");
-                          },
-                        },
-                      ]
-                    : []),
-                  ...need.answers.map((answer) => ({
-                    label: answer.label,
-                    disabled: pending,
-                    onClick: () => {
-                      needs.acted(need, receipt(need, answer.payload, false));
-                      void send(answer.payload);
-                    },
-                  })),
-                ]}
-                onDismiss={
-                  done !== null ? () => needs.dismiss(need) : undefined
-                }
-              />
-            </li>
-          );
-        })}
-        {later.map((alert) => (
-          <li key={alert.id}>
-            <LineupAlert
-              alert={alert}
-              game={game}
-              canAct={online && time.lineupOpen}
-              dealt={!game.alerts.some((item) => item.id === alert.id)}
-              send={(payload) => {
-                setActed((before) => new Map(before).set(alert.id, alert));
-                return send(payload);
-              }}
-              onStep={(step) => {
-                setOpen(false);
-                onStep(step);
-              }}
-              onDismiss={() =>
-                setDismissed((before) => new Set(before).add(alert.id))
+    <AlertsSheet onClose={() => setOpen(false)}>
+      {needs.shown.map(({ need, done }) => {
+        const pending = waiting.has(need.key);
+        return (
+          <li key={need.key}>
+            <AlertRow
+              sign={need.sign}
+              title={need.title}
+              note={
+                done ??
+                (pending
+                  ? !online
+                    ? ALERT_NOT_SAVED
+                    : need.error
+                      ? POST_RETRYING
+                      : LEAGUE_DECIDING
+                  : need.note)
               }
-            />
+              dealt={done !== null}
+              onDismiss={done !== null ? () => needs.dismiss(need) : undefined}
+            >
+              {need.review && (
+                <ReviewButtons
+                  disabled={pending}
+                  onAsk={(decision) => {
+                    setOpen(false);
+                    setAsk({ need, decision });
+                  }}
+                />
+              )}
+              {need.go && (
+                <Button onClick={() => goTo("lineup")}>{need.go.label}</Button>
+              )}
+              {need.answers.map((answer) => (
+                <Button
+                  key={answer.label}
+                  disabled={pending}
+                  onClick={() => {
+                    needs.acted(need, receipt(need, answer.payload, false));
+                    void send(answer.payload);
+                  }}
+                >
+                  {answer.label}
+                </Button>
+              ))}
+            </AlertRow>
           </li>
-        ))}
-      </ul>
-    </Sheet>
+        );
+      })}
+      {later.map((alert) => (
+        <li key={alert.id}>
+          <LineupAlert
+            alert={alert}
+            game={game}
+            canAct={online && time.lineupOpen}
+            dealt={!game.alerts.some((item) => item.id === alert.id)}
+            send={send}
+            onStep={goTo}
+            onLineup={step === "lineup" ? undefined : () => goTo("lineup")}
+            onFindGoalie={
+              findGoalie &&
+              (() => {
+                setOpen(false);
+                findGoalie();
+              })
+            }
+            onDismiss={() => {
+              settled.forget(alert.id);
+              setDismissed((before) => new Set(before).add(alert.id));
+            }}
+          />
+        </li>
+      ))}
+    </AlertsSheet>
   );
   const form = ask && (
     <ReviewSheet
@@ -270,60 +274,44 @@ export function NeedRows({
       />
     ),
     ...needs.shown.map(({ need, done }) => (
-      <li
-        key={need.key}
-        className="gd-need gd-need--alert"
-        data-tone={need.error ? "error" : undefined}
-        data-dealt={done !== null ? "" : undefined}
-      >
-        <span className="gd-line-label">{need.title}</span>
-        {(done ?? (busy && need.error ? POST_RETRYING : need.note)) && (
-          <span className="gd-need-note">
-            {done ?? (busy && need.error ? POST_RETRYING : need.note)}
-          </span>
-        )}
-        {(need.answers.length > 0 || need.go || need.review) && (
-          <span className="gd-need-answers">
-            {need.go && (
-              <Link
-                className="button button--secondary"
-                to="/apps/gameday/$gameId"
-                params={{ gameId: game.id }}
-                search={scopedSearch(scope, guild, { tab: need.go.tab })}
-              >
-                {need.go.label}
-              </Link>
-            )}
-            {need.review && (
-              <ReviewButtons
-                disabled={!online || busy || done !== null}
-                onAsk={(decision) => setAsk({ need, decision })}
-              />
-            )}
-            {need.answers.map((item) => (
-              <Button
-                key={item.label}
-                variant={item.primary ? "primary" : "secondary"}
-                disabled={!online || busy || done !== null}
-                onClick={() => answer(need, item.payload)}
-              >
-                {item.label}
-              </Button>
-            ))}
-          </span>
-        )}
+      <li key={need.key}>
+        <AlertRow
+          sign={need.sign}
+          title={need.title}
+          note={done ?? (busy && need.error ? POST_RETRYING : need.note)}
+          dealt={done !== null}
+          onDismiss={done !== null ? () => needs.dismiss(need) : undefined}
+        >
+          {need.review && (
+            <ReviewButtons
+              disabled={!online || busy}
+              onAsk={(decision) => setAsk({ need, decision })}
+            />
+          )}
+          {need.go && (
+            <Link
+              className="button button--secondary"
+              to="/apps/gameday/$gameId"
+              params={{ gameId: game.id }}
+              search={scopedSearch(scope, guild, { tab: need.go.tab })}
+            >
+              {need.go.label}
+            </Link>
+          )}
+          {need.answers.map((item) => (
+            <Button
+              key={item.label}
+              disabled={!online || busy}
+              onClick={() => answer(need, item.payload)}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </AlertRow>
       </li>
     )),
   ];
 }
-
-/** The place on the lineup an alert is about: its slot's group, or Not placed for a late answer. */
-export const alertPlace = (alert: LineupAlertData) =>
-  alert.kind === "late-in"
-    ? "Not placed"
-    : alert.slot
-      ? slotTitle(alert.slot)
-      : null;
 
 /**
  * A lineup alert in the group it is about, with its one fix and Dismiss for this device.
@@ -337,6 +325,8 @@ export function LineupAlert({
   dealt,
   send,
   onStep,
+  onLineup,
+  onFindGoalie,
   onDismiss,
 }: {
   alert: LineupAlertData;
@@ -345,70 +335,80 @@ export function LineupAlert({
   dealt: boolean;
   send: (payload: Payload) => Promise<unknown>;
   onStep: (step: GameStep) => void;
+  /** The way to the lineup, where the alert is not already shown on it. */
+  onLineup?: () => void;
+  onFindGoalie?: () => void;
   onDismiss: () => void;
 }) {
-  const people = new Map(game.people.map((person) => [person.id, person]));
-  const name = alert.personId ? people.get(alert.personId)?.name : undefined;
-  const min = game.team?.minDressed ?? 0;
-  // The count the server alerted on: saved answers only, as the Discord alert counts.
-  const inCount = game.answers.filter((a) => a.status === "in").length;
-  const title =
-    alert.kind === "late-out"
-      ? `Late out · ${name ?? "A player"}${alert.slot ? ` (${slotTitle(alert.slot)})` : ""}`
-      : alert.kind === "late-in"
-        ? `Late in · ${name ?? "A player"}`
-        : alert.kind === "goalie-out"
-          ? `Goalie out${name ? ` · ${name}` : ""}`
-          : alert.kind === "below-min"
-            ? `In ${inCount} · need ${min}`
-            : sheetDiffersTitle(name);
+  const words = lineupAlertWords(alert, game);
+  const { suggest } = alert;
   const base = { gameId: game.id, alertId: alert.id } as const;
-  const suggest = alert.suggest;
-  const who = suggest ? people.get(suggest.personId)?.name : undefined;
   const off = !canAct;
-  const fixes =
-    alert.kind === "late-out" && suggest
-      ? [
-          {
-            label: `${who ?? "Player"} → ${slotTitle(suggest.slot)}`,
-            disabled: off,
-            onClick: () =>
-              void send({
-                action: "alert-apply",
-                ...base,
-                slot: suggest.slot,
-                personId: suggest.personId,
-                revision: suggest.revision,
-              }),
-          },
-        ]
-      : alert.kind === "late-in"
-        ? [
-            {
-              label: "Add as spare",
-              disabled: off,
-              onClick: () => void send({ action: "alert-add-spare", ...base }),
-            },
-            {
-              label: "Keep off",
-              disabled: off,
-              onClick: () => void send({ action: "alert-keep-off", ...base }),
-            },
-          ]
-        : alert.kind === "sheet-differs"
-          ? [{ label: "Review", onClick: () => onStep("after") }]
-          : [];
+  const next =
+    suggest && game.people.find(({ id }) => id === suggest.personId)?.name;
   return (
-    <Alert
-      title={title}
-      fixes={fixes}
+    <AlertRow
+      {...words}
+      note={
+        dealt
+          ? "Dealt with"
+          : alert.claimedBy
+            ? isOnIt(alert.claimedBy)
+            : words.note
+      }
       dealt={dealt}
-      claim={{
-        by: alert.claimedBy,
-        onClaim: () => void send({ action: "alert-claim", ...base }),
-        disabled: off,
-      }}
       onDismiss={onDismiss}
-    />
+    >
+      {alert.kind === "late-out" && suggest && (
+        <Button
+          disabled={off}
+          onClick={() =>
+            void send({
+              action: "alert-apply",
+              ...base,
+              slot: suggest.slot,
+              personId: suggest.personId,
+              revision: suggest.revision,
+            })
+          }
+        >
+          Move {next ?? "a player"} to {slotTitle(suggest.slot)}
+        </Button>
+      )}
+      {alert.kind === "late-in" && (
+        <>
+          <Button
+            disabled={off}
+            onClick={() => void send({ action: "alert-add-spare", ...base })}
+          >
+            Add as spare
+          </Button>
+          <Button
+            disabled={off}
+            onClick={() => void send({ action: "alert-keep-off", ...base })}
+          >
+            Keep off
+          </Button>
+        </>
+      )}
+      {alert.kind === "sheet-differs" ? (
+        <Button onClick={() => onStep("after")}>Review</Button>
+      ) : alert.kind === "goalie-out" && onFindGoalie ? (
+        <Button onClick={onFindGoalie}>{findWho("goalie", null)}</Button>
+      ) : (
+        onLineup &&
+        alert.kind !== "late-in" && (
+          <Button onClick={onLineup}>{OPEN_LINEUP}</Button>
+        )
+      )}
+      {!alert.claimedBy && (
+        <Button
+          disabled={off}
+          onClick={() => void send({ action: "alert-claim", ...base })}
+        >
+          I’m on it
+        </Button>
+      )}
+    </AlertRow>
   );
 }

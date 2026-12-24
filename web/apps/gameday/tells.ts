@@ -1,14 +1,15 @@
 import { createContext, useContext, useLayoutEffect } from "react";
 import type { Job } from "../../../src/shell/jobs";
-import type { Home } from "./data";
 import type { Roll } from "./jobs";
 
 /** What a page of Rally adds to what every page tells the frame. */
 export type RallyTold = {
-  /** Read by the home page. */
-  counts?: Pick<Home, "players" | "subs"> & { week: number };
   /** What the home page of this team has to do, for Next in the menu and the bar. It stays on every page. */
   todo?: { team: string; jobs: Job[] };
+  /** Team events to come, once their page was read. */
+  events?: { team: string; coming: number };
+  /** People of this team who are suspended, once that page was read. */
+  suspended?: { team: string; count: number };
   /** The roll call of the game it shows. */
   roll?: { game: string } & Pick<Roll, "here" | "total">;
   /** The alerts of the game shown, for the bell in the header. */

@@ -4,7 +4,7 @@ import { Failure, toast } from "../../../packages/ui/src";
 import { MY_PROFILE } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, profileQuery } from "../../client";
-import { type FormLayer, ProfileFormStyles } from "../../profile-form";
+import { type OwnLayer, ProfileFormStyles } from "../../profile-form";
 import type { SideProps } from "../../shell/area";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -85,7 +85,7 @@ function ServerProfile({ onClose }: { onClose: () => void }) {
 }
 
 /** Without the team module, the existing editor stands in the side itself. */
-const EditLayer: FormLayer = ({
+const EditLayer: OwnLayer = ({
   title: _,
   children,
   ...task

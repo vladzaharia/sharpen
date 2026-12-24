@@ -7,6 +7,7 @@ import type {
   PlayerGame,
   PlayerGameRow,
   PlayerHome,
+  PlayerIce,
   PlayerSchedule,
   SharpeningOffer,
   StreamItem,
@@ -85,7 +86,14 @@ const gameRow = (row: PlayerGameRow): PlayerGameRow => ({
   ...(row.room && { room: room(row.room) }),
   ...(row.guest && { guest: guest(row.guest) }),
   mine: row.mine && {
-    ...pick(row.mine, ["status", "late", "leavesEarly", "away", "version"]),
+    ...pick(row.mine, [
+      "status",
+      "late",
+      "leavesEarly",
+      "away",
+      "version",
+      "movedUpAt",
+    ]),
     ...(row.state === "final" ? { note: "" } : words(row.mine, ["note"])),
     runningLate:
       row.mine.runningLate && pick(row.mine.runningLate, ["at", "minutes"]),
@@ -163,6 +171,7 @@ const event = (value: TeamEvent): TeamEvent => ({
     "canAnswer",
   ]),
   ...words(value, ["teamName", "title", "place", "note"]),
+  ...(value.inNumbers && { inNumbers: value.inNumbers.map(String) }),
   ...(value.game && {
     game: {
       ...pick(value.game, [
@@ -358,6 +367,12 @@ export const keepHome: Keep<Read<PlayerHome>, ReturnType<typeof homeFields>> = {
     ),
 };
 
+/** An event of the schedule keeps its counts, not the sweaters behind them. */
+const unnumbered = (value: TeamEvent): TeamEvent => {
+  const { inNumbers: _, ...kept } = event(value);
+  return kept;
+};
+
 const scheduleFields = (data: Read<PlayerSchedule>) => ({
   ...envelope(data),
   ...pick(data, ["gameDay", "from", "to", "iceTimeZone", "timeZone", "now"]),
@@ -377,7 +392,10 @@ const scheduleFields = (data: Read<PlayerSchedule>) => ({
           session: ice(row.session),
         };
       case "event":
-        return { ...pick(row, ["type", "startsAt"]), event: event(row.event) };
+        return {
+          ...pick(row, ["type", "startsAt"]),
+          event: unnumbered(row.event),
+        };
     }
   }),
   arenas: each(data.arenas, (arena) => ({
@@ -387,6 +405,42 @@ const scheduleFields = (data: Read<PlayerSchedule>) => ({
   })),
   regions: teams(data.regions),
 });
+const iceFields = (data: Read<PlayerIce>) => ({
+  ...envelope(data),
+  ...pick(data, [
+    "from",
+    "to",
+    "now",
+    "timeZone",
+    "iceTimeZone",
+    "status",
+    "types",
+  ]),
+  ...words(data, ["areaName"]),
+  sessions: each(data.sessions, ice),
+  arenas: each(data.arenas, (arena) => ({
+    ...pick(arena, ["rinkId", "region"]),
+    ...words(arena, ["name"]),
+    listings: each(arena.listings, (listing) => ({
+      ...pick(listing, ["kind", "url"]),
+      weeks: each(listing.weeks, (week) =>
+        pick(week, ["monday", "through", "stale"]),
+      ),
+    })),
+  })),
+  regions: teams(data.regions),
+});
+/** Rink times as last read, so their age still shows after a reload without a signal. */
+export const keepIce: Keep<Read<PlayerIce>, ReturnType<typeof iceFields>> = {
+  of: "person",
+  teams: () => [],
+  names: false,
+  version: 1,
+  fields: iceFields,
+  restore: (kept) => ({ ...kept, ...token }),
+  until: (_, confirmed) => untilOwn(confirmed),
+};
+
 /** Counts and the reader's own answers; nobody else is named, no MVP either. */
 export const keepSchedule: Keep<
   Read<PlayerSchedule>,

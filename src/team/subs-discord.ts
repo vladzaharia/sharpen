@@ -579,7 +579,7 @@ export function askMessage(guildId: string, askId: string, ask: AskGame) {
  * otherwise written with its answer buttons. The engine decides who is asked and when.
  */
 export function subNoticeReady(core: Core, noticeId: string): "send" | "drop" {
-  const match = /^sub:([0-9a-f-]{36}):(\d{17,20})$/.exec(noticeId);
+  const match = /^sub:([0-9a-f-]{36}):(\d{17,20})(?::\d+)?$/.exec(noticeId);
   if (!match) return "send";
   const [, askId = "", discordId = ""] = match;
   const sql = core.storage.sql;
@@ -638,22 +638,26 @@ const reply =
             SUB_ASK_GONE,
           textEmoji("denied"),
         );
-      const before = sql
-        .exec<{ state: string }>(
-          "SELECT state FROM sub_ask_people WHERE ask_id = ? AND person_id = ?",
+      const row = sql
+        .exec<{ state: string; answered_by: string | null }>(
+          "SELECT state, answered_by FROM sub_ask_people WHERE ask_id = ? AND person_id = ?",
           askId,
           seat.personId,
         )
-        .toArray()[0]?.state;
-      // Someone who passed stays passed.
-      if (answer === "accept" && before === "declined")
+        .toArray()[0];
+      const before = row?.state;
+      // What a Captain or Alternate said for them gives way to their own word.
+      const noted = !!row?.answered_by;
+      // Someone who passed stays passed while the ask goes on.
+      if (
+        answer === "accept" &&
+        ask.state === "asking" &&
+        before === "declined" &&
+        !noted
+      )
         return closed(ask, "Passed", textEmoji("answer_out"));
       const quiet = quietTimes(core);
       if (!quiet) return gone();
-      if (before === "taken")
-        return closed(ask, SPOT_TAKEN, textEmoji("denied"));
-      if (before && ask.state !== "asking" && before !== "accepted")
-        return outcome();
       try {
         const { state } = replyAsk(
           sql,
@@ -666,7 +670,11 @@ const reply =
         if (state === "subbing")
           return closed(ask, "You're in", textEmoji("answer_in"));
         if (state === "passed")
-          return closed(ask, "Passed", textEmoji("answer_out"));
+          return closed(
+            ask,
+            before === "accepted" ? "You're out" : "Passed",
+            textEmoji("answer_out"),
+          );
         if (state === "taken")
           return closed(ask, SPOT_TAKEN, textEmoji("denied"));
         return before ? outcome() : gone();

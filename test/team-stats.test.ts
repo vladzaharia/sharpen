@@ -275,6 +275,21 @@ describe("stats", () => {
       expect(top.points).toHaveLength(12);
     }));
 
+  it("counts points in a row from three, and a game without one resets it", () =>
+    inServer(({ sql, blue, member, game, line, link }) => {
+      link(member("hot", ["b"]), "hot");
+      link(member("cold", ["b"]), "cold");
+      for (let day = 1; day <= 4; day++) {
+        const id = game("final", day * 100_000);
+        line(id, "hot", { goals: 1 });
+        line(id, "cold", { assists: day === 2 ? 0 : 1 });
+      }
+      const rows = leaders(sql, blue, SEASON).points;
+      expect(rows.find((row) => row.name === "hot")?.streak).toBe(4);
+      // Two since the pointless game: not shown.
+      expect(rows.find((row) => row.name === "cold")?.streak).toBeUndefined();
+    }));
+
   it("leaders rank points and goalies, lists last games, and ignores a season not started", () =>
     inServer(({ sql, blue, member, game, line, link }) => {
       const a = member("1", ["b"]);

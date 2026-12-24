@@ -87,8 +87,13 @@ async function checkSwitches(context, failures) {
       league: false,
       teams: [],
     },
-    "team/overview-games": { teams: [], games: [], today: "2026-12-10" },
-    "gameday/today": { timeZone: zone, teams: [], games: [] },
+    "team/overview-games": {
+      teams: [],
+      games: [],
+      last: [],
+      today: "2026-12-10",
+    },
+    "gameday/today": { timeZone: zone, teams: [], games: [], last: [] },
     "sharpening-events": {
       timeZone: zone,
       operatorId: "100000000000000041",
@@ -179,8 +184,9 @@ async function checkSwitches(context, failures) {
       .waitFor({ state: "attached" });
     assert.equal(await page.getByRole("figure").getByRole("link").count(), 0);
     await page.goBack();
+    // The page asks its open side first, so the address follows a moment later.
+    await page.waitForURL(task);
     await trigger(app).waitFor();
-    assert.equal(page.url(), task);
     assert.equal(await chooser.count(), 0);
     await trigger(app).click();
     await mine.press("Enter");
@@ -189,16 +195,18 @@ async function checkSwitches(context, failures) {
     await page.getByRole("button", { name: "Save", exact: true }).waitFor();
     await chooser.waitFor({ state: "detached" });
     await page.goBack();
+    // The page asks its open side first, so the address follows a moment later.
+    await page.waitForURL(task);
     await trigger(app).waitFor();
-    assert.equal(page.url(), task);
     assert.equal(await chooser.count(), 0);
     await trigger(app).click();
     await chooser.getByRole("link", { name: next.name, exact: true }).click();
     await page.waitForURL(scoped(next));
     await trigger(next).waitFor();
     await page.goBack();
+    // The page asks its open side first, so the address follows a moment later.
+    await page.waitForURL(task);
     await trigger(app).waitFor();
-    assert.equal(page.url(), task);
     assert.equal(await chooser.count(), 0);
   }
   await page.close();

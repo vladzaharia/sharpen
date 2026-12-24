@@ -3,17 +3,25 @@ import type { Game } from "../ops";
 import { askingNow, askWindow, useAskClock } from "../sub-parts";
 import { type Candidate, useSubsRead } from "../sub-queue";
 
+type Asked = { personId: string; name: string; number?: string };
 export type GoalieAsk = {
   /** Too close to the game to ask anyone. */
   closed: boolean;
+  now: number;
   /** Seconds until then. */
   left: number;
   /** Who can play, best first. Missing until it is read. */
   can?: (Candidate & { number?: string })[];
   /** Whose turn it is, when somebody is being asked. */
   asking?: string;
+  /** The ask that is out, whose turn it is and until when he can answer. */
+  live?: {
+    askId: string;
+    up?: { personId: string; name: string; until: number; number?: string };
+    next?: Asked;
+  };
   /** Said yes, and stands nowhere yet. */
-  winner?: string;
+  winner?: Asked;
 };
 
 /** Only a goal without a goalie reads the list of candidates and whose turn it is. */
@@ -47,14 +55,32 @@ export function useGoalieAsk(game: Game, beforeStart: boolean): GoalieAsk {
     ),
     ...game.people.map(({ id, number }) => [id, number ?? ""] as const),
   ]);
+  const who = (one?: { personId: string; name: string }) =>
+    one && {
+      personId: one.personId,
+      name: one.name,
+      number: numbers.get(one.personId),
+    };
+  const up =
+    live?.current && live.current.until > now
+      ? {
+          ...live.current,
+          until: Math.min(stops, live.current.until),
+          number: numbers.get(live.current.personId),
+        }
+      : undefined;
   return {
     closed,
+    now,
     left: stops - now,
     can: data?.candidates.goalie
       .filter(({ off }) => !off)
       .map((one) => ({ ...one, number: numbers.get(one.personId) })),
     ...(live &&
-      !closed && { asking: askingNow(live, stops, game.timeZone, now) }),
-    ...(stands && { winner: winner.name }),
+      !closed && {
+        asking: askingNow(live, stops, game.timeZone, now),
+        live: { askId: live.askId, up, next: who(live.next[0]) },
+      }),
+    ...(stands && { winner: who(winner) }),
   };
 }

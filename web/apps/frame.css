@@ -168,16 +168,15 @@
       margin-inline-start: var(--pad);
     }
   }
+  /* The rulebook has its way back in the row of its search. */
+  .old-page:has(.parts-rulebook) .old-page__back {
+    display: none;
+  }
   @media (min-width: 68.75em) {
     .old-page--own {
       padding-block-start: 16px;
     }
     /* The camera fills what the header leaves, so the header does not lie on it. */
-  }
-  .shell-shell__main > .game-notice {
-    position: sticky;
-    inset-block-end: calc(var(--app-nav-clearance) + var(--space-sm));
-    margin: var(--space-sm) auto;
   }
 }
 @layer features {

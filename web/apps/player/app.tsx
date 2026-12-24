@@ -33,6 +33,7 @@ import { Crest, clubCrest } from "../../brand";
 import { profileQuery } from "../../client";
 import { appWindow } from "../../hosts";
 import { useFill } from "../../offline/fill";
+import { figureOf, inGoal, lineOf } from "../../parts/season/log";
 import { accessRefused } from "../../query-client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
@@ -68,7 +69,6 @@ import { useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { usePreferredTeam } from "./preferred-team";
-import { figureOf, inGoal, lineOf } from "./season-log";
 import { opponentTeam, relativeDay } from "./shared";
 import { strideSides } from "./sides";
 

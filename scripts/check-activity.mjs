@@ -334,7 +334,10 @@ window.addEventListener('message', (event) => {
       .getByRole("heading", { name: own.person.name, exact: true })
       .waitFor();
     await go("Home");
-    await frame.getByRole("list", { name: "Totals" }).waitFor();
+    await frame
+      .getByRole("main")
+      .getByRole("link", { name: "Sessions", exact: true })
+      .waitFor();
     const apps = frame.getByRole("button", {
       name: "Front Office, switch app",
       exact: true,
@@ -496,7 +499,10 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("link", { name: "Front Office", exact: true })
       .click();
-    await frame.getByRole("list", { name: "Totals" }).waitFor();
+    await frame
+      .getByRole("main")
+      .getByRole("link", { name: "Sessions", exact: true })
+      .waitFor();
     const controls = await openAccount(frame);
     await assertDiscordAccount(controls);
     await page.screenshot({

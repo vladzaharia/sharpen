@@ -1,12 +1,15 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { useContext, useLayoutEffect } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { type ComponentProps, type ComponentType, Suspense } from "react";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { Crest, clubCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { mayPass } from "../../refusals";
+import { Missing } from "../../shell/missing";
+import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { Empty, Failure } from "../../ui";
+import { Empty, Failure, Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { useTell } from "../frame";
@@ -21,25 +24,59 @@ import {
   OffGate,
 } from "./day/gate";
 import styles from "./day.css?url";
-import { useOnline } from "./gameday";
+import { useOnline, type ViewProps } from "./gameday";
 import { HomeGame } from "./home-game";
+import type { Today } from "./ops";
 import { RallyQueues } from "./queues";
 import { useTeam } from "./team";
-import { RallyTells } from "./tells";
 
 /** The way back from a game or a view that cannot open. */
-export function ToHome({ team }: { team?: string }) {
+export function ToHome({ team, big }: { team?: string; big?: boolean }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   return (
     <Link
-      className="button button--secondary"
+      className={
+        big
+          ? buttonClass({ variant: "primary", size: "big" })
+          : "button button--secondary"
+      }
       to="/apps/gameday"
       search={scopedSearch(search, guild, { team })}
     >
-      Back to Next
+      {big ? "Next" : "Back to Next"}
     </Link>
   );
+}
+
+/** Closing what stands over Next leaves Next. */
+export function useToNext(team: string) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  return () =>
+    void navigate({
+      to: "/apps/gameday",
+      search: scopedSearch(search, guild, { team }),
+    });
+}
+
+/** A game, a team or a view that is not there, under the team it was looked for in. */
+export function Lost({
+  what,
+  team,
+  home,
+  loading = false,
+}: {
+  what?: ComponentProps<typeof Missing>["what"];
+  team?: Today["teams"][number];
+  /** The team that Next opens with. */
+  home?: string;
+  loading?: boolean;
+}) {
+  const { guild: guildId } = useWorkspace();
+  useTell({ team: team && { ...team, guildId }, teamLoading: loading });
+  return <Missing what={what} action={<ToHome big team={home} />} />;
 }
 
 /** Why Game Day will not open for this person, in one line. */
@@ -62,7 +99,12 @@ export function ListFailure({
 }
 
 /** Rally's first page: the game of today, else the next one, and the one thing to do now. */
-export function Home() {
+export function Home({
+  over,
+}: {
+  /** What stands over it, at an address of its own. */
+  over?: { title: string; View: ComponentType<ViewProps> };
+}) {
   const scope = useWorkspace();
   const { guild } = scope;
   const on = moduleOn(scope, "team");
@@ -71,22 +113,11 @@ export function Home() {
   const { team, teams } = useTeam(list.data?.teams, guild, list.data?.timeZone);
   usePageDefaults({ guild, team: list.error ? undefined : team?.id });
   const home = useHome(guild, list.error ? undefined : team?.id, online);
-  const counts = home.data;
-  const tell = useContext(RallyTells);
-  useLayoutEffect(() => {
-    tell({
-      counts: counts && {
-        players: counts.players,
-        subs: counts.subs,
-        week: counts.weekGames,
-      },
-    });
-    return () => tell({ counts: undefined });
-  }, [counts, tell]);
   useTell({
     team: team && { ...team, guildId: guild },
     teamLoading: list.isLoading,
   });
+  const toNext = useToNext(team?.id ?? "");
   const page = () => {
     if (!on) return <OffGate />;
     if (list.error || (!list.data && list.isPaused))
@@ -137,6 +168,22 @@ export function Home() {
             guild={guild}
             online={online}
           />
+        )}
+        {over && (
+          <Suspense
+            fallback={
+              <Task title={over.title} onClose={toNext}>
+                <Pending />
+              </Task>
+            }
+          >
+            <over.View
+              key={team.id}
+              team={team}
+              guild={guild}
+              today={list.data}
+            />
+          </Suspense>
         )}
       </RallyQueues>
     );

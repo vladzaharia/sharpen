@@ -32,7 +32,7 @@ export type BarPlace = "next" | "main" | "training" | "everything";
 
 /** Under 768 px: the four places, a sign over its word. */
 export function Bar({
-  places: { next, main, training },
+  places: { next, first, main, training },
   level,
   at,
   count,
@@ -92,18 +92,20 @@ export function Bar({
           <i />
         </span>
       )}
-      {link(
-        "next",
-        next,
-        count.seen.length ? (
-          <span aria-hidden="true">
-            <Slats {...count} />
-          </span>
-        ) : (
-          <CheckCheck aria-hidden="true" />
-        ),
-        "Next",
-      )}
+      {first
+        ? entry("next", first)
+        : link(
+            "next",
+            next,
+            count.seen.length ? (
+              <span aria-hidden="true">
+                <Slats {...count} />
+              </span>
+            ) : (
+              <CheckCheck aria-hidden="true" />
+            ),
+            "Next",
+          )}
       {main ? entry("main", main) : <span className="shell-bar__place" />}
       {training &&
         (level ? (

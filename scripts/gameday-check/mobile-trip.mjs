@@ -4,10 +4,11 @@ import { toPlace } from "../gameday-harness.mjs";
 import {
   accountControls,
   button,
+  closeSettings,
   command,
   installPhone,
+  onAccount,
   phoneAgenda,
-  settingsIndex,
   userAgent,
   watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
@@ -17,71 +18,43 @@ const now = Date.parse("2026-12-11T01:15:00Z") / 1000;
 const startsAt = now + 2 * 3600;
 const endsAt = startsAt + 75 * 60;
 
+/** Account and Credits are pages of their own: neither waits for the other. */
 async function accountDuringLoad(page, url) {
-  // Wide enough beside the side pane for the section list, and the document still scrolls.
+  // Narrow enough that Settings stands as a sheet over a page that scrolls.
   await page.setViewportSize({ width: 1040, height: 570 });
-  const heading = page.getByRole("heading", { name: "Account", exact: true });
-  const active = page.locator('.personal-index [aria-current="location"]');
-  const scroll = page.locator("html");
-  for (const scrollAway of [false, true]) {
-    const credits = Promise.withResolvers();
-    await page.route(
-      "**/api/gameday/credits**",
-      async (route) => {
-        await credits.promise;
-        await route.fallback();
-      },
-      { times: 1 },
-    );
-    let top;
-    try {
-      await page.goto(`${url}&tab=account`);
-      await heading.and(page.locator(":focus")).waitFor();
-      await active.and(button(page, "Jump to Account")).waitFor();
-      await button(page, "Add email").waitFor();
-      top = await heading.evaluate((el) => el.getBoundingClientRect().top);
-      if (scrollAway) {
-        assert.ok(
-          (await scroll.evaluate((el) => el.scrollTop)) > 0,
-          "The jump to Account should have scrolled",
-        );
-        await scroll.evaluate((el) =>
-          el.scrollTo({ top: 0, behavior: "instant" }),
-        );
-      } else {
-        // Without native scroll anchoring the jump's scroll event can arrive
-        // after the balance renders, before the resize notification.
-        await scroll.evaluate((el) => {
-          el.style.overflowAnchor = "none";
-          const changes = new MutationObserver(() => {
-            const links = el.querySelector(
-              ".app-preferences .preference-links",
-            );
-            if (!/\d+ left/.test(links?.textContent)) return;
-            changes.disconnect();
-            el.dispatchEvent(new Event("scroll"));
-          });
-          changes.observe(el, { childList: true, subtree: true });
-        });
-      }
-    } finally {
-      credits.resolve();
-    }
-    // The balance arrives late in the Credits row, above Account.
-    await page.getByText(/^\d+ left$/).waitFor();
-    if (scrollAway) {
-      assert.equal(await scroll.evaluate((el) => el.scrollTop), 0);
-    } else {
-      await page.waitForFunction(
-        (before) =>
-          document.querySelector(".account-settings h2").getBoundingClientRect()
-            .top <=
-          before + 1,
-        top,
-      );
-      await active.and(button(page, "Jump to Account")).waitFor();
-    }
+  const settings = page.locator(".stride-settings");
+  const credits = Promise.withResolvers();
+  await page.route(
+    "**/api/gameday/credits**",
+    async (route) => {
+      await credits.promise;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  try {
+    await page.goto(`${url}&tab=account`);
+    await page
+      .getByRole("heading", { name: "Sign-in and account", exact: true })
+      .waitFor();
+    await button(page, "Add email").waitFor();
+    assert.equal(await button(page, "History").count(), 0);
+    // The rows are drawn once the credits are known.
+    credits.resolve();
+    await button(settings, "Settings").click();
+    await settings.getByRole("link", { name: "Credits", exact: true }).click();
+    await page.getByRole("heading", { name: "Credits", exact: true }).waitFor();
+  } finally {
+    credits.resolve();
   }
+  // A team without Hone+ buys nothing, so its page has no prices.
+  await button(page, "History").waitFor();
+  // Shut, the focus is back on the row that opened them.
+  await button(settings, "Settings").click();
+  await settings
+    .getByRole("link", { name: "Credits", exact: true })
+    .and(page.locator(":focus"))
+    .waitFor();
 }
 
 async function captain(h, size, platform, gameDay = "team") {
@@ -174,6 +147,8 @@ export async function run(h, size) {
     );
     await h.shot(t, "mobile-home");
     await page.goto(lineup);
+    // What the phone does for the lineup stands in its setup.
+    await button(page, "Lineup setup").click();
     await bench.waitFor();
     await follow.waitFor();
     assert.deepEqual(
@@ -195,8 +170,16 @@ export async function run(h, size) {
     assert.equal((await command(page, "print")).plan, plan.id);
     await follow.click();
     await button(page, "Stop following").waitFor();
+    await page.keyboard.press("Escape");
+    await bench.waitFor({ state: "hidden" });
     plan.roll.active = true;
-    await h.step(t, "roll").click();
+    // Roll call is a row of today, reached without leaving the app.
+    await page.getByRole("link", { name: /^Change game, / }).click();
+    if (size[1] < 1100) await button(page, "Details").first().click();
+    await page
+      .locator(".rally-day__pane")
+      .getByRole("link", { name: /^Roll call/ })
+      .click();
     // Below the desktop width the trip's button stands beside roll call, behind Details.
     if (size[1] < 1100) await button(page, "Details").click();
     await button(page, "Stop following").click();
@@ -232,7 +215,10 @@ export async function run(h, size) {
     // The side draws its other groups with the team's data.
     await page.locator(".calendar-schedule [data-job]").first().waitFor();
     await toPlace(page, "Settings");
-    await button(page, "Team schedule").waitFor();
+    const settings = page.locator(".stride-settings");
+    await settings.waitFor();
+    const shut = await closeSettings(page);
+    const from = page.url();
     const panel = await openAccount(page);
     assert.equal(
       await panel.getByRole("link", { name: /My apps|Back/ }).count(),
@@ -256,21 +242,25 @@ export async function run(h, size) {
     assert.equal(destination.searchParams.get("tab"), "account");
     await localAccount.click();
     await panel.waitFor({ state: "hidden" });
-    await page
-      .getByRole("heading", { name: "Account", exact: true })
-      .and(page.locator(":focus"))
-      .waitFor();
+    await onAccount(page).waitFor();
     await page.goBack();
-    await button(page, "Team schedule").waitFor();
+    await page.waitForURL(from);
+    if (shut) await toPlace(page, "Settings");
+    await settings.waitFor();
     assert.equal(
       await page
         .getByRole("link", { name: /Switch apps|My apps|Account|Back/ })
         .count(),
       0,
     );
+    // Behind the sheet the header is inert.
     const brand = page
-      .getByRole("banner")
-      .getByRole("link", { name: "Rally, home", exact: true });
+      .getByRole("banner", { includeHidden: true })
+      .getByRole("link", {
+        name: "Rally, home",
+        exact: true,
+        includeHidden: true,
+      });
     assert.equal(
       new URL(await brand.getAttribute("href"), h.origin).pathname,
       "/apps/gameday",
@@ -278,8 +268,15 @@ export async function run(h, size) {
     assert.equal(await button(page, "Find ice").count(), 0);
     await h.shot(t, "mobile-settings");
     await accountControls(page, (name) => h.shot(t, `mobile-${name}`));
+    // The phone's copy of the schedule opens from the game's own page.
+    await page.goto(`${h.url("/g1")}&tab=game`);
+    // Below the desktop width it stands behind Details.
+    if (size[1] < 1100) await button(page, "Details").click();
     await button(page, "Team schedule").click();
-    const sheet = page.getByRole("dialog");
+    const sheet = page.getByRole("dialog", {
+      name: "Team schedule",
+      exact: true,
+    });
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();
     await button(sheet, "Add to calendar").waitFor();
     await button(sheet, "Follow team").waitFor();
@@ -322,26 +319,36 @@ export async function run(h, size) {
     await button(sheet, "Add to calendar").click();
     assert.equal((await command(page, "save")).plan, plan.id);
     await page.keyboard.press("Escape");
-    await button(page, "Notifications").waitFor();
+    await sheet.waitFor({ state: "hidden" });
+    if (size[1] < 1100) {
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+    }
+    const local = page.getByRole("dialog");
+    const named = (name) => page.getByRole("dialog", { name, exact: true });
+    // Below the desktop width the settings are a sheet again once a part is shut.
+    await closeSettings(page);
     await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Notifications" })
       .click();
-    await sheet
+    await local
       .getByRole("switch", { name: "Schedule alerts", exact: true })
       .waitFor();
-    assert.equal(await sheet.getByText(/leave|trip/i).count(), 0);
+    assert.equal(await local.getByText(/leave|trip/i).count(), 0);
     await page.keyboard.press("Escape");
-    await button(page, "Calendar sync").waitFor();
+    await named("Notifications").waitFor({ state: "hidden" });
+    await closeSettings(page);
     await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Calendar sync" })
       .click();
-    await button(sheet, "Calendar choices").click();
-    await button(sheet, "Save calendar choices").waitFor();
+    await button(local, "Calendar choices").click();
+    await button(local, "Save calendar choices").waitFor();
     for (const kind of ["Games", "Practices", "Team events"])
-      await sheet.getByText(kind, { exact: true }).waitFor();
+      await local.getByText(kind, { exact: true }).waitFor();
     for (const kind of ["Public ice", "Sharpening", "Confirmed plans only"])
-      assert.equal(await sheet.getByText(kind, { exact: true }).count(), 0);
+      assert.equal(await local.getByText(kind, { exact: true }).count(), 0);
     await page.keyboard.press("Escape");
+    await named("Calendar sync").waitFor({ state: "hidden" });
 
     if (size[0] === "phone") {
       // The cached game can still be from a previous viewer. Neither a
@@ -349,10 +356,7 @@ export async function run(h, size) {
       const viewer = t.server.viewer;
       t.server.viewer = { ...viewer, discordId: "200000000000000002" };
       await page.goto(lineup);
-      await h
-        .step(t, "lineup")
-        .and(page.locator("[aria-current=step]"))
-        .waitFor();
+      await page.getByRole("region", { name: "Lineup", exact: true }).waitFor();
       await command(page, "sync");
       assert.equal(await follow.count(), 0);
       assert.equal(await bench.count(), 0);
@@ -370,10 +374,7 @@ export async function run(h, size) {
         .getByRole("navigation", { name: "Places" })
         .getByRole("link", { name: "Lineup", exact: true })
         .click();
-      await h
-        .step(t, "lineup")
-        .and(page.locator("[aria-current=step]"))
-        .waitFor();
+      await page.getByRole("region", { name: "Lineup", exact: true }).waitFor();
       assert.equal(await bench.count(), 0);
 
       const settings = `${h.url("/team/settings")}&team=t1`;
@@ -389,9 +390,8 @@ export async function run(h, size) {
         { times: 1 },
       );
       const refused = page.waitForResponse(device);
-      await page.goto(settings);
+      await page.goto(`${settings}&tab=trips`);
       assert.equal((await refused).status(), 403);
-      await button(page, "Add email").waitFor();
       await button(page, "Team schedule").waitFor({ state: "hidden" });
       assert.equal(await page.getByText(denied, { exact: true }).count(), 0);
       assert.equal((await command(page, "clear")).revoked, true);
@@ -457,6 +457,8 @@ export async function run(h, size) {
     await button(page, "Stop following").waitFor();
     await h.shot(t, "mobile-wrap-up");
     await page.getByRole("link", { name: "Game details" }).click();
+    // Another place shuts the sheet: below the desktop width its own Details opens it.
+    if (size[1] < 1100) await button(page, "Details").click();
     await button(page, "Stop following").waitFor();
     assert.equal(await button(page, "Trip").count(), 0);
     assert.equal(await button(page, "Team schedule").count(), 0);
@@ -477,6 +479,7 @@ export async function run(h, size) {
     const { t: previous } = await captain(h, size, platform, true);
     try {
       await previous.page.goto(lineup);
+      await button(previous.page, "Lineup setup").click();
       await button(previous.page, "Bench sheet").waitFor();
       assert.equal(await button(previous.page, "Follow trip").count(), 0);
       assert.equal(await button(previous.page, "Follow team").count(), 0);
@@ -491,9 +494,12 @@ export async function run(h, size) {
     );
     try {
       await legacy.page.goto(lineup);
+      await button(legacy.page, "Lineup setup").click();
       await button(legacy.page, "Bench sheet").waitFor();
       assert.equal(await button(legacy.page, "Follow trip").count(), 0);
-      await h.step(legacy, "roll").click();
+      await legacy.page.keyboard.press("Escape");
+      await button(legacy.page, "Bench sheet").waitFor({ state: "hidden" });
+      await toPlace(legacy.page, "Roll call");
       // This client is the phone only: the pane is behind Details.
       await button(legacy.page, "Details").click();
       await button(legacy.page, "Follow roll call").click();
@@ -513,12 +519,14 @@ export async function run(h, size) {
     const { t: web } = await captain(h, size);
     try {
       await web.page.goto(lineup);
-      await h
-        .step(web, "lineup")
-        .and(web.page.locator("[aria-current=step]"))
+      await web.page
+        .getByRole("region", { name: "Lineup", exact: true })
         .waitFor();
       assert.equal(await button(web.page, "Bench sheet").count(), 0);
-      await h.step(web, "roll").click();
+      await web.page
+        .getByRole("navigation", { name: "Places" })
+        .getByRole("link", { name: "Roll call", exact: true })
+        .click();
       await web.page.getByRole("group", { name: "Roll call" }).waitFor();
       assert.equal(await button(web.page, "Follow roll call").count(), 0);
       assert.equal(await button(web.page, "Follow trip").count(), 0);
@@ -530,7 +538,11 @@ export async function run(h, size) {
         tripReads++;
         return route.abort();
       });
+      const rows = web.page.locator(".stride-settings .list-row__name");
       await web.page.goto(settings);
+      await rows.getByText("Sign-in and account").waitFor();
+      assert.equal(await rows.getByText("Trips and alarms").count(), 0);
+      await web.page.goto(`${settings}&tab=account`);
       await button(web.page, "Add email").waitFor();
       assert.equal(await button(web.page, "Team schedule").count(), 0);
       assert.equal(await button(web.page, "Upcoming trips").count(), 0);
@@ -545,14 +557,15 @@ export async function run(h, size) {
       );
       await web.page.keyboard.press("Escape");
       await webControls.waitFor({ state: "hidden" });
-      // Resize across the 42rem content threshold one pixel at a time. The
-      // heading menu and section list must switch together in both directions.
+      // The list of pages is the index at every width, pane or sheet.
       const desktop = web.page.viewportSize();
+      await web.page.goto(settings);
       for (const width of [741, 740, 741]) {
         await web.page.setViewportSize({ width, height: 820 });
-        await settingsIndex(web.page);
+        await rows.getByText("Sign-in and account").waitFor();
       }
       await web.page.setViewportSize(desktop);
+      await web.page.goto(`${settings}&tab=account`);
       web.server.canPlanTrips = false;
       await web.page.reload();
       await button(web.page, "Add email").waitFor();

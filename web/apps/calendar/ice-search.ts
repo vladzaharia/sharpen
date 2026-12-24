@@ -7,13 +7,60 @@ import {
   type Snapshot,
 } from "../../../src/mobile/model";
 import { useSessionClock } from "../../session-clock";
-import { iceTrips } from "../device/ice-trips";
+import { useWorkspace } from "../../workspace";
+import { fittingRoles, iceTrips } from "../device/ice-trips";
 import type { Interval } from "../device/ice-window";
-import type { Phone } from "../device/phone-state";
-import { iceQuery } from "../player/api";
+import { type Phone, usePhone } from "../device/phone-state";
+import { type IceSession, iceQuery } from "../player/api";
+import { useIceTrip } from "../player/trip";
 import { canPickIce, rinkListings } from "./ice-listings";
 
 export type Source = { phone: Phone; agenda: Agenda; snapshot: Snapshot };
+
+const skatePlan = (s: IceSession, zone: string) => ({
+  id: `ice-${deviceKey(s.rinkId, s.key)}`,
+  kind: "ice" as const,
+  title: s.title,
+  place: s.rinkName,
+  start: s.startsAt * 1000,
+  end: s.endsAt * 1000,
+  zone,
+  confirmed: false,
+  cancelled: false,
+});
+
+/** The role whose way there and back is said: the usual one, where it still fits. */
+export const saidTrip = <T extends { role: IceSession["defaultAs"] }>(fit: {
+  trips: T[];
+  session: { defaultAs: IceSession["defaultAs"] };
+}) =>
+  fit.trips.find(({ role }) => role === fit.session.defaultAs) ?? fit.trips[0];
+
+/** When to leave and be home for one skate, in epoch seconds, worked out as Find ice does.
+ * Only the phone app plans trips. */
+export function useSkateTrip(session: IceSession) {
+  const planned = useIceTrip(session);
+  const phone = usePhone();
+  const { guild } = useWorkspace();
+  if (planned) return planned;
+  if (!phone || phone.unavailable || phone.failed) return;
+  const { agenda, snapshot, settings } = phone;
+  if (!agenda || !snapshot || agenda.guild !== guild) return;
+  if (!session.mine && !canPickIce(session)) return;
+  const options = iceTrips(
+    session,
+    skatePlan(session, agenda.zone),
+    settings.trip,
+    { start: snapshot.at, end: Number.POSITIVE_INFINITY },
+    // What is picked is in the plans itself and would clash with them.
+    session.mine ? { at: snapshot.at, plans: [] } : snapshot,
+  );
+  const fit = fittingRoles(session, options);
+  const said = fit && saidTrip(fit);
+  return (
+    said && { leave: said.range.start / 1000, back: said.range.end / 1000 }
+  );
+}
 
 /** The skates of the days that leave time for the way there and back, and what the phone's
  * calendars say about them. `taken` is a skate picked here: it stays in its place. */
@@ -48,17 +95,7 @@ export function useIceSearch(
       .flatMap((s) => {
         const own = s.mine && s.key === taken;
         if (!own && (s.mine || !canPickIce(s))) return [];
-        const plan = {
-          id: `ice-${deviceKey(s.rinkId, s.key)}`,
-          kind: "ice" as const,
-          title: s.title,
-          place: s.rinkName,
-          start: s.startsAt * 1000,
-          end: s.endsAt * 1000,
-          zone,
-          confirmed: false,
-          cancelled: false,
-        };
+        const plan = skatePlan(s, zone);
         const options = iceTrips(
           s,
           plan,

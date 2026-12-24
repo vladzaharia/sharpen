@@ -1320,19 +1320,10 @@ async function checkChooser(size, viewport) {
   const rules = `${origin}/apps/player/rules?guild=${first}&team=p07`;
   await page.goto(rules);
   const query = page.getByRole("searchbox", { name: "Search rules" });
-  const results = page.waitForRequest((request) => {
-    const url = new URL(request.url());
-    return (
-      url.pathname === "/api/player/rules" && url.searchParams.get("q") === "a"
-    );
-  });
   await query.fill("a");
-  await results;
+  // The whole book is read once and searched here; the address follows the words.
   const task = `${rules}&q=a`;
   await page.waitForURL(task);
-  await page
-    .locator(".rule-layout [aria-busy=true]")
-    .waitFor({ state: "hidden" });
   await page.evaluate(() => document.fonts.ready);
   // The window scrolls the page, and from 1100 px the page's own column does.
   const scrolled = (to) =>
@@ -1995,7 +1986,8 @@ async function checkThemeAccess() {
       for (const control of [
         "header button:has(.shell-header__mark)",
         ".choice-heading .server-switch",
-        ".select-trigger",
+        // The rulebook's topic control, which stands where a select did.
+        ".parts-rulebook__over button:has([data-chevron])",
       ]) {
         const icon = page.locator(`${control} .lucide`);
         assert.ok(

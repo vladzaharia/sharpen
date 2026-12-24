@@ -7,23 +7,35 @@ import {
   MapPin,
   MessageSquareWarning,
   Shield,
+  TriangleAlert,
   Trophy,
   Unplug,
+  Users,
 } from "lucide-react";
 import type { ReactElement } from "react";
 import { Fault, WasNow } from "../../../packages/ui/src";
 import { counted, MODULE_NAMES, SESSION_POSTS } from "../../../src/copy";
+import { dayLabel } from "../../../src/core/game-clock";
+import { hollowLabel } from "../../../src/hollows";
 import { Crest, clubCrest } from "../../brand";
 import { stamp } from "../../team/format";
-import { changeOf, type Held, type LeagueData } from "../../team/league";
 import { useScheduleWrite } from "../../team/schedule";
 import { Button, toast, when } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { answeredHere, gameName, type Job, jobId, jobTone } from "./jobs";
 import { dayName } from "./lanes";
+import { changeOf, type Held, type LeagueData } from "./league-changes";
+import { tellsLine } from "./told";
 import type { WeekGame, WeekTeam } from "./week";
 
 export type OfficeJob = Job<Held, WeekGame>;
+
+/** The first three by name, then how many more. */
+const named = (names: readonly string[]) =>
+  [
+    ...names.slice(0, 3),
+    ...(names.length > 3 ? [`${names.length - 3} more`] : []),
+  ].join(", ");
 
 /** One row for each thing that waits, with its fix. */
 export function Fixes({
@@ -191,15 +203,22 @@ export function Fixes({
         };
       case "change": {
         const words = changeOf(job.change, zone);
+        const tells =
+          answeredHere(job.change) && job.change.tells
+            ? tellsLine(job.change.tells, true)
+            : "";
         return {
-          name: words.name,
-          since: (
+          name: words.title,
+          since: words.now ? (
             <>
-              {words.title} <WasNow was={words.current} now={words.proposed} />
+              <WasNow was={words.was} now={words.now} />
               {answeredHere(job.change) &&
                 job.change.startsAt !== null &&
                 ` ${dayName(job.change.startsAt, zone)}`}
+              {tells && `. ${tells}`}
             </>
+          ) : (
+            [words.rest, tells].filter(Boolean).join(". ")
           ),
           sign: crest(
             teams.find((item) => item.name === job.change.team),
@@ -251,9 +270,54 @@ export function Fixes({
             first,
           ),
         };
+      case "likely": {
+        const { warning } = job;
+        return {
+          name: `Likely suspension: ${warning.name}`,
+          since: `${warning.offence}, ${dayLabel(Date.parse(`${warning.date}T12:00:00Z`) / 1000, "UTC")}`,
+          sign: crest(team(warning.teamId), <TriangleAlert />),
+          action: go(
+            "Review",
+            <Link
+              to="/teams/$teamId"
+              params={{ teamId: warning.teamId }}
+              search={{
+                ...link,
+                part: "discipline",
+                player: warning.personId,
+              }}
+            />,
+            first,
+          ),
+        };
+      }
+      case "review":
+        return {
+          name: counted(
+            job.names.length,
+            "player to review",
+            "players to review",
+          ),
+          since: named(job.names),
+          sign: <Users />,
+          action: go(
+            "Review",
+            <Link to="/players" search={{ ...link, status: "review" }} />,
+            first,
+          ),
+        };
       case "requests":
         return {
-          name: counted(job.count, "hollow request"),
+          name: job.hollow
+            ? `${job.count} ${job.count === 1 ? "wants" : "want"} a ${hollowLabel(job.hollow)} hollow`
+            : counted(
+                job.count,
+                job.more ? "more hollow request" : "hollow request",
+              ),
+          since:
+            job.names && job.since
+              ? `${named(job.names)} · since ${dayLabel(job.since / 1000, zone)}`
+              : undefined,
           sign: <Inbox />,
           action: go("Answer", <Link to="/requests" search={link} />, first),
         };

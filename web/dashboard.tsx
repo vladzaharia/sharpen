@@ -21,7 +21,7 @@ export function QueryFailure({
   const root = useRecoveryFocus(blocked);
   if (!blocked) return <Failure error={error} action={action} {...props} />;
   return (
-    <div ref={root} tabIndex={-1}>
+    <div ref={root} tabIndex={-1} data-recovery="">
       <Failure
         error={error}
         action={

@@ -21,7 +21,7 @@ import type { Home } from "../data";
 import { gameLink, rallyPlaceLink } from "../game-links";
 import type { DayGame, Trouble, Upcoming } from "../jobs";
 import { useContact } from "../phone";
-import type { GameStep } from "../steps";
+import { type GameStep, stepAnchor } from "../steps";
 import { useDay } from "./context";
 import {
   against,
@@ -138,10 +138,10 @@ export const useGameLink = (game: { id: string; teamId?: string }) => {
   const { guild, home } = useDay();
   const search = useSearch({ strict: false });
   return (tab: GameStep | "game") =>
-    gameLink(search, guild, { id: game.id, teamId: home.team.id }, tab, false);
+    gameLink(search, guild, { id: game.id, teamId: home.team.id }, tab);
 };
 
-const TABS: Record<GameStep, { Icon: LucideIcon; words: string }> = {
+export const TABS: Record<GameStep, { Icon: LucideIcon; words: string }> = {
   lineup: { Icon: Rows3, words: "Lineup" },
   roll: { Icon: ClipboardCheck, words: "Roll call" },
   after: { Icon: Trophy, words: "Wrap-up" },
@@ -162,6 +162,8 @@ export function TabAction({
     <Link
       className={ACTION}
       data-tour={tab === "lineup" ? "gd-step-lineup" : undefined}
+      data-way={tab}
+      {...(tab !== "lineup" && stepAnchor(tab))}
       {...open(tab)}
     >
       {inAction(

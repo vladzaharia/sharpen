@@ -209,6 +209,15 @@
     }
   }
 
+  .stride-leaders__who b {
+    margin-inline-start: 6px;
+  }
+  .stride-leaders__who small {
+    display: block;
+    font-weight: 400;
+    opacity: 0.7;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .stride-leaders__sweater {
       animation: stride-leaders-up 480ms var(--ease) backwards;

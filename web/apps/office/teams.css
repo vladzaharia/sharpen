@@ -1,0 +1,106 @@
+@layer screens {
+  .office-teams {
+    container: office-teams / inline-size;
+  }
+  .office-teams .empty {
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+  .office-teams__do {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .office-teams__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block-end: 12px;
+  }
+  .office-teams__links small {
+    color: var(--muted);
+    font-size: inherit;
+    font-weight: 500;
+  }
+  .office-teams__game small {
+    color: var(--muted);
+    font-size: inherit;
+  }
+  .office-teams__team {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  /* The name always wins: columns leave before it folds. */
+  .office-teams__team .office-person__name > * {
+    white-space: nowrap;
+  }
+  .office-teams__team > :first-child {
+    flex: none;
+  }
+  .office-teams__team .office-person__name {
+    display: grid;
+    gap: 1px;
+  }
+  .office-teams__team .office-person__name > em {
+    font-size: var(--t-small);
+  }
+  .office-teams__team .office-person__name > small {
+    display: none;
+  }
+  .office-teams__act {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  .office-teams__act .button {
+    white-space: nowrap;
+  }
+  /* Without games the channel stands under the name when its column is gone. */
+  @container data-table (inline-size < 40rem) {
+    .office-teams__table:not([data-games]) .office-person__name > small {
+      display: block;
+    }
+  }
+  /* On a phone the words fold, so that the row's button and menu stay in sight. */
+  @container data-table (inline-size < 30rem) {
+    .office-teams__table .office-teams__team .office-person__name > * {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+  /* Too many columns for a laptop: the roles leave first, then what the team's pane also says. */
+  @container data-table (40rem < inline-size < 80rem) {
+    .office-teams__table[data-games] tr > :nth-child(7) {
+      display: none;
+    }
+  }
+  @container data-table (40rem < inline-size < 62rem) {
+    /* Alternate, Record and Hone+. */
+    .office-teams__table[data-games] tr > :nth-child(4),
+    .office-teams__table[data-games] tr > :nth-child(6),
+    .office-teams__table[data-games][data-plus] tr > :nth-last-child(2) {
+      display: none;
+    }
+  }
+  @container data-table (40rem < inline-size < 50rem) {
+    /* Captain and Next game. */
+    .office-teams__table[data-games] tr > :nth-child(3),
+    .office-teams__table[data-games] tr > :nth-child(5) {
+      display: none;
+    }
+  }
+  /* The next game is worth its place beside an open team. */
+  @container data-table (26rem <= inline-size <= 40rem) {
+    .office-teams__table[data-games]
+      .ui-data-table
+      tr
+      > .ui-data-table__extra:nth-child(5) {
+      display: table-cell;
+    }
+    .office-teams__table .office-teams__game small {
+      display: block;
+    }
+  }
+}

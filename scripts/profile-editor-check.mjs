@@ -94,12 +94,14 @@ export async function checkProfileEditors({
   };
   const button = (where, name) =>
     where.getByRole("button", { name, exact: true });
-  const identity = page.getByRole("region", { name: "Player profile" });
-  const contact = page.getByRole("dialog", { name: "Edit phone" });
+  // Below a wide screen the person stands over the list, and each step stands where the person stood.
+  const panel = (name) => page.getByRole("dialog", { name, exact: true });
+  const identity = panel(target.person.name);
+  const contact = panel(`${target.person.name}'s phone`);
   const input = contact.getByLabel("Phone", { exact: true });
   const work = button(identity, "Sharpen");
   const edit = button(identity, "Edit profile");
-  const editPhone = button(identity, "Edit phone");
+  const editPhone = button(identity, "Phone");
   const refresh = async () => {
     const own = page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -119,11 +121,10 @@ export async function checkProfileEditors({
     );
     await identity.getByRole("heading", { name: target.person.name }).waitFor();
     await work.waitFor();
-    await assertStyleOrder(page, "staff-profile");
-    await assertStyleOrder(page, "work");
+    await assertStyleOrder(page, "screens");
     await editPhone.waitFor();
     await edit.click();
-    const dialog = page.getByRole("dialog", { name: "Edit profile" });
+    const dialog = panel(`Edit ${target.person.name}`);
     const number = dialog.getByLabel("Jersey number", { exact: true });
     assert.equal(await number.inputValue(), "00");
     assert.equal(await dialog.locator("input[type=tel]").count(), 0);
@@ -145,13 +146,14 @@ export async function checkProfileEditors({
     assert.equal(requests.length, 0);
     const jersey = identity.getByRole("img", { name: "Jersey 0", exact: true });
     await jersey.waitFor();
-    assert.equal(await jersey.textContent(), "0");
-    const offset = await jersey.evaluate((disc) => {
-      const range = document.createRange();
-      range.selectNodeContents(disc);
-      const digit = range.getBoundingClientRect();
-      const badge = disc.getBoundingClientRect();
-      return (digit.left + digit.right - badge.left - badge.right) / 2;
+    const offset = await jersey.evaluate((sweater) => {
+      const digits = [...sweater.querySelectorAll("path[transform]")].map(
+        (path) => path.getBoundingClientRect(),
+      );
+      const box = sweater.getBoundingClientRect();
+      const left = Math.min(...digits.map((digit) => digit.left));
+      const right = Math.max(...digits.map((digit) => digit.right));
+      return (left + right - box.left - box.right) / 2;
     });
     assert.ok(
       Math.abs(offset) < 1,
@@ -159,16 +161,15 @@ export async function checkProfileEditors({
     );
     await screenshot("profile-operator");
     await work.click();
-    const sharpening = page.getByRole("dialog", {
-      name: "Sharpen",
-      exact: true,
-    });
-    await sharpening.getByText(target.person.name, { exact: true }).waitFor();
+    const sharpening = panel(`Sharpen for ${target.person.name}`);
+    // The step's title names whose skates these are.
+    await sharpening.waitFor();
     const walkIn = sharpening.getByRole("radio", {
       name: "Walk-in",
       exact: true,
     });
     assert.ok(await walkIn.isChecked());
+    await assertStyleOrder(page, "work");
     await assertLayerFits(sharpening, "Profile sharpening");
     await screenshot("profile-walk-in");
     const event = sharpening.getByRole("radio", { name: "Event", exact: true });

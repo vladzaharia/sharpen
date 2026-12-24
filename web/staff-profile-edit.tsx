@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import {
   HOLLOW_CHANGE_PASSES,
   PHONE_REFUSED,
@@ -7,7 +7,7 @@ import {
 } from "../src/copy";
 import { COMMON_HOLLOWS } from "../src/hollows";
 import { ApiError, type ProfileContext, personPhoneQuery } from "./client";
-import { type FormLayer, ProfileForm } from "./profile-form";
+import { FormLayer, type OwnLayer, ProfileForm } from "./profile-form";
 import { PhoneEditor } from "./profile-phone";
 import {
   Button,
@@ -46,7 +46,8 @@ export function ManagerPhone({ data, self, sheet, onClose, onSaved }: Editor) {
   });
   const save = useMutationPost("/api/profile-action", guildId, csrf);
   const [blocked, setBlocked] = useState<Error>();
-  const Layer = sheet ? Sheet : Modal;
+  const Own = useContext(FormLayer);
+  const Layer = Own ?? (sheet ? Sheet : Modal);
   const title = "Edit phone";
   if (
     !blocked &&
@@ -117,7 +118,7 @@ export function EditProfile({
   onClose,
   onSaved,
   layer,
-}: Editor & { sharpening: boolean; teamOn: boolean; layer?: FormLayer }) {
+}: Editor & { sharpening: boolean; teamOn: boolean; layer?: OwnLayer }) {
   const { profile, guildId, teams, hollows } = data;
   const registered = !!profile.registered_at;
   const write = useWrite(guildId, data.csrf, true);

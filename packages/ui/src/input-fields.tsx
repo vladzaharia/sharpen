@@ -122,13 +122,14 @@ function sizeTextarea(text: HTMLTextAreaElement) {
 
 export function TextArea({
   label,
+  hint,
   error,
   hideLabel,
   grow = false,
   ref,
   onInput,
   ...input
-}: Label & ComponentProps<"textarea"> & { grow?: boolean }) {
+}: Label & ComponentProps<"textarea"> & { grow?: boolean; hint?: ReactNode }) {
   const node = useControlRef(ref);
   useLayoutEffect(() => {
     const text = node.current;
@@ -176,6 +177,7 @@ export function TextArea({
   return (
     <Field
       label={label}
+      hint={hint}
       error={error}
       className={hideLabel ? "ui-label-hidden" : ""}
     >

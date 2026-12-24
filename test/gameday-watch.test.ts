@@ -265,3 +265,65 @@ describe("Game Day game read: watch", () => {
     expect(await tables()).toEqual(before);
   });
 });
+
+describe("Game Day game read: the last meetings", () => {
+  const DAY = 86400;
+  const meetings = async (id: string) =>
+    (
+      (await workshop().gamedayGame(captain, id, null)).game as {
+        meetings?: { id: string; goalsFor: number; goalsAgainst: number }[];
+      }
+    ).meetings;
+  const played = (
+    id: string,
+    days: number,
+    over: Partial<{
+      opponent_ref: string;
+      status: string;
+      goals_for: number | null;
+      archived_at: number;
+    }> = {},
+  ) =>
+    inServer((sql) => {
+      const row = {
+        opponent_ref: "L2",
+        status: "final",
+        goals_for: 4 as number | null,
+        archived_at: null as number | null,
+        ...over,
+      };
+      sql.exec(
+        `INSERT INTO games (id, team_id, provider, league_ref, season_ref, game_ref, opponent_ref, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, goals_for, goals_against, archived_at, created_at, updated_at)
+         VALUES (?, 't1', 'divfake', 'lg', 's0', ?, ?, ?, ?, 'America/Los_Angeles', '2029-12-01', '12:00', 'Red', 'league', ?, ?, ?, ?, 0, 0)`,
+        id,
+        id,
+        row.opponent_ref,
+        START - days * DAY,
+        START - days * DAY + 3600,
+        row.status,
+        row.goals_for,
+        row.goals_for === null ? null : 2,
+        row.archived_at,
+      );
+    });
+
+  it("gives only that opponent's finals, newest first", async () => {
+    const id = await seed();
+    await played("m-old", 60);
+    await played("m-new", 7);
+    await played("m-other", 5, { opponent_ref: "L3" });
+    await played("m-off", 4, { status: "cancelled" });
+    await played("m-bare", 3, { goals_for: null });
+    await played("m-gone", 2, { archived_at: 1 });
+    await played("m-oldest", 90);
+    await played("m-past", 120);
+    const found = await meetings(id);
+    expect(found?.map((row) => row.id)).toEqual(["m-new", "m-old", "m-oldest"]);
+    expect(found?.[0]).toMatchObject({ goalsFor: 4, goalsAgainst: 2 });
+  });
+
+  it("gives nothing for an opponent known by name alone", async () => {
+    const id = await seed({ linked: false });
+    expect(await meetings(id)).toEqual([]);
+  });
+});

@@ -20,7 +20,7 @@ const readOf = (players) => ({
   viewer: { discordId: "200000000000000001", personId: "a4" },
 });
 
-/** Remove from team in a player sheet, and Sync now on the team Home: who sees them, in flight, offline, refused. */
+/** Remove from team on a player's page, and Sync now on the team Home: who sees them, in flight, offline, refused. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, game, now } = h;
   const everyone = [
@@ -51,22 +51,22 @@ export async function run(h, size) {
       });
     });
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("button", { name: /Bob/ }).click();
-    const kept = t.page.getByRole("dialog", { name: "Bob" });
-    await kept.waitFor();
+    await t.page.getByRole("link", { name: /Bob/ }).click();
+    const named = (name) =>
+      t.page.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) });
+    await named("Bob").waitFor();
+    const remove = t.page.getByRole("button", { name: "Remove from team" });
     assert.equal(
-      await kept.getByRole("button", { name: "Remove from team" }).count(),
+      await remove.count(),
       0,
       "a player who is not removable has no Remove",
     );
-    await t.page.keyboard.press("Escape");
-    await kept.waitFor({ state: "detached" });
-    await t.page.getByRole("button", { name: /Kim/ }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Kim" });
-    await sheet.getByRole("button", { name: "Remove from team" }).waitFor();
-    await noOverflow(t, "player sheet");
+    await t.page.getByRole("button", { name: "All 2" }).click();
+    await t.page.getByRole("link", { name: /Kim/ }).click();
+    await remove.waitFor();
+    await noOverflow(t, "player page");
     await shot(t, "remove-sheet");
-    await sheet.getByRole("button", { name: "Remove from team" }).click();
+    await remove.click();
     const confirm = t.page.getByRole("dialog", { name: /Remove Kim/ });
     await confirm.waitFor();
     await confirm
@@ -77,19 +77,19 @@ export async function run(h, size) {
     await shot(t, "remove-confirm");
     await confirm.getByRole("button", { name: "Cancel" }).click();
     assert.equal(t.sent.length, 0, "Cancel sends nothing");
-    await sheet.getByRole("button", { name: "Remove from team" }).click();
+    await remove.click();
     await confirm.getByRole("button", { name: "Remove from team" }).click();
     await t.page.getByText("Kim removed").first().waitFor();
-    await sheet.waitFor({ state: "detached" });
+    await remove.waitFor({ state: "detached" });
     assert.equal(t.sent.length, 1);
     assert.equal(t.sent[0].action, "player-remove");
     assert.equal(t.sent[0].personId, "a1");
     assert.match(t.sent[0].requestId, /^[0-9a-f-]{36}$/);
-    assert.equal(await t.page.getByRole("button", { name: /Kim/ }).count(), 0);
+    assert.equal(await t.page.getByRole("link", { name: /Kim/ }).count(), 0);
     await t.context.close();
   }
 
-  // Remove offline: the sheet says not saved and keeps its button and its height.
+  // Remove offline: the page says not saved and keeps its button and its height.
   {
     const t = await open(size);
     const contact = Promise.withResolvers();
@@ -109,17 +109,17 @@ export async function run(h, size) {
       }),
     );
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("button", { name: /Kim/ }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Kim" });
-    const button = sheet.getByRole("button", { name: "Remove from team" });
+    await t.page.getByRole("link", { name: /Kim/ }).click();
+    const button = t.page.getByRole("button", { name: "Remove from team" });
     await button.waitFor();
-    const before = await sheet.boundingBox();
+    await t.page.evaluate(() => document.fonts.ready);
+    const before = await h.placed(button);
     contact.resolve();
-    await sheet.getByRole("button", { name: "Add number" }).waitFor();
+    await t.page.getByRole("button", { name: "Add number" }).waitFor();
     assert.deepEqual(
-      await sheet.boundingBox(),
+      await h.placed(button),
       before,
-      "Contact load keeps the sheet still",
+      "Contact load keeps the page still",
     );
     await t.context.setOffline(true);
     await button.click();
@@ -127,9 +127,9 @@ export async function run(h, size) {
       .getByRole("dialog", { name: /Remove Kim/ })
       .getByRole("button", { name: "Remove from team" })
       .click();
-    await sheet.getByText("Not saved").waitFor();
+    await t.page.getByText("Not saved").waitFor();
     assert.equal(await button.isDisabled(), true, "it looks disabled");
-    assert.deepEqual(await sheet.boundingBox(), before, "the sheet holds");
+    assert.deepEqual(await h.placed(button), before, "the page holds");
     await shot(t, "remove-offline");
     await t.context.close();
   }

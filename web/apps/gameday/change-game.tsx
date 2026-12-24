@@ -14,7 +14,7 @@ import {
 import { Task } from "../../shell/side";
 import { dayLabel } from "../../team/format";
 import { CancelIt } from "./change-event";
-import type { CalendarRead } from "./data";
+import { type CalendarRead, readFailure } from "./data";
 import { editFields, type GameDraft, twiceOf } from "./entry-model";
 import {
   EntrySheet,
@@ -212,7 +212,14 @@ export function ChangeGame({
   return (
     <Task title="Change" onClose={onClose} className="rally-entry">
       {read.error ? (
-        <Failure error={read.error} retry={() => void read.refetch()} />
+        <Failure
+          error={readFailure(
+            read.error,
+            navigator.onLine,
+            "Couldn’t load the game.",
+          )}
+          retry={() => void read.refetch()}
+        />
       ) : (
         <Pending />
       )}

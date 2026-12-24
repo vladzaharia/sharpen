@@ -1,4 +1,5 @@
 import { InputError } from "../errors";
+import { playerFacts } from "../team/rules/facts";
 import { rankRules, ruleSource } from "../team/rules/search";
 import {
   boundSets,
@@ -7,7 +8,7 @@ import {
   rulesReady,
   seedRules,
 } from "../team/rules/store";
-import type { PlayerCtx } from "./games";
+import { type PlayerCtx, playerTeams } from "./games";
 import type { PlayerRules } from "./views";
 
 /**
@@ -26,15 +27,24 @@ export function rulesView(
   // The same link Discord's All rules button opens.
   const url = (sets.league ?? sets.usah)?.source_url;
   return {
+    facts: playerFacts(
+      sql,
+      playerTeams(ctx).map((team) => team.id),
+      ctx,
+    ),
     groups: ruleGroups(sets),
     rulebookUrl: url?.startsWith("https://") ? url : null,
     entries: entries.map((entry) => ({
       key: entry.key,
       rule_set_id: entry.rule_set_id,
+      group: entry.group,
       topic: entry.topic,
       title: entry.title,
       body: entry.body,
       source: ruleSource(entry),
+      citation: entry.citation,
+      page: entry.page,
+      edited: entry.edited,
       url: entry.url,
       leagueDecides: entry.league_decides === 1,
       replaces: entry.replaces,

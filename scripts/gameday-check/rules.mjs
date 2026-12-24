@@ -82,47 +82,23 @@ export async function run(h, size) {
     route.fulfill({ json: view }),
   );
   await t.page.goto(url("/team/rules"));
-  const rows = t.page.locator(".gd-rule");
-  await rows.first().waitFor();
-  assert.equal(await rows.count(), 4);
+  // The front is the book's topics and the books themselves; a topic or a search lists rules.
+  const rows = t.page.locator("[data-rule]");
+  const topics = t.page.getByRole("list", { name: "Topics", exact: true });
+  await topics.waitFor();
   await t.page.getByRole("heading", { level: 1, name: "Rulebook" }).waitFor();
-  const library = t.page.locator(".rule-library");
-  assert.deepEqual(await library.locator("h2").allTextContents(), [
-    "League guidelines",
-    "USA Hockey",
-  ]);
-  await library.getByRole("link", { name: "League guidelines" }).waitFor();
-  assert.equal(
-    await library
-      .locator(".rule-topic ul")
-      .first()
-      .evaluate((list) => getComputedStyle(list).listStyleType),
-    "none",
+  const books = t.page.getByRole("list", { name: "Books", exact: true });
+  assert.deepEqual(
+    await books
+      .getByRole("link")
+      .evaluateAll((links) =>
+        links.map((link) => link.closest("li").textContent),
+      ),
+    ["League guidelines3 rules", "USA Hockey1 rule"],
   );
-  assert.match(await rows.first().textContent(), /Captains/);
-  await t.page
-    .locator(".rule-book")
-    .first()
-    .locator("summary")
-    .filter({ hasText: "Penalties" })
-    .click();
-  await t.page
-    .locator(".rule-book")
-    .first()
-    .locator("summary")
-    .filter({ hasText: "Suspensions" })
-    .click();
-  await rows
-    .filter({ hasText: "Penalty lengths" })
-    .getByText("Edited")
-    .waitFor();
-  await rows
-    .filter({ hasText: "Three penalties" })
-    .getByText("League decides")
-    .waitFor();
-  await rows
-    .getByRole("heading", { name: "Penalty lengths", level: 3 })
-    .waitFor();
+  const topicRow = (name) =>
+    topics.getByRole("button", { name: new RegExp(`^${name}`) });
+  assert.equal(await topics.getByRole("button").count(), 3);
   await noOverflow(t, "rules");
   await shot(t, "rules");
 
@@ -136,22 +112,42 @@ export async function run(h, size) {
   await search.fill("captain");
   await rows.first().waitFor();
   assert.equal(await rows.count(), 1);
+  assert.match(await rows.first().textContent(), /Captains/);
   await search.fill("");
 
-  const topic = t.page.getByRole("combobox", { name: "Topic" });
-  await topic.click();
-  await t.page.getByRole("option", { name: "Penalties", exact: true }).click();
-  assert.equal(await rows.count(), 2);
-  assert.equal(await topic.textContent(), "Penalties");
-  await shot(t, "rules-topic");
-
-  // Nothing found: the answer and Clear.
-  await search.fill("zamboni");
-  await t.page.getByText("No rules found.").waitFor();
-  await shot(t, "rules-empty");
-  await t.page.getByRole("button", { name: "Clear" }).click();
+  // A topic lists its rules; each says on its own page what was changed or is left to the league.
+  await topicRow("Penalties").click();
   await rows.first().waitFor();
-  assert.equal(await rows.count(), 4);
+  assert.equal(await rows.count(), 2);
+  await shot(t, "rules-topic");
+  // Without a signal a rule of the list still opens.
+  await t.page.context().setOffline(true);
+  await rows.filter({ hasText: "Penalty lengths" }).click();
+  await t.page.getByRole("heading", { name: "Penalty lengths" }).waitFor();
+  await t.page.getByText("(edited)").waitFor();
+  await t.page.context().setOffline(false);
+  await t.page.goBack();
+  await rows.first().waitFor();
+  await t.page.goBack();
+  await topics.waitFor();
+  await topicRow("Suspensions").click();
+  await rows.filter({ hasText: "Three penalties" }).click();
+  await t.page.getByText("League decides").waitFor();
+  await t.page.goBack();
+  await rows.first().waitFor();
+  await t.page.goBack();
+  await topics.waitFor();
+
+  // Nothing found: the answer and Clear search.
+  await search.fill("zamboni");
+  await t.page.getByRole("heading", { name: /No rules\s*found/i }).waitFor();
+  await shot(t, "rules-empty");
+  await t.page
+    .locator(".parts-rulebook__nothing")
+    .getByRole("button", { name: "Clear search" })
+    .click();
+  await topics.waitFor();
+  assert.equal(await search.inputValue(), "");
 
   const { page } = t;
   // The side says where this is; a phone says it in Everything.
@@ -163,55 +159,50 @@ export async function run(h, size) {
         .count(),
       1,
     );
-  // A wider page names where it goes back to. A phone has the browser's own
-  // Back here, which returns the keyboard to the control that opened the book.
+  // A phone has the browser's own Back, which returns the keyboard to the
+  // control that opened the book. A wider page has the places beside it, so
+  // Settings is one press away, and the way back to a game stands on the book.
   const back = async (name) =>
     size[0] === "phone"
       ? page.goBack()
-      : page.getByRole("link", { name, exact: true }).click();
-  if (size[0] === "phone") await h.toPlace(page, "Settings");
-  else await back("Back to Settings");
+      : name === "Settings"
+        ? h.toPlace(page, name)
+        : page
+            .locator(".parts-rulebook__back")
+            .getByRole("link", { name, exact: true })
+            .click();
+  await h.toPlace(page, "Settings");
   const settings = page
-    .getByRole("group", { name: "General" })
+    .getByRole("list", { name: "Settings" })
     .getByRole("link", { name: "Rulebook" });
   await settings.focus();
   await noOverflow(t, "Rulebook in Settings");
   await shot(t, "rules-settings");
   await settings.press("Enter");
-  await rows.first().waitFor();
+  await topics.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
-  await back("Back to Settings");
+  await back("Settings");
   await settings.waitFor();
   // Back returns the keyboard to what was pressed; a link forward, to the page's name.
-  if (size[0] === "phone") await page.locator(".rulebook-link:focus").waitFor();
-  else await page.locator("h1:focus, a:focus").waitFor();
+  if (size[0] === "phone")
+    await page.locator('.list-row__open[title="Rulebook"]:focus').waitFor();
+  else await page.locator("h1:focus, h2:focus, a:focus").waitFor();
 
   // Leave the rulebook link shareable, then return to the same game and step.
   await page.goto(`${url("/g1")}&tab=roll&origin=schedule&day=2026-12-12`);
-  // In the pane of the game: beside the page, or behind Details below the desktop width.
+  // The menu is the way to the book; a phone says it in Everything.
   const options = page.getByRole("button", { name: "Details" }).first();
-  const shortcut = page
-    .locator(".rally-day__menu")
-    .getByRole("link", { name: "Rulebook" });
-  const reach = async () => {
-    if (size[0] !== "desktop") await options.click();
-  };
-  await reach();
-  await shortcut.focus();
-  await noOverflow(t, "game shortcut");
+  const reach = () => h.toPlace(page, "Rulebook");
+  await noOverflow(t, "game before the book");
   await shot(t, "rules-game");
-  await shortcut.press("Enter");
-  await rows.first().waitFor();
-  assert.equal(page.url(), `${url("/team/rules")}&team=t1`);
-  if (size[0] !== "phone")
-    await page
-      .getByRole("link", { name: "Rulebook", exact: true })
-      .and(page.locator('[aria-current="page"]'))
-      .waitFor();
-  await back("Back to game");
-  await (size[0] === "desktop" ? shortcut : options).waitFor();
-  // The keyboard lands on the control or the page's name, never on nothing.
-  await page.locator("h1:focus, button:focus").waitFor();
+  await reach();
+  await topics.waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
+  await page.goBack();
+  await (size[0] === "desktop"
+    ? page.locator("h1").first()
+    : options
+  ).waitFor();
   const restored = new URL(page.url()).searchParams;
   assert.equal(restored.get("day"), "2026-12-12");
   assert.equal(restored.get("team"), "t1");
@@ -219,26 +210,17 @@ export async function run(h, size) {
   assert.equal(restored.get("tab"), "roll");
 
   if (size[0] === "phone") {
-    // Game day uses the same sheet without a game URL.
-    await page.goto(url());
-    await reach();
-    await shortcut.click();
-    await rows.first().waitFor();
-    // And the header's own Back returns from it.
-    await page
-      .getByRole("banner")
-      .getByRole("button", { name: "Back", exact: true })
-      .click();
-    await options.waitFor();
-    await page.locator("h1:focus, button:focus").waitFor();
-
     // An installed app can still open a single, authorized entry.
     const rule = view.entries[0];
     const key = digest(rule.rule_set_id, rule.key, rule.title, rule.url);
     await page.goto(`${url("/team/rules")}&team=t1&rule=${key}`);
-    await page.getByRole("button", { name: "All rules" }).waitFor();
-    assert.equal(await rows.count(), 1);
-    assert.match(await rows.textContent(), /Captains/);
+    await page
+      .locator(".parts-rulebook__rule")
+      .getByRole("heading", { name: rule.title })
+      .waitFor();
+    assert.equal(await rows.count(), 0);
+    await page.getByRole("button", { name: "Rulebook", exact: true }).click();
+    await topics.waitFor();
   }
   await t.context.close();
 }

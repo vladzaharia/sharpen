@@ -6,6 +6,8 @@ import { Failure, Form, Group, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { MY_PROFILE, MY_SEASON } from "../../../src/copy";
+import { keptOf } from "../../parts/season/log";
+import { lookOf } from "../../parts/season/look";
 import { playerPaths } from "../../routes";
 import { type Leaving, Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -23,8 +25,6 @@ import {
   useRegistration,
 } from "./registration";
 import seasonCss from "./season.css?url";
-import { keptOf } from "./season-log";
-import { lookOf } from "./season-look";
 import { RecordFacts } from "./season-tasks";
 import settingsCss from "./settings.css?url";
 import { usePhone } from "./settings-phone";

@@ -8,6 +8,8 @@ import {
 } from "../../../src/team/coaching/topics";
 import type { Recap } from "../../../src/team/coaching/view";
 import type { GamedayPlayer } from "../../../src/team/gameday-home";
+import { type Frame, FrameContext } from "../../shell/frame";
+import { type Stage, StageContext } from "../../shell/stage";
 import { usePageDetail } from "../../use-page-search";
 import type { Today } from "../gameday/ops";
 import Players from "../gameday/views/players";
@@ -21,10 +23,17 @@ vi.mock("../../ui", async (load) => ({
   ...(await load<typeof import("../../ui")>()),
   Sheet: ({ children }: { children: ReactNode }) => <aside>{children}</aside>,
 }));
+// A test build has no stylesheet addresses.
+vi.mock("../../shell/styles", () => ({ Styles: () => null }));
 vi.mock("../gameday/gameday", () => ({ useOnline: online }));
 vi.mock("../gameday/queues", () => ({ useRallyQueues: queues }));
+// The rest of the player's page reads for itself and has its own tests.
 vi.mock("../gameday/phone", () => ({ PhoneRow: () => "Contact" }));
-vi.mock("../gameday/views/add-player", () => ({ AddPlayer: () => "Adding" }));
+vi.mock("../gameday/duties", () => ({ ReliabilityRows: () => null }));
+vi.mock("../gameday/player-discipline", () => ({
+  PlayerDiscipline: () => null,
+}));
+vi.mock("../gameday/add-player", () => ({ AddPlayer: () => "Adding" }));
 vi.mock("../../use-page-search", () => ({ usePageDetail: vi.fn() }));
 vi.mock("@tanstack/react-query", async (load) => ({
   ...(await load<typeof import("@tanstack/react-query")>()),
@@ -36,6 +45,7 @@ vi.mock("../../workspace", async (load) => ({
 }));
 vi.mock("@tanstack/react-router", async (load) => ({
   ...(await load<typeof import("@tanstack/react-router")>()),
+  useNavigate: () => vi.fn(),
   useLocation: () => ({
     pathname: "/apps/gameday/team/players",
     searchStr: "?player=old",
@@ -53,11 +63,12 @@ vi.mock("@tanstack/react-router", async (load) => ({
     children,
   }: {
     to: string;
-    params: object;
+    params?: { view?: string };
     search: object;
     children: ReactNode;
   }) => {
-    linked(to, params, search);
+    // The page links to the season and to teammates too; only the way into Hone is counted.
+    if (params?.view === "hone") linked(to, params, search);
     return children;
   },
 }));
@@ -231,8 +242,13 @@ function fixture(rank: "captain" | "alternate" = "captain") {
       close: vi.fn(),
       back: vi.fn(),
     }));
+    // The player page stands in the shell: no third pane, and a field nothing reads here.
     return renderToStaticMarkup(
-      <Players guild="server" team={team} today={today} />,
+      <FrameContext.Provider value={{ pane: null } as Frame}>
+        <StageContext.Provider value={{ setTop: vi.fn() } as unknown as Stage}>
+          <Players guild="server" team={team} today={today} />
+        </StageContext.Provider>
+      </FrameContext.Provider>,
     );
   }
   return {

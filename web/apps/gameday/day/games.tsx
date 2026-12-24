@@ -27,7 +27,7 @@ import {
   ListNudge,
   RestoreButton,
 } from "../game-actions";
-import { gameOutcome, lineupWords } from "../game-facts";
+import { gameOutcome, lineupWords, skatersWords } from "../game-facts";
 import { rallyPlaceLink } from "../game-links";
 import { SyncNowItem, useSyncNow } from "../team-ops";
 import { useDay } from "./context";
@@ -193,7 +193,7 @@ export function GamesPane() {
                       {standing && (
                         <>
                           <br />
-                          {standing.in} in · {standing.noReply} no reply
+                          {skatersWords(standing)} · {standing.noReply} no reply
                           {standing.lineupEnabled !== false &&
                             ` · ${lineupWords(standing.lineup)}`}
                         </>

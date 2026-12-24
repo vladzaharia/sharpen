@@ -591,11 +591,20 @@ export function Everything({
                       className="shell-everything__fold"
                       aria-expanded={!shut}
                       aria-controls={`${own}${group.id}`}
+                      // The fold keeps the group's name; what it holds is read after it.
+                      aria-describedby={
+                        shut ? `${own}${group.id}-holds` : undefined
+                      }
                       onClick={() => fold(group.id)}
                     >
                       <GroupName group={group} plus={level === "plus"} />
                       {shut && (
                         <Inside group={group} words={app === "dashboard"} />
+                      )}
+                      {shut && (
+                        <span id={`${own}${group.id}-holds`} hidden>
+                          {group.entries.map(({ name }) => name).join(", ")}
+                        </span>
                       )}
                     </button>
                   ) : (
@@ -661,7 +670,7 @@ function GroupName({ group, plus }: { group: Group; plus: boolean }) {
   );
 }
 
-/** What a shut group holds, for the eye only: its signs, in an office its names. */
+/** What a shut group holds: its signs, each named on hover, or in an office its names. */
 function Inside({ group, words }: { group: Group; words: boolean }) {
   return words ? (
     <span className="shell-everything__words" aria-hidden="true">
@@ -670,7 +679,9 @@ function Inside({ group, words }: { group: Group; words: boolean }) {
   ) : (
     <span className="shell-everything__signs" aria-hidden="true">
       {group.entries.slice(0, 5).map(({ id, sign, name }) => (
-        <PlaceSign key={id} sign={sign} name={name} size={20} />
+        <span key={id} title={name}>
+          <PlaceSign sign={sign} name={name} size={20} />
+        </span>
       ))}
     </span>
   );

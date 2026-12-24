@@ -1,6 +1,8 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import {
+  Beer,
   CalendarDays,
+  CalendarSync,
   ClipboardCheck,
   Flag,
   type LucideIcon,
@@ -43,13 +45,13 @@ import {
   BenchDetails,
   BenchPage,
   homeOf,
-  LineupAction,
   lineOf,
   Meanwhile,
   paintOf,
   playedOn,
   Queue,
   ShutBlock,
+  Ways,
 } from "./bench";
 import { calendarLink } from "./calendar-search";
 import { useHome } from "./data";
@@ -61,6 +63,7 @@ import {
   theirCrest,
 } from "./day/parts";
 import { against, firstName, isPractice, markLetter } from "./day/words";
+import { useDuties } from "./duties";
 import { FindPlayer } from "./find-player";
 import type { ScreenProps } from "./frame";
 import type { DayGame } from "./jobs";
@@ -70,8 +73,10 @@ import {
   type Payload,
   type ResultScore,
 } from "./ops";
-import { Penalties } from "./penalties";
+import { canAddPenalty, Penalties } from "./penalties";
 import { GameSuspensions } from "./player-discipline";
+import { GoalStrip, ShareRecap } from "./recap";
+import { goalsOf, recapText, sheetLine } from "./recap-words";
 import { mayEnter, shownResult } from "./result";
 import { Players, RollMarks } from "./roll";
 import styles from "./wrap-up.css?url";
@@ -240,6 +245,7 @@ function MvpBody({
   const sweater = useRef<HTMLDivElement>(null);
   const colors = useKit(props);
   const chosen = candidates.find((person) => person.id === pick);
+  const line = chosen ? sheetLine(game.goalRows, chosen) : [];
   const saving = useRef(false);
   const set = (personId: string | null) =>
     send({
@@ -288,6 +294,13 @@ function MvpBody({
                 : ["Nobody", "to pick"]
           }
         />
+        {line.length > 0 && (
+          <p className="rally-wrap-up__line">
+            {line.map((words) => (
+              <span key={words}>{words}</span>
+            ))}
+          </p>
+        )}
         <div
           className="rally-wrap-up__sweater"
           ref={sweater}
@@ -326,7 +339,7 @@ function MvpBody({
       ) : (
         <Climb as="p">Mark who played, then pick</Climb>
       )}
-      <div className="rally-roll__foot rally-roll__foot--beside">
+      <div className="rally-roll__foot rally-roll__foot--beside rally-roll__foot--choose">
         <div className="rally-roll__row rally-wrap-up__choose">
           <Button className="rally-roll__main" onClick={none}>
             No MVP
@@ -383,16 +396,18 @@ function LeagueSays({ props }: { props: ScreenProps }) {
   const { game, ops, send } = props;
   const [answered, setAnswered] = useState(new Set<string>());
   const waiting = pendingKeys(ops, game.id);
-  return needsOf(game)
-    .filter(({ key }) =>
-      (game.leagueChanges ?? []).some(
-        (change) => key === `league:${change.id}` && change.kind === "result",
-      ),
-    )
-    .map((need) => (
+  const results = (game.leagueChanges ?? []).filter(
+    ({ kind }) => kind === "result",
+  );
+  const needs = needsOf(game);
+  return results.flatMap(({ id, league }) => {
+    const need = needs.find(({ key }) => key === `league:${id}`);
+    if (!need) return [];
+    return (
       <Meanwhile
         key={need.key}
-        answers={need.answers.map((answer) => ({
+        // Ours first, as in every other strip that asks to keep or to use.
+        answers={need.answers.toReversed().map((answer) => ({
           label: answer.label,
           disabled: waiting.has(need.key) || answered.has(need.key),
           onClick: () => {
@@ -401,9 +416,12 @@ function LeagueSays({ props }: { props: ScreenProps }) {
           },
         }))}
       >
-        {[need.title, need.note].filter(Boolean).join(". ")}
+        {league
+          ? `League has ${league}.`
+          : [need.title, need.note].filter(Boolean).join(". ")}
       </Meanwhile>
-    ));
+    );
+  });
 }
 
 const wonWords = (props: ScreenProps, score: Score) => {
@@ -443,6 +461,24 @@ function FinalBody({
         )
       : null;
   const practice = isPractice(game);
+  const us = home.data?.team.name ?? homeOf(props).team?.name ?? "";
+  const them = against(game);
+  const { queued, saved } = shownResult(game, ops);
+  const steps = goalsOf(game, score, queued?.decidedIn ?? saved?.decidedIn);
+  const { read, duties, nameOf } = useDuties({
+    guild,
+    team: game.teamId,
+    gameId: game.id,
+    people: game.people,
+  });
+  const beer = duties?.find(({ duty }) => duty === "beer");
+  const onward = next
+    ? {
+        to: "/apps/gameday/$gameId" as const,
+        params: { gameId: next.id },
+        search: scopedSearch(scope, guild, { team: game.teamId }),
+      }
+    : null;
   return (
     <>
       <Queue props={props} />
@@ -489,17 +525,38 @@ function FinalBody({
                 <Users aria-hidden /> {came}
               </li>
             )}
+            {/* The line keeps its place until it is known who has it. */}
+            {!practice && (beer ? !beer.skipped : read.isPending) && (
+              <li data-waiting={beer ? undefined : ""}>
+                <Beer aria-hidden />{" "}
+                {beer?.holder
+                  ? `Beer’s on ${firstName(nameOf(beer.holder) ?? "")}`
+                  : "Nobody has beer"}
+              </li>
+            )}
           </ul>
         </div>
       </div>
+      <GoalStrip
+        steps={steps}
+        game={game as unknown as DayGame}
+        us={us}
+        them={them}
+      />
       <div className="rally-roll__foot rally-roll__foot--beside">
-        {next ? (
-          <Link
-            className="button button--primary rally-roll__main"
-            to="/apps/gameday/$gameId"
-            params={{ gameId: next.id }}
-            search={scopedSearch(scope, guild, { team: game.teamId })}
-          >
+        {score && !practice ? (
+          <ShareRecap
+            text={recapText({
+              us,
+              them,
+              score,
+              decidedIn: queued?.decidedIn ?? saved?.decidedIn,
+              steps,
+              mvp: mvp?.name,
+            })}
+          />
+        ) : onward ? (
+          <Link className="button button--primary rally-roll__main" {...onward}>
             Next game
           </Link>
         ) : (
@@ -511,12 +568,17 @@ function FinalBody({
           </Link>
         )}
         <Actions>
+          {score && !practice && onward && (
+            <Link className={ACTION} {...onward}>
+              {inAction(<CalendarSync aria-hidden />, "Next game")}
+            </Link>
+          )}
           {mayEnter(game, time.nowMs) && (
             <Action sign={<Pencil />} onClick={() => open("result")}>
               {resultAction(Boolean(score))}
             </Action>
           )}
-          {next && (
+          {(next || (score && !practice)) && (
             <Link
               className={ACTION}
               {...calendarLink(scope, guild, game.teamId)}
@@ -536,6 +598,8 @@ export function WrapUp(props: ScreenProps) {
   const { game, guild, ops, send, online, time } = props;
   const roll = useAttendance(props);
   const [find, setFind] = useState(false);
+  /** The number a new penalty was started from, or none yet. */
+  const [adding, setAdding] = useState<string | null>(null);
   const [passed, setPassed] = useState<Set<Job>>(new Set());
   const practice = isPractice(game);
   const { queued, saved } = shownResult(game, ops);
@@ -696,7 +760,6 @@ export function WrapUp(props: ScreenProps) {
           <Poster cap={0.1} lines={["Nobody", "is in"]} />
           <div className="rally-roll__foot">
             <Actions>
-              <LineupAction {...props} />
               <BenchDetails />
             </Actions>
           </div>
@@ -704,16 +767,33 @@ export function WrapUp(props: ScreenProps) {
       ),
     penalties: () => (
       <div className="rally-wrap-up__penalties">
-        <Penalties game={game} ops={ops} send={send} />
+        <Penalties
+          game={game}
+          ops={ops}
+          send={send}
+          played={roll.ids}
+          adding={adding}
+          onAdd={setAdding}
+        />
         <GameSuspensions guild={guild} game={game} />
-        <div className="rally-roll__foot rally-roll__foot--beside">
-          <Button
-            variant="primary"
-            className="rally-roll__main"
-            onClick={() => go("penalties")}
-          >
-            Done
-          </Button>
+        <div className="rally-roll__foot rally-roll__foot--beside rally-roll__foot--choose">
+          <div className="rally-roll__row rally-wrap-up__choose">
+            {canAddPenalty(game, ops) && (
+              <Button
+                className="rally-roll__main"
+                onClick={() => setAdding("")}
+              >
+                Add penalty
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              className="rally-roll__main"
+              onClick={() => go("penalties")}
+            >
+              Done
+            </Button>
+          </div>
           <Actions>
             <BenchDetails />
           </Actions>
@@ -793,6 +873,9 @@ export function WrapUp(props: ScreenProps) {
                 }
               >
                 {body[job]()}
+                {job === open && (
+                  <Ways props={props} tabs={["lineup", "roll"]} />
+                )}
               </Block>
             );
           })}

@@ -6,6 +6,8 @@
 import { chromium, webkit } from "./browsers.mjs";
 import { emptyRally, emptyStride, PINNED_NOW } from "./empty-team-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
+import { officeReads, operatorReads } from "./office-fixture.mjs";
+import { officePaths, operatorPaths } from "./office-pages.mjs";
 import { guildId } from "./player-checks/fixture.mjs";
 
 const origin =
@@ -54,6 +56,7 @@ const home = ["", "&side=profile", "&side=account"].map((side) => ({
   app: "home",
   path: `/apps?from=app&guild=${guildId}${side}`,
 }));
+const office = officePaths.map(([, path]) => ({ app: "office", path }));
 const aheadOnly = [
   { app: "stride", path: "/apps/player/games/u1" },
   ...["game", "lineup", "roll", "after"].map((tab) => ({
@@ -93,6 +96,21 @@ function blocked() {
         return true;
       if (node === hit) break;
     }
+    // A slant further up leans the control and what was hit alike.
+    for (let node = hit.parentElement; node; node = node.parentElement) {
+      const { transform } = getComputedStyle(node);
+      if (transform === "none") continue;
+      const { b, c } = new DOMMatrixReadOnly(transform);
+      if (b || c) return true;
+    }
+    return false;
+  };
+  // A field cut on the slant takes the corner of its line away: what lies above shows there and is
+  // meant to be pressed. A control that is only covered is still listed among what is at the point.
+  const cutAway = (el, x, y) => {
+    if (document.elementsFromPoint(x, y).includes(el)) return false;
+    for (let node = el.parentElement; node; node = node.parentElement)
+      if (getComputedStyle(node).clipPath.startsWith("polygon")) return true;
     return false;
   };
   /** How far a control falls for each pixel to the right, by the skews of all that it stands in. */
@@ -172,6 +190,7 @@ function blocked() {
           [...(el.labels ?? [])].some((label) => label.contains(hit)));
       if (own) continue;
       if (at !== "centre" && hit?.contains(el) && shaped(el, hit)) continue;
+      if (at !== "centre" && cutAway(el, x, y)) continue;
       found.push(`${name(el)}: ${at} is ${name(hit)}`);
       break;
     }
@@ -216,7 +235,10 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
       ? route.continue()
       : route.abort(),
   );
-  await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
+  if (app === "office") await officeReads(page);
+  else if (app === "operator") await operatorReads(page);
+  else
+    await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
   // Home lists the person's apps, and its profile reads what Stride's does.
   if (app === "home") await mockAccount(page, origin);
   if (app === "home")
@@ -246,7 +268,7 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
       }),
     );
   // The empty team answers no block list: without this the page is only its failure.
-  if (!failed)
+  if (!failed && ["stride", "rally"].includes(app))
     await page.route(`${origin}/api/people/blocks**`, (route) =>
       route.fulfill({ json: { players: [], blocked: [] } }),
     );
@@ -355,7 +377,22 @@ for (const [engine, type] of engines) {
         .filter((path) => !only || path.includes(only)),
     })),
   );
+  // The office has a team with games, so it is walked once.
+  jobs.push({
+    app: "office",
+    ahead: false,
+    places: office
+      .map((place) => place.path)
+      .filter((path) => !only || path.includes(only)),
+  });
   // The failure a page draws has controls of its own.
+  jobs.push({
+    app: "operator",
+    ahead: false,
+    places: operatorPaths
+      .map(([, path]) => path)
+      .filter((path) => !only || path.includes(only)),
+  });
   jobs.push({
     app: "rally",
     ahead: false,

@@ -178,7 +178,7 @@ const screens = [
   {
     name: "overview",
     path: "/dashboard",
-    ready: (p) => text(p, "Recent syncs").waitFor(),
+    ready: (p) => text(p, "This week").waitFor(),
     photo: { fit: true },
   },
   {
@@ -186,7 +186,7 @@ const screens = [
     path: "/dashboard",
     only: "phone",
     role: "manager",
-    ready: (p) => text(p, "Recent syncs").waitFor(),
+    ready: (p) => text(p, "This week").waitFor(),
     act: (p) => openOfficeGroup(p, "Server"),
   },
   {
@@ -196,7 +196,7 @@ const screens = [
     ready: (p) => button(p, "Add team").waitFor(),
     act: async (p, kind) => {
       if (kind === "phone") {
-        await button(p, "Review 2 for Barn Owls").click();
+        await button(p, "Review 2 links for Barn Owls").click();
         await dialog(p, "Link Barn Owls?").waitFor();
       }
     },

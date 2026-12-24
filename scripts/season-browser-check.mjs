@@ -88,6 +88,7 @@ export async function checkSeasonChanges({
             games: 7,
             overlaps: 0,
           })),
+          clashes: [],
         },
       });
     }
@@ -118,13 +119,13 @@ export async function checkSeasonChanges({
   const role = (kind, name, root = page) =>
     root.getByRole(kind, { name, exact: true });
   const button = (name, root) => role("button", name, root);
-  const more = button("More actions");
+  const more = button("More");
   const remove = role("menuitem", "Delete season");
-  const dialog = role("dialog", "Delete season?");
+  const dialog = role("dialog", `Delete ${entry.name}?`);
   const confirm = button("Delete season", dialog);
   const openSeason = async () => {
     await role("link", entry.name).click();
-    // League still has its own More actions button while the season loads.
+    // League still has its own More button while the season loads.
     await role("heading", entry.name).waitFor();
     assert.equal(reads.at(-1), entry.key);
   };
@@ -135,14 +136,14 @@ export async function checkSeasonChanges({
     await page.keyboard.press("Enter");
     await dialog.waitFor();
     // A short viewport opens at the title so the full decision is readable.
-    const cancel = button("Cancel", dialog).and(page.locator(":focus"));
-    const heading = role("heading", "Delete season?", dialog);
+    const cancel = button("Keep season", dialog).and(page.locator(":focus"));
+    const heading = role("heading", `Delete ${entry.name}?`, dialog);
     await cancel.or(heading.and(page.locator(":focus"))).waitFor();
     await assertLayerFits(dialog, "Delete season");
   };
   try {
     await page.goto(`${origin}/league?guild=${guildId}&part=seasons`);
-    const filter = role("searchbox", "Find a season");
+    const filter = role("searchbox", "Search seasons");
     await filter.fill("unknown");
     await button("Clear search").click();
     await filter.fill("2120");
@@ -153,24 +154,36 @@ export async function checkSeasonChanges({
     await filter.fill("summer");
     await page.waitForURL((url) => url.searchParams.get("q") === "summer");
     await openSeason();
-    const back = new URL(
-      await role("link", "All seasons").getAttribute("href"),
-      origin,
+    // The header's Back returns to the list as it was searched.
+    await button("Back").click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/league" &&
+        url.searchParams.get("q") === "summer" &&
+        url.searchParams.get("part") === "seasons",
     );
-    assert.equal(back.searchParams.get("q"), "summer");
-    assert.equal(back.searchParams.get("part"), "seasons");
-    await open();
-    assert.ok(await confirm.isDisabled());
-    assert.equal(
-      new URL(
-        await role("link", "Review game", dialog).getAttribute("href"),
-        origin,
-      ).pathname,
-      "/games/pending",
-    );
+    await openSeason();
+    // A season with an open game offers no delete, only the way to the game.
+    const blocked = role("dialog", `${entry.name} still has games`);
+    const openBlocked = async () => {
+      await more.focus();
+      await page.keyboard.press("Enter");
+      await remove.focus();
+      await page.keyboard.press("Enter");
+      await blocked.waitFor();
+      await assertLayerFits(blocked, "Delete season, blocked");
+    };
+    await openBlocked();
+    assert.equal(await confirm.count(), 0);
     await screenshot("season-blocked");
+    const seasonUrl = page.url();
+    await button("Review games", blocked).click();
+    await page.waitForURL((url) => url.pathname === "/games/pending");
+    await page.goto(seasonUrl);
+    await role("heading", entry.name).waitFor();
+    await openBlocked();
     await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "hidden" });
+    await blocked.waitFor({ state: "hidden" });
     await more.and(page.locator(":focus")).waitFor();
     preview = {
       ...preview,
@@ -182,7 +195,7 @@ export async function checkSeasonChanges({
     };
     await page.reload();
     await open();
-    await button("Cancel", dialog).press("Enter");
+    await button("Keep season", dialog).press("Enter");
     await dialog.waitFor({ state: "hidden" });
     assert.equal(writes.length, 0);
     await open();
@@ -249,11 +262,10 @@ export async function checkSeasonChanges({
     await screenshot("season-deleted");
     await role("link", entry.name, deleted).click();
     await button("Restore season").click();
-    const restore = role("dialog", "Restore season?");
+    const restore = role("dialog", `Restore ${entry.name}?`);
     await assertLayerFits(restore, "Restore season");
-    await restore
-      .getByText("No current team links. No posts for past games.")
-      .waitFor();
+    await restore.getByText("No current team links").waitFor();
+    await restore.getByText("No posts for past games.").waitFor();
     await screenshot("season-restore");
     await button("Restore season", restore).click();
     await role("link", entry.name, role("list", "Seasons")).waitFor();
@@ -280,25 +292,20 @@ export async function checkSeasonChanges({
     await page.reload();
     await openSeason();
     const [previous, title, trigger] = await Promise.all([
-      role("link", "All seasons").boundingBox(),
+      button("Back").boundingBox(),
       role("heading", entry.name).boundingBox(),
       more.boundingBox(),
     ]);
     assert.ok(
-      previous &&
-        title &&
-        trigger &&
-        previous.x + previous.width < title.x &&
-        title.x + title.width < trigger.x &&
-        Math.abs(previous.y - trigger.y) < 1,
-      "Back and More actions flank the season title",
+      previous && title && trigger && previous.x < title.x + title.width,
+      "Back, the season title and More are all on the page",
     );
     await more.click();
     await role("menuitem", "Rename").waitFor();
     assert.deepEqual(await more.boundingBox(), trigger);
     assert.equal(await remove.count(), 0);
     await page.keyboard.press("Escape");
-    await role("link", "All seasons").click();
+    await button("Back").click();
     await role("list", "Seasons").waitFor();
   } finally {
     hold.resolve();

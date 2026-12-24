@@ -1,5 +1,6 @@
 import {
   AlarmClock,
+  CarFront,
   Clock3,
   DoorOpen,
   Ellipsis,
@@ -38,7 +39,7 @@ import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
 import { Late, lateNow, useReturnFocus } from "../late";
 import { Away, DirectionsAction } from "../next/parts";
-import { isPractice } from "../next/words";
+import { isPractice, leaveWords } from "../next/words";
 import {
   clock,
   dutyWords,
@@ -55,7 +56,7 @@ import { benchWords } from "./words";
 /** The rink, the room and what to bring. What opens something is underlined. */
 export function PlaceFacts({ who = true }: { who?: boolean }) {
   const view = useView();
-  const { data, trip } = view;
+  const { data, trip, now } = view;
   const { game } = data;
   const detail = usePageDetail("detail");
   const room = roomOf(data);
@@ -103,6 +104,14 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
         !data.room && data.lockerRoom
         ? [{ icon: DoorOpen, text: data.lockerRoom }]
         : []),
+    ...(trip && now < game.startsAt
+      ? [
+          {
+            icon: CarFront,
+            text: `${leaveWords(trip.leave, now)}, ${clock(trip.leave, game.timeZone)}`,
+          },
+        ]
+      : []),
     ...(trip
       ? [{ icon: Clock3, text: `Arrive ${clock(trip.arrive, game.timeZone)}` }]
       : []),

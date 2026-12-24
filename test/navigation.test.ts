@@ -55,7 +55,11 @@ const teams = [
   "Team list",
   "Players",
   "Games",
+  "Suspended",
   "League sync",
+  "League changes",
+  "Seasons",
+  "Add from a file",
   "Rules",
   "League and rinks",
   "Rulebooks",
@@ -73,13 +77,13 @@ describe("Front Office destinations", () => {
       "Server",
       "Teams",
       "Sharpening",
-      "Ice times",
+      "Ice Times",
     ]);
     expect(names(admin)).toEqual({
       Server: server,
       Teams: teams,
       Sharpening: [...work, ...controls],
-      "Ice times": ["Area and rinks", "Weekly posts"],
+      "Ice Times": ["Area and rinks", "Weekly posts"],
     });
     expect(nav.groups.map((group) => group.more?.heading)).toEqual([
       "Discord",
@@ -129,13 +133,22 @@ describe("Front Office destinations", () => {
       teams.filter((name) => name !== "Players"),
     );
     expect(names(manager, { players: true, league: false }).Teams).toEqual(
-      teams.filter((name) => name !== "League sync"),
+      teams.filter(
+        (name) =>
+          ![
+            "League sync",
+            "League changes",
+            "Seasons",
+            "Add from a file",
+          ].includes(name),
+      ),
     );
   });
 
   it("removes inactive modules and their dependent links", () => {
     expect(names({ ...admin, enabledModules: ["sharpening"] })).toEqual({
       Server: server,
+      Teams: ["Team list"],
       Sharpening: [...work, ...controls.slice(0, -1)],
     });
     expect(names({ ...admin, enabledModules: ["team"] })).toEqual({
@@ -144,9 +157,11 @@ describe("Front Office destinations", () => {
     });
     expect(names({ ...manager, enabledModules: ["stick-puck"] })).toEqual({
       Server: server.filter((name) => name !== "People"),
+      Teams: ["Team list"],
     });
     expect(names({ ...manager, enabledModules: ["sharpening"] })).toEqual({
       Server: server.filter((name) => name !== "People"),
+      Teams: ["Team list"],
       Sharpening: controls.slice(0, -1),
     });
   });
@@ -169,6 +184,8 @@ describe("Front Office destinations", () => {
     expect(officeNavigation(who).direct?.label).toBe("This week");
     expect(names(who)).toEqual({
       Server: server.filter((name) => name !== "People"),
+      // Off, the team list stays: its switch stands on it.
+      Teams: ["Team list"],
     });
     for (const path of ["/dashboard", "/settings", "/sync-history"])
       expect(dashboardOpens(path, who)).toBe(true);
@@ -264,7 +281,9 @@ describe("current destination", () => {
     expect(current("/")).toBe("This week");
     expect(current("/teams/t1")).toBe("Team list");
     expect(current("/games/g1")).toBe("Games");
-    expect(current("/league/seasons/s1")).toBe("League sync");
+    expect(current("/league/seasons/s1")).toBe("Seasons");
+    expect(current("/league", { part: "review" })).toBe("League changes");
+    expect(current("/league")).toBe("League sync");
     expect(current("/events/e1", { view: "reports" })).toBe("Sessions");
     expect(current("/sessions", { view: "reports", by: "people" })).toBe(
       "Reports",

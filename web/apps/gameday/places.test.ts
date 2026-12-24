@@ -64,6 +64,25 @@ describe("the next game in Rally's places", () => {
       },
       undefined,
     );
+  it("has the season with its record, once there is one", () => {
+    const season = (record?: string | null) =>
+      rallyPlaces(
+        {
+          team: "sabers",
+          coaching: false,
+          calendar: {},
+          record,
+          link: (path) => path,
+        },
+        undefined,
+      ).find((entry) => entry.name === "Season");
+    expect(season("7–3–1")).toMatchObject({
+      group: "games",
+      to: "/apps/gameday/team/season",
+      fact: { text: "7–3–1" },
+    });
+    expect(season(null)?.fact).toBeUndefined();
+  });
   const named = (entries: ReturnType<typeof places>, name: string) =>
     entries.find((entry) => entry.name === name);
 

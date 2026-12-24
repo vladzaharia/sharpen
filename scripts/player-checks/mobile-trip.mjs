@@ -950,12 +950,14 @@ async function links(t) {
   const path = (await command(page, "sync")).snapshot.rules[0].path;
   await page.goto(origin + path);
   await page
-    .locator(".player-rule")
-    .getByText(rule.title, { exact: true })
+    .getByRole("heading", { level: 2, name: rule.title, exact: true })
     .waitFor();
-  assert.equal(await page.locator(".player-rule").count(), 1);
-  await button(page, "All rules").click();
-  await page.locator(".player-rule").nth(2).waitFor();
+  await page.getByRole("button", { name: "Rulebook", exact: true }).click();
+  await page
+    .getByRole("list", { name: "Topics" })
+    .getByRole("listitem")
+    .nth(2)
+    .waitFor();
 
   const fixture = digest(
     row.id,
@@ -1248,6 +1250,21 @@ async function savedCopy(options) {
     await page.getByRole("group", { name: "In the bag" }).waitFor();
     await quiet("bag");
     await snap(t, "offline-bag");
+    // A game that was never read has its way on the trip's own page too.
+    await page.goto(`${url("/settings")}&preference=trips&trip=game-g2`);
+    await page.getByRole("region", { name: "Trip", exact: true }).waitFor();
+    await pane(page, () => button(page, "Arrive").click());
+    const unread = page
+      .getByRole("main")
+      .getByRole("link", { name: "Open game" });
+    await unread.waitFor();
+    assert.ok((await unread.getAttribute("href")).includes("/games/g2"));
+    // The way to a game needs no read of it.
+    await page.goto(`${url("/settings")}&preference=trips&trip=game-removed`);
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "Open game" })
+      .waitFor();
     await page.goto(`${url("/settings")}&preference=device`);
     await page.getByRole("list", { name: "On this device" }).waitFor();
     // The phone has said nothing about itself, so no control of its own shows.

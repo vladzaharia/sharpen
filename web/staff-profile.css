@@ -29,9 +29,6 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .staff-back:hover {
-    text-decoration: underline;
-  }
   .staff-title,
   .staff-identity,
   .staff-affiliation,

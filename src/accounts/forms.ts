@@ -11,8 +11,6 @@ export const date = (ms: number) =>
     dateStyle: "long",
     timeZone: DEFAULT_TIMEZONE,
   }).format(ms);
-export const csrf = (token: string) =>
-  `<input type="hidden" name="csrf" value="${escapeHtml(token)}">`;
 export const link = (url: string, label: string, variant = "quiet") =>
   `<a class="button button--${variant}" href="${escapeHtml(url)}">${label}</a>`;
 
@@ -59,34 +57,27 @@ export async function post(
   return text ? new URLSearchParams(text) : null;
 }
 
-/** Both private inboxes page through open requests, oldest first. */
-export async function inboxPage<Row>(
-  request: Request,
+/** Both private inboxes are read a page at a time, oldest first. */
+export async function inboxRead<Row>(
   url: URL,
-  inbox: string,
-  options: {
-    title: string;
-    empty: string;
-    items: D1PreparedStatement;
-    render: (row: Row) => string;
-  },
+  token: string,
+  name: "reports" | "requests",
+  items: D1PreparedStatement,
+  shape: (row: Row) => unknown = (row) => row,
 ) {
   const number = url.searchParams.get("page") ?? "1";
   if (!/^[1-9]\d{0,5}$/.test(number))
     return new Response(null, { status: 400 });
-  const current = Number(number);
   const pageSize = 12;
-  const { results } = await options.items
-    .bind(pageSize + 1, pageSize * (current - 1))
+  const { results } = await items
+    .bind(pageSize + 1, pageSize * (Number(number) - 1))
     .all<Row>();
-  const rows = results.slice(0, pageSize).map(options.render).join("");
-  return page(
-    request,
-    options.title,
-    `
-    ${rows ? `<ul class="account-requests">${rows}</ul>` : `<p>${options.empty}</p>`}
-    ${current > 1 ? link(`${inbox}?page=${current - 1}`, "Previous", "secondary") : ""}
-    ${results.length > pageSize ? link(`${inbox}?page=${current + 1}`, "Next", "secondary") : ""}
-    ${link(publicUrl("/platform", url.origin), "Back to servers")}`,
+  return Response.json(
+    {
+      csrf: token,
+      [name]: results.slice(0, pageSize).map(shape),
+      more: results.length > pageSize,
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
   );
 }

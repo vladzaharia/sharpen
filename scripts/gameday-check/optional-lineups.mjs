@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { server as subs } from "./subs.mjs";
 
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, lineupGame, slots, now, step } = h;
+  const { open, shot, noOverflow, url, lineupGame, slots, now } = h;
   const t = await open(size, (s) => {
     s.games = [
       lineupGame({
@@ -20,6 +20,9 @@ export async function run(h, size) {
     ];
   });
   const p = t.page;
+  await p.route("**/api/gameday/bench/lineup-channel?*", (route) =>
+    route.fulfill({ json: { channel: "lineups" } }),
+  );
   /** The pane of today: beside the page, or behind Details below the desktop width. */
   const today = async (page) => {
     if (size[0] !== "desktop")
@@ -34,31 +37,39 @@ export async function run(h, size) {
       .click();
   const team = p.getByRole("switch", { name: "Team lineups" });
   const match = p.getByRole("switch", { name: "Match positions" });
-  const hone = p.getByRole("switch", { name: "Hone" });
+  const hone = p.getByRole("radio", { name: "Hone", exact: true });
   const choice = (act, key, value) =>
     t.written(
       act,
       (payload) => payload.action === "lineup-method" && payload[key] === value,
     );
+  /** The switches stand in the board's setup, over the lineup. */
+  const setupOn = (page) => h.layer({ page }, "Lineup setup");
+  const openSetup = async (page = p) => {
+    await page.getByRole("button", { name: "Lineup setup" }).click();
+    await setupOn(page).waitFor();
+  };
+  const shutSetup = async (page = p) => {
+    await setupOn(page).getByRole("button", { name: "Close" }).click();
+    await setupOn(page).waitFor({ state: "detached" });
+  };
+  const ice = p.getByRole("region", { name: "Lineup", exact: true });
+  const numbered = ice.getByRole("button", { name: /^Line 1, skater \d, / });
   await p.goto(`${url("/g1")}&tab=lineup`);
-  await match.waitFor();
+  await openSetup();
   assert.equal(await match.isChecked(), true);
   assert.equal(await team.isChecked(), true);
   await shot(t, "lineup-options");
   await choice(() => match.click(), "matchPositions", false);
-  await p
-    .getByRole("heading", { name: "Pair 1" })
-    .waitFor({ state: "detached" });
-  await p.getByRole("button", { name: "Update lineup" }).waitFor();
   assert.equal(await match.isChecked(), false);
-  assert.equal(await hone.getAttribute("aria-checked"), "true");
+  assert.equal(await hone.isChecked(), true);
+  await shutSetup();
+  await numbered.first().waitFor();
+  await p.getByRole("button", { name: "Update lineup" }).waitFor();
   assert.equal(await p.locator(".tactical-rink").count(), 0);
-  const unit = p
-    .locator(".player-section")
-    .filter({ has: p.getByRole("heading", { name: "Line 1" }) });
-  assert.equal(await unit.locator(".player-row").count(), 5);
+  assert.equal(await numbered.count(), 5);
   assert.doesNotMatch(
-    await unit.textContent(),
+    await ice.ariaSnapshot(),
     /Wing|Defense|Center|\b[CWDX]\b|choice/,
   );
   await noOverflow(t, "numbered lines");
@@ -69,13 +80,13 @@ export async function run(h, size) {
   await noOverflow(t, "numbered lines home");
   await shot(t, "lineup-numbered-home");
   await skaters.getByText("Kim Lee").click();
-  await p.getByRole("dialog", { name: "Kim Lee" }).waitFor();
+  await h.layer(t, "Kim Lee").waitFor();
   await p.keyboard.press("Escape");
   await p.goto(url());
   await openLineup(p);
-  await team.waitFor();
+  await openSetup();
   await team.click();
-  const dialog = p.getByRole("dialog");
+  const dialog = p.getByRole("dialog", { name: /^Turn off lineups/ });
   await dialog.getByRole("button", { name: "Keep lineups" }).click();
   assert.equal(await team.isChecked(), true);
   assert.equal(t.server.methodWrites, 1);
@@ -87,12 +98,19 @@ export async function run(h, size) {
     "lineupEnabled",
     false,
   );
-  await step(t, "lineup").getByText("Replies").waitFor();
-  await p.getByRole("button", { name: /Maybe 0/ }).waitFor();
-  await p.getByText("Kim Lee", { exact: true }).first().waitFor();
   assert.equal(await team.isChecked(), false);
   assert.equal(await match.count(), 0);
   assert.equal(await hone.count(), 0);
+  await shutSetup();
+  await p.getByRole("heading", { name: "Lineups off" }).waitFor();
+  await p
+    .getByRole("link", { name: /^Change game, / })
+    .waitFor({ timeout: 5000 });
+  await p.getByRole("button", { name: /Maybe 0/ }).waitFor();
+  await p
+    .getByRole("list", { name: "Players" })
+    .getByRole("button", { name: /Kim Lee$/ })
+    .waitFor();
   assert.equal(
     await p
       .getByRole("button", { name: /^(Build|Rebuild|Update|Publish) lineup/ })
@@ -113,15 +131,26 @@ export async function run(h, size) {
     .locator(".rally-day__pane")
     .getByRole("link", { name: "Replies", exact: true })
     .click();
-  await p.getByText("Kim Lee", { exact: true }).first().waitFor();
+  await p
+    .getByRole("list", { name: "Players" })
+    .getByRole("button", { name: /Kim Lee$/ })
+    .waitFor();
   await p.getByRole("button", { name: /Maybe 0/ }).click();
+  await openSetup();
   await choice(() => team.click(), "lineupEnabled", true);
+  await shutSetup();
   await p.getByRole("button", { name: "Publish lineup" }).waitFor();
-  await unit.getByText("Alex Wu", { exact: true }).waitFor();
+  await ice.getByRole("button", { name: /, Alex, 88$/ }).waitFor();
+  // The first publish names its channel before it is pressed.
+  await p.getByText("Posts to #lineups").waitFor({ timeout: 5000 });
+  await noOverflow(t, "first publish");
+  await shot(t, "lineup-first-publish");
+  await openSetup();
   assert.equal(await match.isChecked(), false);
   await choice(() => match.click(), "matchPositions", true);
-  await p.getByRole("heading", { name: "Pair 1" }).waitFor();
   assert.equal(await match.isChecked(), true);
+  await shutSetup();
+  await numbered.first().waitFor({ state: "detached" });
   assert.deepEqual(t.errors, []);
   await t.context.close();
 
@@ -140,9 +169,17 @@ export async function run(h, size) {
   const positions = traditional.page.getByRole("switch", {
     name: "Match positions",
   });
+  await openSetup(traditional.page);
   await positions.waitFor();
   assert.equal(await traditional.page.locator(".method-switch").count(), 0);
   assert.equal(await traditional.page.getByText(/Hone|Traditional/).count(), 0);
+  assert.equal(
+    await traditional.page
+      .getByRole("switch", { name: "Team lineups" })
+      .isChecked(),
+    true,
+  );
+  await shutSetup(traditional.page);
   // Training stays without a method to pick: in the bar, or in its group of the side.
   const places = traditional.page.getByRole("navigation", { name: "Places" });
   const training = places.getByRole("link", { name: /^(Training|Overview)$/ });
@@ -154,14 +191,9 @@ export async function run(h, size) {
   await training.or(shut).first().waitFor();
   if (await shut.isVisible()) await shut.click();
   await training.first().waitFor();
-  assert.equal(
-    await traditional.page
-      .getByRole("switch", { name: "Team lineups" })
-      .isChecked(),
-    true,
-  );
   await noOverflow(traditional, "no method picker");
   await shot(traditional, "lineup-hone-off");
+  await openSetup(traditional.page);
   await traditional.written(
     () => positions.click(),
     (body) => body.matchPositions === false,
@@ -201,10 +233,16 @@ export async function run(h, size) {
   await openLineup(page);
   await page.getByRole("button", { name: "In 1", exact: true }).waitFor();
   await page.getByRole("button", { name: "Waitlist 2", exact: true }).waitFor();
-  assert.equal(await page.locator(".player-rows .player-row").count(), 1);
+  const listed = page
+    .getByRole("list", { name: "Players" })
+    .getByRole("listitem");
+  assert.equal(await listed.count(), 1);
   await page.getByRole("button", { name: "Out 1", exact: true }).click();
-  await h.row(bare, "Alex Wu").waitFor();
-  await page.getByRole("button", { name: "Options", exact: true }).click();
+  await page
+    .getByRole("list", { name: "Players" })
+    .getByRole("button", { name: /Alex Wu$/ })
+    .waitFor();
+  await openSetup(page);
   await page.getByRole("link", { name: "Find skater" }).click();
   await page.getByRole("heading", { name: "Find skater" }).waitFor();
   await page.getByRole("button", { name: "Start asking" }).waitFor();

@@ -226,6 +226,7 @@ export const season = {
     last: 1803619800,
     overlaps: 0,
   })),
+  clashes: [],
   start: { games: 26, teams: 2, posts: 26, channels: 2, previousLeft: null },
   rules: {
     options: [{ id: "rs1", name: "League rules 2026–27" }],
@@ -289,6 +290,7 @@ const gameRow = (id, offsetDays, extra = {}) => {
     problem: null,
     previous_starts_at: null,
     moved_at: null,
+    seats: null,
     ...extra,
   };
 };
@@ -321,25 +323,33 @@ const gamesFixture = [
     locker_room: "3",
     opponent: "Northshore",
     opponent_team_id: null,
+    seats: { skaters: 12, goalies: ["Dee 31"], most: 15 },
   }),
   gameRow("g-channel", 5, {
     opponent: "",
     kind: "practice",
     source: "manual",
     rink: "Kirkland, Rink 1",
+    seats: { skaters: null, goalies: [], most: 15 },
   }),
-  gameRow("g-held", 6, { time: "21:30", rink: "Kirkland, Rink 1" }),
+  gameRow("g-held", 6, {
+    time: "21:30",
+    rink: "Kirkland, Rink 1",
+    seats: { skaters: 9, goalies: [], most: 15 },
+  }),
   gameRow("g-postponed", 21, {
     time: "21:30",
     opponent: "Northshore",
     opponent_team_id: null,
     rink: "Renton",
+    seats: { skaters: 14, goalies: ["Dee 31"], most: 15 },
   }),
   gameRow("g-moved", 28, {
     time: "21:30",
     opponent: "Lakers",
     opponent_team_id: null,
     rink: "Snoqualmie",
+    seats: { skaters: null, goalies: [], most: 15 },
   }),
   gameRow("g-cancelled", 35, {
     time: "21:30",
@@ -1053,6 +1063,29 @@ const players = ["Tay", "Gus", "Bo", "Bo", "Rae", "Ola", "Jo", "Lu"].map(
     return player;
   },
 );
+/** A player list row's facts, as `PersonFacts` in src/team/list-people.ts sends them. */
+const answers = ["in", "out", "maybe", null];
+players.forEach((player, index) => {
+  const { starts } = gameDay(0, "21:30");
+  const rank = { Tay: "C", Gus: "A" }[player.name];
+  Object.assign(player, {
+    letters: rank ? { [player.teams[0]]: rank } : {},
+    // Lu has no next game and no lines: the empty case.
+    next:
+      player.name === "Lu"
+        ? null
+        : {
+            startsAt: starts,
+            opponent: "Northshore",
+            answer: answers[index % 4],
+            asked: index !== 7,
+          },
+    stats:
+      player.name === "Lu"
+        ? null
+        : { games: 14 - index, goals: (index * 5) % 11, assists: index + 2 },
+  });
+});
 const matched = players.find((row) => row.name === "Tay");
 const target = matched.suggestions[0];
 const playerDirectory = {
@@ -1163,6 +1196,9 @@ const teamView = {
     },
   ],
   setup: null,
+  records: { [team.id]: "9–4–1" },
+  honePlus: { [team.id]: true },
+  games: { [team.id]: gamesFixture.length },
   csrf,
   guildId,
 };
@@ -1186,6 +1222,9 @@ const overview = {
         ? { in: 0, maybe: 0, out: 0, noReply: 13 }
         : { in: 12, maybe: 0, out: 0, noReply: 1 },
       lineup: i ? null : "published",
+      seats: i
+        ? { skaters: 0, goalies: [] }
+        : { skaters: 11, goalies: ["Hal 46"] },
       postFailed: false,
     })),
 };
@@ -1229,6 +1268,8 @@ export async function installAdmin(page, origin, role = "administrator") {
     ...choices,
     enabledModules,
     scope: "manager",
+    setupModules: [],
+    setupLeft: {},
     access,
     actor,
     panels: [],
@@ -1359,6 +1400,10 @@ export async function installAdmin(page, origin, role = "administrator") {
               },
         }
       : {}),
+    // Somebody who is no manager reads the teams without what a manager's list adds.
+    ...(!manager && operator
+      ? { "/api/teams": { ...teamView, records: {}, honePlus: {}, games: {} } }
+      : {}),
     ...(manager
       ? {
           "/api/team/overview": {
@@ -1370,7 +1415,10 @@ export async function installAdmin(page, origin, role = "administrator") {
             likelySuspensions: 0,
           },
           "/api/team/overview-games": overview,
-          "/api/teams": teamView,
+          "/api/teams": {
+            ...teamView,
+            honePlus: admin ? teamView.honePlus : {},
+          },
           "/api/team/team": {
             ...common,
             team: teamLabels[0],
@@ -1441,6 +1489,16 @@ export async function installAdmin(page, origin, role = "administrator") {
         if (home && searchParams.get("home") === "1") return send(home);
         if (manager && searchParams.get("sync") === "1") return send(sync);
       }
+      // "To review": the players a league suggestion is open for.
+      if (
+        pathname === "/api/team/players" &&
+        manager &&
+        searchParams.get("status") === "review"
+      )
+        return send({
+          ...playerDirectory,
+          players: players.filter((player) => player.suggestions.length),
+        });
       if (pathname === "/api/profile" && (!id || operator)) {
         const profile = id ? profiles.find((p) => p.discord_id === id) : viewer;
         if (profile)

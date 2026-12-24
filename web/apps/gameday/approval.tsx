@@ -9,8 +9,10 @@ import {
   APPROVE,
   approvedLine,
 } from "../../../src/copy";
+import { Styles } from "../../shell/styles";
 import { Button, Field, Form, SelectField } from "../../ui";
 import { useTeamText } from "../team-text";
+import styles from "./contact.css?url";
 import type { Game, Payload, Person } from "./ops";
 
 /** Whether the league roster leaves this player out: the Approved control belongs to exactly these rows. */
@@ -47,7 +49,8 @@ export function ApprovedControl({
     ...(game.inSeason ? [{ value: "season", label: APPROVAL_SEASON }] : []),
   ];
   return (
-    <div className="gd-approval">
+    <div className="rally-contact__approval">
+      <Styles href={styles} />
       {current && (
         <p className="game-line">
           {approvedLine(current.by, current.at, current.scope, game.timeZone)}
@@ -92,7 +95,7 @@ export function ApprovedControl({
           {sharing.dialog}
         </Form>
       ) : (
-        <div className="gd-approval-actions">
+        <div className="rally-contact__approval-actions">
           {current ? (
             <Button
               variant="quiet"

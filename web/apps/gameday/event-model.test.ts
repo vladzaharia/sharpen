@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { TeamEvent } from "../../../src/team/events";
 import {
   afterGame,
+  comingEvening,
   eventChanges,
+  eventFaults,
   eventTimes,
   fieldsOf,
+  noReply,
   reviewReason,
   withQueued,
 } from "./event-model";
@@ -53,6 +56,50 @@ const edit = {
 };
 
 describe("Rally gatherings", () => {
+  it("starts a new event on the coming Saturday evening, or on the day it was asked for", () => {
+    const on = (today: string, day?: string) => comingEvening(today, day).date;
+    expect(comingEvening("2026-12-17")).toMatchObject({
+      date: "2026-12-19",
+      start: "18:00",
+      endDate: "2026-12-19",
+      end: "20:00",
+    });
+    expect(on("2026-12-19")).toBe("2026-12-26");
+    expect(on("2026-12-20")).toBe("2026-12-26");
+    expect(on("2026-12-17", "2026-12-24")).toBe("2026-12-24");
+  });
+
+  it("names every field that is missing or wrong at once", () => {
+    const wrong = (change: object) =>
+      eventFaults({ ...fields, ...change }, zone).map(
+        ({ field, message }) => `${field}: ${message}`,
+      );
+    expect(wrong({})).toEqual([]);
+    expect(wrong({ title: " ", endDate: "2026-12-31", end: "22:00" })).toEqual([
+      "title: Enter a title.",
+      "end: The end must be after the start.",
+    ]);
+    expect(wrong({ date: "", start: "" })).toEqual([
+      "date: Enter a date.",
+      "start: Enter a time.",
+    ]);
+    expect(
+      wrong({
+        date: "2027-03-14",
+        start: "02:30",
+        endDate: "2027-03-14",
+        end: "05:00",
+      }),
+    ).toEqual([expect.stringMatching(/^start: That time doesn’t exist on /)]);
+  });
+
+  it("knows who on the team has not answered", () => {
+    const players = [{ personId: "a" }, { personId: "b" }];
+    expect(noReply(players, [{ personId: "b" }, { personId: "c" }])).toEqual([
+      { personId: "a" },
+    ]);
+  });
+
   it("starts after the game through midnight and the new year, including games that end tomorrow", () => {
     expect(afterGame(game.endsAt, zone)).toEqual({
       ...fields,
