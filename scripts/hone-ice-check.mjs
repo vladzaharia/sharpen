@@ -444,6 +444,27 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await button("Back").click();
     await hubHeading(page, "Hone+");
     assert.deepEqual(posts, ["preview", "preview", "run", "match", "unmatch"]);
+    // A team without a session is sent to the Calendar's ice, and Refresh brings what is new.
+    const { events } = catalog;
+    catalog.events = [];
+    await openDoor(page, "Open ice");
+    await page
+      .getByRole("heading", { name: "No recent sessions", exact: true })
+      .waitFor();
+    assert.equal(await sessions.count(), 0);
+    const find = page.getByRole("link", { name: "Find ice", exact: true });
+    const to = new URL(String(await find.getAttribute("href")), origin);
+    assert.equal(
+      to.pathname,
+      staff ? "/apps/gameday/team/calendar" : "/apps/player/schedule",
+    );
+    assert.equal(to.searchParams.get("preference"), "ice");
+    await capture("empty");
+    catalog.events = events;
+    await button("Refresh").click();
+    await mineList.getByRole("button", { name: /^Stick and Puck / }).waitFor();
+    await button("Back").click();
+    await hubHeading(page, "Hone+");
     if (!staff) {
       await visitHone(page, "Reviews");
       await page.getByText("No goalie footage reviewed.").waitFor();

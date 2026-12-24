@@ -8,7 +8,7 @@ export function IceSheet({ children }: { children?: ReactNode }) {
       <svg viewBox="-8 -8 216 101" aria-hidden="true" focusable="false">
         <Ice width={900} />
       </svg>
-      <b className="hone-ice__film__name">{children}</b>
+      {children && <b className="hone-ice__film__name">{children}</b>}
     </div>
   );
 }

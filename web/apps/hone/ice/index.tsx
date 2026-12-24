@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Compass } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
@@ -9,6 +10,7 @@ import {
   Notice,
   Pending,
 } from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
 import {
   type IcePrint,
   iceHighlights,
@@ -16,6 +18,7 @@ import {
 } from "../../../../src/team/coaching/ice-api";
 import { ApiError, workspaceKey } from "../../../client";
 import { useSignal } from "../../../offline/signal";
+import { playerPaths } from "../../../routes";
 import { useSide } from "../../../shell/area";
 import { PageBack } from "../../../shell/back";
 import { usePane } from "../../../shell/frame";
@@ -24,6 +27,7 @@ import { Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
+import { clubSearch } from "../../player/shared";
 import { useAccount, useClub } from "../cost-sheet";
 import costStyles from "../cost-sheet.css?url";
 import type { Payer } from "../credit-view";
@@ -42,7 +46,7 @@ import {
   standing,
 } from "./model";
 import { keepPayer, lastPayer } from "./payer";
-import { Confirm, Session } from "./session";
+import { Confirm, NoSessions, Session } from "./session";
 import { Sessions } from "./sessions";
 
 type Props = Scope & {
@@ -72,6 +76,33 @@ function failure(error: unknown, message: string) {
   return error instanceof ApiError && error.status < 500
     ? error
     : new Error(message);
+}
+
+/** The calendar of the app that is open, with Find ice turned on. */
+function FindIce({ guild, team, staff }: Scope) {
+  const at = {
+    className: buttonClass({ variant: "primary" }),
+    children: (
+      <>
+        <Compass aria-hidden />
+        Find ice
+      </>
+    ),
+  };
+  return staff ? (
+    <Link
+      to="/apps/gameday/team/$view"
+      params={{ view: "calendar" }}
+      search={clubSearch(guild, { team, preference: "ice" })}
+      {...at}
+    />
+  ) : (
+    <Link
+      to={playerPaths.schedule}
+      search={clubSearch(guild, { preference: "ice" })}
+      {...at}
+    />
+  );
 }
 
 function Workspace(props: Props) {
@@ -340,17 +371,12 @@ function Workspace(props: Props) {
       );
     if (!events.length)
       return (
-        <div className="hone-ice__alone">
-          <Empty
-            action={
-              <Button disabled={query.isFetching} onClick={again}>
-                Refresh
-              </Button>
-            }
-          >
-            No recent sessions
-          </Empty>
-        </div>
+        <NoSessions>
+          <FindIce {...props} />
+          <Button disabled={query.isFetching} onClick={again}>
+            Refresh
+          </Button>
+        </NoSessions>
       );
     return (
       <>
@@ -449,7 +475,7 @@ function Workspace(props: Props) {
         id="hone-ice"
         title="Open ice"
         paint={plusPaint}
-        low={!events?.length || !event || plain}
+        low={!events || (events.length > 0 && (!event || plain))}
       >
         <div className="hone-ice">{content()}</div>
       </Place>

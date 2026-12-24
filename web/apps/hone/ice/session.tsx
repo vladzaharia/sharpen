@@ -586,6 +586,26 @@ export function Session(props: Details) {
   );
 }
 
+/** Nothing on the calendar was on the ice lately: a bare sheet and the way to one. */
+export function NoSessions({ children }: { children: ReactNode }) {
+  return (
+    <div className="hone-ice__poster" data-state="none">
+      <Band paint={plusPaint} sign={<PlusMark />} name="Open ice" />
+      <div className="hone-ice__picture">
+        <IceSheet />
+      </div>
+      <div className="hone-ice__body">
+        <div className="hone-ice__state">
+          <Poster as="h2" lines={["No recent", "sessions"]} cap={0.26} />
+        </div>
+      </div>
+      <Foot className="hone-ice__foot">
+        <div className="hone-ice__actions">{children}</div>
+      </Foot>
+    </div>
+  );
+}
+
 export function Confirm({
   review,
   current,

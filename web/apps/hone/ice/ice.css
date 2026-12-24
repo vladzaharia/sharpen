@@ -114,6 +114,12 @@
       --ratio: 2.8;
     }
   }
+  /* With no list beside it the poster has the whole width. */
+  @container (min-width: 56rem) {
+    .hone-ice__poster .hone-ice__picture.hone-ice__picture {
+      --ratio: 3.8;
+    }
+  }
   .hone-ice__film {
     position: relative;
     overflow: clip;
