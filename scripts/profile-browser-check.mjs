@@ -1797,10 +1797,8 @@ try {
           const target = await menu
             .getByRole("link", { name: "Labels", exact: true })
             .getAttribute("href");
-          assert.equal(
-            new URL(target, origin).searchParams.get("id"),
-            profile.discord_id,
-          );
+          // The menu leads to the page; the pane's own link to this person's labels.
+          assert.equal(new URL(target, origin).searchParams.get("id"), null);
           await closeOfficeMenu(menu);
         }
         teamsOn = false;
