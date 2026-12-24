@@ -45,7 +45,7 @@ async function exportLine(page) {
   await root.getByRole("status").filter({ hasText: "Copied." }).waitFor();
   assert.equal(
     await page.evaluate(() => window.lastCopy),
-    "0 Bea Roy\n19 Val Fox\n23 Lou Park",
+    "81 Rozanov\n21 Hunter\n16 Boiziau",
   );
   await focused(page, copy);
   await page.evaluate(() => {
@@ -57,7 +57,7 @@ async function exportLine(page) {
     .getByRole("dialog", { name: "Clipboard" })
     .getByRole("textbox", { name: "Copy manually" });
   await focused(page, manual);
-  assert.equal(await manual.inputValue(), "00 Kim Lee\n8 Max Chen\n14 Jo Cruz");
+  assert.equal(await manual.inputValue(), "24 Hollander\n18 Moreau\n10 Braden");
   await checkLayout(page);
   await page.keyboard.press("Escape");
   await focused(page, copy);

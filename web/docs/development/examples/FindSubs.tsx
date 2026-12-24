@@ -2,9 +2,9 @@ import { CheckboxGroup, SearchField, Toggle } from "@sharpen/ui";
 import { useState } from "react";
 
 const subs = [
-  { name: "Jo Chen", position: "Wing", available: true },
-  { name: "Sam Ortiz", position: "Goalie", available: false },
-  { name: "Alex Park", position: "Defense", available: true },
+  { name: "Reilly", position: "Wing", available: true },
+  { name: "Gaffney", position: "Goalie", available: false },
+  { name: "Portman", position: "Defense", available: true },
 ];
 
 export default function FindSubs() {

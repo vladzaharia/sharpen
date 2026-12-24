@@ -174,6 +174,13 @@ export const SETTINGS_UNKNOWN = "These settings are not recognised.";
 /** A save made from values another editor has changed since they were opened. */
 export const SETTINGS_STALE =
   "Someone changed these settings. Check the new values, then save again.";
+/** What the empty choice of a channel says where an empty channel follows another. */
+export const CHANNEL_FOLLOWS: Record<string, string> = {
+  announcementChannelId: "Same as announcements",
+  gamesChannelId: "Same as announcements",
+  panelChannelId: "Same as session posts",
+};
+
 /** What holds while a role slot has no role (`RoleSlot.unset`), in words. */
 export const ROLE_UNSET = {
   administrators: "Administrators only",
@@ -599,7 +606,10 @@ export const TOUR_COPY = {
 /** Step text of the real tours, by anchor (settings design 7.3: titles up to 4 words, bodies up to 10). */
 export const TOUR_STEP_COPY = {
   teamsAdd: { title: "Add a team", body: "Link its role and channel." },
-  teamsSetup: { title: "Map roles", body: "Match roles to ranks." },
+  teamsSetup: {
+    title: "Link a team",
+    body: "Each team has its own role and channel.",
+  },
   gamesAdd: {
     title: "Add a game",
     body: "Check the opponent, time and rink before posting.",
@@ -1891,6 +1901,14 @@ export const providerRemoved = (label: string) => `${label} removed.`;
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";
 export const CLOSE = "Close";
 export const OPEN_WHERE_ASKED = "Open the link where you asked to sign in.";
+
+/** The names round the next post shown beside what sets it. */
+export const POST_EXAMPLE = {
+  title: "The post",
+  name: "Example of the post",
+  out: "Goes out",
+  sample: "Example",
+};
 
 /** A won game, as the wins screens and a cup's band say it. */
 export const wonScore = (score: string) => `Won ${score}`;

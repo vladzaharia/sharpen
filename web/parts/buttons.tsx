@@ -45,7 +45,7 @@ export const states: States = {
       <Button variant="primary" blocked="Publishing needs a signal">
         Publish
       </Button>
-      <Button blocked="Publishing needs a signal">Ask Kim</Button>
+      <Button blocked="Publishing needs a signal">Ask Hollander</Button>
       <IconButton label="Edit" blocked="Editing needs a signal">
         <Pencil aria-hidden />
       </IconButton>

@@ -114,6 +114,10 @@
     flex-wrap: nowrap;
     min-block-size: 44px;
   }
+  .office-league__by-hand {
+    color: var(--muted);
+    font-weight: 600;
+  }
   .office-league__comes li[data-comes] > svg {
     color: var(--accent);
   }

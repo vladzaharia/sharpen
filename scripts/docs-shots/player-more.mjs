@@ -37,14 +37,14 @@ const rules = {
 };
 
 const player = {
-  name: "Rae",
+  name: "Germaine",
   personId: null,
   numeral: "",
   gameDay: undefined,
   registered: false,
   registration: {
     ...registration,
-    name: "Rae",
+    name: "Germaine",
     number: "",
     hollow: null,
     teamId: null,
@@ -61,7 +61,7 @@ const player = {
 const suggestion = (id, team, numeral) => ({
   target: `league:1:${id}`,
   teamName: team.name,
-  name: "Kim",
+  name: "Hollander",
   numeral,
   league: rulebooks.league.title.replace(/ guidelines$/, ""),
   logo: null,
@@ -119,7 +119,7 @@ export async function run(browser, kinds) {
   });
   const claims = {
     leagueSuggestions: [
-      suggestion("900001", teams.ice, "19"),
+      suggestion("900001", teams.ice, "24"),
       suggestion("900002", teams.barn, "91"),
     ],
   };
@@ -129,7 +129,7 @@ export async function run(browser, kinds) {
   });
   const linked = {
     gameDay: undefined,
-    teams: [{ ...teams.ice, logo: null, role: null, numeral: "19" }],
+    teams: [{ ...teams.ice, logo: null, role: null, numeral: "24" }],
     accessAsks: [
       {
         teamId: teams.ice.id,

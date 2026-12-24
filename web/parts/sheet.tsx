@@ -38,7 +38,7 @@ function opens(name: string, Layer: ComponentType<Close>) {
   };
 }
 
-const NIK = { team: "#12355f", second: "#7fd6f7" };
+const DOLO = { team: "#12355f", second: "#7fd6f7" };
 const words =
   "Doors open at 8:45 PM. Park behind the rink and use the players’ entrance. The room code comes an hour before.";
 
@@ -134,9 +134,9 @@ function Nested({ close }: Close) {
   const [asks, setAsks] = useState(false);
   return (
     <Sheet
-      title="Bo"
-      paint={NIK}
-      fact="No. 8"
+      title="Moreau"
+      paint={DOLO}
+      fact="No. 18"
       onClose={close}
       footer={<Button onClick={() => setAsks(true)}>Take off Line 2</Button>}
     >
@@ -149,22 +149,24 @@ function Nested({ close }: Close) {
           </MenuItem>
         </Menu>
         <Button
-          onClick={() => toast("Bo moved to Line 1", "success", { undo() {} })}
+          onClick={() =>
+            toast("Moreau moved to Line 1", "success", { undo() {} })
+          }
         >
           Move to Line 1
         </Button>
       </div>
       {asks && (
         <ConfirmDialog
-          title="Take Bo off Line 2?"
-          cancel="Keep Bo"
+          title="Take Moreau off Line 2?"
+          cancel="Keep Moreau"
           confirm="Take off"
           onClose={() => setAsks(false)}
           onConfirm={() => {
             // Both go in one step.
             setAsks(false);
             close();
-            toast("Bo is off Line 2");
+            toast("Moreau is off Line 2");
           }}
         >
           Line 2 plays with four.
@@ -226,7 +228,7 @@ const sheet =
   );
 
 function Gone() {
-  const [rows, setRows] = useState(["Sam", "Rae", "Moe"]);
+  const [rows, setRows] = useState(["Dunlop", "Germaine", "Shoresy"]);
   const [asks, setAsks] = useState<string>();
   return (
     <>
