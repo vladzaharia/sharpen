@@ -144,6 +144,17 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
   }
 }
 
+/** The page's buttons, then those of the review that stand in the side area. */
+function buttonsOf(page: HTMLElement) {
+  const beside = document.querySelectorAll<HTMLButtonElement>(
+    ".hone-frame__side button",
+  );
+  return [
+    ...page.querySelectorAll("button"),
+    ...Array.from(beside).filter((button) => !page.contains(button)),
+  ];
+}
+
 export function ReviewSurface(props: ReviewProps) {
   const { data, staff, start, resume } = props;
   const allowed =
@@ -206,20 +217,21 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
         return;
       }
     }
-    scrollerOf(element)?.scrollTo(0, view.top);
     const opener =
-      view.focus !== undefined
-        ? element.querySelectorAll("button")[view.focus]
-        : null;
+      view.focus !== undefined ? buttonsOf(element)[view.focus] : null;
+    // A row in a folded part takes focus only with its part open again.
+    const fold = opener?.closest("details");
+    if (fold) fold.open = true;
+    scrollerOf(element)?.scrollTo(0, view.top);
     (opener ?? element).focus({ preventScroll: true });
   }, [view]);
 
   function capture(): ReviewVisit {
     const element = root.current;
-    const buttons = element?.querySelectorAll("button");
+    const buttons = element && buttonsOf(element);
     const focus =
       buttons && document.activeElement instanceof HTMLButtonElement
-        ? Array.from(buttons).indexOf(document.activeElement)
+        ? buttons.indexOf(document.activeElement)
         : undefined;
     return {
       page: returnPage(page),
