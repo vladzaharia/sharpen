@@ -184,7 +184,7 @@ export const FIELD_LABELS = {
 export const FETCH_SCOPE_NAMES = {
   off: "Off",
   schedule: "Schedule only",
-  full: "Schedule, rosters and results",
+  full: "Everything",
 } as const;
 /** A settings change the person's rank does not cover, by the rank it needs. */
 export const EDITOR_REFUSED = {

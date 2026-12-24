@@ -85,7 +85,7 @@ describe("settings field renderers", () => {
         }),
       );
     const fixed = control({ id: "fetchScope", choices: ["off", "full"] });
-    expect(fixed).toContain("Schedule, rosters and results");
+    expect(fixed).toContain("Everything");
     expect(fixed).not.toContain("Unknown");
     expect(
       control({ id: "groups", checkedBy: "store" }, [
