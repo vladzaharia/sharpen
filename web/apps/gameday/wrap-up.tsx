@@ -37,6 +37,7 @@ import {
   OUTCOME_WORDS,
   resultAction,
   UNOFFICIAL,
+  wonScore,
 } from "../../../src/copy";
 import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
@@ -163,6 +164,8 @@ function ResultBody({
         data-tour="gd-score-fields"
         // The board fills the screen: a card beside all of it would have no room.
         data-tour-control='[data-side="home"] .ui-score-entry__by'
+        data-club-name={homeOf(props).team?.name}
+        data-final={score ? wonScore(words(score)) : undefined}
       >
         <ScoreEntry
           ref={board}

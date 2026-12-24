@@ -6,6 +6,7 @@ import {
   admin,
   channelId,
   creation,
+  delivered,
   guildId,
   interaction,
   namespace,
@@ -165,8 +166,11 @@ describe("shared Discord and web controls", () => {
       uses: 0,
       cycles_used: 0,
     });
-    const ring = JSON.stringify(await click(`hollows:ring:${hollow}`));
-    expect(ring).toContain(`${toggle}:e${epoch}`);
+    const ring = await delivered(
+      here,
+      operator({ type: 3, data: { custom_id: `hollows:ring:${hollow}` } }),
+    );
+    expect(ring).toContain(`hollows:more:${hollow}:1:e${epoch}`);
     expect(ring).toContain(`${log}:e${epoch}`);
     const current = `hollows:usage-submit:e${epoch}`;
     expect(await click(`${log}:e${epoch}`)).toMatchObject({
@@ -254,16 +258,14 @@ describe("shared Discord and web controls", () => {
       hollow: "radius-1_2",
       generation: 2,
     });
-    const ring = await workshop().handle(
+    const ring = await delivered(
+      workshop(),
       operator({
         type: 3,
         data: { custom_id: "hollows:ring", values: ["radius-1_2"] },
       }),
     );
-    expect(ring).toMatchObject({
-      type: 4,
-      data: { flags: COMPONENTS_V2 | 64 },
-    });
+    expect(ring).toContain("hollows:more:radius-1_2:3");
     expect(
       (await workshop().dashboard(admin)).hollows.find(
         (h) => h.id === "radius-1_2",

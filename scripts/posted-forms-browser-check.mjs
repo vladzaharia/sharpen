@@ -224,6 +224,45 @@ try {
     );
   }
 
+  // Linking from the account beside Home: Auth has the form, and the way back is that side.
+  {
+    const member = await visitor();
+    const { context, page } = member;
+    await signIn(context);
+    // Which apps Home offers is Discord's answer, so it is faked like the rest of Discord.
+    await page.route(/\/api\/apps(\?|$)/, (route) =>
+      route.fulfill({ json: { apps: [] } }),
+    );
+    await page.goto(at("home", "/?from=app&side=account"));
+    await leads(
+      member,
+      page.getByRole("link", { name: "Link Google", exact: true }),
+      "auth.sharpen.localhost",
+      "/",
+      "Link on Home",
+    );
+    const next = await page
+      .locator('form[action$="/auth/link/google"] input[name="next"]')
+      .inputValue();
+    await leads(
+      member,
+      page.getByRole("button", { name: "Link Google", exact: true }),
+      "accounts.google.com",
+      "/o/oauth2/v2/auth",
+      "Link Google from Home",
+    );
+    assert.ok(
+      next.startsWith("/apps?from=app&side=account"),
+      `Linking returns to ${next}`,
+    );
+    // Where Auth sends the person afterwards opens that side on Home again.
+    await page.goto(at("auth", next));
+    await page
+      .getByRole("link", { name: "Link Google", exact: true })
+      .waitFor();
+    assert.equal(new URL(page.url()).hostname, "home.sharpen.localhost");
+  }
+
   // A code typed in an app's sheet goes back to the app, and its session stays out of the browser.
   {
     const sheet = await visitor();

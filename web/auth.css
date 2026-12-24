@@ -28,6 +28,18 @@
     env(safe-area-inset-right, 0px)
   );
   --yoke-h: 134px;
+  --row: max(56px, 2.7rem);
+  /* The piping hangs under the bar. Its ends are 72% down the yoke, and the
+     cut lifts the right one by the width's slope. */
+  --drop: max(
+    0px,
+    var(--row) +
+    6px +
+    100vw *
+    var(--tan) -
+    0.72 *
+    var(--yoke-h)
+  );
   --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
   --collar-y: 25px;
   position: relative;
@@ -218,7 +230,7 @@
   opacity: 0.08;
 }
 .cloth-yoke {
-  inset: 170px auto auto 70px;
+  inset: calc(170px + var(--safe-top) + var(--drop)) auto auto 70px;
   inline-size: calc(100% - 70px);
   block-size: var(--yoke-h);
 }
@@ -1008,6 +1020,7 @@
 @media (width >= 768px) {
   .auth {
     --pad: 24px;
+    --row: max(64px, 2.7rem);
     --yoke-h: 170px;
     --collar-w: 190px;
     --collar-y: 46px;
@@ -1109,6 +1122,8 @@
   (560px <= width < 768px) and (height <= 420px) {
   .auth {
     --way: 560px;
+    /* The theme button stands on the black beside the cloth. */
+    --drop: 0px;
     --yoke-h: 190px;
     --collar-w: 245px;
     --collar-y: 56px;

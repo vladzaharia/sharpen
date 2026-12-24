@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { localDate, zonedEpoch } from "../src/stick-puck/time";
@@ -13,7 +13,15 @@ import {
   planGamePosts,
 } from "../src/team/posts";
 import { gameSettings } from "../src/team/settings";
-import { admin, channelId, interaction, userId, workshop } from "./helpers";
+import {
+  admin,
+  channelId,
+  guildId,
+  interaction,
+  userId,
+  workshop,
+} from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 // The real team module in both modes; broken mode's stub steps aside for this file.
@@ -425,6 +433,29 @@ const answers = () =>
       .toArray(),
   );
 
+/** Kim, the Captain of the Blue Team, and the server's object known by its id. */
+async function captain() {
+  await inServer((_, sql) => {
+    sql.exec("INSERT INTO people (id, name) VALUES ('cap', 'Kim Cap')");
+    sql.exec(
+      "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000061', 'cap', ?)",
+      JSON.stringify([role, "100000000000000062"]),
+    );
+  });
+  await runInDurableObject(workshop(), (_, state) => {
+    const stored = state.storage.kv.get<object>("settings");
+    state.storage.kv.put("settings", {
+      ...stored,
+      captainRoleId: "100000000000000062",
+    });
+    state.storage.kv.put("guild-id", guildId);
+  });
+  // A direct message asks Discord for the member, and nothing else leaves.
+  outbound.mockImplementation(async () =>
+    Response.json({ user: { id: userId }, roles: [role] }),
+  );
+}
+
 describe("answers", () => {
   it("records In, Maybe and Out with a private confirmation and bumps the card", async () => {
     await seed();
@@ -440,7 +471,7 @@ describe("answers", () => {
     const before = await revision();
     const reply = text(await workshop().handle(click(`tm:game:${id}:in`)));
     expect(reply).toContain("You are in");
-    expect(reply).toContain("No positions set");
+    expect(reply).not.toContain("No positions set");
     expect(reply).toContain('"flags":');
     expect(await answers()).toEqual([{ game_id: id, status: "in" }]);
     expect((await revision())[0]).toBe((before[0] ?? 0) + 1);
@@ -507,6 +538,119 @@ describe("answers", () => {
       text(await workshop().handle(click(`tm:game:${open}:in`))),
     ).toContain("You are not on the Blue Team yet");
     expect(await answers()).toEqual([]);
+  });
+
+  it("answers the here button of a late player in a direct message", async () => {
+    await seed();
+    await captain();
+    const id = await game(nowSeconds() + DAY);
+    const next = await game(nowSeconds() + 2 * DAY);
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+        nowSeconds() - 60,
+        nowSeconds() + 3600,
+        id,
+      ),
+    );
+    const dm = (custom_id: string) =>
+      interaction({
+        type: 3,
+        guild_id: undefined,
+        member: undefined,
+        user: { id: userId, username: "Skater" },
+        data: { custom_id },
+      });
+    const late = text(
+      await workshop().handleDm(dm(`tm:dm:${guildId}:${id}:late`)),
+    );
+    const here = `tm:dm:${guildId}:${id}:here`;
+    expect(late).toContain(here);
+    const told = text(await workshop().handleDm(dm(here)));
+    expect(told).toContain("Kim is told");
+    expect(told).not.toContain(`tm:game:${id}`);
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'final' WHERE id = ?", id),
+    );
+    const played = text(
+      await workshop().handleDm(dm(`tm:dm:${guildId}:${id}:in`)),
+    );
+    expect(played).toContain(`tm:dm:${guildId}:${next}:in`);
+    expect(played).not.toContain("tm:game:");
+  });
+
+  it("tells the Captain about a new lateness, three times at most", async () => {
+    // Noon in Los Angeles: Running late is open for tonight's game.
+    vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+    await seed();
+    await captain();
+    const id = await game(nowSeconds() + 3600);
+    await workshop().handle(click(`tm:game:${id}:in`));
+    const late = async (minutes: number) => {
+      await inServer((_, sql) => sql.exec("DELETE FROM notices"));
+      const reply = text(
+        await workshop().handle(
+          interaction({
+            member,
+            type: 5,
+            data: {
+              custom_id: `tm:game:${id}:late-submit`,
+              components: [
+                {
+                  type: 18,
+                  component: {
+                    type: 3,
+                    custom_id: "minutes",
+                    values: [String(minutes)],
+                  },
+                },
+              ],
+            },
+          }),
+        ),
+      );
+      const sent = await inServer(
+        (_, sql) =>
+          sql.exec("SELECT 1 FROM notices WHERE id LIKE 'late:%'").toArray()
+            .length,
+      );
+      return { reply, sent };
+    };
+    const same = [];
+    for (let press = 0; press < 10; press++) same.push((await late(10)).sent);
+    expect(same).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const changing = [];
+    for (let press = 0; press < 10; press++)
+      changing.push(await late(press % 2 ? 10 : 20));
+    expect(changing.map((one) => one.sent).slice(0, 3)).toEqual([1, 1, 0]);
+    expect(changing.reduce((sum, one) => sum + one.sent, 0)).toBe(2);
+    expect(changing[2]?.reply).not.toContain("Kim is told");
+  });
+
+  it("writes a Captain's name as words, with no mark and no mention", async () => {
+    await seed();
+    await captain();
+    await inServer((_, sql) =>
+      sql.exec("UPDATE people SET name = '**K**<@1>@here' WHERE id = 'cap'"),
+    );
+    const id = await game(nowSeconds() + DAY);
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ? WHERE id = ?",
+        nowSeconds() - 60,
+        id,
+      ),
+    );
+    const late = await workshop().handle(click(`tm:game:${id}:in`));
+    const told = await workshop().handle(click(`tm:game:${id}:here`));
+    for (const reply of [late, told]) {
+      const words = (
+        reply as unknown as { data: { components: { content?: string }[] } }
+      ).data.components[0]?.content;
+      expect(words).toContain("K");
+      expect(words).not.toContain("**K**<@1>");
+      expect(words).not.toContain("@here");
+    }
   });
 
   it("warns about a clash and answers Out for the other game", async () => {

@@ -29,6 +29,10 @@ export const guildOf = (context: TeamContext) =>
 export const idOf = (context: TeamContext, action: string, subject = "-") =>
   meId({ dm: context.dm, guildId: guildOf(context) }, subject, action);
 
+/** What an `idOf` control carried as its subject; a DM's id marks it with "mg:". */
+export const subjectOf = (context: TeamContext) =>
+  context.target.subject.replace(/^mg:/, "");
+
 export type Tab = "next" | "calendar" | "everything";
 const ACTION: Record<string, string> = {
   next: "next",

@@ -45,6 +45,7 @@ import {
 } from "../../../src/copy";
 import { clock, gameDay } from "../../../src/core/game-clock";
 import {
+  cancellable,
   sessionEditBase,
   sessionStatus,
   WORK_GRACE_SECONDS,
@@ -301,13 +302,15 @@ function Directory({ data }: { data: Dashboard }) {
                 Change channel
               </MenuItem>
             )}
-            <MenuItem
-              destructive
-              onClick={() => show({ kind: "cancel", session })}
-            >
-              Cancel session
-            </MenuItem>
           </>
+        )}
+        {cancellable(session, now) && (
+          <MenuItem
+            destructive
+            onClick={() => show({ kind: "cancel", session })}
+          >
+            Cancel session
+          </MenuItem>
         )}
       </>
     );

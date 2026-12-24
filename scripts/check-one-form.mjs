@@ -194,6 +194,12 @@ export const RULES = {
 /** Files that still break a rule, with how often, until their hand has been. */
 export const WAITING = {
   dates: {
+    // Came with main at the merge; still to be repaired.
+    "src/team/game-discord.ts": 1,
+    "src/team/prefs-discord.ts": 1,
+    "src/team/reminders.ts": 1,
+    "src/team/stats-discord.ts": 1,
+    "src/workshop.ts": 2,
     "web/apps/calendar/dates.ts": 3,
     "web/apps/calendar/find-ice-page.tsx": 2,
     "web/apps/calendar/ice-board.ts": 1,

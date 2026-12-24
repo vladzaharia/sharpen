@@ -257,6 +257,8 @@ describe("waitlist", () => {
       expect(movedUpNotices(sql)).toEqual([]);
     });
     await inServer(({ sql }) => {
+      // A spot waited for is a wish of their own, so Changes only gets it too.
+      sql.exec("UPDATE profiles SET reminders = 'essentials'");
       say(sql, "p1", "out", NOW + 60);
       expect(playing(sql)).toEqual(["p2"]);
       expect(waiting(sql)).toEqual(["p3:1"]);

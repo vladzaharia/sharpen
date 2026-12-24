@@ -134,14 +134,14 @@ describe("Duties in Discord", () => {
       type: number;
       data: { flags: number };
     };
-    expect(open.type).toBe(4);
+    expect(open.type).toBe(7);
     expect(open.data.flags & 64).toBe(64);
     expect(open.data.flags & (1 << 15)).toBe(1 << 15);
     const json = text(open);
     expect(json).toContain("Blue Team");
     expect(json).not.toContain("Purple Team");
     expect(json).toContain("tm:me:t1:duties-save");
-    expect(json).toContain("Captains can pick you.");
+    expect(json).toContain("### Captains can give you beer and water");
     const select = selected(open)["tm:me:t1:duties-save"];
     expect(select?.values).toEqual([
       "beer",
@@ -220,7 +220,7 @@ describe("Duties in Discord", () => {
   it("opens and saves duties in a direct message", async () => {
     await seed();
     const open = await dm(`tm:dm:${guildId}:-:duties`);
-    expect(selected(open)[`tm:dm:${guildId}:t1:duties-save`]).toBeDefined();
+    expect(selected(open)[`tm:dm:${guildId}:mg:t1:duties-save`]).toBeDefined();
     const reply = await dm(`tm:dm:${guildId}:t1:duties-save`, ["beer"]);
     expect(text(reply)).toContain("Duties saved");
     expect(await saved()).toEqual([{ teamId: "t1", duties: ["beer"] }]);
@@ -235,7 +235,7 @@ describe("Duties in Discord", () => {
         sql.exec(
           "INSERT INTO teams (id, name) VALUES (?, ?)",
           `t${n}`,
-          `Team ${String(n).padStart(2, "0")}`,
+          `Team ${String.fromCharCode(62 + n)}`,
         );
         sql.exec(
           "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
@@ -266,14 +266,14 @@ describe("Duties in Discord", () => {
       press(customId, values, many);
     const first = await workshop().handle(asMany("tm:me:-:duties"));
     const firstIds = Object.keys(selected(first));
-    expect(firstIds).toHaveLength(11);
+    expect(firstIds).toHaveLength(8);
     expect(text(first)).toContain("tm:me:1:duties");
     const second = (await workshop().handle(
       asMany("tm:me:1:duties"),
     )) as unknown as { type: number };
     expect(second.type).toBe(7);
     const secondIds = Object.keys(selected(second));
-    expect(secondIds).toHaveLength(2);
+    expect(secondIds).toHaveLength(5);
     expect(secondIds.some((id) => firstIds.includes(id))).toBe(false);
     expect(text(second)).toContain("tm:me:0:duties");
     const team = secondIds[0]?.split(":")[2] ?? "";
@@ -312,13 +312,11 @@ describe("Sub requests in Discord", () => {
     const open = await workshop().handle(press("tm:me:-:sub-prefs"));
     const control = "tm:me:0:sub-until";
     const choice = selected(open)[control]?.values[0] ?? "";
-    expect(text(open)).toContain("Puck drop before");
-    expect(text(open)).toContain("Captains and alternates");
-    expect(text(open)).toContain("will see your availability if you share it.");
+    expect(text(open)).toContain("Captains of your teams may ask you to sub");
+    expect(text(open)).toContain("Those Captains see it");
     const first = press(control, [choice]);
     const saved = await workshop().handle(first);
-    expect(text(saved)).toContain(`Available until <t:${choice}:t>`);
-    expect(text(saved)).toContain("can see your availability.");
+    expect(text(saved)).toContain(`before 10:00 PM`);
     expect(selected(saved)["tm:me:1:sub-until"]?.defaults).toEqual([choice]);
     expect(text(await workshop().handle(first))).toBe(text(saved));
     const read = () =>
@@ -330,7 +328,7 @@ describe("Sub requests in Discord", () => {
       "Sub requests changed",
     );
     const stopped = await dm(`tm:dm:${guildId}:1:sub-until`, ["off"]);
-    expect(text(stopped)).not.toContain("Available until");
+    expect(text(stopped)).not.toContain("before <t:");
     expect((await read()).subAvailableUntil).toBeUndefined();
     expect(
       text(await workshop().handle(press("tm:me:2:sub-until", []))),
@@ -346,7 +344,7 @@ describe("Sub requests in Discord", () => {
     expect(json).toContain("Only teams that list you as a sub");
     expect(json).not.toContain("Sub at any position.");
     const selects = selected(open);
-    expect(selects["tm:me:-:sub-who"]?.values).toEqual(["off", "teams", "any"]);
+    expect(selects["tm:me:-:sub-who"]?.values).toEqual(["any", "teams", "off"]);
     expect(selects["tm:me:-:sub-who"]?.defaults).toEqual(["teams"]);
     expect(selects["tm:me:-:sub-at"]?.values).toEqual(["C", "W", "D", "G"]);
     expect(selects["tm:me:-:sub-at"]?.defaults).toEqual([]);
@@ -376,6 +374,18 @@ describe("Sub requests in Discord", () => {
     // Nothing chosen means any position, as on the web.
     await workshop().handle(press("tm:me:-:sub-at", []));
     expect((await prefs()).subPositions).toEqual([]);
+  });
+
+  it("keeps both of two preferences changed at once", async () => {
+    await seed();
+    await Promise.all([
+      workshop().handle(press("tm:me:-:sub-who", ["any"])),
+      workshop().handle(press("tm:me:-:sub-at", ["D"])),
+    ]);
+    expect(await prefs()).toEqual({
+      subRequests: "any",
+      subPositions: ["D"],
+    });
   });
 
   it("writes once when Discord delivers the same press twice", async () => {

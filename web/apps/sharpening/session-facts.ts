@@ -8,6 +8,7 @@ import {
   weekdayOf,
 } from "../../../src/core/game-clock";
 import {
+  cancellable,
   matchesSessionEdit,
   sessionEditBase,
   sessionStatus,
@@ -138,7 +139,11 @@ export function cancels(
       : [session];
   return {
     sessions: gone.length,
-    bookings: gone.reduce((sum, item) => sum + item.reservations.length, 0),
+    bookings: gone.reduce(
+      (sum, item) =>
+        sum + item.reservations.filter((booking) => !done(booking)).length,
+      0,
+    ),
   };
 }
 
@@ -154,7 +159,9 @@ export function changedSession(
 ) {
   if (!change) return false;
   if (!latest || latest.cancelled) return true;
-  if (sessionStatus(latest, now) !== "scheduled") return true;
+  if (change.kind === "cancel") {
+    if (!cancellable(latest, now)) return true;
+  } else if (sessionStatus(latest, now) !== "scheduled") return true;
   // The editor keeps explicit draft changes available for review.
   if (change.kind === "edit") return false;
   if (!matchesSessionEdit(sessionEditBase(change.session, zone), latest, zone))

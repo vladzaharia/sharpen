@@ -151,8 +151,7 @@ export function gameTime(game: GameTime) {
   const date =
     startsAt == null ? null : gameDateTime(startsAt, timeZone).toPlainDate();
   const zone = date && zoneLabel(timeZone, date.toString());
-  const day =
-    startsAt == null ? null : dayLabel(startsAt, now, timeZone);
+  const day = startsAt == null ? null : dayLabel(startsAt, now, timeZone);
   const dated = day && `${day} · ${zone}`;
   const start = startsAt == null ? null : clock(startsAt, timeZone);
   const time = final ? null : start;

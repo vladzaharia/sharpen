@@ -20,6 +20,8 @@ export type SessionPlace = {
   zone: string;
   /** "Ice Owls vs Northshore, 9:30 PM": the game the session is for. */
   game?: string;
+  /** "Iceplex": where that game is. */
+  arena?: string;
 };
 
 const DAY = 86_400;
@@ -75,7 +77,7 @@ export function besideHollow(id: string, from = "radius-1_2") {
     ? `More bite, less glide than ${hollowSize(from)}`
     : `More glide, less bite than ${hollowSize(from)}`;
 }
-const drawn = (id: string) => hollowSize(id).replace(/″| FIRE/g, "");
+export const drawn = (id: string) => hollowSize(id).replace(/″| FIRE/g, "");
 
 /** What the session is before: its game, or what its sharpener wrote. */
 export const beforeWhat = (config: SessionConfig, { game }: SessionPlace) =>
@@ -83,23 +85,28 @@ export const beforeWhat = (config: SessionConfig, { game }: SessionPlace) =>
 export const beforeNote = (config: SessionConfig, place: SessionPlace) =>
   place.game ? capital(beforeWhat(config, place)) : beforeWhat(config, place);
 
-/** The game named in the session's description that follows it the same day. */
+/** The game named in the session's description that follows it the same day, and its arena. */
 export function sessionGame(
   sql: Sql,
   config: SessionConfig,
   zone: string,
-): string | undefined {
+): Pick<SessionPlace, "game" | "arena"> {
   if (
     !sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'games'").toArray()
       .length
   )
-    return;
+    return {};
   const end = slotAt(config, config.capacity);
   const day = gameDateTime(config.startsAt, zone).toPlainDate();
   const words = config.description.toLowerCase();
   const game = sql
-    .exec<{ team: string; opponent: string; starts_at: number }>(
-      `SELECT t.name AS team, g.opponent, g.starts_at FROM games g JOIN teams t ON t.id = g.team_id
+    .exec<{
+      team: string;
+      opponent: string;
+      starts_at: number;
+      rink: string;
+    }>(
+      `SELECT t.name AS team, g.opponent, g.starts_at, g.rink FROM games g JOIN teams t ON t.id = g.team_id
        WHERE g.status = 'scheduled' AND g.archived_at IS NULL AND t.archived_at IS NULL
          AND g.starts_at >= ? AND g.starts_at < ? AND g.opponent <> '' ORDER BY g.starts_at, g.id`,
       end,
@@ -111,9 +118,12 @@ export function sessionGame(
         words.includes(one.opponent.toLowerCase()) &&
         gameDateTime(one.starts_at, zone).toPlainDate().equals(day),
     );
-  return (
-    game && `${game.team} vs ${game.opponent}, ${clock(game.starts_at, zone)}`
-  );
+  if (!game) return {};
+  const arena = game.rink.split(",")[0]?.trim();
+  return {
+    game: `${game.team} vs ${game.opponent}, ${clock(game.starts_at, zone)}`,
+    ...(arena && { arena }),
+  };
 }
 
 /* ---- drawings */
@@ -129,7 +139,7 @@ const plain = (words: string) => words.replaceAll("\u00a0", " ");
 export function rackPicture(
   config: SessionConfig,
   bookings: readonly Reservation[],
-  zone: string,
+  { zone, arena }: SessionPlace,
   word: string,
   over: boolean,
 ): PictureSpec {
@@ -144,7 +154,13 @@ export function rackPicture(
   return {
     face: "rack",
     alt: `Sharpening, ${stub.day} ${stub.date}, ${plain(word)}${over ? "" : free ? `. ${free} of ${slots.length} slots free` : ". Every slot is taken"}`,
-    data: { ...stub, slots, word: plain(word), ...(over && { over }) },
+    data: {
+      ...stub,
+      ...(arena && { arena }),
+      slots,
+      word: plain(word),
+      ...(over && { over }),
+    },
   };
 }
 

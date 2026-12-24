@@ -58,12 +58,12 @@ import {
   leaders,
 } from "../team/stats";
 import { fixtureHome, teamMarks } from "../team/team-marks";
+import { lateFrom } from "../team/ticket/times";
 import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { NAMED_PEOPLE, people, whoIsIn } from "../team/whos-in";
 import { opponentLines } from "./opponent";
 import { openOffers } from "./sharpening";
-import { HERO_FROM_HOUR } from "./timing";
 import type {
   GameDayFlag,
   GameState,
@@ -188,7 +188,7 @@ export function heroStage(
   const days = today
     .toPlainDate()
     .until(start.toPlainDate(), { largestUnit: "days" }).days;
-  if (days === 0 && today.hour >= HERO_FROM_HOUR)
+  if (now >= lateFrom(row.starts_at, zone))
     return { stage: "day", until: null };
   return { stage: days <= WEEK_DAYS ? "week" : "far", until: null };
 }

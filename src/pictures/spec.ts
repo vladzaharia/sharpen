@@ -1,10 +1,11 @@
 import { hex } from "../bytes";
 import { COMPONENTS_V2 } from "../discord-layout";
 import type { Message } from "../protocol";
-import type { Pair, Rack, Swap } from "./faces/sharpening";
+import type { Season } from "./faces/season";
+import type { Pair, Rack, Ring, Swap } from "./faces/sharpening";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
-const ART_VERSION = 2;
+const ART_VERSION = 3;
 export const PICTURE_FILE = "ticket.png";
 
 export type PictureLogo = {
@@ -36,6 +37,15 @@ export type GamePicture = {
   number?: string;
   word?: string;
   kit?: "dark" | "light";
+  /** Who is missing or was found, and the place a missing skater plays. */
+  seat?: "goalie" | "skater";
+  place?: string;
+  /** The locker room as the rink writes it. */
+  room?: string;
+  /** What stands across the Moved face instead of the time: the new rink. */
+  big?: string;
+  /** When the players are to be dressed, beside the room. */
+  dressed?: string;
 };
 export type WeekPicture = {
   us: PictureClub;
@@ -64,7 +74,16 @@ export type WeekPicture = {
 };
 /** The faces of one game. */
 export type GameSpec = {
-  face: "announced" | "moved" | "clash" | "yours";
+  face:
+    | "announced"
+    | "moved"
+    | "clash"
+    | "yours"
+    | "time"
+    | "hole"
+    | "filled"
+    | "room"
+    | "started";
   alt: string;
   data: GamePicture;
 };
@@ -74,7 +93,18 @@ export type PictureSpec =
   | { face: "week"; alt: string; data: WeekPicture }
   | { face: "rack"; alt: string; data: Rack }
   | { face: "pair"; alt: string; data: Pair }
-  | { face: "swap"; alt: string; data: Swap };
+  | { face: "swap"; alt: string; data: Swap }
+  | {
+      face: "sweater";
+      alt: string;
+      data: { us: PictureClub; who?: string; number?: string };
+    }
+  | {
+      face: "season";
+      alt: string;
+      data: Omit<Season, "us"> & { us: PictureClub };
+    }
+  | { face: "ring"; alt: string; data: Ring };
 
 export async function pictureKey(spec: PictureSpec): Promise<string> {
   const text = JSON.stringify([ART_VERSION, spec.face, spec.data]);
