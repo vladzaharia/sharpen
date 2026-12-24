@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { FILM_AUTO, HONE_PLUS } from "../../../src/copy";
-import { filmAutoCost } from "../../../src/credits/catalog";
 import { monthAndYear } from "../../../src/core/game-clock";
+import { filmAutoCost } from "../../../src/credits/catalog";
 import {
   factorKeys,
   factors,

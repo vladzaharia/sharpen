@@ -162,9 +162,21 @@ export function Opponent({
             </button>
             <ul className="hone-prep__facts">
               <li>{plural(retained(findings), "clip")}</li>
-              {!game && <li>Through {dayLabel(side.last, Date.now() / 1000, data.timeZone)}</li>}
+              {!game && (
+                <li>
+                  Through{" "}
+                  {dayLabel(side.last, Date.now() / 1000, data.timeZone)}
+                </li>
+              )}
               {data.next?.opponent === id && (
-                <li>Plays you {dayLabel(data.next.startsAt, Date.now() / 1000, data.timeZone)}</li>
+                <li>
+                  Plays you{" "}
+                  {dayLabel(
+                    data.next.startsAt,
+                    Date.now() / 1000,
+                    data.timeZone,
+                  )}
+                </li>
               )}
             </ul>
           </div>
