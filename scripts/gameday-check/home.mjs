@@ -409,7 +409,10 @@ async function today(h, size) {
           : route.fallback();
     });
     await t.page.goto(url());
-    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    await t.page
+      .getByRole("group", { name: "No reply" })
+      .getByRole("button", { name: "Wu, 88" })
+      .click();
     const sent = await t.written(() =>
       t.page.getByRole("button", { name: "Nudge Alex", exact: true }).click(),
     );
@@ -428,7 +431,10 @@ async function today(h, size) {
       server = s;
     });
     await t.page.goto(url());
-    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    await t.page
+      .getByRole("group", { name: "No reply" })
+      .getByRole("button", { name: "Wu, 88" })
+      .click();
     const nudge = t.page.getByRole("button", {
       name: "Nudge Alex",
       exact: true,
@@ -443,7 +449,8 @@ async function today(h, size) {
       window.dispatchEvent(new Event("visibilitychange")),
     );
     await t.page
-      .getByRole("button", { name: "Alex, 88" })
+      .getByRole("group", { name: "No reply" })
+      .getByRole("button", { name: "Wu, 88" })
       .waitFor({ state: "detached" });
     assert.equal(await nudge.isDisabled(), true);
     assert.equal(
@@ -465,7 +472,10 @@ async function today(h, size) {
   {
     const t = await open(size);
     await t.page.goto(url());
-    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    await t.page
+      .getByRole("group", { name: "No reply" })
+      .getByRole("button", { name: "Wu, 88" })
+      .click();
     const region = await pane(t);
     await region.getByText("Alex Wu").first().waitFor();
     const first = await region

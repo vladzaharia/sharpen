@@ -319,9 +319,9 @@ export async function run(h, size) {
         .evaluateAll((buttons) =>
           buttons.map((b) => b.getAttribute("aria-label")?.split(",")[0]),
         ),
-      ["Kim", "Sam", "Jo", "Alex", "Dana"],
+      ["Lee", "Ortiz", "Park", "Wu", "Cruz"],
     );
-    await picker.getByRole("button", { name: /^Kim, 19/ }).click();
+    await picker.getByRole("button", { name: /^Lee, 19/ }).click();
     await shot(t, "after-mvp");
     const mvp = await t.written(
       () => t.page.getByRole("button", { name: "Save MVP" }).click(),

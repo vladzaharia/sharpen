@@ -136,7 +136,7 @@ export async function run(h, size) {
     // The wrap-up's own block: a sweater is chosen, then saved.
     await t.page
       .getByRole("group", { name: "MVP" })
-      .getByRole("button", { name: /^Kim, 19/ })
+      .getByRole("button", { name: /^Lee, 19/ })
       .click();
     await t.written(
       () => t.page.getByRole("button", { name: "Save MVP" }).click(),
