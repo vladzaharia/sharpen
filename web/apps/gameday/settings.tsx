@@ -97,7 +97,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
       tall={!own}
       fact={name === "blocked" ? blocked : undefined}
     >
-      <PanelBody>
+      <PanelBody holds={own && !mine ? name : undefined}>
         {name === "blocked" ? (
           <BlockedPeople key={guild} guild={guild} />
         ) : name === "trips" ? (

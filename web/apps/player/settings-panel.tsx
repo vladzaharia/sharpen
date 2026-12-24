@@ -72,9 +72,18 @@ export function SettingsPanel({
   );
 }
 
-/** What a panel holds, calm over a page that is loud. */
-export const PanelBody = (props: ComponentProps<"div">) => (
-  <div {...props} className="stride-settings" data-volume="calm" />
+/** What a panel holds, calm over a page that is loud. Until it is read, and when it could not
+ * be read, a short sheet stands as high as `holds` is with its controls. */
+export const PanelBody = ({
+  holds,
+  ...props
+}: ComponentProps<"div"> & { holds?: PanelName }) => (
+  <div
+    {...props}
+    className="stride-settings"
+    data-volume="calm"
+    data-holds={holds}
+  />
 );
 
 /** The list, in short groups. Back from a panel or from the rulebook, its row has the focus. */

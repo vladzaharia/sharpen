@@ -230,7 +230,9 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   const waits =
     (read.isPending && !read.isPaused) ||
     (!!me && !known && (credits || name === "settings"));
+  // Credits have a frame of their own once they are read.
   const Body = credits && me && !waits ? Fragment : PanelBody;
+  const holds = Body === PanelBody && (waits || !me) ? { holds: name } : {};
   return (
     <SettingsPanel
       name={name}
@@ -239,7 +241,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
       tall={!SHORT.includes(name)}
       fact={name === "blocked" ? blocked : undefined}
     >
-      <Body>
+      <Body {...holds}>
         {name === "trips" && phone ? (
           <TripsBody phone={phone} player />
         ) : name === "account" ? (
