@@ -163,6 +163,32 @@ const settle = async () => {
 };
 
 describe("offline queue controller", () => {
+  // The queue's own rule, for an answer that only an update of the app can send.
+  for (const [status, code] of [
+    [426, undefined],
+    [426, "update-app"],
+    [503, "update-app"],
+  ] as const)
+    it(`keeps a waiting change on ${status} ${code ?? "without a code"} and sends it after the update`, async () => {
+      let old = true;
+      const t = setup({
+        post: async () => {
+          if (old)
+            throw Object.assign(new Error("Update Stride"), { status, code });
+          return "saved";
+        },
+      });
+      t.setOnline(false);
+      await t.queue.send({ n: 1 });
+      t.setOnline(true);
+      await t.queue.replay();
+      expect(await t.store.list("q")).toHaveLength(1);
+      expect(t.state.current).toMatchObject({ queued: 1, rejected: 0 });
+      expect(t.state.current.held).toBe("op1");
+      old = false;
+      await t.queue.replay();
+      expect(await t.store.list("q")).toEqual([]);
+    });
   it("sends online with an empty queue as a plain write under a fresh id", async () => {
     const t = setup();
     expect(await t.queue.send({ a: 1 })).toBe("saved");

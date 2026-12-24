@@ -78,9 +78,14 @@ const statusOf = (error: unknown) => {
   return typeof status === "number" ? status : undefined;
 };
 
-/** A transport failure, a server error, a timeout or a rate limit may succeed later; any other 4xx never will. */
+/**
+ * A transport failure, a server error, a timeout or a rate limit may succeed later; any other 4xx
+ * never will. An app that has to be updated first keeps the change for the version that follows.
+ */
 export const defaultClassify = (error: unknown): Outcome => {
   const status = statusOf(error);
+  const code = (error as { code?: unknown } | null)?.code;
+  if (status === 426 || code === "update-app") return "hold";
   return status === undefined ||
     status >= 500 ||
     status === 408 ||
