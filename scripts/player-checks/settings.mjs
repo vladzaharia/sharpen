@@ -615,6 +615,8 @@ export default async function ({ browser, origin, output }) {
   assert.equal(receipts.size, 1, "the retry replays the accepted test DM");
   await page.getByText(/Test DM sent a moment ago\./).waitFor();
   assert.ok(await testDm.isDisabled());
+  // A read after that minute no longer names it.
+  delete saved.testDmAvailableAt;
   await page.clock.fastForward(61000);
   await page
     .getByText(/Test DM sent a moment ago\./)
