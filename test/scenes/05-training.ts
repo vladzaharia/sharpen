@@ -303,7 +303,8 @@ const scenes: Scene[] = [
     await bench.press(id("more"), "Bo", ["finish"]);
     return bench.submit({}, "Bo");
   }),
-  scene("A set", begun),
+  // Without Saturday's practice: its reminder would be the last message.
+  scene("A set", begun, club(FRIDAY)),
   scene("Rest", async (bench) => {
     await begun(bench);
     await bench.press("Set done", "Bo");
