@@ -27,3 +27,14 @@ export const showsUseRoles = (member: {
   override?: unknown;
   fromRoles?: string | null;
 }) => !!member.override && !!member.fromRoles;
+
+/** What keeps a saved letter out of force, after its name. Nothing for one in force. */
+export const waitWords = (member: {
+  waits?: boolean;
+  reason?: string | null;
+}) =>
+  !member.waits
+    ? undefined
+    : member.reason === "account"
+      ? "once linked to Discord"
+      : "waits for a manager";

@@ -71,7 +71,7 @@ import {
   usePersonProfile,
 } from "./parts/person-profile";
 import { STATE_WORDS } from "./people-state";
-import { letterOf, rankWrite, showsUseRoles } from "./person-rank";
+import { letterOf, rankWrite, showsUseRoles, waitWords } from "./person-rank";
 import { playerFacts } from "./player-facts";
 import {
   chipText,
@@ -200,7 +200,14 @@ export function PersonMenuItems({
                   run(rankWrite(team.id, personId as string, next))
                 }
               >
-                {RANK_NAME[next]}
+                <span>
+                  {RANK_NAME[next]}
+                  {rank === next && next !== "player" && member.waits && (
+                    <small className="office-players__menu-waits">
+                      {waitWords(member)}
+                    </small>
+                  )}
+                </span>
                 {rank === next && <Check aria-hidden size={16} />}
               </MenuItem>
             ))}
@@ -707,11 +714,9 @@ export function PersonPane({
           key: `letter:${team.id}`,
           sign: <Shield aria-hidden size={18} />,
           name: label,
-          under: unlinked
-            ? [`${RANK_NAME[rank]} once linked to Discord`]
-            : waits
-              ? [`${RANK_NAME[rank]} waits for a manager`]
-              : undefined,
+          under: waits
+            ? [`${RANK_NAME[rank]} ${waitWords(member)}`]
+            : undefined,
           end,
         });
       if (editable && showsUseRoles(member) && !member.inactive)
