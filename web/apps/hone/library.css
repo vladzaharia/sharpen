@@ -565,6 +565,8 @@
     list-style: none;
   }
   .hone-library__deep {
+    /* The words' part: never less than a name needs beside the slanted edge. */
+    --tag: max(46cqi, calc(10.5rem + var(--pad-r)));
     position: relative;
     display: flex;
     flex-direction: column;
@@ -588,7 +590,7 @@
   }
   .hone-library .hone-library__deep > .hone-drills__still {
     inset: 0 auto 0 0;
-    inline-size: 54cqi;
+    inline-size: calc(100cqi - var(--tag));
   }
   /* The whole drawing in its own half: the words never lie on it. */
   .hone-library .hone-library__deep > .hone-drills__still > svg {
@@ -623,7 +625,7 @@
     gap: 14px;
     min-block-size: 48px;
     box-sizing: border-box;
-    inline-size: 46cqi;
+    inline-size: var(--tag);
     margin: auto 0 calc(var(--up) - 1px);
     justify-content: space-between;
     padding: 4px var(--pad-r) 4px 20px;
@@ -716,6 +718,9 @@
     .hone-library__row b {
       font-size: 1.25rem;
     }
+  }
+  /* By the row's own width: beside a side, a wide window leaves the row narrow. */
+  @container (inline-size >= 40rem) {
     .hone-library__tag {
       gap: 22px;
       min-block-size: 60px;
