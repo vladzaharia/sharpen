@@ -84,13 +84,28 @@ describe("effective rank", () => {
     inServer(({ sql, blue, purple, member }) => {
       const captain = member("1", ["b", "p", "cap"]);
       const plain = member("2", ["b"]);
-      setOverride(sql, admin, purple, captain, "player", "admin");
-      setOverride(sql, admin, blue, plain, "captain", "admin");
+      setOverride(sql, admin, purple, captain, "player", "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
+      setOverride(sql, admin, blue, plain, "captain", "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       expect(rank(sql, captain, blue)).toBe("captain");
       expect(rank(sql, captain, purple)).toBe("player");
       expect(rank(sql, plain, blue)).toBe("captain");
       expect(() =>
-        setOverride(sql, admin, purple, plain, "alternate", "admin"),
+        setOverride(
+          sql,
+          admin,
+          purple,
+          plain,
+          "alternate",
+          "admin",
+          undefined,
+          { captainRoleId: "", alternateRoleId: "" },
+        ),
       ).toThrow("Not on Purple Team.");
       // Leaving the team: the override is kept but grants nothing, and returns with the role.
       expect(rank(sql, plain, blue, [])).toBeNull();
@@ -119,7 +134,10 @@ describe("effective rank", () => {
       expect(
         effectiveRank(sql, settings, person, blue, undefined, roster),
       ).toBe("player");
-      setOverride(sql, admin, blue, person, "alternate", "admin", roster);
+      setOverride(sql, admin, blue, person, "alternate", "admin", roster, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       expect(
         effectiveRank(sql, settings, person, blue, undefined, roster),
       ).toBe("alternate");
@@ -131,7 +149,10 @@ describe("setOverride", () => {
     inServer(({ sql, blue, member }) => {
       const person = member("1", ["b"]);
       expect(() =>
-        setOverride(sql, player, blue, person, "captain", "m"),
+        setOverride(sql, player, blue, person, "captain", "m", undefined, {
+          captainRoleId: "",
+          alternateRoleId: "",
+        }),
       ).toThrow("Only a manager");
       expect(
         sql.exec("SELECT * FROM team_rank_overrides").toArray(),
@@ -144,10 +165,22 @@ describe("setOverride", () => {
   it("audits each change and clears, and cascades with the team", () =>
     inServer(({ sql, blue, member }) => {
       const person = member("1", ["b"]);
-      setOverride(sql, admin, blue, person, "captain", "admin");
-      setOverride(sql, admin, blue, person, "captain", "admin");
-      setOverride(sql, admin, blue, person, "player", "admin2");
-      setOverride(sql, admin, blue, person, null, "admin");
+      setOverride(sql, admin, blue, person, "captain", "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
+      setOverride(sql, admin, blue, person, "captain", "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
+      setOverride(sql, admin, blue, person, "player", "admin2", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
+      setOverride(sql, admin, blue, person, null, "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       const audit = sql
         .exec<{
           before: string | null;
@@ -166,7 +199,10 @@ describe("setOverride", () => {
         ["rank", "captain", "player", "admin2"],
         ["rank", "player", null, "admin"],
       ]);
-      setOverride(sql, admin, blue, person, "alternate", "admin");
+      setOverride(sql, admin, blue, person, "alternate", "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       sql.exec("DELETE FROM teams WHERE id = ?", blue);
       expect(
         sql.exec("SELECT * FROM team_rank_overrides").toArray(),
@@ -176,14 +212,29 @@ describe("setOverride", () => {
   it("clears an inactive override and rejects an unknown rank", () =>
     inServer(({ sql, blue, member }) => {
       const person = member("1", ["b"]);
-      setOverride(sql, admin, blue, person, "captain", "admin");
+      setOverride(sql, admin, blue, person, "captain", "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = ?", person);
-      setOverride(sql, admin, blue, person, null, "admin");
+      setOverride(sql, admin, blue, person, null, "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       expect(
         sql.exec("SELECT * FROM team_rank_overrides").toArray(),
       ).toHaveLength(0);
       expect(() =>
-        setOverride(sql, admin, blue, person, "staff" as never, "admin"),
+        setOverride(
+          sql,
+          admin,
+          blue,
+          person,
+          "staff" as never,
+          "admin",
+          undefined,
+          { captainRoleId: "", alternateRoleId: "" },
+        ),
       ).toThrow();
     }));
 });
@@ -244,7 +295,10 @@ describe("the letter a list shows", () => {
         blue,
         person,
       );
-      setOverride(sql, admin, blue, person, "captain", "admin");
+      setOverride(sql, admin, blue, person, "captain", "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       const listed = gamedayPlayers(
         sql,
         { manager: true, rank: () => null },
@@ -259,7 +313,10 @@ describe("the letter a list shows", () => {
   it("drops the office letter of someone who left the team", () =>
     inServer(({ sql, blue, member }) => {
       const person = member("1", ["b"]);
-      setOverride(sql, admin, blue, person, "captain", "admin");
+      setOverride(sql, admin, blue, person, "captain", "admin", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       const letters = () =>
         personFacts(sql, settings, 0, [{ personId: person, teams: [blue] }])[0]
           ?.letters;
@@ -288,7 +345,10 @@ describe("a letter that waits for an account", () => {
         blue,
         id,
       );
-      setOverride(sql, manager, blue, id, "captain", "m");
+      setOverride(sql, manager, blue, id, "captain", "m", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       run({
         sql,
         team: blue,
@@ -323,7 +383,10 @@ describe("a letter that waits for an account", () => {
       expect(seen()).toEqual([null, null]);
       link();
       expect(seen()).toEqual(["player", "player"]);
-      setOverride(sql, manager, team, player, "captain", "m");
+      setOverride(sql, manager, team, player, "captain", "m", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       expect(seen()).toEqual(["captain", "captain"]);
     }));
 
@@ -369,7 +432,10 @@ describe("a letter that waits for an account", () => {
         .exec<{ person_id: string }>("SELECT person_id FROM profiles")
         .one().person_id;
       sql.exec(`UPDATE profiles SET roles = '["b","cap"]'`);
-      setOverride(sql, manager, team, account, "player", "m");
+      setOverride(sql, manager, team, account, "player", "m", undefined, {
+        captainRoleId: "",
+        alternateRoleId: "",
+      });
       const stored = () =>
         sql
           .exec(

@@ -182,8 +182,26 @@ describe("Workshop draft roster labels", () => {
     enable(sql);
     sql.exec(`INSERT INTO profiles(discord_id,person_id) VALUES
       ('captain','t-a'),('alternate','t-d'),('player','t-b')`);
-    setOverride(sql, { administrator: true }, "t", "t-a", "captain", "test");
-    setOverride(sql, { administrator: true }, "t", "t-d", "alternate", "test");
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-a",
+      "captain",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-d",
+      "alternate",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
     sql.exec("UPDATE people SET name='Player '||upper(substr(id,3)),number=''");
     sql.exec(
       "UPDATE people SET name='Sam',number=iif(id='t-a','0','8') WHERE id IN ('t-a','t-d')",

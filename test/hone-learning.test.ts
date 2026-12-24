@@ -128,8 +128,26 @@ beforeEach(async () => {
         a.userId,
         a.personId,
       );
-    setOverride(sql, { administrator: true }, "t", "t-b", "captain", "test");
-    setOverride(sql, { administrator: true }, "t", "t-c", "alternate", "test");
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-b",
+      "captain",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-c",
+      "alternate",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
   });
 });
 
@@ -1332,7 +1350,16 @@ describe("Focus lifetime and access", () => {
       (await read({ ...captain, readOnly: true })).learning?.version,
     ).toBeUndefined();
     await db((sql) =>
-      setOverride(sql, { administrator: true }, "t", "t-b", "player", "test"),
+      setOverride(
+        sql,
+        { administrator: true },
+        "t",
+        "t-b",
+        "player",
+        "test",
+        undefined,
+        { captainRoleId: "", alternateRoleId: "" },
+      ),
     );
     await expect(write(captain, request)).rejects.toThrow(/changed/);
     expect(

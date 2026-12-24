@@ -72,7 +72,16 @@ const actor = (id = me, staff = false) => ({
 const guide = (id = me, staff = false) =>
   db((sql) => honeView(sql, actor(id, staff)).learning);
 const staffRank = (sql: SqlStorage, rank: "player" | "captain") =>
-  setOverride(sql, { administrator: true }, "t", "t-b", rank, "test");
+  setOverride(
+    sql,
+    { administrator: true },
+    "t",
+    "t-b",
+    rank,
+    "test",
+    undefined,
+    { captainRoleId: "", alternateRoleId: "" },
+  );
 function record(sql: SqlStorage, game: string) {
   sql.exec(
     `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
@@ -124,7 +133,16 @@ beforeEach(async () => {
         actor(id).personId,
       );
     staffRank(sql, "captain");
-    setOverride(sql, { administrator: true }, "t", "t-c", "alternate", "test");
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-c",
+      "alternate",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
     sql.exec(
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t',1,1)",
     );

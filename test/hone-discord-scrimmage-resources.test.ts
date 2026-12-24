@@ -95,6 +95,8 @@ beforeEach(async () => {
           person,
           id === captain ? "captain" : "alternate",
           "test",
+          undefined,
+          { captainRoleId: "", alternateRoleId: "" },
         );
     }
     sql.exec(
@@ -739,6 +741,8 @@ describe("Team resources from private Discord scrimmages", () => {
         `${team}-c`,
         "player",
         "test",
+        undefined,
+        { captainRoleId: "", alternateRoleId: "" },
       ),
     );
     refused(await staff.choose(0));

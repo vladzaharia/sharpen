@@ -52,7 +52,16 @@ function grant(
   id: string,
   rank: "captain" | "alternate" | "player" | null,
 ) {
-  setOverride(sql, { administrator: true }, "t", `t-${id}`, rank, "test");
+  setOverride(
+    sql,
+    { administrator: true },
+    "t",
+    `t-${id}`,
+    rank,
+    "test",
+    undefined,
+    { captainRoleId: "", alternateRoleId: "" },
+  );
 }
 function publish(
   sql: SqlStorage,
