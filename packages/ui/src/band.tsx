@@ -5,7 +5,7 @@ import { type Paint, paintProps } from "./paint.js";
 export type BandProps = Omit<ComponentProps<"section">, "children"> & {
   paint: Paint;
   quiet?: boolean;
-  /** A list, a table or settings: the name on a tab, and the page starts at once. */
+  /** A list, a table or settings: one unpainted line, and the page starts at once. */
   low?: boolean;
   /** Decorative: the words beside it speak. */
   sign?: ReactElement;
