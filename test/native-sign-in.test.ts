@@ -1,5 +1,4 @@
 import {
-  createExecutionContext,
   env,
   evictDurableObject,
   runInDurableObject,
@@ -20,6 +19,7 @@ import {
   signIns,
 } from "../src/auth";
 import { canOpenSignIn } from "../src/core/native-client";
+import { forgetMinimums } from "../src/core/oldest-build";
 import type { Env } from "../src/env";
 import type { NativeApp } from "../src/native-apps";
 import { nativeKey, nativeStart, pkce } from "../src/native-auth";
@@ -1195,30 +1195,25 @@ describe("sign-in from the installed apps", () => {
 describe("an app that must be updated first", () => {
   it("leaves its sign-in code unused and sets no cookie", async () => {
     const { fields } = await approve();
-    let oldest: number | null = 2;
-    vi.doMock("../src/core/oldest-build", () => ({
-      oldestBuild: async () => oldest,
-    }));
-    vi.resetModules();
-    const { default: worker } = await import("../src/index");
-    const refused = await worker.fetch(
-      new Request(`${origin}/auth/native/exchange`, {
-        method: "POST",
-        body: new URLSearchParams(fields).toString(),
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 SharpenBuild/1 SharpenNative/1 Android Stride direct",
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-      }),
-      bindings,
-      createExecutionContext(),
-    );
+    const directory = env.WORKSHOPS.getByName("member-directory");
+    await runInDurableObject(directory, (_, { storage }) => {
+      storage.sql.exec(
+        "INSERT INTO app_minimums (app,system,build,day) VALUES ('Stride','Android',2,NULL)",
+      );
+    });
+    forgetMinimums();
+    const refused = await exchange(fields, {
+      "User-Agent":
+        "Mozilla/5.0 SharpenBuild/1 SharpenNative/1 Android Stride direct",
+    });
     expect(refused.headers.get("Refresh")).toBe(
       "0;url=https://stride.sharpen.here/",
     );
     expect(refused.headers.getSetCookie()).toEqual([]);
-    oldest = null;
+    await runInDurableObject(directory, (_, { storage }) => {
+      storage.sql.exec("DELETE FROM app_minimums");
+    });
+    forgetMinimums();
     const later = await exchange(fields);
     expect(later.status).toBe(303);
     expect(await readSessionFrom(later)).toMatchObject({ id: userId });
