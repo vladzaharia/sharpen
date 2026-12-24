@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
-import { numbersOf, spellingsOf } from "../people/facts";
+import { namesOf, numbersOf, spellingsOf } from "../people/facts";
 import {
   dismissedAnnouncements,
   type GameAnnouncement,
@@ -1387,16 +1387,16 @@ export function gamedaySnapshot(
     return rank === "captain" || rank === "alternate" ? rank : null;
   };
   const numbers = numbersOf(sql, ids, game.team_id);
+  const names = namesOf(sql, ids);
   const people = ids
     .map(
       (id) =>
         sql
           .exec<{
             id: string;
-            name: string;
             discord_id: string | null;
           }>(
-            "SELECT people.id, people.name, profiles.discord_id FROM people LEFT JOIN profiles ON profiles.person_id = people.id WHERE people.id = ?",
+            "SELECT people.id, profiles.discord_id FROM people LEFT JOIN profiles ON profiles.person_id = people.id WHERE people.id = ?",
             id,
           )
           .toArray()[0],
@@ -1404,7 +1404,7 @@ export function gamedaySnapshot(
     .filter((row) => row !== undefined)
     .map((row) => ({
       id: row.id,
-      name: row.name,
+      name: names.get(row.id) ?? "",
       number: numbers.get(row.id) ?? "",
       discordId: limited.people.has(row.id) ? null : row.discord_id,
       suspended: suspended.has(row.id),

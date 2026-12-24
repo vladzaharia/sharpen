@@ -7,10 +7,12 @@ import { ownPlayerIdentity } from "../src/player/registration";
 import type { Profiles } from "../src/profiles";
 import { skatingOf } from "../src/stick-puck/times";
 import { markPerson } from "../src/team/card";
+import { gamedaySnapshot } from "../src/team/gameday";
 import { gamedayPlayers, gameRoster } from "../src/team/gameday-home";
 import { addManualPlayer } from "../src/team/manual-player";
 import { teamModule } from "../src/team/module";
 import { teamPage } from "../src/team/page";
+import { penaltyView } from "../src/team/penalty-view";
 import { playersView } from "../src/team/players";
 import { finalCard, resultMessage, resultSummary } from "../src/team/result";
 import { gameStats, leaders } from "../src/team/stats";
@@ -151,6 +153,10 @@ function played(sql: SqlStorage) {
   sql.exec(
     "INSERT INTO game_awards (game_id, person_id, award, set_by, set_at) VALUES ('played', 'fox', 'mvp', 'test', 0)",
   );
+  sql.exec(
+    `INSERT INTO penalties (id, game_id, team_id, seq, person_id, sheet_name, period, class, source, entered_by, created_at)
+     VALUES ('penalty', 'played', 'tA', 1, 'fox', 'Ray Barone', '1', 'minor', 'upload', 'test', 0)`,
+  );
 }
 
 /** The name each surface says for each person. */
@@ -251,6 +257,8 @@ describe("A linked player's name", () => {
         resultMessage(core, "played"),
         finalCard(core, { id: "played" } as Parameters<typeof finalCard>[1]),
         resultSummary(sql, "played"),
+        penaltyView(sql, "played"),
+        gamedaySnapshot(sql, "played", "America/Los_Angeles", NOW),
         ownPlayerIdentity(
           sql,
           { id: PEOPLE[0]?.account ?? "", name: "x" },
@@ -259,6 +267,14 @@ describe("A linked player's name", () => {
         ),
       ]);
       expect(answers).toContain("silver_fox");
+      expect(penaltyView(sql, "played").rows.map((row) => row.name)).toEqual([
+        "silver_fox",
+      ]);
+      expect(
+        gamedaySnapshot(sql, "game", "America/Los_Angeles", NOW)
+          .people.map((row) => row.name)
+          .sort(),
+      ).toEqual(["Owen Own", "silver_fox"]);
       expect(answers).not.toContain("Barone");
     });
   });
