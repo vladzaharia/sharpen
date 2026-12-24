@@ -28,6 +28,7 @@ import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { CA_ONLY, SUB_LIST } from "../../../../src/copy";
 import type { Job } from "../../../../src/shell/jobs";
 import { ApiError, appHref } from "../../../client";
+import { Outline, type Shape } from "../../../outline";
 import { mayPass } from "../../../refusals";
 import { Next } from "../../../shell/next";
 import { Task } from "../../../shell/side";
@@ -42,7 +43,6 @@ import { readFailure } from "../data";
 import { AddGameSheet } from "../game-actions";
 import { useDay } from "./context";
 import { GamesPane } from "./games";
-import { Outline, type Shape } from "./glyphs";
 import { ACTION, inAction } from "./parts";
 
 /** The crest at the head of a gate, once it is known whose page this is. */

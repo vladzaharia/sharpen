@@ -160,7 +160,7 @@ export function GrindFrame() {
     queryKey: [...workspaceKey(guild), "grind-menu"],
     queryFn: ({ signal }) =>
       get<GrindCounts>("/api/sharpening-counts", { guild, signal }),
-    enabled: on && !direct,
+    enabled: on && !direct && scope.operator,
     retry: false,
   });
   // What the bench has read is newer than the count, so it speaks first.

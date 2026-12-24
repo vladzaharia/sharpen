@@ -20,6 +20,7 @@ import {
   WATCH_HEADING,
 } from "../../../../src/copy";
 import { ApiError } from "../../../client";
+import { dutySign } from "../../../duty-sign";
 import { clock, plural } from "../../../team/format";
 import { Button, InFlight } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
@@ -34,7 +35,6 @@ import { arrival, markWord } from "../ops";
 import { PhoneRow } from "../phone";
 import { useNudge } from "./chase";
 import { useDay, useNight } from "./context";
-import { dutySign } from "./glyphs";
 import { useGameLink } from "./parts";
 import { MARKED } from "./roll";
 import { firstName } from "./words";

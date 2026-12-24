@@ -36,6 +36,7 @@ import {
 } from "../../../../src/copy";
 import { gameDay, monthDay, shortDay } from "../../../../src/core/game-clock";
 import { ApiError } from "../../../client";
+import { dutySign } from "../../../duty-sign";
 import { useSessionClock } from "../../../session-clock";
 import { useFrame } from "../../../shell/frame";
 import { Place } from "../../../shell/place";
@@ -46,7 +47,6 @@ import { usePageDetail } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { Meanwhile, OneBlock } from "../bench";
 import { type Home, useGameRead, useHome } from "../data";
-import { dutySign } from "../day/glyphs";
 import { gameLine, TheirCrest, theirCrest } from "../day/parts";
 import {
   against,

@@ -1,9 +1,18 @@
 import type { ReactNode } from "react";
 
-/** A whole sheet of ice with the server's crest at center, for a setup that is done. */
-export function IceSheet({ children }: { children: ReactNode }) {
+/**
+ * A whole sheet of ice with the server's crest at center, for a setup that is
+ * done; bare, its lines are only marked out.
+ */
+export function IceSheet({
+  bare,
+  children,
+}: {
+  bare?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="office-setup__sheet">
+    <div className="office-setup__sheet" data-bare={bare || undefined}>
       <svg
         className="office-setup__rink"
         viewBox="-1 -1 202 87"

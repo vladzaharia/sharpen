@@ -29,6 +29,7 @@ import {
   type EventRoster,
   embedded,
   get,
+  openOutside,
   type SharpeningEvents,
   workspaceKey,
 } from "../../client";
@@ -51,8 +52,10 @@ import { BenchView, keptFor } from "./bench-view";
 import { useBench } from "./frame";
 import { waitingOf } from "./jobs";
 import { CamPicture, FAULTS, Said } from "./scan";
+import { parseCode } from "./scan-code";
 import { handImage, SCAN_JOB, ScanHost } from "./scan-host";
 import { LinkBody } from "./scan-link";
+import { CodeTask } from "./scan-tasks";
 import { GrindPlans, walkSteps } from "./work-tours";
 
 declare module "@tanstack/react-router" {
@@ -69,6 +72,47 @@ function savedTarget(saved: unknown): WorkTarget | undefined {
   if (value?.kind === "adhoc") return { kind: "adhoc" };
   if (value?.kind === "event" && typeof value.id === "string")
     return { kind: "event", id: value.id };
+}
+
+/** Inside Discord there is no camera: a typed label opens in the browser. */
+function CodeOutside() {
+  const [open, setOpen] = useState(false);
+  const [said, setSaid] = useState("");
+  async function look(value: string) {
+    try {
+      const code = parseCode(value, location.origin);
+      const { guildId } = await get<{ guildId: string }>("/api/label", {
+        values: { code },
+      });
+      await openOutside(
+        appHref(`/s/${code}?guild=${encodeURIComponent(guildId)}`),
+      );
+      setOpen(false);
+    } catch (error) {
+      setSaid((error as Error).message);
+    }
+  }
+  return (
+    <>
+      <Button
+        variant="secondary"
+        size="big"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        Enter code
+      </Button>
+      {open && (
+        <CodeTask
+          said={said}
+          onSaid={setSaid}
+          onChange={() => setSaid("")}
+          onCode={look}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
 }
 
 export function Scanner() {
@@ -112,6 +156,7 @@ export function Scanner() {
               >
                 Open scanner in browser
               </ExternalLink>
+              <CodeOutside />
             </Said>
           </div>
         </BenchState>
