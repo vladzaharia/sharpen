@@ -137,56 +137,59 @@ export function PeopleFilters({
         value={text}
         onChange={(event) => onText(event.target.value.slice(0, 100))}
       />
-      <fieldset aria-label="Show">
-        {chip("all", "All", !show && !known && !team, {}, data?.everybody)}
-        {!manager ? (
-          showChip("registered", "Registered")
-        ) : (
-          <>
-            {showChip("players", "Players")}
-            {!!(counts.decide || show === "decide") &&
-              showChip("decide", "To decide")}
-            {teams.length > TEAM_CHIPS + 1 ? (
+      {/* A chip says a count: the line is drawn once, with the list. */}
+      {data && (
+        <fieldset aria-label="Show">
+          {chip("all", "All", !show && !known && !team, {}, data?.everybody)}
+          {!manager ? (
+            showChip("registered", "Registered")
+          ) : (
+            <>
+              {showChip("players", "Players")}
+              {!!(counts.decide || show === "decide") &&
+                showChip("decide", "To decide")}
+              {teams.length > TEAM_CHIPS + 1 ? (
+                <MoreChip
+                  label="Team"
+                  options={teams}
+                  value={team ?? ""}
+                  onChange={(value) =>
+                    apply({ show, known, team: value || undefined })
+                  }
+                />
+              ) : (
+                (data?.teams.length ?? 0) > 0 &&
+                teams.map((one) =>
+                  chip(
+                    one.value,
+                    one.label,
+                    team === one.value,
+                    {
+                      show,
+                      known,
+                      team: team === one.value ? undefined : one.value,
+                    },
+                    one.count,
+                  ),
+                )
+              )}
+              {!!(counts.suspended || show === "suspended") &&
+                showChip("suspended", "Suspended")}
+              {showChip("unlinked", NOT_LINKED)}
               <MoreChip
-                label="Team"
-                options={teams}
-                value={team ?? ""}
-                onChange={(value) =>
-                  apply({ show, known, team: value || undefined })
-                }
+                label="Filters"
+                options={rest}
+                value={where}
+                onChange={(value) => {
+                  const [kind, one] = value.split(":");
+                  apply({ team, ...(one && { [kind as string]: one }) });
+                }}
               />
-            ) : (
-              (data?.teams.length ?? 0) > 0 &&
-              teams.map((one) =>
-                chip(
-                  one.value,
-                  one.label,
-                  team === one.value,
-                  {
-                    show,
-                    known,
-                    team: team === one.value ? undefined : one.value,
-                  },
-                  one.count,
-                ),
-              )
-            )}
-            {!!(counts.suspended || show === "suspended") &&
-              showChip("suspended", "Suspended")}
-            {showChip("unlinked", NOT_LINKED)}
-            <MoreChip
-              label="Filters"
-              options={rest}
-              value={where}
-              onChange={(value) => {
-                const [kind, one] = value.split(":");
-                apply({ team, ...(one && { [kind as string]: one }) });
-              }}
-            />
-          </>
-        )}
-      </fieldset>
-      {children}
+            </>
+          )}
+        </fieldset>
+      )}
+      {data && children}
     </div>
   );
 }
