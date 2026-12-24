@@ -28,7 +28,6 @@ const open = (sql: Sql, now: number) =>
        WHERE h.plus_enabled=1 AND h.film_auto=1 AND g.archived_at IS NULL
        AND g.status IN ('scheduled','final') AND g.kind IN ('game','playoff','scrimmage')
        AND g.ends_at>h.film_from AND g.ends_at>=?4-?3
-       AND coalesce(a.reason,'') NOT IN ('rink','credits')
        AND (a.job IS NULL OR (${unbought("j")} AND a.attempts<3))
        AND NOT EXISTS(SELECT 1 FROM hone_jobs o WHERE o.team_id=g.team_id AND o.game_id=g.id
          AND o.request->>'$.goalieCamera' IS NULL

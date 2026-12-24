@@ -218,7 +218,7 @@ it.each([
   }),
 );
 
-it("asks again for a missing kit after six hours, and never for a rink", () =>
+it("asks again for a missing kit or a rink after six hours", () =>
   run((storage) => {
     const { sql } = storage;
     sql.exec("UPDATE teams SET jerseys=NULL WHERE id='u'");
@@ -227,9 +227,15 @@ it("asks again for a missing kit after six hours, and never for a rink", () =>
     expect(order(storage, now + 5 * HOUR)).toBeUndefined();
     expect(order(storage, now + 6 * HOUR)?.dispatch).toBeDefined();
     expect(auto(sql)).toMatchObject([{ reason: null, attempts: 1 }]);
-    sql.exec("DELETE FROM hone_jobs");
-    sql.exec("UPDATE hone_film_auto SET job=NULL,reason='rink',at=0");
-    expect(order(storage, now + 12 * HOUR)).toBeUndefined();
+  }));
+
+it("orders a game once its rink is corrected", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("UPDATE games SET rink='Renton'");
+    expect(order(storage)).toEqual({ reason: "rink" });
+    sql.exec("UPDATE games SET rink='Sno-King Renton Large Ice'");
+    expect(order(storage, now + 6 * HOUR)?.dispatch).toBeDefined();
   }));
 
 function handRequest(): RunRequest {
@@ -499,7 +505,49 @@ it("orders nothing without monthly credits, and leaves extra credits alone", () 
     expect(
       creditBalance(sql, { teamId: "t", userId: null }, now).available,
     ).toBe(514);
-    expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+    expect(order(storage, now + 5 * HOUR)).toBeUndefined();
+    expect(order(storage, now + 7 * HOUR)).toEqual({ reason: "credits" });
+  }));
+
+// All but 15 of January's 300 monthly credits, or all of them.
+function used(sql: SqlStorage, amount: number) {
+  sql.exec(
+    `INSERT INTO credit_entries(team_id,account,month,amount,included,state,reference,feature,created_at,settled_at,operator_id)
+    VALUES('t','','2030-01',?,300,'used','spent','game',?,1,NULL)`,
+    amount,
+    now,
+  );
+}
+
+it("orders with the new month's credits a game the last month could not", () =>
+  run((storage) => {
+    const { sql } = storage;
+    // 8 pm on January 31 in Los Angeles.
+    const ends = Date.UTC(2030, 1, 1, 4) / 1000;
+    sql.exec("UPDATE games SET starts_at=?,ends_at=?", ends - HOUR, ends);
+    sheet(sql, "a", "9");
+    used(sql, 300);
+    expect(order(storage, ends + 2 * HOUR, bothMonths)).toEqual({
+      reason: "credits",
+    });
+    expect(order(storage, ends + 8 * HOUR, bothMonths)?.dispatch).toBeDefined();
+  }));
+
+it("orders a game once another order's credits come back", () =>
+  run((storage) => {
+    const { sql } = storage;
+    another(sql, "g2", 2, 27);
+    used(sql, 285);
+    const first = admitGame(
+      storage,
+      runtime,
+      { guildId, teamId: "t", gameId: "g2" },
+      now,
+    )?.dispatch?.id as string;
+    expect(order(storage)).toEqual({ reason: "credits" });
+    end(storage, first, { action: "begin" });
+    failed(storage, first, "stopped");
+    expect(order(storage, now + 6 * HOUR)?.dispatch).toBeDefined();
   }));
 
 it.each([
@@ -724,8 +772,10 @@ it("wakes when a game is next due, and not while nothing can change", () =>
       now,
     );
     expect(autoFilmWake(sql, now)).toEqual([(now + 6 * HOUR) * 1000]);
-    sql.exec("UPDATE hone_film_auto SET reason='credits'");
-    expect(autoFilmWake(sql, now)).toEqual([]);
+    for (const reason of ["credits", "rink"]) {
+      sql.exec("UPDATE hone_film_auto SET reason=?", reason);
+      expect(autoFilmWake(sql, now)).toEqual([(now + 6 * HOUR) * 1000]);
+    }
     sql.exec("DELETE FROM hone_film_auto");
     sql.exec("UPDATE team_hone SET film_auto=0");
     expect(autoFilmWake(sql, now)).toEqual([]);
