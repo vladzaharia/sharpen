@@ -926,7 +926,8 @@ let ofPage: ShellHistory | undefined;
 /** One for a page, whoever asks. A second one would read the first one's writes as moves and
  * write its own old address over them. */
 export function browserHistory(): ShellHistory {
-  return (ofPage ??= make());
+  if (!ofPage) ofPage = make();
+  return ofPage;
 }
 
 function make(): ShellHistory {
