@@ -14,12 +14,8 @@ import {
 } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
-import { jerseyEmoji, scoreEmoji } from "../src/emojis";
-import { Profiles } from "../src/profiles";
-import { cardMessage } from "../src/team/card";
 import type { GamedayCaller } from "../src/team/gameday";
 import { applyGamedayOp } from "../src/team/gameday";
-import { type GameRow, onChanged } from "../src/team/games";
 import { applySheet } from "../src/team/league/sheet";
 import { teamModule } from "../src/team/module";
 import {
@@ -171,13 +167,6 @@ beforeEach(async () => {
     });
   });
 });
-
-type Node = { components?: Node[] };
-const components = (message: unknown): Node[] => {
-  const walk = (node: Node): Node[] =>
-    (node.components ?? []).flatMap((child) => [child, ...walk(child)]);
-  return walk(message as Node);
-};
 
 describe("game details scoring", () => {
   it("reads our goals in order, preserving exact numbers, OT and unknowns without exposing references", async () => {
@@ -782,6 +771,30 @@ describe("what a final asks of the Captain", () => {
       const wakes = askWakes(core, NOW);
       expect(wakes.length).toBeGreaterThan(0);
       expect(wakes.filter((at) => at >= far)).toEqual([]);
+    });
+  });
+
+  it("wakes for the next game of a team with a Captain, past a sooner one without", async () => {
+    await unplayed();
+    await inServer((core, sql) => {
+      core.storage.kv.put("guild-id", guildId);
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t2', 'No Captain')");
+      sql.exec("DELETE FROM games");
+      for (const [id, team, days] of [
+        ["sooner", "t2", 1],
+        ["later", "t1", 3],
+      ] as const)
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'America/Los_Angeles', '2030-01-02', '12:00', 'Wolves', 'manual', 'scheduled', 0, 0)`,
+          id,
+          team,
+          NOW + days * 86400,
+          NOW + days * 86400 + HOUR,
+        );
+      expect(Math.min(...askWakes(core, NOW))).toBeGreaterThanOrEqual(
+        (NOW + 3 * 86400 + HOUR) * 1000,
+      );
     });
   });
 

@@ -204,13 +204,22 @@ function asks(core: Core, now: number): Ask[] {
   const { sql } = core.storage;
   const out: Ask[] = [];
   // This runs after every write: the games just over, and of those to come only the next to end, for its wake.
+  // The next of a team that has a Captain: another team's game would never be asked about.
+  const captained = JSON.stringify(
+    sql
+      .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+      .toArray()
+      .filter((team) => currentCa(core, team.id).length)
+      .map((team) => team.id),
+  );
   const open =
     "opponent <> '' AND status IN ('scheduled', 'final') AND archived_at IS NULL";
   for (const { id } of sql
     .exec<{ id: string }>(
-      `SELECT id FROM games WHERE ${open} AND ends_at > ? AND ends_at <= COALESCE((SELECT MIN(ends_at) FROM games WHERE ${open} AND ends_at > ?), ?)`,
+      `SELECT id FROM games WHERE ${open} AND ends_at > ? AND ends_at <= COALESCE((SELECT MIN(ends_at) FROM games WHERE ${open} AND ends_at > ? AND team_id IN (SELECT value FROM json_each(?))), ?)`,
       now - OVER,
       now,
+      captained,
       now,
     )
     .toArray()) {
