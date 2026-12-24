@@ -1,5 +1,6 @@
 import { authenticate } from "../auth";
 import type { Env } from "../env";
+import { jsonObject } from "../request-body";
 import { sessionWorkshop } from "../review/access";
 
 export function creditPage(url: URL) {
@@ -41,15 +42,13 @@ export async function creditRoute(
   if (auth instanceof Response) return auth;
   if (writing) {
     const { guildId, session, actor } = auth;
-    const body = await request
-      .json<{ team?: unknown; filmAuto?: unknown } | null>()
-      .catch(() => null);
+    const body = await jsonObject(request, 1_000);
     const workshop = sessionWorkshop(env, session, guildId);
     await workshop.bootstrap(guildId);
     const reply = await workshop.filmAutoSwitch(
       actor,
-      body?.team,
-      body?.filmAuto,
+      body.team,
+      body.filmAuto,
     );
     return "error" in reply
       ? creditJson({ error: reply.error }, reply.status)
