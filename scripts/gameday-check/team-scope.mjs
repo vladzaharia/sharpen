@@ -141,6 +141,11 @@ export async function run(h, size) {
       `${url("/team/find-sub")}&team=t1&game=${id}&kind=skater&position=C`;
     await page.goto(find("g1"));
     await page.getByRole("button", { name: "Start asking" }).waitFor();
+    // Below the side's width the asking covers the header: it is closed before the team changes.
+    if (page.viewportSize().width < 1100) {
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+    }
     await switchTo(page, "Red Team");
     await page.waitForURL(home("t2"));
     await page.getByText("vs Hawks").first().waitFor();

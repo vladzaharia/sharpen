@@ -19,6 +19,8 @@ const PATH = "/api/gameday/bench/events";
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, game } = h;
   const now = at("2026-12-12T18:00:00-08:00");
+  // A field names the event's zone only to someone outside it: the viewer is pinned outside PT.
+  const away = { timezoneId: "UTC" };
   /** Serve the events route from a list the check can change. */
   const serve = async (t, state) => {
     t.posts = [];
@@ -109,12 +111,21 @@ export async function run(h, size) {
     await t.page.getByRole("menuitem", { name: "Add event" }).click();
   };
   const titles = (t) => list(t).locator(".list-row__name").allTextContents();
+  // A task stands beside the page at the desktop width and on a sheet below it.
+  const task = (t, name) =>
+    t.page
+      .getByRole("dialog", { name })
+      .or(t.page.getByRole("region", { name }));
 
   // A player is not offered the form.
   {
-    const t = await open(size, (s) => {
-      s.teams = [];
-    });
+    const t = await open(
+      size,
+      (s) => {
+        s.teams = [];
+      },
+      away,
+    );
     await serve(t, { events: [] });
     await t.page.goto(url());
     await t.page.waitForLoadState("networkidle");
@@ -138,13 +149,17 @@ export async function run(h, size) {
       ),
     ],
   };
-  const t = await open(size, (s) => {
-    s.now = now;
-    s.games = [
-      game("g2", { startsAt: now + 2 * 86400 }),
-      game("g3", { startsAt: now + 5 * 86400 }),
-    ];
-  });
+  const t = await open(
+    size,
+    (s) => {
+      s.now = now;
+      s.games = [
+        game("g2", { startsAt: now + 2 * 86400 }),
+        game("g3", { startsAt: now + 5 * 86400 }),
+      ];
+    },
+    away,
+  );
   await t.page.clock.install({ time: now * 1000 });
   await serve(t, state);
   await t.page.goto(url());
@@ -169,7 +184,7 @@ export async function run(h, size) {
   };
   const head = await placed();
   await addEvent(t);
-  const dialog = t.page.getByRole("dialog", { name: "Add event" });
+  const dialog = task(t, "Add event");
   await dialog.getByLabel("Title").waitFor();
   await dialog.getByText("The team sees the title and place.").waitFor();
   await noOverflow(t, "event form");
@@ -177,25 +192,25 @@ export async function run(h, size) {
   await dialog.getByLabel("Title").fill("Skills clinic");
   await dialog.getByLabel("Date", { exact: true }).fill("2027-03-14");
   await dialog.getByLabel("Start").fill("02:30");
-  await dialog.getByLabel("End · PT").fill("03:30");
+  await dialog.getByLabel("End, PT").fill("03:30");
   const submit = dialog.getByRole("button", { name: "Add event" });
   await submit.click();
   await dialog.getByText("That time doesn’t exist on Mar 14.").waitFor();
   await shot(t, "event-form-errors");
   await dialog.getByLabel("Date", { exact: true }).fill("2027-11-07");
   await dialog.getByLabel("Start").fill("01:30");
-  await dialog.getByLabel("End · PT").fill("03:30");
+  await dialog.getByLabel("End, PT").fill("03:30");
   await submit.click();
   await dialog
     .getByText("That time happens twice on Nov 7. Choose another.")
     .waitFor();
   await dialog.getByLabel("Date", { exact: true }).fill("2027-03-20");
   await dialog.getByLabel("Start").fill("19:00");
-  await dialog.getByLabel("End · PT").fill("18:00");
+  await dialog.getByLabel("End, PT").fill("18:00");
   await submit.click();
   await dialog.getByText("The end must be after the start.").waitFor();
   assert.equal(t.posts.length, 0, "a refused time was sent");
-  await dialog.getByLabel("End · PT").fill("20:00");
+  await dialog.getByLabel("End, PT").fill("20:00");
   await dialog.getByLabel("Place").fill("Rink 2");
   const added = await sent(t, () => submit.click());
   assert.deepEqual(
@@ -228,7 +243,7 @@ export async function run(h, size) {
   await t.page
     .getByRole("button", { name: "Edit event Skills clinic" })
     .click();
-  const edit = t.page.getByRole("dialog", { name: "Edit event" });
+  const edit = task(t, "Edit event");
   await edit.getByLabel("Title").waitFor();
   assert.equal(await edit.getByLabel("Start").inputValue(), "19:00");
   await shot(t, "event-edit");
@@ -247,9 +262,7 @@ export async function run(h, size) {
   await t.page.getByRole("button", { name: "Edit event Skills night" }).click();
   await edit.getByLabel("Title").fill("Mine");
   await edit.getByRole("button", { name: "Save changes" }).click();
-  await edit
-    .getByText("Sam changed this event. Your changes are still here.")
-    .waitFor();
+  await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Mine");
   const again = await sent(t, () =>
     edit.getByRole("button", { name: "Save changes" }).click(),
@@ -261,7 +274,7 @@ export async function run(h, size) {
   // Cancel says nobody is messaged.
   await t.page.getByRole("button", { name: "Edit event Mine" }).click();
   await edit.getByRole("button", { name: "Cancel event" }).click();
-  const confirm = t.page.getByRole("dialog", { name: "Cancel this event?" });
+  const confirm = t.page.getByRole("dialog", { name: "Cancel Mine?" });
   await confirm.waitFor();
   await confirm.getByText("No one is messaged.", { exact: false }).waitFor();
   await shot(t, "event-cancel");
@@ -274,11 +287,11 @@ export async function run(h, size) {
   // Offline: the change is kept, shown as waiting, and sent when the network is back.
   await t.context.setOffline(true);
   await addEvent(t);
-  const late = t.page.getByRole("dialog", { name: "Add event" });
+  const late = task(t, "Add event");
   await late.getByLabel("Title").fill("Pizza after");
   await late.getByLabel("Date", { exact: true }).fill("2027-03-21");
   await late.getByLabel("Start").fill("20:00");
-  await late.getByLabel("End · PT").fill("21:00");
+  await late.getByLabel("End, PT").fill("21:00");
   await late.getByRole("button", { name: "Add event" }).click();
   await late.waitFor({ state: "hidden" });
   const waiting = row(t, "Pizza after");
@@ -306,9 +319,7 @@ export async function run(h, size) {
   await row(t, "Queued edit").getByText("To send").waitFor();
   state.conflict = true;
   await t.context.setOffline(false);
-  await edit
-    .getByText("Sam changed this event. Your changes are still here.")
-    .waitFor();
+  await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Queued edit");
   const resumed = await sent(t, () =>
     edit.getByRole("button", { name: "Save changes" }).click(),
@@ -335,11 +346,11 @@ export async function run(h, size) {
   // An add sent twice (the first answer lost) is one event.
   state.drop = true;
   await addEvent(t);
-  const twice = t.page.getByRole("dialog", { name: "Add event" });
+  const twice = task(t, "Add event");
   await twice.getByLabel("Title").fill("Twice");
   await twice.getByLabel("Date", { exact: true }).fill("2027-04-02");
   await twice.getByLabel("Start").fill("18:00");
-  await twice.getByLabel("End · PT").fill("19:00");
+  await twice.getByLabel("End, PT").fill("19:00");
   await twice.getByRole("button", { name: "Add event" }).click();
   await twice.waitFor({ state: "hidden" });
   await row(t, "Twice")
@@ -350,4 +361,180 @@ export async function run(h, size) {
   assert.equal(new Set(sends.map((p) => p.requestId)).size, 1);
   assert.equal(await row(t, "Twice").count(), 1);
   await t.context.close();
+
+  // The team's events page: what was added is the one shown, with the keys on its name.
+  {
+    const page = await open(
+      size,
+      (s) => {
+        s.now = now;
+      },
+      away,
+    );
+    const p = page.page;
+    await p.clock.install({ time: now * 1000 });
+    await serve(page, {
+      events: [
+        seed(
+          "e1",
+          "Team dinner",
+          "2026-12-20T18:00:00-08:00",
+          "2026-12-20T20:00:00-08:00",
+        ),
+      ].map((event) => ({
+        ...event,
+        answers: [],
+        counts: { in: 0, maybe: 0, out: 0 },
+      })),
+    });
+    await p.route(`${h.origin}/api/gameday/players**`, (route) =>
+      route.fulfill({
+        json: {
+          count: 1,
+          groups: [
+            { players: [{ personId: "p1", name: "Alex", number: "88" }] },
+          ],
+          csrf: "csrf",
+          guildId: h.guildId,
+          viewer: page.server.viewer,
+        },
+      }),
+    );
+    await p.goto(url("/team/events"));
+    // Nobody has answered: the band says it, and the side names who has not.
+    await p.getByRole("heading", { name: /^No reply/ }).waitFor();
+    assert.equal(await p.getByText("No replies yet").count(), 1);
+    await p.getByRole("button", { name: "Add event" }).first().click();
+    const form = task(page, "Add event");
+    await form.getByLabel("Title").fill("Film night");
+    await form.getByLabel("Date", { exact: true }).fill("2026-12-28");
+    await form.getByLabel("Start").fill("19:00");
+    await form.getByLabel("End, PT").fill("21:00");
+    await form.getByRole("button", { name: "Add event" }).click();
+    await form.waitFor({ state: "hidden" });
+    await p.waitForFunction(
+      () => {
+        const at = document.activeElement;
+        return (
+          at?.matches(".rally-events-page__band h2") &&
+          /film\s*night/i.test(at.textContent)
+        );
+      },
+      undefined,
+      { timeout: 5000 },
+    );
+    await noOverflow(page, "added event");
+    await shot(page, "event-added");
+    await page.context.close();
+  }
+
+  // An added event that no read holds is opened once: another one opened after it stays.
+  if (size[0] === "desktop") {
+    const page = await open(
+      size,
+      (s) => {
+        s.now = now;
+      },
+      away,
+    );
+    const p = page.page;
+    await p.clock.install({ time: now * 1000 });
+    const coming = [
+      ["e1", "Team dinner", "2026-12-20"],
+      ["e2", "Skate night", "2026-12-22"],
+    ].map(([id, title, day]) => ({
+      ...seed(id, title, `${day}T18:00:00-08:00`, `${day}T20:00:00-08:00`),
+      answers: [],
+      counts: { in: 0, maybe: 0, out: 0 },
+    }));
+    await serve(page, { events: [...coming] });
+    await p.route(`${h.origin}${PATH}**`, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            json: {
+              events: coming,
+              mayManage: true,
+              timeZone: "America/Los_Angeles",
+              csrf: "csrf",
+              guildId: h.guildId,
+              viewer: page.server.viewer,
+            },
+          })
+        : route.fallback(),
+    );
+    await p.route(`${h.origin}/api/gameday/players**`, (route) =>
+      route.fulfill({
+        json: {
+          count: 0,
+          groups: [],
+          csrf: "csrf",
+          guildId: h.guildId,
+          viewer: page.server.viewer,
+        },
+      }),
+    );
+    await p.goto(url("/team/events"));
+    await p.getByRole("button", { name: "Add event" }).first().click();
+    const form = task(page, "Add event");
+    await form.getByLabel("Title").fill("Old night");
+    await form.getByLabel("Date", { exact: true }).fill("2026-12-28");
+    await form.getByLabel("Start").fill("19:00");
+    await form.getByLabel("End, PT").fill("21:00");
+    await form.getByRole("button", { name: "Add event" }).click();
+    await form.waitFor({ state: "hidden" });
+    await p.waitForURL(/detail|event/);
+    await p.getByText("Skate night").last().click();
+    const band = p.locator(".rally-events-page__band h2");
+    await band.filter({ hasText: /skate\s*night/i }).waitFor({ timeout: 5000 });
+    // The jump back took one frame after the choice.
+    await p.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          ),
+        ),
+    );
+    await p.clock.runFor(500);
+    assert.match(await band.textContent(), /skate\s*night/i);
+    await page.context.close();
+  }
+
+  // A read that failed is not an event that is gone.
+  {
+    const page = await open(
+      size,
+      (s) => {
+        s.now = now;
+      },
+      away,
+    );
+    const p = page.page;
+    await p.clock.install({ time: now * 1000 });
+    await serve(page, {
+      events: [
+        seed(
+          "e1",
+          "Team dinner",
+          "2026-12-20T18:00:00-08:00",
+          "2026-12-20T20:00:00-08:00",
+        ),
+      ],
+    });
+    let failed = 0;
+    await p.route(`${origin}${PATH}?*`, (route) => {
+      const from = Number(
+        new URL(route.request().url()).searchParams.get("from"),
+      );
+      if (from > now - 2 * 86400) return route.fallback();
+      failed++;
+      return route.fulfill({ status: 500, json: { error: "No." } });
+    });
+    await p.goto(`${url("/team/events")}&event=lately`);
+    await p.getByText("Couldn’t load events.").first().waitFor();
+    assert.ok(failed > 0, "the past read was not refused");
+    assert.equal(await p.getByText("Event not found").count(), 0);
+    await shot(page, "event-read-failed");
+    await page.context.close();
+  }
 }

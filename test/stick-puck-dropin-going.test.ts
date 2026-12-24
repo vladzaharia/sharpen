@@ -466,7 +466,7 @@ describe("I'm going for drop-ins", () => {
     for (const id of [BUTTON, `sp:dropin-day:${WEEK}:kraken`, PICK]) {
       const reply = await handled(press(id, MAYA));
       expect(reply.type).toBe(4);
-      expect(words(reply)).toContain("Ice times are off");
+      expect(words(reply)).toContain("Ice Times are off");
     }
     expect(await rows()).toEqual([]);
   });

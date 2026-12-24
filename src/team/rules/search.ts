@@ -1,6 +1,13 @@
 import { BOOK_REGISTRY, type BookId } from "./books/books";
 import type { RuleView } from "./store";
 
+/** What a search reads of a rule. */
+type Searched = Pick<
+  RuleView,
+  "group" | "title" | "body" | "citation" | "topic"
+> &
+  Partial<Pick<RuleView, "provider" | "replaces">>;
+
 /** A word a reader may type and the words it also stands for. */
 const SYNONYMS = new Map<string, string[][]>([
   ["pim", [["penalty", "minutes"]]],
@@ -25,7 +32,10 @@ export const typedWords = (query: string) =>
   words(query.trim().slice(0, 100)).slice(0, 10);
 
 /** Entries whose title, text, citation or topic have a word starting with every typed word (or a synonym). */
-export function searchRules(entries: RuleView[], query: string): RuleView[] {
+export function searchRules<T extends Searched>(
+  entries: T[],
+  query: string,
+): T[] {
   const typed = typedWords(query);
   if (!typed.length) return entries;
   return entries.filter((entry) => {

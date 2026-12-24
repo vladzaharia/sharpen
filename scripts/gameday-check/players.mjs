@@ -49,7 +49,7 @@ const full = [
   player("b2", "Ned", "", []),
 ];
 
-/** Players: grouped by position, the exceptions marked, a row opens a read-only sheet. */
+/** Players: counted by position, the exceptions marked, a sweater opens the player's page. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin } = h;
   const serve = (t, body) =>
@@ -66,57 +66,57 @@ export async function run(h, size) {
   const t = await open(size);
   await serve(t, read(full));
   await t.page.goto(url("/team/players"));
-  await t.page.getByRole("heading", { name: /Blue Team/, level: 2 }).waitFor();
-  for (const word of ["Skaters", "Goalies", "No position"])
-    await t.page
-      .getByRole("heading", { name: new RegExp(word), level: 3 })
-      .waitFor();
-  const rows = t.page.locator(".gd-players .player-row");
+  // The team stands on its rail: how many, then each position's share.
+  await t.page.getByText(`${full.length} players`).waitFor();
+  await t.page.getByText("Centers 3, Wings 2, Defense 3, Goalies 2").waitFor();
+  const rows = t.page.locator(".stride-season__rail a[data-player]");
   assert.equal(await rows.count(), full.length);
-  for (const word of ["Centers", "Wings", "Defense"])
-    await t.page
-      .getByRole("heading", { name: new RegExp(word), level: 4 })
-      .waitFor();
   assert.equal(await t.page.locator("[data-me]").count(), 1);
-  assert.match(await t.page.locator("[data-me]").textContent(), /Sam/);
-  assert.equal(await t.page.getByRole("button", { name: /Ned/ }).count(), 1);
+  assert.match(await t.page.locator("[data-me]").textContent(), /You/);
+  assert.equal(await t.page.getByRole("link", { name: /Ned/ }).count(), 1);
   assert.equal(await t.page.getByText(/L1|Tier|Rating|\+1206/).count(), 0);
-  assert.equal(await t.page.getByText("Suspended").count(), 2);
-  assert.equal(await t.page.getByText("No contact").count(), 2);
+  // A suspension and a missing contact show together, the suspension first.
+  const marks = t.page.locator(".rally-roster__mark");
+  assert.equal(await marks.filter({ hasText: "Suspended" }).count(), 2);
+  assert.equal(await marks.filter({ hasText: "No contact" }).count(), 2);
   assert.equal(await t.page.getByText("Captain").count(), 1);
   assert.equal(await t.page.getByText("Alternate").count(), 1);
-  // A player with contact and no suspension has no badge.
+  // A player with contact and no suspension has no mark.
   assert.equal(
-    await rows.filter({ hasText: "Kim" }).locator(".badge").count(),
+    await rows
+      .filter({ hasText: "Kim" })
+      .locator(".rally-roster__mark")
+      .count(),
     0,
   );
   await noOverflow(t, "players");
   await shot(t, "players");
 
-  await t.page.getByRole("button", { name: /Lee/ }).click();
-  const sheet = t.page.getByRole("dialog", { name: "Lee" });
-  await sheet.waitFor();
-  await sheet.getByText("Suspended").waitFor();
-  await sheet.getByText("Defense").waitFor();
+  // A player has a page of their own, at its own address.
+  await t.page.getByRole("link", { name: /Lee/ }).click();
+  const named = (name) =>
+    t.page.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) });
+  await named("Lee").waitFor();
+  await t.page.locator(".badge", { hasText: "Suspended" }).waitFor();
+  await t.page.getByText("Defense", { exact: true }).first().waitFor();
   for (const word of ["L1", /\d{3}.\d{4}/])
-    assert.equal(await sheet.getByText(word).count(), 0, `sheet shows ${word}`);
+    assert.equal(await t.page.getByText(word).count(), 0, `page shows ${word}`);
+  await noOverflow(t, "player page");
   await shot(t, "players-suspended");
   const detail = new URL(t.page.url());
   assert.equal(detail.searchParams.get("player"), "a7");
-  assert.equal(detail.searchParams.get("team"), "t1");
   await t.page.goBack();
-  await sheet.waitFor({ state: "detached" });
+  await named("Lee").waitFor({ state: "detached" });
   await t.page.goForward();
-  await sheet.waitFor();
+  await named("Lee").waitFor();
   assert.equal(t.page.url(), detail.href);
-  await t.page.keyboard.press("Escape");
-  await sheet.waitFor({ state: "detached" });
+  await t.page.getByRole("button", { name: `All ${full.length}` }).click();
+  await rows.first().waitFor();
 
-  await t.page.getByRole("button", { name: /Wes/ }).click();
-  const quiet = t.page.getByRole("dialog", { name: "Wes" });
-  await quiet.getByText("No contact").waitFor();
+  await t.page.getByRole("link", { name: /Wes/ }).click();
+  await named("Wes").waitFor();
   await shot(t, "players-no-contact");
-  // A standalone window has no address bar, and the sheet covers the app header.
+  // A standalone window has no address bar: the header shares the page.
   await t.page.addInitScript(() => {
     Object.defineProperties(navigator, {
       standalone: { value: true },
@@ -125,34 +125,19 @@ export async function run(h, size) {
     });
   });
   await t.page.goto(detail.href);
-  await sheet.getByText("Defense").waitFor();
+  await named("Lee").waitFor();
   await shot(t, "players-shared");
-  await sheet.getByRole("button", { name: "Share link" }).click();
+  await t.page.getByRole("button", { name: "Share link" }).click();
   const copy = t.page.getByRole("dialog", { name: "Copy link" });
   assert.equal(await copy.getByLabel("Page link").inputValue(), detail.href);
   await copy.getByRole("button", { name: "Done" }).click();
   await copy.waitFor({ state: "detached" });
-  await t.page.keyboard.press("Escape");
-  await sheet.waitFor({ state: "detached" });
-  assert.equal(new URL(t.page.url()).searchParams.has("player"), false);
-  await t.page.getByRole("button", { name: /Max Eichenberger-Hill/ }).click();
-  const marked = t.page.getByRole("dialog", { name: "Max Eichenberger-Hill" });
-  await marked.getByRole("button", { name: "Share link" }).waitFor();
-  await marked.getByText("No contact").waitFor();
-  await marked.getByText("Suspended").waitFor();
-  assert.ok(
-    await marked
-      .locator(".gd-sheet-who")
-      .evaluate((who) => who.scrollWidth <= who.clientWidth),
-    "The name and both badges leave room for Share and Close",
-  );
-  await shot(t, "players-shared-marks");
   await t.context.close();
 
   const empty = await open(size);
   await serve(empty, read([]));
   await empty.page.goto(url("/team/players"));
-  await empty.page.getByText("No players.").waitFor();
+  await empty.page.getByRole("heading", { name: "No players" }).waitFor();
   await shot(empty, "players-none");
   await empty.context.close();
 }

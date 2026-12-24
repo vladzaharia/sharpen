@@ -1,8 +1,8 @@
 import { Crest } from "../../../packages/ui/src";
+import { bestAt, type SeasonGame } from "../../parts/season/log";
 import { outcomeOf, recordOf } from "../calendar/record";
 import type { StatsLine } from "./api";
 import { GameDetailsLink } from "./game-link";
-import { bestAt, type SeasonGame } from "./season-log";
 import { monthDay, plural } from "./shared";
 
 const zero = (value: number) => (value ? undefined : true);

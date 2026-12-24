@@ -1,121 +1,75 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
-import {
-  RULEBOOK,
-  RULES_CLEAR,
-  RULES_NONE,
-  RULES_NONE_FOUND,
-  RULES_OFFLINE,
-} from "../../../../src/copy";
-import type { rulesView } from "../../../../src/team/rules/api";
-import { searchRules } from "../../../../src/team/rules/search";
-import { ApiError, get } from "../../../client";
-import { RuleLibrary, RuleLookup } from "../../../team/rule-library";
-import {
-  AllRules,
-  useLinkedEntries,
-  useRuleLink,
-} from "../../../team/rule-link";
-import { Button, Empty, Pending } from "../../../ui";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
+import type { Paint } from "../../../../packages/ui/src/paint";
+import { RULEBOOK } from "../../../../src/copy";
+import type { gamedayRules } from "../../../../src/team/rules/gameday";
+import { get } from "../../../client";
+import { RulebookPage } from "../../../parts/rulebook/page";
+import { useRuleLink } from "../../../team/rule-link";
+import { useRulebookBack } from "../../rulebook-link";
 import { retryRead } from "../data";
+import { useFieldTop } from "../field-top";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
-import { ListFailure } from "../home";
 
 export const title = RULEBOOK;
 
-type Read = ReturnType<typeof rulesView>;
+/** The bar over the page takes the paint of the view. */
+function Frame({ paint, children }: { paint: Paint; children: ReactNode }) {
+  useFieldTop(paint);
+  return children;
+}
 
-/** The rules a team plays under: league rules first, then USA Hockey's; read from the last load when offline. */
 export default function Rules({ team, guild }: ViewProps) {
   const online = useOnline();
-  const { target, clear, select, text, topic } = useRuleLink();
+  const link = useRuleLink();
   const read = useQuery({
     queryKey: [...todayKey(guild), "rules", team.id],
     queryFn: ({ signal }) =>
-      get<Read>("/api/gameday/rules", {
+      get<ReturnType<typeof gamedayRules>>("/api/gameday/rules", {
         guild,
         values: { team: team.id },
         signal,
       }),
     retry: retryRead,
-    ...(target && { refetchOnMount: "always" as const }),
+    ...(link.target && { refetchOnMount: "always" as const }),
   });
-  const search = useRef<HTMLInputElement>(null);
-  // "/" jumps to the search field, unless a field already has the keys.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (
-        event.key !== "/" ||
-        event.metaKey ||
-        event.ctrlKey ||
-        target?.closest("input, textarea, select, [contenteditable]")
-      )
-        return;
-      event.preventDefault();
-      search.current?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
-  const entries = useLinkedEntries(read.data?.entries, target);
-  const found = useMemo(
+  const data = useMemo(
     () =>
-      target
-        ? (entries ?? [])
-        : searchRules(
-            topic
-              ? (entries ?? []).filter((e) => e.topic === topic)
-              : (entries ?? []),
-            text,
-          ),
-    [entries, text, topic, target],
+      read.data && {
+        groups: read.data.groups,
+        entries: read.data.entries.map((rule) => ({
+          ...rule,
+          decides: rule.league_decides === 1,
+        })),
+        facts: read.data.facts,
+      },
+    [read.data],
   );
-  if (
-    !read.data ||
-    (target && (!read.isFetchedAfterMount || read.isError || read.isPaused))
-  ) {
-    if (read.error || read.isPaused)
-      return (
-        <ListFailure
-          error={
-            !online || !(read.error instanceof ApiError)
-              ? new Error(RULES_OFFLINE)
-              : read.error
-          }
-          online={online}
-          retry={() => void read.refetch()}
-        />
-      );
-    return <Pending />;
-  }
-  const topics = read.data.topics.filter((one) =>
-    read.data.entries.some((e) => e.topic === one),
-  );
-  if (read.data.groups.length === 0) return <Empty>{RULES_NONE}</Empty>;
+  const from = useRulebookBack(true, team.id);
   return (
-    <RuleLookup
-      inputRef={search}
-      search={target ? "" : text}
-      onSearch={(text) => select({ text })}
-      topics={topics}
-      topic={target ? "" : topic}
-      onTopic={(topic) => select({ topic })}
-    >
-      {target && <AllRules clear={clear} />}
-      {found.length === 0 ? (
-        <Empty action={<Button onClick={clear}>{RULES_CLEAR}</Button>}>
-          {RULES_NONE_FOUND}
-        </Empty>
-      ) : (
-        <RuleLibrary
-          groups={read.data.groups}
-          entries={found}
-          expanded={!!(target || text.trim() || topic)}
-          entryClassName="gd-rule"
-        />
-      )}
-    </RuleLookup>
+    <RulebookPage
+      link={link}
+      read={read}
+      data={data}
+      online={online}
+      Frame={Frame}
+      back={
+        from?.label &&
+        from.label !== "Settings" && (
+          <Link
+            to={from.to}
+            params={from.params}
+            search={from.search}
+            replace={from.replace}
+          >
+            <ArrowLeft aria-hidden />
+            {from.label === "game" ? "Game" : from.label}
+          </Link>
+        )
+      }
+    />
   );
 }

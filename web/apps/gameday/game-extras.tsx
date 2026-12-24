@@ -1,10 +1,10 @@
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
-import { EVENT_ADD, EVENT_TO_SEND } from "../../../src/copy";
-import { Button, Notice } from "../../ui";
+import { Group, RowList } from "../../../packages/ui/src";
+import { EVENT_ADD } from "../../../src/copy";
+import { Button } from "../../ui";
 import { HoneFooter, useCurrentFilmAccess } from "../hone/entry";
-import { RallyEventRow } from "./calendar-event";
-import { reviewReason } from "./event-model";
+import { EventNotes, EventRow } from "./day/event-row";
 import { useTeamEvents } from "./events";
 import { GameFilm } from "./film";
 import type { ScreenProps } from "./frame";
@@ -20,14 +20,10 @@ function GameEvents({ game, now }: { game: Game; now: number }) {
     timeZone: game.timeZone,
     serverClock: game.serverClock,
   });
-  const check = events.rows.find(
-    ({ event, pending }) =>
-      !pending && !event.cancelled && reviewReason(event.game),
-  );
   return (
-    <section className="gd-linked-events">
-      <header>
-        <h2>Team events</h2>
+    <Group
+      name="Team events"
+      action={
         <Button
           variant="quiet"
           aria-label={EVENT_ADD}
@@ -37,31 +33,23 @@ function GameEvents({ game, now }: { game: Game; now: number }) {
         >
           <Plus size={16} aria-hidden /> Add
         </Button>
-      </header>
-      {check && (
-        <Notice tone="warning">
-          {reviewReason(check.event.game)} · Check the event time
-        </Notice>
-      )}
-      {events.pendingLink && <Notice>Event link · {EVENT_TO_SEND}</Notice>}
+      }
+    >
       {events.rows.length > 0 && (
-        <ul className="calendar-list">
+        <RowList label="Team events" cells={{ lead: true, action: true }}>
           {events.rows.map((row) => (
-            <RallyEventRow
+            <EventRow
               key={row.event.id}
+              events={events}
               row={row}
               now={now}
               zone={game.timeZone}
-              teamName={game.team?.name}
-              onEdit={() => events.edit(row.event.id)}
-              onReplies={() => events.replies(row.event.id)}
             />
           ))}
-        </ul>
+        </RowList>
       )}
-      {events.denied && events.failure}
-      {events.layers}
-    </section>
+      <EventNotes events={events} />
+    </Group>
   );
 }
 
@@ -92,7 +80,11 @@ function useMayRead({ game, guild }: ScreenProps) {
 
 export function GameNoticeFor({ props }: { props: ScreenProps }) {
   return useMayRead(props) ? (
-    <RallyNotice game={props.game} now={props.time.nowMs / 1000} />
+    <RallyNotice
+      game={props.game}
+      now={props.time.nowMs / 1000}
+      home={props.home}
+    />
   ) : null;
 }
 
@@ -104,7 +96,7 @@ export function GameExtras({
   props: ScreenProps;
   said?: ReactNode;
 }) {
-  const { game, home, time } = props;
+  const { game, time } = props;
   const { team } = useRallyQueues();
   if (!useMayRead(props)) return null;
   const now = time.nowMs / 1000;
@@ -124,7 +116,7 @@ export function GameExtras({
       )}
       {said ?? (
         <>
-          <RallyAnnouncements game={game} now={now} home={home} />
+          <RallyAnnouncements game={game} now={now} />
           <GameEvents game={game} now={now} />
         </>
       )}

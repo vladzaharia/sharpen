@@ -391,7 +391,8 @@ export async function checkMySignIn(page, state, { surface, open }) {
     state.hold = pending();
     const removing = state.writes.length;
     const go = confirm.getByRole("button", { name: "Remove", exact: true });
-    await go.click();
+    // By key: Safari gives a clicked button no focus, and busy must not lose a held one.
+    await go.press("Enter");
     await page.waitForFunction(() =>
       [...document.querySelectorAll("[role=dialog] button")].some(
         (button) =>

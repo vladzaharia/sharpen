@@ -31,7 +31,7 @@ export const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
 /** "13:30" -> "1:30": the wall time a person typed, hours unpadded. */
-const wall = (time: string) => {
+export const wall = (time: string) => {
   const [hour = 0, minute = "00"] = time.split(":");
   return `${Number(hour) % 12 || 12}:${minute}`;
 };

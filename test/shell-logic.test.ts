@@ -44,7 +44,7 @@ describe("groups of places", () => {
         ]);
     }
   });
-  it("puts sharpening before ice in Front Office, and alone in Grind", () => {
+  it("puts sharpening before ice and the operator last in Front Office, and sharpening alone in Grind", () => {
     expect(names("dashboard", "plus")).toEqual([
       "Games",
       "Team",
@@ -52,6 +52,7 @@ describe("groups of places", () => {
       "Ice Times",
       "Hone+",
       "Settings",
+      "Platform",
     ]);
     expect(names("dashboard", "basic")).toEqual([
       "Games",
@@ -60,6 +61,7 @@ describe("groups of places", () => {
       "Ice Times",
       "Training",
       "Settings",
+      "Platform",
     ]);
     for (const level of ["plus", "basic", "off"] as const)
       expect(names("sharpening", level)).toEqual(["Sharpening", "Settings"]);

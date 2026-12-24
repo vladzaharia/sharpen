@@ -3,7 +3,14 @@ import { assertToastClear } from "../browser-media.mjs";
 
 /** Someone else changed it first. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, now, lineupGame, row } = h;
+  const { open, shot, noOverflow, url, now, lineupGame } = h;
+  // A player's sweater on the lineup's ice, by name.
+  const onIce = (t, name) =>
+    t.page
+      .getByRole("region", { name: "Lineup", exact: true })
+      .getByRole("button", {
+        name: new RegExp(`, ${name.split(" ")[0]}, \\d`),
+      });
   // After, offline then back online: the receipt leaves After's content clear.
   {
     const t = await open(size);
@@ -33,23 +40,21 @@ export async function run(h, size) {
       s.shown.set("g1", seen);
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await row(t, "Alex Wu").click();
+    await onIce(t, "Alex Wu").click();
     const first = await t.written(
       () =>
-        t.page
-          .getByRole("dialog", { name: "Alex Wu" })
-          .getByLabel("Slot")
-          .selectOption("P1R"),
+        h
+          .layer(t, "Alex Wu")
+          .getByRole("button", { name: /swap with Riley$/ })
+          .click(),
       (p) => p.action === "roster-move",
     );
     assert.equal(first.expectedRevision, 3);
-    await t.page.locator(".conflict-line").waitFor();
-    await t.page.getByRole("button", { name: "Review" }).click();
-    await t.page
-      .getByRole("dialog")
-      .getByText("Sam changed the lineup")
-      .waitFor();
-    await t.page.getByText("You moved Alex Wu to Pair 1").waitFor();
+    // One held change is settled where it happened: theirs, mine and both answers.
+    const meanwhile = t.page.locator(".rally-roll__meanwhile");
+    await meanwhile.getByText(/^Sam changed the lineup\./).waitFor();
+    await meanwhile.getByText(/You moved Alex Wu to Pair 1\./).waitFor();
+    await meanwhile.getByRole("button", { name: "Discard" }).waitFor();
     await noOverflow(t, "move conflict");
     await shot(t, "move-conflict");
     const retried = await t.written(
@@ -57,7 +62,7 @@ export async function run(h, size) {
       (p) => p.action === "roster-move",
     );
     assert.equal(retried.expectedRevision, 4);
-    await t.page.locator(".conflict-line").waitFor({ state: "detached" });
+    await meanwhile.waitFor({ state: "detached" });
     assert.equal(t.server.games[0].roster.revision, 5);
     await t.context.close();
   }
@@ -74,44 +79,39 @@ export async function run(h, size) {
       s.shown.set("g1", seen);
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page.getByText(/^Out · 1/).click();
-    await row(t, "Max Hill").click();
-    const sheet = t.page.getByRole("dialog", { name: "Max Hill" });
+    await t.page.getByRole("button", { name: "Out 1", exact: true }).click();
+    await t.page.getByRole("button", { name: "Max Hill", exact: true }).click();
+    const sheet = h.layer(t, "Max Hill");
+    // The word takes the press, as under a finger; the radio itself takes none.
+    const answers = sheet.getByRole("radiogroup", { name: "Answer" });
+    const reply = (name) => answers.getByText(name, { exact: true }).click();
     await t.written(
-      () => sheet.getByRole("button", { name: "Maybe", exact: true }).click(),
+      () => reply("Maybe"),
       (p) => p.action === "availability-for",
     );
-    await t.page.locator(".conflict-line").waitFor();
+    const meanwhile = t.page.locator(".rally-roll__meanwhile");
+    await meanwhile.waitFor({ state: "attached" });
     const before = t.writes.length;
-    await sheet.getByRole("button", { name: "Out", exact: true }).click();
-    await sheet
-      .getByRole("button", { name: "Out", exact: true })
-      .and(t.page.locator("[aria-pressed=true]"))
-      .waitFor();
+    await reply("Out");
+    await answers.getByRole("radio", { name: "Out", checked: true }).waitFor();
     await t.page.keyboard.press("Escape");
-    // The lineup waits for the answer: Publish keeps its label and looks disabled; the dock says why.
+    // The lineup waits for the answer: Publish keeps its label and looks disabled; the line says why.
     const publish = t.page.getByRole("button", {
       name: /^(Publish|Update) lineup$/,
     });
     await publish.and(t.page.locator(":disabled")).waitFor();
-    await t.page
-      .locator(".conflict-line")
-      .getByText("Sam changed an answer")
-      .waitFor();
-    await noOverflow(t, "held lineup");
-    await shot(t, "lineup-held");
-    await t.page.getByRole("button", { name: "Review" }).click();
-    await t.page.getByText("Sam answered In").waitFor();
-    await t.page.getByText("You answered out").waitFor();
+    // Whose answer it is, what they said and what mine would be.
+    await meanwhile.getByText("Sam answered in for Max.").waitFor();
+    await meanwhile.getByRole("button", { name: "Keep in" }).waitFor();
     assert.equal(t.writes.length, before, "a held row sends nothing more");
     await noOverflow(t, "answer conflict");
     await shot(t, "answer-conflict");
     const replaced = await t.written(
-      () => t.page.getByRole("button", { name: "Replace" }).click(),
+      () => t.page.getByRole("button", { name: "Use out" }).click(),
       (p) => p.action === "availability-for",
     );
     assert.deepEqual([replaced.status, replaced.expectedVersion], ["out", 1]);
-    await t.page.locator(".conflict-line").waitFor({ state: "detached" });
+    await meanwhile.waitFor({ state: "detached" });
     await t.context.close();
   }
 

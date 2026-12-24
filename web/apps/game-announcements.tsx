@@ -1,26 +1,12 @@
 import { Megaphone } from "lucide-react";
-import {
-  type ReactNode,
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useId, useRef, useState } from "react";
 import { Button } from "../../packages/ui/src";
 import { dayLabel } from "../../src/core/game-clock";
 import type { GameAnnouncement } from "../../src/team/announcements";
 import { useChangeMotion } from "../brand/motion";
-import { BlockButton } from "../shell/account/block";
 import { type Reader, useDismissal } from "./announcement-dismissal";
 import { unreadAnnouncements } from "./announcement-notices";
 import { calendarDay, calendarTime } from "./calendar/dates";
-import { scrollerOf, viewOf } from "./scroller";
-
-/** What takes the focus when a notice leaves with it. */
-const pageIn = (frame: HTMLElement) =>
-  frame.matches(".app") ? frame.querySelector<HTMLElement>(".app-page") : frame;
 
 type Clock = { now: number; timeZone: string };
 
@@ -63,59 +49,21 @@ function GameNotice({
   reader,
   notes,
   gameId,
-  frame,
   ...clock
 }: Clock & {
   reader: Reader;
   notes: GameAnnouncement[];
   gameId: string;
-  frame: HTMLElement;
 }) {
   const { local, dismiss } = useDismissal(reader, gameId);
   const pending = unreadAnnouncements(notes, local);
   const current = pending[0];
   const description = useId();
   const body = useRef<HTMLDivElement>(null);
-  const popup = useRef<HTMLElement>(null);
-  const height = useRef(0);
-  const [scrollable, setScrollable] = useState(false);
   const version = current && JSON.stringify([current.id, current.version]);
-
-  useLayoutEffect(() => {
-    const content = body.current;
-    const region = popup.current;
-    if (!version || !content || !region) {
-      height.current = 0;
-      return;
-    }
-    content.scrollTop = 0;
-    const root = document.documentElement.style;
-    const measure = () => {
-      setScrollable(content.scrollHeight > content.clientHeight);
-      const growth = region.offsetHeight - height.current;
-      height.current = region.offsetHeight;
-      root.setProperty("--game-notice-height", `${height.current}px`);
-      // A new message may shorten the page under a focused RSVP. Only
-      // scroll a control that was visible before the notice grew.
-      if (growth <= 0) return;
-      const page = scrollerOf(pageIn(frame));
-      const focus = page?.querySelector<HTMLElement>(":focus-visible");
-      if (!page || !focus) return;
-      const target = focus.closest("label") ?? focus;
-      const bounds = target.getBoundingClientRect();
-      const { bottom } = viewOf(page);
-      if (bounds.bottom > bottom && bounds.top < bottom + growth)
-        target.scrollIntoView({ block: "nearest", behavior: "instant" });
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(region);
-    observer.observe(content);
-    measure();
-    return () => {
-      observer.disconnect();
-      root.removeProperty("--game-notice-height");
-    };
-  }, [version, frame]);
+  // One line until asked for; a new message starts as one line again.
+  const [opened, setOpened] = useState<string>();
+  const open = opened === version;
 
   // When a poll supersedes the button during a press, focus the replacement
   // message. A held Space or Enter must never dismiss an unseen revision.
@@ -127,59 +75,63 @@ function GameNotice({
     };
   }, []);
 
-  const attachNotice = useCallback(
-    (region: HTMLElement | null) => {
-      popup.current = region;
-      if (!region) return;
-      return () => {
-        if (region.contains(document.activeElement))
-          pageIn(frame)?.focus({ preventScroll: true });
-        popup.current = null;
-      };
-    },
-    [frame],
-  );
+  const attachNotice = useCallback((region: HTMLElement | null) => {
+    if (!region) return;
+    const page = region.closest<HTMLElement>("main");
+    return () => {
+      if (region.contains(document.activeElement))
+        page?.focus({ preventScroll: true });
+    };
+  }, []);
 
   if (!current) return null;
 
-  return createPortal(
+  return (
     <section
       className="game-notice"
       data-tour-silent=""
+      data-open={open || undefined}
       aria-label="Game announcement"
       ref={attachNotice}
     >
+      <Megaphone aria-hidden />
       <div
         className="game-notice__body"
         id={description}
         ref={body}
         role="status"
         aria-atomic="true"
-        tabIndex={scrollable ? 0 : -1}
+        tabIndex={-1}
       >
-        <h2>
-          <Megaphone size={18} aria-hidden />
-          <span>Announcement{pending.length > 1 && " ·"}</span>
-          {pending.length > 1 && <small>{pending.length - 1} more</small>}
-        </h2>
-        <AnnouncementText
-          className="game-notice__message"
-          announcement={current}
-          {...clock}
-        />
+        <span className="sr-only">Announcement</span>
+        {(open ? pending : [current]).map((note) => (
+          <AnnouncementText
+            key={note.id}
+            className="game-notice__message"
+            announcement={note}
+            {...clock}
+          />
+        ))}
       </div>
+      <Button
+        variant="quiet"
+        aria-expanded={open}
+        aria-controls={description}
+        onClick={() => setOpened(open ? undefined : version)}
+      >
+        {open ? "Less" : "Read"}
+      </Button>
       {/* Replacing the actual button cancels a press begun on an earlier edit. */}
       <Button
         key={version}
         ref={attachButton}
         aria-describedby={description}
-        variant="primary"
+        variant="quiet"
         onClick={() => void dismiss(current)}
       >
         Dismiss
       </Button>
-    </section>,
-    frame,
+    </section>
   );
 }
 
@@ -203,102 +155,14 @@ export function AnnouncementNotice({
   reader: Reader;
   announcements?: readonly GameAnnouncement[];
 }) {
-  const [frame, setFrame] = useState<HTMLElement | null>(null);
-  const attach = useCallback((mark: HTMLElement | null) => {
-    if (mark) setFrame(mark.closest<HTMLElement>(".app, .shell-shell__main"));
-  }, []);
   const notes = forTeam(announcements, gameId);
-  return (
-    <span hidden ref={attach}>
-      {reader.viewer && frame && notes.length > 0 && (
-        <GameNotice
-          key={JSON.stringify([
-            reader.guild,
-            reader.viewer,
-            reader.team,
-            gameId,
-          ])}
-          reader={reader}
-          frame={frame}
-          gameId={gameId}
-          notes={notes}
-          {...clock}
-        />
-      )}
-    </span>
-  );
-}
-
-/** Workshop supplies newest change first, including edits in the same second.
- * Home can link to the rest. Only Rally supplies writing controls. */
-export function GameAnnouncements({
-  gameId,
-  reader,
-  announcements,
-  more,
-  add,
-  options,
-  ...clock
-}: Clock & {
-  gameId: string;
-  reader?: Reader;
-  announcements?: readonly GameAnnouncement[];
-  more?: ReactNode;
-  add?: ReactNode;
-  options?: (announcement: GameAnnouncement) => ReactNode;
-}) {
-  const [frame, setFrame] = useState<HTMLElement | null>(null);
-  const attach = useCallback((section: HTMLElement | null) => {
-    if (section)
-      setFrame(section.closest<HTMLElement>(".app, .shell-shell__main"));
-  }, []);
-  const notes = forTeam(announcements, gameId);
-  if (!notes.length && !add) return null;
-  return (
-    <section className="game-announcements" ref={attach}>
-      <header>
-        <h2>{notes.length === 1 ? "Announcement" : "Announcements"}</h2>
-        {add}
-      </header>
-      {notes.length > 0 && (
-        <ul>
-          {(more ? notes.slice(0, 1) : notes).map((note) => (
-            <li key={note.id}>
-              <div className="game-announcement__details">
-                <AnnouncementText announcement={note} {...clock} />
-                {reader && note.canBlock && (
-                  <BlockButton
-                    guild={reader.guild}
-                    name={note.by}
-                    target={{
-                      source: "announcement",
-                      announcementId: note.id,
-                      version: note.version,
-                    }}
-                  />
-                )}
-              </div>
-              {options?.(note)}
-            </li>
-          ))}
-        </ul>
-      )}
-      {notes.length > 1 && more}
-      {reader?.viewer && frame && notes.length > 0 && (
-        <GameNotice
-          key={JSON.stringify([
-            reader.guild,
-            reader.viewer,
-            reader.team,
-            gameId,
-          ])}
-          reader={reader}
-          frame={frame}
-          gameId={gameId}
-          notes={notes}
-          {...clock}
-        />
-      )}
-    </section>
-  );
+  return reader.viewer && notes.length > 0 ? (
+    <GameNotice
+      key={JSON.stringify([reader.guild, reader.viewer, reader.team, gameId])}
+      reader={reader}
+      gameId={gameId}
+      notes={notes}
+      {...clock}
+    />
+  ) : null;
 }

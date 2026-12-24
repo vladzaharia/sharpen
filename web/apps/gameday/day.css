@@ -1,14 +1,18 @@
 @layer screens {
   /* The black line across the block: what the lineup lacks, and the way to mend it. */
-  /* What is not saved, under the header and over everything it is about. */
+  /* What is not saved and what the team was told, under the header and over
+     everything it is about. Lines of the page: they lie over nothing. */
   .rally-day__save {
     padding: calc(var(--safe-top) + var(--head) + 100vw * var(--tan))
       max(var(--gutter), env(safe-area-inset-right)) 0
       max(var(--gutter), env(safe-area-inset-left));
     background: var(--ground);
   }
+  .rally-day__save:not(:has(> :not([hidden]))) {
+    display: none;
+  }
   /* The line has cleared the header, so the first block does not again. */
-  .rally-day__save ~ .shell-next__jobs {
+  .rally-day__save:has(> :not([hidden])) ~ :is(.shell-next__jobs, .rally-game) {
     --head: 0px;
     --safe-top: 0px;
     /* The stack keeps what is left, so its controls stay in sight. */
@@ -18,7 +22,8 @@
     .rally-day__save {
       padding-block-start: var(--safe-top);
     }
-    .rally-day__save ~ .shell-next__jobs {
+    .rally-day__save:has(> :not([hidden]))
+      ~ :is(.shell-next__jobs, .rally-game) {
       --screen: calc(100svh - 46px);
     }
   }
@@ -235,6 +240,10 @@
     --list-inset: 0px;
     display: contents;
   }
+  /* The rink stands clear of the bell and the number. */
+  .rally-day__pane .ui-iced:first-child:not(.layer-fill > *) {
+    margin-block-start: 0;
+  }
   .rally-day__pane .list-rows[data-beside] .list-row__end {
     justify-content: flex-end;
   }
@@ -254,9 +263,28 @@
     font-weight: 600;
     text-align: end;
   }
-  .rally-day__cans {
+  /* Asked, and not in yet. */
+  .rally-day__asked {
+    --sweater: min(82cqh, 40cqi);
     display: flex;
-    gap: 6px;
+    opacity: 0.4;
+  }
+  .rally-day__ask {
+    min-block-size: 44px;
+    margin-block: -10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .rally-day__ask:disabled {
+    opacity: 0.55;
+    cursor: default;
   }
   .rally-day__menu {
     display: grid;
@@ -275,6 +303,21 @@
   /* The one word of a page that cannot show a game, and what is on the ice meanwhile. */
   .rally-day__word {
     margin-block-start: 12px;
+  }
+  /* A task lies over the page here, which keeps its width: the gate takes what is left. */
+  .rally-day:is(.shell-shell[data-wing="over"] *)
+    :is(
+      .rally-day__word,
+      .rally-day__word + .facts-row,
+      .rally-day__foot:has(.ui-actions-row)
+    ) {
+    max-inline-size: calc(100cqi - var(--wing) - var(--lean) - 2 * var(--pad));
+  }
+  /* Its button and its actions stand side by side only where both fit. */
+  .rally-day:is(.shell-shell[data-wing="over"] *)
+    .rally-day__foot:has(> .ui-actions-row:not(:only-child)) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    row-gap: 22px;
   }
   .rally-day .rally-day__word + .facts-row {
     margin-block-start: 16px;

@@ -37,11 +37,11 @@ export function target(name: string) {
 
 export const shown = (step: TourStep) =>
   target(step.anchor) ??
-  (step.narrowAnchor && target(step.narrowAnchor)) ??
+  (step.narrowAnchor ? target(step.narrowAnchor) : undefined) ??
   null;
 
 /** A dialog, or the task a desktop stands in the side pane in its place. */
-const LAYER = `${DIALOG}, .shell-side--task`;
+export const LAYER = `${DIALOG}, .shell-side--task`;
 
 /** Grind's pair beside the bench shows no button of its own: the bench's, which
  * stays beside it, is the one to use. */
@@ -57,13 +57,16 @@ export const over = (anchor: Element | null) => {
 const LOADING = ".pending, [aria-busy=true]:not(.coach)";
 export const loading = () => !!document.querySelector(LOADING);
 
-export const interrupted = () =>
+/** Whether an invitation would be in the way. A layer that holds its anchor is where the person
+ * is, and a chosen option is not typing. */
+export const interrupted = (anchor: Element | null = null) =>
+  over(anchor) ||
   Boolean(
     document.querySelector(
-      `${LAYER}, ${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, ${LOADING}`,
+      `${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, ${LOADING}`,
     ) ||
       document.activeElement?.matches(
-        "input, textarea, select, [contenteditable=true]",
+        "input:not([type=radio], [type=checkbox]), textarea, select, [contenteditable=true]",
       ),
   );
 

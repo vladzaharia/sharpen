@@ -1,5 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, CloudOff, Ellipsis, MapPin, Users } from "lucide-react";
+import { CalendarDays, CloudOff, Ellipsis, MapPin } from "lucide-react";
 import {
   type CSSProperties,
   createContext,
@@ -29,7 +29,7 @@ import { useTell } from "../frame";
 import { useGameAlerts } from "./alerts";
 import { calendarLink } from "./calendar-search";
 import type { Home } from "./data";
-import { ACTION, Face, gameLine, inAction, ourPaint } from "./day/parts";
+import { ACTION, Face, gameLine, inAction, ourPaint, TABS } from "./day/parts";
 import { firstName } from "./day/words";
 import dayStyles from "./day.css?url";
 import { DockStatus } from "./dock";
@@ -37,10 +37,11 @@ import type { ScreenProps } from "./frame";
 import { useGameActions } from "./game-actions";
 import { gameLink } from "./game-links";
 import type { DayGame } from "./jobs";
-import { conflictWords } from "./lineup-model";
+import { answerPhrase, conflictWords } from "./lineup-model";
 import { isMarkConflict, MARK_WORDS } from "./ops";
 import { ConflictReview } from "./review";
 import styles from "./roll.css?url";
+import { betweenWays, type GameStep, stepAnchor } from "./steps";
 
 type Of = Pick<ScreenProps, "game">;
 /** The team and its clock, as the parts of the game day page read them. */
@@ -69,16 +70,61 @@ export const playedOn = ({ startsAt, timeZone }: Of["game"]) =>
 export function useTabLink({ game, guild }: ScreenProps) {
   const search = useSearch({ strict: false });
   return (tab: "roll" | "lineup" | "after" | "game") =>
-    gameLink(search, guild, game, tab, false);
+    gameLink(search, guild, game, tab);
 }
-export function LineupAction(props: ScreenProps) {
+/** One press to the game's other pages, with the arrow keys between them. */
+export function Ways({
+  props,
+  tabs,
+}: {
+  props: ScreenProps;
+  tabs: GameStep[];
+}) {
   const to = useTabLink(props);
   return (
-    <Link className={ACTION} {...to("lineup")}>
-      {inAction(
-        <Users aria-hidden />,
-        props.game.lineupEnabled === false ? "Replies" : "Lineup",
-      )}
+    <nav className="rally-ways" aria-label="This game" onKeyDown={betweenWays}>
+      <Actions>
+        {tabs.map((tab) => {
+          const { Icon, words } = TABS[tab];
+          return (
+            <Link
+              key={tab}
+              className={ACTION}
+              data-way={tab}
+              {...(tab !== "lineup" && stepAnchor(tab))}
+              {...to(tab)}
+            >
+              {inAction(
+                <Icon aria-hidden />,
+                tab === "lineup" && props.game.lineupEnabled === false
+                  ? "Replies"
+                  : words,
+              )}
+            </Link>
+          );
+        })}
+      </Actions>
+    </nav>
+  );
+}
+
+/** The game's own name in its head: the way to another game. */
+export function ChangeGame({
+  props,
+  className,
+  children,
+}: {
+  props: Pick<ScreenProps, "change" | "game">;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      {...props.change}
+      className={className}
+      aria-label={`Change game, ${props.game.opponent ?? "Practice"}`}
+    >
+      {children}
     </Link>
   );
 }
@@ -112,6 +158,8 @@ export function BenchPage({
   fact,
   layers,
   full = false,
+  own = false,
+  menu,
   children,
 }: {
   props: ScreenProps;
@@ -122,9 +170,13 @@ export function BenchPage({
   fact?: ReactNode;
   layers?: ReactNode;
   full?: boolean;
+  /** This is the page of the game itself. */
+  own?: boolean;
+  /** Further ways out, before the ones every page has. */
+  menu?: ReactNode;
   children: ReactNode;
 }) {
-  const { game, change } = props;
+  const { game } = props;
   const { guild: guildId } = useWorkspace();
   const to = useTabLink(props);
   const actions = useGameActions(props);
@@ -135,12 +187,12 @@ export function BenchPage({
     <div className="rally-day__pane rally-roll__side">
       {side}
       <div className="rally-day__menu">
-        <Link className="button button--secondary" {...to("game")}>
-          Game details
-        </Link>
-        <Link className="button button--secondary" {...change}>
-          Change game
-        </Link>
+        {menu}
+        {!own && (
+          <Link className="button button--secondary" {...to("game")}>
+            Game details
+          </Link>
+        )}
         {actions.menu(hide)}
       </div>
     </div>
@@ -182,9 +234,11 @@ export function BenchPage({
 
 /** A black line on the block: what somebody else did meanwhile, and the two answers. */
 export function Meanwhile({
+  sign,
   children,
   answers,
 }: {
+  sign?: ReactNode;
   children: ReactNode;
   answers: { label: string; onClick: () => void; disabled?: boolean }[];
 }) {
@@ -194,6 +248,7 @@ export function Meanwhile({
       role="status"
       {...paintProps("black")}
     >
+      {sign}
       <span>{children}</span>
       {answers.map((answer) => (
         <Button
@@ -240,23 +295,26 @@ export function Queue({ props }: { props: ScreenProps }) {
       );
     }
     const words = conflictWords(only, game);
-    const mvp = only.kind === "mvp";
+    // Whose it is and both values are read off the two answers, as for a mark.
+    let line = `${words.theirs}. ${words.mine}.`;
+    let { keep, replace } = words;
+    if (only.kind === "mvp") {
+      line = `${words.theirs}.`;
+      keep = `Keep ${name(only.current?.personId) || "nobody"}`;
+      replace = `Use ${name(only.mine) || "nobody"}`;
+    } else if (only.kind === "answer") {
+      line = `${words.theirs} for ${name(only.personId)}.`;
+      keep = `Keep ${answerPhrase(only.current?.status)}`;
+      replace = `Use ${answerPhrase(only.mine)}`;
+    }
     return (
       <Meanwhile
         answers={[
-          {
-            label: mvp
-              ? `Keep ${name(only.current?.personId) || "nobody"}`
-              : words.keep,
-            onClick: () => void resolve(only, false),
-          },
-          {
-            label: mvp ? `Use ${name(only.mine) || "nobody"}` : words.replace,
-            onClick: () => void resolve(only, true),
-          },
+          { label: keep, onClick: () => void resolve(only, false) },
+          { label: replace, onClick: () => void resolve(only, true) },
         ]}
       >
-        {words.theirs}.
+        {line}
       </Meanwhile>
     );
   }
@@ -302,7 +360,7 @@ export function OneBlock({
   id: string;
   paint: Paint;
   heading: string;
-  opened: { sign: ReactElement; name: string; fact?: ReactNode };
+  opened: { sign?: ReactElement; name: string; fact?: ReactNode };
   children: ReactNode;
   /** The line of the page after this one, under the block: a press goes there. */
   next?: { sign: ReactElement; name: string; tour?: string; go: () => void };
@@ -361,8 +419,11 @@ export function ShutBlock({
           <Button variant="primary" className="rally-roll__main" disabled>
             {name}
           </Button>
+          <Ways
+            props={props}
+            tabs={["lineup", name === "Roll call" ? "after" : "roll"]}
+          />
           <Actions>
-            <LineupAction {...props} />
             <BenchDetails />
           </Actions>
         </div>

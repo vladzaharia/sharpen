@@ -180,7 +180,10 @@ async function checkDynamicType(page) {
 // previous visual viewport, or even a zero height, after folding the phone.
 export async function checkKeyboardDraft(page, receipt) {
   // A sheet below 1100 px, and from there the same task in the side pane.
-  const dialog = page.locator('[role="dialog"], .shell-side--task');
+  // It can stand over another sheet: the one with the words is meant.
+  const dialog = page
+    .locator('[role="dialog"], .shell-side--task')
+    .filter({ has: page.locator("textarea") });
   const draft = dialog.locator("textarea");
   const text = "Wear red\nGate 3\nRoom 4\nPads on\nBy 8";
   const message = "Home game tonight so bring both jerseys and the tape";
@@ -317,8 +320,19 @@ export async function checkKeyboardDraft(page, receipt) {
           ring:
             box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
           tablet: {
-            heading: titleShows(layer.querySelector(".layer-heading h2")),
-            timingLabel: sheet || visible(timing?.labels[0]),
+            heading: titleShows(
+              layer.querySelector(".page-sheet-title .display") ??
+                layer.querySelector(".layer-heading h2"),
+            ),
+            // Rally's announcement is posted as written: it has no Timing, and
+            // is written in a sheet or in the side pane.
+            timingLabel:
+              sheet ||
+              (!timing &&
+                Boolean(
+                  layer.querySelector(".rally-announcement-form__form"),
+                )) ||
+              visible(timing?.labels[0]),
             // A sheet about one game keeps it in sight; the note carries none.
             game: !game || visible(game),
             rinkTime: !game || visible(game.querySelector(".calendar-time")),

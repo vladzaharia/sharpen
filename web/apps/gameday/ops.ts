@@ -148,6 +148,8 @@ export type RosterPayload = Chained & {
   /** Sent after a "Publish anyway?" refusal, with the hash it gave. */
   anyway?: boolean;
   hash?: string;
+  /** Seated first, in the same write. */
+  put?: { personId: string; to: string };
 };
 /** The team's lineup method, chosen from a game: its draft takes it now, locks kept. */
 export type MethodPayload = {
@@ -220,8 +222,9 @@ export type GamePayload =
       gameId: string;
       reviewId: string;
       decision: "apply" | "keep";
-      /** Dismiss: the reason. */
+      /** Dismiss: the reason, and the version of the warning shown. */
       target?: string;
+      version?: number;
       /** Add suspension: the length and the day it starts. */
       games?: string;
       openEnded?: boolean;
@@ -370,19 +373,6 @@ export function classifyTeamWrite(error: unknown) {
     return "drop";
   return classifyGameday(error);
 }
-
-/** Why a held queue waits: a stale page needs fresh credentials, a signed-out person needs to sign in. */
-export const holdKind = (error: unknown) => {
-  const { code, status } = (error ?? {}) as {
-    code?: unknown;
-    status?: unknown;
-  };
-  return code === "stale-page"
-    ? "stale"
-    : status === 401
-      ? "signed-out"
-      : "refused";
-};
 
 /** The disc's cycle: each tap moves a row to the next, and the last goes back to not marked. */
 export const CYCLE: Mark[] = [null, "here", "late", "no_show", "excused"];

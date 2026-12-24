@@ -967,6 +967,30 @@ describe("suspension actions", () => {
       expect(id).toBeTruthy();
     }));
 
+  it("names a Captain no other team's game among what a suspension covers", () =>
+    inServer(({ sql, blue, red }) => {
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'p1'",
+        JSON.stringify([BLUE_ROLE, RED_ROLE]),
+      );
+      enter(sql, blue, "p1", "2026-12-01", 1);
+      enter(sql, red, "p1", "2026-12-01", 1);
+      const [ours, theirs] = [blue, red].map(
+        (teamId) =>
+          addGame(sql, manager, ZONE, BEFORE, {
+            teamId,
+            date: "2026-12-12",
+            time: "20:00",
+          }).id,
+      );
+      const covered = (who: Who) =>
+        disciplineView(sql, who, blue)
+          ?.standing.p1?.items.flatMap((item) => item.covered)
+          .sort();
+      expect(covered(lead(blue))).toEqual([ours]);
+      expect(covered(manager)).toEqual([ours, theirs].sort());
+    }));
+
   it("shows a team's suspensions only to its Captains, Alternates and managers", () =>
     inServer(({ sql, blue, red }) => {
       apply(sql, page([record()]));

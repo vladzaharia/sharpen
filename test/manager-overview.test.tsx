@@ -77,6 +77,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
         key === "team-overview-games" ||
         key === "team-league" ||
         key === "settings" ||
+        key === "team-players" ||
         key === "dashboard",
     );
     if (!name)
@@ -106,8 +107,8 @@ vi.mock("@tanstack/react-query", async (original) => ({
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => (
-    <span>{children}</span>
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
   ),
   useSearch: () => ({}),
 }));
@@ -143,25 +144,19 @@ describe("Front Office home by grant", () => {
       "office-home",
       "sync-history",
       "team-overview-games",
-      "settings",
       "team-league",
+      "team-players",
+      "settings",
     ]);
-    for (const visible of [
-      "To fix",
-      "This week",
-      "Registered profiles",
-      "2 league changes",
-      "Teams",
-      "Settings",
-      "Recent syncs",
-    ])
+    for (const visible of ["To fix", "This week", "2 league changes"])
       expect(html, visible).toContain(visible);
+    // The home ends after the week: numbers, settings and syncs have their own pages.
     for (const absent of [
       "hollow request",
       "low ring",
-      "People served",
-      "4 rinks",
-      "Sharpenings",
+      "Registered profiles",
+      "Settings",
+      "Recent syncs",
     ])
       expect(html, absent).not.toContain(absent);
   });
@@ -175,18 +170,18 @@ describe("Front Office home by grant", () => {
       </QueryClientProvider>,
     );
     expect(view.reads).toEqual(["office-home", "sync-history", "settings"]);
-    expect(html).toContain("4 rinks");
     expect(html).toContain("Clean sheet");
     for (const absent of [
       "This week",
       "Registered profiles",
+      "4 rinks",
       "league changes",
       "hollow request",
     ])
       expect(html, absent).not.toContain(absent);
   });
 
-  it("opens the module chooser from a new server and keeps roles and channels", () => {
+  it("opens the module chooser from a new server", () => {
     view.scope.administrator = true;
     view.scope.enabledModules = [];
     const html = renderToStaticMarkup(
@@ -194,13 +189,11 @@ describe("Front Office home by grant", () => {
         <OfficeWeek />
       </QueryClientProvider>,
     );
-    expect(html).toContain("Choose modules");
-    expect(html).toContain("Roles");
-    expect(html).toContain("Channels");
+    expect(html).toMatch(/<a href="\/settings"[^>]*>Choose what’s on<\/a>/);
     expect(html).not.toMatch(/Clean sheet|This week/);
   });
 
-  it("shows only work and tools for a Sharpener, with no server history read", () => {
+  it("shows only work for a Sharpener, with no server history read", () => {
     view.scope.manager = false;
     view.scope.operator = true;
     const html = renderToStaticMarkup(
@@ -209,15 +202,9 @@ describe("Front Office home by grant", () => {
       </QueryClientProvider>,
     );
     expect(view.reads).toEqual(["office-home", "dashboard"]);
-    for (const visible of [
-      "Sharpenings",
-      "People served",
-      "2 hollow requests",
-      "1 low ring",
-      "Reports",
-    ])
+    for (const visible of ["2 hollow requests", "1 low ring"])
       expect(html, visible).toContain(visible);
-    for (const absent of ["Settings", "Recent syncs", "All games", "4 rinks"])
+    for (const absent of ["People served", "Settings", "All games", "4 rinks"])
       expect(html, absent).not.toContain(absent);
   });
 

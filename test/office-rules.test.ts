@@ -16,7 +16,10 @@ import {
 import {
   goTogether,
   governing,
+  playsBy,
   settles,
+  teamLine,
+  usedLine,
 } from "../web/apps/office/rulebook-choice";
 
 const book = (id: string, parent?: string) =>
@@ -35,6 +38,37 @@ const books = [
 ];
 
 describe("the books a team plays by", () => {
+  it("says them in the order they decide", () => {
+    expect(playsBy(books, ["usah", "khl"])).toBe("Plays by: khl, usah");
+    expect(playsBy(books, [])).toBe("Plays by: no rulebook");
+  });
+
+  it("says whether a team follows the server or has its own", () => {
+    const team = { id: "t", selected: ["usah"], inherited: true };
+    expect(teamLine(books, team as never)).toBe(
+      "Plays by: usah · As the server",
+    );
+    expect(teamLine(books, { ...team, inherited: false } as never)).toBe(
+      "Plays by: usah · Its own",
+    );
+    expect(teamLine(books, { ...team, id: "" } as never)).toBe(
+      "Plays by: usah",
+    );
+  });
+
+  it("names the teams that keep a book on", () => {
+    const teams = [
+      { name: "Blue", selected: ["khl"] },
+      { name: "Red", selected: ["khl", "usah"] },
+      { name: "Gold", selected: [] },
+    ] as never;
+    const khl = { id: "khl", edition: "2026" } as never;
+    expect(usedLine(khl, teams)).toBe("2026 · Used by Blue, Red");
+    expect(usedLine({ id: "bc", edition: "2025" } as never, teams)).toBe(
+      "2025",
+    );
+  });
+
   it("lets the most local book govern, in any order of choosing", () => {
     expect(governing(books, ["usah", "khl"])).toBe("khl");
     expect(governing(books, ["khl", "usah"])).toBe("khl");

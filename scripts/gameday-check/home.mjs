@@ -80,7 +80,7 @@ export async function run(h, size) {
       {
         action: "game-add",
         teamId: "t1",
-        kind: "scrimmage",
+        kind: "game",
         opponent: "Hawks",
         date: "2027-03-14",
         time: "19:00",
@@ -89,6 +89,26 @@ export async function run(h, size) {
     );
     assert.ok(added.opId, "an add carries its op id");
     await t.page.getByText("Game added.").waitFor();
+    await t.context.close();
+  }
+
+  // A scrimmage is chosen, never assumed.
+  {
+    const t = await open(size, (s) => {
+      s.games = [];
+    });
+    await t.page.goto(url());
+    await t.page.getByRole("button", { name: "Add game" }).click();
+    const dialog = t.page.getByRole("dialog", { name: "Add game" });
+    await dialog.getByRole("button", { name: "Scrimmage" }).click();
+    await dialog.getByLabel("Team name").fill("Hawks");
+    await dialog.getByLabel("Date").fill("2027-03-21");
+    await dialog.getByLabel("Time").fill("19:00");
+    await dialog.getByLabel("Rink").fill("Rink 1");
+    const scrimmage = await t.written(() =>
+      dialog.getByRole("button", { name: "Add game" }).click(),
+    );
+    assert.equal(scrimmage.kind, "scrimmage");
     await t.context.close();
   }
 
@@ -284,7 +304,9 @@ export async function run(h, size) {
         name: size[0] === "phone" ? /^Everything$/ : /^Team/,
       })
       .click();
-    const link = t.page.getByRole("link", { name: "Players", exact: true });
+    const link = t.page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Players", exact: true });
     await link.waitFor();
     assert.match(
       await link.getAttribute("href"),
@@ -298,7 +320,7 @@ export async function run(h, size) {
     const t = await open(size);
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
-    const nudge = t.page.getByRole("button", { name: "Nudge 2 players" });
+    const nudge = t.page.getByRole("button", { name: "Nudge 2", exact: true });
     await nudge.waitFor();
     await noOverflow(t, "nudge");
     await shot(t, "nudge");
@@ -313,7 +335,7 @@ export async function run(h, size) {
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
     await t.written(() =>
-      t.page.getByRole("button", { name: "Nudge 2 players" }).click(),
+      t.page.getByRole("button", { name: "Nudge 2", exact: true }).click(),
     );
     await t.page.getByText("Too late to nudge").waitFor();
     await shot(t, "nudge-quiet");

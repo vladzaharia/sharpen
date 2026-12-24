@@ -245,12 +245,10 @@ export async function run(h, size) {
   } else if (size[0] === "tablet") {
     await closePlan(page, "event-e1");
     await setTextScale(page, 75);
-    // Below 1100 px the calendar has no side: whose plans is chosen under Filter.
-    await page.getByRole("button", { name: /^Filter, / }).click();
-    const beside = page.getByRole("dialog");
+    await filter.click();
     await settled(page);
     const choice = (name) =>
-      beside
+      sheet
         .getByRole("radiogroup", { name: "Whose" })
         .getByText(name, { exact: true })
         .boundingBox();
@@ -263,7 +261,7 @@ export async function run(h, size) {
     await openPlan(page, "event-e1");
   }
   await gathering.getByRole("link", { name: "After Northshore" }).click();
-  await page.locator(".gd-information").waitFor();
+  await page.locator(".rally-game").waitFor();
   assert.equal(params(page).origin, "schedule");
   await page.goBack();
   await gathering.locator("a:focus").waitFor();
@@ -397,14 +395,17 @@ export async function run(h, size) {
   assert.deepEqual(params(page), open);
   await link.focus();
   await page.keyboard.press("Enter");
-  await page.locator(".gd-information").waitFor();
+  await page.locator(".rally-game").waitFor();
   assert.deepEqual(params(page), {
     ...open,
     origin: "schedule",
     tab: "game",
   });
   await page.reload();
-  await backControl(page).click();
+  await page.locator(".rally-game").waitFor();
+  // The header has Back on a phone. Beside the rail it is the browser's.
+  if (size[0] === "phone") await backControl(page).click();
+  else await page.goBack();
   await game.locator(".ui-strip__press:focus").waitFor();
   assert.deepEqual(params(page), open);
   await closePlan(page, "game-g1");
@@ -442,31 +443,24 @@ export async function run(h, size) {
   await page
     .getByRole("button", { name: "Filter, All events", exact: true })
     .waitFor();
-  // All replies goes to the day of the first plan that waits for one.
+  // The plans that wait for an answer. All replies goes to the day of the first of them.
   await page.goto(
     `${url("/team/calendar")}&team=t1&day=2026-12-13&view=month&mode=mine`,
   );
   await ready(page);
-  if (page.viewportSize().width >= 1100) {
-    await button(page, "All replies").click();
-  } else {
-    // There the same list is a choice under Filter, and the day stays.
-    assert.equal(await button(page, "Details").count(), 0);
-    await page.getByRole("button", { name: /^Filter, / }).click();
-    const sheet = page.getByRole("dialog");
+  if (size[1] < 1100) {
+    // The pane beside the days is only there from 1100 px; below it the filter has the choice.
+    await filter.click();
     await sheet.getByRole("radio", { name: "No reply" }).click();
     await sheet
       .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
       .click();
-    await page.waitForURL((u) => u.searchParams.get("mode") === "asks");
-    await page.goto(
-      `${url("/team/calendar")}&team=t1&day=${day}&view=month&mode=asks`,
-    );
-    await ready(page);
-  }
+  } else await button(page, "All replies").click();
   await page.waitForURL((u) => u.searchParams.get("mode") === "asks");
-  assert.equal(params(page).day, day);
-  await game.waitFor();
+  if (size[1] >= 1100) {
+    assert.equal(params(page).day, day);
+    await game.waitFor();
+  }
   // A plan that came with the address is closed in place, with nothing under it.
   await page.goto(
     `${url("/team/calendar")}&team=t1&day=${day}&mode=mine&view=agenda&replyEvent=e1`,
@@ -482,16 +476,13 @@ export async function run(h, size) {
     await ready(page);
     await row(page, "ice-drop-in-2026-12-16").waitFor();
     assert.equal(params(page).mode, "all");
-    if (page.viewportSize().width >= 1100) {
-      await page.getByRole("radio", { name: "My plans" }).click();
-    } else {
-      await page.getByRole("button", { name: /^Filter, / }).click();
-      const sheet = page.getByRole("dialog");
+    if (size[1] < 1100) {
+      await filter.click();
       await sheet.getByRole("radio", { name: "My plans" }).click();
       await sheet
         .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
         .click();
-    }
+    } else await page.getByRole("radio", { name: "My plans" }).click();
     await page
       .getByRole("region", { name: "Days" })
       .getByText("Bye week")
@@ -515,7 +506,7 @@ export async function run(h, size) {
 
   // A grant lost on return must not reopen cached private fixtures or actions.
   await link.click();
-  await page.locator(".gd-information").waitFor();
+  await page.locator(".rally-game").waitFor();
   server.teams = server.teams.filter(({ id }) => id !== "t1");
   await page.goBack();
   await page.getByRole("heading", { name: "Team not found" }).waitFor();
@@ -568,7 +559,6 @@ async function pendingChanges(h) {
   await toPlace(page, "Calendar");
   await page.waitForURL((u) => u.searchParams.get("day") === day);
   await ready(page);
-  const calendar = page.url();
   for (const leave of [true, false]) {
     const id = leave ? "first" : "second";
     const reply = Promise.withResolvers();
@@ -590,8 +580,9 @@ async function pendingChanges(h) {
     const plan = await openPlan(page, "game-g1");
     const opened = page.url();
     await action(plan, "Game details").click();
-    await button(page, "Options").click();
-    await button(page, "Add game").click();
+    await button(page, "Details").click();
+    await button(page, "More").click();
+    await page.getByRole("menuitem", { name: "Add game" }).click();
     const sheet = page.getByRole("dialog", { name: "Add game" });
     await sheet.getByLabel("Team name").fill("Ravens");
     await sheet.getByLabel("Date").fill(day);
@@ -604,7 +595,8 @@ async function pendingChanges(h) {
       await sheet.locator('button[type="submit"]:disabled').waitFor();
       await page.goBack();
       await sheet.waitFor();
-      await page.evaluate(() => history.go(-2));
+      // The add sheet stands on Details, which stands on the game.
+      await page.evaluate(() => history.go(-3));
       await ready(page);
     }
     reply.resolve();
@@ -614,7 +606,7 @@ async function pendingChanges(h) {
       await strip(row(page, "game-first")).getByText("Ravens").waitFor();
     } else {
       await page.waitForURL(h.url("/second"));
-      await button(page, "Options").waitFor();
+      await button(page, "Details").waitFor();
     }
   }
   assert.deepEqual(

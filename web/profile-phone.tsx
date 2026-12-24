@@ -25,12 +25,13 @@ export function formatPhone(input: string) {
   return `(${own.slice(0, 3)}) ${own.slice(3, 6)}-${own.slice(6)}`;
 }
 
+/** "+12065550117" as "(206) 555-0117", however it was typed; a number from elsewhere as stored. */
 export function showPhone(stored: string | null) {
   if (!stored) return "";
-  const digits = stored.replace(/\D/g, "");
-  return stored.startsWith("+1") && digits.length === 11
-    ? formatPhone(digits.slice(1))
-    : formatPhone(stored);
+  const us = /^(?:\+?1)?(\d{3})(\d{3})(\d{4})$/.exec(
+    stored.replaceAll(/[\s().-]/g, ""),
+  );
+  return us ? `(${us[1]}) ${us[2]}-${us[3]}` : stored;
 }
 export const phoneValid = (value: string) =>
   value.startsWith("+")

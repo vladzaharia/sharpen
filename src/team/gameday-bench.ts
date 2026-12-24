@@ -4,6 +4,7 @@ import {
   MANUAL_PLAYERS_MAX,
   REQUEST_OUT_OF_DATE,
 } from "../copy";
+import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
   changeAnnouncement,
@@ -11,11 +12,15 @@ import {
   isAnnouncement,
 } from "./announcements";
 import { type Answerer, answersOpen } from "./availability";
+import { cardPostId } from "./card-post";
 import { contactLimits } from "./contact";
 import {
   type Duty,
   dutiesOn,
+  dutyTurns,
   gameDuties,
+  nextUp,
+  seasonOf,
   setDuty,
   skipDuty,
   skippedDuties,
@@ -34,6 +39,7 @@ import {
   captainForTeam,
   type GamedayAccess,
   type GamedayCaller,
+  type GamedayLinks,
   GamedayRefusal,
   gamedayAccess,
   personNameOf,
@@ -45,6 +51,7 @@ import {
 import { syncNow } from "./league/jobs";
 import { teamMembership } from "./league/matching";
 import { addManualPlayer, removeManualPlayer } from "./manual-player";
+import { queueAnsweredFor } from "./nudges";
 import { setPhone } from "./phone";
 import {
   rankedPositions,
@@ -60,6 +67,7 @@ import {
   askRoster,
   askStatus,
   type Quiet,
+  replyAskFor,
   startAsk,
   stopAsk,
 } from "./sub-asks";
@@ -72,6 +80,7 @@ import {
   withoutSub,
   withSub,
 } from "./subs";
+import { opponentMark, teamMarks } from "./team-marks";
 import { ASK_STOP_BEFORE } from "./timing";
 import {
   benchCount,
@@ -84,7 +93,7 @@ import {
   waitingFor,
   waitlistPlace,
 } from "./waitlist";
-import { whoIsIn } from "./whos-in";
+import { playerName, whoIsIn } from "./whos-in";
 
 /**
  * Game Day's readers and actions for the bench: duties, subs, the waitlist, a player's phone and
@@ -184,12 +193,96 @@ const dutyVersion = (sql: Sql, gameId: string, duty: string) =>
     )
     .toArray()[0]?.version ?? null;
 
-/** Each duty the team has on: who holds it for the game, and whether the actor may set it. */
+/** How many games a duty can be seen for before they are played. */
+const DUTIES_AHEAD = 2;
+
+/** The team's games of the season with who had each duty, newest first: those played and the next ones. */
+function dutySeason(
+  sql: Sql,
+  team: string,
+  on: readonly Duty[],
+  { from, until }: { from: number; until: number },
+  now: number,
+  links?: GamedayLinks,
+) {
+  const games = sql
+    .exec<GameRow & Record<string, SqlStorageValue>>(
+      `SELECT * FROM games WHERE team_id = ? AND starts_at >= ? AND starts_at < ?
+         AND status NOT IN ('cancelled', 'postponed')
+         AND (archived_at IS NULL OR status IN ('final', 'forfeit')) ORDER BY starts_at, id`,
+      team,
+      from,
+      until,
+    )
+    .toArray();
+  const ahead = games.findIndex(({ starts_at }) => starts_at > now);
+  const shown = games
+    .slice(0, ahead < 0 ? undefined : ahead + DUTIES_AHEAD)
+    .reverse();
+  const marks = teamMarks(
+    sql,
+    shown.map((row) => row.opponent_team_id as string | null),
+  );
+  const held = new Map<
+    string,
+    Record<string, { personId: string; name: string; number: string }>
+  >();
+  for (const row of sql
+    .exec<{ game_id: string; duty: Duty; person_id: string }>(
+      `SELECT d.game_id, d.duty, d.person_id FROM game_duties d JOIN games g ON g.id = d.game_id
+         WHERE g.team_id = ? AND g.starts_at >= ? AND g.starts_at < ? AND d.person_id IS NOT NULL`,
+      team,
+      from,
+      until,
+    )
+    .toArray())
+    if (on.includes(row.duty))
+      held.set(row.game_id, {
+        ...held.get(row.game_id),
+        [row.duty]: {
+          personId: row.person_id,
+          name: nameOrEmpty(sql, row.person_id),
+          number: numeralOf(sql, row.person_id),
+        },
+      });
+  return shown.map((row) => ({
+    id: row.id,
+    startsAt: row.starts_at,
+    kind: row.kind as string,
+    opponent: row.opponent as string,
+    ...opponentMark(
+      {
+        ...row,
+        kind: row.kind as string,
+        opponent_team_id: row.opponent_team_id as string | null,
+      },
+      marks,
+      links?.opponentLogo,
+    ),
+    held: held.get(row.id) ?? {},
+  }));
+}
+
+/** A direct message reaches them: they have an account here and it takes ours. */
+const reached = (sql: Sql, personId: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM profiles p WHERE p.person_id = ?
+         AND NOT EXISTS (SELECT 1 FROM dm_channels c WHERE c.user_id = p.discord_id AND c.blocked_at IS NOT NULL)`,
+      personId,
+    )
+    .toArray().length > 0;
+
+/**
+ * Each duty the team has on: who holds it for the game, whether the actor may set it and whose turn an open one is.
+ * With the turns of every player this season and its games.
+ */
 export function duties(
   sql: Sql,
   caller: BenchCaller,
   input: { team: unknown; game: unknown },
   now: number,
+  links?: GamedayLinks,
 ) {
   const { team } = open(sql, caller, input.team);
   const game = teamGame(sql, team, input.game);
@@ -198,9 +291,12 @@ export function duties(
     gameDuties(sql, game.id).map((row) => [row.duty, row.personId]),
   );
   const skipped = skippedDuties(sql, game.id);
+  const on = dutiesOn(sql, team);
+  const season = seasonOf(sql, game.id);
+  const turns = dutyTurns(sql, team, { season: season ?? undefined, now });
   return {
     game: game.id,
-    duties: dutiesOn(sql, team).map((duty) => {
+    duties: on.map((duty) => {
       const personId = held.get(duty);
       return {
         duty,
@@ -212,13 +308,40 @@ export function duties(
         /** The version a set must name as expectedVersion; null while the duty was never set. */
         version: dutyVersion(sql, game.id, duty),
         mayEdit,
+        /** Whose turn it is, while it is open. */
+        next:
+          mayEdit && !personId && !skipped.includes(duty)
+            ? nextUp(sql, game.id, duty)
+            : null,
       };
     }),
     /** Who may be given a duty: players who are in and hold a seat. */
     eligible: [...seated(sql, game.id)].map((personId) => ({
       personId,
       name: nameOrEmpty(sql, personId),
+      /** They hear of it on Discord. */
+      told: reached(sql, personId),
     })),
+    /** Every player's duties this season; `last` is the newest one that has begun. */
+    turns: teamMembership(sql, team)
+      .filter((m) => m.discord || m.league || m.manual)
+      .map(({ personId }) => ({
+        personId,
+        name: nameOrEmpty(sql, personId),
+        number: numeralOf(sql, personId),
+        turns: turns.get(personId)?.turns ?? 0,
+        last: turns.get(personId)?.begun ?? null,
+      })),
+    season: on.length
+      ? dutySeason(
+          sql,
+          team,
+          on,
+          season ?? { from: 0, until: Number.MAX_SAFE_INTEGER },
+          now,
+          links,
+        )
+      : [],
   };
 }
 
@@ -488,6 +611,30 @@ export function phone(
   };
 }
 
+/**
+ * The channel whose game message a published lineup edits, for the line beside Publish. For a Captain or Alternate
+ * of the team, or a manager or administrator acting for it; null for anyone else and before there is a message.
+ */
+export function lineupChannel(
+  sql: Sql,
+  caller: BenchCaller,
+  input: { team: unknown; game: unknown },
+): string | null {
+  if (!gamedayAccess(sql, caller, input.team)) return null;
+  if (typeof input.game !== "string") return null;
+  return (
+    sql
+      .exec<{ channel_id: string }>(
+        `SELECT posts.channel_id FROM games JOIN posts ON posts.id = ?
+          WHERE games.id = ? AND games.team_id = ?`,
+        cardPostId(input.game),
+        input.game,
+        input.team as string,
+      )
+      .toArray()[0]?.channel_id ?? null
+  );
+}
+
 /** A player's reliability on this team. */
 export function playerReliability(
   sql: Sql,
@@ -684,6 +831,19 @@ export function benchAction(
   };
 }
 
+/** They said no to this game themselves: to a request, or by their own Out. */
+const saidNoThemselves = (sql: Sql, gameId: string, personId: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id
+       WHERE a.game_id = ?1 AND p.person_id = ?2 AND p.state = 'declined' AND p.answered_by IS NULL
+       UNION SELECT 1 FROM availability
+       WHERE game_id = ?1 AND person_id = ?2 AND status = 'out' AND set_by = ?2`,
+      gameId,
+      personId,
+    )
+    .toArray().length > 0;
+
 const SUB_ACTIONS = [
   "sub-list-save",
   "add",
@@ -691,6 +851,7 @@ const SUB_ACTIONS = [
   "move",
   "ask-start",
   "ask-stop",
+  "ask-reply",
 ] as const;
 const SUB_LIST_ACTIONS: string[] = ["sub-list-save", "add", "remove", "move"];
 
@@ -704,12 +865,13 @@ const updatedAt = (sql: Sql, team: string) =>
 
 /** The sub list and the asks for a spot. `quiet` is the server's quiet hours (null while Teams is off). */
 export function subAction(
-  sql: Sql,
+  core: Core,
   caller: BenchCaller,
   now: number,
   input: Record<string, unknown>,
   quiet: Quiet | undefined,
 ): BenchResult {
+  const sql = core.storage.sql;
   const action = input.action;
   if (!SUB_ACTIONS.includes(action as (typeof SUB_ACTIONS)[number]))
     throw new GamedayRefusal("Unknown action.", "unknown-action");
@@ -763,7 +925,7 @@ export function subAction(
       current: subListView(sql, team),
     };
   }
-  if (action === "ask-stop") {
+  if (action === "ask-stop" || action === "ask-reply") {
     const askId = text(input.askId, "askId");
     const ask = sql
       .exec<{ game_id: string; team_id: string }>(
@@ -773,13 +935,62 @@ export function subAction(
       .toArray()[0];
     if (!ask || ask.team_id !== team) throw notFound();
     const was = askStatus(sql, ask.game_id).find((a) => a.askId === askId);
-    stopAsk(sql, who, askId, now);
+    let answered = false;
+    let told = true;
+    let reply: ReturnType<typeof replyAskFor>["state"] | undefined;
+    if (action === "ask-stop") stopAsk(sql, who, askId, now);
+    else {
+      if (!quiet || (input.reply !== "accept" && input.reply !== "decline"))
+        throw bad(REQUEST_OUT_OF_DATE);
+      const personId = text(input.personId, "personId");
+      const stood = askRoster(sql, askId).asked.find(
+        (one) => one.personId === personId,
+      )?.state;
+      const no = saidNoThemselves(sql, ask.game_id, personId);
+      reply = replyAskFor(
+        sql,
+        who,
+        askId,
+        personId,
+        input.reply,
+        now,
+        quiet,
+      ).state;
+      const stands = askRoster(sql, askId).asked.find(
+        (one) => one.personId === personId,
+      )?.state;
+      answered = stood !== stands;
+      if (answered && stands === "yes") {
+        told = queueAnsweredFor(
+          core,
+          ask.game_id,
+          personId,
+          "in",
+          {
+            name: playerName(sql, who.personId),
+            rank:
+              access === "manager"
+                ? "manager"
+                : who.rank(team) === "captain"
+                  ? "captain"
+                  : "alternate",
+          },
+          now,
+        );
+        // Their own no is never replaced behind their back.
+        if (!told && no) throw bad(REQUEST_OUT_OF_DATE);
+      }
+    }
     const current =
       askStatus(sql, ask.game_id).find((a) => a.askId === askId) ?? null;
     return {
       saved: true,
-      changed: was?.state !== current?.state,
-      current,
+      changed: answered || was?.state !== current?.state,
+      // How the sub stands now: an answer that came first is kept. No message can reach some.
+      current:
+        reply && current
+          ? { ...current, reply, ...(!told && { told }) }
+          : current,
       revision: revisionOf(sql, ask.game_id),
     };
   }

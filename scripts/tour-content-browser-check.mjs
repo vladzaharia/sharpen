@@ -92,7 +92,12 @@ try {
       route.fulfill({ json: fixture }),
     );
     await page.route(`${origin}/api/settings**`, (route) =>
-      route.fulfill({ json: settings }),
+      route.fulfill({
+        // The history of league updates shares the path.
+        json: new URL(route.request().url()).searchParams.has("sync")
+          ? []
+          : settings,
+      }),
     );
     const team = {
       id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
@@ -483,20 +488,12 @@ try {
       ["teams", "Manage teams", "Add a team"],
     ]) {
       await page.goto(`${origin}/${path}`);
-      if (path === "teams") {
-        await button(page, "More actions").click();
-        await page.getByRole("menu").waitFor();
-        assert.equal(
-          await page
-            .getByRole("menuitem", { name: "Tour", exact: true })
-            .count(),
-          0,
-        );
-        await page.keyboard.press("Escape");
-      } else {
-        await button(page, "Import").waitFor();
-        assert.equal(await button(page, "More actions").count(), 0);
-      }
+      // Neither page keeps a menu of its own: the tour is replayed from the app's.
+      await (path === "teams"
+        ? page.locator('[data-tour="teams-add"]')
+        : button(page, "Import")
+      ).waitFor();
+      assert.equal(await button(page, "More actions").count(), 0);
       const picker = await chooseTour(page);
       await shot(`${path}-menu`);
       await button(picker, label).click();

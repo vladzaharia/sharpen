@@ -14,6 +14,8 @@ export type FaceOffTeam = {
   second?: string;
   /** Its logo, plain and without words of its own. */
   crest?: ReactNode;
+  /** Makes the name a way somewhere, such as a link around it. */
+  open?: (name: string) => ReactNode;
 };
 export type FaceOffProps = {
   /** On the left. */
@@ -80,9 +82,9 @@ export function FaceOff({ home, away, children, fresh }: FaceOffProps) {
       <div className="ui-face-off__crest">{home.crest}</div>
       <div className="ui-face-off__crest">{away.crest}</div>
       <div className="ui-face-off__foot">
-        <b data-long={long(home)}>{home.name}</b>
+        <b data-long={long(home)}>{home.open?.(home.name) ?? home.name}</b>
         <div className="ui-face-off__drop">{children}</div>
-        <b data-long={long(away)}>{away.name}</b>
+        <b data-long={long(away)}>{away.open?.(away.name) ?? away.name}</b>
       </div>
     </div>
   );
