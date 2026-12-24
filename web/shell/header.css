@@ -13,15 +13,6 @@
     padding-inline: max(8px, env(safe-area-inset-left)) var(--end);
     pointer-events: none;
   }
-  /* Front Office wears one level line of a special theme, and no more. */
-  .shell-header:is(:root[data-worn][data-volume="calm"] *)::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    block-size: var(--th-rail-h, 0px);
-    background: var(--th-rail, none);
-    pointer-events: none;
-  }
   .shell-header__side {
     display: flex;
     align-items: center;
@@ -33,6 +24,9 @@
   .shell-header__side:not([data-paint]) {
     --ink: var(--snow);
     --block: var(--ground);
+  }
+  .shell-header__side:not(.shell-header__side--right) {
+    flex: 1;
   }
   .shell-header__side--right {
     flex: none;
@@ -130,9 +124,12 @@
     display: none;
     font: inherit;
   }
+  /* The app at the left, the team at the right with its logo outermost. */
   .shell-header__where {
     flex: 0 1 auto;
     min-inline-size: 0;
+    margin-inline-start: auto;
+    padding-inline-start: 0;
     font-size: min(var(--t-body), 20px);
   }
   .shell-header__sign {
@@ -151,26 +148,18 @@
   }
   .shell-header__team {
     overflow: hidden;
-    text-align: start;
+    text-align: end;
     text-overflow: ellipsis;
   }
-  /* At the rink a session's name takes two lines before it is cut; the button
-     keeps its height. */
-  .shell-header__team > span:only-child:is([data-app="sharpening"] *) {
+  /* A long name takes two lines before it is cut; the button keeps its height. */
+  .shell-header__team > span {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
     line-height: 1.1;
+    text-wrap: balance;
     white-space: normal;
-  }
-  /* Two lines stay in the header at large text. */
-  .shell-header__team > small {
-    display: block;
-    margin-block-start: 2px;
-    overflow: hidden;
-    font-size: min(var(--t-small), 16px);
-    text-overflow: ellipsis;
   }
   .shell-header__bell {
     position: relative;
@@ -205,7 +194,13 @@
       --block: var(--ground);
       --focus: var(--accent);
 
-      inline-size: calc(var(--aisle) - max(12px, env(safe-area-inset-left)));
+      flex: none;
+      /* Its ends stand over those of the field under it. */
+      inline-size: calc(
+        var(--aisle) -
+        max(12px, env(safe-area-inset-left)) -
+        12px
+      );
     }
     .shell-header__side:not(.shell-header__side--right) .shell-header__mark {
       background: none;
