@@ -250,9 +250,9 @@ function Everybody({ played }: { played: Played }) {
       ) : (
         row.name
       )}
-      {(result?.mvpPersonId
-        ? result.mvpPersonId === row.personId
-        : result?.mvp === row.name) && <Trophy role="img" aria-label="MVP" />}
+      {!!result?.mvpPersonId && result.mvpPersonId === row.personId && (
+        <Trophy role="img" aria-label="MVP" />
+      )}
     </>
   );
   const plate = (numeral?: string | null, mine = false) => (

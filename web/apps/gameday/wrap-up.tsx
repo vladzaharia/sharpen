@@ -252,7 +252,7 @@ function MvpBody({
   const sweater = useRef<HTMLDivElement>(null);
   const colors = useKit(props);
   const chosen = candidates.find((person) => person.id === pick);
-  const line = chosen ? sheetLine(game.goalRows, chosen) : [];
+  const line = chosen ? sheetLine(game.goalRows, chosen.id) : [];
   const saving = useRef(false);
   const set = (personId: string | null) =>
     send({

@@ -168,7 +168,11 @@ export function personView(
     numeral: known.number,
     kind: playerKind(ctx.sql, personId, null),
     positions: skaterPositions(ctx.sql, personId, null),
-    teams,
+    // A number belongs to a place, so each team says its own.
+    teams: teams.map((t) => ({
+      ...t,
+      numeral: on.find((one) => one.id === t.id)?.number ?? "",
+    })),
     stats: stats.map((t) => ({
       teamId: t.teamId,
       teamName: t.teamName,

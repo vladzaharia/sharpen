@@ -120,10 +120,7 @@ function Ready({
     person.lastGames.filter((game) => !team || game.teamId === team),
     zone,
   ).slice(-10);
-  const numeral =
-    (club && "numeral" in club && typeof club.numeral === "string"
-      ? club.numeral
-      : "") || person.numeral;
+  const numeral = club?.numeral || person.numeral;
   const together = person.nextTogether;
   const first = person.name.split(" ")[0];
   const blocked = useBlocked(
@@ -306,7 +303,7 @@ function TeamPick({
         ...club,
         jerseyColors: mine?.teams.find(({ id }) => id === club.id)
           ?.jerseyColors,
-        numeral: person.numeral,
+        numeral: club.numeral || person.numeral,
       }))}
       team={team}
       onClose={onClose}

@@ -76,21 +76,20 @@ describe("the recap", () => {
 });
 
 describe("a player's line on the sheet", () => {
-  it("counts goals and assists", () => {
-    expect(sheetLine(goalRows, { name: "Kim Lee", number: "9" })).toEqual([
-      "2 goals",
-    ]);
-    expect(sheetLine(goalRows, { name: "Sam Fox", number: "4" })).toEqual([
-      "1 assist",
-    ]);
-    expect(sheetLine(goalRows, { name: "Dee Roy", number: "31" })).toEqual([]);
-  });
-  it("keeps two of one name apart by their numbers", () => {
-    expect(sheetLine(goalRows, { name: "Kim Lee", number: "77" })).toEqual([]);
-    const assisted = [{ ...goalRows[0]!, assistNumerals: ["4", ""] }];
-    expect(sheetLine(assisted, { name: "Sam Fox", number: "4" })).toEqual([
-      "1 assist",
-    ]);
-    expect(sheetLine(assisted, { name: "Sam Fox", number: "12" })).toEqual([]);
+  // Two of one name and one number: only the person tells them apart.
+  const rows = [
+    {
+      ...goalRows[0]!,
+      scorerId: "kim",
+      assists: ["Kim Lee", "Moe Day"],
+      assistIds: ["other-kim", null],
+    },
+    { ...goalRows[2]!, scorerId: "kim" },
+  ];
+  it("counts by the person, never by name or number", () => {
+    expect(sheetLine(rows, "kim")).toEqual(["2 goals"]);
+    expect(sheetLine(rows, "other-kim")).toEqual(["1 assist"]);
+    expect(sheetLine(rows, "moe")).toEqual([]);
+    expect(sheetLine(goalRows, "kim")).toEqual([]);
   });
 });

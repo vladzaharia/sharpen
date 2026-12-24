@@ -475,9 +475,10 @@ export function finalCard(core: Core, game: CardGame): Message | null {
   );
 }
 
-/** The MVP's name for each of these games that has one. */
+/** The MVP, by id and name, for each of these games that has one. */
 export function mvpNames(sql: Sql, gameIds: readonly string[]) {
-  if (gameIds.length === 0) return new Map<string, string>();
+  if (gameIds.length === 0)
+    return new Map<string, { personId: string; name: string }>();
   // One statement names everyone who typed a name or has a Discord one.
   const awards = sql
     .exec<{ game_id: string; person_id: string; name: string | null }>(
@@ -494,7 +495,9 @@ export function mvpNames(sql: Sql, gameIds: readonly string[]) {
   return new Map(
     awards.flatMap((row) => {
       const name = row.name ?? called?.get(row.person_id);
-      return name ? [[row.game_id, name] as const] : [];
+      return name
+        ? [[row.game_id, { personId: row.person_id, name }] as const]
+        : [];
     }),
   );
 }
