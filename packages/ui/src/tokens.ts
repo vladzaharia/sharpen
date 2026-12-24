@@ -138,6 +138,8 @@ export const colors = {
 export const scrim = "#000000b8";
 /** The red line on painted ice. It is neither a tone nor a team's color, so no theme reaches it. */
 export const iceRed = "#e2384a";
+/** The land of rink-media/seattle.svg. */
+export const mapLand = "#1b2023";
 /** The same on every ground: no theme reaches them. */
 export const fixed = {
   black: "#000000",

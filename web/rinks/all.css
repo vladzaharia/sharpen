@@ -6,7 +6,7 @@
     padding-block-start: var(--safe-top);
   }
   .rinks-all > .rinks-guide__plan > .rinks-guide__land {
-    background: #1b2023; /* The land of seattle.svg, so the room has no band. */
+    background: var(--map-land); /* No band above the map. */
   }
   .rinks-all__page {
     padding: 26px var(--pad) 28px;
