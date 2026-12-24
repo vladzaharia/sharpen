@@ -7,6 +7,7 @@
   }
   .office-messages__panel {
     min-width: 0;
+    container: office-messages / inline-size;
   }
   .office-messages__panel > h2 {
     margin: 0;
@@ -27,6 +28,17 @@
     padding: 0;
     border: 0;
     min-width: 0;
+  }
+  /* A setting's name stands at the left of its control, as on every settings page. */
+  @container office-messages (inline-size >= 34rem) {
+    .office-messages__row legend {
+      float: inline-start;
+      inline-size: 200px;
+      padding-block: calc((var(--control-height) - 1lh) / 2);
+    }
+    .office-messages__row legend + * {
+      margin-inline-start: 216px;
+    }
   }
   .office-messages__note {
     margin: 0.5rem 0 0;

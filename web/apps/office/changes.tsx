@@ -10,6 +10,7 @@ import {
   WasNow,
 } from "../../../packages/ui/src";
 import { gameDateTime, monthOf } from "../../../src/core/game-clock";
+import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { Styles } from "../../shell/styles";
 import { stamp } from "../../team/format";
@@ -25,7 +26,6 @@ import {
   leagueKey,
 } from "./league-changes";
 import { OfficePane, Refusal } from "./parts/office-pane";
-import { TeamMark } from "./parts/team-mark";
 import { tellsLine } from "./told";
 
 type Decision = "apply" | "keep";
@@ -149,9 +149,10 @@ export function ChangeList({ data }: { data: LeagueData }) {
                     </>
                   )}
                 </time>
-                <TeamMark
-                  team={team ?? { name: row.team ?? words.name }}
+                <Crest
+                  team={emojiCrest(team ?? { name: row.team ?? words.name })}
                   size={30}
+                  decorative
                 />
                 <div className="office-changes__what">
                   <button
@@ -315,7 +316,7 @@ function ChangePane({
     >
       <div className="office-changes__pane">
         <p className="office-changes__team">
-          {team && <TeamMark team={team} size={36} />}
+          {team && <Crest team={emojiCrest(team)} size={36} decorative />}
           <span>
             <b>{words.title}</b>
             {row.team && row.team !== words.rest && <small>{row.team}</small>}

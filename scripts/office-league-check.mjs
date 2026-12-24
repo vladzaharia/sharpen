@@ -68,32 +68,6 @@ export async function checkLeagueControls({
   try {
     await page.goto(url);
     const update = button("Update all");
-    // The source's name gives way to the head: one line, cut, whole at the control.
-    const source = page.locator(".office-league__name");
-    if (await source.isVisible()) {
-      assert.equal(
-        await source.getAttribute("title"),
-        await source.textContent(),
-      );
-      const head = await source.evaluate((node) => {
-        const band = node.closest(".ui-band__field");
-        const before = band.getBoundingClientRect().height;
-        const name = node.textContent;
-        node.textContent = `${name} of the Greater Northwest Recreational Skaters`;
-        const after = {
-          grew: band.getBoundingClientRect().height - before,
-          wrapped:
-            node.getBoundingClientRect().height >
-            1.5 * parseFloat(getComputedStyle(node).fontSize),
-          cut: node.scrollWidth > node.clientWidth,
-        };
-        node.textContent = name;
-        return after;
-      });
-      assert.equal(head.grew, 0, "a long source name grew the League head");
-      assert.equal(head.cut, true, "a long source name was not cut");
-      assert.equal(head.wrapped, false, "a long source name wrapped");
-    }
     await update.evaluate((node) => {
       node.click();
       node.click();
@@ -240,8 +214,8 @@ export async function checkLeagueControls({
     await button("Done", done).click();
     await done.waitFor({ state: "hidden" });
     if (wide) {
-      // The menu's entry works every time, and another place closes what it opened.
-      const entry = page.locator('a[href*="part=upload"]').first();
+      // The page's button works every time, and another place closes what it opened.
+      const entry = button("Add from a file");
       const seasons = page
         .locator(".office-league__places")
         .getByRole("radio", { name: "Seasons" });

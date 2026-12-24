@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   pageOf,
   ReportsPage,
-  stepsBack,
+  readPages,
 } from "../web/apps/office/platform/inboxes";
 
 const at = vi.hoisted(() => ({ search: "", pages: [] as unknown[] }));
@@ -61,15 +61,19 @@ describe("a page of an inbox", () => {
     expect(at.pages.at(-1)).toBe(1);
   });
 
-  it("steps back from an empty later page without saying the inbox is empty", () => {
-    expect(stepsBack(2, 0)).toBe(true);
-    expect(stepsBack(1, 0)).toBe(false);
-    expect(stepsBack(2, 3)).toBe(false);
-    at.search = "?page=2";
-    expect(renderToStaticMarkup(createElement(ReportsPage))).not.toContain(
-      "No open reports.",
-    );
-    at.search = "";
+  it("loads its pages as one list and stops where there is no more", async () => {
+    const asked: number[] = [];
+    const all = await readPages("reports", 5, async (page) => {
+      asked.push(page);
+      return {
+        csrf: "c",
+        more: page < 2,
+        reports: page === 1 ? [{ id: "a" }, { id: "b" }] : [{ id: "b" }],
+      };
+    });
+    expect(asked).toEqual([1, 2]);
+    expect(all.reports).toEqual([{ id: "a" }, { id: "b" }]);
+    expect(all.more).toBe(false);
     expect(renderToStaticMarkup(createElement(ReportsPage))).toContain(
       "No open reports.",
     );

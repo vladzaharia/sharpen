@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import type { LeagueSourceView } from "../../../../src/team/league/source-view";
-import { TeamCrest } from "../../../office-roster";
+import { Crest, emojiCrest } from "../../../brand";
 import { Failure, ListRow, Pending, RowList } from "../../../ui";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { useTeams } from "../teams-data";
@@ -51,7 +51,7 @@ export function TeamList() {
       {teams.data.teams.map((team) => (
         <ListRow
           key={team.id}
-          lead={<TeamCrest team={team} />}
+          lead={<Crest team={emojiCrest(team)} size={22} decorative />}
           name={team.name}
           meta={roles(team.role_ids) || "No role"}
           fact={<span data-muted>{follows(team.id)}</span>}

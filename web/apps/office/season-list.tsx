@@ -234,9 +234,9 @@ export function SeasonList({
     <div className="office-season__list">
       <Styles href={css} />
       <SearchField
-        label="Search seasons"
+        label="Find a season"
         hideLabel
-        placeholder="Search seasons"
+        placeholder="Find a season"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
       />

@@ -243,6 +243,7 @@ export function OfficeWeek() {
         id: game.id,
         at: game.startsAt,
         name: game.opponent || "Practice",
+        away: game.home === false,
         mark:
           game.kind === "practice" ? undefined : (
             <Crest

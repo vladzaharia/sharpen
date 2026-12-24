@@ -66,7 +66,7 @@ export function Place({
           quiet={quiet}
           sign={sign}
           name={title}
-          fact={fact}
+          fact={fact === 0 || fact === "0" ? undefined : fact}
           action={action}
           heading="h1"
           headingId={HEADING}

@@ -26,16 +26,11 @@ export function sourceParts(id: string) {
   return { team: null, kind: id };
 }
 
-/** What failed, as Sync history lists it, and how much of that came from a league. */
-export function failedSyncs(history: readonly SyncSource[]) {
-  const rows = syncOverview(history).sources.filter(
-    (row) => row.status === "Failed",
-  );
-  const league = rows.filter(
-    (row) => !["rink", "members"].includes(sourceParts(row.id).kind),
-  );
-  return { failed: rows.length, leagueFailed: league.length };
-}
+/** How many sources failed, as Sync history lists them. */
+export const failedSyncs = (history: readonly SyncSource[]) => ({
+  failed: syncOverview(history).sources.filter((row) => row.status === "Failed")
+    .length,
+});
 
 export const feedOf = (
   sources: readonly SyncSource[] | undefined,

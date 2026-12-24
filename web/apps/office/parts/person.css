@@ -62,4 +62,9 @@
       font-size: var(--t-small);
     }
   }
+  .office-person__who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
 }

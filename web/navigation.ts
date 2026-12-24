@@ -43,6 +43,8 @@ export type NavItem = {
   section?: Section;
   part?: string;
   view?: "reports";
+  /** Found by its name, and listed under no group: it stands behind another entry. */
+  under?: boolean;
 };
 export type NavGroup = {
   label: string;
@@ -64,12 +66,12 @@ const suspended = {
   to: "/suspensions",
   label: SUSPENSIONS,
 } as const;
-const league = { to: "/league", label: "League sync" } as const;
-/** The parts of League sync that have their own place in the office menu. */
+const league = { to: "/league", label: "League" } as const;
+/** The parts of League that are found by their own names. */
 const leagueParts = [
-  { ...league, part: "review", label: "League changes" },
-  { ...league, part: "seasons", label: "Seasons" },
-  { ...league, part: "upload", label: "Add from a file" },
+  { ...league, part: "review", label: "League changes", under: true },
+  { ...league, part: "seasons", label: "Seasons", under: true },
+  { ...league, part: "upload", label: "Add from a file", under: true },
 ] as const;
 const rules = { to: "/rules", label: RULEBOOK } as const;
 export const hollows = {
@@ -106,10 +108,16 @@ export function officeNavigation(
   const groups: NavGroup[] = [];
   if (!access.home)
     return { direct: access.sessions ? sessions : undefined, groups };
+  // With a league, the history is a tab of League.
+  const inLeague = access.teams && !!capabilities?.league;
   if (access.server)
     groups.push({
       label: SETTINGS_SERVER,
-      items: [settings, ...(access.people ? [people] : []), syncHistory],
+      items: [
+        settings,
+        ...(access.people ? [people] : []),
+        inLeague ? { ...syncHistory, under: true } : syncHistory,
+      ],
       more: {
         heading: "Discord",
         items: [
@@ -218,7 +226,11 @@ export function currentDestination(
   if (pathname === "/league" || pathname.startsWith("/league/seasons/")) {
     const part = pathname === "/league" ? search.part : "seasons";
     const links = items.filter((item) => item.to === "/league");
-    return links.find((item) => item.part === part) ?? links[0];
+    return links.find((item) => item.part === part && !item.under) ?? links[0];
+  }
+  if (pathname === syncHistory.to) {
+    const entry = items.find((item) => item.to === "/league" && !item.under);
+    if (entry) return entry;
   }
   if (pathname === "/sessions" && search.view === "reports") {
     const reports = items.find((item) => item.view === "reports");

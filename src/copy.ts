@@ -29,6 +29,8 @@ export const ACCESS_ERRORS = {
   limited: "Please wait a minute before refreshing again.",
   stale: "This page is out of date.",
 };
+/** The one word for a game on the other team's ice; home goes unsaid. */
+export const AWAY = "Away";
 export const CHOOSE_GAME = "Choose a game.";
 export const PUCK_UNSEEN = "Puck not seen";
 export const ANALYZE = "Analyze";
@@ -1591,7 +1593,6 @@ export const RULES_FILE_CHANGED = "League rules file changed";
 export const RULES_OPEN_FILE = "Open file";
 export const RULES_NONE_FOUND = "No rules found.";
 export const RULES_EDITED = "Edited";
-export const RULES_SEARCH = "Search rules";
 export const RULES_ALL_TOPICS = "All";
 export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
 /** A rule topic as a heading or chip. */
@@ -1938,3 +1939,11 @@ export const POST_EXAMPLE = {
 
 /** A won game, as the wins screens and a cup's band say it. */
 export const wonScore = (score: string) => `Won ${score}`;
+
+/** A search box says what it finds, in the words of "Find anything". */
+export const FIND_SERVER = "Find a server";
+export const FIND_ACCOUNT = "Find an account";
+export const FIND_ACTION = "Find an action";
+export const FIND_ROLE = "Find a role";
+export const FIND_RULE = "Find a rule";
+export const FIND_CHANNEL = "Find a channel";

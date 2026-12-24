@@ -17,7 +17,11 @@ import { Trace } from "./parts/trace";
 import { taskWord } from "./sync-words";
 
 /** The history of every sync, for those who may read it. */
-export const useSyncHistory = () => useQuery(syncHistoryQuery(useWorkspace()));
+export const useSyncHistory = () =>
+  useQuery({
+    ...syncHistoryQuery(useWorkspace()),
+    refetchOnWindowFocus: "always",
+  });
 
 /** One source and its last twenty attempts. */
 export function AttemptsPane({

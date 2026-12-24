@@ -285,7 +285,7 @@ try {
       table.locator("tbody tr").filter({ hasText: new RegExp(`^${title}`) });
     const books = page.locator(".office-rules-page__books");
     const search = page.getByRole("searchbox", {
-      name: "Search rules",
+      name: "Find a rule",
       exact: true,
     });
     const button = (name, root = page) =>
