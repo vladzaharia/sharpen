@@ -10,20 +10,14 @@ import {
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { practiceGroupLabel } from "../../../src/training/practice";
 import { elapsedSeconds } from "../../../src/training/timing";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { plural, stamp } from "../../team/format";
 import { clock } from "./away/tools";
 import { SaveWorkout } from "./health";
 import { DimRink } from "./library-side";
 import { Strip } from "./library-strip";
 import { drillsOf, GROUPS } from "./library-words";
+import { LogLine, LogMonths, LogRuns, lengthWords } from "./log-frame";
 import type { Editor, OpenDrill } from "./practice/session";
-
-const date = (at: number, part: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", {
-    ...part,
-    timeZone: DEFAULT_TIMEZONE,
-  }).format(new Date(at * 1000));
 
 function Entry({
   session,
@@ -40,41 +34,40 @@ function Entry({
   const [remove, ask] = useState(false);
   const { at, minutes, people, goalie, id } = session;
   const drills = drillsOf(session.drills, { people, goalie });
+  const spent =
+    session.started === undefined
+      ? undefined
+      : (elapsedSeconds(session, at) ?? 0);
   const first = drills[0]?.x.title ?? plural(session.drills.length, "drill");
   return (
-    <li>
+    <li id={`log-${id}`}>
       <details onToggle={(event) => show(event.currentTarget.open)}>
-        <summary className="hone-library__ses">
-          <span className="hone-library__day">
-            <span className="sr-only">{stamp(at, Date.now() / 1000)}</span>
-            <span aria-hidden>
-              {date(at, { day: "numeric" })}
-              <small>{date(at, { weekday: "short" })}</small>
-            </span>
-          </span>
-          <span className="hone-library__name">
-            <b>
-              {first}
-              {drills.length > 1 && ` and ${drills.length - 1} more`}
-            </b>
-            <small>
-              {practiceGroupLabel(session)}
-              <ChevronDown size={14} aria-hidden />
-            </small>
-          </span>
-          <em>
-            {session.started !== undefined ? (
-              clock(elapsedSeconds(session, at) ?? 0)
-            ) : (
+        <summary className="hone-log__row">
+          <LogLine
+            at={at}
+            name={
               <>
-                {minutes} <small>min</small>
+                {first}
+                {drills.length > 1 && ` and ${drills.length - 1} more`}
               </>
-            )}
-          </em>
-          {drills.length > 0 && <Strip drills={drills} />}
+            }
+            meta={
+              <>
+                {practiceGroupLabel(session)}
+                <ChevronDown size={14} aria-hidden />
+              </>
+            }
+            length={lengthWords(spent ?? minutes * 60)}
+          />
         </summary>
         {expanded && (
           <div className="hone-library__log-in">
+            {drills.length > 0 && <Strip drills={drills} />}
+            {spent !== undefined && (
+              <p className="hone-log__clock">
+                <b>{clock(spent)}</b> on the clock
+              </p>
+            )}
             <ul className="hone-library__rows">
               {drills.map((drill, n) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: a drill may stand twice in one session, and the order never changes.
@@ -125,8 +118,8 @@ function Entry({
           }}
         >
           <p>
-            {stamp(at, Date.now() / 1000)}, {minutes} min,{" "}
-            {plural(session.drills.length, "drill")}
+            {stamp(at, Date.now() / 1000)}, {lengthWords(spent ?? minutes * 60)}
+            , {plural(session.drills.length, "drill")}
           </p>
         </ConfirmDialog>
       )}
@@ -162,6 +155,29 @@ export function LogPage({
   );
   const drills = entries.reduce((sum, s) => sum + s.drills.length, 0);
   const some = log.length > 0;
+  const runs = entries
+    .slice(0, 8)
+    .reverse()
+    .map((s) => {
+      const figure = Math.max(
+        1,
+        Math.round((elapsedSeconds(s, s.at) ?? s.minutes * 60) / 60),
+      );
+      return {
+        id: s.id,
+        at: s.at,
+        label: `${stamp(s.at, Date.now() / 1000)}, ${figure} min`,
+        figure,
+        unit: "min",
+        stacks: s.drills.map(() => 1),
+        open: () => {
+          const row = document.getElementById(`log-${s.id}`);
+          row?.querySelector("details")?.setAttribute("open", "");
+          row?.scrollIntoView({ block: "nearest" });
+          row?.querySelector("summary")?.focus();
+        },
+      };
+    });
   return (
     <>
       <Band paint="accent" className="hone-library__top">
@@ -169,7 +185,7 @@ export function LogPage({
         <div className="hone-library__first hone-library__first--bare">
           <Poster
             as="p"
-            lines={some ? [`${minutes} min`] : ["Nothing", "logged"]}
+            lines={some ? [`${minutes} min`] : ["Nothing", "logged yet"]}
           />
           {some ? (
             <ul className="hone-library__facts" aria-live="polite">
@@ -179,11 +195,12 @@ export function LogPage({
           ) : (
             <div className="hone-library__duo">
               <Button variant="primary" size="big" onClick={pick}>
-                Pick a session
+                Browse sessions
               </Button>
             </div>
           )}
         </div>
+        {some && <LogRuns runs={runs} />}
         {!some && !old.length && <DimRink />}
       </Band>
       {(some || old.length > 0) && (
@@ -201,21 +218,27 @@ export function LogPage({
               />
             </div>
           )}
-          <ul className="hone-library__rows">
-            {entries.map((session) => (
+          <LogMonths
+            label="Sessions"
+            entries={entries}
+            at={(session) => session.at}
+            row={(session) => (
               <Entry
                 key={session.id}
                 session={session}
                 editor={editor}
                 open={open}
               />
-            ))}
-          </ul>
+            )}
+          />
           {old.length > 0 && (
             <>
               <h2 className="hone-library__head">Saved in Rally</h2>
-              <ul className="hone-library__rows">
-                {old.map((session) => (
+              <LogMonths
+                label="Saved in Rally"
+                entries={old}
+                at={(session) => session.at}
+                row={(session) => (
                   <Entry
                     key={session.id}
                     session={session}
@@ -223,8 +246,8 @@ export function LogPage({
                     editor={editor}
                     open={open}
                   />
-                ))}
-              </ul>
+                )}
+              />
             </>
           )}
         </div>

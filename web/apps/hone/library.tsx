@@ -2,7 +2,7 @@ import { Play, Timer } from "lucide-react";
 import { useState } from "react";
 import { Band, Button, Poster, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
-import { START_SESSION } from "../../../src/copy";
+import { LOG, START_SESSION } from "../../../src/copy";
 import { effortLabels, levels } from "../../../src/training/platform";
 import { ratingFor } from "../../../src/training/practice";
 import { goaliePace } from "../../../src/training/summary";
@@ -51,7 +51,7 @@ const TABS = {
   sessions: "Sessions",
   skills: "Skills",
   library: "Drills",
-  log: "Log",
+  log: LOG,
 } as const;
 
 type Props = {

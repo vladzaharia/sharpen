@@ -14,16 +14,17 @@ import {
   Actions,
   Button,
   ConfirmDialog,
-  IconButton,
   Empty,
   Foot,
   Group,
+  IconButton,
   ListRow,
   Poster,
   RowList,
   Ruler,
   SearchField,
 } from "../../../../packages/ui/src";
+import { LOG } from "../../../../src/copy";
 import {
   activeSheet,
   matchesWorkout,
@@ -161,14 +162,14 @@ export function Yours(room: Room) {
       </Group>
       {log.length > 0 && (
         <Group
-          name="Logged"
+          name={LOG}
           action={<Button onClick={() => browse("log")}>All</Button>}
         >
-          <RowList label="Logged" cells={ROW}>
+          <ul className="hone-log__rows">
             {log.slice(0, 2).map((l) => (
               <LogRow key={l.item.id} {...l} state={state} open={open} />
             ))}
-          </RowList>
+          </ul>
         </Group>
       )}
       <RowList label="Help">

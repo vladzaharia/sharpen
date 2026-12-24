@@ -1,5 +1,5 @@
 import { Repeat, RotateCcw, Trash2, Trophy } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { useState } from "react";
 import {
   Action,
   Actions,
@@ -22,16 +22,15 @@ import {
 import { plural } from "../../../team/format";
 import { clock } from "../away/tools";
 import { SaveWorkout } from "../health";
+import { LogMonths, LogRuns } from "../log-frame";
 import { BestRow, bestSets, LogRow } from "./log-parts";
 import {
   bestWords,
   dateOf,
-  dayOf,
   inMonth,
   type Logged,
   logged,
   monthName,
-  monthOf,
   newBests,
   presets,
   ROW,
@@ -50,7 +49,7 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
   const bests = bestSets(state);
   const kept = old.length > 0 && (
     <Group name="Saved in Rally">
-      <RowList label="Saved in Rally" cells={ROW}>
+      <ul className="hone-log__rows">
         {old.map((l) => (
           <LogRow
             key={l.item.id}
@@ -60,7 +59,7 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
             open={open}
           />
         ))}
-      </RowList>
+      </ul>
     </Group>
   );
   if (!newest)
@@ -80,7 +79,7 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
               wide
               onClick={() => browse("sessions")}
             >
-              Choose a workout
+              Browse workouts
             </Button>
           </Nobody>
         }
@@ -121,47 +120,26 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
             <span>{plural(moves, "exercise")}</span>
             {minutes > 0 && <span>{plural(sets, "set")}</span>}
           </p>
-          <ol
-            className="hone-workouts__runs"
-            style={{ "--n": Math.max(4, runs.length) } as CSSProperties}
-          >
-            {runs.map(({ item, sheet }) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  aria-label={`${sheet.name}, ${dateOf(item.at)}, ${plural(setCount(sheet), "set")}`}
-                  onClick={() => open(`log-${item.id}`)}
-                >
-                  <em>
-                    {setCount(sheet)}
-                    <small>{setCount(sheet) === 1 ? "set" : "sets"}</small>
-                  </em>
-                  <span>
-                    {sheet.lines.map((l) => (
-                      <span key={l.id}>
-                        {l.sets.map((s, i) => (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: a set is its place
-                          <i key={`${i}-${s.value}`} />
-                        ))}
-                      </span>
-                    ))}
-                  </span>
-                  <b>{dayOf(item.at)}</b>
-                  <small>{monthOf(item.at)}</small>
-                </button>
-              </li>
-            ))}
-          </ol>
+          <LogRuns
+            runs={runs.map(({ item, sheet }) => ({
+              id: item.id,
+              at: item.at,
+              label: `${sheet.name}, ${dateOf(item.at)}, ${plural(setCount(sheet), "set")}`,
+              figure: setCount(sheet),
+              unit: setCount(sheet) === 1 ? "set" : "sets",
+              stacks: sheet.lines.map((l) => l.sets.length),
+              open: () => open(`log-${item.id}`),
+            }))}
+          />
         </>
       }
     >
-      <Group name="Workouts">
-        <RowList label="Workouts" cells={ROW}>
-          {log.map((l) => (
-            <LogRow key={l.item.id} {...l} state={state} open={open} />
-          ))}
-        </RowList>
-      </Group>
+      <LogMonths
+        label="Workouts"
+        entries={log}
+        at={({ item }) => item.at}
+        row={(l) => <LogRow key={l.item.id} {...l} state={state} open={open} />}
+      />
       {(bests.length > 0 || kept) && (
         <Beside of="Log" title="Personal bests">
           {bests.length > 0 && (

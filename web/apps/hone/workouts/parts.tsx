@@ -18,6 +18,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
+import { LOG } from "../../../../src/copy";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import { estimatedSeconds } from "../../../../src/training/away/generate";
 import type { AwaySkill } from "../../../../src/training/away/skills";
@@ -59,7 +60,7 @@ const tabs = [
   { value: "sessions", label: "Workouts" },
   { value: "skills", label: "Skills" },
   { value: "library", label: "Exercises" },
-  { value: "log", label: "Log" },
+  { value: "log", label: LOG },
 ] as const;
 
 /** What was read stays; this says that the newer read did not come. */

@@ -1,16 +1,16 @@
 import { Play, SlidersHorizontal } from "lucide-react";
 import { type CSSProperties, type ReactNode, useContext } from "react";
 import { Button } from "../../../packages/ui/src";
-import { START_SESSION } from "../../../src/copy";
+import { LOG, START_SESSION } from "../../../src/copy";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { elapsedSeconds } from "../../../src/training/timing";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { FrameContext } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { plural } from "../../team/format";
 import { Ice } from "./lesson/ice";
 import { Cut } from "./library-strip";
 import { drillsOf } from "./library-words";
+import { LogLine, lengthWords } from "./log-frame";
 import { PlanRows } from "./plan-rows";
 import {
   canSave,
@@ -156,10 +156,10 @@ export function PlanSide({
         {last.length > 0 && (
           <>
             <div className="hone-library__side-log">
-              <h2>Log</h2>
+              <h2>{LOG}</h2>
               <Button onClick={log}>All</Button>
             </div>
-            <ul className="hone-library__rows">
+            <ul className="hone-log__rows">
               {last.map((session) => (
                 <Last key={session.id} session={session} />
               ))}
@@ -171,27 +171,19 @@ export function PlanSide({
   );
 }
 
-const part = (at: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", {
-    ...options,
-    timeZone: DEFAULT_TIMEZONE,
-  }).format(new Date(at * 1000));
-
 function Last({ session }: { session: PracticeLog }) {
   const { at, people, goalie, minutes } = session;
   const drills = drillsOf(session.drills, { people, goalie });
-  const spent = elapsedSeconds(session, at);
   return (
-    <li className="hone-library__last">
-      <span className="hone-library__day">
-        {part(at, { day: "numeric" })}
-        <small>{part(at, { weekday: "short" })}</small>
-      </span>
-      <span className="hone-library__name">
-        <b>{drills[0]?.x.title ?? plural(session.drills.length, "drill")}</b>
-        {drills.length > 1 && <small>and {drills.length - 1} more</small>}
-      </span>
-      <em>{spent === undefined ? minutes : Math.round(spent / 60)} min</em>
+    <li>
+      <div className="hone-log__row">
+        <LogLine
+          at={at}
+          name={drills[0]?.x.title ?? plural(session.drills.length, "drill")}
+          meta={drills.length > 1 && `and ${drills.length - 1} more`}
+          length={lengthWords(elapsedSeconds(session, at) ?? minutes * 60)}
+        />
+      </div>
     </li>
   );
 }
