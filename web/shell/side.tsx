@@ -360,6 +360,8 @@ export type TaskProps = {
   onClose: () => void;
   paint?: Paint;
   fact?: ReactNode;
+  /** The title as a link, to whom or what it names. It holds the words of `title`. */
+  titleLink?: ReactNode;
   /** The buttons that finish it. A submit button names its form. */
   footer?: ReactNode;
   busy?: boolean;
@@ -433,6 +435,7 @@ function TaskFrame({
   onClose,
   paint = "accent",
   fact,
+  titleLink,
   footer,
   busy = false,
   unsaved,
@@ -620,7 +623,7 @@ function TaskFrame({
               {...paintProps(paint)}
             >
               <h2 id={id} tabIndex={-1} ref={heading}>
-                {title}
+                {titleLink ?? title}
               </h2>
               {fact && <span className="layer-fact">{fact}</span>}
               {tools}
@@ -643,6 +646,9 @@ function TaskFrame({
       {at.in("sheet") && (
         <Layer
           title={title}
+          titleContent={
+            titleLink && <p className="shell-side__title">{titleLink}</p>
+          }
           paint={paint}
           fact={fact}
           onStand={setSheetStands}

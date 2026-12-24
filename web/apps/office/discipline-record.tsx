@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Calendar,
   Mail,
@@ -185,6 +185,21 @@ export function RecordPane({
   return (
     <OfficePane
       title={owed ? `${name} sits out` : name}
+      titleLink={
+        // The record closes as the person opens, in one step of the address.
+        <Link
+          className="shell-side__named"
+          to="."
+          search={(now: Record<string, unknown>) => ({
+            ...now,
+            player: undefined,
+            side: `person/${personId}`,
+          })}
+          resetScroll={false}
+        >
+          {owed ? `${name} sits out` : name}
+        </Link>
+      }
       fact={owed || teamName}
       onClose={onClose}
       busy={busy}
