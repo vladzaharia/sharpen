@@ -295,7 +295,7 @@ try {
       viewport: { width, height },
       reducedMotion: "reduce",
     });
-    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("pageerror", (e) => errors.push(e.stack || e.message));
     const writes = [];
     const hone = { server: true, team: true, plus: false };
     const uploads = [];
