@@ -815,14 +815,23 @@ describe("Practice sessions in Discord", () => {
       "plan changed",
     );
     expect((await state()).revision).toBe(0);
+    // Whoever presses a button in the server is in it, whatever the last directory pass missed.
     await db((sql) => {
-      sql.exec("UPDATE members SET left_at=1 WHERE id=?", userId);
+      sql.exec("UPDATE members SET left_at=1, gone_at=1 WHERE id=?", userId);
     });
-    expect((await choose(hub, menu, me, "0")).text).toContain(
-      "Training unavailable",
-    );
+    expect((await choose(hub, menu, me, "0")).has("Use this plan")).toBe(true);
+    expect(
+      await db((sql) =>
+        sql
+          .exec("SELECT left_at, gone_at FROM members WHERE id=?", userId)
+          .one(),
+      ),
+    ).toEqual({ left_at: null, gone_at: null });
+    // Without the team's role the old message opens nothing.
+    expect(
+      (await choose(hub, menu, { ...me, roles: [] }, "0")).text,
+    ).toContain("Training unavailable");
     await db((sql) => {
-      sql.exec("UPDATE members SET left_at=NULL WHERE id=?", userId);
       sql.exec("DELETE FROM teams WHERE id=?", team);
     });
     expect((await click(use)).text).toContain("Training unavailable");

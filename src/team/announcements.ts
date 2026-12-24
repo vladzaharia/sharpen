@@ -44,7 +44,7 @@ type Row = {
   sender: string | null;
 };
 
-/** Only the latest writer's current roster name may appear. Never fall back to account details. */
+/** The latest writer, while on the team, by the name every other screen shows. Never an id or an address. */
 function author(row: Row, name: string | undefined, members: Set<string>) {
   return name &&
     members.has(row.updated_by) &&
