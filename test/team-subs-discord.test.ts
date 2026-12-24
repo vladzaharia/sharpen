@@ -404,7 +404,7 @@ describe("Find sub", () => {
 
 describe("one name for how an ask ended", () => {
   it.each([
-    ["filled", "Spot taken"],
+    ["filled", "The spot is filled"],
     ["stopped", "Ask stopped"],
     ["ended", "Ask expired"],
   ])("the Captain's panel says %s as '%s'", async (state, word) => {
@@ -701,7 +701,7 @@ it("takes a sub's yes in the message after a no said for them", async () => {
 });
 
 it.each([
-  ["filled", "Spot taken"],
+  ["filled", "The spot is filled"],
   ["stopped", "Ask stopped"],
   ["ended", "Ask expired"],
 ])(

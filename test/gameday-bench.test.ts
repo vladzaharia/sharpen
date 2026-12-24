@@ -1009,6 +1009,78 @@ describe("duplicate delivery applies once", () => {
     expect(asks).toBe(1);
   });
 
+  it("a second goalie is asked once, and of two yeses at once one is seated", async () => {
+    allowNoControl();
+    const { g1 } = await seed();
+    const goalie = (personId: string, extra: object = {}) => ({
+      requestId: uuid(),
+      team: "t1",
+      game: g1,
+      action: "ask-start",
+      kind: "goalie",
+      mode: "order",
+      personIds: [personId],
+      ...extra,
+    });
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO people (id, name, number) VALUES ('sy', 'Sub Y', '')",
+      ),
+    );
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000991', 'sy', '[]')",
+      ),
+    );
+    // A sub takes asks from the teams whose list they are on.
+    await inServer((sql) =>
+      ["sx", "sy"].forEach((person, n) =>
+        sql.exec(
+          "INSERT INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES ('t1', ?, 'G', ?, 'test', 0)",
+          person,
+          n + 1,
+        ),
+      ),
+    );
+    const first = saved(
+      asOutcome(await workshop().gamedaySubAction(captain, goalie("sx"))),
+    ) as { current: { askId: string } };
+    const too = goalie("sy", { too: true });
+    const sent = saved(
+      asOutcome(await workshop().gamedaySubAction(alternate, too)),
+    );
+    expect(
+      saved(asOutcome(await workshop().gamedaySubAction(alternate, too))),
+    ).toEqual(sent);
+    const say = (personId: string) =>
+      workshop().gamedaySubAction(captain, {
+        requestId: uuid(),
+        team: "t1",
+        action: "ask-reply",
+        askId: first.current.askId,
+        personId,
+        reply: "accept",
+      });
+    const out = await Promise.all([say("sx"), say("sy")]);
+    expect(
+      out.map(
+        (one) =>
+          (saved(asOutcome(one)) as { current: { reply: string } }).current
+            .reply,
+      ),
+    ).toEqual(["subbing", "taken"]);
+    expect(
+      await inServer(
+        (sql) =>
+          sql
+            .exec(
+              "SELECT COUNT(*) AS n FROM availability WHERE person_id IN ('sx','sy') AND status = 'in'",
+            )
+            .one().n,
+      ),
+    ).toBe(1);
+  });
+
   it("an event add is one event, and a changed body under the same request id is refused", async () => {
     await seed();
     const input = {
