@@ -6,7 +6,7 @@ import { awayZone } from "./dates";
 import type { CalendarItem } from "./model";
 import { IceGuide } from "./row";
 import { waitsOf } from "./waits";
-import { dayParts, dayWords, shortPlace } from "./words";
+import { dayParts, dayWords } from "./words";
 
 /** The plans of the days in their order. Two stripes that touch never have the same paint. */
 export function dayBlocks(
@@ -17,7 +17,6 @@ export function dayBlocks(
   /** The plan whose line a tour points at. */
   guided?: string,
 ) {
-  const place = shortPlace(visible.map(({ item }) => item.look.place));
   const opened = visible.findIndex(({ item }) => item.key === open);
   let above: Paint | undefined;
   return visible.map(({ item, day }, at) => {
@@ -33,7 +32,6 @@ export function dayBlocks(
       past: day < today,
       more,
       paint,
-      place,
       before: at < opened,
       guided: item.key === guided,
     });
@@ -51,7 +49,6 @@ function dayBlock(
     today,
     past,
     paint,
-    place,
     before,
     guided,
   }: {
@@ -61,8 +58,6 @@ function dayBlock(
     today: boolean;
     past: boolean;
     paint: Paint;
-    /** A rink in as few words as tell it from the others. */
-    place(name: string): string;
     /** It comes before the open one, and stays above it. */
     before: boolean;
     guided?: boolean;
@@ -81,6 +76,8 @@ function dayBlock(
       : []),
     ...(look.states ?? []),
   ];
+  // A result and a plan that is off say no place; the opened line does.
+  const where = !look.score && !look.off && look.place;
   return (
     <Block
       key={item.key}
@@ -109,16 +106,6 @@ function dayBlock(
         ),
         fact: (
           <>
-            {states.length > 0 && (
-              <span className="calendar-schedule__day-states">
-                {states.map(({ sign, text }) => (
-                  <span key={text}>
-                    {sign}
-                    {text}
-                  </span>
-                ))}
-              </span>
-            )}
             {look.score ? (
               <span className="calendar-schedule__day-score">
                 <b>{look.score.digits}</b>
@@ -126,17 +113,25 @@ function dayBlock(
               </span>
             ) : (
               !look.off && (
-                <span className="calendar-schedule__day-when">
-                  <time dateTime={at}>
-                    {time.time}
-                    <small>
-                      {time.suffix}
-                      {away && ` ${away}`}
-                    </small>
-                  </time>
-                  {look.place && <span>{place(look.place)}</span>}
-                </span>
+                <time className="calendar-schedule__day-when" dateTime={at}>
+                  {time.time}
+                  <small>
+                    {time.suffix}
+                    {away && ` ${away}`}
+                  </small>
+                </time>
               )
+            )}
+            {(states.length > 0 || where) && (
+              <span className="calendar-schedule__day-line">
+                {states.map(({ sign, text }) => (
+                  <span key={text}>
+                    {sign}
+                    <span>{text}</span>
+                  </span>
+                ))}
+                {where && <span data-place>{where}</span>}
+              </span>
             )}
           </>
         ),

@@ -256,6 +256,9 @@ export function Calendar({
   useTurn(list, view === "agenda" ? day : "", !pending);
   useRise(list, view === "month" ? day : only);
   const [open, setOpen, openPlan] = useOpenDay(visible);
+  // A team event and a sharpening time have no side: the month stays beside them.
+  const kind = visible.find(({ item }) => item.key === open)?.item.kind;
+  const hasOwnSide = !!kind && kind !== "event" && kind !== "sharpening";
   const board = days.map((on) =>
     boardDay(
       on,
@@ -441,7 +444,7 @@ export function Calendar({
             )
           )}
         </div>
-        {!open && (
+        {!hasOwnSide && (
           <Touches
             of="calendar"
             title="Calendar"

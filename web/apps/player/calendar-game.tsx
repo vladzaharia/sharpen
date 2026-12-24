@@ -40,6 +40,7 @@ import { FindIceMain, useFindIce } from "../calendar/find-ice";
 import { hereFact } from "../calendar/here";
 import { useHoldReturn } from "../calendar/return";
 import { Puck } from "../calendar/signs";
+import { dayAnd } from "../calendar/words";
 import { gameQuery, type PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
 import {
@@ -72,7 +73,6 @@ import {
   openNet,
   scoreOf,
   teamPaint,
-  timeParts,
 } from "./next/words";
 import {
   clock,
@@ -269,8 +269,8 @@ function Guest({ row, now, near }: Props) {
         />
       ) : (
         <Poster
-          lede="Subbing"
-          lines={[dayWord(startsAt, now, timeZone)]}
+          lede={dayAnd(dayWord(startsAt, now, timeZone), "Subbing")}
+          lines={[clock(startsAt, timeZone)]}
           width={0.6}
           aside={untilWords(row.startsAt, row.endsAt, timeZone)}
         />
@@ -314,35 +314,24 @@ function Guest({ row, now, near }: Props) {
 /** What stands at poster size over my own game, before it is over. */
 function lead(row: PlayerGameRow, now: number) {
   const { startsAt, timeZone } = row;
-  const day = dayWord(startsAt, now, timeZone);
   const status = row.mine?.status;
   if (startsAt <= now) return { lines: ["On the ice"], cap: 0.16 };
+  const lines = [clock(startsAt, timeZone)];
   if (row.reconfirm)
-    return {
-      lede: <WasNow was={previousTime(row)} now="" />,
-      lines: [clock(startsAt, timeZone)],
-    };
-  if (row.clash && row.clashWith && status !== "out")
-    return {
-      lede: `${row.clashWith.name.split(" vs ")[0]} too, ${timeParts(row.clashWith.startsAt, timeZone).time}`,
-      lines: [day],
-    };
-  if (row.waitlist && status !== "out")
-    return {
-      lede: `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`,
-      lines: [day],
-    };
-  return {
-    lede:
-      status === "in"
-        ? "You’re in"
-        : status === "maybe"
-          ? "Maybe"
-          : status === "out"
-            ? "You’re out"
-            : "In or out?",
-    lines: [day],
-  };
+    return { lede: <WasNow was={previousTime(row)} now="" />, lines };
+  const said =
+    row.clash && row.clashWith && status !== "out"
+      ? `with ${row.clashWith.name.split(" vs ")[0]} at ${clock(row.clashWith.startsAt, timeZone)}`
+      : row.waitlist && status !== "out"
+        ? `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`
+        : status === "in"
+          ? "You’re in"
+          : status === "maybe"
+            ? "Maybe"
+            : status === "out"
+              ? "You’re out"
+              : "In or out?";
+  return { lede: dayAnd(dayWord(startsAt, now, timeZone), said), lines };
 }
 
 function Ahead({ row: game, now, near }: Props) {

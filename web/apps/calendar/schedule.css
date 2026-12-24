@@ -39,6 +39,7 @@
     }
   }
   .calendar-schedule__head {
+    container: calendar-head / inline-size;
     display: grid;
     /* Larger text must not widen the column past the screen. */
     grid-template-columns: minmax(0, 1fr);
@@ -106,6 +107,21 @@
       padding-inline: 5px;
       font-size: 0.875rem;
       letter-spacing: -0.01em;
+    }
+  }
+  /* Too narrow for three words beside two tools: the switch has the row. */
+  @container calendar-head (inline-size < 20rem) {
+    .calendar-schedule__head-tools:has(> :nth-child(3)) {
+      flex-wrap: wrap;
+    }
+    .calendar-schedule__head-tools:has(> :nth-child(3)) > * {
+      flex: 1;
+    }
+    .calendar-schedule__head-tools:has(> :nth-child(3)) > .ui-slab {
+      flex: 1 0 100%;
+    }
+    .calendar-schedule__head-tools:has(> :nth-child(3)) > span > button {
+      inline-size: 100%;
     }
   }
   @media (min-width: 68.75em) {
@@ -299,75 +315,85 @@
     inline-size: var(--crest);
     block-size: var(--crest);
   }
-  .calendar-schedule__day-states {
-    display: flex;
-    flex-wrap: wrap;
-    white-space: nowrap;
-    gap: 1px 12px;
-    font: 700 var(--t-body) / 1.2 var(--body);
-    font-stretch: 100%;
-    letter-spacing: 0;
-    word-spacing: normal;
-  }
-  .calendar-schedule__day-states > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
-  .calendar-schedule__day-states svg {
-    flex: none;
-    inline-size: 17px;
-    block-size: 17px;
-    stroke-width: 2.8;
-  }
-  .calendar-schedule__day-when,
-  .calendar-schedule__day-score {
-    display: grid;
-    justify-items: end;
-    gap: 5px;
-    white-space: nowrap;
-  }
-  .calendar-schedule__day-when > time {
+  .calendar-schedule__day-when {
     font: 850 min(var(--t-title), 7.4cqi) / 1 var(--heading);
     font-stretch: 74%;
     letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
-  .calendar-schedule__day-when > time > small {
+  .calendar-schedule__day-when > small {
     display: inline;
     margin: 0 0 0 2px;
     font: inherit;
     font-size: 0.62em;
   }
-  .calendar-schedule__day-when > span,
-  .calendar-schedule__day-score > small {
-    max-inline-size: 7.5em;
-    margin: 0;
-    font: 700 var(--t-body) / 1.1 var(--body);
-    letter-spacing: 0;
-    white-space: normal;
-    text-align: end;
-  }
-  /* A long rink name takes the room there is, and its row grows with it. */
-  .calendar-schedule__day-when > span {
-    max-inline-size: clamp(7.5em, 30cqi, 15em);
+  .calendar-schedule__day-score {
+    display: grid;
+    justify-items: end;
+    gap: 5px;
   }
   .calendar-schedule__day-score > b {
     font: 900 2.75rem / 0.74 var(--heading);
     font-stretch: 62%;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .calendar-schedule__day-score > small {
+    margin: 0;
+    font: 700 var(--t-body) / 1.1 var(--body);
+    letter-spacing: 0;
+  }
+  /* The second line of every row: what it says about me, and the place under the time. */
+  .calendar-schedule__day-line {
+    display: flex;
+    gap: 4px 12px;
+    min-inline-size: 0;
+    font: 700 var(--t-body) / 1.2 var(--body);
+    font-stretch: 100%;
+    letter-spacing: 0;
+    word-spacing: normal;
+    white-space: nowrap;
+  }
+  .calendar-schedule__day-line > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-inline-size: 0;
+  }
+  .calendar-schedule__day-line > span > span,
+  .calendar-schedule__day-line > [data-place] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .calendar-schedule__day-line > [data-place] {
+    display: block;
+    flex: 0 1000 auto;
+    margin-inline-start: auto;
+  }
+  @container (inline-size < 26rem) {
+    .calendar-schedule__day-line {
+      font-size: var(--t-small);
+    }
+  }
+  .calendar-schedule__day-line svg {
+    flex: none;
+    inline-size: 17px;
+    block-size: 17px;
+    stroke-width: 2.8;
   }
 
   /* The words keep off the cut above and under them. */
   .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__press {
-    padding-block: 8px;
+    padding-block: 6px;
   }
-  /* The three parts of a stripe: day and sign, name over states, time. */
+  /* Every row is two lines: name and time, then what it says about me and the place. */
   .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__line {
     display: grid;
-    grid-template:
-      "sign name when" auto "sign states when" auto / auto
-      minmax(0, 1fr) auto;
+    grid-template: "sign name when" auto "sign line line" auto / auto minmax(
+        0,
+        1fr
+      ) auto;
     align-content: center;
     gap: 4px 8px;
   }
@@ -382,56 +408,69 @@
     margin: 0;
   }
   .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__name {
-    grid-row: name;
-    grid-column: name;
-    align-self: end;
-    padding: 0;
-  }
-  .calendar-schedule__days
-    .ui-strip[data-form="stripe"]
-    .ui-strip__line:not(:has(.calendar-schedule__day-states))
-    .ui-strip__name {
-    grid-row: 1 / -1;
+    grid-area: name;
     align-self: center;
-  }
-  /* On a phone what the line says about me takes the width under the name and the time. */
-  @container (inline-size < 30rem) {
-    .calendar-schedule__days
-      .ui-strip[data-form="stripe"]
-      .ui-strip__line:has(.calendar-schedule__day-states) {
-      grid-template:
-        "sign name when" auto "sign states states" auto / auto
-        minmax(0, 1fr) auto;
-    }
+    min-inline-size: 0;
+    overflow: hidden;
+    padding: 0;
+    font-size: min(var(--size), 7.4cqi);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
-    .calendar-schedule__day-states
-    > span {
-    white-space: normal;
-    text-align: start;
-  }
-  /* Large text on a phone: the name, the time and the state each take a line. */
-  .calendar-schedule__days
-    .ui-strip[data-form="stripe"]
-    .calendar-schedule__day-states {
-    grid-area: states;
-    align-self: start;
+    .calendar-schedule__day-line {
+    grid-area: line;
   }
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
     :is(.calendar-schedule__day-when, .calendar-schedule__day-score) {
     grid-area: when;
     align-self: center;
+    justify-self: end;
   }
-  /* Large text on a phone: the name, the time and the state each take a line. */
+  /* A result stands as high as both lines. */
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-score {
+    grid-row: 1 / -1;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-score
+    + .calendar-schedule__day-line {
+    grid-column: 2;
+  }
+  @container (inline-size < 22rem) {
+    .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__name,
+    .calendar-schedule__day-when {
+      font-size: 6.4cqi;
+    }
+  }
+  /* One line of words stands in the middle of its row. */
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    .ui-strip__line:not(:has(.calendar-schedule__day-line))
+    :is(.ui-strip__name, .calendar-schedule__day-when) {
+    grid-row: 1 / -1;
+  }
+  /* Large text on a phone: each takes the lines it needs. */
   @container (inline-size < 14rem) {
     .calendar-schedule__days
       .ui-strip[data-form="stripe"]
       .ui-strip__line.ui-strip__line {
-      grid-template:
-        "sign name" auto "sign when" auto "sign states" auto / auto
-        minmax(0, 1fr);
+      grid-template: "sign name" auto "sign when" auto "sign line" auto / auto minmax(
+          0,
+          1fr
+        );
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      .ui-strip__line.ui-strip__line
+      :is(.ui-strip__name, .calendar-schedule__day-line) {
+      overflow: visible;
+      flex-wrap: wrap;
+      white-space: normal;
     }
     .calendar-schedule__days
       .ui-strip[data-form="stripe"]
@@ -441,12 +480,14 @@
     }
     .calendar-schedule__days
       .ui-strip[data-form="stripe"]
+      .ui-strip__line.ui-strip__line
       :is(.calendar-schedule__day-when, .calendar-schedule__day-score) {
+      grid-area: when;
       justify-self: start;
       justify-items: start;
     }
-    .calendar-schedule__days .calendar-schedule__day-when > span {
-      text-align: start;
+    .calendar-schedule__day-line > [data-place] {
+      margin-inline-start: 0;
     }
   }
   /* Days share the height that is left, up to a limit; a day is never shorter than its words. */
@@ -505,44 +546,37 @@
     block-size: 26px;
   }
 
-  /* While a day is open the others wait: sign, "Thu 17", name, time. */
+  /* While a day is open the others wait on one line: sign, date, name, time. */
   .calendar-schedule__days .ui-strip[data-form="shut"] .calendar-schedule__day {
-    gap: 24px;
+    gap: 20px;
   }
   .calendar-schedule__days
     .ui-strip[data-form="shut"]
     .calendar-schedule__day-date {
-    display: flex;
-    align-items: baseline;
-    gap: 5px;
-    inline-size: 4.1em;
+    inline-size: 2rem;
     color: var(--snow);
-    font: 650 var(--t-body) / 1 var(--body);
+    font: 800 1.25rem / 0.9 var(--heading);
+    font-stretch: 74%;
     letter-spacing: 0;
   }
   .calendar-schedule__days
     .ui-strip[data-form="shut"]
     .calendar-schedule__day-date
     > small {
-    margin: 0;
-    font: inherit;
+    margin: 0 0 2px;
+    font: 650 0.6875rem / 1 var(--body);
   }
   .calendar-schedule__days .ui-strip[data-form="shut"] .ui-strip__sign {
     margin-inline-end: 0;
   }
   .calendar-schedule__days
     .ui-strip[data-form="shut"]
-    :is(
-      .calendar-schedule__day-when > span,
-      .calendar-schedule__day-states,
-      .calendar-schedule__day-score > small
-    ) {
+    :is(.calendar-schedule__day-line, .calendar-schedule__day-score > small) {
     display: none;
   }
   .calendar-schedule__days
     .ui-strip[data-form="shut"]
-    .calendar-schedule__day-when
-    > time {
+    .calendar-schedule__day-when {
     font-size: var(--t-lead);
     font-stretch: 82%;
   }
@@ -794,11 +828,8 @@
       .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__name {
         font-size: 1.25rem;
       }
-      .calendar-schedule__day-when > time {
-        font-size: 1.5rem;
-      }
-      .calendar-schedule__day-when > span {
-        max-inline-size: 6em;
+      .calendar-schedule__day-when {
+        font-size: 1.375rem;
       }
       .calendar-schedule__day-date {
         font-size: 2.25rem;
@@ -812,27 +843,26 @@
         --tab: 60px;
       }
       .calendar-schedule__day {
-        gap: 28px;
+        gap: 26px;
       }
       .calendar-schedule__day-date {
-        inline-size: 72px;
-        font-size: 3.75rem;
+        inline-size: 54px;
+        font-size: 3rem;
       }
       .calendar-schedule__day-sign {
-        --crest: 46px;
+        --crest: 42px;
       }
       .calendar-schedule__day-sign > svg {
         inline-size: 36px;
         block-size: 36px;
       }
       .calendar-schedule__day-score > b {
-        font-size: 3.75rem;
+        font-size: 3rem;
       }
       .calendar-schedule__days
         .ui-strip[data-form="stripe"]
-        .calendar-schedule__day-when
-        > time {
-        font-size: clamp(1.75rem, 5.4cqi, 2.125rem);
+        .calendar-schedule__day-when {
+        font-size: clamp(1.625rem, 4.6cqi, 2rem);
         font-stretch: 70%;
       }
       .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__name {
@@ -842,7 +872,7 @@
       .calendar-schedule__days
         .ui-stack__block[data-form="stripe"]
         > .ui-stack__field {
-        min-block-size: calc(var(--rise) + 68px);
+        min-block-size: calc(var(--rise) + 64px);
       }
       .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__line {
         gap: 4px 18px;

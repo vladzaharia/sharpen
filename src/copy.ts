@@ -651,7 +651,7 @@ export const KIND_NAMES = {
 } as const;
 export const CALENDAR_ICE_NAMES = {
   "stick-puck": KIND_NAMES["stick-puck"],
-  "drop-in": "Drop-In",
+  "drop-in": "Drop-in",
 } as const;
 export const GROUP_NAMES = {
   "youth-family": "Youth and family",

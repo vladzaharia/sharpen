@@ -23,6 +23,7 @@ import {
 import { colors } from "../../../packages/ui/src/tokens";
 import { IM_GOING } from "../../../src/copy";
 import { eventVenue, RinkPlace } from "../../rinks/event";
+import { fullRink } from "../../rinks/short";
 import type { ServerClock } from "../../server-clock";
 import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
@@ -36,7 +37,13 @@ import { clockFrom } from "./dates";
 import { IceBeside } from "./ice-beside";
 import beside from "./ice-beside.css?url";
 import { iceExpired, useIceChoice, useIceOnline } from "./ice-choice";
-import { iceClock, iceLabels, iceRole, iceVenue } from "./ice-listings";
+import {
+  iceClock,
+  iceLabels,
+  icePlace,
+  iceRole,
+  iceVenue,
+} from "./ice-listings";
 import { useSkateTrip } from "./ice-search";
 import type { DayLook } from "./model";
 import { IceGuide } from "./row";
@@ -56,10 +63,10 @@ export function iceLook(
   timeZone: string,
 ): DayLook {
   const { startsAt, endsAt, mine, as, kind, spots } = session;
-  const venue = iceVenue(session);
+  const { title, restriction } = iceLabels(session);
   const over = now >= endsAt;
   return {
-    name: iceLabels(session).row,
+    name: title,
     sign: signOf(session, 32),
     paint: over ? "steel" : kind === "drop-in" ? "snow" : ICE,
     states: [
@@ -74,8 +81,11 @@ export function iceLook(
         : spots && now < startsAt
           ? [{ sign: <Ticket aria-hidden />, text: spots }]
           : []),
+      ...(restriction
+        ? [{ sign: <Info aria-hidden />, text: restriction }]
+        : []),
     ],
-    place: [venue.rink, venue.surface].filter(Boolean).join(" "),
+    place: icePlace(session),
     end: over ? undefined : (spots ?? ""),
     word: iceClock(session, timeZone).visitor || undefined,
   };
@@ -114,14 +124,14 @@ export function IceDay({
   const { kind, source, startsAt, mine, spots, gear } = session;
   const venue = iceVenue(session);
   const { visitor } = iceClock(session, timeZone);
-  const { title, subtitle } = iceLabels(session);
+  const { title, kind: about, restriction } = iceLabels(session);
   const day = dayWord(startsAt, now, timeZone);
   const planned = useSkateTrip(session);
   const trip = found?.trip ?? planned;
   const going =
     mine &&
     (session.as ? `going, ${iceRole(session.as).toLowerCase()}` : "going");
-  const place = [venue.rink, venue.surface].filter(Boolean).join(" ");
+  const place = fullRink(venue.rink, venue.surface);
   const roles = choices.flatMap((choice) =>
     choice === "going" ? [] : [choice],
   );
@@ -165,7 +175,9 @@ export function IceDay({
               place
             ),
           },
-          ...(subtitle ? [{ icon: Info, text: subtitle }] : []),
+          ...[about, restriction]
+            .filter(Boolean)
+            .map((text) => ({ icon: Info, text })),
           ...(session.goingCount > 0
             ? [{ icon: Users, text: `${session.goingCount} going` }]
             : []),

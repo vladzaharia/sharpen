@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  dayAnd,
   hereTime,
   openAddress,
   openKey,
   rangeWords,
-  shortPlace,
   weekWords,
 } from "./words";
 
@@ -46,16 +46,9 @@ describe("the open plan in the address", () => {
   });
 });
 
-describe("the rink on a line", () => {
-  it("drops the venue while all rinks are of one", () => {
-    const place = shortPlace(["Iceplex Rink 2", "Iceplex Rink 1", "Upstairs"]);
-    expect(place("Iceplex Rink 2")).toBe("Rink 2");
-    expect(place("Upstairs")).toBe("Upstairs");
-  });
-  it("keeps the venue once there are two", () => {
-    const place = shortPlace(["Iceplex Rink 2", "Northgate Rink 2"]);
-    expect(place("Iceplex Rink 2")).toBe("Iceplex Rink 2");
-  });
+it("says the day of a plan with what I answered", () => {
+  expect(dayAnd("Tomorrow", "You’re in")).toBe("Tomorrow, you’re in");
+  expect(dayAnd("Wed 23")).toBe("Wed 23");
 });
 
 describe("the time where the reader is", () => {

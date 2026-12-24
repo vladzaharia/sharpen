@@ -26,7 +26,9 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
+import { rinkGuideFor } from "../../../src/core/rink-guides";
 import { findInMaps, sideOfRink } from "../../rinks/browse";
+import { shortRink } from "../../rinks/short";
 import type { Search } from "../../router";
 import { SideLink } from "../../shell/area";
 import { DetailsPlace } from "../../shell/place";
@@ -39,10 +41,11 @@ import type { CalendarItem, DayLook, DayState } from "../calendar/model";
 import { Cone } from "../calendar/signs";
 import { TrainingLink } from "../calendar/training";
 import { isUnderway, underway } from "../calendar/waits";
-import { linkedGameWords } from "../calendar/words";
+import { dayAnd, linkedGameWords } from "../calendar/words";
 import { HoneFooter } from "../hone/entry";
 import { ACTION, inAction } from "../player/next/parts";
 import { dayWord, sameDay, teamPaint } from "../player/next/words";
+import { clock } from "../player/shared";
 import type { CalendarRead } from "./data";
 import type { useTeamEvents } from "./events";
 import { ListNudge, RestoreButton } from "./game-actions";
@@ -129,7 +132,9 @@ function gameLook(
         : teamPaint(practice ? team.color : game.opponentColor),
     off,
     states,
-    place: game.rink || undefined,
+    place: game.rink
+      ? shortRink(rinkGuideFor(game.rink), game.rink)
+      : undefined,
     word: practice ? "On the ice" : "Puck drop",
   };
 }
@@ -385,10 +390,10 @@ export function eventItem(
               : pending
                 ? EVENT_TO_SEND
                 : now >= endsAt
-                  ? "Ended"
-                  : undefined
+                  ? dayAnd(day, "Ended")
+                  : day
           }
-          lines={[cancelled ? "Cancelled" : day]}
+          lines={[cancelled ? "Cancelled" : clock(startsAt, zone)]}
           cap={cancelled ? 0.17 : undefined}
           width={cancelled ? 1 : 0.6}
           aside={cancelled ? undefined : untilWords(startsAt, endsAt, zone)}

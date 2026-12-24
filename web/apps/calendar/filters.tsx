@@ -1,4 +1,4 @@
-import { Ticket } from "lucide-react";
+import { PartyPopper } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import {
   Button,
@@ -46,7 +46,7 @@ const WHAT: Record<What, { label: string; sign: ReactElement }> = {
     sign: <Stick size={20} />,
   },
   sharpening: { label: "Sharpening", sign: <Stone size={20} /> },
-  event: { label: "Team events", sign: <Ticket size={20} aria-hidden /> },
+  event: { label: "Team events", sign: <PartyPopper size={20} aria-hidden /> },
 };
 
 const ROLES: SlabOption<IceRole>[] = [
