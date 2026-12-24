@@ -1345,6 +1345,7 @@ async function access(browser, origin, output) {
         (path) =>
           path === "/api/player/ice" ||
           path === "/api/player/action" ||
+          path === "/api/player/me" ||
           (sharp &&
             ["/api/player/schedule", "/api/player/sharpening"].includes(path)),
       ),
