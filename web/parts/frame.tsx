@@ -72,10 +72,10 @@ const level = asked<Level>("level", "plus");
 const touches = query.get("touches") !== "0" && volume !== "calm";
 
 const people: Record<AppId, { number: string; name: string }> = {
-  player: { number: "8", name: "Bo" },
-  gameday: { number: "19", name: "Kim" },
-  sharpening: { number: "22", name: "Jo" },
-  dashboard: { number: "41", name: "Robin" },
+  player: { number: "18", name: "Moreau" },
+  gameday: { number: "24", name: "Hollander" },
+  sharpening: { number: "10", name: "Braden" },
+  dashboard: { number: "41", name: "Nat" },
 };
 const shown: StackName = app === "gameday" ? "gameday" : "home";
 const all = stacks[shown];
@@ -105,12 +105,12 @@ const jobOf = (kind: string, rank: number) => ({
 });
 
 const line: IcedPlace[] = [
-  { position: "LW", number: "8", name: "Bo", me: true },
-  { position: "C", number: "9", name: "Rae" },
-  { position: "RW", number: "17", name: "Tay" },
-  { position: "LD", number: "55", name: "Gus" },
-  { position: "RD", number: "27", name: "Lu" },
-  { position: "G", number: "31", name: "Dee" },
+  { position: "LW", number: "18", name: "Moreau", me: true },
+  { position: "C", number: "00", name: "Germaine" },
+  { position: "RW", number: "74", name: "Jonesy" },
+  { position: "LD", number: "44", name: "Reed" },
+  { position: "RD", number: "96", name: "Conway" },
+  { position: "G", number: "33", name: "Goldberg" },
 ];
 
 /** What the page touches: the ice of a line first, then rows. */
@@ -198,7 +198,7 @@ function App() {
         answers={sample?.answers}
         bar={places}
         jobs={left}
-        viewer={query.has("nobody") ? { name: "Bo" } : people[app]}
+        viewer={query.has("nobody") ? { name: "Moreau" } : people[app]}
         where={
           app === "player" || app === "gameday"
             ? {

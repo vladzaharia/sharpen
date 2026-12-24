@@ -24,16 +24,16 @@ async function checkPages(page) {
   const next = button(pages, "Next page");
   await previous.press("Enter");
   assert(await previous.isDisabled());
-  await current(1, "Bears at Owls");
+  await current(1, "Lakers at Owls");
   await button(pages, "Page 3 of 4").click();
-  await current(3, "Elk at Owls");
+  await current(3, "Wolves at Owls");
   await next.press("Enter");
   await focused(page, next);
   assert(await next.isDisabled());
   await page.keyboard.press("Enter");
-  await current(4, "Owls at Bears");
+  await current(4, "Owls at Lakers");
   await previous.click();
-  await current(3, "Elk at Owls");
+  await current(3, "Wolves at Owls");
   const all = button(page, "All rounds");
   const picker = page.getByRole("dialog", { name: "Jump to round" });
   await all.press("Enter");
@@ -44,7 +44,7 @@ async function checkPages(page) {
   await focused(page, all);
   await all.click();
   await button(page, "Round 2").click();
-  await current(2, "Owls at Hawks");
+  await current(2, "Owls at Fog Hawks");
   await picker.waitFor({ state: "hidden" });
 }
 
@@ -57,12 +57,12 @@ async function checkFilters(page) {
   const row = (name) => root.getByText(name, { exact: true });
   assert(await box("Center").isDisabled());
   await box("Defense").press("Space");
-  assert.equal(await row("Jo Chen").count(), 0);
+  assert.equal(await row("Reilly").count(), 0);
   await box("Wing").click();
-  await row("Jo Chen").waitFor();
-  await row("Alex Park").waitFor();
-  assert.equal(await row("Sam Ortiz").count(), 0);
-  await search.fill("Sam");
+  await row("Reilly").waitFor();
+  await row("Portman").waitFor();
+  assert.equal(await row("Gaffney").count(), 0);
+  await search.fill("Gaff");
   await empty.waitFor();
   await search.press("Escape");
   await focused(page, search);
@@ -70,16 +70,16 @@ async function checkFilters(page) {
   assert(await box("Wing").isChecked());
   await box("Wing").click();
   await box("Defense").click();
-  await search.fill("Ortiz");
-  await row("Sam Ortiz").waitFor();
+  await search.fill("ffney");
+  await row("Gaffney").waitFor();
   await available.press("Enter");
   await empty.waitFor();
   await button(root, "Clear Player name").click();
   await focused(page, search);
   assert.equal(await search.inputValue(), "");
-  assert.equal(await row("Sam Ortiz").count(), 0);
+  assert.equal(await row("Gaffney").count(), 0);
   await available.click();
-  await row("Sam Ortiz").waitFor();
+  await row("Gaffney").waitFor();
   await checkLayout(page);
 }
 

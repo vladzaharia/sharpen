@@ -21,7 +21,7 @@ const day = 86400;
 const server = { ...club, icon: serverIcon };
 const sample = directory.players.find((person) => person.links.length).links[0];
 export const leagueId = sample.ref.split(":")[0];
-const league = { id: leagueId, name: LEAGUE_SOURCE_NAMES[leagueId] };
+export const league = { id: leagueId, name: LEAGUE_SOURCE_NAMES[leagueId] };
 const linkSource = { id: "ical", name: LEAGUE_SOURCE_NAMES.ical };
 
 export const team = {
@@ -32,7 +32,7 @@ export const team = {
   logo_emoji_name: "team_ice_owls",
   label_color: "#E6D3C3",
 };
-const team2 = {
+export const team2 = {
   id: "6d5644bf-723a-4b67-8f9a-35ab66ebd27d",
   name: "Barn Owls",
   role_ids: [],
@@ -68,7 +68,7 @@ const roleGrants = {
     scheduler: false,
   },
 };
-const members = [...roster, ["p13", "Pat", "14", ["W"], "player"]];
+const members = [...roster, ["p13", "Mendoza", "22", ["W"], "player"]];
 const cast = Object.fromEntries(
   members.map(([, name, number]) => [name, number]),
 );
@@ -88,7 +88,7 @@ const teamMembers = members.map(([personId, name, number, , rank]) => ({
   reason: null,
 }));
 const teamHistory = [
-  { id: 1, at: pinnedMs - day * 1000, who: "Jo", what: "Roles changed" },
+  { id: 1, at: pinnedMs - day * 1000, who: "Braden", what: "Roles changed" },
 ];
 
 export const leagueBase = {
@@ -323,7 +323,7 @@ const gamesFixture = [
     locker_room: "3",
     opponent: "Northshore",
     opponent_team_id: null,
-    seats: { skaters: 12, goalies: ["Dee 31"], most: 15 },
+    seats: { skaters: 12, goalies: ["Goldberg 33"], most: 15 },
   }),
   gameRow("g-channel", 5, {
     opponent: "",
@@ -342,7 +342,7 @@ const gamesFixture = [
     opponent: "Northshore",
     opponent_team_id: null,
     rink: "Renton",
-    seats: { skaters: 14, goalies: ["Dee 31"], most: 15 },
+    seats: { skaters: 14, goalies: ["Goldberg 33"], most: 15 },
   }),
   gameRow("g-moved", 28, {
     time: "21:30",
@@ -366,7 +366,7 @@ const startedGame = gameRow("g-started", -1, {
 });
 export function disciplineExample() {
   const { personId, name } = teamMembers.find(
-    (player) => player.name === "Nik",
+    (player) => player.name === "Dolo",
   );
   const next = gamesFixture.find((game) => game.id === "g-next");
   const ruling = {
@@ -439,9 +439,9 @@ const people = members.map(([personId, name, number, [position], rank]) => ({
   kind: "member",
   position,
   mark: rank === "player" ? null : rank,
-  answer: name === "Pat" ? "none" : "in",
+  answer: name === "Mendoza" ? "none" : "in",
   place: null,
-  answeredAt: name === "Pat" ? null : pinned - 3 * day,
+  answeredAt: name === "Mendoza" ? null : pinned - 3 * day,
   suspended: false,
 }));
 const countsOf = (roster, extra = {}) => ({
@@ -719,7 +719,7 @@ const session = (
   description,
   guildId,
   channelId: settings.announcementChannelId,
-  creatorId: discordId("Jo"),
+  creatorId: discordId("Braden"),
   startsAt,
   capacity,
   slotMinutes: settings.slotMinutes,
@@ -759,25 +759,25 @@ export const shift = session(
   pinned - 18 * 60,
   6,
   [
-    booked("Sam", 0, "radius-1_2", {
+    booked("Dunlop", 0, "radius-1_2", {
       completed_at: pinnedMs - 14 * 60000,
       actual_pairs: 0,
       actual_cycles_per_blade: 0,
       outcome: "not-sharpened",
     }),
-    booked("Rae", 1, "radius-1_2", {
+    booked("Germaine", 1, "radius-1_2", {
       completed_at: pinnedMs - 9 * 60000,
       actual_hollow_id: "radius-5_8",
       actual_cycles_per_blade: 11,
       actual_pairs: 1,
       outcome: "sharpened",
     }),
-    booked("Kim", 3, "radius-1_2"),
-    booked("Nik", 5, "radius-5_8", { hollow_change: 1 }),
+    booked("Hollander", 3, "radius-1_2"),
+    booked("Dolo", 5, "radius-5_8", { hollow_change: 1 }),
   ],
   [
     {
-      ...skates("Dee", "fire-1_2"),
+      ...skates("Goldberg", "fire-1_2"),
       created_at: pinnedMs - 4 * 60000,
       passes_per_blade: 4,
       cycles: 8,
@@ -796,7 +796,7 @@ const sessions = [
     "Friday skills class",
     gameDay(1, "18:00").starts,
     4,
-    [booked("Lu", 0, "radius-1_2"), booked("Moe", 1, "fire-1_2")],
+    [booked("Conway", 0, "radius-1_2"), booked("Shoresy", 1, "fire-1_2")],
   ),
   shift,
 ];
@@ -812,10 +812,10 @@ const labels = [
   {
     id: "b3fb3570-735e-40dc-8fac-ac79a9e3ca13",
     code: "0123456789AB",
-    profile_id: discordId("Kim"),
+    profile_id: discordId("Hollander"),
     label: "Left skate",
-    player_name: "Kim",
-    player_number: cast.Kim,
+    player_name: "Hollander",
+    player_number: cast.Hollander,
   },
   {
     id: "aa761da5-b80b-40ba-9d3e-8a0c3248ab70",
@@ -832,9 +832,9 @@ const labels = [
 const profileFor = (name) => {
   const id = discordId(name);
   const current =
-    name === "Rae"
+    name === "Germaine"
       ? "radius-5_8"
-      : name === "Dee" || name === "Moe"
+      : name === "Goldberg" || name === "Shoresy"
         ? "fire-1_2"
         : "radius-1_2";
   const reservations = sessions.flatMap((s) =>
@@ -883,7 +883,7 @@ const profileFor = (name) => {
     avatar: null,
     person: { ...jersey(name), id: name, team_id: team.id, team_override: "" },
     registered_at: pinnedMs - 80 * day * 1000,
-    preferred_hollow: name === "Nik" ? "radius-5_8" : current,
+    preferred_hollow: name === "Dolo" ? "radius-5_8" : current,
     current_hollow: current,
     team,
     team_name: team.name,
@@ -914,7 +914,7 @@ const work = {
   ringHistory: [],
   people: dashboard.people.map(
     ({ reservations, cancellations, completed }, i) => {
-      const name = ["Kim", "Moe", "Sam", "Tay"][i];
+      const name = ["Hollander", "Shoresy", "Dunlop", "Jonesy"][i];
       return {
         id: discordId(name),
         name,
@@ -926,7 +926,7 @@ const work = {
   ),
   requests: dashboard.requests.map((r, i) => ({
     ...r,
-    ...skates(["Moe", "Sam", "Tay"][i], r.hollow_id),
+    ...skates(["Shoresy", "Dunlop", "Jonesy"][i], r.hollow_id),
   })),
   stats: dashboard.stats,
 };
@@ -1006,73 +1006,80 @@ export const linkedRink = {
       rinkTeamId: 501,
       name: team.name,
       season: "Winter 2026",
-      confirmedBy: discordId("Jo"),
+      confirmedBy: discordId("Braden"),
       confirmedAt: pinned - 7 * day,
       status: null,
     },
   ],
 };
 
-const players = ["Tay", "Gus", "Bo", "Bo", "Rae", "Ola", "Jo", "Lu"].map(
-  (name, index) => {
-    const original = directory.players[index];
-    const entry = structuredClone(original);
-    const side = ["Bo", "Rae"].includes(name) ? team2 : team;
-    const number = original.number ? cast[name] : "";
-    const player = {
-      ...entry,
+const players = [
+  "Jonesy",
+  "Reed",
+  "Moreau",
+  "Moreau",
+  "Germaine",
+  "Hitch",
+  "Braden",
+  "Conway",
+].map((name, index) => {
+  const original = directory.players[index];
+  const entry = structuredClone(original);
+  const side = ["Moreau", "Germaine"].includes(name) ? team2 : team;
+  const number = original.number ? cast[name] : "";
+  const player = {
+    ...entry,
+    name,
+    number,
+    team: original.team ? side.name : "",
+    teams: entry.teams.map(() => side.id),
+    leagueTeams: entry.leagueTeams.map(() => side.id),
+    discord: entry.discord
+      ? {
+          ...entry.discord,
+          name,
+          id: index === 3 ? entry.discord.id : discordId(name),
+        }
+      : null,
+    history: entry.history.map((row) => ({
+      ...row,
+      at: pinnedMs - 3 * day * 1000,
+    })),
+    passedOver: [],
+    suspended: false,
+    candidates: [],
+  };
+  for (const item of [...player.links, ...player.suggestions]) {
+    Object.assign(item, {
       name,
-      number,
-      team: original.team ? side.name : "",
-      teams: entry.teams.map(() => side.id),
-      leagueTeams: entry.leagueTeams.map(() => side.id),
-      discord: entry.discord
-        ? {
-            ...entry.discord,
-            name,
-            id: index === 3 ? entry.discord.id : discordId(name),
-          }
-        : null,
-      history: entry.history.map((row) => ({
-        ...row,
-        at: pinnedMs - 3 * day * 1000,
-      })),
-      passedOver: [],
-      suspended: false,
-      candidates: [],
-    };
-    for (const item of [...player.links, ...player.suggestions]) {
-      Object.assign(item, {
-        name,
-        number: cast[name],
-        teamId: side.id,
-        leagueTeam: side.name,
-      });
-      if (item.others) item.others = item.others.map((p) => ({ ...p, name }));
-    }
-    if (name === "Lu")
-      Object.assign(player, {
-        personId: "pl",
-        key: "pl",
-        teams: [team.id],
-        links: [],
-        leagueTeams: [],
-        discord: { id: discordId("Lu"), name, avatar: null },
-        status: null,
-      });
-    return player;
-  },
-);
+      number: cast[name],
+      teamId: side.id,
+      leagueTeam: side.name,
+    });
+    if (item.others) item.others = item.others.map((p) => ({ ...p, name }));
+  }
+  if (name === "Conway")
+    Object.assign(player, {
+      personId: "pl",
+      key: "pl",
+      teams: [team.id],
+      links: [],
+      leagueTeams: [],
+      discord: { id: discordId("Conway"), name, avatar: null },
+      status: null,
+    });
+  return player;
+});
 /** A player list row's facts, as `PersonFacts` in src/team/list-people.ts sends them. */
 const answers = ["in", "out", "maybe", null];
 players.forEach((player, index) => {
   const { starts } = gameDay(0, "21:30");
-  const rank = { Tay: "C", Gus: "A" }[player.name];
+  const rank = { Jonesy: "C", Reed: "A" }[player.name];
   Object.assign(player, {
     letters: rank ? { [player.teams[0]]: rank } : {},
-    // Lu has no next game and no lines: the empty case.
+    // Conway has no next game and no lines: the empty case.
     next:
-      player.name === "Lu"
+      player.name === "Conway"
         ? null
         : {
             startsAt: starts,
@@ -1081,12 +1088,12 @@ players.forEach((player, index) => {
             asked: index !== 7,
           },
     stats:
-      player.name === "Lu"
+      player.name === "Conway"
         ? null
         : { games: 14 - index, goals: (index * 5) % 11, assists: index + 2 },
   });
 });
-const matched = players.find((row) => row.name === "Tay");
+const matched = players.find((row) => row.name === "Jonesy");
 const target = matched.suggestions[0];
 const playerDirectory = {
   matchReview: {
@@ -1224,16 +1231,22 @@ const overview = {
       lineup: i ? null : "published",
       seats: i
         ? { skaters: 0, goalies: [] }
-        : { skaters: 11, goalies: ["Hal 46"] },
+        : { skaters: 11, goalies: ["Stevens 1"] },
       postFailed: false,
     })),
 };
 
-/** Keep the page's grants, app list and API reads together. An unexpected read fails the capture. */
-export async function installAdmin(page, origin, role = "administrator") {
+/** Keep the page's grants, app list and API reads together. An unexpected read fails the capture.
+ * `tell` may change an answer: it gets the path, the answer and the search. */
+export async function installAdmin(
+  page,
+  origin,
+  role = "administrator",
+  tell = (_path, answer) => answer,
+) {
   const grants = roleGrants[role];
   const { operator, manager, administrator: admin, scheduler } = grants;
-  const viewer = profileFor("Jo");
+  const viewer = profileFor("Braden");
   const access = {
     tier: role,
     administrator: admin,
@@ -1245,7 +1258,7 @@ export async function installAdmin(page, origin, role = "administrator") {
   };
   const actor = {
     id: viewer.discord_id,
-    name: "Jo",
+    name: "Braden",
     avatar: null,
     admin,
     manager,
@@ -1360,7 +1373,7 @@ export async function installAdmin(page, origin, role = "administrator") {
     guildId,
     name: server.name,
     icon: server.icon,
-    identity: jersey("Jo"),
+    identity: jersey("Braden"),
   };
   const responses = {
     "/api/apps": {
@@ -1482,7 +1495,8 @@ export async function installAdmin(page, origin, role = "administrator") {
   await fixtureMedia(page);
   await page.route(`${origin}/api/**`, (route) => {
     const { pathname, searchParams } = new URL(route.request().url());
-    const send = (json) => route.fulfill({ json });
+    const send = (json) =>
+      route.fulfill({ json: tell(pathname, json, searchParams) });
     const id = searchParams.get("id");
     if (route.request().method() === "GET") {
       if (pathname === "/api/settings") {
@@ -1550,6 +1564,10 @@ export async function installAdmin(page, origin, role = "administrator") {
             timeZone,
             workOpen: true,
             offers: { sent: 0, reserved: 0, open: 0 },
+            order: [...(event.reservations ?? []), ...(event.walkIns ?? [])]
+              .filter((pair) => !pair.completed_at)
+              .sort((a, b) => (a.place ?? 0) - (b.place ?? 0))
+              .map((pair) => pair.user_id),
           });
       }
       if (pathname === "/api/team/game" && manager)

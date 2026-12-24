@@ -10,7 +10,7 @@ function Picked() {
       current={current}
       onPick={setCurrent}
       items={[
-        "Start wide. Rae holds the puck inside.",
+        "Start wide. Germaine holds the puck inside.",
         "Arc outside the line.",
         "Stop with the puck.",
       ]}
