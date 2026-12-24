@@ -139,6 +139,7 @@ import { CANONICAL_ORIGIN } from "./origin";
 import { platformRoute } from "./platform-routes";
 import { playerActionRoute } from "./player-action-routes";
 import { playerRoute } from "./player-routes";
+import { drawingUnits, exampleInput } from "./post-example";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { PUBLIC_FILM, publicFilm } from "./public-film";
@@ -1093,6 +1094,14 @@ async function route(
     if (request.method === "GET" && settingsRoute) {
       if (url.searchParams.get("sync") === "1")
         return Response.json(await workshop.syncHistory(auth.actor));
+      if (url.searchParams.has("example")) {
+        const typed = exampleInput(Object.fromEntries(url.searchParams));
+        const units = drawingUnits(typed.kind);
+        if (units) await chargeReads(env, auth.session, units);
+        return Response.json(
+          await workshop.postExample(auth.actor, typed, guildId),
+        );
+      }
       if (url.searchParams.get("home") === "1") {
         const home = await workshop.officeHome(auth.actor);
         return home

@@ -227,7 +227,7 @@ const home: Jobs = {
       <Poster
         lede={
           <>
-            <span>Vic asks</span>
+            <span>Hollander asks</span>
             <small>Answer by Fri 8:00 PM</small>
           </>
         }
@@ -333,7 +333,7 @@ const gameday: Jobs = {
           acts={[
             [<Rows3 key="s" />, "Lineup"],
             [<ClipboardCheck key="s" />, "Roll call"],
-            [<Phone key="s" />, "Call Dee"],
+            [<Phone key="s" />, "Call Goldberg"],
             [<Ellipsis key="s" />, "Details"],
           ]}
         />
@@ -345,9 +345,9 @@ const gameday: Jobs = {
       key="pat"
       id="pat"
       paint={teams.owls}
-      shut={{ sign: <Users />, name: "Pat, in or out?", fact: "No reply" }}
+      shut={{ sign: <Users />, name: "Mendoza, in or out?", fact: "No reply" }}
     >
-      <Poster lines={["Pat"]} />
+      <Poster lines={["Mendoza"]} />
       <Foot>
         <Answer onAnswer={() => done()} />
       </Foot>

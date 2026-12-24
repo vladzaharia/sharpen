@@ -156,7 +156,7 @@ export async function check({ page }) {
   // Focus goes in, stays in and comes back.
   const more = button(page, "Open sheet with more on it");
   await more.press("Enter");
-  const sheet = dialog(page, "Bo");
+  const sheet = dialog(page, "Moreau");
   const first = button(sheet, "More");
   await focused(page, first);
   for (let step = 0; step < 6; step++) {
@@ -176,7 +176,7 @@ export async function check({ page }) {
   await page.keyboard.press("End");
   await focused(page, menu.getByRole("menuitem", { name: "Take off" }));
   await page.keyboard.press("Enter");
-  await focused(page, button(page, "Keep Bo"));
+  await focused(page, button(page, "Keep Moreau"));
   await page.keyboard.press("Escape");
   await focused(page, first);
   // A receipt over a sheet: its Undo can be pressed and the sheet stays.
@@ -187,7 +187,7 @@ export async function check({ page }) {
   assert.ok(await sheet.isVisible(), "Undo closed the sheet under it");
   // Two layers close at once.
   await button(sheet, "Take off Line 2").click();
-  await focused(page, button(page, "Keep Bo"));
+  await focused(page, button(page, "Keep Moreau"));
   await button(page, "Take off").click();
   await gone(page);
   await focused(page, more);
@@ -195,11 +195,11 @@ export async function check({ page }) {
   await page.locator(".toast").waitFor({ state: "detached" });
 
   // The row a question was opened from goes a moment later.
-  await button(page, "Remove Rae").press("Enter");
+  await button(page, "Remove Germaine").press("Enter");
   await focused(page, button(page, "Cancel"));
   await button(page, "Remove").click();
-  await button(page, "Remove Rae").waitFor({ state: "detached" });
-  await focused(page, button(page, "Remove Moe"));
+  await button(page, "Remove Germaine").waitFor({ state: "detached" });
+  await focused(page, button(page, "Remove Shoresy"));
 
   // Turning the screen keeps the sheet, its words and focus.
   await button(page, "Open long form").click();

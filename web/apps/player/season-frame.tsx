@@ -2,7 +2,7 @@ import { useIsFetching } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
-import { Slab } from "../../../packages/ui/src/slab";
+import { SeasonSwitch } from "../../parts/season/season-switch";
 import { SEASON_VIEWS } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
@@ -15,7 +15,7 @@ import { gamesSearch } from "./game-search";
 import styles from "./season.css?url";
 import { useSeasonPlace } from "./season-read";
 
-export type SeasonView = "upcoming" | "me" | "results" | "leaders" | "team";
+type SeasonView = "upcoming" | "me" | "results" | "leaders" | "team";
 export const VIEWS: { value: SeasonView; label: string }[] = [
   { value: "upcoming", label: "Upcoming" },
   { value: "me", label: "Me" },
@@ -51,6 +51,7 @@ export function SeasonFrame({
   dress,
   picked,
   line,
+  action,
   beside,
   under,
   waits,
@@ -71,6 +72,8 @@ export function SeasonFrame({
   picked?: string;
   /** The line under the tabs. */
   line?: ReactNode;
+  /** What this view can change, at the end of that line. */
+  action?: ReactNode;
   /** Beside the page from 1100 px, under it below. */
   beside?: ReactNode;
   /** Under the page at every width. */
@@ -107,15 +110,14 @@ export function SeasonFrame({
           {...field}
           data-dress={dress ? "flush" : undefined}
         >
-          <Slab
-            className="stride-season__tabs"
-            views
+          <SeasonSwitch
             label="Season"
             options={VIEWS}
             value={view}
             onChange={open}
+            line={line}
+            action={action}
           />
-          {line && <div className="stride-season__row">{line}</div>}
         </div>
         <div
           className="stride-season__hero"

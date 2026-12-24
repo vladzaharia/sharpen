@@ -59,6 +59,8 @@ export type TeamUploadResult = {
   already: number;
   /** Rows that could not be used; each is named in `warnings`. */
   skipped: number;
+  /** The games or players the file adds, in words. */
+  adds: string[];
   /** Moves of games people have answered, waiting for the manager to confirm. */
   moves: string[];
   /** The same moves, to send back with the confirmation: only these are applied. */
@@ -358,6 +360,7 @@ function uploadGames(
         now,
       );
       out.inserted.push(id);
+      out.adds.push(label(row.localDate, row.localTime, row.opponent));
       totals.added++;
       continue;
     }
@@ -545,6 +548,7 @@ function uploadPlayers(
       pool.push(person);
       index = indexOf(pool);
       out.people.push(person.id);
+      out.adds.push(person.name);
       totals.added++;
       continue;
     }
@@ -579,6 +583,7 @@ function uploadPlayers(
     index = indexOf(pool);
     serverIndex = indexOf(everyone);
     out.people.push(id);
+    out.adds.push(created.name);
     totals.added++;
   }
 }
@@ -609,6 +614,7 @@ export function uploadForTeam(
     updated: 0,
     already: 0,
     skipped: 0,
+    adds: [],
     moves: [],
     pending: [],
     told: 0,

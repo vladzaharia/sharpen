@@ -2,10 +2,10 @@ import { Button, Pagination, Popover } from "@sharpen/ui";
 import { useId, useState } from "react";
 
 const rounds = [
-  ["Bears at Owls", "Hawks at Elk"],
-  ["Owls at Hawks", "Elk at Bears"],
-  ["Elk at Owls", "Hawks at Bears"],
-  ["Owls at Bears", "Elk at Hawks"],
+  ["Lakers at Owls", "Fog Hawks at Wolves"],
+  ["Owls at Fog Hawks", "Wolves at Lakers"],
+  ["Wolves at Owls", "Fog Hawks at Lakers"],
+  ["Owls at Lakers", "Wolves at Fog Hawks"],
 ];
 
 export default function SeasonGames() {

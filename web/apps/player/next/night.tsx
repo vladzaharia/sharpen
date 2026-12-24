@@ -56,6 +56,7 @@ import {
   myLineWords,
   opponentTeam,
   ownTeam,
+  standingWords,
 } from "../shared";
 import { useHome } from "./context";
 import { MyCrease } from "./crease";
@@ -413,7 +414,8 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
     </Group>
   );
 }
-function aheadRow(
+/** A line of Coming up. */
+export function aheadRow(
   row: Ahead,
   timeZone: string,
   now: number,
@@ -430,7 +432,7 @@ function aheadRow(
   if (row.kind === "game") {
     const { game } = row;
     const { word, ...bar } = waiting(gameLook(game, now));
-    const answer = game.mine && ANSWER_WORDS[game.mine.status];
+    const answer = standingWords(game);
     return {
       ...bar,
       lead: crestOf(game),

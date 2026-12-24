@@ -5,9 +5,9 @@ import type { States } from "./main";
 import { crests, Foot, Framed, Main, Quiet, teams } from "./pages";
 
 const pairs = [
-  { name: "Kim", hollow: "1/2″", paint: "accent", sign: crests.owls },
-  { name: "Nik", hollow: "5/8″", paint: teams.barn, sign: crests.barn },
-  { name: "Sam", hollow: "7/16″", paint: teams.deep, sign: crests.north },
+  { name: "Hollander", hollow: "1/2″", paint: "accent", sign: crests.owls },
+  { name: "Dolo", hollow: "5/8″", paint: teams.barn, sign: crests.barn },
+  { name: "Dunlop", hollow: "7/16″", paint: teams.deep, sign: crests.north },
 ] as const;
 
 function Pairs() {

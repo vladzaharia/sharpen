@@ -178,10 +178,7 @@
     .ui-data-table .ui-data-table__extra {
       display: none;
     }
-    .ui-data-table :is(th, td) {
-      padding-inline: 6px;
-    }
-    .ui-data-table thead th {
+    .ui-data-table :is(thead, tbody) :is(th, td) {
       padding-inline: 6px;
     }
     .ui-data-table tbody :is(th, td) {
@@ -190,6 +187,23 @@
     .ui-data-table__bulk b {
       flex-basis: 50%;
     }
+  }
+  .ui-data-table col[data-gone],
+  .ui-data-table table[data-gone~="1"] tr > :nth-child(1),
+  .ui-data-table table[data-gone~="2"] tr > :nth-child(2),
+  .ui-data-table table[data-gone~="3"] tr > :nth-child(3),
+  .ui-data-table table[data-gone~="4"] tr > :nth-child(4),
+  .ui-data-table table[data-gone~="5"] tr > :nth-child(5),
+  .ui-data-table table[data-gone~="6"] tr > :nth-child(6),
+  .ui-data-table table[data-gone~="7"] tr > :nth-child(7),
+  .ui-data-table table[data-gone~="8"] tr > :nth-child(8),
+  .ui-data-table table[data-gone~="9"] tr > :nth-child(9),
+  .ui-data-table table[data-gone~="10"] tr > :nth-child(10),
+  .ui-data-table table[data-gone~="11"] tr > :nth-child(11),
+  .ui-data-table table[data-gone~="12"] tr > :nth-child(12),
+  .ui-data-table table[data-gone~="13"] tr > :nth-child(13),
+  .ui-data-table table[data-gone~="14"] tr > :nth-child(14) {
+    display: none;
   }
   /* A status keeps its line. The name gives way. */
   .ui-data-table tbody td:not(.ui-data-table__long) {

@@ -6,6 +6,7 @@ import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import {
   type Answer,
+  answerAndPlace,
   answerOf,
   heldAnswersFor,
   shownAnswers,
@@ -42,6 +43,7 @@ import {
 import { gameSettings } from "./settings";
 import { lineupOptions } from "./smartmatch/method";
 import { quietAdjust } from "./timing";
+import { waitlistPlace } from "./waitlist";
 
 /** The nudge and the game-day DM never wait past an hour before the game (design 8.4). */
 const LATEST_BEFORE = 60 * 60;
@@ -291,7 +293,15 @@ function queue(
       at: at * 1000,
       message:
         kind === "nudge"
-          ? nudgeMessage(game, guildId, mine, room)
+          ? nudgeMessage(
+              game,
+              guildId,
+              mine && {
+                ...mine,
+                place: waitlistPlace(sql, game.id, who.personId),
+              },
+              room,
+            )
           : gameDayMessage(
               game,
               guildId,
@@ -706,7 +716,7 @@ function changeReady(
     Number(moved?.[2]) !== game.starts_at
   )
     return "drop";
-  const mine = answerOf(sql, game.id, who.personId);
+  const mine = answerAndPlace(sql, game.id, who.personId);
   // A player who has already said again is not asked; a same-day move tells only those still In or Maybe.
   if (dated ? mine && !mine.reconfirm : mine?.status === "out") return "drop";
   // Whether to ask is what the answer still waits for, not which move this DM was queued for.
@@ -799,7 +809,15 @@ export function noticeReady(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
       kind === "nudge"
-        ? nudgeMessage(game, guildId, mine, room)
+        ? nudgeMessage(
+            game,
+            guildId,
+            mine && {
+              ...mine,
+              place: waitlistPlace(sql, game.id, who.personId),
+            },
+            room,
+          )
         : gameDayMessage(
             game,
             guildId,
@@ -1184,6 +1202,7 @@ function answeredForReady(
         said.status,
         said.by,
         who?.askId ? guestOf(sql, gameId, who.personId) : undefined,
+        who && waitlistPlace(sql, gameId, who.personId),
       ),
     ),
     noticeId,
@@ -1242,7 +1261,14 @@ export function queueAnsweredFor(
     ring: "dm.answeredFor",
     startsAt: game.starts_at,
     module: "team",
-    message: answeredForMessage(game, guildId, status, by, guest),
+    message: answeredForMessage(
+      game,
+      guildId,
+      status,
+      by,
+      guest,
+      waitlistPlace(sql, game.id, personId),
+    ),
     at: Date.now() + ANSWERED_DELAY_MS,
   });
   core.storage.kv.put(answeredForKey(id), { status, by });

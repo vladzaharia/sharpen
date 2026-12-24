@@ -48,7 +48,15 @@ struct OfflinePlan {
             label.text = text
             if let spoken { label.accessibilityLabel = spoken }
             label.textColor = secondary ? .secondaryLabel : .white
-            label.font = .preferredFont(forTextStyle: style)
+            // "Can't load" sets the heading at 24; the rest keeps the sizes of its text style.
+            let (size, weight): (CGFloat, Int) =
+                switch style {
+                case .title1: (24, 800)
+                case .headline: (17, 700)
+                case .footnote: (13, 500)
+                default: (17, 500)
+                }
+            label.font = BrandType.font(size, weight: weight, style: style)
             label.adjustsFontForContentSizeCategory = true
             label.numberOfLines = 0
             stack.addArrangedSubview(label)
@@ -94,6 +102,7 @@ struct OfflinePlan {
         if plan.directionsURL != nil {
             let directions = UIButton(configuration: .tinted())
             directions.configuration?.title = "Directions"
+            BrandType.shape(directions)
             directions.addAction(
                 UIAction { _ in
                     Task { _ = await RinkSelections.shared.open(plan, scope: scope) }

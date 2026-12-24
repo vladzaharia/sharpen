@@ -136,9 +136,9 @@ async function checkPresses(browser, options) {
   await slow(page, 0.1);
   await button(order, "Sort").click();
   await moving(page);
-  await press(page, button(order, /^Lou/));
-  await button(order, "Lou 1").waitFor();
-  const seen = () => button(order, /^Sam/).boundingBox();
+  await press(page, button(order, /^Reed/));
+  await button(order, "Reed 1").waitFor();
+  const seen = () => button(order, /^Dunlop/).boundingBox();
   const before = await seen();
   await button(order, "Sort").evaluate((el) => el.click());
   const after = await seen();
@@ -150,11 +150,11 @@ async function checkPresses(browser, options) {
   await rested(page);
   assert.deepEqual(await order.getByRole("button").allTextContents(), [
     "Sort",
-    "Rae 0",
-    "Pat 0",
-    "Nik 0",
-    "Sam 0",
-    "Lou 1",
+    "Germaine 0",
+    "Mendoza 0",
+    "Dolo 0",
+    "Dunlop 0",
+    "Reed 1",
   ]);
 
   const sheet = page.getByRole("dialog", { name: "Sheet" });

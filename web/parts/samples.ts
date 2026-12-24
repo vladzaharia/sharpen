@@ -49,7 +49,7 @@ export const samples: Partial<
         ["icon:calendar-days", "Calendar", "4 this week", "agenda month"],
         ["icon:trending-up", "My season", "14 points", "goals stats card"],
         ["icon:trophy", "Results", "Won 4–2", "scores standings"],
-        ["icon:chart-column", "Leaders", "Kim, 14 goals", "stats goals"],
+        ["icon:chart-column", "Leaders", "Hollander, 14 goals", "stats goals"],
         ["icon:megaphone", "Announcements", "3 new", "message captain"],
         ["icon:calendar-x", "Skip games", "None", "away vacation"],
         ["icon:book-open", "Rulebook", "", "rules penalties"],
@@ -88,9 +88,9 @@ export const samples: Partial<
         ["icon:inbox", "Request a hollow", "", "sharpening not on offer"],
       ],
       team: [
-        ["plate:19", "Kim", "Center", "player person"],
-        ["plate:7", "Sam", "Left wing", "player person"],
-        ["plate:31", "Dee", "Goalie", "player person"],
+        ["plate:24", "Hollander", "Center", "player person"],
+        ["plate:7", "Dunlop", "Left wing", "player person"],
+        ["plate:33", "Goldberg", "Goalie", "player person"],
       ],
     }),
   },
@@ -113,8 +113,8 @@ export const samples: Partial<
     }),
     answers: list({
       team: [
-        ["plate:19", "Kim", "1/2″, 8:45", "player person"],
-        ["plate:4", "Nik", "5/8″, 8:50", "player person"],
+        ["plate:24", "Hollander", "1/2″, 8:45", "player person"],
+        ["plate:3", "Dolo", "5/8″, 8:50", "player person"],
       ],
     }),
   },
@@ -155,8 +155,8 @@ export const samples: Partial<
     }),
     answers: list({
       team: [
-        ["plate:22", "Jo", "Ice Owls", "player person"],
-        ["plate:14", "Pat", "Ice Owls", "player person"],
+        ["plate:10", "Braden", "Ice Owls", "player person"],
+        ["plate:22", "Mendoza", "Ice Owls", "player person"],
       ],
     }),
   },

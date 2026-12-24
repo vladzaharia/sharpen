@@ -42,7 +42,7 @@ export const states: States = {
     <Strip
       paint={teams.owls}
       sign={crests.owls}
-      name="Nik"
+      name="Dolo"
       fact={
         <>
           5/8″<small>8:50 PM</small>

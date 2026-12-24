@@ -316,10 +316,19 @@ function useLineUp() {
         `${Math.max(PANEL_HEAD, Math.round(Math.min(y, low)))}px`,
       );
     };
-    const watch = new ResizeObserver(measure);
+    measure();
+    // The line moves the panel's rows, which an observer may not do in its own turn.
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
     for (const box of [stage, line, panel, ...panel.children])
       watch.observe(box);
-    return () => watch.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
   });
   return main;
 }

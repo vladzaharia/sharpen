@@ -10,7 +10,7 @@ const brokenTests = [
   // Shared app and Discord entry points, booking and completion, and post retries.
   "test/{apps,completion,http,module-tick,operator-flows,profile-http,slots,workshop}.test.ts",
   // Each keeps its own module working while the other one fails.
-  "test/{stick-puck-posts,team-module}.test.ts",
+  "test/{post-example,stick-puck-posts,team-module}.test.ts",
 ];
 
 const accountsMigrations = await readD1Migrations("./migrations/accounts");

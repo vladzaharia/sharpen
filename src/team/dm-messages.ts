@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
   A_MANAGER,
+  CONFIRM_IN,
   NO_PUBLISHED_SPOT,
   PHONE_CHANGE_IT,
   PHONE_CLEARED,
@@ -13,6 +14,7 @@ import {
   runningLateWords,
   TEST_DM,
   testDmWait,
+  yesWords,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import {
@@ -195,6 +197,15 @@ export function queueTestDm(
   });
 }
 
+/** The answer's emoji and words: a yes that waits for a seat is never "You're in". */
+function stateOf(
+  status: Answer,
+  place: number | null | undefined,
+): [EmojiName, string] {
+  const [emoji, words] = STATES[status];
+  return [emoji, status === "in" ? yesWords(place, words) : words];
+}
+
 /** The Test DM (design 8.8): what a player gets after asking whether DMs reach them. */
 export function testDmMessage(guildId: string): Message {
   return richMessage(
@@ -217,14 +228,16 @@ export function testDmMessage(guildId: string): Message {
 export function nudgeMessage(
   game: DmGame,
   guildId: string,
-  mine: Pick<
-    AnswerRow,
-    "status" | "timing" | "note" | "running_late_minutes"
-  > | null,
+  mine:
+    | (Pick<
+        AnswerRow,
+        "status" | "timing" | "note" | "running_late_minutes"
+      > & { place?: number | null })
+    | null,
   room?: TeamRoom,
 ): Message {
   const [emoji, state] = mine
-    ? STATES[mine.status]
+    ? stateOf(mine.status, mine.place)
     : (["answer_none", "You haven't answered"] as const);
   const flags = mine
     ? [
@@ -385,8 +398,10 @@ export function answeredForMessage(
   status: Answer,
   by: AnsweredBy | undefined,
   guest?: { askId: string; noted: number },
+  /** Where their yes stands on the waitlist. */
+  place?: number | null,
 ): Message {
-  const [emoji, state] = STATES[status];
+  const [emoji, state] = stateOf(status, place);
   const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
   const button = (action: Answer | "note", label: string) =>
     ({
@@ -418,7 +433,7 @@ export function answeredForMessage(
     title(game),
     [
       by
-        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} (${by.rank === "manager" ? A_MANAGER : `${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} ${by.rank === "captain" ? "Captain" : "Alternate"}`}) marked you ${word}`
+        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} (${by.rank === "manager" ? A_MANAGER : `${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} ${by.rank === "captain" ? "Captain" : "Alternate"}`}) marked you ${word}${status === "in" && place ? ` · ${yesWords(place)}` : ""}`
         : `${textEmoji(emoji)} ${state}`,
       `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
     ],
@@ -531,11 +546,12 @@ export function cancelledMessage(game: DmGame, guildId: string): Message {
 }
 
 /** What the Moved DM knows of the player: their answer, and whether a date change still waits for it. */
-export type MovedState = Pick<AnswerRow, "status" | "reconfirm"> | null;
+export type MovedState =
+  (Pick<AnswerRow, "status" | "reconfirm"> & { place?: number | null }) | null;
 
 /**
- * The Moved DM (design 8.7). A date change asks again: Still In keeps what the
- * player said and Out drops them. A change on the same day keeps the answers,
+ * The Moved DM (design 8.7). A date change asks again: Confirm I’m in keeps a yes,
+ * a Maybe is asked for I’m in or Still maybe, and Out drops them. A change on the same day keeps the answers,
  * so Out and the card are what is left. After an answer the DM shows it and
  * keeps the other choice; it is never turned into another message. A sub answers
  * by the request that brought them (`askId`).
@@ -556,14 +572,14 @@ export function movedMessage(
   if (game.previous_starts_at !== null)
     lines.push(`Was <t:${game.previous_starts_at}:f>`);
   if (answered && mine) {
-    const [emoji, state] = STATES[mine.status];
+    const [emoji, state] = stateOf(mine.status, mine.place);
     lines.push(`${textEmoji(emoji)} ${state}`);
   }
   if (notedBy && mine)
     lines.push(
-      `${textEmoji(STATES[mine.status][0])} ${escapeMarkdown(notedBy)} marked you ${{ in: "In", maybe: "Maybe", out: "Out" }[mine.status]}. Still in?`,
+      `${textEmoji(STATES[mine.status][0])} ${escapeMarkdown(notedBy)} marked you ${{ in: "In", maybe: "Maybe", out: "Out" }[mine.status]}${mine.status === "in" && mine.place ? ` · ${yesWords(mine.place)}` : ""}. Still in?`,
     );
-  const button = (action: "still-in" | "in" | "out", label: string) =>
+  const button = (action: "still-in" | "in" | "maybe" | "out", label: string) =>
     ({
       type: 2,
       style: 2,
@@ -579,11 +595,16 @@ export function movedMessage(
     }) as const;
   const choices = askId
     ? [
-        ...(reask ? [own("sub-accept", "Still in")] : []),
+        ...(reask ? [own("sub-accept", CONFIRM_IN)] : []),
         own("sub-decline", "Can't"),
       ]
     : reask && !answered
-      ? [button("still-in", "Still in"), button("out", "Out")]
+      ? [
+          ...(mine?.status === "maybe"
+            ? [button("in", "I’m in"), button("maybe", "Still maybe")]
+            : [button("still-in", CONFIRM_IN)]),
+          button("out", "Out"),
+        ]
       : mine?.status === "out"
         ? [button("in", "In")]
         : [button("out", "Out")];

@@ -36,7 +36,11 @@ export default function TeamFrame({ onExit }: { onExit: () => void }) {
       <FramePage>
         <div className="app-content">
           <PageHeading title={page} />
-          <p>{page === "Lineup" ? "Sam at center" : "Kim brings pucks"}</p>
+          <p>
+            {page === "Lineup"
+              ? "Germaine at center"
+              : "Hollander brings pucks"}
+          </p>
         </div>
       </FramePage>
     </Frame>

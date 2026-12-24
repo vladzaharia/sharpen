@@ -18,7 +18,8 @@
     justify-content: space-between;
     block-size: var(--head);
     margin-block-start: var(--safe-top);
-    padding-inline: var(--pad);
+    padding-inline: max(var(--pad), env(safe-area-inset-left))
+      max(var(--pad), env(safe-area-inset-right));
   }
   .rinks-alone__main {
     container: shell-main / inline-size;

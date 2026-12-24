@@ -15,7 +15,7 @@ export const states: States = {
   "Two ends": () => (
     <Climb wide>
       <b>Line 2</b>
-      <span>Bo, Rae, Tay</span>
+      <span>Moreau, Germaine, Jonesy</span>
     </Climb>
   ),
   Level: () => <Climb level>Lines went out at 6:40 PM</Climb>,

@@ -476,6 +476,102 @@ const parts = {
     await page.getByText("Using defaults.", { exact: true }).waitFor();
     await assertTouchLink(link);
   },
+
+  // The post beside the settings is the one that the choice made last is about.
+  async examples({ page, screenshot }) {
+    const asked = [];
+    page.on("request", (request) => {
+      const query = new URL(request.url()).searchParams;
+      if (query.has("example")) asked.push(query);
+    });
+    await page.route(`${origin}/api/team/action*`, (route) =>
+      route.fulfill({ json: { saved: true } }),
+    );
+    const top = async (locator) => (await locator.boundingBox()).y;
+    await page.goto(at("/settings/channels"));
+    const beside = page.locator(".shell-side__rest h2").first();
+    await beside.waitFor();
+    const start = await top(beside);
+    await page.goto(at("/settings/teams?part=messages"));
+    const post = page.getByRole("img", { name: "Example of the post" });
+    const pick = (group, choice) =>
+      page
+        .getByRole("group", { name: group, exact: true })
+        .getByRole("radio", { name: choice, exact: true })
+        .check();
+    await post.getByText("5 in:").waitFor();
+    assert.equal(await top(post), start, "the post starts where a pane does");
+    assert.equal(await post.locator("a, button, input, [tabindex]").count(), 0);
+    await page
+      .getByRole("radiogroup", { name: "Team" })
+      .getByRole("radio", { name: team.name })
+      .check();
+    await screenshot("example-team");
+    assert.equal(asked.at(-1).get("team"), team.id);
+    for (const [group, choice, kind, words] of [
+      ["Nudge players who haven't answered", "2 days", "nudge", "You haven't"],
+      ["Players get a game-day reminder", "3 hours", "reminder", "Game today"],
+      ["Players get the lineup", "2 hours", "lineup", "Line 2"],
+      ["Players get the Who's in card", "3 days", "card", "5 in:"],
+    ]) {
+      await pick(group, choice);
+      await post.getByText(words).waitFor();
+      assert.equal(asked.at(-1).get("example"), kind);
+      assert.equal(asked.at(-1).get("team"), team.id);
+      await screenshot(`example-${kind}`);
+    }
+  },
+
+  // A post that is slow, fails or belongs to another team takes nothing else with it.
+  async lateExample({ page, screenshot }) {
+    const reads = `${origin}/api/settings?**example=**`;
+    const post = page.getByRole("img", { name: "Example of the post" });
+    const goesOut = page.getByRole("heading", { name: "Goes out" });
+    const pick = (name) =>
+      page
+        .getByRole("radiogroup", { name: "Team" })
+        .getByRole("radio", { name })
+        .check();
+    await page.route(reads, (route) =>
+      route.fulfill({ status: 500, json: { error: "Unable to load." } }),
+    );
+    await page.goto(at("/settings/teams?part=messages"));
+    const retry = exact(page, "button", "Try again");
+    await retry.waitFor();
+    await goesOut.waitFor();
+    await screenshot("example-failed");
+    await page.unroute(reads);
+    await retry.click();
+    await post.waitFor();
+    await pick(team.name);
+    await post.waitFor();
+    // Slow: what another team was sent is gone, and the times under the post wait with it, so that
+    // they start where they stay. An answer without a post still brings them.
+    let answer;
+    const answered = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await page.route(reads, async (route) => {
+      await answered;
+      await route.fulfill({ status: 500, json: { error: "Unable to load." } });
+    });
+    const teams = page.getByRole("radiogroup", { name: "Team" });
+    const other = teams.getByRole("radio").nth(2);
+    await other.check();
+    await post.waitFor({ state: "hidden" });
+    const times = page.locator(".office-messages__panel h2 a").first();
+    assert.equal(await times.isVisible(), false, "the times came first");
+    answer();
+    await times.waitFor();
+    await retry.waitFor();
+    // Nor does a form wait for the picture beside it.
+    await page.route(`${origin}/api/team/overview-games**`, () => {});
+    await page.goto(at("/settings/teams?part=defaults"));
+    await page
+      .getByRole("spinbutton", { name: "Skater maximum", exact: true })
+      .fill("10");
+    await screenshot("defaults-late");
+  },
 };
 
 const only = process.env.GAMES_ONLY;
