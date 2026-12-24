@@ -420,7 +420,9 @@ export function SessionWork({
       )}
       <div
         className={
-          page ? "session-work grind-session-page" : "app-content session-work"
+          page
+            ? `session-work grind-session-page${page.Player ? " grind-session-page--quiet" : ""}`
+            : "app-content session-work"
         }
       >
         <div className="session-work__columns">

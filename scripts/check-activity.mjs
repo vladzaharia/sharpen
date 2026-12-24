@@ -481,26 +481,21 @@ window.addEventListener('message', (event) => {
 
     const beforePicking = writes.length;
     await frame.getByRole("link", { name: /Yuki/ }).click();
-    const eventEditor = frame.getByRole(
-      name === "desktop" ? "region" : "dialog",
-      {
-        name: "Jersey 19 · Yuki",
-        exact: true,
-      },
-    );
+    // Front Office records beside its list: a pane where there is room, else a sheet.
+    const eventEditor = frame
+      .getByRole("dialog", { name: "Yuki", exact: true })
+      .or(frame.getByRole("region", { name: "Yuki", exact: true }));
     await eventEditor
-      .getByRole("button", { name: "Complete reservation", exact: true })
+      .getByRole("button", { name: "Complete", exact: true })
       .waitFor();
     assert.equal(
-      await frame.locator(".sport-session h1").textContent(),
+      await frame.locator(".grind-session-page__head h1").textContent(),
       game.description,
     );
-    assert.equal(await frame.locator(".work-form").count(), 1);
     assert.equal(
       await eventEditor
-        .locator(".work-hollow-pair > div")
-        .filter({ hasText: "Booked" })
-        .locator("dd")
+        .getByRole("group", { name: "Hollow" })
+        .getByRole("button", { pressed: true })
         .textContent(),
       fixture.hollows
         .find((h) => h.id === booking.hollow_id)
@@ -514,14 +509,16 @@ window.addEventListener('message', (event) => {
       .click();
     await eventEditor.waitFor({ state: "hidden" });
     await frame
-      .getByRole("list", { name: "Reservations" })
-      .getByRole("button", { name: /Yuki/ })
+      .getByRole("button", { name: /^(Complete|Correct|Receipt), Yuki$/ })
       .waitFor();
     assert.equal(writes.length, beforePicking);
-    await frame
-      .getByRole("main")
-      .getByRole("link", { name: "Open in Grind", exact: true })
-      .click();
+    const openInGrind = async () => {
+      await frame.getByRole("button", { name: "More actions" }).click();
+      await frame
+        .getByRole("menuitem", { name: "Open in Grind", exact: true })
+        .click();
+    };
+    await openInGrind();
     await page.waitForFunction(
       ([scanner, eventId]) =>
         window.externalUrl ===
@@ -531,10 +528,7 @@ window.addEventListener('message', (event) => {
     await page.evaluate(() => {
       window.failExternal = true;
     });
-    await frame
-      .getByRole("main")
-      .getByRole("link", { name: "Open in Grind", exact: true })
-      .click();
+    await openInGrind();
     await frame
       .getByRole("status")
       .filter({ hasText: "Unable to open the link." })

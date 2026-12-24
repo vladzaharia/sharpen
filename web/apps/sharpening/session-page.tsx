@@ -8,6 +8,7 @@ import {
   ScanLine,
   Ticket,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Empty, Plate } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -17,7 +18,7 @@ import { clock } from "../../../src/core/game-clock";
 import { OFFERS_LIVE } from "../../../src/core/offers";
 import { reservationArrival } from "../../../src/session-state";
 import { bookedWork, bookingOutcome } from "../../../src/sharpening/work";
-import { ApiError, type EventRoster } from "../../client";
+import { ApiError, appHref, type EventRoster, embedded } from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
 import { type SessionParts, SessionWork } from "../../event-view";
 import { Ring as Drawn, Ring } from "../../hollows/ring";
@@ -27,8 +28,8 @@ import { RowMenuItem } from "../../row-menu";
 import { sessionWhen } from "../../session-clock";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { Button, SearchField, toast } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { Button, Failure, SearchField, toast } from "../../ui";
+import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
 import { PairWork } from "./pair";
 import pair from "./pair.css?url";
 import receipt from "./receipt.css?url";
@@ -93,13 +94,29 @@ export function SessionPage({
             <i />
             <i />
           </div>
+        ) : quiet ? (
+          <Failure
+            error={query.error as Error}
+            retry={() => void query.refetch()}
+            action={
+              missing ? (
+                <Link
+                  className="button"
+                  to="/sessions"
+                  search={scopedSearch(search, guild)}
+                >
+                  Sessions
+                </Link>
+              ) : undefined
+            }
+          />
         ) : missing ? (
           <Empty
             poster
             action={
               <Link
                 className={buttonClass({ variant: "secondary" })}
-                to={quiet ? "/sessions" : grindPaths.sessions}
+                to={grindPaths.sessions}
                 search={scopedSearch(search, guild)}
               >
                 Sessions
@@ -182,6 +199,34 @@ const QUIET: SessionParts = {
   ),
 };
 
+/** The hand-off to Grind's scanner. The Activity cannot use a camera, so it opens outside. */
+function scanner(
+  guild: string,
+  event: string,
+  search: Parameters<typeof scopedSearch>[0],
+  children: ReactNode,
+  className?: string,
+) {
+  return embedded ? (
+    <ExternalLink
+      className={className}
+      href={appHref(
+        `/apps/sharpening?guild=${encodeURIComponent(guild)}&event=${encodeURIComponent(event)}`,
+      )}
+    >
+      {children}
+    </ExternalLink>
+  ) : (
+    <Link
+      className={className}
+      to={routePaths.scan}
+      search={scopedSearch(search, guild, { event })}
+    >
+      {children}
+    </Link>
+  );
+}
+
 /** What else Front Office's session page offers. */
 function Menu({ event, scan }: { event: EventRoster; scan: boolean }) {
   const { guild } = useWorkspace();
@@ -202,14 +247,7 @@ function Menu({ event, scan }: { event: EventRoster; scan: boolean }) {
         Sessions
       </RowMenuItem>
       {scan && (
-        <RowMenuItem
-          render={
-            <Link
-              to={routePaths.scan}
-              search={scopedSearch(search, guild, { event: event.id })}
-            />
-          }
-        >
+        <RowMenuItem render={scanner(guild, event.id, search, "Open in Grind")}>
           Open in Grind
         </RowMenuItem>
       )}
@@ -249,7 +287,9 @@ function Booked({
           zone={event.timeZone}
         />
       )}
-      <ul className="grind-session-page__facts">
+      <ul
+        className={`grind-session-page__facts${quiet ? " grind-session-page__facts--quiet" : ""}`}
+      >
         {quiet && event.status !== "cancelled" && (
           <li>
             <CalendarClock size={18} aria-hidden />
@@ -284,14 +324,16 @@ function Booked({
       </ul>
       {quiet && scan && (
         <div className="grind-session-page__scan">
-          <Link
-            className={buttonClass({ variant: "secondary" })}
-            to={routePaths.scan}
-            search={scopedSearch(search, guild, { event: event.id })}
-          >
-            <ScanLine size={18} aria-hidden />
-            Scan label
-          </Link>
+          {scanner(
+            guild,
+            event.id,
+            search,
+            <>
+              <ScanLine size={18} aria-hidden />
+              Scan label
+            </>,
+            buttonClass({ variant: "secondary" }),
+          )}
           <Link
             className={buttonClass({ variant: "secondary" })}
             to={grindPaths.walkIn}
@@ -423,6 +465,7 @@ function Roster({
             <li
               key={row.id}
               data-wear={wearOf(row.id)}
+              data-next={next?.id === row.id || undefined}
               data-chosen={selected === row.id || undefined}
             >
               <time>{row.time}</time>
