@@ -1,4 +1,5 @@
 import type { SweaterColors } from "../../../../packages/ui/src/ice";
+import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 
 /** The cloth of every sweater color that film can tell apart, in the order of `shirtColors`. */
 const cloths = [
@@ -23,4 +24,13 @@ export function clothOf(color?: number): SweaterColors | undefined {
   if (!primary) return;
   const light = color === 1 || color === 6 || color === 12;
   return { primary, secondary: light ? "#15191c" : "#f3f7f8" };
+}
+
+/** One sweater, one color: the reader's own, or the linked sweater of that jersey. */
+export function clothFor(session: Scrimmage, number: number) {
+  return clothOf(
+    number === session.myNumber
+      ? session.myColor
+      : session.links?.find((item) => item.number === number)?.sweater?.color,
+  );
 }

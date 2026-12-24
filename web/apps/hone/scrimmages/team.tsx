@@ -97,7 +97,7 @@ export function Team({
           </ul>
         </section>
       ) : (
-        <Climb as="h3">No jerseys read</Climb>
+        <Climb as="h3">No jerseys found</Climb>
       )}
     </section>
   );

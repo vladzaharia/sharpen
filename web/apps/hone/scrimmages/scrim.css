@@ -7,7 +7,7 @@
   .hone-scrim :is(button, select) {
     cursor: pointer;
   }
-  .hone-scrim button:disabled {
+  .hone-scrim button:is(:disabled, [aria-disabled="true"]) {
     cursor: not-allowed;
   }
   .hone-scrim__board > :last-child {
@@ -133,7 +133,7 @@
     background: none;
     color: var(--film-ink);
   }
-  .hone-scrim__deck button:disabled {
+  .hone-scrim__deck button:is(:disabled, [aria-disabled="true"]) {
     opacity: 0.42;
   }
   .hone-scrim__deck svg {

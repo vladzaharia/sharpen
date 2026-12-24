@@ -44,7 +44,7 @@ function OnIce({
           <b>{number}</b>
         </button>
       ))}
-      {missing > 0 && <span>{missing} not read</span>}
+      {missing > 0 && <span>{missing} not found</span>}
     </div>
   );
 }

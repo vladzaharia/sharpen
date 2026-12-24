@@ -184,6 +184,8 @@ export function Hour({
     feel("tick", sheet.current ?? undefined);
   }
   function key(event: KeyboardEvent) {
+    // Alt, Control and Command with an arrow are the browser's.
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     const stops = stopsOf(goals, lane?.shifts ?? []);
     const next = {
       ArrowRight: seconds + 5,

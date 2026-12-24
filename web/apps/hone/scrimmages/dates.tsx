@@ -7,7 +7,7 @@ import { filmClock, filmFacts } from "../../../../src/team/film-facts";
 import { Task } from "../../../shell/side";
 import { plural } from "../../../team/format";
 import { clubDay } from "../club-zone";
-import { clothOf } from "./cloth";
+import { clothFor } from "./cloth";
 import { goalsOf, lengthOf } from "./hour-model";
 import { Figures } from "./person";
 import { scoring } from "./score";
@@ -104,7 +104,7 @@ export function ByDate({
         />
         <Sweater
           number={String(number)}
-          colors={clothOf(mine ? now?.session.myColor : undefined)}
+          colors={now && clothFor(now.session, number)}
         />
       </div>
       <ul className="hone-scrim__nights" aria-label="Dates">

@@ -15,8 +15,8 @@ export function Deck({ film, length }: { film: Playhead; length: number }) {
       <button
         type="button"
         aria-label="Back 5 seconds"
-        disabled={seconds <= 0}
-        onClick={() => film.seek(Math.max(0, seconds - 5))}
+        aria-disabled={seconds <= 0}
+        onClick={() => seconds > 0 && film.seek(Math.max(0, seconds - 5))}
       >
         <Rewind aria-hidden />
       </button>
@@ -31,8 +31,10 @@ export function Deck({ film, length }: { film: Playhead; length: number }) {
       <button
         type="button"
         aria-label="Forward 5 seconds"
-        disabled={seconds >= length}
-        onClick={() => film.seek(Math.min(length, seconds + 5))}
+        aria-disabled={seconds >= length}
+        onClick={() =>
+          seconds < length && film.seek(Math.min(length, seconds + 5))
+        }
       >
         <FastForward aria-hidden />
       </button>
