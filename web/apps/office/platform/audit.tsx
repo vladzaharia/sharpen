@@ -13,13 +13,14 @@ import {
   counted,
   FIND_ACTION,
 } from "../../../../src/copy";
+import { dateLabel } from "../../../../src/core/game-clock";
 import type { PlatformAudit } from "../../../../src/core/platform";
 import { appHref, get } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { Sign } from "../../../shell/sign";
 import { clock, day } from "./days";
 import { Refreshable, Screen, useGo } from "./parts";
-import { shortDay, systemName } from "./versions";
+import { systemName } from "./versions";
 
 const ACTIONS: Record<string, string> = {
   "hone-on": "Turned on Hone",
@@ -51,7 +52,7 @@ const value = (minimum: NonNullable<PlatformAudit["app"]>["to"]) =>
   !minimum
     ? "any"
     : minimum.day
-      ? `${minimum.build} from ${shortDay(minimum.day)}`
+      ? `${minimum.build} from ${dateLabel(minimum.day, null)}`
       : String(minimum.build);
 const changed = ({ from, to }: NonNullable<PlatformAudit["app"]>) =>
   `${value(from)} to ${value(to)}`;

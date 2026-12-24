@@ -1000,6 +1000,21 @@ const BARE = {
   { lines: string[]; emblem: Emblem; way: string; icon: string; href: string }
 >;
 
+/** Where this copy of an app gets its newer one. */
+export function updateHref(request: Request, app: "player" | "gameday") {
+  const userAgent = request.headers.get("User-Agent") ?? "";
+  const client = nativeClient(userAgent);
+  const { origin } = new URL(request.url);
+  // TestFlight hands out the iOS builds until the apps are in the App Store.
+  return client?.platform === "iOS"
+    ? TESTFLIGHT[app]
+    : client?.channel === "play"
+      ? PLAY_STORE[app]
+      : client?.channel === "fdroid"
+        ? FDROID_URL
+        : (nativeUpdateHref(app, { origin }, userAgent) ?? DOWNLOADS_URL);
+}
+
 /** The page an app that is too old gets on its own address. It works without a script. */
 export function updatePage(
   request: Request,
@@ -1007,18 +1022,8 @@ export function updatePage(
   account?: string,
 ) {
   const name = APP_NAMES[app];
-  const userAgent = request.headers.get("User-Agent") ?? "";
-  const client = nativeClient(userAgent);
   const { origin } = new URL(request.url);
-  // TestFlight hands out the iOS builds until the apps are in the App Store.
-  const href =
-    client?.platform === "iOS"
-      ? TESTFLIGHT[app]
-      : client?.channel === "play"
-        ? PLAY_STORE[app]
-        : client?.channel === "fdroid"
-          ? FDROID_URL
-          : (nativeUpdateHref(app, { origin }, userAgent) ?? DOWNLOADS_URL);
+  const href = updateHref(request, app);
   return shell({
     title: `Update ${name}`,
     status: 426,

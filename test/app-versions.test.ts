@@ -324,3 +324,38 @@ describe("reading the setting", () => {
     answer([]);
   });
 });
+
+describe("the Update by notice", () => {
+  const shell = (build: number, rest = "iOS Stride") =>
+    `Mozilla/5.0 SharpenBuild/${build} SharpenNative/1 ${rest}`;
+  const ask = async (ua: string) => {
+    const response = await worker.fetch(
+      new Request("https://stride.sharpen.here/api/app-update", {
+        headers: { "User-Agent": ua },
+      }),
+      bindings,
+      createExecutionContext(),
+    );
+    return response.status === 200
+      ? ((await response.json()) as { by: string | null; href: string })
+      : response.status;
+  };
+
+  it("tells only an app that will be too old, and where to update", async () => {
+    await runInDurableObject(directory(), (_, { storage }) => {
+      storage.sql.exec(
+        "INSERT INTO app_minimums (app, system, build, day) VALUES ('Stride', 'iOS', 1020, '2031-01-12')",
+      );
+    });
+    expect(await ask(shell(1019))).toMatchObject({
+      by: "2031-01-12",
+      href: expect.stringContaining("testflight"),
+    });
+    expect(await ask(shell(1020))).toMatchObject({ by: null });
+    expect(await ask(shell(1019, "iOS Rally"))).toMatchObject({ by: null });
+    expect(await ask(shell(1019, "Android Stride play"))).toMatchObject({
+      by: null,
+    });
+    expect(await ask("Mozilla/5.0")).not.toBeTypeOf("object");
+  });
+});

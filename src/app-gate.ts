@@ -2,7 +2,7 @@ import { SESSION_TOKEN_COOKIE } from "./accounts/session";
 import { loginSession } from "./auth";
 import { PINNED_ACCOUNT } from "./core/app-head";
 import { nativeClient } from "./core/native-client";
-import { oldestBuild } from "./core/oldest-build";
+import { oldestBuild, updateBy } from "./core/oldest-build";
 import type { Env } from "./env";
 import {
   hostMode,
@@ -12,7 +12,7 @@ import {
   ownerOf,
   publicUrl,
 } from "./hosts";
-import { updatePage } from "./web-routes";
+import { updateHref, updatePage } from "./web-routes";
 
 /** Writes a page keeps and sends later. Every page ever shipped keeps them on a 503. */
 const QUEUED = new Set([
@@ -61,6 +61,22 @@ async function open(request: Request, env: Env, url: URL) {
   );
 }
 
+/** The day this app stops working and where its newer one is, while that day is ahead. */
+async function notice(
+  request: Request,
+  env: Env,
+  { product, platform, build }: NonNullable<ReturnType<typeof nativeClient>>,
+) {
+  const by = await updateBy(env, product, platform, build);
+  return Response.json(
+    {
+      by,
+      href: updateHref(request, product === "Stride" ? "player" : "gameday"),
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
+}
+
 /** Stops an app that is too old, whether or not anyone is signed in. Browsers are never stopped. */
 export async function appGate(
   request: Request,
@@ -68,7 +84,10 @@ export async function appGate(
   url: URL,
 ): Promise<Response | null> {
   const client = nativeClient(request.headers.get("User-Agent") ?? "");
-  if (!client || (await open(request, env, url))) return null;
+  if (!client) return null;
+  if (url.pathname === "/api/app-update" && request.method === "GET")
+    return notice(request, env, client);
+  if (await open(request, env, url)) return null;
   const oldest = await oldestBuild(env, client.product, client.platform);
   if (oldest === null || (client.build ?? 0) >= oldest) return null;
   const app = client.product === "Stride" ? "player" : "gameday";

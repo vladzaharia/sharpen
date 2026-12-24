@@ -41,6 +41,7 @@ import { SignTeams } from "./sign";
 import { type Signal, SignalStrip } from "./signal";
 import { type Field, type Stage, StageContext, tally } from "./stage";
 import { useArrivals, useMedia, useStrip, useStripRoom } from "./standing";
+import { UpdateBy } from "./update-by";
 
 export type ShellProps = {
   app: AppId;
@@ -366,6 +367,7 @@ export function Shell({
                 onGo={go}
                 onEverything={open ? close : show}
               />
+              <UpdateBy />
               <p role="status" className="sr-only">
                 {said}
               </p>

@@ -482,3 +482,51 @@
     }
   }
 }
+
+@layer shell {
+  /* "Update by": it lies over the page, above the tabs, so nothing moves when it comes. */
+  .shell-shell__update {
+    position: fixed;
+    z-index: 55;
+    inset-inline: 10px;
+    inset-block-end: calc(
+      10px +
+      var(
+        --app-nav-clearance,
+        calc(var(--nav, 0px) + env(safe-area-inset-bottom))
+      )
+    );
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 16px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--steel);
+    color: var(--ink);
+    box-shadow: var(--shadow-overlay);
+    animation: shell-update-in 0.24s ease-out;
+  }
+  .shell-shell__update p {
+    flex: 1;
+    margin: 0;
+    font-weight: 700;
+  }
+  @media (min-width: 48em) {
+    .shell-shell__update {
+      inset-inline: auto 16px;
+      min-inline-size: 22rem;
+    }
+  }
+  @keyframes shell-update-in {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell-shell__update {
+      animation: none;
+    }
+  }
+}

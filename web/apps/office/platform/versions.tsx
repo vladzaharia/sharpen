@@ -13,6 +13,7 @@ import {
   type Minimum,
   startOfDay,
 } from "../../../../src/core/app-versions";
+import { dateLabel, today } from "../../../../src/core/game-clock";
 import { get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
@@ -27,24 +28,13 @@ export const APPS_KEY = ["platform", "apps"];
 export const systemName = (system: AppVersion["system"]) =>
   system === "iOS" ? "iPhone and iPad" : "Android";
 const id = (row: AppVersion) => `${row.app} ${row.system}`;
-const today = () =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
-  }).format(new Date());
-/** "Jan 12" for a stored day, which is read at its own noon so no timezone moves it. */
-export const shortDay = (day: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${day}T12:00:00Z`));
 const ahead = (day: string | null) =>
   Boolean(day) && Date.now() < startOfDay(day ?? "");
 
 export const minimumWords = (minimum: Minimum | null) => {
   if (!minimum) return "Any version";
   const { build, day } = minimum;
-  if (day && ahead(day)) return `Build ${build} from ${shortDay(day)}`;
+  if (day && ahead(day)) return `Build ${build} from ${dateLabel(day, null)}`;
   return `Build ${build} and newer`;
 };
 const newestWords = ({ system, newest, seenAt }: AppVersion) => {
@@ -210,9 +200,9 @@ function Versioned({
           <p>Everyone can use {who} again within a minute.</p>
         ) : later ? (
           <p>
-            From {shortDay(later)}, people with an older {who} must update
-            before they can go on. Until then they see “Update by{" "}
-            {shortDay(later)}”.
+            From {dateLabel(later, null)}, people with an older {who} must
+            update before they can go on. Until then they see “Update by{" "}
+            {dateLabel(later, null)}”.
           </p>
         ) : (
           <p>
@@ -280,7 +270,7 @@ function Versioned({
         <DateField
           label="From"
           value={day}
-          min={today()}
+          min={today().toString()}
           disabled={newest === null}
           onValueChange={setDay}
         />
