@@ -58,11 +58,11 @@ export function checkGoalie(capture) {
       await visitHone(page, "Overview");
       await page.locator(".hone-home").waitFor();
       assert.equal(await add.count(), 0);
-      assert.equal(await button("My review").count(), 0);
+      assert.equal(await button("Reviews").count(), 0);
       await skillPlan();
       await skill.filter({ hasText: "Finding center" }).waitFor();
       assert.equal(await add.count(), 0);
-      assert.equal(await button("My review").count(), 0);
+      assert.equal(await button("Reviews").count(), 0);
       assert.notEqual(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");

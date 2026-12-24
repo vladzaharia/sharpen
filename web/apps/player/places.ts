@@ -242,6 +242,9 @@ export function stridePlaces(
         hone("findings"),
         "film clips",
       );
+      const reviews = entries.at(-1);
+      // One player's review is this page too.
+      if (reviews) reviews.also = [hone("review"), hone("players")];
       add(
         "training",
         signFor("coaching"),

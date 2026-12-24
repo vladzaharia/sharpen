@@ -45,6 +45,17 @@ function controls({ page }) {
   return { button, radio, heading, select, back, audience };
 }
 
+/** Opens one of the rows beside a review, where it is not open yet.
+ * @param {Harness["page"]} page @param {string} name */
+async function unfold(page, name) {
+  const row = page.locator(".hone-frame__also details").filter({
+    has: page.locator("summary span", { hasText: name }),
+  });
+  await row.waitFor();
+  if ((await row.getAttribute("open")) === null)
+    await row.locator("summary").click();
+}
+
 /** @param {Shot} capture */
 export function checkPlan(capture) {
   /** @param {Harness} t @param {Traffic} traffic */
@@ -383,44 +394,56 @@ export function checkCoaching(capture) {
     const home = "Hone+";
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Reviews");
-    const title = staff ? "Player review" : "My review";
+    const title = "Reviews";
     if (staff) {
       await heading("Reviews");
       await controls(t).audience(/Kim Lee/);
     }
     await heading(title);
-    const period = select("Game");
+    const rate = page.locator(".hone-frame__rate");
+    const period = page.getByRole("group", { name: "Game", exact: true });
+    const chosen = period.getByRole("button", { pressed: true });
+    const falcons = page.locator(".hone-frame__plot-who", {
+      hasText: "Falcons",
+    });
     const summary = page.getByRole("region", { name: "Overall review" });
     const overall = async () => {
+      await chosen.filter({ hasText: "Overall" }).waitFor();
+      await rate.getByText("3 of 5", { exact: true }).waitFor();
+      await unfold(page, "Numbers");
       await summary.waitFor();
-      assert.equal(await period.textContent(), "Overall");
-      await summary.getByText("3 of 5", { exact: true }).waitFor();
       assert.equal(await page.locator(".hr-overview").count(), 0);
     };
     await overall();
     await capture(t, `${id}-findings`);
-    await period.click();
-    await page.getByRole("option", { name: /Falcons/ }).click();
-    await page.getByText("2 of 3", { exact: true }).waitFor();
+    // Overall, then the games, newest first: the Falcons game is the older one.
+    const older = period.getByRole("button").last();
+    const oneGame = async () => {
+      await rate.getByText("2 of 3", { exact: true }).waitFor();
+      assert.equal(await older.getAttribute("aria-pressed"), "true");
+      await falcons.waitFor();
+      assert.equal(await page.locator(".hone-frame__plot-who").count(), 1);
+    };
+    await older.click();
+    await oneGame();
     assert.equal(await summary.count(), 0);
     assert.equal(
-      await page.getByRole("button", { name: /^Watch / }).count(),
+      await page.getByRole("button", { name: /^Watch (?!replay$)/ }).count(),
       0,
     );
+    await unfold(page, "Follow-up");
     await button("History and examples").click();
     await heading("Film room");
     await back(title);
-    assert.match((await period.textContent()) ?? "", /Falcons/);
-    await period.click();
-    await page.getByRole("option", { name: "Overall", exact: true }).click();
+    await oneGame();
+    await period.getByRole("button", { name: "Overall", exact: true }).click();
     await overall();
     const byGame = page
       .getByRole("list", { name: "By game" })
       .getByRole("button");
     assert.equal(await byGame.count(), 2);
     await byGame.last().press("Enter");
-    await page.getByText("2 of 3", { exact: true }).waitFor();
-    assert.match((await period.textContent()) ?? "", /Falcons/);
+    await oneGame();
     await back(title);
     await overall();
     assert.equal(
@@ -434,11 +457,13 @@ export function checkCoaching(capture) {
       await back(title);
       await overall();
     }
+    await unfold(page, "Follow-up");
     await button("Staggered entry").click();
     await heading("Staggered entry");
     await back(title);
     await overall();
     assert.deepEqual(traffic.clips, []);
+    await unfold(page, "Follow-up");
     await button("Watch clip · On-time entries").click();
     await page.locator('video[src^="blob:"][aria-label*="Improve"]').waitFor();
     assert.deepEqual(traffic.clips, ["second"]);
@@ -461,16 +486,16 @@ export function checkCoaching(capture) {
         (await page.locator(".hl-film-review").textContent()) ?? "",
         /12:00 on ice · 15 shifts/,
       );
-      await button("My review").click();
-      await heading("My review");
+      await button("Reviews").click();
+      await heading("Reviews");
       await back("Reviewed clips");
       await select("View").selectOption("team");
-      assert.equal(await button("My review").count(), 0);
+      assert.equal(await button("Reviews").count(), 0);
       await button("Team findings").waitFor();
       await select("View").selectOption("personal");
     } else {
       await select("View").selectOption({ index: 1 });
-      await button("Player review").waitFor();
+      await button("Reviews").waitFor();
       await select("View").selectOption({ index: 2 });
       assert.equal(await page.locator(".hl-film-review").count(), 0);
       await select("View").selectOption("team");

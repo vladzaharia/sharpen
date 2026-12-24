@@ -284,6 +284,19 @@ describe("the place of a page", () => {
     expect(placeOf("/grind/walk-in", entries)?.id).toBe("bench");
   });
 
+  it("keeps a place marked on the views of its page that it names", () => {
+    const entries = [
+      place("overview", { to: "/hone?team=2" }),
+      place("reviews", {
+        to: "/hone?team=2&section=findings",
+        also: ["/hone?team=2&section=review"],
+      }),
+    ];
+    const at = (search: string) => placeOf("/hone", entries, search)?.id;
+    expect(at("?team=2&section=review&player=7")).toBe("reviews");
+    expect(at("?team=2")).toBe("overview");
+  });
+
   it("knows which view of a page is shown", () => {
     const at = (to: string) => place(to, { to });
     const views = [
