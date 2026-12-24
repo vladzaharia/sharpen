@@ -223,7 +223,8 @@ export const ACTION = "ui-actions-row__item";
 export const inAction = (sign: ReactElement, words: string) => (
   <>
     {sign}
-    <span>{words}</span>
+    {/* A word with a hyphen is one word: "Wrap-up". */}
+    <span data-whole={words.includes("-") || undefined}>{words}</span>
   </>
 );
 

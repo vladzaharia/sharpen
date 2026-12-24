@@ -5,6 +5,7 @@ import type { EventGame } from "../team/events";
 import type { PlayerKind, Ranking, SkaterPosition } from "../team/positions";
 import type { TeamRoom } from "../team/rink/room";
 import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
+import type { RuleFacts } from "../team/rules/facts";
 import type { RuleTopic } from "../team/rules/seed/types";
 import type { GoalAgainst, GoalRow } from "../team/scoring";
 import type { WhosIn } from "../team/whos-in";
@@ -673,6 +674,10 @@ export type PlayerRule = {
   body: string;
   /** "KHL rules p.13" or "USAH 201(a)". */
   source: string;
+  group: "league" | "usah";
+  citation: string;
+  page: number | null;
+  edited: boolean;
   url: string;
   leagueDecides: boolean;
   /** The USA Hockey rule this one replaces. */
@@ -682,6 +687,8 @@ export type PlayerRule = {
 /** `/api/player/rules?q=`: the rules that match the words typed, closest titles first; every rule when none are typed. */
 export type PlayerRules = {
   groups: RuleGroup[];
+  /** The numbers of the rules in force for the team that plays next; null without a rulebook. */
+  facts: RuleFacts | null;
   /** The published rulebook itself; null without one. */
   rulebookUrl: string | null;
   entries: PlayerRule[];

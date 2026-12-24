@@ -157,6 +157,50 @@ const notices = () =>
       .toArray()
       .map((r) => r.id),
   );
+/** A sub from outside the team who took a spot in the game; their yes is their own unless it was noted for them. */
+const guest = { id: "ps", discord: "100000000000000045" };
+const subIn = (gameId: string, noted = false) =>
+  inServer((_, sql) => {
+    const ask = crypto.randomUUID();
+    sql.exec(
+      "INSERT OR IGNORE INTO people (id, name) VALUES (?1, ?1)",
+      guest.id,
+    );
+    sql.exec(
+      "INSERT OR IGNORE INTO profiles (discord_id, person_id, roles) VALUES (?, ?, '[]')",
+      guest.discord,
+      guest.id,
+    );
+    sql.exec(
+      "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at, ended_at) VALUES (?, ?, 'skater', 'all', 'filled', 'pc', 1, 2)",
+      ask,
+      gameId,
+    );
+    sql.exec(
+      "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, answered_at, answered_by) VALUES (?, ?, 1, 'accepted', 1, 2, ?)",
+      ask,
+      guest.id,
+      noted ? "pc" : null,
+    );
+    sql.exec(
+      `INSERT INTO availability (game_id, person_id, status, guest, source, set_by, set_at, first_set_at)
+       VALUES (?, ?, 'in', 1, 'dm', ?, 0, 0)`,
+      gameId,
+      guest.id,
+      noted ? "pc" : guest.id,
+    );
+    return ask;
+  });
+const messageOf = (id: string) =>
+  inServer(
+    (_, sql) =>
+      sql
+        .exec<{ message: string }>(
+          "SELECT message FROM notices WHERE id = ?",
+          id,
+        )
+        .one().message,
+  );
 const plan = (now = nowSeconds()) => inServer((core) => planNotices(core, now));
 const nudgeId = (g: string, startsAt: number, p: { discord: string }) =>
   nudgeNoticeId(g, startsAt, p.discord);
@@ -546,6 +590,84 @@ describe("Answered for you", () => {
     );
     expect(message).toContain("marked you In");
   });
+
+  const wait = async () => (await notices())[0] ?? "";
+  const ready = (id: string, at = AFTER) =>
+    inServer((core) => noticeReady(core, id, at * 1000));
+  const change = (g: string, set: string) =>
+    inServer((_, sql) => sql.exec(`UPDATE games SET ${set} WHERE id = ?`, g));
+
+  it.each([
+    ["a player", pa, false],
+    ["a sub", guest, true],
+  ])(
+    "tells %s the start as it stands when it goes out",
+    async (_, who, isGuest) => {
+      await seed();
+      const g = await game(GAME);
+      if (isGuest) await subIn(g, true);
+      await send(g, who);
+      const id = await wait();
+      await change(g, `starts_at = ${GAME + 1800}`);
+      expect(await ready(id)).toBe("send");
+      const first = await messageOf(id);
+      expect(first).toContain(`<t:${GAME + 1800}:f>`);
+      expect(first).not.toContain(`<t:${GAME}:f>`);
+      expect(first).toContain("marked you In");
+      expect(first.includes("sub-decline")).toBe(isGuest);
+      // Moved once more before a second try.
+      await change(g, `starts_at = ${GAME + 3600}`);
+      expect(await ready(id)).toBe("send");
+      expect(await messageOf(id)).toContain(`<t:${GAME + 3600}:f>`);
+    },
+  );
+
+  it.each(["status = 'cancelled'", "status = 'postponed'"])(
+    "says nothing about a game with %s",
+    async (set) => {
+      await seed();
+      const g = await game(GAME);
+      await send(g, pa);
+      await change(g, set);
+      expect(await ready(await wait())).toBe("drop");
+    },
+  );
+
+  it("says nothing once the game has started", async () => {
+    await seed();
+    const g = await game(GAME);
+    await send(g, pa);
+    expect(await ready(await wait(), GAME)).toBe("drop");
+  });
+
+  it("keeps the words through a merge of two games", async () => {
+    await seed();
+    const g = await game(GAME);
+    const into = await game(GAME + 900);
+    await send(g, pa);
+    await inServer((_, sql) => runGameMerged(sql, g, into, AFTER));
+    const id = await wait();
+    expect(id).toContain(`game:${into}:answered:`);
+    expect(await ready(id)).toBe("send");
+    expect(await messageOf(id)).toContain(`<t:${GAME + 900}:f>`);
+  });
+
+  it("keeps nothing for a message that is gone", async () => {
+    await seed();
+    const g = await game(GAME);
+    const kept = () =>
+      inServer(
+        (core) => [...core.storage.kv.list({ prefix: "answered-for:" })].length,
+      );
+    await send(g, pa);
+    await send(g, pa);
+    expect(await kept()).toBe(1);
+    await inServer((core) => {
+      core.storage.sql.exec("DELETE FROM notices");
+      prunePicks(core, AFTER);
+    });
+    expect(await kept()).toBe(0);
+  });
 });
 
 describe("re-check before send", () => {
@@ -672,6 +794,79 @@ describe("delivery", () => {
     expect(sends().length).toBe(3); // the game-day DM, never a second nudge
     await runDurableObjectAlarm(workshop());
     expect(sends().length).toBe(3);
+  });
+
+  it("tells a sub of the new start once when the game moves before their answer is told", async () => {
+    vi.setSystemTime(new Date("2030-01-01T17:00:00Z"));
+    await seed();
+    const start = nowSeconds() + 3 * 3600;
+    const g = await game(start);
+    await subIn(g, true);
+    await inServer((core) =>
+      queueAnsweredFor(
+        core,
+        g,
+        guest.id,
+        "in",
+        { name: "Cap", rank: "captain" },
+        nowSeconds(),
+      ),
+    );
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET starts_at = ? WHERE id = ?", start + 1800, g),
+    );
+    vi.setSystemTime(new Date("2030-01-01T17:02:00Z"));
+    discord();
+    await schedule();
+    await evictDurableObject(workshop());
+    await runDurableObjectAlarm(workshop());
+    await runDurableObjectAlarm(workshop());
+    const told = sends().filter((c) =>
+      JSON.stringify(c.body).includes("marked you In"),
+    );
+    expect(told).toHaveLength(1);
+    expect(JSON.stringify(told[0]?.body)).toContain(`<t:${start + 1800}:f>`);
+    expect(
+      await inServer(
+        (core) => [...core.storage.kv.list({ prefix: "answered-for:" })].length,
+      ),
+    ).toBe(0);
+  });
+
+  it("rewrites the start of a noted answer when the game moves while the DM channel opens", async () => {
+    vi.setSystemTime(new Date("2030-01-01T17:00:00Z"));
+    await seed();
+    const start = nowSeconds() + 3 * 3600;
+    const g = await game(start);
+    await inServer((core) =>
+      queueAnsweredFor(
+        core,
+        g,
+        pa.id,
+        "in",
+        { name: "Cap", rank: "captain" },
+        nowSeconds(),
+      ),
+    );
+    vi.setSystemTime(new Date("2030-01-01T17:02:00Z"));
+    const bodies: string[] = [];
+    await runInDurableObject(workshop(), async (instance, state) => {
+      outbound.mockImplementation(async (url, init) => {
+        if (String(url).endsWith("/users/@me/channels"))
+          state.storage.sql.exec(
+            "UPDATE games SET starts_at = ? WHERE id = ?",
+            start + 1800,
+            g,
+          );
+        else bodies.push(String(init?.body));
+        return Response.json({ id: nextId() });
+      });
+      await (
+        instance as unknown as { deliverNotices(): Promise<void> }
+      ).deliverNotices();
+    });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toContain(`<t:${start + 1800}:f>`);
   });
 
   it("drops a blocked DM without retrying and skips the player afterwards", async () => {
@@ -1503,6 +1698,184 @@ describe("moves and cancellations", () => {
       expect(await dms()).toHaveLength(2);
     }
   });
+
+  it("tells a sub who is in that the game moved or was called off, with the request's own buttons", async () => {
+    await seed();
+    const ready = (id: string) =>
+      inServer((core) => noticeReady(core, id, AFTER * 1000));
+    const mine = async () =>
+      (await dms()).filter((id) => id.endsWith(guest.discord));
+    const g = await game(GAME);
+    const ask = await subIn(g);
+    await moveTo(g, GAME + 3600, "2030-01-03");
+    const same = `game:${g}:moved:${GAME + 3600}:s:${guest.discord}`;
+    expect(await mine()).toEqual([same]);
+    expect(await ready(same)).toBe("send");
+    const first = await messageOf(same);
+    expect(first).toContain(`Moved to <t:${GAME + 3600}:F>`);
+    expect(first).toContain(`${ask}:sub-decline`);
+    expect(first).not.toContain("sub-accept");
+    await moveTo(g, GAME + 86400, "2030-01-04");
+    const asked = `game:${g}:moved:${GAME + 86400}:r:${guest.discord}`;
+    expect(await ready(same)).toBe("drop");
+    expect(await ready(asked)).toBe("send");
+    const second = await messageOf(asked);
+    expect(second).toContain(`${ask}:sub-accept`);
+    expect(second).toContain("Still in");
+    expect(second).toContain(`${ask}:sub-decline`);
+    // A sub who gave the spot back has nothing to hear.
+    await inServer((_, sql) => {
+      sql.exec("UPDATE sub_ask_people SET state = 'declined'");
+      sql.exec("UPDATE availability SET status = 'out'");
+    });
+    expect(await ready(asked)).toBe("drop");
+    const off = await game(GAME);
+    await subIn(off);
+    await callOff(off);
+    const cancelled = `game:${off}:cancelled:1:${guest.discord}`;
+    expect(await mine()).toContain(cancelled);
+    expect(await ready(cancelled)).toBe("send");
+  });
+
+  const held = (id: string) =>
+    inServer((core) => noticeReady(core, id, AFTER * 1000));
+  const movedId = (
+    g: string,
+    at: number,
+    kind: "r" | "s",
+    who: { discord: string },
+  ) => `game:${g}:moved:${at}:${kind}:${who.discord}`;
+
+  it.each([
+    ["a player", pc, "mr:"],
+    ["a sub", guest, ":sub-accept"],
+  ])(
+    "still asks %s about the new date when the time is corrected before the DM goes",
+    async (_, who, ask) => {
+      await seed();
+      const g = await game(GAME);
+      await answerAll(g);
+      await subIn(g);
+      await moveTo(g, GAME + 86400, "2030-01-04");
+      await moveTo(g, GAME + 90000, "2030-01-04");
+      expect(await held(movedId(g, GAME + 86400, "r", who))).toBe("drop");
+      const id = movedId(g, GAME + 90000, "s", who);
+      expect(await held(id)).toBe("send");
+      const message = await messageOf(id);
+      expect(message).toContain("Still in");
+      expect(message).toContain(ask);
+    },
+  );
+
+  it.each([
+    ["a player", pc],
+    ["a sub", guest],
+  ])(
+    "tells %s who noted them in the moved DM, in place of the noted one",
+    async (_, who) => {
+      await seed();
+      const g = await game(GAME);
+      await answerAll(g);
+      await subIn(g, true);
+      await inServer((_, sql) =>
+        sql.exec(
+          "UPDATE availability SET set_by = 'pb' WHERE game_id = ? AND person_id = ?",
+          g,
+          who.id,
+        ),
+      );
+      await inServer((core) =>
+        queueAnsweredFor(
+          core,
+          g,
+          who.id,
+          "in",
+          { name: "pb", rank: "captain" },
+          AFTER,
+        ),
+      );
+      const answered = (await notices()).find((id) =>
+        id.includes(":answered:"),
+      );
+      await moveTo(g, GAME + 86400, "2030-01-04");
+      expect(await held(answered ?? "")).toBe("drop");
+      const id = movedId(g, GAME + 86400, "r", who);
+      expect(await held(id)).toBe("send");
+      expect(await messageOf(id)).toContain("pb marked you In. Still in?");
+    },
+  );
+
+  it("names nobody in the moved DM of a player's own answer", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answer(g, pc.id, "in");
+    await inServer((_, sql) =>
+      sql.exec("UPDATE availability SET set_by = person_id"),
+    );
+    await moveTo(g, GAME + 86400, "2030-01-04");
+    const id = movedId(g, GAME + 86400, "r", pc);
+    expect(await held(id)).toBe("send");
+    expect(await messageOf(id)).not.toContain("marked you");
+  });
+
+  it("links the team's channel for a player and never for a sub", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answerAll(g);
+    await subIn(g);
+    await insertCard(g, "555");
+    await moveTo(g, GAME + 3600, "2030-01-03");
+    const link = `https://discord.com/channels/${guildId}/c/555`;
+    for (const [who, linked] of [
+      [pc, true],
+      [guest, false],
+    ] as const) {
+      const id = movedId(g, GAME + 3600, "s", who);
+      expect(await held(id)).toBe("send");
+      expect((await messageOf(id)).includes(link)).toBe(linked);
+    }
+  });
+
+  it.each([
+    [
+      "moved",
+      "UPDATE games SET starts_at = starts_at + 900 WHERE id = ?",
+      (g: string) => moveTo(g, GAME + 3600, "2030-01-03"),
+    ],
+    [
+      "cancelled",
+      "UPDATE games SET status = 'scheduled' WHERE id = ?",
+      (g: string) => callOff(g),
+    ],
+  ])(
+    "drops a %s DM that stops holding while the channel opens",
+    async (_, undo, change) => {
+      await seed();
+      const g = await game(GAME);
+      await answer(g, pc.id, "in");
+      await change(g);
+      expect(await dms()).toHaveLength(1);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(AFTER * 1000));
+      await plan(AFTER);
+      let opened = 0;
+      const bodies: string[] = [];
+      await runInDurableObject(workshop(), async (instance, state) => {
+        outbound.mockImplementation(async (url, init) => {
+          if (String(url).endsWith("/users/@me/channels")) {
+            opened += 1;
+            state.storage.sql.exec(undo, g);
+          } else bodies.push(String(init?.body));
+          return Response.json({ id: nextId() });
+        });
+        await (
+          instance as unknown as { deliverNotices(): Promise<void> }
+        ).deliverNotices();
+      });
+      expect(opened).toBe(1);
+      expect(bodies).toEqual([]);
+    },
+  );
 
   it("drops a moved DM when the game moved again or the player answered, and a cancelled one after a restore", async () => {
     await seed();

@@ -5,6 +5,8 @@ import { fixtureMedia } from "./browser-media.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData } from "./hone-browser-fixture.mjs";
+import { officeReads, operatorReads } from "./office-fixture.mjs";
+import { officePaths, operatorPaths } from "./office-pages.mjs";
 import {
   guildId,
   homePayload,
@@ -381,10 +383,18 @@ const grindPages = [
   ),
 );
 
+const officePages = [
+  ...officePaths.map((page) => [...page, officeReads]),
+  ...operatorPaths.map((page) => [...page, operatorReads]),
+].map(([name, path, reads]) =>
+  own(`office ${name}`, `${origin}${path}`, Date.now() / 1000, reads),
+);
+
 export const pages = [
   ...stridePages,
   ...rallyPages,
   home,
   ...rinks,
   ...grindPages,
+  ...officePages,
 ];

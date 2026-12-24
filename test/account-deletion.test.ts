@@ -9,6 +9,10 @@ import { outbound } from "./setup";
 const apex = "https://sharpen.here";
 const direct = publicUrl(DELETE_ACCOUNT, apex);
 const inbox = publicUrl(DELETION_REQUESTS, apex);
+const requests = async (session: TestSession) =>
+  (
+    await get(new URL("/api/platform/deletions", inbox).toString(), session)
+  ).json<{ requests: { accountId: string; removed: boolean }[] }>();
 const player = "100000000000000041";
 const op = "100000000000000900";
 const get = (url: string, session?: TestSession) =>
@@ -183,10 +187,13 @@ it("only a current platform operator can attest after the account is gone, leavi
     expect((await get(inbox, user)).status).toBe(404);
     expect((await post(inbox, user ?? null, complete(id))).status).toBe(404);
   }
-  const live = await (await get(inbox, operator)).text();
-  expect(live).toContain(s.accountId);
-  expect(live).toContain(player);
-  expect(live).not.toContain("Mark fulfilled");
+  expect((await requests(operator)).requests).toEqual([
+    expect.objectContaining({
+      accountId: s.accountId,
+      discordId: player,
+      removed: false,
+    }),
+  ]);
   expect((await post(inbox, operator, complete(id))).status).toBe(409);
   // A synthetic pending request left by manual processing. No account data is removed by this flow.
   const code = "Z".repeat(22);
@@ -196,9 +203,11 @@ it("only a current platform operator can attest after the account is gone, leavi
     .bind("previously-removed", "100000000000000077", Date.now(), code)
     .run();
   const ready = (await rows()).find((row) => row.receipt === code)?.id;
-  const queue = await (await get(inbox, operator)).text();
-  expect(queue).toContain("Mark fulfilled");
-  expect(queue).not.toContain(code);
+  const queue = await requests(operator);
+  expect(queue.requests).toContainEqual(
+    expect.objectContaining({ accountId: "previously-removed", removed: true }),
+  );
+  expect(JSON.stringify(queue)).not.toContain(code);
   for (const body of [
     complete(ready).replace(operator.csrf, s.csrf),
     complete(ready).replace("&done=yes", ""),
@@ -222,7 +231,7 @@ it("only a current platform operator can attest after the account is gone, leavi
     discord_id: player,
     fulfilled_at: null,
   });
-  expect(await (await get(inbox, operator)).text()).not.toContain(
+  expect(JSON.stringify(await requests(operator))).not.toContain(
     "previously-removed",
   );
   const asked = await (await get(direct)).text();

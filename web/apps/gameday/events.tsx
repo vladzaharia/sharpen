@@ -5,15 +5,10 @@ import {
   EVENT_ADDED,
   EVENT_CANCEL,
   EVENT_CANCEL_DONE,
-  EVENT_CANCEL_TITLE,
-  EVENT_CANCELLED_BADGE,
-  EVENT_EDIT,
-  EVENT_EDIT_ROW,
   EVENT_KEEP,
   EVENT_KIND,
   EVENT_NO_MESSAGE,
   EVENT_SAVED,
-  EVENT_TO_SEND,
   eventCancelledElsewhere,
   eventChanged,
   eventChangedCancel,
@@ -27,14 +22,7 @@ import {
   useSessionClock,
 } from "../../session-clock";
 import { dayLabel } from "../../team/format";
-import {
-  Badge,
-  Button,
-  ConfirmDialog,
-  clearToasts,
-  Failure,
-  toast,
-} from "../../ui";
+import { ConfirmDialog, clearToasts, Failure, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay, calendarTime } from "../calendar/dates";
 import { useOfflineQueue } from "../queue";
@@ -66,6 +54,7 @@ import {
   privateGameUnavailable,
   type Viewer,
 } from "./ops";
+import { usePlayers } from "./players-read";
 import { useReviews } from "./queue-reviews";
 import { type QueueSession, useRallyQueues } from "./queues";
 
@@ -109,46 +98,6 @@ const meta = (event: TeamEvent, zone: string) =>
     .filter(Boolean)
     .join(" · ");
 
-/** One event in the list of games: a day, the title, and what the person may do with it. */
-export function EventItem({
-  row,
-  zone,
-  onEdit,
-}: {
-  row: EventRow;
-  zone: string;
-  onEdit: () => void;
-}) {
-  const { event, pending } = row;
-  return (
-    <li className="gd-game gd-event" data-off={event.cancelled || undefined}>
-      <span className="gd-game-main">
-        <DayBlock
-          weekday={dayLabel(event.startsAt, zone).slice(0, 3)}
-          date={zoned(event.startsAt, zone).day}
-        />
-        <span className="gd-game-body">
-          <strong>{event.title}</strong>
-          <small>{meta(event, zone)}</small>
-        </span>
-      </span>
-      <span className="gd-game-end">
-        {pending && <Badge>{EVENT_TO_SEND}</Badge>}
-        {event.cancelled && !pending && <Badge>{EVENT_CANCELLED_BADGE}</Badge>}
-        {!event.cancelled && (
-          <Button
-            disabled={pending}
-            aria-label={`${EVENT_EDIT} ${event.title}`}
-            onClick={onEdit}
-          >
-            {EVENT_EDIT_ROW}
-          </Button>
-        )}
-      </span>
-    </li>
-  );
-}
-
 /** Cancel an event: which one, and that nobody is messaged. */
 function CancelEvent({
   event,
@@ -165,7 +114,7 @@ function CancelEvent({
   const [error, setError] = useState<Error | null>(null);
   return (
     <ConfirmDialog
-      title={EVENT_CANCEL_TITLE}
+      title={`Cancel ${event.title}?`}
       confirm={EVENT_CANCEL}
       cancel={EVENT_KEEP}
       tone="danger"
@@ -192,7 +141,7 @@ function CancelEvent({
           <small>{meta(event, zone)}</small>
         </span>
       </div>
-      <p className="gd-told">{EVENT_NO_MESSAGE}</p>
+      <p className="gd-told">It cannot be restored. {EVENT_NO_MESSAGE}</p>
     </ConfirmDialog>
   );
 }
@@ -314,14 +263,16 @@ export function useEventQueue(session: QueueSession) {
     clearToasts(receipt(payload.team));
     try {
       const result = await offline.queue.send(payload);
-      if (!result) return { kind: "queued" };
+      // A waiting add is known by its operation, which is its id once sent.
+      if (!result)
+        return { kind: "queued", id: offline.queue.ops().at(-1)?.opId };
       if ("conflict" in result)
         return {
           kind: "conflict",
           current: result.conflict.current,
           by: result.conflict.by,
         };
-      return { kind: "saved" };
+      return { kind: "saved", id: result.current?.id };
     } catch (error) {
       refused(payload.team, error);
       return {
@@ -351,7 +302,7 @@ export function useTeamEvents({
   serverClock?: ServerClock;
   range?: EventRange;
   game?: Game;
-  onSaved?: (day: string) => void;
+  onSaved?: (day: string, id?: string) => void;
 }) {
   const {
     events: { offline, drafts, send },
@@ -483,7 +434,7 @@ export function useTeamEvents({
         : { action: "event-add", team, ...eventChanges(fields) },
     );
     if (outcome.kind === "saved" || outcome.kind === "queued")
-      onSaved?.(fields.date);
+      onSaved?.(fields.date, outcome.id);
     return outcome;
   };
   const failure =
@@ -493,6 +444,8 @@ export function useTeamEvents({
         retry={() => void read.refetch()}
       />
     ) : null;
+  const players = usePlayers(guild, team, !!replies);
+  const roster = players.data?.groups.flatMap((group) => group.players);
   let layers: ReactNode = null;
   if (chosen?.kind === "add" || event) {
     const form = {
@@ -582,12 +535,13 @@ export function useTeamEvents({
     );
     layers = (
       <EventReplies
+        guild={guild}
         event={replies}
+        players={roster}
         listing={listing}
         busy={busy || read.isFetching}
         failure={failure}
         onClose={detail.close}
-        zone={timeZone}
       />
     );
   }
@@ -620,6 +574,19 @@ export function useTeamEvents({
     cancel: (id: string) => {
       const event = target(id);
       if (event) setLayer({ kind: "cancel", event });
+    },
+    /** The game has moved and the event stays where it is. */
+    keep: async (id: string): Promise<Saved | undefined> => {
+      const event = target(id);
+      if (!event?.game) return;
+      return send({
+        action: "event-edit",
+        team,
+        eventId: event.id,
+        expectedVersion: event.version,
+        gameId: event.game.id,
+        confirmGameStartsAt: event.game.startsAt,
+      });
     },
     /** The write behind the calendar's own sheet, which adds every kind. */
     save,

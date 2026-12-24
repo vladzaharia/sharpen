@@ -46,6 +46,9 @@ const game = (over: Partial<Record<keyof DayGame, unknown>> = {}) =>
     wrapUp: true,
     standing: {
       in: 10,
+      skaters: 9,
+      skatersOf: 9,
+      goalie: null,
       noReply: 0,
       lineup: "published",
       hasGoalie: true,
@@ -64,6 +67,9 @@ const emptyNet = {
 };
 const asked = (...names: string[]) => ({
   in: 10,
+  skaters: 9,
+  skatersOf: 9,
+  goalie: null,
   noReply: names.length,
   lineup: "published",
   hasGoalie: true,
@@ -269,9 +275,13 @@ describe("what a Captain does next", () => {
     expect(ids({ ...over, today: game({ wrapUp: false }) })).toEqual([]);
   });
 
-  it("counts skaters who are not out, and none without a lineup", () => {
+  it("counts skaters who are neither out nor a Maybe, and none without a lineup", () => {
     const answers = [{ personId: "sam", status: "out" }];
     expect(skatersIn(game({ answers }))).toEqual({ forwards: 1, defenders: 1 });
+    const maybe = [{ personId: "sam", status: "maybe" }];
+    expect(skatersIn(game({ answers: maybe }))).toEqual(
+      skatersIn(game({ answers })),
+    );
     expect(skatersIn(game({ lineupEnabled: false }))).toBeNull();
   });
 });

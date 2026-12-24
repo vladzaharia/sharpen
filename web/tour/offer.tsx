@@ -1,9 +1,16 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TOUR_COPY } from "../../src/copy";
 import type { TourDescriptor } from "../../src/core/tours";
 import { Button } from "../ui";
-import { APP_MARK, clearOf, interrupted, returnFocus, shown } from "./anchors";
+import {
+  APP_MARK,
+  clearOf,
+  DIALOG,
+  interrupted,
+  returnFocus,
+  shown,
+} from "./anchors";
 import { follow } from "./follow";
 import { pageEnv } from "./page-env";
 import { type Placement, placeCard } from "./place";
@@ -27,6 +34,11 @@ export default function Offer({
   const before = useRef<HTMLElement | null>(null);
   const [place, setPlace] = useState<Placement | null>(null);
   const step = tour.steps[at];
+  // Above the dialog's own content, as a running tour's card is.
+  const attach = useCallback((node: HTMLDivElement | null) => {
+    layer.current = node;
+    if (node?.popover && node.isConnected) node.showPopover?.();
+  }, []);
   const dismiss = (remember: boolean) => {
     hide(remember);
     if (
@@ -48,8 +60,11 @@ export default function Offer({
       before.current = active;
     const measure = () => {
       const anchor = shown(step);
-      if (!anchor || interrupted()) return latest.current(false);
-      const frame = clearOf(bounds.getBoundingClientRect());
+      if (!anchor || interrupted(anchor)) return latest.current(false);
+      const frame = clearOf(
+        bounds.getBoundingClientRect(),
+        !!anchor.closest(DIALOG),
+      );
       if (frame.height < 96 || frame.width < 96) return latest.current(false);
       const rect = anchor.getBoundingClientRect();
       const height =
@@ -91,7 +106,11 @@ export default function Offer({
       );
     };
     const dismissOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || interrupted())
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        interrupted(step && shown(step))
+      )
         return;
       event.preventDefault();
       latest.current(true);
@@ -115,8 +134,15 @@ export default function Offer({
       document.removeEventListener("focusin", outside, true);
     };
   }, [step]);
+  // Inside the dialog that holds its anchor, so that it can be seen and pressed there.
+  const dialog = step && shown(step)?.closest(DIALOG);
   return createPortal(
-    <div className="tour-layer" ref={layer}>
+    <div
+      className="tour-layer"
+      data-in-dialog={dialog ? true : undefined}
+      popover={dialog ? "manual" : undefined}
+      ref={attach}
+    >
       <section
         className="coach coach--offer"
         role="dialog"
@@ -153,6 +179,6 @@ export default function Offer({
         </footer>
       </section>
     </div>,
-    document.body,
+    dialog || document.body,
   );
 }

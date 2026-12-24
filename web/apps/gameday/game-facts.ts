@@ -1,6 +1,11 @@
 import { OPPONENT_FALLBACK } from "../../../src/copy";
 import { gameMatchup, gameTime } from "../../brand";
+import { plural } from "../../team/format";
 import type { Home } from "./data";
+
+/** The skaters who are in, one count on every page. The goalie is told apart. */
+export const skatersWords = ({ skaters }: { skaters: number }) =>
+  `${plural(skaters, "skater")} in`;
 
 export const lineupWords = (
   lineup: Home["upcoming"][number]["standing"]["lineup"],

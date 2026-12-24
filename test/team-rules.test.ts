@@ -7,6 +7,7 @@ import { teamModule } from "../src/team/module";
 import { applyRuleAction } from "../src/team/rules/actions";
 import { rulesView } from "../src/team/rules/api";
 import { rulebooksOn } from "../src/team/rules/books/team";
+import { playerFacts } from "../src/team/rules/facts";
 import { gamedayRules } from "../src/team/rules/gameday";
 import { rankRules, searchRules } from "../src/team/rules/search";
 import { KHL_2026_09_15 } from "../src/team/rules/seed/khl-2026-09-15";
@@ -305,6 +306,8 @@ describe("precedence and listing", () => {
         label: "Local variation",
         title: "Three penalties in a game",
         url: `${KHL_2026_09_15.sourceUrl}#page=13`,
+        key: "three-penalty-ejection",
+        rule_set_id: khl,
       });
       expect(
         listed.find((e) => e.key === "progressive-suspensions")?.group,
@@ -995,6 +998,10 @@ describe("the rules in Game Day and the writes behind them", () => {
       (team === own ? (rank ?? "player") : "player") as never,
     manager: false,
   });
+  const at = {
+    now: Date.parse("2026-12-01T12:00:00Z") / 1000,
+    zone: "America/Los_Angeles",
+  };
   it("shows a Captain, an Alternate and a manager the published rules, and no one else", async () => {
     await seeded((sql) => {
       sql.exec(
@@ -1003,7 +1010,7 @@ describe("the rules in Game Day and the writes behind them", () => {
       const draft = drafted(sql);
       act(sql, root, save(0, { setId: draft, title: "Draft only" }));
       for (const rank of ["captain", "alternate"] as const) {
-        const view = gamedayRules(sql, caller(rank, "t1"), "t1");
+        const view = gamedayRules(sql, caller(rank, "t1"), "t1", at);
         expect(view.entries.length).toBeGreaterThan(0);
         expect(view.canEdit).toBe(false);
         expect(view.league?.id).toBe(khl);
@@ -1014,14 +1021,97 @@ describe("the rules in Game Day and the writes behind them", () => {
           sql,
           { rank: () => "player" as never, manager: true },
           "t1",
+          at,
         ).entries.length,
       ).toBeGreaterThan(0);
       for (const denied of [
-        gamedayRules.bind(null, sql, caller("player", "t1"), "t1"),
-        gamedayRules.bind(null, sql, caller("captain", "t1"), "t2"),
-        gamedayRules.bind(null, sql, caller("captain", "t1"), "nope"),
+        gamedayRules.bind(null, sql, caller("player", "t1"), "t1", at),
+        gamedayRules.bind(null, sql, caller("captain", "t1"), "t2", at),
+        gamedayRules.bind(null, sql, caller("captain", "t1"), "nope", at),
       ])
         expect(() => denied()).toThrow();
+    });
+  });
+
+  const plays = (sql: SqlStorage, id: string, startsAt: number, them = "t2") =>
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, opponent_team_id, source, status, created_at, updated_at)
+       VALUES (?, 't1', ?, ?, 'America/Los_Angeles', '2026-12-05', '20:00', 'Hawks', ?, 'manual', 'scheduled', 0, 0)`,
+      id,
+      startsAt,
+      startsAt + 3600,
+      them,
+    );
+  const jersey = (primary: string) => ({
+    home: { primary, secondary: "#ffffff" },
+    away: { primary: "#ffffff", secondary: primary },
+  });
+  it("sends the decided numbers with the publication each came from, and the two jerseys of the next game", async () => {
+    await seeded((sql) => {
+      sql.exec(
+        "INSERT INTO teams (id, name, jerseys) VALUES ('t1', 'Owls', ?), ('t2', 'Hawks', ?)",
+        JSON.stringify({ jerseyColors: jersey("#112233"), loginJersey: "app" }),
+        JSON.stringify({ jerseyColors: jersey("#aa3311"), loginJersey: "app" }),
+      );
+      const read = () =>
+        gamedayRules(sql, caller("captain", "t1"), "t1", at).facts;
+      expect(read().claims).toEqual({});
+
+      const usah = boundSets(sql).usah?.id;
+      sql.exec(
+        "INSERT INTO team_rulebooks (team_id, rulebook, from_date, set_by, set_at, version) VALUES ('t1', 'khl', '2026-01-01', 'admin1', 1, 1)",
+      );
+      const { claims } = read();
+      expect(claims.penalty_length).toMatchObject({
+        set: khl,
+        value: { early: { minor: 180 }, late: { minor: 120 } },
+      });
+      expect(claims.three_penalty_limit?.value.limit).toBe(3);
+      expect(claims.playoff_minimum_games?.value).toEqual({
+        fallWinter: 8,
+        summer: 4,
+      });
+      // Read from the book the league's own extends.
+      expect(claims.start_minimum).toEqual({
+        set: usah,
+        value: { players: 6 },
+      });
+      // The league has not decided it.
+      expect(claims).not.toHaveProperty("game_misconduct_games");
+
+      sql.exec(`INSERT INTO rule_overrides (rulebook, key, from_date, state, value, schema_version, set_by, set_at, version) VALUES
+        ('khl', 'playoff_minimum_games', '2026-11-01', 'value', '{"fallWinter":6,"summer":3}', 1, 'admin1', 1, 1),
+        ('khl', 'appeal_days', '2026-11-01', 'unset', NULL, 1, 'admin1', 1, 1)`);
+      expect(read().claims.playoff_minimum_games).toEqual({
+        set: khl,
+        value: { fallWinter: 6, summer: 3 },
+      });
+      expect(read().claims).not.toHaveProperty("appeal_days");
+
+      expect(read()).toMatchObject({ us: jersey("#112233"), them: null });
+      plays(sql, "past", at.now - 86400);
+      expect(read().them).toBeNull();
+      plays(sql, "next", at.now + 86400);
+      expect(read().them).toEqual(jersey("#aa3311"));
+    });
+  });
+
+  it("reads a player the book of the team that plays next and has one", async () => {
+    await seeded((sql) => {
+      sql.exec(
+        "INSERT INTO teams (id, name) VALUES ('t1', 'Owls'), ('t2', 'Hawks')",
+      );
+      expect(playerFacts(sql, ["t2", "t1"], at)).toBeNull();
+      sql.exec(
+        "INSERT INTO team_rulebooks (team_id, rulebook, from_date, set_by, set_at, version) VALUES ('t1', 'khl', '2026-01-01', 'admin1', 1, 1), ('t2', 'usah', '2026-01-01', 'admin1', 1, 1)",
+      );
+      expect(playerFacts(sql, ["t2"], at)?.claims).not.toHaveProperty(
+        "penalty_length",
+      );
+      plays(sql, "next", at.now + 86400);
+      expect(playerFacts(sql, ["t2", "t1"], at)?.claims).toHaveProperty(
+        "penalty_length",
+      );
     });
   });
 

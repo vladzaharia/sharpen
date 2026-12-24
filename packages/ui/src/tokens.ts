@@ -148,6 +148,25 @@ export const fixed = {
   /** What a blade leaves behind: the line of a wait. */
   lime: "#c9fa3d",
 };
+/** What a picture of the rink is painted with: the sheet, its marks, a call and the roads of a play. */
+export const rink = {
+  ice: "#f4f9fb",
+  floor: "#eaf2f6",
+  blue: "#1c50a8",
+  crease: "#a7d8f2",
+  boards: "#5d6a72",
+  kick: "#f2c230",
+  glass: "#c3d8e4",
+  post: "#8fa7b5",
+  zone: "#7fd6f7",
+  call: "#ff5a3c",
+  fair: "#1ba676",
+  "fair-tag": "#0b5c3f",
+  us: "#12355f",
+  them: "#d6551f",
+  rubber: "#262c32",
+  grip: "#3d454d",
+} as const;
 export const fonts = {
   heading: "Archivo, system-ui, sans-serif",
   body: "Inter, system-ui, sans-serif",

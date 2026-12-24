@@ -1,0 +1,223 @@
+@layer screens {
+  .office-discipline__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    margin: 0;
+    padding-block: 16px 4px;
+  }
+  .office-discipline__head > small {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+
+  .office-discipline__rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-discipline__rows > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-block-size: 52px;
+    padding-block: 6px;
+  }
+  .office-discipline__rows--dense > li {
+    min-block-size: 40px;
+  }
+  .office-discipline__rows > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-discipline__rows svg,
+  .office-discipline__none svg {
+    flex: none;
+  }
+  .office-discipline__press > svg,
+  .office-discipline__rows > li > svg {
+    color: var(--muted);
+  }
+  .office-discipline__press {
+    text-decoration: none;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .office-discipline__press:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .office-discipline__who {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-discipline__who > b {
+    font-weight: 600;
+  }
+  .office-discipline__who > small,
+  .office-discipline__end {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-discipline__press:hover:not(:disabled) .office-discipline__who > b {
+    text-decoration: underline;
+  }
+  .office-discipline__end {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-inline-size: 55%;
+    text-align: end;
+  }
+  .office-discipline__end > button {
+    min-inline-size: max-content;
+  }
+  .office-discipline__warn,
+  .office-discipline__who > small.office-discipline__warn,
+  .office-discipline__end.office-discipline__warn,
+  .office-discipline__end .office-discipline__warn {
+    color: var(--warning);
+  }
+  .office-discipline__danger,
+  .office-discipline__end.office-discipline__danger {
+    color: var(--danger);
+  }
+  .office-discipline__mark {
+    inline-size: 11rem;
+    max-inline-size: 100%;
+    color: var(--snow);
+  }
+
+  /* A change and its two answers: the answers take their own line, to the end. */
+  .office-discipline__change .office-discipline__what {
+    font-weight: 600;
+  }
+  .office-discipline__decide {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-inline-start: auto;
+  }
+  .office-discipline__change:not([data-choice]) > .office-discipline__decide {
+    flex-basis: 100%;
+  }
+
+  .office-discipline__change[data-only] > .office-discipline__decide > * {
+    flex: 1;
+  }
+
+  .office-discipline__ticks {
+    display: flex;
+    gap: 3px;
+    padding-block: 8px 0;
+  }
+  .office-discipline__ticks > span {
+    flex: 1;
+    block-size: 8px;
+    background: var(--rule);
+  }
+  .office-discipline__ticks > span[data-done] {
+    background: var(--muted);
+  }
+
+  .office-discipline__wide {
+    flex: 1;
+  }
+  .office-discipline__fact {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 8px;
+    color: var(--warning);
+  }
+
+  .office-discipline__none,
+  .office-discipline__error {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-block: 8px;
+  }
+  .office-discipline__error {
+    color: var(--danger);
+    font-size: var(--t-small);
+  }
+
+  .office-discipline__versus {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+  }
+  .office-discipline__versus > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .office-discipline__versus dt {
+    color: var(--muted);
+  }
+  .office-discipline__versus dd {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .office-discipline__form {
+    display: grid;
+    gap: 16px;
+    padding-block: 8px;
+  }
+  .office-discipline__form input[min]:not([type="date"]) {
+    flex: 0 0 5rem;
+    inline-size: 5rem;
+    text-align: center;
+  }
+  .office-discipline__stale table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    text-align: start;
+  }
+  .office-discipline__stale th,
+  .office-discipline__stale td {
+    padding: 8px 8px 8px 0;
+    border-block-end: 1px solid var(--rule);
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+  .office-discipline__stale thead th,
+  .office-discipline__stale tbody th {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 500;
+  }
+  .office-discipline__stale tr > :first-child {
+    inline-size: 22%;
+  }
+  .office-discipline__stale td[data-differs] {
+    color: var(--warning);
+  }
+  .office-discipline__two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-block: 12px;
+  }
+}

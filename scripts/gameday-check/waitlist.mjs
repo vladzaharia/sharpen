@@ -9,7 +9,7 @@ export async function run(h, size) {
     await t.page.getByRole("heading", { name: /^Skaters/ }).waitFor();
   };
   const names = (t) =>
-    t.page.locator(".gd-waitlist .player-section").first().locator("strong");
+    t.page.getByRole("list", { name: "Skaters" }).locator(".list-row__name");
   const toast = (t, text) => t.page.getByText(text).first().waitFor();
 
   // Up and down reorder; Move in at a full seat asks first; the move shows its answer.
@@ -23,7 +23,7 @@ export async function run(h, size) {
       "Sam Ortiz",
       "Jo Park",
     ]);
-    await t.page.getByText("1st · D · ").first().waitFor();
+    await t.page.getByText("D · ").first().waitFor();
     await noOverflow(t, "waitlist");
     await shot(t, "waitlist");
     // The first cannot move up, the last cannot move down.
@@ -47,7 +47,8 @@ export async function run(h, size) {
     assert.equal(up.expectedVersion, 1);
     assert.match(up.requestId, /\S{8,}/);
     await t.page
-      .locator(".gd-waitlist strong")
+      .locator(".gd-waitlist .list-row__name")
+      .filter({ hasText: /^(Sam Ortiz|Jo Park)$/ })
       .first()
       .filter({ hasText: "Jo Park" })
       .waitFor();
@@ -83,7 +84,12 @@ export async function run(h, size) {
       (p) => p.action === "to-waitlist",
     );
     assert.ok(["p1", "p3"].includes(back.personId));
-    await t.page.getByRole("heading", { name: /^Skaters · 2/ }).waitFor();
+    await t.page
+      .locator(".ui-group__head")
+      .filter({ hasText: /^Skaters\s*1 of 1$/ })
+      .waitFor();
+    await names(t).nth(1).waitFor();
+    assert.equal(await names(t).count(), 2);
     await noOverflow(t, "waitlist-after");
     await t.context.close();
   }

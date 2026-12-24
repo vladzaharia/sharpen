@@ -20,6 +20,22 @@
     --white: #ffffff;
     --tile: #20272b;
     --lime: #c9fa3d;
+    --rink-ice: #f4f9fb;
+    --rink-floor: #eaf2f6;
+    --rink-blue: #1c50a8;
+    --rink-crease: #a7d8f2;
+    --rink-boards: #5d6a72;
+    --rink-kick: #f2c230;
+    --rink-glass: #c3d8e4;
+    --rink-post: #8fa7b5;
+    --rink-zone: #7fd6f7;
+    --rink-call: #ff5a3c;
+    --rink-fair: #1ba676;
+    --rink-fair-tag: #0b5c3f;
+    --rink-us: #12355f;
+    --rink-them: #d6551f;
+    --rink-rubber: #262c32;
+    --rink-grip: #3d454d;
     --shadow-overlay: 0 6px 24px #0005;
     --shadow-sheet: 0 18px 60px #0007;
     --heading: Archivo, system-ui, sans-serif;
@@ -378,6 +394,12 @@
     --rule: #2a3034;
     --waiting: #171d20;
     --accent: var(--theme-paint, #c9fa3d);
+  }
+
+  [data-volume="calm"] [data-night] {
+    --ground: #0e1113;
+    --surface: #161b1e;
+    --raised: #23292d;
   }
 
   @supports (color: oklch(from red l c h)) {

@@ -28,6 +28,7 @@ import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
 import {
+  answeredForDone,
   draftLineups,
   draftWakes,
   gameDayEditTarget,
@@ -191,7 +192,10 @@ export const teamModule: Module = {
         : isDisciplineNotice(noticeId)
           ? disciplineNoticeReady(core, noticeId)
           : noticeReady(core, noticeId),
-  noticeDone: (core, noticeId) => movedManyDone(core, noticeId),
+  noticeDone: (core, noticeId) => {
+    movedManyDone(core, noticeId);
+    answeredForDone(core, noticeId);
+  },
   noticeSent: (core, noticeId, userId, sent) =>
     noticeId.startsWith("sub:")
       ? recordSubAskSent(

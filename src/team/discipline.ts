@@ -26,7 +26,7 @@ import {
 
 export * from "./evaluate";
 
-import { teamRecord } from "./discipline-record";
+import { openWarningRows, penaltiesOf, teamRecord } from "./discipline-record";
 import { onGameMerged } from "./league/game-merged";
 import { sheetKeyOf, sheetRowOf } from "./league/sheet-key";
 import { SUSPENSION_NOTE_MAX } from "./limits";
@@ -34,11 +34,18 @@ import {
   evaluateAll,
   evaluateLinked,
   evaluateTeamPenalties,
+  restorableWarning,
   settleWarnings,
 } from "./penalties";
 import { isOnTeam } from "./ranks";
 import { type Effective, resolvedValue, rulesAt } from "./rules/resolve";
-import { FIFO, SUSPENSION_KIND, servedCount, standing } from "./standing";
+import {
+  FIFO,
+  SUSPENSION_KIND,
+  servedCount,
+  standing,
+  upcomingGames,
+} from "./standing";
 
 export { type Standing, standing } from "./standing";
 
@@ -2163,7 +2170,36 @@ export type SuspensionView = {
   liftReason: SuspensionRow["lift_reason"];
   version: number;
   served: { gameId: string; state: string; source: string; version: number }[];
+  /** The heaviest penalty the league's sheet has behind it. Null for one a person typed. */
+  kind: string | null;
 };
+
+/** The classes from the heaviest to the lightest. */
+const WEIGHT = [
+  "match",
+  "game",
+  "major",
+  "misconduct",
+  "double",
+  "shot",
+  "minor",
+  "bench",
+  "unknown",
+];
+
+function kindOf(sql: Sql, suspensionId: string) {
+  return (
+    sql
+      .exec<{ basis: string }>(
+        "SELECT basis FROM discipline_events WHERE suspension_id = ? ORDER BY local_date, id",
+        suspensionId,
+      )
+      .toArray()
+      .flatMap((event) => penaltiesOf(sql, event.basis))
+      .sort((a, b) => WEIGHT.indexOf(a.class) - WEIGHT.indexOf(b.class))[0]
+      ?.infraction || null
+  );
+}
 
 /** Whether a team's Captains and Alternates see a suspension: it arose on the team, or its person is on the team (18.12). */
 export const suspensionShownTo = (
@@ -2172,6 +2208,61 @@ export const suspensionShownTo = (
   teamId: string,
 ) => row.team_id === teamId || onTeam(sql, row.person_id, teamId);
 
+export type Sitting = {
+  personId: string;
+  name: string;
+  teamId: string;
+  team: string;
+  logoEmojiId: string | null;
+  /** What the suspension they are sitting is for. */
+  kind: string | null;
+  openEnded: boolean;
+  remaining: number;
+};
+
+/** Everyone sitting out now, across the teams: a manager's list, by the same rule as a team's record. */
+export function sittingOut(
+  sql: Sql,
+  who: Who,
+  clock: { now: number; zone: string },
+): Sitting[] | null {
+  if (!who.access.manager) return null;
+  const rows = new Map<string, Sitting>();
+  const teams = sql
+    .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
+      "SELECT id, name, logo_emoji_id FROM teams ORDER BY name, id",
+    )
+    .toArray();
+  for (const team of teams) {
+    const view = disciplineView(sql, who, team.id, clock);
+    // One entry for a person with several suspensions, so each team is named once.
+    const here = new Map(
+      view?.suspensions.map((row) => [row.personId, row.name]),
+    );
+    for (const [personId, name] of here) {
+      const owed = view?.standing[personId];
+      if (!owed || !(owed.openEnded || owed.remaining > 0)) continue;
+      const seen = rows.get(personId);
+      // The oldest one still owing is the one being sat.
+      const sitting = owed.items.find((item) => item.left !== 0);
+      if (!seen)
+        rows.set(personId, {
+          personId,
+          name,
+          teamId: team.id,
+          team: team.name,
+          logoEmojiId: team.logo_emoji_id,
+          kind:
+            view?.suspensions.find((row) => row.id === sitting?.id)?.kind ??
+            null,
+          openEnded: owed.openEnded,
+          remaining: owed.remaining,
+        });
+      else seen.team += `, ${team.name}`;
+    }
+  }
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 /**
  * One team's suspensions for its Captains, Alternates and managers: those of
  * the people on the team, whatever their origin, and those that arose on the
@@ -2218,6 +2309,7 @@ export function disciplineView(
     appealable: row.state === "active" && appealOf(sql, row).appealable,
     liftReason: row.lift_reason,
     version: row.version,
+    kind: kindOf(sql, row.id),
     served: sql
       .exec<{
         game_id: string;
@@ -2303,12 +2395,37 @@ export function disciplineView(
     [...new Set([...people, ...record.rows.map((row) => row.personId)])].map(
       (personId) => {
         const own = standing(sql, personId);
-        return [personId, { ...own, covered: own.covered.filter(visibleGame) }];
+        const items = own.items.map((item) => ({
+          ...item,
+          covered: item.covered.filter(visibleGame),
+        }));
+        return [
+          personId,
+          { ...own, items, covered: own.covered.filter(visibleGame) },
+        ];
       },
     ),
   );
-  // The games the sheet names: those served and those still covered.
+  // What a warning's suspension would take, after the games already owed.
+  const likely = new Map(
+    openWarningRows(sql, todayIn(clock.now, clock.zone).toString()).map(
+      (row) => [row.id, row],
+    ),
+  );
+  const warnings = record.warnings.map((warning) => {
+    const row = likely.get(warning.id);
+    const count = !row || row.open_ended ? null : row.minimum;
+    const owed = new Set(standings[warning.personId]?.covered);
+    const wouldMiss = row
+      ? upcomingGames(sql, row.team_id, warning.localDate, warning.personId)
+          .filter((id) => !owed.has(id) && visibleGame(id))
+          .slice(0, count ?? 1)
+      : [];
+    return { ...warning, games: count, wouldMiss };
+  });
+  // The games the sheet names: those served, those still covered and those at stake.
   const gameIds = new Set([
+    ...warnings.flatMap((row) => row.wouldMiss),
     ...suspensions.flatMap((row) => row.served.map((game) => game.gameId)),
     ...Object.values(standings).flatMap((row) => row.covered),
   ]);
@@ -2339,7 +2456,22 @@ export function disciplineView(
     reviews,
     standing: standings,
     record: record.rows,
-    warnings: record.warnings,
+    warnings,
+    // Managers only, to bring one back.
+    dismissed: who.access.manager
+      ? record.dismissed
+          .filter((row) => restorableWarning(sql, row.id, clock.now))
+          .map((row) => ({
+            ...row,
+            by:
+              sql
+                .exec<{ name: string }>(
+                  "SELECT name FROM members WHERE id = ?",
+                  row.by,
+                )
+                .toArray()[0]?.name ?? null,
+          }))
+      : [],
     games,
   };
 }

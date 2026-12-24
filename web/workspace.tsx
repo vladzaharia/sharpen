@@ -92,6 +92,7 @@ import { SessionCover } from "./session-cover";
 import { FrameContext } from "./shell/frame";
 import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
+import { Place } from "./shell/place";
 import { TourProvider } from "./tour/launch";
 import { Button, Empty, Notice, PageHeading, Pending, toast } from "./ui";
 import { useCurrentPage } from "./use-current-page";
@@ -764,6 +765,15 @@ function WorkspaceScope() {
   const localApp = gameday && appWindow();
   const scanner = inGrind(pathname) || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
+  // The URL changes before the page does. A frame must suit the page still mounted.
+  const held = useRouterState({
+    select: (state) => state.matches.at(-1)?.pathname ?? pathname,
+  });
+  const leaving =
+    held !== "/apps" &&
+    !(held === "/" && embedded) &&
+    !isGrindPath(held) &&
+    !/^\/(s|apps\/(gameday|player))(\/|$)/i.test(held);
   const host = useActivityGuild();
   const operators = useQuery({
     ...serversQuery(),
@@ -1014,14 +1024,14 @@ function WorkspaceScope() {
   if (
     gamedayOnly &&
     !self &&
-    !scanner &&
+    (!scanner || leaving) &&
     pathname !== "/apps" &&
     !(pathname === "/" && embedded)
   )
     return (
       <GamedayRedirect
         guild={guild}
-        gameId={/^\/games\/([^/]+)$/.exec(pathname)?.[1]}
+        gameId={/^\/games\/([^/]+)$/.exec(held)?.[1]}
       />
     );
   const managerHome = managerLands({
@@ -1118,8 +1128,14 @@ function WorkspaceScope() {
           {refused ? (
             <OfficeRefused />
           ) : disabledTeam ? (
-            <>
-              <PageHeading title={disabledTeam.label} />
+            <Place
+              id="office-team-off"
+              title={disabledTeam.label}
+              paint="snow"
+              low
+              sign={<disabledTeam.icon aria-hidden />}
+              wide
+            >
               <Empty
                 action={
                   <Link
@@ -1133,7 +1149,7 @@ function WorkspaceScope() {
               >
                 {TEAMS_OFF}
               </Empty>
-            </>
+            </Place>
           ) : self ? (
             <Suspense fallback={<Pending page />}>
               <MemberProfile selfOnly />
@@ -1214,10 +1230,15 @@ export const teamOverviewQuery = (guild: string) => ({
 });
 
 /** The team module's overview: what the menu offers and the counts managers act on. */
-export function useTeamOverview(guild: string, enabled = true) {
+export function useTeamOverview(
+  guild: string,
+  enabled = true,
+  read?: { staleTime: number; refetchInterval: false },
+) {
   const scope = useWorkspace();
   return useQuery({
     ...teamOverviewQuery(guild),
+    ...read,
     enabled: enabled && scope.manager && moduleOn(scope, "team"),
   });
 }

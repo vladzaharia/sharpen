@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { assertLayerFits } from "./browser-media.mjs";
 import { chromium } from "./browsers.mjs";
+import { officeRead } from "./office-home-fixture.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
@@ -169,15 +170,32 @@ try {
     await page.route(`${origin}/api/dashboard**`, (r) =>
       r.fulfill({ json: { ...fixture, enabledModules } }),
     );
-    await page.route(`${origin}/api/settings**`, (r) =>
-      r.fulfill({
-        json: { ...fixture, scope: "manager", access, actor, enabledModules },
-      }),
-    );
+    await page.route(`${origin}/api/settings**`, (r) => {
+      // The menu reads the home's totals and the sync history from the same address.
+      const read = officeRead(
+        new URL(r.request().url()).searchParams,
+        fixture,
+        enabledModules,
+      );
+      return r.fulfill({
+        json: read ?? {
+          ...fixture,
+          scope: "manager",
+          access,
+          actor,
+          enabledModules,
+        },
+      });
+    });
     await page.route(`${origin}/api/team/overview**`, (r) =>
       r.fulfill({
         json: { manager: true, players: true, games: true, teams: [] },
       }),
+    );
+
+    // Registered after the overview, whose pattern it also matches.
+    await page.route(`${origin}/api/team/overview-games?*`, (r) =>
+      r.fulfill({ json: { teams: [], games: [], last: [] } }),
     );
 
     const state = structuredClone(view);

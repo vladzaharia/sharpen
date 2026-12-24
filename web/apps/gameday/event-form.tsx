@@ -12,7 +12,9 @@ import { useCalendarGames } from "./data";
 import { useEventGrant } from "./event-access";
 import {
   afterGame,
-  eventTimes,
+  comingEvening,
+  eventFaults,
+  type Fault,
   type Fields,
   fieldsOf,
   reviewReason,
@@ -136,14 +138,7 @@ export function useEventForm({
         ? fieldsOf(event, zone)
         : game
           ? afterGame(game.endsAt ?? game.startsAt + game.minutes * 60, zone)
-          : {
-              title: "",
-              place: "",
-              date: day ?? "",
-              start: "",
-              endDate: day ?? "",
-              end: "",
-            }),
+          : comingEvening(today, day)),
   );
   const source = game && {
     id: game.id,
@@ -162,12 +157,9 @@ export function useEventForm({
   const [first] = useState({ fields, selected });
   const [notice, setNotice] = useState(initialNotice);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<{
-    message: string;
-    field?: string;
-  } | null>(null);
+  const [faults, setFaults] = useState<Fault[]>([]);
   const on = (field: string) =>
-    failure?.field === field ? failure.message : null;
+    faults.find((fault) => fault.field === field)?.message ?? null;
   const set = (field: keyof Fields) => (e: { target: { value: string } }) => {
     const value = e.target.value;
     const sameDate = !fields.endDate || fields.endDate === fields.date;
@@ -194,7 +186,9 @@ export function useEventForm({
     linked.startsAt !== linked.linkedStartsAt &&
     linked.status !== "cancelled" &&
     linked.status !== "postponed";
-  const disabled = busy || picker.denied || base?.cancelled;
+  // Without the games the rest of the event can still be saved.
+  const touched = selected?.id !== first.selected?.id;
+  const disabled = busy || (picker.denied && touched) || base?.cancelled;
   const original = base && fieldsOf(base, zone);
   const changedTime =
     original &&
@@ -206,11 +200,9 @@ export function useEventForm({
 
   async function submit(unlink = false, keep = false) {
     if (disabled) return;
-    const times = eventTimes(fields, zone);
-    if (!times.ok && !unlink) {
-      setFailure(times);
-      return;
-    }
+    const wrong = unlink ? [] : eventFaults(fields, zone);
+    setFaults(wrong);
+    if (wrong.length) return;
     const link = unlink ? null : fixture;
     const gameId = link?.id ?? null;
     const changed = gameId !== (base?.gameId ?? null);
@@ -224,7 +216,6 @@ export function useEventForm({
     )
       return;
     setBusy(true);
-    setFailure(null);
     const result = await save(
       {
         ...values,
@@ -235,7 +226,7 @@ export function useEventForm({
     );
     setBusy(false);
     if (result.kind === "refused") {
-      setFailure({ message: result.message, field: fieldOf(result.field) });
+      setFaults([{ message: result.message, field: fieldOf(result.field) }]);
     } else if (result.kind === "conflict") {
       setNotice(
         result.current.cancelled
@@ -252,14 +243,15 @@ export function useEventForm({
     /** Anything on the sheet differs from how it opened. A draft brought back already does. */
     dirty:
       !!draft ||
-      selected?.id !== first.selected?.id ||
+      touched ||
       JSON.stringify(fields) !== JSON.stringify(first.fields),
     fields,
     set,
     on,
     /** A refusal that belongs to no field on the sheet. */
     refusal:
-      failure && !PLACED.includes(failure.field ?? "") ? failure.message : null,
+      faults.find(({ field }) => !PLACED.includes(field ?? ""))?.message ??
+      null,
     picker,
     selected,
     choose: (id: string) =>

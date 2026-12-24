@@ -94,7 +94,7 @@ export type GameBack = {
     }
   | {
       to: "/apps/gameday/team/$view";
-      params: { view: "calendar" | "settings" };
+      params: { view: "calendar" | "settings" | "season" | "players" };
     }
   | {
       to: "/apps/gameday/$gameId" | typeof playerPaths.game;

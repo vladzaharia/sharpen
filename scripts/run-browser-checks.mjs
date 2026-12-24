@@ -16,6 +16,7 @@ const suites = [
   "posted-forms-browser-check",
   "gameday-browser-check",
   "rules-browser-check",
+  "office-games-check",
   "tour-browser-check",
   "tour-content-browser-check",
   "tours-browser-check",

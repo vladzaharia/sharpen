@@ -8,6 +8,7 @@ import {
 import { type ComponentType, lazy } from "react";
 import { moduleOn } from "../src/core/module-registry";
 import { hostMode } from "../src/hosts";
+import { SetupEntry } from "./apps/office/setup/entry";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow, syncProductHead } from "./hosts";
 import { fromVenue } from "./rinks/address";
@@ -19,7 +20,6 @@ import {
   rallyRinks,
   routePaths,
 } from "./routes";
-import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
 import { keepSide } from "./shell/area";
 import { browserHistory } from "./shell/history";
@@ -97,7 +97,10 @@ const dashboard = createRoute({
 const historyPage = createRoute({
   getParentRoute: () => root,
   path: "/sync-history",
-  component: lazyRouteComponent(() => import("./sync-history"), "SyncHistory"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/syncs"),
+    "SyncHistory",
+  ),
 });
 const sessions = createRoute({
   getParentRoute: () => root,
@@ -124,7 +127,7 @@ const settings = createRoute({
   getParentRoute: () => root,
   path: "/settings",
   component: lazyRouteComponent(
-    () => import("./settings/page"),
+    () => import("./apps/office/settings"),
     "SettingsOverview",
   ),
 });
@@ -132,14 +135,17 @@ const settingsSection = createRoute({
   getParentRoute: () => root,
   path: "/settings/$section",
   component: lazyRouteComponent(
-    () => import("./settings/page"),
+    () => import("./apps/office/settings"),
     "SettingsSection",
   ),
 });
 const setup = createRoute({
   getParentRoute: () => root,
   path: "/setup",
-  component: lazyRouteComponent(() => import("./setup/page"), "SetupPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/setup/page"),
+    "SetupPage",
+  ),
 });
 const people = createRoute({
   getParentRoute: () => root,
@@ -157,15 +163,26 @@ const profile = createRoute({
     "PlayerProfile",
   ),
 });
-const teams = createRoute({
+// The list stays in place while one team stands beside it.
+const teamsFrame = createRoute({
   getParentRoute: () => root,
+  id: "teams",
+  component: lazyRouteComponent(
+    () => import("./apps/office/teams"),
+    "TeamsPage",
+  ),
+});
+const teams = createRoute({
+  getParentRoute: () => teamsFrame,
   path: "/teams",
-  component: lazyRouteComponent(() => import("./teams"), "TeamsPage"),
 });
 const games = createRoute({
   getParentRoute: () => root,
   path: "/games",
-  component: lazyRouteComponent(() => import("./team/games"), "GamesPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/games"),
+    "GamesPage",
+  ),
 });
 const players = createRoute({
   getParentRoute: () => root,
@@ -175,11 +192,22 @@ const players = createRoute({
     "PlayersPage",
   ),
 });
+const suspensions = createRoute({
+  getParentRoute: () => root,
+  path: "/suspensions",
+  component: lazyRouteComponent(
+    () => import("./apps/office/suspensions"),
+    "SuspensionsPage",
+  ),
+});
 const league = createRoute({
   getParentRoute: () => root,
   path: "/league",
   // LeaguePage checks availability after the workspace has verified the server and role.
-  component: lazyRouteComponent(() => import("./team/league"), "LeaguePage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/league"),
+    "LeaguePage",
+  ),
 });
 const rules = createRoute({
   getParentRoute: () => root,
@@ -192,17 +220,19 @@ const rules = createRoute({
 const season = createRoute({
   getParentRoute: () => root,
   path: "/league/seasons/$seasonId",
-  component: lazyRouteComponent(() => import("./team/season"), "SeasonPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/season"),
+    "SeasonPage",
+  ),
 });
+/** The list stays in place under an open game. */
 const game = createRoute({
-  getParentRoute: () => root,
-  path: "/games/$gameId",
-  component: lazyRouteComponent(() => import("./team/game"), "GamePage"),
+  getParentRoute: () => games,
+  path: "$gameId",
 });
 const team = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => teamsFrame,
   path: "/teams/$teamId",
-  component: lazyRouteComponent(() => import("./team/team"), "TeamPage"),
 });
 const labels = createRoute({
   getParentRoute: () => root,
@@ -458,12 +488,11 @@ export const router = createRouter({
     settingsSection,
     setup,
     people,
+    suspensions,
     profile,
-    teams,
-    team,
-    games,
+    teamsFrame.addChildren([teams, team]),
+    games.addChildren([game]),
     players,
-    game,
     league,
     season,
     rules,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openBeside, settled } from "../calendar-lines.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
 export async function run(h, size) {
   const { now, open, url, game, shot, noOverflow } = h;
@@ -134,7 +135,9 @@ export async function run(h, size) {
   const button = (name) => p.getByRole("button", { name, exact: true });
   const go = async (id) => {
     await p.goto(`${url(`/${id}`)}&tab=game`);
-    await p.locator(".gd-information").waitFor();
+    await p.locator(".rally-game").waitFor();
+    await openBeside(p);
+    await settled(p);
   };
   await go("g1");
   const panel = p.locator(".gd-film");
@@ -165,7 +168,7 @@ export async function run(h, size) {
   await shot(t, "film-plan");
   await noOverflow(t, "film");
   await button("Edit reports").click();
-  const dialog = p.getByRole("dialog");
+  const dialog = p.getByRole("dialog", { name: "This game’s reports" });
   await dialog.waitFor();
   assert.equal(await dialog.locator(".film-jerseys .sweater").count(), 2);
   assert.equal(await dialog.getByText(/Scheduled/).count(), 0);

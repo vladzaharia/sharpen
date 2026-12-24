@@ -18,11 +18,28 @@ function vacancy(h, game) {
   ];
 }
 
+/** A time of the club, as the page says it. */
+const clockAt = (seconds) =>
+  Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
+    .toZonedDateTimeISO("America/Los_Angeles")
+    .toPlainTime()
+    .toLocaleString("en-US", { hour: "numeric", minute: "2-digit" });
+
+/** A step of the game by its place, which may say beside its name what waits there. */
+async function goTo(p, name) {
+  const place = p
+    .getByRole("link", { name: new RegExp(`^${name}\\b`) })
+    .filter({ visible: true });
+  if (!(await place.count()))
+    await p.getByRole("button", { name: "Everything" }).click();
+  await place.first().click();
+}
+
 export async function run(h, size) {
   const minute = 60;
   // Same Workshop deadlines on a fast phone, an accurate tablet and a slow desktop.
   const skew = { phone: 3600, tablet: 0, desktop: -3600 }[size[0]];
-  const { open, now, url, lineupGame, shot, step } = h;
+  const { open, now, url, lineupGame, shot, goPlace } = h;
   // The goalie action is available as soon as Home loads, before the sub list.
   if (size[0] === "phone") {
     const game = lineupGame();
@@ -160,8 +177,12 @@ export async function run(h, size) {
             node = words.nextNode();
           const range = document.createRange();
           range.selectNodeContents(node);
-          const lines = [...range.getClientRects()];
           const name = range.getBoundingClientRect();
+          // The word alone: on a slanted line WebKit boxes each run of a text
+          // apart, so the whole text has two tops on one line.
+          range.setStart(node, node.textContent.indexOf("Northshore"));
+          range.setEnd(node, range.startOffset + "Northshore".length);
+          const lines = [...range.getClientRects()];
           // The club on one line, the clock on screen and clear of it.
           return {
             oneLine: new Set(lines.map((r) => Math.round(r.top))).size === 1,
@@ -216,20 +237,13 @@ export async function run(h, size) {
     // The sheet's code loads on the press, and its reveal waits on the page's own timers.
     await t.advance(1000);
     // Asking closes 30 minutes before the puck drops, said as a time of the club.
-    const closes = `By ${Temporal.Instant.fromEpochMilliseconds(
-      (g.startsAt - 30 * minute) * 1000,
-    )
-      .toZonedDateTimeISO("America/Los_Angeles")
-      .toPlainTime()
-      .toLocaleString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+    const closes = `By ${clockAt(g.startsAt - 30 * minute)}`;
     await sheet.getByText(closes, { exact: true }).waitFor();
     const order = sheet
       .getByRole("radiogroup", { name: "How to ask" })
-      .locator("label", { hasText: "Ask in order" });
+      .locator("label", { hasText: "In order" });
     await order.click();
-    assert.ok(
-      await sheet.getByRole("radio", { name: "Ask in order" }).isChecked(),
-    );
+    assert.ok(await sheet.getByRole("radio", { name: "In order" }).isChecked());
     const inks = () =>
       order.evaluate((label) =>
         [label, ...label.querySelectorAll("*")].map((el) => {
@@ -281,21 +295,55 @@ export async function run(h, size) {
     const p = t.page;
     await p.clock.install({ time: (now + skew) * 1000 });
     await p.goto(`${url("/g1")}&tab=lineup`);
-    await p.getByRole("button", { name: "Ask in order" }).click();
-    await p.getByText(/1 hour each/).waitFor();
-    const update = p.getByRole("button", { name: "Update lineup" });
     await p.getByText(/^Lineup edits open /).waitFor();
+    const update = p.getByRole("button", { name: "Update lineup" });
     assert.ok(await update.isDisabled());
-    assert.ok(await p.getByRole("switch", { name: "Hone" }).isEnabled());
+    // Hone is with the rest of the lineup's settings, behind the button beside Update.
+    await p.getByRole("button", { name: "Lineup setup" }).click();
+    // The method is the server's to hold only once the game has started, so it is open before the lineup is.
+    assert.ok(await p.getByRole("radio", { name: "Hone" }).isEnabled());
+    await p.keyboard.press("Escape");
+    // The open goal opens the ask.
+    await p
+      .getByRole("button", { name: /^G\b.*Open|Goal.*open/i })
+      .first()
+      .click();
+    await t.advance(1000);
+    await t.advance(1000);
+    const sheet = p.getByRole(size[0] === "desktop" ? "region" : "dialog", {
+      name: "Find goalie",
+    });
+    await sheet
+      .getByRole("radiogroup", { name: "How to ask" })
+      .locator("label", { hasText: "In order" })
+      .click();
+    // Each name in the line has its turn: an hour each while the game is over a day off.
+    const turns = async (seconds) => {
+      const rows = sheet.getByRole("listitem").filter({ hasText: /until / });
+      await rows.first().waitFor();
+      const ends = await rows.evaluateAll((all) =>
+        all
+          .slice(0, 2)
+          .map((row) => row.textContent.match(/until (\d+):(\d+)/))
+          .map(([, h, m]) => (Number(h) % 12) * 60 + Number(m)),
+      );
+      assert.equal((ends[1] - ends[0] + 720) % 720, seconds / 60);
+    };
+    await turns(3600);
     assert.ok(
-      await p.getByRole("button", { name: "Start asking" }).isEnabled(),
+      await sheet.getByRole("button", { name: "Start asking" }).isEnabled(),
     );
     await t.advance(4 * minute * 1000);
-    await p.getByText(/20 minutes each/).waitFor();
-    await p
-      .locator(".player-row", { hasText: "Jo Park" })
-      .getByText(/15 minutes late/)
-      .waitFor();
+    // Inside a day the turns are twenty minutes.
+    await turns(20 * 60);
+    await p.getByRole("button", { name: "Close" }).first().click();
+    if (size[0] === "desktop")
+      await p.getByText("15 minutes late").first().waitFor();
+    else
+      await p
+        .getByRole("button", { name: /Jo.*late/i })
+        .first()
+        .waitFor();
     assert.equal(fake.state.posts.length, 0);
     await t.advance((6 * 3600 - 2 * minute) * 1000);
     await p.getByText(/^Lineup edits open /).waitFor({ state: "hidden" });
@@ -312,7 +360,10 @@ export async function run(h, size) {
     const p = t.page;
     await p.clock.install({ time: (now + skew) * 1000 });
     await p.goto(`${url("/team/find-sub")}&game=g1&team=t1&kind=goalie`);
-    await p.getByText(/8 minutes left to ask/).waitFor();
+    const by = p.getByText(`By ${clockAt(g.startsAt - 30 * minute)}`, {
+      exact: true,
+    });
+    await by.waitFor();
     // On resume only the Worker has advanced. Home arrives while the list
     // is still loading. Its fresh clock must close this cached ask immediately.
     const pending = Promise.withResolvers();
@@ -344,11 +395,13 @@ export async function run(h, size) {
     await p.goto(url("/g1"));
     await p.getByRole("heading", { name: "Roll call" }).first().waitFor();
     await p.goto(`${url("/g1")}&tab=lineup`);
-    await p.getByText("In 30 min", { exact: true }).waitFor();
+    // The countdown is on the game's own page.
+    await p.goto(`${url("/g1")}&tab=game`);
+    await p.getByText("in 30 min", { exact: true }).waitFor();
     // The score is not offered before the puck drops.
     const score = p.getByRole("button", { name: "Save score" });
     const final = p.getByRole("button", { name: /^Final score/ });
-    await step(t, "after").click();
+    await goTo(p, "Wrap-up");
     await final.click();
     await p.getByText("No score yet").first().waitFor();
     assert.equal(await score.count(), 0);
@@ -362,39 +415,42 @@ export async function run(h, size) {
     );
     await t.advance(11_000);
     assert.equal((await (await refresh).json()).unchanged, true);
-    await p.getByText("In 29 min", { exact: true }).waitFor();
-    await step(t, "after").click();
+    await p.getByText("in 29 min", { exact: true }).waitFor();
+    await goTo(p, "Wrap-up");
     await final.click();
     assert.equal(await score.count(), 0);
+    await p.goBack();
+    // The lineup has been seen once, so the phone holds it without a signal.
+    await goTo(p, "Lineup");
+    await p.getByRole("button", { name: "Update lineup" }).waitFor();
     await p.goBack();
     await t.context.setOffline(true);
     await p.getByText("Offline", { exact: true }).waitFor();
     await t.advance((29 * minute - 11) * 1000);
-    await p.getByText("In progress", { exact: true }).waitFor();
-    await step(t, "after").click();
+    await p.getByText("On now", { exact: true }).waitFor();
+    await goTo(p, "Wrap-up");
     // Once the game is on, the score comes first without a press.
     await score.waitFor();
-    await p.goBack();
-    assert.ok(
-      await p.getByRole("button", { name: "Update lineup" }).isDisabled(),
-    );
+    await goTo(p, "Lineup");
+    // Once the game is on the lineup is read, not edited.
+    await p.getByRole("button", { name: "Next: Roll call" }).waitFor();
     assert.equal(
-      await p
-        .getByRole("switch", { name: "Hone" })
-        .getAttribute("aria-disabled"),
-      "true",
+      await p.getByRole("button", { name: "Update lineup" }).count(),
+      0,
     );
-    await step(t, "roll").click();
+    await p.getByRole("button", { name: "Lineup setup" }).click();
+    assert.ok(await p.getByRole("radio", { name: "Hone" }).isDisabled());
+    await p.keyboard.press("Escape");
+    await goTo(p, "Roll call");
     if (size[1] < 1100)
       await p.getByRole("button", { name: "Details" }).click();
     await p.getByRole("button", { name: /^Mark .*no-shows/ }).waitFor();
     if (size[1] < 1100) await p.keyboard.press("Escape");
     await p.goBack();
+    await p.goBack();
+    await p.goBack();
     await t.advance(g.minutes * minute * 1000);
-    await p
-      .locator(".game-hero")
-      .getByText("Awaiting result", { exact: true })
-      .waitFor();
+    await p.getByText("No score reported").first().waitFor();
     assert.equal(t.writes.length, 0);
     await t.context.close();
   }
@@ -442,13 +498,18 @@ export async function run(h, size) {
     await t.advance(11_000);
     await p.getByText("Accepted", { exact: true }).waitFor();
     await sheet.getByRole("link", { name: "Review lineup" }).click();
+    // The open goal offers the one who said yes.
     const place = p.getByRole("button", { name: "Place Remy in goal" });
+    const goal = p.getByRole("button", { name: "Goal is open", exact: true });
+    await goal.click();
+    await t.advance(1000);
     await place.waitFor();
+    await p.getByRole("button", { name: "Close" }).first().click();
     const pane = async () => {
       if (size[1] < 1100)
         await p.getByRole("button", { name: "Details" }).click();
     };
-    await step(t, "roll").click();
+    await goTo(p, "Roll call");
     await pane();
     await p
       .locator(".gd-decision")
@@ -463,9 +524,11 @@ export async function run(h, size) {
     await p.goBack();
     assert.equal(t.writes.length, 0);
     const moved = t.answered((body) => body.action === "roster-move");
+    await goal.click();
+    await t.advance(1000);
     await place.click();
     await moved;
-    await step(t, "roll").click();
+    await goTo(p, "Roll call");
     await pane();
     await p.getByText("Lineup update needed").waitFor();
     assert.deepEqual(
@@ -475,6 +538,8 @@ export async function run(h, size) {
     await p.getByRole("link", { name: "Review lineup" }).click();
     const update = t.answered((body) => body.action === "roster-update");
     await p.getByRole("button", { name: "Update lineup" }).click();
+    // What changes is said before it goes out, in a sheet or in the bar.
+    await p.getByRole("button", { name: "Publish", exact: true }).click();
     assert.equal((await update).status(), 200);
     assert.equal(t.writes.length, 2);
     assert.deepEqual(t.errors, []);

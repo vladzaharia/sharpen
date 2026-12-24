@@ -1,0 +1,35 @@
+@layer screens {
+  .rally-reply-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: 6px 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-reply-tiles__tile {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 5px;
+    min-block-size: 72px;
+    border-radius: var(--radius);
+    color: inherit;
+    font-size: var(--t-small);
+    font-weight: 650;
+    line-height: 1.1;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .rally-reply-tiles__tile:any-link:focus-visible {
+    outline: 3px solid currentcolor;
+    outline-offset: -3px;
+  }
+  @media (hover: hover) {
+    .rally-reply-tiles__tile:any-link:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+}
