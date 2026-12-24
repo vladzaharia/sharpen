@@ -196,7 +196,9 @@ export async function run(h, size) {
   // Below the desktop the list stands in a sheet, which grows upward with a row: the head is
   // measured inside it.
   const placed = async () => {
-    const sheet = t.page.getByRole("dialog", { name: /^(Tonight|Games)/ });
+    const sheet = t.page.getByRole("dialog", {
+      name: /^(Tonight|Today|Games)/,
+    });
     const frame = (await sheet.count())
       ? await sheet.boundingBox()
       : { x: 0, y: 0 };
