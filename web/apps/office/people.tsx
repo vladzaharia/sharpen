@@ -69,6 +69,20 @@ import {
 import { playersQuery } from "./players-query";
 import { ReviewPane } from "./review";
 
+/** Team and positions under the name. The team goes where its column stands. */
+const under = (team?: string, positions?: string) =>
+  team || positions ? (
+    <>
+      {team && (
+        <span className="office-players__under-team">
+          {team}
+          {positions && ", "}
+        </span>
+      )}
+      {positions}
+    </>
+  ) : undefined;
+
 const PAGE = 100;
 /** The most one press can act on. */
 const MOST = 200;
@@ -330,8 +344,8 @@ export function PeoplePage() {
   const columns = [
     { key: "number", label: "No.", sort: true },
     { key: "name", label: "Name", sort: true },
-    { key: "known", label: "Known" },
-    ...(several ? [{ key: "team", label: "Team", extra: true }] : []),
+    { key: "known", label: "Known from" },
+    ...(several ? [{ key: "team", label: "Team" }] : []),
     ...(manager ? [{ key: "plays", label: "Plays", extra: true }] : []),
     ...(registered
       ? [{ key: "registered", label: "Registered", extra: true }]
@@ -374,7 +388,15 @@ export function PeoplePage() {
         key="name"
         name={person.name}
         word={word || null}
-        under={person.positions}
+        under={under(
+          several
+            ? on.length
+              ? on.map((team) => team.name).join(", ")
+              : person.team
+            : "",
+          person.positions,
+        )}
+        beside
         onOpen={() => open(person.ref)}
       />,
       <KnownFrom
@@ -483,7 +505,11 @@ export function PeoplePage() {
     >
       <Styles href={css} />
       <PersonCellStyles />
-      <div className="office-players" data-tour="office-people">
+      <div
+        className="office-players"
+        data-tour="office-people"
+        data-teams={several || undefined}
+      >
         <span className="sr-only" aria-live="polite">
           {data && counted(data.total, "person", "people")}
         </span>
