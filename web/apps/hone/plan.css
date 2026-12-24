@@ -136,11 +136,14 @@
     background: none;
     outline-offset: -9px;
   }
-  .hone-plan__down .ui-reorder__row > .ui-reorder__grip {
+  /* Said twice, so it beats the full-bleed button of a piece of ice. */
+  .hone-plan__down.hone-plan__down .ui-reorder__row > .ui-reorder__grip {
     position: absolute;
     z-index: 3;
-    inset-block-start: var(--up);
-    inset-inline-start: var(--pad);
+    inset: var(--up) auto auto var(--pad);
+    inline-size: 44px;
+    block-size: 44px;
+    clip-path: none;
     margin: 0;
     background: var(--ground);
     color: var(--snow);
