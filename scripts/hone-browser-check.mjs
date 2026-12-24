@@ -758,7 +758,9 @@ async function player(t, traffic) {
   assert.deepEqual(traffic.clips, []);
   await button(page, "Back").click();
   await heading(page, "Game prep");
-  await button(page, "Back").click();
+  // Beside the list of pages, the list is the way back.
+  if (t.size[0] === "phone") await button(page, "Back").click();
+  else await page.getByRole("link", { name: "Overview", exact: true }).click();
   await hubHeading(page, "Hone+");
   await gameOnNext(t);
   const prep = page.getByRole("link", { name: /Game prep/ });
@@ -773,7 +775,7 @@ async function player(t, traffic) {
   await button(page, "Film room").click();
   await heading(page, "Film room");
   await clips(t, traffic);
-  await button(page, "Practice staggered entry").click();
+  await button(page, "Staggered entry").click();
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
