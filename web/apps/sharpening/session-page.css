@@ -186,9 +186,24 @@
   .grind-session-page.grind-session-page--quiet {
     container-type: inline-size;
   }
-  @container (max-width: 759.98px) {
-    .grind-session-page--quiet .session-work__columns,
+  .grind-session-page--quiet .grind-session-page__rings header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+  }
+  @container (min-width: 460px) {
     .grind-session-page--quiet .grind-session-page__bar {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
+    }
+  }
+  @container (max-width: 459.98px) {
+    .grind-session-page--quiet .grind-session-page__bar {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container (max-width: 759.98px) {
+    .grind-session-page--quiet .session-work__columns {
       grid-template-columns: minmax(0, 1fr);
     }
   }

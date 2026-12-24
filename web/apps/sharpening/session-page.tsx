@@ -534,13 +534,15 @@ function Side({
       data-tour="grind-usage"
       aria-label="Rings"
     >
-      <h2>Rings</h2>
-      <p>
-        {[
-          review.pairs === null ? "Pairs unknown" : pairs(review.pairs),
-          review.cycles === null ? "cycles unknown" : cycles(review.cycles),
-        ].join(", ")}
-      </p>
+      <header>
+        <h2>Rings</h2>
+        <p>
+          {[
+            review.pairs === null ? "Pairs unknown" : pairs(review.pairs),
+            review.cycles === null ? "cycles unknown" : cycles(review.cycles),
+          ].join(", ")}
+        </p>
+      </header>
       <ul>
         {review.rings.map((ring) => (
           <li key={ring.hollow}>
@@ -548,7 +550,8 @@ function Side({
             <strong>
               {ring.hollow ? (
                 <>
-                  <Drawn id={ring.hollow} small /> {cutWords(ring.hollow)}
+                  {!quiet && <Drawn id={ring.hollow} small />}{" "}
+                  {cutWords(ring.hollow)}
                 </>
               ) : (
                 "Unknown hollow"
