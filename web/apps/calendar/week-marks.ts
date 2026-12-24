@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { deviceKey } from "../../../src/mobile/model";
-import { hourOf } from "./ice-board";
+import { FIRST, hourOf } from "./ice-board";
 import type { CalendarItem } from "./model";
 import type { BoardDay, Mark } from "./week-board";
 
@@ -95,7 +95,9 @@ export function planMark(
   // Where the plan is, as its row says it.
   const zone = item.timeZone ?? timeZone;
   const hour = (seconds: number) => hourOf(day, seconds * 1000, zone);
-  const start = hour(item.startsAt);
+  // What began the night before and is still on stands from the row's start.
+  const began = hour(item.startsAt);
+  const start = began < 0 ? FIRST : began;
   const end = Math.max(start + 0.25, hour(item.endsAt ?? item.startsAt + HOUR));
   return {
     key: item.key,

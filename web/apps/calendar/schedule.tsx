@@ -275,7 +275,8 @@ export function Calendar({
       finds
         ? finds.marks(on)
         : visible.flatMap(({ item, day }) =>
-            day === on
+            // Last night's game that is still on is on today's row.
+            day === on || (on === days[0] && day < on)
               ? [planMark(item, on, timeZone, finder?.trips.get(planId(item)))]
               : [],
           ),

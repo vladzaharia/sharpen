@@ -48,6 +48,15 @@ describe("the week board", () => {
     );
   });
 
+  it("draws what is still on from last night from the start of today", () => {
+    const mark = planMark(
+      item("2026-12-10T23:00", "2026-12-11T00:30"),
+      "2026-12-11",
+      zone,
+    );
+    expect([mark.from, mark.plate?.start]).toEqual([5, 5]);
+  });
+
   it("shows seven days across the end of a month", () => {
     expect(boardDays("2026-12-28")).toEqual([
       "2026-12-28",
