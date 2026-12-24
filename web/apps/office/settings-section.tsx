@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Empty } from "../../../packages/ui/src";
+import { Empty, Pending } from "../../../packages/ui/src";
 import { SETTING_GROUP_NAMES } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import {
@@ -9,16 +9,23 @@ import {
 } from "../../../src/core/sections";
 import { QueryContent } from "../../dashboard";
 import { ownOf, type PageData } from "../../settings/data";
+import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { SettingsForm } from "./form";
 import type { GroupView } from "./form-rows";
 import type { Entry } from "./settings-index";
+import { areaPicture } from "./settings-sections/area-map";
+import mapCss from "./settings-sections/area-map.css?url";
 import { LeagueComes, LeagueList } from "./settings-sections/league";
+import leagueCss from "./settings-sections/league.css?url";
 import { leagueSourcesQuery } from "./settings-sections/league-data";
 import { IceLink, NoArea, SessionLinks } from "./settings-sections/links";
 import { sectionPicture } from "./settings-sections/pictures";
+import { ringsPicture, useRings } from "./settings-sections/rings";
+import ringsCss from "./settings-sections/rings.css?url";
 import { ServicePanel } from "./settings-sections/service-panel";
-import { rosterPicture } from "./settings-sections/team-defaults";
+import { benchPicture, useNextBench } from "./settings-sections/team-defaults";
+import benchCss from "./settings-sections/team-defaults.css?url";
 
 /** The fields of one section in their groups, with what stands around its form. */
 export function SectionContent({
@@ -36,6 +43,20 @@ export function SectionContent({
     ...leagueSourcesQuery(guild),
     enabled: league,
   });
+  const defaults = section === "teams" && part === "defaults";
+  const { bench, waiting: nextWaits } = useNextBench(defaults);
+  const equipment = section === "sharpening" && part === "equipment";
+  const { stock, waiting: ringsWait } = useRings(equipment);
+  // A picture's sheet comes with the page: a late one holds back a box pressed in that moment.
+  const sheet = league
+    ? leagueCss
+    : defaults
+      ? benchCss
+      : equipment
+        ? ringsCss
+        : ice && part === "rinks"
+          ? mapCss
+          : undefined;
   const visible = viewableFields(data.access, data)
     .filter((item) => item.section === section || data.scope === "posts")
     .map(({ field }) => field);
@@ -68,7 +89,7 @@ export function SectionContent({
             ? [group(byId("fetchScope"))]
             : [];
         return [
-          group(byId("maxSkaters", "maxGoalies", "autoRollover", "dutiesOn")),
+          group(byId("maxSkaters", "maxGoalies", "dutiesOn", "autoRollover")),
         ];
       case "sharpening":
         if (part === "posts")
@@ -99,6 +120,7 @@ export function SectionContent({
   const noArea = ice && part === "posts" && !ownOf(data)[section]?.area;
   return (
     <>
+      {sheet && <Styles href={sheet} />}
       {noArea && <NoArea />}
       <SettingsForm
         data={data}
@@ -119,12 +141,19 @@ export function SectionContent({
                   body: <LeagueComes level={String(values.fetchScope)} />,
                   last: true,
                 }
-            : section === "teams" && part !== "messages"
-              ? rosterPicture(
-                  Number(values.maxSkaters),
-                  Number(values.maxGoalies),
-                )
-              : sectionPicture(data, values)
+            : // The form never waits for its picture: only the picture's place is held.
+              nextWaits
+              ? // No words until the game is known: its title names the day and the team.
+                { title: "\u00a0", body: <Pending />, last: true }
+              : ringsWait
+                ? { title: "Rings", body: <Pending />, last: true }
+                : defaults
+                  ? benchPicture(bench ?? undefined, data, values)
+                  : equipment
+                    ? ringsPicture(stock, values)
+                    : ice && part === "rinks"
+                      ? areaPicture(data, values)
+                      : sectionPicture(data, values)
         }
       >
         {league && (

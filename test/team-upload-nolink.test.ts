@@ -80,6 +80,7 @@ const result = (outcome: Awaited<ReturnType<typeof upload>>) => {
     already: number;
     skipped: number;
     rows: number;
+    adds: string[];
     moves: string[];
     told: number;
     pending: { gameId: string; from: number; to: number }[];
@@ -101,6 +102,7 @@ describe("an upload for a team with no league link", () => {
       skipped: 0,
       summary: "2 games added",
     });
+    expect(out.adds).toHaveLength(2);
     expect(
       await rows(
         "SELECT source, provider, game_ref, home, opponent, time_zone, local_time FROM games ORDER BY starts_at",

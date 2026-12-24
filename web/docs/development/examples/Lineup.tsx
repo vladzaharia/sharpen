@@ -10,28 +10,28 @@ import { useState } from "react";
 export default function Lineup() {
   const [assigned, setAssigned] = useState(false);
   const [editing, setEditing] = useState(false);
-  const wing = { name: "Rowan Lee", number: "18" };
+  const wing = { name: "Moreau", number: "18" };
 
   return (
     <>
       <TacticalRink
         label="Line 1"
         slots={[
-          { position: "LW", name: "Jules", number: "7" },
-          { position: "C", name: "Kim", number: "20", mine: true },
+          { position: "LW", name: "Dunlop", number: "7" },
+          { position: "C", name: "Hollander", number: "24", mine: true },
           {
             position: "RW",
             ...(assigned ? wing : { name: null }),
             onSelect: () => setEditing(true),
           },
-          { position: "LD", name: "Alex", number: "2" },
+          { position: "LD", name: "Dolo", number: "3" },
           {
             position: "RD",
-            name: "Max",
-            number: "5",
+            name: "Hitch",
+            number: "14",
             delay: "10 minutes late",
           },
-          { position: "G", name: "Cory", number: "31" },
+          { position: "G", name: "Goldberg", number: "33" },
         ]}
       />
       {editing && (

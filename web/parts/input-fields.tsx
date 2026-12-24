@@ -28,7 +28,7 @@ export const states: States = {
       <TextArea label="Message" grow defaultValue="Ice at 7." />
     </Form>
   ),
-  Search: () => <SearchField label="Search players" defaultValue="Kim" />,
+  Search: () => <SearchField label="Search players" defaultValue="Hollander" />,
   Number: () => (
     <NumberField label="Skaters" min={0} max={22} defaultValue={12} />
   ),

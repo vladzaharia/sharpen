@@ -1,23 +1,74 @@
-/* Front Office: the roster drawn beside the team defaults. */
+/* Front Office: the bench of the next game beside the team defaults. */
 @layer screens {
-  .office-team-defaults__line > p {
-    margin: 0 0 6px;
-  }
-  .office-team-defaults__line + .office-team-defaults__line {
-    margin-block-start: 16px;
-  }
-  .office-team-defaults ol {
+  .office-team-defaults {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
-    gap: 8px;
-    max-inline-size: 420px;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .office-team-defaults > ol {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    max-inline-size: 442px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .office-team-defaults li > * {
-    display: block;
-    inline-size: 100%;
+  .office-team-defaults > ol[data-columns="10"] {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  .office-team-defaults > ol[data-columns="14"] {
+    grid-template-columns: repeat(14, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .office-team-defaults li {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 5px;
+    background: var(--raised);
+    color: var(--snow);
+    transition: color 160ms;
+  }
+  .office-team-defaults li > svg {
+    inline-size: min(30px, 68%);
     block-size: auto;
+  }
+  .office-team-defaults li[data-spot="free"] {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--steel);
+    color: var(--steel);
+  }
+  .office-team-defaults li[data-spot="over"] {
+    color: var(--warning);
+  }
+  .office-team-defaults dl {
+    margin: 0;
+  }
+  .office-team-defaults dl > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-block-size: 52px;
+    padding-block: 8px;
+    border-block-end: 1px solid var(--rule);
+    font-weight: 650;
+  }
+  .office-team-defaults small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 400;
+  }
+  .office-team-defaults dd {
+    flex: none;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .office-team-defaults li {
+      transition: none;
+    }
   }
 }

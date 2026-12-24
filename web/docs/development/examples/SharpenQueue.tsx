@@ -8,12 +8,12 @@ import {
 import { useState } from "react";
 
 const pairs: SortItem[] = [
-  { id: "a", label: "Jay Fox" },
-  { id: "b", label: "Kim Lee" },
-  { id: "c", label: "Ana Lam" },
+  { id: "a", label: "Dunlop" },
+  { id: "b", label: "Hollander" },
+  { id: "c", label: "Shoresy" },
 ];
 
-const prior: TimelineItem[] = [{ id: "prev", label: "Mo Li", when: "Pair 1" }];
+const prior: TimelineItem[] = [{ id: "prev", label: "Dolo", when: "Pair 1" }];
 
 export default function SharpenQueue() {
   const [waiting, reorder] = useState(pairs);

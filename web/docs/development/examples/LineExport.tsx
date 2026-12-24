@@ -2,8 +2,8 @@ import { Button, CopyButton } from "@sharpen/ui";
 import { useState } from "react";
 
 const lines = {
-  White: ["00 Kim Lee", "8 Max Chen", "14 Jo Cruz"],
-  Blue: ["0 Bea Roy", "19 Val Fox", "23 Lou Park"],
+  White: ["24 Hollander", "18 Moreau", "10 Braden"],
+  Blue: ["81 Rozanov", "21 Hunter", "16 Boiziau"],
 };
 
 export default function LineExport() {

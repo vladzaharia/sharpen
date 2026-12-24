@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fixtureMedia, serverIcon } from "../browser-media.mjs";
+import { postExamples } from "../office-fixture.mjs";
 import { setTextScale } from "../player-checks/fixture.mjs";
 import { administrator, staffProfile } from "../staff-fixture.mjs";
 import {
@@ -109,6 +110,8 @@ async function staff(page, origin, club, writes) {
         });
       case "/api/settings":
         if (searchParams.has("sync")) return ok([]);
+        if (searchParams.has("example"))
+          return ok(postExamples[searchParams.get("example")]);
         return ok({
           ...settings,
           ...account,

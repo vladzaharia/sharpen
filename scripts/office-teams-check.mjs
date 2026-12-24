@@ -372,14 +372,38 @@ export async function checkTeamEditors({
     links[0].roles = [];
     links[0].channelId = null;
     await go();
-    await button(page, "2 suggested links").click();
-    const all = dialog("Accept 2 suggestions?");
-    await assertLayerFits(all, "Accept strong links");
-    await screenshot("team-accept-all");
-    const applied = await clickSave(all, "Accept");
+    await button(page, "2 suggestions").click();
+    const offers = dialog("Suggestions");
+    await assertLayerFits(offers, "Suggestions");
+    await screenshot("team-suggestions");
+    await button(offers, "Link #owls-news").click();
+    const one = dialog("Link #owls-news?");
+    const single = await clickSave(one, "Link");
+    assert.equal(single.items[0].kind, "team-channel");
+    assert.equal(single.strongOnly, false);
+    await page.getByText("Saved #owls-news.").waitFor();
+    await button(offers, "Link all 2").click();
+    const all = dialog("Link 2 suggestions?");
+    await assertLayerFits(all, "Link strong suggestions");
+    await screenshot("team-link-all");
+    const applied = await clickSave(all, "Link 2");
     assert.equal(applied.items.length, 2);
     assert.equal(applied.strongOnly, undefined);
-    await page.getByText("Accepted 1 of 2. Other links changed.").waitFor();
+    await page.getByText("Linked 1 of 2. Other links changed.").waitFor();
+    // A dismissed row hands the focus to the row that takes its place, the last one to Close.
+    const left = [...data.suggestions];
+    await button(offers, "Dismiss @Owls subs").click();
+    await button(offers, "Dismiss #owls-news")
+      .and(page.locator(":focus"))
+      .waitFor();
+    assert.equal(writes.at(-1).action, "team-suggestion-dismiss");
+    await page.keyboard.press("Enter");
+    await offers.getByText("No suggestions", { exact: true }).waitFor();
+    await button(offers, "Close").and(page.locator(":focus")).waitFor();
+    assert.equal(await button(page, "1 suggestion").count(), 0);
+    await close(offers);
+    data.suggestions = left;
+    await go();
     await menu(first.name, "Link roles");
     await button(role, "Dismiss @Owls subs").click();
     await button(role, "Dismiss @Owls subs").waitFor({ state: "hidden" });
@@ -415,6 +439,20 @@ export async function checkTeamEditors({
       await page.setViewportSize({ width, height });
       await screenshot(`teams-${width}`);
     }
+    // With a team's side open the columns that do not fit give way whole.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page
+      .getByRole("table", { name: "Teams" })
+      .getByText(first.name, { exact: true })
+      .click();
+    await page.locator(".office-team").waitFor();
+    await page.waitForFunction(() => {
+      const table = document.querySelector(".ui-data-table table");
+      return table.offsetWidth <= table.closest("section").clientWidth;
+    });
+    await screenshot("teams-side-1440");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await go();
     await page.evaluate(
       () => (document.documentElement.style.fontSize = "200%"),
     );
