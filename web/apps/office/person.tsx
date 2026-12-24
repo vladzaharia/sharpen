@@ -312,11 +312,6 @@ export function PersonPane({
   };
   const linking = intent?.kind === "link" ? intent.account : undefined;
   const candidateIds = row.candidates.map((item) => item.personId);
-  /** After a write: its question closes first, or the side stays open under it. */
-  const done = () => {
-    close();
-    onClose();
-  };
   const add = () =>
     run(
       {
