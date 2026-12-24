@@ -61,10 +61,10 @@
     --thumb-fill: var(--solid-ink);
   }
   /* Waiting is no yes yet: whoever marks the answer so has it in frost, without its tick. */
-  [data-waiting] > .ui-slab[data-answer="yes"] {
+  .ui-slab:is([data-waiting] > *)[data-answer="yes"] {
     --thumb-fill: var(--frost);
   }
-  [data-waiting] > .ui-slab[data-answer] .ui-slab__sign {
+  .ui-slab:is([data-waiting] > *)[data-answer] .ui-slab__sign {
     display: none;
   }
   .ui-slab[data-lead] {
