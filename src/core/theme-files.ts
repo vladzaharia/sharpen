@@ -6,6 +6,7 @@ export const themeFiles = new Set([
   "canada",
   "cup",
   "fourth",
+  "halloween",
   "holidays",
   "kraken",
   "new-year",

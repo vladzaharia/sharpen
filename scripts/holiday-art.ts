@@ -809,53 +809,44 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     return result;
   }
   if (edition === "halloween") {
-    add("#391d35", "M-8 -8H24V9H-8Z");
-    add("#6d2940", "M-8 9Q10 -12 24 5V12H-8Z");
-    add("#a83f36", "M-8 6Q10 8 24 -3V13H-8Z");
-    add("#e95828", "M-8 7Q10 10 24 .5V14H-8Z");
-    add("#ff9c27", disc(12.66, 2.16, 4.31));
-    add("#ffdd73", disc(12.66, 2.16, 3.87));
-    add("#fff3ac", disc(12.8, 2.08, 3.63));
+    /* The corner of the goal: a great moon, and a web hung between bar and
+       post. */
+    add("#190f2b", "M-8 -8H24V24H-8Z");
+    add("#ff8a1f", disc(7, 9, 7.6));
+    const cut = Math.atan(0.0875);
+    const [cx, cy] = [14.6, 1.1];
+    const at = (part: number, r: number): Point => {
+      const a = Math.PI - cut - part * (Math.PI / 2 - cut);
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    };
+    const thread = (from: Point, to: Point, wide = 0.13) => {
+      const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+      const k = wide / 2 / Math.hypot(dx, dy);
+      return polygon(0, 0, 1, [
+        [from[0] - dy * k, from[1] + dx * k],
+        [to[0] - dy * k, to[1] + dx * k],
+        [to[0] + dy * k, to[1] - dx * k],
+        [from[0] + dy * k, from[1] - dx * k],
+      ]);
+    };
+    let web = "";
+    for (let i = 1; i < 6; i++)
+      web += thread([cx, cy], at(i / 6, i % 2 ? 11.4 : 12.3));
+    for (const r of [2.6, 4.9, 7.6, 10.6])
+      for (let i = 0; i < 6; i++) {
+        const sag = at((i + 0.5) / 6, r * 0.9);
+        web += thread(at(i / 6, r), sag) + thread(sag, at((i + 1) / 6, r));
+      }
+    add("#a596c4", web);
     add(
-      "#fcad38",
-      "M7 .46L13 .92L9 .97ZM16 -.5L19.4 -.1L13.1 0Z M14.2 3.6L18 3.77L11.3 3.84Z",
-    );
-    add("#341c32", "M-8 6L5 11L23 4V16H-8Z");
-    for (const [x, y, h] of [
-      [-2, 11, 12],
-      [-0.45, 11, 7],
-      [1.3, 13, 11],
-      [16.9, 10, 8.46],
-      [16.05, 9, 5.5],
-      [18.4, 8, 14],
-      [19.2, 9, 8.5],
-    ] as const)
-      add("#26192c", pine(x, y, h));
-    add("#211928", "M-8 11H24V23H-8Z");
-    add("#3a233c", "M-7 12H18L15.2 13H-8Z M-8 14.3H24L10 16H24V24H-8Z");
-    add(
-      "#ab4230",
-      "M6 12H17L11.6 12.5Z M8 13H15L9.6 13.44Z M10 14.5L15 14L12 14.86Z M6 16.6H13L10 17Z M13 17.78L17 17L16 17.66Z M4 18.1H13L9 18.37Z",
-    );
-    add("#110f20", "M9 6Q14 2 24 4.7L24 11H8Z");
-    add(
-      "#110f20",
-      "M10.3 1.75L12.3 -1L13.45 1.6L12.89 1.61L13.36 5H11.04L10.81 1.77Z",
-    );
-    add(
-      "#110f20",
-      "M13.02 2.74L14.48 .15L15.44 2.56L14.97 2.61L15.25 5.62L13.31 5.6L13.49 2.78Z",
-    );
-    add(
-      "#ffb02e",
-      "M11.32 2.23L11.66 1.98L11.81 2.99H11.4Z M12.14 2.18L12.52 1.92L12.58 2.94H12.23Z M14 2.9H14.52V3.64H14Z",
+      "#f4eefc",
+      `M15.6 -0.2V24H${cx}V${cy}L-8 ${round(cy + (cx + 8) * 0.0875)}V${round(cy + (cx + 8) * 0.0875 - 1)}Z`,
     );
     result.stage = layers.length;
-    add("#130f22", move(body + detail, 0.06, 0.94));
-    add("#130f22", move(body + detail, 0.02, -0.28));
-    add("#130f22", move(body + detail, 0.36, -0.15));
-    bevel("#a64324", "#ff8e2d", "#ffe291");
-    add("#ffcf70", "M-1 1L17 -1L0 11H-3Z", body);
+    add("#110a1e", move(body + detail, 0.55, 1.07));
+    add("#110a1e", move(body + detail, -0.3, -0.26));
+    add("#110a1e", move(body + detail, 0.34, -0.32));
+    bevel("#4b3a70", "#f4eefc", "#ffffff");
     return result;
   }
   const unsupported: never = edition;

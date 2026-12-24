@@ -21,6 +21,7 @@ const allStar = Date.parse("2027-02-06T20:00:00Z");
 const valentine = Date.parse("2027-02-10T20:00:00Z");
 const canada = Date.parse("2027-07-01T19:00:00Z");
 const fourth = Date.parse("2027-07-03T19:00:00Z");
+const halloween = Date.parse("2027-10-20T19:00:00Z");
 const kraken = Date.parse("2027-02-20T20:00:00Z");
 const patrick = Date.parse("2027-03-10T20:00:00Z");
 const cup = Date.parse("2027-05-10T20:00:00Z");
@@ -288,6 +289,7 @@ async function checks(name) {
     ["Valentine’s Day", "valentine", valentine],
     ["Canada Day", "canada", canada],
     ["Fourth of July", "fourth", fourth],
+    ["Halloween", "halloween", halloween],
     ["Kraken Day", "kraken", kraken],
     ["St. Patrick’s Day", "patrick", patrick],
     ["Stanley Cup", "cup", cup],
