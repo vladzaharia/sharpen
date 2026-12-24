@@ -22,6 +22,7 @@ import type { HoneData, HoneGame } from "../../../src/team/coaching/view";
 import { slotKind, slotLine, slotTitle } from "../../../src/team/lineup-slots";
 import { hubNames } from "../../../src/team/smartmatch/reasons";
 import { motion } from "../../../src/training/motion";
+import { answerWords } from "./replay/answer-words";
 import type { Moment } from "./replay/moments";
 import { matchup, type Subject, type Surface, unitName } from "./review/model";
 
@@ -97,6 +98,14 @@ export function shownOf({ finding, game }: Read): Shown | undefined {
       vs: row.title,
     }
   );
+}
+
+/** Where "What to do" leads: the play drawn on the film, else the drill. A
+ * well played clip has nothing drawn, and so no switch back either. */
+export function whatToDo(shown: Shown | undefined, drilled: boolean) {
+  if (shown && answerWords(shown.moment, shown.moment.goalie).play)
+    return "do" as const;
+  return drilled ? ("drill" as const) : undefined;
 }
 
 /** The other clips of a habit, the newest game first. */

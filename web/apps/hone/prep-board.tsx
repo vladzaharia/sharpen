@@ -41,6 +41,7 @@ import {
   type Shown,
   seenOf,
   shownOf,
+  whatToDo,
 } from "./prep-words";
 import { Answer } from "./replay/answer";
 import { stamps } from "./replay/clock";
@@ -211,6 +212,7 @@ function Habit({
   const wide = useWide();
   const { finding } = read;
   const drill = drillFor(finding.key);
+  const todo = whatToDo(shown, Boolean(drill));
   const below = seen && (
     <div
       {...(wide ? paintProps("black") : undefined)}
@@ -237,8 +239,8 @@ function Habit({
             <Play aria-hidden /> Watch it
           </Button>
         )}
-        {side === "rink" && (shown || drill) && (
-          <Button size="big" onClick={() => setSide(shown ? "do" : "drill")}>
+        {side === "rink" && todo && (
+          <Button size="big" onClick={() => setSide(todo)}>
             <Route aria-hidden /> What to do
           </Button>
         )}

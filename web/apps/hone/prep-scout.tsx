@@ -126,6 +126,14 @@ export function Opponent({
         </Button>
       </Nothing>
     );
+  if (selected && findings.length && !findings.some((f) => f.key === selected))
+    return (
+      <Nothing lines={["No observations", "in this game"]}>
+        <Button variant="primary" size="big" onClick={() => change()}>
+          All games
+        </Button>
+      </Nothing>
+    );
   const items = findings.map(
     (finding): Read => ({ finding, game, subject: { kind: "scout", id } }),
   );

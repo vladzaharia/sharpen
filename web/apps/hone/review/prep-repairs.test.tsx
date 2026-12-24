@@ -2,8 +2,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { Finding, Metric } from "../../../../src/team/coaching/topics";
-import { verdicts } from "../prep-words";
+import {
+  type Finding,
+  type Metric,
+  topics,
+} from "../../../../src/team/coaching/topics";
+import { Opponent } from "../prep-scout";
+import { Match } from "../prep-versus";
+import { verdicts, whatToDo } from "../prep-words";
 import { ReviewSurface } from "./index";
 import type { Surface } from "./model";
 
@@ -145,5 +151,57 @@ describe("Game prep repairs", () => {
         ],
       )[0]?.better;
     expect([now(1), now(2), now(3)]).toEqual([false, undefined, true]);
+  });
+});
+
+describe("Game prep choices", () => {
+  it("offers the drill, or nothing, when the film has no play drawn", () => {
+    const shown = (matched: boolean) =>
+      ({
+        moment: { key: "support", matched, goalie: false },
+      }) as unknown as Parameters<typeof whatToDo>[0];
+    expect(whatToDo(shown(false), true)).toBe("do");
+    expect(whatToDo(shown(true), true)).toBe("drill");
+    expect(whatToDo(shown(true), false)).toBeUndefined();
+  });
+  it("keeps the chosen habit when a game never showed it", () => {
+    const surface = build(["scout1", "scout2"]);
+    surface.data.evidence.scouts[0]?.findings.push(sample("scout7", "other"));
+    const html = words(
+      render(
+        <Opponent surface={surface} id="s" game="other" selected="scout1" />,
+      ),
+    );
+    expect(html).toContain("No observations");
+    expect(html).not.toContain(topics.scout7.action);
+  });
+  it("holds the chosen line by its skaters and says why none is shown", () => {
+    const surface = build(["scout1"]);
+    const roster = ["19", "7"].map((number) => ({
+      id: number,
+      name: `Skater ${number}`,
+      number,
+    }));
+    surface.data.practice.roster = roster as never;
+    const match = surface.data.evidence.matchups[0];
+    if (!match) throw Error("Missing matchup");
+    const unit = (id: string) => ({ players: [id], findings: match.findings });
+    match.units = [unit("19"), unit("7")] as never;
+    const shown = (line?: string[], game?: string) =>
+      words(
+        render(
+          <Match
+            surface={surface}
+            page={{ name: "match", id: "s", line, game }}
+          />,
+        ),
+      );
+    expect(shown(["7"])).toContain("Head to head Skater 7");
+    expect(shown()).toContain("Head to head Skater 19");
+    match.units = [unit("unknown")] as never;
+    expect(shown()).toContain("No line named");
+    match.units = [];
+    expect(shown()).toContain("met them yet");
+    expect(shown(undefined, "one")).toContain("in this game");
   });
 });

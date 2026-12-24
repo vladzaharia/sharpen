@@ -132,6 +132,8 @@ export type Page =
       id: string;
       game?: string;
       key?: Metric;
+      /** The skaters of the line that is chosen. */
+      line?: string[];
       counter?: Metric | null;
       other?: Metric | null;
     }
