@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { fixtureMedia } from "./browser-media.mjs";
+import { creditFixture } from "./credit-checks.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData, mockHone } from "./hone-browser-fixture.mjs";
@@ -312,6 +313,12 @@ function rally(name, path, { setup, hone = "plus", plan, run, film } = {}) {
       if (run) await running(page, server.now);
       await page.route(`${origin}/api/gameday/hone/ice?*`, (route) =>
         route.fulfill({ json: iceCatalog().catalog }),
+      );
+      // A Captain's own credits stand beside the team's.
+      await page.route(`${origin}/api/player/credits?*`, (route) =>
+        route.fulfill({
+          json: creditFixture(new URL(route.request().url()), true),
+        }),
       );
       return page;
     },
