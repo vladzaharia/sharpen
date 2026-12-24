@@ -335,10 +335,12 @@ function Jobs({ jobs }: { jobs: Job[] }) {
                 ))}
               </span>
             )}
-            <strong>
-              {who.length ? who.map((p) => p.name).join(" · ") : at}
-            </strong>
-            <span>{say}</span>
+            <div>
+              <strong>
+                {who.length ? who.map((p) => p.name).join(" · ") : at}
+              </strong>
+              <span>{say}</span>
+            </div>
           </li>
         ))}
       </ul>

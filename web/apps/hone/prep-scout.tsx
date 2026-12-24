@@ -268,20 +268,26 @@ function ByGame({
   return (
     <>
       <p className="hone-prep__of">{topics[read.finding.key].denom}</p>
-      <RowList label="By game">
+      <RowList label="By game" cells={{ fact: true }}>
         {rows.map((g) => (
           <ListRow
             key={g.id}
             name={`${when(g.at)} · ${g.title === data.name ? "Against us" : `vs ${g.title}`}`}
             meta={[
-              g.seen > 0 ? count(g) : "No observations",
+              g.seen > 0 ? "" : "No observations",
               g.id === data.last?.id && data.last.score
                 ? result(data.last.score)
                 : "",
             ]
               .filter(Boolean)
               .join(" · ")}
-            fact={g.seen > 0 && <Ticks hits={g.hits} seen={g.seen} />}
+            fact={
+              g.seen > 0 && (
+                <>
+                  <Ticks hits={g.hits} seen={g.seen} /> {count(g)}
+                </>
+              )
+            }
             open={
               <button
                 type="button"

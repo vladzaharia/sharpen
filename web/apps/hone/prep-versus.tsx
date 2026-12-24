@@ -210,15 +210,13 @@ export function Match({
                         <b data-lead={row.lead === "ours" || undefined}>
                           {count(row.ours)}
                         </b>
-                        <span>
-                          {row.name}
-                          <span className="hone-prep__of">
-                            {topics[row.key].denom}
-                          </span>
-                        </span>
+                        <span>{row.name}</span>
                         <b data-lead={row.lead === "team" || undefined}>
                           {count(row.team)}
                         </b>
+                        <span className="hone-prep__of">
+                          {topics[row.key].denom}
+                        </span>
                       </button>
                     </li>
                   ))}

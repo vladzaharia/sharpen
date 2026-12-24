@@ -438,9 +438,15 @@
   .hone-prep__ticks i[data-on] {
     opacity: 1;
   }
+  /* As many as the page has room for, and never one too narrow for a name. */
   .hone-prep__seen {
+    --four: calc(25% - 10.5px);
+    --two: calc(50% - 7px);
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(100%, max(7.5rem, var(--row, var(--two)))), 1fr)
+      );
     gap: 6px 14px;
   }
   .hone-prep__seen li > :is(b, span) {
@@ -454,6 +460,16 @@
   .hone-prep__seen li > span {
     font-size: var(--t-meta);
     font-weight: 600;
+  }
+  .hone-prep__clips .list-rows {
+    --list-inset: 0px;
+  }
+  .hone-prep__clips .list-row__fact {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: flex-end;
+    white-space: nowrap;
   }
   .hone-prep__seen .hone-still {
     --still: 100%;
@@ -768,7 +784,7 @@
         auto
       );
     align-items: center;
-    gap: 8px;
+    gap: 0 8px;
     inline-size: 100%;
     min-block-size: 56px;
     padding: 6px 0;
@@ -792,8 +808,22 @@
     font-stretch: 78%;
     white-space: nowrap;
   }
-  .hone-prep__weigh b:last-child {
+  .hone-prep__weigh b:last-of-type {
     justify-self: end;
+  }
+  /* What is counted stands under both counts, from edge to edge. */
+  .hone-prep__weigh .hone-prep__of {
+    grid-column: 1 / -1;
+    padding-block: 2px 4px;
+    text-wrap: balance;
+  }
+  @container (min-width: 26rem) {
+    .hone-prep__weigh .hone-prep__of {
+      grid-column: 2;
+    }
+    .hone-prep__weigh b {
+      grid-row: 1 / span 2;
+    }
   }
   .hone-prep__weigh b[data-lead] {
     border-color: currentColor;
@@ -806,13 +836,15 @@
       justify-content: space-between;
     }
     .hone-prep__weigh button > span {
-      order: -1;
       grid-column: 1 / -1;
       text-align: start;
     }
+    .hone-prep__weigh button > span:not(.hone-prep__of) {
+      order: -1;
+    }
   }
   @media (hover: hover) {
-    .hone-prep__weigh button:hover span {
+    .hone-prep__weigh button:hover span:not(.hone-prep__of) {
       text-decoration: underline;
       text-underline-offset: 3px;
     }
@@ -820,32 +852,41 @@
 
   .hone-prep__shifts {
     display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     margin: 14px 0 0;
     padding: 0;
     list-style: none;
   }
   .hone-prep__shifts > li {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    padding-block: 10px;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-block-size: 66px;
+    padding-block: 8px;
     border-block-start: 1px solid var(--rule);
   }
-  .hone-prep__shifts > li:has(.hone-prep__numbers) {
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 12px;
+  .hone-prep__shifts > li > div {
+    grid-column: 2;
+    line-height: 1.32;
+  }
+  .hone-prep__shifts strong {
+    display: block;
+    font: 800 1.125rem / 1.15 var(--heading);
+    font-stretch: 84%;
   }
   .hone-prep__shifts .hone-prep__numbers {
-    grid-row: span 2;
-    align-content: start;
-    max-inline-size: 6.5rem;
+    flex-wrap: nowrap;
+    gap: 2px;
+    margin-inline-end: 12px;
   }
   .hone-prep__shifts .hone-prep__numbers > b {
+    font-size: 1.0625rem;
     background: var(--ink);
     color: var(--block);
   }
   .hone-prep__shifts span:last-child {
-    font-weight: 600;
+    font-weight: 550;
     text-wrap: pretty;
   }
 
@@ -1155,7 +1196,7 @@
       display: none;
     }
     .hone-prep__seen {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      --row: var(--four);
     }
     .hone-prep__clash {
       block-size: calc(var(--over) + 560px);
@@ -1165,6 +1206,12 @@
     }
     .hone-prep__club-side strong {
       font-size: min(3.25rem, 6.4cqi);
+    }
+  }
+  /* Beside the words the first wide screens have room for two. */
+  @media (min-width: 68.75em) and (max-width: 79.99em) {
+    .hone-prep__seen {
+      --row: var(--two);
     }
   }
   @media (min-width: 68.75em) {
@@ -1233,6 +1280,12 @@
     }
     .hone-prep__habits {
       --pad: 14px;
+    }
+    /* The slope alone holds the first line far enough from the edge. */
+    .hone-prep__board:first-child:not(.hone-prep__versus)
+      .ui-stack__inside
+      > .ui-strip {
+      margin-block-start: -48px;
     }
     .hone-prep__words {
       grid-area: 1 / 2 / span 2;
