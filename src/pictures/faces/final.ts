@@ -23,8 +23,8 @@ export type Final = Night & {
   how?: "overtime" | "shootout";
 };
 
-/** The result: the strip lies where the score puts it, what is above it is ours and what is below theirs. */
-export function final(game: Final, alt: string) {
+/** The result, its stub torn as far as `at` says: the strip lies where the score puts it, what is above it is ours and what is below theirs. */
+export function final(game: Final, alt: string, at = 1) {
   const { ours, theirs } = game;
   const u = paint(game.us);
   const tie = ours === theirs;
@@ -51,5 +51,5 @@ export function final(game: Final, alt: string) {
     (tie || !winner
       ? ""
       : sign(winner, 362, Math.min(236, Math.max(24, y - 88)), 160));
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${torn(body, stub(game, u.deep, u.onDeep))}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${torn(body, stub(game, u.deep, u.onDeep), at)}</svg>`;
 }

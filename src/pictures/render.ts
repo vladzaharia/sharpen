@@ -16,9 +16,13 @@ import { sweaterBack } from "./faces/sweater";
 import { drill, exerciseSet } from "./faces/training";
 import { week } from "./faces/week";
 import { yours } from "./faces/yours";
+import { type Frame, gif, TEAR_FRAMES } from "./gif";
 import type { PictureClub, PictureSpec } from "./spec";
 
 export const PICTURE_WIDTH = 1020;
+/** A moving picture is narrower: every frame costs time and bytes. */
+export const MOVING_WIDTH = 680;
+export const MOVING_BYTES = 1_000_000;
 
 /** A logo that was read, before anything is known of its colours. */
 export type LogoImage = Omit<Logo, "tones">;
@@ -35,7 +39,12 @@ const start = () => {
 async function raster<T>(
   svg: string,
   width: number,
-  read: (image: { asPng(): Uint8Array; pixels: Uint8Array }) => T,
+  read: (image: {
+    asPng(): Uint8Array;
+    pixels: Uint8Array;
+    width: number;
+    height: number;
+  }) => T,
 ): Promise<T> {
   await start();
   const renderer = new Resvg(svg, {
@@ -105,7 +114,11 @@ const club = (of: PictureClub, logos: Map<string, Logo>): Club => {
 };
 
 /** The picture of a spec, as SVG. */
-function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
+function drawn(
+  spec: PictureSpec,
+  logos: Map<string, Logo>,
+  at?: number,
+): string {
   switch (spec.face) {
     case "week":
       return week({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
@@ -165,8 +178,18 @@ function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
       return final(
         { ...game, ours: when.ours ?? 0, theirs: when.theirs ?? 0 },
         spec.alt,
+        at,
       );
   }
+}
+
+async function logosOf(images: Map<string, LogoImage>) {
+  const logos = new Map<string, Logo>();
+  for (const [hash, image] of images) {
+    const tones = await logoTones(image.href, image.w, image.h);
+    if (tones.length) logos.set(hash, { ...image, tones });
+  }
+  return logos;
 }
 
 /** `images` holds the readable logos of the spec's clubs by their hash. */
@@ -174,12 +197,28 @@ export async function drawPicture(
   spec: PictureSpec,
   images: Map<string, LogoImage> = new Map(),
 ): Promise<Uint8Array> {
-  const logos = new Map<string, Logo>();
-  for (const [hash, image] of images) {
-    const tones = await logoTones(image.href, image.w, image.h);
-    if (tones.length) logos.set(hash, { ...image, tones });
-  }
+  const logos = await logosOf(images);
   return raster(drawn(spec, logos), PICTURE_WIDTH, (image) => image.asPng());
+}
+
+/** The final's ticket tearing once, as a GIF that rests on its last frame. */
+export async function drawMoving(
+  spec: PictureSpec,
+  images: Map<string, LogoImage> = new Map(),
+): Promise<Uint8Array> {
+  const logos = await logosOf(images);
+  const frames: Frame[] = [];
+  let width = 0;
+  let height = 0;
+  for (const { at, delay } of TEAR_FRAMES)
+    await raster(drawn(spec, logos, at), MOVING_WIDTH, (image) => {
+      ({ width, height } = image);
+      frames.push({ pixels: image.pixels, delay });
+    });
+  const bytes = gif(frames, width, height);
+  if (bytes.length > MOVING_BYTES)
+    throw new Error("The moving picture is too large");
+  return bytes;
 }
 
 /**
@@ -189,5 +228,8 @@ export async function drawPicture(
 export class Pictures extends WorkerEntrypoint {
   draw(spec: PictureSpec, images: Map<string, LogoImage>) {
     return drawPicture(spec, images);
+  }
+  move(spec: PictureSpec, images: Map<string, LogoImage>) {
+    return drawMoving(spec, images);
   }
 }

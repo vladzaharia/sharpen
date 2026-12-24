@@ -24,11 +24,19 @@ const UNFINISHED_MS = 86_400_000;
 /** A drawing whose end was not seen: when it began, and how many in a row. */
 type Mark = { at: number; count: number };
 
-export type Painter = Pick<Pictures, "draw">;
+export type Painter = Pick<Pictures, "draw" | "move">;
 
-export const hasPicture = async (core: Core, spec: PictureSpec) =>
+/** The moving picture of a spec is kept beside its still one. */
+const keyOf = async (spec: PictureSpec, moving: boolean) =>
+  `${await pictureKey(spec)}${moving ? ":move" : ""}`;
+
+export const hasPicture = async (
+  core: Core,
+  spec: PictureSpec,
+  moving = false,
+) =>
   core.storage.sql
-    .exec("SELECT 1 FROM pictures WHERE key = ?", await pictureKey(spec))
+    .exec("SELECT 1 FROM pictures WHERE key = ?", await keyOf(spec, moving))
     .toArray().length > 0;
 
 /** A logo ready to draw, or nothing for one that cannot be read now: its club shows letters. */
@@ -167,7 +175,12 @@ export async function previewPicture(
  * whose logo cannot be read is drawn without one, under the key of that picture,
  * so the logo appears once it can be read.
  */
-export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
+export async function picture(
+  core: Core,
+  spec: PictureSpec,
+  painter: Painter,
+  moving = false,
+) {
   const sql = core.storage.sql;
   const now = Date.now();
   const kept = (key: string) => {
@@ -180,14 +193,14 @@ export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
       .toArray()[0];
     return row && { key, bytes: new Uint8Array(row.bytes), cached: true };
   };
-  const whole = kept(await pictureKey(spec));
+  const whole = kept(await keyOf(spec, moving));
   if (whole) return whole;
   const { drawing, logos } = await ready(core, spec);
-  const key = await pictureKey(drawing);
+  const key = await keyOf(drawing, moving);
   const plain = kept(key);
   if (plain) return plain;
   const bytes = await guarded(core, key, now, () =>
-    painter.draw(drawing, logos),
+    moving ? painter.move(drawing, logos) : painter.draw(drawing, logos),
   );
   sql.exec(
     "INSERT OR REPLACE INTO pictures (key, bytes, used_at) VALUES (?, ?, ?)",
