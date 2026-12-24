@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
+import { CYCLES_LEFT } from "../../../src/copy";
 import { hollowLabel } from "../../../src/hollows";
 import type { Dashboard } from "../../client";
 import { download } from "../../dashboard";
@@ -18,7 +19,6 @@ import rings from "./rings-page.css?url";
 import { cutWords, StockPlace } from "./stock-parts";
 
 const TITLE = "Reports";
-const CYCLES_LEFT = "Cycles left";
 
 /** A cell that a spreadsheet must not take for a formula. */
 const cell = (value: string | number) => {
