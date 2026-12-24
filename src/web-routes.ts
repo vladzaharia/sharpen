@@ -682,7 +682,7 @@ export function emailLinkPage(
     "out-of-date": {
       heading: PAGE_OUT_OF_DATE,
       lines: ["This page is", "out of date"],
-      emblem: "clock",
+      emblem: { sign: "clock" },
     },
   }[page.kind] as { heading: string; lines: string[]; emblem: Emblem };
   const signIn = publicUrl("/signin", origin);
