@@ -113,7 +113,7 @@
   }
   .hone-prep__facts {
     display: block;
-    padding-block-start: 4px;
+    padding-block: 4px 10px;
   }
   .hone-prep__strip:empty {
     display: none;
