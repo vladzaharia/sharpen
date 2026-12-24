@@ -424,6 +424,14 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   );
 }
 const WORKER_FILE = /^\/sw-[a-z]+\.js$/;
+/** What the log says of a failure. Only the database's own words are kept: any other message may hold what a person wrote. */
+const fault = (error: unknown) =>
+  error instanceof Error
+    ? /\bSQLITE_[A-Z]/.test(error.message)
+      ? `${error.name}: ${error.message.slice(0, 200)}`
+      : error.name
+    : typeof error;
+
 /** Each host serves its own app's worker, revalidated every time so an update or the way out arrives. */
 async function offlineWorker(url: URL, assets: Fetcher) {
   const app = hostApp(url.hostname);
@@ -1425,7 +1433,9 @@ export default {
       const input =
         error instanceof InputError ||
         (error instanceof Error && error.name === "InputError");
-      console.error(JSON.stringify({ event: "request_failed", input }));
+      console.error(
+        JSON.stringify({ event: "request_failed", input, fault: fault(error) }),
+      );
       response =
         !input &&
         request.method === "GET" &&
