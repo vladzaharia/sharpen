@@ -571,48 +571,53 @@ export function Everything({
           aria-label={finding && total ? "Results" : undefined}
         >
           {groups.map((group) => {
-            const shut = folds && !opened.includes(group.id);
+            // A group of one is that entry: no heading over it and nothing to fold.
+            const alone = !finding && group.entries.length === 1;
+            const shut = !alone && folds && !opened.includes(group.id);
             return (
               <section
                 key={group.id}
                 className="shell-everything__group"
                 data-group={group.id}
                 data-shut={shut || undefined}
+                data-alone={alone || undefined}
                 role={finding ? "group" : undefined}
                 aria-labelledby={finding ? `${own}${group.id}-name` : undefined}
               >
-                <h2
-                  className="shell-everything__heading"
-                  role={finding ? "presentation" : undefined}
-                >
-                  {folds ? (
-                    <button
-                      type="button"
-                      className="shell-everything__fold"
-                      aria-expanded={!shut}
-                      aria-controls={`${own}${group.id}`}
-                      // The fold keeps the group's name; what it holds is read after it.
-                      aria-describedby={
-                        shut ? `${own}${group.id}-holds` : undefined
-                      }
-                      onClick={() => fold(group.id)}
-                    >
-                      <GroupName group={group} plus={level === "plus"} />
-                      {shut && (
-                        <Inside group={group} words={app === "dashboard"} />
-                      )}
-                      {shut && (
-                        <span id={`${own}${group.id}-holds`} hidden>
-                          {group.entries.map(({ name }) => name).join(", ")}
-                        </span>
-                      )}
-                    </button>
-                  ) : (
-                    <span id={`${own}${group.id}-name`}>
-                      <GroupName group={group} plus={level === "plus"} />
-                    </span>
-                  )}
-                </h2>
+                {!alone && (
+                  <h2
+                    className="shell-everything__heading"
+                    role={finding ? "presentation" : undefined}
+                  >
+                    {folds ? (
+                      <button
+                        type="button"
+                        className="shell-everything__fold"
+                        aria-expanded={!shut}
+                        aria-controls={`${own}${group.id}`}
+                        // The fold keeps the group's name; what it holds is read after it.
+                        aria-describedby={
+                          shut ? `${own}${group.id}-holds` : undefined
+                        }
+                        onClick={() => fold(group.id)}
+                      >
+                        <GroupName group={group} plus={level === "plus"} />
+                        {shut && (
+                          <Inside group={group} words={app === "dashboard"} />
+                        )}
+                        {shut && (
+                          <span id={`${own}${group.id}-holds`} hidden>
+                            {group.entries.map(({ name }) => name).join(", ")}
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      <span id={`${own}${group.id}-name`}>
+                        <GroupName group={group} plus={level === "plus"} />
+                      </span>
+                    )}
+                  </h2>
+                )}
                 <ul
                   id={`${own}${group.id}`}
                   role={finding ? "presentation" : undefined}
