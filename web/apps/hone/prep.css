@@ -501,6 +501,12 @@
   .hone-prep__seen .hone-still {
     --still: 100%;
   }
+  /* A clip that has no picture yet shows the habit as large as a tile without a clip. */
+  .hone-prep__seen .hone-still__sign > .hone-prep__sign {
+    inline-size: 82%;
+    block-size: auto;
+    color: var(--film-ink);
+  }
   .hone-prep__other {
     display: grid;
     gap: 6px;
