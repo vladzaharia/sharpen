@@ -1,4 +1,5 @@
 import { InputError } from "../../errors";
+import { namesOf } from "../../people/facts";
 import { sha256Hex } from "../../sha256";
 import { recordWatchSets } from "../../training/away/actions";
 import { currentSet, exercise } from "../../training/away/session";
@@ -251,20 +252,23 @@ function available(sql: Sql, a: PracticeActor, numberFor?: TeamNumber) {
     .filter((id) => !blocked.has(id));
   // A live team role can be newer than the last member sync.
   if (a.personId && !ids.includes(a.personId)) ids.push(a.personId);
+  const called = namesOf(sql, ids);
   const roster = sql
-    .exec<{ id: string; name: string; number: string | null }>(
-      `SELECT x.id,x.name,x.number FROM people x
+    .exec<{ id: string; number: string | null }>(
+      `SELECT x.id,x.number FROM people x
        LEFT JOIN profiles p ON p.person_id=x.id LEFT JOIN members m ON m.id=p.discord_id
        WHERE x.id IN (SELECT value FROM json_each(?)) AND m.left_at IS NULL
-       ORDER BY x.name COLLATE NOCASE,x.id`,
+       ORDER BY x.id`,
       JSON.stringify(ids),
     )
     .toArray()
-    .map(({ id, name, number: fallback }): PracticePerson => {
+    .map(({ id, number: fallback }): PracticePerson => {
+      const name = called.get(id) ?? "Player";
       // Membership checks on writes need only the ids.
       const number = numberFor?.(id, fallback);
       return { id, name, ...(number ? { number } : {}) };
-    });
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
   return new Map(roster.map((p) => [p.id, p]));
 }
 function hydrate(

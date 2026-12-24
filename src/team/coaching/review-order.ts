@@ -38,7 +38,7 @@ function assignmentState(sql: SqlStorage, who: CoachingActor, r: RunRequest) {
   const selected = JSON.stringify(assignment.numbers.map((n) => n.personId));
   const players = sql
     .exec(
-      `SELECT p.id,p.name,p.number,f.discord_id,report.report,
+      `SELECT p.id,p.number,f.discord_id,report.report,
        (SELECT max(id) FROM team_audit WHERE team_id=g.team_id AND after=g.id
          AND subject='film-correction' AND person_id=p.id) AS correction
      FROM games g JOIN people p ON p.id IN (SELECT value FROM json_each(?2))

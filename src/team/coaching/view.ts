@@ -1,3 +1,4 @@
+import { nameOf, namesOf } from "../../people/facts";
 import { sha256Hex } from "../../sha256";
 import { seated } from "../availability";
 import { playerFilm } from "../film";
@@ -168,15 +169,15 @@ function gameView(
       : [];
   const unit = mates.length
     ? sql
-        .exec<{ id: string; name: string; number: string; slot: string }>(
-          `SELECT p.id,p.name,p.number,json_extract(m.value,'$.slot') slot
+        .exec<{ id: string; number: string; slot: string }>(
+          `SELECT p.id,p.number,json_extract(m.value,'$.slot') slot
            FROM json_each(?) m JOIN people p ON p.id=json_extract(m.value,'$.personId')
            WHERE p.merged_into IS NULL ORDER BY m.key`,
           JSON.stringify(mates),
         )
         .toArray()
         .map((p) => ({
-          name: p.name,
+          name: nameOf(sql, p.id),
           number: numberFor(p.id, p.number),
           position: seat(p.slot),
           self: p.id === a.personId,
@@ -237,10 +238,7 @@ function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
           JSON.stringify(list.map((r) => r.gameId)),
         )
         .toArray();
-      const name =
-        sql
-          .exec<{ name: string }>("SELECT name FROM people WHERE id=?", id)
-          .toArray()[0]?.name ?? "";
+      const name = nameOf(sql, id);
       const lines = gameLines(
         sql,
         id,
@@ -466,21 +464,28 @@ export function honeView(
           a.now,
         )
         .toArray();
-      data.corrections = sql
+      const corrections = sql
         .exec<{
           id: string;
           job: string;
-          player: string;
           number: number;
           color: number;
           at: number;
         }>(
-          `SELECT n.person_id id,n.job,p.name player,n.number,n.color,j.starts_at at
+          `SELECT n.person_id id,n.job,n.number,n.color,j.starts_at at
         FROM hone_numbers n JOIN hone_jobs j ON j.id=n.job JOIN people p ON p.id=n.person_id
         LEFT JOIN games g ON g.id=j.game_id WHERE j.team_id=? AND j.active=1 AND ${linkedFixture} AND n.disputed=1 ORDER BY j.starts_at DESC LIMIT 50`,
           a.teamId,
         )
         .toArray();
+      const called = namesOf(
+        sql,
+        corrections.map((c) => c.id),
+      );
+      data.corrections = corrections.map((c) => ({
+        ...c,
+        player: called.get(c.id) ?? "Player",
+      }));
     }
   }
   return data;
