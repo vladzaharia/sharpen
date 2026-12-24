@@ -480,8 +480,8 @@
   }
 
   /* What is focused or scrolled to stands clear of the bar. */
-  :root:has(.rally-board__bar) {
-    --stuck: 80px;
+  .rally-board :is(a, button, input, select, [tabindex]) {
+    scroll-margin-block-end: 80px;
   }
   /* The one thing to do now stays under the thumb. */
   .rally-board__bar {

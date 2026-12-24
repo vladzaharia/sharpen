@@ -423,9 +423,9 @@
     display: grid;
     justify-items: end;
   }
-}
 
-/* A sheet headed "Games" does not say it again. */
-[role="dialog"] .rally-day__own > .ui-group__head .ui-group__name {
-  display: none;
+  /* A sheet headed "Games" does not say it again. */
+  .rally-day__own > .ui-group__head .ui-group__name:where([role="dialog"] *) {
+    display: none;
+  }
 }
