@@ -137,6 +137,36 @@ public class ShellTest {
         });
     }
 
+    @Test public void onlyThePageReachesUnderTheClockAndTheKeyboardStillShortensIt() {
+        scenario.onActivity(activity -> {
+            SafeFrame frame = new SafeFrame(activity);
+            View page = new View(activity);
+            page.setId(R.id.web);
+            View cover = new View(activity);
+            frame.addView(page);
+            frame.addView(cover);
+            frame.reachesTop = true;
+            for (int keyboard : new int[] {0, 700}) {
+                ViewCompat.dispatchApplyWindowInsets(frame, new WindowInsetsCompat.Builder()
+                        .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 120, 0, 60))
+                        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                        .build());
+                frame.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
+                frame.layout(0, 0, 1080, 2400);
+                assertEquals(0, page.getTop());
+                assertEquals(2400 - Math.max(60, keyboard), page.getBottom());
+                assertEquals(120, cover.getTop());
+            }
+            frame.reachesTop = false;
+            frame.requestLayout();
+            frame.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.EXACTLY));
+            frame.layout(0, 0, 1080, 2400);
+            assertEquals(120, page.getTop());
+        });
+    }
+
     @Test public void tabletopStaysInPlaceAcrossKeyboardInsets() {
         scenario.onActivity(activity -> {
             SafeFrame frame = new SafeFrame(activity);

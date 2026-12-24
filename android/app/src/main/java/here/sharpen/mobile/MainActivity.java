@@ -29,8 +29,16 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.browser.auth.AuthTabIntent;
 import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.view.WindowCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /** Each product owns one browsing history and its own private cookie and web storage. */
@@ -182,9 +190,39 @@ public class MainActivity extends ComponentActivity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(client());
         device.bind(web);
+        bindTopEdge();
         WebClient.guardServiceWorkers(routes);
         frame.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** Keeps what scrolls under the clock readable, and its signs light or dark to match. */
+    private void bindTopEdge() {
+        // Without the script nothing keeps the clock readable, so the page stays below it.
+        frame.reachesTop &= WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
+        if (!frame.reachesTop) return;
+        // The client refuses every page that is not ours, and the message only picks a colour.
+        Set<String> any = Collections.singleton("*");
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try (InputStream script = getAssets().open("top-edge.js")) {
+                ByteArrayOutputStream text = new ByteArrayOutputStream();
+                byte[] part = new byte[4096];
+                for (int read = script.read(part); read > 0; read = script.read(part)) text.write(part, 0, read);
+                WebViewCompat.addDocumentStartJavaScript(web, text.toString("UTF-8"), any);
+            } catch (IOException missing) {
+                throw new IllegalStateException(missing);
+            }
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "sharpenTop", any, (view, message, source, main, reply) -> {
+                if (main && view == web) darkClock("light".equals(message.getData()));
+            });
+        }
+    }
+
+    private void darkClock(boolean dark) {
+        WindowCompat.getInsetsController(getWindow(), frame).setAppearanceLightStatusBars(dark);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -516,6 +554,7 @@ public class MainActivity extends ComponentActivity {
         reason.setText(getString(message, getString(R.string.app_name)));
         boolean home = !routes.home.equals(destination);
         recovery.findViewById(R.id.home).setVisibility(home ? View.VISIBLE : View.GONE);
+        darkClock(false);
         recovery.setVisibility(View.VISIBLE);
         if (app) offline.load(calendarLink == null ? failed : calendarLink);
         else offline.hide();
