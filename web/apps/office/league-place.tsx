@@ -137,17 +137,7 @@ export function LeaguePlace({
       paint="snow"
       low
       sign={PLACES[at].sign}
-      fact={
-        sources.length === 1 && (
-          <span
-            className="office-league__name"
-            title={sources[0]?.name}
-            data-gives-way
-          >
-            {sources[0]?.name}
-          </span>
-        )
-      }
+      fact={count > 0 && `${count} to decide`}
       action={
         <div className="office-league__do">
           {action}

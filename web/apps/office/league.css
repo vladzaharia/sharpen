@@ -314,10 +314,4 @@
       justify-content: flex-start;
     }
   }
-
-  @media (max-width: 40em) {
-    .office-league__name {
-      display: none;
-    }
-  }
 }

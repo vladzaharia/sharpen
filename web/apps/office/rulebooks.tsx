@@ -47,6 +47,7 @@ export function RulebooksPage({
   const { guild } = useWorkspace();
   const query = useQuery(leagueSourcesQuery(guild));
   const books = query.data?.rulebooks?.books;
+  const on = books?.filter((book) => book.enabled).length;
   return (
     <Place
       id="office-rulebooks"
@@ -54,7 +55,7 @@ export function RulebooksPage({
       paint="snow"
       low
       sign={<Sign of="rulebooks" />}
-      fact={books && `${books.filter((book) => book.enabled).length} on`}
+      fact={on ? `${on} on` : undefined}
       wide
     >
       <Styles href={css} />

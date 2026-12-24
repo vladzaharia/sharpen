@@ -74,6 +74,7 @@ export function RolesPage({
   const value = (field: SectionField, ids: readonly string[]) =>
     ids.map(name).join(", ") || blank(field);
   const chosen = rows.find((row) => row.field.id === open);
+  const set = rows.filter((row) => row.ids.length).length;
   return (
     <Place
       id="office-roles"
@@ -81,7 +82,7 @@ export function RolesPage({
       paint="snow"
       low
       sign={<Sign of="roles" />}
-      fact={`${rows.filter((row) => row.ids.length).length} set`}
+      fact={set > 0 && `${set} set`}
       wide
     >
       <Styles href={css} />
