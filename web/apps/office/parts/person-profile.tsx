@@ -8,9 +8,14 @@ import {
   Phone,
   Printer,
 } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import { Sweater, type SweaterColors } from "../../../../packages/ui/src";
-import { monthDay } from "../../../../src/core/game-clock";
+import {
+  cancelReservationLines,
+  cancelReservationTitle,
+  reservationCancelled,
+} from "../../../../src/copy";
+import { monthDay, shortDay } from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { officeAccess } from "../../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
@@ -33,8 +38,16 @@ import {
   ManagerPhone,
   Preference,
 } from "../../../staff-profile-edit";
-import { HollowValue, StatusBadge, toast, when } from "../../../ui";
+import {
+  ConfirmDialog,
+  HollowValue,
+  StatusBadge,
+  toast,
+  when,
+} from "../../../ui";
+import { useWrite } from "../../../use-write";
 import { scopedSearch, useWorkspace } from "../../../workspace";
+import { Loses } from "../links";
 import { OfficePane, type PaneRow } from "./office-pane";
 import css from "./person-pane.css?url";
 
@@ -264,6 +277,62 @@ export function PersonStyles() {
   return <Styles href={css} />;
 }
 
+/** A person's reservations, each one still to come with its way out. */
+function CancellableReservations({
+  data,
+  name,
+}: {
+  data: NonNullable<Person["data"]>;
+  name: string;
+}) {
+  const { guild } = useWorkspace();
+  const write = useWrite(guild, data.csrf, true);
+  const [asked, setAsked] = useState<
+    NonNullable<Person["data"]>["profile"]["reservations"][number] | null
+  >(null);
+  const day = asked
+    ? shortDay(asked.starts_at, data.timeZone ?? DEFAULT_TIMEZONE)
+    : "";
+  const close = () => {
+    setAsked(null);
+    write.reset();
+  };
+  return (
+    <>
+      <Reservations data={data} memberApp={false} onCancel={setAsked} />
+      {asked && (
+        <ConfirmDialog
+          title={cancelReservationTitle(name)}
+          confirm="Cancel reservation"
+          cancel="Keep it"
+          tone="danger"
+          busy={write.isPending}
+          error={write.error}
+          onClose={close}
+          onConfirm={() =>
+            write.mutate(
+              {
+                action: "reservation-cancel",
+                profileId: data.profile.discord_id,
+                sessionId: asked.session_id,
+                slot: asked.slot,
+              },
+              {
+                onSuccess: () => {
+                  toast(reservationCancelled(name, day));
+                  close();
+                },
+              },
+            )
+          }
+        >
+          <Loses lines={cancelReservationLines(name, day)} />
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
 /** One step of a person's profile, standing where the person stood. */
 export function ProfileTask({
   task,
@@ -326,7 +395,7 @@ export function ProfileTask({
         {task === "history" ? (
           <PastSharpenings data={data} />
         ) : (
-          <Reservations data={data} memberApp={false} />
+          <CancellableReservations data={data} name={name} />
         )}
       </OfficePane>
     );

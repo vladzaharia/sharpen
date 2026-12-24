@@ -360,7 +360,11 @@ function reservationStatus(r: Profile["reservations"][number]) {
 export function Reservations({
   data,
   memberApp,
-}: Pick<View, "data" | "memberApp">) {
+  onCancel,
+}: Pick<View, "data" | "memberApp"> & {
+  /** Offered on a reservation that has not happened yet. */
+  onCancel?: (row: View["data"]["profile"]["reservations"][number]) => void;
+}) {
   const { profile, hollows, timeZone } = data;
   return (
     <section className="staff-section">
@@ -408,6 +412,13 @@ export function Reservations({
                       )}
                   </span>
                   {status && <StatusBadge status={status} />}
+                  {onCancel &&
+                    !r.cancelled &&
+                    !r.completed_at &&
+                    !r.outcome &&
+                    r.starts_at * 1000 > Date.now() && (
+                      <Button onClick={() => onCancel(r)}>Cancel</Button>
+                    )}
                 </div>
               </li>
             );

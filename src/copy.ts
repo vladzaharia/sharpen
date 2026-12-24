@@ -1965,3 +1965,12 @@ export const FIND_CHANNEL = "Find a channel";
 export const KNOWN_DISCORD = "In Discord";
 export const KNOWN_LEAGUE = "In the league";
 export const NOT_LINKED = "Not linked";
+
+export const cancelReservationTitle = (name: string) =>
+  `Cancel ${name}’s reservation?`;
+export const cancelReservationLines = (name: string, day: string) => [
+  `The slot on ${day}. Anybody can take it.`,
+  `${name} gets a message.`,
+];
+export const reservationCancelled = (name: string, day: string) =>
+  `${day} cancelled. Told ${name}`;
