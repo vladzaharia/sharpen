@@ -19,6 +19,7 @@ import {
   ListRow,
   Options,
   Panel,
+  Poster,
   RowList,
   SelectField,
 } from "../../../../packages/ui/src";
@@ -57,8 +58,10 @@ import { RinkPlace } from "../../../rinks/place";
 import { plural, stamp } from "../../../team/format";
 import { clubDates, clubDay } from "../club-zone";
 import { opportunityFor } from "../learning";
+import { iceStyle } from "../lesson/ice";
 import { PlayerSpacing } from "../observations";
 import { coachingSetup, drillFor } from "../training-choice";
+import { Band, MINE, Rink } from "./band";
 import { Control } from "./control";
 import { Drill, Examples, Findings, FindingTitle } from "./findings";
 import { GameCues } from "./focus";
@@ -321,7 +324,7 @@ function Report({
   const repeated = focus && topics[focus.key].drill === drill;
   const same = repeated && drillFor(focus.key)?.detail === coachingSetup(drill);
   return (
-    <Panel>
+    <div className="hr-report">
       <div className="hr-tight">
         <h2>Film report</h2>
         {review.focus && <p>{review.focus}</p>}
@@ -349,7 +352,7 @@ function Report({
           group={repeated ? previewDrill(drill)?.players : undefined}
         />
       )}
-    </Panel>
+    </div>
   );
 }
 
@@ -379,34 +382,63 @@ export function Players({
       return [{ id, name: info.name, jersey, latest, games: dates.length }];
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  if (!list.length) return <Empty>No player reviews yet.</Empty>;
+  const me = data.practice.self?.id;
+  const head = { id: MINE.id, title: "Player coaching" };
+  if (!list.length)
+    return (
+      <div className="hone-frame hr-players" style={iceStyle}>
+        <Band head={head} paint="steel">
+          <Rink />
+          <Poster lines={["Nobody has", "film yet"]} cap={0.16} />
+          {surface.visit && (
+            <Button
+              variant="primary"
+              size="big"
+              className="hone-frame__act"
+              onClick={() => surface.visit?.({ page: "video" })}
+            >
+              <Clapperboard size={20} aria-hidden />
+              Add film
+            </Button>
+          )}
+        </Band>
+      </div>
+    );
   return (
-    <RowList label="Players" cells={{ lead: true, last: true }}>
-      {viewerFirst(list, (p) => p.id === data.practice.self?.id).map((p) => (
-        <ListRow
-          key={p.id}
-          item={p.id}
-          lead={<JerseyDisc number={p.jersey?.number} size={40} />}
-          name={p.name}
-          meta={
-            <>
-              {p.jersey && (
-                <span className="sr-only">#{p.jersey.number} · </span>
-              )}
-              {[p.jersey?.color, plural(p.games, "game"), clubDay(p.latest.at)]
-                .filter(Boolean)
-                .join(" · ")}
-            </>
-          }
-          open={
-            <button
-              type="button"
-              onClick={() => open({ name: "review", player: p.id, game })}
+    <div className="hone-frame hr-players" style={iceStyle}>
+      <Band head={head} paint="plus">
+        <RowList label="Players" cells={{ lead: true, last: true }}>
+          {viewerFirst(list, (p) => p.id === me).map((p) => (
+            <ListRow
+              key={p.id}
+              item={p.id}
+              lead={<JerseyDisc number={p.jersey?.number} size={40} />}
+              name={p.name}
+              meta={
+                <>
+                  {p.jersey && (
+                    <span className="sr-only">#{p.jersey.number} · </span>
+                  )}
+                  {[
+                    p.jersey?.color,
+                    plural(p.games, "game"),
+                    clubDay(p.latest.at),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </>
+              }
+              open={
+                <button
+                  type="button"
+                  onClick={() => open({ name: "review", player: p.id, game })}
+                />
+              }
             />
-          }
-        />
-      ))}
-    </RowList>
+          ))}
+        </RowList>
+      </Band>
+    </div>
   );
 }
 
