@@ -40,7 +40,7 @@ function person(id, name, number) {
     registered_at: now * 1000,
     preferred_hollow: half,
     current_hollow: half,
-    team_name: "Blue Team",
+    team_name: "Ice Owls",
     codes: [],
     history: [],
     reservations: [],
@@ -49,11 +49,11 @@ function person(id, name, number) {
 }
 
 async function mockGrind(page, origin) {
-  const next = person("31", "Sam Chen", "0");
-  const change = person("32", "Morgan Li", "12");
-  const reviewed = person("33", "Kim Lee", "00");
-  const walk = person("34", "Casey Park", "19");
-  const guest = person("35", "Alex Roy", "21");
+  const next = person("31", "Germaine", "0");
+  const change = person("32", "Boodram", "27");
+  const reviewed = person("33", "Hollander", "00");
+  const walk = person("34", "Bergeron", "8");
+  const guest = person("35", "Somerfeld", "9");
   for (const [slot, player] of [next, change, reviewed].entries()) {
     const done = player === reviewed;
     player.reservations.push({
@@ -368,7 +368,7 @@ export async function grind({
     // A live work form stays mounted behind Scan. Returning to it keeps
     // the draft and re-enables only this skater's contextual tasks.
     await show("", event);
-    await pairPage("Sam Chen");
+    await pairPage("Germaine");
     const editor = page.locator(".shell-side--task");
     await editor.waitFor();
     const passes = editor.locator(".grind-pair__step input");
@@ -395,7 +395,7 @@ export async function grind({
     await step("identity", "1 of 3", null);
     await page.keyboard.press("Escape");
     await cue.waitFor({ state: "detached" });
-    await closeKeeping("Sam Chen", "5");
+    await closeKeeping("Germaine", "00");
 
     // Opening a label dialog or reading the inventory does not look up a code,
     // print or create a batch. The chooser can lead back to the actual Bench.
@@ -426,7 +426,7 @@ export async function grind({
   async function edges() {
     // A selected player is never lost to the chooser, a cue or a keyboard dismissal.
     await show("", event);
-    await pairPage("Sam Chen");
+    await pairPage("Germaine");
     await chooseWork("Finish a pair");
     await step("identity", "1 of 3", null);
     await page.keyboard.press("Escape");
@@ -444,7 +444,7 @@ export async function grind({
       await button(work, "Tours").waitFor();
       assert.equal(await passes.inputValue(), "5");
     }
-    await closeKeeping("Sam Chen", "5");
+    await closeKeeping("Germaine", "00");
 
     // The pair in hand is the first in the server's order. A roster poll
     // retires the guide instead of pointing it at another skater.
@@ -457,7 +457,7 @@ export async function grind({
       completed_at: now * 1000,
     });
     await page.clock.fastForward(5500);
-    await page.getByRole("heading", { name: /Morgan Li/ }).waitFor();
+    await page.getByRole("heading", { name: /Boodram/ }).waitFor();
     await cue.waitFor({ state: "detached" });
 
     // A changed hollow has one more thing to check, on the bench and on the
@@ -468,7 +468,7 @@ export async function grind({
     await step("passes", "3 of 4");
     await step("change", "4 of 4");
     await done();
-    await pairPage("Morgan Li");
+    await pairPage("Boodram");
     await chooseWork("Check the hollow");
     await step("requested", "1 of 4", null);
     await step("actual", "2 of 4");
@@ -503,7 +503,7 @@ export async function grind({
     await show("", event);
     await latest.waitFor();
     assert.equal(
-      await latest.textContent().then((t) => t.includes("Sam Chen")),
+      await latest.textContent().then((t) => t.includes("Germaine")),
       true,
     );
     await chooseTour(page, "Review a receipt");
@@ -537,7 +537,7 @@ export async function grind({
     const record = page.getByRole("dialog");
     await button(record, "Done").click();
     await record.waitFor({ state: "detached" });
-    await search.fill("Casey");
+    await search.fill("Bergeron");
     await latest.waitFor();
     await review();
     await step("walk-receipt", "3 of 3", null);
@@ -564,7 +564,7 @@ export async function grind({
       user_id: server.guest.discord_id,
     });
     await show("/walk-in");
-    await find("Alex");
+    await find("Wu");
     await chooseWork("Review a receipt");
     await step("walk-receipt", null, null);
     await done();
@@ -617,7 +617,7 @@ export async function grind({
     await step("add-label-options", "4 of 5");
     await step("add-find", "5 of 5");
     await done();
-    await find("Alex");
+    await find("Wu");
     await work.getByText("Walk-in", { exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("event"), session.id);
     await closeWork();
@@ -667,9 +667,9 @@ export async function grind({
       .getByRole("searchbox", { name: "Name, number or team" });
     await lookup.waitFor();
     await offer(page).waitFor({ state: "detached" });
-    await lookup.fill("Alex");
+    await lookup.fill("Wu");
     await lookup.press("/");
-    assert.equal(await lookup.inputValue(), "Alex/");
+    assert.equal(await lookup.inputValue(), "Wu/");
     await page.keyboard.press("Escape");
     await lookup.waitFor({ state: "detached" });
     assert.deepEqual(tours.writes, []);
@@ -725,7 +725,7 @@ export async function grind({
 
     // The same tasks on the pair's own page.
     await show("", event);
-    await pairPage("Sam Chen");
+    await pairPage("Germaine");
     await chooseWork("Check the hollow");
     await step("requested", "1 of 3", null);
     await step("actual", "2 of 3");
@@ -790,7 +790,7 @@ export async function grind({
     await step("label-options", "2 of 3");
     await step("find", "3 of 3");
     await done();
-    await find("Alex");
+    await find("Wu");
     await work.getByText(/Walk-in, no session/).waitFor();
     await chooseWork("Check the hollow");
     await step("preferred", "1 of 3", null);

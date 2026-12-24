@@ -35,11 +35,11 @@ const grants = {
 };
 /** One label each, by the last letter of its code. */
 const people = {
-  sam: { id: "100000000000000110", name: "Sam Chen", number: "9" },
-  priya: { id: "100000000000000111", name: "Priya Shah", number: "41" },
-  jordan: { id: "100000000000000112", name: "Jordan Lee", number: "0" },
-  namesake: { id: "100000000000000113", name: "Sam Chen", number: "00" },
-  alex: { id: "100000000000000114", name: "Alex Skater", number: "77" },
+  sam: { id: "100000000000000110", name: "Germaine", number: "00" },
+  priya: { id: "100000000000000111", name: "Nat", number: "41" },
+  jordan: { id: "100000000000000112", name: "Miigwan", number: "0" },
+  namesake: { id: "100000000000000113", name: "Germaine", number: "00" },
+  alex: { id: "100000000000000114", name: "Shoresy", number: "69" },
 };
 const codes = {
   sam: "0123456789AA",
@@ -396,7 +396,7 @@ const checks = {
       ["Saturday skate", "Late skate"],
     );
     await t.click("Open label", form);
-    const pair = t.task("Sam Chen");
+    const pair = t.task("Germaine");
     // The pair says whose it is: the slot and the number tell two of a name apart.
     await pair.getByText(/^Slot 4,/).waitFor();
     await pair.getByText("#9", { exact: true }).waitFor();
@@ -409,7 +409,7 @@ const checks = {
     assert.equal(await t.passes(pair).inputValue(), "10");
     await pair.getByText("20 cycles").first().waitFor();
     // What the player prefers and what is on the blades now are both told.
-    const change = t.by("button", "Change Sam Chen’s hollows", pair);
+    const change = t.by("button", "Change Germaine’s hollows", pair);
     // Its word stays in one piece beside a long name.
     const lines = await change.evaluate((node) => {
       const word = document.createRange();
@@ -506,7 +506,7 @@ const checks = {
   async "a finished pair opens its receipt"(t) {
     t.finish(t.people.sam, 10);
     await t.label("sam");
-    const receipt = t.task("Sam Chen’s receipt");
+    const receipt = t.task("Germaine’s receipt");
     const rows = receipt.getByRole("definition");
     await receipt.getByText("Already recorded at").waitFor();
     await rows.filter({ hasText: /^20 cycles/ }).waitFor();
@@ -522,8 +522,8 @@ const checks = {
   async "a record is corrected to not sharpened"(t) {
     t.finish(t.people.sam, 10);
     await t.label("sam");
-    await t.click("Correct", t.task("Sam Chen’s receipt"));
-    const fix = t.task("Correct Sam Chen");
+    await t.click("Correct", t.task("Germaine’s receipt"));
+    const fix = t.task("Correct Germaine");
     await fix.getByText(/20 cycles go back on the/).waitFor();
     await t.click("Not sharpened", fix);
     await fix.waitFor({ state: "hidden" });
@@ -537,7 +537,7 @@ const checks = {
       event: t.session.id,
       reservation: t.people.sam.id,
     });
-    const receipt = t.task("Sam Chen’s receipt");
+    const receipt = t.task("Germaine’s receipt");
     await receipt.getByText("Not sharpened").first().waitFor();
     assert.equal(await receipt.getByText("20 cycles").count(), 0);
   },
@@ -552,7 +552,7 @@ const checks = {
         .render()
         .asPng(),
     });
-    await t.passes(t.task("Sam Chen")).waitFor();
+    await t.passes(t.task("Germaine")).waitFor();
   },
   async "the camera reads one label after another"(t) {
     await t.page.addInitScript(camera);
@@ -607,7 +607,7 @@ const checks = {
     const box = find.getByRole("searchbox");
     const rows = find.getByRole("listitem").getByRole("button");
     // Two of a name are told apart, and Enter does not choose between them.
-    await box.fill("Sam Chen");
+    await box.fill("Germaine");
     await rows.nth(1).waitFor();
     assert.equal(await rows.count(), 2);
     assert.notEqual(
@@ -619,10 +619,10 @@ const checks = {
     assert.equal(await rows.count(), 2);
     // A team finds its players, and the keys alone open one.
     await box.fill("Ice Owls");
-    await rows.filter({ hasText: "Alex Skater" }).waitFor();
+    await rows.filter({ hasText: "Shoresy" }).waitFor();
     await box.press("ArrowDown");
     await t.page.keyboard.press("Enter");
-    await t.task("Alex Skater").waitFor();
+    await t.task("Shoresy").waitFor();
   },
   async "a wrong code is said and stays to be mended"(t) {
     await t.page.addInitScript(camera);
@@ -670,7 +670,7 @@ const checks = {
     await t.passes(pair).waitFor();
     // A reload does not ask again.
     await t.page.reload();
-    pair = t.task("Alex Skater");
+    pair = t.task("Shoresy");
     await t.passes(pair).waitFor();
     assert.equal(await t.by("form", "Open label").count(), 0);
     await t.click("Sharpened", pair);
@@ -686,8 +686,8 @@ const checks = {
     t.state.walkups = [
       {
         user_id: t.people.alex.id,
-        name: "Alex Skater",
-        number: "77",
+        name: "Shoresy",
+        number: "69",
         hollow_id: FIVE,
         passes_per_blade: 9,
         cycles: 18,
@@ -707,7 +707,7 @@ const checks = {
       },
     ];
     await t.label("alex");
-    const receipt = t.task("Alex Skater’s receipt");
+    const receipt = t.task("Shoresy’s receipt");
     await receipt.getByText("18 cycles").first().waitFor();
     for (const name of ["Sharpened", "Sharpen again", "Correct"])
       assert.equal(await t.by("button", name, receipt).count(), 0);
@@ -723,18 +723,18 @@ const checks = {
     await total.waitFor();
     // In the order of the slots, with the hollow that was cut and the one booked.
     assert.deepEqual(await rows.locator("strong").allTextContents(), [
-      "Sam Chen",
-      "Priya Shah",
-      "Jordan Lee",
-      "Sam Chen",
+      "Germaine",
+      "Nat",
+      "Miigwan",
+      "Germaine",
     ]);
     await rows.first().getByText("13 passes, was 1/2").waitFor();
     await t.shot("session");
     // A number is matched whole: 0 is not 00.
     const box = t.page.getByRole("searchbox", { name: "Name or number" });
     for (const [term, number] of [
-      ["#0", "Jordan Lee"],
-      ["00", "Sam Chen"],
+      ["#0", "Miigwan"],
+      ["00", "Germaine"],
     ]) {
       await box.fill(term);
       await rows.nth(1).waitFor({ state: "detached" });

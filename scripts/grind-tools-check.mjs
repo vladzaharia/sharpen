@@ -592,14 +592,14 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
     starts_at: session.startsAt + slot * 480,
     ...more,
   });
-  const done = booking("100000000000000151", "Alex Skater", 1, {
+  const done = booking("100000000000000151", "Shoresy", 69, {
     completed_at: Date.now(),
     outcome: "sharpened",
     actual_hollow_id: HALF,
     actual_cycles_per_blade: 6,
     actual_pairs: 1,
   });
-  const waiting = booking("100000000000000152", "Morgan Li", 2);
+  const waiting = booking("100000000000000152", "Boodram", 27);
   let reservations = [done, waiting];
   const roster = (route) =>
     route.fulfill({
@@ -670,8 +670,8 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
   const list = by("list", "Reservations");
   const row = (name) => list.getByRole("button", { name: new RegExp(name) });
   await by("button", "Reviewed").click();
-  await row("Morgan Li").waitFor({ state: "hidden" });
-  await row("Alex Skater").click();
+  await row("Boodram").waitFor({ state: "hidden" });
+  await row("Shoresy").click();
   const before = writes.length;
   await by("button", "Correct outcome").click();
   await by("button", "Not sharpened").click();
@@ -685,7 +685,7 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await usage.getByText("0 cycles", { exact: true }).first().waitFor();
   await by("button", "All").click();
-  await row("Morgan Li").click();
+  await row("Boodram").click();
   const editor = page.getByRole("dialog");
   await editor.waitFor();
   reservations = [done];

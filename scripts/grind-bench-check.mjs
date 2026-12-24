@@ -45,7 +45,7 @@ async function bench(browser, width) {
       return { json: { saved: true, completedAt: now * 1000 } };
     },
   };
-  state.skaters = ["Sam Chen", "Priya Shah"].map((name, i) => ({
+  state.skaters = ["Germaine", "Nat"].map((name, i) => ({
     user_id: `10000000000000011${i}`,
     name,
     number: ["9", "41"][i],
@@ -63,7 +63,7 @@ async function bench(browser, width) {
   state.walkups = [];
   const jordan = {
     user_id: "100000000000000112",
-    name: "Jordan Lee",
+    name: "Miigwan",
     number: "0",
     hollow_id: "radius-5_8",
     hollow_change: 0,
@@ -248,15 +248,15 @@ const checks = {
   async "a pair found keeps what is set on it"(t) {
     await t.pickHollow();
     await t.passes(t.front).fill("12");
-    const sheet = t.task("Sam Chen");
-    await (await t.find()).getByRole("button", { name: /Sam Chen/ }).click();
+    const sheet = t.task("Germaine");
+    await (await t.find()).getByRole("button", { name: /Germaine/ }).click();
     await sheet.getByRole("button", { name: /^5\/8/, pressed: true }).waitFor();
     assert.equal(await t.passes(sheet).inputValue(), "12");
     await t.passes(sheet).fill("14");
     await t.click("Close", sheet);
     await sheet.waitFor({ state: "hidden" });
     assert.equal(await t.passes(t.front).inputValue(), "14");
-    await (await t.find()).getByRole("button", { name: /Sam Chen/ }).click();
+    await (await t.find()).getByRole("button", { name: /Germaine/ }).click();
     await sheet.getByRole("button", { name: /^Sharpened/ }).click();
     await t.by("button", /^Confirm \d+ passes$/).click();
     await t.page.waitForTimeout(500);
@@ -285,7 +285,7 @@ const checks = {
     await t.more("Scan");
     await t.click("Code");
     await t.enterCode();
-    await t.click("Sharpened", t.task("Sam Chen"));
+    await t.click("Sharpened", t.task("Germaine"));
     await t.page.locator(".grind-scan__ran").waitFor();
     await t.click("Code");
     await t.task("Enter code").waitFor();
@@ -296,10 +296,10 @@ const checks = {
     await t.more("Scan");
     await t.click("Code");
     await t.enterCode();
-    await t.click("Sharpened", t.task("Sam Chen"));
+    await t.click("Sharpened", t.task("Germaine"));
     const card = t.page.locator(".grind-scan__how");
     await card.getByText("1 of 3 done").waitFor({ timeout: 5000 });
-    await card.getByText("Jordan Lee").waitFor({ timeout: 5000 });
+    await card.getByText("Miigwan").waitFor({ timeout: 5000 });
   },
   async "a Walk-in recorded from its label is counted"(t) {
     await walkInBetween(t);
@@ -307,10 +307,10 @@ const checks = {
     await t.more("Scan");
     await t.click("Code");
     await t.enterCode();
-    await t.click("Sharpened", t.task("Jordan Lee"));
+    await t.click("Sharpened", t.task("Miigwan"));
     const card = t.page.locator(".grind-scan__how");
     await card.getByText("1 of 3 done").waitFor({ timeout: 5000 });
-    await card.getByText("Sam Chen").waitFor({ timeout: 5000 });
+    await card.getByText("Germaine").waitFor({ timeout: 5000 });
   },
   async "an Undo without a signal can be tried again"(t) {
     let lost = true;
@@ -339,14 +339,14 @@ const checks = {
     await t.more("Scan");
     await t.click("Code");
     await t.enterCode();
-    await t.click("Sharpened", t.task("Priya Shah"));
+    await t.click("Sharpened", t.task("Nat"));
     await undone();
   },
   async "a Walk-in who has the hollow picked takes the usual passes"(t) {
     for (const skater of t.state.skaters) t.state.finish(skater.user_id);
     t.state.walkIn({ hollow_change: 1, current: "radius-1_2" });
     await t.refresh();
-    await t.front.getByText("Jordan Lee").first().waitFor();
+    await t.front.getByText("Miigwan").first().waitFor();
     await t.click("Hollow", t.front);
     const hollows = t.task("Hollow");
     // The sheet takes no press in the first moment it opens.
@@ -361,8 +361,8 @@ const checks = {
     // Beside the bench, the pane leaves the record to the bench's own button.
     if (t.page.viewportSize().width > 390) return;
     t.state.act = () => null;
-    await t.more("Sam Chen’s pair");
-    const page = t.task("Sam Chen");
+    await t.more("Germaine’s pair");
+    const page = t.task("Germaine");
     await t.by("button", "Sharpened", page).click();
     await page.getByText("Not saved.").waitFor();
     await t.click("Close", page);
@@ -377,7 +377,7 @@ const checks = {
     for (const skater of t.state.skaters) t.state.finish(skater.user_id);
     t.state.walkIn();
     await t.refresh();
-    await t.front.getByText("Jordan Lee").first().waitFor();
+    await t.front.getByText("Miigwan").first().waitFor();
     t.state.act = () => null;
     await t.more("Take off the bench");
     await t.click("Take off the bench", t.page.getByRole("dialog"));
@@ -387,7 +387,7 @@ const checks = {
     await t.page.getByText("All pairs done", { exact: true }).waitFor();
     t.state.walkIns.push(gone);
     await t.refresh();
-    await t.front.getByText("Jordan Lee").first().waitFor();
+    await t.front.getByText("Miigwan").first().waitFor();
     assert.equal(await t.front.getByText("Not saved").count(), 0);
   },
   async "a finished pair is listed at its time"(t) {
@@ -400,7 +400,7 @@ const checks = {
     })
       .format(t.now * 1000)
       .split(/\s/)[0];
-    const row = (await t.find()).getByRole("button", { name: /Priya Shah/ });
+    const row = (await t.find()).getByRole("button", { name: /Nat/ });
     await row.getByText(`Done ${said}`).waitFor();
   },
   async "assigning a label without a signal says so"(t) {
@@ -409,9 +409,9 @@ const checks = {
     await t.enterCode();
     await t.click("Assign label");
     const task = t.task("Assign label");
-    await task.getByRole("button", { name: /Sam Chen/ }).waitFor();
+    await task.getByRole("button", { name: /Germaine/ }).waitFor();
     await t.page.context().setOffline(true);
-    await task.getByRole("button", { name: /Sam Chen/ }).click();
+    await task.getByRole("button", { name: /Germaine/ }).click();
     await task.getByRole("alert").waitFor({ timeout: 5000 });
     assert.equal(await t.by("button", "Close", task).isDisabled(), false);
     await t.page.context().setOffline(false);
@@ -432,16 +432,16 @@ const checks = {
       await t.click("Undo");
     };
     await t.more("Scan");
-    await record("Sam Chen");
+    await record("Germaine");
     await t.click("Open");
-    const receipt = t.task("Sam Chen’s receipt");
+    const receipt = t.task("Germaine’s receipt");
     await receipt.waitFor();
     await t.click("Close", receipt);
     await receipt.waitFor({ state: "hidden" });
     refusal = "Undo is closed.";
     t.state.label = t.state.skaters[1].user_id;
-    await record("Priya Shah");
-    await t.task("Correct Priya Shah").waitFor();
+    await record("Nat");
+    await t.task("Correct Nat").waitFor();
   },
   async "taking the new ring forgets the refused write"(t) {
     t.state.act = () => {
@@ -471,7 +471,7 @@ const checks = {
       .getByRole("button", { name: /1 done/ })
       .first()
       .waitFor({ state: "hidden" });
-    const strip = t.page.getByRole("button", { name: /Sam Chen/ }).first();
+    const strip = t.page.getByRole("button", { name: /Germaine/ }).first();
     // The bench may show the pairs closed, with the one to take back among them.
     await strip.or(t.front).first().waitFor();
     if (!(await t.front.count())) await strip.click();

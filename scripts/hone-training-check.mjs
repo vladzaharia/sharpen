@@ -255,7 +255,7 @@ export function checkDraft(capture) {
     await sheet.getByText(/shared ice in multiple sessions/).waitFor();
     assert.doesNotMatch(
       (await sheet.textContent()) ?? "",
-      /Kim Lee|Max Hill|rating|Swap players/,
+      /Hollander|Reilly|rating|Swap players/,
     );
     await capture(t, "rally-lines");
     await sheet.getByRole("link", { name: "Open lineup" }).click();
@@ -263,13 +263,13 @@ export function checkDraft(capture) {
     await button("Lineup setup").click();
     await page.getByRole("button", { name: /^Why these lines/ }).click();
     assert.equal(new URL(page.url()).searchParams.get("tab"), "lineup");
-    await sheet.getByText("Kim Lee", { exact: true }).waitFor();
+    await sheet.getByText("Hollander", { exact: true }).waitFor();
     await sheet.getByText("Less experience together").waitFor();
     await sheet.getByText("Scouting only").waitFor();
     await capture(t, "rally-compare");
     await button("Swap players").click();
     const confirm = page.getByRole("dialog", {
-      name: "Swap Kim Lee and Max Hill?",
+      name: "Swap Hollander and Reilly?",
     });
     await confirm.getByRole("button", { name: "Cancel" }).click();
     await button("Swap players").waitFor();
@@ -288,7 +288,7 @@ export function checkProgress(capture) {
     const { page } = t;
     const { select, heading, button } = controls(t);
     await visitHone(page, "Reviews");
-    if (staff) await controls(t).audience(/Kim Lee/);
+    if (staff) await controls(t).audience(/Hollander/);
     const summary = page.getByRole("region", { name: "Overall review" });
     await summary.waitFor();
     const notes = (await summary.locator(".hr-advice").textContent()) ?? "";
@@ -343,10 +343,10 @@ export function checkProgress(capture) {
     await summary.waitFor();
     assert.equal(await summary.locator(".hr-advice").textContent(), notes);
     if (staff) {
-      await controls(t).audience(/Blue Team/);
+      await controls(t).audience(/Ice Owls/);
       await heading("Reviews");
       assert.equal(await summary.count(), 0);
-      await controls(t).audience(/Kim Lee/);
+      await controls(t).audience(/Hollander/);
       await summary.waitFor();
       assert.equal(await game.textContent(), "Overall");
     }
@@ -379,7 +379,7 @@ export function checkCoaching(capture) {
     const title = staff ? "Player review" : "My review";
     if (staff) {
       await heading("Reviews");
-      await controls(t).audience(/Kim Lee/);
+      await controls(t).audience(/Hollander/);
     }
     await heading(title);
     const period = select("Game");

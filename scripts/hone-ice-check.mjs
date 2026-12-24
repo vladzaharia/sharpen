@@ -321,7 +321,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       });
       const game = page.getByRole("combobox", { name: "Game", exact: true });
       await game.click();
-      await page.getByRole("option", { name: /Ice Hogs/ }).click();
+      await page.getByRole("option", { name: /Northshore/ }).click();
       await page.waitForURL((url) => url.searchParams.has("game"));
       await overall.waitFor({ state: "hidden" });
       assert.equal(await skater.getAttribute("aria-pressed"), "true");

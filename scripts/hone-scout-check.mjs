@@ -22,8 +22,8 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
     page.getByRole("heading", { name, exact: true }).waitFor();
   const game = page.getByRole("combobox", { name: "Game", exact: true });
   const figures = page.locator(".game-figures dd");
-  const direct = button("Head to head · Blue Team");
-  const watch = button("Watch 2:44 · Inside pressure · Ice Hogs");
+  const direct = button("Head to head · Ice Owls");
+  const watch = button("Watch 2:44 · Inside pressure · Northshore");
   const deep = new URL(page.url());
 
   await openDoor(page, "Scouting");
@@ -40,7 +40,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await button(/^Wide entries.*3 of 6/).click();
   await page
     .getByRole("list", { name: "By game" })
-    .getByRole("button", { name: /vs Blue Team.*0 of 3/ })
+    .getByRole("button", { name: /vs Ice Owls.*0 of 3/ })
     .click();
   assert.equal(await game.inputValue(), "scouting-game");
   assert.deepEqual(await figures.allTextContents(), ["1", "5", "1"]);
@@ -61,7 +61,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   assert.equal(report.searchParams.get("section"), "scouting");
   assert.equal(report.searchParams.get("game"), "scouting-game");
   assert.ok(report.searchParams.get("detail")?.startsWith(keyOf("hogs")));
-  await button("History and examples · Inside pressure · Ice Hogs").click();
+  await button("History and examples · Inside pressure · Northshore").click();
   await heading("Teaching example");
   const film = new URL(page.url());
   assert.equal(film.searchParams.get("section"), "film");
