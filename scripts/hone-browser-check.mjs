@@ -370,7 +370,10 @@ async function enter(t, options, traffic) {
   if (options.skating) {
     // With no play of their own to watch, the review is one of the doors of Film and reviews.
     await drill
-      .getByRole("button", { name: "Start drill", exact: true })
+      .getByRole("button", {
+        name: staff ? "Time drill" : "Start drill",
+        exact: true,
+      })
       .waitFor();
     await page
       .locator(".hone-home__tools")
@@ -384,7 +387,11 @@ async function enter(t, options, traffic) {
     await drill
       .getByRole("button", {
         name:
-          options.archive && options.learning ? "Watch play" : "Start drill",
+          options.archive && options.learning
+            ? "Watch play"
+            : staff
+              ? "Time drill"
+              : "Start drill",
         exact: true,
       })
       .waitFor();

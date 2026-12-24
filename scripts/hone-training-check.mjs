@@ -926,7 +926,7 @@ export function checkAway(capture) {
       name: "Remove this workout?",
     });
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
-    await button("All workouts").waitFor();
+    await button("Browse workouts").waitFor();
     await radio("Workouts").click();
     await counted(page, "Pick your own", 34);
     await button(/^Filters/).click();
@@ -1053,7 +1053,7 @@ export function checkWorkout(capture) {
       .click();
     await page
       .getByRole("list", { name: "Workouts", exact: true })
-      .getByRole("button", { name: "My workout", exact: true })
+      .getByRole("button", { name: /My workout/ })
       .click();
     await heading("My workout");
     assert.equal(
