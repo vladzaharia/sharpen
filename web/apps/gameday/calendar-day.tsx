@@ -334,9 +334,23 @@ function GameDay({
         paint="black"
       >
         <Group name={practice ? "Practice" : "The game"}>
-          <RowList label={name}>
+          <RowList label={name} cells={{ lead: true, last: true }}>
             <ListRow
-              lead={<Disc3 aria-hidden />}
+              lead={
+                practice ? (
+                  <Cone size={32} />
+                ) : (
+                  <Crest
+                    team={{
+                      name: opponentOf(game),
+                      logoUrl: game.opponentLogo,
+                      colour: game.opponentColor,
+                    }}
+                    size={32}
+                    decorative
+                  />
+                )
+              }
               name={plusWords}
               open={<Link {...link("game")}>{null}</Link>}
             />
