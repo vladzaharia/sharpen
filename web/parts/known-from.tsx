@@ -85,3 +85,22 @@ export function KnownFrom({
     </span>
   );
 }
+
+const both: KnownSigns = {
+  discord: "hollander24",
+  league: { name: "League", number: "24" },
+  missing: null,
+};
+export const states = {
+  Both: () => <KnownFrom known={both} />,
+  "Discord only": () => <KnownFrom known={{ ...both, league: null }} />,
+  "Not linked": () => (
+    <KnownFrom known={{ ...both, discord: null, missing: "discord" }} />
+  ),
+  "Not linked, with a way to": () => (
+    <KnownFrom
+      known={{ ...both, discord: null, missing: "discord" }}
+      onLink={() => {}}
+    />
+  ),
+};
