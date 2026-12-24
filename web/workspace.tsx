@@ -1157,6 +1157,7 @@ function WorkspaceScope() {
             preferences={
               !embedded &&
               (sideName === "settings" ||
+                sideName === "trips" ||
                 sideName === "account" ||
                 pathname === playerPaths.schedule ||
                 pathname === "/apps/gameday/team/settings")

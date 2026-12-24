@@ -2,8 +2,24 @@ import { describe, expect, test } from "vitest";
 import { fromSettings } from "./sides";
 
 describe("old settings address", () => {
-  test("keeps the team it names when it names no part", () => {
-    expect(fromSettings({ team: "t2" }).side).toBe("settings/subs/t2");
+  test("leads to the list when it names no panel", () => {
+    expect(fromSettings({ team: "t2" })).toEqual({ side: "settings" });
+  });
+
+  test.each([
+    ["player", "profile"],
+    ["subs", "sub-requests"],
+    ["discord-reminders", "reminders"],
+    ["account", "account"],
+    ["trips", "trips"],
+  ])("leads from %s to the panel itself", (tab, side) => {
+    expect(fromSettings({ tab }).side).toBe(side);
+  });
+
+  test("keeps the team of the credits", () => {
+    expect(fromSettings({ tab: "extra-usage", team: "t2" }).side).toBe(
+      "credits/t2",
+    );
   });
 
   test("leads to a trip as the place it is, and to the usual times as a setting", () => {
@@ -15,13 +31,13 @@ describe("old settings address", () => {
       }),
     ).toEqual({ preference: "trips.drive", trip: "game-g1" });
     expect(fromSettings({ preference: "times" }).side).toBe(
-      "settings/trips/times",
+      "trips/times",
     );
   });
 
   test("keeps the team of the duties part", () => {
     expect(fromSettings({ tab: "duties", team: "t2" }).side).toBe(
-      "settings/duties/t2",
+      "duties/t2",
     );
   });
 });
