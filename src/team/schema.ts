@@ -2162,4 +2162,37 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         sql.exec("ALTER TABLE sub_ask_people ADD COLUMN tapped_at INTEGER");
     },
   },
+  {
+    // Automatic film is on for every team. It covers only games that end after
+    // the upgrade, so switching it on never orders a season.
+    name: "team-0081-film-auto",
+    run(sql) {
+      const has = (column: string) =>
+        sql
+          .exec(
+            "SELECT 1 FROM pragma_table_info('team_hone') WHERE name = ?",
+            column,
+          )
+          .toArray().length > 0;
+      if (!has("film_auto"))
+        sql.exec(
+          "ALTER TABLE team_hone ADD COLUMN film_auto INTEGER NOT NULL DEFAULT 1 CHECK (film_auto IN (0,1))",
+        );
+      if (!has("film_from")) {
+        sql.exec(
+          "ALTER TABLE team_hone ADD COLUMN film_from INTEGER NOT NULL DEFAULT 0",
+        );
+        sql.exec("UPDATE team_hone SET film_from = unixepoch()");
+      }
+      sql.exec(`CREATE TABLE IF NOT EXISTS hone_film_auto (
+        team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+        job TEXT,
+        reason TEXT,
+        attempts INTEGER NOT NULL DEFAULT 1,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (team_id, game_id)
+      )`);
+    },
+  },
 ];

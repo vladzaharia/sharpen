@@ -61,6 +61,7 @@ const SWITCHES: Record<string, string> = {
   "lineup-positions": "Position matching",
   hone: LINEUP_METHOD_SWITCH_LABEL,
   "hone-plus": HONE_PLUS,
+  "film-auto": "LiveBarn Pano for every game",
 };
 const LABEL: Record<Rank, string> = {
   captain: "Captain",
@@ -172,7 +173,7 @@ export function teamPage(
       actor_id: string;
       at: number;
     }>(
-      "SELECT id, person_id, subject, before, after, actor_id, at FROM team_audit WHERE team_id = ? AND (? OR subject NOT IN ('hone-plus','scrimmage-link','film','film-correction','film-withdrawal')) ORDER BY at DESC, id DESC LIMIT 100",
+      "SELECT id, person_id, subject, before, after, actor_id, at FROM team_audit WHERE team_id = ? AND (? OR subject NOT IN ('hone-plus','film-auto','scrimmage-link','film','film-correction','film-withdrawal')) ORDER BY at DESC, id DESC LIMIT 100",
       teamId,
       Number(honePlusGranted && access.administrator),
     )
