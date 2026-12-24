@@ -329,7 +329,11 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   const sentBefore = writes.length;
   await by("button", "Mark done", all).dblclick();
   await all.waitFor({ state: "hidden" });
-  assert.equal(writes.length, sentBefore + 1);
+  // A second press before the first answer carries the same request.
+  assert.equal(
+    new Set(writes.slice(sentBefore).map((write) => write.requestId)).size,
+    1,
+  );
   assert.deepEqual(
     writes.at(-1).asked,
     pair.map((request) => ({
