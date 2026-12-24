@@ -75,13 +75,14 @@ describe("what an item wears", () => {
   it("is never chosen by a place", () => {
     expect(Object.keys(sheets).length).toBeGreaterThan(10);
     // Only marks of a fixed number may count: the bar's slats, the four stripes of
-    // Home and the pieces of a drawing.
-    const fixed = /(?:\.shell-bar__slats > i|\.home-apps__stripe|^> i)$/;
+    // Home, the pieces of a drawing and the menu's own places, which stand in one order
+    // (what a search finds there has a role and keeps its own).
+    const fixed =
+      /(?:\.shell-bar__slats > i|\.home-apps__stripe|(?:^|\s)> i|\.shell-everything li\[data-wear\]:not\(\[role\]\))$/;
     for (const [file, css] of Object.entries(sheets))
-      for (const line of css.split("\n").filter((of) => of.includes(":nth-")))
-        for (const [, before] of line.matchAll(
-          /([^{},]*):nth-(?:child|of-type|last-child|last-of-type)\(/g,
-        ))
-          expect(before?.trim(), file).toMatch(fixed);
+      for (const [, before] of css
+        .replace(/\s+/g, " ")
+        .matchAll(/([^{},]*):nth-(?:child|of-type|last-child|last-of-type)\(/g))
+        expect(before?.trim(), file).toMatch(fixed);
   });
 });
