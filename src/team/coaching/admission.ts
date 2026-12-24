@@ -1,12 +1,17 @@
 import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
+import { halted } from "../../core/platform";
+import { isReviewGuild } from "../../core/review-scope";
+import { features } from "../../credits/catalog";
 import { checkFilmCredits, filmCharge, type Payer } from "../../credits/film";
-import type { CreditCharge } from "../../credits/ledger";
+import { type CreditCharge, creditBalance } from "../../credits/ledger";
 import { InputError } from "../../errors";
 import type { IceEvent } from "../../stick-puck/film-calendar";
+import { teamBroken, teamOn } from "../discord-controls";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
 import { filmDateAgrees } from "../smartmatch/evidence";
+import { lineupSettings } from "../smartmatch/method";
 import {
   type BudgetQuote,
   type BudgetRequest,
@@ -16,6 +21,7 @@ import {
   quoteBudget,
 } from "./budget";
 import { expectVideo } from "./evidence";
+import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
 import { filmPlans } from "./film-limits";
 import { visiblePlayers } from "./game-jerseys";
 import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
@@ -429,6 +435,174 @@ export function admitCamera(
   return dispatch;
 }
 
+export type FilmSkip = Missing | "credits" | "unavailable";
+type AutoOrder =
+  | { dispatch: VideoDispatch; reason?: never }
+  | { reason: FilmSkip; dispatch?: never };
+const HOUR = 3600;
+// A rink without recordings and a spent month stay so for the game's two days.
+const lasting = new Set<string>(["rink", "credits"]);
+
+/** Order a finished game's film by itself, at most once a game, from the team's
+ * monthly credits. Everything is read and written in one transaction. Undefined
+ * means there is nothing to do now. */
+export function admitGame(
+  storage: DurableObjectStorage,
+  env: Runtime,
+  { guildId, teamId, gameId }: Record<"guildId" | "teamId" | "gameId", string>,
+  now: number,
+): AutoOrder | undefined {
+  const { sql } = storage;
+  return storage.transactionSync((): AutoOrder | undefined => {
+    const settings = lineupSettings(sql, teamId);
+    if (
+      isReviewGuild(guildId) ||
+      halted(storage.kv) ||
+      !teamOn({ storage }) ||
+      teamBroken({ storage }) ||
+      !settings.honePlusEnabled ||
+      !settings.filmAuto ||
+      !liveBarnAccess(env) ||
+      !filmRates(env, guildId, teamId, now)
+    )
+      return;
+    const game = sql
+      .exec<GameRow>(
+        `SELECT g.* FROM games g JOIN team_hone h ON h.team_id=g.team_id
+         JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
+         WHERE g.team_id=? AND g.id=? AND g.archived_at IS NULL AND g.status IN ('scheduled','final')
+         AND g.kind IN ('game','playoff','scrimmage') AND g.ends_at>h.film_from
+         AND g.ends_at BETWEEN ? AND ?`,
+        teamId,
+        gameId,
+        now - 48 * HOUR,
+        now - 2 * HOUR,
+      )
+      .toArray()[0];
+    if (!game) return;
+    const row = sql
+      .exec<{
+        job: string | null;
+        reason: string | null;
+        attempts: number;
+        at: number;
+        state: string | null;
+      }>(
+        `SELECT a.job,a.reason,a.attempts,a.at,j.state FROM hone_film_auto a
+         LEFT JOIN hone_jobs j ON j.id=a.job WHERE a.team_id=? AND a.game_id=?`,
+        teamId,
+        gameId,
+      )
+      .toArray()[0];
+    if (
+      row &&
+      ((row.reason && (lasting.has(row.reason) || row.at > now - 6 * HOUR)) ||
+        (row.job && (row.state !== "cancelled" || row.attempts >= 3)))
+    )
+      return;
+    // Any review of this game, ordered by anyone, closes it. Only one that was
+    // cancelled before it began, which cost nothing, leaves it open.
+    if (
+      sql
+        .exec(
+          `SELECT 1 FROM hone_jobs WHERE team_id=? AND game_id=?
+           AND request->>'$.goalieCamera' IS NULL AND state<>'cancelled'`,
+          teamId,
+          gameId,
+        )
+        .toArray().length
+    )
+      return;
+    const skip = (reason: FilmSkip) => {
+      sql.exec(
+        `INSERT INTO hone_film_auto(team_id,game_id,reason,at) VALUES(?,?,?,?)
+         ON CONFLICT(team_id,game_id) DO UPDATE SET reason=excluded.reason,at=excluded.at`,
+        teamId,
+        gameId,
+        reason,
+        now,
+      );
+      return { reason };
+    };
+    const facts = gameFacts(sql, game);
+    if ("missing" in facts) return skip(facts.missing);
+    const sheet =
+      game.kind === "scrimmage"
+        ? { listed: true, numbers: [] }
+        : sheetJerseys(sql, game);
+    // The official sheet is what names the players: give it a day.
+    if (!sheet.listed && game.ends_at > now - 24 * HOUR) {
+      sql.exec(
+        "DELETE FROM hone_film_auto WHERE team_id=? AND game_id=? AND job IS NULL",
+        teamId,
+        gameId,
+      );
+      return;
+    }
+    const balance = creditBalance(sql, { teamId, userId: null }, now);
+    const price =
+      features[game.kind === "scrimmage" ? "scrimmage" : "game"].credits;
+    // Extra credits are spent only by a person.
+    if (balance.available - balance.grantBalance < price)
+      return skip("credits");
+    const actor: CoachingActor = {
+      guildId,
+      teamId,
+      userId: "auto",
+      now,
+      staff: true,
+      admin: false,
+      review: false,
+    };
+    const { recording, expectedSide, colors } = facts;
+    const attempt = (numbers: Assignment["numbers"]) =>
+      storage.transactionSync(() =>
+        consider(
+          sql,
+          actor,
+          env,
+          {
+            id: crypto.randomUUID(),
+            gameId,
+            level: "own",
+            feeds: [],
+            recording,
+            assignment: { expectedSide, numbers, ...(colors && { colors }) },
+          },
+          [],
+          true,
+          undefined,
+          { auto: true },
+        ),
+      );
+    let dispatch: VideoDispatch | undefined;
+    try {
+      try {
+        dispatch = attempt(sheet.numbers).dispatch;
+      } catch (error) {
+        // An earlier report may disagree with the sheet: name nobody.
+        if (!(error instanceof InputError) || !sheet.numbers.length)
+          throw error;
+        dispatch = attempt([]).dispatch;
+      }
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return skip("unavailable");
+    }
+    if (!dispatch) return;
+    sql.exec(
+      `INSERT INTO hone_film_auto(team_id,game_id,job,at) VALUES(?,?,?,?)
+       ON CONFLICT(team_id,game_id) DO UPDATE SET job=excluded.job,reason=NULL,at=excluded.at,
+       attempts=attempts+(job IS NOT NULL)`,
+      teamId,
+      gameId,
+      dispatch.id,
+      now,
+    );
+    return { dispatch };
+  });
+}
+
 function consider(
   sql: Sql,
   a: CoachingActor,
@@ -439,9 +613,12 @@ function consider(
   ceiling: unknown,
   source?:
     | { camera: Camera; ice?: never; payer?: never }
-    | { ice: IceEvent; payer?: Payer; camera?: never },
+    | { ice: IceEvent; payer?: Payer; camera?: never }
+    // Set only by admitGame; nothing a client sends reaches it.
+    | { auto: true; ice?: never; payer?: never; camera?: never },
 ): Decision {
   const { ice, camera, payer } = source ?? {};
+  const auto = !!source && "auto" in source;
   expectVideo(
     input &&
       isMutationId(input.id) &&
@@ -548,7 +725,11 @@ function consider(
   // Only a team's own game has a rink to hold a recording to; ice and camera requests are built here.
   const recording = old
     ? undefined
-    : recordingRequest(input.recording, env, source ? undefined : game.rink);
+    : recordingRequest(
+        input.recording,
+        env,
+        source && !auto ? undefined : game.rink,
+      );
   const downloads = recording ? blocks(game.startsAt, game.endsAt) : 0;
   const ids = new Set<string>();
   let size = 0,
@@ -673,6 +854,7 @@ function consider(
   expectVideo(quote.state === "held");
   expectVideo(
     camera ||
+      auto ||
       (typeof ceiling === "number" &&
         Number.isSafeInteger(ceiling) &&
         quote.totalMicros <= ceiling),

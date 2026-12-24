@@ -1,0 +1,424 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { creditBalance } from "../src/credits/ledger";
+import { admit, admitGame } from "../src/team/coaching/admission";
+import { lifecycle } from "../src/team/coaching/jobs";
+import type { Runtime } from "../src/team/coaching/resources";
+import type { RunRequest } from "../src/team/coaching/video-api";
+import { teamModule } from "../src/team/module";
+import { guildId, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
+import { seedGame, seedTeam } from "./smartmatch-golden";
+import { useTeamModule } from "./team-stub";
+
+const now = Date.UTC(2030, 0, 20, 12) / 1000;
+const HOUR = 3600;
+const runtime: Runtime = {
+  HONE_PROCESSING: "on",
+  HONE_VIDEO_POLICY: JSON.stringify([
+    {
+      guildId,
+      teamId: "t",
+      month: "2030-01",
+      verified: true,
+      fixedMicros: 0,
+      subscriptionMicros: 0,
+      perGameMicros: 10000,
+      perDownloadMicros: 2000,
+      perFeedHourMicros: 400000,
+      perIngestMicros: 5000,
+      perAttemptMicros: 75000,
+      openaiMicros: 50000000,
+      anthropicMicros: 50000000,
+      footageMinutes: 480,
+      downloads: 12,
+      downloadMinutes: 360,
+    },
+  ]),
+  HONE_LIVEBARN_TOKEN: "test-only",
+  HONE_LIVEBARN_EMAIL: "",
+  HONE_LIVEBARN_PASSWORD: "",
+  HONE_OPENAI_API_KEY: "test-only",
+};
+const run = <T>(fn: (storage: DurableObjectStorage) => T) =>
+  runInDurableObject(workshop(), (_, { storage }) => fn(storage));
+const kit = (primary: string, secondary: string) => ({ primary, secondary });
+const ours = {
+  home: kit("#112233", "#abcdee"),
+  away: kit("#ffffff", "#112233"),
+};
+const theirs = {
+  home: kit("#990000", "#000000"),
+  away: kit("#ffffff", "#990000"),
+};
+const jerseys = (colors: typeof ours) =>
+  JSON.stringify({ jerseyColors: colors, loginJersey: "next" });
+
+const order = (storage: DurableObjectStorage, at = now, env = runtime) =>
+  admitGame(storage, env, { guildId, teamId: "t", gameId: "game" }, at);
+const rows = <T extends Record<string, SqlStorageValue>>(
+  sql: SqlStorage,
+  query: string,
+) => sql.exec<T>(query).toArray();
+const auto = (sql: SqlStorage) =>
+  rows<{ job: string | null; reason: string | null; attempts: number }>(
+    sql,
+    "SELECT job,reason,attempts FROM hone_film_auto",
+  );
+const jobs = (sql: SqlStorage) =>
+  rows<{ id: string; state: string; owner: string; request: string }>(
+    sql,
+    "SELECT id,state,owner,request FROM hone_jobs ORDER BY created,rowid",
+  );
+const spent = (sql: SqlStorage) =>
+  creditBalance(sql, { teamId: "t", userId: null }, now).reserved;
+
+// As if the game had never been reviewed or paid for.
+function forget(sql: SqlStorage) {
+  for (const table of [
+    "hone_jobs",
+    "hone_budget_jobs",
+    "hone_budget_aliases",
+    "hone_film_auto",
+    "credit_entries",
+  ])
+    sql.exec(`DELETE FROM ${table}`);
+}
+
+function sheet(sql: SqlStorage, who: string, number: string, goalie = 0) {
+  sql.exec(
+    `INSERT INTO game_player_stats(provider,league_ref,game_ref,player_ref,league_team_ref,sheet_name,sheet_number,goalie,source,sheet_hash,fetched_at)
+    VALUES('p','l','game',?,'mine-t','Test',?,?,'league','h',1)`,
+    `ref-t-${who}`,
+    number,
+    goalie,
+  );
+}
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+afterEach(() => {
+  expect(outbound).not.toHaveBeenCalled();
+});
+// A home league game against a club on this server, ended 26 hours ago.
+beforeEach(() =>
+  run(({ sql }) => {
+    seedTeam(sql, "t");
+    seedTeam(sql, "u");
+    seedGame(sql, "t", "game", 1, {});
+    sql.exec("UPDATE teams SET jerseys=? WHERE id='t'", jerseys(ours));
+    sql.exec("UPDATE teams SET jerseys=? WHERE id='u'", jerseys(theirs));
+    sql.exec(
+      `UPDATE games SET home=1,season_ref='s',rink='Sno-King Renton Large Ice',
+      opponent='Team u',opponent_team_id='u',starts_at=?,ends_at=?`,
+      now - 27 * HOUR,
+      now - 26 * HOUR,
+    );
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t',1,1)",
+    );
+    sql.exec(
+      "INSERT INTO profiles(discord_id,person_id) VALUES('account-a','t-a'),('account-b','t-b'),(?,'t-d')",
+      userId,
+    );
+    for (const [who, number] of [
+      ["a", "9"],
+      ["b", "31"],
+    ])
+      sql.exec(
+        `INSERT INTO league_roster(provider,league_ref,season_ref,league_team_ref,player_ref,roster_number,first_seen,last_seen)
+        VALUES('p','l','s','mine-t',?,?,1,1)`,
+        `ref-t-${who}`,
+        number,
+      );
+  }),
+);
+
+it("orders one review with the registered sheet, both kits and the team's credits", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const result = order(storage);
+    expect(result?.dispatch?.request).toMatchObject({
+      gameId: "game",
+      level: "own",
+      recording: {
+        venue: "Sno-King Renton",
+        surface: "Large Ice",
+        view: "pano",
+      },
+      assignment: {
+        expectedSide: "home",
+        colors: { home: ours.home, away: theirs.away },
+      },
+    });
+    expect(jobs(sql)).toMatchObject([{ state: "reserved", owner: "auto" }]);
+    expect(auto(sql)).toEqual([
+      { job: result?.dispatch?.id, reason: null, attempts: 1 },
+    ]);
+    expect(spent(sql)).toBe(15);
+  }));
+
+it("names only players the official sheet gives with the same number", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sheet(sql, "a", "9");
+    sheet(sql, "b", "30");
+    order(storage);
+    expect(
+      rows(sql, "SELECT person_id,number,goalie FROM hone_numbers"),
+    ).toEqual([{ person_id: "t-a", number: 9, goalie: 0 }]);
+  }));
+
+it("waits a day for the official sheet, then orders without jerseys", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const early = now - 3 * HOUR;
+    expect(order(storage, early)).toBeUndefined();
+    expect(auto(sql)).toEqual([]);
+    expect(order(storage)?.dispatch).toBeDefined();
+    expect(rows(sql, "SELECT 1 FROM hone_numbers")).toEqual([]);
+  }));
+
+it("orders at once when the sheet is in, and a scrimmage without colors", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sheet(sql, "a", "9");
+    expect(order(storage, now - 23 * HOUR)?.dispatch).toBeDefined();
+    forget(sql);
+    sql.exec("UPDATE games SET kind='scrimmage',opponent_team_id=NULL");
+    sql.exec("UPDATE teams SET jerseys=NULL");
+    const result = order(storage, now - 23 * HOUR);
+    expect(result?.dispatch?.request.assignment).toEqual({
+      expectedSide: "home",
+      numbers: [],
+    });
+  }));
+
+it.each([
+  ["side", "UPDATE games SET home=NULL"],
+  ["opponent", "UPDATE games SET opponent='TBD',opponent_team_id=NULL"],
+  ["rink", "UPDATE games SET rink='Renton'"],
+  ["rink", "UPDATE games SET rink='Paper Lake Arena'"],
+  ["colors", "UPDATE teams SET jerseys=NULL WHERE id='t'"],
+  ["colors", "UPDATE teams SET jerseys=NULL WHERE id='u'"],
+])("writes %s and orders nothing: %s", (reason, change) =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec(change);
+    expect(order(storage)).toEqual({ reason });
+    expect(auto(sql)).toEqual([{ job: null, reason, attempts: 1 }]);
+    expect(jobs(sql)).toEqual([]);
+    expect(spent(sql)).toBe(0);
+  }),
+);
+
+it("asks again for a missing kit after six hours, and never for a rink", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("UPDATE teams SET jerseys=NULL WHERE id='u'");
+    order(storage);
+    sql.exec("UPDATE teams SET jerseys=? WHERE id='u'", jerseys(theirs));
+    expect(order(storage, now + 5 * HOUR)).toBeUndefined();
+    expect(order(storage, now + 6 * HOUR)?.dispatch).toBeDefined();
+    expect(auto(sql)).toMatchObject([{ reason: null, attempts: 1 }]);
+    sql.exec("DELETE FROM hone_jobs");
+    sql.exec("UPDATE hone_film_auto SET job=NULL,reason='rink',at=0");
+    expect(order(storage, now + 12 * HOUR)).toBeUndefined();
+  }));
+
+function handRequest(): RunRequest {
+  return {
+    id: crypto.randomUUID(),
+    gameId: "game",
+    level: "own",
+    recording: { venue: "Sno-King Renton", surface: "Large Ice", view: "pano" },
+    feeds: [],
+    assignment: {
+      expectedSide: "home",
+      numbers: [],
+      colors: { home: ours.home, away: theirs.away },
+    },
+  };
+}
+const captain = {
+  guildId,
+  userId,
+  teamId: "t",
+  now,
+  staff: true,
+  admin: false,
+  review: false,
+};
+const byHand = (storage: DurableObjectStorage, at = now) =>
+  storage.transactionSync(() =>
+    admit(
+      storage.sql,
+      { ...captain, now: at },
+      runtime,
+      handRequest(),
+      [],
+      true,
+      1e12,
+    ),
+  );
+
+it("uses a kit a person confirmed only for the same opponent and side", () =>
+  run((storage) => {
+    const { sql } = storage;
+    sql.exec("UPDATE teams SET jerseys=NULL WHERE id='u'");
+    byHand(storage);
+    sql.exec(
+      `UPDATE hone_jobs SET game_id=NULL,fixture='["earlier"]',state='complete'`,
+    );
+    // The same game is read again below, as if it had never been paid for.
+    sql.exec("DELETE FROM hone_budget_jobs");
+    sql.exec("UPDATE games SET home=0");
+    expect(order(storage)).toEqual({ reason: "colors" });
+    sql.exec("DELETE FROM hone_film_auto");
+    sql.exec("UPDATE games SET home=1,opponent='Others',opponent_team_id=NULL");
+    expect(order(storage)).toEqual({ reason: "colors" });
+    sql.exec("DELETE FROM hone_film_auto");
+    sql.exec("UPDATE games SET opponent='Team u',opponent_team_id='u'");
+    expect(order(storage)?.dispatch?.request.assignment.colors).toEqual({
+      home: ours.home,
+      away: theirs.away,
+    });
+  }));
+
+it("orders once when called twice at once", () =>
+  runInDurableObject(workshop(), async (_, { storage }) => {
+    const results = await Promise.all([0, 1].map(async () => order(storage)));
+    expect(results.filter((r) => r?.dispatch)).toHaveLength(1);
+    expect(jobs(storage.sql)).toHaveLength(1);
+    expect(spent(storage.sql)).toBe(15);
+  }));
+
+it("never lets an order by hand and an automatic one both stand", () =>
+  run((storage) => {
+    const { sql } = storage;
+    byHand(storage);
+    expect(order(storage)).toBeUndefined();
+    expect(jobs(sql)).toHaveLength(1);
+    forget(sql);
+    const first = order(storage);
+    const again = byHand(storage);
+    expect(again.dispatch).toBeUndefined();
+    expect(again.quote.duplicate).toBe(true);
+    expect(jobs(sql).map((j) => j.id)).toEqual([first?.dispatch?.id]);
+  }));
+
+it.each(["failed", "withdrawn", "uncertain", "complete"])(
+  "never orders again after a %s review",
+  (state) =>
+    run((storage) => {
+      const { sql } = storage;
+      order(storage);
+      sql.exec("UPDATE hone_jobs SET state=?", state);
+      expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+      expect(jobs(sql)).toHaveLength(1);
+    }),
+);
+
+it("orders again after a cancellation before it began, three times at most", () =>
+  run((storage) => {
+    const { sql } = storage;
+    for (let n = 1; n <= 3; n++) {
+      const id = order(storage)?.dispatch?.id;
+      expect(id).toBeDefined();
+      // Begun too late: the reservation is cancelled and the credits come back.
+      storage.transactionSync(() =>
+        lifecycle(
+          sql,
+          { guildId, teamId: "t", id: id as string },
+          runtime,
+          now + 1801,
+          true,
+          { action: "begin" },
+        ),
+      );
+      expect(jobs(sql).at(-1)?.state).toBe("cancelled");
+      expect(auto(sql)).toEqual([{ job: id, reason: null, attempts: n }]);
+    }
+    expect(order(storage)).toBeUndefined();
+    expect(jobs(sql)).toHaveLength(3);
+    expect(spent(sql)).toBe(0);
+  }));
+
+it("orders nothing without monthly credits, and leaves extra credits alone", () =>
+  run((storage) => {
+    const { sql } = storage;
+    const month = "2030-01";
+    sql.exec(
+      `INSERT INTO credit_entries(team_id,account,month,amount,included,state,reference,feature,created_at,settled_at,operator_id)
+      VALUES('t','',?,286,300,'used','spent','game',?,1,NULL),('t','',?,500,300,'granted','grant',NULL,?,1,'operator')`,
+      month,
+      now,
+      month,
+      now,
+    );
+    expect(order(storage)).toEqual({ reason: "credits" });
+    expect(jobs(sql)).toEqual([]);
+    expect(
+      creditBalance(sql, { teamId: "t", userId: null }, now).available,
+    ).toBe(514);
+    expect(order(storage, now + 7 * HOUR)).toBeUndefined();
+  }));
+
+it.each([
+  ["switched off", "UPDATE team_hone SET film_auto=0"],
+  ["without Hone+", "UPDATE team_hone SET plus_enabled=0"],
+  ["ended before the start mark", `UPDATE team_hone SET film_from=${now}`],
+  ["a practice", "UPDATE games SET kind='practice'"],
+  ["cancelled", "UPDATE games SET status='cancelled'"],
+  ["archived", "UPDATE games SET archived_at=1"],
+  [
+    "ended under two hours ago",
+    `UPDATE games SET starts_at=${now - 2 * HOUR},ends_at=${now - HOUR}`,
+  ],
+  [
+    "ended over 48 hours ago",
+    `UPDATE games SET starts_at=${now - 50 * HOUR},ends_at=${now - 49 * HOUR}`,
+  ],
+])("leaves a game %s alone", (_, change) =>
+  run((storage) => {
+    storage.sql.exec(change);
+    expect(order(storage)).toBeUndefined();
+    expect(auto(storage.sql)).toEqual([]);
+    expect(jobs(storage.sql)).toEqual([]);
+  }),
+);
+
+it.each([
+  ["a paused server", "suspended", Date.now()],
+  ["a server the bot left", "absent-since", 1],
+  ["Teams off", "modules", { team: { on: false } }],
+  ["a broken Teams", "module-broken:team", 1],
+])("orders nothing with %s", (_, key, value) =>
+  run((storage) => {
+    storage.kv.put(key, value);
+    expect(order(storage)).toBeUndefined();
+    expect(auto(storage.sql)).toEqual([]);
+  }),
+);
+
+it("orders nothing on a review server or without recording access", () =>
+  run((storage) => {
+    expect(
+      admitGame(
+        storage,
+        runtime,
+        { guildId: "9".repeat(20), teamId: "t", gameId: "game" },
+        now,
+      ),
+    ).toBeUndefined();
+    expect(
+      order(storage, now, { ...runtime, HONE_LIVEBARN_TOKEN: "" }),
+    ).toBeUndefined();
+    expect(
+      order(storage, now, { ...runtime, HONE_PROCESSING: "off" }),
+    ).toBeUndefined();
+    expect(auto(storage.sql)).toEqual([]);
+  }));

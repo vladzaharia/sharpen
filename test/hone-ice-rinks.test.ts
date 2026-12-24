@@ -100,12 +100,15 @@ const gameRinks = [
   ],
 ] as const;
 
-it.each(gameRinks)("reads the recorded sheet of a game at %s", (rink, venue, surface) => {
-  const recording = gameRecording(rink);
-  expect(recording).toEqual({ venue, surface });
-  expect(iceRink({ venue, surface })).toBeDefined();
-  expect(atGameRink({ venue, surface }, rink)).toBe(true);
-});
+it.each(gameRinks)(
+  "reads the recorded sheet of a game at %s",
+  (rink, venue, surface) => {
+    const recording = gameRecording(rink);
+    expect(recording).toEqual({ venue, surface });
+    expect(iceRink({ venue, surface })).toBeDefined();
+    expect(atGameRink({ venue, surface }, rink)).toBe(true);
+  },
+);
 
 it.each([
   "Sno-King Renton",
@@ -141,7 +144,9 @@ it.each(gameRinks)(
     } as unknown as Dispatch;
     const sheet = iceRink({ venue, surface });
     expect(sheet).toBeDefined();
-    expect(envelope(job, {}).recording).toEqual({
+    expect(
+      envelope(job, {} as Parameters<typeof envelope>[1]).recording,
+    ).toEqual({
       venue: sheet?.venue,
       surface: sheet?.surface,
       view: "pano",
@@ -161,5 +166,7 @@ it("sends a rink typed by hand that names no registered sheet as written", () =>
       assignment: { expectedSide: "home", numbers: [] },
     },
   } as unknown as Dispatch;
-  expect(envelope(job, {}).recording).toEqual(recording);
+  expect(envelope(job, {} as Parameters<typeof envelope>[1]).recording).toEqual(
+    recording,
+  );
 });
