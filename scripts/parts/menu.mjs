@@ -8,19 +8,19 @@ const focus = (page, text) =>
   );
 
 export async function check({ page }) {
-  const vic = button(page, "Vic");
-  const menu = page.getByRole("menu", { name: "Vic" });
-  await vic.press("Enter");
-  await focus(page, "Message Vic");
+  const hollander = button(page, "Hollander");
+  const menu = page.getByRole("menu", { name: "Hollander" });
+  await hollander.press("Enter");
+  await focus(page, "Message Hollander");
   await page.keyboard.press("ArrowDown");
   await focus(page, "Rink 1");
   await page.keyboard.press("End");
-  await focus(page, "Block Vic");
+  await focus(page, "Block Hollander");
   const box = await menu.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width);
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "detached" });
-  await focus(page, "Vic");
+  await focus(page, "Hollander");
 
   await button(page, "Hollow").press("Enter");
   await focus(page, "Change");

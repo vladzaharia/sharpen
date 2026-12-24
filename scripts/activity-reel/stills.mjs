@@ -94,7 +94,7 @@ export const background = () =>
 const thumb = (color, body) => rect(0, 0, 1024, 1024, color) + body;
 export const gameDay = () => thumb(CYAN, net(112, 215, 594, BLACK, 5));
 export const lineup = () =>
-  thumb(RED, product.sweater("n", owls, "19", 72, 46, 880));
+  thumb(RED, product.sweater("n", owls, "24", 72, 46, 880));
 /** The end of a blade, and the ring that cuts its hollow. */
 export const sharpening = () =>
   thumb(

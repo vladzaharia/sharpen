@@ -104,7 +104,7 @@ export const states: States = {
   Fields: () => (
     <Form className="stack">
       <Field label="Name" hint="Your team sees this.">
-        <input autoComplete="name" defaultValue="Sam Kim" />
+        <input autoComplete="name" defaultValue="Shane Hollander" />
       </Field>
       <Field label="Rink">
         <Options options={rinks} empty="None" />

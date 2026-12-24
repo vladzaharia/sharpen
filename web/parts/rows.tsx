@@ -42,7 +42,7 @@ export const states: States = {
       />
       <ListRow
         lead={<Calendar aria-hidden />}
-        name="Bo"
+        name="Moreau"
         open={<button type="button" />}
       />
       <ListRow
@@ -55,7 +55,7 @@ export const states: States = {
   Controls: () => (
     <RowList label="Riders" cells={{ check: true, badge: true, action: true }}>
       <ListRow
-        name="Kim Allen"
+        name="Shane Hollander"
         meta="North gate"
         check={<input type="checkbox" />}
         badge={<Badge tone="error">Post failed</Badge>}

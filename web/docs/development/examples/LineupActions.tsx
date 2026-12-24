@@ -1,11 +1,11 @@
 import { Button, ConfirmDialog, Menu, MenuItem, MenuLink } from "@sharpen/ui";
 import { useId, useState } from "react";
 
-const players = ["Kim", "Max"];
+const players = ["Hollander", "Shoresy"];
 
 export default function LineupActions() {
   const id = useId();
-  const [captain, setCaptain] = useState("Kim");
+  const [captain, setCaptain] = useState("Hollander");
   const [confirm, setConfirm] = useState(false);
 
   return (
@@ -19,8 +19,8 @@ export default function LineupActions() {
         ))}
       </div>
       <Menu label="Lineup" trigger={<Button>Lineup</Button>}>
-        <MenuLink href={`#${id}-Kim`}>Kim</MenuLink>
-        <MenuLink render={<a href={`#${id}-Max`}>Max</a>} />
+        <MenuLink href={`#${id}-Hollander`}>Hollander</MenuLink>
+        <MenuLink render={<a href={`#${id}-Shoresy`}>Shoresy</a>} />
         {players.map((name) => (
           <MenuItem
             key={name}

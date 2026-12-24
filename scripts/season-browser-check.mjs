@@ -179,6 +179,8 @@ export async function checkSeasonChanges({
     const seasonUrl = page.url();
     await button("Review games", blocked).click();
     await page.waitForURL((url) => url.pathname === "/games/pending");
+    // The address moves before Games is drawn: leaving earlier cuts its own navigation short.
+    await page.locator(".office-games__list").waitFor();
     await page.goto(seasonUrl);
     await role("heading", entry.name).waitFor();
     await openBlocked();

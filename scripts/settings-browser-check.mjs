@@ -8,6 +8,12 @@ import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { assertLayerFits } from "./browser-media.mjs";
 import { chromium, webkit } from "./browsers.mjs";
+import {
+  messagesFixture,
+  nextGames,
+  postExamples,
+  team,
+} from "./office-fixture.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
@@ -253,7 +259,16 @@ try {
       );
       // The next game of each team, which the list of teams reads.
       await page.route(`${origin}/api/team/overview-games**`, (r) =>
-        r.fulfill({ json: { teams: [], games: [], last: [] } }),
+        r.fulfill({
+          json: options.next
+            ? { ...nextGames(...options.next), last: [] }
+            : { teams: [], games: [], last: [] },
+        }),
+      );
+      await page.route(`${origin}/api/team/team?**`, (r) =>
+        r.fulfill({
+          json: { team, messages: { ...messagesFixture, overrides: [] } },
+        }),
       );
       await page.route(`${origin}/api/team/overview?**`, (r) =>
         enabled.includes("team")
@@ -440,6 +455,12 @@ try {
             }
           : {
               ...fixture,
+              // One ring a little over the stored limit, so that a higher one makes it low.
+              hollows: fixture.hollows.map((ring) =>
+                options.next && ring.label === '1/2"'
+                  ? { ...ring, cycles_used: 250 }
+                  : ring,
+              ),
               scope: "manager",
               paused: options.paused ?? false,
               setupModules,
@@ -463,13 +484,15 @@ try {
           : r.fulfill({ json: read() }),
       );
       await page.route(`${origin}/api/settings**`, async (route) => {
-        if (route.request().method() !== "POST")
+        if (route.request().method() !== "POST") {
+          const asked = new URL(route.request().url()).searchParams;
           // The office counts failed imports beside the page: a list of its own.
           return route.fulfill({
-            json: new URL(route.request().url()).searchParams.has("sync")
+            json: asked.has("sync")
               ? []
-              : read(),
+              : (postExamples[asked.get("example")] ?? read()),
           });
+        }
         const payload = route.request().postDataJSON();
         writes.push(payload);
         if (behaviour.revoke) {
@@ -1479,6 +1502,85 @@ try {
           .click(),
       );
       assert.equal("follow" in saved.values, false);
+    });
+    // What the numbers and choices in the form mean for the next game, the rings and the rinks.
+    await scenario("pictures", { next: [11, 1] }, async (t) => {
+      const { page, panel, open, pick, shot, layout } = t;
+      // A changed value moves neither the form nor what stands beside it.
+      const still = async (field, change) => {
+        const place = () =>
+          field.evaluate((node) => {
+            const box = node.getBoundingClientRect();
+            return [box.x, box.y + scrollY, box.width].map(Math.round);
+          });
+        const before = await place();
+        await change();
+        assert.deepEqual(await place(), before, `${field} moved`);
+      };
+      const number = (name) =>
+        panel().getByRole("spinbutton", { name, exact: true });
+
+      await open("/teams?part=defaults");
+      const bench = page.locator(".office-team-defaults");
+      await bench.waitFor();
+      const spots = (state) =>
+        bench.locator(`li[data-spot="${state}"]`).count();
+      await page
+        .getByRole("heading", { name: new RegExp(`, ${team.name}$`) })
+        .waitFor();
+      assert.deepEqual(
+        [await spots("taken"), await spots("free"), await spots("over")],
+        [12, 2, 0],
+      );
+      await bench.getByText("11 of 12", { exact: true }).waitFor();
+      await shot("team-defaults");
+      await layout("team defaults");
+      await still(number("Skater maximum"), () =>
+        number("Skater maximum").fill("10"),
+      );
+      await bench.getByText("11 of 10", { exact: true }).waitFor();
+      assert.equal(await spots("over"), 1);
+      await still(panel().getByLabel("Water"), () =>
+        panel().getByLabel("Water").check(),
+      );
+      await number("Skater maximum").fill("");
+      await bench.getByText("11 in", { exact: true }).waitFor();
+      assert.equal(await bench.count(), 1);
+
+      await open("/sharpening?part=equipment");
+      const rings = page.locator(".office-rings");
+      await rings.waitFor();
+      assert.equal(await rings.locator("li").count(), 4);
+      assert.equal(await rings.getByText("Low", { exact: true }).count(), 0);
+      await shot("rings");
+      await layout("rings");
+      await still(number("Low at or below"), () =>
+        number("Low at or below").fill("25"),
+      );
+      assert.equal(await rings.getByText("Low", { exact: true }).count(), 1);
+      await shot("rings-limit");
+
+      await open("/ice-times?part=rinks");
+      const map = page.locator(".office-area-map");
+      await map.waitFor();
+      const chosen = () => map.locator("g[data-on]").count();
+      const all = await chosen();
+      assert.ok(all > 1);
+      await shot("map");
+      await layout("map");
+      const first = panel().getByLabel(SEATTLE.rinks[0].name, { exact: true });
+      await still(first, () => first.uncheck());
+      assert.equal(await chosen(), all - 1);
+      await pick(panel(), "Area", "None");
+      assert.equal(await map.count(), 1);
+      assert.equal(await chosen(), 0);
+
+      await open("/teams?part=league");
+      await page
+        .getByRole("heading", { name: "Comes from the league" })
+        .waitFor();
+      await shot("league-comes");
+      await layout("league");
     });
     await scenario("rinks-grouped", { grouped: true }, async (t) => {
       const { page, reload, save, panel, open, written, shot, layout } = t;

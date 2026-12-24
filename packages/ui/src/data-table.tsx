@@ -4,6 +4,7 @@ import {
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -81,6 +82,27 @@ function Tick({
   );
 }
 
+/** Columns that may be left out give way whole, the last first, until the rest fit. */
+function dropColumns(root: HTMLElement, table: HTMLTableElement) {
+  const heads = [...(table.tHead?.rows[0]?.cells ?? [])];
+  const extra = (head?: Element) =>
+    head?.classList.contains("ui-data-table__extra");
+  if (!heads.some(extra)) return;
+  const cols = [...table.querySelectorAll("col")];
+  // The checkbox column has no <col>.
+  const ticks = heads.length - cols.length;
+  table.removeAttribute("data-gone");
+  for (const col of cols) col.removeAttribute("data-gone");
+  const gone: number[] = [];
+  for (let i = heads.length - 1; i >= 0; i--) {
+    if (table.offsetWidth <= root.clientWidth) return;
+    if (!extra(heads[i])) continue;
+    gone.push(i + 1);
+    table.setAttribute("data-gone", gone.join(" "));
+    cols[i - ticks]?.setAttribute("data-gone", "");
+  }
+}
+
 /** Rows that sort, tick and open. The rows are one tab stop: arrows walk,
  * Enter opens, Space ticks, Shift ticks a stretch and Escape lets go. */
 export function DataTable({
@@ -126,6 +148,17 @@ export function DataTable({
     setOrdered(order);
     setFirst(0);
   }
+  const frame = useRef<HTMLElement>(null);
+  // Each render, as new cells arrive unmarked. The first notice comes before paint.
+  useLayoutEffect(() => {
+    const root = frame.current;
+    const table = root?.querySelector("table");
+    if (!root || !table) return;
+    const watch = new ResizeObserver(() => dropColumns(root, table));
+    watch.observe(root);
+    watch.observe(table);
+    return () => watch.disconnect();
+  });
   if (!rows.length) return <Empty>{none}</Empty>;
 
   const { from, to } = pageRange(rows.length, size, first);
@@ -187,6 +220,7 @@ export function DataTable({
 
   return (
     <section
+      ref={frame}
       aria-label={label}
       className="ui-data-table"
       // A table whose rows do nothing is one stop, so keys can scroll to it.

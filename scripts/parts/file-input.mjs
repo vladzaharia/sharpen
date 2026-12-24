@@ -4,7 +4,7 @@ import { fileChooser } from "../file-chooser.mjs";
 const file = (name) => ({
   name,
   mimeType: "text/csv",
-  buffer: Buffer.from("8,Bo"),
+  buffer: Buffer.from("18,Moreau"),
 });
 const focused = (item) =>
   item.evaluate((node) => node === document.activeElement);

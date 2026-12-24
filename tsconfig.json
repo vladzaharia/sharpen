@@ -86,6 +86,8 @@
     "test/hone-answer.test.ts",
     "test/office-setup-findings.test.tsx",
     "test/office-menu-reads.test.tsx",
+    "test/post-example-words.test.tsx",
+    "test/settings-channel-blank.test.ts",
     "test/office-places.test.ts"
   ]
 }

@@ -92,6 +92,12 @@
     }
   }
 
+  @media (max-width: 24em) {
+    .office-players__do > button + button > svg {
+      display: none;
+    }
+  }
+
   /* The name takes what the others leave. */
   .office-players__table thead th:first-child {
     inline-size: 45px;

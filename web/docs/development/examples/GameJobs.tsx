@@ -38,7 +38,7 @@ export default function GameJobs({
             id={id}
             paint={paint}
             shut={{ name: job, fact }}
-            opened={{ name: "Owls at Rockets", fact: job }}
+            opened={{ name: "Owls at Northshore", fact: job }}
             heading={heading}
           >
             <Poster lines={[fact]} aside={<Badge>Rink 2</Badge>} />

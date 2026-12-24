@@ -3,18 +3,18 @@ import { Board, BoardSlot, Iced } from "../../packages/ui/src";
 import type { States } from "./main";
 
 const people = [
-  ["7", "Sam"],
-  ["19", "Kim", "C"],
-  ["12", "Moe"],
-  ["8", "Bo"],
-  ["9", "Rae"],
-  ["4", "Nik", "A"],
-  ["30", "Remy", "G"],
+  ["7", "Dunlop"],
+  ["24", "Hollander", "C"],
+  ["69", "Shoresy"],
+  ["18", "Moreau"],
+  ["00", "Germaine"],
+  ["3", "Dolo", "A"],
+  ["6", "Gaffney", "G"],
   ["", "Maximiliana Vandenberghe"],
 ] as const;
 
 function RollCall() {
-  const [here, setHere] = useState(["7", "19"]);
+  const [here, setHere] = useState(["7", "24"]);
   return (
     <div
       data-paint="snow"
@@ -30,9 +30,9 @@ function RollCall() {
               name,
               number,
               letter,
-              pressed: here.includes(number) || number === "12",
-              state: number === "12" ? "late" : undefined,
-              blocked: number === "9" ? "Rae answered Out" : undefined,
+              pressed: here.includes(number) || number === "69",
+              state: number === "69" ? "late" : undefined,
+              blocked: number === "00" ? "Germaine answered Out" : undefined,
             })),
           },
         ]}
@@ -63,13 +63,13 @@ type Position = keyof typeof places;
 
 function Moving({ ice }: { ice?: boolean }) {
   const [at, setAt] = useState<At>({
-    LW: { name: "Bo", number: "8" },
-    C: { name: "Rae", number: "9" },
+    LW: { name: "Moreau", number: "18" },
+    C: { name: "Germaine", number: "00" },
     RW: null,
-    LD: { name: "Gus", number: "55" },
-    RD: { name: "Lu", number: "27" },
-    G: { name: "Dee", number: "31" },
-    S1: { name: "Tay", number: "17" },
+    LD: { name: "Reed", number: "44" },
+    RD: { name: "Conway", number: "96" },
+    G: { name: "Goldberg", number: "33" },
+    S1: { name: "Jonesy", number: "74" },
     S2: null,
   });
   const place = (id: string, name: string) => ({

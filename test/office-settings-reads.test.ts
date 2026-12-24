@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  areaRinks,
+  benchSpots,
   clockWords,
   destinations,
   quietBands,
   rinkCount,
   spanWords,
+  spotWords,
+  typedNumber,
 } from "../web/apps/office/settings-sections/reads";
 
 describe("the pictures beside the office settings", () => {
@@ -50,5 +54,37 @@ describe("the pictures beside the office settings", () => {
     expect(rinkCount(choices, ["region:v"])).toBe(2);
     expect(rinkCount(choices, ["rink:a", "rink:c"])).toBe(2);
     expect(rinkCount(choices, [])).toBe(0);
+  });
+
+  it("lays the rinks of an area out with what the list follows", () => {
+    const choices = [
+      { value: "region:v", label: "Valley" },
+      { value: "rink:b", label: "B", parent: "region:v" },
+      { value: "rink:a", label: "A" },
+      { value: "rink:c", label: "C" },
+    ];
+    expect(areaRinks(choices, ["region:v", "rink:c"])).toEqual([
+      { id: "b", region: "Valley", on: true },
+      { id: "a", region: undefined, on: false },
+      { id: "c", region: undefined, on: true },
+    ]);
+  });
+
+  it("draws a typed number only when it can be saved", () => {
+    expect(typedNumber("14", [1, 40], 12)).toBe(14);
+    expect(typedNumber("", [1, 40], 12)).toBeNull();
+    expect(typedNumber("90", [1, 40], 12)).toBe(12);
+    expect(typedNumber("-", [1, 40], null)).toBeNull();
+  });
+
+  it("fills the bench of the next game up to its maximum and past it", () => {
+    expect(benchSpots(2, 3)).toEqual(["taken", "taken", "free"]);
+    expect(benchSpots(3, 2)).toEqual(["taken", "taken", "over"]);
+    expect(benchSpots(2, null)).toEqual(["taken", "taken"]);
+    expect(spotWords(11, 12)).toBe("1 spot left");
+    expect(spotWords(9, 12)).toBe("3 spots left");
+    expect(spotWords(12, 12)).toBe("Full. The next one waits");
+    expect(spotWords(13, 12)).toBe("Nobody loses a spot. The next one waits");
+    expect(spotWords(13, null)).toBeUndefined();
   });
 });

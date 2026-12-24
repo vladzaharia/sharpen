@@ -3,9 +3,9 @@ import { useRef } from "react";
 
 const roster = [
   "number,name,position",
-  "7,Alex Lee,Left wing",
-  "21,Jamie Park,Center",
-  "9,Rae Cruz,Right wing",
+  "7,Dunlop,Left wing",
+  "24,Hollander,Center",
+  "69,Shoresy,Right wing",
 ].join("\n");
 
 export default function CopyRoster() {
