@@ -825,12 +825,12 @@ async function staffReview(t, traffic) {
   // The call is announced only when its live region outlasts the cue.
   const live = bench.locator("[aria-live]");
   await live.evaluate((node) => node.setAttribute("data-kept", ""));
-  const visits = await page.evaluate(() => history.length);
   await cues.getByRole("radio", { name: /^2, / }).check({ force: true });
   await bench.getByText("Their inside pressure").waitFor({ state: "hidden" });
   assert.equal(await bench.locator("[aria-live][data-kept]").count(), 1);
   await cues.getByRole("radio", { name: /^1, / }).check({ force: true });
   await bench.getByText("Their inside pressure").waitFor();
+  const visits = await page.evaluate(() => history.length);
   await button(page, "Close").click();
   // Closing is no new visit, so Back does not enter the bench again.
   assert.ok((await page.evaluate(() => history.length)) <= visits);
