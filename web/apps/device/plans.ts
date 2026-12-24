@@ -230,3 +230,15 @@ export function withDrive(
     drives: change ? [{ id, ...change }, ...others.slice(0, 15)] : others,
   };
 }
+
+/** The plan a settings page shows. A named trip is never exchanged for another one:
+ *  gone from what is ahead it is `lost`, ahead with no drive left to time it is `missed`. */
+export function namedPlan(ahead: Plan[], options: Plan[], selected?: string) {
+  const lost = !!selected && !ahead.some((p) => p.id === selected);
+  const missed = !!selected && !lost && !options.some((p) => p.id === selected);
+  const plan =
+    lost || missed
+      ? undefined
+      : (options.find((p) => p.id === selected) ?? firstTrip(options));
+  return { lost, missed, plan };
+}

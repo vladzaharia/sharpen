@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarX2 } from "lucide-react";
+import { CalendarOff, CalendarX2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Failure, Group } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -174,37 +174,36 @@ export function GamesPage() {
         segment={segment}
         field={field}
         alone={!leaders && !beside}
-        tabs={
-          <Slab
-            views
-            label="Games"
-            options={VIEWS}
-            value={segment}
-            onChange={(next) =>
-              next === "me" || next === "team"
-                ? open(next)
-                : select({ ...params, segment: next })
-            }
-          />
-        }
+        tabs={{
+          label: "Games",
+          options: VIEWS,
+          value: segment,
+          onChange: (next) =>
+            next === "me" || next === "team"
+              ? open(next)
+              : select({ ...params, segment: next }),
+        }}
         line={
-          (seasons.length > 0 || segment === "upcoming") && (
-            <>
-              <SeasonPick
-                seasons={seasons}
-                all={!leaders}
-                season={pickedSeason}
-                onPick={(next) => select({ ...params, season: next })}
-              />
-              {segment === "upcoming" && !!data?.games.length && (
-                <p className="calendar-results__season">
-                  {plural(data.games.length, "game")}
-                </p>
-              )}
-              {segment === "upcoming" && skip.length > 0 && (
-                <Button onClick={() => setSkipping(true)}>Skip games</Button>
-              )}
-            </>
+          <>
+            <SeasonPick
+              seasons={seasons}
+              all={!leaders}
+              season={pickedSeason}
+              onPick={(next) => select({ ...params, season: next })}
+            />
+            {segment === "upcoming" && !!data?.games.length && (
+              <p className="calendar-results__season">
+                <span>{plural(data.games.length, "game")}</span>
+              </p>
+            )}
+          </>
+        }
+        action={
+          segment === "upcoming" &&
+          skip.length > 0 && (
+            <button type="button" onClick={() => setSkipping(true)}>
+              <CalendarOff aria-hidden /> Skip games
+            </button>
           )
         }
         read={{

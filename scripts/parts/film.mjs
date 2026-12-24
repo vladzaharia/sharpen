@@ -126,9 +126,10 @@ export async function check({ page }) {
   await reel("Not loaded").getByRole("button", { name: "Try again" }).waitFor();
   await reel("Taken away").scrollIntoViewIfNeeded();
   await reel("Taken away").getByRole("button", { name: "All clips" }).waitFor();
-  await page.context().setOffline(true);
+  // Said to the page only: with the network cut, a picture still on its way would fail.
+  await page.evaluate(() => dispatchEvent(new Event("offline")));
   await reel("Not opened yet").getByText("Film needs a signal").waitFor();
-  await page.context().setOffline(false);
+  await page.evaluate(() => dispatchEvent(new Event("online")));
   await reel("Not opened yet").getByRole("button").waitFor();
 
   for (const repair of repairs) await repair(await fresh(page));

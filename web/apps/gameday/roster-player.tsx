@@ -107,15 +107,13 @@ export function PlayerPage({
           <>
             {line && season && <p>{season}</p>}
             {player.suspended && <Badge tone="warning">{SUSPENDED}</Badge>}
-            <button
-              type="button"
-              className="rally-roster__all"
-              onClick={onClose}
-            >
-              <Shirt aria-hidden />
-              All {players.length}
-            </button>
           </>
+        }
+        action={
+          <button type="button" className="rally-roster__all" onClick={onClose}>
+            <Shirt aria-hidden />
+            All {players.length}
+          </button>
         }
         beside={
           <div className="rally-roster__beside">

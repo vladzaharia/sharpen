@@ -228,6 +228,10 @@
       padding-block-start: calc(var(--head) + var(--safe-top));
     }
   }
+  /* The season stands as in Stride, also while it is read: under the top, not the header. */
+  .rally-page.old-page--own:has(.rally-season, .rally-roster) {
+    padding-block-start: 0;
+  }
   /* Leave space beside a replay for cues or a rink plan for walking directions. */
   .gd-home:not(:has(.rule-lookup, .replay-room, .hr-film)) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);
@@ -367,5 +371,11 @@
     display: flex;
     align-items: center;
     gap: var(--space-sm);
+  }
+}
+
+@media (min-width: 68.75em) {
+  .rally-roster.stride-season {
+    margin-block-start: 0;
   }
 }
