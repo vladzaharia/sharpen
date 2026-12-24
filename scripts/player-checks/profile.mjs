@@ -764,11 +764,9 @@ async function registerRoundTrip(browser, origin, output) {
   }
 }
 
-/** The one over the card; the ruling beside it has its own. */
+/** The page has one, on the ruling. */
 const appealButton = (page) =>
-  page
-    .getByRole("note")
-    .getByRole("button", { name: "Record appeal", exact: true });
+  page.getByRole("button", { name: "Record appeal", exact: true });
 
 // Travelling with a skewed device clock, the page must roll at the club's midnight on its own.
 async function appealMidnight(browser, origin) {
