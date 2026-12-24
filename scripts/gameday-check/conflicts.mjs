@@ -9,7 +9,7 @@ export async function run(h, size) {
     t.page
       .getByRole("region", { name: "Lineup", exact: true })
       .getByRole("button", {
-        name: new RegExp(`, ${name.split(" ")[0]}, \\d`),
+        name: new RegExp(`, ${name.split(" ").at(-1)}, \\d`),
       });
   // After, offline then back online: the receipt leaves After's content clear.
   {

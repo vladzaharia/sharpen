@@ -140,7 +140,7 @@ export async function run(h, size) {
   await choice(() => team.click(), "lineupEnabled", true);
   await shutSetup();
   await p.getByRole("button", { name: "Publish lineup" }).waitFor();
-  await ice.getByRole("button", { name: /, Alex, 88$/ }).waitFor();
+  await ice.getByRole("button", { name: /, Wu, 88$/ }).waitFor();
   // The first publish names its channel before it is pressed.
   await p.getByText("Posts to #lineups").waitFor({ timeout: 5000 });
   await noOverflow(t, "first publish");

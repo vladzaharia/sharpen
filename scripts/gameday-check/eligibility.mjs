@@ -143,7 +143,7 @@ export async function run(h, size) {
     // Read after the players: "Details" stands under the row, and reaching it scrolls a phone.
     await t.page.getByRole("dialog").waitFor({ state: "detached" });
     const top = await seen();
-    await t.page.getByRole("button", { name: /^Sam, 7, not marked/ }).click();
+    await t.page.getByRole("button", { name: /^Ortiz, 7, not marked/ }).click();
     const dialog = t.page.getByRole("dialog", {
       name: "Sam Ortiz is suspended",
     });

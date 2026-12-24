@@ -1395,7 +1395,7 @@ export const layer = (t, name) =>
 /** Roll call's sweater: it marks. Named by first name, number and mark. */
 export const sweater = (t, name) =>
   t.page.getByRole("group", { name: "Roll call" }).getByRole("button", {
-    name: new RegExp(`^${name.split(" ")[0]}, \\d+, `),
+    name: new RegExp(`^${name.split(" ").at(-1)}, \\d+, `),
   });
 /** The list of players: beside the page on a desktop, behind "Details" below. */
 export const openList = async (t) => {

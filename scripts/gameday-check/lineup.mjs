@@ -12,7 +12,7 @@ export async function run(h, size) {
     t.page
       .getByRole("region", { name: "Lineup", exact: true })
       .getByRole("button", {
-        name: new RegExp(`, ${name.split(" ")[0]}, \\d`),
+        name: new RegExp(`, ${name.split(" ").at(-1)}, \\d`),
       });
   const openSetup = async (t) => {
     await t.page.getByRole("button", { name: "Lineup setup" }).click();
@@ -49,7 +49,7 @@ export async function run(h, size) {
     await strip.getByRole("button", { name: "Find goalie" }).waitFor();
     // The sweater in the net says so too: nobody reads her as playing.
     await t.page
-      .getByRole("button", { name: /^Goal, Dana, 1, out$/ })
+      .getByRole("button", { name: /^Goal, Cruz, 1, out$/ })
       .waitFor();
     // The strip stands under the sweaters: no name or number is covered, also
     // where the ice is as wide as its column or as tall as the screen allows.
@@ -397,7 +397,7 @@ export async function run(h, size) {
     );
     await expectRedrawn(places, drafted);
     const after = await places();
-    const lock = (list) => list.find((name) => name.includes(", Sam, "));
+    const lock = (list) => list.find((name) => name.includes(", Ortiz, "));
     assert.ok(lock(drafted), "the locked player is not on the board");
     assert.equal(lock(after), lock(drafted), "locked player moved");
     // A published lineup keeps what was published: the rebuild waits as staged changes, and the control stays usable.
