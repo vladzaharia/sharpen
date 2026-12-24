@@ -19,6 +19,24 @@ export const numberKey = (number: string) =>
 export const storedNumber = (number: string) =>
   number === "00" ? number : number.replace(/^0+(?=\d)/, "");
 
+/**
+ * What the team's tables add to what is known of a person. Where they cannot be read, the person's
+ * own stands: sharpening and ice times ask here too, and go on without the Teams module.
+ */
+function fromTeam<T>(read: () => T, without: T): T {
+  try {
+    return read();
+  } catch (error) {
+    console.log(
+      JSON.stringify({
+        event: "team_read_failed",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    return without;
+  }
+}
+
 /** The teams with a game to come, the one that plays first at the head. */
 function comingTeams(sql: Sql, now: number) {
   return sql
@@ -163,6 +181,21 @@ export function numbersOf(
       .map(({ id, number }) => [id, number ?? ""]),
   );
   if (!teamOn || !own.size) return own;
+  return fromTeam(
+    () => wornNumbers(sql, new Map(own), personIds, teamId, roles, now),
+    own,
+  );
+}
+
+/** `own` with the numbers the person's teams give over it. */
+function wornNumbers(
+  sql: Sql,
+  own: Map<string, string>,
+  personIds?: readonly string[],
+  teamId?: string,
+  roles?: readonly string[],
+  now?: number,
+) {
   const league = leagueNumbers(sql, personIds);
   if (teamId !== undefined) {
     for (const [id, teams] of league) {
