@@ -87,6 +87,7 @@ describe("a name somebody typed", () => {
           offsetHeight: 10,
           append() {},
           appendChild: <T>(child: T) => child,
+          insertBefore: <T>(child: T) => child,
           setAttribute() {},
           remove() {},
           querySelector: () => element(),
