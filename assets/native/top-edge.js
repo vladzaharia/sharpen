@@ -17,7 +17,13 @@
       .createElement("canvas")
       .getContext("2d", { willReadFrequently: true });
     const scrolled = new Set();
-    let queued = false;
+    // A read forces layout, so it waits its turn: at most one in this many milliseconds.
+    const pause = 150;
+    let inset = 0;
+    let timer;
+    let last = -pause;
+    // True while the phone's own player shows a film; element full screen is asked of the document.
+    let playing = false;
     let told;
 
     const rgba = (color) => {
@@ -35,9 +41,12 @@
       }
       return "rgb(0, 0, 0)";
     };
+    const full = () =>
+      playing || document.fullscreenElement || document.webkitFullscreenElement;
     const read = () => {
-      queued = false;
-      const inset = probe.offsetHeight;
+      timer = undefined;
+      if (!inset || full()) return;
+      last = performance.now();
       let under = false;
       for (const node of scrolled) {
         const top =
@@ -53,8 +62,7 @@
           under = true;
         else scrolled.delete(node);
       }
-      strip.style.display = inset && under ? "block" : "none";
-      if (!inset) return;
+      strip.style.display = under ? "block" : "none";
       const color = paint(under ? inset + 1 : inset / 2);
       if (under) strip.style.background = color;
       const [red, green, blue] = rgba(color);
@@ -68,14 +76,20 @@
       app.postMessage(tone);
     };
     const later = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(read);
+      if (!inset || timer !== undefined || full()) return;
+      timer = setTimeout(read, Math.max(0, last + pause - performance.now()));
     };
+    // The inset is told by the probe's size, so a page without one is never measured.
+    new ResizeObserver(([entry]) => {
+      inset = entry.contentRect.height;
+      if (!inset) strip.style.display = "none";
+      later();
+    }).observe(probe);
 
     addEventListener(
       "scroll",
       (event) => {
+        if (!inset) return;
         const node =
           event.target === document ? document.scrollingElement : event.target;
         if (node.scrollTop > 2) scrolled.add(node);
@@ -89,8 +103,22 @@
       "transitionend",
       "animationend",
       "fullscreenchange",
+      "webkitfullscreenchange",
     ])
       addEventListener(name, later, true);
+    // A video's own full screen does not bubble.
+    for (const [name, on] of [
+      ["webkitbeginfullscreen", true],
+      ["webkitendfullscreen", false],
+    ])
+      addEventListener(
+        name,
+        () => {
+          playing = on;
+          later();
+        },
+        true,
+      );
     addEventListener("pageshow", () => {
       told = undefined;
       later();
@@ -103,7 +131,6 @@
     new MutationObserver(later).observe(document.documentElement, {
       attributes: true,
     });
-    later();
   };
   if (document.readyState === "loading")
     addEventListener("DOMContentLoaded", start, { once: true });
