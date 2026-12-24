@@ -36,7 +36,7 @@ import type { IcePlan, IceSetup } from "./practice-api";
 
 /** What the builder can work on besides the two kinds of drill: it puts these first. */
 const skills = categories.slice(2, 5);
-const lengths = [15, 25, 40, 60];
+const lengths = [5, 10, 15, 20, 25, 30, 40, 45, 50, 60, 75, 90, 120];
 /** "Sat, Dec 19, 12:30 PM", in the club's time. */
 const dateAndTime = new Intl.DateTimeFormat("en-US", {
   timeZone: DEFAULT_TIMEZONE,

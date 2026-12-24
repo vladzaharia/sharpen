@@ -112,6 +112,8 @@ export function shareForm(c: Training) {
       body: [some(press("adjust", c.id("adjust")))],
       back: c.id("plan"),
     });
+  const fixed = unreachable(c, plan);
+  const open = count - fixed.length;
   // Who is in net is asked before the others are.
   if (plan.goalie && !plan.participants.length)
     return picker(c, plan, 0, 0, true);
@@ -126,20 +128,22 @@ export function shareForm(c: Training) {
         .toArray()[0];
       return row ? [row.discord_id] : [];
     })
-    .slice(0, count);
+    .slice(0, open);
   const who = new UserSelectMenuBuilder()
     .setCustomId("who")
     .setPlaceholder("Pick a person")
     .setRequired(true)
     // Discord refuses a form with fewer people filled in than its minimum.
-    .setMinValues(named.length || count)
-    .setMaxValues(count);
+    .setMinValues(named.length || open || 1)
+    .setMaxValues(open || 1);
   if (named.length) who.setDefaultUsers(named);
   const modal = new ModalBuilder()
     .setTitle("Share the plan")
     .setCustomId(c.id("sharing", c.stamp()))
     .addLabelComponents(
-      new LabelBuilder().setLabel("With").setUserSelectMenuComponent(who),
+      ...(open
+        ? [new LabelBuilder().setLabel("With").setUserSelectMenuComponent(who)]
+        : []),
       new LabelBuilder()
         .setLabel("Note")
         .setDescription("Everybody in the plan sees it")
@@ -155,6 +159,21 @@ export function shareForm(c: Training) {
   return { type: 9, data: modal.toJSON() };
 }
 
+/** Those already named whom a user picker cannot show. They keep their places. */
+function unreachable(
+  c: Training,
+  plan: NonNullable<Training["practice"]["plan"]>,
+) {
+  return plan.participants.flatMap(({ id }) => {
+    const shown =
+      id === c.practice.self?.id
+        ? !c.staff
+        : c.sql.exec("SELECT 1 FROM profiles WHERE person_id=?", id).toArray()
+            .length > 0;
+    return shown ? [] : [id];
+  });
+}
+
 function share(c: Training) {
   const plan = c.practice.plan;
   const self = c.practice.self?.id;
@@ -164,16 +183,22 @@ function share(c: Training) {
   const others = [...new Set(picked.map((id) => personOf(c, id)))].filter(
     (id): id is string => !!id && id !== self,
   );
-  const count = places(c, plan);
+  const fixed = unreachable(c, plan);
+  const count = places(c, plan) - fixed.length;
   // A form opened before the plan changed says so, not how many to pick.
   check(c.arg === c.stamp(), "Your plan changed. Open it again.");
+  const stranger = picked.find((id) => {
+    const person = personOf(c, id);
+    return !c.practice.roster.some((p) => p.id === person);
+  });
+  if (stranger) check(false, `${pickedName(c, stranger)} is not on this team.`);
   check(
     others.length === count && picked.length === count,
     `Choose ${counted(count, "teammate")}.`,
   );
   // Those already in the plan keep their places; the others fill the empty
   // ones, the sharer last, so that nobody else moves into net.
-  const wanted = c.staff ? others : [...others, self];
+  const wanted = [...others, ...fixed, ...(c.staff ? [] : [self])];
   const kept = Array.from({ length: plan.people }, (_, n) => {
     const id = plan.participants[n]?.id;
     return id && wanted.includes(id) ? id : undefined;
@@ -185,6 +210,20 @@ function share(c: Training) {
     ...(note && { note }),
   });
   return history(c, true, 0, "Plan shared", "p");
+}
+
+/** The name Discord sent with the form, else a mention. */
+function pickedName(c: Training, id: string) {
+  const { resolved } = c.context.i.data as {
+    resolved?: {
+      users?: Record<string, { username?: string; global_name?: string }>;
+      members?: Record<string, { nick?: string }>;
+    };
+  };
+  const user = resolved?.users?.[id];
+  const name =
+    resolved?.members?.[id]?.nick || user?.global_name || user?.username;
+  return name ? escapeMarkdown(name) : `<@${id}>`;
 }
 
 function sessionLabel(item: PracticeLog | SharedSkate) {
@@ -443,7 +482,7 @@ function runDrill(c: Training, swapped: boolean) {
   // The reader is told last: "Rae passes, you skate".
   const now = turnList(x, names, turn)
     .sort((a, b) => Number(a.name === "you") - Number(b.name === "you"))
-    .map((t, n) => does(t.name || String.fromCharCode(65 + n), t.role))
+    .map((t) => does(t.name || t.letter, t.role))
     .join(", ");
   const end = until ? Number.parseInt(until, 36) : c.data.now + x.minutes * 60;
   check(Number.isSafeInteger(end) && end > 0);
