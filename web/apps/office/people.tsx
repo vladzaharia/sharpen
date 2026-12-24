@@ -21,7 +21,6 @@ import {
   DIFFERENT_PEOPLE,
   JOIN_RECORDS,
   NO_REPLY,
-  NOT_LINKED,
   PLAYER_ADD,
 } from "../../../src/copy";
 import { answerWord } from "../../../src/core/answers";
@@ -54,6 +53,7 @@ import {
 } from "./parts/person-cells";
 import { type Narrow, PeopleFilters } from "./people-filters";
 import { peopleQuery } from "./people-query";
+import { STATE_WORDS } from "./people-state";
 import css from "./players.css?url";
 import {
   type Batch,
@@ -105,19 +105,6 @@ function Reply({ next }: { next: PlayerRow["next"] }) {
   if (next.answer) return answerWord(next.answer);
   return <b className="office-players__noreply">{NO_REPLY}</b>;
 }
-
-const WORDS: Record<PeopleState, { word: string; quiet?: boolean }> = {
-  conflict: { word: "Conflict" },
-  review: { word: "Suggested link" },
-  waiting: { word: "Claimed" },
-  suspended: { word: "Suspended" },
-  likely: { word: "Likely suspension" },
-  left: { word: "Left Discord" },
-  "not-on-league": { word: "Not on league" },
-  unlinked: { word: NOT_LINKED, quiet: true },
-  unregistered: { word: "Unregistered", quiet: true },
-  hidden: { word: "Hidden", quiet: true },
-};
 
 // An explicit sync clears completedAt. A scheduled pass can keep the previous date while it imports.
 const syncing = (sync?: {
@@ -352,7 +339,7 @@ export function PeoplePage() {
     const word =
       person.state === "conflict" && row
         ? statusWord(row)
-        : person.state && WORDS[person.state];
+        : person.state && STATE_WORDS[person.state];
     const on = (person.teams.length ? person.teams : []).flatMap(
       (id) =>
         teams.get(id) ??

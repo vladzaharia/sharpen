@@ -38,6 +38,7 @@ import {
   undoMergeTitle,
 } from "../../../src/copy";
 import { jerseySettings } from "../../../src/core/jerseys";
+import type { PeopleState } from "../../../src/people/index";
 import type { PlayerRow, Status } from "../../../src/team/players";
 import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
@@ -63,6 +64,7 @@ import {
   profileRows,
   usePersonProfile,
 } from "./parts/person-profile";
+import { STATE_WORDS } from "./people-state";
 import { letterOf, rankWrite, showsUseRoles } from "./person-rank";
 import { playerFacts } from "./player-facts";
 import {
@@ -71,6 +73,7 @@ import {
   type PlayersView,
   playerName,
   reasons,
+  statusWord,
   suggestionRefs,
 } from "./players-list";
 import { teamQuery } from "./team-data";
@@ -80,12 +83,6 @@ type LeaguePlayer = PlayerRow["links"][number];
 type TeamRef = PlayersView["teams"][number];
 type Account = PlayersView["accounts"][number];
 
-/** Only exceptions and outcomes get a badge; Review and League only are the ordinary states of a row. */
-const STATUS_BADGE: Partial<Record<Status, BadgeState>> = {
-  conflict: "conflict",
-  "not-on-league": "not-on-league",
-  ignored: "ignored",
-};
 /** Keep the league spelling or number only when it differs from the jersey and title. */
 function leagueIdentity(
   row: PlayerRow,
@@ -145,6 +142,7 @@ function useRanks(personId: string | null, teamIds: readonly string[]) {
 /** One player of the list, beside it. */
 export function PersonPane({
   row,
+  state,
   data,
   teams,
   busy,
@@ -155,6 +153,7 @@ export function PersonPane({
   onClose,
 }: {
   row: PlayerRow;
+  state?: PeopleState | null;
   data: PlayersView;
   teams: Map<string, TeamRef>;
   busy: boolean;
@@ -452,16 +451,18 @@ export function PersonPane({
     ...(row.positions ? [{ label: "Plays", value: row.positions }] : []),
     ...hollowFacts(person).filter((fact) => fact.label === "Hollow"),
   ];
-  const badges: BadgeState[] = [
-    ...(row.status && STATUS_BADGE[row.status]
-      ? [STATUS_BADGE[row.status] as BadgeState]
-      : []),
-    ...(row.suspended
-      ? (["suspended"] as const)
-      : row.likely
-        ? (["likely-suspension"] as const)
-        : []),
-  ];
+  const badges: BadgeState[] = row.suspended
+    ? ["suspended"]
+    : row.likely
+      ? ["likely-suspension"]
+      : [];
+  // The word the list shows for this person; a suspension has its badge already.
+  const said =
+    state && state !== "suspended" && state !== "likely"
+      ? state === "conflict"
+        ? statusWord(row)
+        : STATE_WORDS[state]
+      : null;
   const skating = person.sharpening && rows.skates.length > 0;
   const part = chosenPart === "skates" && !skating ? "team" : chosenPart;
   const claim = row.suggestions.some((s) => s.claim);
@@ -478,7 +479,7 @@ export function PersonPane({
       sign: clubSign(s.teamId, s.leagueTeam),
       name: leagueIdentity(row, s) || chipText(s),
       under: [reasons(s.evidence)],
-      end: s.claim ? "Claimed" : undefined,
+      end: s.claim ? STATE_WORDS.waiting.word : undefined,
     },
     ...(s.holder
       ? [{ key: "holder", name: "Linked to", end: otherPlayer(s.holder) }]
@@ -554,7 +555,7 @@ export function PersonPane({
       const confirms = set && waits && !unlinked;
       const end =
         clears || confirms ? (
-          <span className="office-letter">
+          <span key={team.id} className="office-letter">
             {control}
             <Button
               variant="quiet"
@@ -758,8 +759,9 @@ export function PersonPane({
           letter={letterOf(ranks.teams)}
           facts={facts}
         />
-        {badges.length > 0 && (
+        {(said || badges.length > 0) && (
           <p className="office-person-pane__badges">
+            {said && <span>{said.word}</span>}
             {badges.map((state) => (
               <StatusBadge key={state} status={state} />
             ))}

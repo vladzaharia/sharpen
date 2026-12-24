@@ -127,7 +127,7 @@ export function statusWord(
   if (row.likely) return { word: "Likely suspension" };
   if (row.status === "review")
     return {
-      word: row.suggestions.some((s) => s.claim) ? "Claimed" : "Suggested link",
+      word: row.suggestions.some((s) => s.claim) ? "Waiting" : "Suggested link",
     };
   if (row.status === "not-on-league") return { word: "Not on league" };
   if (row.status === "league-only") return { word: "League only", quiet: true };

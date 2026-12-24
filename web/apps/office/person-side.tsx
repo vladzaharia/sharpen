@@ -64,7 +64,7 @@ export function PersonSide({ rest, onClose }: SideProps) {
         values: { ref },
         signal,
       }),
-    enabled: !!ref && !row && (!manager || !!record),
+    enabled: !!ref && (!manager || !!record),
     retry: false,
   });
   const profile = row ? undefined : elsewhere.data?.person.discord?.id;
@@ -100,6 +100,7 @@ export function PersonSide({ rest, onClose }: SideProps) {
           <PersonPane
             key={selectionKey(row)}
             row={row}
+            state={elsewhere.data?.person.state}
             data={record}
             error={write.error}
             reset={write.reset}
