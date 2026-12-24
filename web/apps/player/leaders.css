@@ -2,7 +2,6 @@
   /* Black in the field, with the accent on what is chosen. */
   .stride-leaders__by {
     display: flex;
-    justify-content: center;
     padding-block: 12px;
   }
   .stride-leaders__top {
