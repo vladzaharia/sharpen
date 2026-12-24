@@ -92,8 +92,6 @@ export function Leaders({
   );
 }
 
-const ENDED: Record<string, string> = { OT: "overtime", SO: "shootout" };
-
 /** How the last games against them ended, ours first. */
 export function LastTime({
   rows,
