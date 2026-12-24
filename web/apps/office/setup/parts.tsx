@@ -1,14 +1,17 @@
+import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearch } from "@tanstack/react-router";
-import { Copy } from "lucide-react";
+import { Copy, Pause, UserRound } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useRef } from "react";
 import { publicUrl } from "../../../../src/hosts";
+import { serversQuery } from "../../../client";
 import { Place } from "../../../shell/place";
 import { Styles } from "../../../shell/styles";
-import { Button, toast } from "../../../ui";
+import { Band, Button, Crest, toast } from "../../../ui";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { MyAppsLink } from "../../directory";
 import { BesideStyles } from "../settings-sections/beside";
 import css from "./setup.css?url";
+import { IceSheet } from "./sheet";
 
 /** The buttons at the foot of a page of setup. */
 export function Deck({ children }: { children: ReactNode }) {
@@ -47,7 +50,10 @@ export function SetupPlace({
   );
 }
 
-/** Nothing can be done here: the fact, the way out and, where it may help, another try. */
+/**
+ * Nothing can be done here: the ice not painted yet, the fact, the way out and,
+ * where it may help, another try.
+ */
 export function Halt({
   title,
   retry,
@@ -61,19 +67,43 @@ export function Halt({
   handOver?: boolean;
 }) {
   const { guild } = useWorkspace();
+  const servers = useQuery(serversQuery());
+  const server = servers.data?.servers.find((item) => item.id === guild);
+  const Sign = handOver ? UserRound : Pause;
   return (
-    <SetupPlace id="halt" title={title}>
-      <Deck>
-        <MyAppsLink guild={guild} />
-        <span />
-        {handOver && <CopySetupLink />}
-        {retry && (
-          <Button variant="primary" disabled={busy} onClick={retry}>
-            Try again
-          </Button>
-        )}
-      </Deck>
-    </SetupPlace>
+    <>
+      <Styles href={css} />
+      <Place id="setup-halt" title={title} paint="snow" bare>
+        <div className="office-setup office-setup__gate">
+          <IceSheet bare>
+            {server && (
+              <Crest
+                team={{ name: server.name, logoUrl: server.icon }}
+                size={72}
+                decorative
+              />
+            )}
+          </IceSheet>
+          <Band
+            aria-hidden="true"
+            paint="snow"
+            low
+            sign={<Sign />}
+            name={title}
+            heading="p"
+          />
+          <Deck>
+            {handOver && <CopySetupLink />}
+            {retry && (
+              <Button variant="primary" disabled={busy} onClick={retry}>
+                Try again
+              </Button>
+            )}
+            <MyAppsLink guild={guild} />
+          </Deck>
+        </div>
+      </Place>
+    </>
   );
 }
 

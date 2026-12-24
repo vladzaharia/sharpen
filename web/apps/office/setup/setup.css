@@ -292,6 +292,66 @@
     }
   }
 
+  .office-setup__sheet[data-bare] {
+    .ice {
+      stroke: var(--line-strong);
+      stroke-width: 1;
+    }
+    .goal,
+    .blue,
+    .red,
+    .center,
+    .crease {
+      stroke: var(--line-strong);
+      stroke-width: 0.6;
+      stroke-dasharray: 2 1.5;
+    }
+    .center,
+    .crease {
+      fill: none;
+    }
+    .spot {
+      fill: var(--line-strong);
+    }
+  }
+
+  /* Someone else has to act: the ice, the fact and the way on. */
+  .office-setup__gate {
+    display: flex;
+    flex-direction: column;
+    gap: calc(2 * var(--space));
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 860px;
+    min-height: calc(100dvh - 8rem);
+    margin-inline: auto;
+    /* The header lies on the page: the ice starts below it. */
+    padding: calc(var(--head, 56px) + var(--safe-top, 0px) + var(--space)) var(--space) 0;
+    > .office-setup__deck > * {
+      flex: none;
+    }
+    > .office-setup__deck > .button--primary {
+      flex: 1;
+    }
+    @media (width >= 45em) {
+      justify-content: center;
+      > .office-setup__deck {
+        position: static;
+        margin-block-start: 0;
+        border: 0;
+        > .button--primary {
+          flex: none;
+        }
+      }
+    }
+    @media (width < 45em) {
+      > .office-setup__deck {
+        flex-direction: row-reverse;
+        flex-wrap: nowrap;
+      }
+    }
+  }
+
   /* The way through: a sheet of ice with a zone for each page. */
   .office-setup__way {
     --rink-line: var(--line-strong);
