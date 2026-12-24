@@ -82,6 +82,8 @@ function playerLink(path: string, guildId = web.guildId) {
 const playerRoute = () => APPS.find((app) => app.id === "player")?.route ?? "";
 export const playerSharpeningLink = (guildId?: string) =>
   playerLink(`${playerRoute()}/sharpening`, guildId);
+export const playerGameLink = (gameId: string, guildId?: string) =>
+  playerLink(`${playerRoute()}/games/${encodeURIComponent(gameId)}`, guildId);
 declare global {
   // Set only by the test setup, which sees every message a builder returns, also inside a Durable Object.
   var __messageBuilt: ((message: Message) => void) | undefined;

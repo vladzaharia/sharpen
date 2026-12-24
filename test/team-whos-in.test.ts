@@ -599,6 +599,22 @@ describe("game stats", () => {
     expect(asStranger).toContain("Not on");
   });
 
+  it("Game stats keeps the player picker, My games and Open Sharpen", async () => {
+    await seed();
+    const g = await game(true);
+    const a = await person();
+    await linked(g, [[a, 1, 0]]);
+    const shown = JSON.stringify(
+      await workshop().handle(click(`tm:game:${g}:game-stats`)),
+    );
+    expect(shown).toContain('"custom_id":"tm:me:-:stats"');
+    expect(shown).toContain('"placeholder":"Player stats"');
+    expect(shown).toContain(`"value":"${a}"`);
+    expect(shown).toContain('"custom_id":"tm:me:-:my-games"');
+    expect(shown).toContain('"label":"Open Sharpen"');
+    expect(shown).toContain(`/games/${g}`);
+  });
+
   it("Player stats hides penalty minutes and reliability from a teammate", async () => {
     await seed();
     const g = await game(true);

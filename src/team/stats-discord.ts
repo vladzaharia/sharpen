@@ -5,6 +5,7 @@ import {
   LEADERS_EMPTY,
   LEADERS_SHOWN,
   MY_STATS,
+  OPEN_SHARPEN,
   PLAYER_STATS,
 } from "../copy";
 import { monthDay } from "../core/game-clock";
@@ -30,7 +31,7 @@ import {
   under,
   weekday,
 } from "../discord/views/private";
-import { escapeMarkdown } from "../discord-layout";
+import { escapeMarkdown, playerGameLink } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { numberOf } from "../people/facts";
@@ -846,7 +847,14 @@ export function gameStatsHandler(context: TeamContext) {
   if (asked.error) return asked.error;
   const { game, rank } = asked;
   const sql = context.core.storage.sql;
-  const mine = [press("mine", `tm:game:${game.id}:my-stats`)];
+  const open = playerGameLink(game.id, context.i.guild_id);
+  const buttons = [
+    press("mine", `tm:game:${game.id}:my-stats`),
+    ...myGamesRow().components,
+    ...(open && "url" in open
+      ? [press("open", open.url, { label: OPEN_SHARPEN })]
+      : []),
+  ] as unknown as Buttons;
   const sheet = sheetOf(sql, game);
   const all = [...(sheet?.players.values() ?? [])];
   const ours = all.filter((player) => player.ours);
@@ -856,7 +864,7 @@ export function gameStatsHandler(context: TeamContext) {
         sentence({
           say: gameName(game),
           note: "No game sheet yet",
-          buttons: mine as unknown as Buttons,
+          buttons,
         }),
       ),
     );
@@ -948,7 +956,18 @@ export function gameStatsHandler(context: TeamContext) {
       facts: ours.length ? [names(ours.map((p) => p.name))] : [],
     },
   ].filter((group) => group.facts.length);
-  return privateMessage(
-    only(sheetMessage({ say, groups, buttons: mine as unknown as Buttons })),
+  // Our linked players, each once: their figures are one choice away.
+  const linked = new Map(
+    ours.flatMap((p) => (p.personId ? [[p.personId, p.name] as const] : [])),
   );
+  const picks = linked.size
+    ? [
+        pick(
+          "tm:me:-:stats",
+          PLAYER_STATS,
+          [...linked].map(([value, label]) => ({ value, label })),
+        ),
+      ]
+    : [];
+  return privateMessage(only(sheetMessage({ say, groups, picks, buttons })));
 }

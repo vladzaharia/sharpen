@@ -509,6 +509,8 @@ export const sheet = (
   given: Words & {
     face?: Face;
     groups: readonly { say?: string; facts: readonly Maybe<Fact>[] }[];
+    /** Lists to choose from, above the buttons. */
+    picks?: Row[];
     buttons?: Rows;
   },
 ) =>
@@ -525,6 +527,7 @@ export const sheet = (
           ),
         ]),
       ),
+      ...(given.picks ?? []),
       ...rows(given.buttons),
     ],
     given.face,
