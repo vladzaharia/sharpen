@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { cloneElement } from "react";
-import { gameDateTime } from "../../../src/core/game-clock";
+import { dayLabel, gameDateTime } from "../../../src/core/game-clock";
 import { Crest, type CrestTeam } from "../../brand";
 import { CalendarRow } from "../calendar/row";
 
@@ -52,11 +52,7 @@ export function AheadRow({
     >
       {(day.month !== today.month || day.year !== today.year) && (
         <span className="calendar-line">
-          {day.toPlainDate().toLocaleString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          })}
+          {dayLabel(row.startsAt, row.startsAt, row.timeZone)}
         </span>
       )}
       {line && <span className="calendar-line">{line}</span>}
