@@ -248,7 +248,7 @@ export function PairPage({
         data-tour="grind-requested"
         hidden={skipping}
       >
-        {quiet && <h3 aria-hidden="true">Hollow</h3>}
+        {quiet && <h3>Hollow</h3>}
         <HollowTiles
           catalog={hollows}
           rings={context.equipment?.rings}
