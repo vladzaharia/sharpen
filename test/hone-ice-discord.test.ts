@@ -213,7 +213,7 @@ it("keeps Going private and optional across both recent session kinds and both a
   expect(options).toHaveLength(2);
   expect(options.map((o) => o.label)).toEqual([
     expect.stringContaining("Stick and Puck"),
-    expect.stringContaining("Drop in"),
+    expect.stringContaining("Drop-in"),
   ]);
   for (const o of options) {
     expect(o.label).toContain("Sun Dec 20");
@@ -706,7 +706,7 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
   expect(choices).toHaveLength(1);
   const entry = choices[0];
   expect.assert(entry);
-  expect(entry.label).toContain("Drop in");
+  expect(entry.label).toContain("Drop-in");
   expect(entry.description).toContain("#0 · Blue");
   link(report, "Open session", false, { section: "ice", detail: entry.value });
   link(report, "Watch replay", false, {

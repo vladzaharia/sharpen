@@ -143,9 +143,16 @@
       grid-column: 1 / -1;
     }
   }
+  .hi-jersey .hi-line > .button {
+    margin-inline-start: auto;
+  }
   @container hone-ice (width < 24rem) {
     .hi-actions > .button {
       flex: 1 1 auto;
+    }
+    /* A session's moments stand in one row from the left. */
+    .hi-jersey .hi-actions > .button {
+      flex-grow: 0;
     }
   }
 }

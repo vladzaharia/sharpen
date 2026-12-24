@@ -188,16 +188,16 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await review(true);
     await capture("automatic");
 
-    const row = sessions.getByRole("button", { name: /^Drop in .*West$/ });
+    const row = sessions.getByRole("button", { name: /^Drop-in .*West$/ });
     await row.click();
     await page.waitForURL(
       (url) => url.searchParams.get("detail") === sessionId,
     );
-    await details.getByRole("heading", { name: "Drop in" }).waitFor();
+    await details.getByRole("heading", { name: "Drop-in" }).waitFor();
     assert.equal(await row.getAttribute("aria-current"), "true");
     await noPersonal();
     await button("Analyze session").click();
-    await page.getByRole("dialog", { name: "Drop in" }).waitFor();
+    await page.getByRole("dialog", { name: "Drop-in" }).waitFor();
     await dialog.locator(".hone-cost-sheet__cost", { hasText: "15" }).waitFor();
     const radio = (/** @type {string} */ name) =>
       dialog.getByRole("radio", { name, exact: true });

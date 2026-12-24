@@ -147,7 +147,7 @@ export const FIELD_LABELS = {
   area: "Area",
   follow: "Rinks",
   channelId: "Stick and Puck channel",
-  dropInChannelId: "Drop in channel",
+  dropInChannelId: "Drop-in channel",
   groups: "Also post",
   postDay: "Post day",
   postHour: "Post time",
@@ -258,8 +258,8 @@ export const SLOT_COPY = {
     receives: "The weekly Stick and Puck post",
   },
   "stick-puck.dropIn": {
-    label: "Drop in channel",
-    receives: "The weekly Drop in post",
+    label: "Drop-in channel",
+    receives: "The weekly Drop-in post",
   },
 } as const;
 /** Role slots: the label, what the role grants (settings design 3.2, second table)
@@ -674,7 +674,7 @@ export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
 export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",
-  "drop-in": "Drop in",
+  "drop-in": "Drop-in",
 } as const;
 export const CALENDAR_ICE_NAMES = {
   "stick-puck": KIND_NAMES["stick-puck"],
@@ -818,7 +818,7 @@ export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
 export const GOING_EXPIRED = "This has expired";
 export const ICE_DATE_RANGE = "Choose a date range.";
-export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
+export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop-in.";
 export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
 /** Skater or goalie on a drop-in: the two selects, the web toggle and the going line. */
