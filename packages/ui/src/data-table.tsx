@@ -20,6 +20,7 @@ import {
   tickable,
 } from "./data-table-state.js";
 import { Empty } from "./states.js";
+import { wearOf } from "./wear.js";
 
 export type DataColumn = {
   key: string;
@@ -286,6 +287,7 @@ export function DataTable({
               className={row.className}
               tabIndex={walks ? (row.id === stop ? 0 : -1) : undefined}
               data-ticked={ticked.has(row.id) || undefined}
+              data-wear={wearOf(row.id)}
               aria-current={row.current || undefined}
               onFocus={walks ? () => setAt(row.id) : undefined}
               onKeyDown={walks ? (event) => keys(event, index) : undefined}

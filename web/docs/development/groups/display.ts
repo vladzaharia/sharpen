@@ -35,7 +35,7 @@ export const examples = [
       RowList:
         "Pass label and ListRow children. Declare optional columns with cells. Set ordered for a numbered list. List props and ref go on the ul or ol.",
       ListRow:
-        "Pass name and optional meta. An open button or link receives the name as its contents. Supply check, lead, badge, action and menu to match the declared cells.",
+        "Pass name and optional meta. An open button or link receives the name as its contents. Supply check, lead, badge, action and menu to match the declared cells. Pass item, the id of what the row stands for, when the name is not a string or can change.",
     },
     types: {
       RowCells:

@@ -16,6 +16,7 @@ import {
 import { flushSync } from "react-dom";
 import { drag, flip, move } from "../../packages/ui/src";
 import { durations, media } from "../../packages/ui/src/tokens";
+import { wearOf } from "../../packages/ui/src/wear";
 import { ownerOf } from "../../src/hosts";
 import type { GroupId } from "../../src/shell/app";
 import type { Entry } from "../../src/shell/directory";
@@ -115,6 +116,7 @@ const Row = memo(function Row({
   return (
     <li
       role={id && "presentation"}
+      data-wear={wearOf(name)}
       data-game={
         (!id && entry.group === "games" && sign.startsWith("crest:")) ||
         undefined
@@ -507,6 +509,7 @@ export function Everything({
     <nav
       ref={root}
       className="shell-everything"
+      data-plain=""
       data-view={view}
       data-app={app}
       data-calm={volume === "calm" || undefined}

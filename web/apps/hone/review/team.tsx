@@ -39,6 +39,7 @@ function Bench({ surface, items }: { surface: Surface; items: Read[] }) {
         return (
           <ListRow
             key={key}
+            item={key}
             name={
               <span className="hs-position">
                 <strong>{role(key)}</strong>
@@ -277,6 +278,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
               {sessions.map((s) => (
                 <ListRow
                   key={s.date}
+                  item={s.date}
                   name={`${dayLabel(s.startsAt, Date.now() / 1000)} · vs ${s.opponent}`}
                   lead={<strong>{scoring(s).score}</strong>}
                   open={
@@ -299,6 +301,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
               {selected.map((row) => (
                 <ListRow
                   key={row.game}
+                  item={row.game}
                   name={`${dayLabel(row.at, Date.now() / 1000)} · ${row.title}`}
                   meta={<span className="hr-body">{row.note}</span>}
                 />

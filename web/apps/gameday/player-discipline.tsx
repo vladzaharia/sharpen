@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
+import { wearOf } from "../../../packages/ui/src/wear";
 import {
   appealSent,
   GAME_LEAGUE_DECIDES,
@@ -45,7 +46,7 @@ export function PlayerDiscipline({
         {rows.map((row) => {
           const next = row.matches.find((match) => !match.state);
           return (
-            <li key={row.id}>
+            <li key={row.id} data-wear={wearOf(row.id)}>
               <strong>
                 {row.openEnded
                   ? "Until the league rules"
@@ -117,7 +118,11 @@ export function GameSuspensions({
       <h3 className="player-group">{SUSPENSIONS}</h3>
       <ul className="player-rows">
         {rows.map(({ person, tags }) => (
-          <li className="player-row" key={person.id}>
+          <li
+            className="player-row"
+            key={person.id}
+            data-wear={wearOf(person.id)}
+          >
             <span className="player-row-label">
               <Jersey number={person.number} />
               <span className="player-name">

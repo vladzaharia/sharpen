@@ -40,6 +40,7 @@ export function PickMate({
           {found.map((who) => (
             <ListRow
               key={who.personId}
+              item={who.personId}
               lead={<Plate number={who.numeral} />}
               name={who.name}
               meta={

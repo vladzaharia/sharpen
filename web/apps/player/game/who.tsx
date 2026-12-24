@@ -102,6 +102,7 @@ export function Who({ onClose }: { onClose(): void }) {
               return (
                 <ListRow
                   key={row.personId}
+                  item={row.personId}
                   lead={
                     <Plate
                       number={row.numeral}

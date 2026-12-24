@@ -24,6 +24,7 @@ export function IceNear() {
         {open.map((one) => (
           <ListRow
             key={`${one.rinkId}-${one.rinkName}-${one.kind}-${one.startsAt}-${one.group}`}
+            item={`${one.rinkId}-${one.rinkName}-${one.kind}-${one.startsAt}-${one.group}`}
             lead={
               <span className="stride-ice-near">
                 <span>

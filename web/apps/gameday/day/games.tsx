@@ -52,6 +52,7 @@ function GameRow({
   const open = useGameLink(game);
   return (
     <ListRow
+      item={game.id}
       lead={
         <RowLead at={game.startsAt} zone={zone}>
           <TheirCrest game={game} />
@@ -236,6 +237,7 @@ export function GamesPane() {
               {people.map(({ id, name, number }) => (
                 <ListRow
                   key={id}
+                  item={id}
                   lead={<Plate number={number} />}
                   name={name}
                 />

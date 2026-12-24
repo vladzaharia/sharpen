@@ -776,6 +776,7 @@ export function Replaced({ data, count }: { data: Dashboard; count: number }) {
       {data.ringHistory.slice(0, count).map((ring) => (
         <ListRow
           key={`${ring.hollow_id}:${ring.replaced_at}`}
+          item={`${ring.hollow_id}:${ring.replaced_at}`}
           lead={<Drawn id={ring.hollow_id} />}
           name={<Cut id={ring.hollow_id} />}
           meta={`${counted(ring.ring_uses, "pair")}, ${ring.cycles_used} of ${ring.cycle_capacity} ${CYCLES}`}

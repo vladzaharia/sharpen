@@ -128,6 +128,7 @@ export function Chooser({ cards, current, initial, onPick, onClose }: Props) {
             return (
               <ListRow
                 key={c.id}
+                item={c.id}
                 name={summary}
                 meta={meta}
                 open={

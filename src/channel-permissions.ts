@@ -7,7 +7,7 @@ import {
   resolveChannel,
   storedChannel,
 } from "./core/slots";
-import { DiscordError, discordRequest } from "./discord";
+import { DiscordError, discordRead, discordRequest } from "./discord";
 import type { Env } from "./env";
 import {
   ADMINISTRATOR,
@@ -120,32 +120,39 @@ export const roleFits = (
   guildId: string,
 ) => !!role && role.id !== guildId && !role.managed;
 
-/** Read one Discord snapshot for channel visibility and selectable roles across the operator forms. */
-export async function guildChoices(
+type Choice = { id: string; name: string };
+/** A server's channels and roles as Discord lists them. */
+export type GuildLists = {
+  channels: (ChannelInfo & Choice)[];
+  roles: (GuildRole & Choice & { managed?: boolean; color?: number })[];
+};
+/** Null is a list Discord will not give just now. */
+export type KnownLists = {
+  [List in keyof GuildLists]: GuildLists[List] | null;
+};
+
+/** Reads one list from Discord. A page asks the server's Workshop (`guildLists`), which shares the read. */
+export const readGuildList = async <List extends keyof GuildLists>(
   env: Pick<Env, "DISCORD_BOT_TOKEN">,
+  guildId: string,
+  list: List,
+) =>
+  (await discordRead<GuildLists[List]>(
+    `/guilds/${guildId}/${list}`,
+    env.DISCORD_BOT_TOKEN,
+  )) ?? ([] as unknown as GuildLists[List]);
+
+/** The channels this person can view and the roles a form may offer; null while Discord will not say. */
+export function guildChoices(
+  { channels, roles: guildRoles }: KnownLists,
   guildId: string,
   actor: Pick<Actor, "id" | "roles">,
   manager: boolean,
 ) {
-  type Choice = { id: string; name: string };
-  const [channels, roles] = await Promise.all([
-    discordRequest<(ChannelInfo & Choice)[]>(
-      "GET",
-      `/guilds/${guildId}/channels`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    ),
-    discordRequest<(GuildRole & Choice & { managed?: boolean })[]>(
-      "GET",
-      `/guilds/${guildId}/roles`,
-      undefined,
-      env.DISCORD_BOT_TOKEN,
-    ),
-  ]);
+  if (!channels || !guildRoles) return null;
   const choice = ({ id, name }: Choice) => ({ id, name });
-  const guildRoles = roles ?? [];
   return {
-    channels: (channels ?? [])
+    channels: channels
       .filter(
         (channel) =>
           (channel.type === 0 || channel.type === 5) &&

@@ -20,6 +20,7 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import { feel } from "../../../../packages/ui/src/feel";
+import { wearOf } from "../../../../packages/ui/src/wear";
 import { clock } from "../../../../src/core/game-clock";
 import { playerHollow } from "../../../../src/hollows";
 import type { Profile } from "../../../../src/profiles";
@@ -265,7 +266,7 @@ export function WalkInBody({
             const at = slot(among[index] as (typeof among)[number]);
             const fact = [item.team, at].filter(Boolean).join(", ");
             return (
-              <li key={item.id}>
+              <li key={item.id} data-wear={wearOf(item.id)}>
                 <button type="button" onClick={() => setPicked(item.id)}>
                   <span>
                     <strong>{item.name}</strong>

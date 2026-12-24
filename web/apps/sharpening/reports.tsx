@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { CYCLES_LEFT } from "../../../src/copy";
 import { hollowLabel } from "../../../src/hollows";
 import type { Dashboard } from "../../client";
@@ -200,7 +201,7 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
           <tbody>
             {hollows.map((item) => {
               return (
-                <tr key={item.id}>
+                <tr key={item.id} data-wear={wearOf(item.id)}>
                   <th scope="row">
                     <span>
                       <Ring id={item.id} />
@@ -245,7 +246,7 @@ function People({
         </thead>
         <tbody>
           {persons.map((person) => (
-            <tr key={person.id}>
+            <tr key={person.id} data-wear={wearOf(person.id)}>
               <th scope="row">
                 <Link
                   to="/profile"
