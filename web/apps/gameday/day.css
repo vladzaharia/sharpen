@@ -225,6 +225,32 @@
     align-content: center;
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
+  /* A special theme's band in place of the ice's first line, on the field's
+     color. The rest of the rink stays a rink. */
+  .rally-day__line
+    .ui-iced__cut:is(:root[data-worn]:not([data-volume="calm"]) *) {
+    padding-block-start: var(--th-edge-h, 0px);
+  }
+  .rally-day__line
+    .ui-iced__cut:is(:root[data-worn]:not([data-volume="calm"]) *)::before {
+    block-size: var(--th-edge-h, 2cqi);
+    background: var(--th-edge, none);
+    background-color: var(--block);
+  }
+  /* A sweater or a shape already stands there: no second picture. */
+  .ui-stack__block:has(
+      .rally-day__beside > .ui-sweater,
+      .rally-day__call > svg
+    ) {
+    --th-room: 0px;
+  }
+  .ui-stack__block:has(
+      .rally-day__beside > .ui-sweater,
+      .rally-day__call > svg
+    )
+    .ui-poster__text::before {
+    display: none;
+  }
   .rally-day__tools {
     display: flex;
     align-items: center;
