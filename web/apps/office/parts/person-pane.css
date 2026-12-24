@@ -72,13 +72,13 @@
 }
 
 @layer screens {
-  .office-letter {
+  .office-person-pane .office-letter {
     display: flex;
     flex-direction: column;
     align-items: end;
     gap: 4px;
   }
-  .office-becomes {
+  .office-person-pane .office-becomes {
     margin: 0;
   }
 }
