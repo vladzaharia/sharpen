@@ -91,10 +91,15 @@
     align-items: start;
   }
   .grind-plan__post {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     gap: 16px 12px;
     align-items: start;
+  }
+  /* The channel drops to its own line before large text squeezes it to nothing. */
+  .grind-plan__post > :first-child {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
   }
   .grind-plan__before input {
     inline-size: 60px;
