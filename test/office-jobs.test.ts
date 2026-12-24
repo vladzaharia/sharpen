@@ -107,6 +107,15 @@ describe("What waits in Front Office", () => {
     ).toBe("2 to fix");
   });
 
+  it("says setup is unfinished, after what waits for an answer", () => {
+    const unfinished = [{ module: "sharpening" as const, steps: 2 }];
+    const jobs = officeJobs({ ...nothing, unfinished, requests: 1 });
+    expect(jobs.map(jobId)).toEqual(["requests rest", "setup sharpening"]);
+    expect(weekFact(officeJobs({ ...nothing, unfinished }), "read")).toBe(
+      "1 to set up",
+    );
+  });
+
   it("leaves cancelling, merging and taking off a team to the League page", () => {
     expect(answeredHere(change("a"))).toBe(true);
     for (const kind of ["missing", "adopt", "roster_removed"])

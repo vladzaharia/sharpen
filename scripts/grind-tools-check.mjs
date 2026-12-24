@@ -20,7 +20,11 @@ export async function checkGrindTools(browser, origin, fixture) {
     { id: guild, name: "North Shore", ...grants },
     { id: other, name: "Blue Ice", ...grants },
   ];
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    // WebKit answers a reload from the worker, past the routes below.
+    serviceWorkers: "block",
+  });
   const failures = [];
   page.on("pageerror", (error) => failures.push(error.message));
   const url = (path, parameters = {}) =>

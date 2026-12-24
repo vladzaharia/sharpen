@@ -15,6 +15,7 @@ import {
   TriangleAlert,
   Undo2,
   X,
+  Zap,
 } from "lucide-react";
 import {
   type ReactNode,
@@ -46,6 +47,7 @@ export type CamView =
       undo?: () => void;
     };
 export type ScanActs = {
+  light: () => void;
   again: () => void;
   cancel: () => void;
   code: () => void;
@@ -200,6 +202,7 @@ export function ScanBody({
   view,
   video,
   ready,
+  lit,
   signal,
   roster,
   acts,
@@ -209,6 +212,8 @@ export function ScanBody({
   video: RefObject<HTMLVideoElement | null>;
   /** The camera shows a picture. */
   ready: boolean;
+  /** The camera's light, absent where there is none to switch. */
+  lit?: boolean;
   signal: boolean;
   roster?: EventRoster;
   acts: ScanActs;
@@ -350,6 +355,15 @@ export function ScanBody({
         )
       )}
       <Glove>
+        {lit !== undefined && ready && !fault && (
+          <Action
+            sign={<Zap aria-hidden />}
+            aria-pressed={lit}
+            onClick={acts.light}
+          >
+            Light
+          </Action>
+        )}
         {!offered.includes("code") && (
           <Action
             sign={<Hash aria-hidden />}

@@ -642,7 +642,7 @@ const checks = {
     // What is on the blades is not known: nothing is recorded until it is.
     assert.equal(await main.isDisabled(), true);
     await t.by("combobox", "Current", pair).click();
-    await t.page.getByRole("option", { name: '5/8"', exact: true }).click();
+    await t.page.getByRole("option", { name: "5/8″", exact: true }).click();
     let release;
     const read = new Promise((resolve) => {
       release = resolve;

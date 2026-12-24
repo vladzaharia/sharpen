@@ -77,7 +77,7 @@ const nameOfDiscord = (core: Core, discordId: string | null) =>
 function doneLines(core: Core, question: ScheduleQuestion): string[] {
   const at = question.decidedAt ? ` · <t:${question.decidedAt}:R>` : "";
   const name = escapeMarkdown(
-    whoWords(nameOfDiscord(core, question.decidedBy)),
+    whoWords(nameOfDiscord(core, question.decidedBy), question.answeredAs),
   );
   const ours = escapeMarkdown(question.oursText);
   const theirs = escapeMarkdown(question.sourceText);

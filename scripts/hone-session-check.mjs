@@ -353,7 +353,14 @@ export function checkKeyboard(capture) {
     const before = await names();
     assert.ok(before.length > 1);
     await press(button(`Actions for ${before.at(-1)}`));
-    await press(page.getByRole("menuitem", { name: "Move up" }));
+    // In a menu the arrows choose and Tab leaves, so the focus must be in it first.
+    const up = page.getByRole("menuitem", { name: "Move up" });
+    await page.locator("[role=menu] :focus, [role=menu]:focus").waitFor();
+    const chosen = up.and(page.locator(":focus"));
+    for (let i = 0; i < 12 && !(await chosen.count()); i++)
+      await page.keyboard.press("ArrowDown");
+    await chosen.waitFor();
+    await page.keyboard.press("Enter");
     const after = [...before];
     after.splice(-2, 2, before.at(-1), before.at(-2));
     // The list takes the new order when the save answers.

@@ -175,7 +175,8 @@ export async function checkGrindStock({
   await confirm.press("Enter");
   await confirm.and(page.locator('[aria-disabled="true"]:focus')).waitFor();
   await page.keyboard.press("Enter");
-  await confirm.click({ force: true });
+  // Not the mouse: in WebKit its press takes the focus off any button.
+  await confirm.dispatchEvent("click");
   held.resolve();
   await replace.getByRole("alert").getByText("Still saving.").waitFor();
   assert.equal(writes.length, sent + 1);
@@ -309,4 +310,36 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   assert.equal(writes.at(-1).expectedCreatedAt, first.created_at);
   assert.equal(writes.at(-1).outcome, "dismissed");
   assert.deepEqual(dashboard.hollows, stock);
+
+  // One press answers everyone waiting for a hollow, each through their own answer.
+  const pair = [1, 2].map((n) => ({
+    ...last,
+    user_id: `${last.user_id.slice(0, -1)}${n}`,
+    name: `Alex ${n}`,
+    created_at: last.created_at + n,
+  }));
+  dashboard.requests = [...pair];
+  await page.reload();
+  await by("button", "Tell 2 players").click();
+  const all = by("dialog", "Tell 2 players?");
+  await all.getByText("2 players get a message that it is done.").waitFor();
+  action((route) => {
+    dashboard.requests = [];
+    return route.fulfill({ json: { saved: true, applied: 2 } });
+  });
+  const sentBefore = writes.length;
+  await by("button", "Tell 2 players", all).dblclick();
+  await all.waitFor({ state: "hidden" });
+  // A second press before the first answer carries the same request.
+  assert.equal(
+    new Set(writes.slice(sentBefore).map((write) => write.requestId)).size,
+    1,
+  );
+  assert.deepEqual(
+    writes.at(-1).asked,
+    pair.map((request) => ({
+      userId: request.user_id,
+      createdAt: request.created_at,
+    })),
+  );
 }

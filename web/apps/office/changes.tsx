@@ -9,6 +9,7 @@ import {
   toast,
   WasNow,
 } from "../../../packages/ui/src";
+import { CHANGE_DECIDED } from "../../../src/copy";
 import { gameDateTime, monthOf } from "../../../src/core/game-clock";
 import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
@@ -20,6 +21,7 @@ import css from "./changes.css?url";
 import {
   type Change,
   changeOf,
+  decidedOf,
   type Held,
   type LeagueData,
   type LeagueTeam,
@@ -33,7 +35,14 @@ type Decision = "apply" | "keep";
 const keyOf = (row: Held) => `${row.id}-${row.seenAt}`;
 
 /** Every change that waits for an answer: ours, the league's, and one button for each. */
-export function ChangeList({ data }: { data: LeagueData }) {
+export function ChangeList({
+  data,
+  onBeaten,
+}: {
+  data: LeagueData;
+  /** Somebody else answered this change first. */
+  onBeaten: (id: string) => void;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
@@ -81,6 +90,15 @@ export function ChangeList({ data }: { data: LeagueData }) {
           setAsking(undefined);
           if (open) show();
           list.current?.focus({ preventScroll: true });
+        },
+        onError: (error) => {
+          if (error.message !== CHANGE_DECIDED) return;
+          onBeaten(row.id);
+          setAsking(undefined);
+          write.reset();
+          if (open) show();
+          list.current?.focus({ preventScroll: true });
+          void client.invalidateQueries({ queryKey: leagueKey(guild) });
         },
       },
     );
@@ -253,6 +271,50 @@ export function ChangeList({ data }: { data: LeagueData }) {
         </ConfirmDialog>
       )}
     </>
+  );
+}
+
+/** The latest answers: what was chosen, by whom and when. */
+export function DecidedList({
+  data,
+  beaten,
+}: {
+  data: LeagueData;
+  /** The line to mark: the answer that was there first. */
+  beaten?: string;
+}) {
+  if (!data.decided.length) return null;
+  const now = Date.now() / 1000;
+  return (
+    <section
+      className="office-changes__decided"
+      aria-labelledby="office-decided"
+    >
+      <Styles href={css} />
+      <h2 id="office-decided">Decided</h2>
+      <ul>
+        {data.decided.map((row) => {
+          const words = decidedOf(row, data.timeZone);
+          const team = data.teams.find((one) => one.name === row.team);
+          return (
+            <li key={row.id} data-this={row.id === beaten || undefined}>
+              <Crest
+                team={emojiCrest(team ?? { name: row.team ?? words.title })}
+                size={30}
+                decorative
+              />
+              <div>
+                <b>{words.title}</b>
+                <small>{words.outcome}</small>
+              </div>
+              <time dateTime={new Date(row.at * 1000).toISOString()}>
+                {row.by}, {stamp(row.at, now, data.timeZone)}
+              </time>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

@@ -1,7 +1,7 @@
 import {
+  answeredBy,
   GAME_DAY,
   KEEP_OURS,
-  SCHEDULE_SOMEONE,
   type ScheduleField,
   type ScheduleSource,
   USE_LEAGUE,
@@ -46,6 +46,7 @@ export type ScheduleQuestion = {
   past: boolean;
   outcome: Outcome;
   decidedBy: string | null;
+  answeredAs: string | undefined;
   decidedAt: number | null;
 };
 
@@ -64,6 +65,7 @@ export function questionOf(
     yours?: unknown;
     key?: unknown;
     seenAt?: number;
+    answeredAs?: string;
   };
   if (detail.source !== "league" && detail.source !== "rink") return null;
   const field = row.field as ScheduleField;
@@ -92,6 +94,7 @@ export function questionOf(
     past,
     outcome,
     decidedBy: row.decided_by,
+    answeredAs: detail.answeredAs,
     decidedAt: row.decided_at,
   };
 }
@@ -141,7 +144,8 @@ export function scheduleButtons(
   }));
 }
 
-export const whoWords = (name: string | undefined) => name ?? SCHEDULE_SOMEONE;
+export const whoWords = (name: string | undefined, role: unknown) =>
+  name ?? answeredBy(role);
 
 /** The alert's controls: the answers while the question is open, otherwise the game in Game Day. */
 export function scheduleRows(
