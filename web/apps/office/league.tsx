@@ -26,7 +26,7 @@ import { plural } from "../../team/format";
 import { InFlight } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { useSyncHistory } from "./attempts";
-import { ChangeList } from "./changes";
+import { ChangeList, DecidedList } from "./changes";
 import type { LeagueTeam } from "./league-changes";
 import { FeedTable } from "./league-feeds";
 import {
@@ -151,7 +151,10 @@ function League({ data }: { data: LeagueRead }) {
       }
     >
       {at === "review" ? (
-        <ChangeList data={data} />
+        <>
+          <ChangeList data={data} />
+          <DecidedList data={data} />
+        </>
       ) : at === "seasons" ? (
         <SeasonList
           key={String(administrator)}

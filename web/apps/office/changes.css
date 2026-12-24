@@ -174,4 +174,42 @@
   .office-changes__two[data-dates] > [data-league] > dd {
     font-size: 1.375rem;
   }
+
+  /* Answers already given. */
+  .office-decided {
+    margin-block-start: 28px;
+    & h2 {
+      margin-block: 0 8px;
+    }
+    & ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    & li {
+      display: grid;
+      grid-template-columns: 30px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 4px 14px;
+      min-block-size: 57px;
+      padding: 8px;
+      border-block-end: 1px solid var(--rule);
+    }
+    & div {
+      display: grid;
+      overflow-wrap: anywhere;
+    }
+    & small,
+    & time {
+      color: var(--muted);
+    }
+    & time {
+      font-size: var(--text-sm);
+    }
+    @media (width < 40em) {
+      & time {
+        grid-column: 2;
+      }
+    }
+  }
 }

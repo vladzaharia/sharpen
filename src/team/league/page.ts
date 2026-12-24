@@ -1,5 +1,6 @@
-import { LEAGUE_UNREADABLE } from "../../copy";
+import { LEAGUE_UNREADABLE, SCHEDULE_SOMEONE } from "../../copy";
 import type { Core } from "../../core/module";
+import { accountNames } from "../../people/facts";
 import { toldBy } from "../games";
 import { leagueSeasons, seasonName } from "../season";
 import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
@@ -14,6 +15,88 @@ const REVIEWS = 200;
 /** The kinds a manager decides on the League page; the others belong to their own pages. */
 const HELD_KINDS = ["edited", "result", "missing", "adopt", "roster_removed"];
 const heldWhere = `r.decision IS NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})`;
+
+/** The most decisions already taken that the page lists. */
+const DECIDED = 50;
+/** `decided_by` of an answer the system gave by itself. */
+const SHARPEN_ACTOR = "Sharpen";
+
+/**
+ * The latest decisions on the League page's own kinds (never a suspension): what was chosen, when,
+ * and the name of who chose. Only named fields leave: not the stored detail, not an account id.
+ */
+function decidedRows(sql: Pick<SqlStorage, "exec">) {
+  const rows = sql
+    .exec<{
+      id: string;
+      kind: string;
+      field: string;
+      detail: string;
+      decision: "apply" | "keep";
+      decided_by: string;
+      decided_at: number;
+      team: string | null;
+      opponent: string | null;
+      starts_at: number | null;
+      player: string | null;
+    }>(
+      `SELECT r.id, r.kind, r.field, r.detail, r.decision, r.decided_by, r.decided_at, t.name AS team, g.opponent, g.starts_at,
+         (SELECT name FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
+       FROM league_review r LEFT JOIN games g ON g.id = r.game_id LEFT JOIN teams t ON t.id = r.team_id
+       WHERE r.decision IN ('apply','keep') AND r.decided_by IS NOT NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})
+       ORDER BY r.decided_at DESC, r.rowid DESC LIMIT ${DECIDED}`,
+      ...HELD_KINDS,
+    )
+    .toArray();
+  const names = accountNames(
+    sql as SqlStorage,
+    rows.map((row) => row.decided_by),
+  );
+  return rows.map((row) => {
+    const detail = JSON.parse(row.detail) as {
+      league?: unknown;
+      yours?: unknown;
+      key?: unknown;
+      source?: string;
+    };
+    const chosen = row.decision === "apply" ? detail.league : detail.yours;
+    const score = chosen as { for?: unknown; against?: unknown } | null;
+    const offered = Number(detail.key);
+    return {
+      id: row.id,
+      kind: row.kind,
+      field: row.field,
+      team: row.team,
+      opponent: row.opponent,
+      player: row.player,
+      rink: detail.source === "rink",
+      decision: row.decision,
+      /** The game's time, or the offered one when it was taken. */
+      startsAt:
+        row.field === "time" &&
+        row.decision === "apply" &&
+        Number.isSafeInteger(offered)
+          ? offered
+          : row.starts_at,
+      /** The score or the word that stands; a time is in `startsAt`. */
+      value:
+        row.kind === "result"
+          ? typeof score?.for === "number" && typeof score.against === "number"
+            ? `${score.for}–${score.against}`
+            : null
+          : row.kind === "edited" &&
+              row.field !== "time" &&
+              typeof chosen === "string"
+            ? chosen
+            : null,
+      by:
+        row.decided_by === SHARPEN_ACTOR
+          ? SHARPEN_ACTOR
+          : (names.get(row.decided_by) ?? SCHEDULE_SOMEONE),
+      at: row.decided_at,
+    };
+  });
+}
 
 /** Count all pending decisions, including any beyond the first page. */
 export function heldCount(sql: Pick<SqlStorage, "exec">) {
@@ -284,6 +367,7 @@ export function leagueView(
     uploadTeams,
     held,
     heldTotal: held.length < REVIEWS ? held.length : heldCount(sql),
+    decided: decidedRows(sql),
     runs,
     seasons,
     deletedSeasons,

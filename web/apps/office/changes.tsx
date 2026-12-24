@@ -20,6 +20,7 @@ import css from "./changes.css?url";
 import {
   type Change,
   changeOf,
+  decidedOf,
   type Held,
   type LeagueData,
   type LeagueTeam,
@@ -253,6 +254,40 @@ export function ChangeList({ data }: { data: LeagueData }) {
         </ConfirmDialog>
       )}
     </>
+  );
+}
+
+/** The latest answers: what was chosen, by whom and when. */
+export function DecidedList({ data }: { data: LeagueData }) {
+  if (!data.decided.length) return null;
+  const now = Date.now() / 1000;
+  return (
+    <section className="office-decided" aria-labelledby="office-decided">
+      <Styles href={css} />
+      <h2 id="office-decided">Decided</h2>
+      <ul>
+        {data.decided.map((row) => {
+          const words = decidedOf(row, data.timeZone);
+          const team = data.teams.find((one) => one.name === row.team);
+          return (
+            <li key={row.id}>
+              <Crest
+                team={emojiCrest(team ?? { name: row.team ?? words.title })}
+                size={30}
+                decorative
+              />
+              <div>
+                <b>{words.title}</b>
+                <small>{words.outcome}</small>
+              </div>
+              <time dateTime={new Date(row.at * 1000).toISOString()}>
+                {row.by}, {stamp(row.at, now, data.timeZone)}
+              </time>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
