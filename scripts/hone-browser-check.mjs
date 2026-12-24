@@ -53,6 +53,7 @@ import {
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
 import { checkScouting } from "./hone-scout-check.mjs";
+import { scrimmagePage } from "./hone-scrimmage-page.mjs";
 import { checkSessions } from "./hone-session-check.mjs";
 import {
   checkAway,
@@ -136,8 +137,8 @@ async function inSlowTime(t, so) {
   }
 }
 
-/** @param {Harness} t @param {Scenario} options */
-async function enter(t, options) {
+/** @param {Harness} t @param {Scenario} options @param {Traffic} [traffic] */
+async function enter(t, options, traffic) {
   const { page, size } = t;
   const { staff, tier, theme } = options;
   const plus = tier === "plus";
@@ -208,16 +209,10 @@ async function enter(t, options) {
     assert.equal(replayUrl.searchParams.get("game"), dates[0]);
     assert.equal(replayUrl.searchParams.get("replay"), "0");
     await film.click();
-    await heading(page, "Shifts");
-    assert.equal(
-      await page.getByRole("combobox", { name: "Scrimmage date" }).inputValue(),
-      dates[0],
-    );
-    assert.equal(
-      await page.getByRole("combobox", { name: "Jersey" }).inputValue(),
-      "0",
-    );
+    await scrimmagePage(page).shows(dates[0], "0");
     await page.goto(playerUrl(origin));
+    // That page has its film in it. What is read from here on is the hub's own.
+    if (traffic) traffic.replays.length = 0;
     await review.click();
     await heading(page, "My review");
     await heading(page, "Shifts");
@@ -987,80 +982,61 @@ async function scrimmages(t, traffic, { staff }) {
   const screen = staff ? "rally" : "stride";
   await capture(t, `${screen}-archive-home`);
   const archive = button(page, `View all ${dates.length}`);
+  const scrim = scrimmagePage(page);
   await openJob(page, "scrimmages");
   if (!staff) {
     await page.getByRole("button", { name: /Jan 5, Visitors/ }).click();
-    await heading(page, "Scrimmages");
-    assert.equal(
-      await page.getByRole("combobox", { name: "Scrimmage date" }).inputValue(),
-      "2025-01-05",
-    );
+    await scrim.shows("2025-01-05");
     await button(page, "Back").click();
   }
   await openJob(page, "scrimmages");
   await archive.click();
-  await heading(page, "Scrimmages");
-  const date = page.getByRole("combobox", { name: "Scrimmage date" });
-  const jersey = page.getByRole("combobox", { name: "Jersey" });
-  assert.deepEqual(
-    await date
-      .locator("option")
-      .evaluateAll((items) => items.map((item) => item.getAttribute("value"))),
-    dates,
-  );
+  await scrim.shows("2025-01-12", "");
   await scrimmageRink(page);
-  assert.equal(await date.inputValue(), "2025-01-12");
-  assert.equal(await jersey.inputValue(), "");
-  const scores = page.getByRole("list", { name: "Scores by date" });
-  if (t.size[0] === "desktop") {
-    const datesOnScreen = scores.getByRole("button");
-    assert.equal(await datesOnScreen.count(), dates.length);
-    await datesOnScreen.nth(1).click();
-    assert.equal(await date.inputValue(), "2025-01-05");
-    assert.equal(
-      await datesOnScreen.nth(1).getAttribute("aria-current"),
-      "date",
-    );
-    await datesOnScreen.first().click();
-    assert.equal(await date.inputValue(), "2025-01-12");
-    const shifts = page.locator(".hsc-track").first();
-    const scale = await shifts.boundingBox();
-    assert.ok(scale);
-    const second = await shifts.locator(".hsc-interval").nth(1).boundingBox();
-    assert.ok(second);
-    assert.ok(Math.abs(second.x - scale.x - (210 / 430) * scale.width) < 1);
-  } else {
-    assert.equal(await scores.count(), 0);
-  }
-  const goals = page.getByRole("list", { name: "Goals" });
-  const row = goals.getByRole("listitem").first();
-  const [box, score, onIce, play] = await Promise.all([
-    row.boundingBox(),
-    row.locator(".hsc-event").boundingBox(),
-    row.getByText("On ice · #0, #8, #25, #38, #89").boundingBox(),
-    row.getByRole("button").boundingBox(),
+  // The dates stand in a task of their own; the open one is marked.
+  await scrim.date.click();
+  await scrim.rows.first().waitFor();
+  assert.equal(await scrim.rows.count(), dates.length);
+  assert.equal(
+    await scrim.rows.locator("[aria-current=date]").count(),
+    1,
+    "One date is open",
+  );
+  await capture(t, `${screen}-archive-dates`);
+  await page.keyboard.press("Escape");
+  await scrim.rows.first().waitFor({ state: "hidden" });
+  await scrim.toDate("2025-01-05");
+  await scrim.toDate("2025-01-12");
+  // A shift lies on the hour where it was skated.
+  const lane = page.locator(".hone-scrim__lane").first();
+  const [scale, second] = await Promise.all([
+    lane.evaluate((el) => ({ x: el.offsetLeft, width: el.offsetWidth })),
+    lane
+      .locator("i")
+      .nth(1)
+      .evaluate((el) => ({ x: el.offsetLeft })),
   ]);
-  assert.ok(box && score && onIce && play);
-  assert.ok(play.x + play.width >= box.x + box.width - 16);
-  assert.ok(
-    play.x >= Math.max(onIce.x + onIce.width, score.x + score.width) + 7,
-  );
-  assert.ok(Math.abs(play.y + play.height / 2 - box.y - box.height / 2) < 1);
-  assert.equal(await row.locator(".hsc-goal-track").count(), 0);
-  if (box.width >= 600) {
-    assert.ok(onIce.x > score.x + score.width);
-    assert.ok(Math.abs(onIce.y - score.y) < 4);
-  } else {
-    assert.ok(onIce.y >= score.y + score.height);
-  }
+  assert.ok(Math.abs(second.x - (210 / 430) * scale.width) < 1.5);
+  const row = page
+    .getByRole("list", { name: "Goals", exact: true })
+    .getByRole("listitem")
+    .first();
+  await row.getByText("0:30", { exact: true }).waitFor();
+  await row.getByText("Ours", { exact: true }).waitFor();
+  await row.getByText("On the ice · #0, #8, #25, #38, #89").waitFor();
+  assert.ok(((await row.boundingBox())?.height ?? 0) >= 44);
   await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
-  assert.deepEqual(
-    traffic.replays,
-    [],
-    "Browsing dates must not load a replay",
-  );
+  /** Only the films of the dates that were opened. @param {string[]} seen */
+  const onlyFilmOf = (...seen) =>
+    assert.ok(
+      traffic.replays.every((read) =>
+        seen.some((date) => read.id === `scrimmage-${date}`),
+      ),
+      "Only the film of an open date may load",
+    );
+  onlyFilmOf("2025-01-12", "2025-01-05");
   await capture(t, `${screen}-archive`);
-  await checkScrimmageReplay(t, traffic, "Watch replay", 0, async () =>
+  await checkScrimmageReplay(t, traffic, "", 0, async () =>
     capture(t, `${screen}-replay`),
   );
   // Each app opens all six recordings across the three viewport sizes.
@@ -1068,42 +1044,48 @@ async function scrimmages(t, traffic, { staff }) {
   const goalDate = dates[pair];
   const shiftDate = dates[pair + 1];
   assert.ok(goalDate && shiftDate);
-  await date.selectOption(goalDate);
-  await page
-    .getByRole("list", { name: "Goals" })
-    .getByText("0:30 · For")
-    .waitFor();
+  if (goalDate !== "2025-01-12") await scrim.toDate(goalDate);
   await checkScrimmageReplay(t, traffic, "Watch goal 1", 24);
-  await jersey.selectOption("0");
-  await heading(page, "Shifts");
+  await scrim.toJersey("0");
+  await scrim.shifts.waitFor();
   const compared = new URL(page.url());
   assert.equal(compared.searchParams.get("game"), goalDate);
   assert.equal(compared.searchParams.get("detail"), "0");
   await page.goBack();
-  await page
-    .getByRole("heading", { name: "Shifts", exact: true })
-    .waitFor({ state: "hidden" });
-  assert.equal(await jersey.inputValue(), "");
+  await scrim.shifts.waitFor({ state: "hidden" });
+  assert.equal(await scrim.jersey(), "");
   await page.goForward();
-  await heading(page, "Shifts");
+  await scrim.shifts.waitFor();
   assert.equal(page.url(), compared.href);
   const before = traffic.replays.length;
-  await page.getByText("Compare dates", { exact: true }).click();
-  await date.selectOption(shiftDate);
-  await page.waitForURL((url) => url.searchParams.get("game") === shiftDate);
-  assert.equal(await jersey.inputValue(), "0");
-  await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
+  await button(page, "Compare dates").click();
+  const nights = page.getByRole("list", { name: "Dates", exact: true });
+  await nights.locator("[aria-current=date]").waitFor();
+  await capture(t, `${screen}-archive-compare`);
   assert.equal(
     traffic.replays.length,
     before,
-    "Comparing jerseys must not load video",
+    "Comparing dates must not load video",
+  );
+  await page.keyboard.press("Escape");
+  await nights.waitFor({ state: "hidden" });
+  await scrim.toDate(shiftDate);
+  await page.waitForURL((url) => url.searchParams.get("game") === shiftDate);
+  assert.equal(await scrim.jersey(), "0");
+  // The way to one's own match stands under every jersey but one's own.
+  const own = page.getByRole("region", { name: "You", exact: true });
+  await privateScreen(
+    page,
+    staff || (await own.count()) ? undefined : playerUrl(origin, "/profile"),
   );
   await capture(t, `${screen}-jersey`);
   await checkScrimmageReplay(t, traffic, "Watch shift 2", 210);
   const trigger = button(page, "Link player to #0");
   if (staff) {
     await trigger.click();
-    const dialog = page.getByRole("dialog", { name: "Jersey #0" });
+    // A sheet on a phone, a pane beside the page on a desktop.
+    const dialog = page.locator(".shell-side--task, .shell-side--sheet").last();
+    await dialog.getByText("Jersey #0", { exact: true }).waitFor();
     const save = button(page, "Link jersey");
     assert.ok(await save.isDisabled());
     await dialog
@@ -1130,10 +1112,8 @@ async function scrimmages(t, traffic, { staff }) {
   deep.searchParams.set("game", "2025-01-05");
   deep.searchParams.set("detail", "8");
   await page.goto(deep.href);
-  await heading(page, "Shifts");
-  assert.equal(await date.inputValue(), "2025-01-05");
-  assert.equal(await jersey.inputValue(), "8");
-  await page.getByText(/Practice ice ·/).waitFor();
+  await scrim.shows("2025-01-05", "8");
+  await scrim.shifts.waitFor();
   assert.equal(await button(page, "Rink guide").count(), 0);
   await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
   const profile = page.getByRole("link", { name: "Review my roster match" });
@@ -1216,15 +1196,22 @@ async function check(size, options, run) {
     console.log(name, "ok");
 }
 
+/** HONE_ENGINE=webkit walks the same scenes in Safari's engine. */
+const safari =
+  process.env.HONE_ENGINE === "webkit" ? await webkit.launch() : undefined;
+
 /** @param {typeof sizes[number]} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
 async function scene(size, options, run) {
-  const contextOptions = { hasTouch: size[0] === "phone", timezoneId: zone };
-  const t = await open(size, undefined, contextOptions);
+  const t = await open(size, undefined, {
+    hasTouch: size[0] === "phone",
+    timezoneId: zone,
+    ...(safari && { engine: safari }),
+  });
   try {
     const traffic = await mockHone(t, origin, options);
     // The mock lists one team; a scenario may add to it.
     options.setup?.(t.server);
-    await enter(t, options);
+    await enter(t, options, traffic);
     assert.deepEqual(
       traffic.replays.filter((read) => read.kind === "movie"),
       [],
@@ -2189,9 +2176,9 @@ async function skatingReview(t, traffic) {
   assert.equal(await positioning.count(), 0);
   await capture(t, "skating-team");
   await button(page, "Skaters and goals").click();
-  await heading(page, "Scrimmages");
-  const jersey = page.getByRole("combobox", { name: "Jersey" });
-  assert.equal(await jersey.inputValue(), "");
+  const scrim = scrimmagePage(page);
+  await scrim.date.waitFor();
+  assert.equal(await scrim.jersey(), "");
   await back.click();
   await heading(page, "Team findings");
   await back.click();
@@ -2332,7 +2319,8 @@ async function shiftControls(t) {
       },
       [from, to],
     );
-  await named("Watch shift 2").click();
+  await scrimmagePage(page).plays("Watch shift 2", 210);
+  await named("Watch replay").click();
   await named("Skate line").click();
   await at(2);
   await clock(210, 298);
@@ -2663,9 +2651,18 @@ try {
     "Use a local preview.",
   );
   if (process.argv.includes("--scrimmages")) {
-    for (const size of sizes) await checkScrimmages(size);
+    const only = process.env.HONE_SIZE;
+    for (const size of sizes) {
+      if (only && size[0] !== only) continue;
+      await checkScrimmages(size);
+      // As in the whole walk: the two ends of the room, not its middle.
+      if (size[0] === "tablet") continue;
+      await check(size, { tier: "plus", archive: true }, shiftControls);
+      await check(size, { tier: "plus", archive: true, ends: true }, whichWay);
+    }
   } else await runChecks();
 } finally {
+  await safari?.close();
   await browser.close();
 }
 parts.end();

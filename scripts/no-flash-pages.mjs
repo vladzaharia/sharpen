@@ -5,6 +5,7 @@ import { fixtureMedia } from "./browser-media.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData } from "./hone-browser-fixture.mjs";
+import { sessions } from "./hone-replay-fixture.mjs";
 import {
   guildId,
   homePayload,
@@ -30,6 +31,28 @@ const hub = (hone, staff) =>
     { id: "t1", name: "Blue Team", logo: null, color: "#ffca46", hone },
     staff,
   );
+
+/** An entry whose team has scrimmages to show. */
+const filmed = (entry, app) => ({
+  ...entry,
+  async open(harness) {
+    const page = await entry.open(harness);
+    const staff = app === "gameday";
+    await page.route(`${origin}/api/${app}/hone**`, (route) =>
+      route.fulfill({
+        json: {
+          ...hub("plus", staff),
+          scrimmages: {
+            sessions: sessions(staff),
+            ...(staff && { version: "a".repeat(24), roster: [] }),
+          },
+          guildId,
+        },
+      }),
+    );
+    return page;
+  },
+});
 
 /** A signed-in player, on a desktop and on a phone. `edit` changes what single reads answer. */
 function stride(name, path, options) {
@@ -161,6 +184,10 @@ const stridePages = [
     wear: "holidays",
     mock: { meFields: {} },
   }),
+  ...stride("scrimmages", "/hone?section=scrimmages", {
+    mock: rostered("plus"),
+    edit: { hone: "plus" },
+  }).map((entry) => filmed(entry, "player")),
   // What opens beside Next.
   ...[
     "settings",
@@ -234,6 +261,7 @@ const rallyPages = [
     "settings",
     "subs",
   ].map((view) => rally(view, `/team/${view}`)),
+  filmed(rally("scrimmages", "/team/hone?section=scrimmages"), "gameday"),
 ];
 
 /** A page with a browser context of its own. `routes` says what its reads answer. */

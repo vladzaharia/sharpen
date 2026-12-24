@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import sharp from "sharp";
 import { hubHeading, openDoor, visitHone } from "./hone-menu.mjs";
 import {
+  dates,
   gameId,
   partSeconds,
   scoutClip,
   viewer,
 } from "./hone-replay-fixture.mjs";
+import { dayName, scrimmagePage } from "./hone-scrimmage-page.mjs";
 
 /** @typedef {import("playwright").Page} Page */
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -112,7 +114,7 @@ export async function chooseSpeed(page, speed) {
 
 export async function privateScreen(page, profile) {
   // The film room also contains an independent lesson with public references.
-  const root = page.locator(".hone-scrimmages, .hone-room, .hr-games").first();
+  const root = page.locator(".hone-scrim, .hone-room, .hr-games").first();
   const copy = await root.evaluate((el) => {
     const words = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -595,15 +597,17 @@ async function heatPlaysOn(page) {
   await playback(page, "Play").waitFor();
 }
 
-/** @param {Harness} t @param {Traffic} traffic @param {string} action @param {number} at @param {()=>Promise<void>} [capture] */
-export async function checkScrimmageReplay(t, traffic, action, at, capture) {
+/** The replay room, opened at the film's second. A named moment plays the
+ * film in the page first.
+ * @param {Harness} t @param {Traffic} traffic @param {string} moment @param {number} at @param {()=>Promise<void>} [capture] */
+export async function checkScrimmageReplay(t, traffic, moment, at, capture) {
   const { page } = t;
-  const date = page.getByRole("combobox", { name: "Scrimmage date" });
-  const jersey = page.getByRole("combobox", { name: "Jersey" });
-  const day = await date.inputValue();
-  const number = await jersey.inputValue();
-  const id = `scrimmage-${day}`;
-  await openReplay(t, traffic, action, id, at);
+  const scrim = scrimmagePage(page);
+  const day = await scrim.day();
+  const number = await scrim.jersey();
+  const id = `scrimmage-${dates.find((date) => dayName(date) === day)}`;
+  const from = moment ? await scrim.plays(moment, at) : at;
+  await openReplay(t, traffic, "Watch replay", id, from);
   if (capture) {
     await capture();
     if (t.size[0] === "phone") await checkSystemText(page);
@@ -654,9 +658,9 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   }
   await heatPlaysOn(page);
   await up(page).click();
-  await date.waitFor();
-  assert.equal(await date.inputValue(), day);
-  assert.equal(await jersey.inputValue(), number);
+  await scrim.date.waitFor();
+  assert.equal(await scrim.day(), day);
+  assert.equal(await scrim.jersey(), number);
   assert.equal(await page.locator(".hone-keys").count(), 0);
 }
 
@@ -675,8 +679,12 @@ async function keepsPlace(page) {
     });
   await way(page, "Events");
   await whose(page, "Game");
-  await button(page, goal).click();
-  assert.deepEqual(await focused(), ["Question", "none"]);
+  // Safari gives a pressed button no focus, so there the row is pressed with a
+  // key, and the question then wears the ring a key brings.
+  const byKey = page.context().browser()?.browserType().name() === "webkit";
+  const row = button(page, goal);
+  await (byKey ? row.press("Enter") : row.click());
+  assert.deepEqual(await focused(), ["Question", byKey ? "solid" : "none"]);
   await way(page, "Film");
   assert.ok((await focused())[0], "The pressed row has the focus again");
   await way(page, "Events");

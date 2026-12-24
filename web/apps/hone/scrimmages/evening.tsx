@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useRef } from "react";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import {
   type Scrimmage,
@@ -71,13 +71,19 @@ export function Evening({
   );
   const lane = skaters.find(({ number }) => number === skater?.number);
   const shifts = lane?.shifts ?? [];
+  const stage = useRef<HTMLDivElement>(null);
   const play = (at: number) => {
+    // The rows stand far under the film on a phone, and film out of sight stops.
+    const { top = 0, bottom = 0 } =
+      stage.current?.querySelector(".hone-reel")?.getBoundingClientRect() ?? {};
+    if (top < 0 || bottom > innerHeight)
+      stage.current?.scrollIntoView({ block: "start", behavior: "instant" });
     film.seek(at);
     film.play();
   };
   return (
     <div className="hone-scrim__page">
-      <div {...paintProps("black")} className="hone-scrim__stage">
+      <div {...paintProps("black")} ref={stage} className="hone-scrim__stage">
         <Reel
           film={film}
           label={`Scrimmage, ${dayLabel(session.startsAt)}`}
