@@ -154,5 +154,12 @@
     .hi-jersey .hi-actions > .button {
       flex-grow: 0;
     }
+    /* A quiet button's words, not its empty box, meet the edges of the line. */
+    .hi-jersey .button.button--quiet {
+      padding-inline: 0;
+    }
+    .hi-jersey .hi-actions:has(> .button--quiet) {
+      column-gap: var(--space);
+    }
   }
 }
