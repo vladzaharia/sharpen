@@ -1071,13 +1071,13 @@ try {
         "Hollow requests",
         "Labels",
         "Reports",
+        "Session posts",
       ]);
-      // People and Session posts stand with the team and the settings.
+      // People stands with the team.
       assert.deepEqual(await names(await openOfficeGroup(page, "Teams")), [
         "People",
       ]);
-      const settings = await openOfficeGroup(page, "Server");
-      assert.deepEqual(await names(settings), ["Session posts"]);
+      const settings = await openOfficeGroup(page, "Sharpening");
       const posts = settings.getByRole("link", { name: /Session posts/ });
       assert.equal(
         new URL(await posts.getAttribute("href"), origin).searchParams.get(

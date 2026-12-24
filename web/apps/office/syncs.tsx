@@ -1,21 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  Ban,
-  BookOpen,
-  CalendarDays,
-  RefreshCw,
-  Trophy,
-  Users,
-} from "lucide-react";
+import { Ban, BookOpen, CalendarDays, Trophy, Users } from "lucide-react";
 import { useEffect } from "react";
-import {
-  Button,
-  Empty,
-  Failure,
-  IconButton,
-  Pending,
-} from "../../../packages/ui/src";
+import { Button, Empty, Failure, Pending } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { moment } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
@@ -120,15 +107,6 @@ function History({ history }: { history: SyncSource[] }) {
       offered={league.offered}
       upload={upload.able ? upload : undefined}
       leaving={upload.leaving}
-      action={
-        <IconButton
-          label="Refresh"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          <RefreshCw aria-hidden />
-        </IconButton>
-      }
     >
       <Styles href={css} />
       <div className="office-syncs">

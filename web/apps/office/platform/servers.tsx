@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Badge,
@@ -793,7 +793,6 @@ function ServerPane({ id }: { id: string }) {
 
 export function ServersPage({ open }: { open?: string }) {
   const query = useInfiniteQuery(serversQuery());
-  const client = useQueryClient();
   const unread = new Set(
     query.data?.pages.flatMap((page) => page.servers).filter(needs),
   ).size;
@@ -802,19 +801,6 @@ export function ServersPage({ open }: { open?: string }) {
       title="Servers"
       sign={<Sign of="servers" />}
       fact={unread > 0 ? `${unread} to fix` : undefined}
-      action={
-        <span className="office-platform__do">
-          <IconButton
-            label="Refresh"
-            disabled={query.isFetching}
-            onClick={() =>
-              void client.invalidateQueries({ queryKey: ["platform"] })
-            }
-          >
-            <RefreshCw size={18} aria-hidden />
-          </IconButton>
-        </span>
-      }
     >
       <PrivateRead query={query}>
         {(data) => (

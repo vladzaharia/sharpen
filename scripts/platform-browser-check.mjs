@@ -596,19 +596,6 @@ try {
           100,
         `${name} servers: a long name has no room`,
       );
-      // Nothing of the head lies under the corner of the shell.
-      assert.ok(
-        await button("Refresh").evaluate((node) => {
-          const box = node.getBoundingClientRect();
-          return node.contains(
-            document.elementFromPoint(
-              box.x + box.width / 2,
-              box.y + box.height / 2,
-            ),
-          );
-        }),
-        `${name} servers: Refresh is covered`,
-      );
       for (const row of await rows.all()) {
         assert.ok((await row.locator(".badge").count()) <= 1);
         assert.equal(await row.getByRole("link").count(), 1);
