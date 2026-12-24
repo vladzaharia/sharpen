@@ -1458,9 +1458,12 @@ async function refilled(browser) {
   await settled(page);
   await until(
     page,
-    async ([name, count]) =>
-      (await (await caches.open(name)).keys()).length === count,
-    [cache, files.length + 1],
+    async ([name, listed]) => {
+      const saved = await (await caches.open(name)).keys();
+      const paths = new Set(saved.map(({ url }) => new URL(url).pathname));
+      return listed.every((path) => paths.has(path));
+    },
+    [cache, ["/", ...files]],
   );
   await startsOffline(page, "filled again");
   await context.close();
