@@ -15,6 +15,7 @@ import {
 import {
   RUNNING_LATE,
   runningLateWords,
+  shortLateWords,
   waitlistLine,
 } from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
@@ -40,6 +41,7 @@ import {
   useAnswerer,
   waitlistPromise,
 } from "../shared";
+import { lateBy } from "../trip";
 import { type Home, type Look, useHome } from "./context";
 import { MyCrease } from "./crease";
 import { Gate } from "./gate";
@@ -164,10 +166,13 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
     return tonight(job)
       ? { lede: "In or out?", lines: [time] }
       : { lede: "In or out?", lines: [day] };
-  const leave = home.tripOf(game)?.leave;
+  const leave = home.tripOf(row)?.leave;
   if (leave)
     return {
-      lede: leaveWords(leave, home.now),
+      // The hour under it has already moved by what I said.
+      lede: lateBy(row)
+        ? `Leave, ${shortLateWords(lateBy(row))}`
+        : leaveWords(leave, home.now),
       lines: [timeParts(leave, timeZone).time],
     };
   return {
@@ -250,7 +255,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const back = useReturnFocus();
   const answer = game.guest ? "in" : row.mine?.status;
   const out = answer === "out";
-  const trip = home.tripOf(game);
+  const trip = home.tripOf(row);
   const goalie = !out && !!hero?.lineup?.label.startsWith("G");
   const seat =
     home.me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;

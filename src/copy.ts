@@ -1176,6 +1176,9 @@ export const runningLateWords = (minutes: number | null | undefined) =>
     : minutes >= 30
       ? "30+ minutes late"
       : lateMinutesWords(minutes);
+/** Beside the hour to leave: "10 min late", "30+ min late". */
+export const shortLateWords = (minutes: number) =>
+  `${minutes >= 30 ? "30+" : minutes} min late`;
 /** The planned arrival and leaving on an answer, as the web words them: [stored value, label]. */
 export const TIMING_CHOICES: readonly (readonly [Timing, string])[] = [
   ["on_time", "On time"],

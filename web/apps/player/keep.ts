@@ -49,15 +49,18 @@ const guest = (value: NonNullable<PlayerGameRow["guest"]>) => {
   if (value.state === "closed") return pick(value, ["state"]);
   if (value.state === "accepted")
     return pick(value, ["state", "seat", "position"]);
-  return pick(value, [
-    "state",
-    "seat",
-    "position",
-    "askId",
-    "until",
-    "closesAt",
-    "turnEnded",
-  ]);
+  return {
+    ...words(value, ["line"]),
+    ...pick(value, [
+      "state",
+      "seat",
+      "position",
+      "askId",
+      "until",
+      "closesAt",
+      "turnEnded",
+    ]),
+  };
 };
 
 /** A game as a list shows it. It names nobody but the reader. */
@@ -146,6 +149,7 @@ const fullGame = (row: PlayerGameRow): PlayerGameRow => {
 };
 
 const ask = (value: PlayerAsk): PlayerAsk => ({
+  ...words(value, ["line"]),
   ...pick(value, [
     "seat",
     "position",
@@ -497,7 +501,15 @@ const gameFields = (data: Read<PlayerGame>) => ({
   hero: hero(data.hero),
   whoIsIn: whosIn(data.whoIsIn),
   duties: each(data.duties, (duty) => ({
-    ...pick(duty, ["duty", "personId", "mine", "mayPass"]),
+    ...pick(duty, [
+      "duty",
+      "personId",
+      "mine",
+      "mayPass",
+      "mayTake",
+      "version",
+      "number",
+    ]),
     holder: duty.holder && withoutIds(duty.holder),
   })),
   sharpening: data.sharpening && offer(data.sharpening),

@@ -28,7 +28,7 @@ import { SEATTLE } from "../src/stick-puck/packs";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { answer, answerOf } from "../src/team/availability";
 import { applyDisciplineAction } from "../src/team/discipline";
-import { dutyOptIns } from "../src/team/duties";
+import { dutyOptIns, saveDutiesOn } from "../src/team/duties";
 import { moveDependents, settleDueReviews } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
@@ -970,6 +970,30 @@ describe("player actions", () => {
     expect(await act("player", body, requestId)).toEqual(first);
     expect((await log()).n).toBe(1);
     expect((await mine("player", id))?.status).toBe("in");
+  });
+
+  it("two players taking one open duty at once leave one holder", async () => {
+    const id = await game();
+    await inServer((sql) => saveDutiesOn(sql, "t1", ["beer"]));
+    for (const who of ["player", "captain"] as const)
+      await act(who, { action: "answer", gameId: id, status: "in" });
+    expect((await detail(id)).duties[0]).toMatchObject({ mayTake: true });
+    const take = {
+      action: "take-duty",
+      gameId: id,
+      duty: "beer",
+      version: (await detail(id)).duties[0]?.version,
+      // Named in the body, and ignored: the taker is whoever is signed in.
+      personId: "captain",
+    };
+    const out = await Promise.all([act("player", take), act("captain", take)]);
+    expect(out.filter((one) => "error" in one)).toHaveLength(1);
+    const winner = "error" in (out[0] as object) ? "captain" : "player";
+    expect((await detail(id)).duties[0]?.personId).toBe(winner);
+    expect((await detail(id)).duties[0]).toMatchObject({ mayTake: false });
+    expect(await refusal("stranger", take)).toMatch(
+      /Profile not found|Game not found/,
+    );
   });
 
   it("player cannot Move in (unknown action, the same for everyone)", async () => {

@@ -1,0 +1,94 @@
+@layer screens {
+  /* A game's duties as places: mine, somebody's, or open to take. */
+  .stride-duties {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+    gap: 5px;
+    margin: 0;
+    padding: 12px 10px;
+    /* A tall slat leans past its column, and never widens what holds it. */
+    overflow-x: clip;
+    list-style: none;
+  }
+  .stride-duties > li {
+    display: grid;
+    min-width: 0;
+    transform: skewY(var(--cut));
+  }
+  .stride-duties .stride-duties__crate {
+    position: relative;
+    isolation: isolate;
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 142px;
+    padding: 12px 4px;
+    border: 0;
+    background: none;
+    color: var(--solid-ink);
+    font: inherit;
+    text-align: center;
+  }
+  .stride-duties .stride-duties__crate > i {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--solid-ink);
+    transform: skewX(var(--slant));
+  }
+  .stride-duties [data-state="held"] .stride-duties__crate {
+    color: var(--black);
+  }
+  .stride-duties [data-state="mine"] .stride-duties__crate {
+    color: var(--black);
+  }
+  .stride-duties [data-state="mine"] i {
+    background: var(--accent);
+  }
+  .stride-duties [data-state="open"] .stride-duties__crate {
+    color: var(--ink);
+  }
+  .stride-duties [data-state="open"] i {
+    background: none;
+    border: 3px dashed currentcolor;
+  }
+  .stride-duties .stride-duties__crate > svg:not(.sweater) {
+    width: 22px;
+    height: 22px;
+  }
+  .stride-duties .stride-duties__crate > .sweater {
+    width: min(100%, 76px);
+    height: auto;
+  }
+  .stride-duties .stride-duties__crate > strong {
+    font-size: min(1.4rem, 28cqi);
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+  .stride-duties .stride-duties__crate > span {
+    max-width: 100%;
+    font-size: min(var(--t-small), 13.5cqi);
+    white-space: nowrap;
+    font-weight: 750;
+  }
+  .stride-duties button.stride-duties__crate {
+    cursor: pointer;
+  }
+  .stride-duties button.stride-duties__crate:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .stride-duties button.stride-duties__crate:enabled:hover > span {
+    text-decoration: underline;
+  }
+  .stride-duties button.stride-duties__crate:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+  }
+  .stride-duties__pass {
+    width: 100%;
+  }
+}

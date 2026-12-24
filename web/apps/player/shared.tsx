@@ -989,12 +989,18 @@ export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
 export const subSeat = ({
   seat,
   position,
-}: Pick<PlayerInvitation, "seat" | "position">) => {
+  line,
+}: Pick<PlayerInvitation, "seat" | "position" | "line">) => {
   if (seat === "goalie") return "Goalie";
-  if (position === "C") return "Center";
-  if (position === "W") return "Wing";
-  if (position === "D") return "Defense";
-  return position || "Skater";
+  const words =
+    position === "C"
+      ? "Center"
+      : position === "W"
+        ? "Wing"
+        : position === "D"
+          ? "Defense"
+          : position || "Skater";
+  return line ? `${words}, ${line}` : words;
 };
 
 export function GuestGame({ row }: { row: PlayerGameRow }) {
