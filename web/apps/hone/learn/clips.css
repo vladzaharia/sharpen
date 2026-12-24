@@ -1,0 +1,216 @@
+@layer tokens, base, components, layout, features, screens, print;
+@layer screens {
+  /* Reviewed clips: the reel on Hone+ teal, and beside it the night, the clips
+     in words and the drills. */
+  .hone-clips {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    align-items: start;
+  }
+  .hone-clips__main {
+    --pad: var(--space-sm);
+    --pad-r: var(--space-sm);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    background: var(--hone);
+    color: var(--hone-ink);
+    border-radius: var(--radius-panel);
+    overflow: clip;
+    container-type: inline-size;
+  }
+  .hone-clips__head,
+  .hone-clips__say > p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-sm);
+    margin: 0;
+    font-weight: var(--weight-strong);
+  }
+  .hone-clips__head h2 {
+    flex: 1;
+    margin: 0;
+    font-size: var(--text-lg);
+  }
+  .hone-clips__head .hone-mark__plus {
+    color: var(--hone-ink);
+  }
+  .hone-clips__say > p {
+    justify-content: space-between;
+    /* The verdict rises to the right, into the line above it. */
+    margin-block-end: var(--space);
+  }
+  .hone-clips__film {
+    --reel: clamp(190px, 56cqi, 420px);
+    position: relative;
+    margin-inline: calc(var(--pad) * -1);
+  }
+  .hone-clips__film .hone-reel--bleed,
+  .hone-clips__main .hone-reel--bleed {
+    margin-inline: 0;
+  }
+  .hone-clips__stage {
+    position: absolute;
+    inset: 0;
+  }
+  .hone-clips__stage[data-side="film"] {
+    pointer-events: none;
+  }
+  /* The ruler under the film plays it: one play button and one timeline. */
+  .hone-clips__film .hone-reel__play {
+    display: none;
+  }
+  .hone-clips__strip:empty {
+    display: none;
+  }
+  .hone-clips__cuts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin: 0 calc(var(--pad) * -1);
+    padding: 0;
+    list-style: none;
+    background: var(--film);
+  }
+  .hone-clips__cuts button {
+    position: relative;
+    display: block;
+    inline-size: 100%;
+    min-block-size: var(--control-height);
+    aspect-ratio: 16 / 9;
+    padding: 0;
+    border: 0;
+    background: var(--film-empty);
+    color: var(--film-ink);
+    font: var(--weight-strong) var(--text-sm) / 1 var(--body);
+    cursor: pointer;
+  }
+  .hone-clips__cuts img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .hone-clips__cuts span {
+    position: absolute;
+    inset: auto auto 0 0;
+    display: flex;
+    align-items: center;
+    gap: 0.25em;
+    padding: 0.3em 0.5em;
+    background: var(--film);
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-clips__cuts svg {
+    inline-size: 1em;
+    block-size: 1em;
+  }
+  .hone-clips__cuts [aria-pressed="true"] span {
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hone-clips__cuts button:focus-visible {
+    outline: 3px solid var(--film-ink);
+    outline-offset: -3px;
+  }
+  .hone-clips__main .hone-clips__watch {
+    justify-self: stretch;
+    background: var(--film);
+    color: var(--hone);
+    border-color: var(--film);
+  }
+  .hone-clips__watch > span {
+    margin-inline-start: auto;
+    font-weight: var(--weight-regular);
+  }
+  .hone-clips__side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+  }
+  .hone-clips__side h2 {
+    margin-block: 0 var(--space-sm);
+  }
+
+  /* One clip of a finding, as the reviews pages open it. */
+  .hone-clips__player {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    min-inline-size: 0;
+    padding: var(--space-sm);
+    background: var(--film);
+    color: var(--film-ink);
+    border-radius: var(--radius-panel);
+  }
+  .hone-clips__player .hr-meta,
+  .hone-clips__player .hr-movie .button--quiet {
+    color: var(--film-ink);
+  }
+  .hone-clips__player .hr-step,
+  .hone-clips__player .hr-playback {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-sm);
+    align-items: center;
+    text-align: center;
+  }
+  .hone-clips__player .hr-step > div {
+    display: grid;
+  }
+  .hone-clips__player p {
+    margin: 0;
+  }
+  .hone-clips__player .hr-playback .button {
+    padding-inline: var(--space-sm);
+    min-inline-size: var(--control-height);
+  }
+  .hone-clips__player .hr-movie {
+    min-inline-size: 0;
+  }
+  .hone-clips__player .hr-movie video,
+  .hone-clips__player .hr-placeholder {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+    aspect-ratio: 16 / 9;
+    background: var(--film-empty);
+    border-radius: var(--radius);
+  }
+  .hone-clips__player .hr-movie video {
+    cursor: pointer;
+  }
+  .hone-clips__player .hr-placeholder {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    padding: var(--space-sm);
+    margin-block-end: var(--control-height);
+  }
+  .hone-clips__player .hr-placeholder .failure {
+    margin: 0;
+  }
+  @container hone-review (inline-size < 18rem) {
+    .hone-clips__player .hr-playback {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 0;
+    }
+    .hone-clips__player .hr-end {
+      grid-area: 2 / 1 / 3 / -1;
+      min-block-size: 1lh;
+    }
+    .hone-clips__player .hr-placeholder {
+      margin-block-end: calc(var(--control-height) + 1lh);
+      font-size: var(--text-sm);
+    }
+  }
+  @container practice (inline-size >= 52rem) {
+    .hone-clips {
+      grid-template-columns: minmax(0, 1.5fr) minmax(17rem, 1fr);
+    }
+  }
+}

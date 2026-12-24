@@ -33,6 +33,8 @@ import {
 } from "../../../../src/team/coaching/topics";
 import { scrollerOf, viewOf } from "../../scroller";
 import { clubDay } from "../club-zone";
+import { FilmStyles } from "../film/styles";
+import style from "../learn/clips.css?url";
 import { SpeedButton, stopPlayback } from "../lesson";
 import { decoderOffset } from "../replay/clock";
 import { AngleContext } from "../replay/context";
@@ -285,7 +287,8 @@ function Player({
   );
 
   return (
-    <div className="hr-stack hr-clips">
+    <div className="hr-stack hr-clips hone-clips__player" data-paint="plus">
+      <FilmStyles href={style} />
       {list.length === 1 ? (
         <div className="hr-spread">
           <strong>{title}</strong>

@@ -51,6 +51,7 @@ vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../../shell/side.css?url", () => ({ default: "/side.css" }));
+vi.mock("./learn/clips.css?url", () => ({ default: "/clips.css" }));
 
 const game: HoneGame = {
   id: "g1",
