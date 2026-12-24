@@ -3,10 +3,12 @@ import {
   A_MANAGER,
   CONFIRM_IN,
   NO_PUBLISHED_SPOT,
-  PHONE_AT,
+  PHONE_CHANGE_IT,
   PHONE_CLEARED,
   PHONE_CLEARED_LINE,
+  PHONE_ENDS_IN,
   PHONE_SAVED,
+  PHONE_SAVED_YOURS,
   PHONE_SET_TITLE,
   PHONE_WHO,
   runningLateWords,
@@ -14,7 +16,15 @@ import {
   testDmWait,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { cut, name, press, sentence, stubs } from "../discord/parts";
+import {
+  type Buttons,
+  cut,
+  name,
+  press,
+  sentence,
+  stubs,
+  type Thumb,
+} from "../discord/parts";
 import {
   escapeMarkdown,
   escapeText,
@@ -432,6 +442,7 @@ export function movedUpMessage(
   guildId: string,
   spot?: Spot,
   room?: TeamRoom,
+  thumb?: Thumb,
 ): Message {
   const [guide] = room ? roomEntry(game, guildId, true) : [];
   const out = press("drop", dmId(guildId, game.id, "out"));
@@ -451,6 +462,7 @@ export function movedUpMessage(
         note: [kit, spot !== undefined && spotLine(spot)]
           .filter(Boolean)
           .join("\n"),
+        ...(thumb && { thumb }),
       },
     ],
     buttons:
@@ -658,22 +670,47 @@ export function lineupChangedMessage(
   );
 }
 
-/** The DM that tells a person someone else saved a number for them, with the one control that clears it. */
+/** The DM that tells a person someone else saved a number for them: clear it or change it. */
 export const phoneSetMessage = (
   guildId: string,
   role: keyof typeof PHONE_SET_TITLE,
+  number: string,
   serverName?: string,
-): Message =>
-  richMessage(
-    PHONE_SET_TITLE[role],
-    [...(serverName ? [PHONE_AT(escapeMarkdown(serverName))] : []), PHONE_WHO],
-    [phoneClearRow(guildId)],
-  );
+  saver?: string,
+): Message => {
+  const title = saver
+    ? PHONE_SAVED_YOURS(escapeMarkdown(saver))
+    : PHONE_SET_TITLE[role];
+  const digits = number.replace(/\D/g, "").slice(-2);
+  return sentence({
+    say: serverName ? `${escapeMarkdown(serverName)}: ${title}` : title,
+    note: `${PHONE_ENDS_IN(digits)} ${PHONE_WHO}`,
+    buttons: [
+      [
+        ...phoneClearRow(guildId).components,
+        ...phoneChangeRow(guildId, PHONE_CHANGE_IT).components,
+      ] as unknown as Buttons,
+    ],
+  });
+};
 
 /** What that DM becomes once the number is cleared: the way back is to add one. */
-export const phoneClearedMessage = (guildId: string): Message =>
-  richMessage(PHONE_CLEARED, [PHONE_CLEARED_LINE], [phoneChangeRow(guildId)]);
+export const phoneClearedMessage = (
+  guildId: string,
+  serverName?: string | null,
+): Message =>
+  sentence({
+    say: serverName
+      ? `${escapeMarkdown(serverName)}: ${PHONE_CLEARED.replace("Your", "your")}`
+      : PHONE_CLEARED,
+    note: PHONE_CLEARED_LINE,
+    buttons: [phoneChangeRow(guildId).components as unknown as Buttons],
+  });
 
 /** The answer to a number the person added themself: it can be cleared again. */
 export const phoneSavedMessage = (guildId: string): Message =>
-  richMessage(PHONE_SAVED, [PHONE_WHO], [phoneClearRow(guildId)]);
+  sentence({
+    say: PHONE_SAVED,
+    note: PHONE_WHO,
+    buttons: [phoneClearRow(guildId).components as unknown as Buttons],
+  });

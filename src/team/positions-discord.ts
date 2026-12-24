@@ -1,164 +1,88 @@
-import {
-  LabelBuilder,
-  ModalBuilder,
-  StringSelectMenuBuilder,
-} from "@discordjs/builders";
-import {
-  PLAYER_KIND_NAMES,
-  POSITION_NAMES,
-  RANK_WORDS,
-  teamOffRefusal,
-} from "../copy";
-import { richMessage } from "../discord-layout";
-import { profileMessage } from "../discord-profiles";
-import { modalValue, privateMessage, privateReply } from "../discord-ui";
+import { POSITION_NAMES, teamOffRefusal } from "../copy";
+import { runMutation } from "../core/ledger";
+import { pick, text, view } from "../discord/parts";
+import { answerTo, idOf, subjectOf, under } from "../discord/views/private";
+import { modalValue, privateReply } from "../discord-ui";
+import { positionEmoji } from "../emojis";
 import { InputError } from "../errors";
-import { Profiles } from "../profiles";
-import type { MessageRows } from "../protocol";
+import { positionsRow } from "./card";
 import { type TeamContext, teamBroken, teamOn } from "./discord-controls";
-import { dmRows } from "./dm";
 import {
-  PLAYER_KINDS,
-  type PlayerKind,
+  type Position,
   personOf,
   playerKind,
   positionsPerson,
-  type Ranking,
-  readPositions,
+  rankedPositions,
   SKATER_POSITIONS,
-  type SkaterPosition,
   savePositions,
+  skaterPositions,
 } from "./positions";
-import { positionsButton, positionsLine, teamProfileSection } from "./profile";
 
-/** The three chosen ranks as one id segment, so an error can reopen the modal with what was submitted. */
-const encode = (ranking: Ranking) =>
-  SKATER_POSITIONS.map((p) => ranking[p] ?? "n").join("");
-function decode(code: string): Ranking | null {
-  if (!/^[1-3n]{3}$/.test(code)) return null;
-  return Object.fromEntries(
-    SKATER_POSITIONS.map((p, at) => [
-      p,
-      code[at] === "n" ? null : Number(code[at]),
-    ]),
-  ) as Ranking;
+type Slot = Position | null;
+
+/** The saved choices, first first: the goal alone, or the skating positions in order. */
+function choices(context: TeamContext, person: string): Position[] {
+  const sql = context.core.storage.sql;
+  return rankedPositions(
+    playerKind(sql, person, null),
+    skaterPositions(sql, person, null),
+  ).map((one) => one.position);
 }
 
-/** A Skater's ranking: one select per skating position. */
-export function positionsModal(customId: string, current: Ranking | null) {
-  const selects = SKATER_POSITIONS.map((position) =>
-    new LabelBuilder()
-      .setLabel(POSITION_NAMES[position])
-      .setStringSelectMenuComponent(
-        new StringSelectMenuBuilder()
-          .setCustomId(position)
-          .setRequired(true)
-          .addOptions(
-            ...RANK_WORDS.slice(0, SKATER_POSITIONS.length).map(
-              (label, at) => ({
-                label,
-                value: String(at + 1),
-                default: current?.[position] === at + 1,
-              }),
-            ),
-            {
-              label: "No",
-              value: "no",
-              default: Boolean(current) && current?.[position] === null,
-            },
-          ),
+const WORDS = ["First", "Second", "Third"] as const;
+
+/** The first line: "You play wing, then center". */
+const played = (mine: readonly Position[]) =>
+  mine.length
+    ? `You play ${mine
+        .map((position) =>
+          position === "G" ? "in goal" : POSITION_NAMES[position].toLowerCase(),
+        )
+        .join(", then ")}`
+    : "No positions set";
+
+/** A list for each choice, starting on the saved one. A goalie has the first alone. */
+function positionsView(
+  context: TeamContext,
+  person: string | null,
+  done?: string,
+) {
+  const mine = person ? choices(context, person) : [];
+  const lists = mine[0] === "G" ? 1 : WORDS.length;
+  return view({
+    ...(done && { done }),
+    body: [
+      text(
+        `### ${played(mine)}${mine.length ? "\nYour Captains see it when they set the lines" : ""}`,
       ),
-  );
-  return {
-    type: 9,
-    data: new ModalBuilder()
-      .setCustomId(customId)
-      .setTitle(PLAYER_KIND_NAMES.skater)
-      .addLabelComponents(...selects)
-      .toJSON(),
-  };
+      ...WORDS.slice(0, lists).map((word, at) => {
+        const slot: Slot = mine[at] ?? null;
+        const offered: Slot[] = at
+          ? [...SKATER_POSITIONS, null]
+          : [...SKATER_POSITIONS, "G"];
+        return pick(
+          idOf(context, "ranks-pick", String(at + 1)),
+          `${word} choice`,
+          offered.map((position) => ({
+            label: `${word} choice: ${position ? POSITION_NAMES[position].toLowerCase() : "none"}`,
+            value: position ?? "none",
+            ...(position && { emoji: positionEmoji(position) }),
+          })),
+          // Before anything is saved no list claims a "none" the player never chose.
+          mine.length ? (slot ?? "none") : undefined,
+        );
+      }),
+    ],
+    ways: under(context, "everything"),
+  });
 }
 
-type Scope = {
-  open: (code: string) => string;
-  kind: (kind: PlayerKind) => string;
-  submit: string;
-  dm: boolean;
-};
-const serverIds = (): Scope => ({
-  open: (code) => `tm:me:${code}:ranks`,
-  kind: (kind) => `tm:me:-:ranks-${kind}`,
-  submit: "tm:me:-:ranks-submit",
-  dm: false,
-});
-const dmIds = (guildId: string): Scope => ({
-  open: (code) => `tm:dm:${guildId}:${code}:ranks`,
-  kind: (kind) => `tm:dm:${guildId}:-:ranks-${kind}`,
-  submit: `tm:dm:${guildId}:-:ranks-submit`,
-  dm: true,
-});
+const show = (context: TeamContext, person: string | null, done?: string) =>
+  answerTo(context, positionsView(context, person, done));
 
-/** Skater or Goalie first; the one already chosen is highlighted. */
-function kindRow(ids: Scope, current: PlayerKind | null) {
-  return {
-    type: 1,
-    components: PLAYER_KINDS.map((kind) => ({
-      type: 2,
-      style: kind === current ? 1 : 2,
-      label: PLAYER_KIND_NAMES[kind],
-      custom_id: ids.kind(kind),
-    })),
-  };
-}
-
-/** Positions: Skater or Goalie. A code (an error reopening it) goes straight back to the Skater ranking. */
-function open(context: TeamContext, ids: Scope, code: string) {
-  const sql = context.core.storage.sql;
-  const given = decode(code);
-  if (given) return positionsModal(ids.submit, given);
-  const person = personOf(sql, context.actor.id);
-  const kind = person ? playerKind(sql, person, null) : null;
-  const message = richMessage(
-    "Positions",
-    [person ? positionsLine(sql, person, null) : "No positions set"],
-    [kindRow(ids, kind), ...(ids.dm ? dmRows() : [])] as MessageRows,
-  );
-  return ids.dm ? { type: 7, data: message } : privateMessage(message);
-}
-
-/** Skater opens the ranking. */
-function skater(context: TeamContext, ids: Scope) {
-  const sql = context.core.storage.sql;
-  const person = gate(context);
-  const saved = readPositions(sql, person);
-  return positionsModal(ids.submit, saved?.ranking ?? null);
-}
-
-function saved(context: TeamContext, ids: Scope, person: string) {
-  const { core, i, actor, access } = context;
-  const sql = core.storage.sql;
-  if (ids.dm)
-    return {
-      type: 7,
-      data: richMessage("Positions saved", [positionsLine(sql, person, null)], [
-        {
-          type: 1,
-          components: [positionsButton(ids.open("-"))],
-        },
-        ...dmRows(),
-      ] as MessageRows),
-    };
-  return {
-    type: 7,
-    data: profileMessage(
-      new Profiles(sql).read(actor.id),
-      "",
-      i.guild_id,
-      access.sharpener,
-      teamProfileSection(core, person, person),
-    ),
-  };
-}
+/** `ranks`: the positions, in a server and in a direct message. */
+export const openRanks = (context: TeamContext) =>
+  show(context, personOf(context.core.storage.sql, context.actor.id) ?? null);
 
 const gate = (context: TeamContext) =>
   positionsPerson(context.core.storage.sql, {
@@ -166,32 +90,101 @@ const gate = (context: TeamContext) =>
     actorId: context.actor.id,
   });
 
-/** Goalie is one step: saved at once; the skating ranking is kept. */
-function goalie(context: TeamContext, ids: Scope) {
-  const person = gate(context);
+/** Saves the choices, first first: the goal alone, or each skating position at its place. */
+function save(context: TeamContext, person: string, order: Position[]) {
+  const sql = context.core.storage.sql;
   savePositions(
-    context.core.storage.sql,
+    sql,
     person,
-    { kind: "goalie" },
+    order[0] === "G"
+      ? { kind: "goalie" }
+      : {
+          kind: "skater",
+          ...Object.fromEntries(
+            SKATER_POSITIONS.map((position) => [
+              position,
+              order.includes(position) ? order.indexOf(position) + 1 : null,
+            ]),
+          ),
+        },
     "self",
     context.actor.id,
   );
-  return saved(context, ids, person);
 }
 
-function submit(context: TeamContext, ids: Scope) {
+/** `<slot>:ranks-pick`: one choice changed; the others close up behind it. */
+export function pickRank(context: TeamContext) {
+  const { core, i } = context;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () =>
+    changeRank(context),
+  );
+}
+
+function changeRank(context: TeamContext) {
+  const person = gate(context);
+  const at = Number(subjectOf(context)) - 1;
+  const value = context.i.data?.values?.[0] as Position | "none" | undefined;
+  if (!(at >= 0 && at < WORDS.length) || !value) return show(context, person);
+  const kept = choices(context, person).filter(
+    (position) => position !== "G" && position !== value,
+  );
+  const order =
+    value === "G"
+      ? (["G"] as Position[])
+      : value === "none"
+        ? choices(context, person).filter((_, n) => n !== at)
+        : kept.toSpliced(at, 0, value).slice(0, WORDS.length);
+  // Goalie keeps the skating ranks; leaving the goal brings them back behind the new first choice.
+  if (value !== "G" && choices(context, person)[0] === "G")
+    order.splice(
+      0,
+      order.length,
+      value as Position,
+      ...context.core.storage.sql
+        .exec<{ position: Position }>(
+          "SELECT position FROM position_ranks WHERE person_id = ? AND rank IS NOT NULL AND position <> ? ORDER BY rank",
+          person,
+          value,
+        )
+        .toArray()
+        .map((one) => one.position),
+    );
+  try {
+    save(context, person, order);
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+    return privateReply(error.message, [positionsRow()]);
+  }
+  // With nothing chosen above it, a choice closes up: name the list it landed in.
+  return show(
+    context,
+    person,
+    value !== "none"
+      ? `${WORDS[order.indexOf(value)]} choice: ${POSITION_NAMES[value].toLowerCase()}`
+      : // The next one moves up into the place.
+        `${WORDS[at]} choice: ${order[at] ? POSITION_NAMES[order[at]].toLowerCase() : "none"}`,
+  );
+}
+
+/** `ranks-goalie`, from a message sent before: saved at once; the skating ranking is kept. */
+export function ranksGoalie(context: TeamContext) {
+  const person = gate(context);
+  save(context, person, ["G"]);
+  return show(context, person, "Positions saved");
+}
+
+/** `ranks-submit`: the form an older message opened. */
+export function ranksSubmit(context: TeamContext) {
   const { core, i, actor } = context;
-  const sql = core.storage.sql;
-  const picked = Object.fromEntries(
-    SKATER_POSITIONS.map((p) => [p, modalValue(i, p)?.values?.[0] ?? null]),
-  ) as Record<SkaterPosition, string | null>;
-  const ranking = {} as Record<SkaterPosition, string | number | null>;
-  for (const p of SKATER_POSITIONS)
-    ranking[p] = picked[p] === "no" ? null : picked[p];
+  const ranking: Record<string, string | null> = {};
+  for (const p of SKATER_POSITIONS) {
+    const picked = modalValue(i, p)?.values?.[0] ?? null;
+    ranking[p] = picked === "no" ? null : picked;
+  }
   const person = gate(context);
   try {
     savePositions(
-      sql,
+      core.storage.sql,
       person,
       { kind: "skater", ...ranking },
       "self",
@@ -199,42 +192,7 @@ function submit(context: TeamContext, ids: Scope) {
     );
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
-    const shown = Object.fromEntries(
-      SKATER_POSITIONS.map((p) => [
-        p,
-        picked[p] && picked[p] !== "no" ? Number(picked[p]) : null,
-      ]),
-    ) as Ranking;
-    return privateReply(error.message, [
-      {
-        type: 1,
-        components: [positionsButton(ids.open(encode(shown)))],
-      },
-    ] as MessageRows);
+    return privateReply(error.message, [positionsRow()]);
   }
-  return saved(context, ids, person);
+  return show(context, person, "Positions saved");
 }
-
-/** `tm:me:<code>:ranks` opens the modal and `tm:me:-:ranks-submit` saves it. */
-export const meRanks = (context: TeamContext) =>
-  open(context, serverIds(), context.target.subject);
-export const meRanksSubmit = (context: TeamContext) =>
-  submit(context, serverIds());
-export const meRanksSkater = (context: TeamContext) =>
-  skater(context, serverIds());
-export const meRanksGoalie = (context: TeamContext) =>
-  goalie(context, serverIds());
-
-/** Direct-message `ranks` and `ranks-submit`; the subject carries the code. */
-export const dmRanks = (context: TeamContext) =>
-  open(
-    context,
-    dmIds(context.i.data?.custom_id?.split(":")[2] ?? ""),
-    context.target.subject,
-  );
-export const dmRanksSubmit = (context: TeamContext) =>
-  submit(context, dmIds(context.i.data?.custom_id?.split(":")[2] ?? ""));
-export const dmRanksSkater = (context: TeamContext) =>
-  skater(context, dmIds(context.i.data?.custom_id?.split(":")[2] ?? ""));
-export const dmRanksGoalie = (context: TeamContext) =>
-  goalie(context, dmIds(context.i.data?.custom_id?.split(":")[2] ?? ""));

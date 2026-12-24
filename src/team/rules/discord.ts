@@ -1,20 +1,23 @@
-import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  StringSelectMenuBuilder,
-} from "@discordjs/builders";
 import { ruleTopicName } from "../../copy";
 import type { Core } from "../../core/module";
 import {
-  escapeMarkdown,
-  escapeText,
-  richMessage,
-  webUrl,
-} from "../../discord-layout";
-import { privateMessage } from "../../discord-ui";
+  type Button,
+  type Buttons,
+  F,
+  form,
+  type Part,
+  pick,
+  press,
+  row,
+  text,
+  view,
+} from "../../discord/parts";
+import { escapeMarkdown, escapeText, webUrl } from "../../discord-layout";
+import { modalValue, privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
-import type { Interaction, MessageRows } from "../../protocol";
+import type { Interaction, Message } from "../../protocol";
 import { type TeamContext, unknownControl } from "../discord-controls";
+import { meId } from "../my-games";
 import { groupRules } from "./catalogue";
 import { rankRules, ruleSource, typedWords } from "./search";
 import {
@@ -36,21 +39,27 @@ function library(core: Core, dm = false) {
   const books = ruleGroups(sets);
   const federations = groupRules(books, entries);
   const dmGuild = dm ? core.storage.kv.get<string>("guild-id") : undefined;
+  const where = { dm: !!dmGuild, guildId: dmGuild ?? "" };
+  // Back to Everything, and Next, under every view of the book.
+  const ways: Buttons = [
+    press("back", meId(where, "everything", "back")),
+    press("next", meId(where, "-", "next")),
+  ];
   const id = (subject: string, action: string, arg?: string) => {
     if (dmGuild)
       return `tm:dm:${dmGuild}:${subject}${arg ? `:${arg}` : ""}:rule-${action}`;
     return `tm:rules:${subject}:${action}${arg ? `:${arg}` : ""}`;
   };
-  return { sets, entries, federations, id };
+  const all = federations.flatMap((f) => f.books);
+  return { sets, entries, federations, books: all, id, ways };
 }
 type Library = ReturnType<typeof library>;
 type Book = Library["federations"][number]["books"][number];
-type Option = { label: string; value: string; description?: string };
 const identity = (entry: RuleView) => `${entry.rule_set_id}/${entry.key}`;
-const option = (entry: RuleView): Option => ({
+const option = (entry: RuleView) => ({
   label: entry.title,
   value: identity(entry),
-  description: ruleSource(entry),
+  note: ruleSource(entry),
 });
 // Short searches fit in a component ID. Keep a longer or non-Latin search visible
 // on the message so pagination can recover its full terms without server-side state.
@@ -66,18 +75,19 @@ function queryLine(text: string) {
 type RuleMessagePart = {
   content?: string;
   custom_id?: string;
-  options?: Option[];
+  options?: { value: string; description?: string }[];
   components?: RuleMessagePart[];
 };
 function messageParts(i: Interaction) {
-  const containers = (i.message?.components ?? []) as RuleMessagePart[];
-  return containers.flatMap((container) => container.components ?? []);
+  const top = (i.message?.components ?? []) as RuleMessagePart[];
+  // Older messages held their parts in a container.
+  return top.flatMap((part) => [part, ...(part.components ?? [])]);
 }
 function queryFrom(i: Interaction, arg = "") {
   if (arg !== "-q-") return arg.replaceAll("-", " ");
   return messageParts(i)
-    .find((part) => part.content)
-    ?.content?.match(/\nSearch: ([^\n]+)$/u)?.[1];
+    .map((part) => part.content?.match(/(?:^|\n)Search: ([^\n]+)$/u)?.[1])
+    .find(Boolean);
 }
 function selectedRule(entries: RuleView[], i: Interaction, value = "") {
   if (value.includes("/"))
@@ -96,89 +106,74 @@ function selectedRule(entries: RuleView[], i: Interaction, value = "") {
   );
 }
 
-const select = (id: string, placeholder: string, options: Option[]) =>
-  new ActionRowBuilder<StringSelectMenuBuilder>()
-    .addComponents(
-      new StringSelectMenuBuilder()
-        .setCustomId(id)
-        .setPlaceholder(placeholder)
-        .addOptions(options),
-    )
-    .toJSON();
-const button = (id: string, label: string) =>
-  new ButtonBuilder().setStyle(2).setCustomId(id).setLabel(label);
-const buttons = (...items: ButtonBuilder[]) =>
-  new ActionRowBuilder<ButtonBuilder>().addComponents(items).toJSON();
-const browse = (lib: Library) => button(lib.id("-", "browse"), "Browse rules");
-const sourceLink = (url?: string) =>
-  url?.startsWith("https://")
-    ? new ButtonBuilder().setStyle(5).setLabel("All rules").setURL(url)
-    : new ButtonBuilder()
-        .setStyle(5)
-        .setLabel("Open Sharpen")
-        .setURL(webUrl("/apps/player/rules"));
+const titled = (say: string, note?: string) =>
+  text(`### ${say}${note ? `\n${note}` : ""}`);
+const shown = (lib: Library, body: readonly (Part | false | undefined)[]) =>
+  view({
+    body: body.filter((part): part is Part => !!part),
+    ways: lib.ways,
+  });
+const links = (buttons: readonly Button[]) =>
+  buttons.length ? row(buttons as unknown as Buttons) : undefined;
+const search = () => press("websearch", webUrl("/apps/player/rules")) as Button;
+const source = (lib: Library, group: RuleView["group"]) => {
+  const url = lib.sets[group]?.source_url;
+  if (!url?.startsWith("https://")) return [];
+  const federation = lib.books.find((b) => b.book.id === lib.sets[group]?.id)
+    ?.book.federation;
+  return [
+    press("source", url, {
+      label: group === "usah" ? `${federation} page` : undefined,
+    }),
+  ];
+};
+const groupOf = (lib: Library, book: Book): RuleView["group"] =>
+  book.book.id === lib.sets.usah?.id ? "usah" : "league";
+
+/** The topics of a book, and the other books, in one list. */
+function topicPick(
+  lib: Library,
+  book: Book,
+  placeholder: string,
+  current = "-",
+  page = 1,
+) {
+  return pick(
+    lib.id(`${groupOf(lib, book)}-${page}`, "topic", current),
+    placeholder,
+    [
+      ...book.topics.map(({ topic }) => ({
+        label: ruleTopicName(topic),
+        value: topic,
+      })),
+      ...lib.books
+        .filter((other) => other !== book)
+        .map((other) => ({
+          label: other.book.title,
+          value: `book:${other.book.id}`,
+          note: other.book.federation,
+        })),
+    ],
+    current,
+  );
+}
 
 function empty(lib: Library, title: string) {
-  const onlyBook = lib.federations.flatMap((f) => f.books);
-  const controls = onlyBook.length ? [browse(lib)] : [];
-  if (onlyBook.length <= 1) controls.push(sourceLink(onlyBook[0]?.book.url));
-  return richMessage(title, [], [buttons(...controls)]);
+  const book = lib.books[0];
+  return shown(lib, [
+    titled(title),
+    book && topicPick(lib, book, "Choose topic"),
+    links([search()]),
+  ]);
 }
 
-function federations(lib: Library) {
-  if (!lib.federations.length) return empty(lib, "No rules found");
-  return richMessage(
-    "Rules",
-    [],
-    [
-      select(
-        lib.id("-", "books"),
-        "Choose federation",
-        lib.federations.map(({ federation }) => ({
-          label: federation,
-          value: federation,
-        })),
-      ),
-    ],
-  );
-}
-
-function books(lib: Library, federation: string | undefined) {
-  const group = lib.federations.find((f) => f.federation === federation);
-  if (!group) return federations(lib);
-  return richMessage(
-    escapeMarkdown(group.federation),
-    [],
-    [
-      select(
-        lib.id("-", "topics"),
-        "Choose book",
-        group.books.map(({ book }) => ({ label: book.title, value: book.id })),
-      ),
-      buttons(button(lib.id("-", "browse"), "Federations")),
-    ],
-  );
-}
-
-function topics(lib: Library, book: Book, group: RuleView["group"]) {
-  return richMessage(
-    escapeMarkdown(book.book.title),
-    [],
-    [
-      select(
-        lib.id(group, "topic"),
-        "Choose topic",
-        book.topics.map(({ topic }) => ({
-          label: ruleTopicName(topic),
-          value: topic,
-        })),
-      ),
-      buttons(
-        button(lib.id(group, "books"), "Books"),
-        sourceLink(book.book.url),
-      ),
-    ],
-  );
+function landing(lib: Library, book = lib.books[0]) {
+  if (!book) return empty(lib, "No rules found");
+  return shown(lib, [
+    titled(escapeMarkdown(book.book.title)),
+    topicPick(lib, book, "Choose topic"),
+    links([...source(lib, groupOf(lib, book)), search()]),
+  ]);
 }
 
 // Discord caps each native select at 25 options. Rebuild pages from currently published entries on every press.
@@ -196,50 +191,45 @@ function pageButtons(
   pageId: (page: number) => string,
 ) {
   const controls = [];
-  if (page > 1) controls.push(button(pageId(page - 1), "Previous"));
-  if (page < pages) controls.push(button(pageId(page + 1), "Next"));
+  if (page > 1) controls.push(press("newer", pageId(page - 1)));
+  if (page < pages) controls.push(press("older", pageId(page + 1)));
   return controls;
 }
 
 function topicPage(
   lib: Library,
   book: Book,
-  group: RuleView["group"],
   topic: string,
   requested?: string,
 ) {
   const found = book.topics.find((t) => t.topic === topic);
-  if (!found) return topics(lib, book, group);
+  if (!found) return landing(lib, book);
+  const group = groupOf(lib, book);
   const { page, pages, entries } = pageOf(found.entries, requested);
   const pageId = (n: number) => lib.id(`${group}-${n}`, "topic", topic);
-  return richMessage(
-    ruleTopicName(topic),
-    [],
-    [
-      select(
-        lib.id(`${group}-${page}`, "entry", topic),
-        "Choose rule",
-        entries.map(option),
-      ),
-      buttons(
-        ...pageButtons(page, pages, pageId),
-        button(lib.id(group, "topics"), "Topics"),
-        sourceLink(book.book.url),
-      ),
-    ],
-  );
+  return shown(lib, [
+    titled(ruleTopicName(topic)),
+    pick(
+      lib.id(`${group}-${page}`, "entry", topic),
+      "Choose rule",
+      entries.map(option),
+    ),
+    links([...pageButtons(page, pages, pageId), ...source(lib, group)]),
+  ]);
 }
 
+/** One rule: its words, where they are printed, and the other topics of its book. */
 function card(
   lib: Library,
   entry: RuleView,
-  rows: MessageRows,
-  back: ButtonBuilder,
-  query = "",
+  {
+    more,
+    back,
+    page = 1,
+    query = "",
+  }: { more?: Part; back?: Button; page?: number; query?: string } = {},
 ) {
-  const lines = [escapeText(entry.body)];
-  if (entry.league_decides)
-    lines.push(`${textEmoji("league_decides")} League decides`);
+  const lines: string[] = [];
   const national =
     entry.replaces &&
     lib.entries.find(
@@ -253,11 +243,15 @@ function card(
   );
   for (const link of entry.related ?? [])
     lines.push(`${link.label} · [${escapeMarkdown(link.title)}](${link.url})`);
-  return richMessage(
-    escapeMarkdown(entry.title),
-    [...lines, ...queryLine(query)],
-    [...rows, buttons(back, sourceLink(lib.sets[entry.group]?.source_url))],
-  );
+  const book = lib.books.find((b) => b.book.id === lib.sets[entry.group]?.id);
+  return shown(lib, [
+    titled(escapeMarkdown(entry.title)),
+    text([escapeText(entry.body), ...queryLine(query)].join("\n")),
+    text(lines.join("\n")),
+    more,
+    book && topicPick(lib, book, ruleTopicName(entry.topic), entry.topic, page),
+    links([...(back ? [back] : []), ...source(lib, entry.group), search()]),
+  ]);
 }
 
 function searchCard(
@@ -268,20 +262,22 @@ function searchCard(
   page = "1",
 ) {
   const others = matches.filter((e) => e !== entry);
-  const rows = others.length
-    ? [
-        select(
+  return card(lib, entry, {
+    query,
+    more: others.length
+      ? pick(
           lib.id(page, "more", queryId(query)),
           "More…",
           others.slice(0, MAX).map(option),
-        ),
-      ]
-    : [];
-  const back =
-    others.length > MAX
-      ? button(lib.id(page, "results", queryId(query)), "Search results")
-      : browse(lib);
-  return card(lib, entry, rows, back, query);
+        )
+      : undefined,
+    back:
+      others.length > MAX
+        ? press("rulelist", lib.id(page, "results", queryId(query)), {
+            label: "Search results",
+          })
+        : undefined,
+  });
 }
 
 function searchPage(
@@ -290,16 +286,47 @@ function searchPage(
   query: string,
   requested: string,
 ) {
-  if (!matches.length) return empty(lib, "No rules found");
+  if (!matches.length) return noMatch(lib, query);
   const { page, pages, entries } = pageOf(matches, requested);
   const pageId = (n: number) => lib.id(String(n), "results", queryId(query));
-  return richMessage("Search results", queryLine(query), [
-    select(
+  return shown(lib, [
+    titled("Search results"),
+    queryLine(query).length ? text(queryLine(query)[0] ?? "") : undefined,
+    pick(
       lib.id(String(page), "more", queryId(query)),
       "Choose rule",
       entries.map(option),
     ),
-    buttons(...pageButtons(page, pages, pageId), browse(lib)),
+    links([
+      ...pageButtons(page, pages, pageId),
+      press("rulelist", lib.id("-", "browse")),
+    ]),
+  ]);
+}
+
+/** Nothing answers to these words: the two rules closest to one of them, and another try. */
+function noMatch(lib: Library, query: string): Message {
+  const near = [
+    ...new Set(
+      query
+        .split(/\s+/u)
+        .filter((word) => word.length > 2)
+        .flatMap((word) => rankRules(lib.entries, word).slice(0, 2)),
+    ),
+  ].slice(0, 2);
+  return shown(lib, [
+    titled(
+      `No rule says "${escapeMarkdown(query.trim().slice(0, 40))}"`,
+      near.length === 2
+        ? "Two are close."
+        : near.length
+          ? "One is close."
+          : undefined,
+    ),
+    near.length
+      ? pick(lib.id("-", "near"), "Read one of them", near.map(option))
+      : undefined,
+    row([press("byhand", lib.id("-", "find"))]),
   ]);
 }
 
@@ -312,8 +339,8 @@ const searchText = (i: Interaction) => {
 export const rulebooks = (core: Core, dm = false) => {
   const lib = library(core, dm);
   return {
-    titles: lib.federations.flatMap((f) => f.books).map((b) => b.book.title),
-    open: () => federations(lib),
+    titles: lib.books.map((b) => b.book.title),
+    open: () => landing(lib),
   };
 };
 
@@ -321,29 +348,28 @@ export function rulesCommand(core: Core, i: Interaction) {
   return ruleReply(core, searchText(i));
 }
 
-export function ruleReply(core: Core, text: string, dm = false) {
-  const lib = library(core, dm);
-  if (!text.trim()) return privateMessage(federations(lib));
+/** The first answer to these words, or what there is instead. */
+function answer(lib: Library, words: string): Message {
+  if (!words.trim()) return landing(lib);
   // An autocomplete selection identifies its exact publication. Plain text and old title choices still rank normally.
-  if (text.includes("/")) {
-    const selected = lib.entries.find((e) => identity(e) === text);
+  if (words.includes("/")) {
+    const selected = lib.entries.find((e) => identity(e) === words);
     if (selected)
-      return privateMessage(
-        searchCard(
-          lib,
-          selected,
-          rankRules(lib.entries, selected.title),
-          selected.title,
-        ),
+      return searchCard(
+        lib,
+        selected,
+        rankRules(lib.entries, selected.title),
+        selected.title,
       );
   }
-  const matches = rankRules(lib.entries, text);
+  const matches = rankRules(lib.entries, words);
   const first = matches[0];
-  return privateMessage(
-    first
-      ? searchCard(lib, first, matches, text)
-      : empty(lib, "No rules found"),
-  );
+  if (first) return searchCard(lib, first, matches, words);
+  return lib.books.length ? noMatch(lib, words) : empty(lib, "No rules found");
+}
+
+export function ruleReply(core: Core, words: string, dm = false) {
+  return privateMessage(answer(library(core, dm), words));
 }
 
 export function rulesComponent({ core, i, target, dm }: TeamContext) {
@@ -356,38 +382,51 @@ export function rulesComponent({ core, i, target, dm }: TeamContext) {
   const action = dm ? target.action?.replace(/^rule-/, "") : target.action;
   const [bookGroup, page] = subject.split("-");
   const group = bookGroup === "usah" ? "usah" : "league";
-  const setId = action === "topics" && value ? value : lib.sets[group]?.id;
-  const book = lib.federations
-    .flatMap((f) => f.books)
-    .find((b) => b.book.id === setId);
-  const selectedGroup = book?.book.id === lib.sets.usah?.id ? "usah" : "league";
-  const update = (data: ReturnType<typeof richMessage>) => ({ type: 7, data });
+  const inGroup = lib.books.find((b) => b.book.id === lib.sets[group]?.id);
+  const byId = (id?: string) => lib.books.find((b) => b.book.id === id);
+  const update = (data: Message) => ({ type: 7, data });
   switch (action) {
     case "browse":
-      return update(federations(lib));
+      return update(landing(lib));
+    // Old menus listed federations, then a federation's books.
     case "books":
-      return update(books(lib, value ?? book?.book.federation));
-    case "topics":
-      return update(book ? topics(lib, book, selectedGroup) : federations(lib));
-    case "topic":
-    case "entry": {
-      if (!book) return update(federations(lib));
-      const topic = arg ?? value ?? "";
-      if (action === "topic")
-        return update(topicPage(lib, book, group, topic, page));
-      const entry = book.topics
-        .find((t) => t.topic === topic)
-        ?.entries.find((e) => identity(e) === value);
-      if (!entry) return update(empty(lib, "This rule is no longer listed"));
       return update(
-        card(
+        landing(
           lib,
-          entry,
-          [],
-          button(lib.id(subject, "topic", topic), ruleTopicName(topic)),
+          lib.federations.find((f) => f.federation === value)?.books[0],
         ),
       );
+    case "topics":
+      return update(landing(lib, byId(value) ?? inGroup));
+    case "topic": {
+      if (value?.startsWith("book:"))
+        return update(landing(lib, byId(value.slice(5))));
+      const topic = value ?? arg ?? "";
+      if (!inGroup) return update(landing(lib));
+      // The topic of the rule on show, or a page button, keeps its page.
+      return update(
+        topicPage(lib, inGroup, topic, topic === arg ? page : undefined),
+      );
     }
+    case "entry": {
+      const entry = inGroup?.topics
+        .find((t) => t.topic === arg)
+        ?.entries.find((e) => identity(e) === value);
+      if (!entry) return update(empty(lib, "This rule is no longer listed"));
+      return update(card(lib, entry, { page: Number(page) || 1 }));
+    }
+    case "near": {
+      const entry = lib.entries.find((e) => identity(e) === value);
+      return update(
+        entry ? card(lib, entry) : empty(lib, "This rule is no longer listed"),
+      );
+    }
+    case "find":
+      return form(lib.id("-", "found"), "Rulebook", [
+        F.write("words", "Another word", { must: true, max: 100 }),
+      ]);
+    case "found":
+      return update(answer(lib, modalValue(i, "words")?.value ?? ""));
     case "results":
     case "more": {
       const query = queryFrom(i, arg);

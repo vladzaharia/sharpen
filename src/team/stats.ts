@@ -563,3 +563,87 @@ export function playoffGames(
     fromRollCall: lines.filter((line) => line.roll).length,
   };
 }
+
+export type PlayedGame = GameLine & {
+  startsAt: number;
+  opponent: string;
+  shotsAgainst: number;
+  /** "provider:league:season", or "" for a game entered by hand. */
+  seasonId: string;
+  /** The team whose sweater he wore. */
+  teamId: string;
+  /** Unset until the game has a score. */
+  won?: boolean | undefined;
+};
+
+/** Who assisted a person's goals, one row per assist, with the goal's season. */
+export function goalAssists(sql: Sql, personId: string) {
+  return sql
+    .exec<{ season: string | null; personId: string }>(
+      `WITH refs AS (
+         SELECT s.provider, s.league_ref, s.game_ref, s.player_ref,
+           COALESCE(pl.person_id, s.person_id) AS person_id
+         FROM game_player_stats s
+         LEFT JOIN player_league_links pl ON pl.provider = s.provider AND pl.league_ref = s.league_ref
+           AND pl.player_ref = s.player_ref AND pl.conflict IS NULL)
+       SELECT g.provider || ':' || g.league_ref || ':' || g.season_ref AS season, a.person_id AS personId
+       FROM game_goals gg
+       JOIN refs me ON me.provider = gg.provider AND me.league_ref = gg.league_ref
+         AND me.game_ref = gg.game_ref AND me.player_ref = gg.scorer_ref AND me.person_id = ?
+       JOIN refs a ON a.provider = gg.provider AND a.league_ref = gg.league_ref
+         AND a.game_ref = gg.game_ref AND a.player_ref IN (gg.assist1_ref, gg.assist2_ref)
+         AND a.person_id IS NOT NULL
+       JOIN games g ON ${sheetRowOf("gg", "g")} AND NOT (g.archived_at IS NOT NULL AND g.game_ref LIKE 'upload:%')`,
+      personId,
+    )
+    .toArray()
+    .map((row) => ({ season: row.season ?? "", personId: row.personId }));
+}
+
+/** A person's own games with a sheet line, oldest first, penalty minutes included. */
+export function playedGames(sql: Sql, personId: string): PlayedGame[] {
+  return sql
+    .exec<{
+      starts_at: number;
+      opponent: string;
+      season_id: string | null;
+      team_id: string;
+      in_goal: number;
+      goals: number | null;
+      assists: number | null;
+      pim: number | null;
+      saves: number | null;
+      shots_against: number | null;
+      goals_against: number | null;
+      team_for: number | null;
+      team_against: number | null;
+    }>(
+      `SELECT g.starts_at, g.opponent, g.provider || ':' || g.league_ref || ':' || g.season_ref AS season_id, g.team_id,
+         ${IN_GOAL} AS in_goal, gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.goals_against,
+         g.goals_for AS team_for, g.goals_against AS team_against
+       ${LINES}
+       WHERE COALESCE(pl.person_id, gps.person_id) = ?
+       ORDER BY g.starts_at, g.id`,
+      personId,
+    )
+    .toArray()
+    .map((row) => ({
+      startsAt: row.starts_at,
+      opponent: row.opponent,
+      seasonId: row.season_id ?? "",
+      teamId: row.team_id,
+      goalie: row.in_goal === 1,
+      goals: row.goals ?? 0,
+      assists: row.assists ?? 0,
+      points: (row.goals ?? 0) + (row.assists ?? 0),
+      pim: row.pim ?? 0,
+      saves: row.saves ?? 0,
+      shotsAgainst: row.shots_against ?? 0,
+      goalsAgainst: row.goals_against ?? 0,
+      // Unknown until the game has a score.
+      won:
+        row.team_for === null || row.team_against === null
+          ? undefined
+          : row.team_for > row.team_against,
+    }));
+}

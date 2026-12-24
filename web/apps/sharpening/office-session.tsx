@@ -2,7 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { OPEN_IN_DISCORD } from "../../../src/copy";
 import { gameDateTime } from "../../../src/core/game-clock";
-import { sessionStatus } from "../../../src/session-state";
+import { cancellable, sessionStatus } from "../../../src/session-state";
 import { DayBlock } from "../../brand";
 import type { Dashboard } from "../../client";
 import { BookingRow, SkateList, WalkInRow } from "../../event-reservations";
@@ -10,6 +10,7 @@ import { RowMenu, RowMenuItem } from "../../row-menu";
 import { sessionStamp } from "../../session-clock";
 import { Button, Empty, StatusBadge, when } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
+import { sharpened } from "./session-facts";
 import {
   booked,
   PostIssue,
@@ -41,7 +42,12 @@ export function SessionSummary({
         </span>
         {!named &&
           (session.cancelled ? (
-            <StatusBadge status="cancelled" />
+            <>
+              <StatusBadge status="cancelled" />
+              {sharpened(session) > 0 && (
+                <span>{sharpened(session)} sharpened</span>
+              )}
+            </>
           ) : (
             <span>
               {[
@@ -82,6 +88,7 @@ export function OfficeSession({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const editable = sessionStatus(session, now) === "scheduled";
+  const callable = cancellable(session, now);
   const delivery = pendingPost(session, now);
   const failed = delivery === "failed";
   const channel = channels.find(
@@ -126,7 +133,7 @@ export function OfficeSession({
           >
             Event view
           </Link>
-          {(editable || posted) && (
+          {(editable || callable || posted) && (
             <RowMenu label={`More for ${session.description}`} disabled={busy}>
               {editable && (
                 <RowMenuItem
@@ -153,7 +160,7 @@ export function OfficeSession({
                   }
                 />
               )}
-              {editable && (
+              {callable && (
                 <RowMenuItem
                   destructive
                   onClick={() => onChange({ kind: "cancel", session })}

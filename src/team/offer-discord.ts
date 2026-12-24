@@ -2,7 +2,7 @@ import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { freeSlots, offersOn } from "../core/offers";
 import { DiscordError, discordRequest } from "../discord";
-import { line } from "../discord/parts";
+import { line, press, row } from "../discord/parts";
 import { COMPONENTS_V2 } from "../discord-layout";
 import { privateMessage } from "../discord-ui";
 import type { SessionConfig } from "../model";
@@ -124,7 +124,15 @@ export function swapOffer(
           : [];
   if (!told.length && !before.length && !after.length)
     return endedTail(config, !!config && freeSlots(sql, config) > 0, dm);
-  return [...before, ...(told.length ? under(before, told) : []), ...after];
+  const kept = [
+    ...before,
+    ...(told.length ? under(before, told) : []),
+    ...after,
+  ];
+  // The answer stood over the offer's two buttons alone: without them it still leads on.
+  return /"type":2\b/.test(JSON.stringify(kept))
+    ? kept
+    : [...kept, row([press("next", "tm:me:-:next")])];
 }
 
 /** The reply to a press on an offer that is over: the slot he has, or that he has none. */

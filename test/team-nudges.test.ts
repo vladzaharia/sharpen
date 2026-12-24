@@ -559,7 +559,7 @@ describe("Answered for you", () => {
     expect(results).toEqual([true, true, false, false]);
   });
 
-  it("goes to a player on level All or Game day, never to a blocked one or one on Essentials", async () => {
+  it("goes to a player on level Everything or Your night, never to a blocked one or one on Changes only", async () => {
     await seed();
     const g = await game(GAME);
     expect(await send(g, pa)).toBe(true);
@@ -1095,6 +1095,13 @@ describe("DM answer buttons", () => {
     await workshop().handleDm(press("late", g));
     expect(await status(g, pa.id)).toBeUndefined();
     await workshop().handleDm(press("in", g));
+    // Someone holds the captain role, so there is someone to tell.
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("settings", {
+        ...state.storage.kv.get<object>("settings"),
+        captainRoleId: role,
+      });
+    });
     const modal = text(await workshop().handleDm(press("late", g)));
     expect(modal).toContain(`tm:dm:${guildId}:${g}:late-submit`);
     for (const label of [
@@ -1103,9 +1110,9 @@ describe("DM answer buttons", () => {
       "15 minutes",
       "20 minutes",
       "30 minutes or more",
-      "On time",
     ])
       expect(modal).toContain(label);
+    expect(modal).not.toContain("On time");
     expect((await status(g, pa.id))?.timing).toBe("on_time");
     const submit = (minutes: string) => {
       const {
@@ -1133,6 +1140,15 @@ describe("DM answer buttons", () => {
     });
     const confirmed = text(await workshop().handleDm(submit("20")));
     expect(confirmed).toContain("20 minutes late");
+    const told = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql
+        .exec("SELECT id FROM notices WHERE id LIKE 'late:%'")
+        .toArray(),
+    );
+    expect(told.length).toBeGreaterThan(0);
+    expect(text(await workshop().handleDm(press("late", g)))).toContain(
+      "On time",
+    );
     await workshop().handleDm(submit("0"));
     expect(await status(g, pa.id)).toMatchObject({
       timing: "on_time",
@@ -1325,10 +1341,9 @@ describe("DM answer buttons", () => {
     member([role]);
     const open = text(await workshop().handleDm(press("reminders", "-")));
     for (const words of [
-      "Game day",
-      "Essentials",
-      "Lineup, changes and cancellations",
-      "offers",
+      "Your night",
+      "Changes only",
+      "Lineup, moves and cancelled games",
     ])
       expect(open).toContain(words);
     // A level's description names the lineup exactly when that level is sent it.
@@ -1356,7 +1371,7 @@ describe("DM answer buttons", () => {
       ...rest,
       user: { id: pa.discord, username: "Skater" },
     } as never);
-    expect(text(saved)).toContain("Reminders saved");
+    expect(text(saved)).toContain("**Your night**");
     const stored = await inServer(
       (_, sql) =>
         sql
