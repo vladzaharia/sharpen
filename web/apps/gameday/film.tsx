@@ -1,18 +1,38 @@
 import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
+import {
+  Fault,
+  Foot,
+  Group,
+  ListRow,
+  Plate,
+  RowList,
+} from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
+import { Slab } from "../../../packages/ui/src/slab";
 import type { FilmSkip } from "../../../src/team/coaching/admission";
 import { filmClock, filmFacts } from "../../../src/team/film-facts";
 import { GameFigures, goalieLine, skaterLine } from "../../brand/game-figures";
+import { Task } from "../../shell/side";
+import { Styles } from "../../shell/styles";
 import { dayLabel, plural } from "../../team/format";
-import { Button, SelectField, Sheet } from "../../ui";
+import { Button, SelectField } from "../../ui";
 import { usePageChange } from "../../use-page-search";
 import { HoneLink } from "../hone/entry";
+import plus from "../hone/film/plus.css?url";
+import { HoneMark } from "../hone/mark";
 import { FilmEditor } from "./film-editor";
 import type { ScreenProps } from "./frame";
 import { stepStarts } from "./steps";
 
 type FilmRead = NonNullable<ScreenProps["game"]["film"]>;
-const phases = { before: "Before", during: "During", after: "After" };
+type Review = FilmRead["reviews"][number];
+type Phase = keyof typeof PHASES;
+const PHASES = { before: "Before", during: "During", after: "After" };
+const PHASE_OPTIONS = (Object.keys(PHASES) as Phase[]).map((value) => ({
+  value,
+  label: PHASES[value],
+}));
 /** What an automatic order lacked, and the desk's way to make it good. */
 const missingFilm: Record<FilmSkip, [fact: string, action: string]> = {
   colors: ["Jersey colors are missing.", "Choose colors"],
@@ -23,6 +43,172 @@ const missingFilm: Record<FilmSkip, [fact: string, action: string]> = {
   reviewed: ["Film for this ice time is already ordered.", "Open review"],
   unavailable: ["Film could not be ordered.", "Order film"],
 };
+/** One player's notes: the cue of the phase, then what stands behind it. */
+function PlayerNotes({
+  reviews,
+  review,
+  phase,
+  timeZone,
+  choose,
+  setPhase,
+  onClose,
+}: {
+  reviews: Review[];
+  review: Review;
+  phase: Phase;
+  timeZone: string;
+  choose: (personId: string) => void;
+  setPhase: (phase: Phase) => void;
+  onClose: () => void;
+}) {
+  const r = review;
+  const { ice, longest, average, zones, overlaps, source } = filmFacts(r);
+  return (
+    <Task
+      title="Player notes"
+      paint="plus"
+      sign={<HoneMark plus size={26} />}
+      onClose={onClose}
+      footer={
+        source && (
+          <Foot>
+            <a
+              className={buttonClass({ variant: "primary" })}
+              href={source}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open report
+            </a>
+          </Foot>
+        )
+      }
+    >
+      <div className="gd-film-notes">
+        <SelectField
+          label="Player"
+          value={r.personId}
+          onValueChange={choose}
+          options={reviews.map((one) => ({
+            value: one.personId,
+            label: `${one.number} ${one.name}`,
+          }))}
+        />
+        <Slab
+          buttons
+          views
+          label="Coaching notes"
+          options={PHASE_OPTIONS}
+          value={phase}
+          onChange={setPhase}
+        />
+        <div className="gd-film-cue">
+          <Plate number={String(r.number)} size={44} />
+          <div>
+            <h3>{r.plan[phase]}</h3>
+            <p>
+              {dayLabel(r.startsAt, Date.now() / 1000, timeZone)} ·{" "}
+              {r.role === "goalie"
+                ? `${ice} in net`
+                : [
+                    `${ice} on ice`,
+                    plural(r.shifts, "shift"),
+                    average && `${average} average`,
+                    average && longest && `${longest} longest`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+            </p>
+          </div>
+        </div>
+        <dl className="gd-film-facts">
+          {r.official && (
+            <div>
+              <dt>League stats</dt>
+              <dd>
+                <GameFigures
+                  items={
+                    r.official.goalie
+                      ? goalieLine(
+                          r.official.saves,
+                          null,
+                          r.official.goalsAgainst,
+                        )
+                      : skaterLine(
+                          r.official.goals,
+                          r.official.assists,
+                          r.official.points,
+                          r.official.pim,
+                        )
+                  }
+                />
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>On ice</dt>
+            <dd>
+              {r.goalsFor} for · {r.goalsAgainst} against
+            </dd>
+          </div>
+          {r.role === "skater" &&
+            r.shiftSeconds &&
+            r.shiftSeconds.length > 1 && (
+              <div>
+                <dt>Shift lengths</dt>
+                <dd>{r.shiftSeconds.map(filmClock).join(" · ")}</dd>
+              </div>
+            )}
+          {r.role === "skater" && !!r.estimatedEdges && (
+            <div>
+              <dt>Times</dt>
+              <dd>
+                {r.estimatedEdges === 1
+                  ? "1 estimated start or end"
+                  : `${r.estimatedEdges} estimated starts or ends`}
+              </dd>
+            </div>
+          )}
+          {zones.length > 0 && (
+            <div>
+              <dt>Located time{r.located !== undefined && ` ${r.located}%`}</dt>
+              <dd>
+                {zones
+                  .map((z) => `${z.percent}% ${z.label.toLowerCase()}`)
+                  .join(" · ")}
+              </dd>
+            </div>
+          )}
+          {overlaps.length > 0 && (
+            <div>
+              <dt>Shared ice</dt>
+              <dd>
+                {overlaps.map((p) => `#${p.number} (${p.time})`).join(" · ")}
+              </dd>
+            </div>
+          )}
+          {(
+            [
+              ["Focus", r.focus],
+              ["Film report", r.plan.strength],
+              ["Drill", r.plan.drill],
+              ["Track", r.plan.measure],
+            ] as const
+          ).map(
+            ([name, words]) =>
+              words && (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{words}</dd>
+                </div>
+              ),
+          )}
+        </dl>
+      </div>
+    </Task>
+  );
+}
+
 export function GameFilm({
   props,
   film,
@@ -32,7 +218,10 @@ export function GameFilm({
 }) {
   const { game, time } = props;
   const [edit, setEdit] = useState(false);
+  const [draft, setDraft] = useState(0);
   const [limit, setLimit] = useState(3);
+  const [notes, setNotes] = useState(false);
+  const [player, setPlayer] = useState<string>();
   const { phase: selection } = useSearch({ strict: false });
   const selected =
     selection === "before" || selection === "during" || selection === "after"
@@ -47,6 +236,10 @@ export function GameFilm({
       : now < stepStarts(game).after
         ? "during"
         : "after");
+  // A new entry would close "Details", in which this stands on a phone.
+  const setPhase = (next: Phase) => {
+    if (next !== phase) update({ phase: next }, true);
+  };
   const reviews = film.reviews.filter(
     (r) => game.kind !== "scrimmage" || r.role === "skater",
   );
@@ -55,11 +248,13 @@ export function GameFilm({
     now >= game.startsAt &&
     (game.status === "scheduled" || game.status === "final");
   if (!editable && !reviews.length && !scout.length && !film.note) return null;
+  const shown = reviews.find((r) => r.personId === player);
   return (
-    <section className="gd-linked-events gd-film">
-      <header>
-        <h2>Game film</h2>
-        {editable && (
+    <Group
+      name="Game film"
+      className="gd-film"
+      action={
+        editable && (
           <Button
             variant="quiet"
             aria-haspopup="dialog"
@@ -67,203 +262,150 @@ export function GameFilm({
           >
             Edit reports
           </Button>
-        )}
-      </header>
+        )
+      }
+    >
+      <Styles href={plus} />
       {film.missing && (
-        <div className="gd-film-missing">
-          <p>{missingFilm[film.missing][0]}</p>
-          {(film.missing !== "reviewed" || film.reviewed) && (
-            <HoneLink
-              staff
-              team={game.teamId}
-              section="video"
-              game={film.reviewed ?? game.id}
-            >
-              {missingFilm[film.missing][1]}
-            </HoneLink>
-          )}
-        </div>
-      )}
-      {film.note && <p>{film.note}</p>}
-      {scout.length > 0 && (
-        <div className="stack">
-          <SelectField
-            label={`Video notes against ${game.opponent || "this opponent"}`}
-            value={String(Math.min(limit, scout.length))}
-            options={scout.map((_item, i) => ({
-              label:
-                i === 0
-                  ? "Last game with notes"
-                  : `Last ${plural(i + 1, "game")} with notes`,
-              value: String(i + 1),
-            }))}
-            onValueChange={(v) => setLimit(Number(v))}
+        <ul className="gd-film-missing">
+          <Fault
+            name={missingFilm[film.missing][0]}
+            action={
+              (film.missing !== "reviewed" || film.reviewed) && (
+                <HoneLink
+                  staff
+                  team={game.teamId}
+                  section="video"
+                  game={film.reviewed ?? game.id}
+                >
+                  {missingFilm[film.missing][1]}
+                </HoneLink>
+              )
+            }
           />
-          {scout.slice(0, limit).map((s) => (
-            <p key={s.gameId}>
-              <strong>
-                {dayLabel(s.startsAt, Date.now() / 1000, game.timeZone)}
-              </strong>{" "}
-              · {s.note}
-            </p>
-          ))}
-        </div>
+        </ul>
+      )}
+      {film.note && <p className="gd-film-note">{film.note}</p>}
+      {scout.length > 0 && (
+        <RowList label="Video notes" cells={{ last: true }}>
+          <ListRow
+            name="Video notes"
+            meta={plural(scout.length, "game")}
+            open={
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setNotes(true)}
+              />
+            }
+          />
+        </RowList>
       )}
       {reviews.length > 0 && (
         <>
-          <fieldset className="gd-film-phase" aria-label="Coaching notes">
-            {Object.entries(phases).map(([key, label]) => (
-              <Button
-                key={key}
-                aria-pressed={phase === key}
-                variant={phase === key ? "primary" : "quiet"}
-                onClick={() => {
-                  // A new entry would close "Details", in which this stands on a phone.
-                  if (phase !== key) update({ phase: key }, true);
-                }}
-              >
-                {label}
-              </Button>
-            ))}
-          </fieldset>
+          <Slab
+            buttons
+            views
+            label="Coaching notes"
+            options={PHASE_OPTIONS}
+            value={phase}
+            onChange={setPhase}
+          />
           {(["skater", "goalie"] as const).map((role) => {
             const rows = reviews.filter((r) => r.role === role);
+            const name = role === "goalie" ? "Goalies" : "Skaters";
             return (
               rows.length > 0 && (
-                <section key={role}>
-                  <h3>{role === "goalie" ? "Goalies" : "Skaters"}</h3>
-                  {rows.map((r) => {
-                    const { ice, longest, average, zones, overlaps, source } =
-                      filmFacts(r);
-                    return (
-                      <details key={r.personId}>
-                        <summary>
-                          <strong>
-                            #{r.number} {r.name}
-                          </strong>{" "}
-                          · {r.plan[phase]}
-                        </summary>
-                        <div className="gd-film-plan">
-                          <p className="game-line">
-                            {dayLabel(
-                              r.startsAt,
-                              Date.now() / 1000,
-                              game.timeZone,
-                            )}{" "}
-                            ·{" "}
-                            {r.role === "goalie"
-                              ? `${ice} in net`
-                              : [
-                                  `${ice} on ice`,
-                                  plural(r.shifts, "shift"),
-                                  average && `${average} average`,
-                                  average && longest && `${longest} longest`,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                          </p>
-                          {r.official && (
-                            <>
-                              <strong>League stats</strong>
-                              <GameFigures
-                                items={
-                                  r.official.goalie
-                                    ? goalieLine(
-                                        r.official.saves,
-                                        null,
-                                        r.official.goalsAgainst,
-                                      )
-                                    : skaterLine(
-                                        r.official.goals,
-                                        r.official.assists,
-                                        r.official.points,
-                                        r.official.pim,
-                                      )
-                                }
-                              />
-                            </>
-                          )}
-                          <p>
-                            On ice · {r.goalsFor} for · {r.goalsAgainst} against
-                          </p>
-                          {r.role === "skater" &&
-                            r.shiftSeconds &&
-                            r.shiftSeconds.length > 1 && (
-                              <p>
-                                Shift lengths ·{" "}
-                                {r.shiftSeconds.map(filmClock).join(" · ")}
-                              </p>
-                            )}
-                          {r.role === "skater" && !!r.estimatedEdges && (
-                            <p>
-                              {r.estimatedEdges === 1
-                                ? "1 estimated start or end"
-                                : `${r.estimatedEdges} estimated starts or ends`}
-                            </p>
-                          )}
-                          {zones.length > 0 && (
-                            <p>
-                              Located time
-                              {r.located !== undefined && ` ${r.located}%`} ·{" "}
-                              {zones
-                                .map(
-                                  (z) =>
-                                    `${z.percent}% ${z.label.toLowerCase()}`,
-                                )
-                                .join(" · ")}
-                            </p>
-                          )}
-                          {overlaps.length > 0 && (
-                            <p>
-                              Shared ice ·{" "}
-                              {overlaps
-                                .map((p) => `#${p.number} (${p.time})`)
-                                .join(" · ")}
-                            </p>
-                          )}
-                          {r.focus && (
-                            <p>
-                              <strong>Focus</strong> {r.focus}
-                            </p>
-                          )}
-                          <p>
-                            <strong>Film report</strong> {r.plan.strength}
-                          </p>
-                          <p>
-                            <strong>Drill</strong> {r.plan.drill}
-                          </p>
-                          <p>
-                            <strong>Track</strong> {r.plan.measure}
-                          </p>
-                          {source && (
-                            <a
-                              href={source}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Open report
-                            </a>
-                          )}
-                        </div>
-                      </details>
-                    );
-                  })}
-                </section>
+                <Group key={role} name={name} heading="h3">
+                  <RowList label={name} cells={{ lead: true, last: true }}>
+                    {rows.map((r) => (
+                      <ListRow
+                        key={r.personId}
+                        lead={<Plate number={String(r.number)} size={36} />}
+                        name={r.name}
+                        meta={r.plan[phase]}
+                        open={
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            onClick={() => setPlayer(r.personId)}
+                          />
+                        }
+                      />
+                    ))}
+                  </RowList>
+                </Group>
               )
             );
           })}
         </>
       )}
-      {editable && edit && (
-        <Sheet title="This game’s reports" onClose={() => setEdit(false)}>
-          <FilmEditor
-            props={props}
-            initial={reviews.filter((r) => r.gameId === game.id)}
-            note={film.note}
-            close={() => setEdit(false)}
-          />
-        </Sheet>
+      {shown && (
+        <PlayerNotes
+          reviews={reviews}
+          review={shown}
+          phase={phase}
+          timeZone={game.timeZone}
+          choose={setPlayer}
+          setPhase={setPhase}
+          onClose={() => setPlayer(undefined)}
+        />
       )}
-    </section>
+      {notes && scout.length > 0 && (
+        <Task
+          title="Video notes"
+          paint="plus"
+          sign={<HoneMark plus size={26} />}
+          onClose={() => setNotes(false)}
+          footer={
+            <Foot>
+              <HoneLink
+                staff
+                team={game.teamId}
+                section="prep"
+                game={game.id}
+                className={buttonClass({ variant: "primary" })}
+              >
+                Game prep
+              </HoneLink>
+            </Foot>
+          }
+        >
+          <div className="gd-film-notes">
+            <SelectField
+              label="From"
+              value={String(Math.min(limit, scout.length))}
+              options={scout.map((_item, i) => ({
+                label:
+                  i === 0
+                    ? "Last game with notes"
+                    : `Last ${plural(i + 1, "game")} with notes`,
+                value: String(i + 1),
+              }))}
+              onValueChange={(v) => setLimit(Number(v))}
+            />
+            <RowList label="Video notes">
+              {scout.slice(0, limit).map((s) => (
+                <ListRow
+                  key={s.gameId}
+                  name={s.note}
+                  meta={dayLabel(s.startsAt, Date.now() / 1000, game.timeZone)}
+                />
+              ))}
+            </RowList>
+          </div>
+        </Task>
+      )}
+      {editable && edit && (
+        <FilmEditor
+          key={draft}
+          props={props}
+          initial={reviews.filter((r) => r.gameId === game.id)}
+          note={film.note}
+          refresh={() => setDraft((n) => n + 1)}
+          close={() => setEdit(false)}
+        />
+      )}
+    </Group>
   );
 }
