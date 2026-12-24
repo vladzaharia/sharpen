@@ -468,24 +468,12 @@ function PlanForm({
                 {big[1] && <small>{big[1]}</small>}
               </p>
               {!importing && (
-                <ol
-                  className="grind-sessions__rack grind-plan__rack"
-                  aria-hidden="true"
-                  style={{ "--places": slots } as CSSProperties}
-                >
-                  {Array.from({ length: slots }, (_, index) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its number
-                    <li key={index} data-open>
-                      <i />
-                      <time>
-                        {start && minutes
-                          ? split12(clock(start + index * minutes * 60, zone))
-                              .hour12
-                          : index + 1}
-                      </time>
-                    </li>
-                  ))}
-                </ol>
+                <Rack
+                  places={slots}
+                  start={start}
+                  minutes={minutes}
+                  zone={zone}
+                />
               )}
             </div>
           )
@@ -622,6 +610,7 @@ function PlanForm({
                     />
                   </div>
                   <Rhythm
+                    titled={quiet}
                     form={repeat}
                     date={dated ? input.date : ""}
                     onChange={(next) => {
@@ -693,6 +682,16 @@ function PlanForm({
                       now={now}
                       close={settings.bookingCloseMinutes}
                       sessions={data.sessions}
+                      rack={
+                        quiet && (
+                          <Rack
+                            places={slots}
+                            start={start}
+                            minutes={minutes}
+                            zone={zone}
+                          />
+                        )
+                      }
                     />
                   )}
                 </div>
@@ -740,6 +739,39 @@ function PlanForm({
         </div>
       </Place>
     </>
+  );
+}
+
+/** The session's slots on their shelf, at their times once it has a start. */
+function Rack({
+  places,
+  start,
+  minutes,
+  zone,
+}: {
+  places: number;
+  start?: number;
+  minutes?: number;
+  zone: string;
+}) {
+  return (
+    <ol
+      className="grind-sessions__rack grind-plan__rack"
+      aria-hidden="true"
+      style={{ "--places": places } as CSSProperties}
+    >
+      {Array.from({ length: places }, (_, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its number
+        <li key={index} data-open>
+          <i />
+          <time>
+            {start && minutes
+              ? split12(clock(start + index * minutes * 60, zone)).hour12
+              : index + 1}
+          </time>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -825,12 +857,14 @@ function Post({
 }
 
 function Rhythm({
+  titled,
   form,
   date,
   onChange,
   problem,
   busy,
 }: {
+  titled: boolean;
   form: RepeatForm;
   date: string;
   onChange: (next: Partial<RepeatForm>) => void;
@@ -840,6 +874,11 @@ function Rhythm({
   const unit = UNITS[form.frequency];
   return (
     <div className="grind-plan__repeat">
+      {titled && (
+        <b className="grind-plan__titled" aria-hidden="true">
+          Repeat
+        </b>
+      )}
       <Slab
         label="Repeat"
         options={FREQUENCIES}
@@ -1166,7 +1205,9 @@ function Dates({
   now,
   close,
   sessions,
+  rack,
 }: {
+  rack?: ReactNode;
   dates: Preview[];
   form: RepeatForm;
   total?: { count: number; last?: number };
@@ -1197,6 +1238,7 @@ function Dates({
         {repeats ? "Dates" : day(first.startsAt, zone, now)}
         {repeats && <em>{rhythm(form)}</em>}
       </h2>
+      {rack}
       <ul className="grind-plan__facts">
         <li>
           <Clock3 size={18} aria-hidden />

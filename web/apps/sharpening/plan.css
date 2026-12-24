@@ -76,6 +76,14 @@
   .grind-plan__rule {
     gap: 16px;
   }
+  /* The word sits on its choices as a field's label does. */
+  .grind-plan__titled {
+    margin-block-end: -6px;
+    font: 650 var(--t-body) / 1.3 var(--heading);
+  }
+  .grind-plan__dates .grind-plan__rack {
+    margin-block: 14px 4px;
+  }
   .grind-plan__two {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
