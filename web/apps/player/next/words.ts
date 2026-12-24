@@ -1,16 +1,10 @@
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { NO_GOALIE, OPPONENT_FALLBACK } from "../../../../src/copy";
+import { dayWord } from "../../../../src/core/game-clock";
 import type { Hero, PlayerGameRow } from "../api";
-import {
-  clock,
-  dayKey,
-  dayNumber,
-  myLineWords,
-  plural,
-  relativeDay,
-  weekday,
-  weekdayLong,
-} from "../shared";
+import { clock, dayKey, myLineWords, plural, weekdayLong } from "../shared";
+
+export { dayWord };
 
 /** The digits and the half of the day, for the clock face. */
 export function timeParts(seconds: number, zone: string) {
@@ -18,27 +12,6 @@ export function timeParts(seconds: number, zone: string) {
   return { time, suffix: suffix as "AM" | "PM" | undefined };
 }
 
-const EVENING = 17;
-const hourOf = (seconds: number, zone: string) =>
-  Number(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      hour: "numeric",
-      hourCycle: "h23",
-    }).format(seconds * 1000),
-  );
-
-const NEAR = 6 * 86_400;
-/** "Tonight", "Today", "Tomorrow", "Sun" while only one can be meant, else "Wed 23". */
-export function dayWord(seconds: number, now: number, zone: string) {
-  const day = relativeDay(seconds, now, zone);
-  if (day === "Today")
-    return hourOf(seconds, zone) >= EVENING ? "Tonight" : day;
-  if (day === "Tomorrow") return day;
-  return seconds > now && seconds - now < NEAR
-    ? weekday(seconds, zone)
-    : `${weekday(seconds, zone)} ${dayNumber(seconds, zone)}`;
-}
 /** The day inside a sentence: "tonight", "Wednesday". */
 export function dayInWords(seconds: number, now: number, zone: string) {
   const word = dayWord(seconds, now, zone);

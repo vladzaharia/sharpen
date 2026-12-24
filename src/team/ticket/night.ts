@@ -28,7 +28,7 @@ import { readRoster } from "../roster";
 import { whoIsIn } from "../whos-in";
 import { whoFacts } from "../whos-in-discord";
 import { isNight, type TicketFacts, type TicketState } from "./state";
-import { clock, dayClock, dayWord } from "./times";
+import { clock, dayClock, eveningWord } from "./times";
 import { gameWords, kitFact } from "./week";
 
 /** The states the second ticket draws itself; a move or a call off reads the same day and night. */
@@ -138,7 +138,7 @@ export function nightTicket(
   now: number,
 ): Message {
   const practice = game.kind === "practice";
-  const word = dayWord(game.starts_at, game.time_zone, now);
+  const word = eveningWord(game.starts_at, game.time_zone, now);
   const rink = name(game.rink.trim());
   const at = clock(game.starts_at, game.time_zone);
   const against = game.opponent ? `vs ${name(game.opponent)}` : versus(game);

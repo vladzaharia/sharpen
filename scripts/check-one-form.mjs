@@ -194,7 +194,6 @@ export const RULES = {
 /** Files that still break a rule, with how often, until their hand has been. */
 export const WAITING = {
   dates: {
-    // Came with main at the merge; still to be repaired.
     "web/apps/calendar/dates.ts": 3,
     "web/apps/calendar/find-ice-page.tsx": 2,
     "web/apps/calendar/ice-board.ts": 1,
@@ -224,7 +223,6 @@ export const WAITING = {
     "web/apps/office/settings-sections/reads.ts": 1,
     "web/apps/office/setup/fields.tsx": 1,
     "web/apps/player/next/training.tsx": 1,
-    "web/apps/player/next/words.ts": 1,
     "web/apps/player/shared.tsx": 1,
     "web/rinks/shelf.ts": 1,
     "web/settings/fields.tsx": 1,

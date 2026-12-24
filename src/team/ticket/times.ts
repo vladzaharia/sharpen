@@ -54,7 +54,7 @@ export const lateFrom = (startsAt: number, timeZone: string) =>
   onDay(evening(startsAt, timeZone), HERO_FROM_HOUR, timeZone);
 
 /** "Tonight", "Today" for a game in daylight, "Tomorrow" the evening before an early one. */
-export function dayWord(startsAt: number, timeZone: string, now: number) {
+export function eveningWord(startsAt: number, timeZone: string, now: number) {
   if (now < gameDayFrom(startsAt, timeZone)) return "Tomorrow";
   const { hour } = zoned(startsAt, timeZone);
   return hour >= LATE_NIGHT && hour < EVENING ? "Today" : "Tonight";
