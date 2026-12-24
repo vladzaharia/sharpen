@@ -11,6 +11,7 @@ import {
   type Player,
   prepare,
   type Source,
+  withSources,
 } from "./model";
 
 const now = Date.UTC(2026, 11, 18) / 1000;
@@ -377,5 +378,53 @@ describe("Video transfers", () => {
     controller.abort();
     await expect(collect()).rejects.toThrow();
     expect(upload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("LiveBarn by default", () => {
+  const rink = new File(["x"], "rink.mp4");
+  const file = { file: rink, angle: "rink", offset: "0" } as const;
+
+  it("starts on for games, playoffs and scrimmages, off for practices", () => {
+    for (const kind of ["game", "playoff", "scrimmage"])
+      expect(
+        initial({ game: { ...game, kind } }, options).recording,
+      ).toBeDefined();
+    expect(
+      initial({ game: { ...game, kind: "practice" } }, options).recording,
+    ).toBeUndefined();
+    expect(initial({}, options).recording).toBeUndefined();
+    expect(
+      initial({ game }, { ...options, livebarn: false }).recording,
+    ).toBeUndefined();
+  });
+
+  it("fills the registered venue and sheet only when the rink names one", () => {
+    expect(
+      initial({ game: { ...game, rink: "SK Renton Small" } }, options)
+        .recording,
+    ).toEqual({ venue: "Sno-King Renton", surface: "Small Ice", view: "pano" });
+    expect(
+      initial({ game: { ...game, rink: "Sno-King Renton" } }, options)
+        .recording,
+    ).toEqual({ venue: "Sno-King Renton", surface: "", view: "pano" });
+  });
+
+  it("drops an untouched LiveBarn choice for a rink file and keeps a chosen one", () => {
+    const start = initial({ game }, options);
+    expect(withSources(start, [file])).toEqual({
+      sources: [file],
+      recording: undefined,
+    });
+    expect(withSources({ ...start, recordingChosen: true }, [file])).toEqual({
+      sources: [file],
+    });
+    expect(withSources(start, [{ ...file, angle: "goalie" }])).toEqual({
+      sources: [{ ...file, angle: "goalie" }],
+    });
+    // Editing or removing a file already there chooses nothing.
+    expect(
+      withSources({ ...start, sources: [file] }, [{ ...file, offset: "4" }]),
+    ).toEqual({ sources: [{ ...file, offset: "4" }] });
   });
 });

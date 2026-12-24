@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
 import { scheduleRinkGuide } from "../src/core/rink-guides";
 import { PACKS } from "../src/stick-puck/packs";
-import { atGameRink, gameRecording, iceRink } from "../src/team/coaching/ice-rinks";
+import {
+  atGameRink,
+  gameRecording,
+  iceRink,
+} from "../src/team/coaching/ice-rinks";
 
 it("resolves the exact calendar names even where directory order is reversed", () => {
   const mapped: Record<string, string[]> = {};
