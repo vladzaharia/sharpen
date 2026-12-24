@@ -1,8 +1,11 @@
+import { useRouter, useSearch } from "@tanstack/react-router";
+import { Copy } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useRef } from "react";
+import { publicUrl } from "../../../../src/hosts";
 import { Place } from "../../../shell/place";
 import { Styles } from "../../../shell/styles";
-import { Button } from "../../../ui";
-import { useWorkspace } from "../../../workspace";
+import { Button, toast } from "../../../ui";
+import { scopedSearch, useWorkspace } from "../../../workspace";
 import { MyAppsLink } from "../../directory";
 import { BesideStyles } from "../settings-sections/beside";
 import css from "./setup.css?url";
@@ -49,10 +52,13 @@ export function Halt({
   title,
   retry,
   busy,
+  handOver,
 }: {
   title: string;
   retry?: () => void;
   busy?: boolean;
+  /** Someone else has to finish: offer the address of setup to send them. */
+  handOver?: boolean;
 }) {
   const { guild } = useWorkspace();
   return (
@@ -60,6 +66,7 @@ export function Halt({
       <Deck>
         <MyAppsLink guild={guild} />
         <span />
+        {handOver && <CopySetupLink />}
         {retry && (
           <Button variant="primary" disabled={busy} onClick={retry}>
             Try again
@@ -67,6 +74,32 @@ export function Halt({
         )}
       </Deck>
     </SetupPlace>
+  );
+}
+
+function CopySetupLink() {
+  const { guild } = useWorkspace();
+  const router = useRouter();
+  const search = useSearch({ strict: false });
+  const copy = async () => {
+    const { href } = router.buildLocation({
+      to: "/setup",
+      search: { ...scopedSearch(search, guild), step: undefined },
+    });
+    try {
+      // One origin for everything answers with a path, and a copied path opens nothing.
+      const link = new URL(publicUrl(href, location.origin), location.origin);
+      await navigator.clipboard.writeText(link.href);
+      toast("Link copied");
+    } catch {
+      toast("Copy the address of this page.", "error");
+    }
+  };
+  return (
+    <Button variant="primary" onClick={() => void copy()}>
+      <Copy aria-hidden size={18} />
+      Copy link
+    </Button>
   );
 }
 
