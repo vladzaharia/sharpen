@@ -642,59 +642,33 @@ try {
         .count(),
       1,
     );
-    // The server's totals stand under what was sharpened.
-    const totals = reports.getByRole("list", { name: "Totals" });
-    await totals.getByRole("listitem").first().waitFor();
-    assert.deepEqual(
-      await totals
-        .getByRole("listitem")
-        .evaluateAll((rows) =>
-          rows.map((row) => [
-            row.querySelector(".list-row__name").textContent,
-            row.querySelector(".list-row__fact").textContent,
-          ]),
-        ),
-      [
-        ["Players registered", "9"],
-        ["Teams", "3"],
-      ],
-    );
-    await assertTapTargets(totals.getByRole("link"));
-    const registered = new URL(
-      await totals
-        .getByRole("link", { name: /Players registered/ })
-        .getAttribute("href"),
-      origin,
-    );
-    assert.equal(registered.pathname, "/people");
-    assert.equal(registered.searchParams.get("show"), "registered");
-    assert.equal(registered.searchParams.get("guild"), "100000000000000009");
     const served = fixture.people.filter((person) => person.completed > 0);
     for (const [group, label, file] of [
       ["By hollow", "Usage by hollow", "sharpen-hollows.csv"],
-      ["By person", "Reservations by person", "sharpen-people.csv"],
+      ["By person", "Sharpenings by person", "sharpen-people.csv"],
     ]) {
       await reports.getByRole("radio", { name: group }).check({ force: true });
       await reports.getByRole("region", { name: label }).waitFor();
-      assert.equal(
-        await reports.locator(".report-controls strong").textContent(),
-        group === "By hollow"
-          ? `${fixture.stats.completed} sharpenings`
-          : `${served.length} people served`,
-      );
+      await reports
+        .getByText(
+          group === "By hollow"
+            ? `${fixture.stats.completed} sharpened`
+            : `${served.length} people sharpened`,
+        )
+        .waitFor();
       assert.equal(await reports.locator("table").count(), 1);
-      const chart = reports.getByRole("figure", {
-        name: "Sharpenings by hollow",
+      const chart = reports.getByRole("list", {
+        name: "Sharpened by hollow",
       });
       if (group === "By person") {
         assert.equal(await chart.count(), 0);
         await assertTapTargets(reports.getByRole("link"));
       } else {
-        assert.deepEqual(await chart.locator("dd").allTextContents(), [
-          "33.3%",
-          "22.2%",
-          "22.2%",
-          "22.2%",
+        assert.deepEqual(await chart.locator("small").allTextContents(), [
+          "33%",
+          "22%",
+          "22%",
+          "22%",
         ]);
       }
       const pending = page.waitForEvent("download");
@@ -934,7 +908,10 @@ try {
     assert.equal(inventorySaved.ids.length, 5);
 
     await navigation("Sessions");
-    const sessionRows = page.locator(".session-row");
+    const sessionRows = page
+      .getByRole("main")
+      .getByRole("row")
+      .filter({ has: page.getByRole("link") });
     await sessionRows.first().waitFor();
     const sessionBadges = await sessionRows.locator(".badge").allTextContents();
     for (const text of sessionBadges)

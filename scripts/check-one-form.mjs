@@ -308,7 +308,6 @@ export const WAITING = {
     "web/apps/hone/video/replay-colors.tsx": 1,
     "web/apps/page-actions.tsx": 1,
     "web/apps/shell.tsx": 1,
-    "web/operations.tsx": 1,
     "web/sharpening.tsx": 1,
     "web/shell/account/center.tsx": 1,
     "web/staff-profile-edit.tsx": 2,

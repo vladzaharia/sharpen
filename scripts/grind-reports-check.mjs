@@ -20,10 +20,10 @@ export async function checkGrindReports({
       origin,
     );
   // Front Office keeps its page of tables; Grind has a page of its own.
-  const officePeople = by("region", "Reservations by person");
+  const officePeople = by("region", "Sharpenings by person");
   const grindPeople = by("region", "Sharpenings by person");
   const hollow = by("region", "Usage by hollow");
-  const distribution = by("figure", "Sharpenings by hollow");
+  const distribution = by("list", "Sharpened by hollow");
   const exportButton = by("button", "Export CSV");
   const person = dashboard.people[0];
   person.name = '  =2+3,"test"';
@@ -75,15 +75,9 @@ export async function checkGrindReports({
   }));
   await page.goto(office());
   await hollow.waitFor();
-  assert.deepEqual(await distribution.locator("dd").allTextContents(), [
-    "28.6%",
-    "23.8%",
-    "19%",
-    "28.6%",
-  ]);
-  assert.equal(
-    await distribution.locator("dt").last().textContent(),
-    "Other hollows",
+  assert.deepEqual(
+    (await distribution.locator("small").allTextContents()).sort(),
+    ["10%", "14%", "19%", "24%", "29%", "5%"],
   );
   dashboard.hollows = previous.map((h) => ({
     ...h,
@@ -127,7 +121,7 @@ export async function checkGrindReports({
   await hollow.waitFor();
   dashboard.people = [];
   await page.goto(office("people"));
-  await page.getByText("No reservations or sharpenings.").waitFor();
+  await page.getByText("No reservations or sharpenings").waitFor();
   assert.ok(await exportButton.isDisabled());
 
   // A scheduler has normal Sessions without any operator-only report read.

@@ -283,6 +283,7 @@ export function SessionList({ data }: { data: Dashboard }) {
           <tr
             key={session.id}
             data-session={session.id}
+            data-tour={session.id === rows[0]?.id ? "session-first" : undefined}
             data-cancelled={session.cancelled || undefined}
             aria-current={search.session === session.id || undefined}
           >
