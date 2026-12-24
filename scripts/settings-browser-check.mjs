@@ -1312,7 +1312,7 @@ try {
       await shot("ice-times");
       await layout("ice-times");
       assert.equal(await save.count(), 0);
-      await pick(ice, "Post time (Pacific Time)", "8 PM");
+      await pick(ice, "Post time (Pacific Time)", "8:00 PM");
       await ice.getByRole("radio", { name: /^Fri/ }).check();
       await ice.getByLabel("Drop-in · Youth", { exact: true }).check();
       saved = await written(() => save.click());
