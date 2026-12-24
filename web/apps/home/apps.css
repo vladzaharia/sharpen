@@ -35,7 +35,7 @@
     opacity: 0;
   }
   /* My profile as a page of Home: under the header, on the plain ground. */
-  .home-me {
+  .home-apps .home-me {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -46,13 +46,13 @@
       32px;
     color: var(--snow);
   }
-  .home-me > h1 {
+  .home-apps .home-me > h1 {
     display: flex;
     align-items: center;
     gap: 12px;
     margin: 0;
   }
-  .home-me__form {
+  .home-apps .home-me__form {
     display: grid;
     gap: 16px;
   }
