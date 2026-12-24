@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { mockPlayer, PINNED_NOW, playerUrl } from "./fixture.mjs";
-import { sample } from "./mobile-trip.mjs";
+import { mockPlayer, playerUrl } from "./fixture.mjs";
 
 // Words that were typed beside a page and not saved: whatever would take them away asks first,
 // and "Cancel" leaves the words, the side and the page. With nothing to lose nothing is asked.
 const CASES = [
-  { side: "settings", field: "Phone number", words: "206555", asks: true },
+  { side: "profile", field: "Phone number", words: "206555", asks: true },
   { side: "profile", field: "Name", words: "Kim Leeward", asks: true },
   // Words to look for somebody are not kept anywhere, so none are lost.
   { side: "blocked", field: "Name or number", words: "pa", asks: false },
+  // Every setting is saved as it is chosen: nothing is typed there.
   { side: "settings", asks: false },
   { side: "profile", asks: false },
 ];
@@ -75,53 +75,13 @@ const until = (page, path, side, said) =>
       assert.deepEqual(await at(page), [path, side], said);
     });
 
-/** A step inside the settings leaves the typed words where they are, so nothing is asked. */
-async function inside(browser, origin) {
-  const page = await browser.newPage({
-    viewport: { width: 1440, height: 900 },
-    reducedMotion: "reduce",
-  });
-  try {
-    await fixtureMedia(page);
-    await mockPlayer(page, origin, { player: true });
-    await page.route(`${origin}/api/player/device**`, (route) =>
-      route.fulfill({ json: sample(PINNED_NOW) }),
-    );
-    await page.goto(`${playerUrl(origin, "/schedule")}&side=settings%2Fduties`);
-    const input = page.getByLabel("Phone number", { exact: true }).last();
-    await input.fill("206555");
-    const typed = await input.inputValue();
-    const question = page.getByRole("dialog", { name: "Discard changes?" });
-    const teams = page.getByRole("radiogroup", { name: "Team" });
-    await teams.getByRole("radio", { name: "Purple Team" }).check();
-    await page.waitForFunction(
-      () =>
-        /^settings\/duties\/./.test(
-          new URLSearchParams(location.search).get("side"),
-        ),
-      undefined,
-      { timeout: 8000 },
-    );
-    assert.equal(await question.count(), 0, "another duties team asked");
-    assert.equal(await input.inputValue(), typed, "another duties team: words");
-    // The trips are drawn in place of the rest, and the words would go.
-    await page.getByRole("link", { name: "Trips and alarms" }).last().click();
-    await question.waitFor({ timeout: 8000 });
-    await question.getByRole("button", { name: "Cancel" }).click();
-    assert.equal(await input.inputValue(), typed, "Trips: words");
-  } finally {
-    await page.close();
-  }
-}
-
 export default async function ({ browser, origin, output }) {
-  await inside(browser, origin);
   for (const width of [390, 1440]) {
     // Beside the page, a place's row changes the page alone.
     const beside = width >= 1100;
     for (const { side, field, words, asks } of CASES) {
       for (const [name, way] of Object.entries(WAYS)) {
-        const said = `${width} ${side}${words ? " with words" : ""}, ${name}`;
+        const said = `${width} ${side}${words ? `, ${field}` : ""}, ${name}`;
         const page = await browser.newPage({
           viewport: { width, height: 900 },
           reducedMotion: "reduce",
