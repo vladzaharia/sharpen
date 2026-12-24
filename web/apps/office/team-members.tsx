@@ -142,7 +142,7 @@ function MemberRow({
               )}
               {member.override && (
                 <RowMenuItem disabled={busy} onClick={clear}>
-                  {member.fromRoles ? USE_ROLES : "Use roster rank"}
+                  {member.fromRoles ? USE_ROLES : "Use Discord roles"}
                 </RowMenuItem>
               )}
             </>

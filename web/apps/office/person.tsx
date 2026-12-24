@@ -498,9 +498,14 @@ export function PersonPane({
     ({ team, member, editable }) => {
       const several = ranks.teams.length > 1;
       const label = several ? `Letter, ${team.name}` : "Letter";
-      const rank = (member.rank ?? "player") as Rank;
+      // A letter without an account is saved and takes effect once linked.
+      const waits = member.reason === "account" && !!member.override;
+      const rank = (member.rank ?? member.override ?? "player") as Rank;
       const lettered = rank !== "player";
-      const set = editable && member.eligible && !member.inactive;
+      const set =
+        editable &&
+        !member.inactive &&
+        (member.eligible || member.reason === "account");
       const end = set ? (
         <Segmented
           key={team.id}
@@ -534,12 +539,23 @@ export function PersonPane({
           key: `letter:${team.id}`,
           sign: <Shield aria-hidden size={18} />,
           name: label,
+          under: waits
+            ? [`${RANK_NAME[rank]} once linked to Discord`, "Not linked"]
+            : undefined,
           end,
+        });
+      if (editable && member.override && !member.fromRoles && !member.inactive)
+        out.push({
+          key: `clear:${team.id}`,
+          name: "Clear letter",
+          onPress: busy
+            ? undefined
+            : () => run(rankWrite(team.id, personId as string)),
         });
       if (editable && showsUseRoles(member) && !member.inactive)
         out.push({
           key: `roles:${team.id}`,
-          name: "Use roles",
+          name: "Use Discord roles",
           under: [`Discord roles say ${RANK_NAME[member.fromRoles as Rank]}`],
           onPress: busy
             ? undefined
@@ -748,7 +764,7 @@ export function PersonPane({
                   setClearing({ team: team.id, rank: member.rank ?? "" });
                 }}
               >
-                Clear rank
+                Clear letter
               </Button>
             )}
           </div>

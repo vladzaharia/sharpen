@@ -34,18 +34,18 @@ import { ApiError, directoryQuery, get, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { KnownFrom } from "../../parts/known-from";
+import { useSide } from "../../shell/area";
 import { Place } from "../../shell/place";
 import type { Leaving } from "../../shell/side";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { HollowValue, Pending, when } from "../../ui";
-import { usePageDetail, usePageQuery } from "../../use-page-search";
+import { usePageQuery } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AddPlayer } from "./add-player";
 import { ImportPositions } from "./import";
 import { JoinPane } from "./join";
-import { useSwap } from "./parts/office-pane";
 import {
   NameCell,
   orNone,
@@ -54,7 +54,6 @@ import {
 } from "./parts/person-cells";
 import { type Narrow, PeopleFilters } from "./people-filters";
 import { peopleQuery } from "./people-query";
-import { PersonPane, ProfilePane } from "./person";
 import css from "./players.css?url";
 import {
   type Batch,
@@ -203,7 +202,8 @@ export function PeoplePage() {
         onError: (error) => toast(error.message, "error"),
       },
     );
-  const detail = usePageDetail("player");
+  const side = useSide();
+  const ref = side.name === "person" ? (side.rest.split("/")[0] ?? "") : "";
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [pane, setPane] = useState<"add" | "import" | Batch>();
   const [joining, setJoining] = useState<string>();
@@ -301,33 +301,19 @@ export function PeoplePage() {
     setPicked(new Set(rows.map(selectionKey)));
     setPane(rows.length ? { kind: pane.kind, rows } : undefined);
   };
-  const { swap, Held } = useSwap();
-  const open = (ref: string) => {
-    const next = () =>
-      show(undefined, () => detail.open(ref, { q: text || undefined }));
-    if (ref === detail.value) next();
-    else swap(next);
-  };
-  const ref = detail.value;
-  // An old profile address names the Discord account.
-  const openRow = ref
-    ? (records.get(ref) ??
-      record?.players.find((row) => row.discord?.id === ref))
-    : undefined;
-  const elsewhere = useQuery({
-    queryKey: [...workspaceKey(guild), "team-players", "person", ref],
-    queryFn: ({ signal }) =>
-      get<{ person: PeopleRow }>("/api/people/person", {
-        guild,
-        values: { ref: ref ?? "" },
-        signal,
-      }),
-    enabled: !!ref && !openRow && (!manager || !!record),
-    retry: false,
-  });
-  const profile = openRow ? undefined : elsewhere.data?.person.discord?.id;
-  const gone =
-    elsewhere.error instanceof ApiError && elsewhere.error.status === 404;
+  const open = (next: string) =>
+    show(undefined, () => side.open(`person/${next}`));
+  // Other places name a person by `player=`: the same, in the side.
+  const named = value("player");
+  useEffect(() => {
+    if (named)
+      void navigate({
+        to: ".",
+        search: (now: Record<string, unknown>) =>
+          ({ ...now, player: undefined, side: `person/${named}` }) as never,
+        replace: true,
+      });
+  }, [named, navigate]);
   const catalog = useQuery({
     ...directoryQuery(guild),
     enabled: sharpening && !access.teams,
@@ -540,11 +526,6 @@ export function PeoplePage() {
             </Button>
           )}
         </PeopleFilters>
-        {gone && (
-          <Empty action={<Button onClick={detail.close}>Close</Button>}>
-            Person not found
-          </Empty>
-        )}
         {query.isError || roster.isError ? (
           <QueryFailure
             error={(query.error ?? roster.error) as Error}
@@ -742,43 +723,17 @@ export function PeoplePage() {
             onClose={close}
           />
         )}
-        {(joinRow || openRow) && <RosterStyles />}
         {joinRow && record && (
-          <JoinPane
-            key={joinRow.key}
-            guild={guild}
-            csrf={record?.csrf ?? ""}
-            row={joinRow}
-            onClose={() => setJoining(undefined)}
-          />
-        )}
-        {openRow && record && !joinRow && (
-          <Held>
-            <PersonPane
-              key={selectionKey(openRow)}
-              row={openRow}
-              data={record}
-              error={write.error}
-              reset={write.reset}
-              teams={teams}
-              busy={write.isPending}
-              run={run}
-              onJoin={() => {
-                write.reset();
-                setJoining(openRow.key);
-              }}
-              onClose={detail.close}
+          <>
+            <RosterStyles />
+            <JoinPane
+              key={joinRow.key}
+              guild={guild}
+              csrf={record.csrf ?? ""}
+              row={joinRow}
+              onClose={() => setJoining(undefined)}
             />
-          </Held>
-        )}
-        {profile && (
-          <Held>
-            <ProfilePane
-              key={profile}
-              discordId={profile}
-              onClose={detail.close}
-            />
-          </Held>
+          </>
         )}
       </div>
     </Place>

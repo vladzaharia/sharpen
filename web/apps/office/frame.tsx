@@ -1,3 +1,4 @@
+import { officeSides } from "./sides";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
@@ -290,6 +291,7 @@ export function OfficeFrame({
     >
       <link rel="stylesheet" href={styles} precedence="office" />
       <AppFrame
+        sides={officeSides}
         // A person without a place in the office comes from Stride, and its mark leads back there.
         app={staff || pathname === "/dashboard" ? "dashboard" : "player"}
         level={undefined}
