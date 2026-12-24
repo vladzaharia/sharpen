@@ -30,13 +30,13 @@ import { TeamLogo } from "./team-logo";
 import { useTeams } from "./teams-data";
 
 /** The post a choice is about; the rest are about the Who’s in card. */
-const KIND_OF: Partial<Record<Key, ExampleKind>> = {
+const KIND_OF: Partial<Record<Key, ExampleKind | "none">> = {
   nudge: "nudge",
   gameday: "reminder",
   roster: "lineup",
-  max_lines: "lineup",
-  max_pairs: "lineup",
-  min_dressed: "lineup",
+  // Read only by lineups still to be built, which have no post to show.
+  max_lines: "none",
+  max_pairs: "none",
 };
 
 type Flags = { lineupEnabled?: boolean; matchPositions?: boolean };
@@ -471,8 +471,11 @@ export function MessagesPage({
     queries: teams.map((team) => teamQuery(guild, team.id)),
   });
   const [chosen, setChosen] = useState("");
-  const [kind, setKind] = useState<ExampleKind>("card");
-  const touch = (key: Key) => setKind(KIND_OF[key] ?? "card");
+  const [kind, setKind] = useState<ExampleKind | undefined>("card");
+  const touch = (key: Key) => {
+    const next = KIND_OF[key] ?? "card";
+    setKind(next === "none" ? undefined : next);
+  };
   const current = data.messageDefaults;
   const at = teams.findIndex((team) => team.id === chosen);
   const team = pages[at];
@@ -571,17 +574,23 @@ export function MessagesPage({
                 onTouch={touch}
               />
             </div>
-            <Example
-              values={{ example: kind }}
-              otherwise={{ example: "card" }}
-              saved={current}
-              channels={data.channels}
-              out={
-                loaded.some((page) => page.messages?.next) && (
-                  <GoesOut pages={loaded} />
-                )
-              }
-            />
+            {kind ? (
+              <Example
+                values={{ example: kind }}
+                otherwise={{ example: "card" }}
+                saved={current}
+                channels={data.channels}
+                out={
+                  loaded.some((page) => page.messages?.next) && (
+                    <GoesOut pages={loaded} />
+                  )
+                }
+              />
+            ) : (
+              loaded.some((page) => page.messages?.next) && (
+                <GoesOut pages={loaded} />
+              )
+            )}
           </div>
         </div>
       ) : team?.data?.messages ? (

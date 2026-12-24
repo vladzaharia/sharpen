@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
 import { Plus, Shield } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Badge, DataTable } from "../../../packages/ui/src";
@@ -145,6 +150,7 @@ function TeamList({
   const { guild } = scope;
   const denied = useRosterDenial(guild, "teams");
   const navigate = useNavigate();
+  const { manager } = useWorkspace();
   const adding = search.action === "add-team" && data.manager;
   const dialog: Open | undefined =
     local ?? (adding ? { kind: "edit" } : undefined);
@@ -521,14 +527,26 @@ function TeamList({
       {!data.channels && data.teams.length > 0 && (
         <Failure error={new Error("Unable to load channels.")} retry={retry} />
       )}
-      {suggestions > 0 && (
+      {(manager || suggestions > 0) && (
         <div className="office-teams__links">
-          <Button
-            aria-expanded={suggesting}
-            onClick={() => setDialog({ kind: "suggestions" })}
-          >
-            {plural(suggestions, "suggestion")}
-          </Button>
+          {manager && (
+            <Link
+              className="button"
+              to="/settings/$section"
+              params={{ section: "roles" }}
+              search={route}
+            >
+              Captains and alternates
+            </Link>
+          )}
+          {suggestions > 0 && (
+            <Button
+              aria-expanded={suggesting}
+              onClick={() => setDialog({ kind: "suggestions" })}
+            >
+              {plural(suggestions, "suggestion")}
+            </Button>
+          )}
         </div>
       )}
       {data.teams.length > 0 && (

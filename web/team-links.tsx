@@ -177,12 +177,14 @@ export function useLinkAction(data: Teams) {
     try {
       await write.mutateAsync(payload);
       if (message) toast(message);
+      return true;
     } catch (error) {
       denied(error);
       toast(
         error instanceof Error ? error.message : "Unable to save.",
         "error",
       );
+      return false;
     }
   };
   return { act, busy: write.isPending };

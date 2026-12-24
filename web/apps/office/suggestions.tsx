@@ -40,6 +40,7 @@ export function Suggestions({
   // An answered row leaves with the focus: the row that takes its place has it next.
   const body = useRef<HTMLDivElement>(null);
   const answered = useRef<{ at: number; count: number }>(undefined);
+  const linked = useRef(false);
   const count = items.length;
   useEffect(() => {
     const from = answered.current;
@@ -121,7 +122,9 @@ export function Suggestions({
                             targetRef: item.targetRef,
                           },
                           "Suggestion dismissed.",
-                        );
+                        ).then((done) => {
+                          if (!done) answered.current = undefined;
+                        });
                       }}
                     >
                       Dismiss
@@ -131,6 +134,7 @@ export function Suggestions({
                       aria-label={`Link ${text(item)}`}
                       onClick={() => {
                         answered.current = { at, count };
+                        linked.current = false;
                         setAsked(item);
                       }}
                     >
@@ -142,6 +146,7 @@ export function Suggestions({
             })}
           </ul>
         )}
+        {count > MOST && <p>{count - MOST} more</p>}
       </div>
       {asked && (
         <AcceptDialog
@@ -153,10 +158,16 @@ export function Suggestions({
               : {
                   name: text(asked),
                   busy: accepting,
-                  save: () => acceptEach([asked], text),
+                  save: async () => {
+                    await acceptEach([asked], text);
+                    linked.current = true;
+                  },
                 }
           }
-          onClose={() => setAsked(undefined)}
+          onClose={() => {
+            if (!linked.current) answered.current = undefined;
+            setAsked(undefined);
+          }}
         />
       )}
     </OfficePane>

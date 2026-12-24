@@ -7,11 +7,11 @@ import {
 } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  BadgeCheck,
   CalendarClock,
   ExternalLink,
   Hash,
   History,
-  Key,
   MessageSquare,
   Pencil,
   RefreshCw,
@@ -466,7 +466,7 @@ function Team({
         {link && teams && (
           <>
             <Line
-              sign={<Key aria-hidden />}
+              sign={<BadgeCheck aria-hidden />}
               name="Roles"
               end={
                 link.roles
@@ -495,7 +495,7 @@ function Team({
             />
             {manager && (
               <Line
-                sign={<Key aria-hidden />}
+                sign={<BadgeCheck aria-hidden />}
                 name="Captains and alternates"
                 end={
                   [teams.setup?.captainRoleId, teams.setup?.alternateRoleId]
