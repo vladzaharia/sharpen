@@ -8,6 +8,9 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useNavigate: () => () => {},
   useSearch: () => ({}),
 }));
+vi.mock("../web/use-page-search", () => ({
+  usePageDetail: () => ({ value: undefined }),
+}));
 vi.mock("../web/workspace", async (original) => ({
   ...(await original<object>()),
   useWorkspace: () => ({ guild: "g", manager: false }),

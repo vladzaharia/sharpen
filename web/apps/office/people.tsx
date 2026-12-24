@@ -27,9 +27,9 @@ import { answerWord } from "../../../src/core/answers";
 import { monthDay } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import { playerHollow } from "../../../src/hollows";
-import type { PeopleRow, PeopleState } from "../../../src/people";
+import type { PeopleRow } from "../../../src/people";
 import type { PlayerRow } from "../../../src/team/players";
-import { ApiError, directoryQuery, get, workspaceKey } from "../../client";
+import { ApiError, directoryQuery, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { KnownFrom } from "../../parts/known-from";
@@ -52,7 +52,7 @@ import {
   TeamCell,
 } from "./parts/person-cells";
 import { type Narrow, PeopleFilters } from "./people-filters";
-import { peopleQuery } from "./people-query";
+import { PEOPLE_PAGE, peopleQuery } from "./people-query";
 import { STATE_WORDS } from "./people-state";
 import css from "./players.css?url";
 import {
@@ -61,7 +61,6 @@ import {
   conflicted,
   matchVerb,
   paneStep,
-  playerName,
   playerRef,
   selectionKey,
   statusWord,
@@ -83,7 +82,6 @@ const under = (team?: string, positions?: string) =>
     </>
   ) : undefined;
 
-const PAGE = 100;
 /** The most one press can act on. */
 const MOST = 200;
 
@@ -133,11 +131,17 @@ export function PeoplePage() {
   };
   const sort = value("sort");
   const dir = value("dir");
+  // The address says how far the list was read.
   const offset = Math.max(0, Number(value("offset")) || 0);
-  const to = (changes: Record<string, string | undefined>, replace = false) =>
+  const to = (
+    changes: Record<string, string | undefined>,
+    replace = false,
+    resetScroll = true,
+  ) =>
     void navigate({
       to: "/people",
       replace,
+      resetScroll,
       search: scopedSearch(route, guild, {
         ...narrow,
         q: text || undefined,
@@ -575,6 +579,8 @@ export function PeoplePage() {
           >
             <DataTable
               label="People"
+              // Every row that was read stands: Load more is the one way to more.
+              size={people.length}
               found={text}
               columns={columns}
               sort={
@@ -648,28 +654,17 @@ export function PeoplePage() {
             />
           </div>
         )}
-        {data && data.total > PAGE && (
-          <nav className="office-players__pages" aria-label="People pages">
-            <span>
-              {offset + 1}–{offset + people.length} of {data.total}
-            </span>
+        {data && people.length < data.total && (
+          <div className="office-players__more">
             <Button
-              disabled={!offset}
+              disabled={query.isPlaceholderData}
               onClick={() =>
-                to({
-                  offset: offset > PAGE ? String(offset - PAGE) : undefined,
-                })
+                to({ offset: String(offset + PEOPLE_PAGE) }, true, false)
               }
             >
-              Previous
+              Load more
             </Button>
-            <Button
-              disabled={offset + people.length >= data.total}
-              onClick={() => to({ offset: String(offset + PAGE) })}
-            >
-              Next
-            </Button>
-          </nav>
+          </div>
         )}
         {pane === "import" && record && (
           <ImportPositions

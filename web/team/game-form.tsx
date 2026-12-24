@@ -1,11 +1,11 @@
 import { CircleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Segmented } from "../../packages/ui/src";
 import { dayOfDate, today } from "../../src/core/game-clock";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../../src/team/limits";
 import { Crest, clubCrest } from "../brand";
 import { Button, Field, Form, Notice, SelectField } from "../ui";
 import { foldChoices, wall, zoneLabel } from "./format";
-import { Segmented } from "./segmented";
 
 /** The add and edit forms of a game, shared by the dashboard and Game Day; each caller owns the container, the write and the toast. */
 
@@ -43,17 +43,13 @@ function GameType({
   onChange: (kind: string) => void;
 }) {
   return (
-    <Segmented label="Game type" hideLabel fill>
-      {KINDS.map((item) => (
-        <Button
-          key={item.value}
-          aria-pressed={kind === item.value}
-          onClick={() => onChange(item.value)}
-        >
-          {item.label}
-        </Button>
-      ))}
-    </Segmented>
+    <Segmented
+      label="Game type"
+      hideLabel
+      options={KINDS}
+      value={kind}
+      onValueChange={onChange}
+    />
   );
 }
 

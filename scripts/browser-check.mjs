@@ -371,7 +371,7 @@ try {
     await failedSync.getByRole("link", { name: "Details" }).waitFor();
     // The held league changes and the low rings are read after the first answer.
     await page.getByText("2 league changes", { exact: true }).waitFor();
-    await page.getByRole("link", { name: "All games", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Upcoming", exact: true }).waitFor();
     await assertOfficeHeader(page, { name: "North Shore" });
     // The list at the side names each team, so a wide screen reads them once.
     // A phone does not until its list is opened.

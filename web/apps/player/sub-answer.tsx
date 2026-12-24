@@ -20,7 +20,7 @@ import { useGameBack } from "./game-link";
 import { useNeedsSignal } from "./next/signal";
 import { subDeadline } from "./next/sub-words";
 import { dayInWords } from "./next/words";
-import { weekdayLong } from "./shared";
+import { dateShort, weekdayLong } from "./shared";
 
 /** Until when the spot is mine to take, or is still open to all who were asked. */
 export function Until({
@@ -181,7 +181,7 @@ export function SubAnswer({
       />
       {sure && (
         <ConfirmDialog
-          title={`Can’t play ${day}?`}
+          title={`Can’t play ${dateShort(game.startsAt, game.timeZone)}?`}
           confirm="Can’t play"
           cancel="Back"
           onClose={() => setSure(false)}

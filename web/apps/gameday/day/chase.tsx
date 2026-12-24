@@ -131,7 +131,7 @@ export function replyLook(job: Reply, { home }: Day): Look {
       ) : (
         <Bell aria-hidden />
       ),
-      name: one ? `${firstName(one.name)}, in or out?` : "In or out?",
+      name: one ? firstName(one.name) : "Replies",
       fact: one ? NO_REPLY : noReplyCount(job.count),
     },
     opened: gameLine(job.game, home),
@@ -155,15 +155,12 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
   return (
     <>
       <div className="rally-day__first" data-tour="gd-who">
-        {alone1 ? (
-          <div data-tour="gd-reply-counts">
-            <Poster lede="In or out," lines={[`${firstName(alone1.name)}?`]} />
-          </div>
-        ) : (
-          <div data-tour="gd-reply-counts">
-            <Poster lede={NO_REPLY} lines={[plural(count, "player")]} />
-          </div>
-        )}
+        <div data-tour="gd-reply-counts">
+          <Poster
+            lede={NO_REPLY}
+            lines={[alone1 ? firstName(alone1.name) : plural(count, "player")]}
+          />
+        </div>
       </div>
       {alone1 ? (
         <div className="rally-day__beside">

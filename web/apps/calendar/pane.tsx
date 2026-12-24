@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button, Group, ListRow, RowList } from "../../../packages/ui/src";
+import { UPCOMING } from "../../../src/copy";
 import { clock } from "../player/shared";
 import { calendarDay } from "./dates";
 import { JumpToDate } from "./head";
@@ -16,6 +17,7 @@ import { waitsOf } from "./waits";
 import { dayParts } from "./words";
 
 const SHOWN = 4;
+const AHEAD = 6;
 
 /** Beside the days while none is open: the month, and what still waits for an answer. */
 export function CalendarPane({
@@ -52,6 +54,30 @@ export function CalendarPane({
   const asks = waiting(items, now);
   const dayOf = (item: CalendarItem) =>
     calendarDay(item.startsAt, item.timeZone ?? zone);
+  const waits = filters.mode === "asks" ? [] : asks.slice(0, SHOWN);
+  const rows = (some: CalendarItem[]) =>
+    some.map((item) => {
+      const day = dayOf(item);
+      return (
+        <ComingRow
+          key={item.key}
+          look={item.look}
+          startsAt={item.startsAt}
+          zone={item.timeZone ?? zone}
+          open={<button type="button" onClick={() => openItem(item, day)} />}
+        />
+      );
+    });
+  // The month stands on the page itself: beside it, what follows its chosen day.
+  const ahead =
+    range.view === "month"
+      ? [...byDay]
+          .filter(([day]) => day > range.day)
+          .flatMap(([, some]) => some)
+          .filter((item) => item.startsAt > now && !waits.includes(item))
+          .sort((a, b) => a.startsAt - b.startsAt)
+          .slice(0, AHEAD)
+      : [];
   return (
     <div className="calendar-schedule__pane">
       {range.view === "agenda" && (
@@ -75,7 +101,7 @@ export function CalendarPane({
         </Group>
       )}
       <div className="calendar-schedule__under" ref={under} />
-      {asks.length > 0 && filters.mode !== "asks" && (
+      {waits.length > 0 && (
         <Group
           className="calendar-schedule__asks"
           name="No reply yet"
@@ -86,20 +112,14 @@ export function CalendarPane({
           }
         >
           <RowList label="No reply yet" cells={{ lead: true, fact: true }}>
-            {asks.slice(0, SHOWN).map((item) => {
-              const day = dayOf(item);
-              return (
-                <ComingRow
-                  key={item.key}
-                  look={item.look}
-                  startsAt={item.startsAt}
-                  zone={item.timeZone ?? zone}
-                  open={
-                    <button type="button" onClick={() => openItem(item, day)} />
-                  }
-                />
-              );
-            })}
+            {rows(waits)}
+          </RowList>
+        </Group>
+      )}
+      {ahead.length > 0 && (
+        <Group className="calendar-schedule__asks" name={UPCOMING}>
+          <RowList label={UPCOMING} cells={{ lead: true, fact: true }}>
+            {rows(ahead)}
           </RowList>
         </Group>
       )}

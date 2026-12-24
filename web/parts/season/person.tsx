@@ -14,14 +14,15 @@ import {
   RowList,
 } from "../../../packages/ui/src";
 import { move } from "../../../packages/ui/src/motion";
-import { POSITION_NAMES } from "../../../src/copy";
+import { NO_REPLY, POSITION_NAMES } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { AheadList, AheadRow } from "../../apps/player/ahead-row";
 import type { PlayerGameRow, PlayerProfile, Read } from "../../apps/player/api";
-import { crestOf, Face } from "../../apps/player/next/parts";
-import { dayWord, isPractice, opponentOf } from "../../apps/player/next/words";
+import { isPractice, opponentOf } from "../../apps/player/next/words";
 import {
   ANSWER_WORDS,
   dateShort,
+  opponentTeam,
   useNow,
   WaitlistLine,
 } from "../../apps/player/shared";
@@ -63,38 +64,32 @@ export function NextRow({
   const zone = game.timeZone ?? DEFAULT_TIMEZONE;
   return (
     <Group name={name}>
-      <RowList label={name} cells={{ lead: true, fact: true }}>
-        <ListRow
-          className="stride-season__game"
-          lead={crestOf(game)}
+      <AheadList label={name}>
+        <AheadRow
+          now={now}
+          startsAt={game.startsAt}
+          timeZone={zone}
+          title={
+            isPractice(game)
+              ? `${game.teamName} practice`
+              : `vs ${opponentOf(game)}`
+          }
+          marker={isPractice(game) ? null : opponentTeam(game)}
+          place={game.place}
+          line={
+            mine && game.reconfirm ? (
+              "Confirm again"
+            ) : mine && game.waitlist ? (
+              <WaitlistLine row={game} />
+            ) : answer ? (
+              ANSWER_WORDS[answer]
+            ) : (
+              NO_REPLY
+            )
+          }
           open={<Game origin="profile" gameId={game.id} />}
-          name={
-            isPractice(game) ? `${game.teamName} practice` : opponentOf(game)
-          }
-          meta={[dayWord(game.startsAt, now, zone), game.place]
-            .filter(Boolean)
-            .join(", ")}
-          fact={
-            <>
-              <Face at={game.startsAt} zone={zone} />
-              <span
-                className="stride-season__answer"
-                data-answer={answer ?? ""}
-              >
-                {mine && game.reconfirm ? (
-                  "Confirm again"
-                ) : mine && game.waitlist ? (
-                  <WaitlistLine row={game} />
-                ) : answer ? (
-                  ANSWER_WORDS[answer]
-                ) : (
-                  "No answer"
-                )}
-              </span>
-            </>
-          }
         />
-      </RowList>
+      </AheadList>
     </Group>
   );
 }

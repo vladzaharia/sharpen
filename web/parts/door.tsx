@@ -3,7 +3,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { IdCard, KeyRound, Palette } from "lucide-react";
+import { KeyRound, Palette, UserRound } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import {
   ComponentProvider,
@@ -87,7 +87,7 @@ function Page() {
         actions={
           <>
             <SideLink side="profile">
-              <IdCard size={19} aria-hidden />
+              <UserRound size={19} aria-hidden />
               My profile
             </SideLink>
             <SideLink side="account">

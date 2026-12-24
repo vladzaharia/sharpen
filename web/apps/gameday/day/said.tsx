@@ -12,13 +12,9 @@ import { Sign } from "../../../shell/sign";
 import { Button } from "../../../ui";
 import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
 import { useRallyQueues } from "../queues";
+import { TeamEventLink, TeamEventRow } from "../team-event-row";
 import { useDay, useNight } from "./context";
-import {
-  EventNotes,
-  EventRow,
-  momentWords,
-  type TeamEvents,
-} from "./event-row";
+import { EventNotes, momentWords, type TeamEvents } from "./event-row";
 import { useGameLink } from "./parts";
 
 const EDITED = { lead: true, action: true };
@@ -97,12 +93,11 @@ export function Said({ events }: { events: TeamEvents }) {
           );
         })}
         {events.rows.map((row) => (
-          <EventRow
+          <TeamEventRow
             key={row.event.id}
-            events={events}
             row={row}
-            now={now}
             zone={zone}
+            open={<TeamEventLink guild={game.guildId} event={row.event} />}
           />
         ))}
         <ListRow

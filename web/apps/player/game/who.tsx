@@ -5,7 +5,6 @@ import {
   Notice,
   Plate,
   RowList,
-  Sheet,
 } from "../../../../packages/ui/src";
 import {
   DUTY_NAMES,
@@ -15,6 +14,7 @@ import {
 } from "../../../../src/copy";
 import type { WhosIn } from "../../../../src/team/whos-in";
 import { playerPaths } from "../../../routes";
+import { Task } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { ROW } from "../rows";
 import { clubSearch, ordinal, plural } from "../shared";
@@ -60,7 +60,7 @@ export function Who({ onClose }: { onClose(): void }) {
     ["No reply", count("No reply")],
   ];
   return (
-    <Sheet
+    <Task
       title="Who’s in"
       paint="accent"
       fact={skaters.max ? `${skaters.in} of ${skaters.max}` : `${skaters.in}`}
@@ -138,6 +138,6 @@ export function Who({ onClose }: { onClose(): void }) {
           </RowList>
         </Group>
       ))}
-    </Sheet>
+    </Task>
   );
 }

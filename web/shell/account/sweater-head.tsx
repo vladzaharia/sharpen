@@ -1,4 +1,4 @@
-import { Shirt } from "lucide-react";
+import { Palette } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -158,7 +158,7 @@ export function SweaterHead({
             aria-expanded={view === "theme"}
             onClick={() => view !== "theme" && open("theme")}
           >
-            <Shirt aria-hidden />
+            <Palette aria-hidden />
             Theme
           </button>
         </div>

@@ -1,14 +1,14 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { DayBlock, Group, ListRow, RowList } from "../../../packages/ui/src";
+import { Group, RowList } from "../../../packages/ui/src";
 import { nightWord } from "../../../src/core/game-clock";
 import type { TeamEvent } from "../../../src/team/events";
 import type { GamedayPlayer } from "../../../src/team/gameday-home";
 import { useRinkDay } from "../../session-clock";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { clock, dayLabel } from "../../team/format";
+import { dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Notice } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
@@ -18,6 +18,7 @@ import type { EventRow, ListedEvent, Saved } from "./event-model";
 import sheets from "./event-sheets.css?url";
 import type { Game } from "./ops";
 import { ReplyGroups } from "./reply-tiles";
+import { TeamEventLink, TeamEventRow } from "./team-event-row";
 
 const against = ({ kind, opponent }: Pick<Fixture, "kind" | "opponent">) =>
   kind === "practice" ? "practice" : opponent || "the game";
@@ -108,47 +109,37 @@ export function AttachEvent({
                   label="Link an event"
                   cells={{ lead: true, action: true }}
                 >
-                  {choices.map(({ event }) => (
-                    <ListRow
-                      key={event.id}
-                      name={event.title}
-                      lead={
-                        <DayBlock
-                          weekday={dayLabel(
-                            event.startsAt,
-                            Date.now() / 1000,
-                            game.timeZone,
-                          ).slice(0, 3)}
-                          date={Number(
-                            calendarDay(event.startsAt, game.timeZone).slice(8),
-                          )}
-                        />
-                      }
-                      meta={
-                        <>
-                          {[clock(event.startsAt, game.timeZone), event.place]
-                            .filter(Boolean)
-                            .join(", ")}
-                          {event.game && (
+                  {choices.map((row) => {
+                    const { event } = row;
+                    return (
+                      <TeamEventRow
+                        key={event.id}
+                        row={row}
+                        zone={game.timeZone}
+                        open={
+                          <TeamEventLink guild={game.guildId} event={event} />
+                        }
+                        note={
+                          event.game && (
                             <span className="rally-event-sheets__with">
                               With {onDay(event.game)}
                             </span>
-                          )}
-                        </>
-                      }
-                      action={
-                        <Button
-                          disabled={pending}
-                          aria-label={`${event.game ? "Move" : "Link"} ${event.title} · ${dayLabel(event.startsAt, Date.now() / 1000, game.timeZone)} · ${event.place}`}
-                          onClick={() =>
-                            event.game ? setMoving(event) : void link(event)
-                          }
-                        >
-                          {event.game ? "Move" : "Link"}
-                        </Button>
-                      }
-                    />
-                  ))}
+                          )
+                        }
+                        action={
+                          <Button
+                            disabled={pending}
+                            aria-label={`${event.game ? "Move" : "Link"} ${event.title} · ${dayLabel(event.startsAt, Date.now() / 1000, game.timeZone)} · ${event.place}`}
+                            onClick={() =>
+                              event.game ? setMoving(event) : void link(event)
+                            }
+                          >
+                            {event.game ? "Move" : "Link"}
+                          </Button>
+                        }
+                      />
+                    );
+                  })}
                 </RowList>
               </Group>
             )

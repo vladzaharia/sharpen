@@ -70,9 +70,12 @@ export function useTabLink({ game, guild }: ScreenProps) {
 export function Ways({
   props,
   tabs,
+  children,
 }: {
   props: ScreenProps;
   tabs: GameStep[];
+  /** The page's other quiet actions: they stand in this one row. */
+  children?: ReactNode;
 }) {
   const to = useTabLink(props);
   return (
@@ -97,6 +100,7 @@ export function Ways({
             </Link>
           );
         })}
+        {children}
       </Actions>
     </nav>
   );

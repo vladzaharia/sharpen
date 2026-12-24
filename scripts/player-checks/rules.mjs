@@ -63,7 +63,7 @@ export default async function ({ browser, origin, output }) {
     });
     // The whole book is read once, so the search needs no signal.
     await page
-      .getByRole("searchbox", { name: "Search rules", exact: true })
+      .getByRole("searchbox", { name: "Find a rule", exact: true })
       .fill("three");
     await found(page).filter({ hasText: "Three penalties" }).waitFor();
     assert.equal(await found(page).count(), 1);
@@ -93,7 +93,7 @@ export default async function ({ browser, origin, output }) {
     assert.equal(await page.getByRole("searchbox").inputValue(), "three");
     // A search with no match says so.
     await page
-      .getByRole("searchbox", { name: "Search rules", exact: true })
+      .getByRole("searchbox", { name: "Find a rule", exact: true })
       .fill("zzzz");
     await page
       .getByRole("heading", { name: "No rules found", exact: true })
@@ -109,7 +109,7 @@ export default async function ({ browser, origin, output }) {
       .click();
     await book(page);
     const search = page.getByRole("searchbox", {
-      name: "Search rules",
+      name: "Find a rule",
       exact: true,
     });
     assert.equal(await search.inputValue(), "");
@@ -150,10 +150,7 @@ export default async function ({ browser, origin, output }) {
     await book(page);
     assert.equal(page.url(), playerUrl(origin, "/rules"));
     await back("Game details").click();
-    await shortcut.waitFor();
-    assert.ok(
-      await shortcut.evaluate((link) => link === document.activeElement),
-    );
+    await shortcut.and(page.locator(":focus")).waitFor();
     const restored = new URL(page.url()).searchParams;
     assert.equal(restored.get("day"), "2026-12-12");
     assert.equal(restored.get("teams"), "t1");

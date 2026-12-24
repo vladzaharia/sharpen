@@ -1,8 +1,9 @@
 import { Clock3, Globe, MapIcon, StickyNote } from "lucide-react";
-import { Group, ListRow, RowList, Sheet } from "../../../../packages/ui/src";
+import { Group, ListRow, RowList } from "../../../../packages/ui/src";
 import { timingWords } from "../../../../src/copy";
 import { findInMaps, sideOfRink } from "../../../rinks/browse";
 import { SideLink } from "../../../shell/area";
+import { Task } from "../../../shell/side";
 import { calendarTime } from "../../calendar/dates";
 import { PhoneButton } from "../../device/phone";
 import { PlayerCoach } from "../../hone/entry";
@@ -48,7 +49,7 @@ export function Details({
         )
       : null;
   return (
-    <Sheet
+    <Task
       title="Details"
       paint="accent"
       fact={dateShort(game.startsAt, game.timeZone)}
@@ -112,7 +113,7 @@ export function Details({
           {team && <RulebookLink game />}
         </div>
       </Group>
-    </Sheet>
+    </Task>
   );
 }
 

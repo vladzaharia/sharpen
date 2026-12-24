@@ -167,7 +167,7 @@ async function completedScrimmage(h, size) {
     await page.goto(
       `${h.url("/team/calendar")}&team=${team.id}&day=${date}&mode=all&view=agenda&types=team`,
     );
-    const line = await openLine(page, new RegExp(opponent));
+    await openLine(page, new RegExp(opponent));
     const replay = '[href*="section=replays"]';
     const target = (a) => new URL(a, h.origin).searchParams.get("game");
     const beside = await openBeside(page);
@@ -175,9 +175,10 @@ async function completedScrimmage(h, size) {
       target(await beside.locator(replay).getAttribute("href")),
       gameId,
     );
-    // From 1100 px the touches stand beside the line; below, their sheet closes first.
-    if (page.viewportSize().width < 1100) await page.keyboard.press("Escape");
-    await line.getByRole("link", { name: "Game details", exact: true }).click();
+    // The way to the game stands with what the line touches, the replays beside it.
+    await beside
+      .getByRole("link", { name: "Game details", exact: true })
+      .click();
     await page.locator(".rally-game").waitFor();
     await page.locator(".rally-game__fact[aria-haspopup]").click();
     await page

@@ -20,7 +20,6 @@ import {
 } from "../../parts/season/card";
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
-import { FailedStrip } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
 import { SideLink, useSide } from "../../shell/area";
 import { meQuery, type PlayerMe, type Read } from "./api";
@@ -76,7 +75,7 @@ export function SeasonPage() {
 /** Until it is known who, and what they played: nothing that could turn out wrong. */
 function Waits({ retry }: { retry?: () => void }) {
   return retry ? (
-    <FailedStrip retry={retry} />
+    <Failure error="Couldn’t load your season." retry={retry} />
   ) : (
     <span className="sr-only" role="status">
       Loading
@@ -208,7 +207,7 @@ function Ready({
         ) : (
           <>
             {retry ? (
-              <FailedStrip retry={retry} />
+              <Failure error="Couldn’t load your season." retry={retry} />
             ) : (
               <SuspendedStrip mine={suspension} />
             )}

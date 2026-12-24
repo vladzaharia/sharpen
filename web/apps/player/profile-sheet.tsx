@@ -176,7 +176,7 @@ function Profile({ me, onClose, host }: Props & { me: Read<PlayerMe> }) {
         {form.failure}
       </Form>
       {record && (
-        <Group name="Discipline">
+        <Group name="Suspensions">
           <RecordFacts person={me} suspension={suspension} />
         </Group>
       )}

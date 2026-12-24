@@ -3105,7 +3105,8 @@ try {
         .waitFor();
       const teams = page.locator(".office-league__feeds");
       await teams.waitFor();
-      assert.equal(await currentDestination(page), "League");
+      // The menu entry says what waits, as the title does.
+      assert.equal(await currentDestination(page), "League 2 to decide");
       assert.equal(await page.locator(".badge").count(), 0);
       // Columns with nothing in them are left out; the budget shows only near its limit.
       assert.equal(
@@ -3218,7 +3219,7 @@ try {
       const said = (words) =>
         teams.getByText(words).filter({ visible: true }).first();
       await said(/^(Schedule failed|Failed)$/).waitFor();
-      // The next attempt is 20 minutes on, so late in the evening it is tomorrow.
+      // The day stands before the time. 20 minutes on, late in the evening, is tomorrow.
       await said(/^Retrying (today |tomorrow )?\d/).waitFor();
       await screenshot("league-failed");
       leagueState = leagueStates.stopped;
@@ -3456,7 +3457,7 @@ try {
       await page
         .getByRole("heading", { name: "Spring 2030", exact: true })
         .waitFor();
-      assert.equal(await currentDestination(page), "League");
+      assert.equal(await currentDestination(page), "League 2 to decide");
       assert.equal(
         await page
           .getByRole("checkbox", { name: "Start next season automatically" })
@@ -3846,6 +3847,7 @@ try {
               "Bookings",
               "Equipment",
               "Offers",
+              "Session posts",
             ],
           ],
           ["Ice Times", ["Area and rinks", "Weekly posts"]],
@@ -3854,7 +3856,6 @@ try {
             [
               "Messages",
               "Channels",
-              "Session posts",
               "Team defaults",
               "League and rinks",
               "Rulebooks",

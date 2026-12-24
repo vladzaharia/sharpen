@@ -258,66 +258,60 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     return result;
   }
   if (edition === "thanksgiving") {
-    // The last rays pick out the tops of two wheat sheaves.
-    add("#9d2b2b", "M-8 -8H24V14H-8Z");
-    add("#e85a28", "M-8 7Q7 -5 24 -.43V15H-8Z");
-    add("#ff882b", "M-8 9Q6 1 24 2V15H-8Z");
-    add("#ffc649", disc(11.82, 3.28, 4.28));
-    add("#ffed9d", disc(11.82, 3.28, 3.7));
-    add("#ff9b25", "M7 1.6H14L11 1.88ZM11 4L18 3.66V4.24Z");
-    add("#d34222", "M-8 8Q9 2 24 7V24H-8Z");
-    add("#932729", "M-8 10Q18 7 24 3V24H-8Z");
-    add("#6d1d28", "M-8 6Q7 11 24 15V24H-8Z");
-    add(background, "M-8 14Q11 15.43 24 7V24H-8Z");
+    /* One pie with a lattice crust and one slice out. */
+    const [cx, cy, R] = [8.2, 8.6, 10];
+    const q = R - 1.3;
+    add("#54280a", "M-8 -8H24V24H-8Z");
+    add("#d24d05", disc(cx, cy, q));
+    /* A strip is a band across the filling, cut off where the rim begins. */
+    const strip = (lean: number, off: number, wide: number) => {
+      const [c, s] = [Math.cos(lean), Math.sin(lean)];
+      const at = (u: number, v: number): Point => [
+        cx + u * c - v * s,
+        cy + u * s + v * c,
+      ];
+      const half = Math.sqrt(Math.max(0, q * q - off * off));
+      return polygon(0, 0, 1, [
+        at(-half, off - wide / 2),
+        at(half, off - wide / 2),
+        at(half, off + wide / 2),
+        at(-half, off + wide / 2),
+      ]);
+    };
+    const flat = -Math.atan(0.0875);
+    const steep = (62 * Math.PI) / 180;
+    const offs = [-5.4, -1.8, 1.8, 5.4];
+    add("#e39a35", offs.map((off) => strip(steep, off, 1.9)).join(""));
+    add("#f6bd58", offs.map((off) => strip(flat, off, 1.9)).join(""));
+    add("#ffdf9c", offs.map((off) => strip(flat, off - 0.65, 0.5)).join(""));
+    const rim = Array.from({ length: 22 }, (_, i) => (i * Math.PI) / 11);
     add(
-      "#802223",
-      "M-8 16Q8 16.9 24 10Q12 18 -8 18Z M-8 20Q11 19 24 13Q11 21 -8 22Z",
+      "#b9651a",
+      rim
+        .map((a) =>
+          disc(cx + (q + 0.5) * Math.cos(a), cy + (q + 0.5) * Math.sin(a), 1.5),
+        )
+        .join(""),
     );
-    for (const k of [-1, 1]) {
-      const stalk = (x: number, y: number): Point => [8 + k * (x - 8), y];
-      add(
-        "#e9851e",
-        polygon(0, 0, 1, [
-          stalk(4.23, 22),
-          stalk(0.17, 11.25),
-          stalk(-1.4, 2),
-          stalk(-0.17, 11.32),
-          stalk(3.68, 22),
-        ]),
-      );
-      add(
-        "#ff9b1d",
-        polygon(0, 0, 1, [
-          stalk(3.86, 22),
-          stalk(1.94, 18.1),
-          stalk(-0.93, 15.97),
-          stalk(-3.59, 11.73),
-          stalk(-2.46, 15.88),
-          stalk(0.97, 18.47),
-        ]),
-      );
-      for (let i = 0; i < 6; i++) {
-        const x = -1.24 + 0.26 * i,
-          y = 3.91 + i * 1.33;
-        const seed = (u: number) =>
-          polygon(0, 0, 1, [
-            stalk(x, y),
-            stalk(x + u * 0.93 - 0.21, y - 0.66),
-            stalk(x + u * 1.36 - 0.4, y - 2.14),
-            stalk(x + u * 0.28 - 0.2, y - 1.14),
-          ]);
-        add("#ffd546", seed(-1));
-        add("#ff9e23", seed(1));
-      }
-    }
+    add(
+      "#f6bd58",
+      rim
+        .map((a) =>
+          disc(cx + (q + 0.3) * Math.cos(a), cy + (q + 0.3) * Math.sin(a), 1.2),
+        )
+        .join(""),
+    );
+    /* The slice that is out: the tin shows. */
+    const out = (a: number): Point => [
+      cx + (R + 2) * Math.cos(a),
+      cy + (R + 2) * Math.sin(a),
+    ];
+    add("#381503", polygon(0, 0, 1, [[cx, cy], out(-0.85), out(-0.25)]));
     result.stage = layers.length;
-    add("#531323", move(body + detail, 0.55, 1.07));
-    add("#531323", move(body + detail, -0.26, -0.23));
-    add("#531323", move(body + detail, 0.34, -0.32));
-    bevel("#c9511e", ink, "#ffffff", body);
-    add("#ffca68", "M-1 12L16 4V16H-1Z", body);
-    bevel("#c04018", accent, "#ffcf81", detail);
-    add("#fe6723", "M4 16L16 9V16ZM13 3H16V10H10Z", detail);
+    add("#2f1102", move(body + detail, 0.55, 1.07));
+    add("#2f1102", move(body + detail, -0.3, -0.26));
+    add("#2f1102", move(body + detail, 0.34, -0.32));
+    bevel("#a04c10", "#fff0cf", "#ffffff");
     return result;
   }
   if (edition === "patrick") {
@@ -735,25 +729,31 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     };
     const [x, y, size] = emblem[app];
     const canada = edition === "canada";
-    function colours(
-      edge: string,
-      tone: string,
-      tint: string,
-      detailHue: string,
-    ) {
-      result.stage = layers.length;
-      add(edge, move(body + detail, 0.36, 0.95));
-      add(edge, move(body + detail, 0.31, -0.21));
-      add(edge, move(body + detail, -0.32, -0.19));
-      bevel(tone, ink, "#ffffff", body);
-      add(tint, "M-1 11Q7 10 16 4V16H-1Z", body);
-      bevel(tone, detailHue, "#fff3df", detail);
-    }
     function cutout(color: string) {
-      add(
-        app === "sharpening" ? ink : color,
-        canada ? maple(x, y, size) : star(x, y, size * 0.55),
-      );
+      add(app === "sharpening" ? ink : color, maple(x, y, size));
+    }
+    /* Two rings of short strokes round a hollow. */
+    function burst(cx: number, cy: number, r: number, hues: string[]) {
+      for (const [ring, from, to] of [
+        [0, 0.34, 0.6],
+        [1, 0.72, 1],
+      ] as const)
+        add(
+          hues[ring % hues.length] ?? "",
+          Array.from({ length: 14 }, (_, i) => {
+            const a = ((i + ring / 2) * Math.PI) / 7;
+            const point = (d: number, side: number): Point => [
+              d * Math.sin(a) + side * Math.cos(a),
+              -d * Math.cos(a) + side * Math.sin(a),
+            ];
+            return polygon(cx, cy, r, [
+              point(from, -0.035),
+              point(to, -0.07),
+              point(to, 0.07),
+              point(from, 0.035),
+            ]);
+          }).join(""),
+        );
     }
     function stripes(color: string) {
       if (flag) {
@@ -777,174 +777,70 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
       }
     }
     if (canada) {
-      // Sunrise on a glacial lake. The far shore dissolves into paper-cut pines.
-      add("#eb3f36", "M-8 3Q12 -6 24 .4V14H-8Z");
-      add("#fa7652", "M-8 4Q8 -.87 24 1.63V14H-8Z");
-      add("#ffa273", "M-8 5Q7 1 24 3V14H-8Z");
-      add("#ffc483", disc(11.9, 2.42, 3.98));
-      add("#ffe2a2", disc(11.9, 2.42, 3.38));
-      add("#cf252e", "M-8 7L.4 1L4.88 4.45L10.82 0L17.88 6L24 4V12H-8Z");
-      add(
-        "#8e1630",
-        "M10.82 0L18.1 6L13 8L11.08 3.31L9.44 4.41Z M.4 1L7.1 6.2L2.72 8Z",
-      );
-      add(
-        "#fff3da",
-        "M.4 1L4.88 4.45L.81 2.69L.65 3.44L-.26 2.89L-2.84 3.98Z M6 3.57L10.82 -.1L15.4 3.88L11.06 1.73L11.56 3.59L10.33 2.74L9.05 3.75L9.09 2.54Z",
-      );
-      add("#841731", "M-8 4L1 8L5 6L10 8L17.45 1.86L24 5V12H-8Z");
-      add(
-        "#ef5041",
-        "M9 8L17.45 1.86L16.74 3.31L14.61 4.85L15.07 5.48L11.43 7.74Z",
-      );
-      add(
-        "#fff8df",
-        "M13.44 5.19L17.45 1.86L20.83 3.42L17.74 2.98L17.29 4.2L16.45 3.78Z",
-      );
-      for (const [x, h] of [
-        [-4, 9],
-        [-2.54, 10.86],
-        [-1.34, 7.56],
-        [0.23, 5.2],
-        [1.5, 5.82],
-        [3.58, 3.92],
-        [13.14, 2.98],
-        [14.53, 4.35],
-        [16.78, 5.98],
-        [18.64, 11.26],
-        [20, 9.1],
-      ] as const)
-        add("#540e27", pine(x, 11, h));
-      add("#e02e35", "M-8 10H24V24H-8Z");
-      add(
-        "#912032",
-        "M-8 10.22L14.6 11L-8 11.6Z M24 10L8 11.3L22 11.69Z M-8 12L24 16V24H-8Z",
-      );
-      add("#661128", "M-8 18L24 14V24H-8Z");
-      add(
-        "#fa7051",
-        "M12 12L24 12.36L11 12.83Z M7 16.58L18 15.88L12 16.6Z M7.22 18L17 17L12 18.02Z",
-      );
-      add(
-        "#ffcd80",
-        "M8 11L16 11.46L10 11.7Z M7 15.68L16 15.66L11 16.04Z M7.23 17.17H14L11 17.48Z",
-      );
-      colours("#590d28", "#e65644", "#ffe2b7", ink);
-      cutout("#cd1229");
-      stripes("#be1030");
+      // One flat sheet of graphite, bars along the foot, one leaf cropped by the right edge.
+      add("#2b2d30", "M-8 -8H24V24H-8Z");
+      add("#f5222d", maple(12.5, 7, 9));
+      add("#ffffff", "M-1 13.5H5V17H-1Z M6 13.5H7V17H6Z");
+      add("#f5222d", "M8 13.5H13V17H8Z");
+      add("#ffffff", "M14 13.5H17V17H14Z");
+      result.stage = layers.length;
+      cutout("#ffffff");
+      return result;
     } else {
-      // Across a moonlit harbor, a single golden shell opens over the city.
-      add("#182354", "M-8 -8H24V24H-8Z");
-      add("#234183", "M-8 4Q4 -1 24 -.74V13H-8Z");
-      add("#445594", "M-8 7Q6 2 24 2.34V13H-8Z");
-      add("#b95568", "M-8 9Q8 4 24 4.9V13H-8Z");
-      add("#ec6758", "M-8 10Q10 6 24 6.46V13H-8Z");
-      const [cx, cy, diameter] =
-        app === "launcher" || app === "auth"
-          ? [0.42, 1.1, 0.78]
-          : app === "sharpening" || app === "dashboard"
-            ? [13.94, 1.29, 0.8]
-            : [11.95, 2.34, 1];
-      for (let i = 0; i < 16; i++) {
-        const a = (i * Math.PI) / 8;
-        const point = (r: number, b: number): Point => [
-          r * Math.sin(a) + b * Math.cos(a),
-          r * Math.cos(a) - b * Math.sin(a),
-        ];
-        const r = i % 2 ? 3.42 : 4.63;
+      // Flag blue, a row of fuses along the foot, one hollow burst beside the mark.
+      add("#04205a", "M-8 -8H24V24H-8Z");
+      burst(12.4, 5.6, 8.4, ["#ff4753", "#6aa5ff"]);
+      for (let i = -1; i < 17; i += 2)
         add(
-          i % 2 ? "#ff8060" : "#ffdd9e",
-          polygon(cx, cy, diameter, [
-            point(0.84, 0),
-            point(r - 0.82, 0.15),
-            point(r, 0.12),
-            point(r + 0.35, 0),
-            point(r - 0.57, -0.17),
-          ]),
+          ["#ffffff", "#ff4753", "#ffffff", "#6aa5ff"][((i + 1) / 2) % 4] ?? "",
+          `M${i} 13.6H${i + 1}V17H${i}Z`,
         );
-      }
-      add(
-        "#fff4c9",
-        shine(cx, cy, round(diameter * 1.36)) +
-          star(7.77, -1.91, 0.58) +
-          star(5.21, -1.5, 0.49) +
-          star(16.79, -0.85, 0.45),
-      );
-      add(
-        "#101630",
-        "M-8 5H-4V7H-2.92V4.1H-1.9V3.3H-.86V6H.76V4.86H1.48V5.56H2.4V7.45H5V6.8H7V10H11V7.7H13.8V6.07H14.84V4.93H15.45V4.1H15.97L16.29 1.17L16.57 4.1H17.1V5.39H17.68V6.96H18.92V5H20V3H24V12H-8Z",
-      );
-      add(
-        "#eab88e",
-        "M15.59 4.84H15.87V6.48H15.59Z M16.15 4.84H16.43V6.48H16.15Z M16.71 4.84H16.99V6.48H16.71Z M-1.57 4H-1.31V5.6H-1.57Z M14.17 6.81H14.52V7.36H14.17Z M18.04 7.43H18.37V7.84H18.04Z",
-      );
-      add(background, "M-8 10.54H24V24H-8Z");
-      add(
-        "#2d559c",
-        "M-8 11H24L-8 12.1Z M-8 16L24 12L16 14Z M-8 19L19 16L-8 20Z",
-      );
-      add(
-        "#cd4557",
-        "M6 11H19L10 11.81Z M11 12.48H22L13 12.97Z M10 14.3H20L12 14.65Z M4 17L17 16L11 16.94Z M8 18.08L15 17.64L14 18.05Z",
-      );
-      add(
-        "#ffbd87",
-        "M11 11.3H16L12 11.59Z M10 15.88L15 15.53L12 16.05Z M7 17.5L13.08 17.1L10 17.73Z",
-      );
-      colours("#0a132c", "#667eb7", "#c9e7fa", ink);
-      cutout("#173060");
+      result.stage = layers.length;
+      // The mark is a small burst of its own.
+      burst(x, y, size * 1.3, [app === "sharpening" ? ink : "#ffffff"]);
       stripes(accent);
     }
     return result;
   }
   if (edition === "halloween") {
-    add("#391d35", "M-8 -8H24V9H-8Z");
-    add("#6d2940", "M-8 9Q10 -12 24 5V12H-8Z");
-    add("#a83f36", "M-8 6Q10 8 24 -3V13H-8Z");
-    add("#e95828", "M-8 7Q10 10 24 .5V14H-8Z");
-    add("#ff9c27", disc(12.66, 2.16, 4.31));
-    add("#ffdd73", disc(12.66, 2.16, 3.87));
-    add("#fff3ac", disc(12.8, 2.08, 3.63));
+    /* The corner of the goal: a great moon, and a web hung between bar and
+       post. */
+    add("#190f2b", "M-8 -8H24V24H-8Z");
+    add("#ff8a1f", disc(7, 9, 7.6));
+    const cut = Math.atan(0.0875);
+    const [cx, cy] = [14.6, 1.1];
+    const at = (part: number, r: number): Point => {
+      const a = Math.PI - cut - part * (Math.PI / 2 - cut);
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    };
+    const thread = (from: Point, to: Point, wide = 0.13) => {
+      const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+      const k = wide / 2 / Math.hypot(dx, dy);
+      return polygon(0, 0, 1, [
+        [from[0] - dy * k, from[1] + dx * k],
+        [to[0] - dy * k, to[1] + dx * k],
+        [to[0] + dy * k, to[1] - dx * k],
+        [from[0] + dy * k, from[1] - dx * k],
+      ]);
+    };
+    let web = "";
+    for (let i = 1; i < 6; i++)
+      web += thread([cx, cy], at(i / 6, i % 2 ? 11.4 : 12.3));
+    for (const r of [2.6, 4.9, 7.6, 10.6])
+      for (let i = 0; i < 6; i++) {
+        const sag = at((i + 0.5) / 6, r * 0.9);
+        web += thread(at(i / 6, r), sag) + thread(sag, at((i + 1) / 6, r));
+      }
+    add("#a596c4", web);
     add(
-      "#fcad38",
-      "M7 .46L13 .92L9 .97ZM16 -.5L19.4 -.1L13.1 0Z M14.2 3.6L18 3.77L11.3 3.84Z",
-    );
-    add("#341c32", "M-8 6L5 11L23 4V16H-8Z");
-    for (const [x, y, h] of [
-      [-2, 11, 12],
-      [-0.45, 11, 7],
-      [1.3, 13, 11],
-      [16.9, 10, 8.46],
-      [16.05, 9, 5.5],
-      [18.4, 8, 14],
-      [19.2, 9, 8.5],
-    ] as const)
-      add("#26192c", pine(x, y, h));
-    add("#211928", "M-8 11H24V23H-8Z");
-    add("#3a233c", "M-7 12H18L15.2 13H-8Z M-8 14.3H24L10 16H24V24H-8Z");
-    add(
-      "#ab4230",
-      "M6 12H17L11.6 12.5Z M8 13H15L9.6 13.44Z M10 14.5L15 14L12 14.86Z M6 16.6H13L10 17Z M13 17.78L17 17L16 17.66Z M4 18.1H13L9 18.37Z",
-    );
-    add("#110f20", "M9 6Q14 2 24 4.7L24 11H8Z");
-    add(
-      "#110f20",
-      "M10.3 1.75L12.3 -1L13.45 1.6L12.89 1.61L13.36 5H11.04L10.81 1.77Z",
-    );
-    add(
-      "#110f20",
-      "M13.02 2.74L14.48 .15L15.44 2.56L14.97 2.61L15.25 5.62L13.31 5.6L13.49 2.78Z",
-    );
-    add(
-      "#ffb02e",
-      "M11.32 2.23L11.66 1.98L11.81 2.99H11.4Z M12.14 2.18L12.52 1.92L12.58 2.94H12.23Z M14 2.9H14.52V3.64H14Z",
+      "#f4eefc",
+      `M15.6 -0.2V24H${cx}V${cy}L-8 ${round(cy + (cx + 8) * 0.0875)}V${round(cy + (cx + 8) * 0.0875 - 1)}Z`,
     );
     result.stage = layers.length;
-    add("#130f22", move(body + detail, 0.06, 0.94));
-    add("#130f22", move(body + detail, 0.02, -0.28));
-    add("#130f22", move(body + detail, 0.36, -0.15));
-    bevel("#a64324", "#ff8e2d", "#ffe291");
-    add("#ffcf70", "M-1 1L17 -1L0 11H-3Z", body);
+    add("#110a1e", move(body + detail, 0.55, 1.07));
+    add("#110a1e", move(body + detail, -0.3, -0.26));
+    add("#110a1e", move(body + detail, 0.34, -0.32));
+    bevel("#4b3a70", "#f4eefc", "#ffffff");
     return result;
   }
   const unsupported: never = edition;

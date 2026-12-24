@@ -525,7 +525,7 @@ export function ListNudge({
           .finally(() => setBusy(false));
       }}
     >
-      Nudge {plural(count, "player")}
+      Nudge {count}
     </Button>
   );
 }

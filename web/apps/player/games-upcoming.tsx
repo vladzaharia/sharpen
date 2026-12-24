@@ -1,7 +1,9 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Link } from "@tanstack/react-router";
 import { useContext } from "react";
 import { Poster } from "../../../packages/ui/src";
 import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
+import { awayZone } from "../../../src/core/game-clock";
 import { Crest, DayBlock, gameTime } from "../../brand";
 import { playerPaths } from "../../routes";
 import { Badge, Panel } from "../../ui";
@@ -10,6 +12,7 @@ import { CalendarTime } from "../calendar/row";
 import { type Waits, waitsOf } from "../calendar/waits";
 import type { PlayerGameRow, PlayerGames } from "./api";
 import { gameLook } from "./calendar-look";
+import { GameAnswer } from "./game-answer";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import {
   AnswerBlock,
@@ -27,8 +30,8 @@ import {
   opponentTeam,
   ownTeam,
   previousTime,
-  Reconfirm,
   TimeChangedBadge,
+  useAnswerer,
   useNow,
   WaitlistLine,
   weekday,
@@ -99,8 +102,16 @@ function GameItem({
           {score ??
             (cancelled ? (
               <s>{clock(row.startsAt, row.timeZone)}</s>
-            ) : (
+            ) : awayZone(
+                row.startsAt,
+                row.timeZone,
+                Temporal.Now.timeZoneId(),
+              ) ? (
               <CalendarTime startsAt={row.startsAt} timeZone={row.timeZone} />
+            ) : (
+              <span className="calendar-time">
+                {clock(row.startsAt, row.timeZone)}
+              </span>
             ))}
           {!place && row.place && (
             <span className="player-tv__place">{row.place}</span>
@@ -115,6 +126,11 @@ function GameItem({
       )}
     </li>
   );
+}
+
+/** A game that moved is answered with the same control as on Next. */
+function Moved({ row, now }: { row: PlayerGameRow; now: number }) {
+  return <GameAnswer row={row} now={now} answerer={useAnswerer(row)} />;
 }
 
 function UpcomingRow({
@@ -154,7 +170,7 @@ function UpcomingRow({
         <GuestGame row={row} />
       ) : !compact && stage.stage === "scheduled" ? (
         row.reconfirm ? (
-          <Reconfirm row={row} />
+          <Moved row={row} now={now} />
         ) : (
           <AnswerBlock
             row={row}

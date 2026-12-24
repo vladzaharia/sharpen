@@ -216,7 +216,7 @@ export default function Subs({ team, guild }: ViewProps) {
       <p className="sr-only" aria-live="polite">
         {heard}
       </p>
-      {list.length === 0 && <Empty>{NO_SUBS}</Empty>}
+      {list.length === 0 && <Empty poster>{NO_SUBS}</Empty>}
       {groups.map((group) => (
         <Order
           key={group.position}
@@ -513,7 +513,7 @@ function Order({
                   {at + 1}
                 </button>
               }
-              lead={<Plate number={sub.numeral} size={38} />}
+              lead={<Plate number={sub.numeral} />}
               name={sub.name}
               meta={facts.get(
                 `${position === "G" ? "goalie" : "skater"}:${sub.personId}`,

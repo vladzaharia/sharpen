@@ -203,7 +203,9 @@ export const RULES = {
     // web/parts holds the component gallery; its season pages are pages.
     where: /^web\/(?!parts\/(?!season\/))/,
     // The task and the yes-or-no are what the layers are for.
-    allowed: ["web/shell/side.tsx"],
+    // The profile's editor is a short choice (a number, positions) that Front
+    // Office shares and that sends the focus, which a task cannot take.
+    allowed: ["web/shell/side.tsx", "web/profile-form.tsx"],
     find: layersIn,
   },
   signs: {
@@ -270,7 +272,6 @@ export const WAITING = {
     "web/apps/device/trip-widgets.tsx": 1,
     "web/apps/device/trip-words.ts": 1,
     "web/apps/device/trips.tsx": 1,
-    "web/apps/home/facts.ts": 1,
     "web/apps/hone/credit-view.ts": 1,
     "web/apps/hone/credits.tsx": 1,
     "web/apps/hone/hub/states.tsx": 1,
@@ -278,8 +279,6 @@ export const WAITING = {
     "web/apps/hone/library-log.tsx": 1,
     "web/apps/hone/library-side.tsx": 1,
     "web/apps/hone/workouts/model.ts": 1,
-    "web/apps/player/next/training.tsx": 1,
-    "web/apps/player/shared.tsx": 1,
     "web/rinks/shelf.ts": 1,
   },
   layers: {
@@ -306,14 +305,8 @@ export const WAITING = {
     "web/apps/hone/scrimmages/link.tsx": 1,
     "web/apps/hone/video/replay-colors.tsx": 1,
     "web/apps/page-actions.tsx": 1,
-    "web/apps/player/game/details.tsx": 1,
-    "web/apps/player/game/room.tsx": 1,
-    "web/apps/player/game/who.tsx": 1,
-    "web/apps/player/next/night.tsx": 1,
-    "web/apps/player/shared.tsx": 2,
     "web/apps/shell.tsx": 1,
     "web/operations.tsx": 1,
-    "web/profile-form.tsx": 2,
     "web/sharpening.tsx": 1,
     "web/shell/account/center.tsx": 1,
     "web/staff-profile-edit.tsx": 2,
@@ -322,11 +315,6 @@ export const WAITING = {
   words: {
     "web/apps/hone/away/editor.tsx": 1,
     "web/apps/hone/practice/setup.tsx": 1,
-    "web/apps/player/profile-sheet.tsx": 1,
-    "web/apps/player/season-tasks.tsx": 1,
-    "web/apps/player/shared.tsx": 1,
-    "web/apps/player/skates/pair-form.tsx": 1,
-    "web/apps/player/skates/skate-form.tsx": 1,
   },
   segmented: {
     "web/apps/hone/away/editor.tsx": 1,
@@ -334,11 +322,6 @@ export const WAITING = {
     "web/apps/hone/practice/setup.tsx": 1,
     "web/list.tsx": 1,
     "web/positions.tsx": 1,
-    "web/team/game-form.tsx": 1,
-  },
-  signs: {
-    "web/apps/hone/places.ts": 31,
-    "web/apps/player/places.ts": 28,
   },
 };
 

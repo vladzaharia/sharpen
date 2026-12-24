@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ListRow, Plate, RowList } from "../../../packages/ui/src";
+import { ListRow, Plate, RowList, SearchField } from "../../../packages/ui/src";
 import { POSITION_NAMES } from "../../../src/copy";
 import { Empty } from "../../ui";
 import type { Mate } from "./sub-queue";
@@ -24,9 +24,9 @@ export function PickMate({
   );
   return (
     <div className="gd-pick">
-      <input
-        type="search"
-        aria-label="Name or number"
+      <SearchField
+        label="Name or number"
+        hideLabel
         placeholder="Name or number"
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -40,7 +40,7 @@ export function PickMate({
           {found.map((who) => (
             <ListRow
               key={who.personId}
-              lead={<Plate number={who.numeral} size={38} />}
+              lead={<Plate number={who.numeral} />}
               name={who.name}
               meta={
                 POSITION_NAMES[who.positions[0] as keyof typeof POSITION_NAMES]

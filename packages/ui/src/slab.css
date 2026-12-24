@@ -271,6 +271,28 @@
     inline-size: var(--wide, 0px);
     translate: var(--at, 0px) 0;
   }
+  /* A bar that is scrolled keeps its edge on itself: an inner layer would ride
+     away with the views and cut one in half. */
+  .ui-slab[data-views]::after {
+    content: none;
+  }
+  .ui-slab[data-views]:not([data-off], :where([data-volume="calm"] *)) {
+    outline: 2px solid var(--slab-edge);
+    outline-offset: -2px;
+  }
+  /* A phone holds five views whole: smaller words, the room left shared out
+     evenly between them. What still does not fit is scrolled. */
+  @media (max-width: 30em) {
+    .ui-slab[data-views] {
+      grid-auto-columns: minmax(max-content, auto);
+    }
+    .ui-slab[data-views] > .ui-slab__option {
+      font-size: 0.875rem;
+    }
+    .ui-slab[data-views] .ui-slab__words {
+      padding-inline: 5px;
+    }
+  }
   /* The cut is clipped rather than skewed, so no end reaches past the row. */
   .ui-slab[data-views]:where(:not([data-volume="calm"] *))
     > .ui-slab__thumb

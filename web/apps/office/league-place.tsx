@@ -4,6 +4,7 @@ import { Ellipsis } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { IconButton, Menu, MenuItem, MenuLink } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { RULEBOOK } from "../../../src/copy";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
@@ -162,7 +163,7 @@ export function LeaguePlace({
                 League and rinks
               </MenuLink>
               <MenuLink render={<Link to="/rules" search={link()} />}>
-                Rulebook
+                {RULEBOOK}
               </MenuLink>
             </Menu>
           )}

@@ -2,7 +2,7 @@ import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarX, IceSkate, Package, Ticket, Users } from "lucide-react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   Crest,
   Failure,
@@ -13,7 +13,6 @@ import {
   Pending,
   Plate,
   RowList,
-  Sheet,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
@@ -24,7 +23,7 @@ import { rinkPositionForSlot } from "../../../brand";
 import type { Search } from "../../../router";
 import { playerPaths } from "../../../routes";
 import { useLayer } from "../../../shell/layers";
-import { Touches } from "../../../shell/side";
+import { Task, Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { calendarDay } from "../../calendar/dates";
 import { eventLook } from "../../calendar/event-sheet";
@@ -33,18 +32,16 @@ import type { DayLook } from "../../calendar/model";
 import { waitsOf } from "../../calendar/waits";
 import { PlayerCoach } from "../../hone/entry";
 import { AfterEvent } from "../after";
+import { AheadList, AheadRow, type AheadRowProps } from "../ahead-row";
 import {
   gameQuery,
   type Hero,
   type PlayerGameRow,
   type TeamEvent,
 } from "../api";
-
 import { usePlayerIdentity } from "../app";
 import { gameLook } from "../calendar-look";
-
 import { Duties } from "../duties";
-
 import { GameDetailsLink } from "../game-link";
 import type { Ahead, GameJob } from "../jobs";
 import { ROW, TIMED } from "../rows";
@@ -311,7 +308,7 @@ export function Replies({
   const { data: me } = usePlayerIdentity();
   const who = read.data?.whoIsIn;
   return (
-    <Sheet
+    <Task
       title="Who’s in"
       paint="accent"
       fact={who && `${who.header.skaters.in + who.header.goalies} in`}
@@ -359,7 +356,7 @@ export function Replies({
             ),
         )
       )}
-    </Sheet>
+    </Task>
   );
 }
 
@@ -408,14 +405,15 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
         </Link>
       }
     >
-      <RowList label="Coming up" cells={TIMED}>
+      <AheadList label="Coming up">
         {rows.slice(0, 5).map((row) => (
-          <ListRow
+          <AheadRow
             key={row.id}
+            now={now}
             {...aheadRow(row, data.timeZone, now, onCalendar)}
           />
         ))}
-      </RowList>
+      </AheadList>
     </Group>
   );
 }
@@ -424,28 +422,32 @@ export function aheadRow(
   row: Ahead,
   timeZone: string,
   now: number,
-  onCalendar: (startsAt: number, zone: string, open: Search) => ReactElement,
-) {
+  onCalendar: (
+    startsAt: number,
+    zone: string,
+    open: Search,
+  ) => ReactElement<{ children?: ReactNode }>,
+): AheadRowProps {
   /** The calendar's own word for what still waits, and its bar. */
   const waiting = (look: DayLook) => {
     const bar = waitsOf(look);
     return {
-      "data-bar": bar,
+      bar,
       word: bar && look.states?.find(({ waits }) => waits)?.text,
     };
   };
   if (row.kind === "game") {
     const { game } = row;
-    const { word, ...bar } = waiting(gameLook(game, now));
-    const answer = standingWords(game);
+    const look = gameLook(game, now);
+    const { word, bar } = waiting(look);
     return {
-      ...bar,
-      lead: crestOf(game),
-      name: nameOf(game),
-      meta: [dateShort(game.startsAt, game.timeZone), word ?? answer]
-        .filter(Boolean)
-        .join(", "),
-      fact: clock(game.startsAt, game.timeZone),
+      bar,
+      startsAt: game.startsAt,
+      timeZone: game.timeZone,
+      title: isPractice(game) ? nameOf(game) : `vs ${opponentOf(game)}`,
+      marker: isPractice(game) ? null : opponentTeam(game),
+      place: look.place,
+      line: word ?? look.off ?? standingWords(game),
       open: (
         <GameDetailsLink origin="home" gameId={game.id}>
           {null}
@@ -455,37 +457,44 @@ export function aheadRow(
   }
   if (row.kind === "ice") {
     const { session } = row;
-    const { word, ...bar } = waiting(iceLook(session, now, timeZone));
+    const look = iceLook(session, now, timeZone);
+    const { word, bar } = waiting(look);
     return {
-      ...bar,
-      lead: <IceSkate aria-hidden />,
-      name: session.kindName,
-      meta: [dateShort(row.startsAt, timeZone), word ?? session.rinkName].join(
-        ", ",
+      bar,
+      startsAt: row.startsAt,
+      timeZone,
+      title: (
+        <>
+          {look.sign}
+          {session.kindName}
+        </>
       ),
-      fact: clock(row.startsAt, timeZone),
+      place: session.rinkName,
+      line: word,
       open: onCalendar(row.startsAt, timeZone, { iceTime: session.key }),
     };
   }
   const zone = row.event.timeZone ?? timeZone;
-  const { word, ...bar } = waiting(eventLook(row.event, now));
+  const look = eventLook(row.event, now);
+  const { word, bar } = waiting(look);
   return {
-    ...bar,
-    lead: row.event.cancelled ? (
-      <CalendarX aria-hidden />
-    ) : (
-      <Ticket aria-hidden />
+    bar,
+    startsAt: row.startsAt,
+    timeZone: zone,
+    title: (
+      <>
+        {row.event.cancelled ? (
+          <CalendarX aria-hidden />
+        ) : (
+          <Ticket aria-hidden />
+        )}
+        {row.event.title}
+      </>
     ),
-    name: row.event.title,
-    meta: [
-      dateShort(row.startsAt, zone),
-      row.event.cancelled
-        ? "Cancelled"
-        : (word ?? (row.event.myAnswer && ANSWER_WORDS[row.event.myAnswer])),
-    ]
-      .filter(Boolean)
-      .join(", "),
-    fact: clock(row.startsAt, zone),
+    place: look.place,
+    line: row.event.cancelled
+      ? "Cancelled"
+      : (word ?? (row.event.myAnswer && ANSWER_WORDS[row.event.myAnswer])),
     open: onCalendar(row.startsAt, zone, { replyEvent: row.event.id }),
   };
 }

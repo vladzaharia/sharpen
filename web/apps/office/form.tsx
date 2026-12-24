@@ -16,6 +16,7 @@ import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, type PageData } from "../../settings/data";
 import { valueOfDraft } from "../../settings/fields";
 import { Changes, Lost, outOfDate, SaveBar } from "../../shell/save-bar";
+import saveBar from "../../shell/save-bar.css?url";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
@@ -292,6 +293,8 @@ export function SettingsForm({
   return (
     <div className="office-form">
       <Styles href={css} />
+      {/* Read with the form: a bar that is styled only once it shows changes size as it is measured. */}
+      <Styles href={saveBar} />
       {picture && <BesideStyles />}
       <Lost diffs={lost} />
       {before}

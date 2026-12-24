@@ -122,6 +122,21 @@
     color: var(--dim, var(--muted));
     font-size: var(--t-small, var(--text-sm));
   }
+  /* A dated item: its day, then the sign or the crest, in one column on every row. */
+  .list-row__dated {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .list-row__sign {
+    display: grid;
+    place-items: center;
+    inline-size: 32px;
+  }
+  .list-row__sign > svg {
+    inline-size: 22px;
+    block-size: 22px;
+  }
   .list-row__lead > svg {
     flex: none;
     inline-size: 22px;

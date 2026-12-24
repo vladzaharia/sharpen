@@ -173,7 +173,6 @@ function Jersey({
           </div>
           <p className="hi-info">
             {[
-              mine.mine === "auto" && "Matched automatically",
               event.personal !== undefined &&
                 plural(event.personal, "personal observation"),
             ]

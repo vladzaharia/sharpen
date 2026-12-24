@@ -189,12 +189,9 @@
     letter-spacing: 0;
   }
   .ui-iced__words {
-    /* The next sweater begins right under the name. Whoever needs all of a
-       long one has it by ear, on hover and in the list of a narrow page. */
+    /* A name is never cut. A long one breaks at its hyphen or its space. */
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-align: center;
   }
   .ui-iced__words[data-long] {
     font-stretch: 68%;
@@ -340,6 +337,16 @@
   }
 
   /* Too narrow for the words, or words too large: the same places in a list. */
+  /* Three across a phone or a column: the ice and the group's heading say the
+     position, so the name has its room. */
+  @container iced (20rem <= inline-size < 40rem) {
+    .ui-iced__spot:not(button) .ui-iced__who i {
+      display: none;
+    }
+    .ui-iced__words[data-long] {
+      font-size: 0.85em;
+    }
+  }
   @container iced (inline-size < 20rem) {
     .ui-iced__rink {
       display: none;

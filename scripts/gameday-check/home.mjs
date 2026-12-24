@@ -101,7 +101,9 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.getByRole("button", { name: "Add game" }).click();
     const dialog = t.page.getByRole("dialog", { name: "Add game" });
-    await dialog.getByRole("button", { name: "Scrimmage" }).click();
+    await dialog
+      .getByRole("radio", { name: "Scrimmage" })
+      .check({ force: true });
     await dialog.getByLabel("Team name").fill("Hawks");
     await dialog.getByLabel("Date").fill("2027-03-21");
     await dialog.getByLabel("Time").fill("19:00");
@@ -125,7 +127,7 @@ export async function run(h, size) {
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save" }).click(),
+      edit.getByRole("button", { name: "Save", exact: true }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
@@ -259,28 +261,33 @@ export async function run(h, size) {
     await t.page
       .getByRole("heading", { name: /Tonight|Tomorrow/, includeHidden: true })
       .waitFor();
-    // Edit from the row, then cancel from the edit sheet.
-    // By key: Edit stands where Restore was, and a second pointer press in
-    // that spot, right after the blocks move, is dropped as a double press.
+    // A row opens its game, which holds Edit; then cancel from the edit task.
+    // Where the list stayed open its row is named whole, else by the short line.
     await t.page
-      .getByRole("button", { name: /^Edit game vs Hawks/ })
-      .press("Enter");
+      .getByRole("link", { name: /^(vs Hawks$|Hawks,)/ })
+      .first()
+      .click();
+    const details = t.page.getByRole("button", { name: "Details" });
+    const change = t.page.getByRole("button", {
+      name: "Edit game",
+      exact: true,
+    });
+    // Below the desktop width Edit and Cancel are behind Details.
+    await change.or(details).first().waitFor();
+    if (!(await change.isVisible())) await details.click();
+    await change.click();
     const edit = t.page.getByRole("dialog", { name: "Edit game" });
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game-row");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save" }).click(),
+      edit.getByRole("button", { name: "Save", exact: true }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
       { action: "game-edit", gameId: "g2", time: "19:15" },
     );
     await edit.waitFor({ state: "detached" });
-    await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
-    await t.page
-      .getByRole("dialog", { name: "Edit game" })
-      .getByRole("button", { name: "Cancel game" })
-      .click();
+    await t.page.getByRole("button", { name: "Cancel game" }).click();
     const confirm = t.page.getByRole("dialog", { name: "Cancel this game?" });
     await shot(t, "cancel-game-row");
     const cancelled = await t.written(() =>
@@ -290,7 +297,12 @@ export async function run(h, size) {
       [cancelled.action, cancelled.gameId],
       ["game-cancel", "g2"],
     );
-    await t.page.getByText(/cancelled\. Players told\./).waitFor();
+    // The game's own page shows the new state, so no toast says it again.
+    await confirm.waitFor({ state: "detached" });
+    await t.page
+      .getByRole("button", { name: "Restore game" })
+      .first()
+      .waitFor({ state: "attached" });
     await t.context.close();
   }
 

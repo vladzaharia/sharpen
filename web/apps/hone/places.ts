@@ -1,37 +1,12 @@
-import {
-  Activity,
-  BookOpen,
-  ChartNoAxesColumn,
-  ClipboardList,
-  Compass,
-  Dumbbell,
-  Eye,
-  Film,
-  GraduationCap,
-  History,
-  LayoutGrid,
-  ListChecks,
-  type LucideIcon,
-  Route,
-  Search,
-  Share2,
-  Shield,
-  Star,
-  Swords,
-  Target,
-  TrendingUp,
-  Tv,
-  Upload,
-  Users,
-} from "lucide-react";
 import { MANAGE_FILM } from "../../../src/copy";
 import {
   clipSources,
   profiles,
 } from "../../../src/team/coaching/practice-reads";
+import type { Meaning } from "../../shell/meanings";
 import type { HubData, Screen, Visit } from "./data";
 
-export type Door = { name: string; icon: LucideIcon } & (
+export type Door = { name: string; sign: Meaning } & (
   | { go: [page: Screen, detail?: string] }
   | { visit: Visit }
   /** A page of the guides, which opens beside Hone. */
@@ -52,12 +27,12 @@ export const desk = (
     ? [
         {
           name: "Scouting",
-          icon: Search,
+          sign: "search",
           go: data.evidence?.scouts.length
             ? ["scouting"]
             : ["video", "scouting"],
         },
-        { name: MANAGE_FILM, icon: Upload, go: ["video"] },
+        { name: MANAGE_FILM, sign: "upload", go: ["video"] },
       ]
     : [];
 
@@ -74,73 +49,73 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
       plus
         ? [
             staff
-              ? { name: "Team findings", icon: Eye, go: ["team"] }
-              : { name: "My review", icon: Eye, go: ["findings"] },
+              ? { name: "Team findings", sign: "findings", go: ["team"] }
+              : { name: "My review", sign: "findings", go: ["findings"] },
             !!data.replays?.length && {
               name: "Game replays",
-              icon: Tv,
+              sign: "replays",
               go: ["replays"],
             },
             card && {
               name: staff ? "Game focus" : "My focus",
-              icon: Target,
+              sign: "focus",
               go: ["focus", card.id],
             },
             !staff &&
               !!learning?.team && {
                 name: "Game focus",
-                icon: ClipboardList,
+                sign: "coaching",
                 go: ["focus", "team"],
               },
             learning?.recap && {
               name: "Last game’s focus",
-              icon: History,
+              sign: "past",
               go: ["focus", "recap"],
             },
             clipSources(data, staff).length > 0 && {
               name: "Reviewed clips",
-              icon: Film,
+              sign: "film",
               go: ["watch"],
             },
             !!scrimmages?.sessions.length && {
               name: "Scrimmages",
-              icon: Users,
+              sign: "people",
               go: ["scrimmages"],
             },
             !!scrimmages?.sessions.length && {
               name: "Scrimmage reviews",
-              icon: Star,
+              sign: "review",
               visit: {
                 page: "findings",
                 filters: { subject: "recordings" },
               },
             },
-            { name: "Open ice", icon: Compass, go: ["ice"] },
+            { name: "Open ice", sign: "openIce", go: ["ice"] },
             !!data.next && {
               name: staff ? "Opponent brief" : "Game prep",
-              icon: BookOpen,
+              sign: "brief",
               go: ["prep"],
             },
             staff && {
               name: "Player coaching",
-              icon: ChartNoAxesColumn,
+              sign: "numbers",
               go: ["players"],
             },
             staff &&
               !!evidence?.matchups.length && {
                 name: "Head to head",
-                icon: Swords,
+                sign: "games",
                 go: ["matchups"],
               },
             (staff || goalie) &&
               profiles(data, staff, true).length > 0 && {
                 name: "Goalie review",
-                icon: Eye,
+                sign: "findings",
                 go: ["goalies", "findings"],
               },
             {
               name: "Hone+ guide",
-              icon: BookOpen,
+              sign: "brief",
               doc: `/docs/hone+/${staff ? "captain" : "player"}`,
             },
           ]
@@ -149,44 +124,44 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
     [
       "On the ice",
       [
-        { name: "Drills", icon: Route, go: ["library"] },
-        { name: "Sessions", icon: LayoutGrid, go: ["sessions"] },
-        { name: "Basics", icon: GraduationCap, go: ["basics"] },
+        { name: "Drills", sign: "drills", go: ["library"] },
+        { name: "Sessions", sign: "sessions", go: ["sessions"] },
+        { name: "Basics", sign: "basics", go: ["basics"] },
         {
           name: staff ? "Group plan" : "My plan",
-          icon: ListChecks,
+          sign: "plan",
           go: ["plan"],
         },
         plus &&
           !staff && {
             name: "Skill plan",
-            icon: TrendingUp,
+            sign: "skills",
             go: ["development"],
           },
         practice.shared.length > 0 && {
           name: "Shared plans",
-          icon: Share2,
+          sign: "shared",
           go: ["shared"],
         },
-        !staff && { name: "Training log", icon: History, go: ["log"] },
-        { name: "OnIce Training", icon: Compass, go: ["onice"] },
+        !staff && { name: "Training log", sign: "past", go: ["log"] },
+        { name: "OnIce Training", sign: "openIce", go: ["onice"] },
       ],
     ],
     [
       "In goal",
       [
-        { name: "Goalie drills", icon: Shield, go: ["goalies", "library"] },
-        { name: "First saves", icon: GraduationCap, go: ["goalies", "basics"] },
+        { name: "Goalie drills", sign: "goalie", go: ["goalies", "library"] },
+        { name: "First saves", sign: "basics", go: ["goalies", "basics"] },
       ],
     ],
     [
       "Off the ice",
       plus && !staff
         ? [
-            { name: "Workouts", icon: Dumbbell, go: ["away"] },
-            { name: "Exercises", icon: Activity, go: ["away", "exercises"] },
-            { name: "Workout plan", icon: ListChecks, go: ["away", "plan"] },
-            { name: "Workout log", icon: History, go: ["away", "log"] },
+            { name: "Workouts", sign: "workouts", go: ["away"] },
+            { name: "Exercises", sign: "exercises", go: ["away", "exercises"] },
+            { name: "Workout plan", sign: "plan", go: ["away", "plan"] },
+            { name: "Workout log", sign: "past", go: ["away", "log"] },
           ]
         : [],
     ],

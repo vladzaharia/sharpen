@@ -2,6 +2,7 @@ import { Clapperboard, Layers } from "lucide-react";
 import { Action, Actions, Button } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { DetailsPlace } from "../../../shell/place";
+import { Sign } from "../../../shell/sign";
 import type { HomeProps } from "../hub";
 import { desk } from "../places";
 import { FILM_PLACE } from "./doors";
@@ -30,7 +31,7 @@ export function Tools({
           {desk(data, staff).map((door) => (
             <Action
               key={door.name}
-              sign={<door.icon aria-hidden />}
+              sign={<Sign of={door.sign} />}
               onClick={() => go(...door.go)}
             >
               {door.name}

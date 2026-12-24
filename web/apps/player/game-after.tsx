@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Share2, Trophy } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
+  Action,
   Actions,
-  Button,
   Climb,
   celly,
   Foot,
@@ -185,9 +185,14 @@ function Unscored() {
 function Share() {
   const detail = usePageDetail("detail");
   return (
-    <Button variant="primary" size="big" onClick={() => detail.open("share")}>
-      <Share2 aria-hidden /> Share
-    </Button>
+    <Actions>
+      <Action
+        sign={<Share2 aria-hidden />}
+        onClick={() => detail.open("share")}
+      >
+        Share
+      </Action>
+    </Actions>
   );
 }
 

@@ -157,7 +157,7 @@
   .stride-game-before__who {
     display: grid;
     justify-items: center;
-    align-content: center;
+    align-content: start;
     gap: 5px;
     min-height: 72px;
     color: inherit;
@@ -171,15 +171,18 @@
   }
   .stride-game-before__named {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: baseline;
-    gap: 4px;
+    column-gap: 4px;
     max-width: 100%;
   }
+  /* A name is never cut: the position drops under it, a long one breaks at its hyphen. */
   .stride-game-before__named > span:first-child {
-    overflow: hidden;
     min-width: 0;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-family: var(--heading);
+    font-stretch: 68%;
+    overflow-wrap: break-word;
   }
   .stride-game-before__named small,
   .stride-game-before__who > small {

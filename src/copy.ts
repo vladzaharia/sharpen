@@ -1594,7 +1594,6 @@ export const RULES_FILE_CHANGED = "League rules file changed";
 export const RULES_OPEN_FILE = "Open file";
 export const RULES_NONE_FOUND = "No rules found.";
 export const RULES_EDITED = "Edited";
-export const RULES_SEARCH = "Search rules";
 export const RULES_ALL_TOPICS = "All";
 export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
 /** A rule topic as a heading or chip. */
@@ -1947,6 +1946,7 @@ export const FIND_SERVER = "Find a server";
 export const FIND_ACCOUNT = "Find an account";
 export const FIND_ACTION = "Find an action";
 export const FIND_ROLE = "Find a role";
+export const FIND_RULE = "Find a rule";
 export const FIND_CHANNEL = "Find a channel";
 
 /** Where a person is known from, as each sign is named. */

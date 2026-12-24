@@ -101,17 +101,15 @@ export function gamePlaceLink(
 ) {
   const side = sideOfRink(row.rink);
   if (!label || !side) return;
-  const rink = row.rink?.trim();
-  const prefix = rink && `${rink} · `;
-  const room =
-    prefix && label.startsWith(prefix) ? label.slice(prefix.length) : null;
+  // The locker room stands apart: a long place never breaks before its dot.
+  const [, name, room] = /^(.+?) · (Locker rooms? .+)$/.exec(label) ?? [];
   const link = (
     <SideLink
       side={side}
       className="rink-place-link"
-      aria-label={`Rink guide, ${room ? rink : label}`}
+      aria-label={`Rink guide, ${name ?? label}`}
     >
-      {room ? rink : label}
+      {name ?? label}
     </SideLink>
   );
   return room ? (

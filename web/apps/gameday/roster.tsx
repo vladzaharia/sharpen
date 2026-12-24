@@ -88,7 +88,7 @@ export function usePlayerLink(open: (id: string) => void) {
 
 export function AddFirst({ onAdd }: { onAdd: () => void }) {
   return (
-    <AddButton aria-haspopup="dialog" onClick={onAdd}>
+    <AddButton variant="primary" aria-haspopup="dialog" onClick={onAdd}>
       {PLAYER_ADD}
     </AddButton>
   );

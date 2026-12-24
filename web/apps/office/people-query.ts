@@ -20,10 +20,34 @@ export type PeopleList = {
   guildId: string;
 };
 
+/** What one read returns. */
+export const PEOPLE_PAGE = 100;
+/** An address cannot ask for more pages than a server has members. */
+const MOST_PAGES = 100;
+
+/** Every page up to the offset asked, as one list. */
 export const peopleQuery = (guild: string, asked: Record<string, string>) =>
   queryOptions({
     // The team's writes refresh this list with the roster it is drawn beside.
     queryKey: [...workspaceKey(guild), "team-players", "people", asked],
-    queryFn: ({ signal }) =>
-      get<PeopleList>("/api/people", { guild, values: asked, signal }),
+    queryFn: async ({ signal }) => {
+      const last = Math.min(
+        Math.floor((Number(asked.offset) || 0) / PEOPLE_PAGE),
+        MOST_PAGES - 1,
+      );
+      const read = (page: number) =>
+        get<PeopleList>("/api/people", {
+          guild,
+          values: { ...asked, offset: String(page * PEOPLE_PAGE) },
+          signal,
+        });
+      const earlier = await Promise.all(
+        Array.from({ length: last }, (_, page) => read(page)),
+      );
+      const newest = await read(last);
+      return {
+        ...newest,
+        people: [...earlier, newest].flatMap((one) => one.people),
+      };
+    },
   });

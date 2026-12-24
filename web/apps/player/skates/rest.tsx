@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Badge, Button, Group } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { passes, WALK_IN } from "../../../../src/copy";
+import { Ring } from "../../../hollows/ring";
 import { usePlayerIdentity } from "../app";
 import { GameDetailsLink } from "../game-link";
 import { useNeedsSignal } from "../next/signal";
@@ -17,7 +18,6 @@ import { Day } from "./marks";
 import { requestable } from "./request";
 import { SessionMark, sessionStatus } from "./reserve";
 import { SkateArt } from "./skate-art";
-import { EdgeSign } from "./steel";
 
 const SHOWN = 12;
 
@@ -231,7 +231,7 @@ function Requested() {
         <ul className="stride-skates-rest__rows">
           {data.requests.map(({ hollowId, hollow, note, createdAt }) => (
             <li key={hollowId} className="stride-skates-rest__row">
-              <EdgeSign hollow={hollow} />
+              <Ring id={hollow} />
               <div>
                 <b>{hollowWords(hollow)}</b>
                 <small>
@@ -284,7 +284,7 @@ function Sharpened() {
             className="stride-skates-rest__row"
           >
             <Day at={row.at} zone={zone} month />
-            <EdgeSign hollow={row.hollow} />
+            <Ring id={row.hollow} />
             <div>
               <b>{hollowWords(row.hollow)}</b>
               <small>

@@ -629,7 +629,13 @@ try {
           .and(page.getByRole("button", { name }));
         if (await row.count()) {
           await row.click();
-          const dialog = page.getByRole("dialog", { name });
+          const dialog = task(page, name);
+          // Focus moves in, Escape closes, and the row has it again.
+          await dialog.locator(":focus").waitFor({ timeout: 5000 });
+          await page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "hidden" });
+          await row.and(page.locator(":focus")).waitFor({ timeout: 5000 });
+          await row.click();
           const radio = dialog.getByRole("radio", { name: option });
           await radio.check();
           await dialog.getByRole("button", { name: "Done" }).click();

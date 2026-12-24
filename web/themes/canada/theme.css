@@ -1,0 +1,242 @@
+/* Canada Day: one leaf cut from sheet, larger than its room and cropped by the
+ * right edge, and white and red bars of unequal width. Red is only in the leaf
+ * and the bars. The sheet is in no layer, so it goes over the plain look. */
+[data-worn="canada"] {
+  --ca-rim: 3px;
+  --th-field: #2b2d30;
+  --th-ink: #fff;
+  --th-dim: #e8eaec;
+  --th-off: #d3d6d9;
+  --th-line: #f3f7f8;
+  --th-rim: 6px;
+  --th-edge: repeating-linear-gradient(
+    calc(90deg - var(--cut)),
+    #fff 0px 34px,
+    #2b2d30 34px 38px,
+    #f5222d 38px 206px,
+    #2b2d30 206px 210px,
+    #fff 210px 302px,
+    #2b2d30 302px 306px,
+    #f5222d 306px 328px,
+    #2b2d30 328px 332px,
+    #fff 332px 568px,
+    #2b2d30 568px 572px,
+    #f5222d 572px 646px,
+    #2b2d30 646px 650px,
+    #fff 650px 664px,
+    #2b2d30 664px 668px,
+    #f5222d 668px 978px,
+    #2b2d30 978px 982px
+  );
+  --th-edge-h: 26px;
+  --th-letters: #fff;
+  --th-poster: linear-gradient(#fff 0 0);
+  --th-poster-rim: drop-shadow(var(--ca-rim) 0 0 #2b2d30)
+    drop-shadow(calc(var(--ca-rim) * -1) 0 0 #2b2d30)
+    drop-shadow(0 var(--ca-rim) 0 #2b2d30)
+    drop-shadow(0 calc(var(--ca-rim) * -1) 0 #2b2d30);
+  --th-day: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-1950 -2130 3900 4290%27%3E%3Cpath transform=%27rotate(4)%27 fill=%27%23f5222d%27 fill-rule=%27evenodd%27 d=%27M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348zM46 1000L14 -1560L-14 -1560L-46 1000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42zM88.69 344.64L1497.04 121.26L1502.96 154.74L103.31 427.36zM76.82 -362.81L892.43 -812.95L907.57 -787.05L115.18 -297.19zM102.61 892.58L862.61 1050.23L857.39 1079.77L89.39 967.42z%27/%3E%3C/svg%3E");
+  --th-empty-h: 150px;
+  --th-empty: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 320 150%27%3E%3Cpath transform=%27translate(214 118) rotate(4) scale(.062)%27 fill=%27%23f5222d%27 fill-rule=%27evenodd%27 d=%27M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L9 2030L9 1000L-46 1000L-14 -1560L9 -1560L9 -2000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42z%27/%3E%3C/svg%3E");
+  --th-cloth: #2b2d30;
+  --th-yoke: #131415;
+  --th-pipe: #fff;
+  --th-rib: #fff;
+  --th-num: #fff;
+  --th-num-rim: #2b2d30;
+  --th-cloth-ink: #fff;
+  --th-head-ink: #fff;
+  --th-plate-ink: #fff;
+}
+@media (width >= 768px) {
+  [data-worn="canada"] {
+    --ca-rim: 5px;
+    --th-edge-h: 40px;
+  }
+}
+[data-worn="canada"][data-worn-scheme="light"] {
+  --th-field: #fff;
+  --th-ink: #000;
+  --th-dim: #17181a;
+  --th-off: #45484c;
+  --th-line: #000;
+  --th-rim: 4px;
+  --th-edge: repeating-linear-gradient(
+    calc(90deg - var(--cut)),
+    #fff 0px 34px,
+    #fff 34px 38px,
+    #d0111f 38px 206px,
+    #fff 206px 210px,
+    #fff 210px 302px,
+    #fff 302px 306px,
+    #d0111f 306px 328px,
+    #fff 328px 332px,
+    #fff 332px 568px,
+    #fff 568px 572px,
+    #d0111f 572px 646px,
+    #fff 646px 650px,
+    #fff 650px 664px,
+    #fff 664px 668px,
+    #d0111f 668px 978px,
+    #fff 978px 982px
+  );
+  --th-letters: #0a0a0b;
+  --th-poster: linear-gradient(#0a0a0b 0 0);
+  --th-poster-rim: drop-shadow(var(--ca-rim) 0 0 #fff)
+    drop-shadow(calc(var(--ca-rim) * -1) 0 0 #fff)
+    drop-shadow(0 var(--ca-rim) 0 #fff)
+    drop-shadow(0 calc(var(--ca-rim) * -1) 0 #fff);
+  --th-day: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-1950 -2130 3900 4290%27%3E%3Cpath transform=%27rotate(4)%27 fill=%27%23d0111f%27 fill-rule=%27evenodd%27 d=%27M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L90 2030L45 1167A95 95 0 0 1 156 1069L1015 1220L899 900A65 65 0 0 1 919 827L1860 65L1648 -34A65 65 0 0 1 1614 -113L1800 -685L1258 -570A65 65 0 0 1 1185 -608L1080 -855L657 -401A65 65 0 0 1 546 -458L750 -1510L423 -1321A65 65 0 0 1 332 -1348zM46 1000L14 -1560L-14 -1560L-46 1000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42zM88.69 344.64L1497.04 121.26L1502.96 154.74L103.31 427.36zM76.82 -362.81L892.43 -812.95L907.57 -787.05L115.18 -297.19zM102.61 892.58L862.61 1050.23L857.39 1079.77L89.39 967.42z%27/%3E%3C/svg%3E");
+  --th-empty-h: 150px;
+  --th-empty: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 320 150%27%3E%3Cpath transform=%27translate(214 118) rotate(4) scale(.062)%27 fill=%27%23d0111f%27 fill-rule=%27evenodd%27 d=%27M0 -2000L-332 -1348A65 65 0 0 1 -423 -1321L-750 -1510L-546 -458A65 65 0 0 1 -657 -401L-1080 -855L-1185 -608A65 65 0 0 1 -1258 -570L-1800 -685L-1614 -113A65 65 0 0 1 -1648 -34L-1860 65L-919 827A65 65 0 0 1 -899 900L-1015 1220L-156 1069A95 95 0 0 1 -45 1167L-90 2030L0 2030L9 2030L9 1000L-46 1000L-14 -1560L9 -1560L9 -2000zM-88.69 344.64L-1497.04 121.26L-1502.96 154.74L-103.31 427.36zM-76.82 -362.81L-892.43 -812.95L-907.57 -787.05L-115.18 -297.19zM-102.61 892.58L-862.61 1050.23L-857.39 1079.77L-89.39 967.42z%27/%3E%3C/svg%3E");
+  --th-cloth: #fff;
+  --th-yoke: #2b2d30;
+  --th-rib: #2b2d30;
+  --th-num: #0a0a0b;
+  --th-num-rim: #fff;
+  --th-cloth-ink: #000;
+}
+
+/* The leaf is larger than its room: it rises past the top of the number and the
+   field's right edge crops it. */
+[data-worn="canada"] .ui-poster__text:not([data-measure])::before {
+  inset-block: -0.55em -2%;
+  inline-size: 1.5em;
+  background-position: calc(100% + 0.32em) 100%;
+  background-size: auto 100%;
+}
+/* Small words that the leaf reaches stand above it, on a rim of the field. */
+[data-worn="canada"]:not([data-volume="working"], [data-volume="calm"])
+  .ui-stack__block[data-form="open"]
+  :is(.ui-poster__lede, .ui-poster__aside, .ui-strip__press, .ui-strip__fact) {
+  z-index: 1;
+  filter: var(--th-poster-rim);
+}
+[data-worn="canada"] .ui-stack__block[data-form="open"] .ui-poster__lede {
+  position: relative;
+}
+
+/* Rally's Next is painted in no accent, so it asks for the same leaf itself. */
+[data-worn="canada"]:not([data-volume="working"], [data-volume="calm"])
+  .shell-next__jobs
+  .ui-stack__block[data-form="open"]:not(
+    [data-paint="accent"],
+    [data-paint="trouble"],
+    [data-dress],
+    [data-quiet]
+  ) {
+  /* Its field keeps the app's own color under either scheme. */
+  --th-poster-rim: drop-shadow(var(--ca-rim) 0 0 var(--block))
+    drop-shadow(calc(var(--ca-rim) * -1) 0 0 var(--block))
+    drop-shadow(0 var(--ca-rim) 0 var(--block))
+    drop-shadow(0 calc(var(--ca-rim) * -1) 0 var(--block));
+}
+[data-worn="canada"]:not([data-volume="working"], [data-volume="calm"])
+  .shell-next__jobs
+  .ui-stack__block[data-form="open"]:not(
+    [data-paint="accent"],
+    [data-paint="trouble"],
+    [data-dress],
+    [data-quiet]
+  )
+  .ui-poster__text:not([data-measure]) {
+  & .ui-poster__line {
+    filter: var(--th-poster-rim);
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -0.55em calc(var(--pad-r, 0px) * -1) -2% auto;
+    background: var(--th-day) calc(100% + 0.32em) 100% / auto 100% no-repeat;
+    pointer-events: none;
+  }
+}
+
+/* The sweater of the door, My apps and sign-in is filled by the leaf, under the
+   yoke and behind the lock or the number. */
+[data-worn="canada"] .auth-cloth::before,
+[data-worn="canada"]
+  .home-apps__page:not([aria-busy])
+  .home-cloth__cut::before {
+  content: "";
+  position: absolute;
+  inset: calc(170px + var(--yoke-h, 90px) * 0.7) 0 var(--th-edge-h) 70px;
+  background: var(--th-day) 62% 40% / cover no-repeat;
+  pointer-events: none;
+}
+
+/* From 1100 px the rows would tear the leaf in two: there is none, and the
+   rows themselves are red and white in turn, as the flag is. */
+[data-worn="canada"] {
+  --ca-red: #f5222d;
+  --ca-red-ink: #000;
+}
+[data-worn="canada"][data-worn-scheme="light"] {
+  --ca-red: #d0111f;
+  --ca-red-ink: #fff;
+}
+@media (min-width: 1100px) {
+  [data-worn="canada"]
+    .home-apps__page:not([aria-busy])
+    .home-cloth__cut::before {
+    display: none;
+  }
+
+  [data-worn="canada"] .home-apps__hem:not([data-bare]) .home-apps__stripe {
+    --paint: #fff;
+    --dye: #000;
+  }
+  [data-worn="canada"]
+    .home-apps__hem:not([data-bare])
+    .home-apps__stripe:nth-child(odd) {
+    --paint: var(--ca-red);
+    --dye: var(--ca-red-ink);
+  }
+}
+
+/* A waiting strip is held by bars, never twice the same. */
+[data-worn="canada"] .ui-stack__block {
+  --th-tick-h: 4px;
+  --th-tick: repeating-linear-gradient(
+    calc(90deg - var(--cut)),
+    #0000 0px 206px,
+    #0000 206px 210px,
+    #f5222d 210px 274px,
+    #0000 274px 278px,
+    #fff 278px 304px,
+    #0000 304px 308px,
+    #f5222d 308px 688px,
+    #0000 688px 692px,
+    #0000 692px 1592px,
+    #0000 1592px 1596px
+  );
+}
+[data-worn="canada"] .ui-stack__block:nth-child(even) {
+  --th-tick: repeating-linear-gradient(
+    calc(90deg - var(--cut)),
+    #f5222d 0px 38px,
+    #0000 38px 42px,
+    #fff 42px 166px,
+    #0000 166px 170px,
+    #f5222d 170px 184px,
+    #0000 184px 188px,
+    #0000 188px 658px,
+    #0000 658px 662px,
+    #f5222d 662px 1482px,
+    #0000 1482px 1486px
+  );
+}
+[data-worn="canada"][data-volume="working"] .ui-stack__block,
+[data-worn="canada"] [data-volume="working"] .ui-stack__block {
+  --th-tick-h: 3px;
+  --th-tick: linear-gradient(#fff 0 0);
+}
+
+/* The marks at Next: four bars of unequal width. */
+[data-worn="canada"] .shell-bar__slats > i {
+  --th-slat: linear-gradient(90deg, #fff 80%, #0000 0);
+}
+[data-worn="canada"] .shell-bar__slats > i:nth-child(even) {
+  --th-slat: linear-gradient(90deg, #0000 30%, #f5222d 0 70%, #0000 0);
+}
