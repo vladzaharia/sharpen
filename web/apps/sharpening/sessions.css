@@ -102,6 +102,10 @@
   .grind-sessions__next {
     --rise: calc(100cqi * var(--tan, 0));
   }
+  /* The same distance under the head as every poster keeps. */
+  .ui-band__line + .grind-sessions__next {
+    margin-block-start: calc(var(--rise) + 6px);
+  }
   .grind-sessions__time {
     display: flex;
     align-items: flex-end;
