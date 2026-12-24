@@ -371,7 +371,7 @@ export function FilmEditor({
           ) : (
             <div className="gd-film-numbers">{fields.slice(1).map(number)}</div>
           )}
-          <Field label="Focus for player">
+          <Field label="Focus">
             <input
               maxLength={240}
               value={r.focus ?? ""}
@@ -385,7 +385,7 @@ export function FilmEditor({
 
   return (
     <Task
-      title="This game’s reports"
+      title="Game reports"
       paint="plus"
       sign={<PlusMark size="18px" />}
       unsaved={dirty}

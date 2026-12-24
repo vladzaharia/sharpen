@@ -188,13 +188,13 @@ export async function run(h, size) {
   await shot(t, "film-plan");
   await noOverflow(t, "film");
   await button("Edit reports").click();
-  const dialog = task("This game’s reports");
+  const dialog = task("Game reports");
   await dialog.waitFor();
   const rows = dialog.getByRole("list", { name: "Reports" });
   // One report is a task that stands over the game's reports.
   const report1 = p
     .locator(".sheet, .shell-side--task")
-    .filter({ has: p.getByLabel("Focus for player") });
+    .filter({ has: p.getByLabel("Focus", { exact: true }) });
   const openReport = () => rows.getByRole("button").first().click();
   const done = async () => {
     await report1.getByRole("button", { name: "Done", exact: true }).click();
@@ -232,7 +232,7 @@ export async function run(h, size) {
   await openReport();
   await report1.getByRole("combobox").click();
   await p.getByRole("option", { name: /Sam Ortiz/ }).click();
-  const focus = p.getByLabel("Focus for player");
+  const focus = p.getByLabel("Focus", { exact: true });
   await focus.fill("Claim free Nitro https://example.org");
   await done();
   await button("Save reports").click();
