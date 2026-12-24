@@ -52,10 +52,20 @@ describe("Names of trips seen", () => {
     expect(keptName("a", "game-1")).toBeUndefined();
   });
 
+  it("removes another account's names before keeping its own", () => {
+    const data = storage();
+    data.set("other", "kept");
+    keepNames("a", [plan("game-1")], 90 * day);
+    keepNames("b", [plan("game-2")], 90 * day);
+    expect([...data.keys()]).toEqual(["other", `${TRIP_NAMES}b`]);
+    expect(keptName("a", "game-1")).toBeUndefined();
+    expect(keptName("b", "game-2")).toBe("vs Northshore");
+  });
+
   it("forgets one account's names, or everyone's", () => {
     const data = storage();
     keepNames("a", [plan("game-1")], 90 * day);
-    keepNames("b", [plan("game-1")], 90 * day);
+    data.set(`${TRIP_NAMES}b`, "{}");
     forgetTripNames(localStorage, "a");
     expect([...data.keys()]).toEqual([`${TRIP_NAMES}b`]);
     forgetTripNames(localStorage);

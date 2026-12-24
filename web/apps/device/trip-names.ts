@@ -14,6 +14,19 @@ function read(scope: string): Names {
   }
 }
 
+/** A shared computer holds one account's names at a time. */
+function forgetOthers(scope: string) {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(TRIP_NAMES) && key !== TRIP_NAMES + scope)
+        localStorage.removeItem(key);
+    }
+  } catch {
+    // Without storage there are no names to forget.
+  }
+}
+
 /** Notes what each trip is called. A private appointment is never written. */
 export function keepNames(
   scope: string,
@@ -22,6 +35,7 @@ export function keepNames(
   }[],
   now: number,
 ) {
+  forgetOthers(scope);
   const names = read(scope);
   for (const { plan } of entries)
     if (plan.kind !== "busy") names[plan.id] = [planName(plan), plan.end];
