@@ -747,10 +747,7 @@ async function player(t, traffic) {
   await openJob(page, "prep");
   await button(page, "Game prep").click();
   await heading(page, "Game prep");
-  await page
-    .getByRole("button", { name: "Examples" })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Examples" }).first().click();
   await heading(page, "Film room");
   await heading(page, "Teaching example");
   await heading(page, "Recent games");
