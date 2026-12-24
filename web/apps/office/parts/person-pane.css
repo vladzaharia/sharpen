@@ -65,7 +65,7 @@
     text-underline-offset: 3px;
   }
   @media (width < 768px) {
-    .office-person-pane__link.desktop-only {
+    .office-person-pane .office-person-pane__link.desktop-only {
       display: none;
     }
   }
