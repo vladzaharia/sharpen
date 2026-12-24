@@ -127,7 +127,11 @@ const another = (bench: Bench) =>
   });
 
 export default [
-  question("The score has not come in", "how did it end", "2026-12-17T23:15"),
+  question(
+    "The score has not come in",
+    "how did it end",
+    "2026-12-17T23:45",
+  ),
   question(
     "The MVP",
     "Who was the MVP?",
