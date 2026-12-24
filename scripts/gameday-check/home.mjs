@@ -254,9 +254,10 @@ export async function run(h, size) {
     await t.page
       .getByRole("button", { name: "Restore", exact: true })
       .waitFor({ state: "detached" });
-    // The restored game is now the next one, and its own block stands.
+    // The restored game is now the next one, and its own block stands. A day
+    // ahead in the small hours still belongs to tonight.
     await t.page
-      .getByRole("heading", { name: /Tomorrow/, includeHidden: true })
+      .getByRole("heading", { name: /Tonight|Tomorrow/, includeHidden: true })
       .waitFor();
     // Edit from the row, then cancel from the edit sheet.
     // By key: Edit stands where Restore was, and a second pointer press in
@@ -321,7 +322,10 @@ export async function run(h, size) {
     const t = await open(size);
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
-    const nudge = t.page.getByRole("button", { name: "Nudge 2", exact: true });
+    const nudge = t.page.getByRole("button", {
+      name: "Nudge 2 players",
+      exact: true,
+    });
     await nudge.waitFor();
     await noOverflow(t, "nudge");
     await shot(t, "nudge");
@@ -336,7 +340,9 @@ export async function run(h, size) {
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
     await t.written(() =>
-      t.page.getByRole("button", { name: "Nudge 2", exact: true }).click(),
+      t.page
+        .getByRole("button", { name: "Nudge 2 players", exact: true })
+        .click(),
     );
     await t.page.getByText("Too late to nudge").waitFor();
     await shot(t, "nudge-quiet");

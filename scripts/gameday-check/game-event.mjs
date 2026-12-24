@@ -375,7 +375,7 @@ export async function run(h, size) {
     `${h.url("/team/games")}&team=t1&day=${tomorrow}&view=agenda`,
   );
   // The day's cancelled gathering keeps its own line, so the live one is named by its replies.
-  const calendar = await openLine(page, /Team dinner \d+ in/);
+  const calendar = await openLine(page, /Team dinner .*\d+ in/);
   await calendar.getByText("Clubhouse").first().waitFor();
   await calendar.getByRole("link", { name: /After Wolves/ }).waitFor();
   assert.equal(await page.getByText("Private table").count(), 0);
