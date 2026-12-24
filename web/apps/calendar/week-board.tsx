@@ -98,12 +98,12 @@ export function WeekBoard({
   let order = 0;
   return (
     <section
-      className="week-board"
+      className="calendar-week-board"
       aria-label="Week"
       style={{ "--rows": days.length } as CSSProperties}
     >
-      <div className="week-board__full">
-        <p className="week-board__count" role="status">
+      <div className="calendar-week-board__full">
+        <p className="calendar-week-board__count" role="status">
           {hours && hours.count !== null && (
             <>
               <b aria-hidden>{hours.count} fit</b>
@@ -111,16 +111,18 @@ export function WeekBoard({
             </>
           )}
         </p>
-        <div className="week-board__scale" aria-hidden>
+        <div className="calendar-week-board__scale" aria-hidden>
           {SCALE.map((hour) => {
-            const near =
-              hours &&
-              (across(hour) - across(hours.value.from) < 24 ||
-                across(hours.value.to) - across(hour) < 24);
+            const room = hours
+              ? Math.min(
+                  across(hour) - across(hours.value.from),
+                  across(hours.value.to) - across(hour),
+                )
+              : 100;
             return (
               <span
                 key={hour}
-                data-near={near || undefined}
+                data-near={room < 24 ? "" : room < 32 ? "narrow" : undefined}
                 style={{ left: `${across(hour)}%` }}
               >
                 {hour === 12 ? "Noon" : hourWord(hour)}
@@ -131,27 +133,27 @@ export function WeekBoard({
         {days.map(({ day, weekday, date, today, marks }) => (
           <div
             key={day}
-            className="week-board__day"
+            className="calendar-week-board__day"
             data-off={(hours && !dayFits(day, hours.value.days)) || undefined}
             data-only={day === only || undefined}
           >
             <button
               type="button"
-              className="week-board__date"
+              className="calendar-week-board__date"
               aria-pressed={day === only}
               data-today={today || undefined}
               onClick={() => chooseDay(day)}
             >
               <small>{weekday}</small> {date}
             </button>
-            <div className="week-board__track">
+            <div className="calendar-week-board__track">
               {marks.map((mark) => {
                 const { plate } = mark;
                 if (!plate)
                   return (
                     <span
                       key={mark.key}
-                      className="week-board__plan"
+                      className="calendar-week-board__plan"
                       role="img"
                       aria-label={mark.label}
                       style={span(mark.from, mark.to)}
@@ -168,7 +170,7 @@ export function WeekBoard({
                   <button
                     key={mark.key}
                     type="button"
-                    className="week-board__mark"
+                    className="calendar-week-board__mark"
                     aria-label={mark.label}
                     aria-pressed={on}
                     data-taken={mark.taken || undefined}
@@ -198,13 +200,13 @@ export function WeekBoard({
           </div>
         ))}
         {hours && (
-          <div className="week-board__limits" ref={track}>
+          <div className="calendar-week-board__limits" ref={track}>
             <span
-              className="week-board__shade"
+              className="calendar-week-board__shade"
               style={{ left: 0, width: `${across(hours.value.from)}%` }}
             />
             <span
-              className="week-board__shade"
+              className="calendar-week-board__shade"
               style={{ right: 0, width: `${100 - across(hours.value.to)}%` }}
             />
             {flag("from", hours)}
@@ -212,7 +214,7 @@ export function WeekBoard({
           </div>
         )}
       </div>
-      <div className="week-board__fold">
+      <div className="calendar-week-board__fold">
         {days.map(({ day, weekday, date, today, marks }) => {
           const held = marks.filter(({ plate }) => plate);
           return (
@@ -265,7 +267,7 @@ function Flag({
     <button
       type="button"
       role="slider"
-      className="week-board__flag"
+      className="calendar-week-board__flag"
       data-end={end}
       aria-label={ENDS[end]}
       aria-valuemin={FIRST}

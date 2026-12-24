@@ -14,12 +14,12 @@
     grid-template-columns: minmax(0, 1fr);
     padding-block-end: calc(100cqi * var(--tan) + 8px);
   }
-  .calendar-schedule__top > .week-board {
+  .calendar-schedule__top > .calendar-week-board {
     margin-inline: var(--pad) var(--pad-r);
   }
   /* With the height for both, the week stays while its items pass under it. */
   @media (min-height: 1100px), (min-height: 860px) and (min-width: 68.75em) {
-    .calendar-schedule:has(.week-board) .calendar-schedule__top {
+    .calendar-schedule[data-board] .calendar-schedule__top {
       position: sticky;
       inset-block-start: calc(var(--head, 0px) + var(--safe-top, 0px));
       z-index: 4;
@@ -34,7 +34,7 @@
   }
   /* A wide window's main area has nothing over it. */
   @media (min-width: 68.75em) {
-    .calendar-schedule:has(.week-board) .calendar-schedule__top {
+    .calendar-schedule[data-board] .calendar-schedule__top {
       inset-block-start: 0;
     }
   }
@@ -224,18 +224,18 @@
   }
   /* Under the week that stays, as high as the week is. */
   @media (min-height: 1100px), (min-height: 860px) and (min-width: 68.75em) {
-    .calendar-schedule:has(.week-board) [data-form="open"] {
+    .calendar-schedule[data-board] [data-form="open"] {
       --under: 1;
       scroll-margin-block-start: calc(var(--head) + var(--safe-top) + 25rem);
     }
   }
   @media (min-height: 860px) and (min-width: 68.75em) {
-    .calendar-schedule:has(.week-board) [data-form="open"] {
+    .calendar-schedule[data-board] [data-form="open"] {
       scroll-margin-block-start: 27.5rem;
     }
   }
   @media (min-height: 1200px) and (min-width: 68.75em) {
-    .calendar-schedule:has(.week-board) [data-form="open"] {
+    .calendar-schedule[data-board] [data-form="open"] {
       scroll-margin-block-start: 32rem;
     }
   }

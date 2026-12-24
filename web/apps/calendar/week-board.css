@@ -1,19 +1,19 @@
 @layer screens {
   /* On a phone the days are as low as a finger can still tell apart. */
-  .week-board {
+  .calendar-week-board {
     --label: 52px;
     --row: 28px;
     min-inline-size: 0;
     margin-block-start: 6px;
   }
-  .week-board__full {
+  .calendar-week-board__full {
     position: relative;
     display: grid;
     padding-block-start: 32px;
     user-select: none;
     -webkit-user-select: none;
   }
-  .week-board__count {
+  .calendar-week-board__count {
     position: absolute;
     inset-block-start: 0;
     inset-inline-start: 0;
@@ -23,13 +23,14 @@
     font-stretch: 78%;
     font-variant-numeric: tabular-nums;
   }
-  .week-board__scale {
+  .calendar-week-board__scale {
+    container: week-scale / inline-size;
     position: absolute;
     inset: 0 0 auto var(--label);
     block-size: 32px;
     pointer-events: none;
   }
-  .week-board__scale span {
+  .calendar-week-board__scale span {
     position: absolute;
     inset-block-start: 5px;
     color: var(--muted);
@@ -38,16 +39,21 @@
     translate: -50% 0;
     transition: opacity 140ms;
   }
-  .week-board__scale span[data-near] {
+  .calendar-week-board__scale span[data-near=""] {
     opacity: 0;
   }
-  .week-board__day {
+  @container week-scale (max-width: 16rem) {
+    .calendar-week-board__scale span[data-near="narrow"] {
+      opacity: 0;
+    }
+  }
+  .calendar-week-board__day {
     display: grid;
     grid-template-columns: var(--label) minmax(0, 1fr);
     block-size: var(--row);
     border-block-start: 1px solid var(--line);
   }
-  .week-board__date {
+  .calendar-week-board__date {
     margin: 0;
     border: 0;
     padding: 0;
@@ -60,23 +66,23 @@
     white-space: nowrap;
     transition: opacity 140ms;
   }
-  .week-board__date small {
+  .calendar-week-board__date small {
     display: inline-block;
     inline-size: 30px;
     color: var(--muted);
     font: 650 var(--t-small) / 1 var(--body);
   }
-  .week-board__day[data-off] .week-board__date {
+  .calendar-week-board__day[data-off] .calendar-week-board__date {
     opacity: 0.5;
   }
-  .week-board__track {
+  .calendar-week-board__track {
     position: relative;
     background: var(--ground);
   }
-  .week-board__day:nth-child(even) .week-board__track {
+  .calendar-week-board__day:nth-child(even) .calendar-week-board__track {
     background: var(--surface);
   }
-  .week-board__plan {
+  .calendar-week-board__plan {
     position: absolute;
     inset-block: 3px;
     display: grid;
@@ -85,11 +91,11 @@
     box-shadow: inset 0 0 0 1.5px var(--line-strong);
     color: var(--frost);
   }
-  .week-board__plan > * {
+  .calendar-week-board__plan > * {
     inline-size: 18px;
     block-size: 18px;
   }
-  .week-board__mark {
+  .calendar-week-board__mark {
     position: absolute;
     inset-block: 2px;
     z-index: 2;
@@ -101,7 +107,7 @@
     clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
     cursor: pointer;
   }
-  .week-board__mark i {
+  .calendar-week-board__mark i {
     position: absolute;
     inset-block: 0;
     display: grid;
@@ -110,11 +116,11 @@
     background: var(--paint);
     clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   }
-  .week-board__mark svg {
+  .calendar-week-board__mark svg {
     inline-size: 17px;
     block-size: 17px;
   }
-  .week-board__mark::before {
+  .calendar-week-board__mark::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -123,33 +129,33 @@
     transition: opacity 140ms;
   }
   /* What fits stands out from the board in every theme. */
-  .week-board__mark[data-fits] {
+  .calendar-week-board__mark[data-fits] {
     color: var(--ground);
   }
-  .week-board__mark[data-fits]::before,
-  .week-board__mark[data-fits] i {
+  .calendar-week-board__mark[data-fits]::before,
+  .calendar-week-board__mark[data-fits] i {
     background: var(--snow);
   }
-  .week-board__mark:is(:hover, :focus-visible)::before {
+  .calendar-week-board__mark:is(:hover, :focus-visible)::before {
     opacity: 0.8;
   }
-  .week-board__mark:focus-visible {
+  .calendar-week-board__mark:focus-visible {
     outline: 2px solid var(--snow);
     outline-offset: -2px;
   }
-  .week-board__limits {
+  .calendar-week-board__limits {
     position: absolute;
     inset: 0 0 0 var(--label);
     pointer-events: none;
   }
-  .week-board__shade {
+  .calendar-week-board__shade {
     position: absolute;
     inset-block: 32px 0;
     z-index: 3;
     background: var(--ground);
     opacity: 0.66;
   }
-  .week-board__flag {
+  .calendar-week-board__flag {
     position: absolute;
     inset-block-start: -6px;
     z-index: 4;
@@ -163,11 +169,11 @@
     pointer-events: auto;
     touch-action: none;
   }
-  .week-board__flag[data-end="to"] {
+  .calendar-week-board__flag[data-end="to"] {
     justify-content: flex-end;
     translate: -100% 0;
   }
-  .week-board__flag b {
+  .calendar-week-board__flag b {
     margin-block-start: 6px;
     block-size: 26px;
     padding: 5px 13px 5px 6px;
@@ -178,11 +184,11 @@
     font-stretch: 78%;
     white-space: nowrap;
   }
-  .week-board__flag[data-end="to"] b {
+  .calendar-week-board__flag[data-end="to"] b {
     padding: 5px 6px 5px 13px;
     clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%);
   }
-  .week-board__flag::after {
+  .calendar-week-board__flag::after {
     content: "";
     position: absolute;
     inset-block-start: 14px;
@@ -192,36 +198,36 @@
     background: var(--snow);
     pointer-events: none;
   }
-  .week-board__flag[data-end="to"]::after {
+  .calendar-week-board__flag[data-end="to"]::after {
     inset-inline: auto 0;
   }
-  .week-board__flag:is(:hover, [data-held]) :is(b),
-  .week-board__flag:is(:hover, [data-held])::after {
+  .calendar-week-board__flag:is(:hover, [data-held]) :is(b),
+  .calendar-week-board__flag:is(:hover, [data-held])::after {
     background: var(--accent);
   }
-  .week-board__date:is(:hover, :focus-visible, [data-today]) {
+  .calendar-week-board__date:is(:hover, :focus-visible, [data-today]) {
     color: var(--accent-text, var(--accent));
   }
-  .week-board__date[aria-pressed="true"] {
+  .calendar-week-board__date[aria-pressed="true"] {
     background: var(--accent);
     color: var(--on-accent);
     clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   }
-  .week-board__date[aria-pressed="true"] small {
+  .calendar-week-board__date[aria-pressed="true"] small {
     color: inherit;
   }
-  .week-board__date {
+  .calendar-week-board__date {
     padding-inline-start: 4px;
     margin-inline-start: -4px;
   }
 
   /* One row of days, where the week would leave no room for what is on them. */
-  .week-board__fold {
+  .calendar-week-board__fold {
     display: none;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
   }
-  .week-board__fold button {
+  .calendar-week-board__fold button {
     display: grid;
     justify-items: center;
     align-content: start;
@@ -234,76 +240,80 @@
     cursor: pointer;
     clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   }
-  .week-board__fold small {
+  .calendar-week-board__fold small {
     color: var(--muted);
     font: 650 var(--t-small) / 1 var(--body);
   }
-  .week-board__fold b {
+  .calendar-week-board__fold b {
     font: 850 1.375rem / 1 var(--heading);
     font-stretch: 74%;
     font-variant-numeric: tabular-nums;
   }
-  .week-board__fold [data-today] b {
+  .calendar-week-board__fold [data-today] b {
     color: var(--accent-text, var(--accent));
   }
-  .week-board__fold button > span {
+  .calendar-week-board__fold button > span {
     display: flex;
     gap: 2px;
     block-size: 6px;
   }
-  .week-board__fold i {
+  .calendar-week-board__fold i {
     inline-size: 8px;
     background: var(--paint);
-    transform: skewX(-24deg);
+    transform: skewX(calc(var(--cut) * 5));
   }
-  .week-board__fold button:is(:hover, :focus-visible) {
+  /* A light paint on a light day has a rim. */
+  .calendar-week-board__fold i:where([data-scheme="light"] *) {
+    box-shadow: inset 0 0 0 1.5px var(--muted);
+  }
+  .calendar-week-board__fold button:is(:hover, :focus-visible) {
     background: var(--line);
   }
-  .week-board__fold button[aria-pressed="true"] {
+  .calendar-week-board__fold button[aria-pressed="true"] {
     background: var(--accent);
     color: var(--on-accent);
   }
-  .week-board__fold button[aria-pressed="true"] :is(small, b) {
+  .calendar-week-board__fold button[aria-pressed="true"] :is(small, b) {
     color: inherit;
   }
-  .week-board__fold button[aria-pressed="true"] i {
+  .calendar-week-board__fold button[aria-pressed="true"] i {
     background: var(--on-accent);
   }
   @media (max-height: 719px) {
-    .week-board__full {
+    .calendar-week-board__full {
       display: none;
     }
-    .week-board__fold {
+    .calendar-week-board__fold {
       display: grid;
     }
   }
   @container (min-width: 640px) {
-    .week-board {
+    .calendar-week-board {
       --label: 66px;
       --row: 34px;
     }
-    .week-board__date small {
+    .calendar-week-board__date small {
       inline-size: 34px;
     }
-    .week-board__plan > *,
-    .week-board__mark svg {
+    .calendar-week-board__plan > *,
+    .calendar-week-board__mark svg {
       inline-size: 21px;
       block-size: 21px;
     }
   }
   @media (min-height: 1200px) {
     @container (min-width: 640px) {
-      .week-board {
+      .calendar-week-board {
         --row: 42px;
       }
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .week-board__mark {
+    .calendar-week-board__mark {
       animation: week-board-in 340ms cubic-bezier(0.2, 0.85, 0.25, 1) backwards;
       animation-delay: calc(60ms + var(--at) * 30ms);
     }
-    .week-board__mark[data-taken] {
+    .calendar-week-board__mark[data-taken] {
       animation: week-board-land 460ms cubic-bezier(0.2, 0.85, 0.25, 1);
     }
   }

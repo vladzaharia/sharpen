@@ -297,12 +297,15 @@ export function Calendar({
     !incomplete &&
     !ice.items.some(({ key }) => key === asked);
 
+  const hasBoard = view === "agenda" && !finds?.shut;
+
   return (
     <FindsIce value={!!finder?.can && ice.types.length > 0}>
       <div
         className="calendar-schedule"
         {...position}
         data-open={open ? "" : undefined}
+        data-board={hasBoard ? "" : undefined}
       >
         <Styles href={styles} />
         <Styles href={opened} />
@@ -358,7 +361,7 @@ export function Calendar({
                 : undefined
             }
           />
-          {view === "agenda" && !finds?.shut && (
+          {hasBoard && (
             <WeekBoard
               days={board}
               hours={finds?.hours}

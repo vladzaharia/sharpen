@@ -152,7 +152,12 @@ export const openDepth = ({ pageDetail, __TSR_index }: Entry) =>
 export function openMark(entry: Entry, field: string, replace: boolean) {
   const depth = replace ? openDepth(entry) : 1;
   return depth
-    ? { field, depth, index: entry.__TSR_index + (replace ? 0 : 1) }
+    ? {
+        field,
+        depth,
+        index: entry.__TSR_index + (replace ? 0 : 1),
+        inList: true,
+      }
     : undefined;
 }
 
