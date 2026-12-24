@@ -387,7 +387,7 @@ describe("Open ice film", () => {
     const review = { event: ice, preview };
     const html = dialog(review);
     expect(html).toMatch(/Cancel.*Analyze</);
-    expect(html).toMatch(/6.*credits.*Yours/);
+    expect(html).toMatch(/6.*credits.*Your credits/);
     expect(html).not.toMatch(/price|USD|\$|fixture|confirmation/i);
     expect(approval(review, { ...ice, going: true })).toEqual({
       ...action,
@@ -441,6 +441,20 @@ describe("Open ice film", () => {
           false,
         ),
       ).toThrow();
+  });
+
+  it("names a payer only for a Captain or Alternate, and holds the reply to it", () => {
+    const own = { ...action, payer: "player" as const };
+    expect(verifyPreview(team, own, preview, true)).toBe(preview);
+    expect(() =>
+      verifyPreview(team, own, { ...preview, payer: "team" }, true),
+    ).toThrow();
+    expect(() => verifyPreview(team, action, preview, true)).toThrow();
+    expect(approval({ event: ice, preview }, ice, true)).toMatchObject({
+      action: "run",
+      payer: "player",
+    });
+    expect(approval({ event: ice, preview }, ice)).not.toHaveProperty("payer");
   });
 
   it("keeps both #0 colors distinct, with no personal claims or names in the shared view", () => {

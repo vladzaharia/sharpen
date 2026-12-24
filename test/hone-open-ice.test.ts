@@ -272,6 +272,33 @@ it("lets a Captain or Alternate pay with the team's or their own credits, once",
     ]);
   }));
 
+it("quotes a Captain an account that is short and still refuses the run", () =>
+  inside(({ preview, run, sql }) => {
+    reserveCredits(
+      sql,
+      { teamId, userId: null, reference: "all", amount: 300, feature: "dropIn" },
+      iceNow,
+    );
+    const club = preview(staff, 0, id, "team");
+    expect(club).toMatchObject({ payer: "team", credits: 6 });
+    expect(() => run(staff, club, "team")).toThrow(/Your team has 0 credits/);
+    const own = preview(staff, 0, other, "player");
+    run(staff, own, "player");
+    expect(
+      sql.exec("SELECT job_id FROM hone_budget_jobs").toArray(),
+    ).toHaveLength(1);
+  }));
+
+it("says who paid: the team to anyone, a person only to themself", () =>
+  inside(({ preview, run, list }) => {
+    run(staff, preview(staff, 0, id, "player"), "player");
+    run(staff, preview(staff, 1, other, "team"), "team");
+    const paid = (actor: CoachingActor) =>
+      list(actor).events.map((e) => e.paid);
+    expect(paid(staff)).toEqual(["player", "team"]);
+    expect(paid(player)).toEqual([undefined, "team"]);
+  }));
+
 it("needs a new preview for a changed payer", () =>
   inside(({ preview, run, sql }) => {
     const club = preview(staff, 0, id, "team");

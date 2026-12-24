@@ -12,6 +12,7 @@ import { parseTeamId } from "../src/team/discord";
 import { guildId, interaction, nextId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { partsOf } from "./message-aggregate";
+import { messageViolations } from "./message-rules";
 import { outbound } from "./setup";
 
 const team = "00000000-0000-4000-8000-000000000001";
@@ -87,7 +88,12 @@ beforeEach(async () => {
 });
 afterEach(() => expect(outbound).not.toHaveBeenCalled());
 
-type Option = { label: string; value: string; description?: string };
+type Option = {
+  label: string;
+  value: string;
+  description?: string;
+  default?: boolean;
+};
 type Control = {
   label?: string;
   placeholder?: string;
@@ -98,6 +104,7 @@ type Control = {
 function view(reply: object) {
   const { type, data } = reply as { type: number; data: Message };
   expect([4, 7]).toContain(type);
+  expect(messageViolations(data)).toEqual([]);
   const { lines, controls } = partsOf(data);
   const items = controls as Control[];
   const has = (name: string) =>
@@ -351,10 +358,9 @@ it.each([
     expect(first.text).toContain("Captains and Alternates");
     expect(first.text).toContain(`${minutes} min of video`);
     expect(first.text).toContain(
-      minutes === 60
-        ? "6 credits from your balance"
-        : "15 credits from the team",
+      minutes === 60 ? "6 credits · Your credits" : "15 credits",
     );
+    expect(first.has("Credits from")).toBe(minutes !== 60);
     const order = await db((sql) => {
       const row = sql
         .exec<{ result: string }>(
@@ -409,6 +415,60 @@ it.each([
     expect((await session(peer, train, kind)).text).toContain("Starting");
   },
 );
+
+it("lets a Captain or Alternate choose whose credits pay and names them after", async () => {
+  const first = await ask(captain, group);
+  const choices = first.options("Credits from");
+  expect(choices).toMatchObject([
+    { label: "Team credits", default: true },
+    { label: "My credits", default: false },
+  ]);
+  for (const o of choices) expect(o.description).toMatch(/^\d+ (left|short)$/);
+  const own = await click(first.id("Credits from"), captain, "player");
+  expect(own.options("Credits from")).toMatchObject([
+    { default: false },
+    { default: true },
+  ]);
+  expect((await click(first.id("Request review"), captain)).text).toContain(
+    "expired",
+  );
+  const done = await click(own.id("Request review"), captain);
+  expect(done.text).toContain("Your credits");
+  await db((sql) =>
+    expect(
+      sql.exec("SELECT account,state FROM credit_entries").toArray(),
+    ).toEqual([{ account: userId, state: "reserved" }]),
+  );
+  // Someone else's own credits are never named.
+  const other = member(peer.user.id, [role, alternateRoleId]);
+  const seen = await session(other, group, KIND_NAMES["stick-puck"]);
+  expect(seen.text).toContain("Starting");
+  expect(seen.text).not.toContain("credits");
+});
+
+it("holds back the request while the chosen credits are short", async () => {
+  await db((sql) =>
+    sql.exec(
+      "INSERT INTO credit_entries(reference,team_id,account,amount,included,feature,state,month,created_at,settled_at) VALUES('spent',?,?,100000,100000,'dropIn','used','2026-12',?,?)",
+      team,
+      userId,
+      iceNow,
+      iceNow,
+    ),
+  );
+  const first = await ask(captain, group);
+  const own = await click(first.id("Credits from"), captain, "player");
+  expect(own.options("Credits from")[1]?.description).toMatch(/ short$/);
+  const buttons = (page: Page) =>
+    partsOf(page.data).controls as { label?: string; disabled?: boolean }[];
+  const request = (page: Page) =>
+    buttons(page).find((b) => b.label === "Request review");
+  expect(request(own)?.disabled).toBe(true);
+  const back = await click(own.id("Credits from"), captain, "team");
+  expect(back.options("Credits from")[0]?.description).toMatch(/ left$/);
+  expect(request(back)?.disabled).toBeFalsy();
+  await noHold();
+});
 
 it("retires an old confirmation on replacement, cancellation and expiry", async () => {
   const first = await ask();

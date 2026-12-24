@@ -228,12 +228,15 @@ export function reviewOrder(
       ),
       changed,
     );
-    checkFilmCredits(
-      sql,
-      who,
-      { ...first, amount: charges.reduce((n, c) => n + c.amount, 0) },
-      false,
-    );
+    // A Captain or Alternate is quoted open ice the account cannot cover, so
+    // that they can pick the other one. The confirmation checks it again.
+    if (!ice || !who.staff || confirm !== undefined)
+      checkFilmCredits(
+        sql,
+        who,
+        { ...first, amount: charges.reduce((n, c) => n + c.amount, 0) },
+        false,
+      );
   }
   const confirmation = pending?.confirmation ?? crypto.randomUUID();
   const dispatch: VideoDispatch[] = [];

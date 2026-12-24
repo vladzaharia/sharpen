@@ -39,6 +39,7 @@ type Job = {
   playable: number;
   reviewed: number | null;
   seconds: number | null;
+  account: string | null;
 };
 type Link = {
   job: string;
@@ -58,7 +59,8 @@ function records(sql: Sql, a: CoachingActor, session?: string) {
     CASE WHEN ${publishedReplay("?2")} AND ((j.state='complete' AND j.active=1) OR
       (j.state IN ('failed','uncertain') AND j.active=0 AND json_type(j.coverage,'$.replayOnly')='true')) THEN 1 ELSE 0 END playable,
     CASE WHEN json_valid(j.coverage) THEN json_extract(j.coverage,'$.screening.reviewed') END reviewed,
-    CASE WHEN json_valid(j.coverage) THEN json_extract(j.coverage,'$.screening.reviewedSeconds') END seconds
+    CASE WHEN json_valid(j.coverage) THEN json_extract(j.coverage,'$.screening.reviewedSeconds') END seconds,
+    (SELECT c.account FROM credit_entries c WHERE c.team_id=j.team_id AND c.reference='hone:'||j.id AND c.state<>'released') account
     FROM hone_jobs j WHERE j.team_id=?1 AND ${iceFixtureSql} AND j.ends_at<=?2
     AND (?3 IS NULL OR json_extract(j.request,'$.sessionId')=?3)
     ORDER BY j.ends_at DESC,j.created DESC,j.rowid DESC`,
@@ -100,6 +102,9 @@ function detail(a: CoachingActor, j: Job, links: Link[]): IceSession {
     going: false,
     requestable: false,
     status: j.state,
+    // Nobody learns that another player paid.
+    ...(j.account === "" && { paid: "team" as const }),
+    ...(j.account === a.userId && { paid: "player" as const }),
     ...(j.playable && { replay: `game-${j.id}` }),
   };
   if (j.state !== "complete" || !j.active || !j.playable) return event;
