@@ -257,6 +257,7 @@ function StrideCalendar({ home }: { home: boolean }) {
         <Calendar
           publicIceGuide
           finder={finder}
+          icy={moduleOn(scope, "stick-puck")}
           guild={guild}
           range={range}
           search={search}
