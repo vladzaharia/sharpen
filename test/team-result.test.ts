@@ -209,6 +209,7 @@ describe("game details scoring", () => {
         time: "5:00",
         scorer: "Ann",
         numeral: "00",
+        scorerId: "ann",
         mine: true,
         assists: ["Ann"],
         assistNumerals: ["0"],

@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { PHONE_REFUSED } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
+import { spellingsOf } from "../people/facts";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { cannotContact, hasBlocked } from "./contact";
 import { phoneSetMessage } from "./dm-messages";
@@ -280,12 +281,7 @@ export function setPhone(
             role,
             next,
             actor.guildName,
-            sql
-              .exec<{ name: string }>(
-                "SELECT name FROM people WHERE id = ?",
-                actorPersonId,
-              )
-              .toArray()[0]?.name,
+            spellingsOf(sql, [actorPersonId]).get(actorPersonId)?.[0],
           ),
         },
       );

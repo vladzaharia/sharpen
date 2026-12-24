@@ -40,6 +40,7 @@ import {
   textEmoji,
 } from "../emojis";
 import { InputError } from "../errors";
+import { spellingsOf } from "../people/facts";
 import type {
   AllowedMentions,
   Interaction,
@@ -3014,12 +3015,9 @@ const dealtReply = (
   rows: MessageRows,
 ) => {
   const by = endedByAnother(alert, personId)
-    ? core.storage.sql
-        .exec<{ name: string }>(
-          "SELECT name FROM people WHERE id = ?",
-          alert.claimed_by,
-        )
-        .toArray()[0]?.name
+    ? spellingsOf(core.storage.sql, [alert.claimed_by ?? ""]).get(
+        alert.claimed_by ?? "",
+      )?.[0]
     : undefined;
   const custom = rows[0]?.components[0];
   return by && alert.resolved_at !== null && custom && "custom_id" in custom

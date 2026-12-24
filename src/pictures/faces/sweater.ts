@@ -1,3 +1,4 @@
+import { sweaterName } from "../../../packages/ui/src/sweater-name";
 import {
   type Club,
   escapeXml,
@@ -58,7 +59,7 @@ export function sweater(
   const c = sweaterPaint(club, kit);
   const seam = `fill="none" stroke="${c.seam}" stroke-width="2.4" stroke-linejoin="round"`;
   const sleeve = `<path d="${SLEEVE}" fill="${c.body}"/><g clip-path="url(#${id}b)"><path d="M136 10H180V54L146 62Z" fill="${c.yoke}"/><path d="M140 66 178 56 179 61 141 71ZM148 100 190 89 191.5 95 149.5 106ZM156 129 198 118 199.5 124 157.5 135Z" fill="${c.line}"/><path d="M151 110 193 99 197 114 155 125Z" fill="${c.stripe}"/><path d="M160 145 196 135.5 200 150 164 158Z" fill="${c.yoke}"/><path d="M144 60 166 151 158 158 140 84Z" fill="#05090d" opacity=".22"/></g><path d="${SLEEVE}" ${seam}/>`;
-  const name = writable(who).toUpperCase();
+  const name = writable(sweaterName(who ?? "")).toUpperCase();
   const num = writable(number).slice(0, 2);
   const level = { level: true };
   const back =

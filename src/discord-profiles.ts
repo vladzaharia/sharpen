@@ -5,6 +5,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
+import { sweaterName } from "../packages/ui/src/sweater-name";
 import { HOLLOW_CHANGE_DETAIL, passesPerBlade } from "./copy";
 import { dayLabel, gameDateTime, monthOf } from "./core/game-clock";
 import type { ProfileSection } from "./core/module";
@@ -102,7 +103,8 @@ export function registrationModal(
         default: !profile.team || Boolean(profile.person.team_override),
       },
     );
-  const others = free.filter((value) => value !== profile.person.number);
+  const number = profile.person.stored_number ?? profile.person.number;
+  const others = free.filter((value) => value !== number);
   return {
     type: 9,
     data: new ModalBuilder()
@@ -121,7 +123,7 @@ export function registrationModal(
               input(
                 "number",
                 "Jersey number",
-                profile.person.stored_number || profile.person.number,
+                number,
                 2,
                 true,
                 others.length
@@ -151,10 +153,7 @@ export function registrationModal(
       )
       .toJSON(),
   };
-}
-/** "Name on the back", without the first names. */
-const onTheBack = (name: string) => name.trim().split(/\s+/).at(-1) ?? "";
-/** Controls of the card that stand in Next, Everything or Training, or on a button of its own. */
+} /** Controls of the card that stand in Next, Everything or Training, or on a button of its own. */
 const ELSEWHERE =
   /^tm:(?:me|dm:\d+):-:(?:ranks|my-games|stats|leaders|train|phone-change)$/;
 const ways = (profile: { guildId: string }, team: boolean): Buttons =>
@@ -281,7 +280,7 @@ export function profileMessage(
           face: {
             face: "sweater",
             alt: `Your sweater, number ${number}`,
-            data: { us: card.club, who: onTheBack(name), number },
+            data: { us: card.club, who: sweaterName(name), number },
           },
         },
         body,

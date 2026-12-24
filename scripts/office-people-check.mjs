@@ -1,454 +1,837 @@
+// The People page. Run alone against a preview; SHARPEN_BROWSER names the engine.
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import {
+  assertLayerFits,
   assertStyleOrder,
-  avatarHash,
   fixtureMedia,
 } from "./browser-media.mjs";
-import { playersFixture } from "./office-fixture.mjs";
-import { officeRead } from "./office-home-fixture.mjs";
-import { openStaffActions, refreshOffice } from "./office-navigation.mjs";
-import { administrator } from "./staff-fixture.mjs";
+import { chromium, webkit } from "./browsers.mjs";
+import {
+  guildId,
+  member,
+  officeReads,
+  peopleList,
+  peopleOf,
+  peopleRows,
+  playersFixture,
+  reviewMatches,
+  team,
+} from "./office-fixture.mjs";
 
-const guildId = "100000000000000002";
-const manager = {
-  administrator: false,
-  manager: true,
-  operator: false,
-  scheduler: false,
-};
-const clubs = [
-  {
-    id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
-    name: "Ice Owls",
-    logo_emoji_id: "100000000000000007",
-  },
-  {
-    id: "5c4533ae-612f-4a56-9e89-249a55dac16d",
-    name: "Ice Dogs",
-    logo_emoji_id: null,
-  },
-];
-
-function member(i, operator) {
-  const name =
-    [
-      "Alex Skater",
-      "Bo Lewis",
-      "Cameron",
-      "Dee Martin",
-      "Grace Liu",
-      "Jo Park",
-      "Kim Lee",
-      "Lu Chen",
-      "María-José Gunnarsson-Schönberger García",
-    ][i] ?? `Taylor ${i}`;
-  const team = clubs[i % 2];
-  return {
-    discord_id: String(100000000000000101n + BigInt(i)),
-    discord_name: name.split(" ")[0],
-    name,
-    avatar: i === 0 ? avatarHash : null,
-    person: {
-      id: `431ea52a-0001-4000-8000-0000000${String(i).padStart(5, "0")}`,
-      name,
-      number: i === 2 ? "" : String(i === 1 ? "00" : i % 100),
-      team_id: team.id,
-      team_override: "",
-    },
-    team,
-    team_name: team.name,
-    registered_at: i === 2 ? null : Date.UTC(2030, 0, 1, 2),
-    preferred_hollow: operator ? "fire-5_8" : null,
-    current_hollow: null,
-    used_hollows: [],
-    history: [],
-    reservations: [],
-    codes: [],
-  };
-}
-
-/** Home links to the same server-side subset the directory pages and searches. */
-export async function checkOfficePeople(browser, origin, fixture, output) {
+/** The People page: the list, a person beside it, the row's menu, letters and the two links. */
+export async function checkOfficePeople(browser, origin, _fixture, output) {
   const context = await browser.newContext({
-    hasTouch: true,
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 1440, height: 900 },
     reducedMotion: "reduce",
     timezoneId: "Europe/Stockholm",
   });
   const page = await context.newPage();
   const failures = [];
   const writes = [];
-  const requests = [];
-  let live = administrator;
-  let error;
-  let empty = false;
-  let hold;
-  let sync;
-  let progress;
-  let denyWrite = false;
+  const reads = [];
+  let letter = "player";
+  let broken = false;
   page.on("pageerror", (e) => failures.push(e.message));
   await fixtureMedia(page);
+  await officeReads(page);
   await page.route(`${origin}/api/**`, async (route) => {
-    const req = route.request();
-    const { pathname, searchParams: params } = new URL(req.url());
-    const json = (payload) => route.fulfill({ json: payload });
-    const common = {
-      timeZone: "America/Los_Angeles",
-      csrf: "fixture-csrf",
-      guildId,
-      enabledModules: fixture.enabledModules,
-      hollows: fixture.hollows,
-      teams: clubs,
-      ...live,
-    };
-    if (pathname === "/api/profile-action" && req.method() === "POST" && sync) {
-      writes.push(req.postDataJSON());
-      await sync.promise;
-      if (denyWrite) {
-        live = manager;
-        return route.fulfill({
-          status: 403,
-          json: { error: "Operator access required." },
-        });
-      }
-      return json({ saved: true });
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    if (request.method() !== "GET") {
+      const body = request.postDataJSON();
+      writes.push(body);
+      if (body.action === "rank-set") letter = body.rank;
+      if (body.action === "rank-clear") letter = "player";
+      return route.fulfill({ json: { saved: true } });
     }
-    if (req.method() === "GET") {
-      // This staff server is known. Only a mistaken trip to My profile
-      // would look up member servers while opening someone from People.
-      if (pathname === "/api/servers")
-        return json({
-          servers: [{ id: guildId, name: "Ice Owls", ...administrator }],
-        });
-      if (pathname === "/api/profile") {
-        if (!params.has("id"))
-          return json({
-            ...common,
-            settings: true,
-            player: true,
-            gameday: false,
-            profile: member(14, live.operator),
-          });
-        const profile = member(0, live.operator);
-        if (
-          params.get("id") === profile.discord_id &&
-          params.get("guild") === guildId
-        )
-          return json({ ...common, profile, events: [] });
-      }
-      if (pathname === "/api/apps") return json({ apps: [] });
-      // The open person's place in the teams; this person is on none of them.
-      if (pathname === "/api/team/players")
-        return json({ ...playersFixture, players: [] });
-      if (pathname === "/api/setup") return json({ offered: false });
-      // What This week reads before the walk leaves it.
-      if (pathname === "/api/team/overview-games")
-        return json({ teams: [], games: [], likely: [] });
-      if (pathname === "/api/team/league")
-        return json({ csrf: "", teams: [], held: [], features: {} });
-      if (pathname === "/api/dashboard") return json(fixture);
-      if (
-        pathname === "/api/settings" &&
-        !params.has("home") &&
-        !params.has("sync")
-      )
-        return json({ scope: "manager", paused: false });
-      if (pathname === "/api/tours")
-        return json({ available: [], progress: {} });
-      if (pathname === "/api/settings") {
-        const read = officeRead(params, fixture, fixture.enabledModules, live);
-        if (read)
-          return json(params.has("home") ? { ...read, registered: 102 } : read);
-      }
-      if (pathname === "/api/profiles" && params.get("guild") === guildId) {
-        requests.push(params);
-        if (error)
-          return route.fulfill({
-            status: error,
-            json: { error: "Directory unavailable." },
-          });
-        const q = (params.get("q") || "").toLowerCase();
-        const offset = Number(params.get("offset") || 0);
-        const list = Array.from({ length: empty ? 0 : 103 }, (_, i) =>
-          member(i, live.operator),
-        ).filter(
-          (r) =>
-            (!params.has("registered") ||
-              (params.get("registered") === "1" && r.registered_at)) &&
-            [r.person.name, r.person.number, r.team_name]
-              .join(" ")
-              .toLowerCase()
-              .includes(q),
-        );
-        if (hold) await hold.promise;
-        return json({
-          ...common,
-          profiles: list.slice(offset, offset + 100),
-          total: list.length,
-          sync: live.operator ? progress : null,
-        });
-      }
+    if (pathname === "/api/people") {
+      reads.push(searchParams);
+      return broken
+        ? route.fulfill({ status: 400, json: { error: "People unavailable." } })
+        : route.fulfill({ json: peopleList(searchParams) });
     }
-    // The list of places asks for the teams; this check has none to name.
-    if (["/api/team/overview", "/api/team/suspensions"].includes(pathname))
-      return route.fulfill({ status: 403, json: { error: "Denied." } });
-    failures.push(`Unexpected ${req.method()} ${pathname}`);
-    return route.fulfill({ status: 403, json: { error: "Denied." } });
+    // Jane Doe's place on her team, with the letter as it was last written.
+    if (
+      pathname === "/api/team/team" &&
+      searchParams.get("id") === playersFixture.teams[0].id
+    )
+      return route.fulfill({
+        json: {
+          csrf: "fixture-csrf",
+          guildId,
+          timeZone: "America/Los_Angeles",
+          team: { ...team, ...playersFixture.teams[0] },
+          manager: true,
+          administrator: true,
+          members: [
+            member("pa", "Jane Doe", "17", letter, {
+              fromRoles: null,
+              override: letter === "player" ? null : letter,
+            }),
+          ],
+          history: [],
+          messages: null,
+        },
+      });
+    return route.fallback();
   });
-  const direct = `${origin}/profiles?guild=${guildId}&registered=1`;
+
   const main = page.getByRole("main");
-  const rows = main.getByRole("table", { name: "People" });
+  const table = main.getByRole("table", { name: "People" });
   const search = main.getByRole("searchbox");
-  const button = (name) => main.getByRole("button", { name, exact: true });
   const count = main.locator(".ui-band__fact");
+  const more = main.getByRole("button", { name: "Load more", exact: true });
+  const named = (name) => table.getByRole("button", { name, exact: true });
+  const rows = table.locator("tbody").getByRole("row");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const item = (name) => page.getByRole("menuitem", { name, exact: true });
+  const rank = (name) => page.getByRole("menuitemradio", { name, exact: true });
+  const heading = (name) => page.getByRole("heading", { name, exact: true });
+  const query = (key) => new URL(page.url()).searchParams.get(key);
+  const focused = (locator) =>
+    locator.evaluate((element) => element === document.activeElement);
+  const wrote = async (action, expected) => {
+    for (let turn = 0; turn < 100; turn++) {
+      if (writes.some((write) => write.action === action)) break;
+      await page.waitForTimeout(50);
+    }
+    assert.ok(
+      writes.some((write) => write.action === action),
+      `no ${action} write`,
+    );
+    const { requestId, ...sent } = writes.findLast(
+      (write) => write.action === action,
+    );
+    assert.deepEqual(sent, { action, ...expected });
+  };
   const screenshot = async (name) => {
     await page.evaluate(() => document.fonts.ready);
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
-      name,
+      `${name} is no wider than the window`,
     );
     await page.screenshot({ path: `${output}/people-${name}.png` });
   };
-  const refresh = () => refreshOffice(page);
-  const choice = (name) => main.getByRole("radio", { name, exact: true });
-  // Member sync is the one entry of the page's More menu.
-  const action = page.getByRole("menuitem", { name: /^Sync members/ });
-  const openSync = async () => {
-    await button("More").click();
-    await action.waitFor();
-  };
-  const closeSync = async () => {
-    await page.keyboard.press("Escape");
-    await action.waitFor({ state: "hidden" });
+  const openMenu = async (name) => {
+    await button(`Actions for ${name}`).click();
+    const menu = page.getByRole("menu");
+    await menu.waitFor();
+    return menu;
   };
   try {
-    // The server's totals stand on Reports.
-    await page.goto(`${origin}/sessions?guild=${guildId}&view=reports`);
-    const registered = main.getByRole("link", {
-      name: "Players registered",
-      exact: true,
-    });
-    await main
-      .getByRole("listitem")
-      .filter({
-        has: page.getByRole("link", {
-          name: "Players registered",
-          exact: true,
-        }),
-      })
-      .getByText("102", { exact: true })
-      .waitFor();
-    await registered.tap();
-    await rows.waitFor();
-    assert.ok(await choice("Registered").isChecked());
-    assert.equal(await count.textContent(), "102");
-    assert.equal(await rows.getByRole("link").count(), 100);
-    assert.equal(await rows.getByText("Cameron").count(), 0);
-    assert.equal(requests.at(-1).get("registered"), "1");
-    await screenshot("registered");
-    await search.fill("ice");
-    await page.waitForURL((url) => url.searchParams.get("q") === "ice");
-    const more = main.getByRole("button", { name: "Load more", exact: true });
-    await more.click();
-    // The first page stays and the next one follows it.
-    await rows.getByRole("link").nth(101).waitFor();
-    assert.equal(await rows.getByRole("link").count(), 102);
-    assert.equal(await more.count(), 0);
-    for (const [key, value] of Object.entries({
-      registered: "1",
-      offset: "100",
-      q: "ice",
-    })) {
-      assert.equal(new URL(page.url()).searchParams.get(key), value);
-      assert.equal(requests.at(-1).get(key), value);
-    }
-    await screenshot("next");
-    await choice("All").check();
-    await more.waitFor();
-    await rows.getByRole("link").nth(99).waitFor();
-    assert.equal(await rows.getByRole("link").count(), 100);
-    assert.equal(await count.textContent(), "103");
-    for (const key of ["registered", "offset"])
-      assert.equal(new URL(page.url()).searchParams.has(key), false);
-    assert.equal(await search.inputValue(), "ice");
-    await rows.getByText("Unregistered").waitFor();
-    await rows
-      .getByText("#0", { exact: true })
-      .first()
-      .waitFor({ state: "attached" });
-    await rows.getByText("00", { exact: true }).first().waitFor();
-    await screenshot("all");
+    // The old address lands on the same filter.
+    await page.goto(`${origin}/profiles?guild=${guildId}&registered=1`);
+    await table.waitFor();
+    assert.equal(new URL(page.url()).pathname, "/people");
+    assert.equal(query("show"), "registered");
+
+    await page.goto(`${origin}/people?guild=${guildId}`);
+    await named("Jane Doe").waitFor();
+    assert.equal(await count.textContent(), String(peopleRows.length));
+    assert.equal(await rows.count(), 100);
     await assertStyleOrder(page, "screens");
-    for (const [width, height] of [
-      [820, 1180],
-      [1440, 900],
-      [720, 360],
-      [320, 568],
-    ]) {
-      await page.setViewportSize({ width, height });
-      await screenshot(String(width));
-    }
-    await page.evaluate(
-      () => (document.documentElement.style.fontSize = "200%"),
-    );
-    await screenshot("200");
-    await page.evaluate(() =>
-      document.documentElement.style.removeProperty("font-size"),
-    );
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`${direct}&offset=100`);
-    await rows.getByRole("link").nth(101).waitFor();
-    hold = Promise.withResolvers();
-    await Promise.all([
-      page.waitForRequest(
-        (req) => new URL(req.url()).searchParams.get("q") === "Nobody",
-      ),
-      search.fill("Nobody"),
-    ]);
-    assert.equal(await rows.count(), 0);
-    assert.equal(await count.count(), 0);
-    await openSync();
-    assert.equal(await action.getAttribute("aria-disabled"), "true");
-    await closeSync();
-    assert.equal(new URL(page.url()).searchParams.has("offset"), false);
-    hold.resolve();
-    hold = undefined;
-    await main.getByText("No matching profiles", { exact: true }).waitFor();
-    await screenshot("none");
-    await button("Clear search").click();
-    await rows.waitFor();
-    assert.ok(await choice("Registered").isChecked());
-    assert.equal(await search.inputValue(), "");
-    sync = Promise.withResolvers();
-    await openSync();
-    await Promise.all([
-      page.waitForRequest(`${origin}/api/profile-action**`),
-      action.click(),
-    ]);
-    await openSync();
-    await action.and(page.locator('[aria-disabled="true"]')).waitFor();
-    await closeSync();
-    progress = { count: 1, completedAt: null, error: null };
-    sync.resolve();
-    await page.getByText("Syncing members.").waitFor();
-    assert.deepEqual(
-      writes.map((w) => w.action),
-      ["sync-members"],
-    );
-    await main
-      .getByRole("status")
-      .filter({ hasText: /^\s*Syncing members$/ })
-      .waitFor();
-    progress = {
-      count: 1,
-      completedAt: null,
-      error: "Discord member sync failed.",
-    };
-    await refresh();
-    await main.getByText(progress.error).waitFor();
-    await openSync();
-    assert.equal(await action.getAttribute("aria-disabled"), null);
-    denyWrite = true;
-    await action.click();
-    await page.getByText("Operator access required.").waitFor();
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await rows
-      .getByRole("columnheader", { name: "Registered", exact: true })
-      .waitFor();
-    await rows.getByText("Dec 31, 2029", { exact: true }).first().waitFor();
-    assert.equal(await rows.locator(".hollow-value").count(), 0);
-    assert.equal(await button("More").count(), 0);
-    assert.equal(await button("Sync members").count(), 0);
-    for (const toast of await page
-      .getByRole("button", { name: "Dismiss", exact: true })
-      .all())
-      await toast.click();
-    await screenshot("manager");
-    await search.fill("Alex");
-    await page.waitForURL((url) => url.searchParams.get("q") === "Alex");
-    const profile = rows.getByRole("link", { name: /Alex Skater/ });
-    await profile.focus();
-    assert.equal(await count.textContent(), "1");
-    assert.ok(
-      await profile.evaluate((link) => link === document.activeElement),
-    );
+    await screenshot("list");
+
+    await more.click();
+    await named("Taylor 100").waitFor();
+    assert.equal(await rows.count(), peopleRows.length);
+    assert.equal(await more.count(), 0);
+    assert.equal(query("offset"), "100");
+
+    // Search is the server's, and starts the list again.
+    await search.fill("Jane");
+    await page.waitForURL((url) => url.searchParams.get("q") === "Jane");
+    await named("Taylor 100").waitFor({ state: "detached" });
+    assert.equal(query("offset"), null);
+    assert.equal(reads.at(-1).get("q"), "Jane");
+    assert.equal(await count.textContent(), `1 of ${peopleRows.length}`);
+
+    await search.fill("");
+    await page.waitForURL((url) => !url.searchParams.has("q"));
+    await button("Not linked").first().waitFor();
+    await main.getByRole("button", { name: /^Players \d+$/ }).click();
+    await page.waitForURL((url) => url.searchParams.get("show") === "players");
+    assert.equal(reads.at(-1).get("show"), "players");
+    await search.fill("Taylor");
+    await main.getByText("No players match", { exact: true }).waitFor();
+    await button("Search everybody").click();
+    await named("Taylor 001").waitFor();
+    assert.equal(query("show"), null);
+    assert.equal(query("q"), "Taylor");
+    await search.fill("");
+    await named("Jane Doe").waitFor();
+
+    // A person opens beside the list; Escape gives the focus back to the row.
+    await named("Jane Doe").focus();
     await page.keyboard.press("Enter");
-    // Beside the list, which stays where it was.
-    await page
-      .getByRole("heading", { name: "Alex Skater", exact: true })
-      .waitFor();
-    assert.equal(
-      new URL(page.url()).searchParams.get("player"),
-      member(0, false).discord_id,
-    );
-    assert.deepEqual(failures, []);
-    await page.goBack();
-    await rows.waitFor();
-    assert.equal(await search.inputValue(), "Alex");
-    assert.ok(await choice("Registered").isChecked());
-    for (const status of [400, 403]) {
-      error = status;
-      await refresh();
-      await main.getByText("Directory unavailable.").waitFor();
-      assert.equal(await rows.count(), 0);
-      assert.equal(await count.count(), 0);
-      error = undefined;
-      await button("Try again").click();
-      await rows.waitFor();
-    }
-    empty = true;
-    live = { ...manager, manager: false, operator: true };
-    await page.goto(direct);
-    await main.getByText("No registered profiles", { exact: true }).waitFor();
-    await button("Show all").click();
-    await main.getByText("No members yet", { exact: true }).waitFor();
-    await button("Sync members").waitFor();
-    empty = false;
-    await refresh();
-    await rows.locator(".hollow-value").first().waitFor();
-    // An address past the end shows what there is and offers no more.
-    await page.goto(`${direct}&offset=900`);
-    await rows.waitFor();
-    assert.equal(await button("Load more").count(), 0);
-
-    // An administrator's view of a person has nothing about how they sign in.
-    live = administrator;
-    await page.goto(
-      `${origin}/profile?guild=${guildId}&id=${member(0, false).discord_id}`,
-    );
-    await page
-      .getByRole("heading", { name: "Alex Skater", exact: true })
-      .waitFor();
-    await page.waitForLoadState("networkidle");
-    assert.equal(
-      await page.getByRole("heading", { name: "Sign-in methods" }).count(),
-      0,
-    );
-    live = { ...manager, manager: false, operator: true };
-    await page.goto(direct);
-    await rows.waitFor();
-    assert.deepEqual(failures, []);
-
-    // A delayed search must not replace the menu the user just opened.
-    await page.clock.install({ time: new Date("2030-01-02T00:00:00Z") });
-    await page.clock.pauseAt(new Date("2030-01-02T00:01:00Z"));
-    await search.fill("Alex");
-    const menu = await openStaffActions(page);
-    await page.clock.runFor(300);
-    assert.ok(await menu.isVisible());
-    assert.equal(new URL(page.url()).searchParams.has("q"), false);
-    await page.clock.resume();
+    await heading("Jane Doe").waitFor();
+    assert.equal(query("side"), "person/pa");
+    assert.ok(await table.isVisible());
+    await screenshot("person");
     await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "hidden" });
-    await page.waitForURL((url) => url.searchParams.get("q") === "Alex");
-    await rows.getByRole("link", { name: /Alex Skater/ }).waitFor();
-    assert.equal(await search.inputValue(), "Alex");
+    await heading("Jane Doe").waitFor({ state: "detached" });
+    assert.equal(query("side"), null);
+    assert.ok(await focused(named("Jane Doe")), "focus is back on the row");
+
+    // A letter set from the row's menu and cleared in the side.
+    await openMenu("Jane Doe");
+    assert.equal(await rank("None").getAttribute("aria-checked"), "true");
+    await screenshot("menu");
+    await rank("Captain").click();
+    await wrote("rank-set", {
+      teamId: "blue",
+      personId: "pa",
+      rank: "captain",
+    });
+    await page.keyboard.press("Escape");
+    await openMenu("Jane Doe");
+    await page
+      .getByRole("menuitemradio", { name: "Captain", checked: true })
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await named("Jane Doe").click();
+    await heading("Jane Doe").waitFor();
+    await button("Clear letter").click();
+    await wrote("rank-clear", { teamId: "blue", personId: "pa" });
+    await button("Clear letter").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await heading("Jane Doe").waitFor({ state: "detached" });
+    // And the menu clears it too.
+    await openMenu("Jane Doe");
+    await rank("Alternate").click();
+    await wrote("rank-set", {
+      teamId: "blue",
+      personId: "pa",
+      rank: "alternate",
+    });
+    await page.keyboard.press("Escape");
+    await openMenu("Jane Doe");
+    await rank("None").click();
+    await wrote("rank-set", {
+      teamId: "blue",
+      personId: "pa",
+      rank: "player",
+    });
+    await page.keyboard.press("Escape");
+
+    // A league person without Discord is linked to a Discord account.
+    await openMenu("Jamie Holt");
+    await item("Link").click();
+    await heading("Jamie Holt").waitFor();
+    assert.equal(query("side"), "person/px");
+    await page.getByRole("radio", { name: "Account", exact: true }).check({
+      force: true,
+    });
+    await page.getByText("Link account", { exact: true }).first().click();
+    await page.getByRole("combobox", { name: "Account" }).click();
+    await page.getByRole("option", { name: /^Jamie H/ }).click();
+    await button("Link account").click();
+    await heading("Merge profiles").waitFor();
+    await screenshot("link");
+    await button("Merge").click();
+    await wrote("player-merge", {
+      personId: "px",
+      discordId: "100000000000000407",
+      fields: { name: "account", team: "account" },
+      letters: [],
+    });
+
+    // A Discord person is linked to the league person who was suggested.
+    await page.goto(`${origin}/people?guild=${guildId}&side=person/pc`);
+    await button("Accept").click();
+    await wrote("player-link", {
+      items: [
+        {
+          personId: "pc",
+          targetRef: "khl:990001:900006",
+          expectedSuggestions: ["khl:990001:900006"],
+        },
+      ],
+      expectedCandidates: ["pc"],
+      expectedLink: {
+        holderId: null,
+        previous: null,
+        accountId: "100000000000000403",
+      },
+    });
+
+    // A phone opens and leaves a person the same way.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${origin}/people?guild=${guildId}`);
+    await named("Jane Doe").click();
+    await heading("Jane Doe").waitFor();
+    await screenshot("phone-person");
+    await page.keyboard.press("Escape");
+    await heading("Jane Doe").waitFor({ state: "detached" });
+    assert.ok(await focused(named("Jane Doe")), "focus is back on the row");
+    await screenshot("phone-list");
+    assert.ok(
+      await button("Actions for Jane Doe").evaluate(
+        (element) => element.getBoundingClientRect().right <= innerWidth,
+      ),
+      "the row's menu button is inside a phone's window",
+    );
+
+    broken = true;
+    await page.goto(`${origin}/people?guild=${guildId}`);
+    await main.getByText("People unavailable.").waitFor();
+    assert.equal(await table.count(), 0);
+    broken = false;
+    await button("Try again").click();
+    await table.waitFor();
     assert.deepEqual(failures, []);
   } finally {
-    hold?.resolve();
-    sync?.resolve();
     await context.close();
+  }
+  await checkPeopleDecisions(browser, origin, output);
+}
+
+/** Decisions on a phone: what changes between review and confirmation, a
+ * filtered manager's global review and the identities of an irreversible join. */
+async function checkPeopleDecisions(browser, origin, output) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  const failures = [];
+  page.on("pageerror", (e) => failures.push(e.message));
+  await fixtureMedia(page);
+  await officeReads(page);
+  const screenshot = async (name) => {
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      `${name} is no wider than the window`,
+    );
+    await page.screenshot({ path: `${output}/people-${name}.png` });
+  };
+  const path = `${origin}/people?guild=${guildId}`;
+  const list_ = `${origin}/api/people?**`;
+  const read = `${origin}/api/team/players**`;
+  const write = `${origin}/api/team/action**`;
+  const rows = structuredClone(playersFixture.players);
+  const get = (id) => rows.find((row) => row.personId === id);
+  get("pd").suggestions[0].leagueTeam = "Red Team";
+  const move = get("pb");
+  move.suggestions[0].holder = { personId: "pa", name: "Jane Doe" };
+  move.status = "conflict";
+  const data = {
+    ...playersFixture,
+    guildId,
+    csrf: "fixture-csrf",
+    timeZone: "America/Toronto",
+    teams: playersFixture.teams,
+    league: { roster: true },
+    players: rows,
+    matchReview: { revision: "first", matches: [reviewMatches[0]] },
+  };
+  const people = [
+    { personId: "pa", name: "Jane Doe", number: "17", account: true, games: 6 },
+    {
+      personId: "pc",
+      name: "Cara Lind",
+      number: "12",
+      account: true,
+      games: 3,
+    },
+    {
+      personId: "px",
+      name: "Jane Doe",
+      number: "17",
+      account: false,
+      games: 2,
+    },
+  ];
+  const moved = {
+    teams: 1,
+    answers: 2,
+    replaced: 0,
+    stats: 1,
+    penalties: 1,
+    suspensions: 0,
+    phone: false,
+    leagueLink: false,
+    lineupSpots: 0,
+  };
+  const writes = [];
+  let deny = false;
+  let stale = true;
+  let addedClaim = false;
+  let failed = true;
+  let revoke = false;
+  const onRead = (route) => {
+    const url = new URL(route.request().url());
+    assert.equal(url.searchParams.get("guild"), guildId);
+    if (deny)
+      return route.fulfill({
+        status: 403,
+        json: { error: "Players unavailable." },
+      });
+    if (url.pathname.endsWith("join-people"))
+      return route.fulfill({ json: { guildId, people } });
+    if (url.pathname.endsWith("join"))
+      return route.fulfill({ json: { guildId, ...moved } });
+    const team = url.searchParams.get("team");
+    const players = data.players.filter(
+      (item) => !team || [...item.teams, ...item.leagueTeams].includes(team),
+    );
+    return route.fulfill({ json: { ...data, players } });
+  };
+  // The list is the server's: the same records, narrowed as the page asks.
+  const onList = (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    const listed = peopleList(asked, peopleOf(data.players));
+    return route.fulfill({
+      json: {
+        ...listed,
+        matches: data.matchReview?.matches.length ?? 0,
+        teams: listed.teams.filter((one) =>
+          data.teams.some((team) => team.id === one.id),
+        ),
+      },
+    });
+  };
+  // One person by name of address, or no such person, as the server answers.
+  const onPerson = (route) => {
+    const ref = new URL(route.request().url()).searchParams.get("ref");
+    const person = peopleOf(data.players).find((row) => row.ref === ref);
+    return person
+      ? route.fulfill({ json: { ref, person } })
+      : route.fulfill({ status: 404, json: { error: "Person not found." } });
+  };
+  const onWrite = (route) => {
+    const payload = route.request().postDataJSON();
+    writes.push(payload);
+    // Access ends with this write: from here on reads refuse too.
+    if (payload.action === "player-ignore" && revoke) deny = true;
+    if (deny)
+      return route.fulfill({
+        status: 403,
+        json: { error: "Players unavailable." },
+      });
+    if (
+      payload.action === "player-confirm-strong" &&
+      data.matchReview.revision === "first"
+    ) {
+      data.matchReview = {
+        revision: "second",
+        matches: [{ ...reviewMatches[0], targetName: "Caroline Lind" }],
+      };
+      return route.fulfill({
+        status: 400,
+        json: {
+          field: "matches",
+          error: "These matches changed. Review them again.",
+        },
+      });
+    }
+    if (payload.action === "player-add" && !addedClaim) {
+      addedClaim = true;
+      get(null).candidates = [{ personId: "pnew", name: "Sam Irving" }];
+      return route.fulfill({
+        status: 400,
+        json: {
+          field: "matches",
+          error: "These matches changed. Review them again.",
+        },
+      });
+    }
+    if (payload.action === "player-join" && stale) {
+      stale = false;
+      moved.answers = 4;
+      people[2].games = 4;
+      return route.fulfill({
+        status: 400,
+        json: {
+          field: "expectedJoin",
+          error: "These records changed. Review them again.",
+        },
+      });
+    }
+    if (payload.action === "player-ignore" && payload.flag === "non-league")
+      get("pm").keep = !payload.clear;
+    if (payload.action === "positions-import") {
+      assert.match(payload.csv, /^Name,/);
+      if (failed) {
+        failed = false;
+        return route.fulfill({
+          status: 503,
+          json: { error: "Could not check positions." },
+        });
+      }
+      return route.fulfill({
+        json: {
+          saved: true,
+          positions: {
+            matched: 3,
+            kept: 0,
+            unmatched: 0,
+            invalid: 0,
+            imported: payload.dryRun ? 0 : 3,
+            rows: [],
+          },
+        },
+      });
+    }
+    return route.fulfill({ json: { saved: true } });
+  };
+  const list = page.getByRole("table", { name: "People", exact: true });
+  const rows_ = list.locator("tbody > tr");
+  const button = (root, name) =>
+    root.getByRole("button", { name, exact: true });
+  const dialog = (name) => page.getByRole("dialog", { name });
+  const closed = (target) => target.waitFor({ state: "hidden" });
+  const submit = async (modal, label) => {
+    const before = writes.length;
+    await button(modal, label).click();
+    await closed(modal);
+    assert.equal(writes.length, before + 1);
+    return writes.at(-1);
+  };
+  // A task sits beside the list on a wide screen and over it on a narrow one.
+  const pane = (name) =>
+    page.getByRole(page.viewportSize().width >= 1100 ? "region" : "dialog", {
+      name,
+    });
+  const part = (target, name) =>
+    target.getByRole("radio", { name, exact: true }).check();
+  const keepSwitch = async (target) => {
+    const before = writes.length;
+    await target.getByRole("switch", { name: "Keep on team" }).click();
+    await closed(target);
+    assert.equal(writes.length, before + 1);
+    return writes.at(-1);
+  };
+  const open = async (name) => {
+    await button(list, name).first().click();
+    const target = pane(name);
+    await target.waitFor();
+    return target;
+  };
+  await page.route(list_, onList);
+  await page.route(`${origin}/api/people/person?**`, onPerson);
+  await page.route(read, onRead);
+  await page.route(write, onWrite);
+  try {
+    await page.goto(`${path}&team=red`);
+    await button(list, "Rae Holm").waitFor();
+    assert.equal(await button(list, "Cara Lind").count(), 0);
+    await button(page, "Review 1 match").click();
+    const matches = dialog("Accept 1 match?");
+    await matches.getByText("All teams", { exact: true }).waitFor();
+    await matches.getByText(/^Blue Team · Kraken Blue\. /).waitFor();
+    await matches.getByText("Cara Lind", { exact: true }).waitFor();
+    // Beside an open pane the list takes all the room that is left of it.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 1180, height: 800 });
+    const room = await page.evaluate(() => {
+      const box = (name) =>
+        document.querySelector(name).getBoundingClientRect();
+      return {
+        main: box(".shell-shell__main").width,
+        list: box(".office-players").width,
+      };
+    });
+    assert.ok(room.list > room.main * 0.6, JSON.stringify(room));
+    await screenshot("decide-filtered-wide");
+    await page.setViewportSize(size);
+    await assertLayerFits(matches, "Filtered review");
+    await screenshot("decide-filtered");
+    await button(matches, "Accept 1").click();
+    await matches
+      .getByText("These matches changed. Review them again.")
+      .waitFor();
+    assert.equal(writes.at(-1).expectedMatches, "first");
+
+    await screenshot("decide-stale");
+    // The only way on is to read the matches again.
+    assert.equal(await button(matches, "Accept 1").count(), 0);
+    await button(matches, "Back").click();
+    await closed(matches);
+    await button(page, "Review 1 match").click();
+    await matches.getByText(/Caroline Lind/).waitFor();
+    assert.equal((await submit(matches, "Accept 1")).expectedMatches, "second");
+    const rae = await open("Rae Holm");
+    await screenshot("decide-keep");
+    const kept = await keepSwitch(rae);
+    assert.equal(kept.flag, "non-league");
+    assert.equal(kept.clear, false);
+    await open("Rae Holm");
+    assert.equal((await keepSwitch(rae)).clear, true);
+    await page.getByRole("checkbox", { name: "Select Rae Holm" }).check();
+    await page
+      .getByRole("group", { name: "Show" })
+      .getByRole("button", { name: /^All \d+$/ })
+      .click();
+    await button(list, "Cara Lind").waitFor();
+    assert.equal(
+      await page.getByRole("checkbox", { name: "Select Rae Holm" }).isChecked(),
+      false,
+    );
+    // A row says a decision is waiting; who is suggested is on the player.
+    for (const name of ["Mika Rowan", "Cara Lind"]) {
+      const waiting = rows_.filter({ has: button(page, name) });
+      await waiting.first().waitFor();
+      for (const row of await waiting.all())
+        await row
+          .getByText(
+            /^(Suggested link|Waiting|Claimed|Linked to .+|Also matches .+|\d+ possible matches)$/,
+          )
+          .waitFor();
+    }
+    const selected = (name) =>
+      page
+        .getByRole("checkbox", { name: `Select ${name}`, exact: true })
+        .first();
+    await selected("Mika Rowan").check();
+    assert.ok(await button(page, "Confirm").isDisabled());
+    await selected("Cara Lind").check();
+    await screenshot("decide-selected");
+    await button(page, "Accept").click();
+    const confirm = dialog("Accept 1 match?");
+    await confirm.getByText("1 conflict left out").waitFor();
+    await screenshot("decide-selected-confirm");
+    const accepted = await submit(confirm, "Accept 1");
+    assert.deepEqual(accepted.items, [
+      { personId: "pc", expectedSuggestions: [get("pc").suggestions[0].ref] },
+    ]);
+    await selected("Cara Lind").check();
+    await button(page, "Different people").click();
+    const dismissed = await submit(dialog("Dismiss 1 match?"), "Dismiss 1");
+    assert.equal(dismissed.action, "player-dismiss");
+    assert.deepEqual(dismissed.items, accepted.items);
+    await selected("Jane Doe").check();
+    await button(page, "Hide").click();
+    const ignore = dialog("Hide 1 player?");
+    await ignore.waitFor();
+    await page.keyboard.press("Escape");
+    await closed(ignore);
+    assert.equal(writes.at(-1), dismissed);
+    await selected("Jane Doe").uncheck();
+    const theo = await open("Theodore Brandt");
+    await button(theo, "Move link").click();
+    const moving = dialog(/^Move Theo Brandt/);
+    await moving.getByText(/^Jane Doe 17\b/).waitFor();
+    await moving.getByText("Theodore Brandt", { exact: true }).waitFor();
+    await assertLayerFits(moving, "Move link");
+    await screenshot("decide-move");
+    await page.keyboard.press("Escape");
+    await closed(moving);
+    await button(theo, "Move link").and(page.locator(":focus")).waitFor();
+    await button(theo, "Move link").click();
+    const movedLink = await submit(moving, "Move link");
+    assert.equal(movedLink.move, true);
+    assert.equal(movedLink.expectedLink.holderId, "pa");
+    assert.equal(movedLink.expectedLink.previous, null);
+    assert.equal(movedLink.items[0].targetRef, move.suggestions[0].ref);
+    assert.deepEqual(movedLink.expectedCandidates, ["pb"]);
+    const sam = await open("Sam Ilves");
+    const separate = dialog("Add Sam Ilves as a separate player?");
+    await button(sam, "Add as player").click();
+    await separate.getByText("Passes over Jane Dow.").waitFor();
+    await assertLayerFits(separate, "Separate league player");
+    await screenshot("decide-separate");
+    await button(separate, "Back").click();
+    await closed(separate);
+    assert.equal(writes.at(-1), movedLink);
+    await button(sam, "Add as player").click();
+    await button(separate, "Add as player").click();
+    await closed(separate);
+    assert.deepEqual(writes.at(-1).expectedCandidates, ["pq"]);
+    await part(sam, "Account");
+    await sam.getByText("Sam Irving", { exact: true }).waitFor();
+    await button(sam, "Add as player").click();
+    await separate.getByText("Passes over Sam Irving.").waitFor();
+    const created = await submit(separate, "Add as player");
+    assert.deepEqual(created.expectedCandidates, ["pnew"]);
+    const mika = await open("Mika Rowan");
+    await mika
+      .getByText("Same name, number and role", { exact: true })
+      .waitFor();
+    await button(mika, "Confirm").click();
+    const contested = dialog(/^Link Mika Rowan/);
+    await contested.getByText("Passes over", { exact: true }).waitFor();
+    await screenshot("decide-contested");
+    const resolved = await submit(contested, "Confirm");
+    assert.deepEqual(resolved.expectedCandidates, ["pd", "pe"]);
+    assert.equal("move" in resolved, false);
+    const jane = await open("Jane Doe");
+    // The pane is the profile; its Account part leads to the person's Discord.
+    await part(jane, "Account");
+    assert.equal(
+      await jane
+        .getByRole("link", { name: /^Open in Discord/ })
+        .getAttribute("href"),
+      `https://discord.com/users/${get("pa").discord.id}`,
+    );
+    await jane.getByRole("button", { name: /^League/ }).click();
+    const league = pane("League");
+    await button(league, "Unlink").click();
+    const unlink = dialog("Unlink Jane Doe from the league?");
+    await unlink.waitFor();
+    await screenshot("decide-unlink");
+    assert.equal(
+      (await submit(unlink, "Unlink")).targetRef,
+      get("pa").links[0].ref,
+    );
+    await selected("Jane Doe").check();
+    await button(page, "Same person").click();
+    const join = pane(/^Join .+ with$/);
+    const records = join.getByRole("list", { name: "Players" }).locator("li");
+    const cara = records.filter({ hasText: "Cara Lind" });
+    await cara
+      .getByText("Both have a Discord account", { exact: true })
+      .waitFor();
+    await cara.getByText("Blocked", { exact: true }).waitFor();
+    assert.equal(
+      await join
+        .getByRole("button", { name: /Cara Lind/, disabled: false })
+        .count(),
+      0,
+    );
+    await screenshot("decide-join-blocked");
+    await records.filter({ hasText: "Jane Doe" }).getByRole("button").click();
+    const review = pane("Review join");
+    // The record with the Discord account stays: there is no choice to make.
+    assert.equal(await review.getByRole("radio").count(), 0);
+    await review.getByText("This cannot be undone.").waitFor();
+    const sides = review.getByRole("list", { name: "Records" }).locator("li");
+    await sides
+      .filter({ hasText: /Jane Doe.*17.*2 games|17.*Jane Doe.*2 games/ })
+      .waitFor();
+    await sides
+      .filter({ hasText: "Has the Discord account, 6 games" })
+      .filter({ hasText: "17" })
+      .waitFor();
+    await assertLayerFits(review, "Join with duplicate names");
+    await screenshot("decide-join-same");
+    await button(review, "Join").click();
+    await review
+      .getByText("These records changed. Review them again.")
+      .waitFor();
+    assert.equal(await button(review, "Join").count(), 0);
+    await screenshot("decide-join-stale");
+    await button(review, "Review join").click();
+    await sides.filter({ hasText: "4 games" }).waitFor();
+    await review.getByRole("list", { name: "Moves" }).waitFor();
+    const joined = await submit(review, "Join");
+    assert.equal(joined.expectedJoin.drop.games, 4);
+    assert.equal(joined.expectedJoin.moved.answers, 4);
+    await button(page, "More").click();
+    await page
+      .getByRole("menuitem", { name: "Import positions", exact: true })
+      .click();
+    const importing = dialog("Import positions");
+    const file = importing.locator("input[type=file]");
+    const csv = {
+      name: "players.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "Name,Center,Wing,Defense,Goalie\nJane Doe,1,2,3,4\n",
+      ),
+    };
+    await file.setInputFiles(csv);
+    await importing.getByText("Could not check positions.").waitFor();
+    assert.ok(await button(importing, "Import").isDisabled());
+    await screenshot("decide-import-error");
+    await button(importing, "Try again").click();
+    await button(importing, "Import 3").waitFor();
+    assert.equal(writes.at(-2).requestId, writes.at(-1).requestId);
+    await file.setInputFiles({ ...csv, buffer: Buffer.alloc(0) });
+    await importing.getByText("This file is empty.").waitFor();
+    assert.ok(await button(importing, "Import").isDisabled());
+    await button(importing, "Close").click();
+    await closed(importing);
+    data.players = Array.from({ length: 103 }, (_, i) => ({
+      ...get("pm"),
+      key: `hand${i}`,
+      personId: `hand${i}`,
+      number: i === 0 ? "0" : i === 1 ? "00" : "",
+      name:
+        i === 0
+          ? "Élodie Margaríte Guðmundsdóttir-Sørensen"
+          : `Player ${i + 1}`,
+      discord: null,
+      status: null,
+    }));
+    data.matchReview = undefined;
+    data.league.roster = false;
+    await page.goto(`${path}&team=gone`);
+    await button(list, "Player 100").waitFor();
+    await page.waitForURL((url) => !url.searchParams.has("team"));
+    const search = page.getByRole("searchbox", { name: "Search people" });
+    await screenshot("decide-many");
+    assert.equal(await rows_.count(), 100);
+    await button(page, "Load more").click();
+    await button(list, "Player 103").waitFor();
+    assert.equal(await rows_.count(), 103);
+    await search.fill("#00");
+    await page.waitForURL((url) => url.searchParams.get("q") === "#00");
+    await button(list, "Player 2").waitFor();
+    assert.equal(await rows_.count(), 1);
+    await page.reload();
+    await button(list, "Player 2").waitFor();
+    await search.fill("#0");
+    await button(list, data.players[0].name).waitFor();
+    assert.equal(await rows_.count(), 1);
+    await screenshot("decide-zero");
+    await page.goto(path);
+    const denied = await open("Player 2");
+    revoke = true;
+    await button(denied, "Hide").click();
+    // The side says why it is empty, and the list is gone behind it.
+    await denied.getByText("Players unavailable.", { exact: true }).waitFor();
+    await list.waitFor({ state: "detached" });
+    await screenshot("decide-denied");
+    deny = false;
+    revoke = false;
+    data.guildId = "another-club";
+    await page.reload();
+    await page
+      .getByText("Players unavailable.", { exact: true })
+      .first()
+      .waitFor();
+    assert.equal(await list.count(), 0);
+    data.guildId = guildId;
+    data.teams = [];
+    data.players = [];
+    // Without the person who was open beside the list.
+    await page.goto(path);
+    await page.getByText("No people yet", { exact: true }).waitFor();
+    assert.equal(await button(page, "Add player").count(), 0);
+    await button(page, "Sync members").last().waitFor();
+    await screenshot("decide-no-teams");
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const engine = { chromium, webkit }[
+    process.env.SHARPEN_BROWSER || "chromium"
+  ];
+  assert(engine, "SHARPEN_BROWSER is chromium or webkit");
+  const output =
+    process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-profile-review";
+  await mkdir(output, { recursive: true });
+  const browser = await engine.launch({ headless: true });
+  try {
+    await checkOfficePeople(
+      browser,
+      process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794",
+      undefined,
+      output,
+    );
+    console.log("ok office-people");
+  } finally {
+    await browser.close();
   }
 }

@@ -54,6 +54,14 @@ const PLANTED = {
     '<>\n<Slab label="Games" views value={a} onChange={(v) => go(v)} />\n<Slab\n  label="Side"\n  onChange={(v) => go(v)}\n  views\n/>\n</>',
     "<>\n<Slab views />\n<Slab disabled={n > 1} views />\n</>",
   ],
+  sweaters: [
+    'const a = <Sweater number="8" name={firstName(mate.name)} />;',
+    'const a = <Sweater name={mate.name.split(" ")[0]} />;',
+    "const a = <Sweater name={me && lastName(me.name)} />;",
+    "const a = <CardSweater name={me.first} />;",
+    'const a = <SweaterNumber name={last} number="8" />;',
+    "const a = <Sweater name={name.split(/\\s+/).at(-1)} />;",
+  ],
   segmented: [
     'import { Segmented } from "../../team/segmented";',
     'import { Segmented } from "../../team/segmented.tsx";',
@@ -77,6 +85,9 @@ const CLEAN = [
   'import { type Sheet } from "./types";',
   'import { Users } from "lucide-react";\nconst fact = { icon: Users };',
   '<><Slab views value={a} /><Slab name="answer" /></>',
+  "const a = <Sweater number={mate.numeral} name={mate.name} />;",
+  'const a = <Sweater name={me?.name} label={name.split(" ")[0]} />;',
+  "const a = <Group name={firstName(who.name)} />;",
 ];
 
 it("catches every way out of the one form", () => {

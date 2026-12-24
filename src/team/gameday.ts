@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { InputError } from "../errors";
-import { namesOf, numbersOf, spellingsOf } from "../people/facts";
+import { accountNames, namesOf, numbersOf, spellingsOf } from "../people/facts";
 import {
   dismissedAnnouncements,
   type GameAnnouncement,
@@ -474,16 +474,13 @@ export type OpResult =
 /** A Discord id's display name; `league` for a mark from the game sheet. */
 function nameOf(sql: Sql, discordId: string | null): string | null {
   if (!discordId) return null;
-  if (discordId === "league") return "League";
-  return (
-    sql
-      .exec<{ name: string }>(
-        "SELECT people.name FROM profiles JOIN people ON people.id = profiles.person_id WHERE profiles.discord_id = ?",
-        discordId,
-      )
-      .toArray()[0]?.name || null
-  );
+  return byAccount(accountNames(sql, [discordId]), discordId);
 }
+
+const byAccount = (
+  names: ReadonlyMap<string, string>,
+  discordId: string | null,
+) => (discordId === "league" ? "League" : (names.get(discordId ?? "") ?? null));
 
 /** A person's display name by person id; null when there is none. */
 export const personNameOf = (sql: Sql, personId: string): string | null =>
@@ -607,11 +604,14 @@ const attendanceOf = (sql: Sql, gameId: string, personId: string) =>
     )
     .toArray()[0] ?? null;
 
-const attendanceView = (sql: Sql, row: AttendanceRow) => ({
+const attendanceView = (
+  row: AttendanceRow,
+  names: ReadonlyMap<string, string>,
+) => ({
   personId: row.person_id,
   status: row.status,
   source: row.source,
-  by: nameOf(sql, row.recorded_by),
+  by: byAccount(names, row.recorded_by),
   byId: row.recorded_by,
   at: row.recorded_at,
   deviceAt: row.device_at,
@@ -762,7 +762,10 @@ function markAttendance(
   if (!same && (before?.version ?? null) !== version && before)
     return {
       conflict: {
-        current: attendanceView(sql, before),
+        current: attendanceView(
+          before,
+          accountNames(sql, [before.recorded_by]),
+        ),
         by: nameOf(sql, before.recorded_by),
         at: before.recorded_at,
       },
@@ -786,7 +789,9 @@ function markAttendance(
   return {
     saved: true,
     changed,
-    current: after ? attendanceView(sql, after) : null,
+    current: after
+      ? attendanceView(after, accountNames(sql, [after.recorded_by]))
+      : null,
     revision: revisionOf(sql, game.id),
   };
 }
@@ -1165,6 +1170,10 @@ function openAlertViews(
   roster?: ReturnType<typeof readRoster>,
 ) {
   const games = new Map<string, ReturnType<typeof lateOccurrences>>();
+  const claimers = spellingsOf(
+    sql,
+    rows.flatMap((row) => (row.claimed_by ? [row.claimed_by] : [])),
+  );
   return rows.flatMap((row) => {
     const detail = JSON.parse(row.detail) as {
       key?: string;
@@ -1197,7 +1206,7 @@ function openAlertViews(
         id: row.id,
         kind: row.kind,
         gameId: row.game_id,
-        claimedBy: row.claimed_by ? personNameOf(sql, row.claimed_by) : null,
+        claimedBy: claimers.get(row.claimed_by ?? "")?.[0] ?? null,
         claimedById: row.claimed_by,
         claimedAt: row.claimed_at,
         slot: late?.slot ?? null,
@@ -1249,13 +1258,14 @@ type AnswerViewRow = {
   note: string;
   running_late_at: number | null;
   running_late_minutes: number | null;
-  by_name: string | null;
   set_at: number;
   version: number;
 };
-const ANSWER_SQL =
-  "SELECT a.*, p.name AS by_name FROM availability a LEFT JOIN people p ON p.id = a.set_by";
-const answerView = (row: AnswerViewRow) => ({
+const ANSWER_SQL = "SELECT a.* FROM availability a";
+const answerView = (
+  row: AnswerViewRow,
+  names: ReadonlyMap<string, string>,
+) => ({
   ...(row.wait_seq !== null ? { waiting: true } : {}),
   personId: row.person_id,
   status: row.status,
@@ -1263,7 +1273,7 @@ const answerView = (row: AnswerViewRow) => ({
   note: row.note,
   runningLateAt: row.running_late_at,
   runningLateMinutes: row.running_late_minutes,
-  by: row.by_name || null,
+  by: names.get(row.set_by) ?? null,
   at: row.set_at,
   version: row.version,
 });
@@ -1276,7 +1286,7 @@ export function answerRowView(sql: Sql, gameId: string, personId: string) {
       personId,
     )
     .toArray()[0];
-  return row ? answerView(row) : null;
+  return row ? answerView(row, namesOf(sql, [row.set_by])) : null;
 }
 
 /** What the snapshot links to outside this module; the Workshop passes it in. */
@@ -1334,10 +1344,22 @@ function recentAttendance(
 }
 
 /** The full Game Day state of one game, with the revision the poll compares. */
-const personName = (sql: Sql, id: string) =>
-  sql
-    .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", id)
-    .toArray()[0]?.name ?? "";
+/** The warnings open on a game's team, to decide from the game page. */
+function reviewViews(sql: Sql, today: string, teamId: string) {
+  const rows = openWarningRows(sql, today, teamId);
+  const names = namesOf(
+    sql,
+    rows.map((row) => row.person_id),
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    personId: row.person_id,
+    name: names.get(row.person_id) ?? "",
+    minimum: row.minimum,
+    openEnded: row.open_ended === 1,
+    version: row.version,
+  }));
+}
 
 export function gamedaySnapshot(
   sql: Sql,
@@ -1451,6 +1473,26 @@ export function gamedaySnapshot(
   const start = Temporal.Instant.fromEpochMilliseconds(
     Number(game.starts_at) * 1000,
   ).toZonedDateTimeISO(zone);
+  const attended = sql
+    .exec<AttendanceRow>(
+      "SELECT * FROM attendance WHERE game_id = ? ORDER BY person_id",
+      gameId,
+    )
+    .toArray();
+  const recorders = accountNames(
+    sql,
+    attended.map((row) => row.recorded_by),
+  );
+  const answered = sql
+    .exec<AnswerViewRow>(
+      `${ANSWER_SQL} WHERE a.game_id = ? AND a.reconfirm = 0 ORDER BY a.first_set_at, a.person_id`,
+      gameId,
+    )
+    .toArray();
+  const answerers = namesOf(
+    sql,
+    answered.map((row) => row.set_by),
+  );
   return {
     id: game.id,
     teamId: game.team_id,
@@ -1560,27 +1602,15 @@ export function gamedaySnapshot(
         open: roster.publishedOpen,
       },
     },
-    answers: sql
-      .exec<AnswerViewRow>(
-        `${ANSWER_SQL} WHERE a.game_id = ? AND a.reconfirm = 0 ORDER BY a.first_set_at, a.person_id`,
-        gameId,
-      )
-      .toArray()
-      .map((row) => ({
-        ...answerView(row),
-        ...((limited.people.has(row.person_id) ||
-          limited.people.has(row.set_by)) && { note: "" }),
-        ...(row.guest && row.status === "in"
-          ? { sub: acceptedSpot(sql, gameId, row.person_id) }
-          : {}),
-      })),
-    attendance: sql
-      .exec<AttendanceRow>(
-        "SELECT * FROM attendance WHERE game_id = ? ORDER BY person_id",
-        gameId,
-      )
-      .toArray()
-      .map((row) => attendanceView(sql, row)),
+    answers: answered.map((row) => ({
+      ...answerView(row, answerers),
+      ...((limited.people.has(row.person_id) ||
+        limited.people.has(row.set_by)) && { note: "" }),
+      ...(row.guest && row.status === "in"
+        ? { sub: acceptedSpot(sql, gameId, row.person_id) }
+        : {}),
+    })),
+    attendance: attended.map((row) => attendanceView(row, recorders)),
     mvp: award && awardView(sql, award),
     alerts: alertViews(sql, gameId, roster, now),
     penalties: penaltyView(sql, gameId),
@@ -1590,18 +1620,7 @@ export function gamedaySnapshot(
       retryable,
     }))(postView(sql, game, now)),
     leagueChanges: leagueChanges(sql, gameId, now),
-    reviews: openWarningRows(
-      sql,
-      todayIn(now, zone).toString(),
-      game.team_id,
-    ).map((row) => ({
-      id: row.id,
-      personId: row.person_id,
-      name: personName(sql, row.person_id),
-      minimum: row.minimum,
-      openEnded: row.open_ended === 1,
-      version: row.version,
-    })),
+    reviews: reviewViews(sql, todayIn(now, zone).toString(), game.team_id),
     /** The days an Add suspension may start on, newest first: the same 15 the Discord form offers. */
     reviewDates: (() => {
       const today = todayIn(now, zone);

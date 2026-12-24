@@ -561,10 +561,10 @@ try {
           await page.goto(`${origin}/dashboard?guild=${guild}`);
           if (role === "manager") {
             await officeBar(page).waitFor();
-            // A wide screen lists the players once the teams are read.
+            // A wide screen lists the team's places once the teams are read.
             if (page.viewportSize().width >= 768)
               await officeBar(page)
-                .getByText("Players", { exact: true })
+                .getByText("People", { exact: true })
                 .waitFor({ state: "attached" });
             const tabs = officeBar(page).locator(
               ".shell-bar__place, a.shell-everything__row",
@@ -606,7 +606,6 @@ try {
             const links = await menuLinks();
             for (const name of [
               "Games",
-              "Players",
               "People",
               "Settings",
               "Sync history",

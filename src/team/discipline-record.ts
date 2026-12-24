@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { namesOf } from "../people/facts";
 
 /**
  * A person's penalty record as the dashboard shows it (design 11.4, 18.12): the three-penalty games and majors in the
@@ -50,7 +51,6 @@ type EventRow = {
   id: string;
   kind: string;
   person_id: string;
-  name: string;
   team_id: string;
   game_id: string;
   local_date: string;
@@ -75,9 +75,9 @@ export const windowStart = (today: string, months = RECORD_MONTHS) =>
     .add({ days: 1 })
     .toString();
 
-const EVENTS = `SELECT e.id, e.kind, e.person_id, p.name, e.team_id, e.game_id, e.local_date, e.ordinal, e.minimum, e.open_ended,
+const EVENTS = `SELECT e.id, e.kind, e.person_id, e.team_id, e.game_id, e.local_date, e.ordinal, e.minimum, e.open_ended,
   e.league_decides, e.basis, e.warning, e.version, e.decided_by, e.decided_at, e.dismiss_reason, g.opponent, g.starts_at
-  FROM discipline_events e JOIN people p ON p.id = e.person_id JOIN games g ON g.id = e.game_id
+  FROM discipline_events e JOIN games g ON g.id = e.game_id
   WHERE e.kind <> 'ineligible-forfeit' AND (e.warning IS NULL OR e.warning <> 'withdrawn')`;
 
 /** The penalties an event used, in game order. */
@@ -164,13 +164,17 @@ export function teamRecord(
     )
     .toArray()
     .filter(shown);
+  const names = namesOf(
+    sql,
+    events.map((event) => event.person_id),
+  );
   const rows = new Map<string, RecordRow>();
   const warnings: WarningView[] = [];
   const dismissed: DismissedWarningView[] = [];
   for (const event of events) {
     const row = rows.get(event.person_id) ?? {
       personId: event.person_id,
-      name: event.name,
+      name: names.get(event.person_id) ?? "Player",
       threePenalty: 0,
       majors: 0,
       likely: false,

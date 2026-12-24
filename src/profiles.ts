@@ -12,6 +12,7 @@ import {
   numberKey,
   numbersOf,
   sameNumber,
+  spellingsOf,
   storedNumber,
 } from "./people/facts";
 import { agreedNumber, type Membership } from "./player/registration";
@@ -100,6 +101,7 @@ type ProfileRow = Omit<Person, "id"> &
     person_id: string;
     roles: string;
   };
+const GONE_AFTER_MS = 3600_000;
 const profileTables = `FROM profiles JOIN people ON people.id=profiles.person_id
   JOIN members ON members.id=profiles.discord_id`;
 // One profile per Discord account. Directory search and Home use the same
@@ -295,6 +297,25 @@ export class Profiles {
       );
   }
 
+  /**
+   * A member object came with this request: they are in the server. Only somebody marked as missing
+   * changes, and takes this request's roles; `ensure` cannot tell, so it clears nothing.
+   */
+  seen(actor: Actor) {
+    const back = this.sql
+      .exec(
+        "UPDATE members SET left_at = NULL, gone_at = NULL WHERE id = ? AND (left_at IS NOT NULL OR gone_at IS NOT NULL) RETURNING id",
+        actor.id,
+      )
+      .toArray().length;
+    if (back)
+      this.sql.exec(
+        "UPDATE profiles SET roles = ? WHERE discord_id = ?",
+        JSON.stringify(actor.roles),
+        actor.id,
+      );
+  }
+
   importMembers(members: GuildMember[]) {
     let count = 0;
     for (const member of members) {
@@ -312,7 +333,7 @@ export class Profiles {
       });
       // Listed by the server: present again.
       this.sql.exec(
-        "UPDATE members SET left_at = NULL WHERE id = ?",
+        "UPDATE members SET left_at = NULL, gone_at = NULL WHERE id = ?",
         member.user.id,
       );
       this.sql.exec(
@@ -347,6 +368,13 @@ export class Profiles {
             .toArray()
             .map((row) => row.person_id)
         : [];
+    // Gone needs a second whole pass, an hour or more after the first that missed them.
+    if (listed && full)
+      this.sql.exec(
+        "UPDATE members SET gone_at = ?1 WHERE gone_at IS NULL AND left_at <= ?2 AND id IN (SELECT discord_id FROM profiles) AND id NOT IN (SELECT discord_id FROM member_sync_seen)",
+        Date.now(),
+        Date.now() - GONE_AFTER_MS,
+      );
     if (listed && full)
       this.sql.exec(
         "UPDATE members SET left_at = COALESCE(left_at, ?) WHERE id IN (SELECT discord_id FROM profiles) AND id NOT IN (SELECT discord_id FROM member_sync_seen)",
@@ -469,10 +497,27 @@ export class Profiles {
       )
       .one().total;
   }
-  private wearing(number: string) {
-    return [
-      ...numbersOf(this.sql, undefined, undefined, { teamOn: this.teamOn() }),
-    ].flatMap(([id, worn]) => (sameNumber(worn, number) ? [id] : []));
+  private wearing(number: string, teamOn: boolean) {
+    return [...numbersOf(this.sql, undefined, undefined, { teamOn })].flatMap(
+      ([id, worn]) => (sameNumber(worn, number) ? [id] : []),
+    );
+  }
+  /** Who a typed search finds by any spelling of their name or by the number they wear. */
+  private matching(
+    names: Map<string, string[]>,
+    query: string,
+    teamOn: boolean,
+  ) {
+    const worn = numbersOf(this.sql, undefined, undefined, {
+      teamOn,
+    });
+    return [...names].flatMap(([id, spellings]) =>
+      [...spellings, worn.get(id) ?? ""].some((value) =>
+        value.toLowerCase().includes(query),
+      )
+        ? [id]
+        : [],
+    );
   }
   list(
     query = "",
@@ -480,31 +525,44 @@ export class Profiles {
     detail: ProfileDetail = "sharpening",
     registered = false,
     number?: string,
+    teamOn = this.teamOn(),
   ) {
     const found = number
       ? "people.id IN (SELECT value FROM json_each(?))"
-      : "instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0";
+      : "(instr(lower(members.name || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0 OR people.id IN (SELECT value FROM json_each(?)))";
     const matches = `${profileTables} LEFT JOIN teams ON teams.id=people.team_id
       WHERE ${registered ? `${registeredProfile} AND` : ""}
       ${found}`;
-    const term = number
-      ? JSON.stringify(this.wearing(number.slice(0, 100)))
-      : query.slice(0, 100);
+    const names = spellingsOf(this.sql, undefined, { teamOn });
+    const typed = query.slice(0, 100);
+    const terms = number
+      ? [JSON.stringify(this.wearing(number.slice(0, 100), teamOn))]
+      : [
+          typed,
+          JSON.stringify(this.matching(names, typed.toLowerCase(), teamOn)),
+        ];
+    const shown = JSON.stringify(
+      Object.fromEntries([...names].map(([id, [name]]) => [id, name])),
+    );
     const start = Math.floor(offset);
     const rows = this.sql
       .exec<ProfileRow>(
         `SELECT ${profileColumns(detail)} ${matches}
-       ORDER BY COALESCE(NULLIF(people.name, ''), members.name) COLLATE NOCASE, profiles.discord_id LIMIT 100 OFFSET ?`,
-        term,
+       ORDER BY COALESCE((SELECT value FROM json_each(?) WHERE key = people.id), members.name) COLLATE NOCASE, profiles.discord_id LIMIT 100 OFFSET ?`,
+        ...terms,
+        shown,
         Number.isSafeInteger(start) ? Math.max(0, start) : 0,
       )
       .toArray();
     const teams = this.teams();
     return {
       teams,
-      profiles: this.profilesOf(rows, detail, teams),
+      profiles: this.profilesOf(rows, detail, teams, teamOn),
       total: this.sql
-        .exec<{ total: number }>(`SELECT COUNT(*) AS total ${matches}`, term)
+        .exec<{ total: number }>(
+          `SELECT COUNT(*) AS total ${matches}`,
+          ...terms,
+        )
         .one().total,
     };
   }
@@ -524,9 +582,9 @@ export class Profiles {
     rows: ProfileRow[],
     detail: ProfileDetail,
     teams: Team[],
+    teamOn = this.teamOn(),
   ): Profile[] {
     const ids = rows.map((row) => row.person_id);
-    const teamOn = this.teamOn();
     const worn = numbersOf(this.sql, ids, undefined, { teamOn });
     const called = namesOf(this.sql, ids, { teamOn });
     return rows.map((row) => {
@@ -635,22 +693,20 @@ export class Profiles {
     const teamOn = this.teamOn();
     for (const teamId of teamIds) {
       const others = this.sql
-        .exec<{ id: string; name: string }>(
-          "SELECT id, name FROM people WHERE (team_id = ? OR id IN (SELECT value FROM json_each(?))) AND id != ? AND merged_into IS NULL",
+        .exec<{ id: string }>(
+          "SELECT id FROM people WHERE (team_id = ? OR id IN (SELECT value FROM json_each(?))) AND id != ? AND merged_into IS NULL",
           teamId,
           JSON.stringify(members(teamId)),
           personId,
         )
         .toArray();
-      const worn = numbersOf(
-        this.sql,
-        others.map((row) => row.id),
-        teamId,
-        { teamOn },
-      );
+      const ids = others.map((row) => row.id);
+      const worn = numbersOf(this.sql, ids, teamId, { teamOn });
+      const called = namesOf(this.sql, ids, { teamOn });
       for (const row of others) {
         const number = worn.get(row.id);
-        if (number) taken.set(numberKey(number), row.name);
+        if (number)
+          taken.set(numberKey(number), called.get(row.id) ?? "Player");
       }
     }
     if (!teamOn) return taken;
@@ -658,9 +714,26 @@ export class Profiles {
     const mine = new Set(
       currentRoster(this.sql, personId).map((r) => r.player_ref),
     );
+    // A linked person on the roster goes by their own name, not the league's.
+    const linked = new Map(
+      this.sql
+        .exec<{ ref: string; person_id: string }>(
+          "SELECT provider || ':' || league_ref || ':' || player_ref AS ref, person_id FROM player_league_links WHERE conflict IS NULL",
+        )
+        .toArray()
+        .map((row) => [row.ref, row.person_id]),
+    );
+    const theirs = namesOf(this.sql, [...linked.values()]);
     for (const row of currentRoster(this.sql))
-      if (teamIds.includes(row.team_id) && !mine.has(row.player_ref))
-        taken.set(numberKey(row.roster_number), row.name);
+      if (teamIds.includes(row.team_id) && !mine.has(row.player_ref)) {
+        const person = linked.get(
+          `${row.provider}:${row.league_ref}:${row.player_ref}`,
+        );
+        taken.set(
+          numberKey(row.roster_number),
+          (person && theirs.get(person)) || row.name,
+        );
+      }
     return taken;
   }
   register(
@@ -838,12 +911,29 @@ export class Profiles {
     if (!row) throw new InputError("QR code not found.");
     return row;
   }
-  labels(query = "", state = "", batch = "", offset = 0) {
+  labels(
+    query = "",
+    state = "",
+    batch = "",
+    offset = 0,
+    teamOn = this.teamOn(),
+  ) {
     const matches = `FROM skate_labels LEFT JOIN people ON people.id=(SELECT person_id FROM profiles WHERE discord_id=skate_labels.profile_id)
-      WHERE instr(lower(code || ' ' || label || ' ' || COALESCE(people.name,'')),lower(?))>0
+      WHERE (instr(lower(code || ' ' || label),lower(?))>0 OR people.id IN (SELECT value FROM json_each(?)))
       AND (?='' OR batch_id=?) AND (?='' OR (?='unassigned' AND profile_id IS NULL AND revoked_at IS NULL) OR (?='assigned' AND profile_id IS NOT NULL AND revoked_at IS NULL) OR (?='revoked' AND revoked_at IS NOT NULL))`;
+    const typed = query.slice(0, 100);
+    const names = spellingsOf(this.sql, undefined, { teamOn });
     const args = [
-      query.slice(0, 100),
+      typed,
+      JSON.stringify(
+        [...names].flatMap(([id, spellings]) =>
+          spellings.some((name) =>
+            name.toLowerCase().includes(typed.toLowerCase()),
+          )
+            ? [id]
+            : [],
+        ),
+      ),
       batch,
       batch,
       state,
@@ -858,15 +948,19 @@ export class Profiles {
     const labels = this.sql
       .exec<
         SkateLabel & {
-          player_name: string | null;
+          person_id: string | null;
           player_number: string | null;
         }
       >(
-        `SELECT skate_labels.*, people.name AS player_name, people.number AS player_number ${matches} ${page}`,
+        `SELECT skate_labels.*, people.id AS person_id, people.number AS player_number ${matches} ${page}`,
         ...args,
         ...(batch ? [] : [Math.max(0, Math.floor(offset))]),
       )
-      .toArray();
+      .toArray()
+      .map(({ person_id, ...label }) => ({
+        ...label,
+        player_name: (person_id && names.get(person_id)?.[0]) || null,
+      }));
     return {
       labels,
       total: batch

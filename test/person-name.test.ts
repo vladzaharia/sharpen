@@ -3,19 +3,31 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { confirm } from "../src/core/links";
 import type { Core } from "../src/core/module";
 import { platformCredits } from "../src/credits/report";
+import { benchSheets } from "../src/mobile/bench";
 import { ownPlayerIdentity } from "../src/player/registration";
 import type { Profiles } from "../src/profiles";
 import { skatingOf } from "../src/stick-puck/times";
+import { gameAnnouncements } from "../src/team/announcements";
+import { blockList } from "../src/team/blocks";
 import { markPerson } from "../src/team/card";
+import { disciplineView } from "../src/team/discipline";
+import { gameApprovals } from "../src/team/eligibility";
+import { eventsWithAnswers } from "../src/team/event-answers";
 import { gamedaySnapshot } from "../src/team/gameday";
+import { subs } from "../src/team/gameday-bench";
+import { gamedayDiscipline } from "../src/team/gameday-captain";
 import { gamedayPlayers, gameRoster } from "../src/team/gameday-home";
 import { addManualPlayer } from "../src/team/manual-player";
+import { joinCandidates } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { teamPage } from "../src/team/page";
 import { penaltyView } from "../src/team/penalty-view";
 import { playersView } from "../src/team/players";
 import { finalCard, resultMessage, resultSummary } from "../src/team/result";
+import { teamRoom } from "../src/team/rink/room";
+import { changedBy, type readRoster } from "../src/team/roster";
 import { gameStats, leaders } from "../src/team/stats";
+import { nightTicket } from "../src/team/ticket/night";
 import { people, playerName } from "../src/team/whos-in";
 import { workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -276,6 +288,159 @@ describe("A linked player's name", () => {
           .sort(),
       ).toEqual(["Owen Own", "silver_fox"]);
       expect(answers).not.toContain("Barone");
+    });
+  });
+
+  it("is the same on the discipline screens", async () => {
+    await runInDurableObject(workshop(), async (_instance, state) => {
+      const sql = state.storage.sql;
+      seed(sql);
+      played(sql);
+      sql.exec(
+        "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, entered_by, created_at) VALUES ('susp', 'fox', 'tA', 'entered', 'active', '2029-12-30', 1, 'test', 0)",
+      );
+      sql.exec(
+        `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning)
+         VALUES ('open', 'major', 'fox', 'tA', 'played', '2029-12-30', 1, 1, '{}', 'open')`,
+      );
+      sql.exec(
+        `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, decided_by, decided_at, dismiss_reason)
+         VALUES ('gone', 'major', 'owen', 'tA', 'played', '2029-12-30', 1, 1, '{}', 'dismissed', ?, ?, 'other')`,
+        PEOPLE[0]?.account,
+        NOW,
+      );
+      sql.exec(
+        "INSERT INTO league_approvals (team_id, person_id, season_ref, noted_by, noted_at) VALUES ('tA', 'owen', '', ?, 0)",
+        PEOPLE[0]?.account,
+      );
+      const view = disciplineView(
+        sql,
+        MANAGER as unknown as Parameters<typeof disciplineView>[1],
+        "tA",
+        { now: NOW, zone: "America/Los_Angeles" },
+      );
+      expect(view?.suspensions.map((row) => row.name)).toEqual(["silver_fox"]);
+      expect(view?.record.map((row) => row.name).sort()).toEqual([
+        "Owen Own",
+        "silver_fox",
+      ]);
+      expect(view?.dismissed.map((row) => [row.personId, row.by])).toEqual([
+        ["owen", "silver_fox"],
+      ]);
+      const rally = gamedayDiscipline(
+        {
+          ...MANAGER,
+          core: { storage: state.storage },
+        } as unknown as Parameters<typeof gamedayDiscipline>[0],
+        "tA",
+        NOW,
+      );
+      expect(rally.open.map((row) => row.name)).toEqual(["silver_fox"]);
+      expect(gameApprovals(sql, "game").map((row) => row.by)).toEqual([
+        "silver_fox",
+      ]);
+    });
+  });
+
+  it("is the same on the ticket, the notices and the lineup", async () => {
+    await runInDurableObject(workshop(), async (_instance, state) => {
+      const sql = state.storage.sql;
+      seed(sql);
+      const core = { storage: state.storage } as Core;
+      sql.exec(
+        "INSERT INTO availability (game_id, person_id, status, timing, running_late_at, source, set_by, set_at, first_set_at) VALUES ('game', 'fox', 'in', 'late', 1, 'web', 'fox', 1, 1)",
+      );
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('ask', 'game', 'skater', 'all', 'asking', 'fox', 1)",
+      );
+      sql.exec(
+        "INSERT INTO team_events (id, team_id, title, starts_at, ends_at, created_by, created_at, updated_by, updated_at) VALUES ('party', 'tA', 'Party', ?, ?, 'test', 0, 'test', 0)",
+        NOW + 86400,
+        NOW + 90000,
+      );
+      sql.exec(
+        "INSERT INTO event_answers (event_id, person_id, status, set_at) VALUES ('party', 'fox', 'in', 1)",
+      );
+      sql.exec(
+        "INSERT INTO game_announcements (id, team_id, game_id, text, created_at, created_by, updated_at, updated_by, change_number) VALUES ('note', 'tA', 'game', 'Hi', 1, 'fox', 1, 'fox', 1)",
+      );
+      sql.exec("UPDATE games SET rink = 'Ice' WHERE id = 'game'");
+      sql.exec(
+        "INSERT OR REPLACE INTO game_room_reports (game_id, label, reported_by, reported_at, version) VALUES ('game', '2', 'fox', ?, 1)",
+        NOW,
+      );
+      expect(
+        eventsWithAnswers(sql, [{ id: "party" }])[0]?.answers.map(
+          (row) => (row as { name?: string }).name,
+        ),
+      ).toEqual(["silver_fox"]);
+      expect(gameAnnouncements(sql, "tA", "game").map((row) => row.by)).toEqual(
+        ["silver_fox"],
+      );
+      expect(teamRoom(sql, "game", NOW)?.reportedBy).toBe("silver_fox");
+      const blocks = blockList(
+        sql,
+        MANAGER as unknown as Parameters<typeof blockList>[1],
+        ROLES as unknown as Parameters<typeof blockList>[2],
+      );
+      expect(JSON.stringify(blocks)).toContain("silver_fox");
+      expect(
+        changedBy(sql, { updatedBy: "fox" } as NonNullable<
+          ReturnType<typeof readRoster>
+        >),
+      ).toBe("Lineup changed by silver_fox");
+      const game = sql.exec("SELECT * FROM games WHERE id = 'game'").one();
+      const ticket = JSON.stringify(
+        nightTicket(
+          core,
+          game as unknown as Parameters<typeof nightTicket>[1],
+          {
+            room: "",
+            skaters: { in: 1, max: null },
+            goalies: { in: 0 },
+            needs: { goalies: 1, players: 5 },
+          } as unknown as Parameters<typeof nightTicket>[2],
+          "hole",
+          NOW,
+        ),
+      );
+      expect(ticket).toContain("silver");
+      // Nobody on the team's lists: the person to add as a sub is named too.
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = 'fox'");
+      sql.exec("DELETE FROM player_league_links WHERE person_id = 'fox'");
+      const addable = subs(
+        sql,
+        MANAGER as unknown as Parameters<typeof subs>[1],
+        { team: "tA" },
+        NOW,
+      ).addable;
+      expect(addable.map((row) => [row.personId, row.name])).toEqual([
+        ["fox", "silver_fox"],
+      ]);
+    });
+  });
+
+  it("is what the list is searched and sorted by", async () => {
+    await runInDurableObject(workshop(), async (instance, state) => {
+      seed(state.storage.sql);
+      const { profiles } = instance as unknown as { profiles: Profiles };
+      const found = (query: string) =>
+        profiles.list(query).profiles.map((row) => row.discord_id);
+      const [fox, owen] = PEOPLE.map((who) => who.account);
+      expect(found("")).toEqual([owen, fox]);
+      expect(found("barone").sort()).toEqual([fox, owen]);
+      expect(found("fox")).toEqual([fox]);
+      // The number the row shows, not the one stored.
+      expect(found("2")).toEqual([owen]);
+      const holders = profiles.numbersTaken("new", ["tA"], () => [
+        "fox",
+        "owen",
+      ]);
+      expect([...holders.values()]).toEqual(["silver_fox", "Owen Own"]);
+      expect(joinCandidates(state.storage.sql).map((row) => row.name)).toEqual([
+        "Owen Own",
+        "silver_fox",
+      ]);
     });
   });
 

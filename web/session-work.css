@@ -92,9 +92,7 @@
     border-inline-start: 4px solid var(--accent);
     border-radius: 0 4px 4px 0;
   }
-  .roster-skates
-    :where(.list-row:has([aria-current]))
-    .jersey-disc:not(.jersey-disc--blank),
+  .roster-skates :where(.list-row:has([aria-current])) .jersey-disc,
   .work-player[data-prominent] .jersey-disc {
     background: var(--primary);
     border: 1px solid var(--primary-edge);

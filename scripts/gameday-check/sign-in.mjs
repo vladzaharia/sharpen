@@ -17,7 +17,7 @@ export async function run({ open, url, shot }, size) {
     await t.page.goto(game.href);
     game.searchParams.set("team", "t1");
     await t.page.waitForURL(game.href);
-    await t.page.getByRole("button", { name: "Kim, 19, not marked" }).click();
+    await t.page.getByRole("button", { name: "Lee, 19, not marked" }).click();
     const signIn = t.page
       .getByRole("alert")
       .getByRole("link", { name: "Sign in" });
@@ -50,7 +50,7 @@ export async function run({ open, url, shot }, size) {
     await t.page.getByRole("link", { name: "Continue with Discord" }).click();
     assert.equal((await saved).status(), 200);
     await t.page.waitForURL(game.href);
-    await t.page.getByRole("button", { name: "Kim, 19, here" }).waitFor();
+    await t.page.getByRole("button", { name: "Lee, 19, here" }).waitFor();
     assert.equal(t.server.attendance.get("p1").status, "here");
     assert.equal(new Set(t.writes.map((write) => write.opId)).size, 1);
   } finally {

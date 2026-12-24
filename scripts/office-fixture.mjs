@@ -1,6 +1,7 @@
 // The data of a manager's Front Office, for the browser checks, and the answers to its reads.
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
+import { keyOf } from "../src/team/coaching/report-key.ts";
 import { teamImage } from "./browser-media.mjs";
 import { game } from "./gameday-fixture.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
@@ -55,6 +56,122 @@ export const reviewMatches = playersFixture.players
       claim: target.claim,
     };
   });
+const PEOPLE_STATE = {
+  review: "review",
+  conflict: "conflict",
+  "not-on-league": "not-on-league",
+  "league-only": "unlinked",
+};
+/** The People list's rows for those player records. */
+export const peopleOf = (players) =>
+  players.map((row) => {
+    const linked = row.links.length > 0;
+    return {
+      ref: row.personId ?? `league-${keyOf(row.key)}`,
+      personId: row.personId,
+      name: row.name,
+      number: row.number,
+      discord: row.discord,
+      teams: [...new Set([...row.teams, ...row.leagueTeams])],
+      team: "",
+      // A claim waits for an answer, and a suspension shows where nothing else does.
+      state:
+        row.status === "review" && row.suggestions.some((one) => one.claim)
+          ? "waiting"
+          : (PEOPLE_STATE[row.status] ?? (row.suspended ? "suspended" : null)),
+      registeredAt: row.discord ? Date.UTC(2030, 0, 1, 2) : null,
+      known: {
+        discord: row.discord
+          ? row.name.toLowerCase().replaceAll(" ", ".")
+          : null,
+        league: linked
+          ? { name: "Kraken Hockey League", number: row.number }
+          : null,
+        missing: !row.discord ? "discord" : linked ? null : "league",
+      },
+      letters: {},
+      positions: row.positions,
+      stats: { games: 12, goals: 3, assists: 4 },
+      next: null,
+    };
+  });
+export const peopleRows = [
+  ...peopleOf(playersFixture.players),
+  ...Array.from({ length: 101 }, (_, i) => ({
+    ref: `f${i}`,
+    personId: `f${i}`,
+    name: i
+      ? `Taylor ${String(i).padStart(3, "0")}`
+      : "Maximiliana Featherstonehaugh-Vanderbilt",
+    number: String(i % 100),
+    discord: {
+      id: String(100000000000000600n + BigInt(i)),
+      name: `taylor${i}`,
+      avatar: null,
+    },
+    teams: [],
+    team: "",
+    state: null,
+    registeredAt: Date.UTC(2030, 0, 1, 2),
+    known: { discord: `taylor${i}`, league: null, missing: null },
+    letters: {},
+    positions: "",
+  })),
+];
+
+/** `GET /api/people` for those rows: searched, narrowed and cut into pages of 100. */
+export function peopleList(query, rows = peopleRows) {
+  const asked = (key) => query.get(key) ?? "";
+  const teamName = (id) =>
+    playersFixture.teams.find((one) => one.id === id)?.name ?? "";
+  const shows = {
+    players: (row) => row.teams.length > 0,
+    decide: (row) => ["review", "waiting", "conflict"].includes(row.state),
+    unlinked: (row) => !!row.known.missing,
+    registered: (row) => !!row.registeredAt,
+    suspended: (row) => row.state === "suspended",
+    conflict: (row) => row.state === "conflict",
+    "not-on-league": (row) => row.state === "not-on-league",
+  };
+  const q = asked("q").toLowerCase();
+  const found = rows.filter(
+    (row) =>
+      // "#17" asks for a number, as the server reads it.
+      (row.number === q.replace(/^#/, "") ||
+        [row.name, row.number, row.known.discord, ...row.teams.map(teamName)]
+          .join(" ")
+          .toLowerCase()
+          .includes(q)) &&
+      (!asked("show") || !!shows[asked("show")]?.(row)) &&
+      (!asked("team") ||
+        (asked("team") === "none"
+          ? !row.teams.length
+          : row.teams.includes(asked("team")))),
+  );
+  const offset = Number(asked("offset") || 0);
+  return {
+    people: found.slice(offset, offset + 100),
+    total: found.length,
+    all: rows.length,
+    everybody: rows.length,
+    noTeam: rows.filter((row) => !row.teams.length).length,
+    offset,
+    counts: Object.fromEntries(
+      Object.entries(shows).map(([key, is]) => [key, rows.filter(is).length]),
+    ),
+    teams: playersFixture.teams.map(({ id, name }) => ({
+      id,
+      name,
+      count: rows.filter((row) => row.teams.includes(id)).length,
+    })),
+    matches: reviewMatches.length,
+    halves: { discord: true, league: true },
+    sync: null,
+    timeZone: "America/Los_Angeles",
+    csrf: "fixture-csrf",
+    guildId,
+  };
+}
 export const logo = `data:image/png;base64,${(await fs.readFile(teamImage)).toString("base64")}`;
 export const team = {
   id: "5c4533ae-612f-4a56-9e89-249a55dac16c",
@@ -436,6 +553,12 @@ export const member = (id, name, number, rank, extra = {}) => ({
   inactive: false,
   eligible: true,
   reason: null,
+  known: {
+    discord:
+      extra.discordId === null ? null : name.toLowerCase().replace(" ", "."),
+    league: null,
+    missing: null,
+  },
   ...extra,
 });
 export const teamMembers = [
@@ -1070,6 +1193,12 @@ export async function officeReads(page) {
       league: { roster: true },
       matchReview: { matches: reviewMatches, revision: "r1" },
     }),
+    "/api/people": (query) => peopleList(query),
+    "/api/people/person": (query) => ({
+      ref: query.get("ref"),
+      person: peopleRows.find((row) => row.ref === query.get("ref")),
+    }),
+    "/api/people/matches": () => ({ matches: reviewMatches, revision: "r1" }),
     "/api/team/suspensions": () => ({
       suspended: [
         {

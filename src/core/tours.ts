@@ -148,7 +148,7 @@ export const TOURS: readonly TourDescriptor[] = [
         ...TOUR_STEP_COPY.gamesAdd,
       },
       {
-        route: "/players",
+        route: "/people",
         anchor: "players-filters",
         kind: "point",
         ...TOUR_STEP_COPY.playersFilters,

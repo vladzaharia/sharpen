@@ -143,7 +143,7 @@ export function PersonCard({
         <Sweater
           side="back"
           colors={colors}
-          name={name.split(/\s+/)[0]}
+          name={name}
           number={number}
           letter={letter}
           label={`Jersey ${number}`}

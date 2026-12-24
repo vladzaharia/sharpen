@@ -52,7 +52,7 @@ export function Art({
       <Sweater
         className="stride-season__card-sweater"
         number={figure ? person.numeral : ""}
-        name={figure ? person.name.split(" ")[0] : ""}
+        name={figure ? person.name : ""}
         colors={colors}
         // My own card names nobody else, so the sweater says whose it is.
         label={

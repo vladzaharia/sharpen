@@ -18,6 +18,7 @@ import {
   Poster,
   Sweater,
 } from "../../../../packages/ui/src";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import {
   ALERT_NOT_SAVED,
   CHANGED_SHOWING_LATEST,
@@ -174,7 +175,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           <Sweater
             side="back"
             number={alone1.number}
-            name={firstName(alone1.name)}
+            name={alone1.name}
             colors={home.team.jerseyColors?.home}
           />
         </div>
@@ -186,7 +187,10 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
             {
               places: people.map(({ id, name, number }) => ({
                 id,
-                name: firstName(name),
+                name: sweaterNameAmong(
+                  name,
+                  people.map((one) => one.name),
+                ),
                 number,
                 pressed: id === picked?.id,
               })),
@@ -280,7 +284,10 @@ export function DutyBoard({ duty, big }: { duty: string; big?: boolean }) {
           {
             places: duties.eligible.map(({ personId, name }) => ({
               id: personId,
-              name: firstName(name),
+              name: sweaterNameAmong(
+                name,
+                duties.eligible.map((one) => one.name),
+              ),
               number: people.get(personId)?.number,
               letter: markLetter(people.get(personId)?.mark),
               pressed: held?.holder === personId || undefined,
@@ -394,7 +401,7 @@ export function WatchBody({ job, turn }: { job: Watch; turn: Turn }) {
         <Sweater
           side="back"
           number={player.number}
-          name={lastName(player.name)}
+          name={player.name}
           colors={
             typeof paint === "object"
               ? { primary: "#ffffff", secondary: paint.team }

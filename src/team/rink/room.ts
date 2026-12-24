@@ -1,5 +1,6 @@
 import { lockerRoomName, ROOM_MAX } from "../../copy";
 import { InputError } from "../../errors";
+import { spellingsOf } from "../../people/facts";
 import { sha256Hex } from "../../sha256";
 import { refreshGameCard } from "../card-post";
 import { queueGameDayEdits } from "../nudges";
@@ -29,7 +30,8 @@ type RoomRow = {
   sheet: string | null;
   posted: string | null;
   label: string | null;
-  name: string | null;
+  reporter: string | null;
+  name?: string | null;
   reported_at: number | null;
   version: number | null;
 };
@@ -38,18 +40,26 @@ type RoomRow = {
 // schedule edit is being held for review or the game has already started.
 function rows(sql: Sql, ids: readonly string[]) {
   if (!ids.length) return [];
-  return sql
+  const found = sql
     .exec<RoomRow>(
       `SELECT g.id, g.team_id, g.rink, g.ends_at, g.status, g.locker_room, g.locker_by,
-            e.rink AS event_rink, e.sheet, e.locker_room AS posted, r.label, r.reported_at, r.version, p.name
+            e.rink AS event_rink, e.sheet, e.locker_room AS posted, r.label, r.reported_at, r.version, p.id AS reporter
        FROM games g JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
        LEFT JOIN game_rink_events e ON e.game_id=g.id AND e.team_id=g.team_id AND e.gone_at IS NULL
        LEFT JOIN game_room_reports r ON r.game_id=g.id
-       LEFT JOIN people p ON p.id=r.reported_by AND p.merged_into IS NULL AND p.name<>p.id
+       LEFT JOIN people p ON p.id=r.reported_by AND p.merged_into IS NULL
       WHERE g.archived_at IS NULL AND g.id IN (SELECT value FROM json_each(?))`,
       JSON.stringify(ids),
     )
     .toArray();
+  const names = spellingsOf(
+    sql,
+    found.flatMap((row) => (row.reporter ? [row.reporter] : [])),
+  );
+  return found.map((row) => ({
+    ...row,
+    name: names.get(row.reporter ?? "")?.[0] ?? null,
+  }));
 }
 
 function scheduleOf(row: RoomRow) {

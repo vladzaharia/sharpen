@@ -142,11 +142,7 @@ export function Person({
         <strong style={{ "--chars": ice.length } as CSSProperties}>
           {ice}
         </strong>
-        <Sweater
-          number={String(skater.number)}
-          name={name?.split(" ").at(-1)}
-          colors={colors}
-        />
+        <Sweater number={String(skater.number)} name={name} colors={colors} />
       </div>
       {!!edges && (
         <p className="hone-scrim__note">

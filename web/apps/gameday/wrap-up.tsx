@@ -31,6 +31,7 @@ import { feel } from "../../../packages/ui/src/feel";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { winner } from "../../../packages/ui/src/score-entry";
 import { Slab } from "../../../packages/ui/src/slab";
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import {
   ALERT_NOT_SAVED,
   OUTCOME_WORDS,
@@ -265,7 +266,7 @@ function MvpBody({
   const sweater = useRef<HTMLDivElement>(null);
   const colors = useKit(props);
   const chosen = candidates.find((person) => person.id === pick);
-  const line = chosen ? sheetLine(game.goalRows, chosen) : [];
+  const line = chosen ? sheetLine(game.goalRows, chosen.id) : [];
   const saving = useRef(false);
   const set = (personId: string | null) =>
     send({
@@ -329,7 +330,7 @@ function MvpBody({
         >
           <Sweater
             number={chosen?.number ?? ""}
-            name={chosen && firstName(chosen.name)}
+            name={chosen?.name}
             letter={markLetter(chosen?.mark)}
             colors={colors}
           />
@@ -343,7 +344,10 @@ function MvpBody({
               {
                 places: candidates.map((person) => ({
                   id: person.id,
-                  name: firstName(person.name),
+                  name: sweaterNameAmong(
+                    person.name,
+                    candidates.map((one) => one.name),
+                  ),
                   number: person.number,
                   state: person.id === pick ? "here" : "unmarked",
                   pressed: person.id === pick,
@@ -515,7 +519,7 @@ function FinalBody({
           <div className="rally-wrap-up__sweater">
             <Sweater
               number={star.number}
-              name={firstName(star.name)}
+              name={star.name}
               letter={markLetter(star.mark)}
               colors={colors}
             />

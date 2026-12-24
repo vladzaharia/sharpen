@@ -2,12 +2,15 @@ import { useQueries } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Ban,
+  Check,
   CircleDot,
   ExternalLink,
   EyeOff,
   Link2,
   List,
   MessageCircle,
+  Pin,
+  Replace,
   Shield,
   ShieldAlert,
   Trophy,
@@ -16,9 +19,11 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Button,
   Failure,
+  MenuItem,
   Pending,
   Segmented,
   Switch,
@@ -38,9 +43,11 @@ import {
   undoMergeTitle,
 } from "../../../src/copy";
 import { jerseySettings } from "../../../src/core/jerseys";
-import type { PlayerRow, Status } from "../../../src/team/players";
+import type { PeopleState } from "../../../src/people/index";
+import type { PlayerRow } from "../../../src/team/players";
 import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
+import { useSide } from "../../shell/area";
 import { type BadgeState, ConfirmDialog, StatusBadge } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
@@ -63,7 +70,8 @@ import {
   profileRows,
   usePersonProfile,
 } from "./parts/person-profile";
-import { letterOf, rankWrite, showsUseRoles } from "./person-rank";
+import { STATE_WORDS } from "./people-state";
+import { letterOf, rankWrite, showsUseRoles, waitWords } from "./person-rank";
 import { playerFacts } from "./player-facts";
 import {
   chipText,
@@ -71,6 +79,7 @@ import {
   type PlayersView,
   playerName,
   reasons,
+  statusWord,
   suggestionRefs,
 } from "./players-list";
 import { teamQuery } from "./team-data";
@@ -80,12 +89,6 @@ type LeaguePlayer = PlayerRow["links"][number];
 type TeamRef = PlayersView["teams"][number];
 type Account = PlayersView["accounts"][number];
 
-/** Only exceptions and outcomes get a badge; Review and League only are the ordinary states of a row. */
-const STATUS_BADGE: Partial<Record<Status, BadgeState>> = {
-  conflict: "conflict",
-  "not-on-league": "not-on-league",
-  ignored: "ignored",
-};
 /** Keep the league spelling or number only when it differs from the jersey and title. */
 function leagueIdentity(
   row: PlayerRow,
@@ -134,7 +137,7 @@ function useRanks(personId: string | null, teamIds: readonly string[]) {
             {
               team: read.data.team,
               member,
-              editable: scope.administrator && read.data.administrator,
+              editable: scope.manager && read.data.manager,
             },
           ]
         : [];
@@ -142,9 +145,114 @@ function useRanks(personId: string | null, teamIds: readonly string[]) {
   };
 }
 
+/** What a row of the list offers. It is read only while its menu is open. */
+export function PersonMenuItems({
+  row,
+  unlinked,
+  busy,
+  run,
+  onLink,
+}: {
+  row: PlayerRow;
+  /** Discord or the league does not know them yet. */
+  unlinked: boolean;
+  busy: boolean;
+  run: (payload: object) => void;
+  onLink: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const { personId } = row;
+  const ranks = useRanks(personId, [
+    ...new Set([...row.teams, ...row.leagueTeams]),
+  ]);
+  const settable = ranks.teams.filter(
+    ({ member, editable }) =>
+      editable &&
+      !member.inactive &&
+      (member.eligible || member.reason === "account"),
+  );
+  const target = row.links[0]?.ref;
+  const team = row.teams[0];
+  return (
+    <>
+      {settable.map(({ team, member }) => {
+        const head = ranks.teams.length > 1 ? team.name : "Letter";
+        const rank =
+          (member.waits ? member.override : member.rank) ??
+          member.override ??
+          "player";
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: a menu's items are grouped by role, not by a fieldset.
+          <div role="group" aria-label={head} key={team.id}>
+            <p className="office-players__menu-head" aria-hidden>
+              {head}
+            </p>
+            {(["player", "alternate", "captain"] as const).map((next) => (
+              <MenuItem
+                key={next}
+                className="office-players__menu-rank"
+                role="menuitemradio"
+                aria-checked={rank === next}
+                disabled={busy}
+                onClick={() =>
+                  run(rankWrite(team.id, personId as string, next))
+                }
+              >
+                <span>
+                  {RANK_NAME[next]}
+                  {rank === next && next !== "player" && member.waits && (
+                    <small className="office-players__menu-waits">
+                      {waitWords(member)}
+                    </small>
+                  )}
+                </span>
+                {rank === next && <Check aria-hidden size={16} />}
+              </MenuItem>
+            ))}
+          </div>
+        );
+      })}
+      {unlinked && <MenuItem onClick={onLink}>Link</MenuItem>}
+      {(personId || target) && (
+        <MenuItem
+          disabled={busy}
+          onClick={() =>
+            run({
+              action: "player-ignore",
+              subjects: [personId ? `person:${personId}` : `league:${target}`],
+              clear: row.status === "ignored",
+            })
+          }
+        >
+          {row.status === "ignored" ? "Unhide" : "Hide"}
+        </MenuItem>
+      )}
+      {personId && team && (row.suspended || row.likely) && (
+        <MenuItem
+          onClick={() =>
+            void navigate({
+              to: "/teams/$teamId",
+              params: { teamId: team },
+              search: scopedSearch(search, guild, {
+                part: "discipline",
+                player: personId,
+              }),
+            })
+          }
+        >
+          {row.suspended ? "Suspension" : "Likely suspension"}
+        </MenuItem>
+      )}
+    </>
+  );
+}
+
 /** One player of the list, beside it. */
 export function PersonPane({
   row,
+  state,
   data,
   teams,
   busy,
@@ -155,6 +263,7 @@ export function PersonPane({
   onClose,
 }: {
   row: PlayerRow;
+  state?: PeopleState | null;
   data: PlayersView;
   teams: Map<string, TeamRef>;
   busy: boolean;
@@ -167,6 +276,7 @@ export function PersonPane({
   const [intent, setIntent] = useState<Intent>();
   const { guild } = useWorkspace();
   const navigate = useNavigate();
+  const side = useSide();
   const search = useSearch({ strict: false });
   const person = usePersonProfile(row.discord?.id);
   const [task, setTask] = useState<ProfileTaskKind>();
@@ -179,6 +289,11 @@ export function PersonPane({
     setIntent(next);
   };
   const close = () => ask();
+  // The question goes first: one that is still busy would hold the side open.
+  const done = () => {
+    flushSync(() => setIntent(undefined));
+    onClose();
+  };
   const stale = error instanceof ApiError && error.field === "matches";
   const confirmProps = { busy, error, disabled: stale, onClose: close };
   const name = playerName(row);
@@ -211,7 +326,7 @@ export function PersonPane({
         targetRef: target,
         expectedCandidates: candidateIds,
       },
-      onClose,
+      done,
     );
   const passOver = row.candidates
     .filter((item) => item.personId !== linking?.personId)
@@ -245,7 +360,7 @@ export function PersonPane({
           accountId: discord?.id ?? null,
         },
       },
-      onClose,
+      done,
     );
   const decide = (s: Suggestion) => {
     const moving = s.holder || previousLink(s);
@@ -254,7 +369,7 @@ export function PersonPane({
         <Button
           disabled={busy}
           onClick={() =>
-            run({ action: "player-dismiss", items: [item(s)] }, onClose)
+            run({ action: "player-dismiss", items: [item(s)] }, done)
           }
         >
           {s.claim ? "Decline" : "Dismiss"}
@@ -282,7 +397,7 @@ export function PersonPane({
         ...(keep ? { flag: "non-league" } : {}),
         clear: keep ? row.keep : row.status === "ignored",
       },
-      onClose,
+      done,
     );
   const moving = intent?.kind === "move" ? intent.suggestion : undefined;
   const replaces = moving && !!(moving.holder || previousLink(moving));
@@ -312,7 +427,7 @@ export function PersonPane({
                   personId,
                   targetRef: intent.player.ref,
                 },
-                onClose,
+                done,
               )
             }
           >
@@ -344,7 +459,7 @@ export function PersonPane({
                   action: "player-account-unlink",
                   discordId: row.merge?.discordId,
                 },
-                onClose,
+                done,
               )
             }
           >
@@ -353,6 +468,11 @@ export function PersonPane({
         )}
       </>
     );
+  // Letters saved for this player: the link step names them, and only a named one takes effect.
+  const saved = ranks.teams.filter(
+    ({ member }) =>
+      !member.inactive && !!member.override && member.override !== "player",
+  );
   if (intent?.kind === "merge" && personId)
     return (
       <MergePane
@@ -360,6 +480,10 @@ export function PersonPane({
         row={row}
         busy={busy}
         error={error}
+        becomes={saved.map(
+          ({ team, member }) =>
+            `Becomes ${RANK_NAME[member.override as Rank]} of ${team.name}`,
+        )}
         onClose={() =>
           ask({ kind: "account", chosen: intent.account.discordId })
         }
@@ -370,8 +494,13 @@ export function PersonPane({
               personId,
               discordId: intent.account.discordId,
               fields,
+              letters: saved.map(({ team, member }) => ({
+                teamId: team.id,
+                rank: member.override,
+              })),
             },
-            onClose,
+            // The record joins the account's: the side follows it.
+            () => side.replace(`person/${intent.account.discordId}`),
           )
         }
       />
@@ -406,7 +535,7 @@ export function PersonPane({
                     accountId: linking.discordId,
                   },
                 },
-                onClose,
+                done,
               )
             }
           >
@@ -439,16 +568,18 @@ export function PersonPane({
     ...(row.positions ? [{ label: "Plays", value: row.positions }] : []),
     ...hollowFacts(person).filter((fact) => fact.label === "Hollow"),
   ];
-  const badges: BadgeState[] = [
-    ...(row.status && STATUS_BADGE[row.status]
-      ? [STATUS_BADGE[row.status] as BadgeState]
-      : []),
-    ...(row.suspended
-      ? (["suspended"] as const)
-      : row.likely
-        ? (["likely-suspension"] as const)
-        : []),
-  ];
+  const badges: BadgeState[] = row.suspended
+    ? ["suspended"]
+    : row.likely
+      ? ["likely-suspension"]
+      : [];
+  // The word the list shows for this person; a suspension has its badge already.
+  const said =
+    state && state !== "suspended" && state !== "likely"
+      ? state === "conflict"
+        ? statusWord(row)
+        : STATE_WORDS[state]
+      : null;
   const skating = person.sharpening && rows.skates.length > 0;
   const part = chosenPart === "skates" && !skating ? "team" : chosenPart;
   const claim = row.suggestions.some((s) => s.claim);
@@ -465,22 +596,37 @@ export function PersonPane({
       sign: clubSign(s.teamId, s.leagueTeam),
       name: leagueIdentity(row, s) || chipText(s),
       under: [reasons(s.evidence)],
-      end: s.claim ? "Claimed" : undefined,
+      end: s.claim ? STATE_WORDS.waiting.word : undefined,
     },
     ...(s.holder
-      ? [{ key: "holder", name: "Linked to", end: otherPlayer(s.holder) }]
+      ? [
+          {
+            key: "holder",
+            sign: <Link2 aria-hidden size={20} />,
+            name: "Linked to",
+            end: otherPlayer(s.holder),
+          },
+        ]
       : []),
     ...(s.others.length
       ? [
           {
             key: "others",
+            sign: <Users aria-hidden size={20} />,
             name: "Also suggested",
             end: s.others.map(otherPlayer).join(", "),
           },
         ]
       : []),
     ...(previousLink(s)
-      ? [{ key: "previous", name: "Replaces", end: previousLink(s)?.name }]
+      ? [
+          {
+            key: "previous",
+            sign: <Replace aria-hidden size={20} />,
+            name: "Replaces",
+            end: previousLink(s)?.name,
+          },
+        ]
       : []),
     ...(s.url
       ? [
@@ -498,10 +644,18 @@ export function PersonPane({
     ({ team, member, editable }) => {
       const several = ranks.teams.length > 1;
       const label = several ? `Letter, ${team.name}` : "Letter";
-      const rank = (member.rank ?? "player") as Rank;
+      // A letter without an account, or not confirmed since one arrived, waits.
+      const waits = member.waits;
+      const unlinked = waits && member.reason === "account";
+      const rank = ((waits ? member.override : member.rank) ??
+        member.override ??
+        "player") as Rank;
       const lettered = rank !== "player";
-      const set = editable && member.eligible && !member.inactive;
-      const end = set ? (
+      const set =
+        editable &&
+        !member.inactive &&
+        (member.eligible || member.reason === "account");
+      const control = set ? (
         <Segmented
           key={team.id}
           label={label}
@@ -528,18 +682,47 @@ export function PersonPane({
       ) : (
         "None"
       );
+      // Set by hand with no team role to fall back on; beside a waiting letter "None" clears it.
+      const clears = set && !!member.override && !member.fromRoles && !waits;
+      const confirms = set && waits && !unlinked;
+      const end =
+        clears || confirms ? (
+          <span key={team.id} className="office-letter">
+            {control}
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() =>
+                run(
+                  rankWrite(
+                    team.id,
+                    personId as string,
+                    confirms ? rank : undefined,
+                  ),
+                )
+              }
+            >
+              {confirms ? "Confirm" : "Clear letter"}
+            </Button>
+          </span>
+        ) : (
+          control
+        );
       const out: PaneRow[] = [];
       if (!member.inactive)
         out.push({
           key: `letter:${team.id}`,
           sign: <Shield aria-hidden size={18} />,
           name: label,
+          under: waits
+            ? [`${RANK_NAME[rank]} ${waitWords(member)}`]
+            : undefined,
           end,
         });
       if (editable && showsUseRoles(member) && !member.inactive)
         out.push({
           key: `roles:${team.id}`,
-          name: "Use roles",
+          name: "Use Discord roles",
           under: [`Discord roles say ${RANK_NAME[member.fromRoles as Rank]}`],
           onPress: busy
             ? undefined
@@ -563,6 +746,7 @@ export function PersonPane({
       ? [
           {
             key: "keep",
+            sign: <Pin aria-hidden size={18} />,
             name: "Keep on team",
             end: (
               <Switch
@@ -706,8 +890,9 @@ export function PersonPane({
           letter={letterOf(ranks.teams)}
           facts={facts}
         />
-        {badges.length > 0 && (
+        {(said || badges.length > 0) && (
           <p className="office-person-pane__badges">
+            {said && <span>{said.word}</span>}
             {badges.map((state) => (
               <StatusBadge key={state} status={state} />
             ))}
@@ -748,7 +933,7 @@ export function PersonPane({
                   setClearing({ team: team.id, rank: member.rank ?? "" });
                 }}
               >
-                Clear rank
+                Clear letter
               </Button>
             )}
           </div>
@@ -843,7 +1028,7 @@ export function PersonPane({
           onConfirm={() =>
             run(
               { action: "player-remove", personId, teamId: intent.team.id },
-              onClose,
+              done,
             )
           }
         >
@@ -945,6 +1130,8 @@ export function ProfilePane({
   onClose: () => void;
 }) {
   const person = usePersonProfile(discordId);
+  // Teams are told to managers only: anyone else is not told that there is none.
+  const { manager } = useWorkspace();
   const [task, setTask] = useState<ProfileTaskKind>();
   const { data, read } = person;
   const profile = data?.profile;
@@ -964,7 +1151,7 @@ export function ProfilePane({
   return (
     <OfficePane
       title={name}
-      fact={profile ? team || "No team" : undefined}
+      fact={profile ? team || (manager ? "No team" : undefined) : undefined}
       onClose={onClose}
       className="office-person-pane"
       footer={

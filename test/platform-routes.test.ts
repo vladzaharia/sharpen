@@ -136,6 +136,7 @@ const apiPaths = [
   `/api/platform/servers/${A}`,
   `/api/platform/servers/${A}/film`,
   `/api/platform/servers/${A}/credits`,
+  `/api/platform/servers/${A}/people`,
 ];
 const pagePaths = [
   "/platform/promotion",
@@ -1146,5 +1147,20 @@ describe("an operator's writes", () => {
     });
     expect(response.status).toBe(400);
     expect(await auditRows()).toEqual([]);
+  });
+});
+
+describe("the operator's read of who is on a team", () => {
+  it("gives the operator differences and counts, and no name", async () => {
+    await seed();
+    const response = await get(
+      `/api/platform/servers/${A}/people`,
+      await asOperator(),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      differences: [],
+      doubles: { likely: 0, twoAccounts: 0, twoLeaguePlayers: 0 },
+    });
   });
 });

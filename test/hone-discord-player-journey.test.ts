@@ -78,7 +78,16 @@ beforeEach(async () => {
         id,
         `t-${"abc"[i]}`,
       );
-    setOverride(sql, { administrator: true }, "t", "t-b", "captain", "test");
+    setOverride(
+      sql,
+      { administrator: true },
+      "t",
+      "t-b",
+      "captain",
+      "test",
+      undefined,
+      { captainRoleId: "", alternateRoleId: "" },
+    );
     sql.exec(
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t',1,1)",
     );

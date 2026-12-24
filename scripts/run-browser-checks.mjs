@@ -17,6 +17,7 @@ const suites = [
   "gameday-browser-check",
   "rules-browser-check",
   "office-games-check",
+  "office-people-check",
   "tour-browser-check",
   "tour-content-browser-check",
   "tours-browser-check",
@@ -43,7 +44,7 @@ const suites = [
 // A runner's limit is 20 minutes. A group that comes past 15 gives a suite to a shorter one.
 const groups = {
   profile: {
-    suites: ["profile-browser-check", "brand-kit-check"],
+    suites: ["profile-browser-check", "office-people-check", "brand-kit-check"],
   },
   "gameday-1": {
     suites: ["gameday-browser-check"],

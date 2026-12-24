@@ -28,6 +28,7 @@ import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { accountNames } from "../people/facts";
 import { runningLateOpen } from "../player/games";
 import type { Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
@@ -490,12 +491,7 @@ const submitKnow =
         const account = picked ? i.data?.resolved?.users?.[picked] : undefined;
         const who =
           (picked &&
-            (sql
-              .exec<{ name: string }>(
-                "SELECT pe.name FROM profiles p JOIN people pe ON pe.id = p.person_id WHERE p.discord_id = ?",
-                picked,
-              )
-              .toArray()[0]?.name ??
+            (accountNames(sql, [picked]).get(picked) ??
               account?.global_name ??
               account?.username)) ||
           modalValue(i, "name")?.value?.trim();

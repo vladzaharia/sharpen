@@ -210,6 +210,33 @@ describe("team page", () => {
     expect(await rows()).toEqual([]);
   });
 
+  it("keeps a letter for a hand-added player without an account, and opens nothing", async () => {
+    await server(true);
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO people (id, name, number, origin) VALUES ('hand', 'Dolo', '7', 'manual')",
+      );
+      state.storage.sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'hand', 'test', 0)",
+      );
+    });
+    expect(
+      await write(admin, {
+        action: "team-rank-set",
+        personId: "hand",
+        rank: "alternate",
+      }),
+    ).toBe("");
+    const page = await workshop().teamPage(admin, "t1");
+    expect(page?.members[0]).toMatchObject({
+      rank: null,
+      override: "alternate",
+      inactive: false,
+      eligible: false,
+      reason: "account",
+    });
+  });
+
   it("lets only an administrator write ranks", async () => {
     await server(true);
     const player = person(2, [teamRole]);

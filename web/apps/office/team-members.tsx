@@ -11,7 +11,9 @@ import {
 import type { Member } from "../../../src/team/page";
 import type { Rank } from "../../../src/team/ranks";
 import { EmptyRowMenu } from "../../list";
+import { KnownFrom } from "../../parts/known-from";
 import { RowMenu, RowMenuItem } from "../../row-menu";
+import { useSide } from "../../shell/area";
 import { Empty, StatusBadge } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { Act, TeamData } from "./team-data";
@@ -37,8 +39,8 @@ export function TeamMembers({ data, ...rights }: { data: TeamData } & Rights) {
           rights.manager && (
             <Link
               className="button"
-              to="/players"
-              search={scopedSearch(search, guild)}
+              to="/people"
+              search={scopedSearch(search, guild, { show: "players" })}
             >
               Players
             </Link>
@@ -76,25 +78,33 @@ function MemberRow({
 }: { member: Member; team: string } & Rights) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  const side = useSide();
   const clear = () =>
     void act({ action: "rank-clear", personId: member.personId });
   const live = !member.inactive && member.eligible;
+  // A missing account is said by the signs.
   const note = member.inactive
     ? rankLabel(member.override)
     : !member.eligible
-      ? member.reason === "account"
-        ? "No Discord account"
-        : `No ${team} role`
+      ? member.reason === "role"
+        ? `No ${team} role`
+        : ""
       : rankLabel(member.rank);
   const canChange = editable && (member.inactive || member.eligible);
   return (
     <li>
       <Plate number={member.number ?? ""} size={36} />
       <span className="office-pane__who">
-        {manager && member.discordId ? (
+        {manager ? (
           <Link
-            to="/profile"
-            search={scopedSearch(search, guild, { id: member.discordId })}
+            to="."
+            search={scopedSearch(search, guild, {
+              side: `person/${member.personId}`,
+            })}
+            onClick={(event) => {
+              event.preventDefault();
+              side.open(`person/${member.personId}`);
+            }}
           >
             {member.name}
           </Link>
@@ -108,6 +118,7 @@ function MemberRow({
           </small>
         )}
       </span>
+      <KnownFrom known={member.known} />
       {member.inactive && <StatusBadge status="not-on-team" />}
       {!canChange && editable && (
         <EmptyRowMenu label={`${CHANGE_RANK}: ${member.name}`} />
@@ -139,7 +150,7 @@ function MemberRow({
               )}
               {member.override && (
                 <RowMenuItem disabled={busy} onClick={clear}>
-                  {member.fromRoles ? USE_ROLES : "Use roster rank"}
+                  {member.fromRoles ? USE_ROLES : "Use Discord roles"}
                 </RowMenuItem>
               )}
             </>

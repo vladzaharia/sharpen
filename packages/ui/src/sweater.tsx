@@ -2,6 +2,7 @@ import { type CSSProperties, useId, useState } from "react";
 import type { CrestTeam } from "./crest.js";
 import { type SweaterColors, type SweaterKit, sweaterKit } from "./ice.js";
 import { cuts } from "./numerals.js";
+import { sweaterName } from "./sweater-name.js";
 
 const SPACE = 14;
 
@@ -104,7 +105,7 @@ function Back({
   name,
   kit,
 }: Pick<SweaterProps, "number" | "name"> & { kit: SweaterKit }) {
-  const written = (name ?? "").trim().toUpperCase();
+  const written = sweaterName(name ?? "").toUpperCase();
   const digits = numerals(number);
   const tall = written ? 66 : 74;
   // Three digits are set as wide as the back allows.
@@ -283,7 +284,7 @@ export function SweaterNumber({
   const digits = numerals(number);
   if (!digits) return null;
   const width = digits.width + 16;
-  const written = (name ?? "").trim().toUpperCase();
+  const written = sweaterName(name ?? "").toUpperCase();
   const top = written ? 48 : 8;
   const style = {
     "--across": width / (top + 154),
