@@ -91,6 +91,7 @@ function Scores({
         {sessions.map((s) => (
           <ListRow
             key={s.date}
+            item={s.date}
             name={dateName(s)}
             meta={`vs ${s.opponent}`}
             menu={<strong>{scoring(s).score}</strong>}

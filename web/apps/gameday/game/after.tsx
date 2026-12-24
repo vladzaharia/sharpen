@@ -9,6 +9,7 @@ import {
   Sweater,
 } from "../../../../packages/ui/src";
 import { Cloth } from "../../../../packages/ui/src/sweater";
+import { wearOf } from "../../../../packages/ui/src/wear";
 import { goalieLine, skaterLine } from "../../../brand/game-figures";
 import { Badge } from "../../../ui";
 import { assistWords, periodWords } from "../../player/game/goals";
@@ -155,7 +156,11 @@ export function CameBody({ props }: { props: ScreenProps }) {
             const mark =
               status && status !== "here" ? MARK_BADGE[status] : undefined;
             return (
-              <li key={person.id} data-mark={status ?? "none"}>
+              <li
+                key={person.id}
+                data-wear={wearOf(person.id)}
+                data-mark={status ?? "none"}
+              >
                 {/* The roll call opens on this number. */}
                 <Link
                   className="rally-game__seat"

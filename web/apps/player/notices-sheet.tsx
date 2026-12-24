@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useRef } from "react";
 import { Failure, IconButton, Pending } from "../../../packages/ui/src";
+import { wearOf } from "../../../packages/ui/src/wear";
 import type { PlayerHome } from "../../../src/player/views";
 import { Crest } from "../../brand";
 import { profileQuery } from "../../client";
@@ -84,7 +85,7 @@ function StrideNotices({
         ) : (
           <ul>
             {list.map(({ id, game, text, when, note }) => (
-              <li key={id}>
+              <li key={id} data-wear={wearOf(id)}>
                 <Crest
                   decorative
                   size={30}

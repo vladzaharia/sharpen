@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useContext } from "react";
+import { wearOf } from "../../../packages/ui/src/wear";
 import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
 import { awayZone } from "../../../src/core/game-clock";
 import { Crest, DayBlock, gameTime } from "../../brand";
@@ -54,6 +55,7 @@ function GameItem({
   return (
     <li
       data-bar={bar}
+      data-wear={wearOf(row.id)}
       className={`player-game${rail ? " player-game--rail" : ""}${cancelled || compact ? " player-game--quiet" : ""}`}
     >
       <div className="player-tv-row">

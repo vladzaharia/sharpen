@@ -12,6 +12,7 @@ import {
   DayBlock,
   Empty,
 } from "../../../../packages/ui/src";
+import { wearOf } from "../../../../packages/ui/src/wear";
 import { dayLabel } from "../../../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { grindPaths } from "../../../routes";
@@ -125,7 +126,7 @@ export function SessionTask({
                 {month.sessions.map((item) => {
                   const stamp = sessionStamp(item.startsAt, zone);
                   return (
-                    <li key={item.id}>
+                    <li key={item.id} data-wear={wearOf(item.id)}>
                       <button
                         type="button"
                         aria-current={item.id === current || undefined}

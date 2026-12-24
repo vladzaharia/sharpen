@@ -369,6 +369,7 @@ function Games({ data, staff }: HomeProps) {
           g ? (
             <ListRow
               key={g.id}
+              item={g.id}
               name={
                 g === last
                   ? "Game report"
@@ -503,6 +504,7 @@ function Started({
           {sheet.lines.map((line) => (
             <ListRow
               key={line.id}
+              item={line.id}
               name={movementFor(line.id).title}
               fact={<b className="hone-home__min">{dose(line)}</b>}
             />

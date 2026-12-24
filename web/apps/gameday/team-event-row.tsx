@@ -51,6 +51,7 @@ export function TeamEventRow({
 }) {
   return (
     <ListRow
+      item={event.id}
       name={event.title}
       meta={
         <>

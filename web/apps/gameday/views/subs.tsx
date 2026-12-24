@@ -489,6 +489,7 @@ function Order({
           {shown.map((sub, at) => (
             <ListRow
               key={sub.personId}
+              item={sub.personId}
               data-sub=""
               data-moved={moved === sub.personId || undefined}
               data-dragging={drag?.id === sub.personId || undefined}

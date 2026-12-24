@@ -135,6 +135,7 @@ export function Lanes({
             return (
               <ListRow
                 key={`${lane.id} ${item.id}`}
+                item={`${lane.id} ${item.id}`}
                 lead={
                   <span className="office-week__row-lead">
                     <span

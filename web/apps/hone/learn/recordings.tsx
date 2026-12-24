@@ -109,6 +109,7 @@ function Dates({
         return (
           <ListRow
             key={s.date}
+            item={s.date}
             lead={<strong className="hone-score">{score}</strong>}
             name={name}
             meta={sessionInfo(s, staff)}
@@ -219,6 +220,7 @@ function Replays({
           return (
             <ListRow
               key={game.id}
+              item={game.id}
               name={name}
               meta={clock(game.seconds)}
               open={
@@ -406,6 +408,7 @@ export function Recordings({
                     ({ session, item: { jump, card } }) => (
                       <ListRow
                         key={card.id}
+                        item={card.id}
                         name={`${dayLabel(session.startsAt, Date.now() / 1000)} · ${replayClock(jump.at)}`}
                         meta={card.title}
                         open={

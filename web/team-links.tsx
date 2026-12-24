@@ -148,6 +148,7 @@ export function AcceptDialog({
             return (
               <ListRow
                 key={`${item.kind}${item.teamId}${item.targetRef}`}
+                item={`${item.kind}${item.teamId}${item.targetRef}`}
                 className="list-row--wrap"
                 name={target}
                 meta={[!individual && team?.name, reasons(item.evidence)]
