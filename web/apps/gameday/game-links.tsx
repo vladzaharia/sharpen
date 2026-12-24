@@ -84,13 +84,14 @@ export function rallyPlaceLink(
   rink: string,
   /** Instead of the rink's name. */
   words = rink,
+  className = "rink-place-link",
 ) {
   const side = sideOfRink(rink);
   if (!side) return;
   return (
     <SideLink
       side={side}
-      className="rink-place-link"
+      className={className}
       aria-label={`Rink guide, ${words}`}
     >
       {words}

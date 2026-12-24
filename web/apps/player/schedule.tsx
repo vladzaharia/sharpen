@@ -42,6 +42,7 @@ import { Calendar } from "../calendar/schedule";
 import strips from "../calendar/schedule.css?url";
 import { calendarSearch } from "../calendar/search";
 import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
+import { menu } from "../device/phone";
 import { scheduleTypes } from "./ahead";
 import { type Answers, AnswersContext, withWaiting } from "./answers";
 import { type ScheduleItem, scheduleQuery } from "./api";
@@ -217,7 +218,7 @@ function StrideCalendar({ home }: { home: boolean }) {
     );
   return (
     <PlayerPage
-      title="Calendar"
+      title={finder.on ? menu.ice : "Calendar"}
       sign="calendar"
       kind="bare"
       team={selected}
@@ -257,6 +258,7 @@ function StrideCalendar({ home }: { home: boolean }) {
         <Calendar
           publicIceGuide
           finder={finder}
+          icy={moduleOn(scope, "stick-puck")}
           guild={guild}
           range={range}
           search={search}

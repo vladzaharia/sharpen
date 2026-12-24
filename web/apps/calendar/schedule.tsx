@@ -84,6 +84,8 @@ export type CalendarProps = Choices & {
   publicIceGuide?: boolean;
   /** Lists only the ice that a person can make, while it is on. */
   finder?: IceFinder;
+  /** The club has public ice: the choice of what to show has its place before the feed answers. */
+  icy?: boolean;
   /** What a team's staff add here. With it the page is theirs, and so is the choice. */
   actions?: ReactNode;
   busy?: boolean;
@@ -103,6 +105,7 @@ export function Calendar({
   now,
   onChange,
   finder,
+  icy,
   actions,
   publicIceGuide,
   busy,
@@ -358,14 +361,16 @@ export function Calendar({
               slab={
                 actions ? (
                   <StaffSwitch filters={filters} apply={apply} />
-                ) : ice.types.length > 0 || finds ? (
+                ) : ice.types.length > 0 ||
+                  finds ||
+                  (icy && (ice.busy || ice.unavailable === true)) ? (
                   <Slab
                     views
                     label="Show"
                     options={[
                       { value: "mine", label: "My plans" },
                       { value: "all", label: "All events" },
-                      ...(finder?.can
+                      ...(finder?.can || finds
                         ? [{ value: "ice" as const, label: menu.ice }]
                         : []),
                     ]}

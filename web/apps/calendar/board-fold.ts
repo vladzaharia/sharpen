@@ -34,6 +34,7 @@ export function useBoardFold(
     function place(move: boolean) {
       if (!page || !top || !days) return;
       const before = days.getBoundingClientRect().top;
+      const folded = page.hasAttribute("data-folded");
       page.removeAttribute("data-folded");
       const row = item();
       const stays = getComputedStyle(top).position === "sticky";
@@ -48,8 +49,13 @@ export function useBoardFold(
         if (row && row.offsetHeight > innerHeight - topOf(page) - end())
           page.setAttribute("data-folded", "");
         page.style.setProperty("--board-end", `${end()}px`);
+        // The list brings the row into view by itself. Only a week that has
+        // folded or unfolded since moves it from there: a second look while the
+        // rows still travel would read them on their way.
         const head = row?.querySelector<HTMLElement>(".ui-strip");
-        if (row && head && move && !byHand) intoView(head, row, "instant");
+        const turned = folded !== page.hasAttribute("data-folded");
+        if (row && head && move && turned && !byHand)
+          intoView(head, row, "instant");
       }
       if (!move) return;
       const by = before - days.getBoundingClientRect().top;

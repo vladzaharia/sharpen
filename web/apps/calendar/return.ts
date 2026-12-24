@@ -92,6 +92,23 @@ export function useHoldReturn(reading: boolean) {
   useLayoutEffect(() => (reading ? hold?.() : undefined), [hold, reading]);
 }
 
+/** Until the page has stopped moving: before that it is not at its full height,
+ * and WebKit moves it again while a page's transition runs. */
+async function atRest() {
+  for (let look = 0; look < 3; look++) {
+    const running = (document.getAnimations?.() ?? []).filter(
+      (one) =>
+        // A paused one never finishes, and one that loops never does either.
+        one.playState === "running" &&
+        one.timeline === document.timeline &&
+        one.effect?.getComputedTiming().iterations !== Infinity,
+    );
+    if (!running.length) return;
+    await Promise.allSettled(running.map((one) => one.finished));
+    await new Promise(requestAnimationFrame);
+  }
+}
+
 /** Save a scroll position and a stable key, never a selector or return URL.
  * Resolve it against a fresh, authorized list once both reads have settled. */
 export function useCalendarReturn(
@@ -210,7 +227,10 @@ export function useCalendarReturn(
       restored.current = true;
       return;
     }
-    const frame = requestAnimationFrame(() => {
+    let gone = false;
+    const frame = requestAnimationFrame(async () => {
+      await atRest();
+      if (gone) return;
       const calendar = root.current;
       const page = scrollerOf(calendar);
       if (!page || !calendar) return;
@@ -241,6 +261,14 @@ export function useCalendarReturn(
       )
         return;
       page.scrollTop = position.top;
+      // A row far down has a guessed height until it is near: the page is short
+      // of the place until the rows there are drawn, so it is asked for again.
+      if (page.scrollTop < position.top - 1)
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            page.scrollTop = position.top;
+          }),
+        );
       if (pressed) return;
       target?.focus({ preventScroll: true });
       if (target) {
@@ -251,7 +279,10 @@ export function useCalendarReturn(
         }
       }
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      gone = true;
+      cancelAnimationFrame(frame);
+    };
   }, [scope, sheet, busy, holds]);
   return {
     hold,

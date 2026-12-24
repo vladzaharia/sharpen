@@ -73,7 +73,8 @@ export function useIceFinder({
   const [asking, setAsking] = useState(false);
 
   const can = !!phone && !phone.unavailable;
-  const on = can && detail.value?.split(".")[0] === "ice";
+  // A link to Find ice keeps its place in the switch when plans can't be read, and says so.
+  const on = !!phone && detail.value?.split(".")[0] === "ice";
   const { agenda, snapshot } = phone ?? {};
   const source =
     on && agenda && snapshot && agenda.guild === guild
