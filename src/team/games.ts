@@ -727,13 +727,11 @@ export function cancelGame(
   return find(sql, id);
 }
 
-/** Whether a failed post of the game can still be sent: not for a called-off game, nor one whose start is past (the result's is for after). */
+/** Whether a failed post of the game can still be sent: not for a called-off game, nor one whose start is past. */
 export const postRetryable = (
   game: Pick<GameRow, "status" | "ends_at">,
-  key: string,
   now: number,
-) =>
-  !CALLED_OFF.includes(game.status) && (key === "result" || game.ends_at > now);
+) => !CALLED_OFF.includes(game.status) && game.ends_at > now;
 
 /** Queues a failed post of a game again, as Repost does for a session. */
 export function retryGamePost(
@@ -763,7 +761,7 @@ export function retryGamePost(
   if (row.active === 1 && row.last_error === null)
     throw new InputError("This post is waiting to be sent.");
   if (state !== "failed") throw new InputError("Post not found.");
-  if (!postRetryable(game, key, now) || !gameSeasonStarted(sql, gameId))
+  if (!postRetryable(game, now) || !gameSeasonStarted(sql, gameId))
     throw new InputError("This post can no longer be sent.");
   sql.exec(
     "UPDATE posts SET active = 1, attempts = 0, last_error = NULL, next_attempt = ?, revision = revision + 1 WHERE id = ?",
@@ -1070,12 +1068,7 @@ export function gamePosts(
     if (!posted && !row.active && !row.last_error) continue;
     out.push({
       key,
-      label:
-        key === "result"
-          ? "Result"
-          : key === "game-day"
-            ? "Game day"
-            : "Who's in",
+      label: key === "game-day" ? "Game day" : "Who's in",
       at: Math.floor(row.publish_at / 1000),
       state: posted
         ? "posted"
@@ -1120,7 +1113,6 @@ export function gamePosts(
           : game.starts_at - 3 * 3600;
       planned("game-day", "Game day", adjust(noon, game.starts_at - 3600));
     }
-    planned("result", "Result", null);
   }
   return out.sort(
     (a, b) =>
@@ -1215,10 +1207,7 @@ export function readGame(
     },
     posts: visiblePosts.map((post) => ({
       ...post,
-      retryable:
-        post.state === "failed" &&
-        canSend &&
-        postRetryable(game, post.key, now),
+      retryable: post.state === "failed" && canSend && postRetryable(game, now),
     })),
     /** The Result panel: the MVP and our goals from the sheet. */
     resultInfo: resultSummary(sql, id),

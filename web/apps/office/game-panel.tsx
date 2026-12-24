@@ -311,7 +311,7 @@ function Game({
     .map((row) => row.name);
   const seats = counts.skaters;
   const scheduled = data.posts.filter(
-    (post) => post.state === "planned" && post.key !== "result",
+    (post) => post.state === "planned",
   ).length;
   const facing = practice ? `${team} practice` : `${team} vs ${title}`;
   const start = stamp(data.starts_at, Date.now() / 1000, data.timeZone);

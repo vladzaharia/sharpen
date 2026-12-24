@@ -24,7 +24,6 @@ import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../src/team/limits";
 import { teamMessages } from "../src/team/messages";
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
-import { planResultPosts } from "../src/team/result";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { seasonView } from "../src/team/season";
 import {
@@ -915,7 +914,7 @@ describe("retrying a failed post", () => {
       id,
     );
   };
-  it("keeps the original card key and allows only a failed result after the game", () =>
+  it("keeps the original card key and sends nothing for a game that is over", () =>
     inServer(({ sql, blue }) => {
       const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
       const id = "league:season:division:game";
@@ -925,35 +924,14 @@ describe("retrying a failed post", () => {
         made.id,
       );
       fail(sql, `game:${id}:card`, 0);
-      fail(sql, `game:${id}:result`, 0);
       const time = {
         timeZone: ZONE,
         team: { quietStart: "22:00", quietEnd: "08:00" },
       };
-      const read = () => readGame(sql, manager, id, time).posts;
-      expect(read()).toMatchObject([
+      expect(readGame(sql, manager, id, time).posts).toMatchObject([
         { key: "card", state: "failed", retryable: false },
-        { key: "result", state: "failed", retryable: true },
       ]);
       expect(() => retryGamePost(sql, manager, NOW, id, "card")).toThrow(
-        "can no longer be sent",
-      );
-      retryGamePost(sql, manager, NOW, id, "result");
-      expect(read().find((post) => post.key === "result")?.retryable).toBe(
-        false,
-      );
-      sql.exec(
-        "UPDATE games SET status = 'scheduled', season_ref = 'future' WHERE id = ?",
-        id,
-      );
-      fail(sql, `game:${id}:result`, 0);
-      expect(read().filter((post) => post.label === "Who's in")).toHaveLength(
-        1,
-      );
-      expect(read().find((post) => post.key === "result")?.retryable).toBe(
-        false,
-      );
-      expect(() => retryGamePost(sql, manager, NOW, id, "result")).toThrow(
         "can no longer be sent",
       );
     }));
@@ -1276,10 +1254,8 @@ describe("games page data", () => {
       expect(read.posts.map((post) => post.key)).toEqual([
         "whos-in",
         "game-day",
-        "result",
       ]);
       expect(read.posts.every((post) => post.state === "planned")).toBe(true);
-      expect(read.posts[2]?.at).toBeNull();
       expect(read.deletable).toBe(true);
       expect(read.team?.name).toBe("Blue Team");
       cancelGame(sql, manager, NOW, id);
@@ -1370,14 +1346,6 @@ describe("team-0020 final_at backfill", () => {
       expect(finalAt("recent")).toBeLessThanOrEqual(at - 86400);
       expect(finalAt("old")).toBe(at - 30 * 86400);
       expect(finalAt("later")).toBeNull();
-      state.storage.kv.put("modules", { team: { on: true, at: 0, by: "t" } });
-      state.storage.kv.put("settings", {
-        timeZone: "America/Los_Angeles",
-        team: { quietStart: "00:00", quietEnd: "00:00" },
-      });
-      expect(planResultPosts({ storage: state.storage } as Core, at + 5)).toBe(
-        0,
-      );
     });
   });
 });

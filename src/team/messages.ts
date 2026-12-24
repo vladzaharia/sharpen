@@ -32,9 +32,7 @@ export function teamMessages(
   const posts: Pick<
     GamePost,
     "key" | "label" | "at" | "state" | "channelId" | "messageId"
-  >[] = next
-    ? gamePosts(sql, next, time).filter((post) => post.key !== "result")
-    : [];
+  >[] = next ? gamePosts(sql, next, time) : [];
   const settings = gameSettings(sql, teamId);
   return {
     settings,

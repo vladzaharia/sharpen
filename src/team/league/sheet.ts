@@ -801,10 +801,9 @@ export function applySheet(
     }
   applyAttendance(core, game, people, unmatched.length > 0, now);
   recountGame(core.storage.sql, game.id, now);
-  // A sheet arriving late edits the result post and the finished card in place.
+  // A sheet arriving late edits the finished card in place.
   core.storage.sql.exec(
-    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id IN (?, ?)",
-    `game:${game.id}:result`,
+    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id = ?",
     `game:${game.id}:card`,
   );
   return result;

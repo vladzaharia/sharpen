@@ -223,8 +223,8 @@ type Sql = Pick<SqlStorage, "exec">;
  * choices: [{decision, label, target}]}]` and `people[].suspended` (an active suspension a Captain of the team
  * may know of; no more). `post` is the game's first post that stopped for good (reason in words, null unless
  * failed). `retryable` false (the game is called off) means show it as failed with no Try again: post-retry would
- * refuse. A failed post clears from `post` when a newer post of the game has been sent, when the game has ended
- * (all but the result post), or when a retry sends it. GD5: the alert is `post.failed`; show Try again only when
+ * refuse. A failed post clears from `post` when a newer post of the game has been sent, when the game has ended,
+ * or when a retry sends it. GD5: the alert is `post.failed`; show Try again only when
  * `post.retryable`. The game's revision moves when a post stops for good, when a post is sent, when a league sync
  * raises or closes a change, and when a suspension is written, changed or lifted. Game-specific
  * suspensions are in `people[].issues`. The passage of time alone does not move the revision.
@@ -636,11 +636,10 @@ const awardView = (sql: Sql, row: AwardRow) => ({
   version: row.version,
 });
 
-/** The result post and the finished card name the MVP: both edit in place. */
+/** The finished card names the MVP: it edits in place. */
 const redrawMvpPosts = (sql: Sql, gameId: string) =>
   void sql.exec(
-    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id IN (?, ?)",
-    `game:${gameId}:result`,
+    "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND id = ?",
     `game:${gameId}:card`,
   );
 

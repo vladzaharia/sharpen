@@ -23,7 +23,7 @@ import { teamModule } from "../src/team/module";
 import { teamPage } from "../src/team/page";
 import { penaltyView } from "../src/team/penalty-view";
 import { playersView } from "../src/team/players";
-import { resultMessage, resultSummary } from "../src/team/result";
+import { resultSummary } from "../src/team/result";
 import { teamRoom } from "../src/team/rink/room";
 import { changedBy, type readRoster } from "../src/team/roster";
 import { gameStats, leaders } from "../src/team/stats";
@@ -267,7 +267,6 @@ describe("A linked player's name", () => {
       const answers = JSON.stringify([
         sheet,
         leaders(sql, "tA", "khl:L:S"),
-        resultMessage(core, "played"),
         finalTicket(core, { id: "played" } as Parameters<
           typeof finalTicket
         >[1]),

@@ -612,7 +612,6 @@ const POSTS: Record<string, Owner> = {
   ...owned("team", [
     "game-card",
     "game-week",
-    "game-result",
     "league-alert",
     "ca-alert",
     "ca-moved",

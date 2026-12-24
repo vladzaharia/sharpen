@@ -46,7 +46,6 @@ import "./merge-owners";
 import { matchTick } from "./players-discord";
 import { gameCard, gameWeek, nextPlanning, planGamePosts } from "./posts";
 import { teamProfileSection } from "./profile";
-import { gameResult, resultStep } from "./result";
 import { rinkWake, syncRinks } from "./rink/link";
 import { markTimeChanged } from "./roster";
 import { seedRules } from "./rules/store";
@@ -84,7 +83,6 @@ export const teamModule: Module = {
   posts: {
     "game-card": gameCard,
     "game-week": gameWeek,
-    "game-result": gameResult,
     "league-alert": leagueAlert,
     ...ALERT_POSTS,
   },
@@ -149,7 +147,6 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:rinks", () =>
       syncRinks(core),
     );
-    await resultStep(core);
     await runModuleStep(core.storage, "team", "tick:coaching", () =>
       deliverReserved(core),
     );

@@ -77,9 +77,6 @@ export const leadersButton = () => statsButton(LEADERS, "tm:me:-:leaders");
 /** Another player's stats from their profile, private to whoever presses it. */
 export const playerStatsButton = (personId: string) =>
   statsButton(PLAYER_STATS, `tm:me:${personId}:stats`);
-/** The box score under a finished game. */
-export const gameStatsButton = (gameId: string) =>
-  statsButton(GAME_STATS, `tm:game:${gameId}:game-stats`);
 
 const SELECT_MAX = 25;
 

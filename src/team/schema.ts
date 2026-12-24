@@ -2208,4 +2208,12 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       )`);
     },
   },
+  {
+    // A final is one post, the game's ticket. Separate result posts already in a channel stay there; nothing edits
+    // them or sends one still waiting.
+    name: "team-0082-one-final-post",
+    run(sql) {
+      sql.exec("DELETE FROM posts WHERE kind = 'game-result'");
+    },
+  },
 ];
