@@ -28,8 +28,6 @@
     drop-shadow(calc(var(--wc-l) * 32) calc(var(--wc-l) * 16.96) 0 #25394d);
   --th-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 140'%3E%3Cg transform='rotate(-5 160 70)'%3E%3Cpath fill='%234a647c' d='M34 52H286V92H34z'/%3E%3Cpath stroke='%238fa9c1' stroke-width='1.5' d='M46 68H270M46 74H270'/%3E%3Cpath fill='%23f8fbfc' d='M24 52C52 50 66 20 118 24C150 27 168 40 212 34C250 29 272 40 296 52z'/%3E%3Cpath fill='%23a3bfd6' d='M118 24C132 34 150 44 196 52H146C136 40 126 34 118 24z'/%3E%3Cpath fill='%23ffc58f' d='M118 24C98 24 82 32 70 42C86 34 102 30 118 29z'/%3E%3Cpath fill='%23f8fbfc' d='M24 92H296C270 96 260 118 214 116C184 114 166 104 128 108C84 114 60 100 24 92z'/%3E%3Cpath fill='%23a3bfd6' d='M24 92H296C270 96 262 106 236 108C244 98 210 96 170 96C112 96 60 96 24 92z'/%3E%3C/g%3E%3C/svg%3E");
   --th-empty-h: 140px;
-  --th-rail: linear-gradient(#f8fbfc 2px, #a3bfd6 0);
-  --th-rail-h: 3px;
   --th-cloth: #3b5268;
   --th-yoke: #1a2b3b;
   --th-pipe: #f8fbfc;

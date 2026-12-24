@@ -303,7 +303,7 @@
     }
     /* A special theme: a string over the whole window, one seam down the
        menu's edge. */
-    .shell-shell:is(:root[data-worn]:not([data-volume="calm"]) *)::before {
+    .shell-shell:is(:root[data-worn] *)::before {
       content: "";
       position: absolute;
       z-index: 6;
@@ -337,7 +337,7 @@
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      .shell-shell:is(:root[data-worn]:not([data-volume="calm"]) *)::before {
+      .shell-shell:is(:root[data-worn] *)::before {
         animation: none;
       }
     }
