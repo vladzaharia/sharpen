@@ -93,6 +93,7 @@ function Table({
   colors,
   ghost,
   silent,
+  unread,
   onReplies,
 }: {
   event: ListedEvent;
@@ -100,6 +101,8 @@ function Table({
   ghost?: boolean;
   /** Who has not answered, once the team is known. */
   silent?: number;
+  /** The read failed: nothing is said about who has replied. */
+  unread?: boolean;
   onReplies?: () => void;
 }) {
   const answers = event.answers ?? [];
@@ -127,32 +130,30 @@ function Table({
     >
       <span aria-hidden>{side(far, "far")}</span>
       <div className="rally-events-page__table-top">
-        {!counts || (!counts.in && !counts.maybe && !counts.out) ? (
-          <span>No replies yet</span>
-        ) : (
-          [
-            ...REPLY_GROUPS.map(({ answer, name }) => ({
-              name,
-              count: counts[answer],
-            })),
-            { name: "No reply", count: silent ?? 0 },
-          ]
-            .filter(({ name, count }) => name === "In" || count > 0)
-            .map(({ name, count }) => {
-              const words = (
-                <>
-                  {count} <small>{name.toLowerCase()}</small>
-                </>
-              );
-              return onReplies ? (
-                <button key={name} type="button" onClick={onReplies}>
-                  {words}
-                </button>
-              ) : (
-                <span key={name}>{words}</span>
-              );
-            })
-        )}
+        {!counts || (!counts.in && !counts.maybe && !counts.out)
+          ? !unread && !ghost && <span>No replies yet</span>
+          : [
+              ...REPLY_GROUPS.map(({ answer, name }) => ({
+                name,
+                count: counts[answer],
+              })),
+              { name: "No reply", count: silent ?? 0 },
+            ]
+              .filter(({ name, count }) => name === "In" || count > 0)
+              .map(({ name, count }) => {
+                const words = (
+                  <>
+                    {count} <small>{name.toLowerCase()}</small>
+                  </>
+                );
+                return onReplies ? (
+                  <button key={name} type="button" onClick={onReplies}>
+                    {words}
+                  </button>
+                ) : (
+                  <span key={name}>{words}</span>
+                );
+              })}
       </div>
       <span aria-hidden>{side(near, "near")}</span>
     </div>
@@ -541,6 +542,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       <Table
         event={listed}
         colors={colors}
+        unread={Boolean(events.failure || past.failure)}
         silent={
           roster && listed.answers && noReply(roster, listed.answers).length
         }
