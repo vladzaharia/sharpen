@@ -184,7 +184,9 @@ export type StackProps = {
    * were. */
   inView?: { ready: boolean; left?: string };
   /** The shut lines keep the form they have while all are shut, so no line
-   * changes size or colour when another opens. */
+   * changes size or colour when another opens. They stay in the order given,
+   * and `pinned` says nothing. A line whose element is the same one as before
+   * is not rendered again. */
   steady?: boolean;
   /** In rank. */
   children: ReactNode;
@@ -282,7 +284,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   private frame = 0;
 
   static getDerivedStateFromProps(
-    { children, open, leaving }: StackProps,
+    { children, open, leaving, steady }: StackProps,
     state: Scene<Job>,
   ) {
     const jobs = Children.toArray(children).flatMap((kid) =>
@@ -296,7 +298,8 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
           ]
         : [],
     );
-    return follow(state.turn < 0 ? null : state, jobs, open, leaving);
+    const before = state.turn < 0 ? null : state;
+    return follow(before, jobs, open, leaving, steady);
   }
 
   componentDidMount() {

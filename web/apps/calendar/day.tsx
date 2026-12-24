@@ -1,4 +1,5 @@
 import { CalendarX } from "lucide-react";
+import { isValidElement, type ReactElement } from "react";
 import { Block, Clock } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { apart, timeParts } from "../player/next/words";
@@ -8,6 +9,23 @@ import { IceGuide } from "./row";
 import { waitsOf } from "./waits";
 import { dayParts, dayWords } from "./words";
 
+/** The lines drawn last, to hand a shut one to React as the very same element:
+ * only the line that opens and the line that shuts are rendered again. */
+export type DrawnLines = Map<string, { as: string; line: ReactElement }>;
+
+/** What a shut line says. What stands under it is not drawn while it is shut. */
+const said = (...parts: unknown[]) =>
+  JSON.stringify(parts, (_, value) =>
+    isValidElement(value)
+      ? [
+          typeof value.type === "string"
+            ? value.type
+            : (value.type as { name?: string }).name,
+          value.props,
+        ]
+      : value,
+  );
+
 /** The plans of the days in their order. Two stripes that touch never have the same paint. */
 export function dayBlocks(
   visible: { item: CalendarItem; day: string }[],
@@ -16,6 +34,8 @@ export function dayBlocks(
   open: string | null,
   /** The plan whose line a tour points at. */
   guided?: string,
+  /** For a list that is `steady`: its shut lines are drawn once. */
+  drawn?: DrawnLines,
 ) {
   const opened = visible.findIndex(({ item }) => item.key === open);
   let above: Paint | undefined;
@@ -25,16 +45,27 @@ export function dayBlocks(
     // A further plan of a day is a dark line, whatever its paint.
     const paint = more ? own : apart(own, above);
     above = more ? undefined : paint;
-    return dayBlock(item, {
+    const how = {
       day,
       zone,
       today: day === today,
       past: day < today,
       more,
       paint,
-      before: at < opened,
       guided: item.key === guided,
-    });
+    };
+    // A list that reorders holds the lines above the open one in place.
+    if (!drawn) return dayBlock(item, { ...how, before: at < opened });
+    if (item.key === open) {
+      drawn.delete(item.key);
+      return dayBlock(item, how);
+    }
+    const as = said(how, item.look, item.startsAt, item.timeZone);
+    const known = drawn.get(item.key);
+    if (known?.as === as) return known.line;
+    const line = dayBlock(item, how);
+    drawn.set(item.key, { as, line });
+    return line;
   });
 }
 
@@ -59,7 +90,7 @@ function dayBlock(
     past: boolean;
     paint: Paint;
     /** It comes before the open one, and stays above it. */
-    before: boolean;
+    before?: boolean;
     guided?: boolean;
   },
 ) {
@@ -83,8 +114,8 @@ function dayBlock(
       key={item.key}
       id={item.key}
       paint={paint}
-      pinned={before}
       bar={waitsOf(look)}
+      pinned={before}
       line={more}
       tour={guided ? "player-ice-time" : undefined}
       shut={{

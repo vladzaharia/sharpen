@@ -27,7 +27,7 @@ import { useTourPlan } from "../../tour/context";
 import { useCurrentPage } from "../../use-current-page";
 import { menu } from "../device/phone";
 import { useNamed } from "../named";
-import { dayBlocks } from "./day";
+import { type DrawnLines, dayBlocks } from "./day";
 import opened from "./day.css?url";
 import { CalendarFilter, filterCount, filterWords } from "./filters";
 import { FindIceMain, FindsIce, useFindIce } from "./find-ice";
@@ -142,6 +142,7 @@ export function Calendar({
   const isCurrent = useCurrentPage();
   const days = boardDays(day);
   const [filtering, setFiltering] = useState(false);
+  const drawn = useRef<DrawnLines>(new Map()).current;
   useEffect(() => {
     if (listing.pending || !isCurrent()) return;
     if (followingToday.current && range.today !== previousToday.current) {
@@ -404,7 +405,14 @@ export function Calendar({
                 steady
                 inView={{ ready: !pending, left }}
               >
-                {dayBlocks(shown, timeZone, range.today, open, nextIce?.key)}
+                {dayBlocks(
+                  shown,
+                  timeZone,
+                  range.today,
+                  open,
+                  nextIce?.key,
+                  drawn,
+                )}
               </Stack>
             </HoldReturn>
           ) : only && visible.length ? (
