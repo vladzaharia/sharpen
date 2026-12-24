@@ -14,7 +14,7 @@
 }
 .np-h-name {
   fill: var(--ice);
-  font: 650 22px var(--text);
+  font: 650 18px var(--text);
   dominant-baseline: central;
 }
 .np-h-number {

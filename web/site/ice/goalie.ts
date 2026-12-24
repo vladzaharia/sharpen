@@ -1,7 +1,10 @@
+import { player, SUB_GOALIES } from "../../../src/review/cast.ts";
 import type { transport } from "./transport";
 
 // Hold each cel for two frames of the 30 fps film. Only the crop moves,
 // keeping one loaded SVG in place through pausing, replay and resizing.
+const sub = player(SUB_GOALIES, "Gaffney");
+
 export function save(net: HTMLElement) {
   const drawing = net.querySelector<SVGUseElement>(".sub-goalie use");
   const view = drawing?.ownerSVGElement?.viewBox.baseVal;
@@ -42,9 +45,12 @@ export function goalie(
     { spot: "", description: start },
     {
       spot: "bench",
-      description: "Remy accepts. The spot in the lineup is still empty.",
+      description: `${sub.name} accepts. The spot in the lineup is still empty.`,
     },
-    { spot: "goal", description: "The Captain places number 30 Remy in goal." },
+    {
+      spot: "goal",
+      description: `The Captain places number ${sub.number} ${sub.name} in goal.`,
+    },
   ];
   let index = 0;
   const show = (at: number) => {
@@ -54,7 +60,7 @@ export function goalie(
     index = at;
     for (const item of stages) item.dataset.active = String(item === selected);
     if (invite && selected) invite.textContent = selected.dataset.status ?? "";
-    const action = at === 2 ? "Remy’s save" : "the goalie alert";
+    const action = at === 2 ? `${sub.name}’s save` : "the goalie alert";
     if (replay) {
       replay.title = `Replay ${action}`;
       replay.setAttribute("aria-label", replay.title);

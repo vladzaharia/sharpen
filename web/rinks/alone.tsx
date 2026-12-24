@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { Entry } from "../../src/shell/directory";
-import { type Frame, FrameContext } from "../shell/frame";
+import { type Frame, FrameContext, PaneContext } from "../shell/frame";
 import { Styles } from "../shell/styles";
 import styles from "./alone.css?url";
 
@@ -62,14 +62,16 @@ export function Alone({
   );
   return (
     <FrameContext value={frame}>
-      <Styles href={styles} />
-      <div className="rinks-alone" data-volume="loud">
-        <header className="rinks-alone__bar">{bar}</header>
-        <main className="rinks-alone__main" id="main">
-          {children}
-        </main>
-        {wide && <div className="rinks-alone__pane" ref={keep} />}
-      </div>
+      <PaneContext value={frame}>
+        <Styles href={styles} />
+        <div className="rinks-alone" data-volume="loud">
+          <header className="rinks-alone__bar">{bar}</header>
+          <main className="rinks-alone__main" id="main">
+            {children}
+          </main>
+          {wide && <div className="rinks-alone__pane" ref={keep} />}
+        </div>
+      </PaneContext>
     </FrameContext>
   );
 }

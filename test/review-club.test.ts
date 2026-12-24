@@ -47,33 +47,35 @@ describe("Isolated review club", () => {
     const { apps } = await server.apps(kim);
     expect(apps.map((app) => app.id)).toEqual(["player", "gameday"]);
     expect(await server.signInIdentity(kim)).toEqual({
-      name: "Kim",
-      number: "19",
+      name: "Hollander",
+      number: "24",
     });
     expect(await server.player(kim, "me")).toMatchObject({
       registered: true,
       gameDay: true,
-      name: "Kim",
-      numeral: "19",
+      name: "Hollander",
+      numeral: "24",
       positions: ["C"],
     });
     const { view } = await server.gamedayPlayers(kim, teamId);
     expect(view?.count).toBe(16);
     const players = view?.groups.flatMap((group) => group.players) ?? [];
     expect(players.filter((p) => p.rank === "captain")).toMatchObject([
-      { name: "Kim", number: "19", rank: "captain" },
+      { name: "Hollander", number: "24", rank: "captain" },
     ]);
-    expect(players.some((p) => p.name !== "Kim" && p.hasContact)).toBe(false);
+    expect(players.some((p) => p.name !== "Hollander" && p.hasContact)).toBe(
+      false,
+    );
     expect(hero).toMatchObject({
       stage: "day",
       game: { teamName: "Ice Owls", mine: { status: "in" }, duties: ["pucks"] },
-      lineup: { goalie: { name: "Dee" } },
+      lineup: { goalie: { name: "Goldberg" } },
     });
     expect(hero.lineup?.mates).toHaveLength(2);
     expect(home.lastGame?.result).toMatchObject({
       goalsFor: 4,
       goalsAgainst: 2,
-      mvp: "Kim",
+      mvp: "Hollander",
     });
     expect((await server.gamedayToday(kim)).view?.games[0]?.id).toBe(id);
     expect((await server.gamedayToday({ ...kim, roles: [] })).view).toBeNull();
@@ -190,7 +192,7 @@ describe("Isolated review club", () => {
     },
   );
 
-  it("lets Kim answer, run late, hand off pucks and join the photo", async () => {
+  it("lets Hollander answer, run late, hand off pucks and join the photo", async () => {
     const { server, teamId, id, hero, home } = await open();
     const act = (body: Record<string, unknown>) =>
       server.playerAction(kim, { requestId: crypto.randomUUID(), ...body });
@@ -220,7 +222,7 @@ describe("Isolated review club", () => {
     const duties = await server.gamedayDuties(kim, { team: teamId, game: id });
     expect(
       duties.view?.duties.find((d) => d.duty === "pucks")?.holder?.name,
-    ).toBe("Sam");
+    ).toBe("Dolo");
     expect(
       await act({
         action: "event-answer",

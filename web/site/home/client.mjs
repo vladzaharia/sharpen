@@ -3,11 +3,27 @@
 // Owls, a made-up team, and nothing is sent.
 import { celly } from "../../../packages/ui/src/celly.ts";
 import { feel, feelThrough } from "../../../packages/ui/src/feel.ts";
+import { ICE_OWLS, player, SUB_GOALIES } from "../../../src/review/cast.ts";
 import { ask, enlarge, light, roll, signal, slab, tell } from "./controls.mjs";
 import { $, $$, move, node, root, say, still } from "./dom.mjs";
+import { grinder, LIFT } from "./grind.mjs";
 import { digits, emoji, glyph, icon, sweater } from "./parts.mjs";
 import { rink } from "./rink.mjs";
 import { loud, scene, settle } from "./scene.mjs";
+
+const DUNLOP = player(ICE_OWLS, "Dunlop").name;
+const HOLLANDER = player(ICE_OWLS, "Hollander").name;
+const SHORESY = player(ICE_OWLS, "Shoresy").name;
+const MOREAU = player(ICE_OWLS, "Moreau").name;
+const GERMAINE = player(ICE_OWLS, "Germaine").name;
+const JONESY = player(ICE_OWLS, "Jonesy").name;
+const DOLO = player(ICE_OWLS, "Dolo").name;
+const HITCH = player(ICE_OWLS, "Hitch").name;
+const REED = player(ICE_OWLS, "Reed").name;
+const CONWAY = player(ICE_OWLS, "Conway").name;
+const BRADEN = player(ICE_OWLS, "Braden").name;
+const GOLDBERG = player(ICE_OWLS, "Goldberg").name;
+const { name: GAFFNEY, number: SUB_NUMBER } = player(SUB_GOALIES, "Gaffney");
 
 const OWLS = ["#7fd6f7", "#f3f7f8", "#12304f"];
 const TOUCH = {
@@ -64,7 +80,7 @@ function answer(value, by = "press") {
   say(
     "count-said",
     value
-      ? `Lu is ${value === "maybe" ? "a maybe" : value}. ${skaters} skaters and 1 goalie.`
+      ? `${CONWAY} is ${value === "maybe" ? "a maybe" : value}. ${skaters} skaters and 1 goalie.`
       : "",
   );
   if (by === "press") {
@@ -98,20 +114,20 @@ const DAYS = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"];
 const FIRST = 10;
 /** Who answered on which day. */
 const CENTERS = [
-  ["Kim", 0],
-  ["Rae", 1],
+  [HOLLANDER, 0],
+  [GERMAINE, 1],
 ];
 const WINGS = [
-  ["Sam", 1],
-  ["Bo", 2],
-  ["Moe", 3],
-  ["Tay", 5],
+  [DUNLOP, 1],
+  [MOREAU, 2],
+  [SHORESY, 3],
+  [JONESY, 5],
 ];
 const DEFENSE = [
-  ["Nik", 0],
-  ["Ola", 1],
-  ["Gus", 3],
-  ["Jo", 6],
+  [DOLO, 0],
+  [HITCH, 1],
+  [REED, 3],
+  [BRADEN, 6],
 ];
 const names = (list, on) =>
   list.filter(([, day]) => day <= on).map(([name]) => name);
@@ -134,9 +150,9 @@ const group = (art, word, people) =>
 function replies() {
   const known = day >= 6;
   const isIn = known && lu === "in";
-  // Tay is a maybe for two days, Lu only once everybody else has answered.
+  // Jonesy is a maybe for two days, Conway only once everybody else has answered.
   const maybe =
-    day >= 3 && day < 5 ? ["Tay"] : known && lu === "maybe" ? ["Lu"] : [];
+    day >= 3 && day < 5 ? [JONESY] : known && lu === "maybe" ? [CONWAY] : [];
   const out = known && lu === "out" ? 1 : 0;
   const total = skatersOn(day) + (isIn ? 1 : 0);
   return [
@@ -145,12 +161,12 @@ function replies() {
       `<b>Skaters ${total} of 12</b>${day >= 1 ? ", 1 goalie" : ""}`,
       "is-in",
     ],
-    ...(day >= 1 ? group("pos_g", "Goalie", ["Dee"]) : []),
+    ...(day >= 1 ? group("pos_g", "Goalie", [GOLDBERG]) : []),
     ...group("radius", "Centers", names(CENTERS, day)),
     ...group("hockey-stick", "Wings", names(WINGS, day)),
     ...group("pos_d", "Defense", [
       ...names(DEFENSE, day),
-      ...(isIn ? ["Lu"] : []),
+      ...(isIn ? [CONWAY] : []),
     ]),
     [
       "people",
@@ -159,12 +175,12 @@ function replies() {
   ];
 }
 const lineup = () => [
-  ["lineup_published", "Line 1 <b>Sam, Kim, Moe</b>"],
-  ["lineup_published", "Line 2 <b>Bo, Rae, Tay</b>"],
-  ["pos_d", "Pair 1 <b>Nik, Ola</b>"],
-  ["pos_d", `Pair 2 <b>Gus, ${lu === "in" ? "Lu" : "Jo"}</b>`],
-  ["pos_g", "Goal <b>Dee</b>"],
-  ...(lu === "in" ? [["roster_spare", "Spare <b>Jo</b>"]] : []),
+  ["lineup_published", `Line 1 <b>${DUNLOP}, ${HOLLANDER}, ${SHORESY}</b>`],
+  ["lineup_published", `Line 2 <b>${MOREAU}, ${GERMAINE}, ${JONESY}</b>`],
+  ["pos_d", `Pair 1 <b>${DOLO}, ${HITCH}</b>`],
+  ["pos_d", `Pair 2 <b>${REED}, ${lu === "in" ? CONWAY : BRADEN}</b>`],
+  ["pos_g", `Goal <b>${GOLDBERG}</b>`],
+  ...(lu === "in" ? [["roster_spare", `Spare <b>${BRADEN}</b>`]] : []),
 ];
 function card() {
   $("h3", post).textContent =
@@ -233,7 +249,7 @@ const bench = scene("bench", {
         ],
         { duration: 900 },
       );
-      // Lu has not answered, and Dee is the goalie.
+      // Conway has not answered, and Goldberg is the goalie.
       count(
         hooks
           .slice(0, i + 1)
@@ -490,7 +506,7 @@ const detail = $("#plan-detail");
 const going = new Map();
 let water = false;
 const jobs = () =>
-  `<ul class="jobs"><li>${glyph("puck")}Pucks <b>Nik</b></li><li>${icon("beer")}Beer <b>Bo</b></li><li>${icon("glass-water")}Water ${water ? '<b data-taken tabindex="-1">Lu</b>' : '<button class="btn demo" type="button" data-water>Take it</button>'}</li></ul>`;
+  `<ul class="jobs"><li>${glyph("puck")}Pucks <b>${DOLO}</b></li><li>${icon("beer")}Beer <b>${MOREAU}</b></li><li>${icon("glass-water")}Water ${water ? `<b data-taken tabindex="-1">${CONWAY}</b>` : '<button class="btn demo" type="button" data-water>Take it</button>'}</li></ul>`;
 const spots = (what) =>
   `<div class="slab demo" role="group" aria-label="Going to ${what} as" style="--n:2"><span class="slab__thumb" aria-hidden="true"><i></i></span><button type="button" data-value="skater">Skater</button><button type="button" data-value="goalie">Goalie</button></div>`;
 function show(i) {
@@ -532,10 +548,10 @@ detail.addEventListener("click", (event) => {
     $("[data-taken], [data-water]", detail).focus({ preventScroll: true });
   };
   take(true);
-  tell("Water is on Lu", () => take(false));
+  tell(`Water is on ${CONWAY}`, () => take(false));
 });
 
-/* ---------- where Lu plays ---------- */
+/* ---------- where Conway plays ---------- */
 const PLACE = { C: "Center", W: "Wing", D: "Defense", G: "Goalie" };
 const STAND = { C: [50, 24], W: [22, 31], D: [69, 60], G: [50, 82] };
 const RANKS = ["1st", "2nd", "3rd"];
@@ -583,7 +599,7 @@ $("#goalie-pick").addEventListener("click", () => {
   inGoal = true;
   stand();
   feel("light");
-  tell("Lu plays goalie", () => {
+  tell(`${CONWAY} plays goalie`, () => {
     inGoal = false;
     stand();
   });
@@ -638,8 +654,8 @@ const line2 = $("#line2");
 const posted = $("#posted");
 const swap = $("#swap");
 const publish = $("#publish");
-const SAM = [7, "Sam"];
-const BO = [8, "Bo"];
+const SAM = [player(ICE_OWLS, "Dunlop").number, DUNLOP];
+const BO = [player(ICE_OWLS, "Moreau").number, MOREAU];
 let swapped = false;
 let out = false;
 const shirt = ([n, name]) => `${sweater("ice-owls", "dark", n)}<b>${name}</b>`;
@@ -681,7 +697,7 @@ function lines(moving) {
   publish.hidden = out;
   posted.hidden = !out;
   posted.innerHTML = out
-    ? `<span>${icon("hash")}ice-owls</span><b>${wing[1]}, Kim, Moe</b>`
+    ? `<span>${icon("hash")}ice-owls</span><b>${wing[1]}, ${HOLLANDER}, ${SHORESY}</b>`
     : "";
 }
 swap.addEventListener("click", () => {
@@ -707,15 +723,18 @@ publish.addEventListener("click", () => {
 
 /* ---------- goalie out ---------- */
 const BEATS = [
-  ["Try Remy’s reply", "The Ice Owls’ net is empty"],
-  ["Put Remy in goal", "Remy, number 30, beside the net"],
-  ["Start over", "Remy, number 30, in the net"],
+  [`Try ${GAFFNEY}’s reply`, "The Ice Owls’ net is empty"],
+  [
+    `Put ${GAFFNEY} in goal`,
+    `${GAFFNEY}, number ${SUB_NUMBER}, beside the net`,
+  ],
+  ["Start over", `${GAFFNEY}, number ${SUB_NUMBER}, in the net`],
 ];
 const net = $("#net");
 const next = $("#next-goalie");
 // Two posts that run into the ice below and a bar that climbs like every edge.
 const cage = () => {
-  const [w, h] = [net.clientWidth, net.clientHeight];
+  const { clientWidth: w, clientHeight: h } = $(".cage", net);
   if (!w) return;
   const post = Math.max(13, w * 0.032);
   const rise = (w - post) * Math.tan(Math.PI / 36);
@@ -772,42 +791,78 @@ const fill = (...parts) => {
   });
 };
 let passes = 10;
-const pair = slab($("#cut-kind"), (value) => ring(+value));
+/** What the ring has cut: in the scene it counts up to `passes`. */
+const wear = (n) => {
+  roll($("#passes"), String(n));
+  say("passes-word", n === 1 ? "pass" : "passes");
+  say("cycles", String(n * 2));
+  roll($("#ring-left"), String(LEFT - n * 2));
+  fill(LEFT - n * 2, n * 2, RING - LEFT);
+};
+const pair = slab($("#cut-kind"), (value) => cut(+value));
 function ring(n) {
   passes = n;
   const used = passes * 2;
-  roll($("#passes"), String(passes));
-  roll($("#ring-left"), String(LEFT - used));
-  say("cycles", String(used));
+  wear(passes);
   say(
     "ring-said",
     `${passes} ${passes === 1 ? "pass" : "passes"}, ${used} cycles, ${LEFT - used} left on the ring`,
   );
-  fill(LEFT - used, used, RING - LEFT);
   $('[data-pass="1"]').disabled = passes >= 20;
   $('[data-pass="-1"]').disabled = passes <= 1;
   pair(String(passes));
 }
-const steel = $(".h-ring__ring");
+const steel = grinder($(".h-ring__ring"));
+let left = 0; // passes the ring still has to make
+let drawn = 0; // the time of the scene that is drawn
+let grinding = 0;
+/** One pass; all of them together take six seconds at most. */
+const trip = () => Math.min(620, 6000 / passes);
 const sharpener = scene("sharpener", {
   reset() {
-    fill(LEFT, 0, RING - LEFT);
-    roll($("#ring-left"), String(LEFT));
-    steel.dataset.spin = "";
+    cancelAnimationFrame(grinding);
+    left = passes;
+    drawn = 0;
+    this.long = left * trip() + LIFT * 2 + 200;
+    steel.start();
+    wear(0);
+  },
+  tick(ms) {
+    const done = Math.floor(passes - left);
+    left = steel.step(ms - drawn, left, trip());
+    drawn = ms;
+    const now = Math.floor(passes - left);
+    if (now !== done) wear(now);
   },
   end() {
-    delete steel.dataset.spin;
+    cancelAnimationFrame(grinding);
+    left = 0;
+    steel.rest(passes);
     ring(passes);
   },
-  at: [
-    [1000, () => ring(passes)],
-    [2600, () => delete steel.dataset.spin],
-  ],
 });
+if (still()) steel.rest(passes);
+/** Another count is ground at once: the ring makes the passes between. */
+function cut(n) {
+  sharpener.yield();
+  left += Math.abs(n - passes);
+  ring(n);
+  if (still()) return;
+  cancelAnimationFrame(grinding);
+  let was = performance.now();
+  let after = 0;
+  const step = (now) => {
+    const ms = Math.min(80, Math.max(0, now - was));
+    was = now;
+    left = steel.step(ms, left, Math.min(560, 1500 / left));
+    if (!left) after += ms;
+    if (after <= LIFT + 40) grinding = requestAnimationFrame(step);
+  };
+  grinding = requestAnimationFrame(step);
+}
 for (const button of $$("[data-pass]"))
   button.addEventListener("click", () => {
-    sharpener.yield();
-    ring(passes + +button.dataset.pass);
+    cut(passes + +button.dataset.pass);
     feel("tick");
   });
 

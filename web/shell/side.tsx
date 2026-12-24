@@ -22,7 +22,7 @@ import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
 import { ConfirmDialog, LayerBase, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
 import { PageSheet } from "../apps/page-actions";
-import { useFrame } from "./frame";
+import { usePane } from "./frame";
 import { useBackCloses, useLayer, useSideQuestion } from "./layers";
 import side from "./side.css?url";
 import { Styles } from "./styles";
@@ -193,7 +193,7 @@ function useMoving(wanted: Spot | null) {
 
 /** The pane of this frame, and after it is gone the one it was, until the content has left it. */
 function useLastPane() {
-  const { pane } = useFrame();
+  const { pane } = usePane();
   const last = useRef(pane);
   if (pane) last.current = pane;
   return {
@@ -243,7 +243,7 @@ export function Touches({
   beside?: boolean;
   children: ReactNode;
 }) {
-  const { quiet } = useFrame();
+  const { quiet } = usePane();
   const { wide, pane } = useLastPane();
   const details = useLayer("details");
   const at = useMoving(wide ? "pane" : details.open ? "sheet" : null);

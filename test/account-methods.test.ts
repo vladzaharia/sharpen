@@ -508,6 +508,29 @@ describe("adding an email", () => {
   });
 });
 
+describe("on Home's address", () => {
+  it("answers the account there, and no other origin", async () => {
+    const home = new URL(publicUrl("/apps", authOrigin)).origin;
+    const mail = fakeMail();
+    const a = await person(A, "discord", home);
+    expect(await (await methods(a, home)).json()).toMatchObject({
+      canChange: true,
+    });
+    const first = await asked(mail, a, ADDRESS, home);
+    expect((await verify(a, first.request, first.code, home)).status).toBe(200);
+    const remove = (from: string) =>
+      post(
+        a,
+        "/api/account/methods/remove",
+        { method: "email" },
+        { base: home, origin: from },
+      );
+    expect((await remove("https://evil.example")).status).toBe(403);
+    expect((await emailOf(a.accountId)).email).toBe(ADDRESS);
+    expect((await remove(home)).status).toBe(200);
+  });
+});
+
 describe("removing a method", () => {
   async function withEmail(id = A) {
     const mail = fakeMail();

@@ -115,6 +115,7 @@ export function officePlaces(
   facts?: OfficeFacts,
   /** How many things This week lists under To fix. */
   toFix?: number,
+  embedded = false,
 ): { entries: Entry[]; bar: Bar } {
   const { direct, groups } = officeNavigation(who, facts);
   const items = [...(direct ? [direct] : []), ...groups.flatMap(groupItems)];
@@ -183,7 +184,9 @@ export function officePlaces(
     group: "team",
     sign: "icon:user-round",
     name: "My profile",
-    to: link("/profile"),
+    to: embedded
+      ? link("/profile")
+      : link("/apps", { from: "app", side: "profile" }),
   };
   return {
     entries,

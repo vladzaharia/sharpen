@@ -7,6 +7,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { MethodRow } from "../../../src/accounts/directory";
 import { LINK_TICKET_SECONDS } from "../../../src/accounts/lifetimes";
 import {
@@ -37,9 +38,11 @@ import {
 } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
 import { internalPath, publicUrl } from "../../../src/hosts";
-import { get, post } from "../../client";
+import { framed, get, post } from "../../client";
+import { accountHref } from "../../hosts";
 import { ProfileFormStyles } from "../../profile-form";
 import { playerPaths } from "../../routes";
+import { needsSignal } from "../../shell/account/phone";
 import staffStyles from "../../staff-profile.css?url";
 import {
   Button,
@@ -63,13 +66,16 @@ export type OwnMethods = {
 
 export const ACCOUNT_METHODS_KEY: QueryKey = ["account-methods"];
 
-/** The signed-in person's own methods, with the email actions only a session that started with Discord may use. Renders nothing for a demo session. */
+export const accountMethods = {
+  queryKey: ACCOUNT_METHODS_KEY,
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    get<OwnMethods>("/api/account/methods", { signal }),
+};
+
+/** The signed-in person's own methods, with the email actions only a session that started with Discord may use. Renders nothing for a demo session, nor in another site's frame. */
 export function MySignInMethods() {
-  const read = useQuery({
-    queryKey: ACCOUNT_METHODS_KEY,
-    queryFn: ({ signal }) =>
-      get<OwnMethods>("/api/account/methods", { signal }),
-  });
+  const read = useQuery({ ...accountMethods, enabled: !framed });
+  if (framed) return null;
   if (read.isError)
     return (
       <section className="staff-section">
@@ -121,7 +127,7 @@ export function Panel({ data }: { data: OwnMethods }) {
               method.action &&
               (method.action === "add" && isProvider(method) ? (
                 <LinkProvider
-                  inApp={!!client}
+                  app={client?.product}
                   method={method}
                   csrf={data.csrf}
                   disabled={locked}
@@ -202,21 +208,45 @@ export function appReturn(address: URL) {
   return path + here.search;
 }
 
+/** Where each phone app itself links a sign-in. */
+const APP_SETTINGS: Record<string, string> = {
+  Stride: "/apps/player/settings",
+  Rally: "/apps/gameday/team/settings",
+};
+
 /** The web form stays on Auth. An installed app opens an ordinary link
  * with a real tap, after its one-use ticket is available. */
 function LinkProvider({
-  inApp,
+  app,
   method,
   csrf,
   disabled,
 }: {
-  inApp: boolean;
+  app: string | undefined;
   method: OwnMethod;
   csrf: string;
   disabled: boolean;
 }) {
-  if (inApp) {
-    const next = appReturn(new URL(location.href));
+  const label = `${LINK_CHOICE} ${method.label}`;
+  if (app) {
+    const here = new URL(location.href);
+    // A phone app has no way back to Home, so from there its Settings link.
+    if (internalPath(here) === "/apps" && !disabled) {
+      const query = new URLSearchParams({ tab: "account" });
+      const guild = here.searchParams.get("guild");
+      if (guild) query.set("guild", guild);
+      return (
+        <a
+          className={buttonClass({})}
+          href={publicUrl(`${APP_SETTINGS[app]}?${query}`, here.origin)}
+          aria-label={label}
+          onClick={needsSignal("Linking needs a signal")}
+        >
+          {LINK_CHOICE}
+        </a>
+      );
+    }
+    const next = appReturn(here);
     return (
       <PhoneLink
         key={next}
@@ -228,20 +258,26 @@ function LinkProvider({
     );
   }
   const here = new URL(location.href);
-  const path = internalPath(here);
-  const next = path + here.search;
+  const action = providerAction(`/auth/link/${method.id}`, here.origin);
+  // A page's policy lets a form go only to its own origin. From anywhere but
+  // Auth's, the way to link is Auth's account page.
+  if (new URL(action).origin !== here.origin && !disabled)
+    return (
+      <a
+        className={buttonClass({})}
+        href={accountHref(here.searchParams.get("guild") ?? "")}
+        aria-label={label}
+        onClick={needsSignal("Linking needs a signal")}
+      >
+        {LINK_CHOICE}
+      </a>
+    );
+  const next = internalPath(here) + here.search;
   return (
-    <form
-      method="post"
-      action={providerAction(`/auth/link/${method.id}`, here.origin)}
-    >
+    <form method="post" action={action}>
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="next" value={next} />
-      <Button
-        type="submit"
-        aria-label={`${LINK_CHOICE} ${method.label}`}
-        disabled={disabled}
-      >
+      <Button type="submit" aria-label={label} disabled={disabled}>
         {LINK_CHOICE}
       </Button>
     </form>

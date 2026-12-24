@@ -18,7 +18,7 @@ import {
   ownerOf,
 } from "./hosts";
 import { pageLook } from "./shell/look";
-import { placeName } from "./shell/place-names";
+import { placeBeside, placeName } from "./shell/place-names";
 import { themeLink } from "./shell/theme-sheet";
 import { volumeOf } from "./shell/volume";
 import { dashboardPage } from "./web-routes";
@@ -168,6 +168,7 @@ export async function appDocument(
     .on(".pending__name", {
       element(waiting) {
         waiting.setAttribute("data-run", String(runStep(name)));
+        if (placeBeside(id, path)) waiting.setAttribute("data-beside", "");
         waiting.setInnerContent(name);
       },
     })
