@@ -358,7 +358,7 @@ export async function rally({
       await uncovered("gd-roll-status");
       if (tab) await shot("mark-tab");
       // The next player to mark is named on the board, with the mark it takes.
-      await button(page, "Sam, 7, not marked").waitFor();
+      await button(page, "Ortiz, 7, not marked").waitFor();
       assert.equal(
         await target(page, "gd-roll-status").textContent(),
         "HereLateNo-showExcused",
