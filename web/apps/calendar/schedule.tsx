@@ -401,6 +401,7 @@ export function Calendar({
                 open={open}
                 onOpen={setOpen}
                 shuts
+                steady
                 inView={{ ready: !pending, left }}
               >
                 {dayBlocks(shown, timeZone, range.today, open, nextIce?.key)}

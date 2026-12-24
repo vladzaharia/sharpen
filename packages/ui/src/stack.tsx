@@ -183,6 +183,9 @@ export type StackProps = {
    * coming. `left` is the one a reader comes back to, who is put where they
    * were. */
   inView?: { ready: boolean; left?: string };
+  /** The shut lines keep the form they have while all are shut, so no line
+   * changes size or colour when another opens. */
+  steady?: boolean;
   /** In rank. */
   children: ReactNode;
 };
@@ -273,6 +276,8 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   /** The job that a press asked for, the one that was last brought into view,
    * and the frame that waits to do it. */
   private asked: string | null = null;
+  /** The seat of each job as last drawn. The same seat again renders nothing. */
+  private seats = new Map<string, Seat>();
   private sighted: string | null = null;
   private frame = 0;
 
@@ -286,7 +291,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
             {
               id: kid.props.id,
               pinned: kid.props.pinned,
-              kid: cloneElement(kid, { key: null }),
+              kid: bare(kid),
             },
           ]
         : [],
@@ -334,7 +339,12 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
         top,
         bottom,
         line: line + pad,
-        form: open === null ? "stripe" : id === open ? "open" : "shut",
+        form:
+          id === open
+            ? "open"
+            : open === null || this.props.steady
+              ? "stripe"
+              : "shut",
         index,
         picture: seen && pictured?.has(id) ? picture(item) : undefined,
       });
@@ -361,7 +371,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     const { jobs, open } = this.state;
     const order = before.jobs.map((job) => job.id);
     const above =
-      before.open === null && open !== null
+      !this.props.steady && before.open === null && open !== null
         ? order.slice(0, Math.max(0, order.indexOf(open)))
         : [];
     const folds = new Set(before.open === null ? above : [before.open]);
@@ -700,6 +710,21 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     ];
   }
 
+  /** A job's seat, the very same object while nothing about it changes. */
+  private seat(id: string, next: Seat): Seat {
+    const known = this.seats.get(id);
+    const same =
+      known &&
+      known.form === next.form &&
+      known.first === next.first &&
+      known.last === next.last &&
+      known.only === next.only &&
+      known.gone === next.gone;
+    if (same) return known;
+    this.seats.set(id, next);
+    return next;
+  }
+
   private press = (id: string) => {
     const next = id === this.state.open ? null : id;
     this.asked = next;
@@ -721,15 +746,18 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
 
   render(): JSX.Element {
     const { jobs, gone, open } = this.state;
+    const { steady, shuts } = this.props;
+    const form = (place: Place) =>
+      steady && place.form === "shut" ? "stripe" : place.form;
     const seats = [
       ...gone.map(({ job, place }) => ({
         job,
-        seat: { ...place, gone: true },
+        place: { ...place, form: form(place), gone: true },
       })),
       ...jobs.map((job) => {
         const place = placeOf(this.state, job.id);
-        const only = place.only && !this.props.shuts;
-        return { job, seat: { ...place, only } as Seat };
+        const only = place.only && !shuts;
+        return { job, place: { ...place, form: form(place), only } };
       }),
     ];
     return (
@@ -737,12 +765,16 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
         className="ui-stack"
         aria-label={this.props.label}
         data-list={open === null ? "" : undefined}
+        data-steady={steady ? "" : undefined}
         tabIndex={-1}
         ref={this.root}
         onClickCapture={this.hears}
       >
-        {seats.map(({ job, seat }) => (
-          <Seat value={{ ...seat, press: this.press }} key={job.id}>
+        {seats.map(({ job, place }) => (
+          <Seat
+            value={this.seat(job.id, { ...place, press: this.press })}
+            key={job.id}
+          >
             {job.kid}
           </Seat>
         ))}
@@ -751,5 +783,16 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     );
   }
 }
+
+/** A copy without the key, the same one for the same element, so that React
+ * leaves a line alone whose element it already has. */
+const clones = new WeakMap<Kid, Kid>();
+const bare = (kid: Kid): Kid => {
+  const known = clones.get(kid);
+  if (known) return known;
+  const copy = cloneElement(kid, { key: null });
+  clones.set(kid, copy);
+  return copy;
+};
 
 const at = (y: number) => ({ translate: `0px ${y}px` });

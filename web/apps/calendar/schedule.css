@@ -220,6 +220,7 @@
   }
   /* Two of the days before it stay in sight. */
   .calendar-schedule__days [data-form="open"] {
+    flex-grow: 0;
     scroll-margin-block-start: calc(var(--safe-top) + 9rem);
   }
   /* Under the week that stays, as high as the week is. */
@@ -261,13 +262,6 @@
   }
 
   /* A day: the date, who, and when. */
-  /* With large text the name goes under the date, not past the edge. */
-  .calendar-schedule__days .ui-strip[data-form="shut"] .ui-strip__line {
-    flex-wrap: wrap;
-  }
-  .calendar-schedule__days .ui-strip[data-form="shut"] .ui-strip__words {
-    min-inline-size: min-content;
-  }
   /* The sign stands first, on the tab, and then the date, in every row. */
   .calendar-schedule__day {
     display: flex;
@@ -490,11 +484,12 @@
       margin-inline-start: 0;
     }
   }
-  /* Days share the height that is left, up to a limit; a day is never shorter than its words. */
+  /* A row is as high as its words, at rest and beside an open one alike: it
+     never shares out the height that is left. */
   .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
-    flex: 1 0 auto;
+    flex: none;
     min-block-size: max-content;
-    max-block-size: calc(var(--rise) + 6rem);
+    max-block-size: none;
   }
   .calendar-schedule__days
     .ui-stack__block[data-form="stripe"]
@@ -532,62 +527,6 @@
     :is(.ui-strip__sign, .calendar-schedule__day-sign) {
     color: var(--ink);
   }
-  .calendar-schedule__days
-    .ui-strip[data-form="shut"]
-    .calendar-schedule__day-sign {
-    --crest: 26px;
-    inline-size: 30px;
-  }
-  .calendar-schedule__days
-    .ui-strip[data-form="shut"]
-    .calendar-schedule__day-sign
-    > svg {
-    inline-size: 26px;
-    block-size: 26px;
-  }
-
-  /* While a day is open the others wait on one line: sign, date, name, time. */
-  .calendar-schedule__days .ui-strip[data-form="shut"] .calendar-schedule__day {
-    gap: 20px;
-  }
-  .calendar-schedule__days
-    .ui-strip[data-form="shut"]
-    .calendar-schedule__day-date {
-    inline-size: 2rem;
-    color: var(--snow);
-    font: 800 1.25rem / 0.9 var(--heading);
-    font-stretch: 74%;
-    letter-spacing: 0;
-  }
-  .calendar-schedule__days
-    .ui-strip[data-form="shut"]
-    .calendar-schedule__day-date
-    > small {
-    margin: 0 0 2px;
-    font: 650 0.6875rem / 1 var(--body);
-  }
-  .calendar-schedule__days .ui-strip[data-form="shut"] .ui-strip__sign {
-    margin-inline-end: 0;
-  }
-  .calendar-schedule__days
-    .ui-strip[data-form="shut"]
-    :is(.calendar-schedule__day-line, .calendar-schedule__day-score > small) {
-    display: none;
-  }
-  .calendar-schedule__days
-    .ui-strip[data-form="shut"]
-    .calendar-schedule__day-when {
-    font-size: var(--t-lead);
-    font-stretch: 82%;
-  }
-  .calendar-schedule__days
-    .ui-strip[data-form="shut"]
-    .calendar-schedule__day-score
-    > b {
-    font-size: var(--t-lead);
-    line-height: 1;
-  }
-
   /* Seven letters and their days. */
   .calendar-schedule__month {
     padding: 0 var(--pad-r) calc(100cqi * var(--tan) + 10px) var(--pad);
