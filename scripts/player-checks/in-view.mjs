@@ -184,7 +184,11 @@ export default async function inView({ browser, origin, output }) {
     await stands(page);
     await still(page);
     const above = await rows.nth(1).elementHandle();
-    await above.evaluate((one) => one.scrollIntoView({ block: "nearest" }));
+    // The one to be pressed is on the screen already: a press that has to
+    // scroll to it would be measured as the page's own move.
+    await rows
+      .nth(3)
+      .evaluate((one) => one.scrollIntoView({ block: "nearest" }));
     await still(page);
     const before = await top(above);
     const id = await rows.nth(3).getAttribute("id");

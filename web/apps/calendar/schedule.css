@@ -256,9 +256,12 @@
   }
 
   /* The head stands above the stack, so its first block is cut like the rest. */
-  /* A long list lays out only the rows near the screen, so opening one costs
-     the same as in a short one. */
-  .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
+  /* A long list lays out only the rows near the screen after the open one. Those
+     above it are all laid out: where it comes into view depends on their height,
+     and a row that has just shut has none to remember yet. */
+  .calendar-schedule__days
+    .ui-stack__block[data-form="open"]:not([data-floor])
+    ~ .ui-stack__block[data-form="stripe"] {
     content-visibility: auto;
     contain-intrinsic-block-size: auto 4.5rem;
   }
