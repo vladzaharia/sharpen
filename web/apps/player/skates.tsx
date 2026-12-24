@@ -18,8 +18,8 @@ import {
   ConfirmDialog,
   Failure,
 } from "../../../packages/ui/src";
-import { moduleOn } from "../../../src/core/module-registry";
 import { SCAN_STICKER, SCAN_STICKER_OTHER } from "../../../src/copy";
+import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";

@@ -3,8 +3,8 @@ import { APP_ACCENT, APP_INK, APP_SNOW } from "../src/core/app-names";
 import { contrast } from "../src/core/theme";
 import digits from "../src/label-digits.json";
 import { labelSvg, qrSvg } from "../src/labels";
-import { signInPage } from "../src/web-routes";
 import type { Profile } from "../src/profiles";
+import { signInPage } from "../src/web-routes";
 
 const code = "0123456789AB";
 function skater(number: string, color = "#E6D3C3"): Profile {
@@ -40,7 +40,7 @@ function skater(number: string, color = "#E6D3C3"): Profile {
 
 describe("Skate labels", () => {
   it("says who scans a sticker to somebody who is signed out", async () => {
-    const page = await signInPage("/s/ABCD234567").text();
+    const page = await signInPage("/s/0123456789AA").text();
     expect(page).toContain("<title>Skate label · Sharpen</title>");
     expect(page).toContain("Sharpeners scan this sticker.");
     expect(await signInPage("/apps/sharpening").text()).not.toContain(
