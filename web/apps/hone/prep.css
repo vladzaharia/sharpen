@@ -282,7 +282,7 @@
     display: block;
     flex-basis: 100%;
     color: var(--dim);
-    font-size: var(--t-meta);
+    font-size: 0.875rem;
     font-weight: 500;
     font-stretch: 100%;
     line-height: 1.3;
