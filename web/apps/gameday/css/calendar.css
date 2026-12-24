@@ -30,4 +30,25 @@
       padding-inline-end: 72px;
     }
   }
+
+  /* A narrow row says one thing whole; the rest is in the opened game. */
+  @container (inline-size < 32rem) {
+    .rally-calendar
+      .calendar-schedule__day-line
+      > span:not([data-place])
+      ~ span:not([data-place]) {
+      display: none;
+    }
+    .rally-calendar .calendar-schedule__day-line [data-long] {
+      display: none;
+    }
+  }
+  .rally-calendar .calendar-schedule__day-line [data-short] {
+    display: none;
+  }
+  @container (inline-size < 32rem) {
+    .rally-calendar .calendar-schedule__day-line [data-short] {
+      display: inline;
+    }
+  }
 }

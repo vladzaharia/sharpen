@@ -4,7 +4,7 @@ import { Block, Clock } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { apart, timeParts } from "../player/next/words";
 import { awayZone } from "./dates";
-import type { CalendarItem } from "./model";
+import type { CalendarItem, DayState } from "./model";
 import { IceGuide } from "./row";
 import { waitsOf } from "./waits";
 import { dayParts, dayWords } from "./words";
@@ -101,7 +101,7 @@ function dayBlock(
   const away = awayZone(startsAt, there);
   const at = new Date(startsAt * 1000).toISOString();
   const sign = look.off ? <CalendarX aria-hidden /> : look.sign;
-  const states = [
+  const states: DayState[] = [
     ...(look.off
       ? [{ sign: <CalendarX key="off" aria-hidden />, text: look.off }]
       : []),
@@ -155,10 +155,11 @@ function dayBlock(
             )}
             {(states.length > 0 || where) && (
               <span className="calendar-schedule__day-line">
-                {states.map(({ sign, text }) => (
+                {states.map(({ sign, text, short }) => (
                   <span key={text}>
                     {sign}
-                    <span>{text}</span>
+                    <span data-long={short && true}>{text}</span>
+                    {short && <span data-short>{short}</span>}
                   </span>
                 ))}
                 {where && <span data-place>{where}</span>}

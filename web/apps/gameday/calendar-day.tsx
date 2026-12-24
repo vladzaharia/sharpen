@@ -109,7 +109,11 @@ function gameLook(
                   },
                 ]
               : []),
-            { sign: <Users aria-hidden />, text: skatersWords(standing) },
+            {
+              sign: <Users aria-hidden />,
+              text: skatersWords(standing),
+              short: `${standing.skaters} in`,
+            },
           ]
         : [
             {
