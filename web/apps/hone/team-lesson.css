@@ -1,6 +1,6 @@
 @layer tokens, base, components, layout, screens, features, print;
 @layer screens {
-  .hone-lesson__turn {
+  .hone-team-lesson__turn {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -8,22 +8,22 @@
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
-  .hone-lesson__turn > span:first-child {
+  .hone-team-lesson__turn > span:first-child {
     flex: 1;
     min-inline-size: 0;
   }
-  .hone-lesson__limit {
+  .hone-team-lesson__limit {
     margin: 0;
     color: var(--dim);
     font-size: var(--t-body);
     font-weight: 600;
   }
-  .hone-lesson__shift {
+  .hone-team-lesson__shift {
     white-space: nowrap;
   }
   /* The film column is narrow here; two stills keep their size. */
   @media (min-width: 68.75em) and (max-width: 79.99em) {
-    .hone-prep__seen.hone-lesson__more {
+    .hone-team-lesson__more.hone-prep__seen {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }

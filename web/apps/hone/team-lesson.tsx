@@ -165,13 +165,13 @@ function Lesson({
             card.title.length < 18 ? [card.title] : posterLines(card.title)
           }
         />
-        <div className="hone-lesson__turn">
+        <div className="hone-team-lesson__turn">
           <span>
             {replayClock(jump.at)}
             {whose && shift !== undefined && (
               <>
                 {" · "}
-                <span className="hone-lesson__shift">
+                <span className="hone-team-lesson__shift">
                   {`During ${whose} shift ${shift}`}
                 </span>
               </>
@@ -211,7 +211,7 @@ function Lesson({
           </div>
         </dl>
         {card.scene?.limit && (
-          <p className="hone-lesson__limit">{card.scene.limit}</p>
+          <p className="hone-team-lesson__limit">{card.scene.limit}</p>
         )}
         <div className="hone-prep__duo">
           {learn && (
@@ -296,7 +296,7 @@ function Others({
   return (
     <section className="hone-prep__clips">
       <Climb as="h2">{title}</Climb>
-      <ul className="hone-prep__seen hone-lesson__more" aria-label={title}>
+      <ul className="hone-prep__seen hone-team-lesson__more" aria-label={title}>
         {(all ? plays : plays.slice(0, SHOWN)).map(({ card, jump, shift }) => (
           <li key={card.id}>
             <button
