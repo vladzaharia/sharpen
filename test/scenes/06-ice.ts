@@ -14,7 +14,7 @@ const scenes: Scene[] = [
       async (bench) => {
         bench.at("2026-12-15T12:22");
         await bench.alarm();
-        await bench.press("sp:go", "Robin");
+        await bench.press("sp:go", "Averman");
       },
     ),
   },
@@ -25,7 +25,7 @@ const scenes: Scene[] = [
       club(
         "2026-12-13T18:00",
         iceTimes([
-          { at: "2026-12-16T12:15", left: 0, going: ["Kim", "Rae"] },
+          { at: "2026-12-16T12:15", left: 0, going: ["Hollander", "Germaine"] },
           { at: "2026-12-18T12:15", left: 0 },
         ]),
       ),
@@ -42,14 +42,14 @@ const scenes: Scene[] = [
       club(
         "2026-12-13T18:00",
         iceTimes([
-          { at: "2026-12-16T12:15", left: 0, going: ["Kim"] },
+          { at: "2026-12-16T12:15", left: 0, going: ["Hollander"] },
           { at: "2026-12-18T12:15", left: 0 },
         ]),
       ),
       async (bench) => {
         bench.at("2026-12-15T12:22");
         await bench.alarm();
-        await bench.press("sp:going", "Robin");
+        await bench.press("sp:going", "Averman");
       },
     ),
   },

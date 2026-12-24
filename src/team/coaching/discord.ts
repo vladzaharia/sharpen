@@ -1,4 +1,4 @@
-import { counted, REVIEW_ROSTER_MATCH } from "../../copy";
+import { counted, REVIEW_ROSTER_MATCH, TRAINING_TITLES } from "../../copy";
 import { isReviewGuild } from "../../core/review-scope";
 import { refused } from "../../discord/refusals";
 import { escapeMarkdown } from "../../discord-layout";
@@ -24,6 +24,7 @@ import {
 } from "./discord-controls";
 import { usagePage } from "./discord-credits";
 import { focusAction, focusButton, focusOptions } from "./discord-focus";
+import { home, MORE } from "./discord-home";
 import { iceAction } from "./discord-ice";
 import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
@@ -185,6 +186,12 @@ function hub(c: Training, picker: MessageRows) {
   return c.page(c.staff ? "Group ice" : "Training", lines, rows);
 }
 
+/** The first screen: Hone+'s card for skaters and staff, one drill for everyone else. */
+const first = (c: Training, picker: MessageRows) =>
+  c.staff || (c.data.plus && c.practice.position !== "goalie")
+    ? hub(c, picker)
+    : home(c, picker);
+
 // Discord staff means the current Captain or Alternate, irrespective of
 // dashboard privileges. Check both that seat and the shared app guard anew.
 export function training(
@@ -249,6 +256,7 @@ export function training(
           "single",
           "finish",
           "complete",
+          "logged",
         ].includes(action))
     )
       return privateReply("Personal training", [
@@ -260,6 +268,8 @@ export function training(
           "find",
           "built",
           "edited",
+          "sharing",
+          "logged",
           "away-find",
           "away-settings",
           "away-store",
@@ -273,9 +283,55 @@ export function training(
         !staff && c.data.plus && (c.value === "skater" || c.value === "goalie"),
       );
       c.change({ op: "position", position: c.value }, c.stamp());
-      return hub(c, picker);
+      return first(c, picker);
     }
-    if (!action) return hub(c, picker);
+    // A choice in a list answers as the button it names would.
+    if (action === "away-also") {
+      const [chosen, ...rest] = (c.value ?? "").split(":");
+      check(chosen?.startsWith("away-"));
+      return training(
+        {
+          ...context,
+          i: { ...i, data: { ...i.data, values: undefined } },
+          target: {
+            ...target,
+            action: `${staff ? "group" : "train"}-${chosen}`,
+            arg: rest.join(":") || undefined,
+          },
+        } as TeamContext,
+        teamId,
+        picker,
+      );
+    }
+    if (action === "more") {
+      // The plan's own list also names its drills, "drill:4.2s".
+      const [chosen = "", one] = (c.value ?? "").split(":");
+      check(chosen === "drill" ? one : MORE.includes(chosen));
+      return training(
+        {
+          ...context,
+          i: { ...i, data: { ...i.data, values: undefined } },
+          target: {
+            ...target,
+            action: `${staff ? "group" : "train"}-${chosen}`,
+            // These open a list: the plan's stamp is not a page number. Only
+            // the plan's list carries one, so Back leads there again.
+            ...(["log", "shared", "library"].includes(chosen) && {
+              arg: chosen !== "library" && c.arg ? "0_p" : undefined,
+            }),
+            ...(one && { arg: `${one}_p` }),
+            // A goalie's own list asks for the goalie's side of these.
+            ...(c.practice.position === "goalie" &&
+              ["away", "develop", "coaching"].includes(chosen) && {
+                arg: chosen === "coaching" ? "g" : "goalie",
+              }),
+          },
+        } as TeamContext,
+        teamId,
+        picker,
+      );
+    }
+    if (!action || action === "another") return first(c, picker);
     if (ice) return iceAction(c, action);
     if (action === "net-games" || action === "net-game")
       return cameraPage(c, action);
@@ -285,7 +341,7 @@ export function training(
       focusAction(c, action) ??
       awayAction(c, action) ??
       learnAction(c, action) ??
-      libraryAction(c, action) ??
+      libraryAction(c, action, picker) ??
       planAction(c, action) ??
       reviewAction(c, action) ??
       scrimmageAction(c, action);
@@ -300,6 +356,31 @@ export function training(
             ? [c.button("ice", "Open ice")]
             : []),
           c.home,
+        ),
+      ]);
+    // A second press in a workout leads back into it, not to the ice.
+    const action = (context.target.action ?? "").replace(
+      /^(train|group)-?/,
+      "",
+    );
+    const running = c?.practice.strength?.active;
+    if (
+      c &&
+      action.startsWith("away-") &&
+      /^(Your (plan|workout) changed|Open your current workout)/.test(
+        error.message,
+      ) &&
+      (running || /^away-(set|undo|stop|go|pause|skip|extend)$/.test(action))
+    )
+      return refuse("Your workout changed.", [
+        row(
+          running
+            ? c.button("away-resume", "Go on")
+            : c.button(
+                "away",
+                TRAINING_TITLES.away,
+                c.practice.position ?? "skater",
+              ),
         ),
       ]);
     return refuse(

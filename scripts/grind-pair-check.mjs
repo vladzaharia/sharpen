@@ -643,8 +643,20 @@ const checks = {
     assert.equal(await main.isDisabled(), true);
     await t.by("combobox", "Current", pair).click();
     await t.page.getByRole("option", { name: '5/8"', exact: true }).click();
+    let release;
+    const read = new Promise((resolve) => {
+      release = resolve;
+    });
+    await t.page.route("**/api/profile?*", async (route) => {
+      if (new URL(route.request().url()).searchParams.has("id")) await read;
+      await route.fallback();
+    });
     await t.click("Save hollows", pair);
     await t.page.getByText("Hollows saved.").first().waitFor();
+    // The passes are still the old ones: nothing is recorded until the profile is read.
+    assert.equal(await main.isDisabled(), true);
+    await t.shot("hollows-reading");
+    release();
     assert.equal(t.state.sent[0].action, "profile-hollows");
     assert.equal(t.state.sent[0].currentHollow, FIVE);
     // The server's usual passes, now that the hollow stays as it is: they come with the profile read again.

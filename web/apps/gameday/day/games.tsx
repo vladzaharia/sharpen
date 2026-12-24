@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarHeart, Plus } from "lucide-react";
+import { CalendarHeart, Pencil, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   Badge,
   Group,
+  IconButton,
   ListRow,
   Plate,
   RowList,
@@ -12,7 +13,6 @@ import {
   EVENT_ADD,
   EVENT_CANCELLED_BADGE,
   EVENT_EDIT,
-  EVENT_EDIT_ROW,
   EVENT_TO_SEND,
   SYNC_CHECKING,
 } from "../../../../src/copy";
@@ -42,7 +42,7 @@ function GameRow({
   meta,
   badge,
   action,
-  last,
+  edit,
 }: {
   game: Pick<
     Line,
@@ -57,7 +57,7 @@ function GameRow({
   meta: ReactNode;
   badge?: ReactNode;
   action?: ReactNode;
-  last?: ReactNode;
+  edit?: ReactNode;
 }) {
   const open = useGameLink(game);
   return (
@@ -66,7 +66,8 @@ function GameRow({
       name={titleOf(game)}
       meta={meta}
       badge={badge}
-      action={action ?? last}
+      action={action}
+      menu={edit}
       open={<Link {...open("game")} />}
     />
   );
@@ -81,7 +82,7 @@ function WrapUp({ id }: { id: string }) {
   );
 }
 
-const CELLS = { lead: true, badge: true, action: true };
+const CELLS = { lead: true, badge: true, action: true, last: true };
 /** The team's games: coming up, called off and played, with what a Captain does about each. */
 export function GamesPane() {
   const { home, guild, online, now, zone } = useDay();
@@ -122,6 +123,7 @@ export function GamesPane() {
   return (
     <>
       <Group
+        className="rally-day__own"
         name="Games"
         fact={
           sync.waiting && (
@@ -165,15 +167,15 @@ export function GamesPane() {
                         <Badge>{EVENT_CANCELLED_BADGE}</Badge>
                       ) : undefined
                     }
-                    action={
+                    menu={
                       event.cancelled ? undefined : (
-                        <Button
+                        <IconButton
                           disabled={pending}
-                          aria-label={`${EVENT_EDIT} ${event.title}`}
+                          label={`${EVENT_EDIT} ${event.title}`}
                           onClick={() => events.edit(event.id)}
                         >
-                          {EVENT_EDIT_ROW}
-                        </Button>
+                          <Pencil size={18} aria-hidden />
+                        </IconButton>
                       )
                     }
                   />
@@ -212,26 +214,27 @@ export function GamesPane() {
                     ) : undefined
                   }
                   action={
-                    called ? (
-                      "restorable" in game && game.restorable ? (
-                        <RestoreButton
-                          gameId={game.id}
-                          guild={guild}
-                          online={online}
-                        />
-                      ) : undefined
-                    ) : (
-                      <Button
+                    called && "restorable" in game && game.restorable ? (
+                      <RestoreButton
+                        gameId={game.id}
+                        guild={guild}
+                        online={online}
+                      />
+                    ) : undefined
+                  }
+                  edit={
+                    called ? undefined : (
+                      <IconButton
                         disabled={!online}
-                        aria-label={
+                        label={
                           isPractice(game)
                             ? "Edit practice"
                             : `Edit game ${titleOf(game)}`
                         }
                         onClick={() => setLayer({ kind: "edit", id: game.id })}
                       >
-                        Edit
-                      </Button>
+                        <Pencil size={18} aria-hidden />
+                      </IconButton>
                     )
                   }
                 />
@@ -287,7 +290,7 @@ export function GamesPane() {
                   game,
                   gameOutcome(game, home.team, home.now, zone),
                 )}
-                last={game.wrapUp ? <WrapUp id={game.id} /> : undefined}
+                action={game.wrapUp ? <WrapUp id={game.id} /> : undefined}
               />
             ))}
           </RowList>

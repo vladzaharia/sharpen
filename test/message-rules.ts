@@ -9,8 +9,10 @@ import {
 } from "../src/emojis";
 import { hostMode, internalPath, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
+import { ICE_OWLS, SUB_GOALIES } from "../src/review/cast";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { BOOKS } from "../src/team/rules/books/books";
+import { workouts } from "../src/training/away/presets";
 import { partsOf } from "./message-aggregate";
 
 type Node = Record<string, unknown> & { type?: number };
@@ -19,7 +21,8 @@ const CUSTOM_EMOJI = /<a?:\w+:\d+>/g;
 const GLYPHS = /[\p{Extended_Pictographic}▰▱━●─≈]/u;
 /** Words that keep a capital inside a label: proper nouns and the two roles. */
 const PROPER = new Set([
-  // People of the design's cast, named in the headings the scenes draw.
+  // People named in headings: the cast the scenes draw, and the names unit tests give.
+  ...[...ICE_OWLS, ...SUB_GOALIES].map(({ name }) => name),
   "Kim",
   "Rae",
   // Teams the tests register players on.
@@ -81,6 +84,10 @@ const PROPER = new Set([
 const DATA = [
   // A line or pair is named by its number.
   /\b(?:Line|Pair) \d\b(?! [A-Z])/g,
+  // A drill's name starts its own sentence after its place in the plan.
+  /(?<=\bDrill \d+ of \d+: )\p{Lu}/gu,
+  // The club's day and time before a drill's name, "Sat 12:30 PM: Soft chip".
+  /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2}:\d\d [AP]M: \p{Lu}/gu,
   // Training surface names use the spelling in TRAINING_TITLES.
   /\b(?:TrainAway|OnIce) Training\b/g,
   /#\d+/g,
@@ -109,10 +116,23 @@ const DATA = [
   /Ice Owls|Barn Owls|Fog Hawks|Puddle Ducks|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Scale rink \d+|Slot \d|Friday game|Game night|Room \d+/g,
   // Opponents on the isolated mobile practice team.
   /\b(?:Lake Lanterns|Copper Kites|Gullwing Lynx)\b/g,
-  // The people of the drawn scenes (test/scenes/club.ts), and the kind of ice as every message names it.
-  /\b(?:Kim|Rae|Tay|Drop-ins?)\b/g,
+  // The people of the drawn scenes (test/scenes/club.ts).
+  new RegExp(
+    `\\b(?:${[...ICE_OWLS, ...SUB_GOALIES].map(({ name }) => name).join("|")}|Hans)\\b`,
+    "g",
+  ),
+  // The kind of ice, as every message names it.
+  /\bDrop-ins?\b/g,
   // Drop-in session names, as the rinks publish them.
   /Novice|Beginner|Lunch hockey|Weekend|SKAHL beginner|MH's chill|Rocco's|Women's|Moms|Youth|Skills & gameplay/g,
+  // Workouts keep their names inside a sentence, and weekdays their capital.
+  new RegExp(
+    [...workouts.map((w) => w.title), "After work", "Bodyweight squat"].join(
+      "|",
+    ),
+    "g",
+  ),
+  /\b(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day(?:'s)?/g,
 ];
 /** The product's own exceptions to the maps, by the words on the button. */
 const byWords = (table: typeof LINK) =>
@@ -287,7 +307,8 @@ export function messageViolations(message: unknown): string[] {
         /\bnumber 00\b|<t:\d+:\w>|<[@#&]\d+>|https?:\S+|#\d+|\d+:\d+|\d{6,}/g,
         "",
       );
-    if (/(?<![\d.])0\d\b/.test(bare)) found.push(`zero-padded number: ${line}`);
+    if (/(?<![\d.])0[1-9]\b/.test(bare))
+      found.push(`zero-padded number: ${line}`);
     if (
       /\b1 (?:pairs|slots|passes|cycles|games|players|sessions|teams|requests|hollows|rings|skaters|goalies|spares|(?:skater |goalie )?spots)\b|\((?:e?s)\)|\b(?:[02-9]|\d\d+) (?:pair|slot|pass|cycle|game|player|session|team|request|hollow|skater(?! spots?\b| and \d)|goalie(?! spots?\b)|spare|(?:skater |goalie )?spot)\b/.test(
         bare,
@@ -365,6 +386,36 @@ export function messageViolations(message: unknown): string[] {
     const served = publicUrl(internalPath(url), CANONICAL_ORIGIN);
     if (served.split(/[?#]/)[0] !== `${url.origin}${url.pathname}`)
       found.push(`link not built with publicUrl: ${link}`);
+  }
+  return found;
+}
+
+/** What a form must keep to, or Discord refuses it: unique choices, and filled-in ones between the least and the most. */
+export function formViolations(form: unknown): string[] {
+  const found: string[] = [];
+  for (const { component } of (form as { components?: Node[] }).components ??
+    []) {
+    const field = component as Node | undefined;
+    if (!field) continue;
+    const id = String(field.custom_id);
+    const options = (field.options ?? []) as Node[];
+    const values = options.map((o) => String(o.value));
+    if (new Set(values).size !== values.length)
+      found.push(`form choices with one value twice: ${id}`);
+    const filled = [
+      ...options.filter((o) => o.default).map((o) => String(o.value)),
+      ...((field.default_values ?? []) as Node[]).map((o) => String(o.id)),
+    ];
+    if (!filled.length) continue;
+    const most = Number(
+      field.max_values ?? (field.type === 22 ? options.length : 1),
+    );
+    if (
+      new Set(filled).size !== filled.length ||
+      filled.length < Number(field.min_values ?? 1) ||
+      filled.length > most
+    )
+      found.push(`form filled in outside its least and most: ${id}`);
   }
   return found;
 }

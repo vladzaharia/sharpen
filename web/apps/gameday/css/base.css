@@ -165,7 +165,7 @@
   }
   .penalty-compare h3 {
     margin: 0 0 0.25rem;
-    color: var(--muted);
+    color: inherit;
     font-size: var(--text-sm);
   }
   .penalty-compare ul {

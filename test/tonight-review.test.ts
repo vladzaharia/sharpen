@@ -22,7 +22,7 @@ const lines = (bench: Bench) =>
 const tonight = club(
   "2026-12-17T09:00",
   game(),
-  answers({ Bo: "in" }),
+  answers({ Moreau: "in" }),
   lines,
   async (bench) => {
     await bench.alarm();
@@ -45,12 +45,12 @@ const later = async (bench: Bench, seconds = 90) => {
 describe.skipIf(brokenMode)("a message said twice", () => {
   it("reaches the Captain both times: late, then on time after all", async () => {
     await stored(tonight, async (bench) => {
-      await bench.press("tm:game:northshore:late", "Bo");
-      await bench.submit({ minutes: "20" }, "Bo");
+      await bench.press("tm:game:northshore:late", "Moreau");
+      await bench.submit({ minutes: "20" }, "Moreau");
       await later(bench);
-      await bench.press("tm:game:northshore:ontime", "Bo");
+      await bench.press("tm:game:northshore:ontime", "Moreau");
       await later(bench);
-      const sent = nonces(bench, "Kim", "Bo is ");
+      const sent = nonces(bench, "Hollander", "Moreau is ");
       expect(sent).toHaveLength(2);
       expect(new Set(sent).size).toBe(2);
     }).build();
@@ -60,11 +60,11 @@ describe.skipIf(brokenMode)("a message said twice", () => {
     await stored(tonight, async (bench) => {
       for (let n = 0; n < 2; n++) {
         await bench.inServer(({ storage }) =>
-          queueTestDm(storage, PEOPLE.Bo.id, guildId),
+          queueTestDm(storage, PEOPLE.Moreau.id, guildId),
         );
         await later(bench);
       }
-      const sent = nonces(bench, "Bo", "DMs from your teams");
+      const sent = nonces(bench, "Moreau", "DMs from your teams");
       expect(sent).toHaveLength(2);
       expect(new Set(sent).size).toBe(2);
     }).build();
@@ -77,12 +77,14 @@ describe.skipIf(brokenMode)("In, and late into a full game", () => {
       await bench.inServer((_, sql) =>
         sql.exec("UPDATE team_game_settings SET max_skaters = 1"),
       );
-      await bench.press("tm:game:northshore:late", "Rae");
-      await bench.press("tm:game:northshore:inlate", "Rae");
-      await bench.submit({ minutes: "20" }, "Rae");
+      await bench.press("tm:game:northshore:late", "Germaine");
+      await bench.press("tm:game:northshore:inlate", "Germaine");
+      await bench.submit({ minutes: "20" }, "Germaine");
       expect(JSON.stringify(bench.out.at(-1)?.message)).toMatch(/waitlist/i);
       await later(bench);
-      expect(nonces(bench, "Kim", "Rae is running late")).toHaveLength(0);
+      expect(
+        nonces(bench, "Hollander", "Germaine is running late"),
+      ).toHaveLength(0);
     }).build();
   });
 });
@@ -140,7 +142,7 @@ describe.skipIf(brokenMode)(
     it("take a player in while spots are open", async () => {
       await stored(tonight, async (bench) => {
         await limited(bench);
-        await bench.press("tm:game:northshore:out", "Rae");
+        await bench.press("tm:game:northshore:out", "Germaine");
         await later(bench);
         expect(second(bench)).toContain("2 spots open");
         expect(second(bench)).toContain("tm:game:northshore:in");
@@ -167,9 +169,9 @@ describe.skipIf(brokenMode)(
 describe.skipIf(brokenMode)("I'm here", () => {
   const offered = async (bench: Bench, sql: string) => {
     await bench.at("2026-12-17T21:35");
-    await bench.press("tm:game:northshore:out", "Rae");
+    await bench.press("tm:game:northshore:out", "Germaine");
     await bench.inServer((_, db) => db.exec(sql));
-    await bench.press("tm:game:northshore:here", "Rae");
+    await bench.press("tm:game:northshore:here", "Germaine");
     return JSON.stringify(bench.out.at(-1)?.message);
   };
 
@@ -199,7 +201,7 @@ describe.skipIf(brokenMode)("I'm here", () => {
       async (bench) => {
         await bench.alarm();
         await bench.at("2026-12-17T23:30");
-        await bench.press("tm:game:northshore:out", "Rae");
+        await bench.press("tm:game:northshore:out", "Germaine");
         expect(JSON.stringify(bench.out.at(-1)?.message)).not.toContain(
           "tm:game:northshore:here",
         );
@@ -211,18 +213,18 @@ describe.skipIf(brokenMode)("I'm here", () => {
 describe.skipIf(brokenMode)("More after puck drop", () => {
   it("holds what can still be done", async () => {
     await stored(tonight, async (bench) => {
-      const more = async (who: "Rae" | "Kim") => {
+      const more = async (who: "Germaine" | "Hollander") => {
         await bench.press("tm:game:northshore:more", who);
         return JSON.stringify(bench.out.at(-1)?.message);
       };
       await bench.at("2026-12-17T21:35");
       await bench.alarm();
-      const player = await more("Rae");
+      const player = await more("Germaine");
       expect(player).not.toContain("not saved");
       expect(player).toContain("tm:game:northshore:here");
       expect(player).not.toContain("tm:game:northshore:in");
       expect(player).not.toContain("tm:game:northshore:note");
-      expect(await more("Kim")).toContain("tm:game:northshore:manage");
+      expect(await more("Hollander")).toContain("tm:game:northshore:manage");
     }).build();
   });
 });
@@ -232,7 +234,7 @@ describe.skipIf(brokenMode)(
   () => {
     it("stays as it was, whatever changes meanwhile", async () => {
       await stored(
-        club("2026-12-14T09:00", game(), answers({ Bo: "in" })),
+        club("2026-12-14T09:00", game(), answers({ Moreau: "in" })),
         async (bench) => {
           await bench.alarm();
           await posted(bench, "2026-12-17T18:10");
@@ -268,7 +270,7 @@ describe.skipIf(brokenMode)("late without a number of minutes", () => {
     await stored(tonight, async (bench) => {
       await bench.inServer((_, sql) =>
         sql.exec(
-          "UPDATE availability SET timing = 'late' WHERE person_id = 'Bo'",
+          "UPDATE availability SET timing = 'late' WHERE person_id = 'Moreau'",
         ),
       );
       await bench.press("tm:game:northshore:late");

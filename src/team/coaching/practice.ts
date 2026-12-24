@@ -34,7 +34,11 @@ import type { CoachingActor } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Owner = Pick<PracticeActor, "teamId" | "userId" | "staff" | "personId">;
-type StoredPlan = IceSetup & { participants: string[]; drills: number[] };
+type StoredPlan = IceSetup & {
+  participants: string[];
+  drills: number[];
+  ran?: number;
+};
 type Stored = {
   position?: PracticeState["position"];
   goals?: PracticeState["goals"];
@@ -102,6 +106,15 @@ function read(sql: Sql, a: Owner): Stored {
         revision: row.revision,
       }
     : { revision: 0, favorites: [], plan: null, log: [] };
+}
+
+/** How far the plan's run has come. */
+export function notePassed(sql: Sql, a: Owner, drills: number) {
+  sql.exec(
+    "UPDATE hone_practice SET data=json_set(data,'$.plan.ran',?) WHERE team_id=? AND owner=? AND staff=? AND json_extract(data,'$.plan') IS NOT NULL",
+    drills,
+    ...keys(a),
+  );
 }
 
 const noRoles = { captainRoleId: "", alternateRoleId: "" };
@@ -469,16 +482,24 @@ function count(people: number, goalie: boolean) {
 }
 function setup(value: IceSetup): IceSetup {
   check(value && typeof value === "object");
-  const { people, goalie, minutes, basics, small } = value;
+  const { people, goalie, minutes, basics, small, on } = value;
   count(people, goalie);
   check(
     Number.isInteger(minutes) &&
       minutes >= 5 &&
       minutes <= 120 &&
       typeof basics === "boolean" &&
-      typeof small === "boolean",
+      typeof small === "boolean" &&
+      (on === undefined || (Number.isSafeInteger(on) && on >= 0)),
   );
-  return { people, goalie, minutes, basics, small };
+  return {
+    people,
+    goalie,
+    minutes,
+    basics,
+    small,
+    ...(on !== undefined && { on }),
+  };
 }
 function list(items: number[]) {
   check(
@@ -536,7 +557,12 @@ function session(
   return { ...details, participants: ids, drills };
 }
 
-function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
+function share(
+  sql: Sql,
+  a: PracticeActor,
+  plan: StoredPlan | null,
+  note?: string,
+) {
   const roster = available(sql, a);
   check(
     plan?.drills.length &&
@@ -558,7 +584,12 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
     a.teamId,
     a.now - 30 * 86400,
   );
-  const saved = JSON.stringify({ ...plan, binding });
+  const saved = JSON.stringify({
+    ...plan,
+    ran: undefined,
+    binding,
+    ...(note && { note }),
+  });
   if (
     sql
       .exec(
@@ -570,6 +601,34 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
       .toArray().length
   )
     return;
+  // The same drills for the same day change the copy already shared.
+  const old = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND owner_person=? AND plan<>'null' AND json_extract(plan,'$.drills')=? AND json_extract(plan,'$.on') IS ?",
+      a.teamId,
+      a.userId,
+      Number(a.staff),
+      a.personId,
+      JSON.stringify(plan.drills),
+      plan.on ?? null,
+    )
+    .toArray()[0];
+  if (old) {
+    sql.exec(
+      "UPDATE hone_skates SET plan=?,at=? WHERE id=?",
+      saved,
+      a.now,
+      old.id,
+    );
+    sql.exec("DELETE FROM hone_skaters WHERE skate=?", old.id);
+    for (const player of plan.participants)
+      sql.exec(
+        "INSERT INTO hone_skaters(skate,person_id) VALUES (?,?)",
+        old.id,
+        player,
+      );
+    return;
+  }
   check(
     sql
       .exec<{ n: number }>(
@@ -766,9 +825,27 @@ export function applyPractice(
     case "edit":
       state.plan = session(sql, a, change, state.favorites);
       break;
-    case "share":
-      share(sql, a, state.plan);
+    case "share": {
+      const { participants, note } = change;
+      check(
+        note === undefined || (typeof note === "string" && note.length <= 200),
+      );
+      // Naming the players and sharing are one change.
+      if (participants && state.plan)
+        state.plan = session(
+          sql,
+          a,
+          {
+            op: "edit",
+            setup: state.plan,
+            participants,
+            drills: state.plan.drills,
+          },
+          state.favorites,
+        );
+      share(sql, a, state.plan, note);
       break;
+    }
     case "unshare": {
       check(typeof change.id === "string", "Plan unavailable.");
       const removed = sql
@@ -830,6 +907,7 @@ export function applyPractice(
         },
         ...state.log,
       ].slice(0, 100);
+      if (state.plan) delete state.plan.ran;
       break;
     }
     case "forget":
