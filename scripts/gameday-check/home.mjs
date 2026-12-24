@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { todayHead } from "../gameday-fixture.mjs";
 
 /** Game actions from the list and from a game. */
 export async function run(h, size) {
@@ -124,7 +125,7 @@ export async function run(h, size) {
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save changes" }).click(),
+      edit.getByRole("button", { name: "Save" }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
@@ -253,9 +254,10 @@ export async function run(h, size) {
     await t.page
       .getByRole("button", { name: "Restore", exact: true })
       .waitFor({ state: "detached" });
-    // The restored game is now the next one, and its own block stands.
+    // The restored game is now the next one, and its own block stands. A day
+    // ahead in the small hours still belongs to tonight.
     await t.page
-      .getByRole("heading", { name: /Tomorrow/, includeHidden: true })
+      .getByRole("heading", { name: /Tonight|Tomorrow/, includeHidden: true })
       .waitFor();
     // Edit from the row, then cancel from the edit sheet.
     // By key: Edit stands where Restore was, and a second pointer press in
@@ -267,7 +269,7 @@ export async function run(h, size) {
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game-row");
     const edited = await t.written(() =>
-      edit.getByRole("button", { name: "Save changes" }).click(),
+      edit.getByRole("button", { name: "Save" }).click(),
     );
     assert.deepEqual(
       { action: edited.action, gameId: edited.gameId, time: edited.time },
@@ -320,7 +322,10 @@ export async function run(h, size) {
     const t = await open(size);
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
-    const nudge = t.page.getByRole("button", { name: "Nudge 2", exact: true });
+    const nudge = t.page.getByRole("button", {
+      name: "Nudge 2 players",
+      exact: true,
+    });
     await nudge.waitFor();
     await noOverflow(t, "nudge");
     await shot(t, "nudge");
@@ -335,7 +340,9 @@ export async function run(h, size) {
     await t.page.goto(`${origin}/apps/gameday/g1?tab=lineup&guild=${guildId}`);
     await t.page.getByRole("button", { name: /^No reply/ }).click();
     await t.written(() =>
-      t.page.getByRole("button", { name: "Nudge 2", exact: true }).click(),
+      t.page
+        .getByRole("button", { name: "Nudge 2 players", exact: true })
+        .click(),
     );
     await t.page.getByText("Too late to nudge").waitFor();
     await shot(t, "nudge-quiet");
@@ -368,7 +375,7 @@ async function today(h, size) {
       await t.page.getByRole("button", { name: "Details" }).first().click();
     // Behind Details, the pane is a sheet of the same name.
     const region = t.page.getByRole(phone ? "dialog" : "region", {
-      name: /^Tonight/,
+      name: todayHead,
     });
     await region.waitFor();
     return region;
@@ -451,7 +458,7 @@ async function today(h, size) {
     await region.getByText("Alex Wu").first().waitFor();
     const first = await region
       .getByRole("heading")
-      .filter({ hasNotText: "Tonight" })
+      .filter({ hasNotText: todayHead })
       .first()
       .textContent();
     assert.match(first, /Alex/);
@@ -495,7 +502,7 @@ async function today(h, size) {
     assert.match(
       await region
         .getByRole("heading")
-        .filter({ hasNotText: "Tonight" })
+        .filter({ hasNotText: todayHead })
         .first()
         .textContent(),
       /dut/i,

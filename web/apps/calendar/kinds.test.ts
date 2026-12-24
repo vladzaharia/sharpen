@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterCount, kindFilters, pickedKinds } from "./kinds";
+import { filterCount, kindFilters, ownView, pickedKinds } from "./kinds";
 import type { CalendarFilters } from "./model";
 import { calendarSearch } from "./search";
 
@@ -36,4 +36,11 @@ describe("what the calendar shows", () => {
       filterCount({ ...none, types: ["team", "drop-in"], rinks: ["1", "2"] }),
     ).toBe(2);
   });
+});
+
+it("shows nothing chosen on the switch over unanswered plans only, and counts that as a filter", () => {
+  expect(ownView("asks")).toBeNull();
+  expect(ownView("mine")).toBe("mine");
+  expect(ownView("all")).toBe("all");
+  expect(filterCount({ ...none, mode: "asks" })).toBe(1);
 });

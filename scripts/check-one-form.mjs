@@ -256,7 +256,6 @@ export const WAITING = {
   dates: {
     "web/parts/chart.tsx": 1,
     "web/apps/calendar/dates.ts": 3,
-    "web/apps/calendar/find-ice-page.tsx": 2,
     "web/apps/calendar/ice-board.ts": 1,
     "web/apps/calendar/ice-listings.ts": 1,
     "web/apps/calendar/month.tsx": 1,

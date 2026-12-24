@@ -20,7 +20,13 @@ export type CalendarRange = {
   view: CalendarView;
 };
 
-export type DayState = { sign: ReactElement; text: string; waits?: Waits };
+export type DayState = {
+  sign: ReactElement;
+  text: string;
+  /** Said instead where the row is narrow. */
+  short?: string;
+  waits?: Waits;
+};
 
 /** How a plan looks as one line of the calendar. */
 export type DayLook = {

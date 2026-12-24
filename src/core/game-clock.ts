@@ -117,6 +117,13 @@ export const monthLabel = (seconds: number, timeZone = DEFAULT_TIMEZONE) =>
 
 /** The hour from which a day is a night. */
 const EVENING = 17;
+/** What starts before this hour belongs to the night before. */
+export const LATE_NIGHT = 5;
+/** "Tonight" from 5 PM until 5 AM, "Today" by day. */
+export const nightWord = (seconds: number, timeZone = DEFAULT_TIMEZONE) => {
+  const { hour } = gameDateTime(seconds, timeZone);
+  return hour >= LATE_NIGHT && hour < EVENING ? "Today" : "Tonight";
+};
 /** Today by the calendar of a place. */
 export const today = (timeZone = DEFAULT_TIMEZONE) =>
   Temporal.Now.plainDateISO(timeZone);
@@ -127,13 +134,16 @@ export const daysAway = (seconds: number, now: number, timeZone: string) =>
     .until(gameDateTime(seconds, timeZone).toPlainDate()).days;
 const nearDay = (seconds: number, now: number, timeZone: string) => {
   const days = daysAway(seconds, now, timeZone);
+  const small = gameDateTime(seconds, timeZone).hour < LATE_NIGHT;
+  // Whoever looks in the small hours is still in the night before.
+  const up = gameDateTime(now, timeZone).hour >= LATE_NIGHT;
   if (days === 0)
-    return gameDateTime(seconds, timeZone).hour >= EVENING
-      ? "Tonight"
-      : "Today";
-  return days === 1 ? "Tomorrow" : undefined;
+    // In the morning, last night's small hours are today's.
+    return small && up ? "Today" : nightWord(seconds, timeZone);
+  // 12:15 AM is still tonight for whoever looks the evening before.
+  return days === 1 ? (small && up ? "Tonight" : "Tomorrow") : undefined;
 };
-/** "Tonight" from 5 PM, "Today", "Tomorrow", else "Sat Dec 26". */
+/** "Tonight" from 5 PM until 5 AM, "Today", "Tomorrow", else "Sat Dec 26". */
 export const gameDay = (
   seconds: number,
   now: number,

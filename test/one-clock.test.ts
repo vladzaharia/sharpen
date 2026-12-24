@@ -88,6 +88,24 @@ describe("the one form of dates and times", () => {
     expect(dayWord(game, now - 7 * 86_400, LA)).toBe("Dec 26");
     expect(dayWord(game, now + 3 * 86_400, LA)).toBe("Sat 26");
   });
+  it("counts the small hours to the night before", () => {
+    const late = at("2026-12-27T00:19:00-08:00");
+    const seen = (now: string) => dayWord(late, at(now), LA);
+    expect(seen("2026-12-26T23:40:00-08:00")).toBe("Tonight");
+    expect(seen("2026-12-26T09:00:00-08:00")).toBe("Tonight");
+    expect(seen("2026-12-27T00:05:00-08:00")).toBe("Tonight");
+    expect(seen("2026-12-27T09:00:00-08:00")).toBe("Today");
+    expect(seen("2026-12-25T21:00:00-08:00")).toBe("Sun");
+    // Seen in the small hours a day before, it is the next night.
+    expect(seen("2026-12-26T00:19:00-08:00")).toBe("Tomorrow");
+    expect(
+      dayWord(
+        at("2026-12-27T05:00:00-08:00"),
+        at("2026-12-26T23:40:00-08:00"),
+        LA,
+      ),
+    ).toBe("Tomorrow");
+  });
   it("names the month from the seventh day on, and across a month", () => {
     const now = at("2026-12-23T12:00:00-08:00");
     const away = (days: number) => dayWord(now + days * 86_400, now, LA);

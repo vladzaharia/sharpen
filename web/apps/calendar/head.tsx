@@ -1,8 +1,10 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
+  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   SlidersHorizontal,
 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
@@ -13,7 +15,6 @@ import {
   IconButton,
   Sheet,
 } from "../../../packages/ui/src";
-import { Slab } from "../../../packages/ui/src/slab";
 import type { CalendarRange, CalendarView } from "./model";
 import { calendarDate } from "./search";
 import { rangeWords } from "./words";
@@ -27,7 +28,9 @@ export function CalendarHead({
   set,
   onFilter,
   tour,
-  children,
+  slab,
+  action,
+  hours,
 }: {
   range: CalendarRange;
   choose(day: string): void;
@@ -39,7 +42,12 @@ export function CalendarHead({
   onFilter?(): void;
   /** The name by which a tour finds the filter control. */
   tour?: string;
-  children?: ReactNode;
+  /** What the calendar shows. */
+  slab?: ReactNode;
+  /** The one thing to do here, at the end of the line of the days. */
+  action?: ReactNode;
+  /** The hours to find ice in: what they are, and whether they are narrowed. */
+  hours?: { word: string; set: boolean; ask(): void };
 }) {
   const [jumping, setJumping] = useState(false);
   const { day, today, view } = range;
@@ -50,6 +58,34 @@ export function CalendarHead({
       at.add(view === "month" ? { months: way } : { days: way * 7 }).toString(),
     );
   const words = rangeWords(range);
+  const tools = (
+    <>
+      {hours && (
+        <span className="calendar-schedule__head-filter">
+          <IconButton
+            label={`Hours, ${hours.word}`}
+            aria-haspopup="dialog"
+            onClick={hours.ask}
+          >
+            <Clock size={20} aria-hidden />
+          </IconButton>
+          {hours.set && <b aria-hidden />}
+        </span>
+      )}
+      {onFilter && (
+        <span className="calendar-schedule__head-filter" data-tour={tour}>
+          <IconButton
+            label={`Filter, ${set}`}
+            aria-haspopup="dialog"
+            onClick={onFilter}
+          >
+            <SlidersHorizontal size={20} aria-hidden />
+          </IconButton>
+          {filters > 0 && <b aria-hidden>{filters}</b>}
+        </span>
+      )}
+    </>
+  );
   return (
     <div className="calendar-schedule__head">
       <div className="calendar-schedule__head-days">
@@ -83,32 +119,23 @@ export function CalendarHead({
         >
           <ChevronRight size={24} aria-hidden />
         </IconButton>
+        <IconButton
+          label="Month"
+          variant="quiet"
+          aria-pressed={view === "month"}
+          onClick={() => show(view === "month" ? "agenda" : "month")}
+        >
+          <CalendarDays size={22} aria-hidden />
+        </IconButton>
+        {!slab && tools}
+        {action}
       </div>
-      <div className="calendar-schedule__head-tools">
-        <Slab
-          views
-          label="Calendar view"
-          options={[
-            { value: "agenda", label: "Agenda" },
-            { value: "month", label: "Month" },
-          ]}
-          value={view}
-          onChange={show}
-        />
-        {onFilter && (
-          <span className="calendar-schedule__head-filter" data-tour={tour}>
-            <IconButton
-              label={`Filter, ${set}`}
-              aria-haspopup="dialog"
-              onClick={onFilter}
-            >
-              <SlidersHorizontal size={20} aria-hidden />
-            </IconButton>
-            {filters > 0 && <b aria-hidden>{filters}</b>}
-          </span>
-        )}
-        {children}
-      </div>
+      {slab && (
+        <div className="calendar-schedule__head-tools">
+          {slab}
+          {tools}
+        </div>
+      )}
       {jumping && (
         <JumpToDate day={day} choose={choose} close={() => setJumping(false)} />
       )}

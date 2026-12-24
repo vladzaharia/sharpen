@@ -184,7 +184,7 @@ const open = async (
     });
   const noRoster = async () => {
     // Every radio but the Games page's own view switch would be a roster answer.
-    const views = page.getByRole("radiogroup", { name: "Games", exact: true });
+    const views = page.getByRole("radiogroup", { name: /^(Games|Show)$/ });
     assert.equal(
       await page.getByRole("radio").count(),
       await views.getByRole("radio").count(),
@@ -286,9 +286,6 @@ export default async function ({ browser, origin, output }) {
     await noRoster();
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
-      // The calendar says "Subbing" at poster size and the spot under it.
-      if (path === "/schedule")
-        await page.getByText("Subbing", { exact: true }).waitFor();
       await page
         .getByText(
           path === "/games"

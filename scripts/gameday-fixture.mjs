@@ -1,6 +1,9 @@
 export const logo = (fill) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${fill}"/></svg>`)}`;
 export const now = Math.floor(Date.now() / 1000);
+/** How the pane of today is headed: a game that starts before five in the afternoon,
+ * or after midnight, is "Today". */
+export const todayHead = /^(Tonight|Today)/;
 export const people = [
   ["p1", "Kim Lee", "19"],
   ["p2", "Sam Ortiz", "7"],

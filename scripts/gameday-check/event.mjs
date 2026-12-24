@@ -174,7 +174,9 @@ export async function run(h, size) {
   // Below the desktop the list stands in a sheet, which grows upward with a row: the head is
   // measured inside it.
   const placed = async () => {
-    const sheet = t.page.getByRole("dialog", { name: /^(Tonight|Games)/ });
+    const sheet = t.page.getByRole("dialog", {
+      name: /^(Tonight|Today|Games)/,
+    });
     const frame = (await sheet.count())
       ? await sheet.boundingBox()
       : { x: 0, y: 0 };
@@ -194,14 +196,14 @@ export async function run(h, size) {
   await dialog.getByLabel("End, PT").fill("03:30");
   const submit = dialog.getByRole("button", { name: "Add event" });
   await submit.click();
-  await dialog.getByText("That time doesn’t exist on Mar 14.").waitFor();
+  await dialog.getByText("That time doesn’t exist on Mar 14, 2027.").waitFor();
   await shot(t, "event-form-errors");
   await dialog.getByLabel("Date", { exact: true }).fill("2027-11-07");
   await dialog.getByLabel("Start").fill("01:30");
   await dialog.getByLabel("End, PT").fill("03:30");
   await submit.click();
   await dialog
-    .getByText("That time happens twice on Nov 7. Choose another.")
+    .getByText("That time happens twice on Nov 7, 2027. Choose another.")
     .waitFor();
   await dialog.getByLabel("Date", { exact: true }).fill("2027-03-20");
   await dialog.getByLabel("Start").fill("19:00");
@@ -248,7 +250,7 @@ export async function run(h, size) {
   await shot(t, "event-edit");
   await edit.getByLabel("Title").fill("Skills night");
   const edited = await sent(t, () =>
-    edit.getByRole("button", { name: "Save changes" }).click(),
+    edit.getByRole("button", { name: "Save" }).click(),
   );
   assert.equal(edited.action, "event-edit");
   assert.equal(edited.expectedVersion, 1);
@@ -260,11 +262,11 @@ export async function run(h, size) {
   state.conflict = true;
   await t.page.getByRole("button", { name: "Edit event Skills night" }).click();
   await edit.getByLabel("Title").fill("Mine");
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.getByRole("button", { name: "Save" }).click();
   await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Mine");
   const again = await sent(t, () =>
-    edit.getByRole("button", { name: "Save changes" }).click(),
+    edit.getByRole("button", { name: "Save" }).click(),
   );
   assert.equal(again.expectedVersion, 3);
   assert.equal(again.title, "Mine");
@@ -313,7 +315,7 @@ export async function run(h, size) {
   await t.context.setOffline(true);
   await t.page.getByRole("button", { name: "Edit event Team dinner" }).click();
   await edit.getByLabel("Title").fill("Queued edit");
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.getByRole("button", { name: "Save" }).click();
   await edit.waitFor({ state: "hidden" });
   await row(t, "Queued edit").getByText("To send").waitFor();
   state.conflict = true;
@@ -321,7 +323,7 @@ export async function run(h, size) {
   await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Queued edit");
   const resumed = await sent(t, () =>
-    edit.getByRole("button", { name: "Save changes" }).click(),
+    edit.getByRole("button", { name: "Save" }).click(),
   );
   assert.equal(resumed.expectedVersion, 2, "the draft uses the version shown");
   await edit.waitFor({ state: "hidden" });
@@ -330,7 +332,7 @@ export async function run(h, size) {
   await t.context.setOffline(true);
   await t.page.getByRole("button", { name: "Edit event Queued edit" }).click();
   await edit.getByLabel("Title").fill("Too late");
-  await edit.getByRole("button", { name: "Save changes" }).click();
+  await edit.getByRole("button", { name: "Save" }).click();
   await edit.waitFor({ state: "hidden" });
   state.conflict = true;
   state.conflictCancelled = true;
@@ -516,7 +518,8 @@ export async function run(h, size) {
     await form.getByLabel("End, PT").fill("21:00");
     await form.getByRole("button", { name: "Add event" }).click();
     await form.waitFor({ state: "hidden" });
-    await p.waitForURL(/detail|event/);
+    // The add opens what it added; only a choice made after that is the reader's last.
+    await p.waitForURL(/[?&]event=/);
     await p.getByText("Skate night").last().click();
     const band = p.locator(".rally-events-page__band h2");
     await band.filter({ hasText: /skate\s*night/i }).waitFor({ timeout: 5000 });

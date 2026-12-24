@@ -132,6 +132,10 @@
     padding: 20px var(--pad-r) calc(var(--rise) + 14px) var(--pad);
   }
 
+  /* The search and its row run up to the bell and the number, or to the cut. */
+  .parts-rulebook > .stride-season__over {
+    padding-inline-end: calc(var(--pad-r) + var(--corner, 0px));
+  }
   /* ---------- the head's row: the name, the way back, the topics ---------- */
   .parts-rulebook .stride-season__row {
     display: flex;

@@ -11,32 +11,7 @@ import type { IceSession } from "../player/api";
 
 export type IceChoice = "all" | IceKind | "goalie" | "skater";
 export type IceSearch = { day?: string; choice: IceChoice; rinks: string[] };
-export const anyIce: IceSearch = { choice: "all", rinks: [] };
-
-export function searchRinks(
-  ice: Pick<CalendarIce, "arenas">,
-  choice: IceChoice,
-) {
-  return listedRinks(
-    ice,
-    choice === "all" ? [] : [choice === "stick-puck" ? choice : "drop-in"],
-  );
-}
-
-export function changeIceChoice(
-  filter: IceSearch,
-  ice: Pick<CalendarIce, "arenas">,
-  choice: IceChoice,
-): IceSearch {
-  const allowed = searchRinks(ice, choice);
-  return {
-    ...filter,
-    choice,
-    rinks: filter.rinks.filter((id) => allowed.some((r) => r.rinkId === id)),
-  };
-}
-
-/** Copy just the public ice selections. Searching never changes the calendar. */
+/** Just the public ice of the calendar's filters. */
 export function calendarIce(
   day: string,
   filters: CalendarFilters,

@@ -983,7 +983,7 @@ async function scrimmages(t, traffic, { staff }) {
   const archive = button(page, `View all ${dates.length}`);
   await openJob(page, "scrimmages");
   if (!staff) {
-    await page.getByRole("button", { name: /Jan 5, Visitors/ }).click();
+    await page.getByRole("button", { name: /Jan 5, 2025, Visitors/ }).click();
     await heading(page, "Scrimmages");
     assert.equal(
       await page.getByRole("combobox", { name: "Scrimmage date" }).inputValue(),

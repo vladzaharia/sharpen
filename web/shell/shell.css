@@ -215,6 +215,8 @@
     /* One long cut down the right edge of the page. */
     .shell-shell:is([data-wing="beside"], [data-wing="over"])
       > .shell-shell__main {
+      /* What stands in the first line runs up to the cut at its own height. */
+      --corner: calc(20px + 68px * var(--tan) - var(--pad-r));
       clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
     }
     /* The bar of a row that waits ends at the page's edge, so it stands in from
@@ -250,6 +252,21 @@
     .shell-shell:not([data-wing="beside"], [data-wing="over"])
       > .shell-shell__main {
       --pad-r: var(--pad);
+      /* The bell and the number stand over the end of this column's first line. */
+      --corner: 12rem;
+    }
+    /* What scrolls under something that stays is cut twice, each to a part of a pixel: along
+       the cut it would show as a hair of light. */
+    .shell-shell[data-wing="beside"]::after {
+      content: "";
+      z-index: 1;
+      grid-area: 1 / 2;
+      justify-self: end;
+      inline-size: calc(var(--lean) + 3px);
+      margin-inline-end: -1.5px;
+      background: var(--ground);
+      clip-path: polygon(calc(100% - 3px) 0, 100% 0, 3px 100%, 0 100%);
+      pointer-events: none;
     }
     .shell-shell__lit {
       z-index: 1;

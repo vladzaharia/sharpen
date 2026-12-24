@@ -494,11 +494,14 @@ export async function office({
       await cue(`office-schedule-${key}`, `${i + 2} of 5`);
     }
     await done();
-    await page.getByRole("dialog", { name: "Schedule session" }).waitFor();
+    // Above 1100 px a task stands in the side pane, below it in a sheet.
+    const editor = page.getByRole(
+      page.viewportSize().width >= 1100 ? "region" : "dialog",
+      { name: "Schedule session" },
+    );
+    await editor.waitFor();
     await page.keyboard.press("Escape");
-    await page
-      .getByRole("dialog", { name: "Schedule session" })
-      .waitFor({ state: "detached" });
+    await editor.waitFor({ state: "detached" });
 
     await open("/sessions", scheduler, ["sharpening"]);
     await chooseTour(page, "Schedule sharpening");

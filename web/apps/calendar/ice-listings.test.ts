@@ -6,6 +6,7 @@ import {
   iceCoverage,
   iceLabels,
   iceName,
+  icePlace,
   iceRole,
 } from "./ice-listings";
 import type { CalendarIceFilter } from "./model";
@@ -194,28 +195,44 @@ it("retains the class name and supplied restrictions without guessing the age or
     }),
   ).toEqual({
     title: "Skills & gameplay",
-    subtitle: "Skills classes",
-    row: "Skills & gameplay · Skills classes",
+    kind: "",
+    restriction: "Skills classes",
+    sheet: "",
   });
   expect(
-    iceLabels({ ...session, name: "40+ hockey", group: "45 and over" }).row,
-  ).toBe("Drop-in · 40+ hockey");
+    iceLabels({ ...session, name: "40+ hockey", group: "45 and over" }),
+  ).toMatchObject({ title: "40+ hockey", kind: "Drop-in", restriction: "" });
   expect(
-    iceLabels({ ...session, name: "Drop-in", group: "Invite only" }).row,
-  ).toBe("Drop-in · Invite only");
-  expect(iceLabels({ ...session, name: "Rink 2", surface: "Rink 2" }).row).toBe(
-    "Drop-in",
-  );
+    iceLabels({ ...session, name: "Drop in", group: "Invite only" }),
+  ).toMatchObject({ title: "Drop-in", restriction: "Invite only" });
+  expect(
+    iceLabels({ ...session, name: "Rink 2", surface: "Rink 2" }).title,
+  ).toBe("Drop-in");
   expect(iceLabels({ ...session, name: "Rink 2" })).toMatchObject({
     title: "Drop-in",
-    subtitle: "Rink 2",
+    sheet: "Rink 2",
   });
   expect(
-    iceLabels({ ...session, name: "Rink 1", group: "Invite only" }).row,
-  ).toBe("Drop-in · Rink 1 · Invite only");
+    icePlace({
+      ...session,
+      name: "Rink 1",
+      surface: null,
+      rinkId: "kraken",
+      rinkName: "Kraken Community Iceplex",
+    }),
+  ).toBe("Iceplex, Rink 1");
   expect(
-    iceLabels({ ...session, name: "Pad B", group: "45 and over" }).subtitle,
-  ).toBe("Pad B · 45 and over");
+    icePlace({
+      ...session,
+      name: null,
+      surface: null,
+      rinkId: "everett",
+      rinkName: "Everett Community Ice Rink Main Rink",
+    }),
+  ).toBe("Everett, Main");
+  expect(
+    iceLabels({ ...session, name: "Pad B", group: "45 and over" }),
+  ).toMatchObject({ sheet: "Pad B", restriction: "45 and over" });
   expect(
     iceLabels({
       ...session,
@@ -224,10 +241,11 @@ it("retains the class name and supplied restrictions without guessing the age or
     }),
   ).toEqual({
     title: "Novice drop-in",
-    subtitle: "Skaters in Division 6 or lower",
-    row: "Novice drop-in · Skaters in Division 6 or lower",
+    kind: "",
+    restriction: "Skaters in Division 6 or lower",
+    sheet: "",
   });
-  expect(iceLabels({ ...session, name: "Adult drop-in" }).row).toBe(
+  expect(iceLabels({ ...session, name: "Adult drop-in" }).title).toBe(
     "Adult drop-in",
   );
 });

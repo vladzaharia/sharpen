@@ -255,7 +255,7 @@ export async function skateLog({ browser, origin, output }) {
     await rows().first().getByRole("button").click();
     const edit = task("Edit skate");
     await edit.getByRole("radio", { name: "Backup" }).click();
-    await button("Save changes", edit).click();
+    await button("Save", edit).click();
     await toast(page, "Skate log saved");
     await list.waitFor();
     assert.equal(

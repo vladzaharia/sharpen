@@ -13,10 +13,6 @@ import type { EventGame, TeamEvent } from "../../../src/team/events";
 import type { Op } from "../queue-store";
 import { startOf } from "./entry-model";
 
-/** "Tonight" is for the evening. */
-export const todayWord = (at: number, zone: string) =>
-  gameDateTime(at, zone).hour < 17 ? "Today" : "Tonight";
-
 export type Fields = {
   title: string;
   place: string;

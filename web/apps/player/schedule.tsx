@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Pending as Loading, Stack } from "../../../packages/ui/src";
+import { Stack } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { profileQuery } from "../../client";
@@ -21,7 +21,6 @@ import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Styles } from "../../shell/styles";
 import { Empty, Failure, focusAfterDialog, Pending } from "../../ui";
-import { usePageDetail } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay, calendarRange } from "../calendar/dates";
 import { dayBlocks } from "../calendar/day";
@@ -32,8 +31,8 @@ import {
   SharpeningDay,
   sharpeningLook,
 } from "../calendar/event-sheet";
-import { FindIcePage } from "../calendar/find-ice-page";
 import { useCalendarIce } from "../calendar/ice";
+import { useIceFinder } from "../calendar/ice-finder";
 import type {
   CalendarIce,
   CalendarItem,
@@ -43,9 +42,7 @@ import { Calendar } from "../calendar/schedule";
 import strips from "../calendar/schedule.css?url";
 import { calendarSearch } from "../calendar/search";
 import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
-import { calendarIce } from "../device/ice-trips";
-import { FindIceButton } from "../device/phone";
-import { usePhone } from "../device/phone-state";
+import { menu } from "../device/phone";
 import { scheduleTypes } from "./ahead";
 import { type Answers, AnswersContext, withWaiting } from "./answers";
 import { type ScheduleItem, scheduleQuery } from "./api";
@@ -204,16 +201,7 @@ function StrideCalendar({ home }: { home: boolean }) {
       retry={() => void query.refetch()}
     />
   );
-  const page = usePageDetail("preference");
-  const phone = usePhone();
-  const { agenda, snapshot } = phone ?? {};
-  const finds = page.value?.split(".")[0] === "ice" && !phone?.unavailable;
-  const found = useRef(finds);
-  useEffect(() => {
-    if (found.current && !finds)
-      focusAfterDialog(() => document.querySelector("[data-find-ice]"));
-    found.current = finds;
-  }, [finds]);
+  const finder = useIceFinder({ range, filters, ice, plans: items });
   if (home)
     return (
       <PlayerPage
@@ -230,7 +218,7 @@ function StrideCalendar({ home }: { home: boolean }) {
     );
   return (
     <PlayerPage
-      title="Calendar"
+      title={finder.on ? menu.ice : "Calendar"}
       sign="calendar"
       kind="bare"
       team={selected}
@@ -267,52 +255,38 @@ function StrideCalendar({ home }: { home: boolean }) {
       themeTeamId={selected?.id ?? null}
     >
       <GameClock value={clock}>
-        {finds && phone && agenda && snapshot && agenda.guild === guild ? (
-          <FindIcePage
-            phone={phone}
-            agenda={agenda}
-            snapshot={snapshot}
-            search={calendarIce(range.day, filters, ice)}
-            plans={items}
-          />
-        ) : finds && phone?.failed ? (
-          <Failure error="Couldn’t refresh your plans." retry={phone.refresh} />
-        ) : finds && phone ? (
-          <Loading />
-        ) : (
-          <Calendar
-            publicIceGuide
-            findsIce={ice.types.length > 0}
-            actions={ice.types.length > 0 && <FindIceButton />}
-            guild={guild}
-            range={range}
-            search={search}
-            timeZone={zone}
-            now={now}
-            items={items}
-            teams={teams}
-            ice={ice}
-            sharpening={sharpening}
-            busy={loading || (!!clock && serverDay !== today)}
-            unavailable={failed}
-            notice={notice}
-            onChange={(selection, _, replace) =>
-              void navigate({
-                to: playerPaths.schedule,
-                search: (now: Search) =>
-                  scopedSearch(search, guild, {
-                    ...selection,
-                    // Filling in the day of an address leaves what is open over it.
-                    ...(replace && { side: now.side }),
-                  }),
-                replace,
-                // Filling in an address keeps what its entry says of the open plan.
-                state: replace || undefined,
-                resetScroll: false,
-              })
-            }
-          />
-        )}
+        <Calendar
+          publicIceGuide
+          finder={finder}
+          icy={moduleOn(scope, "stick-puck")}
+          guild={guild}
+          range={range}
+          search={search}
+          timeZone={zone}
+          now={now}
+          items={items}
+          teams={teams}
+          ice={ice}
+          sharpening={sharpening}
+          busy={loading || (!!clock && serverDay !== today)}
+          unavailable={failed}
+          notice={notice}
+          onChange={(selection, _, replace) =>
+            void navigate({
+              to: playerPaths.schedule,
+              search: (now: Search) =>
+                scopedSearch(search, guild, {
+                  ...selection,
+                  // Filling in the day of an address leaves what is open over it.
+                  ...(replace && { side: now.side }),
+                }),
+              replace,
+              // Filling in an address keeps what its entry says of the open plan.
+              state: replace || undefined,
+              resetScroll: false,
+            })
+          }
+        />
       </GameClock>
     </PlayerPage>
   );

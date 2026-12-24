@@ -215,6 +215,14 @@ function useAfterQuestion(wide: boolean) {
   return wide || held;
 }
 
+/** A page whose list keeps its width puts what an opened line touches behind "Details"
+ * at every width where nothing stands beside the list already. */
+export const SideInSheet = createContext(false);
+
+/** A place in a page's own pane. What a line of that page touches stands there, under what the
+ * pane holds, and takes nothing away. */
+export const SideUnder = createContext<HTMLElement | null>(null);
+
 /** What the open thing touches: the third pane from 1100 px, below that a sheet behind
  * "Details". `of` names the thing; another one starts at its top. */
 export function Touches({
@@ -244,7 +252,11 @@ export function Touches({
   children: ReactNode;
 }) {
   const { quiet } = usePane();
-  const { wide, pane } = useLastPane();
+  const last = useLastPane();
+  const inSheet = useContext(SideInSheet);
+  const wide = last.wide && !inSheet;
+  const pane = inSheet ? null : last.pane;
+  const under = useContext(SideUnder);
   const details = useLayer("details");
   const at = useMoving(wide ? "pane" : details.open ? "sheet" : null);
   const [scrolled, setScrolled] = useState(false);
@@ -312,6 +324,16 @@ export function Touches({
           : button)}
       {pane &&
         at.in("pane") &&
+        under &&
+        createPortal(
+          <section aria-label={title}>
+            <div className="shell-side__slot" ref={at.pane} />
+          </section>,
+          under,
+        )}
+      {pane &&
+        at.in("pane") &&
+        !under &&
         createPortal(
           <section
             className="shell-side shell-side--touches"

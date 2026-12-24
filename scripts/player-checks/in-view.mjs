@@ -184,14 +184,21 @@ export default async function inView({ browser, origin, output }) {
     await stands(page);
     await still(page);
     const above = await rows.nth(1).elementHandle();
-    await above.evaluate((one) => one.scrollIntoView({ block: "nearest" }));
-    await still(page);
-    const before = await top(above);
     const id = await rows.nth(3).getAttribute("id");
+    // Read at the press itself: an engine first scrolls what it is about to
+    // press to where it likes, which is not the page's own move.
+    await above.evaluate((one) =>
+      addEventListener(
+        "pointerdown",
+        () => (window.stoodAt = one.getBoundingClientRect().top),
+        { capture: true, once: true },
+      ),
+    );
     await rows.nth(3).click();
     await page.locator(`[id="${id}"][aria-expanded="true"]`).waitFor();
     await still(page);
-    const moved = (await top(above)) - before;
+    const moved =
+      (await top(above)) - (await page.evaluate(() => window.stoodAt));
     const { fits, under } = await measure(page);
     assert(
       Math.abs(moved) < 2 || (moved < 0 && (!fits || Math.abs(under) < 2)),
@@ -212,8 +219,7 @@ export default async function inView({ browser, origin, output }) {
       { waitUntil: "domcontentloaded" },
     );
     const late = page
-      .getByRole("group", { name: "Ice by day" })
-      .or(page.getByRole("region", { name: "Ice by day" }))
+      .getByRole("region", { name: "Week" })
       .getByRole("button", { name: /Stick and Puck.*11:45/ });
     await late.first().waitFor();
     // Nobody has chosen: the heading and the board stay where they are.
@@ -302,6 +308,12 @@ export default async function inView({ browser, origin, output }) {
       [8, "below the open one"],
     ]) {
       const id = await rows.nth(at).getAttribute("id");
+      // Seen first, as a reader has it: a row far down is measured by guess
+      // until it is near, and moves from under a press aimed before that.
+      await rows
+        .nth(at)
+        .evaluate((one) => one.scrollIntoView({ block: "nearest" }));
+      await still(page);
       await rows.nth(at).click();
       await page.locator(`[id="${id}"][aria-expanded="true"]`).waitFor();
       await still(page);

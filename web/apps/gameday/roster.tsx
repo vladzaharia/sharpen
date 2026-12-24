@@ -53,10 +53,7 @@ export function RosterFrame({
   return (
     <>
       <Styles href={season} />
-      <div
-        className="stride-season rally-roster"
-        data-full={!beside || undefined}
-      >
+      <div className="stride-season rally-roster">
         <div className="stride-season__over" {...paintProps(paint)}>
           <SeasonTabs value={tab} line={line} action={action} />
         </div>

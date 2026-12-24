@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaults, minutes } from "../../../src/mobile/planner";
-import {
-  calendarIce,
-  changeIceChoice,
-  fittingRoles,
-  iceTrips,
-  searchRinks,
-} from "./ice-trips";
+import { calendarIce, fittingRoles, iceTrips } from "./ice-trips";
 
 const start = Date.parse("2026-12-19T03:00:00Z");
 const end = start + 60 * minutes;
@@ -71,15 +65,6 @@ describe("Find ice for a position", () => {
         },
       ],
     };
-    expect(searchRinks(ice, "goalie").map((a) => a.rinkId)).toEqual([
-      "a",
-      "b",
-      "c",
-    ]);
-    expect(searchRinks(ice, "stick-puck").map((a) => a.rinkId)).toEqual(["d"]);
-    expect(
-      changeIceChoice({ rinks: ["b", "d"], choice: "all" }, ice, "skater"),
-    ).toEqual({ rinks: ["b"], choice: "skater" });
     expect(calendarIce(day, filters, ice)).toEqual({
       day,
       rinks: ["b", "c"],

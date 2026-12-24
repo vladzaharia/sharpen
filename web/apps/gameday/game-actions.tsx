@@ -7,7 +7,7 @@ import { SAVE } from "../../../src/copy";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { accessRefused } from "../../query-client";
-import { clock, dayLabel } from "../../team/format";
+import { clock, dayLabel, plural } from "../../team/format";
 import {
   AddGameForm,
   EditGameForm,
@@ -508,7 +508,9 @@ export function ListNudge({
   return (
     <Button
       data-tour={replies ? "gd-no-reply" : undefined}
-      aria-label={context ? `Nudge ${count} for ${context}` : undefined}
+      aria-label={
+        context ? `Nudge ${plural(count, "player")} for ${context}` : undefined
+      }
       disabled={!online || busy}
       onClick={() => {
         setBusy(true);
@@ -523,7 +525,7 @@ export function ListNudge({
           .finally(() => setBusy(false));
       }}
     >
-      Nudge {count}
+      Nudge {plural(count, "player")}
     </Button>
   );
 }

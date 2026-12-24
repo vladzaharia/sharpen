@@ -3,7 +3,6 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button, Group, ListRow, RowList } from "../../../packages/ui/src";
 import { clock } from "../player/shared";
 import { calendarDay } from "./dates";
-import { ModeSlab } from "./filters";
 import { JumpToDate } from "./head";
 import type {
   CalendarFilters,
@@ -26,11 +25,11 @@ export function CalendarPane({
   filters,
   now,
   zone,
-  canShowAll,
   choose,
-  apply,
   openItem,
   askAll,
+  opened,
+  under,
   children,
 }: {
   range: CalendarRange;
@@ -39,12 +38,14 @@ export function CalendarPane({
   filters: CalendarFilters;
   now: number;
   zone: string;
-  canShowAll: boolean;
   choose(day: string): void;
-  apply(filters: CalendarFilters): void;
   openItem(item: CalendarItem, day: string): void;
   /** Every plan that waits for an answer, from the day of the first. */
   askAll(day: string): void;
+  /** The day of the opened row, marked in the month. */
+  opened?: string;
+  /** Where what the opened row touches stands, in the place of what waits. */
+  under(element: HTMLElement | null): void;
   children?: ReactNode;
 }) {
   const [jumping, setJumping] = useState(false);
@@ -53,11 +54,6 @@ export function CalendarPane({
     calendarDay(item.startsAt, item.timeZone ?? zone);
   return (
     <div className="calendar-schedule__pane">
-      <ModeSlab
-        value={filters.mode}
-        all={canShowAll}
-        onChange={(mode) => apply({ ...filters, mode })}
-      />
       {range.view === "agenda" && (
         <Group
           name={Temporal.PlainDate.from(range.day).toLocaleString("en-US", {
@@ -69,11 +65,19 @@ export function CalendarPane({
             </Button>
           }
         >
-          <CalendarMonth small range={range} byDay={byDay} choose={choose} />
+          <CalendarMonth
+            small
+            range={range}
+            byDay={byDay}
+            marked={opened}
+            choose={choose}
+          />
         </Group>
       )}
+      <div className="calendar-schedule__under" ref={under} />
       {asks.length > 0 && filters.mode !== "asks" && (
         <Group
+          className="calendar-schedule__asks"
           name="No reply yet"
           action={
             <Button onClick={() => askAll(dayOf(asks[0] as CalendarItem))}>

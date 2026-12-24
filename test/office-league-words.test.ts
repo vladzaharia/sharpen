@@ -159,6 +159,15 @@ describe("a sync in words", () => {
       tone: "warning",
       reason: "No answer",
     });
+    // A day named inside the sentence is in small letters.
+    expect(
+      feedState(
+        fine,
+        "results",
+        source(attempt("Retrying", { retryAt: 1 })),
+        () => "Tomorrow 12:11 AM",
+      ).word,
+    ).toBe("Retrying tomorrow 12:11 AM");
     expect(
       feedState(fine, "results", source(attempt("Failed")), time).tone,
     ).toBe("danger");

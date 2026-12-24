@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { dayWords } from "./words";
 
 /** The hours that the board shows. An end that stands on its edge is open. */
 export const FIRST = 5;
@@ -19,12 +20,67 @@ export const isAnyHours = ({ from, to, days }: IceHours) =>
 export const across = (hour: number) =>
   ((Math.min(LAST, Math.max(FIRST, hour)) - FIRST) / (LAST - FIRST)) * 100;
 
+const midnight = (day: string, zone: string, days = 0) =>
+  Temporal.PlainDate.from(day).add({ days }).toZonedDateTime(zone)
+    .epochMilliseconds;
+
+/** The hours searched past both ends of the board: the way there to an early skate and home from a late one. */
+const SPILL = 12 * 3600_000;
+
+/** What is searched for the skates of a board, within what the phone knows of the plans. */
+export function searchPeriod(
+  days: readonly string[],
+  zone: string,
+  { at, to }: { at: number; to: number },
+  trip?: { end: number },
+) {
+  const last = midnight(days.at(-1) as string, zone, 1) + SPILL;
+  return {
+    start: Math.max(at, midnight(days[0] as string, zone) - SPILL),
+    // A trip is searched to its end, also where that is past the board.
+    end: Math.min(to, Math.max(last, trip?.end ?? 0)),
+  };
+}
+
+/** Whether any of a board's days lie in what the phone knows. */
+export const knowsDays = (
+  days: readonly string[],
+  zone: string,
+  { at, to }: { at: number; to: number },
+) =>
+  Math.min(to, midnight(days.at(-1) as string, zone, 1)) >
+  Math.max(at, midnight(days[0] as string, zone));
+
+/** How far ahead ice can be found: up to the last day that the phone's plans reach into. */
+export const beyondWords = (to: number, zone: string) => [
+  "Ice can be",
+  "searched until",
+  dayWords(
+    Temporal.Instant.fromEpochMilliseconds(to - 1)
+      .toZonedDateTimeISO(zone)
+      .toPlainDate()
+      .toString(),
+  ),
+];
+
+/** Whether a day is one of the board's, or of the month from its first to its last. */
+export const onBoard = (day: string, days: readonly string[]) =>
+  day >= (days[0] as string) && day <= (days.at(-1) as string);
+
+const hoursOf = new Map<string, number>();
+
 /** The clock's hours after the midnight of a day. One in the morning after it is 25. */
 export function hourOf(day: string, ms: number, zone: string) {
+  const key = `${day} ${ms} ${zone}`;
+  const known = hoursOf.get(key);
+  if (known !== undefined) return known;
   const at =
     Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone);
   const { days } = Temporal.PlainDate.from(day).until(at.toPlainDate());
-  return days * 24 + at.hour + at.minute / 60;
+  const hour = days * 24 + at.hour + at.minute / 60;
+  if (hoursOf.size > 4000) hoursOf.clear();
+  hoursOf.set(key, hour);
+  return hour;
 }
 
 /** 17 is "5 PM", 20.5 is "8:30 PM", 25 is "1 AM". */

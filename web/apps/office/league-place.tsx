@@ -162,7 +162,7 @@ export function LeaguePlace({
                 League and rinks
               </MenuLink>
               <MenuLink render={<Link to="/rules" search={link()} />}>
-                Rules
+                Rulebook
               </MenuLink>
             </Menu>
           )}

@@ -1,0 +1,128 @@
+/* The back of the sweater under My apps. It stands from the first picture on: the page before any
+   script draws it (`frame.css`), then the frame, then the page itself, each in the same place.
+   The page says the colors. Before it knows them come those that the browser kept
+   (`public/asset-guard.js`), those of a special theme, and nobody's. */
+@layer screens {
+  .home-cloth {
+    --yoke-h: 134px;
+    --high: calc(var(--yoke-h) + var(--room, 0px));
+
+    position: absolute;
+    z-index: 0;
+    inset: -170px 0 0 -70px;
+    pointer-events: none;
+  }
+  .home-cloth__cut {
+    position: absolute;
+    inset: 0;
+    background: var(--cloth, var(--kept-cloth, var(--th-cloth, var(--raised))));
+    clip-path: polygon(70px 0, 100% 0, 100% 100%, 0 100%);
+    overflow: clip;
+    transition: background-color 220ms;
+  }
+  .home-cloth__cut > * {
+    position: absolute;
+  }
+  .home-cloth__mesh {
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    fill: var(--black);
+    opacity: 0.16;
+  }
+  .home-cloth__folds {
+    inset: 170px 0 0 70px;
+    inline-size: calc(100% - 70px);
+    block-size: calc(100% - 170px);
+    fill: var(--black);
+    opacity: 0.08;
+  }
+  .home-cloth__yoke {
+    top: 170px;
+    left: 70px;
+    inline-size: calc(100% - 70px);
+    block-size: var(--high);
+  }
+  .home-cloth__yoke svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+  .home-cloth__yoke--wide {
+    display: none;
+  }
+  .home-cloth__shoulders {
+    color: var(--yoke, var(--kept-yoke, var(--th-yoke, var(--ground))));
+    fill: currentColor;
+    transition: color 220ms;
+  }
+  .home-cloth__pipe {
+    fill: none;
+    color: var(--pipe, var(--kept-pipe, var(--th-pipe, var(--line-strong))));
+    stroke: currentColor;
+    stroke-width: 6;
+    transition: color 220ms;
+  }
+  /* While the page waits, light runs along the piping: a window slides over a second piping that
+     stays where it is. */
+  .home-cloth__light {
+    position: absolute;
+    inset: 0;
+    translate: -70% 0;
+    mask: linear-gradient(to right, #0000 37%, #000 46% 54%, #0000 63%);
+  }
+  .home-cloth__light > svg {
+    translate: 70% 0;
+  }
+  .home-cloth__light .home-cloth__pipe {
+    color: var(--white);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .home-cloth__light {
+      animation: home-cloth-light 1.6s 200ms cubic-bezier(0.45, 0, 0.35, 1)
+        infinite both;
+    }
+    .home-cloth__light > svg {
+      animation: home-cloth-stay 1.6s 200ms cubic-bezier(0.45, 0, 0.35, 1)
+        infinite both;
+    }
+  }
+  @keyframes home-cloth-light {
+    from {
+      translate: -70% 0;
+    }
+    to {
+      translate: 70% 0;
+    }
+  }
+  @keyframes home-cloth-stay {
+    from {
+      translate: 70% 0;
+    }
+    to {
+      translate: -70% 0;
+    }
+  }
+  @media (min-width: 768px) {
+    .home-cloth {
+      --yoke-h: 170px;
+    }
+  }
+  @media (min-width: 1100px) {
+    .home-cloth {
+      --yoke-h: clamp(190px, 14cqi, 250px);
+    }
+    .home-cloth__yoke:not(.home-cloth__yoke--wide) {
+      display: none;
+    }
+    .home-cloth__yoke--wide {
+      display: block;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 480px) {
+    .home-cloth {
+      --yoke-h: 134px;
+    }
+  }
+}

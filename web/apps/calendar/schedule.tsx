@@ -17,19 +17,29 @@ import {
   Poster,
   Stack,
 } from "../../../packages/ui/src";
+import { intoView } from "../../../packages/ui/src/in-view";
+import { Slab } from "../../../packages/ui/src/slab";
+import { weekdayOf } from "../../../src/core/game-clock";
 import type { Search } from "../../router";
 import { DetailsPlace } from "../../shell/place";
-import { Touches } from "../../shell/side";
+import { SideInSheet, SideUnder, Touches } from "../../shell/side";
+import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
 import { useCurrentPage } from "../../use-current-page";
+import { menu } from "../device/phone";
 import { useNamed } from "../named";
-import { dayBlocks } from "./day";
+import { useBoardFold } from "./board-fold";
+import { type DrawnLines, dayBlocks } from "./day";
 import opened from "./day.css?url";
 import { CalendarFilter, filterCount, filterWords } from "./filters";
 import { FindIceMain, FindsIce, useFindIce } from "./find-ice";
+import findIce from "./find-ice.css?url";
 import { CalendarHead } from "./head";
+import { hoursWord, isAnyHours } from "./ice-board";
 import { useIceOnline } from "./ice-choice";
+import type { IceFinder } from "./ice-finder";
+import { ownView } from "./kinds";
 import type {
   CalendarFilters,
   CalendarItem,
@@ -49,8 +59,13 @@ import {
   cleared,
   clearedFrom,
 } from "./selection";
+import { StaffSwitch, staffCount } from "./staff-switch";
 import { dayKey, useRise, useSwipe, useTurn } from "./turn";
+import { type Mark, WeekBoard } from "./week-board";
+import weekBoard from "./week-board.css?url";
+import { boardDay, boardDays, planId, planMark } from "./week-marks";
 import {
+  dayKept,
   dayStep,
   openAddress,
   openDepth,
@@ -67,9 +82,12 @@ export type CalendarProps = Choices & {
   timeZone: string;
   now: number;
   publicIceGuide?: boolean;
+  /** Lists only the ice that a person can make, while it is on. */
+  finder?: IceFinder;
+  /** The club has public ice: the choice of what to show has its place before the feed answers. */
+  icy?: boolean;
+  /** What a team's staff add here. With it the page is theirs, and so is the choice. */
   actions?: ReactNode;
-  /** Its actions hold Find ice. */
-  findsIce?: boolean;
   busy?: boolean;
   unavailable?: boolean;
   notice?: ReactNode;
@@ -86,8 +104,9 @@ export function Calendar({
   timeZone,
   now,
   onChange,
+  finder,
+  icy,
   actions,
-  findsIce = false,
   publicIceGuide,
   busy,
   unavailable,
@@ -98,21 +117,26 @@ export function Calendar({
   const { ice, teamId } = choices;
   const { day, view } = range;
   const requested = calendarSelection(search);
-  const { filters, visible, byDay, window, pending, incomplete } =
-    calendarListing(
-      choices,
-      range,
-      requested,
-      timeZone,
-      now,
-      busy,
-      unavailable,
-      openKey(search),
-    );
+  const listing = calendarListing(
+    choices,
+    range,
+    requested,
+    timeZone,
+    now,
+    busy,
+    unavailable,
+    openKey(search),
+  );
+  const { filters, window, incomplete } = listing;
+  const finds = finder?.on ? finder : undefined;
+  const { visible, byDay } = finds ?? listing;
+  const pending = finds ? finds.pending : listing.pending;
+  // Find ice stays on while its days and filters change.
+  const kept: Search = finds ? { preference: "ice" } : {};
   // A failed or pending feed cannot tell us which of its filters are still
   // valid. Carry the requested choices through date, view and mode changes.
   const selection =
-    pending || incomplete
+    listing.pending || incomplete
       ? { day, view, ...requested }
       : calendarSearch(range, filters);
   const { hold, position } = useCalendarReturn(
@@ -125,13 +149,19 @@ export function Calendar({
   const previousToday = useRef(range.today);
   const replacing = useRef<string | null>(null);
   const isCurrent = useCurrentPage();
+  const days = boardDays(day);
   const [filtering, setFiltering] = useState(false);
+  const drawn = useRef<DrawnLines>(new Map()).current;
   useEffect(() => {
-    if (pending || !isCurrent()) return;
+    if (listing.pending || !isCurrent()) return;
     if (followingToday.current && range.today !== previousToday.current) {
       previousToday.current = range.today;
-      const kept = openFields(search);
-      onChange({ ...selection, day: range.today, ...kept }, teamId, true);
+      const open = openFields(search);
+      onChange(
+        { ...selection, ...kept, day: range.today, ...open },
+        teamId,
+        true,
+      );
       return;
     }
     const current = JSON.stringify(requested);
@@ -140,10 +170,11 @@ export function Calendar({
     else if (!incomplete && replacing.current !== target) {
       replacing.current = target;
       // Filling in the rest of an address leaves the plan that it names open.
-      onChange({ ...selection, ...openFields(search) }, teamId, true);
+      onChange({ ...selection, ...kept, ...openFields(search) }, teamId, true);
     }
   }, [
-    pending,
+    listing.pending,
+    kept,
     incomplete,
     isCurrent,
     onChange,
@@ -157,16 +188,22 @@ export function Calendar({
   function choose(next: string, to: CalendarView = view) {
     if (!calendarDate(next) || (next === day && to === view)) return;
     followingToday.current = next === range.today;
-    onChange({ ...selection, day: next, view: to }, teamId);
+    onChange({ ...selection, ...kept, day: next, view: to }, teamId);
   }
   function apply(next: CalendarFilters, team = teamId) {
-    onChange(calendarSearch(range, next), team);
+    // Another list than the one that is on leaves Find ice.
+    const stays = next.mode === filters.mode ? kept : {};
+    onChange({ ...calendarSearch(range, next), ...stays }, team);
   }
+  const leave = (mode = filters.mode) =>
+    onChange(calendarSearch(range, { ...filters, mode }), teamId);
   const move = (days: number) =>
     Temporal.PlainDate.from(day).add({ days }).toString();
   const turn = (way: number) => choose(move(way * dayStep(view)));
 
-  const hasOptions = categoriesFor(choices).length > 0;
+  // Ice has no teams and no plans of its own to choose from.
+  const options: Choices = finds ? { items: [], teams: [], ice } : choices;
+  const hasOptions = !finds?.shut && categoriesFor(options).length > 0;
   const filtered =
     filters.types.length ||
     filters.rinks.length ||
@@ -213,13 +250,58 @@ export function Calendar({
   );
   useNamed();
 
-  const iceNotice =
-    typeof ice.notice === "function" ? ice.notice(window) : ice.notice;
+  const iceNotice = finds
+    ? finds.hasNotices && finds.notices
+    : typeof ice.notice === "function"
+      ? ice.notice(window)
+      : ice.notice;
   const list = useRef<HTMLDivElement>(null);
+  // One day of the week, chosen on the board. Another week starts whole.
+  const week = `${view} ${day} ${finds ? "ice" : filters.mode}`;
+  const [picked, setPicked] = useState({ week, day: "" });
+  const only = picked.week === week ? picked.day : "";
+  const setOnly = (next: string) => setPicked({ week, day: next });
+  const shown = only ? visible.filter(({ day }) => day === only) : visible;
   useSwipe(list, turn);
   useTurn(list, view === "agenda" ? day : "", !pending);
-  useRise(list, view === "month" ? day : "");
+  useRise(list, view === "month" ? day : only);
   const [open, setOpen, openPlan] = useOpenDay(visible);
+  useBoardFold(position.ref, open, `${week} ${only} ${pending}`);
+  // Narrower than this, the month would squeeze the days: its button opens it.
+  const monthBeside = useMedia("(min-width: 80em)");
+  // What the opened row touches stands under the month, which stays.
+  const [under, setUnder] = useState<HTMLElement | null>(null);
+  const openedDay = visible.find(({ item }) => item.key === open)?.day;
+  const board = days.map((on) =>
+    boardDay(
+      on,
+      range.today,
+      finds
+        ? finds.marks(on)
+        : visible.flatMap(({ item, day }) =>
+            // Last night's game that is still on is on today's row.
+            day === on || (on === days[0] && day < on)
+              ? [planMark(item, on, timeZone, finder?.trips.get(planId(item)))]
+              : [],
+          ),
+    ),
+  );
+  function chooseMark({ key }: Mark) {
+    if (finds?.late(key)) finds.any();
+    const on = visible.find(({ item }) => item.key === key)?.day;
+    if (only) setOnly(dayKept(only, on));
+    if (key !== open) return setOpen(key);
+    // The list brings what opens into view. What is open already, this does.
+    const item = list.current?.querySelector<HTMLElement>('[data-form="open"]');
+    const head = item?.querySelector<HTMLElement>(".ui-strip");
+    if (item && head) intoView(head, item);
+  }
+  function chooseDay(next: string) {
+    if (next === only) return setOnly("");
+    setOnly(next);
+    if (open && !visible.some((v) => v.item.key === open && v.day === next))
+      setOpen(null);
+  }
   // A reader who comes back is put where they were, not at the plan's head.
   const [left] = useState(leftFrom);
   const asked = openKey(search);
@@ -229,130 +311,237 @@ export function Calendar({
     !incomplete &&
     !ice.items.some(({ key }) => key === asked);
 
+  // Find ice lists what a person can make; a link may name a session past that.
+  const unfit =
+    asked?.startsWith("ice-") &&
+    !!finds &&
+    !pending &&
+    !gone &&
+    !visible.some(({ item }) => item.key === asked);
+
+  const hasBoard = view === "agenda" && !finds?.shut;
+
   return (
-    <FindsIce value={findsIce}>
-      <div
-        className="calendar-schedule"
-        {...position}
-        data-open={open ? "" : undefined}
-      >
-        <Styles href={styles} />
-        <Styles href={opened} />
-        <CalendarHead
-          range={range}
-          choose={(next) => choose(next)}
-          show={(next) => choose(day, next)}
-          filters={filterCount(filters)}
-          set={filterWords(filters, choices, teamId)}
-          onFilter={hasOptions ? () => setFiltering(true) : undefined}
-          tour={
-            nextIce
-              ? showAll
-                ? "player-ice-all"
-                : "player-ice-filter"
-              : otherIce
-                ? "player-ice-filtered"
-                : undefined
-          }
-        >
-          {actions}
-        </CalendarHead>
-        {(notice || iceNotice || gone) && (
-          <div className="calendar-schedule__notices">
-            {notice}
-            {iceNotice}
-            {gone && <p role="status">That session is no longer listed</p>}
-          </div>
-        )}
-        {view === "month" && (
-          <CalendarMonth
-            range={range}
-            byDay={byDay}
-            choose={(next) => choose(next)}
-          />
-        )}
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: the strips in it have the keys */}
+    <FindsIce value={!!finder?.can && ice.types.length > 0}>
+      <SideInSheet value={!monthBeside && !beside}>
         <div
-          ref={list}
-          className="calendar-schedule__days"
-          onKeyDown={(event) => dayKey(event, turn)}
+          className="calendar-schedule"
+          {...position}
+          data-open={open ? "" : undefined}
+          data-board={hasBoard ? "" : undefined}
         >
-          {pending && !visible.length ? (
-            <Pending />
-          ) : visible.length ? (
-            <HoldReturn value={hold}>
-              <Stack
-                label={view === "month" ? "The day" : "Days"}
-                open={open}
-                onOpen={setOpen}
-                shuts
-                inView={{ ready: !pending, left }}
-              >
-                {dayBlocks(visible, timeZone, range.today, open, nextIce?.key)}
-              </Stack>
-            </HoldReturn>
-          ) : (
-            !incomplete && (
-              <Nothing
-                filtered={!!filtered || filters.mode === "asks"}
-                days={view === "month" ? null : weekWords(day)}
-                teams={choices.teams.length > 0}
-                clear={() => apply(clearedFrom(filters, !!filtered))}
-                all={
-                  showAll ? () => apply({ ...filters, mode: "all" }) : undefined
-                }
-                next={() => choose(move(7), "agenda")}
+          <Styles href={styles} />
+          <Styles href={opened} />
+          <Styles href={weekBoard} />
+          {finds && <Styles href={findIce} />}
+          <div className="calendar-schedule__top">
+            <CalendarHead
+              range={range}
+              choose={(next) => choose(next)}
+              show={(next) => choose(day, next)}
+              filters={
+                finds
+                  ? finds.narrows
+                  : actions
+                    ? staffCount(filters)
+                    : filterCount(filters)
+              }
+              set={filterWords(filters, options, teamId, finds && menu.ice)}
+              onFilter={hasOptions ? () => setFiltering(true) : undefined}
+              tour={
+                nextIce
+                  ? showAll
+                    ? "player-ice-all"
+                    : "player-ice-filter"
+                  : otherIce
+                    ? "player-ice-filtered"
+                    : undefined
+              }
+              action={actions}
+              slab={
+                actions ? (
+                  <StaffSwitch filters={filters} apply={apply} />
+                ) : ice.types.length > 0 ||
+                  finds ||
+                  (icy && (ice.busy || ice.unavailable === true)) ? (
+                  <Slab
+                    views
+                    label="Show"
+                    options={[
+                      { value: "mine", label: "My plans" },
+                      { value: "all", label: "All events" },
+                      ...(finder?.can || finds
+                        ? [{ value: "ice" as const, label: menu.ice }]
+                        : []),
+                    ]}
+                    value={finds ? "ice" : ownView(filters.mode)}
+                    onChange={(next) =>
+                      next === "ice" ? finder?.look() : leave(next)
+                    }
+                  />
+                ) : undefined
+              }
+              hours={
+                finds && !finds.shut
+                  ? {
+                      word: finds.trip ? "Trip" : hoursWord(finds.hours.value),
+                      set: finds.trip || !isAnyHours(finds.hours.value),
+                      ask: finds.ask,
+                    }
+                  : undefined
+              }
+            />
+            {hasBoard && (
+              <WeekBoard
+                days={board}
+                hours={finds?.hours}
+                chosen={open}
+                day={only || null}
+                choose={chooseMark}
+                chooseDay={chooseDay}
               />
-            )
+            )}
+          </div>
+          {(notice || iceNotice || gone || unfit) && (
+            <div className="calendar-schedule__notices">
+              {notice}
+              {iceNotice}
+              {gone && <p role="status">That session is no longer listed</p>}
+              {unfit && <p role="status">That session doesn’t fit</p>}
+            </div>
           )}
-        </div>
-        {!open && (
-          <Touches
-            of="calendar"
-            title="Calendar"
-            paint="black"
-            beside
-            waiting={pending && !visible.length}
-          >
-            <CalendarPane
+          {view === "month" && (
+            <CalendarMonth
               range={range}
               byDay={byDay}
-              now={now}
-              zone={timeZone}
-              filters={filters}
-              items={choices.items}
-              canShowAll={ice.types.length > 0}
               choose={(next) => choose(next)}
-              apply={apply}
-              openItem={(item, on) => {
-                if (!openAddress(item.key)) return;
-                followingToday.current = on === range.today;
-                openPlan(item.key, { ...selection, day: on });
-              }}
-              askAll={(on) => {
-                followingToday.current = on === range.today;
-                onChange(
-                  calendarSearch({ ...range, day: on }, cleared("asks")),
-                  teamId,
-                );
-              }}
+            />
+          )}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: the strips in it have the keys */}
+          <div
+            ref={list}
+            className="calendar-schedule__days"
+            onKeyDown={(event) => dayKey(event, turn)}
+          >
+            <SideUnder value={monthBeside || beside ? under : null}>
+              {pending && !visible.length ? (
+                <Pending />
+              ) : shown.length ? (
+                <HoldReturn value={hold}>
+                  <Stack
+                    label={view === "month" ? "The day" : "Days"}
+                    open={open}
+                    onOpen={setOpen}
+                    shuts
+                    steady
+                    inView={{ ready: !pending, left }}
+                  >
+                    {dayBlocks(
+                      shown,
+                      timeZone,
+                      range.today,
+                      open,
+                      nextIce?.key,
+                      drawn,
+                    )}
+                  </Stack>
+                </HoldReturn>
+              ) : only && visible.length ? (
+                <Nothing
+                  name={weekdayOf(only, true)}
+                  lines={["Nothing", `on ${weekdayOf(only, true)}`]}
+                  week={() => setOnly("")}
+                />
+              ) : finds ? (
+                finds.none({
+                  clear: () => {
+                    finds.setRole("all");
+                    apply(cleared(filters.mode));
+                  },
+                  next: () => choose(move(7), "agenda"),
+                  today: () => choose(range.today),
+                  leave: () => leave("mine"),
+                })
+              ) : (
+                !incomplete && (
+                  <Nothing
+                    name={view === "month" ? "" : weekWords(day)}
+                    lines={
+                      filtered || filters.mode === "asks"
+                        ? ["No match"]
+                        : view === "month"
+                          ? ["Nothing on"]
+                          : choices.teams.length
+                            ? ["Bye week"]
+                            : ["No plans", "this week"]
+                    }
+                    clear={
+                      filtered || filters.mode === "asks"
+                        ? () => apply(clearedFrom(filters, !!filtered))
+                        : undefined
+                    }
+                    all={
+                      showAll
+                        ? () => apply({ ...filters, mode: "all" })
+                        : undefined
+                    }
+                    next={() => choose(move(7), "agenda")}
+                  />
+                )
+              )}
+            </SideUnder>
+          </div>
+          {(monthBeside || beside) && (
+            <Touches
+              of="calendar"
+              title="Calendar"
+              paint="black"
+              beside
+              waiting={pending && !visible.length}
             >
-              {beside}
-            </CalendarPane>
-          </Touches>
-        )}
-        {filtering && (
-          <CalendarFilter
-            filters={filters}
-            choices={choices}
-            range={range}
-            timeZone={timeZone}
-            now={now}
-            apply={apply}
-            close={() => setFiltering(false)}
-          />
-        )}
-      </div>
+              <CalendarPane
+                range={range}
+                byDay={byDay}
+                now={now}
+                zone={timeZone}
+                filters={filters}
+                items={choices.items}
+                opened={openedDay}
+                under={setUnder}
+                choose={(next) => choose(next)}
+                openItem={(item, on) => {
+                  if (!openAddress(item.key)) return;
+                  followingToday.current = on === range.today;
+                  if (only) setOnly(dayKept(only, on));
+                  openPlan(item.key, { ...selection, ...kept, day: on });
+                }}
+                askAll={(on) => {
+                  followingToday.current = on === range.today;
+                  onChange(
+                    calendarSearch({ ...range, day: on }, cleared("asks")),
+                    teamId,
+                  );
+                }}
+              >
+                {beside}
+              </CalendarPane>
+            </Touches>
+          )}
+          {filtering && (
+            <CalendarFilter
+              filters={filters}
+              choices={options}
+              range={range}
+              timeZone={timeZone}
+              now={now}
+              apply={apply}
+              close={() => setFiltering(false)}
+              finder={finds}
+            />
+          )}
+          {finder?.tasks(choose)}
+        </div>
+      </SideInSheet>
     </FindsIce>
   );
 }
@@ -398,29 +587,23 @@ function useOpenDay(visible: Visible[]) {
 }
 
 function Nothing({
-  filtered,
-  days,
-  teams,
+  name: days,
+  lines,
+  week,
   clear,
   all,
   next,
 }: {
-  filtered: boolean;
-  /** The week that has nothing, or null for one day of a month. */
-  days: string | null;
-  teams: boolean;
-  clear(): void;
+  /** The days that have nothing, or none for one day of a month. */
+  name: string;
+  lines: string[];
+  /** Back from one day to all of its week. */
+  week?(): void;
+  clear?(): void;
   all?(): void;
-  next(): void;
+  next?(): void;
 }) {
   const look = useFindIce();
-  const lines = filtered
-    ? ["No match"]
-    : !days
-      ? ["Nothing on"]
-      : teams
-        ? ["Bye week"]
-        : ["No plans", "this week"];
   return (
     <Stack label="Days" open="nothing" onOpen={() => {}}>
       <Block
@@ -434,9 +617,9 @@ function Nothing({
       >
         <Poster lines={lines} cap={0.2} />
         <Foot className="calendar-schedule__foot">
-          {filtered ? (
-            <Button variant="primary" size="big" wide onClick={clear}>
-              Clear filters
+          {week || clear ? (
+            <Button variant="primary" size="big" wide onClick={week ?? clear}>
+              {week ? "Whole week" : "Clear filters"}
             </Button>
           ) : (
             look && <FindIceMain look={look} />
@@ -447,9 +630,11 @@ function Nothing({
                 All events
               </Action>
             )}
-            <Action sign={<ArrowRight aria-hidden />} onClick={next}>
-              Next 7 days
-            </Action>
+            {next && (
+              <Action sign={<ArrowRight aria-hidden />} onClick={next}>
+                Next 7 days
+              </Action>
+            )}
             <span hidden>
               <DetailsPlace />
             </span>
