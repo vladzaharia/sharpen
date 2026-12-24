@@ -231,6 +231,29 @@ describe("a Walk-in that waits", () => {
     expect(event.order).toEqual([userId, guest]);
   });
 
+  it("is counted once when saved again after its answer was lost", async () => {
+    const id = await session();
+    const guest = await player();
+    await save(add(id, guest));
+    const first = await save(settle(id, guest));
+    const completedAt = (await roster(id)).walkups[0]?.completed_at;
+    expect(first).toMatchObject({ result: { completedAt } });
+    // The form was closed and opened again, so the second save is a new request.
+    expect(await save(settle(id, guest))).toMatchObject({
+      result: { completedAt },
+    });
+    expect(await save(settle(id, guest, { hollow: other }))).toMatchObject({
+      error: "Already recorded · 1/2″ · 6 passes per blade.",
+    });
+    expect(await save(settle(id, guest, { pairs: 0 }))).toMatchObject({
+      error: "This Walk-in is not waiting.",
+    });
+    expect(await usage()).toEqual([{ id: `event:${id}:${guest}`, cycles: 12 }]);
+    expect(
+      await stored(`SELECT kind FROM events WHERE user_id = '${guest}'`),
+    ).toEqual([{ kind: "completed" }]);
+  });
+
   it("can be left not sharpened, and still sharpened after that", async () => {
     const id = await session();
     const guest = await player();
