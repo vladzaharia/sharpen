@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Board, Poster } from "../../../packages/ui/src";
 import { KEEP_OURS, PENALTY_CLASS_NAMES, USE_LEAGUE } from "../../../src/copy";
 import type { PenaltyLine } from "../../../src/team/penalty-view";
 import { Task } from "../../shell/side";
@@ -10,8 +11,9 @@ import {
   Form,
   SelectField,
 } from "../../ui";
+import { firstName } from "./day/words";
 import type { ScreenProps } from "./frame";
-import type { Game, PenaltyPayload } from "./ops";
+import type { Game, Payload, PenaltyPayload } from "./ops";
 import { Jersey } from "./parts";
 
 const isFinal = (status: string) => status === "final" || status === "forfeit";
@@ -53,17 +55,37 @@ const waitingDecide = (ops: ScreenProps["ops"], gameId: string) =>
 
 type Queued = Extract<PenaltyPayload, { action: "penalty-add" }>;
 
-/** The Penalties group of the After tab: the game's rows, a held difference to decide, and Add penalty. */
+/** Once there is a result, until the league reports its own. A result that still waits on
+ * this device goes first. */
+export const canAddPenalty = (
+  game: Pick<Game, "id" | "status" | "penalties">,
+  ops: ScreenProps["ops"],
+) =>
+  !game.penalties.league &&
+  (isFinal(game.status) ||
+    (game.status === "scheduled" &&
+      ops.some(({ payload }) => {
+        const op = payload as Payload;
+        return op.action === "result-enter" && op.gameId === game.id;
+      })));
+
+/** The game's penalties, a held difference to decide, and the numbers to start a new one from. */
 export function Penalties({
   game,
   ops,
   send,
-}: Pick<ScreenProps, "game" | "ops" | "send">) {
-  const [adding, setAdding] = useState(false);
+  played,
+  adding,
+  onAdd,
+}: Pick<ScreenProps, "game" | "ops" | "send"> & {
+  played: readonly string[];
+  /** Whom a new penalty starts with, "" for nobody yet, null for no new one. */
+  adding: string | null;
+  onAdd: (personId: string | null) => void;
+}) {
   const [picking, setPicking] = useState<PenaltyLine | null>(null);
   const [removing, setRemoving] = useState<PenaltyLine | null>(null);
-  const closed = game.status === "cancelled" || game.status === "postponed";
-  const { rows, held, league } = game.penalties;
+  const { rows, held } = game.penalties;
   // The held difference shows once: its rows are not listed again below it.
   const heldIds = new Set(
     held && !waitingDecide(ops, game.id) ? held.mine.map((row) => row.id) : [],
@@ -87,19 +109,24 @@ export function Penalties({
   const shown = rows.filter((row) => !gone.has(row.id) && !heldIds.has(row.id));
   const person = (id: string) => game.people.find((item) => item.id === id);
   const empty = shown.length === 0 && queued.length === 0 && !held;
-  const canAdd = !closed && !league && isFinal(game.status);
-  const add = (
-    <Button disabled={!canAdd} onClick={() => setAdding(true)}>
-      Add penalty
-    </Button>
-  );
+  const bench = played.flatMap((id) => person(id) ?? []);
 
   return (
     <section className="penalty-section" aria-labelledby="penalties-heading">
-      <header className="gd-title">
-        <h2 id="penalties-heading">{empty ? "No penalties" : "Penalties"}</h2>
-        {(empty || shown.length > 0 || queued.length > 0) && canAdd && add}
-      </header>
+      {empty ? (
+        <>
+          <h2 id="penalties-heading" className="sr-only">
+            No penalties
+          </h2>
+          <div className="penalty-clean" aria-hidden>
+            <Poster cap={0.2} lines={["No", "penalties"]} />
+          </div>
+        </>
+      ) : (
+        <h2 id="penalties-heading" className="sr-only">
+          Penalties
+        </h2>
+      )}
       {!empty && (
         <div className="player-panel">
           {held && !decided && (
@@ -220,12 +247,31 @@ export function Penalties({
           </ul>
         </div>
       )}
-      {adding && (
+      {canAddPenalty(game, ops) && bench.length > 0 && (
+        <div className="rally-wrap-up__picks">
+          <Board
+            label="New penalty"
+            lines={[
+              {
+                places: bench.map(({ id, name, number }) => ({
+                  id,
+                  name: firstName(name),
+                  number,
+                })),
+              },
+            ]}
+            onPress={onAdd}
+          />
+        </div>
+      )}
+      {adding !== null && (
         <AddPenalty
+          key={adding}
           game={game}
-          onClose={() => setAdding(false)}
+          from={adding}
+          onClose={() => onAdd(null)}
           onSave={(payload) => {
-            setAdding(false);
+            onAdd(null);
             void send(payload);
           }}
         />
@@ -283,14 +329,16 @@ const MINUTES_BY_CLASS: Record<string, string> = {
 
 function AddPenalty({
   game,
+  from,
   onClose,
   onSave,
 }: {
   game: Game;
+  from: string;
   onClose: () => void;
   onSave: (payload: Extract<PenaltyPayload, { action: "penalty-add" }>) => void;
 }) {
-  const [personId, setPersonId] = useState("");
+  const [personId, setPersonId] = useState(from);
   const [klass, setKlass] = useState("minor");
   const [period, setPeriod] = useState("");
   const [minutes, setMinutes] = useState("2");

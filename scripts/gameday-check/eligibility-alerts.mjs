@@ -36,7 +36,7 @@ export async function run(h, size) {
     const panel = await needs(t.page);
     await panel.getByText("Suspended player in the lineup").waitFor();
     await panel.getByText("Below the league minimum").waitFor();
-    await panel.getByText("Likely suspension").waitFor();
+    await panel.getByText("Suspension likely").waitFor();
     await panel.getByText("In 5 · need 6 · USAH 201(a)").waitFor();
     await noOverflow(t, "eligibility home");
     await shot(t, "elig-alerts-home");
@@ -93,7 +93,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await t.page.getByRole("button", { name: /^Notices, 3 new$/ }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Alerts" });
+    const sheet = h.layer(t, "Notices");
     await sheet.getByText("Below the league minimum").waitFor();
     await shot(t, "elig-alerts-sheet");
     await t.context.close();

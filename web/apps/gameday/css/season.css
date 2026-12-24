@@ -1,0 +1,30 @@
+/* The results and the leaders of the season, in the parts of web/parts/season. */
+@layer screens {
+  /* The page already stands under the header. */
+  .rally-season.calendar-results {
+    margin-block-start: 0;
+  }
+  /* The name of the team stands clear of the season above it. */
+  .rally-season .calendar-results__hero > .calendar-results__kept {
+    margin-block-start: 12px;
+  }
+  /* The strip goes from edge to edge. */
+  .rally-season .calendar-results__failed .failure {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rally-season .calendar-results__failed .failure__line {
+    padding-inline: var(--pad) var(--pad-r);
+    background: var(--ground);
+    color: var(--snow);
+  }
+  @media (min-width: 768px) and (max-width: 1099px) {
+    .rally-season .calendar-results__hero {
+      padding-block-start: calc(var(--head) + var(--safe-top) + 4px);
+    }
+  }
+  @media (min-width: 1100px) {
+    .rally-season .calendar-results__hero > .calendar-results__kept {
+      margin-block-start: 20px;
+    }
+  }
+}

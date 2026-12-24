@@ -4,6 +4,7 @@ import {
   SUB_ASK_FAILED,
   SUB_LIST_FAILED,
   subChange,
+  subNotTold,
   subsNotSaved,
 } from "../../../src/copy";
 import { get } from "../../client";
@@ -77,7 +78,14 @@ export type SubPayload =
       personIds: string[];
       availableOnly?: true;
     }
-  | { action: "ask-stop"; askId: string };
+  | { action: "ask-stop"; askId: string }
+  /** What the sub said outside the app. */
+  | {
+      action: "ask-reply";
+      askId: string;
+      personId: string;
+      reply: "accept" | "decline";
+    };
 
 type Answer = {
   current?: unknown;
@@ -166,6 +174,11 @@ export function useSubQueue(session: QueueSession) {
       },
       onResult: async (op, result) => {
         const owner = origin(op);
+        const { told, acceptedBy } = (result.current ?? {}) as Partial<
+          AskLine & { told: boolean }
+        >;
+        if (told === false && acceptedBy)
+          toast(subNotTold(acceptedBy.name), "neutral");
         const view = result.conflict?.current ?? (result.current as ListView);
         const known = client.getQueriesData<SubsRead>({
           queryKey: subsRoot(guild, owner),
@@ -261,11 +274,15 @@ export function useSubQueue(session: QueueSession) {
     () => state.ops.filter((op) => origin(op) === team),
     [state.ops, team],
   );
-  /** Sends one change; true once it is stored or answered, false when it was refused. */
+  /**
+   * Sends one change; true once it is stored or answered, false when it was refused.
+   * `saved` is called only when the server answered that this change was made.
+   */
   const run = useCallback(
-    async (payload: SubPayload) => {
+    async (payload: SubPayload, saved?: () => void) => {
       try {
-        await state.queue.send({ ...payload, team });
+        const answer = await state.queue.send({ ...payload, team });
+        if (answer && !answer.conflict) saved?.();
         return true;
       } catch (error) {
         failed(payload, error);

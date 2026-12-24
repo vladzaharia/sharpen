@@ -44,7 +44,7 @@ export async function run(h, size) {
       settle(s);
     });
     await penaltiesPage(empty, url);
-    await empty.page.getByText("No penalties").waitFor();
+    await empty.page.getByRole("heading", { name: "No penalties" }).waitFor();
     await empty.page
       .locator(".penalty-section")
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -66,7 +66,7 @@ export async function run(h, size) {
       s.games = [game("g1", { penalties: penaltiesOf({}).penalties })];
     });
     await penaltiesPage(early, url);
-    await early.page.getByText("No penalties").waitFor();
+    await early.page.getByRole("heading", { name: "No penalties" }).waitFor();
     assert.equal(
       await early.page.getByRole("button", { name: "Add penalty" }).count(),
       0,

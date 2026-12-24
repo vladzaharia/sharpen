@@ -88,7 +88,8 @@ export function GameFilm({
                 aria-pressed={phase === key}
                 variant={phase === key ? "primary" : "quiet"}
                 onClick={() => {
-                  if (phase !== key) update({ phase: key });
+                  // A new entry would close "Details", in which this stands on a phone.
+                  if (phase !== key) update({ phase: key }, true);
                 }}
               >
                 {label}

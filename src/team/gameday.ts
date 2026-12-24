@@ -30,6 +30,7 @@ import { disciplineCounts, forfeitConsequence } from "./gameday-discipline";
 import { goneGameTeam } from "./gone-games";
 import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
+import { type Meeting, meetingsOf } from "./meetings";
 import { lastNudges, nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
@@ -37,7 +38,7 @@ import { teamPlayerKinds } from "./positions";
 import { restorable } from "./restorable";
 import { resultSummary } from "./result";
 import { seasonKey } from "./rules/resolve";
-import type { GoalRow } from "./scoring";
+import type { GoalAgainst, GoalRow } from "./scoring";
 import { draftInsights } from "./smartmatch/insights";
 import {
   fixtureHome,
@@ -94,8 +95,8 @@ type Sql = Pick<SqlStorage, "exec">;
  *   lineup-method           {teamId, method?, lineupEnabled?, matchPositions?}   change the team's lineup choices
  *   roster-move             {from, to (a slot, `spare` or `scratch`), expectedRevision}      stage a move in the lineup
  *   roster-rebuild          {expectedRevision | null}   regenerate the open places; null builds the first draft
- *   roster-publish          {expectedRevision}          Publish Lineup (a draft)
- *   roster-update           {expectedRevision}          Update Lineup (a published lineup)
+ *   roster-publish          {expectedRevision, put?: {personId, to}}   Publish Lineup (a draft); `put` fills one open place first, in the same transaction
+ *   roster-update           {expectedRevision, put?}    Update Lineup (a published lineup)
  *   alert-claim             {alertId}
  *   alert-apply             {alertId, slot, personId, revision}   Move In on a late out: the offer the device saw
  *   alert-add-spare         {alertId}                   late in: add as a spare
@@ -1600,6 +1601,7 @@ export function gamedaySnapshot(
       name: personName(sql, row.person_id),
       minimum: row.minimum,
       openEnded: row.open_ended === 1,
+      version: row.version,
     })),
     /** The days an Add suspension may start on, newest first: the same 15 the Discord form offers. */
     reviewDates: (() => {
@@ -1663,7 +1665,11 @@ export type GamedaySnapshot = Omit<
   events?: TeamEvent[];
   announcements?: GameAnnouncement[];
   information?: ReturnType<typeof gameInformation>;
+  /** The last finals against the opponent of a game to come. */
+  meetings?: Meeting[];
   goalRows?: GoalRow[];
+  /** Theirs, without a name. */
+  against?: GoalAgainst[];
   myLine?: GameLine;
 };
 
@@ -1730,15 +1736,21 @@ export function gamedayGame(
   );
   const information = gameInformation(sql, game);
   if (game.status !== "final" && game.status !== "forfeit")
-    return { ...snapshot, information };
+    return {
+      ...snapshot,
+      information,
+      ...(game.starts_at > now && { meetings: meetingsOf(sql, game) }),
+    };
 
   const viewer = snapshot.people.find(
     (p) => p.discordId === caller.discordId,
   )?.id;
+  const { goalRows, against } = resultSummary(sql, game.id, viewer);
   return {
     ...snapshot,
     information,
-    goalRows: resultSummary(sql, game.id, viewer).goalRows,
+    goalRows,
+    against,
     myLine: viewer ? gameLines(sql, viewer, [game.id]).get(game.id) : undefined,
   };
 }

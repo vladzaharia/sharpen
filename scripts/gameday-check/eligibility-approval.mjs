@@ -8,7 +8,7 @@ const withOffRoster = (people) =>
 
 /** The Approved control of a not-on-roster player, in the lineup's player sheet and in roll call. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, now, lineupGame, people } = h;
+  const { open, shot, noOverflow, url, now, lineupGame, people, layer } = h;
   const base = lineupGame();
   // Lineup: the sheet of a not-on-roster player, Approved for the game, then remove it.
   {
@@ -23,15 +23,11 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page
-      .locator(".player-row-label", { hasText: "Riley Fox" })
-      .getByText("Not on roster")
-      .waitFor();
-    await t.page
-      .getByRole("button", { name: /Riley Fox/ })
-      .first()
-      .click();
-    const sheet = t.page.getByRole("dialog", { name: "Riley Fox" });
+    const list = await h.openList(t);
+    const riley = list.locator(".list-row", { hasText: "Riley Fox" });
+    await riley.getByText("Not on roster").waitFor();
+    await riley.getByRole("button", { name: /Riley Fox/ }).click();
+    const sheet = layer(t, "Riley Fox");
     await sheet.getByRole("button", { name: "Approve" }).click();
     await sheet.getByText("Note, shown to Captains and Alternates").waitFor();
     await shot(t, "approval-form");
@@ -67,11 +63,10 @@ export async function run(h, size) {
       s.games = [lineupGame({ people: withOffRoster(people), approvals: [] })];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page
+    await (await h.openList(t))
       .getByRole("button", { name: /Kim Lee/ })
-      .first()
       .click();
-    const sheet = t.page.getByRole("dialog", { name: "Kim Lee" });
+    const sheet = layer(t, "Kim Lee");
     await sheet.waitFor();
     assert.equal(
       await sheet.getByRole("button", { name: "Approve" }).count(),
@@ -112,7 +107,7 @@ export async function run(h, size) {
       .getByRole("list", { name: "Players" })
       .getByRole("button", { name: "Mark, Riley Fox" })
       .click();
-    const sheet = t.page.getByRole("dialog", { name: "Riley Fox" });
+    const sheet = layer(t, "Riley Fox");
     await sheet
       .getByText(/Approved by Kim Lee · .* · rest of season · Spare/)
       .waitFor();
@@ -146,11 +141,10 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page
+    await (await h.openList(t))
       .getByRole("button", { name: /Riley Fox/ })
-      .first()
       .click();
-    const short = t.page.getByRole("dialog", { name: "Riley Fox" });
+    const short = layer(t, "Riley Fox");
     await short.getByText("3 of 5 games").waitFor();
     await short.getByText("3-penalty games 2 · Majors 0 · 12 months").waitFor();
     await short.getByText("Next 3-penalty game: 3 games").waitFor();
@@ -158,20 +152,18 @@ export async function run(h, size) {
     await noOverflow(t, "playoff-short");
     await shot(t, "playoff-short");
     await t.page.keyboard.press("Escape");
-    await t.page
+    await (await h.openList(t))
       .getByRole("button", { name: /Sam Ortiz/ })
-      .first()
       .click();
-    const exempt = t.page.getByRole("dialog", { name: "Sam Ortiz" });
+    const exempt = layer(t, "Sam Ortiz");
     await exempt.getByText("Exempt").waitFor();
     assert.equal(await exempt.getByText(/of \d+ games?/).count(), 0);
     await shot(t, "playoff-exempt");
     await t.page.keyboard.press("Escape");
-    await t.page
+    await (await h.openList(t))
       .getByRole("button", { name: /Kim Lee/ })
-      .first()
       .click();
-    const met = t.page.getByRole("dialog", { name: "Kim Lee" });
+    const met = layer(t, "Kim Lee");
     await met.waitFor();
     assert.equal(await met.getByText("Playoff minimum").count(), 0);
     assert.equal(await met.getByText(/3-penalty games/).count(), 0);

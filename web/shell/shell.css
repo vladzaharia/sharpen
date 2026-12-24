@@ -77,7 +77,10 @@
   /* A crashed page stands in for the whole page: it clears the header itself. */
   .shell-shell__main > .app-page--crashed {
     position: static;
-    padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
+    grid-template-columns: minmax(0, 1fr);
+    place-content: start normal;
+    padding: calc(var(--head) + var(--safe-top) + 18px) var(--pad-r) 14px
+      var(--pad);
   }
   .shell-shell__main:focus {
     outline: none;

@@ -287,6 +287,20 @@ describe("the strong-match rule", () => {
 });
 
 describe("suggestions", () => {
+  it("names the players to review to those who may see the players page", () =>
+    inServer((sql) => {
+      rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");
+      person(sql, "pa", "Jane Doe", "17", userId, [BLUE_ROLE]);
+      const review = (who: Who) =>
+        playersView(sql, who, { status: "review" })?.players.map(
+          (row) => row.name,
+        );
+      expect(review(manager)).toEqual([]);
+      refreshPlayerSuggestions(sql);
+      expect(review(manager)).toEqual(["Jane Doe"]);
+      expect(review(playerOnly)).toBeUndefined();
+    }));
+
   it("suggests, links nothing on its own, and puts only strong ones in Confirm N", () =>
     inServer((sql) => {
       rostered(sql, KRAKEN_BLUE, "900001", "Jane Doe", "17");

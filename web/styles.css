@@ -2,7 +2,6 @@
 @import "./apps/native.css";
 @import "./settings/controls.css";
 @import "./settings/style.css";
-@import "./setup/style.css";
 @layer components {
   .button--discord {
     background: #5865f2;
@@ -1096,6 +1095,10 @@
     font-size: min(var(--t-title), 11cqi);
     line-height: 1;
   }
+  /* As the close button does: it reaches into the head's padding. */
+  .page-sheet-title > .icon-button {
+    margin-block: -10px;
+  }
   @container layer-screen (max-width: 16rem) {
     .page-sheet-title > .icon-button {
       align-self: start;
@@ -1635,20 +1638,6 @@
         min(40svh, 380px)
       );
     }
-  }
-  .account-requests {
-    list-style: none;
-    padding: 0;
-    overflow-wrap: anywhere;
-  }
-  .account-requests > .stack {
-    padding-block: var(--space);
-  }
-  .account-requests > .stack + .stack {
-    border-block-start: 1px solid var(--rule);
-  }
-  .account-requests p[dir] {
-    white-space: pre-wrap;
   }
   .report-form .actions {
     column-gap: calc(1.5 * var(--space));
@@ -2287,33 +2276,6 @@
 }
 
 /* team messages */
-@layer features {
-  .team-messages .message-group-heading {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .team-messages .message-group-heading > a {
-    display: inline-flex;
-    align-items: center;
-    max-inline-size: 100%;
-    min-block-size: var(--control-height);
-  }
-  .team-messages .record {
-    flex-wrap: wrap;
-  }
-  .team-messages .record-value {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  @container (width < 22rem) {
-    .team-messages .record-value {
-      flex-basis: 100%;
-      justify-items: start;
-      text-align: start;
-    }
-  }
-}
-
 /* Games and message settings */
 @layer features {
   .form-grid--one {
@@ -2571,12 +2533,6 @@
 
 /* Front Office game detail. The rink and the roster use the same panel heading. */
 @layer features {
-  .game-score {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    font-weight: var(--weight-strong);
-  }
   .game-form {
     container: game-form / inline-size;
   }
@@ -2585,105 +2541,20 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  .games-schedule > section + section {
-    border-block-start: 1px solid var(--rule);
-    padding-block-start: var(--space);
-  }
-  .games-schedule h2 {
-    margin-block-end: var(--space-sm);
-  }
-  .games-schedule .list-row__lead {
-    gap: var(--space-sm);
-  }
-  .games-schedule .list-row__lead > time {
-    display: flex;
-    justify-content: center;
-    min-inline-size: 2.5rem;
-  }
-  .game-work {
-    container: game / inline-size;
-  }
-  .game-toolbar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-sm) var(--space);
-    overflow-wrap: anywhere;
-  }
-  .game-toolbar > .actions {
-    min-inline-size: 0;
-    margin-inline-start: auto;
-  }
-  .game-toolbar:not(:has(strong, button)),
-  .game-toolbar > .actions:empty {
-    display: none;
-  }
-  .game-panels,
-  .game-side {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    align-items: start;
-    min-inline-size: 0;
-  }
-  @container game (width >= 57rem) {
-    .game-panels {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-      column-gap: clamp(var(--space), 3cqi, 42px);
-    }
-  }
-  .game-capacity {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
-  }
-  .game-group > h3,
   .game-line > h3 {
     font-size: var(--text-md);
     padding-block: var(--space-sm);
     border-block-end: 1px solid var(--line);
   }
-  .game-group .game-person {
-    padding-inline: 0;
-    min-block-size: var(--control-height);
-  }
-  .game-lineup .tactical-rink {
-    inline-size: 100%;
-  }
-  .game-line ul,
-  .game-goals {
+  .game-line ul {
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  .game-seat {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: var(--control-height);
-    padding-block: var(--space-sm);
-  }
-  .game-person__name {
-    display: grid;
-    min-inline-size: 0;
-    line-height: var(--leading-tight);
-    overflow-wrap: anywhere;
-  }
-  .game-person__name > .muted {
-    font-size: var(--text-sm);
   }
   .game-line ul {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
     gap: 0 var(--space-sm);
-  }
-  .game-goals > li {
-    padding-block: var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-  .game-goals > li + li {
-    border-block-start: 1px solid var(--rule);
   }
 }
 
@@ -2738,22 +2609,6 @@
   .sheet--setup :where(.scan-grid > .button, form > .button) {
     inline-size: 100%;
     min-block-size: var(--control-height);
-  }
-}
-
-/* season playoffs (T49a) */
-@layer features {
-  .season-controls {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-sm);
-  }
-  @media (max-width: 600px) {
-    .season-controls {
-      inline-size: 100%;
-      justify-content: flex-start;
-    }
   }
 }
 
@@ -2841,39 +2696,12 @@
     background: var(--accent);
     border-radius: 0 3px 3px 0;
   }
-  .list-row--cancelled .list-row__name,
-  .list-row--cancelled .list-row__open:hover .list-row__name {
-    text-decoration: line-through;
-    color: var(--muted);
-  }
 
   /* Sheet rows keep their own height; a tall sheet scrolls instead of squeezing rows into each other. */
   .sheet .history-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.1rem;
     padding-block: 0.5rem;
-  }
-}
-
-/* League and season */
-@layer features {
-  .league-desk {
-    container: league-desk / inline-size;
-  }
-  .league-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space);
-  }
-  @container league-desk (width >= 56rem) {
-    .league-columns:has(> :nth-child(2)) {
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-      column-gap: clamp(var(--space), 3cqi, 42px);
-    }
-    .league-columns .panel-heading {
-      min-block-size: var(--control-height);
-    }
   }
 }
 

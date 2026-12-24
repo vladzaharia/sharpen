@@ -17,6 +17,19 @@ async function open(browser, origin, width, initial = {}) {
   return { page, state, context };
 }
 
+/** The whole book: its topics and, under Books, every rule counted. */
+const book = async (page) => {
+  const topics = page.getByRole("list", { name: "Topics" });
+  await topics.getByRole("listitem").nth(2).waitFor();
+  assert.equal(await topics.getByRole("listitem").count(), 3);
+  await page.getByText("2 rules", { exact: true }).waitFor();
+  await page.getByText("1 rule", { exact: true }).waitFor();
+};
+
+const found = (page) => page.locator(".parts-rulebook__rows li");
+const ruleTitle = (page, name) =>
+  page.getByRole("heading", { level: 2, name, exact: true });
+
 const noOverflow = async (page, label) =>
   assert.ok(
     await page.evaluate(
@@ -32,82 +45,69 @@ export default async function ({ browser, origin, output }) {
     await page.goto(playerUrl(origin, "/rules"), {
       waitUntil: "domcontentloaded",
     });
-    await page.locator(".player-rule").first().waitFor();
-    assert.equal(await page.locator(".player-rule").count(), 3);
+    await book(page);
     await page
-      .getByRole("heading", { name: "Rulebook", exact: true })
+      .getByRole("heading", { level: 1, name: "Rulebook", exact: true })
       .waitFor();
-    assert.equal(
-      await page
-        .getByRole("heading", { name: "USA Hockey", exact: true })
-        .count(),
-      0,
-    );
-    await page
-      .getByRole("link", { name: "Kraken Hockey League guidelines" })
-      .waitFor();
-    await noOverflow(page, `rules ${width}`);
-    await settle(page);
-    await page.screenshot({
-      path: `${output}/rules-${width}.png`,
-      fullPage: true,
-    });
-    const typed = page.waitForResponse(
-      (response) =>
-        response.url().includes("/api/player/rules?") &&
-        response.url().includes("q=three"),
-    );
-    await page
-      .getByRole("searchbox", { name: "Search rules", exact: true })
-      .fill("three");
-    await typed;
-    await page.waitForFunction(
-      () => document.querySelectorAll(".player-rule").length === 1,
-    );
-    assert.equal(
-      await page.locator(".player-rule .rule-title").textContent(),
-      "Three penalties in a game",
-    );
-    const link = page.getByRole("link", { name: "KHL rules p.13" });
-    assert.match(await link.getAttribute("href"), /#page=13$/);
     assert.equal(
       await page
         .getByRole("link", { name: "Kraken Hockey League guidelines" })
         .getAttribute("href"),
       "https://example.com/rules.pdf",
     );
+    await noOverflow(page, `rules ${width}`);
+    await settle(page);
+    await page.screenshot({
+      path: `${output}/rules-${width}.png`,
+      fullPage: true,
+    });
+    // The whole book is read once, so the search needs no signal.
+    await page
+      .getByRole("searchbox", { name: "Search rules", exact: true })
+      .fill("three");
+    await found(page).filter({ hasText: "Three penalties" }).waitFor();
+    assert.equal(await found(page).count(), 1);
+    await found(page).getByText("p. 13").waitFor();
     await settle(page);
     await page.screenshot({
       path: `${output}/rules-search-${width}.png`,
       fullPage: true,
     });
+    await page.waitForURL((url) => url.searchParams.get("q") === "three");
     const query = page.url();
     assert.equal(new URL(query).searchParams.get("q"), "three");
     await page.getByRole("link", { name: "Three penalties in a game" }).click();
-    const all = page.getByRole("button", { name: "All rules" });
-    await all.waitFor();
+    await ruleTitle(page, "Three penalties in a game").waitFor();
+    assert.match(
+      await page.getByRole("link", { name: "Page 13" }).getAttribute("href"),
+      /#page=13$/,
+    );
+    // The way back to the whole book.
+    await page.getByRole("button", { name: "Rulebook", exact: true }).waitFor();
     const linked = new URL(page.url());
     assert.match(linked.searchParams.get("rule"), /^[a-f0-9]{32}$/);
     assert.equal(linked.searchParams.has("q"), false);
     await page.goBack();
-    await all.waitFor({ state: "hidden" });
+    await found(page).first().waitFor();
     assert.equal(page.url(), query);
     assert.equal(await page.getByRole("searchbox").inputValue(), "three");
     // A search with no match says so.
     await page
       .getByRole("searchbox", { name: "Search rules", exact: true })
       .fill("zzzz");
-    await page.getByText("No rules found").waitFor();
+    await page
+      .getByRole("heading", { name: "No rules found", exact: true })
+      .waitFor();
     await noOverflow(page, `rules empty ${width}`);
     await page.screenshot({
       path: `${output}/rules-empty-${width}.png`,
       fullPage: true,
     });
-    assert.ok(state.reads.length >= 3);
-    await page.getByRole("button", { name: "Clear search" }).click();
-    await page.waitForFunction(
-      () => document.querySelectorAll(".player-rule").length === 3,
-    );
+    await page
+      .getByRole("button", { name: "Clear search" })
+      .filter({ hasText: "Clear search" })
+      .click();
+    await book(page);
     const search = page.getByRole("searchbox", {
       name: "Search rules",
       exact: true,
@@ -127,7 +127,7 @@ export default async function ({ browser, origin, output }) {
         : page.getByRole("link", { name });
     if (width < 768) assert.equal(await current.count(), 0);
     else assert.match(await current.textContent(), /Rulebook/);
-    await back("Back to Settings").waitFor();
+    await back("Settings").waitFor();
     // The return address stays in this visit, out of the shareable URL.
     await page.route(`${origin}/api/player/games/g1*`, (route) =>
       route.fulfill({
@@ -147,9 +147,9 @@ export default async function ({ browser, origin, output }) {
     await noOverflow(page, `game shortcut ${width}`);
     await page.screenshot({ path: `${output}/rules-game-${width}.png` });
     await shortcut.press("Enter");
-    await page.locator(".player-rule").first().waitFor();
+    await book(page);
     assert.equal(page.url(), playerUrl(origin, "/rules"));
-    await back("Back to Game details").click();
+    await back("Game details").click();
     await shortcut.waitFor();
     assert.ok(
       await shortcut.evaluate((link) => link === document.activeElement),
@@ -166,11 +166,11 @@ export default async function ({ browser, origin, output }) {
   const rule = RULES[0];
   const key = digest(rule.rule_set_id, rule.key, rule.title, rule.url);
   await direct.page.goto(`${playerUrl(origin, "/rules")}&rule=${key}`);
-  await direct.page.getByRole("button", { name: "All rules" }).waitFor();
-  assert.equal(
-    await direct.page.locator(".player-rule .rule-title").textContent(),
-    rule.title,
-  );
+  await ruleTitle(direct.page, rule.title).waitFor();
+  await direct.page
+    .getByRole("button", { name: "Rulebook", exact: true })
+    .click();
+  await book(direct.page);
   await direct.context.close();
 
   const disabled = await open(browser, origin, 390, {
@@ -201,7 +201,7 @@ export default async function ({ browser, origin, output }) {
   });
   await failed.page
     .getByRole("alert")
-    .getByText("Couldn’t load that.")
+    .getByText("Couldn’t load the rulebook.")
     .waitFor();
   await failed.page.screenshot({
     path: `${output}/rules-failure-390.png`,
@@ -209,6 +209,6 @@ export default async function ({ browser, origin, output }) {
   });
   failed.state.rulesFail = false;
   await failed.page.getByRole("button", { name: "Try again" }).click();
-  await failed.page.locator(".player-rule").first().waitFor();
+  await book(failed.page);
   await failed.context.close();
 }

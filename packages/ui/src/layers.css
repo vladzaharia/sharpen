@@ -99,6 +99,12 @@
     flex: 1 1 auto;
     min-inline-size: 0;
   }
+  /* A title is as wide as its words. On the climbing head a box that took what a
+     fact left would stand higher or lower as the fact changed. */
+  .layer-heading > :is(h2, h3) {
+    flex-grow: 0;
+    margin-inline-end: auto;
+  }
   .layer-heading > h2 {
     font: 850 min(var(--t-title), 11cqi) / 1 var(--font-display);
     font-stretch: 76%;

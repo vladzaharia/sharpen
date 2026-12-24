@@ -2,6 +2,8 @@ import { useIsFetching } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { SeasonSwitch } from "../../parts/season/season-switch";
+import { SEASON_VIEWS } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
@@ -12,9 +14,13 @@ import { PlayerPage } from "./app";
 import { gamesSearch } from "./game-search";
 import styles from "./season.css?url";
 import { useSeasonPlace } from "./season-read";
-import { SeasonSwitch, type SeasonView } from "./season-switch";
 
-export type { SeasonView };
+export type SeasonView = "upcoming" | "me" | "results" | "leaders" | "team";
+export const VIEWS: { value: SeasonView; label: string }[] = [
+  { value: "upcoming", label: "Upcoming" },
+  { value: "me", label: "Me" },
+  ...SEASON_VIEWS,
+];
 
 /** Where each view of the season is, for the season page and All games. */
 export function useOpenView(picked?: string) {
@@ -106,7 +112,8 @@ export function SeasonFrame({
         >
           <SeasonSwitch
             label="Season"
-            view={view}
+            options={VIEWS}
+            value={view}
             onChange={open}
             line={line}
             action={action}

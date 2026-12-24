@@ -646,8 +646,11 @@ const checks = {
     await t.page.getByText("Hollows saved.").first().waitFor();
     assert.equal(t.state.sent[0].action, "profile-hollows");
     assert.equal(t.state.sent[0].currentHollow, FIVE);
-    // The server's usual passes, now that the hollow stays as it is.
-    assert.equal(await t.passes(pair).inputValue(), "6");
+    // The server's usual passes, now that the hollow stays as it is: they come with the profile read again.
+    await t.page.waitForFunction(
+      (field) => field.value === "6",
+      await t.passes(pair).elementHandle(),
+    );
     await main.click();
     await pair.waitFor({ state: "hidden" });
     const sent = t.state.sent[1];

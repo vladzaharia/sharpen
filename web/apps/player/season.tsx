@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, Share2, SquarePen, TriangleAlert } from "lucide-react";
+import { ChevronDown, Share2, SquarePen } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
 import { Button, Failure, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -9,13 +9,6 @@ import { Poster } from "../../../packages/ui/src/poster";
 import { MY_SEASON } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError } from "../../client";
-import { playerPaths } from "../../routes";
-import { SideLink, useSide } from "../../shell/area";
-import { meQuery, type PlayerMe, type Read } from "./api";
-import { dayWord } from "./next/words";
-import { ALL_TEAMS } from "./preferred-team";
-import { SeasonBack } from "./season-back";
-import { Beside } from "./season-beside";
 import {
   Art,
   Foot,
@@ -24,10 +17,18 @@ import {
   Sums,
   TurnButton,
   useTurn,
-} from "./season-card";
+} from "../../parts/season/card";
+import { bestAt, figureOf } from "../../parts/season/log";
+import { type Look, lookOf } from "../../parts/season/look";
+import { FailedStrip } from "../../parts/season/top";
+import { playerPaths } from "../../routes";
+import { SideLink, useSide } from "../../shell/area";
+import { meQuery, type PlayerMe, type Read } from "./api";
+import { dayWord } from "./next/words";
+import { ALL_TEAMS } from "./preferred-team";
+import { SeasonBack } from "./season-back";
+import { Beside } from "./season-beside";
 import { SeasonFrame } from "./season-frame";
-import { bestAt, figureOf } from "./season-log";
-import { type Look, lookOf } from "./season-look";
 import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
 import { ShareSeason } from "./season-share";
 import { PickTask, RecordTask } from "./season-tasks";
@@ -80,24 +81,6 @@ function Waits({ retry }: { retry?: () => void }) {
     <span className="sr-only" role="status">
       Loading
     </span>
-  );
-}
-
-export function FailedStrip({
-  retry,
-  words = "Couldn’t load your season.",
-}: {
-  retry: () => void;
-  words?: string;
-}) {
-  return (
-    <div className="stride-season__trouble" role="alert">
-      <TriangleAlert aria-hidden />
-      <span>{words}</span>
-      <button type="button" onClick={retry}>
-        Try again
-      </button>
-    </div>
   );
 }
 

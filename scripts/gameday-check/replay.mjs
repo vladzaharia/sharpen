@@ -118,14 +118,31 @@ async function subs(h, size) {
     versions[team]++;
     return route.fulfill({ json: { saved: true, current: read(team) } });
   });
-  const sub = (name) => page.locator(".gd-sub-name", { hasText: name });
+  const sub = (name) =>
+    page.locator("[data-sub] .list-row__name", { hasText: name });
+  // Below the desktop width the list is a sheet over the header: shut it, switch, come back.
   const switchTo = async (name, player) => {
+    const shut = size[1] < 1100;
+    if (shut)
+      await page.getByRole("button", { name: "Close", exact: true }).click();
     await pickTeam(page, name);
+    if (shut) await h.toPlace(page, "Subs");
     await sub(player).waitFor();
   };
+  // The row opens the person, where Remove asks once more.
   const remove = async (name) => {
-    await sub(name).click();
+    await page
+      .locator("[data-sub]", {
+        has: page.locator(".list-row__name", { hasText: name }),
+      })
+      .getByRole("button", { name, exact: true })
+      .click();
     await page.getByRole("button", { name: `Remove ${name}` }).click();
+    await page
+      .getByRole("alertdialog")
+      .or(page.getByRole("dialog", { name: `Remove ${name}?` }))
+      .getByRole("button", { name: "Remove", exact: true })
+      .click();
     await sub(name).waitFor({ state: "detached" });
   };
   await page.goto(`${h.url("/team/subs")}&team=t1`);
@@ -267,7 +284,7 @@ async function suspensions(h, size) {
   await restore(page, [mark, confirm]);
   h.samMarkedKim(server);
   await reopen(t, discipline);
-  await page.getByText("No open suspensions.").waitFor();
+  await page.getByText("No open suspensions", { exact: true }).waitFor();
   const reviews = await stored(page, 2, 2);
   assert.deepEqual(
     reviews.map((r) => r.opId),

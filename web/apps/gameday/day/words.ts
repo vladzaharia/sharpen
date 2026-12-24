@@ -18,6 +18,7 @@ export const titleOf = (game: Against) =>
   isPractice(game) ? "Practice" : `vs ${against(game)}`;
 
 const LIST = new Intl.ListFormat("en-US");
+export const namesWords = (names: string[]) => LIST.format(names);
 /** "Moe and Dee out", or how many who are in against how many it takes. */
 export const outWords = (out: string[]) =>
   out.length ? `${LIST.format(out)} out` : null;

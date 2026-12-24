@@ -169,19 +169,23 @@ export async function run(h, size) {
     await slots.first().waitFor();
     assert.equal(await slots.count(), 6);
     await tactics
-      .getByRole("button", { name: /Right wing, Jo Park, .*late/i })
+      .getByRole("button", { name: /right wing, Jo, 12, late/ })
       .click();
-    await p.getByRole("dialog", { name: "Jo Park" }).waitFor();
+    // Beside the board on a desktop, over it below that.
+    const player = p
+      .getByRole(size[0] === "desktop" ? "region" : "dialog", {
+        name: "Jo Park",
+      })
+      .filter({ visible: true });
+    await player.waitFor();
     await p.keyboard.press("Escape");
-    await p.getByRole("dialog", { name: "Jo Park" }).waitFor({
-      state: "hidden",
-    });
+    await player.waitFor({ state: "hidden" });
     // A player's sheet takes the place of the pane it was opened from.
     if (!(await tactics.count())) await openPane();
     await tactics.getByRole("button", { name: "Line 2" }).click();
-    await tactics.getByRole("button", { name: /^Center, open/ }).waitFor();
+    await tactics.getByRole("button", { name: /center, open$/ }).waitFor();
     assert.equal(await slots.getByRole("button").count(), 2);
-    await tactics.getByRole("button", { name: /^Goalie, Dana Cruz/ }).waitFor();
+    await tactics.getByRole("button", { name: /^Goal, Dana, 1/ }).waitFor();
     await tactics.getByRole("button", { name: "Line 1" }).click();
     assert.equal(t.writes.length, 0);
     await closePane();
@@ -261,42 +265,32 @@ export async function run(h, size) {
     });
     const p = t.page;
     await p.goto(url());
-    const place = p.getByRole("button", { name: "Place in goal, Remy" });
+    const place = p.getByRole("button", { name: "Put Remy in and update" });
     await place.waitFor();
     await p.getByText("Remy is in").first().waitFor();
     // The open net offers the search from the rink of the lineup page.
     if (size[0] === "desktop") {
       await p.goto(at("lineup"));
       await p
-        .getByRole("region", { name: "On the ice" })
-        .filter({ visible: true })
-        .first()
-        .getByRole("button", { name: /^Goalie, open/ })
+        .getByRole("button", { name: "Goal is open", exact: true })
         .click();
-      const vacancy = p.getByRole("dialog", { name: "Goalie" });
-      await vacancy.getByRole("link", { name: /Find/ }).waitFor();
-      await p.keyboard.press("Escape");
-      await vacancy.waitFor({ state: "hidden" });
+      await p.getByRole("region", { name: "Find goalie" }).waitFor();
       await p.goto(url());
     }
     assert.equal(t.writes.length, 0);
-    const saved = t.answered((body) => body.action === "roster-move");
+    const saved = t.answered((body) => body.action === "roster-update");
     await place.click();
     assert.equal((await saved).status(), 200);
-    await p.getByText("Goalie, lineup not updated").first().waitFor();
+    await place.waitFor({ state: "hidden" });
     await shot(t, "board-placed");
     assert.deepEqual(
-      t.writes.map(({ action, from, to, expectedRevision }) => [
+      t.writes.map(({ action, put, expectedRevision }) => [
         action,
-        from,
-        to,
+        put,
         expectedRevision,
       ]),
-      [["roster-move", "UN1", "G1", 3]],
+      [["roster-update", { personId: "s1", to: "G1" }, 3]],
     );
-    await p.getByRole("link", { name: "Review lineup" }).click();
-    await p.getByRole("button", { name: "Update lineup" }).waitFor();
-    assert.equal(t.writes.length, 1, "placing a sub does not notify the team");
     await noOverflow(t, "goalie placement");
     assert.deepEqual(t.errors, []);
     await t.context.close();

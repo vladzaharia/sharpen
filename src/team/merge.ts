@@ -195,6 +195,12 @@ const ROWS: Spec[] = [
   },
   { table: "sub_asks", column: "started_by", key: ["id"], remap: true },
   { table: "sub_ask_people", column: "person_id", key: ["ask_id"] },
+  {
+    table: "sub_ask_people",
+    column: "answered_by",
+    key: ["ask_id", "person_id"],
+    remap: true,
+  },
   { table: "sub_ask_sends", column: "person_id", key: ["notice_id"] },
   { table: "person_phones", column: "person_id", key: [] },
   { table: "person_phone_meta", column: "person_id", key: [] },
@@ -1474,10 +1480,26 @@ export function joinPlayers(
       )
       .toArray())
       sql.exec(
-        "UPDATE sub_ask_people SET state = 'accepted', answered_at = ? WHERE person_id = ? AND ask_id = ? AND state IN ('waiting', 'asked')",
+        "UPDATE sub_ask_people SET state = 'accepted', answered_at = ?, answered_by = ? WHERE person_id = ? AND ask_id = ? AND state IN ('waiting', 'asked')",
         row.answered_at as number | null,
+        row.answered_by as string | null,
         keepId,
         row.ask_id as string,
+      );
+  // An "I'm in" still waits to be read, whichever record it came from.
+  if (exists(sql, "sub_ask_people"))
+    for (const row of sql
+      .exec<Row>(
+        "SELECT ask_id, tapped_at FROM sub_ask_people WHERE person_id = ? AND tapped_at IS NOT NULL",
+        dropId,
+      )
+      .toArray())
+      sql.exec(
+        "UPDATE sub_ask_people SET tapped_at = ? WHERE person_id = ? AND ask_id = ? AND IFNULL(tapped_at, 0) < ?",
+        row.tapped_at as number,
+        keepId,
+        row.ask_id as string,
+        row.tapped_at as number,
       );
   const ranks = exists(sql, "team_rank_overrides")
     ? sql

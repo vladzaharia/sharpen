@@ -34,7 +34,7 @@ export const slots = [
 }));
 
 export function game(id, overrides = {}) {
-  return {
+  const made = {
     id,
     teamId: "t1",
     team: { id: "t1", name: "Blue Team", logo: logo("#2f6fed") },
@@ -47,6 +47,17 @@ export function game(id, overrides = {}) {
     date: "2026-12-09",
     time: "18:30",
     minutes: 75,
+    // As the server sends it: it follows the start unless a scenario sets its own.
+    get endsAt() {
+      return this.startsAt + this.minutes * 60;
+    },
+    set endsAt(at) {
+      Object.defineProperty(this, "endsAt", {
+        value: at,
+        writable: true,
+        enumerable: true,
+      });
+    },
     source: "manual",
     restorable: true,
     // The people a nudge reaches, the viewer not among them.
@@ -95,4 +106,7 @@ export function game(id, overrides = {}) {
     revision: 1,
     ...overrides,
   };
+  // The server always says when a game ends.
+  made.endsAt ??= made.startsAt + made.minutes * 60;
+  return made;
 }

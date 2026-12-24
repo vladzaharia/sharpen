@@ -6,6 +6,7 @@ import type { Actor } from "../src/settings";
 import {
   applyDisciplineAction,
   disciplineView,
+  sittingOut,
   todayIn,
 } from "../src/team/discipline";
 import { ownDiscipline } from "../src/team/discipline-own";
@@ -132,6 +133,29 @@ function penalty(sql: SqlStorage, gameId: string, teamId: string, id: string) {
   );
 }
 
+describe("everyone sitting out", () => {
+  it("names each of a person's teams once, though one name is part of another's", () =>
+    inServer(({ sql, blue, red }) => {
+      sql.exec("UPDATE teams SET name = 'Barn Owls' WHERE id = ?", blue);
+      sql.exec("UPDATE teams SET name = 'Owls' WHERE id = ?", red);
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'p1'",
+        JSON.stringify(["200000000000000001", "200000000000000002"]),
+      );
+      for (const date of ["2026-12-01", "2026-12-02"])
+        act(sql, manager, {
+          action: "susp-add",
+          teamId: blue,
+          personId: "p1",
+          date,
+          games: 1,
+        });
+      expect(sittingOut(sql, manager, clock)?.map((row) => row.team)).toEqual([
+        "Barn Owls, Owls",
+      ]);
+    }));
+});
+
 describe("the record the Discipline panel reads", () => {
   it("counts the window, lists open warnings with their penalties and keeps each team to its own", () =>
     inServer(({ sql, blue, red }) => {
@@ -230,6 +254,84 @@ describe("the record the Discipline panel reads", () => {
       expect(disciplineView(sql, lead(blue), blue, clock)?.record).toHaveLength(
         1,
       );
+    }));
+});
+
+describe("what a suspension is for and would cost", () => {
+  it("names the heaviest penalty behind a suspension and none for one a manager typed", () =>
+    inServer(({ sql, blue }) => {
+      const g = game(sql, blue, "2026-12-01");
+      sql.exec(
+        `INSERT INTO penalties (id, game_id, team_id, period, clock, infraction, seconds, class, source, pim_mismatch, entered_by, created_at)
+         VALUES ('fight', ?, ?, '3', '04:00', 'Fighting', 300, 'major', 'league', 0, 'test', 0)`,
+        g,
+        blue,
+      );
+      const add = (personId: string) =>
+        act(sql, manager, {
+          action: "susp-add",
+          teamId: blue,
+          personId,
+          date: "2026-12-01",
+          games: 1,
+        }).suspensionId as string;
+      const fought = add("p1");
+      add("p2");
+      event(sql, {
+        kind: "major",
+        personId: "p1",
+        teamId: blue,
+        gameId: g,
+        date: "2026-12-01",
+        warning: "published",
+        penalties: ["fight"],
+      });
+      sql.exec("UPDATE discipline_events SET suspension_id = ?", fought);
+      expect(
+        Object.fromEntries(
+          disciplineView(sql, manager, blue, clock)?.suspensions.map((row) => [
+            row.personId,
+            row.kind,
+          ]) ?? [],
+        ),
+      ).toEqual({ p1: "Fighting", p2: null });
+    }));
+
+  it("lists the games a warning's suspension would take after those already owed", () =>
+    inServer(({ sql, blue }) => {
+      const past = game(sql, blue, "2026-12-01");
+      const next = ["2026-12-13", "2026-12-20", "2026-12-27"].map((date) =>
+        game(sql, blue, date),
+      );
+      act(sql, manager, {
+        action: "susp-add",
+        teamId: blue,
+        personId: "p1",
+        date: "2026-12-02",
+        games: 1,
+      });
+      event(sql, {
+        kind: "major",
+        personId: "p1",
+        teamId: blue,
+        gameId: past,
+        date: "2026-12-01",
+        warning: "open",
+      });
+      sql.exec("UPDATE discipline_events SET minimum = 2");
+      const view = () => disciplineView(sql, manager, blue, clock);
+      expect(view()?.warnings[0]).toMatchObject({
+        games: 2,
+        wouldMiss: next.slice(1),
+      });
+      expect(Object.keys(view()?.games ?? {})).toEqual(
+        expect.arrayContaining(next),
+      );
+      sql.exec("UPDATE discipline_events SET open_ended = 1");
+      expect(view()?.warnings[0]).toMatchObject({
+        games: null,
+        wouldMiss: [next[1]],
+      });
     }));
 });
 

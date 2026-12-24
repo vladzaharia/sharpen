@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
-import { chromium } from "./browsers.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
@@ -23,6 +23,26 @@ export const sizes = [
   ["tablet", 820, 1180],
   ["desktop", Number(process.env.SHARPEN_DESKTOP_WIDTH) || 1280, 900],
 ];
+/** Who is in without the goalie, who is the one in the net or Dana. */
+const skaterFacts = (item) => {
+  const net =
+    item.roster?.slots?.find(({ slot }) => slot === "G1")?.personId ??
+    item.answers?.find(({ sub }) => sub?.kind === "goalie")?.personId ??
+    "p6";
+  const came = item.answers?.filter(({ status }) => status === "in") ?? [];
+  const skaters = came.filter(({ personId }) => personId !== net).length;
+  return {
+    skaters,
+    skatersOf: Math.max(
+      skaters,
+      item.people.filter(({ id, suspended }) => id !== net && !suspended)
+        .length,
+    ),
+    goalie: came.some(({ personId }) => personId === net)
+      ? (item.people.find(({ id }) => id === net)?.name ?? null)
+      : null,
+  };
+};
 const timeZone = "America/Los_Angeles";
 export const clubDate = (seconds) =>
   Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
@@ -31,7 +51,8 @@ export const clubDate = (seconds) =>
     .toString();
 
 const calledOff = (item) => ["cancelled", "postponed"].includes(item.status);
-export const browser = await chromium.launch({ headless: true });
+const engine = process.env.SHARPEN_BROWSER === "webkit" ? webkit : chromium;
+export const browser = await engine.launch({ headless: true });
 
 export async function open(
   size,
@@ -60,6 +81,8 @@ export async function open(
         match(request.postDataJSON()),
       { timeout: 10_000 },
     );
+    // A press that fails says why, rather than the request it never sent.
+    landed.catch(() => {});
     await trigger();
     return (await landed).postDataJSON();
   };
@@ -209,6 +232,7 @@ export async function open(
       const isToday = live[0] && live[0].startsAt < server.now + 20 * 3600;
       const standing = (item) => ({
         in: item.answers?.filter((a) => a.status === "in").length ?? 0,
+        ...skaterFacts(item),
         noReply: item.nudgeable?.length ?? 2,
         lineup: item.roster?.state ?? null,
         lineupEnabled: item.lineupEnabled,
@@ -492,7 +516,7 @@ export async function open(
           return route.fulfill({
             status: 409,
             json: {
-              error: payload.anyway ? "Issues changed." : "Publish anyway?",
+              error: payload.anyway ? "Issues changed" : "Publish anyway?",
               code: "issues",
               hash: gate.hash,
               lines: gate.lines,
@@ -500,6 +524,14 @@ export async function open(
             },
           });
         }
+        if (payload.put)
+          g.roster.slots = g.roster.slots.flatMap((x) =>
+            x.slot === payload.put.to
+              ? { ...x, personId: payload.put.personId }
+              : x.personId === payload.put.personId
+                ? []
+                : x,
+          );
         if (payload.action === "roster-move") {
           const from = g.roster.slots.find((x) => x.slot === payload.from);
           const to = g.roster.slots.find((x) => x.slot === payload.to);
@@ -939,6 +971,8 @@ export async function open(
         match(request.postDataJSON()),
       { timeout: 10_000 },
     );
+    // A press that fails says why, rather than the request it never sent.
+    landed.catch(() => {});
     await trigger();
     return (await landed).postDataJSON();
   };
@@ -1166,12 +1200,26 @@ export const guide = async (t, name) => {
           getComputedStyle(node.ownerSVGElement).overflow !== "visible"
         ) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
+        // A slab's thumb cuts off its fill, which runs past it on purpose. The thumb itself is measured.
+        !(
+          node.matches(".ui-slab__thumb > i") &&
+          getComputedStyle(node.parentElement).clipPath !== "none"
+        ) &&
         // A result's halves stand aside for the winner; their board clips them.
         !node.closest(".ui-score-entry__board") &&
+        // A slab's fill leans past its end and the slab clips it. The slab itself is measured.
+        !node.closest(".ui-slab__thumb") &&
         // The sign-in cloth bleeds off both sides, and the page does not scroll.
         !(
           node.closest(".auth-cloth") &&
           document.documentElement.scrollWidth <= width
+        ) &&
+        // The jersey of a player card hangs off its side by design, the row of
+        // teammates scrolls by itself, and the page scrolls with neither.
+        !(
+          node.closest(
+            ".stride-season__card-sweater, .stride-person__crew li",
+          ) && document.documentElement.scrollWidth <= width
         ) &&
         getComputedStyle(node).position !== "fixed"
       )
@@ -1310,8 +1358,34 @@ export const alert = (id, kind, more = {}) => ({
 });
 /** A step in the track. */
 export const step = (t, key) => t.page.locator(`[data-step="${key}"]`);
+const PLACES = { lineup: "Lineup", roll: "Roll call", after: "Wrap-up" };
+/** The place a step of the game is, marked while it is the one open. */
+export const openPlace = (t, key) =>
+  t.page
+    .getByRole("link", { name: PLACES[key], exact: true })
+    .and(t.page.locator('[aria-current="page"]'))
+    .filter({ visible: true });
+/** Goes to a step of the game by its place: beside the page, or in
+ * Everything on a phone. */
+export async function goPlace(t, key) {
+  const link = t.page
+    .getByRole("link", { name: PLACES[key], exact: true })
+    .filter({ visible: true });
+  if (!(await link.count()))
+    await t.page
+      .getByRole("link", { name: "Everything", exact: true })
+      .or(t.page.getByRole("button", { name: "Everything", exact: true }))
+      .click();
+  await link.first().click();
+}
 export const row = (t, name) =>
   t.page.locator(".player-row-label", { hasText: name });
+
+/** A layer by its name: a sheet on a phone or tablet, a pane beside the page at desktop. */
+export const layer = (t, name) =>
+  t.page
+    .getByRole("dialog", { name, exact: true })
+    .or(t.page.getByRole("region", { name, exact: true }));
 
 /** Roll call's sweater: it marks. Named by first name, number and mark. */
 export const sweater = (t, name) =>
