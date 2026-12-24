@@ -281,16 +281,14 @@ const face = (server: PlatformServer, size = 28) => (
   />
 );
 
-/** One server that needs something, with the thing to do about it. */
-function ToFix({
+/** What is wrong with a server and the one thing that mends it, in its own row. */
+function Problem({
   server,
   csrf,
-  open,
   first,
 }: {
   server: PlatformServer;
   csrf: string;
-  open: () => void;
   first: boolean;
 }) {
   const [asked, setAsked] = useState(false);
@@ -304,53 +302,51 @@ function ToFix({
     : summary?.noticesRetrying
       ? "retry/notices"
       : undefined;
+  const [fault, ...rest] = problems(summary);
   const said = [
     paused ? `Paused since ${lately(server.suspendedAt ?? 0)}` : undefined,
-    ...problems(summary).map((item) => item.label),
+    fault && `${fault.label}${rest.length > 0 ? ` +${rest.length}` : ""}`,
   ].filter(Boolean);
+  if (!said.length) return null;
   return (
-    <>
-      <Fault
-        tone={summary?.failedPosts ? "error" : "warning"}
-        sign={face(server)}
-        name={nameOf(server)}
-        since={
-          write.error && write.variables?.action.startsWith("retry/")
-            ? write.error.message
-            : said.join(". ")
-        }
-        action={
-          <span className="platform-actions">
-            {paused ? (
-              <Button
-                variant={first ? "primary" : "secondary"}
-                disabled={write.isPending}
-                onClick={() => {
-                  clear();
-                  setAsked(true);
-                }}
-              >
-                Resume
-              </Button>
-            ) : (
-              retry && (
-                <Button
-                  variant={first ? "primary" : "secondary"}
-                  disabled={write.isPending}
-                  onClick={() => submit({ action: retry })}
-                >
-                  {write.isSuccess
-                    ? "Retry requested"
-                    : retry === "retry/posts"
-                      ? "Retry posts"
-                      : "Retry notices"}
-                </Button>
-              )
-            )}
-            <Button onClick={open}>Details</Button>
-          </span>
-        }
-      />
+    // The row opens the server; nothing pressed here, or in the dialog, does.
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps presses in
+    <span
+      className="platform-fix"
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      <span className="platform-problem">
+        {write.error && write.variables?.action.startsWith("retry/")
+          ? write.error.message
+          : said.join(". ")}
+      </span>
+      {paused ? (
+        <Button
+          variant={first ? "primary" : "secondary"}
+          disabled={write.isPending}
+          onClick={() => {
+            clear();
+            setAsked(true);
+          }}
+        >
+          Resume
+        </Button>
+      ) : (
+        retry && (
+          <Button
+            variant={first ? "primary" : "secondary"}
+            disabled={write.isPending}
+            onClick={() => submit({ action: retry })}
+          >
+            {write.isSuccess
+              ? "Retry requested"
+              : retry === "retry/posts"
+                ? "Retry posts"
+                : "Retry notices"}
+          </Button>
+        )
+      )}
       {asked && paused && (
         <Confirmation
           server={server}
@@ -361,7 +357,7 @@ function ToFix({
           close={() => setAsked(false)}
         />
       )}
-    </>
+    </span>
   );
 }
 
@@ -423,7 +419,15 @@ function Directory({
       ? [{ value, label, count: count(value) }]
       : [],
   );
-  const faults = filter === "all" && !q ? all.filter(needs) : [];
+  // What needs a hand stands first, and only the first of its buttons leads.
+  const listed = [...shown].sort((a, b) => Number(needs(b)) - Number(needs(a)));
+  const lead = listed.find(
+    (server) =>
+      needs(server) &&
+      (server.suspendedAt !== null ||
+        server.summary?.failedPosts ||
+        server.summary?.noticesRetrying),
+  )?.id;
   const open = (id: string) => go(`/platform/servers/${id}`, true);
   const clear = () => {
     setFilter("all");
@@ -453,42 +457,25 @@ function Directory({
           onChange={([next]) => setFilter(next ?? "all")}
         />
       </search>
-      {faults.length > 0 && (
-        <section className="platform-section" aria-label="To fix">
-          <ul className="platform-faults">
-            {faults.map((server, index) => (
-              <ToFix
-                key={server.id}
-                server={server}
-                csrf={csrf}
-                first={index === 0}
-                open={() => open(server.id)}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
       <section
         className="platform-section platform-servers"
-        aria-labelledby="all-servers"
+        aria-label="Servers"
       >
-        <h2 id="all-servers">All servers</h2>
         {shown.length ? (
           <DataTable
             label="Servers"
             size={10000}
             columns={[
               { key: "server", label: "Server" },
-              { key: "problems", label: "Problems", long: true, width: "22%" },
-              { key: "modulesOn", label: "Modules", extra: true, width: "23%" },
+              { key: "problems", label: "Problems", long: true, width: "36%" },
+              { key: "modulesOn", label: "Modules", extra: true, width: "18%" },
               { key: "teams", label: "Teams", num: true },
               { key: "sessions", label: "Sessions", num: true, extra: true },
               { key: "active", label: "Last active", extra: true },
             ]}
             onOpen={(id) => open(String(id))}
-            rows={shown.map((server) => {
+            rows={listed.map((server) => {
               const summary = server.summary;
-              const [first, ...rest] = problems(summary);
               return {
                 id: server.id,
                 name: nameOf(server),
@@ -511,25 +498,18 @@ function Directory({
                       <span className="platform-name">
                         <bdi>{nameOf(server)}</bdi>
                         {server.removedAt !== null && <Badge>Removed</Badge>}
-                        {server.suspendedAt !== null && (
-                          <Badge tone={STATUS.paused.tone}>
-                            {STATUS.paused.label}
-                          </Badge>
-                        )}
                       </span>
                       {search && /^\d+$/.test(search.trim()) && (
                         <small>{server.id}</small>
                       )}
                     </span>
                   </a>,
-                  first ? (
-                    <span key="problems" className="platform-problem">
-                      {first.label}
-                      {rest.length > 0 && ` +${rest.length}`}
-                    </span>
-                  ) : (
-                    ""
-                  ),
+                  <Problem
+                    key="problems"
+                    server={server}
+                    csrf={csrf}
+                    first={server.id === lead}
+                  />,
                   <span key="modulesOn" className="platform-line">
                     {summary?.modulesOn.map(moduleName).join(", ")}
                   </span>,

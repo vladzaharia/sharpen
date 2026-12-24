@@ -581,7 +581,7 @@ try {
         1,
         "Removed shows once",
       );
-      assert.equal(await rows.getByText("Paused", { exact: true }).count(), 2);
+      assert.equal(await rows.getByText(/^Paused since/).count(), 2);
       await rows.getByText("2 failed posts +3", { exact: true }).waitFor();
       await noOverflow("servers");
       // A badge keeps its line and a name is not broken word from word.
@@ -613,20 +613,17 @@ try {
         assert.ok((await row.locator(".badge").count()) <= 1);
         assert.equal(await row.getByRole("link").count(), 1);
       }
-      // What needs a hand stands above the list, each with its one action.
-      const toFix = page.getByRole("region", { name: "To fix" });
-      assert.equal(await toFix.getByRole("listitem").count(), 3);
-      const firstFix = toFix.getByRole("listitem").first();
+      // What needs a hand stands first in the table, its one action in its row.
+      const firstFix = rows.first();
       assert.ok(
         await firstFix
           .getByRole("button", { name: "Retry posts" })
           .evaluate((node) => node.classList.contains("button--primary")),
       );
-      assert.equal(await toFix.locator(".button--primary").count(), 1);
+      assert.equal(await rows.locator(".button--primary").count(), 1);
       await page.screenshot({ path: `${output}/servers-${name}.png` });
       await filter("Problems");
       assert.equal(await rows.count(), 2);
-      assert.equal(await toFix.count(), 0);
       await filter("Paused");
       assert.equal(await rows.count(), 2);
       await filter("Removed");
@@ -671,7 +668,7 @@ try {
       await firstFix.getByText(failed, { exact: true }).waitFor();
       failed = undefined;
       writes.length = 0;
-      await firstFix.getByRole("button", { name: "Details" }).click();
+      await firstFix.getByRole("link").click();
       await page
         .getByRole("heading", { name: "Harbor Hockey", level: 2 })
         .waitFor();
