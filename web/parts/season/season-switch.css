@@ -72,6 +72,8 @@
   @media (min-width: 68.75em) {
     .parts-season-switch {
       inline-size: min(35rem, 50vw - 190px);
+      /* With large text the column is narrower than that. */
+      max-inline-size: 100%;
     }
     /* Where the switch stands, for both apps: they never part. */
     :is(.stride-season, .calendar-results):has(.parts-season-switch) {
