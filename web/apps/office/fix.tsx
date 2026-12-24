@@ -302,7 +302,7 @@ export function Fixes({
           sign: <Users />,
           action: go(
             "Review",
-            <Link to="/players" search={{ ...link, status: "review" }} />,
+            <Link to="/people" search={{ ...link, show: "decide" }} />,
             first,
           ),
         };

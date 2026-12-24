@@ -99,6 +99,7 @@ export async function prepareDiscord() {
           "/dashboard",
           "/profile",
           "/profiles",
+          "/people",
           "/teams",
           "/emojis",
         ].includes(target.pathname)

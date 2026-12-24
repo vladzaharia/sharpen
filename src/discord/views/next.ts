@@ -18,7 +18,7 @@ import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { type EmojiName, textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
-import { numberOf } from "../../people/facts";
+import { nameOf, numberOf } from "../../people/facts";
 import { teamClub } from "../../pictures/club";
 import {
   clashPicture,
@@ -253,17 +253,11 @@ export function ownPicture(
   line: ReturnType<typeof lineOf>,
 ) {
   const sql = context.core.storage.sql;
-  const person = sql
-    .exec<{ name: string }>(
-      "SELECT name FROM people WHERE id = ?",
-      mine.personId,
-    )
-    .one();
   const goalie = publishedSpot(sql, game.id, mine.personId)?.slot.startsWith(
     "G",
   );
   return yoursPicture(context.core, game, {
-    who: person.name,
+    who: nameOf(sql, mine.personId),
     number: numberOf(sql, mine.personId, game.team_id) || undefined,
     word: line
       ? `${line.pair ? "Pair" : "Line"} ${line.number}`

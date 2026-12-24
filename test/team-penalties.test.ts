@@ -618,6 +618,33 @@ describe("sources", () => {
     });
   });
 
+  const onDiscord = (c: Ctx, person: string, name: string) =>
+    c.sql.exec(
+      "INSERT INTO members (id, name) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name",
+      `1000000000000004${person.charCodeAt(0)}`,
+      name,
+    );
+
+  it("a teammate who takes a player's name on Discord does not take the penalty off them", () =>
+    inServer((c) => {
+      const g = c.game("g1", "2030-01-05");
+      c.apply(g, "upload", upload.slice(0, 1));
+      expect(c.rows("g1")).toMatchObject([{ person_id: "a" }]);
+      onDiscord(c, "b", " PLAYER  29 ");
+      c.apply(g, "upload", upload.slice(0, 1));
+      c.apply(c.game("g2", "2030-01-06"), "upload", upload.slice(0, 1));
+      expect(c.rows()).toMatchObject([{ person_id: "a" }, { person_id: "a" }]);
+    }));
+
+  it("an upload finds a player known only by a Discord name", () =>
+    inServer((c) => {
+      c.sql.exec("UPDATE people SET name = '' WHERE id = 'a'");
+      c.sql.exec("DELETE FROM player_league_links WHERE person_id = 'a'");
+      onDiscord(c, "a", "Player 29");
+      c.apply(c.game("g1", "2030-01-05"), "upload", upload.slice(0, 1));
+      expect(c.rows("g1")).toMatchObject([{ person_id: "a" }]);
+    }));
+
   it("the league replaces identical upload rows", async () => {
     await inServer((c) => {
       const g = c.game("g1", "2030-01-05");

@@ -1,5 +1,7 @@
 import { renderToStaticMarkup as html } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { Room } from "../shell/account/context";
+import { SweaterHead } from "../shell/account/sweater-head";
 import {
   Crest,
   deadlineMinutes,
@@ -242,9 +244,19 @@ describe("positions and number plates", () => {
     expect(html(<JerseyDisc number="00" />)).toContain(
       'aria-label="Jersey 00"',
     );
-    expect(html(<JerseyDisc number={null} />)).not.toMatch(
-      /Open spot|Jersey 0/,
+    // Without a number it is the plain plate with its dash, never an empty box.
+    const none = html(<JerseyDisc number={null} />);
+    expect(none).toContain("ui-plate__none");
+    expect(none).not.toMatch(/Open spot|Jersey 0|jersey-disc--blank|#/);
+    const head = html(
+      <Room.Provider
+        value={{ guild: "g", view: undefined, open() {}, back() {} }}
+      >
+        <SweaterHead name="Kim Lee" colors={{}} sweater="a" />
+      </Room.Provider>,
     );
+    expect(head).toContain("ui-plate__none");
+    expect(head).toContain("<b>Lee</b>");
     expect(html(<TacticalRink slots={[]} />)).toBe("");
     const out = html(
       <TacticalRink

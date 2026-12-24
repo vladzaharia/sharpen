@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { authUrl, publicUrl } from "../src/hosts.ts";
-import { openAccount } from "./account-controls.mjs";
+import { accountTrigger, openAccount } from "./account-controls.mjs";
 import { assertToastClear, fixtureMedia } from "./browser-media.mjs";
 import {
   guildId,
@@ -554,21 +554,29 @@ export async function checkNative(browser, origin) {
         assert.equal(new URL(href).origin, host, `${suffix}: ${href}`);
       await account.click();
       await panel.waitFor({ state: "hidden" });
-      // The account view takes the focus, on its way back to the settings.
-      await page
-        .getByRole("dialog", { name: "Sign-in and account", exact: true })
-        .getByRole("button", { name: "Settings", exact: true })
-        .and(page.locator(":focus"))
-        .waitFor();
+      // The account view takes the focus. It names no way back to Settings, which it did not
+      // come from.
+      const view = page.getByRole("dialog", {
+        name: "Sign-in and account",
+        exact: true,
+      });
+      await view.locator(":focus").waitFor();
+      assert.equal(
+        await view.getByRole("button", { name: "Back to Settings" }).count(),
+        0,
+      );
       await page
         .getByRole("heading", { name: "Sign-in methods", exact: true })
         .waitFor();
       await page
         .getByRole("link", { name: "Delete account", exact: true })
         .waitFor();
-      // Shut, it leaves the person on the card it was opened from.
+      // The card closed when the view opened. Shut, the view leaves the person on its button.
       await page.keyboard.press("Escape");
-      await account.and(page.locator(":focus")).waitFor();
+      await view.waitFor({ state: "hidden" });
+      assert.equal(await panel.isVisible(), false);
+      await accountTrigger(page).and(page.locator(":focus")).waitFor();
+      await openAccount(page);
       // The update row is with the device's own rows in the account panel.
       await panel.getByRole("button", { name: /^This / }).click();
       const update = page.getByRole("link", {

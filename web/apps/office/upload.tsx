@@ -215,7 +215,7 @@ export function UploadFile({
             <Link
               className={buttonClass({ wide: true })}
               disabled={busy}
-              to={kind === "schedule" ? "/games" : "/players"}
+              to={kind === "schedule" ? "/games" : "/people"}
               search={scopedSearch({}, guild, { team })}
             >
               {kind === "schedule" ? "Open games" : "Open players"}

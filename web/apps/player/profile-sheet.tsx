@@ -139,7 +139,7 @@ function Card({
       <div className="stride-season__none stride-me__card">
         <Sweater
           number={number}
-          name={person.registered || draft?.name ? first : undefined}
+          name={person.registered || draft?.name ? name : undefined}
           label={[name, number].filter(Boolean).join(", ") || "Your sweater"}
           colors={look.dark}
         />

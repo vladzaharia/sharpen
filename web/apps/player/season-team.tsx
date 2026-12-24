@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { Failure, Sweater } from "../../../packages/ui/src";
+import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
@@ -102,10 +103,17 @@ export function TeamRail({
               >
                 <Sweater
                   number={mate.numeral}
-                  name={mate.name.split(" ")[0]}
+                  name={mate.name}
                   colors={team?.jerseyColors?.home}
                 />
-                <b>{mate.mine ? "You" : mate.name.split(" ")[0]}</b>
+                <b>
+                  {mate.mine
+                    ? "You"
+                    : sweaterNameAmong(
+                        mate.name,
+                        mates.map(({ name }) => name),
+                      )}
+                </b>
               </Link>
             </li>
           ))}

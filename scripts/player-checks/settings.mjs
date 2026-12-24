@@ -183,7 +183,8 @@ async function checkSections(page, payload) {
   assert.equal(await rows.getByRole("link", { name: "My profile" }).count(), 0);
   assert.equal(await rows.locator("input").count(), 0);
   assert.equal(await dutyTeam(page).count(), 0);
-  // A phone shows the whole list at once.
+  // A phone shows the whole list at once, when the sheet has come up.
+  await settled(page);
   assert.ok(await inView(rows.getByRole("link").last()), "the list fits");
 }
 
@@ -235,7 +236,11 @@ async function responsiveSections(browser, origin) {
       await row.press("Enter");
       const inner = panel(page, title);
       await inner.waitFor();
-      await button(inner, "Back to Settings").press("Enter");
+      // The way back is the first thing to reach.
+      const back = button(inner, "Back to Settings");
+      await back.and(page.locator(":focus")).waitFor();
+      await settled(page);
+      await back.press("Enter");
       await sheet(page).waitFor();
       await row.and(page.locator(":focus")).waitFor();
     }

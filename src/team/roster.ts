@@ -1,5 +1,6 @@
 import { SCRATCH as SCRATCH_WORD } from "../copy";
 import { InputError } from "../errors";
+import { namesOf, spellingsOf } from "../people/facts";
 import {
   heldAnswersFor,
   registeredAnswers,
@@ -614,13 +615,6 @@ function generate(
   return { slots: [...slots, ...others], hash };
 }
 
-const nameOf = (sql: Sql, personId: string | null) =>
-  (personId &&
-    sql
-      .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
-      .toArray()[0]?.name) ||
-  "Player";
-
 /** The review note a changed start time leaves; publishing the lineup clears it (design 7.6). */
 export const TIME_CHANGED = "Time changed";
 
@@ -685,10 +679,18 @@ export function markTimeChanged(sql: Sql, gameId: string) {
   );
 }
 
-const review = (sql: Sql, slots: RosterSlot[]) =>
-  slots
-    .filter((s) => s.vacatedBy && !s.personId)
-    .map((s) => `${nameOf(sql, s.vacatedBy)} is out · ${slotWords(s.slot)}`);
+const review = (sql: Sql, slots: RosterSlot[]) => {
+  const vacated = slots.flatMap((s) =>
+    s.vacatedBy && !s.personId ? [{ by: s.vacatedBy, slot: s.slot }] : [],
+  );
+  const names = namesOf(
+    sql,
+    vacated.map((s) => s.by),
+  );
+  return vacated.map(
+    (s) => `${names.get(s.by) ?? "Player"} is out · ${slotWords(s.slot)}`,
+  );
+};
 
 const same = (a: RosterSlot[], b: RosterSlot[]) => {
   const key = (slots: RosterSlot[]) =>
@@ -925,6 +927,7 @@ export function rosterRankedMany(
   const changed = new Set(personIds);
   if (!changed.size || !hasRosters(sql)) return;
   const seconds = Math.floor(now / 1000);
+  const names = namesOf(sql, [...changed]);
   for (const { game_id } of sql
     .exec<{ game_id: string }>(
       `SELECT rosters.game_id FROM rosters JOIN games ON games.id = rosters.game_id
@@ -938,7 +941,7 @@ export function rosterRankedMany(
       .flatMap((slot) =>
         slot.personId && changed.has(slot.personId) ? [slot.personId] : [],
       )
-      .map((id) => `${nameOf(sql, id)}${POSITIONS_CHANGED}`)
+      .map((id) => `${names.get(id) ?? "Player"}${POSITIONS_CHANGED}`)
       .filter((note) => !roster.needsReview.includes(note));
     if (notes.length)
       sql.exec(
@@ -989,12 +992,7 @@ function checkRevision(sql: Sql, roster: Roster, revision: number) {
 export function changedBy(sql: Sql, roster: Roster) {
   const name =
     roster.updatedBy &&
-    sql
-      .exec<{ name: string }>(
-        "SELECT name FROM people WHERE id = ?",
-        roster.updatedBy,
-      )
-      .toArray()[0]?.name;
+    spellingsOf(sql, [roster.updatedBy]).get(roster.updatedBy)?.[0];
   return name ? `Lineup changed by ${name}` : "Lineup changed";
 }
 

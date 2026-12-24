@@ -35,9 +35,9 @@ export const OFFICE_PAGES = {
     "apps/office/games-table.tsx",
   ],
   "/games/$gameId": ["apps/office/game-panel.tsx", "apps/office/game-face.tsx"],
-  "/players": [
-    "apps/office/players.tsx",
-    "apps/office/player-filters.tsx",
+  "/people": [
+    "apps/office/people.tsx",
+    "apps/office/people-filters.tsx",
     "apps/office/person.tsx",
   ],
   "/league": ["apps/office/league.tsx"],

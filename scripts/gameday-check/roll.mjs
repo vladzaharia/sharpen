@@ -50,7 +50,7 @@ export async function run(h, size) {
         `${name} is ${box?.width}x${box?.height}`,
       );
     }
-    assert.equal(await kim.getAttribute("aria-label"), "Kim, 19, not marked");
+    assert.equal(await kim.getAttribute("aria-label"), "Lee, 19, not marked");
     const find = await button(p, "Find player").boundingBox();
     assert.ok(find && find.width >= 44 && find.height >= 44);
     await shot(t, "rollcall");
@@ -98,7 +98,7 @@ export async function run(h, size) {
       await mode(p, chosen);
       const sent = await t.written(() => kim.click());
       assert.equal(sent.status, status);
-      assert.equal(await kim.getAttribute("aria-label"), `Kim, 19, ${words}`);
+      assert.equal(await kim.getAttribute("aria-label"), `Lee, 19, ${words}`);
       still(
         await h.placed(kim),
         place,

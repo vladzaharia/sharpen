@@ -341,7 +341,7 @@ export async function run(h, size) {
       await p.getByText("15 minutes late").first().waitFor();
     else
       await p
-        .getByRole("button", { name: /Jo.*late/i })
+        .getByRole("button", { name: /Park.*late/i })
         .first()
         .waitFor();
     assert.equal(fake.state.posts.length, 0);

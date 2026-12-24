@@ -485,6 +485,9 @@ const CALLS: Record<string, Owner> = {
     "profile",
     "profileDirectory",
     "registeredDirectory",
+    // They answer each viewer's own half: with Teams off only the skaters of a sharpener.
+    "peopleList",
+    "peoplePerson",
     "submitProfile",
     "submit",
     "mutate",
@@ -507,6 +510,7 @@ const CALLS: Record<string, Owner> = {
     // Platform controls work independently of the server's module switches.
     "platformSuspend",
     "platformHone",
+    "platformPeople",
     "platformCredits",
     "platformGrant",
     "platformFilmCharges",
@@ -532,6 +536,7 @@ const CALLS: Record<string, Owner> = {
     "teamSeason",
     "teamRules",
     "teamPlayers",
+    "peopleMatches",
     "teamJoinPreview",
     "teamJoinPeople",
     "teamPage",

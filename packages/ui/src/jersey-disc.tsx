@@ -14,7 +14,8 @@ const STATES: Record<RollCall, { word: string; state: PlateState }> = {
 };
 
 /** Keep "0", "00" and missing numbers distinct. An unnumbered player
- * keeps the same space in a list. Only an explicit gap is an open seat. */
+ * has the plain plate, which says nothing. Only an explicit gap is an open
+ * seat. */
 export function JerseyDisc({
   number,
   size = 32,
@@ -45,11 +46,9 @@ export function JerseyDisc({
     `jersey-disc--${size}`,
     `jersey-disc--${variant}`,
     roll && `jersey-disc--${rollCall}`,
-    vacant && "jersey-disc--blank",
   ]
     .filter(Boolean)
     .join(" ");
-  if (vacant) return <span ref={ref} className={className} aria-hidden />;
   return (
     <Plate
       ref={ref}
@@ -57,7 +56,7 @@ export function JerseyDisc({
       number={digits}
       me={variant === "me"}
       state={gap ? "open" : roll?.state}
-      label={label}
+      label={vacant ? undefined : label}
     />
   );
 }

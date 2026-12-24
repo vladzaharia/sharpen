@@ -190,8 +190,8 @@ describe("redirect table", () => {
     ],
     [
       "https://stride.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
-      "https://frontoffice.sharpen.here/profile?guild=100000000000000002&id=100000000000000041",
-      302,
+      "https://stride.sharpen.here/people?guild=100000000000000002&player=100000000000000041",
+      301,
       "dashboard person",
     ],
     // My apps

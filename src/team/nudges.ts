@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { spellingsOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import {
@@ -732,12 +733,7 @@ function changeReady(
         mine,
         who.askId,
         reask && mine && mine.set_by !== who.personId
-          ? sql
-              .exec<{ name: string }>(
-                "SELECT name FROM people WHERE id = ?",
-                mine.set_by,
-              )
-              .toArray()[0]?.name
+          ? spellingsOf(sql, [mine.set_by]).get(mine.set_by)?.[0]
           : undefined,
       ),
     ),

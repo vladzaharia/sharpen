@@ -19,7 +19,7 @@ export type Facts = {
   steps: GoalStep[];
   /** Our scorers, each once. */
   scorers: string[];
-  me: { first?: string; numeral?: string | null };
+  me: { first?: string; name?: string; numeral?: string | null };
   /** The first goal I scored. */
   goal?: GoalStep;
   night?: {

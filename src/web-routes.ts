@@ -95,6 +95,7 @@ const operatorPages = [
   "/settings",
   "/setup",
   "/profiles",
+  "/people",
   "/teams",
   "/games",
   "/players",

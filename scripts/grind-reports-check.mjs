@@ -46,7 +46,8 @@ export async function checkGrindReports({
       link,
     );
     assert.equal(player.searchParams.get("guild"), guild);
-    assert.equal(player.searchParams.get("id"), person.id);
+    assert.equal(player.pathname, "/people");
+    assert.equal(player.searchParams.get("player"), person.id);
     const personal = await csv("sharpen-people.csv");
     assert.ok(personal.startsWith('"Person","Discord ID"'));
     assert.ok(personal.includes('"\u0027  =2+3,""test"""'));

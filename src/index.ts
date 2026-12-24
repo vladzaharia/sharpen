@@ -137,6 +137,7 @@ import { InputError } from "./model";
 import { selectNapkin } from "./napkin-preview";
 import { accountReturn, nativeDocument } from "./native-apps";
 import { CANONICAL_ORIGIN } from "./origin";
+import { peopleAddress } from "./people/address";
 import { platformRoute } from "./platform-routes";
 import { playerActionRoute } from "./player-action-routes";
 import { playerRoute } from "./player-routes";
@@ -416,6 +417,8 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   const owner = ownerOf(path + url.search);
   const page = path === "/apps" || owner === "admin" || dashboardPage(path);
   if (!page) return null;
+  const people = peopleAddress(path, url.searchParams);
+  if (people) return Response.redirect(`${url.origin}${people}`, 301);
   if (owner === role) return null;
   // Apps pinned on the apex keep their old paths; the client decides what to show.
   if (role === "apex" && legacyAppRole(path)) return null;

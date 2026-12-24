@@ -15,6 +15,7 @@ import {
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { lateMinutesWords } from "../../../../src/copy";
 import { moduleOn } from "../../../../src/core/module-registry";
 import type { WhosIn } from "../../../../src/team/whos-in";
@@ -165,6 +166,7 @@ export function MyLine({ hero }: { hero: Hero }) {
       number: lineup.goalie.numeral || null,
     });
   if (!line.length) return null;
+  const names = line.map(({ name }) => name ?? "");
   const [, kind, place] = /^([LDG])(\d+)$/.exec(lineup.label) ?? [];
   return (
     <div className="stride-next__ice">
@@ -177,7 +179,10 @@ export function MyLine({ hero }: { hero: Hero }) {
               ? `Pair ${place}`
               : undefined
         }
-        line={line}
+        line={line.map((place) => ({
+          ...place,
+          name: place.name && sweaterNameAmong(place.name, names),
+        }))}
         colors={kitOf(game, me)}
         label={game.spot ?? "Your line"}
       />

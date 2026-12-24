@@ -17,6 +17,7 @@ const suites = [
   "gameday-browser-check",
   "rules-browser-check",
   "office-games-check",
+  "office-people-check",
   "tour-browser-check",
   "tour-content-browser-check",
   "tours-browser-check",
@@ -40,16 +41,20 @@ const suites = [
   "first-paint-check",
 ];
 
+// A runner's limit is 20 minutes. A group that comes past 15 gives a suite to a shorter one.
 const groups = {
   profile: {
-    suites: ["profile-browser-check", "brand-kit-check"],
+    suites: ["profile-browser-check", "office-people-check", "brand-kit-check"],
   },
   "gameday-1": {
     suites: ["gameday-browser-check"],
     gameDayShard: "1/3",
   },
   "hone-1": { suites: ["hone-browser-check"], honeShard: "1/2" },
-  "hone-2": { suites: ["hone-browser-check"], honeShard: "2/2" },
+  "hone-2": {
+    suites: ["hone-browser-check", "site-browser-check"],
+    honeShard: "2/2",
+  },
   hone: { suites: ["hone-browser-check"] },
   identity: {
     suites: [
@@ -57,6 +62,9 @@ const groups = {
       "email-sign-in-browser-check",
       "sign-in-methods-browser-check",
       "posted-forms-browser-check",
+      "scan-browser-check",
+      "grind-pair-check",
+      "platform-browser-check",
     ],
   },
   "gameday-2": {
@@ -76,7 +84,7 @@ const groups = {
     playerShard: "2/3",
   },
   "players-3": {
-    suites: ["player-browser-check", "scan-browser-check", "grind-pair-check"],
+    suites: ["player-browser-check"],
     playerShard: "3/3",
   },
   players: {
@@ -92,7 +100,7 @@ const groups = {
     ],
   },
   parts: { suites: ["parts-shots --check"] },
-  settings: { suites: ["settings-browser-check"] },
+  settings: { suites: ["settings-browser-check", "modules-browser-check"] },
   reach: {
     suites: [
       "first-paint-check",
@@ -104,7 +112,6 @@ const groups = {
   guides: {
     suites: [
       "docs-browser-check",
-      "site-browser-check",
       "tour-browser-check",
       "tour-content-browser-check",
       "tours-browser-check",

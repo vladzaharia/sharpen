@@ -557,7 +557,7 @@ try {
     const everywhere = await openOffice(page);
     for (const [group, labels] of [
       ["settings", ["Time zone", "Channels"]],
-      ["team", ["Players", "Teams"]],
+      ["team", ["People", "Teams"]],
       ["sharpening", ["Sessions", "Offers"]],
       ["ice", ["Area and rinks", "Weekly posts"]],
     ]) {
@@ -666,8 +666,8 @@ try {
         .getAttribute("href"),
       origin,
     );
-    assert.equal(registered.pathname, "/profiles");
-    assert.equal(registered.searchParams.get("registered"), "1");
+    assert.equal(registered.pathname, "/people");
+    assert.equal(registered.searchParams.get("show"), "registered");
     assert.equal(registered.searchParams.get("guild"), "100000000000000009");
     const served = fixture.people.filter((person) => person.completed > 0);
     for (const [group, label, file] of [
@@ -1182,7 +1182,9 @@ try {
     assert.equal(dismissed.outcome, "dismissed");
     await actionsFor("Alex").waitFor({ state: "detached" });
     // The refreshed list can arrive before Back finishes dismissing the task.
-    await page.waitForFunction(() => !window.history.state?.workDialog);
+    await page.waitForFunction(
+      () => !window.history.state?.workDialog && !window.history.state?.layers,
+    );
     assert.deepEqual(hollows, stockBefore);
     // Inventory is a separate operation. Enabled but empty is still unavailable.
     const requested = hollows.find((item) => item.id === resolved.hollow);
@@ -1277,7 +1279,6 @@ try {
     ];
     const teamLinks = [
       "Games",
-      "Players",
       "Teams",
       "League",
       "Rulebook",

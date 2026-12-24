@@ -22,7 +22,7 @@ export function MePage() {
     <OwnPage />
   ) : (
     <PlayerPage title={MY_PROFILE} kind="own" className="app-content">
-      <PersonalProfile selfOnly memberApp />
+      <PersonalProfile memberApp />
     </PlayerPage>
   );
 }

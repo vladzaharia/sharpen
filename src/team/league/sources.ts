@@ -35,6 +35,8 @@ export type SourceDescriptor = {
   /** The league this source identifies, with its current reference first and earlier stored references after it. */
   league?: { refs: readonly [string, ...string[]]; rulebook?: BookId };
   zone: string;
+  /** The league's own mark as one path on a 24 box, drawn in the text colour. */
+  mark?: string;
   scopes: Partial<Record<"schedule" | "full", readonly Capability[]>>;
   politeness: {
     minGapMs: number;

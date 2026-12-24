@@ -1,4 +1,5 @@
 import { InputError } from "../../errors";
+import { namesOf } from "../../people/facts";
 import { sha256Hex } from "../../sha256";
 import { refreshHone } from "../hone";
 import { teamMembership } from "../league/matching";
@@ -37,22 +38,27 @@ function check(
 function players(sql: Sql, team: string) {
   const ids = teamMembership(sql, team).map((m) => m.personId);
   const number = teamNumbers(sql, team);
+  const called = namesOf(sql, ids);
   return sql
     .exec<{
       id: string;
-      name: string;
       number: string;
       account: string | null;
     }>(
-      `SELECT p.id,p.name,coalesce(p.number,'') number,f.discord_id account FROM people p
+      `SELECT p.id,coalesce(p.number,'') number,f.discord_id account FROM people p
        LEFT JOIN profiles f ON f.person_id=p.id LEFT JOIN members m ON m.id=f.discord_id
        WHERE p.merged_into IS NULL AND m.left_at IS NULL
          AND p.id IN (SELECT value FROM json_each(?))
-       ORDER BY p.name COLLATE NOCASE,p.id`,
+       ORDER BY p.id`,
       JSON.stringify(ids),
     )
     .toArray()
-    .map((p) => ({ ...p, number: number(p.id, p.number) }));
+    .map((p) => ({
+      ...p,
+      name: called.get(p.id) ?? "Player",
+      number: number(p.id, p.number),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // Resolve candidate colors in one read for the current audience. Keep an

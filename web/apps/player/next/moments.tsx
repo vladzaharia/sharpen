@@ -169,7 +169,8 @@ export function FinalBody({ job }: { job: GameJob }) {
   const score = scoreOf(game);
   const { lede, lines, say } = finalWords(game, now);
   const mvp = game.guest ? null : game.result?.mvp;
-  const best = !!mvp && mvp === me?.name;
+  const best =
+    !!mvp && !!me?.personId && game.result?.mvpPersonId === me.personId;
   const number = numberOf(game, me);
   const sharing = useSharePage(
     `${playerPaths.game.replace("$gameId", encodeURIComponent(game.id))}?${new URLSearchParams(Object.entries(clubSearch(guild)).filter(([, value]) => value) as [string, string][])}`,

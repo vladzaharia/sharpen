@@ -171,6 +171,7 @@ function fixture(rank: "captain" | "alternate" = "captain") {
     hasContact: true,
     suspended: false,
     removable: false,
+    known: { discord: null, league: null, missing: null },
   }));
   const roster = {
     viewer: { ...viewer },

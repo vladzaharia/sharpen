@@ -1,6 +1,6 @@
 import { REQUEST_OUT_OF_DATE } from "../copy";
 import { InputError } from "../errors";
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import { withdrawBlockedSkates } from "./coaching/practice";
 import type { Who } from "./games";
 import { teamMembership } from "./league/matching";
@@ -62,9 +62,10 @@ export function blockList(sql: Sql, who: Who, roles: RankRoles): BlockList {
     const ids = teamMembership(sql, id).map((m) => m.personId);
     const skaters = usesPositions(sql, id);
     const numbers = numbersOf(sql, ids, id);
-    for (const row of sql.exec<{ personId: string; name: string }>(
+    const names = namesOf(sql, ids);
+    for (const row of sql.exec<{ personId: string }>(
       `
-      SELECT p.id AS personId,p.name FROM people p JOIN profiles a ON a.person_id=p.id
+      SELECT p.id AS personId FROM people p JOIN profiles a ON a.person_id=p.id
       WHERE a.discord_id<>? AND p.id IN (SELECT value FROM json_each(?)) AND p.merged_into IS NULL`,
       who.actorId,
       JSON.stringify(ids),
@@ -79,7 +80,7 @@ export function blockList(sql: Sql, who: Who, roles: RankRoles): BlockList {
           ...row,
           number: numbers.get(row.personId) ?? "",
           team: id,
-          name: row.name.trim() || "Player",
+          name: names.get(row.personId) ?? "Player",
           ...(position ? { position } : {}),
           ...(mark === "captain" || mark === "alternate" ? { mark } : {}),
         });

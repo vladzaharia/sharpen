@@ -1,3 +1,4 @@
+import { spellingsOf } from "../people/facts";
 import {
   gameIssues,
   type Issue,
@@ -64,14 +65,7 @@ function claimant(sql: Sql, game: OpenGame, kind: string, key?: string) {
       (JSON.parse(r.detail) as { key?: string }).key === key,
   );
   if (!row?.claimed_by) return null;
-  return (
-    sql
-      .exec<{ name: string }>(
-        "SELECT name FROM people WHERE id = ?",
-        row.claimed_by,
-      )
-      .toArray()[0]?.name ?? null
-  );
+  return spellingsOf(sql, [row.claimed_by]).get(row.claimed_by)?.[0] ?? null;
 }
 
 /**

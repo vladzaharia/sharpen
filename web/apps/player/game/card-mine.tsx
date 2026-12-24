@@ -84,7 +84,7 @@ export function GoalCard(part: Part) {
           y={-1}
           size={square ? 37 : 74}
           number={goal.ours?.numeral ?? me.numeral}
-          name={me.first}
+          name={me.name}
           color={us.colour}
         />
       </g>
@@ -119,7 +119,7 @@ export function NightCard(part: Part) {
           size={square ? 53 : 104}
           ink={light.ink}
           number={me.numeral}
-          name={me.first}
+          name={me.name}
           color={us.colour}
         />
       </g>
@@ -199,7 +199,7 @@ export function SeasonCard(part: Part) {
           size={square ? 45 : 53}
           ink={light.ink}
           number={me.numeral}
-          name={me.first}
+          name={me.name}
           color={us.colour}
         />
       </g>
