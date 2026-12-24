@@ -1,42 +1,40 @@
 @layer screens {
-  .hrf {
+  .hone-frame {
     display: grid;
     align-content: start;
     min-width: 0;
     min-height: 100%;
     container-type: inline-size;
   }
-  .hrf .ui-stack__block {
+  .hone-frame .ui-stack__block {
     --edge-foot: calc(100cqi * var(--tan));
   }
-  .hrf .ui-stack__body {
+  .hone-frame .ui-stack__body {
     gap: 10px;
     padding-bottom: calc(100cqi * var(--tan) + 16px);
   }
-  .hrf .ui-stack__body > .ui-slab {
+  .hone-frame .ui-stack__body > .ui-slab {
     max-width: 30rem;
   }
-  .hrf-picker {
+  .hone-frame__picker {
     max-width: 30rem;
   }
 
   /* The mark stands on a black tab that comes in from the edge */
-  .hrf .ui-strip__sign {
+  .hone-frame .ui-strip__sign {
     margin: -6px 0 -6px calc(var(--pad) * -1);
     padding: 9px 18px 9px var(--pad);
-    background: #000;
-    color: var(--hone);
+    background: var(--black);
     clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
   }
 
-  .hrf .ui-strip__sign .hone-mark__plus {
-    --plus: #12e8ca;
+  .hone-frame .ui-strip__sign .hone-mark__plus {
     --plus-room: 0;
     --plus-tag: transparent;
   }
 
   /* The choice of a game */
-  .hrf-games {
+  .hone-frame__games {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
@@ -44,16 +42,16 @@
     max-width: 30rem;
     color: var(--ink);
   }
-  .hrf-games > .ui-slab {
+  .hone-frame__games > .ui-slab {
     --thumb-fill: var(--snow);
   }
 
   /* The result */
-  .hrf-rate {
+  .hone-frame__rate {
     width: min(100%, 23rem);
     margin-top: calc(100cqi * var(--tan) * 0.4);
   }
-  .hrf-skill {
+  .hone-frame__skill {
     display: inline-flex;
     align-items: center;
     justify-self: start;
@@ -71,12 +69,12 @@
     transform: skewY(var(--slope));
     transform-origin: 0 100%;
   }
-  button.hrf-skill {
+  .hone-frame__skill:is(button) {
     cursor: pointer;
   }
 
   /* The plays by game */
-  .hrf-plot {
+  .hone-frame__plot {
     --who: 58px;
     --tally: 54px;
     --mark: 44px;
@@ -86,45 +84,45 @@
     transform: skewY(var(--slope));
     transform-origin: 0 0;
   }
-  .hrf-plot::before {
+  .hone-frame__plot::before {
     content: "";
     position: absolute;
     z-index: 0;
     inset-block: 0;
     left: calc(var(--who) + (100% - var(--who) - var(--tally)) * 0.38 - 4px);
     width: 8px;
-    background: var(--rink-blue, #2f61c4);
+    background: var(--rink-blue);
   }
-  .hrf-plot__head,
-  .hrf-plot__game {
+  .hone-frame__plot-head,
+  .hone-frame__plot-game {
     display: grid;
     grid-template-columns:
       var(--who) minmax(0, 0.38fr) minmax(0, 0.62fr)
       var(--tally);
     margin: 0;
   }
-  .hrf-plot__head {
+  .hone-frame__plot-head {
     height: 28px;
     font: 800 0.9375rem / 1.2 var(--heading);
     font-stretch: 86%;
   }
-  .hrf-plot__head > :first-child {
+  .hone-frame__plot-head > :first-child {
     grid-column: 2;
     padding-right: 14px;
     text-align: right;
   }
-  .hrf-plot__head > :last-child {
+  .hone-frame__plot-head > :last-child {
     padding-left: 14px;
   }
-  .hrf-plot__game {
+  .hone-frame__plot-game {
     align-items: center;
     min-height: 78px;
     padding-block: 8px;
   }
-  .hrf-plot__game + .hrf-plot__game {
+  .hone-frame__plot-game + .hone-frame__plot-game {
     border-top: 1px solid color-mix(in srgb, currentcolor 22%, transparent);
   }
-  .hrf-plot__who {
+  .hone-frame__plot-who {
     display: grid;
     gap: 4px;
     justify-items: start;
@@ -133,13 +131,13 @@
     font-stretch: 84%;
     white-space: nowrap;
   }
-  .hrf-plot__game > em {
+  .hone-frame__plot-game > em {
     justify-self: end;
     font: 850 1.25rem / 1 var(--heading);
     font-stretch: 74%;
     white-space: nowrap;
   }
-  .hrf-plot__game ul {
+  .hone-frame__plot-game ul {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
@@ -147,10 +145,10 @@
     padding: 0 14px;
     list-style: none;
   }
-  .hrf-plot__game ul:first-of-type {
+  .hone-frame__plot-game ul:first-of-type {
     justify-content: end;
   }
-  .hrf-plot__game button {
+  .hone-frame__plot-game button {
     display: grid;
     justify-items: center;
     align-content: center;
@@ -163,46 +161,46 @@
     color: inherit;
     cursor: pointer;
   }
-  .hrf-plot__game i {
+  .hone-frame__plot-game i {
     display: grid;
     place-items: center;
     width: 38px;
     height: 28px;
     border: 2px solid currentcolor;
     transform: skewX(calc(var(--slope) * 1.6));
-    animation: hrf-mark 380ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+    animation: hone-frame__mark 380ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
   }
-  .hrf-plot__game i svg {
+  .hone-frame__plot-game i svg {
     width: 18px;
     height: 18px;
     stroke-width: 3.5;
   }
-  .hrf-plot__game [data-made] i {
+  .hone-frame__plot-game [data-made] i {
     border-color: var(--ink);
     background: var(--ink);
     color: var(--hone);
   }
-  .hrf-plot__game button:hover i {
+  .hone-frame__plot-game button:hover i {
     translate: 0 -2px;
   }
-  .hrf-plot__game small {
+  .hone-frame__plot-game small {
     font: 650 0.875rem / 1.1 var(--body);
     font-variant-numeric: tabular-nums;
   }
-  @keyframes hrf-mark {
+  @keyframes hone-frame__mark {
     from {
       scale: 1 0.1;
     }
   }
 
   /* No result */
-  .hrf-ice {
+  .hone-frame__ice {
     display: grid;
     place-items: center;
     margin: calc(100cqi * var(--tan) * 0.4) calc(var(--pad-r) * -1) 0
       calc(var(--pad) * -1);
     padding: calc(100cqi * var(--tan) * 0.94 + 2px) 0;
-    background: #0c1113;
+    background: var(--black);
     clip-path: polygon(
       0 calc(100cqi * var(--tan)),
       100% 0,
@@ -210,68 +208,69 @@
       0 100%
     );
   }
-  .hrf-ice__marks {
+  .hone-frame__ice-marks {
     fill: none;
-    stroke: var(--rink-red);
+    stroke: var(--ice-red);
+    stroke-opacity: 0.6;
     stroke-width: 0.5;
     opacity: 0.8;
   }
-  .hrf-ice__marks [data-blue] {
+  .hone-frame__ice-marks [data-blue] {
     stroke: var(--rink-blue);
+    stroke-opacity: 1;
   }
-  .hrf-ice__marks [data-dot] {
-    fill: var(--rink-red);
+  .hone-frame__ice-marks [data-dot] {
+    fill: var(--ice-red);
+    fill-opacity: 0.6;
     stroke: none;
   }
-  .hrf-ice__marks path {
-    fill: #21384d;
+  .hone-frame__ice-marks path {
+    fill: var(--rink-us);
   }
-  .hrf-ice svg {
+  .hone-frame__ice svg {
     width: min(94%, 34rem);
-    --rink-red: #8f3a42;
-    --rink-blue: #3565a8;
   }
-  .hrf-ice rect {
-    fill: #171e21;
-    stroke: #56646a;
+  .hone-frame__ice rect {
+    fill: var(--waiting);
+    stroke: var(--rink-boards);
     stroke-width: 0.9;
   }
-  .hrf-act {
+  .hone-frame__act {
     align-self: start;
     margin-top: 8px;
   }
 
   /* Beside the page, and under it where there is no room */
-  .hrf-below {
+  .hone-frame__below {
     padding: 8px var(--pad) calc(var(--pad) * 1.5);
   }
-  .hrf-side {
+  .hone-frame__side {
     display: grid;
     gap: 28px;
     min-width: 0;
     container-type: inline-size;
   }
-  .hrf-side h2 {
+  .hone-frame__side h2 {
     margin: 0;
     font: 850 var(--t-title) / 1.1 var(--heading);
     font-stretch: 78%;
   }
-  .hrf-clips {
+  .hone-frame__clips {
     display: grid;
     gap: 14px;
   }
-  .hrf-clips > header {
+  .hone-frame__clips > header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: 24px;
     align-items: center;
     min-height: 48px;
   }
-  .hrf-clips > header .ui-slab {
+  .hone-frame__clips > header .ui-slab {
     justify-self: end;
     width: min(100%, 22rem);
   }
-  .hrf-clips > ul {
+  .hone-frame__clips > ul {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 6px;
@@ -279,7 +278,7 @@
     padding: 0;
     list-style: none;
   }
-  .hrf-clips button {
+  .hone-frame__clips button {
     display: grid;
     gap: 6px;
     width: 100%;
@@ -291,11 +290,11 @@
     text-align: start;
     cursor: pointer;
   }
-  .hrf-clips .ui-slab {
+  .hone-frame__clips .ui-slab {
     --thumb-fill: var(--hone);
-    --thumb-ink: #000;
+    --thumb-ink: var(--black);
   }
-  .hrf-clips__still {
+  .hone-frame__clips-still {
     --ratio: 1.45;
     width: 100%;
     position: relative;
@@ -309,31 +308,33 @@
       0 100%
     );
   }
-  .hrf-clips__still > .hone-room__row-still,
-  .hrf-clips__still > .hone-room__row-still > * {
+  .hone-frame__clips-still > .hone-room__row-still,
+  .hone-frame__clips-still > .hone-room__row-still > * {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
   }
-  .hrf-clips__still .hone-room__row-still > .hone-still {
+  .hone-frame__clips-still .hone-room__row-still > .hone-still {
     width: 100%;
   }
-  .hrf-clips__still > small {
+  .hone-frame__clips-still > small {
     position: absolute;
     left: 0;
     bottom: 0;
     padding: 5px 14px 5px 8px;
-    background: #000;
-    color: #fff;
+    background: var(--black);
+    color: var(--white);
     font: 700 0.875rem / 1.1 var(--body);
     font-variant-numeric: tabular-nums;
     clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
   }
-  .hrf-clips li:first-child:nth-last-child(odd) {
+  .hone-frame__clips li:first-child:nth-last-child(odd) {
     grid-column: 1 / -1;
   }
-  .hrf-clips li:first-child:nth-last-child(odd) .hrf-clips__still {
+  .hone-frame__clips
+    li:first-child:nth-last-child(odd)
+    .hone-frame__clips-still {
     --ratio: 2.2;
     clip-path: polygon(
       0 calc(100cqi * var(--tan)),
@@ -342,23 +343,23 @@
       0 100%
     );
   }
-  .hrf-clips__word {
+  .hone-frame__clips-word {
     display: inline-flex;
     align-items: center;
     gap: 8px;
   }
-  .hrf-clips__word [data-missed] {
+  .hone-frame__clips-word [data-missed] {
     color: var(--danger);
   }
 
-  .hrf-also {
+  .hone-frame__also {
     display: grid;
   }
-  .hrf-also > h2 {
+  .hone-frame__also > h2 {
     margin-bottom: 10px;
   }
-  .hrf-also > button,
-  .hrf-also summary {
+  .hone-frame__also > button,
+  .hone-frame__also summary {
     display: grid;
     grid-template-columns: 24px minmax(0, 1fr) auto auto;
     align-items: center;
@@ -374,46 +375,48 @@
     list-style: none;
     cursor: pointer;
   }
-  .hrf-also summary::-webkit-details-marker {
+  .hone-frame__also summary::-webkit-details-marker {
     display: none;
   }
-  .hrf-also > * + :is(button, details) {
+  .hone-frame__also > * + :is(button, details) {
     border-top: 1px solid var(--rule);
   }
-  .hrf-also > h2 + :is(button, details) {
+  .hone-frame__also > h2 + :is(button, details) {
     border-top: 0;
   }
-  .hrf-also small {
+  .hone-frame__also small {
     grid-column: 3;
     color: var(--muted);
     font: 500 0.875rem / 1.2 var(--body);
   }
-  .hrf-also summary > :last-child,
-  .hrf-also > button > :last-child {
+  .hone-frame__also summary > :last-child,
+  .hone-frame__also > button > :last-child {
     grid-column: 4;
     color: var(--muted);
   }
-  .hrf-also details[open] > summary > :last-child {
-    rotate: 180deg;
+  .hone-frame__also details[open] > summary > :last-child {
+    rotate: 0.5turn;
   }
-  .hrf-also__body {
+  .hone-frame__also-body {
     display: grid;
     gap: 20px;
     min-width: 0;
     padding: 4px 0 20px;
   }
-  .hrf-also__body h2 {
+  .hone-frame__also-body h2 {
     font-size: var(--t-lead);
   }
 
   @container (min-width: 768px) {
-    .hrf-clips > ul {
+    .hone-frame__clips > ul {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    .hrf-clips li:first-child:nth-last-child(odd) {
+    .hone-frame__clips li:first-child:nth-last-child(odd) {
       grid-column: auto;
     }
-    .hrf-clips li:first-child:nth-last-child(odd) .hrf-clips__still {
+    .hone-frame__clips
+      li:first-child:nth-last-child(odd)
+      .hone-frame__clips-still {
       --ratio: 1.45;
       clip-path: polygon(
         0 calc(100cqi * var(--tan) * 0.33),
@@ -424,29 +427,29 @@
     }
   }
   @container (min-width: 600px) {
-    .hrf-plot {
+    .hone-frame__plot {
       --who: 96px;
       --tally: 78px;
       --mark: 58px;
     }
-    .hrf-plot__head {
+    .hone-frame__plot-head {
       font-size: 1.0625rem;
     }
-    .hrf-plot__game {
+    .hone-frame__plot-game {
       min-height: 104px;
     }
   }
   @container (max-width: 18rem) {
-    .hrf-plot {
+    .hone-frame__plot {
       --who: 0px;
       --tally: 0px;
     }
-    .hrf-plot__who {
+    .hone-frame__plot-who {
       grid-column: 1 / -1;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .hrf-plot__game i {
+    .hone-frame__plot-game i {
       animation: none;
     }
   }
@@ -454,7 +457,7 @@
 
 @layer features {
   /* The page brings its own top. */
-  .old-page.old-page--own:has(.hrf) {
+  .old-page.old-page--own:has(.hone-frame) {
     padding-block-start: 0;
   }
 }

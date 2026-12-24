@@ -64,7 +64,7 @@ function Marks() {
   const ends = [31, 169].flatMap((x) => [20.5, 64.5].map((y) => [x, y]));
   const dots = [80, 120].flatMap((x) => [20.5, 64.5].map((y) => [x, y]));
   return (
-    <g className="hrf-ice__marks">
+    <g className="hone-frame__ice-marks">
       <circle cx="100" cy="42.5" r="15" data-blue="" />
       {ends.map(([x, y]) => (
         <circle key={`${x}-${y}`} cx={x} cy={y} r="15" />
@@ -120,7 +120,7 @@ function Games({
     ...dates.map((d) => ({ id: d.id, name: day(d.at), title: d.title })),
   ];
   return (
-    <div className="hrf-games">
+    <div className="hone-frame__games">
       <Slab
         label="Game"
         buttons
@@ -170,14 +170,14 @@ function Skill({
   choose: (key: Metric) => void;
 }) {
   const { name } = topics[focus.key];
-  if (findings.length < 2) return <h3 className="hrf-skill">{name}</h3>;
+  if (findings.length < 2) return <h3 className="hone-frame__skill">{name}</h3>;
   return (
     <Menu
       label="Skill"
       align="start"
       disabled={busy}
       trigger={
-        <button type="button" className="hrf-skill" disabled={busy}>
+        <button type="button" className="hone-frame__skill" disabled={busy}>
           <span className="sr-only">Skill: </span>
           {name}
           <ChevronDown size={22} strokeWidth={3} aria-hidden />
@@ -234,14 +234,14 @@ function Plot({
     </li>
   );
   return (
-    <div className="hrf-plot">
-      <p className="hrf-plot__head" aria-hidden>
+    <div className="hone-frame__plot">
+      <p className="hone-frame__plot-head" aria-hidden>
         <span>{missed}</span>
         <span>{made}</span>
       </p>
       {games.map((game) => (
-        <div className="hrf-plot__game" key={game.id}>
-          <p className="hrf-plot__who">
+        <div className="hone-frame__plot-game" key={game.id}>
+          <p className="hone-frame__plot-who">
             <Crest
               team={clubCrest({ name: game.title })}
               size={40}
@@ -288,7 +288,7 @@ function Clips({
     ({ clip }) => side === "all" || clip.matched === (side === "made"),
   );
   return (
-    <section className="hrf-clips">
+    <section className="hone-frame__clips">
       <header>
         <h2>Clips</h2>
         {both && (
@@ -309,7 +309,7 @@ function Clips({
         {list.map(({ game, clip }) => (
           <li key={`${game.id}-${clip.id}`}>
             <button type="button" onClick={() => watch({ game, clip })}>
-              <span className="hrf-clips__still">
+              <span className="hone-frame__clips-still">
                 <Still
                   film={{ id: clip.id }}
                   at={clip.at}
@@ -317,7 +317,7 @@ function Clips({
                 />
                 <small>{observationTime(clip.at)}</small>
               </span>
-              <span className="hrf-clips__word">
+              <span className="hone-frame__clips-word">
                 {judged &&
                   (clip.matched ? (
                     <Check size={18} strokeWidth={3} aria-hidden />
@@ -351,7 +351,7 @@ function AlsoRows({
 }) {
   if (!rows.length) return null;
   return (
-    <section className="hrf-also">
+    <section className="hone-frame__also">
       <h2>{own ? "Also from your film" : "Also from film"}</h2>
       {rows.map(({ name, sign: Sign, fact, ...row }) => {
         const line = (
@@ -372,7 +372,7 @@ function AlsoRows({
               {line}
               <ChevronDown size={18} aria-hidden />
             </summary>
-            <div className="hrf-also__body">{row.body}</div>
+            <div className="hone-frame__also-body">{row.body}</div>
           </details>
         );
       })}
@@ -426,26 +426,26 @@ export function ReviewFrame({
   const play = ({ game, clip }: Clip) =>
     focus && watch(focus.key, game.id, clip.id);
   const side = (
-    <div className="hrf-side" style={iceStyle}>
+    <div className="hone-frame__side" style={iceStyle}>
       {focus && (
         <Clips key={focus.key} focus={focus} games={games} watch={play} />
       )}
-      {drill && <section className="hrf-drill">{drill}</section>}
+      {drill && <section className="hone-frame__drill">{drill}</section>}
       <AlsoRows rows={also} own={!picker} busy={busy} />
     </div>
   );
   return (
-    <div className="hrf" style={iceStyle}>
+    <div className="hone-frame" style={iceStyle}>
       <FilmStyles href={css} />
       <Name quiet={!focus} />
       <Block
         id="reviews"
         paint={focus ? "plus" : "steel"}
         dress={!focus}
-        shut={{ sign: <PlusMark label="Hone+" />, name: TITLE, fact }}
+        shut={{ sign: <PlusMark label="Hone+" tag />, name: TITLE, fact }}
       >
         {positions}
-        {picker && <div className="hrf-picker">{picker}</div>}
+        {picker && <div className="hone-frame__picker">{picker}</div>}
         <Games
           dates={dates}
           overall={overall}
@@ -456,7 +456,7 @@ export function ReviewFrame({
         />
         {focus ? (
           <Fragment>
-            <div className="hrf-rate" aria-live="polite">
+            <div className="hone-frame__rate" aria-live="polite">
               <Poster lines={[count(focus)]} cap={0.4} />
             </div>
             <Skill
@@ -474,7 +474,7 @@ export function ReviewFrame({
           </Fragment>
         ) : (
           <Fragment>
-            <div className="hrf-ice" aria-hidden>
+            <div className="hone-frame__ice" aria-hidden>
               <svg viewBox="0 0 200 85" focusable="false">
                 <title>Rink</title>
                 <rect x="0.5" y="0.5" width="199" height="84" rx="28" />
@@ -487,7 +487,7 @@ export function ReviewFrame({
               <Button
                 variant="primary"
                 size="big"
-                className="hrf-act"
+                className="hone-frame__act"
                 onClick={act.go}
               >
                 <Play size={20} aria-hidden />
@@ -502,7 +502,7 @@ export function ReviewFrame({
           {side}
         </Touches>
       ) : (
-        <div className="hrf-below" {...paintProps("black")}>
+        <div className="hone-frame__below" {...paintProps("black")}>
           {side}
         </div>
       )}

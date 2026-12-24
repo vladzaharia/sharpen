@@ -72,6 +72,7 @@ export function Learn({
     development: "Skill plan",
     path: skill?.title ?? "Skills",
     findings:
+      report &&
       !staff &&
       props.filters.subject === "recordings" &&
       !props.filters.game &&

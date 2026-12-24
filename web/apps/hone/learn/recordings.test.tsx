@@ -206,6 +206,7 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("My open ice");
     p.data.replays = [{ ...drop, myNumber: 0 }];
     expect(html(p)).not.toContain("My open ice");
+    p.filters = { subject: "recordings" };
     p.data.replays = [drop];
     expect(html(p)).toContain("<h1>Team film</h1>");
   });
@@ -219,6 +220,7 @@ describe("Findings and coaching from team film", () => {
       { at: 190, forTeam: true },
     ];
     const p = props([session]);
+    p.filters = { subject: "recordings" };
     const [card] = cards(session);
     expect.assert(card);
     const scene = {
@@ -413,6 +415,7 @@ describe("Findings and coaching from team film", () => {
       b = scrimmage(13),
       c = scrimmage(20);
     const p = props([a, b, c]);
+    p.filters = { subject: "recordings" };
     const guide = p.data.learning;
     expect.assert(guide);
     for (const card of guide.cards)
@@ -507,6 +510,7 @@ describe("Findings and coaching from team film", () => {
         [1, 2, 3, 4, 5, 6].map((day) => scrimmage(day)),
         staff,
       );
+      if (!staff) p.filters = { subject: "recordings" };
       p.data.replays = [
         {
           id: "game-a",
@@ -760,6 +764,7 @@ describe("Findings and coaching from team film", () => {
 
   it("keeps authorized totals without examples or preview requests and respects both opt-outs", () => {
     const p = props([scrimmage(6)]);
+    p.filters = { subject: "recordings" };
     p.data.learning = undefined;
     const screen = html(p);
     expect(screen).toContain("7 teaching plays · 6 highlights");
@@ -775,6 +780,7 @@ describe("Findings and coaching from team film", () => {
       p.data[key] = true;
     }
     p.data.scrimmages = undefined;
+    p.filters = {};
     expect(words(html(p))).toMatch(/No (film yet|clear observations)/);
   });
 
@@ -788,7 +794,7 @@ describe("Findings and coaching from team film", () => {
         p.data.reviews = reviews;
         const controls = html(p).match(/<(?:button|select)\b[^>]*>/g) ?? [];
         expect(controls.length).toBeGreaterThan(0);
-        if (page === "findings" && reviews.length)
+        if (page === "findings")
           expect(html(p)).toMatch(/<fieldset class="hr-content" disabled/);
         else
           for (const control of controls) expect(control).toContain("disabled");
