@@ -93,7 +93,7 @@ export function fromSettings({
   if (isPlace(preference)) return { ...search, preference, trip };
   if (preference || tab === "trips")
     return { ...search, side: tripsSide(preference, trip) };
-  const name = (tab && TABS[tab]) || "settings";
+  const name = tab && Object.hasOwn(TABS, tab) ? TABS[tab] : "settings";
   const side = team && OF_TEAM.includes(name) ? `${name}/${team}` : name;
   return { ...search, side };
 }
