@@ -4,6 +4,7 @@ import { officeAccess, officeAttention } from "../../../src/core/office";
 import {
   dashboardQuery,
   officeHomeQuery,
+  settingsQuery,
   syncHistoryQuery,
 } from "../../client";
 import { syncOverview } from "../../office-home";
@@ -32,6 +33,12 @@ export function useOfficeJobs(enabled = true, read?: typeof MENU_READ) {
     ...read,
     enabled: reads && access.server,
   });
+  const settings = useQuery({
+    ...settingsQuery(guild),
+    ...read,
+    enabled: reads && access.server,
+  });
+  const setup =  settings.data?.scope === "manager" ? settings.data : undefined;
   const games = useQuery({
     ...weekGamesQuery(guild),
     ...read,
@@ -83,6 +90,12 @@ export function useOfficeJobs(enabled = true, read?: typeof MENU_READ) {
           requests: due.requests,
           asked: work.data?.requests,
           lowRings: due.lowRings ?? 0,
+          unfinished: setup?.paused
+            ? []
+            : (setup?.setupModules ?? []).flatMap((module) => {
+                const steps = setup?.setupLeft?.[module];
+                return steps ? [{ module, steps }] : [];
+              }),
           noTeams: teams?.count === 0,
           noSessions:
             !!work.data &&
@@ -93,6 +106,7 @@ export function useOfficeJobs(enabled = true, read?: typeof MENU_READ) {
       : [];
   const answered = readsOf([
     access.server && history,
+    access.server && settings,
     access.teams && games,
     access.sharpening && work,
   ]);
@@ -105,6 +119,7 @@ export function useOfficeJobs(enabled = true, read?: typeof MENU_READ) {
   return {
     home,
     history,
+    settings,
     games,
     work,
     league,

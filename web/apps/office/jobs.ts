@@ -39,6 +39,7 @@ export type Job<C extends Change = Change, P extends FailedPost = FailedPost> =
       more?: boolean;
     }
   | { kind: "rings"; count: number }
+  | { kind: "setup"; module: ModuleId; steps: number }
   | { kind: "no-teams" }
   | { kind: "no-sessions" }
   | { kind: "no-rinks" };
@@ -56,11 +57,12 @@ const RANKS: Job["kind"][] = [
   "review",
   "requests",
   "rings",
+  "setup",
   "no-teams",
   "no-sessions",
   "no-rinks",
 ];
-const SETUP: Job["kind"][] = ["no-teams", "no-sessions", "no-rinks"];
+const SETUP: Job["kind"][] = ["setup", "no-teams", "no-sessions", "no-rinks"];
 const BROKEN = RANKS.slice(0, RANKS.indexOf("change"));
 
 /** More changes than this stand on the League page, behind one row. */
@@ -73,7 +75,9 @@ export const jobId = (job: Job) =>
       ? `sync ${job.source.id}`
       : job.kind === "game-post"
         ? `game ${job.game.id}`
-        : job.kind === "change"
+        : job.kind === "setup"
+          ? `setup ${job.module}`
+          : job.kind === "change"
           ? `change ${job.change.id}`
           : job.kind === "requests"
             ? `requests ${job.hollow ?? "rest"}`
@@ -158,6 +162,8 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
   /** The requests themselves, once they are read. */
   asked?: readonly Asked[];
   lowRings: number;
+  /** Modules switched on after the first setup that have steps left. */
+  unfinished?: readonly { module: ModuleId; steps: number }[];
   noTeams: boolean;
   noSessions: boolean;
   noRinks: boolean;
@@ -193,6 +199,9 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
     ...(from.lowRings
       ? [{ kind: "rings", count: from.lowRings } as const]
       : []),
+    ...(from.unfinished ?? []).map(
+      (left) => ({ kind: "setup", ...left }) as const,
+    ),
     ...(from.noTeams ? [{ kind: "no-teams" } as const] : []),
     ...(from.noSessions ? [{ kind: "no-sessions" } as const] : []),
     ...(from.noRinks ? [{ kind: "no-rinks" } as const] : []),
