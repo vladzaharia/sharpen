@@ -1,6 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { vi } from "vitest";
 import type { Core } from "../../src/core/module";
+import { ICE_OWLS, player } from "../../src/review/cast";
 import { alertMessage } from "../../src/team/alerts";
 import { detectDiscipline } from "../../src/team/discipline-alerts";
 import { playerTarget } from "../../src/team/league/matching";
@@ -46,12 +47,9 @@ function seed(core: Core, guildId: string) {
     userId,
   );
   const names: Record<string, string> = {};
-  for (const [person, name, number] of [
-    ["sam", "Sam", "7"],
-    ["kim", "Kim", "19"],
-    ["pat", "Pat Lee", "14"],
-    ["tay", "Tay", "17"],
-  ] as const) {
+  for (const name of ["Dunlop", "Hollander", "Mendoza", "Jonesy"]) {
+    const person = name.toLowerCase();
+    const { number } = player(ICE_OWLS, name);
     const discord = `1000000000000010${number.padStart(2, "0")}`;
     names[discord] = name;
     sql.exec(
@@ -64,7 +62,7 @@ function seed(core: Core, guildId: string) {
       "INSERT INTO profiles (discord_id,person_id,roles) VALUES (?,?,?)",
       discord,
       person,
-      JSON.stringify(person === "kim" ? [role, captainRoleId] : [role]),
+      JSON.stringify(person === "hollander" ? [role, captainRoleId] : [role]),
     );
   }
   const source = Object.values(LEAGUE_SOURCES).find(
@@ -88,7 +86,7 @@ function seed(core: Core, guildId: string) {
     league,
   );
   sql.exec(
-    "INSERT INTO league_players (provider,league_ref,player_ref,name,seen_at) VALUES (?,?,'900007','Sam',1)",
+    "INSERT INTO league_players (provider,league_ref,player_ref,name,seen_at) VALUES (?,?,'900007','Dunlop',1)",
     provider,
     league,
   );
@@ -155,35 +153,35 @@ function examples(core: Core, guildId: string) {
   queueClaimOutcomes(
     core,
     (["linked", "declined", "passed"] as const).map((outcome) => ({
-      personId: "sam",
+      personId: "dunlop",
       target,
       outcome,
     })),
   );
 
-  // A one-game suspension ends with the final. Pat's possible suspension on
+  // A one-game suspension ends with the final. Mendoza's possible suspension on
   // the same game sheet is still only a warning for the Captains.
   const reviewed = at("2026-12-11T10:00");
   sql.exec(
     `INSERT INTO suspensions (id,person_id,team_id,source,state,on_date,games,entered_by,created_at)
-     VALUES ('one','tay',?,'entered','active','2026-12-04',1,'kim',0)`,
+     VALUES ('one','jonesy',?,'entered','active','2026-12-04',1,'hollander',0)`,
     team,
   );
   sql.exec(
     `INSERT INTO suspension_games (person_id,game_id,suspension_id,state,source,marked_by,marked_at)
-     VALUES ('tay','wolves','one','served','system','system',?)`,
+     VALUES ('jonesy','wolves','one','served','system','system',?)`,
     reviewed,
   );
   sql.exec(
     `INSERT INTO discipline_events (id,kind,person_id,team_id,game_id,local_date,ordinal,minimum,basis,warning,opened_at)
-     VALUES ('major','major','pat',?,'wolves','2026-12-10',1,1,'major','open',?)`,
+     VALUES ('major','major','mendoza',?,'wolves','2026-12-10',1,1,'major','open',?)`,
     team,
     reviewed,
   );
   sql.exec(
     `INSERT INTO penalties (id,game_id,team_id,person_id,sheet_name,period,clock,infraction,class,source,entered_by,created_at)
-     VALUES ('check','wolves',?,'pat','Pat Lee','2','10:35','Checking','unknown','league','system',?),
-            ('unlinked','wolves',?,NULL,'S. Lee','3','06:12','Hooking','minor','league','system',?)`,
+     VALUES ('check','wolves',?,'mendoza','Mendoza','2','10:35','Checking','unknown','league','system',?),
+            ('unlinked','wolves',?,NULL,'R. Hall','3','06:12','Hooking','minor','league','system',?)`,
     team,
     reviewed,
     team,
@@ -198,7 +196,7 @@ function examples(core: Core, guildId: string) {
   const posted = at("2026-12-11T14:00");
   sql.exec(
     `INSERT INTO suspensions (id,person_id,team_id,source,state,on_date,games,entered_by,created_at,provider,league_ref,league_key)
-     VALUES ('three','pat',?,'league','active','2026-12-11',3,'system',?,?,?,'major')`,
+     VALUES ('three','mendoza',?,'league','active','2026-12-11',3,'system',?,?,?,'major')`,
     team,
     posted,
     provider,

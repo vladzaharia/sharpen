@@ -9,6 +9,7 @@ import {
 } from "../src/emojis";
 import { hostMode, internalPath, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
+import { ICE_OWLS, SUB_GOALIES } from "../src/review/cast";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { BOOKS } from "../src/team/rules/books/books";
 import { workouts } from "../src/training/away/presets";
@@ -20,7 +21,8 @@ const CUSTOM_EMOJI = /<a?:\w+:\d+>/g;
 const GLYPHS = /[\p{Extended_Pictographic}▰▱━●─≈]/u;
 /** Words that keep a capital inside a label: proper nouns and the two roles. */
 const PROPER = new Set([
-  // People of the design's cast, named in the headings the scenes draw.
+  // People named in headings: the cast the scenes draw, and the names unit tests give.
+  ...[...ICE_OWLS, ...SUB_GOALIES].map(({ name }) => name),
   "Kim",
   "Rae",
   // Teams the tests register players on.
@@ -114,8 +116,13 @@ const DATA = [
   /Ice Owls|Barn Owls|Fog Hawks|Puddle Ducks|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Scale rink \d+|Slot \d|Friday game|Game night|Room \d+/g,
   // Opponents on the isolated mobile practice team.
   /\b(?:Lake Lanterns|Copper Kites|Gullwing Lynx)\b/g,
-  // The people of the drawn scenes (test/scenes/club.ts), and the kind of ice as every message names it.
-  /\b(?:Kim|Rae|Tay|Drop-ins?)\b/g,
+  // The people of the drawn scenes (test/scenes/club.ts).
+  new RegExp(
+    `\\b(?:${[...ICE_OWLS, ...SUB_GOALIES].map(({ name }) => name).join("|")}|Hans)\\b`,
+    "g",
+  ),
+  // The kind of ice, as every message names it.
+  /\bDrop-ins?\b/g,
   // Drop-in session names, as the rinks publish them.
   /Novice|Beginner|Lunch hockey|Weekend|SKAHL beginner|MH's chill|Rocco's|Women's|Moms|Youth|Skills & gameplay/g,
   // Workouts keep their names inside a sentence, and weekdays their capital.
@@ -300,7 +307,7 @@ export function messageViolations(message: unknown): string[] {
         /\bnumber 00\b|<t:\d+:\w>|<[@#&]\d+>|https?:\S+|#\d+|\d+:\d+|\d{6,}/g,
         "",
       );
-    if (/(?<![\d.])0\d\b/.test(bare)) found.push(`zero-padded number: ${line}`);
+    if (/(?<![\d.])0[1-9]\b/.test(bare)) found.push(`zero-padded number: ${line}`);
     if (
       /\b1 (?:pairs|slots|passes|cycles|games|players|sessions|teams|requests|hollows|rings|skaters|goalies|spares|(?:skater |goalie )?spots)\b|\((?:e?s)\)|\b(?:[02-9]|\d\d+) (?:pair|slot|pass|cycle|game|player|session|team|request|hollow|skater(?! spots?\b| and \d)|goalie(?! spots?\b)|spare|(?:skater |goalie )?spot)\b/.test(
         bare,

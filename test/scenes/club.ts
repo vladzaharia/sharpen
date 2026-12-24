@@ -1,4 +1,5 @@
 import { recordVerified } from "../../src/core/slots";
+import { ICE_OWLS, player, SUB_GOALIES } from "../../src/review/cast";
 import { setPicks } from "../../src/stick-puck/going";
 import { SEATTLE } from "../../src/stick-puck/packs/seattle";
 import { saveSpSettings } from "../../src/stick-puck/settings";
@@ -15,36 +16,44 @@ import { fakeRinks } from "../stick-puck-fixtures";
 import { type Bench, clock } from "./bench";
 import { CRESTS } from "./crests";
 
-// The design's own cast (cast.js): the same names, numbers and days, so a built scene can be laid beside a drawn one.
+// The one cast (src/review/cast.ts): each person's number is read from it. Hans sharpens and wears no sweater.
 const roles = {
   team: "100000000000000301",
   captains: "100000000000000302",
   sharpeners: "100000000000000304",
 };
-const person = (number: number, captain = false) => ({
+const person = (number: string, captain = false) => ({
   number,
   id: String(100000000000000400n + BigInt(number)),
   roles: captain ? [roles.captains, roles.team] : [roles.team],
 });
+const owl = (name: string, captain = false) =>
+  person(player(ICE_OWLS, name).number, captain);
+const goalie = (name: string) => person(player(SUB_GOALIES, name).number);
 export const PEOPLE = {
-  Bo: person(8),
-  Rae: person(9),
-  Tay: person(17),
-  Kim: person(19, true),
-  Nik: person(4, true),
-  Sam: person(7),
-  Pat: person(14),
-  Lu: person(27),
-  Dee: person(31),
-  Remy: person(30),
-  Cole: person(35),
-  Jo: { ...person(22), roles: [roles.sharpeners, roles.team] },
-  Moe: person(12),
-  Ola: person(2),
-  Theo: person(90),
-  Robin: person(55),
-  "Bartholomew-James": person(41),
-  Wojciechowska: person(66),
+  Moreau: owl("Moreau"),
+  Germaine: owl("Germaine"),
+  Jonesy: owl("Jonesy"),
+  Hollander: owl("Hollander", true),
+  Dolo: owl("Dolo", true),
+  Dunlop: owl("Dunlop"),
+  Mendoza: owl("Mendoza"),
+  Conway: owl("Conway"),
+  Goldberg: owl("Goldberg"),
+  Gaffney: goalie("Gaffney"),
+  Belchior: goalie("Belchior"),
+  Braden: owl("Braden"),
+  Hans: {
+    number: "",
+    id: "100000000000000499",
+    roles: [roles.sharpeners, roles.team],
+  },
+  Shoresy: owl("Shoresy"),
+  Hitch: owl("Hitch"),
+  Reed: owl("Reed"),
+  Averman: owl("Averman"),
+  Tyler: owl("Tyler"),
+  Wu: owl("Wu"),
 };
 export type Person = keyof typeof PEOPLE;
 export const CHANNELS = {
@@ -58,7 +67,7 @@ export type Channel = keyof typeof CHANNELS;
 /** Which of the design's people, roles and channels each id is. */
 export const CLUB = {
   people: Object.fromEntries(
-    Object.values(PEOPLE).map(({ id, number }) => [id, String(number)]),
+    Object.values(PEOPLE).map(({ id, number }) => [id, number]),
   ),
   roles: { [roles.team]: "301", [roles.captains]: "302" },
   channels: Object.fromEntries(
@@ -111,7 +120,7 @@ export const club =
           "INSERT INTO people (id, name, number) VALUES (?, ?, ?)",
           name,
           typing.as(name),
-          String(number),
+          number,
         );
         sql.exec(
           "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
@@ -177,7 +186,7 @@ export const answers =
 /** The night before the game: five slots from 8:00 PM on December 17, posted, and who has reserved which hollow. */
 export const sharpening =
   ({
-    reserved = { Kim: "radius-1_2", Rae: "radius-5_8" },
+    reserved = { Hollander: "radius-1_2", Germaine: "radius-5_8" },
     config,
   }: {
     reserved?: Partial<Record<Person, string>>;
@@ -198,7 +207,7 @@ export const sharpening =
         { name: "slots", type: 4, value: 5 },
         { name: "post_days_before", type: 4, value: 2 },
       ],
-      "Kim",
+      "Hollander",
       "sharpening",
       "32",
     );
@@ -223,7 +232,7 @@ export const sharpening =
     }
   };
 
-/** Jo sharpens: the server's sharpener role is his. */
+/** Hans sharpens: the server's sharpener role is his. */
 export const sharpener: Add = (bench) =>
   bench.inServer(({ storage }) =>
     storage.kv.put("settings", {
@@ -247,7 +256,7 @@ export const skates =
         requestId: crypto.randomUUID(),
         action: "profile-save",
         name,
-        number: String(PEOPLE[name].number),
+        number: PEOPLE[name].number,
         team: "Independent",
         preferredHollow: hollow,
         currentHollow: hollow,
@@ -389,14 +398,14 @@ export const barnOwls: Add = (bench) =>
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('barn-owls', '100000000000000303', 'test', 0)",
     );
     sql.exec(
-      "UPDATE profiles SET roles = ? WHERE person_id = 'Bo'",
+      "UPDATE profiles SET roles = ? WHERE person_id = 'Moreau'",
       JSON.stringify([roles.team, "100000000000000303"]),
     );
     // What Discord sends with the press says the same.
-    const held = PEOPLE.Bo.roles;
-    PEOPLE.Bo.roles = [...held, "100000000000000303"];
+    const held = PEOPLE.Moreau.roles;
+    PEOPLE.Moreau.roles = [...held, "100000000000000303"];
     bench.undo.push(() => {
-      PEOPLE.Bo.roles = held;
+      PEOPLE.Moreau.roles = held;
     });
   });
 
@@ -455,15 +464,15 @@ export const crests: Add = (bench) =>
     }
   });
 
-/** Where the drawings' skaters play: Kim, Rae and Tay up front, Nik on defense, Dee in goal. */
+/** Where the drawings' skaters play: Hollander, Germaine and Jonesy up front, Dolo on defense, Goldberg in goal. */
 export const positions: Add = (bench) =>
   bench.inServer((_, sql) => {
     for (const [person, played] of [
-      ["Bo", "W"],
-      ["Kim", "W"],
-      ["Rae", "W"],
-      ["Tay", "C"],
-      ["Nik", "D"],
+      ["Moreau", "W"],
+      ["Hollander", "W"],
+      ["Germaine", "W"],
+      ["Jonesy", "C"],
+      ["Dolo", "D"],
     ])
       for (const position of ["C", "W", "D"])
         sql.exec(
@@ -473,19 +482,19 @@ export const positions: Add = (bench) =>
           position === played ? 1 : null,
         );
     sql.exec(
-      "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('Dee', '', 'goalie', 'self', 'test', 0)",
+      "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('Goldberg', '', 'goalie', 'self', 'test', 0)",
     );
   });
 
-/** The published lineup of a game: Bo on Line 2 between Rae and Tay, and the beer is his. */
+/** The published lineup of a game: Moreau on Line 2 between Germaine and Jonesy, and the beer is his. */
 export const lineup =
   (gameId = "northshore"): Add =>
   (bench) =>
     bench.inServer((_, sql) => {
       const slots = [
-        ["L2W1", "Rae", "W"],
-        ["L2C", "Bo", "C"],
-        ["L2W2", "Tay", "W"],
+        ["L2W1", "Germaine", "W"],
+        ["L2C", "Moreau", "C"],
+        ["L2W2", "Jonesy", "W"],
       ].map(([slot, personId, position]) => ({
         slot,
         personId,
@@ -507,13 +516,13 @@ export const lineup =
         gameId,
       );
       sql.exec(
-        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, 'beer', 'Bo', 'Kim', unixepoch(?))",
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, 'beer', 'Moreau', 'Hollander', unixepoch(?))",
         gameId,
         "2026-12-12T20:00:00Z",
       );
     });
 
-/** Sunday the 20th with the Puddle Ducks: their Captain asked and Bo said yes. */
+/** Sunday the 20th with the Puddle Ducks: their Captain asked and Moreau said yes. */
 export const subSpot: Add = async (bench) => {
   await bench.inServer((_, sql) => {
     sql.exec(
@@ -532,12 +541,12 @@ export const subSpot: Add = async (bench) => {
       "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES ('ask', 'ducks-sub', 'skater', 'W', 'all', 'filled', 'test', 0)",
     );
     sql.exec(
-      "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES ('ask', 'Bo', 0, 'accepted')",
+      "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES ('ask', 'Moreau', 0, 'accepted')",
     );
   });
 };
 
-/** Bo's season as drawn: 9 goals and 7 assists in 11 games, second in points to Rae. */
+/** Moreau's season as drawn: 9 goals and 7 assists in 11 games, second in points to Germaine. */
 export const sheets: Add = async (bench) => {
   for (let night = 1; night <= 11; night += 1) {
     const id = `past-${night}`;
@@ -549,8 +558,8 @@ export const sheets: Add = async (bench) => {
     })(bench);
     await bench.inServer((_, sql) => {
       for (const [person, goals, assists] of [
-        ["Bo", night <= 9 ? 1 : 0, night <= 7 ? 1 : 0],
-        ["Rae", 2, 1],
+        ["Moreau", night <= 9 ? 1 : 0, night <= 7 ? 1 : 0],
+        ["Germaine", 2, 1],
       ] as const)
         sql.exec(
           `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id,
@@ -587,23 +596,23 @@ export const changed: Add = async (bench) => {
       at("2026-12-15T21:00:00Z"),
     );
     sql.exec(
-      "UPDATE game_duties SET set_at = ? WHERE person_id = 'Bo'",
+      "UPDATE game_duties SET set_at = ? WHERE person_id = 'Moreau'",
       at("2026-12-12T20:00:00Z"),
     );
     sql.exec(
-      "INSERT INTO duty_optins (team_id, person_id, duty, at) VALUES ('ice-owls', 'Bo', 'beer', 0), ('ice-owls', 'Bo', 'pucks', 0)",
+      "INSERT INTO duty_optins (team_id, person_id, duty, at) VALUES ('ice-owls', 'Moreau', 'beer', 0), ('ice-owls', 'Moreau', 'pucks', 0)",
     );
-    sql.exec("UPDATE people SET number = '8' WHERE id = 'Bo'");
+    sql.exec("UPDATE people SET number = '18' WHERE id = 'Moreau'");
     sql.exec(
       "UPDATE profiles SET preferred_hollow = '1/2' WHERE discord_id = ?",
-      PEOPLE.Bo.id,
+      PEOPLE.Moreau.id,
     );
   });
   await bench.inServer((core) => {
     core.storage.kv.put(
-      `changes:${PEOPLE.Bo.id}`,
+      `changes:${PEOPLE.Moreau.id}`,
       Date.parse("2026-12-14T20:00:00Z") / 1000,
     );
-    core.storage.kv.put(`views:${PEOPLE.Bo.id}`, ["stats", "sub-prefs"]);
+    core.storage.kv.put(`views:${PEOPLE.Moreau.id}`, ["stats", "sub-prefs"]);
   });
 };

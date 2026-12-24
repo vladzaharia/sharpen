@@ -8,7 +8,7 @@ import { barnOwls, club, game, TEAM } from "./scenes/club";
 
 const FRIDAY = "2026-12-18T09:00";
 
-/** A played game with a line of Bo's: entered by hand, or on a league's sheet. */
+/** A played game with a line of Moreau's: entered by hand, or on a league's sheet. */
 const played =
   (id: string, at: string, league = false, team = TEAM) =>
   async (bench: Bench) => {
@@ -30,7 +30,7 @@ const played =
       }
       sql.exec(
         `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, person_id, goalie, goals, assists, pim, source, sheet_hash, fetched_at)
-         VALUES (?, ?, ?, 'Bo', ?, 'Bo', 'Bo', 0, 1, 1, 0, 'upload', 'h', 0)`,
+         VALUES (?, ?, ?, 'Moreau', ?, 'Moreau', 'Moreau', 0, 1, 1, 0, 'upload', 'h', 0)`,
         league ? "khl" : "team",
         league ? "990001" : team,
         id,
@@ -54,7 +54,7 @@ const terms = (bench: Bench) =>
 
 const open = async (bench: Bench) => {
   await bench.command("everything");
-  await bench.press("tm:me:-:open-view", "Bo", ["stats"]);
+  await bench.press("tm:me:-:open-view", "Moreau", ["stats"]);
 };
 
 const run = (seed: ReturnType<typeof club>, act: (b: Bench) => Promise<void>) =>
@@ -79,8 +79,8 @@ describe("My season in Discord", () => {
           "khl:990001:1",
           "all",
         ]);
-        await b.press("tm:me:-:season-term", "Bo", ["khl:990001:1"]);
-        await b.press("tm:me:-:season-term", "Bo", ["own"]);
+        await b.press("tm:me:-:season-term", "Moreau", ["khl:990001:1"]);
+        await b.press("tm:me:-:season-term", "Moreau", ["own"]);
         expect(terms(b)?.options?.find((o) => o.default)?.value).toBe("own");
       },
     );
@@ -112,8 +112,8 @@ describe("My season in Discord", () => {
         const picture = await b.inServer((core, sql) =>
           seasonPicture(
             { core } as TeamContext,
-            "Bo",
-            playedGames(sql, "Bo"),
+            "Moreau",
+            playedGames(sql, "Moreau"),
             { big: "4", word: "points" },
             "This season",
           ),
@@ -128,7 +128,7 @@ describe("My season in Discord", () => {
       await b.inServer((_, sql) => {
         sql.exec(
           `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, person_id, goalie, goals, assists, pim, source, sheet_hash, fetched_at)
-           VALUES ('team', ?, 'm1', 'Rae', ?, 'Rae', 'Rae', 0, 1, 1, 0, 'upload', 'h', 0)`,
+           VALUES ('team', ?, 'm1', 'Reed', ?, 'Reed', 'Reed', 0, 1, 1, 0, 'upload', 'h', 0)`,
           TEAM,
           TEAM,
         );
@@ -152,29 +152,29 @@ describe("My season in Discord", () => {
         await b.inServer((_, sql) => {
           sql.exec(
             `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, person_id, goalie, goals, assists, pim, source, sheet_hash, fetched_at)
-             VALUES ('team', ?, 'm1', 'Rae', ?, 'Rae', 'Rae', 0, 0, 2, 0, 'upload', 'h', 0)`,
+             VALUES ('team', ?, 'm1', 'Germaine', ?, 'Germaine', 'Germaine', 0, 0, 2, 0, 'upload', 'h', 0)`,
             TEAM,
             TEAM,
           );
           sql.exec(
-            "UPDATE game_player_stats SET goals = 2 WHERE person_id = 'Bo'",
+            "UPDATE game_player_stats SET goals = 2 WHERE person_id = 'Moreau'",
           );
           for (const seq of [1, 2])
             sql.exec(
               `INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, scorer_ref, assist1_ref, period, source)
-               VALUES ('team', ?, 'm1', ?, ?, 'Bo', 'Rae', '1', 'upload')`,
+               VALUES ('team', ?, 'm1', ?, ?, 'Moreau', 'Germaine', '1', 'upload')`,
               TEAM,
               seq,
               TEAM,
             );
         });
         await open(b);
-        expect(JSON.stringify(b.out)).toContain("Rae, 2 of 2");
+        expect(JSON.stringify(b.out)).toContain("Germaine, 2 of 2");
         const picture = await b.inServer((core, sql) =>
           seasonPicture(
             { core } as TeamContext,
-            "Bo",
-            playedGames(sql, "Bo"),
+            "Moreau",
+            playedGames(sql, "Moreau"),
             { big: "2", word: "points" },
             "This season",
           ),
