@@ -2,6 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Ban,
+  Check,
   CircleDot,
   ExternalLink,
   EyeOff,
@@ -21,6 +22,7 @@ import { useState } from "react";
 import {
   Button,
   Failure,
+  MenuItem,
   Pending,
   Segmented,
   Switch,
@@ -41,7 +43,7 @@ import {
 } from "../../../src/copy";
 import { jerseySettings } from "../../../src/core/jerseys";
 import type { PeopleState } from "../../../src/people/index";
-import type { PlayerRow, Status } from "../../../src/team/players";
+import type { PlayerRow } from "../../../src/team/players";
 import { Crest, emojiCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { useSide } from "../../shell/area";
@@ -140,6 +142,102 @@ function useRanks(personId: string | null, teamIds: readonly string[]) {
         : [];
     }),
   };
+}
+
+/** What a row of the list offers. It is read only while its menu is open. */
+export function PersonMenuItems({
+  row,
+  unlinked,
+  busy,
+  run,
+  onLink,
+}: {
+  row: PlayerRow;
+  /** Discord or the league does not know them yet. */
+  unlinked: boolean;
+  busy: boolean;
+  run: (payload: object) => void;
+  onLink: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const { personId } = row;
+  const ranks = useRanks(personId, [
+    ...new Set([...row.teams, ...row.leagueTeams]),
+  ]);
+  const settable = ranks.teams.filter(
+    ({ member, editable }) =>
+      editable &&
+      !member.inactive &&
+      (member.eligible || member.reason === "account"),
+  );
+  const target = row.links[0]?.ref;
+  const team = row.teams[0];
+  return (
+    <>
+      {settable.map(({ team, member }) => {
+        const head = ranks.teams.length > 1 ? team.name : "Letter";
+        const rank =
+          (member.waits ? member.override : member.rank) ??
+          member.override ??
+          "player";
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: a menu's items are grouped by role, not by a fieldset.
+          <div role="group" aria-label={head} key={team.id}>
+            <p className="office-players__menu-head" aria-hidden>
+              {head}
+            </p>
+            {(["player", "alternate", "captain"] as const).map((next) => (
+              <MenuItem
+                key={next}
+                role="menuitemradio"
+                aria-checked={rank === next}
+                disabled={busy}
+                onClick={() =>
+                  run(rankWrite(team.id, personId as string, next))
+                }
+              >
+                {{ player: "None", alternate: "A", captain: "C" }[next]}
+                {rank === next && <Check aria-hidden size={16} />}
+              </MenuItem>
+            ))}
+          </div>
+        );
+      })}
+      {unlinked && <MenuItem onClick={onLink}>Link</MenuItem>}
+      {(personId || target) && (
+        <MenuItem
+          disabled={busy}
+          onClick={() =>
+            run({
+              action: "player-ignore",
+              subjects: [personId ? `person:${personId}` : `league:${target}`],
+              clear: row.status === "ignored",
+            })
+          }
+        >
+          {row.status === "ignored" ? "Unhide" : "Hide"}
+        </MenuItem>
+      )}
+      {personId && team && (row.suspended || row.likely) && (
+        <MenuItem
+          onClick={() =>
+            void navigate({
+              to: "/teams/$teamId",
+              params: { teamId: team },
+              search: scopedSearch(search, guild, {
+                part: "discipline",
+                player: personId,
+              }),
+            })
+          }
+        >
+          {row.suspended ? "Suspension" : "Likely suspension"}
+        </MenuItem>
+      )}
+    </>
+  );
 }
 
 /** One player of the list, beside it. */

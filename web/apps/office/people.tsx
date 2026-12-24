@@ -33,6 +33,7 @@ import { ApiError, directoryQuery, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { KnownFrom } from "../../parts/known-from";
+import { RowMenu } from "../../row-menu";
 import { useSide } from "../../shell/area";
 import { Place } from "../../shell/place";
 import type { Leaving } from "../../shell/side";
@@ -54,6 +55,7 @@ import {
 import { type Narrow, PeopleFilters } from "./people-filters";
 import { PEOPLE_PAGE, peopleQuery } from "./people-query";
 import { STATE_WORDS } from "./people-state";
+import { PersonMenuItems } from "./person";
 import css from "./players.css?url";
 import {
   type Batch,
@@ -337,6 +339,7 @@ export function PeoplePage() {
           { key: "assists", label: "Assists", num: true, extra: true },
         ]
       : []),
+    ...(manager ? [{ key: "actions", label: "Actions" }] : []),
   ];
   const cells = (person: PeopleRow) => {
     const row = records.get(person.ref);
@@ -421,6 +424,23 @@ export function PeoplePage() {
             person.stats?.games ?? orNone(),
             person.stats?.goals ?? orNone(),
             person.stats?.assists ?? orNone(),
+            <RowMenu
+              key="actions"
+              label={`Actions for ${person.name}`}
+              disabled={!row}
+            >
+              {row && (
+                <PersonMenuItems
+                  row={row}
+                  unlinked={
+                    person.known.discord === null || !person.known.league
+                  }
+                  busy={write.isPending}
+                  run={run}
+                  onLink={() => open(person.ref)}
+                />
+              )}
+            </RowMenu>,
           ]
         : []),
     ];
@@ -487,6 +507,7 @@ export function PeoplePage() {
         className="office-players"
         data-tour="office-people"
         data-teams={several || undefined}
+        data-menu={manager || undefined}
       >
         <span className="sr-only" aria-live="polite">
           {data && counted(data.total, "person", "people")}

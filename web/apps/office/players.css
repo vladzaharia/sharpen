@@ -166,6 +166,22 @@
     }
   }
 
+  .office-players__menu-head {
+    margin: 0;
+    padding: 8px 12px 2px;
+    color: var(--muted);
+    font-size: var(--t-small, 0.8125rem);
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .row-menu-item[role="menuitemradio"] {
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .office-players[data-menu] .office-players__table thead th:last-child {
+    inline-size: 44px;
+    font-size: 0;
+  }
   .office-players__batch-left {
     display: flex;
     flex-wrap: wrap;
