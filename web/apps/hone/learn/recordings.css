@@ -3,12 +3,12 @@
   .hl-recordings h2 {
     margin: 0;
   }
-  .hl-recordings .hl-shifts {
+  .hl-dates .hl-shifts {
     display: block;
     color: var(--ink);
     font-weight: var(--weight-strong);
   }
-  .hl-recordings .hl-dates .list-row__last > .button {
+  .hl-dates .list-row__last > .button {
     inline-size: auto;
     white-space: nowrap;
   }

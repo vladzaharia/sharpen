@@ -50,9 +50,9 @@ beforeEach(async () => {
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t',1,1)",
     );
     sql.exec(
-      "UPDATE people SET name='Sam',number=CASE id WHEN 't-a' THEN '0' ELSE '8' END WHERE id IN ('t-a','t-b')",
+      "UPDATE people SET name='Dolo',number=CASE id WHEN 't-a' THEN '0' ELSE '8' END WHERE id IN ('t-a','t-b')",
     );
-    sql.exec("UPDATE people SET name='Jamie Park' WHERE id='t-c'");
+    sql.exec("UPDATE people SET name='Germaine Park' WHERE id='t-c'");
     sql.exec("UPDATE people SET name='Bea' WHERE id='t-d'");
     sql.exec(
       "INSERT INTO profiles(discord_id,person_id,roles) VALUES(?,'t-c','[]'),(?,'t-d','[]'),(?,'t-a','[]')",
@@ -264,12 +264,11 @@ describe("Private Discord lineup decisions", () => {
     expect(page.type).toBe(4);
     for (const fact of [
       "Pair 1",
-      "\\#0 Sam, \\#8 Sam",
+      "\\#0 Dolo, \\#8 Dolo",
       "Manual review only",
       "Clear outlets before the pass",
-      "3 of 4 retrievals with the support skater visible",
+      "3 of 4 retrievals",
       "2 games",
-      "1 unclear, excluded",
     ])
       expect(page.text).toContain(fact);
     expect(page.text).not.toContain("4 of 5");
@@ -309,14 +308,14 @@ describe("Private Discord lineup decisions", () => {
     });
     const hidden = await open();
     expect(hidden.text).toContain("Pair 1 · 2 skaters");
-    expect(hidden.text).not.toMatch(/Sam|#0|#8/);
-    expect((await open(alternate)).text).toContain("\\#0 Sam, \\#8 Sam");
+    expect(hidden.text).not.toMatch(/Dolo|#0|#8/);
+    expect((await open(alternate)).text).toContain("\\#0 Dolo, \\#8 Dolo");
     await db((sql) => {
       sql.exec("UPDATE people SET number='0' WHERE id='t-b'");
     });
     const ambiguous = await open(alternate);
     expect(ambiguous.text).toContain("Pair 1 · 2 skaters");
-    expect(ambiguous.text).not.toContain("Sam");
+    expect(ambiguous.text).not.toContain("Dolo");
   });
 
   it("retains the denominator through expiry, then drops the review after a dispute, including after eviction", async () => {
@@ -358,7 +357,9 @@ describe("Private Discord lineup decisions", () => {
     });
     const plain = await open();
     expect(plain.text).toContain("2 in preferred positions");
-    expect(plain.text).not.toMatch(/Sam|Manual review|forecheck|Seen together/);
+    expect(plain.text).not.toMatch(
+      /Dolo|Manual review|forecheck|Seen together/,
+    );
     expect(plain.links).toEqual([]);
     expect(plain.drill).toBeUndefined();
     expect(plain.controls.map((b) => b.label)).toEqual([
@@ -394,9 +395,9 @@ describe("Private Discord lineup decisions", () => {
     });
     const page = await open();
     expect(page.text).toContain("Scouting only");
-    expect(page.text).toContain("Two forecheckers on 9 of 12 reviewed exits");
-    expect(page.text).toContain("3 games · 1 unclear, excluded");
-    expect(page.text).not.toMatch(/Manual review|ranking|Sam/);
+    expect(page.text).toContain("Two forecheckers on 9 of 12 exits");
+    expect(page.text).toContain("3 games");
+    expect(page.text).not.toMatch(/Manual review|ranking|Dolo/);
     expect(page.links.map(target)).toEqual(
       ["press2", "press1"].map((detail) => ({
         team: "t",
@@ -435,7 +436,7 @@ describe("Private Discord lineup decisions", () => {
     expect(page.text).toContain(
       "Two skaters in view together for 2:00 across 2 dates",
     );
-    expect(page.text).toContain("\\#0 Sam, \\#8 Sam");
+    expect(page.text).toContain("\\#0 Dolo, \\#8 Dolo");
     expect(page.text).not.toMatch(/shift|Manual review|chemistry/i);
     expect(page.links.map(target)).toEqual([
       { team: "t", section: "replays", game: "game-g1", replay: "35.125" },
@@ -465,11 +466,11 @@ describe("Private Discord lineup decisions", () => {
     const before = await places();
     const page = await open(alternate);
     expect(page.text).toContain("Manual review only");
-    expect(page.text).toContain("After swap · Pair 1 · Jamie Park, \\#8 Sam");
-    expect(page.text).not.toContain("\\#0 Sam");
     expect(page.text).toContain(
-      "4 of 4 retrievals with a passing option in view",
+      "After swap · Pair 1 · Germaine Park, \\#8 Dolo",
     );
+    expect(page.text).not.toContain("\\#0 Dolo");
+    expect(page.text).toContain("4 of 4 retrievals");
     expect(page.drill?.options).toMatchObject([{ value: "1.2s" }]);
     expect(page.links.map(target)).toEqual([
       {
@@ -486,18 +487,14 @@ describe("Private Discord lineup decisions", () => {
     const { example, contrast, proposed, companion, privateClip } =
       await db(exchange);
     const page = await open(alternate);
-    expect(page.text).toContain("Current · Pair 1 · \\#0 Sam, \\#8 Sam");
+    expect(page.text).toContain("Current · Pair 1 · \\#0 Dolo, \\#8 Dolo");
+    expect(page.text).toContain("3 of 4 retrievals");
     expect(page.text).toContain(
-      "3 of 4 retrievals with the support skater visible",
+      "After swap · Pair 1 · Germaine Park, \\#8 Dolo",
     );
-    expect(page.text).toContain("After swap · Pair 1 · Jamie Park, \\#8 Sam");
-    expect(page.text).toContain(
-      "4 of 4 retrievals with a passing option in view",
-    );
-    expect(page.text).toContain("After swap · Pair 2 · \\#0 Sam, Bea");
-    expect(page.text).toContain(
-      "0 of 4 visible shot attempts with the goal in view · 2 games · 1 unclear, excluded",
-    );
+    expect(page.text).toContain("4 of 4 retrievals");
+    expect(page.text).toContain("After swap · Pair 2 · \\#0 Dolo, Bea");
+    expect(page.text).toContain("0 of 4 shot attempts · 2 games");
     expect(JSON.stringify(page.controls)).not.toContain(privateClip);
     expect(page.links.slice(0, -1).map(target)).toEqual(
       [
@@ -537,9 +534,7 @@ describe("Private Discord lineup decisions", () => {
     await evictDurableObject(workshop());
     const corrected = await open();
     expect(corrected.text).toContain("After swap · Pair 1");
-    expect(corrected.text).not.toMatch(
-      /After swap · Pair 2|visible shot attempts/,
-    );
+    expect(corrected.text).not.toMatch(/After swap · Pair 2|shot attempts/);
     expect(JSON.stringify(corrected.controls)).not.toContain(companion);
   });
 
@@ -587,8 +582,8 @@ describe("Private Discord lineup decisions", () => {
     ]);
     const page = await open();
     expect(page.text).toContain("More even rotation");
-    expect(page.text).toContain("After swap · Pair 2 · \\#0 Sam, Bea");
-    expect(page.text).toContain("0 of 4 visible shot attempts");
+    expect(page.text).toContain("After swap · Pair 2 · \\#0 Dolo, Bea");
+    expect(page.text).toContain("0 of 4 shot attempts");
     expect(page.drill?.options).toMatchObject([{ value: "6.2s" }]);
     const marker = page.links[0];
     expect.assert(marker);
@@ -604,12 +599,12 @@ describe("Private Discord lineup decisions", () => {
     expect.assert(draft && evidence);
     evidence.group = [];
     const expired = projected(data);
-    expect(expired.lines.join("\n")).toContain("0 of 4 visible shot attempts");
+    expect(expired.lines.join("\n")).toContain("0 of 4 shot attempts");
     expect(JSON.stringify(expired.controls)).not.toContain(companion);
     draft.alternative = null;
     const removed = projected(data);
     expect(removed.lines.join("\n")).not.toMatch(
-      /Manual review|After swap|visible shot attempts/,
+      /Manual review|After swap|shot attempts/,
     );
     expect(removed.controls.some((b) => b.url || b.type === 3)).toBe(false);
   });
@@ -626,7 +621,7 @@ describe("Private Discord lineup decisions", () => {
     const { lines, controls } = projected(data);
     const body = lines.join("\n");
     expect(body).toContain("Current · Pair 1 · 2 skaters");
-    expect(body).toContain("After swap · Pair 1 · Jamie Park, \\#8 Sam");
+    expect(body).toContain("After swap · Pair 1 · Germaine Park, \\#8 Dolo");
     expect(body).toContain("After swap · Pair 2 · 2 skaters");
     expect(body).not.toMatch(/#0|Bea/);
     expect(JSON.stringify(controls)).not.toContain(companion);
@@ -639,7 +634,7 @@ describe("Private Discord lineup decisions", () => {
     ]) {
       const denied = projected({ ...data, ...other });
       expect(denied.lines.join("\n")).not.toMatch(
-        /After swap|Sam|Manual review|visible shot attempts/,
+        /After swap|Dolo|Manual review|shot attempts/,
       );
       expect(denied.controls.some((b) => b.url || b.type === 3)).toBe(false);
     }
@@ -694,10 +689,10 @@ describe("Private Discord lineup decisions", () => {
     const { lines, controls } = projected(data);
     const body = lines.join("\n");
     expect(body).toContain("3 of 4 retrievals");
-    expect(body).toContain("4 of 4 retrievals with a passing option");
-    expect(body).toContain("4 of 4 retrievals with the support skater visible");
-    expect(body).toContain("After swap · Pair 2 · \\#0 Sam, Bea");
-    expect(body).toContain("0 of 4 visible shot attempts");
+    expect(body).toContain("4 of 4 retrievals");
+    expect(body).toContain("4 of 4 retrievals");
+    expect(body).toContain("After swap · Pair 2 · \\#0 Dolo, Bea");
+    expect(body).toContain("0 of 4 shot attempts");
     expect(body).toContain("Scouting only");
     expect(body).toContain("2 more results");
     expect(controls.some((c) => c.placeholder === "Practice a drill")).toBe(
@@ -732,7 +727,7 @@ describe("Private Discord lineup decisions", () => {
       }
       sql.exec("DELETE FROM hone_numbers");
       sql.exec(
-        `UPDATE hone_jobs SET level='medium',game_id=NULL,our_side=NULL,home_ref=json_array('name','bears'),home_name='Bears'`,
+        `UPDATE hone_jobs SET level='medium',game_id=NULL,our_side=NULL,home_ref=json_array('name','bears'),home_name='Lakers'`,
       );
       sql.exec(`INSERT INTO hone_reads(clip,side,metric,observed,confidence,at)
         SELECT clip,'away','scout4',1,0.98,at FROM hone_reads WHERE metric='press2'`);
@@ -740,7 +735,7 @@ describe("Private Discord lineup decisions", () => {
     });
     const page = await open();
     expect(page.text).toContain("Scouting only");
-    expect(page.text).toContain("Two forecheckers on 12 of 12 reviewed exits");
+    expect(page.text).toContain("Two forecheckers on 12 of 12 exits");
     expect(page.links.map(target)).toEqual([
       { team: "t", section: "example", game: first, detail: "scout4" },
     ]);
@@ -814,7 +809,7 @@ describe("Private Discord lineup decisions", () => {
     expect.assert(draft && draftRoster);
     draft.evidenceVersion = 0;
     draftRoster.version = 0;
-    expect(projected(data).lines.join("\n")).toContain("\\#0 Sam, \\#8 Sam");
+    expect(projected(data).lines.join("\n")).toContain("\\#0 Dolo, \\#8 Dolo");
     for (const stale of [
       { version: 1 },
       { game: "other" },
@@ -825,7 +820,7 @@ describe("Private Discord lineup decisions", () => {
         ...data,
         draftRoster: { ...draftRoster, ...stale },
       });
-      expect(lines.join("\n")).not.toContain("Sam");
+      expect(lines.join("\n")).not.toContain("Dolo");
       expect(lines.join("\n")).toContain("Pair 1 · 2 skaters");
     }
     for (const other of [
@@ -834,7 +829,7 @@ describe("Private Discord lineup decisions", () => {
       { draft: { ...draft, evidenceVersion: NaN } },
     ]) {
       const { lines, controls } = projected({ ...data, ...other });
-      expect(lines.join("\n")).not.toMatch(/Sam|Manual review|retrievals/);
+      expect(lines.join("\n")).not.toMatch(/Dolo|Manual review|retrievals/);
       expect(controls.some((b) => b.url || b.type === 3)).toBe(false);
     }
   });

@@ -477,6 +477,7 @@ import {
 import { dismissAnnouncement } from "./team/announcements";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
+import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
 import {
@@ -496,7 +497,11 @@ import {
   drainReplayCleanup,
   replayCleanupWake,
 } from "./team/coaching/replay-cleanup";
-import { filmRates, videoUsage } from "./team/coaching/resources";
+import {
+  filmRates,
+  mediaPermission,
+  videoUsage,
+} from "./team/coaching/resources";
 import {
   coachingAccess,
   coachingPanel,
@@ -528,6 +533,7 @@ import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
 import { levelSends } from "./team/reminders";
+import { lineupSettings } from "./team/smartmatch/method";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import { saveDefault, serverDefault } from "./team/defaults";
@@ -2767,6 +2773,32 @@ export class Workshop extends DurableObject<Env> {
       review: isReviewGuild(guildId),
     };
   }
+  /** A Captain's or Alternate's switch for automatic film, from Rally. */
+  async filmAutoSwitch(actor: Actor, team: unknown, enabled: unknown) {
+    let status = 403;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, "gameday", team);
+      const { storage } = this.ctx;
+      mediaPermission(storage.sql, who);
+      status = 400;
+      storage.transactionSync(() =>
+        setTeamHone(
+          storage.sql,
+          who.teamId,
+          "film-auto",
+          enabled,
+          actor.id,
+          who.now,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message, status };
+      throw error;
+    }
+    await this.schedule();
+    return { result: { filmAuto: enabled === true } };
+  }
   extraUsage(
     actor: Actor,
     surface: "player" | "gameday",
@@ -2778,16 +2810,18 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       if (who.review || who.admin) throw new InputError("Usage unavailable.");
       status = 400;
+      const { sql } = this.ctx.storage;
+      const film = who.staff ? lineupSettings(sql, who.teamId) : undefined;
       return {
-        result: creditStatement(
-          this.ctx.storage.sql,
-          {
-            teamId: who.teamId,
-            userId: who.staff ? null : who.userId,
-          },
-          who.now,
-          page,
-        ),
+        result: {
+          ...creditStatement(
+            sql,
+            { teamId: who.teamId, userId: who.staff ? null : who.userId },
+            who.now,
+            page,
+          ),
+          ...(film?.honePlusEnabled && { filmAuto: film.filmAuto }),
+        },
       };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message, status };
@@ -4444,7 +4478,11 @@ export class Workshop extends DurableObject<Env> {
         // A raised or cleared maximum moves waiters in with the save.
         if (payload.useDefaults === true || changesSeats(patch))
           rebalanceTeam(sql, teamId, now);
-      } else if (action === "hone" || action === "hone-plus") {
+      } else if (
+        action === "hone" ||
+        action === "hone-plus" ||
+        action === "film-auto"
+      ) {
         deny(
           access.administrator,
           "Only an administrator can change Hone access.",
@@ -11737,6 +11775,11 @@ export class Workshop extends DurableObject<Env> {
         await runModuleStep(this.ctx.storage, module.id, "tick", () =>
           module.tick(this.leagueCore()),
         );
+    // A step of its own: its backoff must not hold back any team work.
+    if (enabled.has("team") && !this.review)
+      await runModuleStep(this.ctx.storage, "film", "order", () =>
+        runAutoFilm(this.leagueCore(), Math.floor(Date.now() / 1000)),
+      );
     await this.schedule();
   }
   // Confirmation buttons carry an interaction id; their session comes from the stored pending state.
@@ -13034,6 +13077,27 @@ export class Workshop extends DurableObject<Env> {
           activeBackoff(this.ctx.storage, "team", "sweeps")?.until ?? 0,
         ),
       );
+    if (enabled.has("team") && !this.review) {
+      const held = activeBackoff(this.ctx.storage, "film", "order")?.until ?? 0;
+      let film: number[];
+      try {
+        film = autoFilmWake(
+          this.ctx.storage.sql,
+          Math.floor(now / 1000),
+          this.ctx.storage.kv.get<number>("film-ran"),
+        );
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "module_wake_failed",
+            module: "film",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        film = [now + 60_000];
+      }
+      for (const time of film) times.push(Math.max(now + 100, time, held));
+    }
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
         `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,

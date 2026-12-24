@@ -1,6 +1,7 @@
 import {
   discWarningDismissed,
   discWarningRestored,
+  FILM_AUTO,
   HONE_PLUS,
   LINEUP_METHOD_SWITCH_LABEL,
 } from "../copy";
@@ -59,6 +60,7 @@ export type TeamPage = {
   honeEnabled: boolean;
   serverHoneEnabled?: boolean;
   honePlusEnabled?: boolean;
+  filmAuto?: boolean;
   lineupEnabled: boolean;
   matchPositions: boolean;
   members: Member[];
@@ -71,6 +73,7 @@ const SWITCHES: Record<string, string> = {
   "lineup-positions": "Position matching",
   hone: LINEUP_METHOD_SWITCH_LABEL,
   "hone-plus": HONE_PLUS,
+  "film-auto": FILM_AUTO,
 };
 const LABEL: Record<Rank, string> = {
   captain: "Captain",
@@ -173,8 +176,13 @@ export function teamPage(
     id === "migration" || id === "system"
       ? "Sharpen"
       : (actors.get(id) ?? names.get(id) ?? "Someone");
-  const { options, serverHoneEnabled, honePlusEnabled, honePlusGranted } =
-    lineupSettings(sql, teamId);
+  const {
+    options,
+    serverHoneEnabled,
+    honePlusEnabled,
+    honePlusGranted,
+    filmAuto,
+  } = lineupSettings(sql, teamId);
   const audit = sql
     .exec<{
       id: number;
@@ -185,7 +193,7 @@ export function teamPage(
       actor_id: string;
       at: number;
     }>(
-      "SELECT id, person_id, subject, before, after, actor_id, at FROM team_audit WHERE team_id = ? AND (? OR subject NOT IN ('hone-plus','scrimmage-link','film','film-correction','film-withdrawal')) ORDER BY at DESC, id DESC LIMIT 100",
+      "SELECT id, person_id, subject, before, after, actor_id, at FROM team_audit WHERE team_id = ? AND (? OR subject NOT IN ('hone-plus','film-auto','scrimmage-link','film','film-correction','film-withdrawal')) ORDER BY at DESC, id DESC LIMIT 100",
       teamId,
       Number(honePlusGranted && access.administrator),
     )
@@ -235,7 +243,8 @@ export function teamPage(
     // The page is for the team's Captains and Alternates and managers; players never reach it.
     ...wireOptions(options),
     ...(access.administrator && { serverHoneEnabled }),
-    ...(access.administrator && honePlusGranted && { honePlusEnabled }),
+    ...(access.administrator &&
+      honePlusGranted && { honePlusEnabled, filmAuto }),
     members,
     history,
   };

@@ -226,6 +226,9 @@ function Jersey({
   );
 }
 
+const paidBy = ({ paid }: IceSession) =>
+  paid === "team" ? "Team credits" : "Your credits";
+
 export function Session(props: Details) {
   const { event, busy, checking, analyze, play } = props;
   const { kind, time, rink } = recording(event);
@@ -254,6 +257,7 @@ export function Session(props: Details) {
         {event.going && ` · ${GOING}`}
       </p>
       {summary && <p>{summary}</p>}
+      {event.paid && event.status && <p className="hi-info">{paidBy(event)}</p>}
       {!requestable &&
         !event.replay &&
         !event.status &&
@@ -334,7 +338,11 @@ export function Confirm({
   club,
   offline,
   credits,
-}: Pick<CostSheetProps, "account" | "club" | "offline" | "credits"> & {
+  payers,
+}: Pick<
+  CostSheetProps,
+  "account" | "club" | "offline" | "credits" | "payers"
+> & {
   review: Review;
   current?: IceSession;
   busy: boolean;
@@ -358,12 +366,14 @@ export function Confirm({
         fact={time}
         cost={preview.credits}
         payer={preview.payer}
+        payers={payers}
         account={account}
         club={club}
         action={ANALYZE}
         busy={busy}
         offline={offline}
-        credits={credits}
+        // The team's page of credits says nothing about a person's own.
+        credits={payers && preview.payer === "player" ? undefined : credits}
         refusal={
           stale || expired ? "Session changed. Open it again." : undefined
         }

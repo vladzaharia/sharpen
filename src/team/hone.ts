@@ -66,7 +66,7 @@ export function finishHoneRefresh(storage: DurableObjectStorage, now: number) {
 export function setTeamHone(
   sql: Sql,
   teamId: string,
-  action: "hone" | "hone-plus",
+  action: "hone" | "hone-plus" | "film-auto",
   enabled: unknown,
   by: string,
   now: number,
@@ -78,23 +78,39 @@ export function setTeamHone(
       .toArray().length
   )
     throw new InputError("Team not found.");
-  const { serverHoneEnabled, options, honePlusEnabled, honePlusGranted } =
-    lineupSettings(sql, teamId);
-  if (action === "hone-plus" && !honePlusGranted)
+  const {
+    serverHoneEnabled,
+    options,
+    honePlusEnabled,
+    honePlusGranted,
+    filmAuto,
+  } = lineupSettings(sql, teamId);
+  const film = action === "film-auto";
+  if (
+    (action === "hone-plus" && !honePlusGranted) ||
+    (film && !honePlusEnabled)
+  )
     throw new InputError("This option is unavailable.");
   if (!serverHoneEnabled) throw new InputError("Hone is off for this server.");
   const plus = action === "hone-plus";
   if (plus && !options.honeEnabled)
     throw new InputError("Hone is off for this team.");
-  const before = plus ? honePlusEnabled : options.honeEnabled;
+  const before = film ? filmAuto : plus ? honePlusEnabled : options.honeEnabled;
   if (enabled === before) return;
-  const column = plus ? "plus_enabled" : "enabled";
+  const column = film ? "film_auto" : plus ? "plus_enabled" : "enabled";
   sql.exec(
     `INSERT INTO team_hone (team_id, ${column}) VALUES (?, ?)
      ON CONFLICT (team_id) DO UPDATE SET ${column} = excluded.${column}`,
     teamId,
     Number(enabled),
   );
+  // Automatic film starts from now, never with the games already played.
+  if (enabled)
+    sql.exec(
+      "UPDATE team_hone SET film_from = ? WHERE team_id = ?",
+      now,
+      teamId,
+    );
   sql.exec(
     "INSERT INTO team_audit (team_id, subject, before, after, actor_id, at) VALUES (?, ?, ?, ?, ?, ?)",
     teamId,
@@ -104,5 +120,6 @@ export function setTeamHone(
     by,
     now * 1000,
   );
-  refreshHone(sql, now, teamId);
+  // Lineups don't change with film.
+  if (!film) refreshHone(sql, now, teamId);
 }

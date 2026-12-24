@@ -37,7 +37,7 @@ export function SpeedButton({
   );
 }
 
-export function ToggleGroup({
+function ToggleGroup({
   label,
   labels,
   active,

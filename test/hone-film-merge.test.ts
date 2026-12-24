@@ -483,3 +483,24 @@ describe("film assignments after a schedule merge", () => {
     },
   );
 });
+
+it.each([
+  ["takes the absorbed game's automatic order", [], "absorbed"],
+  ["keeps its own automatic order", ["keep"], "survivor"],
+])("a merged game %s", (_, survivors, job) =>
+  run((sql) => {
+    const add = (game: string, id: string) =>
+      sql.exec(
+        "INSERT INTO hone_film_auto(team_id,game_id,job,attempts,at) VALUES('t',?,?,1,?)",
+        game,
+        id,
+        now,
+      );
+    add("old", "absorbed");
+    for (const game of survivors) add(game, "survivor");
+    merge(sql);
+    expect(
+      sql.exec("SELECT game_id,job FROM hone_film_auto").toArray(),
+    ).toEqual([{ game_id: "keep", job }]);
+  }),
+);

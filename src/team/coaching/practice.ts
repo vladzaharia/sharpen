@@ -9,7 +9,11 @@ import {
   summaries,
   validSetup,
 } from "../../training/summary";
-import { healthWorkout, maxWorkoutSeconds } from "../../training/timing";
+import {
+  healthWorkout,
+  maxAgoSeconds,
+  maxWorkoutSeconds,
+} from "../../training/timing";
 import { watchWindow } from "../../training/watch";
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
@@ -37,6 +41,7 @@ type Owner = Pick<PracticeActor, "teamId" | "userId" | "staff" | "personId">;
 type StoredPlan = IceSetup & {
   participants: string[];
   drills: number[];
+  shareId?: string;
   ran?: number;
 };
 type Stored = {
@@ -557,6 +562,18 @@ function session(
   return { ...details, participants: ids, drills };
 }
 
+/** The people who may read a share. */
+function setSkaters(sql: Sql, skate: string, people: readonly string[]) {
+  sql.exec("DELETE FROM hone_skaters WHERE skate=?", skate);
+  for (const person of people)
+    sql.exec(
+      "INSERT INTO hone_skaters(skate,person_id) VALUES (?,?)",
+      skate,
+      person,
+    );
+}
+
+/** Shares the plan and answers with the share it now stands for. */
 function share(
   sql: Sql,
   a: PracticeActor,
@@ -584,30 +601,54 @@ function share(
     a.teamId,
     a.now - 30 * 86400,
   );
+  const { shareId: before, ...kept } = plan;
   const saved = JSON.stringify({
-    ...plan,
+    ...kept,
     ran: undefined,
     binding,
     ...(note && { note }),
   });
-  if (
-    sql
-      .exec(
-        "SELECT 1 FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND plan=? AND owner_person=?",
+  const same = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND plan=? AND owner_person=?",
+      ...keys(a),
+      saved,
+      a.personId,
+    )
+    .toArray()[0];
+  if (same) {
+    if (before && before !== same.id)
+      sql.exec(
+        "DELETE FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND id=?",
         ...keys(a),
-        saved,
-        a.personId,
-      )
-      .toArray().length
-  )
-    return;
+        before,
+      );
+    setSkaters(sql, same.id, plan.participants);
+    return same.id;
+  }
+  // A changed plan takes the place of its own share, under the same id.
+  const [replaced] = before
+    ? sql
+        .exec<{ id: string }>(
+          "UPDATE hone_skates SET plan=?,owner_person=?,at=? WHERE team_id=? AND owner=? AND staff=? AND id=? AND plan<>'null' RETURNING id",
+          saved,
+          a.personId,
+          a.now,
+          ...keys(a),
+          before,
+        )
+        .toArray()
+    : [];
+  if (replaced) {
+    // Who may read it changes with the plan.
+    setSkaters(sql, replaced.id, plan.participants);
+    return replaced.id;
+  }
   // The same drills for the same day change the copy already shared.
   const old = sql
     .exec<{ id: string }>(
       "SELECT id FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND owner_person=? AND plan<>'null' AND json_extract(plan,'$.drills')=? AND json_extract(plan,'$.on') IS ?",
-      a.teamId,
-      a.userId,
-      Number(a.staff),
+      ...keys(a),
       a.personId,
       JSON.stringify(plan.drills),
       plan.on ?? null,
@@ -620,14 +661,8 @@ function share(
       a.now,
       old.id,
     );
-    sql.exec("DELETE FROM hone_skaters WHERE skate=?", old.id);
-    for (const player of plan.participants)
-      sql.exec(
-        "INSERT INTO hone_skaters(skate,person_id) VALUES (?,?)",
-        old.id,
-        player,
-      );
-    return;
+    setSkaters(sql, old.id, plan.participants);
+    return old.id;
   }
   check(
     sql
@@ -647,12 +682,8 @@ function share(
     saved,
     a.now,
   );
-  for (const player of plan.participants)
-    sql.exec(
-      "INSERT INTO hone_skaters(skate,person_id) VALUES (?,?)",
-      id,
-      player,
-    );
+  setSkaters(sql, id, plan.participants);
+  return id;
 }
 
 const groupActions = new Set<PracticeChange["op"]>([
@@ -822,28 +853,40 @@ export function applyPractice(
       break;
     }
     case "build":
-    case "edit":
-      state.plan = session(sql, a, change, state.favorites);
+    case "edit": {
+      // A changed plan keeps its share; a newly built one has none.
+      const shareId = change.op === "edit" ? state.plan?.shareId : undefined;
+      state.plan = {
+        ...session(sql, a, change, state.favorites),
+        ...(shareId && { shareId }),
+      };
       break;
+    }
     case "share": {
       const { participants, note } = change;
       check(
         note === undefined || (typeof note === "string" && note.length <= 200),
       );
       // Naming the players and sharing are one change.
-      if (participants && state.plan)
-        state.plan = session(
-          sql,
-          a,
-          {
-            op: "edit",
-            setup: state.plan,
-            participants,
-            drills: state.plan.drills,
-          },
-          state.favorites,
-        );
-      share(sql, a, state.plan, note);
+      if (participants && state.plan) {
+        const { shareId } = state.plan;
+        state.plan = {
+          ...session(
+            sql,
+            a,
+            {
+              op: "edit",
+              setup: state.plan,
+              participants,
+              drills: state.plan.drills,
+            },
+            state.favorites,
+          ),
+          ...(shareId && { shareId }),
+        };
+      }
+      const shareId = share(sql, a, state.plan, note);
+      if (state.plan) state.plan.shareId = shareId;
       break;
     }
     case "unshare": {
@@ -857,6 +900,7 @@ export function applyPractice(
         )
         .toArray()[0];
       check(removed, "Plan unavailable.");
+      if (state.plan?.shareId === change.id) delete state.plan.shareId;
       if (removed.staff !== Number(a.staff))
         expireConfirmation(sql, a.teamId, a.userId, removed.staff);
       break;
@@ -895,15 +939,18 @@ export function applyPractice(
             elapsed > 0 &&
             elapsed <= maxWorkoutSeconds),
       );
+      const { ago = 0 } = change;
+      check(Number.isSafeInteger(ago) && ago >= 0 && ago <= maxAgoSeconds);
+      const at = a.now - ago;
       state.log = [
         {
           id: crypto.randomUUID(),
-          at: a.now,
+          at,
           people,
           goalie,
           minutes,
           drills,
-          ...(elapsed !== undefined && { started: a.now - elapsed }),
+          ...(elapsed !== undefined && { started: at - elapsed }),
         },
         ...state.log,
       ].slice(0, 100);

@@ -7,7 +7,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { ConfirmDialog, Cost, Crest, Roll } from "../../../packages/ui/src";
+import {
+  ConfirmDialog,
+  Cost,
+  Crest,
+  Roll,
+  Segmented,
+} from "../../../packages/ui/src";
 import {
   type CreditStatement,
   creditRate,
@@ -29,8 +35,9 @@ export type Account = { left: number; resets?: string };
 
 /** The balance beside a price. A player never learns what a team has left. */
 export function useAccount({ guild, team, staff }: Scope, payer: Payer) {
-  const known = staff ? payer === "team" : payer === "player";
-  const surface = staff ? "gameday" : "player";
+  const known = staff || payer === "player";
+  // A Captain's own credits are the ones every player reads in Stride.
+  const surface = payer === "team" ? "gameday" : "player";
   const { data } = useQuery({
     queryKey: [...workspaceKey(guild), "credits", "left", surface, team],
     queryFn: ({ signal }) =>
@@ -71,6 +78,13 @@ export type CostSheetProps = {
   club?: Club;
   /** Left out while it is loading, and where this person may not know it. */
   account?: Account;
+  /** Where the person may say who pays. Each choice says what it would leave. */
+  payers?: {
+    value: Payer;
+    team?: Account;
+    own?: Account;
+    choose: (payer: Payer) => void;
+  };
   action: string;
   /** A picture over the full width. */
   film?: ReactNode;
@@ -165,7 +179,7 @@ function Payers({ payer, club }: Pick<Shown, "payer" | "club">) {
     return (
       <>
         <Wallet aria-hidden="true" />
-        Yours
+        Your credits
       </>
     );
   return (
@@ -173,6 +187,44 @@ function Payers({ payer, club }: Pick<Shown, "payer" | "club">) {
       {club && <Crest team={club} size={22} decorative />}
       {club?.name ?? "Team credits"}
     </>
+  );
+}
+
+function Choose({
+  payers,
+  cost,
+}: Required<Pick<CostSheetProps, "payers" | "cost">>) {
+  const option = (value: Payer, name: string, account?: Account) => {
+    const after =
+      account &&
+      (account.left < cost
+        ? `${cost - account.left} short`
+        : `${account.left - cost} left`);
+    return {
+      value,
+      label: after ? `${name}, ${after}` : name,
+      content: (
+        <span className="hone-cost-sheet__payer">
+          {name}
+          <small data-short={account && account.left < cost ? "" : undefined}>
+            {after ?? "\u00a0"}
+          </small>
+        </span>
+      ),
+    };
+  };
+  return (
+    <Segmented
+      className="hone-cost-sheet__payers"
+      label="Credits from"
+      hideLabel
+      value={payers.value}
+      options={[
+        option("team", "Team credits", payers.team),
+        option("player", "My credits", payers.own),
+      ]}
+      onValueChange={(value) => payers.choose(value as Payer)}
+    />
   );
 }
 
@@ -199,24 +251,28 @@ function Fare(props: Shown) {
             <Roll value={cost} />
             <span className="sr-only"> credits</span>
           </span>
-          <span className="hone-cost-sheet__then">
-            {account && (
-              <span>
-                <Left {...props} />
-              </span>
-            )}
-            <small>
-              {short > 0 ? (
-                <>
-                  <CircleAlert aria-hidden="true" />
-                  {short} short
-                  {account?.resets && ` until ${account.resets}`}
-                </>
-              ) : (
-                <Payers {...props} />
+          {props.payers ? (
+            <Choose payers={props.payers} cost={cost} />
+          ) : (
+            <span className="hone-cost-sheet__then">
+              {account && (
+                <span>
+                  <Left {...props} />
+                </span>
               )}
-            </small>
-          </span>
+              <small>
+                {short > 0 ? (
+                  <>
+                    <CircleAlert aria-hidden="true" />
+                    {short} short
+                    {account?.resets && ` until ${account.resets}`}
+                  </>
+                ) : (
+                  <Payers {...props} />
+                )}
+              </small>
+            </span>
+          )}
         </div>
         {short > 0 && account && (
           <span className="hone-cost-sheet__tank" aria-hidden="true">

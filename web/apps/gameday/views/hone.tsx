@@ -11,6 +11,7 @@ export default function TeamHone({ guild, team }: ViewProps) {
       staff
       name={level && trainingName(level)}
       color={team.color || undefined}
+      logo={team.logo}
     />
   );
 }

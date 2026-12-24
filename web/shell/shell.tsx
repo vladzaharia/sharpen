@@ -285,7 +285,7 @@ export function Shell({
                       }))
                 }
                 backDisabled={own.step?.disabled}
-                own={!!own.step}
+                own={!!own.step && !own.step.listed}
                 home={bar.next}
                 hrefOf={hrefOf}
                 onGo={go}
