@@ -375,6 +375,10 @@ export function OfficeFrame({
             shownPath.startsWith("/league/seasons/") ||
             shownPath === "/sync-history" ||
             shownPath === "/setup" ||
+            // Reports brings its own head; off, the gate stands in the old page.
+            (shownPath === "/sessions" &&
+              shownSearch.view === "reports" &&
+              moduleOn(scope, "sharpening")) ||
             shownPath === "/players" ||
             shownPath === "/games" ||
             shownPath.startsWith("/games/") ||
