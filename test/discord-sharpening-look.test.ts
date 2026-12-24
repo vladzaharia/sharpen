@@ -46,7 +46,7 @@ describe.skipIf(brokenMode)("What a player reads about sharpening", () => {
   it("books the slot from the request's own message", async () => {
     let told = "";
     await stored(
-      club("2026-12-17T10:06", game(), sharpening(), skates("Bo")),
+      club("2026-12-17T10:06", game(), sharpening(), skates("Moreau")),
       async (b) => {
         await request(b);
         await answered(b, "resolved");

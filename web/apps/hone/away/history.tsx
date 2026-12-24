@@ -9,6 +9,7 @@ import {
 import type { Exercise } from "../../../../src/training/away/catalog";
 import type { StrengthState } from "../../../../src/training/away/session";
 import {
+  DEFAULT_LOAD_UNIT,
   doseText,
   elapsedSeconds,
   measure,
@@ -36,7 +37,7 @@ export function ProgressHistory({
   x: Exercise;
   open: Tools["open"];
 }) {
-  const unit = state.unit ?? "kg";
+  const unit = state.unit ?? DEFAULT_LOAD_UNIT;
   const history = state.log.flatMap((item) => {
     const line = item.sheet?.lines.find((l) => l.id === x.id);
     if (!line) return [];

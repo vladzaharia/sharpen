@@ -1,6 +1,7 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ComponentProps, type ComponentType, Suspense } from "react";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import type { Paint } from "../../../packages/ui/src/paint";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { Crest, clubCrest } from "../../brand";
@@ -98,12 +99,19 @@ export function ListFailure({
   return <Failure error={readFailure(error, online)} retry={retry} />;
 }
 
+/** While its view loads, the head already has the title and colour it will keep. */
+export type Over = {
+  title: string;
+  paint: (team: ViewProps["team"]) => Paint;
+  View: ComponentType<ViewProps>;
+};
+
 /** Rally's first page: the game of today, else the next one, and the one thing to do now. */
 export function Home({
   over,
 }: {
   /** What stands over it, at an address of its own. */
-  over?: { title: string; View: ComponentType<ViewProps> };
+  over?: Over;
 }) {
   const scope = useWorkspace();
   const { guild } = scope;
@@ -172,7 +180,11 @@ export function Home({
         {over && (
           <Suspense
             fallback={
-              <Task title={over.title} onClose={toNext}>
+              <Task
+                title={over.title}
+                paint={over.paint(team)}
+                onClose={toNext}
+              >
                 <Pending />
               </Task>
             }

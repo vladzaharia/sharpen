@@ -12,6 +12,7 @@ import { filled, hole, room, started, time } from "./faces/night";
 import { season } from "./faces/season";
 import { pair, rack, ring, swap } from "./faces/sharpening";
 import { sweaterBack } from "./faces/sweater";
+import { drill, exerciseSet } from "./faces/training";
 import { week } from "./faces/week";
 import { yours } from "./faces/yours";
 import type { PictureClub, PictureSpec } from "./spec";
@@ -113,6 +114,10 @@ function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
       return pair(spec.data, spec.alt);
     case "swap":
       return swap(spec.data, spec.alt);
+    case "drill":
+      return drill(spec.data, club(spec.data.us, logos), spec.alt);
+    case "set":
+      return exerciseSet(spec.data, club(spec.data.us, logos), spec.alt);
     case "sweater":
       return sweaterBack(
         { ...spec.data, us: club(spec.data.us, logos) },

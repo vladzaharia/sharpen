@@ -107,12 +107,7 @@ export function observationAction(c: Training, action: string) {
   check(plan && drill && !drill.selectedGoalie, unavailable);
   const arg = `${session.date}.${item.key}`;
   if (action === "scrim-rep")
-    return lesson(
-      c,
-      plan.ice.i,
-      drill,
-      c.button("scrim-note", "Back to observation", arg),
-    );
+    return lesson(c, plan.ice.i, drill, c.id("scrim-note", arg));
 
   const from = Math.floor(index / 25) * 25;
   const rows = [];

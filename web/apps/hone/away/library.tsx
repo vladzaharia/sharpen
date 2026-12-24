@@ -10,7 +10,10 @@ import {
   workload,
 } from "../../../../src/training/away/session";
 import type { AwaySkill } from "../../../../src/training/away/skills";
-import { prescribe } from "../../../../src/training/away/workout";
+import {
+  DEFAULT_LOAD_UNIT,
+  prescribe,
+} from "../../../../src/training/away/workout";
 import { TrainingList } from "../practice/catalog";
 import { ToWatch } from "../watch";
 import { strengthOffer } from "../watch-plan";
@@ -93,7 +96,7 @@ export function WorkoutWatch({
       create={() =>
         strengthOffer(
           prescribe(workout.title, workout.moves),
-          state.unit ?? "kg",
+          state.unit ?? DEFAULT_LOAD_UNIT,
           workout.title,
           skill,
         )

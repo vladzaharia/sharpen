@@ -172,7 +172,7 @@ export function Who() {
       </RowList>
       {mayNudge &&
         !one &&
-        button(`Nudge all ${plural(standing.nudge.count, "player")}`)}
+        button(`Nudge ${plural(standing.nudge.count, "player")}`)}
     </Group>
   );
 }

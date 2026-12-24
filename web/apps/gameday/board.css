@@ -230,6 +230,17 @@
     color: var(--muted);
     cursor: not-allowed;
   }
+  /* The ring follows the word: around the whole button the bench would cut it. */
+  .rally-board__trouble > button:not(.rally-board__x):focus-visible {
+    outline: none;
+  }
+  .rally-board__trouble > .rally-board__x:focus-visible {
+    outline-offset: -8px;
+  }
+  .rally-board__trouble > button:focus-visible > span {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+  }
   .rally-board__trouble > .rally-board__x {
     display: grid;
     place-items: center;
@@ -418,7 +429,23 @@
   }
   .rally-board__who > b {
     flex: none;
+    margin-inline-end: 6px;
     font-weight: 700;
+  }
+  /* The name beside the sweater, so its number is not read as a count. Under it, the
+   * slant of the bench would cut the name. */
+  .rally-board__seat:has(> small) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    inline-size: auto;
+    block-size: auto;
+    min-inline-size: 44px;
+    min-block-size: 46px;
+  }
+  .rally-board__seat > small {
+    font-size: 0.75rem;
+    line-height: 1;
   }
   .rally-board__who:last-child {
     margin-inline-end: -4px;
@@ -452,6 +479,10 @@
     color: var(--warning);
   }
 
+  /* What is focused or scrolled to stands clear of the bar. */
+  .rally-board :is(a, button, input, select, [tabindex]) {
+    scroll-margin-block-end: 80px;
+  }
   /* The one thing to do now stays under the thumb. */
   .rally-board__bar {
     position: sticky;

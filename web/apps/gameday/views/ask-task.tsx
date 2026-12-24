@@ -1,4 +1,4 @@
-import { ArrowUpDown, Phone, Send, UserPlus } from "lucide-react";
+import { ArrowUpDown, Check, Phone, Send, UserPlus, X } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Facts,
@@ -24,6 +24,8 @@ import {
   askAvailable,
   askedOf,
   NEXT_FIRST,
+  SAID_NO,
+  SAID_YES,
   SOMEONE_ELSE,
   SUB_ACCEPTED,
   SUB_ANSWER,
@@ -90,6 +92,10 @@ type Props = {
   swap?: () => void;
   someoneElse?: () => void;
   stop: (ask: AskLine) => void;
+  /** Passes on what an asked person said outside the app. */
+  said: (ask: AskLine, personId: string, reply: "accept" | "decline") => void;
+  /** Whose answer may not be noted now: offline, or one is on its way. */
+  unsaid: (personId: string) => boolean;
   /** What to do with somebody who said yes. */
   next: ReactNode;
   /** Changes that did not reach the server. */
@@ -210,7 +216,9 @@ function RowCall({
   guild,
   team,
   who,
-}: Pick<Props, "guild" | "team"> & { who: Candidate }) {
+}: Pick<Props, "guild" | "team"> & {
+  who: { personId: string; name: string };
+}) {
   const { contact } = useContact(guild, team, who.personId);
   if (!contact?.phone) return null;
   return (
@@ -310,31 +318,55 @@ function Pool({
   ));
 }
 
-/** Who was asked and how each answered, who is up and next, and who was passed over. */
-function Answers({ ask, title, numeral, zone, now }: Props & { ask: AskLine }) {
+/** Who was asked and how each answered, who is up and next, and who was not asked. */
+function Answers({
+  ask,
+  title,
+  numeral,
+  zone,
+  now,
+  guild,
+  team,
+  closed,
+  said,
+  unsaid,
+}: Props & { ask: AskLine }) {
   const up = (who: { personId: string }) =>
     who.personId === ask.upPersonId && !!ask.current && ask.current.until > now;
-  const said = (who: AskedPerson) => {
+  const answer = (who: AskedPerson) => {
     if (ask.acceptedBy?.personId === who.personId)
       return <Badge tone="success">{SUB_ACCEPTED}</Badge>;
     return up(who) ? SUB_UP_NOW : SUB_ANSWER[who.state];
   };
+  /** Asked, without an answer, while the ask still takes one. */
+  const open = (who: AskedPerson) =>
+    !closed &&
+    ask.state === "asking" &&
+    (who.state === "asked" || who.state === "no-reply");
   const rows = [
     ...ask.askedPeople.map((who) => ({
       who,
-      fact: said(who) as ReactNode,
+      fact: answer(who) as ReactNode,
       meta: who.at ? whenWords(who.at, zone, now) : undefined,
+      reply: open(who),
     })),
     ...ask.next.map((who, at) => ({
       who,
       fact: at === 0 ? SUB_NEXT : undefined,
       meta: undefined,
+      reply: false,
     })),
-    ...ask.skipped.map((who) => ({ who, fact: SUB_SKIPPED, meta: undefined })),
+    ...ask.skipped.map((who) => ({
+      who,
+      fact: SUB_SKIPPED,
+      meta: undefined,
+      reply: false,
+    })),
   ];
+  const replies = rows.some((row) => row.reply);
   return (
-    <RowList label={title} cells={{ lead: true, fact: true }}>
-      {rows.map(({ who, fact, meta }) => (
+    <RowList label={title} cells={{ lead: true, fact: true, action: replies }}>
+      {rows.map(({ who, fact, meta, reply }) => (
         <ListRow
           key={who.personId}
           data-up={up(who) || undefined}
@@ -342,6 +374,29 @@ function Answers({ ask, title, numeral, zone, now }: Props & { ask: AskLine }) {
           name={who.name}
           meta={[who.positions[0], meta].filter(Boolean).join(" · ")}
           fact={fact}
+          action={
+            reply && (
+              <span className="gd-ask-reply">
+                <RowCall guild={guild} team={team} who={who} />
+                <Button
+                  disabled={unsaid(who.personId)}
+                  aria-label={`${SAID_YES}: ${who.name}`}
+                  onClick={() => said(ask, who.personId, "accept")}
+                >
+                  <Check aria-hidden />
+                  {SAID_YES}
+                </Button>
+                <Button
+                  disabled={unsaid(who.personId)}
+                  aria-label={`${SAID_NO}: ${who.name}`}
+                  onClick={() => said(ask, who.personId, "decline")}
+                >
+                  <X aria-hidden />
+                  {SAID_NO}
+                </Button>
+              </span>
+            )
+          }
         />
       ))}
     </RowList>

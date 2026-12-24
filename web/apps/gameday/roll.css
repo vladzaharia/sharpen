@@ -163,6 +163,7 @@
   }
   .rally-roll__row {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .rally-roll__row > .icon-button {
@@ -172,6 +173,8 @@
   }
   .rally-roll__main.button {
     flex: 1 1 0;
+    /* Two of them go to a line each before either word leaves its button. */
+    min-inline-size: max-content;
     min-block-size: 56px;
     font-size: var(--t-lead, 1.125rem);
     font-weight: 750;

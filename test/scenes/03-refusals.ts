@@ -72,7 +72,7 @@ const scenes: Scene[] = [
     "Putting an alert away",
     refuse(
       "put_away",
-      { by: "Nik", time: "7:02 PM" },
+      { by: "Dolo", time: "7:02 PM" },
       { open: "tm:game:northshore:manage" },
     ),
   ),

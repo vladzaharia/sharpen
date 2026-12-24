@@ -11,6 +11,7 @@ import {
 import {
   type ActiveWorkout,
   completed,
+  DEFAULT_LOAD_UNIT,
   type Dose,
   kinds,
   limits,
@@ -137,7 +138,7 @@ function finish(
     at: now,
     key: run.key,
     sheet: logged,
-    unit: state.unit ?? ("kg" as const),
+    unit: state.unit ?? DEFAULT_LOAD_UNIT,
     ...(started !== undefined ? { started } : {}),
     ...(pauses ? { pauses } : {}),
   };
@@ -265,7 +266,12 @@ export function recordWorkout(
     valid(active.paused !== undefined, "Your workout is already running.");
     return { ...state, active: resumed(active, now) };
   }
-  valid(active.paused === undefined, "Resume your workout first.");
+  // A stopped workout can be changed and a set taken back; nothing is done or timed.
+  valid(
+    active.paused === undefined ||
+      !["check", "pause", "skip-rest", "extend-rest"].includes(move),
+    "Resume your workout first.",
+  );
   if (move === "pause") {
     valid((active.pauses?.length ?? 0) < 200 && now >= active.at);
     return { ...state, active: { ...active, sheet: current, paused: now } };
@@ -428,7 +434,7 @@ export function recordWatchSets(
     at: time.at,
     started: time.started,
     pauses: time.pauses,
-    unit: state.unit ?? ("kg" as const),
+    unit: state.unit ?? DEFAULT_LOAD_UNIT,
     sheet: checked,
   };
   return {
