@@ -87,6 +87,20 @@ function usable({ key, hits, seen }: Pick<Finding, "key" | "hits" | "seen">) {
   );
 }
 
+/** A date that can inform a group decision. */
+export function competitive(g: Finding["games"][number]) {
+  return (
+    !g.session &&
+    !g.print &&
+    !g.clips.some(
+      (c) =>
+        c.angle !== "rink" ||
+        c.print ||
+        c.control?.some((w) => w.control === "player"),
+    )
+  );
+}
+
 // Recount only the dates that can inform a group decision. Keep the original
 // report intact for date-specific coaching, including sessions and expired film.
 function competitiveReads(
@@ -95,17 +109,7 @@ function competitiveReads(
 ) {
   return findings.flatMap((f) => {
     if (topics[f.key].kind !== kind) return [];
-    const games = f.games.filter(
-      (g) =>
-        !g.session &&
-        !g.print &&
-        !g.clips.some(
-          (c) =>
-            c.angle !== "rink" ||
-            c.print ||
-            c.control?.some((w) => w.control === "player"),
-        ),
-    );
+    const games = f.games.filter(competitive);
     let hits = 0,
       seen = 0,
       unclear = 0;
@@ -166,34 +170,143 @@ export function sharedCounters(scout?: ScoutProfile) {
   return scout?.group ?? scout?.findings ?? [];
 }
 
-// A captain can call out the response between shifts. Keep the longer
-// explanation, fallback and examples in the report.
-const calls: Partial<Record<Metric, string>> = {
-  scout0: "Let the first forward press. Stay inside the far wing.",
-  scout1: "Match the carrier’s speed. Keep them outside.",
-  scout2: "Slot covered? Close from inside as the pass goes to the point.",
-  scout3: "Cover the slot pass. Leave the post to the goalie.",
-  scout4: "Look up the boards. Curl below the hash marks and call if open.",
-  scout5:
-    "Chip softly up the boards only if our wing can follow onside at speed.",
-  scout6: "Get inside. Sweep loose rebounds wide. Stop if covered.",
-  scout7: "Skate back through the middle. Stay open above both defenders.",
-  scout8: "Scan before pickup. Pass low to our center if the lane is clear.",
-  scout9: "Let the first forward press. Block the pass to their center.",
-  scout10:
-    "As they slow, shorten your pushes. Stay inside and call out the trailer.",
-  scout11: "Find the far wing. Stay goal side, stick in the passing lane.",
-  scout12: "Close from inside as the pass travels. Stay balanced, stick down.",
-  scout13:
-    "Bank it back behind the net only if your partner calls and the lane is clear.",
-  scout14: "Scan on the turnover. Stay between the deepest wing and our net.",
-  scout16: "Wait inside the far outlet when their goalie stops the rim.",
-  scout17: "Cut to a free patch in the middle. Stop if the goalie covers.",
-  scout15: "Keep the carrier in front. Protect the middle until the whistle.",
-} satisfies Record<Extract<Metric, `scout${number}`>, string>;
+/** Every place on the ice has something to do about a habit. */
+export const places = ["forward", "defense", "goalie"] as const;
+type Calls = Record<(typeof places)[number], string> & {
+  /** Whom the drawn play is for. */
+  lead: "forward" | "defense";
+};
+
+// A captain can call out the response between shifts, one line for each place.
+// Keep the longer explanation, fallback and examples in the report.
+export const calls: Record<Extract<Metric, `scout${number}`>, Calls> = {
+  scout0: {
+    lead: "forward",
+    forward: "Let the first forward press. Stay inside the far wing.",
+    defense: "Don’t pinch on the far wall. Back up with their wing.",
+    goalie: "Top of the crease early. The rush comes up the far side.",
+  },
+  scout1: {
+    lead: "defense",
+    forward: "Skate hard back through the middle. Pick up anyone left open.",
+    defense: "Match the carrier’s speed. Keep them outside.",
+    goalie: "Stay square on the wide drive. Know where the second skater is.",
+  },
+  scout2: {
+    lead: "forward",
+    forward: "Slot covered? Close from inside as the pass goes to the point.",
+    defense: "Puck goes high? Get between their forward and the net.",
+    goalie: "Look around the screen when it goes high. Then get square.",
+  },
+  scout3: {
+    lead: "defense",
+    forward: "Get down to the slot. Find an open stick and cover it.",
+    defense: "Cover the slot pass. Leave the post to the goalie.",
+    goalie: "Seal the near post. Go across only when the pass leaves.",
+  },
+  scout4: {
+    lead: "forward",
+    forward: "Look up the boards. Curl below the hash marks and call if open.",
+    defense: "Go up the boards to our wing. Both lanes shut? Turn back.",
+    goalie: "Talk to your defense. Call out how many are chasing.",
+  },
+  scout5: {
+    lead: "forward",
+    forward:
+      "Chip softly up the boards only if our wing can follow onside at speed.",
+    defense: "Follow the rush up. Be open behind it if we turn back.",
+    goalie: "If it’s picked off, come out and get set for the rush.",
+  },
+  scout6: {
+    lead: "defense",
+    forward: "Skate right back to the slot. Take the shooter’s stick.",
+    defense: "Get inside. Sweep loose rebounds wide. Stop if covered.",
+    goalie: "Steer the rebound wide and follow it. Yell if it’s loose.",
+  },
+  scout7: {
+    lead: "forward",
+    forward: "Skate back through the middle. Stay open above both defenders.",
+    defense: "First one back gets the puck. Partner takes the front.",
+    goalie: "Got time? Stop it for your defense. No time? Stay home.",
+  },
+  scout8: {
+    lead: "defense",
+    forward: "Center, swing low and show your blade. Wing, stay on the wall.",
+    defense: "Look over your shoulder first. Pass low to center if it’s open.",
+    goalie: "Tell your defense where the second one is. Stay in your net.",
+  },
+  scout9: {
+    lead: "forward",
+    forward:
+      "Block the low pass to their center. First forward goes at the puck.",
+    defense: "Hold the blue line until their center gets it. Then back up.",
+    goalie:
+      "Watch their center through the middle. Come out and stay centered.",
+  },
+  scout10: {
+    lead: "defense",
+    forward: "Don’t stop at the blue line. Center, take the trailer.",
+    defense:
+      "As they slow, shorten your pushes. Stay inside and call out the trailer.",
+    goalie: "Stop when the carrier slows. Hold your depth until they go again.",
+  },
+  scout11: {
+    lead: "defense",
+    forward: "Get back to the high slot. Take the third one in.",
+    defense: "Find the far wing. Stay goal side, stick in the passing lane.",
+    goalie: "Check the far stick, then back to the puck. Push on the pass.",
+  },
+  scout12: {
+    lead: "forward",
+    forward:
+      "Close from inside as the pass travels. Stay balanced, stick down.",
+    defense: "Tie up the stick in front. Give the goalie a clear look.",
+    goalie: "Push out while the pass travels. Be set before the shot.",
+  },
+  scout13: {
+    lead: "defense",
+    forward: "Center, hold the front. Far wing, get open for the next pass.",
+    defense:
+      "Bank it behind the net only if your partner calls and it’s clear.",
+    goalie: "Look both ways before you play the rim. Pass to the open stick.",
+  },
+  scout14: {
+    lead: "defense",
+    forward: "Lose the puck, turn right away. Come back through the middle.",
+    defense:
+      "Find the deep wing on every turnover. Stay between them and our net.",
+    goalie: "Turnover? Look for the long pass and come out early.",
+  },
+  scout15: {
+    lead: "defense",
+    forward: "Don’t stop for the offside. Keep coming back until the whistle.",
+    defense: "Keep the carrier in front. Protect the middle until the whistle.",
+    goalie:
+      "Forget the offside. Stay square to the puck until it’s blown dead.",
+  },
+  scout16: {
+    lead: "forward",
+    forward: "Wait inside the far wing when their goalie stops the rim.",
+    defense: "Stay at the blue line. Get back if their pass gets through.",
+    goalie:
+      "Check who’s chasing before you leave the net. Pass only if someone’s open.",
+  },
+  scout17: {
+    lead: "forward",
+    forward: "Pass, then cut to open ice in front. Stop if the goalie covers.",
+    defense: "Shoot low when the lane is clear. We want the rebound.",
+    goalie:
+      "Don’t leave rebounds in the middle. Turn your blade and send them wide.",
+  },
+};
+
+export function callsFor(key: Metric): Calls | undefined {
+  return (calls as Partial<Record<Metric, Calls>>)[key];
+}
 
 export function benchCall(key: Metric) {
-  return calls[key] ?? topics[key].action;
+  const own = callsFor(key);
+  return own ? own[own.lead] : topics[key].action;
 }
 
 // Only a current group projection has had individual decisions removed

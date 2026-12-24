@@ -336,6 +336,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       {...target}
       staff={staff}
       color={color}
+      logo={logo}
       start={start}
       move={visit.move}
       choice={{ spacing: filters?.spacing, teamNote: filters?.teamNote }}

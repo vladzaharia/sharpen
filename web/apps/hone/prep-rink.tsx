@@ -35,17 +35,21 @@ export function HabitMap({
   choose(key: Metric): void;
 }) {
   const open = read.finding.key;
+  // The names keep their order, so Tab does; the chosen one is raised in CSS.
+  const keys = [...new Set(items.map((item) => item.finding.key))].filter(
+    (key) => topics[key].kind === topics[open].kind,
+  );
   // The open line is drawn last, over the others.
-  const keys = [...new Set(items.map((item) => item.finding.key))]
-    .filter((key) => topics[key].kind === topics[open].kind)
-    .sort((a, b) => Number(a === open) - Number(b === open));
+  const lines = keys.toSorted(
+    (a, b) => Number(a === open) - Number(b === open),
+  );
   return (
     // biome-ignore lint/a11y/useSemanticElements: these are not form fields
     <div className="hone-prep__map" role="group" aria-label="On the rink">
       <FilmStyles href={rink} />
       <svg viewBox="0 0 200 85" aria-hidden="true">
         <Ice />
-        {keys.map((key) => {
+        {lines.map((key) => {
           const { d, pass } = ways[key];
           const [cx, cy] = endOf(d);
           return (

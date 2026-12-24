@@ -41,6 +41,7 @@ import {
   type Shown,
   seenOf,
   shownOf,
+  whatToDo,
 } from "./prep-words";
 import { Answer } from "./replay/answer";
 import { stamps } from "./replay/clock";
@@ -211,6 +212,7 @@ function Habit({
   const wide = useWide();
   const { finding } = read;
   const drill = drillFor(finding.key);
+  const todo = whatToDo(shown, Boolean(drill));
   const below = seen && (
     <div
       {...(wide ? paintProps("black") : undefined)}
@@ -237,8 +239,8 @@ function Habit({
             <Play aria-hidden /> Watch it
           </Button>
         )}
-        {side === "rink" && (shown || drill) && (
-          <Button size="big" onClick={() => setSide(shown ? "do" : "drill")}>
+        {side === "rink" && todo && (
+          <Button size="big" onClick={() => setSide(todo)}>
             <Route aria-hidden /> What to do
           </Button>
         )}
@@ -279,6 +281,7 @@ function Habit({
   if (filmed)
     return (
       <OnFilm
+        zone={surface.data.timeZone}
         shown={filmed}
         side={side}
         onSide={setSide}
@@ -372,7 +375,7 @@ function Words({ read }: { read: Read }) {
       {finding.hits > 0 && <p className="hone-prep__say">{topic.observed}</p>}
       <dl className="hone-prep__does">
         <div>
-          <dt>{role(finding.key)}</dt>
+          <dt>{role(finding.key) ?? place(finding.key)}</dt>
           <dd>
             {topic.action}
             {topic.more && <span> {topic.more}</span>}
@@ -398,6 +401,7 @@ function Keeper({ read }: { read: Read }) {
 
 function OnFilm({
   shown: { film: id, moment, at, vs },
+  zone,
   side,
   onSide,
   line,
@@ -407,6 +411,7 @@ function OnFilm({
   children,
 }: {
   shown: Shown;
+  zone?: string;
   side: "film" | "do";
   onSide(side: Side): void;
   line: ReactNode;
@@ -428,17 +433,21 @@ function OnFilm({
   };
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [strip, setStrip] = useState<HTMLElement | null>(null);
+  const [row, setRow] = useState<HTMLElement | null>(null);
   return (
     <div className="hone-prep__habit">
       {!wide && line}
       <div {...paintProps("black")} className="hone-prep__picture">
         <div className="hone-prep__film" ref={near}>
-          <Reel
-            film={film}
-            label={`${dayLabel(at)}, ${vs}`}
-            picture={pictures.decision ?? pictures.before}
-            bleed
-          />
+          {/* Under the drawing the film takes no focus. */}
+          <div className="hone-prep__reel" inert={side === "do"}>
+            <Reel
+              film={film}
+              label={`${dayLabel(at, zone)}, ${vs}`}
+              picture={pictures.decision ?? pictures.before}
+              bleed
+            />
+          </div>
           <div
             className="hone-prep__stage"
             data-side={side}
@@ -446,6 +455,7 @@ function OnFilm({
             aria-hidden={side === "film" || undefined}
           />
         </div>
+        <div ref={setRow} />
         <div className="hone-prep__strip" ref={setStrip} />
         {side === "film" && (
           <>
@@ -472,6 +482,7 @@ function OnFilm({
           onSide={onSide}
           stage={stage}
           strip={strip}
+          row={row}
           under
         />
         {children}
@@ -670,9 +681,11 @@ function Other({
 export function Seen({
   read,
   own,
+  zone,
   children,
 }: {
   read: Read;
+  zone?: string;
   /** Our own name: a game against it was a game against us. */
   own: string;
   children?: ReactNode;
@@ -688,9 +701,9 @@ export function Seen({
         <ul className="hone-prep__seen">
           {clips.map((clip) => (
             <li key={clip.moment.id}>
-              <Clip clip={clip} />
+              <Clip clip={clip} zone={zone} />
               <b>{clip.vs === own ? "Against us" : clip.vs}</b>
-              <span>{dayLabel(clip.at)}</span>
+              <span>{dayLabel(clip.at, zone)}</span>
             </li>
           ))}
         </ul>
@@ -700,7 +713,13 @@ export function Seen({
   );
 }
 
-function Clip({ clip: { film, moment, at, vs } }: { clip: Shown }) {
+function Clip({
+  clip: { film, moment, at, vs },
+  zone,
+}: {
+  clip: Shown;
+  zone?: string;
+}) {
   const { near, pictures } = useStills(
     moment.clip ? momentStills({ id: moment.clip, stills: moment.stills }) : {},
   );
@@ -710,7 +729,7 @@ function Clip({ clip: { film, moment, at, vs } }: { clip: Shown }) {
         film={{ id: film }}
         at={moment.decision}
         picture={pictures.decision}
-        label={`${dayLabel(at)}, ${vs}`}
+        label={`${dayLabel(at, zone)}, ${vs}`}
       >
         {stamps([moment.decision])[0]}
       </FilmStill>

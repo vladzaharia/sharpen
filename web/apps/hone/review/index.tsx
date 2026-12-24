@@ -62,6 +62,14 @@ function first({
   }
 }
 
+function phaseName(
+  { next, now }: ReviewProps["data"],
+  { phase }: { phase?: number },
+) {
+  const at = phase ?? (!next ? 2 : next.startsAt <= now ? 1 : 0);
+  return ["Before the game", "Bench cues", "After the game"][at];
+}
+
 function title(page: Page, staff: boolean) {
   switch (page.name) {
     case "prep":
@@ -117,7 +125,14 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
         />
       );
     case "meeting":
-      return <Meeting surface={surface} game={page.game} reads={page.reads} />;
+      return (
+        <Meeting
+          surface={surface}
+          game={page.game}
+          club={page.club}
+          reads={page.reads}
+        />
+      );
     case "matchups":
       return <Matchups surface={surface} game={page.game} />;
     case "match":
@@ -268,6 +283,19 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     practice: (drill, detail) => practice(drill, detail, leave()),
     open,
     report,
+    stepOut(to) {
+      const prior = pages?.previous?.review?.page;
+      const begun = data.next && data.next.startsAt <= data.now;
+      if (prior?.name === "prep" && (prior.phase ?? (begun ? 1 : 0)) !== 1)
+        return back();
+      stopPlayback();
+      pages?.open(
+        reviewLink(to),
+        { review: { page: to, top: -1 } },
+        { review: capture() },
+        "replace",
+      );
+    },
     select(next, choice) {
       // The game picker can return to the overview that opened this row.
       // Keep focus on the picker and avoid a second copy of that visit.
@@ -325,7 +353,9 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
             disabled={props.busy}
             listed={pages?.fromHome}
           />
-          <h1 className="sr-only">{title(page, staff)}</h1>
+          <h1 className="sr-only">
+            {page.name === "prep" ? phaseName(data, page) : title(page, staff)}
+          </h1>
           {screen(page, surface, clip)}
         </fieldset>
       </div>

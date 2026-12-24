@@ -79,7 +79,6 @@ export function Match({
 }) {
   const { data, open, select, color } = surface;
   const { id, game } = page;
-  const [unit, setUnit] = useState("0");
   const [menu, setMenu] = useState<"clubs" | "lines">();
   const match = matchup(data, id);
   const dates = match ? directGames(match) : [];
@@ -112,7 +111,11 @@ export function Match({
       ? [{ ...u, ...out(data, u.players), findings }]
       : [];
   });
-  const line = units[Number(unit)] ?? units[0];
+  // By its skaters: another game may put another line in the same place.
+  const line =
+    units.find((u) => u.players.join() === page.line?.join()) ?? units[0];
+  const pickLine = (at: number) =>
+    select({ ...page, line: units[at]?.players });
   const rows = line ? weigh(line.findings, team) : [];
   const opponent = scout(data, id);
   const counters = forGame(counterFindings(data, id), game).toSorted(
@@ -153,7 +156,14 @@ export function Match({
                   ? ["Who goes out", "against them?"]
                   : line
                     ? ["How we do", "against them"]
-                    : ["No line has", "met them yet"]
+                    : !game && !match.units.length
+                      ? ["No line has", "met them yet"]
+                      : game &&
+                          !match.units.some(
+                            (u) => forGame(u.findings, game).length,
+                          )
+                        ? ["No line", "in this game"]
+                        : ["No line", "named"]
               }
             />
             {units.length > 3 ? (
@@ -170,7 +180,7 @@ export function Match({
                     label: u.name,
                     say: u.full,
                   }))}
-                  onChange={setUnit}
+                  onChange={(to) => pickLine(Number(to))}
                 />
               )
             )}
@@ -226,6 +236,7 @@ export function Match({
             <div className="hone-prep__pick">
               {dates.length > 1 && (
                 <Games
+                  zone={data.timeZone}
                   games={dates}
                   game={game}
                   all="All meetings"
@@ -252,8 +263,10 @@ export function Match({
           items={items}
           selected={page.counter ?? page.key}
           choose={(counter) => select({ ...page, counter })}
-          label="How to counter"
-          seen={shown && <Seen read={shown} own={data.name} />}
+          label="Habits"
+          seen={
+            shown && <Seen read={shown} own={data.name} zone={data.timeZone} />
+          }
         />
       )}
       {opponent && (
@@ -278,7 +291,7 @@ export function Match({
                     aria-current={u === line || undefined}
                     onClick={() => {
                       setMenu(undefined);
-                      setUnit(String(at));
+                      pickLine(at);
                     }}
                   />
                 }
@@ -294,7 +307,7 @@ export function Match({
               <ListRow
                 key={m.id}
                 name={m.name}
-                meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at)}`}
+                meta={`${plural(m.played, "meeting")} · ${dayLabel(m.at, data.timeZone)}`}
                 open={
                   <button
                     type="button"

@@ -127,12 +127,20 @@ export type Page =
       key?: Metric | null;
       lead?: Metric;
     }
-  | { name: "meeting"; game: string; reads?: Record<string, Metric | null> }
+  | {
+      name: "meeting";
+      game: string;
+      /** The club whose habits are shown. */
+      club?: string;
+      reads?: Record<string, Metric | null>;
+    }
   | {
       name: "match";
       id: string;
       game?: string;
       key?: Metric;
+      /** The skaters of the line that is chosen. */
+      line?: string[];
       counter?: Metric | null;
       other?: Metric | null;
     }
@@ -173,6 +181,8 @@ export type Surface = Pick<ReviewProps, "data" | "staff" | "color" | "logo"> & {
   practice: (drill: number, detail?: string) => void;
   open: (page: Page) => void;
   select: (page: Page, choice?: ObservationChoice) => void;
+  /** Leaves a page without adding it to the way back. */
+  stepOut?: (to: Page) => void;
   report: (game: string) => (() => void) | undefined;
 };
 

@@ -34,7 +34,7 @@ import {
   scout,
 } from "./review/model";
 import { GamePicker } from "./review/personal";
-import { tendencies } from "./review/report-model";
+import { retained, tendencies } from "./review/report-model";
 
 /** The way on from a report that is gone. */
 export const Reports = ({ surface }: { surface: Surface }) => (
@@ -126,6 +126,14 @@ export function Opponent({
         </Button>
       </Nothing>
     );
+  if (selected && findings.length && !findings.some((f) => f.key === selected))
+    return (
+      <Nothing lines={["No observations", "in this game"]}>
+        <Button variant="primary" size="big" onClick={() => change()}>
+          All games
+        </Button>
+      </Nothing>
+    );
   const items = findings.map(
     (finding): Read => ({ finding, game, subject: { kind: "scout", id } }),
   );
@@ -142,17 +150,35 @@ export function Opponent({
         name="Scouting"
         fact={plural(game ? 1 : side.played, "game")}
         head={
-          <button
-            type="button"
-            className="hone-prep__who"
-            onClick={() => setMenu(true)}
-          >
-            {side.name} <span>Opponents</span>
-            <ChevronDown aria-hidden />
-          </button>
+          <div>
+            <button
+              type="button"
+              className="hone-prep__who"
+              onClick={() => setMenu(true)}
+            >
+              {side.name} <span>Opponents</span>
+              <ChevronDown aria-hidden />
+            </button>
+            <small className="hone-prep__facts">
+              {[
+                plural(retained(findings), "clip"),
+                !game && `Through ${dayLabel(side.last, data.timeZone)}`,
+                data.next?.opponent === id &&
+                  `Upcoming opponent ${dayLabel(data.next.startsAt, data.timeZone)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          </div>
         }
         games={
-          <Games games={dates} game={game} change={change} all="All games" />
+          <Games
+            games={dates}
+            game={game}
+            change={change}
+            all="All games"
+            zone={data.timeZone}
+          />
         }
         items={items}
         selected={selected}
@@ -161,7 +187,7 @@ export function Opponent({
         empty={["No clear", "observations"]}
         seen={
           read && (
-            <Seen read={read} own={data.name}>
+            <Seen read={read} own={data.name} zone={data.timeZone}>
               <ByGame
                 read={read}
                 games={side.findings.find((f) => f.key === read.finding.key)}
@@ -205,7 +231,10 @@ export function Opponent({
           <Strip
             paint="black"
             name="Game review"
-            fact={dayLabel(dates.find((d) => d.id === game)?.at ?? side.last)}
+            fact={dayLabel(
+              dates.find((d) => d.id === game)?.at ?? side.last,
+              data.timeZone,
+            )}
             onPress={() => open({ name: "meeting", game })}
           />
         )}
@@ -235,7 +264,10 @@ export function Games(props: React.ComponentProps<typeof GamePicker>) {
   const { games, game, change, all } = props;
   if (!games.length) return null;
   if (games.length > 3 || !all) return <GamePicker {...props} />;
-  const when = recordingDates(games.map((g) => g.at));
+  const when = recordingDates(
+    games.map((g) => g.at),
+    props.zone,
+  );
   return (
     <Slab
       label="Game"
@@ -244,7 +276,7 @@ export function Games(props: React.ComponentProps<typeof GamePicker>) {
         { value: "all", label: games.length === 2 ? "Both games" : all },
         ...games.map((g) => ({
           value: g.id,
-          label: dayLabel(g.at),
+          label: dayLabel(g.at, props.zone),
           say: `${when(g.at)}, ${g.title}`,
         })),
       ]}
@@ -265,7 +297,10 @@ function ByGame({
   open(game: string): void;
 }) {
   const rows = (games ?? read.finding).games;
-  const when = recordingDates(rows.map((g) => g.at));
+  const when = recordingDates(
+    rows.map((g) => g.at),
+    data.timeZone,
+  );
   return (
     <>
       <p className="hone-prep__of">{topics[read.finding.key].denom}</p>
@@ -315,7 +350,10 @@ function Opponents({
 }) {
   const scouts = data.evidence?.scouts ?? [];
   const recent = meetings(scouts);
-  const when = recordingDates(recent.map((g) => g.at));
+  const when = recordingDates(
+    recent.map((g) => g.at),
+    data.timeZone,
+  );
   const go = (page: Page) => {
     onClose();
     open(page);
@@ -327,7 +365,7 @@ function Opponents({
           <ListRow
             key={s.id}
             name={s.name}
-            meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last)}`}
+            meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last, data.timeZone)}`}
             open={
               <button
                 type="button"
@@ -370,10 +408,12 @@ function Opponents({
 export function Meeting({
   surface,
   game,
+  club,
   reads,
 }: {
   surface: Surface;
   game: string;
+  club?: string;
   reads?: Record<string, Metric | null>;
 }) {
   const { data, open, select } = surface;
@@ -414,11 +454,11 @@ export function Meeting({
         ]
       : []),
   ];
-  const [club, setClub] = useState(
-    () => sides.find((s) => reads && s.id in reads)?.id ?? sides[0]?.id,
-  );
   useTop(meeting ? "snow" : "black");
-  const side = sides.find((s) => s.id === club) ?? sides[0];
+  const side =
+    sides.find((s) => s.id === club) ??
+    sides.find((s) => reads && s.id in reads) ??
+    sides[0];
   if (!meeting || !side)
     return (
       <Nothing lines={["Game", "unavailable"]}>
@@ -431,21 +471,28 @@ export function Meeting({
       paint="snow"
       start="rink"
       name={sides.length > 1 ? "Game review" : `vs ${meeting.title}`}
-      fact={stamp(meeting.at)}
+      fact={stamp(meeting.at, data.timeZone)}
       head={
         sides.length > 1 && (
           <Slab
             label="Team"
             value={side.id}
             options={sides.map((s) => ({ value: s.id, label: s.name }))}
-            onChange={setClub}
+            onChange={(to) =>
+              select({ name: "meeting", game, club: to, reads })
+            }
           />
         )
       }
       items={side.items}
       selected={reads?.[side.id]}
       choose={(key) =>
-        select({ name: "meeting", game, reads: { ...reads, [side.id]: key } })
+        select({
+          name: "meeting",
+          game,
+          club: side.id,
+          reads: { ...reads, [side.id]: key },
+        })
       }
       label="In this game"
       empty={["No clear", "observations"]}
@@ -458,7 +505,14 @@ export function Meeting({
           paint="black"
           name="Scouting report"
           fact={side.name}
-          onPress={() => open({ name: "opponent", id: side.id, game })}
+          onPress={() =>
+            open({
+              name: "opponent",
+              id: side.id,
+              game,
+              key: chosen(side.items, reads?.[side.id])?.finding.key,
+            })
+          }
         />
       )}
       {direct && (

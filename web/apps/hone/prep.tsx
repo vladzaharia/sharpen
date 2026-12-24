@@ -90,7 +90,9 @@ export function Prep({
         theirs={game.color}
         choose={choose}
         surface={surface}
-        leave={() => go(0)}
+        leave={() =>
+          surface.stepOut ? surface.stepOut({ name: "prep", phase: 0 }) : go(0)
+        }
       />
     );
   return (
@@ -145,26 +147,29 @@ function Sheet({
           game.score ? (
             result(game.score)
           ) : (
-            dayLabel(game.startsAt)
+            dayLabel(game.startsAt, data.timeZone)
           )
         ) : (
           <>
-            {dayLabel(game.startsAt).split(" ")[0]}{" "}
-            <SegmentTime time={clock(game.startsAt)} />
+            {/* Past six days a weekday reads as this week: give the date. */}
+            {game.startsAt - data.now > 6 * 86400
+              ? dayLabel(game.startsAt, data.timeZone)
+              : dayLabel(game.startsAt, data.timeZone).split(" ")[0]}{" "}
+            <SegmentTime time={clock(game.startsAt, data.timeZone)} />
           </>
         )
       }
       items={items}
       selected={selected}
       choose={choose}
-      head={counted && <Counted of={counted} />}
+      head={counted && <Counted of={counted} zone={data.timeZone} />}
       counted={Boolean(counted)}
       under={
         played.length > 0 && (
           <Cues verdicts={played} opponent={side?.name} choose={choose} />
         )
       }
-      jobs={after ? undefined : jobs(data, game.unit, items)}
+      jobs={after ? undefined : jobs(data, game.unit, items, shown)}
       label={after ? "In this game" : "Their other habits"}
       pictures
       actions={
@@ -267,7 +272,7 @@ function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
           <ListRow
             name={other.title}
             meta={[
-              dayLabel(other.startsAt),
+              dayLabel(other.startsAt, data.timeZone),
               other.score ? result(other.score) : "",
             ]
               .filter(Boolean)

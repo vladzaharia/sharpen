@@ -1,12 +1,13 @@
 import { decisionExample } from "../../../src/team/coaching/practice-reads";
 import {
   benchCall,
+  callsFor,
+  competitive,
   forGame,
   goalieCounters,
   groupFindings,
-  scoutReads,
+  places,
   sharedCounters,
-  teamReads,
 } from "../../../src/team/coaching/reads";
 import {
   type ClipMarker,
@@ -20,6 +21,7 @@ import type { HoneData, HoneGame } from "../../../src/team/coaching/view";
 import { slotKind, slotLine, slotTitle } from "../../../src/team/lineup-slots";
 import { hubNames } from "../../../src/team/smartmatch/reasons";
 import { motion } from "../../../src/training/motion";
+import { answerWords } from "./replay/answer-words";
 import type { Moment } from "./replay/moments";
 import { matchup, type Subject, type Surface, unitName } from "./review/model";
 
@@ -95,6 +97,14 @@ export function shownOf({ finding, game }: Read): Shown | undefined {
       vs: row.title,
     }
   );
+}
+
+/** Where "What to do" leads: the play drawn on the film, else the drill. A
+ * well played clip has nothing drawn, and so no switch back either. */
+export function whatToDo(shown: Shown | undefined, drilled: boolean) {
+  if (shown && answerWords(shown.moment, shown.moment.goalie).play)
+    return "do" as const;
+  return drilled ? ("drill" as const) : undefined;
 }
 
 /** The other clips of a habit, the newest game first. */
@@ -283,12 +293,15 @@ export type Plate = {
 export const calledOn = "called";
 
 /** The next game's lines as the lineup has them, the ones a call is for lit. */
-export function plates(data: HoneData, key: Metric): Plate[] {
+export function plates(
+  data: HoneData,
+  key: Metric,
+  word = place(key),
+): Plate[] {
   const labels =
     data.draft &&
     hubNames(data.draft, data.team, data.next?.id, data.draftRoster);
   if (!labels) return [];
-  const word = place(key);
   const lit = (slot: string) => {
     const kind = slotKind(slot);
     const center = slot.endsWith("C");
@@ -296,7 +309,7 @@ export function plates(data: HoneData, key: Metric): Plate[] {
       ? kind === "line" && /W\d$/.test(slot)
       : word === "Center"
         ? kind === "line" && center
-        : word === "Forecheck"
+        : word === "Forecheck" || word === "Forward"
           ? kind === "line"
           : word === "Defense"
             ? kind === "pair"
@@ -305,7 +318,7 @@ export function plates(data: HoneData, key: Metric): Plate[] {
   // The center stands between his wings.
   const order = (slot: string) =>
     slot.endsWith("W1") ? 0 : slot.endsWith("C") ? 1 : 2;
-  const places = [...labels]
+  const seats = [...labels]
     .filter(([slot]) => ["line", "pair", "goal"].includes(slotKind(slot)))
     .map(([slot, label]) => {
       const who = label.replace(/^#\S+ /, "");
@@ -315,7 +328,7 @@ export function plates(data: HoneData, key: Metric): Plate[] {
       return { slot, number: worn || first(who), who, on: lit(slot) };
     });
   const row = (kind: "line" | "pair" | "goal", n?: number) =>
-    places
+    seats
       .filter(
         ({ slot }) =>
           slotKind(slot) === kind && (n === undefined || slotLine(slot) === n),
@@ -325,7 +338,7 @@ export function plates(data: HoneData, key: Metric): Plate[] {
       );
   const numbers = [
     ...new Set(
-      places
+      seats
         .filter(({ slot }) => slotKind(slot) !== "goal")
         .map(({ slot }) => slotLine(slot)),
     ),
@@ -350,36 +363,69 @@ const stands: Record<string, RegExp> = {
   Center: /^Center$/,
   Defense: / D$/,
   Forecheck: /wing$|^Center$/,
+  Forward: /wing$|^Center$/,
   Goalie: /goal/i,
 };
 
-/** Who does what: one sentence for each place the game has a call for, with the
- * skaters of the reader's published line, else of the first line the reader may
- * see in the lineup. */
+const placeNames = {
+  forward: "Forward",
+  defense: "Defense",
+  goalie: "Goalie",
+} as const;
+
+type Call = { key: Metric; say: string; to?: string };
+
+/** What every place does about one habit of the other club. */
+function answers(key: Metric): Map<string, Call> | undefined {
+  const own = callsFor(key);
+  return (
+    own &&
+    new Map(
+      places.map((at) => {
+        const to = placeNames[at];
+        const word = at === own.lead ? place(key) : to;
+        // A place that is no position, as the passer, is any forward.
+        return [word, { key, say: own[at], to: stands[word] ? word : to }];
+      }),
+    )
+  );
+}
+
+/** One call for each place the cues of a game have one for. */
+function firstCalls(items: readonly Read[]) {
+  const found = new Map<string, Call>();
+  for (const { finding } of items) {
+    const word = place(finding.key);
+    if (!found.has(word))
+      found.set(word, { key: finding.key, say: benchCall(finding.key) });
+  }
+  for (const read of items) {
+    const keeper = keeperOf(read);
+    if (keeper && !found.has("Goalie"))
+      found.set("Goalie", { key: read.finding.key, say: keeper.action });
+  }
+  return found;
+}
+
+/** Who does what: one line for each place about the open habit of the other
+ * club, else for each place the game has a call for. With the skaters of the
+ * reader's published line, else of the first line the reader may see in the
+ * lineup. */
 export function jobs(
   data: HoneData,
   unit: HoneGame["unit"],
   items: readonly Read[],
+  open?: Read,
 ): Job[] {
-  const calls = new Map<string, { key: Metric; say: string }>();
-  for (const { finding } of items) {
-    const word = place(finding.key);
-    if (!calls.has(word))
-      calls.set(word, { key: finding.key, say: benchCall(finding.key) });
-  }
-  for (const read of items) {
-    const keeper = keeperOf(read);
-    if (keeper && !calls.has("Goalie"))
-      calls.set("Goalie", { key: read.finding.key, say: keeper.action });
-  }
-  return [...calls].map(([word, { key, say }]) => {
-    const own = unit.filter((p) => stands[word]?.test(p.position));
-    const all = own.length ? [] : plates(data, key);
-    const line = word === "Goalie" ? all.at(-1) : all[0];
+  const calls = (open && answers(open.finding.key)) ?? firstCalls(items);
+  return [...calls].map(([word, { key, say, to = word }]) => {
+    const own = unit.filter((p) => stands[to]?.test(p.position));
+    const all = own.length ? [] : plates(data, key, to);
+    const line = to === "Goalie" ? all.at(-1) : all[0];
     const who = own.length
       ? own
       : (line?.rows.flat() ?? [])
-          .filter((p) => (word === "Goalie" ? line?.name === "Goalie" : p.on))
+          .filter((p) => (to === "Goalie" ? line?.name === "Goalie" : p.on))
           .map((p) => ({ name: p.who, number: p.number }));
     return { place: word, say, who };
   });
@@ -402,13 +448,16 @@ export function verdicts(
   items: readonly Read[],
 ): Verdict[] {
   const group = groupFindings(data.evidence);
-  const ours = [...teamReads(group), ...teamReads(group, "goalie")];
-  const theirs = scoutReads(sharedCounters(opponent));
+  // Not the recounted reads: they drop a game of "0 of 3" that was counted.
+  const theirs = sharedCounters(opponent);
   return items.map(({ finding, subject }) => {
     const scout = subject.kind === "scout";
-    const before = (scout ? theirs : ours)
+    const before = (scout ? theirs : group)
       .find((f) => f.key === finding.key)
-      ?.games.filter((g) => g.seen && g.at < game.startsAt && g.id !== game.id)
+      ?.games.filter(
+        (g) =>
+          competitive(g) && g.seen && g.at < game.startsAt && g.id !== game.id,
+      )
       .toSorted((a, b) => b.at - a.at)[0];
     if (!before) return { finding, scout };
     // Fewer is better for their habits, and for our own slips.
@@ -419,7 +468,10 @@ export function verdicts(
       finding,
       scout,
       before,
-      better: rate(finding) > rate(before) || rate(finding) === 1,
+      // The same share as before is neither better nor a miss.
+      ...((rate(finding) !== rate(before) || rate(finding) === 1) && {
+        better: rate(finding) > rate(before) || rate(finding) === 1,
+      }),
     };
   });
 }
