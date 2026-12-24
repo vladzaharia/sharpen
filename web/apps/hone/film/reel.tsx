@@ -12,7 +12,6 @@ import { useReducedMotion } from "../../../../packages/ui/src";
 import { ICE } from "../../../../packages/ui/src/ice";
 import type { Scene } from "../../../../src/training/motion";
 import { useSignal } from "../../../offline/signal";
-import { rinkCue, useJerseys } from "../lesson/jersey";
 import type { usePlayback } from "../lesson/playback";
 import { Rink } from "../lesson/rink";
 import { LessonStyles } from "../lesson/styles";
