@@ -42,6 +42,14 @@ vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../../shell/side.css?url", () => ({ default: "/side.css" }));
+vi.mock("./prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("./team-lesson.css?url", () => ({ default: "/team-lesson.css" }));
+vi.mock("./replay/rink.css?url", () => ({ default: "/rink.css" }));
+vi.mock("./observations.css?url", () => ({ default: "/observations.css" }));
+vi.mock("./film/gap.css?url", () => ({ default: "/gap.css" }));
+vi.mock("./film/moments.css?url", () => ({ default: "/moments.css" }));
+vi.mock("./mark.css?url", () => ({ default: "/mark.css" }));
+vi.mock("./replay/answer.css?url", () => ({ default: "/answer.css" }));
 
 describe("Hone navigation", () => {
   it("keeps a skater review in its own position through dates, examples, a reload and replays only", () => {
@@ -604,7 +612,9 @@ describe("Back from a review drill", () => {
   const render = (current: ReviewProps) =>
     renderToStaticMarkup(
       <StrictMode>
-        <ReviewSurface {...current} />
+        <StageContext value={stage}>
+          <ReviewSurface {...current} />
+        </StageContext>
       </StrictMode>,
     );
 
