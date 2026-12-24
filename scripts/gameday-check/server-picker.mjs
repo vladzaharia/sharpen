@@ -34,7 +34,7 @@ export async function run(h, size) {
   const t = await h.open(
     size,
     (s) => {
-      s.teams.push({ id: "t2", name: "Red Team", logo: logo("#ef3844") });
+      s.teams.push({ id: "t2", name: "Barn Owls", logo: logo("#ef3844") });
     },
     size[0] === "phone" ? { userAgent: userAgent("Rally", "iOS") } : {},
   );
@@ -102,7 +102,7 @@ export async function run(h, size) {
         server: club(away),
         enabledModules: ["team"],
         manager: !captain,
-        profile: { discord_id: server.viewer.discordId, name: "Kim" },
+        profile: { discord_id: server.viewer.discordId, name: "Hollander" },
       });
     if (pathname === "/api/gameday/home") {
       destinations.push(searchParams.get("team"));
@@ -125,7 +125,7 @@ export async function run(h, size) {
     await page.locator(".calendar-schedule [data-job]").first().waitFor();
     const previous = await saved();
     const center = await openAccount(page);
-    await teamChoice(page, /Blue Team/)
+    await teamChoice(page, /Ice Owls/)
       .and(center.locator('[aria-pressed="true"]'))
       .waitFor();
     await h.shot(t, "rally-account-servers");
@@ -139,12 +139,12 @@ export async function run(h, size) {
     await dialog
       .getByRole("button", { name: "Pacific Hockey", exact: true })
       .click();
-    assert.equal(await team(/Blue Team/).getAttribute("aria-pressed"), "true");
-    await team(/Red Team/).click();
+    assert.equal(await team(/Ice Owls/).getAttribute("aria-pressed"), "true");
+    await team(/Barn Owls/).click();
     await page.waitForURL((url) => url.searchParams.get("team") === "t2");
     assert.equal(new URL(page.url()).searchParams.get("view"), "month");
 
-    await page.getByRole("banner").getByText("Red Team").waitFor();
+    await page.getByRole("banner").getByText("Barn Owls").waitFor();
     await openClubs(page, "Pacific Hockey");
     await awayButton.click();
     await team("Cedar Rapids").and(page.locator(":focus")).waitFor();
@@ -152,7 +152,7 @@ export async function run(h, size) {
       await team("Timber Wolves").getAttribute("aria-pressed"),
       "false",
     );
-    assert.equal(await team(/Red Team/).count(), 0);
+    assert.equal(await team(/Barn Owls/).count(), 0);
     assert.equal(await saved(), previous);
     await h.shot(t, "rally-teams");
     if (size[0] === "phone") {

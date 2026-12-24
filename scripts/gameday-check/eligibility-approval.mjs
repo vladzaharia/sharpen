@@ -24,10 +24,10 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     const list = await h.openList(t);
-    const riley = list.locator(".list-row", { hasText: "Riley Fox" });
+    const riley = list.locator(".list-row", { hasText: "Conway" });
     await riley.getByText("Not on roster").waitFor();
-    await riley.getByRole("button", { name: /Riley Fox/ }).click();
-    const sheet = layer(t, "Riley Fox");
+    await riley.getByRole("button", { name: /Conway/ }).click();
+    const sheet = layer(t, "Conway");
     await sheet.getByRole("button", { name: "Approve" }).click();
     await sheet.getByText("Note, shown to Captains and Alternates").waitFor();
     await shot(t, "approval-form");
@@ -42,7 +42,7 @@ export async function run(h, size) {
     assert.equal(sent.personId, "p5");
     assert.equal(sent.scope, "game");
     assert.equal(sent.note, "Spare");
-    await sheet.getByText(/Approved by Kim Lee · .* · Spare/).waitFor();
+    await sheet.getByText(/Approved by Hollander · .* · Spare/).waitFor();
     assert.equal(
       await sheet.getByRole("button", { name: "Approve" }).count(),
       0,
@@ -64,9 +64,9 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await (await h.openList(t))
-      .getByRole("button", { name: /Kim Lee/ })
+      .getByRole("button", { name: /Hollander/ })
       .click();
-    const sheet = layer(t, "Kim Lee");
+    const sheet = layer(t, "Hollander");
     await sheet.waitFor();
     assert.equal(
       await sheet.getByRole("button", { name: "Approve" }).count(),
@@ -94,7 +94,7 @@ export async function run(h, size) {
               personId: "p5",
               scope: "season",
               note: "Spare",
-              by: "Kim Lee",
+              by: "Hollander",
               at: now,
             },
           ],
@@ -102,14 +102,14 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
-    await t.page.getByRole("button", { name: /^Confirmed by Sam/ }).click();
+    await t.page.getByRole("button", { name: /^Confirmed by Dolo/ }).click();
     await t.page
       .getByRole("list", { name: "Players" })
-      .getByRole("button", { name: "Mark, Riley Fox" })
+      .getByRole("button", { name: "Mark, Conway" })
       .click();
-    const sheet = layer(t, "Riley Fox");
+    const sheet = layer(t, "Conway");
     await sheet
-      .getByText(/Approved by Kim Lee · .* · rest of season · Spare/)
+      .getByText(/Approved by Hollander · .* · rest of season · Spare/)
       .waitFor();
     await noOverflow(t, "approval-roll");
     await shot(t, "approval-roll");
@@ -141,10 +141,8 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await (await h.openList(t))
-      .getByRole("button", { name: /Riley Fox/ })
-      .click();
-    const short = layer(t, "Riley Fox");
+    await (await h.openList(t)).getByRole("button", { name: /Conway/ }).click();
+    const short = layer(t, "Conway");
     await short.getByText("3 of 5 games").waitFor();
     await short.getByText("3-penalty games 2 · Majors 0 · 12 months").waitFor();
     await short.getByText("Next 3-penalty game: 3 games").waitFor();
@@ -152,18 +150,16 @@ export async function run(h, size) {
     await noOverflow(t, "playoff-short");
     await shot(t, "playoff-short");
     await t.page.keyboard.press("Escape");
-    await (await h.openList(t))
-      .getByRole("button", { name: /Sam Ortiz/ })
-      .click();
-    const exempt = layer(t, "Sam Ortiz");
+    await (await h.openList(t)).getByRole("button", { name: /Dolo/ }).click();
+    const exempt = layer(t, "Dolo");
     await exempt.getByText("Exempt").waitFor();
     assert.equal(await exempt.getByText(/of \d+ games?/).count(), 0);
     await shot(t, "playoff-exempt");
     await t.page.keyboard.press("Escape");
     await (await h.openList(t))
-      .getByRole("button", { name: /Kim Lee/ })
+      .getByRole("button", { name: /Hollander/ })
       .click();
-    const met = layer(t, "Kim Lee");
+    const met = layer(t, "Hollander");
     await met.waitFor();
     assert.equal(await met.getByText("Playoff minimum").count(), 0);
     assert.equal(await met.getByText(/3-penalty games/).count(), 0);

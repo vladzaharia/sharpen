@@ -370,12 +370,12 @@ export async function run(h, size) {
   Object.assign(room, {
     source: "team",
     label: "3",
-    reportedBy: "Kim Lee",
+    reportedBy: "Hollander",
     revision: "1",
   });
   server.revision++;
   await t.advance(21_000);
-  await page.getByText("Shared by Kim Lee").first().waitFor();
+  await page.getByText("Shared by Hollander").first().waitFor();
   await page
     .getByRole("region", { name: "Plan" })
     .locator(

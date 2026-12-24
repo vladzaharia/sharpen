@@ -43,8 +43,8 @@ async function openIce(h, t, staff) {
           timeZone: zone,
           ...meFields(PINNED_NOW, {
             teams: [
-              { id: "red", name: "Red Team", hone: "plus" },
-              { ...server.teams[0], name: "Blue Team", hone: "plus" },
+              { id: "red", name: "Barn Owls", hone: "plus" },
+              { ...server.teams[0], name: "Ice Owls", hone: "plus" },
               { id: "green", name: "Green Team", hone: "training" },
             ],
             profileTeams: [
@@ -147,7 +147,7 @@ async function openIce(h, t, staff) {
     .waitFor();
   const sheet = await openBeside(page);
   const offer = sheet.getByRole("link", {
-    name: multiple ? "Open ice · Blue Team" : /^Open ice/,
+    name: multiple ? "Open ice · Ice Owls" : /^Open ice/,
   });
   await offer.waitFor();
   assert.equal(

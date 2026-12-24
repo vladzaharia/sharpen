@@ -52,7 +52,7 @@ export async function run(h, size) {
     );
     await noOverflow(t, "add game");
     await shot(t, "add-game-empty");
-    await dialog.getByLabel("Team name").fill("Hawks");
+    await dialog.getByLabel("Team name").fill("Fog Hawks");
     await dialog.getByLabel("Date").fill("2027-03-14");
     await dialog.getByLabel("Time").fill("02:30");
     await dialog.getByLabel("Rink").fill("Rink 1");
@@ -81,7 +81,7 @@ export async function run(h, size) {
         action: "game-add",
         teamId: "t1",
         kind: "game",
-        opponent: "Hawks",
+        opponent: "Fog Hawks",
         date: "2027-03-14",
         time: "19:00",
         rink: "Rink 1",
@@ -101,7 +101,7 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: "Add game" }).click();
     const dialog = t.page.getByRole("dialog", { name: "Add game" });
     await dialog.getByRole("button", { name: "Scrimmage" }).click();
-    await dialog.getByLabel("Team name").fill("Hawks");
+    await dialog.getByLabel("Team name").fill("Fog Hawks");
     await dialog.getByLabel("Date").fill("2027-03-21");
     await dialog.getByLabel("Time").fill("19:00");
     await dialog.getByLabel("Rink").fill("Rink 1");
@@ -261,7 +261,7 @@ export async function run(h, size) {
     // By key: Edit stands where Restore was, and a second pointer press in
     // that spot, right after the blocks move, is dropped as a double press.
     await t.page
-      .getByRole("button", { name: /^Edit game vs Hawks/ })
+      .getByRole("button", { name: /^Edit game vs Fog Hawks/ })
       .press("Enter");
     const edit = t.page.getByRole("dialog", { name: "Edit game" });
     await edit.getByLabel("Time").fill("19:15");
@@ -274,7 +274,9 @@ export async function run(h, size) {
       { action: "game-edit", gameId: "g2", time: "19:15" },
     );
     await edit.waitFor({ state: "detached" });
-    await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
+    await t.page
+      .getByRole("button", { name: /^Edit game vs Fog Hawks/ })
+      .click();
     await t.page
       .getByRole("dialog", { name: "Edit game" })
       .getByRole("button", { name: "Cancel game" })
@@ -390,9 +392,9 @@ async function today(h, size) {
           : route.fallback();
     });
     await t.page.goto(url());
-    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    await t.page.getByRole("button", { name: "Wu, 16" }).click();
     const sent = await t.written(() =>
-      t.page.getByRole("button", { name: "Nudge Alex", exact: true }).click(),
+      t.page.getByRole("button", { name: "Nudge Wu", exact: true }).click(),
     );
     assert.deepEqual(
       [sent.action, sent.gameId, sent.personId],
@@ -409,9 +411,9 @@ async function today(h, size) {
       server = s;
     });
     await t.page.goto(url());
-    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    await t.page.getByRole("button", { name: "Wu, 16" }).click();
     const nudge = t.page.getByRole("button", {
-      name: "Nudge Alex",
+      name: "Nudge Wu",
       exact: true,
     });
     await nudge.waitFor();
@@ -424,7 +426,7 @@ async function today(h, size) {
       window.dispatchEvent(new Event("visibilitychange")),
     );
     await t.page
-      .getByRole("button", { name: "Alex, 88" })
+      .getByRole("button", { name: "Wu, 16" })
       .waitFor({ state: "detached" });
     assert.equal(await nudge.isDisabled(), true);
     assert.equal(
@@ -446,15 +448,15 @@ async function today(h, size) {
   {
     const t = await open(size);
     await t.page.goto(url());
-    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    await t.page.getByRole("button", { name: "Wu, 16" }).click();
     const region = await pane(t);
-    await region.getByText("Alex Wu").first().waitFor();
+    await region.getByText("Wu").first().waitFor();
     const first = await region
       .getByRole("heading")
       .filter({ hasNotText: "Tonight" })
       .first()
       .textContent();
-    assert.match(first, /Alex/);
+    assert.match(first, /Wu/);
     await shot(t, "reply-pane");
     await t.context.close();
   }
@@ -479,7 +481,7 @@ async function today(h, size) {
                   skipped: false,
                 },
               ],
-              eligible: [{ personId: "p1", name: "Kim Lee" }],
+              eligible: [{ personId: "p1", name: "Hollander" }],
               timeZone: "America/Los_Angeles",
               csrf: t.server.csrf,
               viewer: t.server.viewer,
@@ -606,7 +608,7 @@ const hone = ({ guildId, now }) => {
     hone: true,
     guildId,
     team: "t1",
-    name: "Blue Team",
+    name: "Ice Owls",
     now,
     last: null,
     next: {

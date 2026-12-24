@@ -53,21 +53,18 @@ export async function run(h, size) {
   const chips = await openPlayers();
   const row = (name) =>
     t.page.getByRole("listitem").filter({ hasText: name }).first();
-  await row("Jo Park").waitFor();
+  await row("Dunlop").waitFor();
   const words = async (name) => (await row(name).textContent()) ?? "";
-  assert.match(await words("Jo Park"), /Note: Parking.*10 minutes late/);
-  assert.match(await words("Sam Ortiz"), /Note: Gone by 7.*Leaves early/);
-  assert.match(await words("Alex Wu"), /Running late/);
-  assert.match(
-    await words("Riley Fox"),
-    /30 minutes or more late, leaves early/,
-  );
+  assert.match(await words("Dunlop"), /Note: Parking.*10 minutes late/);
+  assert.match(await words("Dolo"), /Note: Gone by 7.*Leaves early/);
+  assert.match(await words("Wu"), /Running late/);
+  assert.match(await words("Conway"), /30 minutes or more late, leaves early/);
   // On time is the default: no word for it.
-  assert.doesNotMatch(await words("Kim Lee"), /late|early|Note|on time/i);
+  assert.doesNotMatch(await words("Hollander"), /late|early|Note|on time/i);
   await noOverflow(t, "lineup-notes");
   // A long unbroken note stays inside its row.
   assert.ok(
-    await row("Alex Wu").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    await row("Wu").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     "the note stays inside its row",
   );
   // The filter chips are one height, and the row never scrolls at rest.
@@ -83,9 +80,9 @@ export async function run(h, size) {
   await shot(t, "lineup-notes");
   // Who is out says it too, folded and behind its chip.
   await t.page.getByText("Out 1", { exact: true }).last().click();
-  await row("Max Hill").getByText("Note: Away").waitFor();
+  await row("Reilly").getByText("Note: Away").waitFor();
   await chips.getByRole("button", { name: "Out 1", exact: true }).click();
-  await row("Max Hill").getByText("Note: Away").waitFor();
+  await row("Reilly").getByText("Note: Away").waitFor();
   // And at 320, as a phone that narrow has it.
   if (size[0] === "phone") {
     await t.page.setViewportSize({ width: 320, height: 700 });

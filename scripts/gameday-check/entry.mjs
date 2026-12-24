@@ -94,8 +94,8 @@ export async function run(h, size) {
     // Two teams: a chooser; picking one shows its Home.
     const t = await open(size, (s) => {
       s.teams = [
-        { id: "t1", name: "Blue Team", logo: null },
-        { id: "t2", name: "Red Team", logo: null },
+        { id: "t1", name: "Ice Owls", logo: null },
+        { id: "t2", name: "Barn Owls", logo: null },
       ];
       s.games = [
         game("g1", { startsAt: now + 3 * 86400 }),
@@ -103,23 +103,23 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(url());
-    await openTeams(t.page, "Blue Team");
-    const red = teamChoice(t.page, /Red Team/);
+    await openTeams(t.page, "Ice Owls");
+    const red = teamChoice(t.page, /Barn Owls/);
     await red.waitFor();
     await noOverflow(t, "chooser");
     await shot(t, "home-chooser");
     await red.click();
     await closeAccount(t.page);
-    await t.page.getByRole("banner").getByText("Red Team").waitFor();
+    await t.page.getByRole("banner").getByText("Barn Owls").waitFor();
     const day = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
       weekday: "short",
     }).format((now + 4 * 86400) * 1000);
     // The team's own next game, with its day.
     await t.page
-      .getByRole("heading", { name: new RegExp(`^vs Hawks .*${day}$`) })
+      .getByRole("heading", { name: new RegExp(`^vs Fog Hawks .*${day}$`) })
       .waitFor();
-    await openTeams(t.page, "Red Team");
+    await openTeams(t.page, "Barn Owls");
     assert.equal(await red.getAttribute("aria-pressed"), "true");
     await t.context.close();
   }

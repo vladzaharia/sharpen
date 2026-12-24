@@ -25,7 +25,7 @@ const read = (players) => {
     }))
     .filter((group) => group.players.length);
   return {
-    team: { id: "t1", name: "Blue Team", logo: null },
+    team: { id: "t1", name: "Ice Owls", logo: null },
     teams: [],
     count: players.length,
     groups,
@@ -33,20 +33,20 @@ const read = (players) => {
   };
 };
 const full = [
-  player("a1", "Kim", "8", ["C", "W"]),
-  player("a2", "Bob", "9", ["C"], { rank: "captain" }),
-  player("a3", "Wes", "7", ["C"], { hasContact: false }),
-  player("a4", "Sam", "17", ["W"], { rank: "alternate" }),
-  player("a5", "Alex", "12", ["W", "D"]),
-  player("a6", "Pat", "4", ["D"]),
-  player("a7", "Lee", "21", ["D"], { suspended: true }),
-  player("a8", "Jo", "44", ["D"]),
-  player("a9", "Dee", "31", ["G"]),
-  player("b1", "Max Eichenberger-Hill", "35", ["G"], {
+  player("a1", "Hollander", "24", ["C", "W"]),
+  player("a2", "Sanguinet", "14", ["C"], { rank: "captain" }),
+  player("a3", "Kramer", "5", ["C"], { hasContact: false }),
+  player("a4", "Dolo", "3", ["W"], { rank: "alternate" }),
+  player("a5", "Wu", "16", ["W", "D"]),
+  player("a6", "Racki", "4", ["D"]),
+  player("a7", "Amselik", "5", ["D"], { suspended: true }),
+  player("a8", "Dunlop", "7", ["D"]),
+  player("a9", "Goldberg", "33", ["G"]),
+  player("b1", "Reilly Eichenberger-Hill", "35", ["G"], {
     hasContact: false,
     suspended: true,
   }),
-  player("b2", "Ned", "", []),
+  player("b2", "Lebrun", "", []),
 ];
 
 /** Players: counted by position, the exceptions marked, a sweater opens the player's page. */
@@ -73,7 +73,7 @@ export async function run(h, size) {
   assert.equal(await rows.count(), full.length);
   assert.equal(await t.page.locator("[data-me]").count(), 1);
   assert.match(await t.page.locator("[data-me]").textContent(), /You/);
-  assert.equal(await t.page.getByRole("link", { name: /Ned/ }).count(), 1);
+  assert.equal(await t.page.getByRole("link", { name: /Lebrun/ }).count(), 1);
   assert.equal(await t.page.getByText(/L1|Tier|Rating|\+1206/).count(), 0);
   // A suspension and a missing contact show together, the suspension first.
   const marks = t.page.locator(".rally-roster__mark");
@@ -84,7 +84,7 @@ export async function run(h, size) {
   // A player with contact and no suspension has no mark.
   assert.equal(
     await rows
-      .filter({ hasText: "Kim" })
+      .filter({ hasText: "Hollander" })
       .locator(".rally-roster__mark")
       .count(),
     0,
@@ -93,10 +93,10 @@ export async function run(h, size) {
   await shot(t, "players");
 
   // A player has a page of their own, at its own address.
-  await t.page.getByRole("link", { name: /Lee/ }).click();
+  await t.page.getByRole("link", { name: /Amselik/ }).click();
   const named = (name) =>
     t.page.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) });
-  await named("Lee").waitFor();
+  await named("Amselik").waitFor();
   await t.page.locator(".badge", { hasText: "Suspended" }).waitFor();
   await t.page.getByText("Defense", { exact: true }).first().waitFor();
   for (const word of ["L1", /\d{3}.\d{4}/])
@@ -106,15 +106,15 @@ export async function run(h, size) {
   const detail = new URL(t.page.url());
   assert.equal(detail.searchParams.get("player"), "a7");
   await t.page.goBack();
-  await named("Lee").waitFor({ state: "detached" });
+  await named("Amselik").waitFor({ state: "detached" });
   await t.page.goForward();
-  await named("Lee").waitFor();
+  await named("Amselik").waitFor();
   assert.equal(t.page.url(), detail.href);
   await t.page.getByRole("button", { name: `All ${full.length}` }).click();
   await rows.first().waitFor();
 
-  await t.page.getByRole("link", { name: /Wes/ }).click();
-  await named("Wes").waitFor();
+  await t.page.getByRole("link", { name: /Kramer/ }).click();
+  await named("Kramer").waitFor();
   await shot(t, "players-no-contact");
   // A standalone window has no address bar: the header shares the page.
   await t.page.addInitScript(() => {
@@ -125,7 +125,7 @@ export async function run(h, size) {
     });
   });
   await t.page.goto(detail.href);
-  await named("Lee").waitFor();
+  await named("Amselik").waitFor();
   await shot(t, "players-shared");
   await t.page.getByRole("button", { name: "Share link" }).click();
   const copy = t.page.getByRole("dialog", { name: "Copy link" });

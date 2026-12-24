@@ -3,20 +3,25 @@ import assert from "node:assert/strict";
 const VIEWER = { discordId: "200000000000000001", personId: "p1" };
 const seat = (personId, name) => ({ personId, name });
 const eligible = () => [
-  seat("p1", "Kim Lee"),
-  seat("p2", "Sam Ortiz"),
-  seat("p3", "Jo Park"),
-  seat("p4", "Alex Wu"),
+  seat("p1", "Hollander"),
+  seat("p2", "Dolo"),
+  seat("p3", "Dunlop"),
+  seat("p4", "Wu"),
 ];
 const fresh = (over = {}) => ({
   game: "g1",
   duties: [
-    { duty: "beer", holder: seat("p1", "Kim Lee"), version: 2, mayEdit: true },
-    { duty: "pucks", holder: seat("p3", "Jo Park"), version: 1, mayEdit: true },
+    {
+      duty: "beer",
+      holder: seat("p1", "Hollander"),
+      version: 2,
+      mayEdit: true,
+    },
+    { duty: "pucks", holder: seat("p3", "Dunlop"), version: 1, mayEdit: true },
     { duty: "water", holder: null, version: null, mayEdit: true },
     {
       duty: "scorekeeper",
-      holder: seat("p4", "Alex Wu"),
+      holder: seat("p4", "Wu"),
       version: 1,
       mayEdit: true,
     },
@@ -73,7 +78,7 @@ export async function run(h, size) {
                 holder: row.holder?.personId ?? null,
                 version: row.version,
               },
-              by: "Sam Ortiz",
+              by: "Dolo",
               at: 1,
             },
             revision: 3,
@@ -210,7 +215,7 @@ export async function run(h, size) {
     await water.getByText("Open", { exact: true }).waitFor();
     assert.equal(await rowsOf(t).count(), 4);
     assert.equal(
-      await rowOf(t, "Beer").getByText("Kim", { exact: true }).count(),
+      await rowOf(t, "Beer").getByText("Hollander", { exact: true }).count(),
       1,
     );
     assert.equal(
@@ -234,7 +239,7 @@ export async function run(h, size) {
     );
     await shot(t, "duties-picker");
     const landed = bench(t);
-    await player(sheet, "Sam").click();
+    await player(sheet, "Dolo").click();
     await landed;
     const sent = t.sent.at(-1);
     assert.deepEqual(
@@ -259,11 +264,11 @@ export async function run(h, size) {
       null,
       "a never-set duty is sent as null",
     );
-    await pressed(sheet, "Sam");
+    await pressed(sheet, "Dolo");
     await noOverflow(t, "duties given");
     await shot(t, "duties-given");
     await close(sheet);
-    await water.getByText("Sam", { exact: true }).waitFor();
+    await water.getByText("Dolo", { exact: true }).waitFor();
     assert.deepEqual(await place(water), before, "giving a duty moves nothing");
     await noOverflow(t, "duties set");
     await shot(t, "duties-set");
@@ -288,14 +293,14 @@ export async function run(h, size) {
     await water.getByText("Open", { exact: true }).waitFor();
     await t.context.setOffline(true);
     await water.getByRole("button", { name: "Water" }).click();
-    await player(task(t, "Water"), "Jo").click();
+    await player(task(t, "Water"), "Dunlop").click();
     await close(task(t, "Water"));
     await water.getByText("Saving").waitFor();
     assert.equal(t.sent.length, 0, "nothing is sent offline");
     await noOverflow(t, "duties pending");
     await shot(t, "duties-pending");
     await t.context.setOffline(false);
-    await water.getByText("Jo", { exact: true }).waitFor();
+    await water.getByText("Dunlop", { exact: true }).waitFor();
     assert.equal(t.sent.length, 1);
     assert.equal(t.sent[0].personId, "p3");
     await t.context.close();
@@ -309,12 +314,12 @@ export async function run(h, size) {
       ...state,
       answer: (route, payload) => {
         const row = state.read.duties.find((d) => d.duty === payload.duty);
-        row.holder = seat("p4", "Alex Wu");
+        row.holder = seat("p4", "Wu");
         return route.fulfill({
           json: {
             conflict: {
               current: { duty: payload.duty, holder: "p4", version: 3 },
-              by: "Sam Ortiz",
+              by: "Dolo",
               at: 1,
             },
             revision: 3,
@@ -325,11 +330,14 @@ export async function run(h, size) {
     await openGame(t);
     const water = rowOf(t, "Water");
     await water.getByRole("button", { name: "Water" }).click();
-    await player(task(t, "Water"), "Kim").click();
-    await pressed(task(t, "Water"), "Alex");
+    await player(task(t, "Water"), "Hollander").click();
+    await pressed(task(t, "Water"), "Wu");
     await close(task(t, "Water"));
-    await water.getByText("Alex", { exact: true }).waitFor();
-    assert.equal(await water.getByText("Kim", { exact: true }).count(), 0);
+    await water.getByText("Wu", { exact: true }).waitFor();
+    assert.equal(
+      await water.getByText("Hollander", { exact: true }).count(),
+      0,
+    );
     await t.context.close();
   }
 
@@ -408,17 +416,17 @@ export async function run(h, size) {
       t.page.getByRole("button", { name: new RegExp(`^Water, ${name}`) });
     await crate("open").click();
     const give = task(t, "Who has water?");
-    await player(give, "Sam Ortiz").waitFor();
+    await player(give, "Dolo").waitFor();
     await shot(t, "duties-season-give");
     let landed = bench(t);
-    await player(give, "Sam Ortiz").click();
+    await player(give, "Dolo").click();
     await landed;
-    await crate("Sam Ortiz").waitFor();
+    await crate("Dolo").waitFor();
     await give.waitFor({ state: "detached" });
     await noOverflow(t, "season duties");
     await shot(t, "duties-season");
 
-    await crate("Sam Ortiz").click();
+    await crate("Dolo").click();
     landed = bench(t);
     await player(give, "Nobody").click();
     await landed;
@@ -463,7 +471,7 @@ export async function run(h, size) {
     await t.page.route(`${origin}/api/gameday/players**`, (r) =>
       r.fulfill({
         json: {
-          team: { id: "t1", name: "Blue Team", logo: null },
+          team: { id: "t1", name: "Ice Owls", logo: null },
           teams: [],
           count: 1,
           groups: [
@@ -473,8 +481,8 @@ export async function run(h, size) {
               players: [
                 {
                   personId: "a1",
-                  name: "Kim",
-                  number: "8",
+                  name: "Hollander",
+                  number: "24",
                   rank: "player",
                   positions: ["C"],
                   hasContact: true,
@@ -489,7 +497,7 @@ export async function run(h, size) {
       }),
     );
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("link", { name: /Kim/ }).click();
+    await t.page.getByRole("link", { name: /Hollander/ }).click();
     const sheet = t.page.locator(".rally-roster__facts");
     await sheet.getByText("10 of 11 games").waitFor();
     await sheet.getByText("0 of 8 games").waitFor();
@@ -527,8 +535,8 @@ export async function run(h, size) {
               players: [
                 {
                   personId: "a1",
-                  name: "Kim",
-                  number: "8",
+                  name: "Hollander",
+                  number: "24",
                   rank: "player",
                   positions: ["C"],
                   hasContact: true,
@@ -543,7 +551,7 @@ export async function run(h, size) {
       }),
     );
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("link", { name: /Kim/ }).click();
+    await t.page.getByRole("link", { name: /Hollander/ }).click();
     const sheet = t.page.locator(".rally-roster__facts");
     await sheet.getByText("1 of 1 game", { exact: true }).waitFor();
     assert.equal(await sheet.getByText("No-shows").count(), 0);
@@ -563,8 +571,8 @@ export async function run(h, size) {
               players: [
                 {
                   personId: "a1",
-                  name: "Kim",
-                  number: "8",
+                  name: "Hollander",
+                  number: "24",
                   rank: "player",
                   positions: ["C"],
                   hasContact: true,
@@ -582,7 +590,7 @@ export async function run(h, size) {
     const asked = t.page.waitForResponse((r) =>
       r.url().includes("/api/gameday/bench/reliability"),
     );
-    await t.page.getByRole("link", { name: /Kim/ }).click();
+    await t.page.getByRole("link", { name: /Hollander/ }).click();
     const sheet = t.page.locator(".rally-roster__facts");
     await t.page.locator(".rally-roster__reach").getByText("Call").waitFor();
     await asked;

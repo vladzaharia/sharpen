@@ -67,15 +67,15 @@ export async function run(h, size) {
         source: "team",
         canReport: true,
         revision: "first",
-        reportedBy: "Kim Lee",
+        reportedBy: "Hollander",
         reportedAt: now,
       },
       jersey: "dark",
       endsAt: now + 110 * 60,
       cardUrl: "https://discord.com/channels/1/2/3",
-      rollCall: { by: "Sam", at: now },
+      rollCall: { by: "Dolo", at: now },
       watch: [
-        { name: "Cal Brandt", games: 12, goals: 7, assists: 4, points: 11 },
+        { name: "Helgason", games: 12, goals: 7, assists: 4, points: 11 },
       ],
       information,
     });
@@ -116,7 +116,7 @@ export async function run(h, size) {
       /^Room 4$/,
       /^Away$/,
       /^Dark jersey$/,
-      /^Confirmed by Sam$/,
+      /^Confirmed by Dolo$/,
     ])
       assert.ok(
         said.some((line) => fact.test(line)),
@@ -158,7 +158,7 @@ export async function run(h, size) {
     const task = p.getByRole(desktop ? "region" : "dialog", {
       name: "Locker room",
     });
-    await task.getByText("Shared by Kim Lee").waitFor();
+    await task.getByText("Shared by Hollander").waitFor();
     await task.getByRole("link", { name: "Rink guide" }).waitFor();
     await task.getByRole("button", { name: "Update room" }).waitFor();
     await task.getByRole("button", { name: "Close" }).click();
@@ -179,10 +179,10 @@ export async function run(h, size) {
     await shot(t, "game-details");
     const lineup = await openBlock(p, /^Published lineup/);
     await heading(p, /unpublished change/).waitFor();
-    await lineup.getByRole("img", { name: /^Left wing, Sam Ortiz/ }).waitFor();
+    await lineup.getByRole("img", { name: /^Left wing, Dolo/ }).waitFor();
     await lineup.getByRole("img", { name: "Goalie, open" }).waitFor();
     const watch = await openBlock(p, /^Players to look out for/);
-    await watch.getByRole("heading", { name: "Cal Brandt" }).waitFor();
+    await watch.getByRole("heading", { name: "Helgason" }).waitFor();
     assert.deepEqual(await counts(watch), ["GP 12", "G 7", "A 4", "P 11"]);
     // Puck drop: the page says so on its own, and the scouting closes.
     await t.advance(39 * 60000);
@@ -216,7 +216,7 @@ export async function run(h, size) {
       startsAt: recap - 120 * 60,
       endsAt: recap - 45 * 60,
       information,
-      rollCall: { by: "Sam", at: recap },
+      rollCall: { by: "Dolo", at: recap },
       result: {
         goalsFor: 2,
         goalsAgainst: 1,
@@ -224,17 +224,17 @@ export async function run(h, size) {
         result: "W",
         unofficial: true,
       },
-      mvp: { personId: "p1", by: "Sam", at: now, version: 0 },
+      mvp: { personId: "p1", by: "Dolo", at: now, version: 0 },
       myLine: { goals: 1, assists: 1, points: 2, pim: 0, goalie: false },
       goalRows: [
-        { period: null, time: null, scorer: "Sam Ortiz", assists: [] },
+        { period: null, time: null, scorer: "Dolo", assists: [] },
         {
           period: null,
           overtime: true,
           time: "01:43",
-          scorer: "Kim Lee",
-          numeral: "19",
-          assists: ["Jo Park"],
+          scorer: "Hollander",
+          numeral: "24",
+          assists: ["Dunlop"],
         },
       ],
       attendance: [{ personId: "p3", status: "late", version: 0 }],
@@ -280,7 +280,7 @@ export async function run(h, size) {
       ),
     );
     const marks = await openBlock(p, /^Attendance/);
-    await heading(p, /Confirmed by Sam/).waitFor();
+    await heading(p, /Confirmed by Dolo/).waitFor();
     assert.deepEqual(await counts(marks), [
       "Here 0",
       "Late 1",
@@ -289,14 +289,14 @@ export async function run(h, size) {
     ]);
     await marks
       .getByRole("listitem")
-      .filter({ hasText: /Jo Park.*Late/ })
+      .filter({ hasText: /Dunlop.*Late/ })
       .waitFor();
     const night = await openBlock(p, /^Game recap/);
-    await night.getByText("Kim Lee").first().waitFor();
+    await night.getByText("Hollander").first().waitFor();
     await night.getByText("MVP", { exact: true }).waitFor();
     const goals = night.getByRole("list", { name: "Our goals" });
     assert.equal(await goals.getByRole("listitem").count(), 2);
-    const late = goals.getByRole("listitem").filter({ hasText: /Jo Park/ });
+    const late = goals.getByRole("listitem").filter({ hasText: /Dunlop/ });
     assert.match(await late.textContent(), /OT\s*1:43/);
     assert.doesNotMatch(await late.textContent(), /01:43/);
     await night.getByRole("heading", { name: "Your game" }).waitFor();

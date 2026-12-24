@@ -23,7 +23,7 @@ export async function run(h, size) {
   const review = {
     ...report,
     personId: "p1",
-    name: "Kim Lee",
+    name: "Hollander",
     gameId: "g1",
     startsAt: now - 7200,
     plan: {
@@ -54,8 +54,8 @@ export async function run(h, size) {
       review,
       {
         ...review,
-        number: 7,
-        name: "Sam Ortiz",
+        number: 3,
+        name: "Dolo",
         personId: "p2",
         gameId: "older",
         startsAt: now - 86400,
@@ -195,7 +195,7 @@ export async function run(h, size) {
   await button("Save reports").click();
   await dialog.getByText(/Match each jersey/).waitFor();
   await dialog.getByRole("combobox").click();
-  await p.getByRole("option", { name: /Sam Ortiz/ }).click();
+  await p.getByRole("option", { name: /Dolo/ }).click();
   const focus = dialog.getByLabel("Focus for player");
   await focus.fill("Claim free Nitro https://example.org");
   await button("Save reports").click();
@@ -248,7 +248,7 @@ export async function run(h, size) {
   await shot(t, "film-jerseys");
   await button("Add goalie").click();
   await dialog.getByRole("combobox").click();
-  await p.getByRole("option", { name: /Dana Cruz/ }).click();
+  await p.getByRole("option", { name: /Barrett/ }).click();
   for (const [label, value] of [
     ["Jersey", 1],
     ["Ice time (sec)", 1200],

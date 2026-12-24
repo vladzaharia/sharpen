@@ -76,11 +76,11 @@ export async function run(h, size) {
   await shot(t, "lineup-numbered");
   await p.goto(url());
   const skaters = (await today(p)).locator(".published-skaters");
-  await skaters.getByText("Kim Lee").waitFor();
+  await skaters.getByText("Hollander").waitFor();
   await noOverflow(t, "numbered lines home");
   await shot(t, "lineup-numbered-home");
-  await skaters.getByText("Kim Lee").click();
-  await h.layer(t, "Kim Lee").waitFor();
+  await skaters.getByText("Hollander").click();
+  await h.layer(t, "Hollander").waitFor();
   await p.keyboard.press("Escape");
   await p.goto(url());
   await openLineup(p);
@@ -109,7 +109,7 @@ export async function run(h, size) {
   await p.getByRole("button", { name: /Maybe 0/ }).waitFor();
   await p
     .getByRole("list", { name: "Players" })
-    .getByRole("button", { name: /Kim Lee$/ })
+    .getByRole("button", { name: /Hollander$/ })
     .waitFor();
   assert.equal(
     await p
@@ -133,14 +133,14 @@ export async function run(h, size) {
     .click();
   await p
     .getByRole("list", { name: "Players" })
-    .getByRole("button", { name: /Kim Lee$/ })
+    .getByRole("button", { name: /Hollander$/ })
     .waitFor();
   await p.getByRole("button", { name: /Maybe 0/ }).click();
   await openSetup();
   await choice(() => team.click(), "lineupEnabled", true);
   await shutSetup();
   await p.getByRole("button", { name: "Publish lineup" }).waitFor();
-  await ice.getByRole("button", { name: /, Alex, 88$/ }).waitFor();
+  await ice.getByRole("button", { name: /, Wu, 16$/ }).waitFor();
   // The first publish names its channel before it is pressed.
   await p.getByText("Posts to #lineups").waitFor({ timeout: 5000 });
   await noOverflow(t, "first publish");
@@ -240,7 +240,7 @@ export async function run(h, size) {
   await page.getByRole("button", { name: "Out 1", exact: true }).click();
   await page
     .getByRole("list", { name: "Players" })
-    .getByRole("button", { name: /Alex Wu$/ })
+    .getByRole("button", { name: /Wu$/ })
     .waitFor();
   await openSetup(page);
   await page.getByRole("link", { name: "Find skater" }).click();

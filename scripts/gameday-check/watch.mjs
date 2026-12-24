@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 
 const players = [
-  { name: "Dana Reyes", games: 9, goals: 8, assists: 5, points: 13 },
-  { name: "Mo Ito", games: 3, goals: 1, assists: 1, points: 2 },
-  { name: "Lee Kovac", games: 7, goals: 0, assists: 3, points: 3 },
+  { name: "Vaughan", games: 9, goals: 8, assists: 5, points: 13 },
+  { name: "LaFlamme", games: 3, goals: 1, assists: 1, points: 2 },
+  { name: "Costanza", games: 7, goals: 0, assists: 3, points: 3 },
 ];
 
 /** Players to look out for on game day: three rows of published figures, or nothing at all. */

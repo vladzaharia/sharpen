@@ -2,13 +2,13 @@ export const logo = (fill) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${fill}"/></svg>`)}`;
 export const now = Math.floor(Date.now() / 1000);
 export const people = [
-  ["p1", "Kim Lee", "19"],
-  ["p2", "Sam Ortiz", "7"],
-  ["p3", "Jo Park", "12"],
-  ["p4", "Alex Wu", "88"],
-  ["p5", "Riley Fox", "31"],
-  ["p6", "Dana Cruz", "1"],
-  ["p7", "Max Hill", "4"],
+  ["p1", "Hollander", "24"],
+  ["p2", "Dolo", "3"],
+  ["p3", "Dunlop", "7"],
+  ["p4", "Wu", "16"],
+  ["p5", "Conway", "96"],
+  ["p6", "Barrett", "12"],
+  ["p7", "Reilly", "68"],
 ].map(([id, name, number]) => ({
   id,
   name,
@@ -37,9 +37,9 @@ export function game(id, overrides = {}) {
   const made = {
     id,
     teamId: "t1",
-    team: { id: "t1", name: "Blue Team", logo: logo("#2f6fed") },
+    team: { id: "t1", name: "Ice Owls", logo: logo("#2f6fed") },
     opponentLogo: logo("#d97706"),
-    opponent: id === "g2" ? "Hawks" : "Wolves",
+    opponent: id === "g2" ? "Fog Hawks" : "Wolves",
     kind: "league",
     status: "scheduled",
     startsAt: now + 38 * 60,
@@ -68,7 +68,7 @@ export function game(id, overrides = {}) {
     jersey: null,
     result: null,
     rollCall: { by: null, at: null },
-    // The server's list: the lineup but for a no-show (Riley Fox).
+    // The server's list: the lineup but for a no-show (Conway).
     mvpCandidates: ["p1", "p2", "p3", "p4", "p6"],
     people,
     recentGames: [],

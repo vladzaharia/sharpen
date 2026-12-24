@@ -13,7 +13,7 @@ const player = (id, name, number, over = {}) => ({
   ...over,
 });
 const readOf = (players) => ({
-  team: { id: "t1", name: "Blue Team", logo: null },
+  team: { id: "t1", name: "Ice Owls", logo: null },
   teams: [],
   count: players.length,
   groups: [{ kind: "skater", position: "W", players }],
@@ -24,8 +24,8 @@ const readOf = (players) => ({
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, game, now } = h;
   const everyone = [
-    player("a1", "Kim", "8", { removable: true }),
-    player("a2", "Bob", "9"),
+    player("a1", "Hollander", "24", { removable: true }),
+    player("a2", "Sanguinet", "14"),
   ];
 
   // Remove: only for a player the read marks removable; the confirm names the player; the write carries the op id.
@@ -51,10 +51,10 @@ export async function run(h, size) {
       });
     });
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("link", { name: /Bob/ }).click();
+    await t.page.getByRole("link", { name: /Sanguinet/ }).click();
     const named = (name) =>
       t.page.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) });
-    await named("Bob").waitFor();
+    await named("Sanguinet").waitFor();
     const remove = t.page.getByRole("button", { name: "Remove from team" });
     assert.equal(
       await remove.count(),
@@ -62,12 +62,12 @@ export async function run(h, size) {
       "a player who is not removable has no Remove",
     );
     await t.page.getByRole("button", { name: "All 2" }).click();
-    await t.page.getByRole("link", { name: /Kim/ }).click();
+    await t.page.getByRole("link", { name: /Hollander/ }).click();
     await remove.waitFor();
     await noOverflow(t, "player page");
     await shot(t, "remove-sheet");
     await remove.click();
-    const confirm = t.page.getByRole("dialog", { name: /Remove Kim/ });
+    const confirm = t.page.getByRole("dialog", { name: /Remove Hollander/ });
     await confirm.waitFor();
     await confirm
       .getByText(
@@ -79,13 +79,16 @@ export async function run(h, size) {
     assert.equal(t.sent.length, 0, "Cancel sends nothing");
     await remove.click();
     await confirm.getByRole("button", { name: "Remove from team" }).click();
-    await t.page.getByText("Kim removed").first().waitFor();
+    await t.page.getByText("Hollander removed").first().waitFor();
     await remove.waitFor({ state: "detached" });
     assert.equal(t.sent.length, 1);
     assert.equal(t.sent[0].action, "player-remove");
     assert.equal(t.sent[0].personId, "a1");
     assert.match(t.sent[0].requestId, /^[0-9a-f-]{36}$/);
-    assert.equal(await t.page.getByRole("link", { name: /Kim/ }).count(), 0);
+    assert.equal(
+      await t.page.getByRole("link", { name: /Hollander/ }).count(),
+      0,
+    );
     await t.context.close();
   }
 
@@ -109,7 +112,7 @@ export async function run(h, size) {
       }),
     );
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("link", { name: /Kim/ }).click();
+    await t.page.getByRole("link", { name: /Hollander/ }).click();
     const button = t.page.getByRole("button", { name: "Remove from team" });
     await button.waitFor();
     await t.page.evaluate(() => document.fonts.ready);
@@ -124,7 +127,7 @@ export async function run(h, size) {
     await t.context.setOffline(true);
     await button.click();
     await t.page
-      .getByRole("dialog", { name: /Remove Kim/ })
+      .getByRole("dialog", { name: /Remove Hollander/ })
       .getByRole("button", { name: "Remove from team" })
       .click();
     await t.page.getByText("Not saved").waitFor();

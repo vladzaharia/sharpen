@@ -76,9 +76,9 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     // The alert the lineup opened with is said over the benches.
     const strip = t.page.locator(".rally-board__trouble");
-    await strip.getByText("Sam out late").waitFor();
+    await strip.getByText("Dolo out late").waitFor();
     assert.equal(await bell(t).count(), 0);
-    const seat = t.page.locator('.ui-iced__spot[aria-label*=", Kim, "]');
+    const seat = t.page.locator('.ui-iced__spot[aria-label*=", Hollander, "]');
     const seatBox = await seat.boundingBox();
     const alertBox = await strip.boundingBox();
     poll(t, (g) => {
@@ -163,7 +163,7 @@ export async function run(h, size) {
       s.games = [lineupGame()];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
-    const kim = sweater(t, "Kim Lee");
+    const kim = sweater(t, "Hollander");
     await kim.waitFor();
     const box = await kim.boundingBox();
     poll(t, (g) => {

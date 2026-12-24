@@ -75,7 +75,7 @@ export async function run(h, size) {
         found.place = "Rink 9";
         found.cancelled = Boolean(state.conflictCancelled);
         return route.fulfill({
-          json: { conflict: { current: found, by: "Sam", at: h.now } },
+          json: { conflict: { current: found, by: "Dolo", at: h.now } },
         });
       }
       if (body.action === "event-cancel") found.cancelled = true;
@@ -262,7 +262,7 @@ export async function run(h, size) {
   await t.page.getByRole("button", { name: "Edit event Skills night" }).click();
   await edit.getByLabel("Title").fill("Mine");
   await edit.getByRole("button", { name: "Save changes" }).click();
-  await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
+  await edit.getByText("Dolo changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Mine");
   const again = await sent(t, () =>
     edit.getByRole("button", { name: "Save changes" }).click(),
@@ -319,7 +319,7 @@ export async function run(h, size) {
   await row(t, "Queued edit").getByText("To send").waitFor();
   state.conflict = true;
   await t.context.setOffline(false);
-  await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
+  await edit.getByText("Dolo changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Queued edit");
   const resumed = await sent(t, () =>
     edit.getByRole("button", { name: "Save changes" }).click(),
@@ -336,7 +336,7 @@ export async function run(h, size) {
   state.conflict = true;
   state.conflictCancelled = true;
   await t.context.setOffline(false);
-  await t.page.getByText("Sam cancelled this event.").first().waitFor();
+  await t.page.getByText("Dolo cancelled this event.").first().waitFor();
   assert.equal(
     await edit.or(t.page.getByLabel("Title")).count(),
     0,
@@ -391,9 +391,7 @@ export async function run(h, size) {
       route.fulfill({
         json: {
           count: 1,
-          groups: [
-            { players: [{ personId: "p1", name: "Alex", number: "88" }] },
-          ],
+          groups: [{ players: [{ personId: "p1", name: "Wu", number: "16" }] }],
           csrf: "csrf",
           guildId: h.guildId,
           viewer: page.server.viewer,

@@ -84,7 +84,7 @@ async function captain(h, size, platform, gameDay = "team") {
     id: "game-g1",
     kind: "game",
     team: game.team.name,
-    title: "Blue Team vs Wolves",
+    title: "Ice Owls vs Wolves",
     place: game.rink,
     start: startsAt * 1000,
     end: endsAt * 1000,
@@ -96,7 +96,7 @@ async function captain(h, size, platform, gameDay = "team") {
     room: game.lockerRoom,
     roll: { active: true, expected: 6, arrived: 0, missing: 1, goalies: 1 },
     published: game.roster.published.at * 1000,
-    bench: ["Line 1 · Sam Ortiz · Kim Lee · Jo Park"],
+    bench: ["Line 1 · Dolo · Hollander · Dunlop"],
   };
   if (platform)
     await installPhone(

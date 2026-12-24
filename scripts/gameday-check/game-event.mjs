@@ -60,9 +60,9 @@ export async function run(h, size) {
     gameId: null,
     game: null,
     answers: [
-      { personId: "p2", name: "Sam Ortiz", numeral: "00", answer: "maybe" },
-      { personId: "p3", name: "Sam Ortiz", numeral: "7", answer: "out" },
-      { personId: "p4", name: "Kim Lee", numeral: "0", answer: "in" },
+      { personId: "p2", name: "Dolo", numeral: "00", answer: "maybe" },
+      { personId: "p3", name: "Dolo", numeral: "3", answer: "out" },
+      { personId: "p4", name: "Hollander", numeral: "0", answer: "in" },
     ],
     counts: { in: 1, maybe: 1, out: 1 },
   };
@@ -288,7 +288,7 @@ export async function run(h, size) {
     );
   };
   await answered();
-  assert.equal(await replies.getByText("Sam Ortiz").count(), 2);
+  assert.equal(await replies.getByText("Dolo").count(), 2);
   assert.equal(await replies.getByText("00", { exact: true }).count(), 1);
   assert.equal(await replies.getByText("0", { exact: true }).count(), 1);
   await h.noOverflow(t, "event replies");
@@ -328,7 +328,7 @@ export async function run(h, size) {
   assert.equal(writes.at(-1).gameId, "g2");
   await link("Move");
   const moving = sheet(page, "Move it to Wolves?");
-  await moving.getByText(/leaves Hawks, .*goes to Wolves, /).waitFor();
+  await moving.getByText(/leaves Fog Hawks, .*goes to Wolves, /).waitFor();
   await h.shot(t, "game-event-relink");
   await button(moving, "Move event").click();
   await moving.waitFor(closure);
@@ -381,7 +381,7 @@ export async function run(h, size) {
   assert.equal(await page.getByText("Private table").count(), 0);
   await calendar.getByRole("button", { name: /1 player in/ }).click();
   await answered();
-  assert.equal(await replies.getByText("Sam Ortiz").count(), 2);
+  assert.equal(await replies.getByText("Dolo").count(), 2);
   await page.keyboard.press("Escape");
   await replies.waitFor(closure);
   await calendar.getByRole("link", { name: /After Wolves/ }).click();

@@ -31,11 +31,11 @@ export async function run(h, size) {
         await document.fonts.ready;
       });
       const jersey = board.getByRole("button", {
-        name: "Sam, 7, not marked",
+        name: "Dolo, 3, not marked",
       });
       // The board is one stop for Tab; the arrows go from sweater to sweater.
       await board
-        .getByRole("button", { name: "Dana, 1, not marked" })
+        .getByRole("button", { name: "Barrett, 12, not marked" })
         .press("ArrowRight");
       assert.ok(
         await jersey.evaluate((node) => {
@@ -60,7 +60,7 @@ export async function run(h, size) {
         return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       });
       await p.touchscreen.tap(x, y);
-      await board.getByRole("button", { name: "Sam, 7, here" }).waitFor();
+      await board.getByRole("button", { name: "Dolo, 3, here" }).waitFor();
     } finally {
       await t.context.close();
     }
@@ -75,13 +75,13 @@ export async function run(h, size) {
         guildId,
         name: "Pacific Hockey",
         icon: null,
-        identity: { name: "Kim Lee", number: "19" },
+        identity: { name: "Hollander", number: "24" },
       },
       {
         guildId: "100000000000000003",
         name: "Cedar Club",
         icon: null,
-        identity: { name: "Kim Lee", number: "88" },
+        identity: { name: "Hollander", number: "24" },
       },
     ];
     await p.route(`${origin}/api/apps**`, (route) =>
@@ -119,12 +119,12 @@ export async function run(h, size) {
       await rollRow.waitFor({ state: "hidden" });
     }
     await accountTrigger(p)
-      .and(p.getByRole("button", { name: "My account, Kim Lee 19" }))
-      .getByText("19", { exact: true })
+      .and(p.getByRole("button", { name: "My account, Hollander 24" }))
+      .getByText("24", { exact: true })
       .waitFor();
     const servers = await openClubs(p, "Pacific Hockey");
-    await servers.getByRole("button", { name: /Kim Lee #19/ }).waitFor();
-    await servers.getByRole("button", { name: /Kim Lee #88/ }).waitFor();
+    await servers.getByRole("button", { name: /Hollander #24/ }).waitFor();
+    await servers.getByRole("button", { name: /Hollander #24/ }).waitFor();
     assert.equal(await servers.getByText("Player only").count(), 0);
     await servers
       .getByRole("button", { name: /Pacific Hockey/, pressed: true })
@@ -169,12 +169,12 @@ export async function run(h, size) {
     await slots.first().waitFor();
     assert.equal(await slots.count(), 6);
     await tactics
-      .getByRole("button", { name: /right wing, Jo, 12, late/ })
+      .getByRole("button", { name: /right wing, Dunlop, 7, late/ })
       .click();
     // Beside the board on a desktop, over it below that.
     const player = p
       .getByRole(size[0] === "desktop" ? "region" : "dialog", {
-        name: "Jo Park",
+        name: "Dunlop",
       })
       .filter({ visible: true });
     await player.waitFor();
@@ -185,24 +185,24 @@ export async function run(h, size) {
     await tactics.getByRole("button", { name: "Line 2" }).click();
     await tactics.getByRole("button", { name: /center, open$/ }).waitFor();
     assert.equal(await slots.getByRole("button").count(), 2);
-    await tactics.getByRole("button", { name: /^Goal, Dana, 1/ }).waitFor();
+    await tactics.getByRole("button", { name: /^Goal, Barrett, 12/ }).waitFor();
     await tactics.getByRole("button", { name: "Line 1" }).click();
     assert.equal(t.writes.length, 0);
     await closePane();
 
-    // Jo called in late, but is here. The explicit action must not cycle to Late.
+    // Dunlop called in late, but is here. The explicit action must not cycle to Late.
     assert.ok(
       await board.getByRole("radio", { name: "Here" }).isChecked(),
       "a press marks here",
     );
-    const mark = board.getByRole("button", { name: "Jo, 12, not marked" });
+    const mark = board.getByRole("button", { name: "Dunlop, 7, not marked" });
     await mark.focus();
     const send = t.answered((payload) => payload.action === "attendance-mark");
     await mark.press("Enter");
     await board.getByText("1 of 6 here").waitFor();
     assert.ok(
       await board
-        .getByRole("button", { name: "Jo, 12, here" })
+        .getByRole("button", { name: "Dunlop, 7, here" })
         .evaluate((el) => el === document.activeElement),
     );
     assert.equal((await send).status(), 200);
@@ -253,7 +253,7 @@ export async function run(h, size) {
     });
     game.people = [
       ...game.people,
-      { id: "s1", name: "Remy", number: "30", issues: [] },
+      { id: "s1", name: "Gaffney", number: "6", issues: [] },
     ];
     game.answers.push({
       personId: "s1",
@@ -265,9 +265,9 @@ export async function run(h, size) {
     });
     const p = t.page;
     await p.goto(url());
-    const place = p.getByRole("button", { name: "Put Remy in and update" });
+    const place = p.getByRole("button", { name: "Put Gaffney in and update" });
     await place.waitFor();
-    await p.getByText("Remy is in").first().waitFor();
+    await p.getByText("Gaffney is in").first().waitFor();
     // The open net offers the search from the rink of the lineup page.
     if (size[0] === "desktop") {
       await p.goto(at("lineup"));
@@ -343,7 +343,9 @@ export async function run(h, size) {
         assert.deepEqual(await geometry(), before);
         await header.getByText("0 of 6 here").waitFor();
       }
-      await board.getByRole("button", { name: "Kim, 19, not marked" }).tap();
+      await board
+        .getByRole("button", { name: "Hollander, 24, not marked" })
+        .tap();
       const line = state === "expired" ? "held" : state;
       // One mark somebody else got to first is answered on the line itself.
       const status =
@@ -358,7 +360,7 @@ export async function run(h, size) {
       if (state === "held")
         await status.getByRole("button", { name: "Discard" }).waitFor();
       if (state === "conflict") {
-        await status.getByText(/^Sam: Kim is /).waitFor();
+        await status.getByText(/^Dolo: Hollander is /).waitFor();
         await status.getByRole("button", { name: /^Keep / }).waitFor();
         await status.getByRole("button", { name: /^Use here$/ }).waitFor();
       }

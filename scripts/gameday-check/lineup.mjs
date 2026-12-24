@@ -40,7 +40,7 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&team=t1&tab=lineup`);
-    const strip = t.page.getByRole("status").filter({ hasText: "Dana out" });
+    const strip = t.page.getByRole("status").filter({ hasText: "Barrett out" });
     await strip.getByRole("button", { name: "Find goalie" }).waitFor();
     // The strip stands under the sweaters: no name or number is covered, also
     // where the ice is as wide as its column or as tall as the screen allows.
@@ -76,7 +76,7 @@ export async function run(h, size) {
     await shot(t, "lineup-lone-goalie");
     await strip.getByRole("button", { name: "Find goalie" }).click();
     const finding = layer(t, "Find goalie");
-    await finding.getByText("Dana Cruz is out").waitFor();
+    await finding.getByText("Barrett is out").waitFor();
     await shot(t, "lineup-find-goalie");
   }
   // Lineup and After tabs.
@@ -94,7 +94,7 @@ export async function run(h, size) {
             alert("a2", "late-in", { personId: "p3" }),
             alert("a3", "goalie-out", {
               personId: "p6",
-              claimedBy: "Sam",
+              claimedBy: "Dolo",
               claimedById: "dp2",
               claimedAt: now,
             }),
@@ -121,22 +121,22 @@ export async function run(h, size) {
     await shot(t, "lineup-alerts");
     await strip.getByRole("button", { name: "Review" }).click();
     const settle = layer(t, "To settle");
-    await settle.getByText("Sam Ortiz dropped out late").waitFor();
-    await settle.getByText("Jo Park can make it after all").waitFor();
-    await settle.getByText("Dana Cruz is out").waitFor();
-    await settle.getByText("Sam is on it").waitFor();
+    await settle.getByText("Dolo dropped out late").waitFor();
+    await settle.getByText("Dunlop can make it after all").waitFor();
+    await settle.getByText("Barrett is out").waitFor();
+    await settle.getByText("Dolo is on it").waitFor();
     await settle.getByText("In 1 · need 8").waitFor();
     await settle.getByText("Game sheet differs").waitFor();
     await shot(t, "lineup-settle");
     // Someone else's claim never stops this Captain: the goalie alert keeps Dismiss.
     const goalie = settle
       .getByRole("listitem")
-      .filter({ hasText: "Dana Cruz is out" });
+      .filter({ hasText: "Barrett is out" });
     assert.equal(await goalie.getByRole("button").count(), 1);
     // The offer applies on the revision it was made for.
     const applied = t.answered((p) => p.action === "alert-apply");
     const apply = await t.written(
-      () => settle.getByRole("button", { name: /^Move Max Hill to / }).click(),
+      () => settle.getByRole("button", { name: /^Move Reilly to / }).click(),
       (p) => p.action === "alert-apply",
     );
     await applied;
@@ -151,7 +151,7 @@ export async function run(h, size) {
     );
     // Dealt with, it leaves what there is to settle.
     await settle
-      .getByText("Sam Ortiz dropped out late")
+      .getByText("Dolo dropped out late")
       .waitFor({ state: "detached" });
     // Putting it away hides it here only; the rest stay in the list.
     const differs = settle
@@ -159,7 +159,7 @@ export async function run(h, size) {
       .filter({ hasText: "Game sheet differs" });
     await differs.getByRole("button", { name: /^Put away/ }).click();
     await differs.waitFor({ state: "detached" });
-    await settle.getByText("Jo Park can make it after all").waitFor();
+    await settle.getByText("Dunlop can make it after all").waitFor();
     await t.page.keyboard.press("Escape");
     await settle.waitFor({ state: "detached" });
     await shot(t, "lineup");
@@ -168,7 +168,7 @@ export async function run(h, size) {
     const notices = layer(t, "Notices");
     const receipt = notices
       .getByRole("listitem")
-      .filter({ hasText: "Sam Ortiz dropped out late" });
+      .filter({ hasText: "Dolo dropped out late" });
     await receipt.getByText("Dealt with").waitFor();
     await shot(t, "lineup-dealt");
     await receipt.getByRole("button", { name: /^Put away/ }).click();
@@ -177,8 +177,8 @@ export async function run(h, size) {
     await notices.waitFor({ state: "detached" });
     // A move from the player sheet goes out on the revision the apply saved.
     const lineupUrl = t.page.url();
-    await sweater(t, "Alex Wu").click();
-    const alex = layer(t, "Alex Wu");
+    await sweater(t, "Wu").click();
+    const alex = layer(t, "Wu");
     await alex.waitFor();
     const alexUrl = t.page.url();
     assert.match(
@@ -196,8 +196,8 @@ export async function run(h, size) {
     const moved = t.answered((p) => p.action === "roster-move");
     const swap = await t.written(
       () =>
-        layer(t, "Alex Wu")
-          .getByRole("button", { name: /swap with Riley$/ })
+        layer(t, "Wu")
+          .getByRole("button", { name: /swap with Conway$/ })
           .click(),
       (p) => p.action === "roster-move",
     );
@@ -206,10 +206,10 @@ export async function run(h, size) {
       ["P1L", "P1R", 4],
     );
     await moved;
-    await layer(t, "Alex Wu").waitFor({ state: "detached" });
+    await layer(t, "Wu").waitFor({ state: "detached" });
     // Two answers in a row: the second waits for the first's version.
-    await sweater(t, "Riley Fox").click();
-    const sheet = layer(t, "Riley Fox");
+    await sweater(t, "Conway").click();
+    const sheet = layer(t, "Conway");
     await sheet.waitFor();
     // The word takes the press, as under a finger; the radio itself takes none.
     const reply = (name) =>
@@ -290,16 +290,16 @@ export async function run(h, size) {
     });
     await noOverflow(t, "after");
     await shot(t, "after");
-    await t.page.getByRole("button", { name: "Mark, Kim Lee" }).click();
+    await t.page.getByRole("button", { name: "Mark, Hollander" }).click();
     const here = await t.written(
       () =>
-        layer(t, "Kim Lee")
+        layer(t, "Hollander")
           .getByRole("button", { name: "Here", exact: true })
           .click(),
       (p) => p.action === "attendance-mark",
     );
     assert.equal(here.status, "here");
-    await layer(t, "Kim Lee").waitFor({ state: "detached" });
+    await layer(t, "Hollander").waitFor({ state: "detached" });
     if (behind) await t.page.keyboard.press("Escape");
     await t.page.getByRole("button", { name: "MVP", exact: true }).click();
     const picker = t.page.getByRole("group", { name: "MVP" });
@@ -310,16 +310,16 @@ export async function run(h, size) {
         .evaluateAll((buttons) =>
           buttons.map((b) => b.getAttribute("aria-label")?.split(",")[0]),
         ),
-      ["Kim", "Sam", "Jo", "Alex", "Dana"],
+      ["Hollander", "Dolo", "Dunlop", "Wu", "Barrett"],
     );
-    await picker.getByRole("button", { name: /^Kim, 19/ }).click();
+    await picker.getByRole("button", { name: /^Hollander, 24/ }).click();
     await shot(t, "after-mvp");
     const mvp = await t.written(
       () => t.page.getByRole("button", { name: "Save MVP" }).click(),
       (p) => p.action === "mvp-set",
     );
     assert.deepEqual([mvp.personId, mvp.expectedVersion], ["p1", null]);
-    await t.page.getByRole("button", { name: "MVP Kim" }).waitFor();
+    await t.page.getByRole("button", { name: "MVP Hollander" }).waitFor();
     await t.context.close();
   }
   // Lineup method, in the board's setup: the control is the Captain's, switching redraws the draft, locks stay, the control never moves.
@@ -350,7 +350,7 @@ export async function run(h, size) {
         .evaluateAll((buttons) =>
           buttons.map((b) => b.getAttribute("aria-label")).filter(Boolean),
         );
-    await sweater(t, "Sam Ortiz").waitFor();
+    await sweater(t, "Dolo").waitFor();
     const drafted = await places();
     const { setup, method, radio, pick } = await openSetup(t);
     await radio("Hone").waitFor();
@@ -388,7 +388,7 @@ export async function run(h, size) {
     );
     await expectRedrawn(places, drafted);
     const after = await places();
-    const lock = (list) => list.find((name) => name.includes(", Sam, "));
+    const lock = (list) => list.find((name) => name.includes(", Dolo, "));
     assert.ok(lock(drafted), "the locked player is not on the board");
     assert.equal(lock(after), lock(drafted), "locked player moved");
     // A published lineup keeps what was published: the rebuild waits as staged changes, and the control stays usable.
@@ -481,7 +481,7 @@ export async function run(h, size) {
       s.games = [lineupGame({ method: undefined })];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await sweater(t, "Sam Ortiz").waitFor();
+    await sweater(t, "Dolo").waitFor();
     const { setup, method } = await openSetup(t);
     await setup.getByRole("button", { name: "Waitlist" }).waitFor();
     assert.equal(await method.count(), 0);
@@ -508,7 +508,7 @@ export async function run(h, size) {
     });
     const { page } = t;
     await page.goto(`${url("/g1")}&tab=lineup`);
-    await sweater(t, "Sam Ortiz").waitFor();
+    await sweater(t, "Dolo").waitFor();
     await page.getByRole("link", { name: "Change game, Wolves" }).waitFor();
     if (size[0] !== "desktop")
       await page.getByRole("button", { name: "Details" }).click();

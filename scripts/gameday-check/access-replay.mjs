@@ -60,7 +60,7 @@ export async function run(h, size) {
 
     await foreground();
     await t.context.setOffline(true);
-    await wrap.getByRole("textbox", { name: "Blue Team, goals" }).fill("1");
+    await wrap.getByRole("textbox", { name: "Ice Owls, goals" }).fill("1");
     await wrap.getByRole("textbox", { name: "Wolves, goals" }).fill("0");
     await wrap.getByRole("button", { name: "Save score" }).click();
     await page

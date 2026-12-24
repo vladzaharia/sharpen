@@ -31,14 +31,14 @@ const row = (id, personId, name, over = {}) => ({
   canMark: true,
   matches: [
     match("m1", "2026-11-27", "Wolves", "served", 1),
-    match("m2", "2026-12-04", "Hawks"),
-    match("m3", "2026-12-11", "Owls"),
+    match("m2", "2026-12-04", "Fog Hawks"),
+    match("m3", "2026-12-11", "Wolves"),
   ],
   ...over,
 });
 const fresh = () => [
-  row("s1", "p3", "Jo Park"),
-  row("s2", "p4", "Alex Wu", {
+  row("s1", "p3", "Dunlop"),
+  row("s2", "p4", "Wu", {
     games: null,
     openEnded: true,
     remaining: null,
@@ -48,7 +48,7 @@ const fresh = () => [
     matches: [],
     canMark: false,
   }),
-  row("s3", "p5", "Riley Fox", {
+  row("s3", "p5", "Conway", {
     games: 1,
     remaining: 1,
     served: 0,
@@ -155,19 +155,19 @@ export async function run(h, size) {
     const words = t.page.locator(".rally-suspensions__words");
     const appeal = t.page.getByRole("button", { name: "Record appeal" });
     const marks = t.page.locator(".rally-suspensions__games li");
-    await seat(/^Jo Park/).click();
+    await seat(/^Dunlop/).click();
     await words.getByText("2 games left").waitFor();
     await words.getByText(/Since .* Nov 20/).waitFor();
     await words.getByText(/Appeal by .* Dec 12/).waitFor();
     await t.page.getByText("1 of 3 served").first().waitFor();
     assert.equal(await appeal.count(), 1);
-    await seat(/^Alex Wu/).click();
+    await seat(/^Wu/).click();
     await words.getByText("Until the league rules").waitFor();
     await words.getByText("Appeal sent Nov 25").waitFor();
     assert.equal(await appeal.count(), 0);
     // Only the controls the reader may use answer.
-    await seat(/^Riley Fox/).click();
-    await words.getByText(/Riley sits out/).waitFor();
+    await seat(/^Conway/).click();
+    await words.getByText(/Conway sits out/).waitFor();
     assert.equal(await appeal.count(), 0);
     assert.equal(
       await marks.getByRole("radio", { disabled: false }).count(),
@@ -181,9 +181,9 @@ export async function run(h, size) {
     await noOverflow(t, "discipline");
     await shot(t, "discipline-list");
 
-    await seat(/^Jo Park/).click();
+    await seat(/^Dunlop/).click();
     assert.equal(await marks.count(), 3);
-    const hawks = marks.filter({ hasText: "Hawks" });
+    const hawks = marks.filter({ hasText: "Fog Hawks" });
     const sent = await t.written(() =>
       hawks
         .locator(".ui-slab__option")
@@ -236,10 +236,10 @@ export async function run(h, size) {
     });
     await serve(t, state);
     await t.page.goto(url("/team/discipline"));
-    await t.page.getByRole("button", { name: /^Jo Park/ }).click();
+    await t.page.getByRole("button", { name: /^Dunlop/ }).click();
     const hawks = t.page
       .locator(".rally-suspensions__games li")
-      .filter({ hasText: "Hawks" });
+      .filter({ hasText: "Fog Hawks" });
     await hawks
       .locator(".ui-slab__option")
       .filter({ hasText: /^Served$/ })
@@ -315,8 +315,8 @@ export async function run(h, size) {
               players: [
                 {
                   personId: "p3",
-                  name: "Jo Park",
-                  number: "12",
+                  name: "Dunlop",
+                  number: "7",
                   rank: "player",
                   positions: ["C"],
                   hasContact: true,

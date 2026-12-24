@@ -19,26 +19,21 @@ export async function run(h, size) {
       s.bench = benchSeed();
     });
     await waitlist(t);
-    assert.deepEqual(await names(t).allTextContents(), [
-      "Sam Ortiz",
-      "Jo Park",
-    ]);
+    assert.deepEqual(await names(t).allTextContents(), ["Dolo", "Dunlop"]);
     await t.page.getByText("D · ").first().waitFor();
     await noOverflow(t, "waitlist");
     await shot(t, "waitlist");
     // The first cannot move up, the last cannot move down.
     assert.ok(
-      await t.page
-        .getByRole("button", { name: "Move up: Sam Ortiz" })
-        .isDisabled(),
+      await t.page.getByRole("button", { name: "Move up: Dolo" }).isDisabled(),
     );
     assert.ok(
       await t.page
-        .getByRole("button", { name: "Move down: Jo Park" })
+        .getByRole("button", { name: "Move down: Dunlop" })
         .isDisabled(),
     );
     const up = await t.benched(
-      () => t.page.getByRole("button", { name: "Move up: Jo Park" }).click(),
+      () => t.page.getByRole("button", { name: "Move up: Dunlop" }).click(),
       (p) => p.action === "move-up",
     );
     assert.equal(up.personId, "p3");
@@ -48,14 +43,11 @@ export async function run(h, size) {
     assert.match(up.requestId, /\S{8,}/);
     await t.page
       .locator(".gd-waitlist .list-row__name")
-      .filter({ hasText: /^(Sam Ortiz|Jo Park)$/ })
+      .filter({ hasText: /^(Dolo|Dunlop)$/ })
       .first()
-      .filter({ hasText: "Jo Park" })
+      .filter({ hasText: "Dunlop" })
       .waitFor();
-    assert.deepEqual(await names(t).allTextContents(), [
-      "Jo Park",
-      "Sam Ortiz",
-    ]);
+    assert.deepEqual(await names(t).allTextContents(), ["Dunlop", "Dolo"]);
 
     // The seat is full: the server says so, the move asks and says how many it makes.
     const asked = await t.benched(
@@ -101,17 +93,14 @@ export async function run(h, size) {
       s.bench = benchSeed();
     });
     await waitlist(t);
-    // Someone else moved Jo first.
+    // Someone else moved Dunlop first.
     t.server.bench.versions.p3 = 2;
     await t.benched(
-      () => t.page.getByRole("button", { name: "Move up: Jo Park" }).click(),
+      () => t.page.getByRole("button", { name: "Move up: Dunlop" }).click(),
       (p) => p.action === "move-up",
     );
-    await toast(t, "Sam changed this");
-    assert.deepEqual(await names(t).allTextContents(), [
-      "Sam Ortiz",
-      "Jo Park",
-    ]);
+    await toast(t, "Dolo changed this");
+    assert.deepEqual(await names(t).allTextContents(), ["Dolo", "Dunlop"]);
     assert.deepEqual(t.server.bench.waiting, ["p2", "p3"]);
     await t.context.close();
   }
@@ -124,12 +113,12 @@ export async function run(h, size) {
     });
     await waitlist(t);
     const first = await t.benched(
-      () => t.page.getByRole("button", { name: "Move up: Jo Park" }).click(),
+      () => t.page.getByRole("button", { name: "Move up: Dunlop" }).click(),
       (p) => p.action === "move-up",
     );
     assert.equal(first.expectedVersion, 1);
     const second = await t.benched(
-      () => t.page.getByRole("button", { name: "Move down: Jo Park" }).click(),
+      () => t.page.getByRole("button", { name: "Move down: Dunlop" }).click(),
       (p) => p.action === "move-down",
     );
     assert.equal(second.expectedVersion, 2);

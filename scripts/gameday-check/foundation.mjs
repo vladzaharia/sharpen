@@ -121,7 +121,7 @@ export async function run(h, size) {
     await shot(t, `dock-${key}`);
   };
   const line = (t, key) => t.page.locator(`.gd-dock-line[data-line="${key}"]`);
-  const kim = (t) => h.sweater(t, "Kim Lee");
+  const kim = (t) => h.sweater(t, "Hollander");
   {
     const t = await open(size);
     await t.page.goto(url("/g1"));
@@ -247,15 +247,15 @@ export async function run(h, size) {
   }
   {
     const membership = Promise.withResolvers();
-    const red = { id: "t2", name: "Red Team", logo: logo("#dc2626") };
+    const red = { id: "t2", name: "Barn Owls", logo: logo("#dc2626") };
     const t = await open(size, (s) => {
-      s.teams = [{ id: "t1", name: "Blue Team", logo: logo("#2f6fed") }, red];
+      s.teams = [{ id: "t1", name: "Ice Owls", logo: logo("#2f6fed") }, red];
       s.games = [
         game("g1"),
         game("g2", {
           teamId: "t2",
           team: { ...red, minDressed: 8 },
-          opponent: "Hawks",
+          opponent: "Fog Hawks",
         }),
       ];
     });
@@ -287,20 +287,20 @@ export async function run(h, size) {
       "No provisional club in the team selector",
     );
     membership.resolve();
-    await t.page.getByRole("banner").getByText("Blue Team").waitFor();
+    await t.page.getByRole("banner").getByText("Ice Owls").waitFor();
     await t.page.getByRole("button", { name: "Roll call 0 of 6" }).waitFor();
     assert.deepEqual(await account.boundingBox(), box);
     await noOverflow(t, "team switch");
     await shot(t, "team-blue");
-    await pickTeam(t.page, /Red Team/, "Blue Team");
+    await pickTeam(t.page, /Barn Owls/, "Ice Owls");
     await t.page.waitForURL(/team=t2/);
     assert.match(t.page.url(), /team=t2/);
-    await t.page.getByText("vs Hawks").first().waitFor();
+    await t.page.getByText("vs Fog Hawks").first().waitFor();
     await shot(t, "team-red");
     await t.page.goto(url());
-    await openTeams(t.page, "Red Team");
+    await openTeams(t.page, "Barn Owls");
     assert.equal(
-      await teamChoice(t.page, /Red Team/).getAttribute("aria-pressed"),
+      await teamChoice(t.page, /Barn Owls/).getAttribute("aria-pressed"),
       "true",
       "the pick is remembered",
     );

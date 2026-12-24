@@ -6,8 +6,8 @@ import { days } from "../calendar-lines.mjs";
 export async function run(h, size) {
   const { guildId, origin, url, open, noOverflow, shot, game } = h;
   const teams = [
-    { id: "t1", name: "Blue Team", logo: null },
-    { id: "t2", name: "Red Team", logo: null },
+    { id: "t1", name: "Ice Owls", logo: null },
+    { id: "t2", name: "Barn Owls", logo: null },
   ];
   const multi = (s) => {
     s.teams = teams;
@@ -61,8 +61,8 @@ export async function run(h, size) {
       });
     });
     await page.goto(home("t2"));
-    const red = page.getByRole("banner").getByText("Red Team");
-    await page.getByText("vs Hawks").first().waitFor();
+    const red = page.getByRole("banner").getByText("Barn Owls");
+    await page.getByText("vs Fog Hawks").first().waitFor();
     await red.waitFor();
     assert.deepEqual(
       [...new Set(reads)],
@@ -83,14 +83,14 @@ export async function run(h, size) {
       /^(\s*, \d+ left)?\s*Next(\s*, \d+ left|\s+\d+ to do)?\s*$/,
     );
     await page.waitForURL(home("t2"));
-    await page.getByText("vs Hawks").first().waitFor();
-    await switchTo(page, "Blue Team");
+    await page.getByText("vs Fog Hawks").first().waitFor();
+    await switchTo(page, "Ice Owls");
     await page.getByText("vs Wolves").first().waitFor();
     await page.goto(url("/g2"));
     // The bar names the team, the page names the other side.
-    await page.getByRole("heading", { name: /vs Hawks/ }).waitFor();
+    await page.getByRole("heading", { name: /vs Fog Hawks/ }).waitFor();
     await page
-      .getByText("Red Team", { exact: true })
+      .getByText("Barn Owls", { exact: true })
       .filter({ visible: true })
       .first()
       .waitFor();
@@ -102,9 +102,9 @@ export async function run(h, size) {
           .getByRole("link", { name: "Next", exact: true })
     ).click();
     await page.waitForURL(home("t2"));
-    await page.getByText("vs Hawks").first().waitFor();
+    await page.getByText("vs Fog Hawks").first().waitFor();
     await page.reload();
-    await page.getByText("vs Hawks").first().waitFor();
+    await page.getByText("vs Fog Hawks").first().waitFor();
 
     // An explicit unavailable team is not permission to act on the remembered team.
     await page.unroute(`${origin}/api/gameday/today**`);
@@ -146,9 +146,9 @@ export async function run(h, size) {
       await page.getByRole("button", { name: "Close", exact: true }).click();
       await page.getByRole("dialog").waitFor({ state: "detached" });
     }
-    await switchTo(page, "Red Team");
+    await switchTo(page, "Barn Owls");
     await page.waitForURL(home("t2"));
-    await page.getByText("vs Hawks").first().waitFor();
+    await page.getByText("vs Fog Hawks").first().waitFor();
     assert.ok(seats.every(([team, id]) => team === "t1" && id === "g1"));
     await shot(t, "scope-find-switch");
 
