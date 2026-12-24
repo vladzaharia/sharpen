@@ -7,7 +7,8 @@ import {
   EMOJI_FAMILY_MEANING,
   EMOJI_MEANING,
 } from "../src/emojis";
-import { internalPath } from "../src/hosts";
+import { hostMode, internalPath, publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { BOOKS } from "../src/team/rules/books/books";
 import { partsOf } from "./message-aggregate";
@@ -354,6 +355,16 @@ export function messageViolations(message: unknown): string[] {
       )
         found.push(`Open dashboard that leads elsewhere: ${control.url}`);
     }
+  }
+  // A link to Sharpen, in a button, a picture or the text, is on the host that serves its page.
+  for (const [link] of JSON.stringify(message).matchAll(
+    /https:\/\/[^\s"\\)<>\]]+/g,
+  )) {
+    const url = URL.parse(link);
+    if (!url || hostMode(url.hostname) === "single") continue;
+    const served = publicUrl(internalPath(url), CANONICAL_ORIGIN);
+    if (served.split(/[?#]/)[0] !== `${url.origin}${url.pathname}`)
+      found.push(`link not built with publicUrl: ${link}`);
   }
   return found;
 }
