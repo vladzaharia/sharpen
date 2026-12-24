@@ -53,7 +53,7 @@ function asked(read?: Read) {
 describe("what the menu reads for its counts", () => {
   it("asks again only after five minutes and never on its own", () => {
     const reads = asked(MENU_READ);
-    expect(reads).toHaveLength(8);
+    expect(reads).toHaveLength(9);
     for (const read of reads)
       expect(read).toEqual({ staleTime: 300_000, refetchInterval: false });
   });

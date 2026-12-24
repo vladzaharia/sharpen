@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { History } from "lucide-react";
+import { History, QrCode, X } from "lucide-react";
 import {
   type MouseEvent,
   type ReactNode,
@@ -18,6 +18,7 @@ import {
   ConfirmDialog,
   Failure,
 } from "../../../packages/ui/src";
+import { SCAN_STICKER, SCAN_STICKER_OTHER } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { playerPaths } from "../../routes";
@@ -114,6 +115,32 @@ export function SharpeningPage() {
         </Place>
       )}
     </>
+  );
+}
+
+/** Why a scanned skate sticker ended up here, until it is closed. */
+function Sticker() {
+  const search = useSearch({ strict: false }) as { sticker?: string };
+  const navigate = useNavigate();
+  if (search.sticker !== "mine" && search.sticker !== "other") return null;
+  return (
+    <div className="stride-skates__sticker" role="status">
+      <QrCode aria-hidden />
+      <p>{search.sticker === "mine" ? SCAN_STICKER : SCAN_STICKER_OTHER}</p>
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={() =>
+          void navigate({
+            to: ".",
+            search: { ...search, sticker: undefined },
+            replace: true,
+          })
+        }
+      >
+        <X aria-hidden />
+      </button>
+    </div>
   );
 }
 
@@ -308,6 +335,7 @@ function Unread({ retry, error }: { retry: () => void; error: Error }) {
       <Place id="skates" title={TITLE} paint="accent" bare>
         <div className="stride-skates">
           <Bare />
+          <Sticker />
           <Failure error={error} retry={retry} />
           {log.log && (
             <>
@@ -523,6 +551,7 @@ function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
           onClickCapture={focus.pressed}
         >
           <Hero asking={asking} />
+          {deck.is === "home" && <Sticker />}
           {deck.is === "home" &&
             (log.status === "broken" || log.status === "stale") && (
               <Failure

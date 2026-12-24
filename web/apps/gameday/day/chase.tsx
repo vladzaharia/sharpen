@@ -28,6 +28,7 @@ import {
   NO_REPLY,
 } from "../../../../src/copy";
 import { noReplyCount } from "../../../../src/core/answers";
+import { dutySign } from "../../../duty-sign";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { clock, plural } from "../../../team/format";
@@ -37,7 +38,6 @@ import { useListSend } from "../game-actions";
 import { afterNudge, nudgeAim, type Unanswered } from "../jobs";
 import { nudgeSent, nudgeWords } from "../nudge-words";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
-import { dutySign } from "./glyphs";
 import {
   CallAction,
   gameLine,
