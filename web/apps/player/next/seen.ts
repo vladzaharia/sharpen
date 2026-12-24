@@ -22,14 +22,21 @@ function read(team: string) {
   }
 }
 
-export function markSeen(team: string, date: string | null) {
+function write(kept: string, date: string | null) {
   try {
-    if (date === null) localStorage.removeItem(key(team));
-    else localStorage.setItem(key(team), date);
+    if (date === null) localStorage.removeItem(kept);
+    else localStorage.setItem(kept, date);
   } catch {
     // A device that keeps nothing keeps the film up.
   }
   for (const watcher of [...watchers]) watcher();
+}
+
+/** Gives back its undo, which stays with this server also when another one is open by then. */
+export function markSeen(team: string, date: string) {
+  const kept = key(team);
+  write(kept, date);
+  return () => write(kept, null);
 }
 
 export const useSeenFilm = (team: string | undefined) =>

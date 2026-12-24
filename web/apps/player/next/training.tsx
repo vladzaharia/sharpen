@@ -83,10 +83,8 @@ export function ownReview(film: Film) {
 }
 /** Takes this film off Next. A newer session's film comes up by itself. */
 function seeFilm({ data, session }: Film) {
-  markSeen(data.team, session.date);
-  toast("Off the list", "success", {
-    undo: () => markSeen(data.team, null),
-  });
+  const undo = markSeen(data.team, session.date);
+  toast("Off the list", "success", { undo });
 }
 
 const monthDay = (date: string) => dateLabel(date.slice(0, 10), today());

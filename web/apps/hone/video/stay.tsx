@@ -3,9 +3,14 @@ import { useEffect, useRef } from "react";
 import { ConfirmDialog } from "../../../../packages/ui/src";
 
 type Address = { pathname: string; search: object };
-/** A layer or a side over this page keeps the upload going. */
+/** A layer or a side over this page keeps the upload going. The order of the fields says nothing. */
 const address = ({ pathname, search }: Address) =>
-  JSON.stringify([pathname, { ...search, side: undefined }]);
+  JSON.stringify([
+    pathname,
+    Object.entries({ ...search, side: undefined }).sort(([a], [b]) =>
+      a < b ? -1 : 1,
+    ),
+  ]);
 
 /** Stands where bytes go up. Leaving the page then would stop them, so the browser asks before
  * it closes or reloads, and a step inside the app asks first. */

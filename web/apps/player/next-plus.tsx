@@ -23,29 +23,32 @@ export function useFilmLast(
     ...honeQuery(guild, team ?? "", false),
     enabled: false,
   });
-  const kept = useRef<Training>(null);
+  const kept = useRef<{ film: Training; date: string }>(null);
   const seen = useSeenFilm(team);
   if (!team) return null;
   if (data === undefined) return undefined;
   // A read that only failed takes nothing back: refused access and a lost Hone+ do.
   if (!data && error && !refused(error))
-    return kept.current?.job.team === team ? kept.current : null;
+    return kept.current?.film?.job.team === team && kept.current.date !== seen
+      ? kept.current.film
+      : null;
   const film = latestFilm(data, person, goalie);
-  if (film && seen !== null && film.session.date === seen) {
+  if (!film || film.session.date === seen) {
     kept.current = null;
     return null;
   }
-  kept.current = film
-    ? {
-        job: lastJob("film", team),
-        draw: (job, turn) => (
-          <Block key={job.id} id={job.id} {...filmLook(film)}>
-            <FilmBody film={film} turn={turn} />
-          </Block>
-        ),
-      }
-    : null;
-  return kept.current;
+  kept.current = {
+    date: film.session.date,
+    film: {
+      job: lastJob("film", team),
+      draw: (job, turn) => (
+        <Block key={job.id} id={job.id} {...filmLook(film)}>
+          <FilmBody film={film} turn={turn} />
+        </Block>
+      ),
+    },
+  };
+  return kept.current.film;
 }
 
 const refused = (error: Error) =>

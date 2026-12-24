@@ -65,8 +65,8 @@ vi.mock("./next/opening", async (load) => {
 });
 vi.mock("./next/training", async (load) => ({
   ...(await load<object>()),
-  latestFilm: (data: { film?: string } | null) => data?.film,
-  filmLook: (film: string) => ({ title: film }),
+  latestFilm: (data: { film?: object } | null) => data?.film,
+  filmLook: (film: { name?: string }) => ({ title: film.name }),
   drillLook: (drill: { i: number }) => ({ title: drill.i }),
 }));
 vi.mock("./next/drill", () => ({
@@ -331,6 +331,7 @@ async function mount<Value, With>(use: (given: With) => Value, first: With) {
 const hub = { guildId: "g", team: "t", plus: true, hone: true };
 const title = (training: Training) =>
   training && (training.draw(training.job, {} as never) as any).props.title;
+const shift = { name: "shift", session: { date: "2030-01-06" } };
 const fail = (status: number) => () => {
   throw new ApiError("no", status);
 };
@@ -344,7 +345,7 @@ afterEach(() => {
 
 describe("what was drawn stays", () => {
   it("keeps the film through a read that fails, not through a refusal", async () => {
-    server.answer = () => ({ ...hub, film: "shift" });
+    server.answer = () => ({ ...hub, film: shift });
     const page = await mount(() => useFilmLast("t", "p", false), null);
     expect(title(page.seen.now)).toBe("shift");
     server.answer = fail(503);
@@ -369,20 +370,45 @@ describe("what was drawn stays", () => {
     server.answer = () => ({ ...hub, film: { session: { date } } });
     const page = await mount(() => useFilmLast("t", "p", false), null);
     expect(page.seen.now).not.toBeNull();
+    const undo = markSeen("t", date);
+    await page.render(null);
+    expect(page.seen.now).toBeNull();
+    undo();
+    await page.render(null);
+    expect(page.seen.now).not.toBeNull();
+    // A read that only failed brings nothing back either.
+    const answer = server.answer;
+    server.answer = fail(503);
+    await page.again();
+    expect(page.seen.now).not.toBeNull();
     markSeen("t", date);
     await page.render(null);
     expect(page.seen.now).toBeNull();
-    markSeen("t", null);
-    await page.render(null);
-    expect(page.seen.now).not.toBeNull();
-    markSeen("t", date);
+    server.answer = answer;
     date = "2030-01-13";
     await page.again();
     expect(page.seen.now).not.toBeNull();
   });
 
+  it("undoes a seen film in the server it was marked in", () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => kept.set(key, value),
+      removeItem: (key: string) => kept.delete(key),
+    });
+    const undo = markSeen("t", "2030-01-06");
+    const [marked] = kept.keys();
+    rememberFor("another server");
+    markSeen("t", "2030-01-06");
+    expect(kept.size).toBe(2);
+    undo();
+    expect([...kept.keys()]).not.toContain(marked);
+    expect(kept.size).toBe(1);
+  });
+
   it("drops the film when Hone+ is gone", async () => {
-    server.answer = () => ({ ...hub, film: "shift" });
+    server.answer = () => ({ ...hub, film: shift });
     const page = await mount(() => useFilmLast("t", "p", false), null);
     server.answer = () => ({ ...hub, plus: false });
     await page.again();
