@@ -240,6 +240,20 @@ export function rallyPlaces(
         hone("onice"),
         "drills skating",
       );
+      // Every page of ice time marks this place, not the overview.
+      const ice = entries.at(-1);
+      if (ice)
+        ice.also = [
+          "sessions",
+          "library",
+          "basics",
+          "plan",
+          "log",
+          "shared",
+          "development",
+          "skate",
+          "#",
+        ].map(hone);
       add(
         "training",
         "glyph:goalie-mask",
