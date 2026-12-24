@@ -53,6 +53,7 @@
 		28A0AB72A3F8CEEAC9BBEDC5 /* NavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41017A6C556A6A414E592421 /* NavigationTests.swift */; };
 		2B8E98BCE9EB79725D6F65CF /* TeamCarbon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 8F4007A99928104A96222BC9 /* TeamCarbon.icon */; };
 		2BC4478C25303B54750FD652 /* DutyReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E8DDE9388676FAE6DA076AB /* DutyReminders.swift */; };
+		2BCF258E9DF8DF8B0BB2499B /* Archivo-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 003A7AC12F1A821B70F73423 /* Archivo-LICENSE.txt */; };
 		2C34DB7ADFC34A77339F11CA /* Cup.icon in Resources */ = {isa = PBXBuildFile; fileRef = CD881C0BA319E5A853C9A859 /* Cup.icon */; };
 		2C3E3542CEB20DD2182B6A55 /* PhonePlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6287314723B53043F8C4130D /* PhonePlanTests.swift */; };
 		2D3B76AFE2CB12BDCD590F03 /* Kraken.icon in Resources */ = {isa = PBXBuildFile; fileRef = D8AFBD2CCCC86053FD45776F /* Kraken.icon */; };
@@ -81,6 +82,7 @@
 		3FB695E07AC21DCC4B014DE6 /* DriveEstimateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F4FC4AAC49DE3A5268FB370 /* DriveEstimateTests.swift */; };
 		40BD186833A16BAEC65C446D /* DutyReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E8DDE9388676FAE6DA076AB /* DutyReminders.swift */; };
 		42CBA2080B374A21A1518BDD /* RallyWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 043458500BB4DD28840381B1 /* RallyWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		455579C171439AA883767CC3 /* Archivo-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 003A7AC12F1A821B70F73423 /* Archivo-LICENSE.txt */; };
 		47344FA5D0CA40F0DA1B66FA /* WidgetBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC01D47A7ADD64B5D579272A /* WidgetBoard.swift */; };
 		478F1126735D4239A796C947 /* Canada.icon in Resources */ = {isa = PBXBuildFile; fileRef = E8446144BFED0ED9F616FF1B /* Canada.icon */; };
 		481F119B5E0B4DF3F1407946 /* TeamCyan.icon in Resources */ = {isa = PBXBuildFile; fileRef = 54A292B4988F3CDEB66D6576 /* TeamCyan.icon */; };
@@ -377,6 +379,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		003A7AC12F1A821B70F73423 /* Archivo-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Archivo-LICENSE.txt"; sourceTree = "<group>"; };
 		008DD7614F6820777A4D5A59 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
 		02D06CFBE337479A064A96ED /* HockeyActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HockeyActivities.swift; sourceTree = "<group>"; };
 		034EE512BC14BF445AF40D75 /* Rally.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Rally.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -759,6 +762,7 @@
 		735AF707CB88C9AE07774401 /* native */ = {
 			isa = PBXGroup;
 			children = (
+				003A7AC12F1A821B70F73423 /* Archivo-LICENSE.txt */,
 				A48D65D8599E2B7B150D7AF6 /* archivo.ttf */,
 				4ED23831B58A1C6548DC948B /* top-edge.js */,
 			);
@@ -1095,6 +1099,7 @@
 				07C4FD8942836E22DB8C886E /* AppClean.icon in Resources */,
 				CAD17FD068DC3B2529EA6D98 /* AppIcon.icon in Resources */,
 				32372772FA74F111EF3B6768 /* AppSteel.icon in Resources */,
+				2BCF258E9DF8DF8B0BB2499B /* Archivo-LICENSE.txt in Resources */,
 				1E5D84E92E0E3FEAC0335CDB /* Assets.xcassets in Resources */,
 				478F1126735D4239A796C947 /* Canada.icon in Resources */,
 				9F2934D5A63D55B44DD1B414 /* Cup.icon in Resources */,
@@ -1158,6 +1163,7 @@
 				F79AD199086AFDB4D199869D /* AppClean.icon in Resources */,
 				36E605023AC53A5559226924 /* AppIcon.icon in Resources */,
 				6027B99E52EE8C4AFFE54DC1 /* AppSteel.icon in Resources */,
+				455579C171439AA883767CC3 /* Archivo-LICENSE.txt in Resources */,
 				61A0C829753C9FDA7AD567E0 /* Assets.xcassets in Resources */,
 				A5AEEB30DAECA061D9B43BD6 /* Canada.icon in Resources */,
 				2C34DB7ADFC34A77339F11CA /* Cup.icon in Resources */,

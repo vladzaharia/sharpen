@@ -98,6 +98,26 @@
       --nav: 0px;
       --rail: 84px;
     }
+    /* The rail leaves nothing at the foot, so what lies over the page reaches the
+       bottom edge and keeps its own room above the home indicator. */
+    .shell-shell__page .shell-everything[data-view="page"] {
+      inset-block-end: 0;
+    }
+    .shell-shell__page
+      .shell-everything[data-view="page"]
+      .shell-everything__list {
+      padding-block-end: calc(
+        var(--covered) +
+        32px +
+        env(safe-area-inset-bottom)
+      );
+    }
+    .shell-shell__page .toast-viewport {
+      inset-block-end: var(--app-nav-clearance, 0px);
+    }
+    .shell-shell__page .toast {
+      padding-block-end: env(safe-area-inset-bottom);
+    }
     .shell-shell > .shell-header,
     .shell-shell > .shell-signal {
       inset-inline-start: var(--rail);

@@ -69,7 +69,7 @@ final class RailSpaceTests: XCTestCase {
     }
 
     @MainActor
-    func testNativeGuideIgnoresFloatingKeyboardsAndRespectsTheSafeBottom() throws {
+    func testNativeGuideIgnoresFloatingKeyboardsAndReachesTheBottomEdge() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         let host = UIViewController()
@@ -90,6 +90,21 @@ final class RailSpaceTests: XCTestCase {
             XCTAssertEqual(web.frame.minX, safe.minX)
             XCTAssertEqual(web.frame.width, safe.width)
         }
+    }
+
+    @MainActor
+    func testThePageReachesTheTopOfTheWindowUnderTheClock() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let owner = AppController(start: try XCTUnwrap(URL(string: "about:blank")))
+        window.rootViewController = owner
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
+        XCTAssertGreaterThan(owner.view.safeAreaInsets.top, 0)
+        XCTAssertEqual(web.frame.minY, owner.view.bounds.minY)
+        XCTAssertEqual(web.frame.maxY, owner.view.bounds.maxY)
     }
 
     @MainActor

@@ -29,6 +29,8 @@ targetTemplates:
         buildPhase: resources
       - path: ../assets/native/archivo.ttf
         buildPhase: resources
+      - path: ../assets/native/Archivo-LICENSE.txt
+        buildPhase: resources
       - path: Glance
     dependencies:
       - target: ${target_name}Widgets

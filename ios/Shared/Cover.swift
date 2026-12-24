@@ -144,6 +144,10 @@ enum BrandType {
     static func shape(_ button: UIButton) {
         button.configuration?.cornerStyle = .fixed
         button.configuration?.background.cornerRadius = 8
+        // The title's font is chosen when the button dresses, so a new text size dresses it again.
+        button.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (button: UIButton, _) in
+            button.setNeedsUpdateConfiguration()
+        }
         button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
             var attributes = $0
             attributes.font = font(16, weight: 700, style: .body)

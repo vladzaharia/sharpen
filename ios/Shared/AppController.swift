@@ -9,6 +9,8 @@ final class AppController: UIViewController {
     private let web: WKWebView
     private var edges: AdaptiveEdges?
     private let topEdge = TopEdge()
+    /// Under the page's right half; the view's own colour stands under the left.
+    private let rightGround = UIView()
     private var clock = UIStatusBarStyle.lightContent {
         didSet { setNeedsStatusBarAppearanceUpdate() }
     }
@@ -56,6 +58,14 @@ final class AppController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "Ink")
         web.navigationDelegate = self
+        rightGround.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(rightGround)
+        NSLayoutConstraint.activate([
+            rightGround.leftAnchor.constraint(equalTo: view.centerXAnchor),
+            rightGround.rightAnchor.constraint(equalTo: view.rightAnchor),
+            rightGround.topAnchor.constraint(equalTo: view.topAnchor),
+            rightGround.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
         if !reauthentication {
             device.attach(to: web, owner: self)
             #if DEBUG && targetEnvironment(simulator)
@@ -113,8 +123,9 @@ final class AppController: UIViewController {
         edges?.update()
     }
 
-    /// The keyboard's field bar floats below the page, so what shows around it is painted
-    /// like the bottom of the page: a sheet's colour under a sheet, else the page's.
+    /// The keyboard's field bar floats below the page, and a window has round corners, so what
+    /// shows around them is painted like the bottom of the page. Each side takes its own column's
+    /// colour: a sheet's under a sheet, else the page's.
     private func groundBelowPage() {
         Task { @MainActor [weak self] in
             // The page lays itself out for its new height first.
@@ -122,22 +133,27 @@ final class AppController: UIViewController {
             let paint = """
                 (() => {
                     const pixel = document.createElement("canvas").getContext("2d");
-                    for (let node = document.elementFromPoint(innerWidth / 2, innerHeight - 1); node;
-                        node = node.parentElement) {
-                        pixel.clearRect(0, 0, 1, 1);
-                        pixel.fillStyle = getComputedStyle(node).backgroundColor;
-                        pixel.fillRect(0, 0, 1, 1);
-                        const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data;
-                        if (alpha === 255) return [red, green, blue];
-                    }
-                    return null;
+                    return [1, innerWidth - 2].map((x) => {
+                        for (let node = document.elementFromPoint(x, innerHeight - 1); node;
+                            node = node.parentElement) {
+                            pixel.clearRect(0, 0, 1, 1);
+                            pixel.fillStyle = getComputedStyle(node).backgroundColor;
+                            pixel.fillRect(0, 0, 1, 1);
+                            const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data;
+                            if (alpha === 255) return [red, green, blue];
+                        }
+                        return null;
+                    });
                 })()
                 """
-            guard let value = try? await self?.web.evaluateJavaScript(paint), let rgb = value as? [Double],
-                rgb.count == 3
+            guard let value = try? await self?.web.evaluateJavaScript(paint), let sides = value as? [Any],
+                sides.count == 2
             else { return }
-            self?.view.backgroundColor = UIColor(
-                red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255, alpha: 1)
+            for (side, ground) in zip(sides, [self?.view, self?.rightGround]) {
+                guard let rgb = side as? [Double], rgb.count == 3 else { continue }
+                ground?.backgroundColor = UIColor(
+                    red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255, alpha: 1)
+            }
         }
     }
 
