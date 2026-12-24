@@ -4,6 +4,7 @@
 export const themeFiles = new Set([
   "all-star",
   "holidays",
+  "kraken",
   "new-year",
   "pride",
   "valentine",

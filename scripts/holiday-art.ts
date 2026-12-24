@@ -496,37 +496,62 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     return result;
   }
   if (edition === "kraken") {
-    // A crest breaks over the mark, with a tentacle curling back through it.
-    add("#002b40", "M-8 13Q4 16 11 6Q17 -2 24 3V24H-8Z");
-    add("#004559", "M-8 12C4 21 12 4 24 6V24H-8Z");
-    add("#001628", "M-8 18C6 20 15 6 24 12V24H-8Z");
-    add(
-      "#355464",
-      "M-8 16C4 17 17 15 16 5C16.33 .29 11.64 .27 11.68 3.14Q11.64 4.95 13.48 4.55C10.18 7 8.17 1.72 12.02 -.15C16.35 -2.3 20.02 1.42 19.12 7C17.74 14.59 10.65 18.91 -8 24Z",
-    );
-    add(
-      "#68a2b9",
-      "M-7 17Q14 15 15.98 6.9Q17.41 .27 12.59 1.47C15.12 -.28 18.84 1.24 17.94 6.8Q16.27 16.92 -7 20Z",
-    );
-    add(
-      ink,
-      disc(15.76, 10.25, 0.58) +
-        disc(16.81, 8.11, 0.49) +
-        disc(17.14, 6.17, 0.42) +
-        disc(17.18, 4.61, 0.33) +
-        disc(16.84, 3.43, 0.28) +
-        disc(16.27, 2.5, 0.22) +
-        disc(15.6, 1.92, 0.18),
-    );
+    // One whirlpool in the corner the mark leaves open, always clockwise, and
+    // cut waves along the foot. Water only.
+    const eyes: Record<Mark, Motif> = {
+      player: [12.6, 3.6, 19],
+      gameday: [12.2, 12, 19],
+      sharpening: [13.8, 2.4, 19],
+      dashboard: [2.6, 3, 19],
+      launcher: [13.4, 13, 19],
+      auth: [13.2, 2.8, 19],
+    };
+    const [x, y, far] = eyes[app];
+    // A logarithmic spiral seen a little from the side, running inward.
+    function arm(a: number, wide: number) {
+      const at = (t: number, turn: number): Point => {
+        const r = far * Math.exp(-0.3 * t);
+        return [
+          round(x + r * Math.cos(turn + t)),
+          round(y + 0.8 * r * Math.sin(turn + t)),
+        ];
+      };
+      const one: Point[] = [],
+        other: Point[] = [];
+      for (let i = 0; i <= 34; i++) {
+        const t = i * 0.25;
+        const swell = Math.sin((Math.min(1, t / 1.8) * Math.PI) / 2);
+        one.push(at(t, a));
+        other.push(at(t, a + wide * swell));
+      }
+      return `M${[...one, ...other.reverse()].join("L")}Z`;
+    }
+    add("#022b3a", "M-8 -8H24V24H-8Z");
+    for (const [color, turn, wide] of [
+      ["#07495e", 0, 0.7],
+      ["#11708b", 0, 0.4],
+      ["#eefcfb", -0.015, 0.14],
+    ] as const)
+      for (let i = 0; i < 5; i++)
+        add(color, arm(i * 1.2566 + 0.2 + turn, wide));
+    add("#000b10", disc(x, y, 0.9));
+    const waves = (foot: number, shift: number) =>
+      `M${shift - 16} ${foot}${"c1.6 0 2.7-.9 3.6-2.2c.2 1.2.8 2 2.4 2.2".repeat(7)}V24H-16Z`;
+    add("#0b5a73", waves(15.6, 1.5));
+    add("#eefcfb", waves(17, 4.2));
+    add("#00131b", waves(17.7, 4));
     result.stage = layers.length;
-    add(background, move(body + detail, 0.47, 0.8));
-    bevel("#355464", ink, "#defbfb", body);
-    add("#68a2b9", "M-1 5Q7 10 13 2Q14 4 18 4V18H-1Z", body);
-    add("#355464", "M-2 8Q8 12 17 5L17 17H-2Z", body);
-    add("#001628", "M-1 10Q6 11 17 6L17 17H-1Z", body);
-    add("#e9072b", "M-1 10.46Q6 11.39 17 6.51L17 17H-1Z", body);
-    bevel("#355464", ink, "#defbfb", detail);
-    add("#68a2b9", "M-2 12L11 17H-2ZM9 0H16V10Z", detail);
+    for (const step of [1, 0.66, 0.33])
+      add("#00131b", move(body + detail, step, step * 0.53));
+    for (const [dx, dy] of [
+      [-0.4, 0],
+      [0, -0.4],
+      [0, 0.4],
+    ] as const)
+      add("#022b3a", move(body + detail, dx, dy));
+    add(ink, body);
+    add(accent, "M-8 9.4L24 6.6V24H-8Z", body);
+    add("#9fd8e2", detail);
     return result;
   }
   if (edition === "cup") {
