@@ -321,96 +321,55 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     return result;
   }
   if (edition === "patrick") {
+    // One clover of three hearts in the corner the mark leaves open, and the
+    // woven band along the foot.
     const clovers: Record<Mark, Motif> = {
-      player: [12.28, 3.81, 3.26],
-      gameday: [10.48, 13.2, 2.96],
-      sharpening: [8, 7.19, 2.18],
-      dashboard: [14.49, 0.97, 2.47],
-      auth: [1.64, 2.14, 2.09],
-      launcher: [14.96, 5.49, 2.22],
+      player: [12.1, 4.2, 5.4],
+      gameday: [11.8, 12.1, 4.6],
+      sharpening: [12.6, 3.6, 4.4],
+      dashboard: [3.4, 3.4, 4.2],
+      launcher: [12.6, 12.4, 4.4],
+      auth: [12.4, 3.8, 4.4],
     };
-    function shamrock(x: number, y: number, r: number) {
-      // A trio of hand-folded hearts and a curved stalk.
-      const stem = "M.02 -.09Q.14 .64 -.55 1.07L-.35 1.24Q.4 .85 .16 -.13Z";
-      add("#003225", move(stem, x, y, r * 1.12));
-      add("#83ef49", move(stem, x, y, r * 0.93));
-      for (let i = -1; i <= 1; i++) {
-        const a = i * 1.78 + 0.21,
-          c = Math.cos(a),
-          s = Math.sin(a);
-        const point = (u: number, v: number, scale: number) =>
-          `${round(x + scale * (u * c - v * s))} ${round(y + scale * (u * s + v * c))}`;
-        function leaf(scale: number, half: boolean) {
-          const p = (a: number, b: number) => point(a, b, scale);
-          const first = `M${p(0, 0.02)}C${p(-0.26, -0.29)} ${p(-0.79, -0.48)} ${p(-0.57, -0.9)}C${p(-0.42, -1.16)} ${p(-0.17, -1.12)} ${p(0, -0.89)}`;
-          return half
-            ? `${first}Z`
-            : first +
-                `C${p(0.17, -1.12)} ${p(0.42, -1.16)} ${p(0.57, -0.9)}C${p(0.79, -0.48)} ${p(0.26, -0.29)} ${p(0, 0.02)}Z`;
-        }
-        add("#003225", leaf(r * 1.11, false));
-        add("#07a746", leaf(r, false));
-        add("#a4f440", leaf(r, true));
-      }
+    // Two circles and their tangents, one unit long, turned about the stem.
+    function heart(x: number, y: number, r: number, a: number) {
+      const c = Math.cos(a),
+        s = Math.sin(a);
+      const p = (u: number, v: number) =>
+        `${round(x + r * (u * c - v * s))} ${round(y + r * (u * s + v * c))}`;
+      const big = `A${round(r * 0.305)} ${round(r * 0.305)} 0 0 1 `;
+      return `M${p(0, 0)}L${p(-0.55, -0.51)}${big}${p(0, -0.725)}${big}${p(0.55, -0.51)}Z`;
     }
-    // A pot of gold spills over the edge of the icon.
-    add("#006860", "M-8 -8H24V13H-8Z");
-    add("#158989", "M-8 2Q6 -6 24 -3V13H-8Z");
-    add("#2eaff0", "M-8 3Q8 -1 24 1V11H-8Z");
-    for (const [i, color] of [
-      "#ff4140",
-      "#ff8927",
-      "#ffe852",
-      "#94e542",
-      "#087c7e",
-      "#01554c",
-    ].entries())
-      add(color, disc(6.91, 12.02, round(14.52 - i * 1.13)));
-    add(
-      "#b7eda8",
-      "M-8 1.34Q-4 -.12 -2.93 1Q-1.97 -.65 -.6 1.38Q.71 1.19 1.4 2.93H-8Z M13.41 6.43Q14.6 4.03 17 4.73Q18.4 2.88 20.61 4Q22 3.37 24 5.81V8Z",
+    add("#173c02", "M-8 -8H24V24H-8Z");
+    for (let i = -3; i < 8; i++) {
+      const x = i * 3.6;
+      for (const a of [Math.PI, Math.PI / 3, -Math.PI / 3])
+        add("#467c05", heart(x + 1.8, 15.4, 2.7, a));
+      for (const a of [2.0944, -2.0944, 0])
+        add("#8dbd12", heart(x, 17.2, 2.7, a));
+    }
+    const [x, y, r] = clovers[app];
+    const stalk = move(
+      "M-.045 0Q-.045 .63 -.24 1.05L-.12 1.11Q.05 .63 .045 0Z",
+      x,
+      y,
+      r,
     );
-    add("#29b94f", "M-8 7Q7 3 24 14V24H-8Z");
-    add("#138948", "M-8 16Q11 7 24 6V24H-8Z");
-    add("#005337", "M-8 10Q12 8 24 16V24H-8Z");
-    add("#038248", "M-8 20Q12 13 24 13V24H-8Z");
-    for (const [x, y, r] of [
-      [-2.72, 17, 2.12],
-      [18.83, 14.27, 1.63],
-      [15.82, 16.8, 1.34],
-      [3.92, 17.67, 1.62],
-      [9.46, 18.02, 2.02],
-      [12.87, 17.83, 1.46],
-      [0.01, 16.47, 1.33],
-      [6.37, 17.81, 1.32],
-      [18.27, 17.87, 2.01],
-    ] as const) {
-      add("#8e5716", disc(x, y, r));
-      add("#ffde54", disc(x, round(y - 0.22), r));
-      add("#ffac23", disc(x, round(y - 0.22), round(r * 0.74)));
-      add(
-        "#ffeb84",
-        disc(round(x - r * 0.18), round(y - r * 0.36), round(r * 0.49)),
-      );
-    }
-    add("#0d2323", "M-8 17.26Q9 16.79 24 17.26V24H-8Z");
-    add("#336342", "M-8 17.53Q6 17.08 24 17.53V18.36Q6 18.79 -8 18.36Z");
-    add("#f5d535", "M-8 17.29Q7 17 24 17.29V17.63Q7 17.37 -8 17.63Z");
+    add("#93c414", stalk);
+    for (let i = 0; i < 3; i++)
+      add("#93c414", heart(x, y, r, i * 2.0944 - 0.157));
     result.stage = layers.length;
-    add("#003321", move(body + detail, 0.27, 1.12));
-    add("#003321", move(body + detail, -0.4, -0.24));
-    add("#003321", move(body + detail, 0.4, -0.24));
-    bevel("#0a743d", ink, "#faffc3", body);
-    add("#35d25e", "M-1 10.33Q10 9.71 16 3V16H0Z", body);
-    bevel("#b47c25", accent, "#ffef9f", detail);
-    add("#fff8bd", "M0 8H8L1 16H-3ZM11 0H16L7 8H3Z", detail);
-    shamrock(...clovers[app]);
-    add(
-      "#fff9d5",
-      shine(0.33, 13.71, 0.98) +
-        shine(16.91, 5.39, 0.62) +
-        shine(5.08, -0.95, 0.81),
-    );
+    for (const step of [1, 0.66, 0.33])
+      add("#0c2400", move(body + detail, step, step * 0.53));
+    for (const [dx, dy] of [
+      [-0.4, 0],
+      [0, -0.4],
+      [0, 0.4],
+    ] as const)
+      add("#102b01", move(body + detail, dx, dy));
+    add(ink, body);
+    add(accent, "M-8 9.4L24 6.6V24H-8Z", body);
+    add("#dff25c", detail);
     return result;
   }
   if (edition === "holidays") {
