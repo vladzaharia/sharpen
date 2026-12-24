@@ -1763,6 +1763,8 @@ export const RESULT_SCORE_RANGE = "Enter a number from 0 to 99.";
 export const RESULT_ENDED_IN = "Ended in";
 export const RESULT_SAVED = "Result saved.";
 export const RESULT_SAVING = "Saving…";
+/** The page with what film showed of one player. */
+export const REVIEWS = "Reviews";
 export const RESULT_REVIEW = "Review result";
 export const RESULT_SAVE = "Save";
 export const OPPONENT_FALLBACK = "Opponent";

@@ -18,6 +18,7 @@ import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { positionMoments, teamMoments } from "../observations";
 import { reviewedRoute } from "../replay/route-open";
 import { ReviewSurface } from "../review";
+import type { ReviewProps } from "../review/model";
 import { skatingVisit } from "../skating";
 import { Learn } from "./index";
 import type { Props } from "./types";
@@ -169,30 +170,47 @@ function props(sessions: Scrimmage[], staff = false): Props {
 vi.mock("./learn.css?url", () => ({ default: "/learn.css" }));
 vi.mock("../practice/practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("../review/review.css?url", () => ({ default: "/review.css" }));
+vi.mock("../film/still", async (original) => ({
+  ...(await original<object>()),
+  FilmStill: () => null,
+}));
+vi.mock("../review/frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
-function html(p: Props) {
+function html(p: Props, start: "review" | "team" = "review") {
+  const review = (target: Pick<ReviewProps, "data" | "reports">) => (
+    <ReviewSurface
+      {...target}
+      start={start}
+      busy={p.busy}
+      staff={p.staff}
+      onBack={p.onBack}
+      openVisit={vi.fn()}
+      practice={vi.fn()}
+      clip={vi.fn()}
+      dispute={vi.fn()}
+    />
+  );
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <Learn
-        {...p}
-        review={(target) => (
-          <ReviewSurface
-            {...target}
-            start="review"
-            busy={p.busy}
-            staff={p.staff}
-            onBack={p.onBack}
-            openVisit={vi.fn()}
-            practice={vi.fn()}
-            clip={vi.fn()}
-            dispute={vi.fn()}
-          />
-        )}
-      />
+      {start === "team" ? (
+        review({ data: p.data })
+      ) : (
+        <Learn {...p} review={review} />
+      )}
     </QueryClientProvider>,
   );
 }
+
+/** What is read, without the markup between the words. */
+const words = (html: string) =>
+  html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 describe("Findings and coaching from team film", () => {
   it("opens a first open ice match without requiring a separate reviewed game or counting the match as a decision", () => {
@@ -208,10 +226,10 @@ describe("Findings and coaching from team film", () => {
     };
     p.data.replays = [{ ...drop, myNumber: 0, myColor: 9 }];
     const only = html(p);
-    expect(only).toContain("<h1>My review</h1>");
+    expect(only).toContain(">Reviews</h1>");
     expect(only).toContain("My open ice");
     expect(only).toContain("#0 · Blue");
-    expect(only).toContain('aria-label="Team film"');
+    expect(only).toContain("Team film");
     expect(only).not.toContain('aria-label="Overall review"');
     expect(html({ ...p, staff: true })).not.toContain("My open ice");
     expect(html({ ...p, detail: "goalie" })).not.toContain("My open ice");
@@ -219,6 +237,7 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("My open ice");
     p.data.replays = [{ ...drop, myNumber: 0 }];
     expect(html(p)).not.toContain("My open ice");
+    p.filters = { subject: "recordings" };
     p.data.replays = [drop];
     expect(html(p)).toContain(">Team film</h1>");
   });
@@ -232,6 +251,7 @@ describe("Findings and coaching from team film", () => {
       { at: 190, forTeam: true },
     ];
     const p = props([session]);
+    p.filters = { subject: "recordings" };
     const [card] = cards(session);
     expect.assert(card);
     const scene = {
@@ -426,6 +446,7 @@ describe("Findings and coaching from team film", () => {
       b = scrimmage(13),
       c = scrimmage(20);
     const p = props([a, b, c]);
+    p.filters = { subject: "recordings" };
     const guide = p.data.learning;
     expect.assert(guide);
     for (const card of guide.cards)
@@ -520,6 +541,7 @@ describe("Findings and coaching from team film", () => {
         [1, 2, 3, 4, 5, 6].map((day) => scrimmage(day)),
         staff,
       );
+      if (!staff) p.filters = { subject: "recordings" };
       p.data.replays = [
         {
           id: "game-a",
@@ -559,7 +581,7 @@ describe("Findings and coaching from team film", () => {
       expect(screen).toContain("OnIce · Low outlet");
       expect(screen.includes("TrainAway · ")).toBe(!staff);
       expect(screen).not.toMatch(
-        /No observations|During your shift|My review|<video|<iframe/,
+        /No observations|During your shift|Reviews<|<video|<iframe/,
       );
     },
   );
@@ -582,7 +604,7 @@ describe("Findings and coaching from team film", () => {
         expect(screen).toContain("1:20");
         expect(screen).not.toContain("Overall review");
       }
-      expect(screen).toContain("My review");
+      expect(screen).toContain("Reviews");
       expect(screen).toContain("Team film");
       expect(screen).toContain("During your shift 1");
       expect(screen).toContain("Outlet on 2030-01-06");
@@ -635,13 +657,13 @@ describe("Findings and coaching from team film", () => {
       expect(html(p)).not.toMatch(/Team film|Watch|7 teaching plays/);
     }
     p.data.reviews = [recap(s)];
-    expect(html(p)).toContain("Recording unavailable.");
+    expect(words(html(p))).toContain("Recording unavailable");
     p.filters = {};
     p.detail = "goalie";
     p.page = "coaching";
     expect(html(p)).toContain("No goalie footage reviewed.");
     p.page = "goalies";
-    expect(html(p)).toContain("<h1>Goalie review</h1>");
+    expect(html(p)).toContain(">Reviews</h1>");
     expect(html(p)).not.toMatch(/>Watch|Team film|video estimates/i);
     expect(html(p)).toContain("What to watch for");
     expect(html(p)).not.toContain("Upload goalie clip");
@@ -665,12 +687,12 @@ describe("Findings and coaching from team film", () => {
     p.data.reviews = [r, { ...goalie, plan, drill: filmDrill(plan) }];
     p.page = "goalies";
     const all = html(p);
-    expect(all).toContain("Goalie review");
+    expect(all).toContain("Reviews");
     expect(all).toContain("Overall review");
     expect(all).toContain("30:54");
     expect(all).not.toMatch(/1:20|Scrimmage|Next shift|Shift chart|Jersey 0/);
     p.filters = { game: r.gameId };
-    expect(html(p)).toContain("Recording unavailable.");
+    expect(words(html(p))).toContain("Recording unavailable");
     p.filters = { game: "net" };
     const selected = html(p);
     expect(selected).toContain("Jersey 12");
@@ -683,12 +705,14 @@ describe("Findings and coaching from team film", () => {
     const screen = html(p);
     expect(screen).toContain("Team or player");
     expect(screen).toContain('aria-label="Scrimmages"');
-    expect(screen).not.toMatch(/on ice|your shift|Player review/);
+    expect(screen.replace("<h1>Reviews</h1>", "")).not.toMatch(
+      /on ice|your shift|Reviews</,
+    );
     p.page = "coaching";
     expect(html(p)).toContain("Look inside first.");
     expect(html(p)).not.toContain("your shift");
     p.filters = { subject: "player-me" };
-    expect(html(p)).toContain("Player review");
+    expect(html(p)).toContain("Reviews");
   });
 
   it("respects a saved lesson but never substitutes it for a selected date", () => {
@@ -706,7 +730,7 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("Outlet on 2030-01-13");
     guide.cards = [card];
     const screen = html(p);
-    expect(screen).toContain("My review");
+    expect(screen).toContain("Reviews");
     expect(screen).toContain("Open drill");
     expect(screen).not.toMatch(
       /Outlet on 2030-01-06|Practice from film|Watch 0:12/,
@@ -721,7 +745,7 @@ describe("Findings and coaching from team film", () => {
     p.page = "coaching";
     p.filters = { subject: "personal", game: scrimmageKey(a.date) };
     a.myNumber = undefined;
-    expect(html(p)).not.toMatch(/your shift|1:20 on ice|My review|Watch 0:12/);
+    expect(html(p)).not.toMatch(/your shift|1:20 on ice|Reviews<|Watch 0:12/);
     p.filters = {};
     p.data.reviews = [];
     expect(html(p)).toContain("Team film");
@@ -769,6 +793,7 @@ describe("Findings and coaching from team film", () => {
 
   it("keeps authorized totals without examples or preview requests and respects both opt-outs", () => {
     const p = props([scrimmage(6)]);
+    p.filters = { subject: "recordings" };
     p.data.learning = undefined;
     const screen = html(p);
     expect(screen).toContain("7 teaching plays · 6 highlights");
@@ -778,33 +803,42 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).not.toContain("Replay ·");
     for (const key of ["plus", "hone"] as const) {
       p.data[key] = false;
-      expect(html(p)).not.toMatch(
-        /Overall|Watch|Team film|7 teaching plays|Replay ·|My review/,
+      expect(html(p).replace("<h1>Reviews</h1>", "")).not.toMatch(
+        /Overall|Watch|Team film|7 teaching plays|Replay ·|Reviews</,
       );
       p.data[key] = true;
     }
     p.data.scrimmages = undefined;
-    expect(html(p)).toContain("No observations yet.");
+    p.filters = {};
+    expect(words(html(p))).toMatch(/No (film yet|clear observations)/);
   });
 
   it("disables all date, clip and training controls while a write is pending", () => {
     const s = scrimmage(6, 0);
     const p = props([s]);
     p.busy = true;
-    for (const page of ["findings", "coaching"] as const) {
-      p.page = page;
+    for (const page of ["findings", "team", "coaching"] as const) {
+      const team = page === "team";
+      p.page = team ? "findings" : page;
+      p.staff = team;
       for (const reviews of [[], [recap(s)]]) {
         p.data.reviews = reviews;
-        const controls = html(p).match(/<(?:button|select)\b[^>]*>/g) ?? [];
+        const screen = html(p, team ? "team" : "review");
+        const controls = screen.match(/<(?:button|select)\b[^>]*>/g) ?? [];
         expect(controls.length).toBeGreaterThan(0);
-        if (page === "findings" && reviews.length)
-          expect(html(p)).toMatch(/<fieldset class="hr-content" disabled/);
-        else if (page === "findings")
-          expect(html(p)).toMatch(
-            /<fieldset class="hone-prep__field" disabled/,
-          );
-        else
+        if (page === "coaching") {
           for (const control of controls) expect(control).toContain("disabled");
+          continue;
+        }
+        expect(screen).toContain(
+          `<h1 class="sr-only">${team ? "Team findings" : "Reviews"}</h1>`,
+        );
+        const [before = "", inside = ""] = screen.split(
+          '<fieldset class="hr-content" disabled="">',
+        );
+        const [, after = ""] = inside.split("</fieldset>");
+        expect(inside).toMatch(/<(?:button|select)\b/);
+        expect(before + after).not.toMatch(/<(?:button|select)\b/);
       }
     }
   });

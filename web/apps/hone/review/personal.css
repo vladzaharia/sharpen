@@ -4,23 +4,6 @@
     grid-column: 1 / -1;
     row-gap: var(--space-sm);
   }
-  .hone-review .hr-heading:has(.hr-team-link) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  @container hone-review (inline-size < 18rem) {
-    .hone-review .hr-heading:has(.hr-team-link) {
-      grid-template-columns: auto minmax(0, 1fr);
-      row-gap: 0;
-    }
-    .hone-review .hr-team-link {
-      grid-column: 2;
-    }
-  }
-  .hone-review .hr-team-link {
-    margin-inline-start: auto;
-    padding-inline-end: 0;
-  }
   .hone-review .hr-scope {
     grid-column: 1 / -1;
   }

@@ -152,7 +152,7 @@ export function Video(props: Props & { heading: ReactNode }) {
                   )
                 }
               >
-                {staff ? "Player review" : "My review"}
+                Reviews
                 <ArrowRight size={16} aria-hidden />
               </Button>
             </div>

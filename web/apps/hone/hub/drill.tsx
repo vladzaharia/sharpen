@@ -19,7 +19,7 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
-import { START_SESSION } from "../../../../src/copy";
+import { REVIEWS, START_SESSION } from "../../../../src/copy";
 import type { Activity } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
 import { when } from "../data";
@@ -171,7 +171,7 @@ function Body({
         {study && moment && jump ? (
           <Button size="big" onClick={() => jump(moment, study.id)}>
             {moment.kind === "report"
-              ? "My review"
+              ? REVIEWS
               : moment.kind === "replay"
                 ? "Watch play"
                 : "Watch clip"}

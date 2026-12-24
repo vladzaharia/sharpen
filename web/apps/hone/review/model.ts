@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { REVIEWS } from "../../../../src/copy";
+import { clock, monthDay } from "../../../../src/core/game-clock";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import {
   type DateRow,
@@ -88,6 +90,12 @@ export type ReviewProps = {
     goalies: boolean;
     readings: Finding[];
     reviews: Recap[];
+    /** The drill for a skill that film showed, or the next one of the skill being built. */
+    drill?: (focus?: Finding) => ReactNode;
+    /** The recording that was asked for is not there. */
+    gone?: boolean;
+    /** Set by the review surface: the other pages about the same film. */
+    links?: { name: string; coaching?: boolean; go: () => void }[];
   };
   busy?: boolean;
   onBack: () => void;
@@ -184,6 +192,8 @@ export type Surface = Pick<ReviewProps, "data" | "staff" | "color" | "logo"> & {
   /** Leaves a page without adding it to the way back. */
   stepOut?: (to: Page) => void;
   report: (game: string) => (() => void) | undefined;
+  /** The game whose jersey was reported as wrong on this visit. */
+  reported?: string;
 };
 
 export function reviewScope({
@@ -312,7 +322,7 @@ export function resolve(data: HoneData, subject: Subject) {
   switch (subject.kind) {
     case "personal":
       return {
-        title: data.practice.self?.name ?? "My review",
+        title: data.practice.self?.name ?? REVIEWS,
         findings: e?.personal,
       };
     case "team":
@@ -390,4 +400,16 @@ export function counter(key: Metric, subject: Subject) {
   return subject.kind === "scout" && subject.goalie
     ? goalieCounters[key]
     : undefined;
+}
+
+/** "Dec 13": the short name of each game's day, with the time when one day had two. */
+export function gameDays(starts: number[]) {
+  const now = Date.now() / 1000;
+  const days = [...new Set(starts)].map((at) => monthDay(at, now));
+  return (at: number) => {
+    const day = monthDay(at, now);
+    return days.filter((d) => d === day).length > 1
+      ? `${clock(at)} · ${day}`
+      : day;
+  };
 }

@@ -2,6 +2,7 @@ import { CalendarDays, ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Block, Button } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
+import { REVIEWS } from "../../../../src/copy";
 import {
   printKey,
   printLabel,
@@ -356,11 +357,7 @@ function Workspace({
                   )
                 }
               >
-                {personal
-                  ? staff
-                    ? "Player review"
-                    : "My review"
-                  : "Team findings"}
+                {personal ? REVIEWS : "Team findings"}
               </Button>
             }
             numbers={

@@ -32,10 +32,21 @@ export function placeOf(
   let found: { entry: Entry; rank: number[] } | undefined;
   for (const entry of entries) {
     const own = trimmed(entry.to.replace(/[?#].*$/, ""));
-    const path = entry.also?.includes(here) ? here : own;
+    // A view the entry also names: a path, or a path with the query that shows it.
+    const named = entry.also?.find((url) => {
+      const [at = "", query] = url.split("?");
+      return (
+        trimmed(at) === here &&
+        [...new URLSearchParams(query)].every(
+          ([key, value]) => shown.get(key) === value,
+        )
+      );
+    });
+    const path = named === undefined ? own : here;
     if (here !== path && (path === "/" || !here.startsWith(`${path}/`)))
       continue;
-    const asked = [...asks(entry)];
+    const query = named?.split("?")[1];
+    const asked = query ? [...new URLSearchParams(query)] : [...asks(entry)];
     const fits =
       here === path && asked.every(([key, value]) => shown.get(key) === value);
     const rank = [
