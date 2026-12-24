@@ -216,7 +216,6 @@ function form(page: Page, fields: Record<string, string>, member = me) {
         type: 18,
         component: [
           "query",
-          "minutes",
           "note",
           "name",
           "weight",

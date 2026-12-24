@@ -1,25 +1,46 @@
-import {
-  LabelBuilder,
-  ModalBuilder,
-  TextInputBuilder,
-} from "@discordjs/builders";
+import { LabelBuilder, ModalBuilder } from "@discordjs/builders";
 import { counted } from "../../copy";
 import { list, pick, press } from "../../discord/parts";
 import { local } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import type { MessageRows } from "../../protocol";
+import { categories } from "../../training/filters";
 import { ratingText } from "../../training/platform";
 import { activity, groupLabel } from "../../training/practice";
 import { quickSessions } from "../../training/sessions";
-import { fitsSession, goalieSessionPace } from "../../training/summary";
+import {
+  fitsSession,
+  goalieSessionPace,
+  summaries,
+} from "../../training/summary";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import { check, keyOf, select, type Training } from "./discord-controls";
-import { groups, lesson, panel, plannedOption, some } from "./discord-library";
+import {
+  groups,
+  iceTimes,
+  lesson,
+  panel,
+  planIce,
+  plannedOption,
+  some,
+} from "./discord-library";
 import { label, sessionAction, setupLines } from "./discord-sessions";
 import { guidedSession } from "./lesson-links";
 import type { IcePlan, IceSetup } from "./practice-api";
 
-const focus = ["All skills", "Basics", "Small area", "Small area basics"];
+/** What the builder can work on besides the two kinds of drill: it puts these first. */
+const skills = categories.slice(2, 5);
+const lengths = [15, 25, 40, 60];
+/** "Sat, Dec 19, 12:30 PM", in the club's time. */
+const dateAndTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: DEFAULT_TIMEZONE,
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 export function sessionMenu(
   c: Training,
@@ -176,22 +197,32 @@ function preset(c: Training, action: string) {
 function form(c: Training, build: boolean) {
   const plan = c.practice.plan;
   const people = plan?.people ?? (c.staff ? 3 : 1);
-  const mode = Number(plan?.basics ?? false) + Number(plan?.small ?? false) * 2;
+  const wanted = plan?.minutes ?? 25;
+  const ice = build ? iceTimes(c) : [];
+  const work = [
+    { label: "Basics", value: "basics", default: !!plan?.basics },
+    { label: "Small area", value: "small", default: !!plan?.small },
+    // A plan being adjusted keeps its drills, so only a new one can favour a skill.
+    ...(build ? skills.map((label) => ({ label, value: label })) : []),
+  ];
   const title = build ? "Build a plan" : "Adjust plan";
   const modal = new ModalBuilder()
     .setTitle(title)
     .setCustomId(c.id(build ? "built" : "edited", c.stamp()))
     .addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Minutes including warm-up")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("minutes")
-            .setStyle(1)
-            .setRequired(true)
-            .setMaxLength(3)
-            .setValue(String(plan?.minutes ?? 30)),
+      new LabelBuilder().setLabel("Minutes").setStringSelectMenuComponent(
+        select(
+          "minutes",
+          "Minutes",
+          [...new Set([...lengths, wanted])]
+            .sort((a, b) => a - b)
+            .map((n) => ({
+              label: String(n),
+              value: String(n),
+              default: n === wanted,
+            })),
         ),
+      ),
       new LabelBuilder().setLabel("Players").setStringSelectMenuComponent(
         select(
           "group",
@@ -203,16 +234,26 @@ function form(c: Training, build: boolean) {
           })),
         ),
       ),
-      new LabelBuilder().setLabel("Work on").setStringSelectMenuComponent(
-        select(
-          "focus",
-          "Work on",
-          focus.map((label, i) => ({
-            label,
-            value: String(i),
-            default: i === mode,
-          })),
+      new LabelBuilder()
+        .setLabel("Work on")
+        .setStringSelectMenuComponent(
+          select("focus", "All skills", work)
+            .setRequired(false)
+            .setMinValues(0)
+            .setMaxValues(work.length),
         ),
+    );
+  if (ice.length)
+    modal.addLabelComponents(
+      new LabelBuilder().setLabel("For").setStringSelectMenuComponent(
+        select("when", "For", [
+          ...ice.map(({ starts_at }, n) => ({
+            label: dateAndTime.format(starts_at * 1000),
+            value: String(starts_at),
+            default: plan?.on ? starts_at === plan.on : n === 0,
+          })),
+          { label: "No date", value: "0" },
+        ]),
       ),
     );
   return { type: 9, data: modal.toJSON() };
@@ -220,9 +261,14 @@ function form(c: Training, build: boolean) {
 
 function setup(c: Training, build: boolean) {
   const input = (name: string) => modalValue(c.context.i, name);
-  const minutes = input("minutes")?.value?.trim();
+  // A form opened before this one typed the minutes and named one focus.
+  const minutes = (
+    input("minutes")?.values?.[0] ?? input("minutes")?.value
+  )?.trim();
   const group = groups.find((g) => g.value === input("group")?.values?.[0]);
-  const mode = Number(input("focus")?.values?.[0]);
+  const work = input("focus")?.values ?? [];
+  const mode = /^\d$/.test(work[0] ?? "") ? Number(work[0]) : 0;
+  const when = input("when")?.values?.[0];
   check(
     minutes &&
       /^\d{1,3}$/.test(minutes) &&
@@ -230,21 +276,34 @@ function setup(c: Training, build: boolean) {
       Number(minutes) <= 120,
     "Choose 5 to 120 minutes.",
   );
-  check(group && focus[mode], "Choose players and a focus.");
+  check(group, "Choose players.");
   const { people, goalie } = group;
   const setup: IceSetup = {
     minutes: Number(minutes),
     people,
     goalie,
-    small: mode >= 2,
-    basics: mode % 2 === 1,
+    small: mode >= 2 || work.includes("small"),
+    basics: mode % 2 === 1 || work.includes("basics"),
   };
   const plan = c.practice.plan;
+  if (build) {
+    if (when !== undefined) {
+      check(
+        when === "0" ||
+          iceTimes(c).some((ice) => String(ice.starts_at) === when),
+        "That ice time has passed.",
+      );
+      setup.on = Number(when);
+    }
+  } else if (plan?.on !== undefined) setup.on = plan.on;
   const participants =
     plan && plan.goalie === goalie
       ? plan.participants.slice(0, people).map((p) => p.id)
       : [];
-  if (build) c.change({ op: "build", setup, participants });
+  const priority = summaries.flatMap((x, i) =>
+    work.includes(x.category) ? [i] : [],
+  );
+  if (build) c.change({ op: "build", setup, participants, priority });
   else {
     const drills = plan?.drills ?? [];
     check(
@@ -376,7 +435,7 @@ function planPage(c: Training, editing?: number, done?: string) {
     editing === undefined ? -1 : Math.min(editing, drills.length - 1);
   const one = planned[chosen];
   const id = drills[chosen];
-  const next = c.data.next;
+  const ice = planIce(c);
   const minutes = counted(
     planned.reduce((sum, x) => sum + x.minutes, 0),
     "minute",
@@ -385,8 +444,8 @@ function planPage(c: Training, editing?: number, done?: string) {
     ? "No drills planned"
     : c.staff
       ? `Group plan, ${minutes}`
-      : next
-        ? `${minutes} for ${local(next.startsAt).toLocaleString("en-US", { weekday: "long" })}`
+      : ice
+        ? `${minutes} for ${local(ice.starts_at).toLocaleString("en-US", { weekday: "long" })}`
         : `My plan, ${minutes}`;
   const more = [
     ...(drills.length

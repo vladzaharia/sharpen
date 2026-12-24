@@ -460,17 +460,40 @@ export const usClub = (c: Training) =>
     short: clubLetters(c.data.name),
   };
 
+/** The team's next three times on the ice. */
+export const iceTimes = (c: Training) =>
+  c.sql
+    .exec<{ starts_at: number; rink: string | null }>(
+      "SELECT starts_at,rink FROM games WHERE team_id=? AND archived_at IS NULL AND status='scheduled' AND ends_at>? ORDER BY starts_at,id LIMIT 3",
+      c.actor.teamId,
+      c.data.now,
+    )
+    .toArray();
+
+/** The ice the plan is for: the one chosen while it is still ahead, else the next. */
+export function planIce(c: Training) {
+  const on = c.practice.plan?.on;
+  if (on === 0) return;
+  const ahead = iceTimes(c);
+  return ahead.find((ice) => ice.starts_at === on) ?? ahead[0];
+}
+
 /** The day a drill of the plan is skated, where there is one. */
 function dayStub(c: Training, i: number) {
-  const { next, practice } = c.data;
-  if (!next || !practice.plan?.drills.includes(i)) return;
+  if (!c.practice.plan?.drills.includes(i)) return;
+  const ice = planIce(c);
+  if (!ice) return;
   const day = new Intl.DateTimeFormat("en-US", {
     timeZone: DEFAULT_TIMEZONE,
     weekday: "short",
     day: "numeric",
-  }).formatToParts(next.startsAt * 1000);
+  }).formatToParts(ice.starts_at * 1000);
   const part = (type: string) => day.find((p) => p.type === type)?.value ?? "";
-  return { day: part("weekday"), date: part("day"), rink: next.rink ?? "" };
+  return {
+    day: part("weekday"),
+    date: part("day"),
+    rink: ice.rink?.trim() ?? "",
+  };
 }
 
 /** The part of the ice the drill is skated on, drawn from its own tracks. */

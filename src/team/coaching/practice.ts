@@ -465,16 +465,24 @@ function count(people: number, goalie: boolean) {
 }
 function setup(value: IceSetup): IceSetup {
   check(value && typeof value === "object");
-  const { people, goalie, minutes, basics, small } = value;
+  const { people, goalie, minutes, basics, small, on } = value;
   count(people, goalie);
   check(
     Number.isInteger(minutes) &&
       minutes >= 5 &&
       minutes <= 120 &&
       typeof basics === "boolean" &&
-      typeof small === "boolean",
+      typeof small === "boolean" &&
+      (on === undefined || (Number.isSafeInteger(on) && on >= 0)),
   );
-  return { people, goalie, minutes, basics, small };
+  return {
+    people,
+    goalie,
+    minutes,
+    basics,
+    small,
+    ...(on !== undefined && { on }),
+  };
 }
 function list(items: number[]) {
   check(

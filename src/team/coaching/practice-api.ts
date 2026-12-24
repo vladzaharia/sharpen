@@ -14,6 +14,8 @@ export type IceSetup = {
   minutes: number;
   basics: boolean;
   small: boolean;
+  /** The ice time the plan is for, in Unix seconds; 0 is none, absent the next one. */
+  on?: number;
 };
 export type PracticePerson = { id: string; name: string; number?: string };
 export type IcePlan = IceSetup & {
