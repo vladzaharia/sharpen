@@ -29,6 +29,7 @@ import {
   RowList,
   Sweater,
 } from "../../../packages/ui/src";
+import { intoView } from "../../../packages/ui/src/in-view";
 import type { Paint } from "../../../packages/ui/src/paint";
 import {
   EVENT_ADD,
@@ -40,7 +41,7 @@ import {
   NO_REPLY,
   TEAM_EVENTS,
 } from "../../../src/copy";
-import { clock, nightWord } from "../../../src/core/game-clock";
+import { clock, nightWord, weekdayOf } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
 import { RinkPlace } from "../../rinks/place";
 import { useFrame } from "../../shell/frame";
@@ -52,6 +53,11 @@ import { Button, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay } from "../calendar/dates";
 import { hereFact } from "../calendar/here";
+import aboveStyles from "../calendar/week-above.css?url";
+import { WeekBoard } from "../calendar/week-board";
+import boardStyles from "../calendar/week-board.css?url";
+import { eventPlan, onDay, weekAhead } from "../calendar/week-marks";
+import { useNow } from "../player/shared";
 import { type EventRow, type ListedEvent, noReply } from "./event-model";
 import { useTeamEvents } from "./events";
 import styles from "./events-page.css?url";
@@ -286,6 +292,29 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     return () => cancelAnimationFrame(frame);
   }, [closed, there, chosen.value, chosen.open]);
 
+  const now = useNow(serverClock);
+  const plans = rows.map((row) => ({
+    row,
+    plan: eventPlan({ ...row.event, teamName: team.name }, now),
+  }));
+  const week = weekAhead(
+    plans.map(({ plan }) => plan),
+    now,
+    zone,
+  );
+  // One day of the week, chosen on the board. Another week or team starts whole.
+  const [picked, setPicked] = useState({ of: "", day: "" });
+  const pickedOf = `${team.id} ${week?.first}`;
+  const only = week && picked.of === pickedOf ? picked.day : "";
+  const theDay = useRef<HTMLDivElement>(null);
+  function chooseDay(next: string) {
+    const to = next === only ? "" : next;
+    setPicked({ of: pickedOf, day: to });
+    // Under the next event's band, a phone would not show what the day holds.
+    if (to)
+      requestAnimationFrame(() => theDay.current && intoView(theDay.current));
+  }
+
   const tell = useContext(RallyTells);
   // Rows of a read still on its way say nothing about how many are coming.
   const coming =
@@ -297,9 +326,22 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   }, [coming, team.id, tell]);
 
   const page = (paint: Paint, children: ReactNode, below?: ReactNode) => (
-    <div className="rally-events-page">
+    <div className="rally-events-page" data-week={week ? "" : undefined}>
       <Styles href={styles} />
-      <TopPaint paint={paint} />
+      <TopPaint paint={week ? "black" : paint} />
+      {week && (
+        <div className="week-above rally-events-page__week">
+          <Styles href={boardStyles} />
+          <Styles href={aboveStyles} />
+          <WeekBoard
+            days={week.days}
+            chosen={chosen.value ? `event-${chosen.value}` : null}
+            day={only || null}
+            choose={({ key }) => chosen.open(key.slice("event-".length))}
+            chooseDay={chooseDay}
+          />
+        </div>
+      )}
       <Band paint={paint} className="rally-events-page__band">
         {children}
       </Band>
@@ -450,8 +492,30 @@ export function EventsPage({ team, guild, today }: ViewProps) {
           players={roster}
         />
       )}
-      {list("Coming up", others)}
-      {list("Past", ended, true)}
+      {week && only ? (
+        <div ref={theDay} className="rally-events-page__day">
+          <div className="week-above__all">
+            <Button variant="quiet" onClick={() => chooseDay(only)}>
+              All events
+            </Button>
+          </div>
+          {list(
+            weekdayOf(only, true),
+            plans
+              .filter(({ plan }) => onDay(plan, only, week.first, zone))
+              .map(({ row }) => row),
+          ) || (
+            <p className="week-above__none" role="status">
+              Nothing on {weekdayOf(only, true)}
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          {list("Coming up", others)}
+          {list("Past", ended, true)}
+        </>
+      )}
       {!gone && past.failure}
     </>
   );

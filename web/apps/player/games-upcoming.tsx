@@ -1,12 +1,18 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useContext } from "react";
+import { useContext, useState } from "react";
+import { intoView } from "../../../packages/ui/src/in-view";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
-import { awayZone } from "../../../src/core/game-clock";
+import { awayZone, weekdayOf } from "../../../src/core/game-clock";
 import { Crest, DayBlock, gameTime } from "../../brand";
-import { Badge, Panel } from "../../ui";
+import { Styles } from "../../shell/styles";
+import { Badge, Button, Panel } from "../../ui";
 import { CalendarTime } from "../calendar/row";
 import { type Waits, waitsOf } from "../calendar/waits";
+import aboveStyles from "../calendar/week-above.css?url";
+import { WeekBoard } from "../calendar/week-board";
+import boardStyles from "../calendar/week-board.css?url";
+import { gamePlan, onDay, weekAhead } from "../calendar/week-marks";
 import type { PlayerGameRow, PlayerGames } from "./api";
 import { gameLook } from "./calendar-look";
 import { GameAnswer } from "./game-answer";
@@ -54,6 +60,7 @@ function GameItem({
   const place = gamePlaceLink(row);
   return (
     <li
+      data-game={row.id}
       data-bar={bar}
       data-wear={wearOf(row.id)}
       className={`player-game${rail ? " player-game--rail" : ""}${cancelled || compact ? " player-game--quiet" : ""}`}
@@ -181,32 +188,88 @@ function UpcomingRow({
 
 export function Upcoming({ data }: { data: PlayerGames }) {
   const now = useNow(useContext(GameClock));
-  const divider = data.divider;
+  const zone = data.timeZone;
+  const plans = data.games.map((row) => ({ row, plan: gamePlan(row, now) }));
+  const week = weekAhead(
+    plans.map(({ plan }) => plan),
+    now,
+    zone,
+  );
+  // One day of the week, chosen on the board. Another week starts whole.
+  const [picked, setPicked] = useState({ first: "", day: "" });
+  const only = week && picked.first === week.first ? picked.day : "";
+  const setOnly = (day: string) => setPicked({ first: week?.first ?? "", day });
+  const games =
+    week && only
+      ? plans
+          .filter(({ plan }) => onDay(plan, only, week.first, zone))
+          .map(({ row }) => row)
+      : data.games;
+  const divider = only ? null : data.divider;
   const before =
-    divider === null
-      ? data.games
-      : data.games.filter((row) => row.startsAt < divider);
+    divider === null ? games : games.filter((row) => row.startsAt < divider);
   const after =
-    divider === null ? [] : data.games.filter((row) => row.startsAt >= divider);
+    divider === null ? [] : games.filter((row) => row.startsAt >= divider);
+  function choose({ key }: { key: string }) {
+    const found = plans.find(({ plan }) => plan.key === key);
+    if (!found || !week) return;
+    if (only && !onDay(found.plan, only, week.first, zone)) setOnly("");
+    // The row is drawn once a chosen day has let it back.
+    requestAnimationFrame(() => {
+      const item = document.querySelector<HTMLElement>(
+        `.player-games__list > [data-game="${CSS.escape(found.row.id)}"]`,
+      );
+      if (!item) return;
+      intoView(item);
+      item.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
+    });
+  }
   return (
-    <Panel className="player-games__panel">
-      <ul
-        className="player-rows player-games__list"
-        aria-label="Upcoming games"
-      >
-        {before.map((row) => (
-          <UpcomingRow key={row.id} row={row} compact={false} now={now} />
-        ))}
-        {divider !== null && after.length ? (
-          <li className="player-divider" aria-label="Further out">
-            After{" "}
-            {dateShort(addDays(divider, data.timeZone, -1), data.timeZone)}
-          </li>
-        ) : null}
-        {after.map((row) => (
-          <UpcomingRow key={row.id} row={row} compact now={now} />
-        ))}
-      </ul>
-    </Panel>
+    <>
+      <Styles href={aboveStyles} />
+      {week && (
+        <div className="week-above">
+          <Styles href={boardStyles} />
+          <WeekBoard
+            days={week.days}
+            chosen={null}
+            day={only || null}
+            choose={choose}
+            chooseDay={(day) => setOnly(day === only ? "" : day)}
+          />
+        </div>
+      )}
+      {only && (
+        <div className="week-above__all">
+          <Button variant="quiet" onClick={() => setOnly("")}>
+            All games
+          </Button>
+        </div>
+      )}
+      <Panel className="player-games__panel">
+        {only && !games.length ? (
+          <p className="week-above__none" role="status">
+            Nothing on {weekdayOf(only, true)}
+          </p>
+        ) : (
+          <ul
+            className="player-rows player-games__list"
+            aria-label="Upcoming games"
+          >
+            {before.map((row) => (
+              <UpcomingRow key={row.id} row={row} compact={false} now={now} />
+            ))}
+            {divider !== null && after.length ? (
+              <li className="player-divider" aria-label="Further out">
+                After {dateShort(addDays(divider, zone, -1), zone)}
+              </li>
+            ) : null}
+            {after.map((row) => (
+              <UpcomingRow key={row.id} row={row} compact now={now} />
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </>
   );
 }
