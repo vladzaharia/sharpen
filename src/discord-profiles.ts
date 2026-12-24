@@ -106,7 +106,8 @@ export function registrationModal(
         default: !profile.team || Boolean(profile.person.team_override),
       },
     );
-  const others = free.filter((value) => value !== profile.person.number);
+  const number = profile.person.stored_number ?? profile.person.number;
+  const others = free.filter((value) => value !== number);
   return {
     type: 9,
     data: new ModalBuilder()
@@ -125,7 +126,7 @@ export function registrationModal(
               input(
                 "number",
                 "Jersey number",
-                profile.person.stored_number || profile.person.number,
+                number,
                 2,
                 true,
                 others.length
@@ -190,8 +191,8 @@ export function profileMessage(
       : escapeMarkdown(name) || "My profile";
   const changeNext = Boolean(
     profile.preferred_hollow &&
-      profile.current_hollow &&
-      profile.preferred_hollow !== profile.current_hollow,
+    profile.current_hollow &&
+    profile.preferred_hollow !== profile.current_hollow,
   );
   const note = [
     card?.plays && fact("positions", "Plays", card.plays),
