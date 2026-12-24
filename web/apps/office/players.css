@@ -23,12 +23,13 @@
   .office-players__filters {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
     margin-block-end: 10px;
   }
   .office-players__filters > :has(input) {
     flex: 1 1 200px;
-    min-inline-size: 0;
+    min-inline-size: min(220px, 100%);
     margin: 0;
   }
   .office-players__filters > fieldset {
@@ -65,6 +66,7 @@
   @container office-players (inline-size <= 940px) {
     .office-players__filters {
       flex-direction: column;
+      flex-wrap: nowrap;
       align-items: stretch;
     }
     .office-players__filters > :has(input) {
@@ -120,35 +122,25 @@
   .office-players__noreply {
     color: var(--warning);
   }
-  /* The season and the next game need a wide page. */
-  @container office-players (inline-size <= 940px) {
-    .office-players__table :is(th, td):nth-last-child(-n + 4) {
-      display: none;
-    }
-  }
   .office-players__league .ui-data-table__tick {
     visibility: hidden;
   }
-  /* Discord goes first, then what the player plays: it moves under the name. */
-  @container office-players (inline-size <= 560px) {
-    .office-players__table :is(th, td):nth-child(5),
-    .office-players__table[data-teams] :is(th, td):nth-child(6) {
-      display: none;
-    }
-    .office-players__table:not([data-teams]) :is(th, td):nth-child(5) {
-      display: none;
-    }
-    .office-players__table[data-teams] :is(th, td):nth-child(5) {
-      display: table-cell;
-    }
-  }
+  /* A phone gives the name the room. */
   @container office-players (inline-size <= 460px) {
-    .office-players__table :is(th, td):nth-child(4),
-    .office-players__table[data-teams] :is(th, td):nth-child(5) {
-      display: none;
+    .office-players__table thead th:first-child {
+      inline-size: 36px;
     }
-    .office-players__table[data-teams] :is(th, td):nth-child(4) {
-      display: table-cell;
+    .office-players__table thead th:nth-child(2) {
+      inline-size: 52px;
+    }
+    .office-players__table thead th:nth-child(3) {
+      inline-size: auto;
+    }
+    .office-players__table thead th:nth-child(4) {
+      inline-size: 72px;
+    }
+    .office-players__table :is(th, td) {
+      padding-inline: 4px;
     }
   }
 
