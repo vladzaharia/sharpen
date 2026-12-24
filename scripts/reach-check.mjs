@@ -46,6 +46,7 @@ const rally = [
   "/team/settings",
   "/team/discipline",
   "/team/hone",
+  "/team/hone?section=team",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
 const aheadOnly = [
   { app: "stride", path: "/apps/player/games/u1" },

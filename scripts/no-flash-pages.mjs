@@ -4,7 +4,7 @@ import { APP_NAMES } from "../src/core/app-names.ts";
 import { fixtureMedia } from "./browser-media.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
-import { fixture as honeData } from "./hone-browser-fixture.mjs";
+import { fixture as honeData, mockHone } from "./hone-browser-fixture.mjs";
 import {
   guildId,
   homePayload,
@@ -181,16 +181,18 @@ const stridePages = [
 ].flat();
 
 /** A Captain's Rally, from its harness. */
-function rally(name, path, setup, hone = "plus") {
+/** `film` is what Hone's own fixture serves instead of the plain hub. */
+function rally(name, path, setup, hone = "plus", film = undefined) {
   return {
     name: `rally ${name}`,
     width: DESKTOP.width,
     url: `${origin}/apps/gameday${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
     async open(harness) {
-      const { page, context, server } = await harness.open(
+      const opened = await harness.open(
         ["desktop", DESKTOP.width, DESKTOP.height],
         setup,
       );
+      const { page, context, server } = opened;
       await context.clock.install({ time: server.now * 1000 });
       await context.clock.pauseAt(server.now * 1000 + 1000);
       // What the harness does not serve, as a team with nothing to list answers it.
@@ -210,9 +212,11 @@ function rally(name, path, setup, hone = "plus") {
       await page.route(`${origin}/api/people/blocks**`, (route) =>
         route.fulfill({ json: blocks["/api/people/blocks"]() }),
       );
-      await page.route(`${origin}/api/gameday/hone**`, (route) =>
-        route.fulfill({ json: { ...hub(hone, true), guildId } }),
-      );
+      if (film) await mockHone(opened, origin, { staff: true, ...film });
+      else
+        await page.route(`${origin}/api/gameday/hone**`, (route) =>
+          route.fulfill({ json: { ...hub(hone, true), guildId } }),
+        );
       return page;
     },
   };
@@ -234,6 +238,17 @@ const rallyPages = [
     "settings",
     "subs",
   ].map((view) => rally(view, `/team/${view}`)),
+  rally("team findings", "/team/hone?team=t1&section=team", undefined, "plus", {
+    tier: "plus",
+    drawn: true,
+  }),
+  rally(
+    "team film",
+    "/team/hone?team=t1&section=findings&subject=recordings",
+    undefined,
+    "plus",
+    { tier: "plus", archive: true, learning: true, drawn: true },
+  ),
 ];
 
 /** A page with a browser context of its own. `routes` says what its reads answer. */
