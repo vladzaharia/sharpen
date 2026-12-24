@@ -264,7 +264,7 @@ export async function checkPlayerDecisions({
       { personId: "pc", expectedSuggestions: [get("pc").suggestions[0].ref] },
     ]);
     await selected("Cara Lind").check();
-    await button(page, "Dismiss").click();
+    await button(page, "Different people").click();
     const dismissed = await submit(dialog("Dismiss 1 match?"), "Dismiss 1");
     assert.equal(dismissed.action, "player-dismiss");
     assert.deepEqual(dismissed.items, accepted.items);
@@ -343,7 +343,7 @@ export async function checkPlayerDecisions({
       get("pa").links[0].ref,
     );
     await selected("Jane Doe").check();
-    await button(page, "Join with another record").click();
+    await button(page, "Same person").click();
     const join = pane(/^Join .+ with$/);
     const records = join.getByRole("list", { name: "Players" }).locator("li");
     const cara = records.filter({ hasText: "Cara Lind" });

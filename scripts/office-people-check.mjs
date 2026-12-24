@@ -359,7 +359,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     assert.equal(await button("More").count(), 0);
     assert.equal(await button("Sync members").count(), 0);
     for (const toast of await page
-      .getByRole("button", { name: "Dismiss", exact: true })
+      .getByRole("button", { name: "Different people", exact: true })
       .all())
       await toast.click();
     await screenshot("manager");

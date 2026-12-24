@@ -2664,7 +2664,7 @@ try {
         .getByRole("checkbox", { name: `Select ${first.name}`, exact: true })
         .check();
       await page
-        .getByRole("button", { name: "Join with another record", exact: true })
+        .getByRole("button", { name: "Same person", exact: true })
         .click();
       const joinSheet = task(`Join ${label(first)} with`);
       await joinSheet.waitFor();

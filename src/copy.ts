@@ -488,7 +488,8 @@ export const PLAYER_KIND_LABEL = "Position";
 export const ADD_ANYWAY = "Add anyway";
 export const PLAYER_REMOVE = "Remove from team";
 export const PLAYER_REMOVED = "Player removed";
-export const JOIN_RECORDS = "Join with another record";
+export const JOIN_RECORDS = "Same person";
+export const DIFFERENT_PEOPLE = "Different people";
 export const JOIN_CHOOSE = "Choose two different players.";
 export const JOIN_GONE =
   "One of these records was already joined into another.";

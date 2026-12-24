@@ -141,7 +141,7 @@ const side = (kind) =>
   kind === "phone" ? ".shell-side--sheet" : ".shell-side";
 const listRecords = async (p) => {
   await p.getByRole("checkbox", { name: "Select Conway", exact: true }).check();
-  await button(p, "Join with another record").click();
+  await button(p, "Same person").click();
   await p.getByRole("button", { name: /C\. Conway/ }).waitFor();
 };
 const reviewJoin = async (p) => {

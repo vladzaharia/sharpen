@@ -18,6 +18,7 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import {
   counted,
+  DIFFERENT_PEOPLE,
   JOIN_RECORDS,
   NO_REPLY,
   NOT_LINKED,
@@ -649,7 +650,7 @@ export function PeoplePage() {
                         disabled={write.isPending}
                         onClick={() => batch("player-dismiss")}
                       >
-                        Dismiss
+                        {DIFFERENT_PEOPLE}
                       </Button>
                       <Button
                         variant={pane ? "secondary" : "primary"}
