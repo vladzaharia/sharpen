@@ -146,4 +146,28 @@
       padding-inline-end: 120px;
     }
   }
+
+  /* Front Office: the same report at its calm size. */
+  .grind-reports[data-quiet] .grind-reports__sum {
+    margin-block-start: 20px;
+  }
+  .grind-reports[data-quiet] .grind-reports__sum b {
+    font-size: 3rem;
+  }
+  .grind-reports[data-quiet] .grind-reports__share i {
+    block-size: 26px;
+  }
+  .grind-reports[data-quiet] th svg,
+  .grind-reports[data-quiet] th img {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+  .grind-reports[data-quiet] td i::before {
+    background: var(--accent);
+  }
+  @media (min-width: 768px) {
+    .grind-reports[data-quiet] td small {
+      font-size: var(--t-body);
+    }
+  }
 }

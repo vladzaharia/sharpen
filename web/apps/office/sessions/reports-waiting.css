@@ -1,0 +1,26 @@
+@layer screens {
+  /* The rows to come, so nothing jumps when they arrive. */
+  .office-reports-waiting > span:not(.sr-only) {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    block-size: 52px;
+    border-block-end: 1px solid var(--line);
+  }
+  .office-reports-waiting > span:not(.sr-only)::before,
+  .office-reports-waiting > span:not(.sr-only)::after {
+    border-radius: 6px;
+    background: var(--raised);
+    content: "";
+  }
+  .office-reports-waiting > span:not(.sr-only)::before {
+    flex: none;
+    inline-size: 32px;
+    block-size: 32px;
+  }
+  .office-reports-waiting > span:not(.sr-only)::after {
+    inline-size: var(--part);
+    max-inline-size: 660px;
+    block-size: 12px;
+  }
+}
