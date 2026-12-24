@@ -484,11 +484,13 @@ export default async function ({ browser, origin, output }) {
         const now = await state(page);
         assert.deepEqual(
           [now.path, now.side],
-          // A side of its own address stays over its page.
+          // A side of its own address stays over its page; My profile is a page.
           [
-            old.startsWith("schedule")
-              ? "/apps/player/schedule"
-              : "/apps/player",
+            !side
+              ? "/apps/player/me"
+              : old.startsWith("schedule")
+                ? "/apps/player/schedule"
+                : "/apps/player",
             side,
           ],
           `${width} ${old}: ${JSON.stringify(now)}`,
