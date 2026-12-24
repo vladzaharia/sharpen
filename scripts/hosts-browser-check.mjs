@@ -191,8 +191,8 @@ async function checkSwitches(context, failures) {
     await trigger(app).click();
     await mine.press("Enter");
     await page.waitForURL(profile);
-    // Save is drawn only once the profile's own person is read.
-    await page.getByRole("button", { name: "Save", exact: true }).waitFor();
+    // The groups are drawn only once the profile's own person is read.
+    await page.locator(".stride-me__row > button").first().waitFor();
     await chooser.waitFor({ state: "detached" });
     await page.goBack();
     // The page asks its open side first, so the address follows a moment later.

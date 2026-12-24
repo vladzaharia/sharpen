@@ -10,7 +10,7 @@ import {
   officeLink,
   openStaffActions,
 } from "./office-navigation.mjs";
-import { mePayload } from "./player-checks/fixture.mjs";
+import { mePayload, openGroup } from "./player-checks/fixture.mjs";
 
 // The scanner's address outside Discord: its own host.
 const SCANNER_URL = publicUrl("/apps/sharpening", CANONICAL_ORIGIN);
@@ -658,13 +658,15 @@ window.addEventListener('message', (event) => {
       .waitFor();
     await frame.getByRole("link", { name: /Rally/ }).waitFor();
     await page.screenshot({ path: `${output}/activity-apps-${name}.png` });
-    // My profile opens beside the apps, in the same window.
+    // My profile is a page of Home, in the same window.
     const more = frame.getByRole("button", { name: "More", exact: true });
     if (await more.isVisible()) await more.click();
     await frame
       .getByRole("banner")
       .getByRole("link", { name: "My profile", exact: true })
       .click();
+    // A page of its own: the groups stand on it, and each opens in place.
+    await openGroup(frame, "Name and number");
     await frame.getByRole("textbox", { name: "Name", exact: true }).waitFor();
     assert.equal(new URL(page.url()).origin, "https://discord.com");
     await page.screenshot({ path: `${output}/activity-profile-${name}.png` });
