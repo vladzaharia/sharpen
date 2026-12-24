@@ -1,4 +1,3 @@
-import { officeSides } from "./sides";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
@@ -62,6 +61,7 @@ import { AppFrame, OldPage } from "../frame";
 import styles from "./frame.css?url";
 import { jobCount } from "./jobs";
 import { officeHere, officePlaces } from "./places";
+import { officeSides } from "./sides";
 import { useSuspended } from "./suspended-data";
 import { failedSyncs } from "./sync-words";
 import { MENU_READ, useOfficeJobs } from "./use-jobs";

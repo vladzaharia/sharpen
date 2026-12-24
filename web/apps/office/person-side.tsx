@@ -1,19 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PeopleRow } from "../../../src/people/read";
 import { officeAccess } from "../../../src/core/office";
+import type { PeopleRow } from "../../../src/people";
 import { ApiError, get, workspaceKey } from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { type SideProps, useSide } from "../../shell/area";
 import { Failure, Pending, toast } from "../../ui";
+import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
 import { JoinPane } from "./join";
 import { OfficePane } from "./parts/office-pane";
 import { PersonPane, ProfilePane } from "./person";
 import { playerRef, selectionKey } from "./players-list";
 import { playersQuery } from "./players-query";
-import { useWrite } from "../../use-write";
 
 /** One person beside whatever the office shows. It reads by itself: the row may be on no page. */
 export function PersonSide({ rest, onClose }: SideProps) {
