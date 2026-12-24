@@ -1,0 +1,82 @@
+/** Orders each finished game's film by itself: one game at a time, the oldest
+ * first. `admitGame` decides and writes; this only picks and delivers. */
+import type { Core } from "../../core/module";
+import { admitGame, FILM_DELAY, FILM_KEPT, FILM_RETRY } from "./admission";
+import { runner } from "./jobs";
+
+type Sql = Pick<SqlStorage, "exec">;
+
+/** The shortest time between two passes over games that are already due. */
+const PASS = 10 * 60;
+
+/** Games that may still be ordered, and the earliest time each one may. */
+const open = (sql: Sql, now: number) =>
+  sql
+    .exec<{ teamId: string; gameId: string; due: number; ends: number }>(
+      `SELECT g.team_id teamId,g.id gameId,g.ends_at ends,
+       max(g.ends_at+?1,coalesce(CASE WHEN a.reason IS NOT NULL THEN a.at+?2 END,0)) due
+       FROM games g JOIN team_hone h ON h.team_id=g.team_id
+       JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
+       LEFT JOIN hone_film_auto a ON a.team_id=g.team_id AND a.game_id=g.id
+       LEFT JOIN hone_jobs j ON j.id=a.job
+       WHERE h.plus_enabled=1 AND h.film_auto=1 AND g.archived_at IS NULL
+       AND g.status IN ('scheduled','final') AND g.kind IN ('game','playoff','scrimmage')
+       AND g.ends_at>h.film_from AND g.ends_at>=?4-?3
+       AND coalesce(a.reason,'') NOT IN ('rink','credits')
+       AND (a.job IS NULL OR (j.state='cancelled' AND a.attempts<3))
+       AND NOT EXISTS(SELECT 1 FROM hone_jobs o WHERE o.team_id=g.team_id AND o.game_id=g.id
+         AND o.request->>'$.goalieCamera' IS NULL AND o.state<>'cancelled')
+       ORDER BY g.ends_at,g.id`,
+      FILM_DELAY,
+      FILM_RETRY,
+      FILM_KEPT,
+      now,
+    )
+    .toArray()
+    .filter((g) => g.due <= g.ends + FILM_KEPT);
+
+/** The next pass, in milliseconds. `ran` is when the last one was. */
+export function autoFilmWake(sql: Sql, now: number, ran = 0): number[] {
+  const due = open(sql, now).map((g) => g.due);
+  if (!due.length) return [];
+  const next = Math.min(...due);
+  return [(next > now ? next : Math.max(now, ran + PASS)) * 1000];
+}
+
+export async function runAutoFilm(core: Core, now: number) {
+  const guildId = core.league?.guildId;
+  const { env, storage } = core;
+  if (!guildId || !env) return;
+  storage.kv.put("film-ran", now);
+  // Nothing is awaited from this check to the order, so two passes cannot both order.
+  if (
+    storage.sql
+      .exec(
+        `SELECT 1 FROM hone_film_auto a JOIN hone_jobs j ON j.id=a.job
+         WHERE j.state='reserved' LIMIT 1`,
+      )
+      .toArray().length
+  )
+    return;
+  // One game that fails must not hold back the rest; the step still backs off.
+  let failure: unknown;
+  for (const { teamId, gameId, due } of open(storage.sql, now)) {
+    if (due > now) continue;
+    try {
+      const dispatch = admitGame(
+        storage,
+        env,
+        { guildId, teamId, gameId },
+        now,
+      )?.dispatch;
+      if (!dispatch) continue;
+      // A lost start is delivered again by deliverReserved.
+      const ticket = { guildId, teamId, id: dispatch.id };
+      await runner(env, ticket).start(ticket);
+      break;
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (failure) throw failure;
+}

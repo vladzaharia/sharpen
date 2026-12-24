@@ -441,6 +441,11 @@ type AutoOrder =
   | { reason: FilmSkip; dispatch?: never };
 const HOUR = 3600;
 // A rink without recordings and a spent month stay so for the game's two days.
+/** A game is ordered this long after it ended, and no later than the second:
+ * LiveBarn's own retention time is not known. A skipped one is asked again after the third. */
+export const FILM_DELAY = 2 * HOUR;
+export const FILM_KEPT = 48 * HOUR;
+export const FILM_RETRY = 6 * HOUR;
 const lasting = new Set<string>(["rink", "credits"]);
 
 /** Order a finished game's film by itself, at most once a game, from the team's
@@ -475,8 +480,8 @@ export function admitGame(
          AND g.ends_at BETWEEN ? AND ?`,
         teamId,
         gameId,
-        now - 48 * HOUR,
-        now - 2 * HOUR,
+        now - FILM_KEPT,
+        now - FILM_DELAY,
       )
       .toArray()[0];
     if (!game) return;
@@ -496,7 +501,7 @@ export function admitGame(
       .toArray()[0];
     if (
       row &&
-      ((row.reason && (lasting.has(row.reason) || row.at > now - 6 * HOUR)) ||
+      ((row.reason && (lasting.has(row.reason) || row.at > now - FILM_RETRY)) ||
         (row.job && (row.state !== "cancelled" || row.attempts >= 3)))
     )
       return;
