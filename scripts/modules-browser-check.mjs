@@ -235,6 +235,16 @@ try {
             status: 403,
             json: { error: "Settings unavailable." },
           });
+        // The post beside a form: nothing to show here, in the shape the server answers.
+        if (new URL(r.request().url()).searchParams.has("example"))
+          return r.fulfill({
+            json: {
+              guildId: guild,
+              timeZone: "America/Los_Angeles",
+              post: null,
+              out: [],
+            },
+          });
         const read = officeRead(
           new URL(r.request().url()).searchParams,
           fixture,

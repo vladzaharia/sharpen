@@ -3,6 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
 import { Notice, toast } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { yesWords } from "../../../src/copy";
 import { levelOf } from "../../../src/shell/level";
 import { ApiError } from "../../client";
 import { PLAYER_POLL_MS } from "../../poll";
@@ -29,7 +30,7 @@ import { NoteModal } from "./game-reply";
 import { useGameTour } from "./game-tour";
 import { firstRead, useWaited } from "./next/opening";
 import { scoreOf } from "./next/words";
-import { answerScope, GameClock, ordinal } from "./shared";
+import { answerScope, GameClock } from "./shared";
 import { useTripOf } from "./trip";
 
 export function GamePage() {
@@ -206,8 +207,7 @@ function useMoved({ game }: Read<PlayerGame>, active: boolean) {
     const scope = answerScope(guild, game.id);
     if (place === null) {
       if (isIn) toast("Moved in.", "success", scope);
-    } else if (place < before)
-      toast(`${ordinal(place)} on the waitlist.`, "success", scope);
+    } else if (place < before) toast(`${yesWords(place)}.`, "success", scope);
   }, [active, place, isIn, game.id, guild]);
 }
 

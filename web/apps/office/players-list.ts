@@ -106,12 +106,16 @@ export function leagueWords(
 }
 
 /** What a conflict is with. */
-function conflictWord({ suggestions }: PlayerRow) {
+function conflictWord({ suggestions, candidates }: PlayerRow) {
   const held = suggestions.find((s) => s.holder)?.holder;
   if (held) return `Linked to ${held.name}`;
   if (suggestions.length > 1) return `${suggestions.length} possible matches`;
   const other = suggestions[0]?.others[0];
-  return other ? `Also matches ${other.name}` : "Conflict";
+  if (other) return `Also matches ${other.name}`;
+  // A league player nobody is linked to: the people it is suggested for.
+  if (candidates.length > 1)
+    return `Suggested for ${candidates.length} players`;
+  return candidates[0] ? `Suggested for ${candidates[0].name}` : "Conflict";
 }
 
 /** The word beside a name. `quiet` asks for nothing. An ordinary row has none. */

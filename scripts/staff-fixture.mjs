@@ -7,7 +7,8 @@ export const administrator = {
 };
 
 export function staffProfile(route, enabledModules, grants = administrator) {
-  const guildId = new URL(route.request().url()).searchParams.get("guild");
+  const query = new URL(route.request().url()).searchParams;
+  const guildId = query.get("guild");
   return route.fulfill({
     json: {
       guildId,
@@ -20,9 +21,16 @@ export function staffProfile(route, enabledModules, grants = administrator) {
       teams: [],
       hollows: [],
       profile: {
-        discord_id: "100000000000000010",
+        // The account asked for; the server always answers a person with it.
+        discord_id: query.get("id") || "100000000000000010",
         discord_name: "Vlad",
-        person: null,
+        person: {
+          id: null,
+          name: "",
+          number: "",
+          team_id: null,
+          team_override: "",
+        },
         registered_at: null,
         avatar: null,
         codes: [],

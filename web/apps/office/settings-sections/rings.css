@@ -1,0 +1,71 @@
+/* Front Office: what is left on each ring, beside the limits that say when it is low. */
+@layer screens {
+  .office-rings {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    container: office-rings / inline-size;
+  }
+  .office-rings > li {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr) 104px;
+    align-items: center;
+    gap: 8px 12px;
+    min-block-size: 46px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-rings b {
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .office-rings__bar {
+    position: relative;
+    block-size: 16px;
+    overflow-x: clip;
+    border-radius: 3px;
+    background: var(--raised);
+  }
+  .office-rings__bar > i:first-child {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 3px;
+    background: var(--muted);
+    transition: background-color 160ms;
+  }
+  .office-rings > [data-state] .office-rings__bar > i:first-child {
+    background: var(--warning);
+  }
+  .office-rings__bar > i:last-child {
+    position: absolute;
+    inset: -5px 0;
+    border-inline-start: 2px solid var(--snow);
+    transition: transform 200ms var(--ease);
+  }
+  .office-rings__left {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    color: var(--muted);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .office-rings strong {
+    color: var(--warning);
+  }
+  @container office-rings (inline-size < 22rem) {
+    .office-rings > li {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-block: 10px;
+    }
+    .office-rings__bar {
+      grid-area: 2 / 1 / auto / span 2;
+      margin-block: 2px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .office-rings__bar > :is(i:first-child, i:last-child) {
+      transition: none;
+    }
+  }
+}

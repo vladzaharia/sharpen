@@ -75,12 +75,12 @@ async function device({ page, go, server, shot }) {
     },
     published: game.roster.published.at * 1000,
     bench: [
-      "Line 1 · Sam · Kim · Moe",
-      "Line 2 · Bo · Rae · Tay",
-      "Pair 1 · Nik · Ola",
-      "Pair 2 · Gus · Lu",
-      "Goalie · Dee",
-      "Spare · Jo",
+      "Line 1 · Dunlop · Hollander · Shoresy",
+      "Line 2 · Moreau · Germaine · Jonesy",
+      "Pair 1 · Dolo · Hitch",
+      "Pair 2 · Reed · Conway",
+      "Goalie · Goldberg",
+      "Spare · Braden",
     ],
   };
   const agenda = phoneAgenda("gameday", guildId, pinned, server.teams, [

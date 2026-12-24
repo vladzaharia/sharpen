@@ -8,8 +8,8 @@ import {
 import { useState } from "react";
 
 const pairs = [
-  { id: "kim", name: "Kim Allen", count: 2 },
-  { id: "bo", name: "Bo Diaz", count: 1 },
+  { id: "hollander", name: "Hollander", count: 2 },
+  { id: "moreau", name: "Moreau", count: 1 },
 ];
 
 export default function PairQueue() {

@@ -15,14 +15,14 @@ const wanted = new URLSearchParams(location.search).get("open");
 export const states: States = {
   Menu: () => (
     <Menu
-      label="Vic"
+      label="Hollander"
       align="start"
       defaultOpen={wanted === "Menu"}
-      trigger={<Button>Vic</Button>}
+      trigger={<Button>Hollander</Button>}
     >
       <MenuItem>
         <MessageCircle aria-hidden />
-        <span>Message Vic</span>
+        <span>Message Hollander</span>
       </MenuItem>
       <MenuLink href="#rink">
         <MapPin aria-hidden />
@@ -34,7 +34,7 @@ export const states: States = {
       <hr />
       <MenuItem destructive>
         <Ban aria-hidden />
-        <span>Block Vic</span>
+        <span>Block Hollander</span>
       </MenuItem>
     </Menu>
   ),

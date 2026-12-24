@@ -9,13 +9,13 @@ import {
 import { useState } from "react";
 
 const columns: RowCells = { check: true, action: true, last: true };
-const passengers = ["Kim Allen", "Sam Chen", "Jo Park"];
+const passengers = ["Hollander", "Dunlop", "Braden"];
 const toggle = (list: string[], name: string) =>
   list.includes(name) ? list.filter((item) => item !== name) : [...list, name];
 
 export default function Carpool() {
   const [riders, setRiders] = useState(passengers);
-  const [north, setNorth] = useState(["Kim Allen"]);
+  const [north, setNorth] = useState(["Hollander"]);
   const [details, setDetails] = useState("");
   const stop = (name: string) =>
     north.includes(name)
