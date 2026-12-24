@@ -861,7 +861,7 @@ describe("an operator's writes", () => {
         guildId: B,
         accountId: null,
         name: "Harbor Hockey",
-        operatorName: null,
+        operatorName: "Someone",
       },
     ]);
   });
