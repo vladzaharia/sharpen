@@ -32,6 +32,8 @@ let returning: string | undefined;
 function rulebookTarget(node: HTMLElement | null) {
   if (!node || returning !== location.href) return;
   returning = undefined;
+  // A task or a sheet around it gives the focus later, and looks for this.
+  node.setAttribute("data-landing", "");
   // The frame gives an arriving page to its heading; the way back still wins.
   if (document.activeElement?.matches("body, h1")) node.focus();
 }

@@ -150,10 +150,7 @@ export default async function ({ browser, origin, output }) {
     await book(page);
     assert.equal(page.url(), playerUrl(origin, "/rules"));
     await back("Game details").click();
-    await shortcut.waitFor();
-    assert.ok(
-      await shortcut.evaluate((link) => link === document.activeElement),
-    );
+    await shortcut.and(page.locator(":focus")).waitFor();
     const restored = new URL(page.url()).searchParams;
     assert.equal(restored.get("day"), "2026-12-12");
     assert.equal(restored.get("teams"), "t1");
