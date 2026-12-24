@@ -4800,8 +4800,10 @@ export class Workshop extends DurableObject<Env> {
         description: string;
         startsAt: number;
         endsAt: number;
+        capacity: number;
       }>(
         `SELECT s.id, json_extract(s.config, '$.description') AS description, json_extract(s.config, '$.startsAt') AS startsAt,
+       COALESCE(json_extract(s.config, '$.capacity'), 1) AS capacity,
        json_extract(s.config, '$.startsAt') + COALESCE(json_extract(s.config, '$.capacity'), 1) * COALESCE(json_extract(s.config, '$.slotMinutes'), 5) * 60 + ${WORK_GRACE_SECONDS} AS endsAt
        FROM sessions s WHERE endsAt > ? AND COALESCE(json_extract(s.config, '$.cancelled'), 0) = 0
        AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id=s.id AND e.user_id=? AND e.kind='completed')
@@ -4809,7 +4811,8 @@ export class Workshop extends DurableObject<Env> {
         Math.floor(Date.now() / 1000),
         playerId ?? null,
       )
-      .toArray();
+      .toArray()
+      .map((row) => ({ ...row, booked: this.bookings(row.id).length }));
   }
 
   /** What Grind's menu says beside its places, in one read. */

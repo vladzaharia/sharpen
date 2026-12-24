@@ -44,12 +44,6 @@ export function nextSession(ahead: Session[]) {
   return live.find((session) => toGo(session) > 0) ?? live[0];
 }
 
-/** What the list beside the next one is called: an earlier one is not "after" it. */
-export const laterHeading = (next: Session | undefined, listed: Session[]) =>
-  next && listed.every((session) => session.startsAt >= next.startsAt)
-    ? "After that"
-    : "Coming up";
-
 /** Every slot in order. A booking past the last slot keeps its place. */
 export function pegs(session: Session): Peg[] {
   const last = Math.max(

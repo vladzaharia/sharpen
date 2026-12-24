@@ -4,7 +4,6 @@ import {
   CalendarDays,
   CalendarPlus,
   ChartColumn,
-  History,
 } from "lucide-react";
 import {
   Actions,
@@ -20,6 +19,7 @@ import { sessionStamp } from "../../../session-clock";
 import { Task } from "../../../shell/side";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import type { OtherSession } from "../jobs";
+import { bookedOf } from "../session-status";
 import { clockParts } from "./context";
 
 export function sessionLook(session: OtherSession, zone = DEFAULT_TIMEZONE) {
@@ -128,7 +128,7 @@ export function SessionTask({
                   <DayBlock weekday={stamp.weekday} date={stamp.date} />
                   <span>
                     <strong>{item.description}</strong>
-                    {stamp.time}
+                    {stamp.time}, {bookedOf(item.booked, item.capacity)}
                   </span>
                 </button>
               </li>
@@ -150,10 +150,7 @@ export function SessionTask({
         </ul>
         <Actions className="grind-bench__glove">
           <Way to={grindPaths.sessions} search={kept} sign={CalendarDays}>
-            All sessions
-          </Way>
-          <Way to={grindPaths.history} search={kept} sign={History}>
-            Past
+            Sessions
           </Way>
           <Way to={grindPaths.reports} search={kept} sign={ChartColumn}>
             Reports

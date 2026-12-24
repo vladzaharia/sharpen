@@ -4,7 +4,6 @@ import {
   cancels,
   changedSession,
   dayWord,
-  laterHeading,
   matching,
   nextSession,
   pegs,
@@ -136,13 +135,4 @@ describe("sessions", () => {
       ),
     ).toBe(false);
   });
-});
-
-it("says Coming up when an earlier session is listed beside the next", () => {
-  const early = session("early", "2026-12-19T01:00:00Z");
-  const next = session("next", "2026-12-20T01:00:00Z");
-  const late = session("late", "2026-12-21T01:00:00Z");
-  expect(laterHeading(next, [late])).toBe("After that");
-  expect(laterHeading(next, [early, late])).toBe("Coming up");
-  expect(laterHeading(undefined, [late])).toBe("Coming up");
 });

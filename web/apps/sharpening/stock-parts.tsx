@@ -31,6 +31,7 @@ export function StockPlace({
   sign,
   fact,
   action,
+  poster,
   children,
 }: {
   id: string;
@@ -38,6 +39,7 @@ export function StockPlace({
   sign: ReactElement;
   fact?: ReactNode;
   action?: ReactNode;
+  poster?: ReactNode;
   children: ReactNode;
 }) {
   const stale = useContext(Stale);
@@ -48,11 +50,12 @@ export function StockPlace({
           id={id}
           title={title}
           paint="accent"
-          low
+          low={!poster}
           wide
           sign={sign}
           fact={fact}
           action={action}
+          poster={poster}
         >
           {stale}
           {children}
@@ -62,6 +65,7 @@ export function StockPlace({
   return (
     <>
       <PageHeading title={title}>{action}</PageHeading>
+      {poster}
       {stale}
       {children}
     </>

@@ -56,7 +56,7 @@ const GRIND: Record<string, string> = {
   "/sessions": "Sessions",
   "/schedule": "Sessions",
   "/import": "Sessions",
-  "/history": "Past sessions",
+  "/history": "Sessions",
   "/reports": "Reports",
 };
 const OFFICE: Record<string, string> = {

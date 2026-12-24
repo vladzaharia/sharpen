@@ -73,12 +73,8 @@ export function grindPlaces(
       },
       {
         ...entry(signFor("sessions"), "Sessions", link(grindPaths.sessions)),
-        words: "schedule repeat import upcoming",
-        also: [grindPaths.schedule, grindPaths.import],
-      },
-      {
-        ...entry(signFor("past"), "Past sessions", link(grindPaths.history)),
-        words: "complete correct",
+        words: "schedule repeat import upcoming past complete correct",
+        also: [grindPaths.history, grindPaths.schedule, grindPaths.import],
       },
       {
         ...entry(signFor("numbers"), "Reports", link(grindPaths.reports)),
