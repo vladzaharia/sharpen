@@ -202,7 +202,7 @@ export async function checkLeagueControls({
     const players = done.getByRole("link", { name: "Open players" });
     await players.waitFor();
     const target = new URL(await players.getAttribute("href"), origin);
-    assert.equal(target.pathname, "/players");
+    assert.equal(target.pathname, "/people");
     assert.equal(target.searchParams.get("team"), data.uploadTeams[0].id);
     assert.equal(uploads[2].check, undefined);
     assert.equal(uploads[2].kind, "roster");

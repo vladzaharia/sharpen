@@ -43,17 +43,10 @@ const names = (who: typeof member, available = capabilities) => {
 };
 const path = (item: NavItem) =>
   item.section ? `/settings/${item.section}` : item.to;
-const server = [
-  "Settings",
-  "People",
-  "Sync history",
-  "Roles",
-  "Channels",
-  "Time zone",
-];
+const server = ["Settings", "Sync history", "Roles", "Channels", "Time zone"];
 const teams = [
+  "People",
   "Teams",
-  "Players",
   "Games",
   "Suspensions",
   "League",
@@ -122,15 +115,16 @@ describe("Front Office destinations", () => {
     });
   });
 
-  it("allows Players for managers but waits for a schedule capability before showing League", () => {
+  it("allows People for managers but waits for a schedule capability before showing League", () => {
     const items = officeNavigation(manager)
       .groups.flatMap(groupItems)
       .map((item) => item.label);
-    expect(items).toContain("Players");
+    expect(items).toContain("People");
     expect(items).not.toContain("League");
     expect(items).toContain("League and rinks");
+    // Everybody stands on it, so it does not wait for a first player.
     expect(names(manager, { players: false, league: true }).Teams).toEqual(
-      teams.filter((name) => name !== "Players"),
+      teams,
     );
     expect(names(manager, { players: true, league: false }).Teams).toEqual(
       teams.filter(
@@ -144,7 +138,8 @@ describe("Front Office destinations", () => {
 
   it("removes inactive modules and their dependent links", () => {
     expect(names({ ...admin, enabledModules: ["sharpening"] })).toEqual({
-      Server: server,
+      // Without teams a sharpener's People stands with the server.
+      Server: server.toSpliced(1, 0, "People"),
       Teams: ["Teams"],
       Sharpening: [...work, ...controls.slice(0, -1)],
     });
@@ -153,11 +148,11 @@ describe("Front Office destinations", () => {
       Teams: teams,
     });
     expect(names({ ...manager, enabledModules: ["stick-puck"] })).toEqual({
-      Server: server.filter((name) => name !== "People"),
+      Server: server,
       Teams: ["Teams"],
     });
     expect(names({ ...manager, enabledModules: ["sharpening"] })).toEqual({
-      Server: server.filter((name) => name !== "People"),
+      Server: server,
       Teams: ["Teams"],
       Sharpening: controls.slice(0, -1),
     });
@@ -180,13 +175,13 @@ describe("Front Office destinations", () => {
     });
     expect(officeNavigation(who).direct?.label).toBe("This week");
     expect(names(who)).toEqual({
-      Server: server.filter((name) => name !== "People"),
+      Server: server,
       // Off, the team list stays: its switch stands on it.
       Teams: ["Teams"],
     });
     for (const path of ["/dashboard", "/settings", "/sync-history"])
       expect(dashboardOpens(path, who)).toBe(true);
-    for (const path of ["/apps/sharpening", "/games", "/profiles"])
+    for (const path of ["/apps/sharpening", "/games", "/people"])
       expect(dashboardOpens(path, who)).toBe(false);
   });
 
@@ -399,7 +394,7 @@ describe("who has the dashboard shell", () => {
       expect(dashboardOpens(path, manager), path).toBe(true);
     }
     for (const path of [
-      "/profiles",
+      "/people",
       "/profile",
       "/settings",
       "/settings/channels",
@@ -426,9 +421,9 @@ describe("who has the dashboard shell", () => {
       expect(hasDashboardShell(viewer)).toBe(true);
       expect(dashboardOpens("/sessions", viewer)).toBe(true);
     }
-    expect(
-      dashboardOpens("/profiles", { ...manager, enabledModules: [] }),
-    ).toBe(false);
+    expect(dashboardOpens("/people", { ...manager, enabledModules: [] })).toBe(
+      false,
+    );
     expect(dashboardOpens("/teams", { ...manager, enabledModules: [] })).toBe(
       true,
     );
@@ -453,7 +448,7 @@ describe("team-scoped pages", () => {
       "/games/g1",
     ])
       expect(teamScoped(path)).toBe(false);
-    for (const path of ["/games", "/players"])
+    for (const path of ["/games", "/people"])
       expect(teamScoped(path)).toBe(true);
   });
 });

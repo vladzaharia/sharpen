@@ -130,7 +130,7 @@ export async function run(browser) {
   // Six reviewed games.
   await scene(browser, "phone", "review", { progress: true }, async (page) => {
     await visitHone(page, "Reviews");
-    await heading(page, "My review");
+    await heading(page, "Reviews");
   });
   // A goalie at a drop-in that has ended, before a file is chosen.
   await scene(

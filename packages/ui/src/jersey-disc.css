@@ -1,5 +1,5 @@
 @layer components {
-  /* A fixed space in the row, including an unnumbered player. */
+  /* A fixed space in the row, the same for every player. */
   .jersey-disc {
     --plate: 2rem;
     flex: none;
@@ -21,9 +21,5 @@
   }
   .jersey-disc--92 {
     --plate: 5.75rem;
-  }
-  /* The box stays empty when a page of its own colors it. */
-  .jersey-disc--blank {
-    background: none;
   }
 }

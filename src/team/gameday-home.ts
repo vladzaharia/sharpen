@@ -1,6 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { scheduleRange } from "../core/calendar-range";
-import { namesOf, numbersOf } from "../people/facts";
+import {
+  type KnownSigns,
+  namesOf,
+  numbersOf,
+  teamSigns,
+} from "../people/facts";
 import { answersFor, goaliesIn, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
 import { contactLimits } from "./contact";
@@ -35,7 +40,13 @@ import {
   skaterRanksByPerson,
   teamPlayerKinds,
 } from "./positions";
-import { effectiveRank, type Rank, type RankRoles } from "./ranks";
+import {
+  effectiveRank,
+  NOT_WAITING,
+  type Rank,
+  type RankRoles,
+  rankInForce,
+} from "./ranks";
 import { restorable } from "./restorable";
 import { scheduleRooms, type TeamRoom, teamRooms } from "./rink/room";
 import {
@@ -764,6 +775,7 @@ export type GamedayPlayer = {
   suspended: boolean;
   /** Added by hand to this team with no account: the only players Remove from team takes off. */
   removable: boolean;
+  known: KnownSigns;
 };
 export type GamedayPlayers = {
   team: ReturnType<typeof teamRef>;
@@ -833,26 +845,22 @@ export function gamedayPlayers(
       .toArray().length
       ? sql
           .exec<{ person_id: string; rank: Rank }>(
-            "SELECT person_id, rank FROM team_rank_overrides WHERE team_id = ?",
+            `SELECT person_id, rank FROM team_rank_overrides WHERE team_id = ? AND ${NOT_WAITING}`,
             id,
           )
           .toArray()
           .map((row) => [row.person_id, row.rank])
       : [],
   );
-  const rankOf = (personId: string): Rank | null => {
-    if (!onTeamByRole(personId)) return null;
-    const held = accounts.get(personId)?.roles ?? [];
-    const holds = (role: string) => Boolean(role) && held.includes(role);
-    return (
-      overrides.get(personId) ??
-      (holds(roles.captainRoleId)
-        ? "captain"
-        : holds(roles.alternateRoleId)
-          ? "alternate"
-          : "player")
-    );
-  };
+  // Everybody listed here is on the team, by a role, by hand or by the league.
+  const rankOf = (personId: string) =>
+    rankInForce(
+      roles,
+      overrides.get(personId) ?? null,
+      accounts.get(personId)?.roles,
+      onTeamByRole(personId),
+      true,
+    ).effective;
   const suspended = new Set(
     sql
       .exec<{ person_id: string; team_id: string | null }>(
@@ -873,6 +881,7 @@ export function gamedayPlayers(
       .map((row) => row.id),
   );
   const numbers = numbersOf(sql, ids, id);
+  const signs = teamSigns(sql, ids, id);
   const members = ids.flatMap((personId) => {
     const name = named.get(personId);
     if (name === undefined || merged.has(personId)) return [];
@@ -890,6 +899,7 @@ export function gamedayPlayers(
           phones.has(personId)),
       suspended: suspended.has(personId),
       removable: removable(sql, id, personId),
+      known: signs.get(personId) as KnownSigns,
     };
     return [player];
   });

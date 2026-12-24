@@ -8,6 +8,7 @@ import {
 } from "../../../../packages/ui/src";
 import { useBoardSlot } from "../../../../packages/ui/src/board";
 import { ICE } from "../../../../packages/ui/src/ice";
+import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { firstName, markLetter } from "../day/words";
 import { arrival, type Game, type Person } from "../ops";
 import { type Line, type Spot, spotName } from "./model";
@@ -95,6 +96,8 @@ export function LineIce({
 }) {
   const spots = [...(line?.spots ?? []), ...goalies.slice(0, 1)];
   const colors = game.team?.jerseyColors?.home;
+  const names = [...people.values()].map(({ name }) => name);
+  const under = (name: string) => sweaterNameAmong(name, names);
   if (spots.some(({ at }) => !at))
     return (
       <div className="rally-board__numbers">
@@ -106,7 +109,7 @@ export function LineIce({
               id={spot.slot}
               place={spotName(spot)}
               position={spot.mark}
-              name={person ? firstName(person.name) : null}
+              name={person ? under(person.name) : null}
               number={person?.number}
               letter={markLetter(person?.mark)}
               me={isMe(game, person)}
@@ -123,7 +126,7 @@ export function LineIce({
       ? [
           {
             position: spot.at,
-            name: person ? firstName(person.name) : null,
+            name: person ? under(person.name) : null,
             number: person?.number,
             letter: letter === "C" || letter === "A" ? letter : undefined,
             state: stateOf(game, person?.id),

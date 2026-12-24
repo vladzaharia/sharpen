@@ -119,12 +119,8 @@ function Ready({
     person.lastGames.filter((game) => !team || game.teamId === team),
     zone,
   ).slice(-10);
-  const numeral =
-    (club && "numeral" in club && typeof club.numeral === "string"
-      ? club.numeral
-      : "") || person.numeral;
+  const numeral = club?.numeral || person.numeral;
   const together = person.nextTogether;
-  const first = person.name.split(" ")[0];
   const blocked = useBlocked(
     guild,
     person.personId,
@@ -258,7 +254,7 @@ function Ready({
           </div>
         ) : (
           <div className="stride-season__none">
-            <Sweater number={numeral} name={first} colors={look.dark} />
+            <Sweater number={numeral} name={person.name} colors={look.dark} />
             <Poster as="h2" lines={[person.name]} cap={0.16} />
             <div className="stride-season__stand">
               {together && (
@@ -303,7 +299,7 @@ function TeamPick({
         ...club,
         jerseyColors: mine?.teams.find(({ id }) => id === club.id)
           ?.jerseyColors,
-        numeral: person.numeral,
+        numeral: club.numeral || person.numeral,
       }))}
       team={team}
       onClose={onClose}

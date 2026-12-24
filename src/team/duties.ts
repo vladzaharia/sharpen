@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { CA_ONLY } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
+import { namesOf } from "../people/facts";
 import { noMentions } from "../protocol";
 import type { Answerer } from "./availability";
 import { onGameMerged } from "./league/game-merged";
@@ -458,19 +459,10 @@ function nextHolder(
   const turns = dutyTurns(sql, game.team_id, { duty, except: game.id });
   const candidates = (
     among
-      ? among.map((person_id) => ({
-          person_id,
-          name:
-            sql
-              .exec<{ name: string }>(
-                "SELECT name FROM people WHERE id = ?",
-                person_id,
-              )
-              .toArray()[0]?.name ?? "",
-        }))
+      ? among.map((person_id) => ({ person_id }))
       : sql
-          .exec<{ person_id: string; name: string }>(
-            "SELECT o.person_id, p.name FROM duty_optins o JOIN people p ON p.id = o.person_id WHERE o.team_id = ? AND o.duty = ?",
+          .exec<{ person_id: string }>(
+            "SELECT person_id FROM duty_optins WHERE team_id = ? AND duty = ?",
             game.team_id,
             duty,
           )
@@ -478,13 +470,19 @@ function nextHolder(
   ).filter((c) => seats.has(c.person_id) && !hard.includes(c.person_id));
   const fresh = candidates.filter((c) => !left.includes(c.person_id));
   const pool = fresh.length ? fresh : candidates;
+  const called = namesOf(
+    sql,
+    pool.map((c) => c.person_id),
+  );
   pool.sort(
     (a, b) =>
       (turns.get(a.person_id)?.turns ?? 0) -
         (turns.get(b.person_id)?.turns ?? 0) ||
       (turns.get(a.person_id)?.last ?? 0) -
         (turns.get(b.person_id)?.last ?? 0) ||
-      a.name.localeCompare(b.name) ||
+      (called.get(a.person_id) ?? "").localeCompare(
+        called.get(b.person_id) ?? "",
+      ) ||
       a.person_id.localeCompare(b.person_id),
   );
   return pool[0]?.person_id ?? null;

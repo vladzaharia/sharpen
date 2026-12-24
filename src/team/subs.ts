@@ -1,6 +1,7 @@
 import { CA_ONLY } from "../copy";
 import { subWindowOpen } from "../core/sub-window";
 import { InputError } from "../errors";
+import { namesOf } from "../people/facts";
 import { type Answerer, answersOpen } from "./availability";
 import { teamMembership } from "./league/matching";
 import { clashWith } from "./my-games";
@@ -316,15 +317,21 @@ export function subCandidates(
       ...availability(sub.personId),
     });
   }
+  const called = namesOf(sql);
+  const byName = (a: { person_id: string }, b: { person_id: string }) =>
+    (called.get(a.person_id) ?? "").localeCompare(
+      called.get(b.person_id) ?? "",
+    );
   const server = sql
     .exec<{ person_id: string; position: string; rank: number }>(
       `SELECT r.person_id, r.position, r.rank FROM position_ranks r
          JOIN player_prefs p ON p.person_id = r.person_id
          JOIN people ON people.id = r.person_id
        WHERE p.sub_requests = 'any' AND r.rank IS NOT NULL AND people.merged_into IS NULL
-       ORDER BY r.rank, people.name, r.person_id`,
+       ORDER BY r.rank, r.person_id`,
     )
-    .toArray();
+    .toArray()
+    .sort((a, b) => a.rank - b.rank || byName(a, b));
   const goalies = sql
     .exec<{ person_id: string }>(
       `SELECT k.person_id FROM player_kinds k
@@ -332,10 +339,11 @@ export function subCandidates(
          JOIN people ON people.id = k.person_id
        WHERE k.team_id = '' AND k.kind = 'goalie' AND p.sub_requests = 'any'
          AND people.merged_into IS NULL
-       ORDER BY people.name, k.person_id`,
+       ORDER BY k.person_id`,
     )
     .toArray()
-    .map((row) => ({ person_id: row.person_id, position: "G", rank: 0 }));
+    .map((row) => ({ person_id: row.person_id, position: "G", rank: 0 }))
+    .sort(byName);
   // Sub preferences may include another position than the player's regular
   // position. Keep ranked choices ahead of those extra positions.
   const extra = sql
@@ -343,9 +351,10 @@ export function subCandidates(
       `SELECT p.person_id, j.value AS position FROM player_prefs p
          JOIN people ON people.id = p.person_id, json_each(p.sub_positions) j
        WHERE p.sub_requests = 'any' AND people.merged_into IS NULL
-       ORDER BY people.name, p.person_id, j.key`,
+       ORDER BY p.person_id, j.key`,
     )
-    .toArray();
+    .toArray()
+    .sort(byName);
   for (const row of [
     ...server,
     ...(need.kind === "goalie" ? goalies : []),

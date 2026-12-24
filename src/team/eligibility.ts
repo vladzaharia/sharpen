@@ -1,7 +1,7 @@
 import { checkTeamText } from "../core/team-text";
 import { InputError } from "../errors";
 import { escapeMarkdown } from "../markdown";
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import { registeredAnswers } from "./availability";
 import type { Who } from "./games";
 import { onGameMerged } from "./league/game-merged";
@@ -161,11 +161,10 @@ export function gameApprovals(sql: Sql, gameId: string) {
       game_id: string;
       note: string;
       noted_at: number;
-      by: string | null;
+      by_id: string;
     }>(
       `SELECT a.person_id, a.game_id, a.note, a.noted_at,
-         COALESCE((SELECT p.name FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = a.noted_by),
-                  (SELECT name FROM people WHERE id = a.noted_by)) AS by
+         COALESCE((SELECT person_id FROM profiles WHERE discord_id = a.noted_by), a.noted_by) AS by_id
        FROM league_approvals a
        WHERE a.team_id = ? AND a.season_ref = ? AND a.game_id IN (?, '*')
        ORDER BY a.person_id, a.game_id = '*'`,
@@ -174,6 +173,10 @@ export function gameApprovals(sql: Sql, gameId: string) {
       game.id,
     )
     .toArray();
+  const names = namesOf(
+    sql,
+    rows.map((row) => row.by_id),
+  );
   const seen = new Set<string>();
   return rows.flatMap((row) => {
     if (seen.has(row.person_id)) return [];
@@ -183,7 +186,7 @@ export function gameApprovals(sql: Sql, gameId: string) {
         personId: row.person_id,
         scope: row.game_id === "*" ? ("season" as const) : ("game" as const),
         note: row.note,
-        by: row.by,
+        by: names.get(row.by_id) ?? null,
         at: row.noted_at,
       },
     ];

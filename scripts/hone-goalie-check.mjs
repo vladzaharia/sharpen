@@ -58,11 +58,11 @@ export function checkGoalie(capture) {
       await visitHone(page, "Overview");
       await page.locator(".hone-home").waitFor();
       assert.equal(await add.count(), 0);
-      assert.equal(await button("My review").count(), 0);
+      assert.equal(await button("Reviews").count(), 0);
       await skillPlan();
       await skill.filter({ hasText: "Finding center" }).waitFor();
       assert.equal(await add.count(), 0);
-      assert.equal(await button("My review").count(), 0);
+      assert.equal(await button("Reviews").count(), 0);
       assert.notEqual(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
@@ -96,7 +96,7 @@ export function checkGoalie(capture) {
       assert.equal(await page.getByText("Latest scrimmage").count(), 0);
       await capture(t, "goalie-home");
       await visitHone(page, "Reviews");
-      await page.getByText("No goalie footage reviewed.").waitFor();
+      await page.getByText(/No film\s*yet/).waitFor();
       await heading("What to watch for");
       assert.equal(await add.count(), 0);
       await capture(t, "start-findings");
@@ -227,9 +227,9 @@ export function checkGoalie(capture) {
     await page.getByText("Reviewed", { exact: true }).waitFor();
     await capture(t, `${id}-reviewed`);
     await button("Open review").click();
-    await heading("Goalie review");
+    await heading("Reviews");
     await capture(t, `${id}-game`);
-    await heading("Set at release");
+    await button("Skill: Set at release").waitFor();
     assert.equal(await page.locator(".hr-overall").count(), 0);
     assert.equal(
       new URL(page.url()).searchParams.get("game"),
@@ -238,7 +238,10 @@ export function checkGoalie(capture) {
         : `ice-goalie-${"b".repeat(32)}`,
     );
     assert.deepEqual(traffic.clips, []);
-    await button("Watch 0:37").first().click();
+    await page
+      .getByRole("button", { name: /^Improve, [^,]+, 0:37$/ })
+      .first()
+      .click();
     const movie = page.getByLabel("Behind the net", { exact: true });
     await movie.waitFor();
     await angleIs(page, "Goalie view");

@@ -20,7 +20,7 @@ export function ProfilePage() {
   if (!teamOn)
     return (
       <PlayerPage title={MY_PROFILE} kind="own" className="app-content">
-        <PersonalProfile selfOnly memberApp />
+        <PersonalProfile memberApp />
       </PlayerPage>
     );
   if (view === "profile" && !personId) return <OldAddress />;

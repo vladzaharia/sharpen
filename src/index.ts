@@ -137,6 +137,7 @@ import { InputError } from "./model";
 import { selectNapkin } from "./napkin-preview";
 import { accountReturn, nativeDocument } from "./native-apps";
 import { CANONICAL_ORIGIN } from "./origin";
+import { peopleAddress } from "./people/address";
 import { platformRoute } from "./platform-routes";
 import { playerActionRoute } from "./player-action-routes";
 import { playerRoute } from "./player-routes";
@@ -402,6 +403,8 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   const owner = ownerOf(path + url.search);
   const page = path === "/apps" || owner === "admin" || dashboardPage(path);
   if (!page) return null;
+  const moved = peopleAddress(path, url.searchParams);
+  if (moved) return Response.redirect(`${url.origin}${moved}`, 301);
   // One's own profile asked off Stride opens beside Home: installed Stride claims its own address.
   if (path === "/profile" && owner === "player" && role !== "player") {
     const query = new URLSearchParams(url.search);

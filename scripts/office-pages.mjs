@@ -5,8 +5,7 @@ const team = "/teams/5c4533ae-612f-4a56-9e89-249a55dac16c";
 
 export const officePaths = [
   ["this week", "/dashboard"],
-  ["players", "/players"],
-  ["members", "/profiles"],
+  ["people", "/people"],
   ["teams", "/teams"],
   ["a team", team],
   ["suspensions", `${team}?part=discipline`],

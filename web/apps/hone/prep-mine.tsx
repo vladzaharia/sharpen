@@ -12,6 +12,7 @@ import {
   Strip,
 } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { REVIEWS } from "../../../src/copy";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneGame, Recap } from "../../../src/team/coaching/view";
 import { previewDrill } from "../../../src/training/practice";
@@ -438,7 +439,7 @@ function More({
           sign={<UserRound />}
           onClick={() => open({ name: "review", game: game.id })}
         >
-          My review
+          {REVIEWS}
         </Action>
       )}
       {replay && surface.replay && (

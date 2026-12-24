@@ -1,4 +1,4 @@
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import { answersFor, goaliesIn, seated } from "../team/availability";
 import { teamMemberIds } from "../team/card";
 import { startMinimum, suspendedAmong } from "../team/eligibility";
@@ -44,15 +44,7 @@ export function benchSheets(
       numbersOf(sql, [...ids], team),
     ]),
   );
-  const players = new Map(
-    sql
-      .exec<{ id: string; name: string }>(
-        "SELECT id, name FROM people WHERE id IN (SELECT value FROM json_each(?))",
-        JSON.stringify([...ids]),
-      )
-      .toArray()
-      .map((player) => [player.id, player]),
-  );
+  const players = namesOf(sql, [...ids]);
   for (const [gameId, publication] of publications) {
     if (!publication.at) continue;
     const bench = publication.lines.flatMap((line) => {
@@ -63,7 +55,7 @@ export function benchSheets(
         const player = players.get(spot.personId);
         const number = numbers.get(teams.get(gameId)!)?.get(spot.personId);
         return player
-          ? [number && `#${number}`, player.name].filter(Boolean).join(" ")
+          ? [number && `#${number}`, player].filter(Boolean).join(" ")
           : "Open";
       });
       return [

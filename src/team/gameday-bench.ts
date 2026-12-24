@@ -6,7 +6,7 @@ import {
 } from "../copy";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
-import { numbersOf } from "../people/facts";
+import { namesOf, numbersOf } from "../people/facts";
 import {
   changeAnnouncement,
   gameAnnouncements,
@@ -177,8 +177,11 @@ const text = (value: unknown, field: string): string => {
   return value;
 };
 
-const nameOrEmpty = (sql: Sql, personId: string) =>
-  personNameOf(sql, personId) ?? "";
+/** Everybody's names, read once for a view that lists them; "" for an id that is nobody's. */
+function nameReader(sql: Sql) {
+  const names = namesOf(sql);
+  return (personId: string) => names.get(personId) ?? "";
+}
 
 /** The one rule for whether a manager or administrator acting for a team sees a player's number. Owner decision: they do. */
 const managerSeesPhone = () => true;
@@ -206,6 +209,7 @@ function dutySeason(
   now: number,
   links?: GamedayLinks,
 ) {
+  const nameIn = nameReader(sql);
   const numbers = numbersOf(sql, undefined, team);
   const games = sql
     .exec<GameRow & Record<string, SqlStorageValue>>(
@@ -243,7 +247,7 @@ function dutySeason(
         ...held.get(row.game_id),
         [row.duty]: {
           personId: row.person_id,
-          name: nameOrEmpty(sql, row.person_id),
+          name: nameIn(row.person_id),
           number: numbers.get(row.person_id) ?? "",
         },
       });
@@ -286,6 +290,7 @@ export function duties(
   now: number,
   links?: GamedayLinks,
 ) {
+  const nameIn = nameReader(sql);
   const { team } = open(sql, caller, input.team);
   const game = teamGame(sql, team, input.game);
   const mayEdit = answersOpen(game, now);
@@ -305,9 +310,7 @@ export function duties(
         duty,
         /** Nobody brings it this time. */
         skipped: skipped.includes(duty),
-        holder: personId
-          ? { personId, name: nameOrEmpty(sql, personId) }
-          : null,
+        holder: personId ? { personId, name: nameIn(personId) } : null,
         /** The version a set must name as expectedVersion; null while the duty was never set. */
         version: dutyVersion(sql, game.id, duty),
         mayEdit,
@@ -321,7 +324,7 @@ export function duties(
     /** Who may be given a duty: players who are in and hold a seat. */
     eligible: [...seated(sql, game.id)].map((personId) => ({
       personId,
-      name: nameOrEmpty(sql, personId),
+      name: nameIn(personId),
       /** They hear of it on Discord. */
       told: reached(sql, personId),
     })),
@@ -330,7 +333,7 @@ export function duties(
       .filter((m) => m.discord || m.league || m.manual)
       .map(({ personId }) => ({
         personId,
-        name: nameOrEmpty(sql, personId),
+        name: nameIn(personId),
         number: numbers.get(personId) ?? "",
         turns: turns.get(personId)?.turns ?? 0,
         last: turns.get(personId)?.begun ?? null,
@@ -350,11 +353,12 @@ export function duties(
 
 /** The sub list as the read and every sub action show it, with the version a save must name. */
 function subListView(sql: Sql, team: string) {
+  const nameIn = nameReader(sql);
   const numbers = numbersOf(sql, undefined, team);
   return {
     list: teamSubs(sql, team).map((sub) => ({
       ...sub,
-      name: nameOrEmpty(sql, sub.personId),
+      name: nameIn(sub.personId),
       numeral: numbers.get(sub.personId) ?? "",
     })),
     version: subListVersion(sql, team),
@@ -371,6 +375,7 @@ export function subs(
   input: { team: unknown; game?: unknown },
   now: number,
 ) {
+  const nameIn = nameReader(sql);
   const { team, access } = open(sql, caller, input.team);
   const game =
     input.game === null || input.game === undefined
@@ -379,7 +384,7 @@ export function subs(
   const numbers = numbersOf(sql, undefined, team);
   const named = <T extends { personId: string }>(row: T) => ({
     ...row,
-    name: nameOrEmpty(sql, row.personId),
+    name: nameIn(row.personId),
   });
   const kinds = teamPlayerKinds(sql, team);
   const ranked =
@@ -391,7 +396,7 @@ export function subs(
     ).map(({ position }) => position);
   const person = (personId: string) => ({
     personId,
-    name: nameOrEmpty(sql, personId),
+    name: nameIn(personId),
     numeral: numbers.get(personId) ?? "",
     positions: positionsOf(personId),
   });
@@ -403,18 +408,23 @@ export function subs(
     ...teamMembership(sql, team).map((m) => m.personId),
   ]);
   const profiles = sql
-    .exec<{ person_id: string; name: string; number: string }>(
-      `SELECT profiles.person_id, people.name, people.number FROM profiles JOIN people ON people.id = profiles.person_id
-       WHERE people.merged_into IS NULL ORDER BY people.name, people.id`,
+    .exec<{ person_id: string }>(
+      `SELECT DISTINCT profiles.person_id FROM profiles JOIN people ON people.id = profiles.person_id
+       WHERE people.merged_into IS NULL`,
     )
     .toArray()
     .filter((row) => !skip.has(row.person_id));
-  const addable = profiles.map((row) => ({
-    personId: row.person_id,
-    name: row.name,
-    numeral: numbers.get(row.person_id) ?? "",
-    positions: positionsOf(row.person_id),
-  }));
+  const addable = profiles
+    .map((row) => ({
+      personId: row.person_id,
+      name: nameIn(row.person_id),
+      numeral: numbers.get(row.person_id) ?? "",
+      positions: positionsOf(row.person_id),
+    }))
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) || a.personId.localeCompare(b.personId),
+    );
   return {
     now,
     ...subListView(sql, team),
@@ -462,7 +472,7 @@ export function subs(
               !ended && ask.current
                 ? {
                     ...ask.current,
-                    name: nameOrEmpty(sql, ask.current.personId),
+                    name: nameIn(ask.current.personId),
                   }
                 : null,
             askedPeople: roster.asked.map((entry) => ({
@@ -479,7 +489,7 @@ export function subs(
             acceptedBy: roster.accepted
               ? {
                   personId: roster.accepted,
-                  name: nameOrEmpty(sql, roster.accepted),
+                  name: nameIn(roster.accepted),
                   numeral: numbers.get(roster.accepted) ?? "",
                 }
               : null,

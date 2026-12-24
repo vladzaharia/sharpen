@@ -845,9 +845,9 @@ export function PlayerWorkSheet({
           profile={
             <Link
               className="button button--quiet icon-button"
-              to="/profile"
+              to="/people"
               search={scopedSearch(search, context.guildId, {
-                id: profile.discord_id,
+                player: profile.discord_id,
               })}
               disabled={busy}
               aria-label={`Open ${name} in Front Office`}

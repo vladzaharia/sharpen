@@ -249,8 +249,8 @@ function People({
             <tr key={person.id} data-wear={wearOf(person.id)}>
               <th scope="row">
                 <Link
-                  to="/profile"
-                  search={{ ...scopedSearch(search, guild), id: person.id }}
+                  to="/people"
+                  search={{ ...scopedSearch(search, guild), player: person.id }}
                 >
                   {person.name}
                 </Link>

@@ -4,6 +4,7 @@ import {
   announcementTextError,
 } from "../core/game-announcements";
 import { InputError } from "../errors";
+import { spellingsOf } from "../people/facts";
 import type { Who } from "./games";
 import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
@@ -35,7 +36,7 @@ type Row = {
   game_id: string;
   text: string;
   updated_by: string;
-  name: string | null;
+  writer_id: string | null;
   created_at: number;
   updated_at: number;
   version: number;
@@ -43,9 +44,8 @@ type Row = {
   sender: string | null;
 };
 
-/** Only the latest writer's current roster name may appear. Never fall back to account details. */
-function author(row: Row, members: Set<string>) {
-  const name = row.name?.trim();
+/** The latest writer, while on the team, by the name every other screen shows. Never an id or an address. */
+function author(row: Row, name: string | undefined, members: Set<string>) {
   return name &&
     members.has(row.updated_by) &&
     name !== row.updated_by &&
@@ -77,7 +77,7 @@ export function gameAnnouncements(
 ): GameAnnouncement[] {
   const rows = sql
     .exec<Row>(
-      `SELECT a.id, a.game_id, a.text, a.updated_by, p.name, a.created_at, a.updated_at, a.version,
+      `SELECT a.id, a.game_id, a.text, a.updated_by, p.id AS writer_id, a.created_at, a.updated_at, a.version,
              writer.discord_id AS sender, d.version IS NOT NULL AS dismissed
      ${ACTIVE_ANNOUNCEMENTS}
      LEFT JOIN people p ON p.id = a.updated_by AND p.merged_into IS NULL
@@ -91,12 +91,16 @@ export function gameAnnouncements(
     .toArray();
   if (!rows.length) return [];
   const members = new Set(teamMembership(sql, teamId).map((m) => m.personId));
+  const names = spellingsOf(
+    sql,
+    rows.flatMap((row) => (row.writer_id ? [row.writer_id] : [])),
+  );
   return rows.map((row) => ({
     id: row.id,
     gameId: row.game_id,
     text: row.text,
     audience: "team",
-    by: author(row, members),
+    by: author(row, names.get(row.writer_id ?? "")?.[0], members),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     version: row.version,

@@ -66,7 +66,7 @@ export function ReviewLink({ props, subject, date }: Selection) {
       disabled={busy}
       onClick={() => go("review", date?.id, player)}
     >
-      {player ? "Player review" : "My review"}
+      Reviews
       <ArrowRight size={16} aria-hidden />
     </Button>
   );
@@ -607,7 +607,7 @@ export function Reports({
           action={
             stale ? (
               <Button disabled={busy} onClick={() => change({})}>
-                Show reports
+                Show reviews
               </Button>
             ) : (
               <Button

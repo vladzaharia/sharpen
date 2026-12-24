@@ -227,7 +227,7 @@ type RowFacts = {
   answers: Map<string, AnswerRow>;
   duties: ReturnType<typeof dutiesHeldBy>;
   spots: Map<string, Spot>;
-  mvps: Map<string, string>;
+  mvps: ReturnType<typeof mvpNames>;
   noShows: Set<string>;
   clashes: Map<string, CardGame>;
   app: AppFacts;
@@ -396,7 +396,10 @@ export function gameRow(
             goalsAgainst: row.goals_against,
             decidedIn: row.decided_in,
             forfeit: row.status === "forfeit",
-            mvp: guest ? null : (facts.mvps.get(row.id) ?? null),
+            mvp: guest ? null : (facts.mvps.get(row.id)?.name ?? null),
+            mvpPersonId: guest
+              ? null
+              : (facts.mvps.get(row.id)?.personId ?? null),
           }
         : null,
     mark: state === "final" && facts.noShows.has(row.id) ? NO_SHOW : null,

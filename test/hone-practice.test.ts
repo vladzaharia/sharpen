@@ -4,6 +4,7 @@ import { deviceKey } from "../src/mobile/model";
 import { deviceTraining } from "../src/mobile/training";
 import { playerTeams } from "../src/player/games";
 import { changeBlock } from "../src/team/blocks";
+import { pickedName } from "../src/team/coaching/discord-sessions";
 import {
   applyPractice,
   notePassed,
@@ -53,7 +54,16 @@ function grant(
   id: string,
   rank: "captain" | "alternate" | "player" | null,
 ) {
-  setOverride(sql, { administrator: true }, "t", `t-${id}`, rank, "test");
+  setOverride(
+    sql,
+    { administrator: true },
+    "t",
+    `t-${id}`,
+    rank,
+    "test",
+    undefined,
+    { captainRoleId: "", alternateRoleId: "" },
+  );
 }
 function publish(
   sql: SqlStorage,
@@ -81,6 +91,16 @@ function run(check: (sql: SqlStorage, storage: DurableObjectStorage) => void) {
   });
 }
 describe("Training in the Workshop", () => {
+  it("names somebody picked from another team as every screen does", () =>
+    run((sql) => {
+      sql.exec("UPDATE people SET name='Kim Lee' WHERE id='t-d'");
+      sql.exec("UPDATE profiles SET person_id='t-d' WHERE discord_id='d'");
+      const sent = { d: { nick: "kimbo" }, x: { nick: "Sam" } };
+      const data = { resolved: { members: sent } };
+      expect(pickedName(sql, data, "d")).toBe("Kim Lee");
+      expect(pickedName(sql, data, "x")).toBe("Sam");
+      expect(pickedName(sql, {}, "x")).toBe("<@x>");
+    }));
   it("requires a linked, current captain or alternate in the same team for private history", () =>
     run((sql, storage) => {
       const actor = { ...user("a"), guildId, admin: false, review: false };

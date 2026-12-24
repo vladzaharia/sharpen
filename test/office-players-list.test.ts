@@ -97,7 +97,7 @@ describe("the player list", () => {
           suggestions: [suggestion({ claim: true })],
         }),
       )?.word,
-    ).toBe("Claimed");
+    ).toBe("Waiting");
   });
 
   it("puts decisions first and sorts by a pressed heading", () => {

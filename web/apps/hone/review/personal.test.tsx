@@ -19,6 +19,17 @@ vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("../../../rinks/browse", () => ({
   useRinkBrowser: () => ({ show: vi.fn() }),
 }));
+vi.mock("../film/still", async (original) => ({
+  ...(await original<object>()),
+  FilmStill: () => null,
+}));
+vi.mock("./frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("../../../shell/stage", async (actual) => ({
   ...(await actual<typeof import("../../../shell/stage")>()),
@@ -364,7 +375,7 @@ describe("personal coaching", () => {
     const header = () =>
       renderToStaticMarkup(
         <PlayerReview surface={props} game={recent.id} />,
-      ).split("</header>")[0];
+      ).split("hr-bio")[1];
     expect(header()).toContain("Jersey 12");
     expect(header()).toContain("Blue");
     const staff = { ...props, staff: true };

@@ -317,6 +317,8 @@ describe("a refused number", () => {
     inServer(({ sql, member }) => {
       const player = member("1", ["b"]);
       const cap = member("2", ["b", "cap"]);
+      // A saver nobody knows a name for is named by their role.
+      sql.exec("UPDATE members SET name = '' WHERE id = '2'");
       setPhone(sql, cap, player, "4155550132", DAY, {
         ...told,
         guildName: "Pond *Hockey*",
@@ -404,6 +406,7 @@ describe("a refused number", () => {
     inServer(({ sql, member }) => {
       const player = member("1", ["b"]);
       const alt = member("3", ["b", "alt"]);
+      sql.exec("UPDATE members SET name = '' WHERE id = '3'");
       setPhone(sql, alt, player, "4155550132", DAY, told);
       setPhone(sql, "mgr", player, "4155550133", DAY + 86400, {
         roles,

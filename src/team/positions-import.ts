@@ -1,6 +1,6 @@
 import { NO_FIRST_CHOICE, RANK_TWICE } from "../copy";
 import { InputError } from "../errors";
-import { numbersOf, sameNumber } from "../people/facts";
+import { numbersOf, sameNumber, spellingsOf } from "../people/facts";
 import { normalizeName, scoreCandidate } from "./league/matching";
 import {
   importMayReplace,
@@ -196,23 +196,26 @@ const folded = (text: string) => text.trim().toLowerCase();
 /** Everyone an import can reach: people not merged away, each carrying the names of those merged into them. */
 export function livePool(sql: Sql): Pool[] {
   const live = sql
-    .exec<Omit<Pool, "merged">>(
-      `SELECT people.id, people.name, people.number, members.name AS member
+    .exec<Omit<Pool, "name" | "merged">>(
+      `SELECT people.id, people.number, members.name AS member
        FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id
        WHERE people.merged_into IS NULL
          AND NOT EXISTS (SELECT 1 FROM review_flags WHERE subject = 'person:' || people.id AND flag = 'ignore')`,
     )
     .toArray();
   const numbers = numbersOf(sql);
+  // Every person's names, the one they go by first.
+  const spelled = spellingsOf(sql);
   const pool: Pool[] = live.map((person) => ({
     ...person,
+    name: spelled.get(person.id)?.[0] ?? "",
     number: numbers.get(person.id) ?? "",
   }));
   const byId = new Map(pool.map((person) => [person.id, person]));
   const into = new Map(
     sql
-      .exec<{ id: string; name: string; merged_into: string }>(
-        "SELECT id, name, merged_into FROM people WHERE merged_into IS NOT NULL",
+      .exec<{ id: string; merged_into: string }>(
+        "SELECT id, merged_into FROM people WHERE merged_into IS NOT NULL",
       )
       .toArray()
       .map((row) => [row.id, row] as const),
@@ -222,8 +225,9 @@ export function livePool(sql: Sql): Pool[] {
     for (let hops = 0; target && into.has(target) && hops < 50; hops++)
       target = into.get(target)?.merged_into;
     const survivor = target ? byId.get(target) : undefined;
-    if (survivor && row.name)
-      survivor.merged = [...(survivor.merged ?? []), row.name];
+    const names = spelled.get(row.id) ?? [];
+    if (survivor && names.length)
+      survivor.merged = [...(survivor.merged ?? []), ...names];
   }
   return pool;
 }

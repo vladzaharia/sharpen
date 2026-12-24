@@ -1,4 +1,3 @@
-import type { Access } from "../core/access";
 import { InputError } from "../model";
 import { leagueRoster as currentRoster } from "./league/matching";
 
@@ -32,8 +31,13 @@ function standing(
       personId,
     )
     .toArray()[0];
+  const named = () =>
+    ranksReady(sql) &&
+    (addedByHand(sql, personId, teamId) ||
+      (leagueRoster ?? currentRoster(sql))(personId, teamId));
+  // Without an account nothing opens, but the person may be on the team and hold a letter.
   if (!profile)
-    return { account: false, onTeam: false, byRole: false, roles: [] };
+    return { account: false, onTeam: named(), byRole: false, roles: [] };
   const held = roles ?? (JSON.parse(profile.roles) as string[]);
   const teamRoles = sql
     .exec<{ role_id: string }>(
@@ -44,11 +48,7 @@ function standing(
   const byRole = teamRoles.some((row) => held.includes(row.role_id));
   return {
     account: true,
-    onTeam:
-      byRole ||
-      (ranksReady(sql) &&
-        (addedByHand(sql, personId, teamId) ||
-          (leagueRoster ?? currentRoster(sql))(personId, teamId))),
+    onTeam: byRole || named(),
     byRole,
     roles: held,
   };
@@ -74,15 +74,23 @@ const ranksReady = (sql: Sql) =>
     .exec("SELECT 1 FROM sqlite_master WHERE name = 'team_rank_overrides'")
     .toArray().length > 0;
 
+/**
+ * A letter given before its person had an account, and not confirmed since, is marked on
+ * `set_by`. It gives no right: a manager confirms it, or names it when linking the account.
+ */
+export const WAITING = "waiting:";
+/** For readers that take the stored letters in one read: only those that may be in force. */
+export const NOT_WAITING = `set_by NOT LIKE '${WAITING}%'`;
+
 function override(sql: Sql, teamId: string, personId: string) {
   if (!ranksReady(sql)) return undefined;
   return sql
-    .exec<{ rank: Rank }>(
-      "SELECT rank FROM team_rank_overrides WHERE team_id = ? AND person_id = ?",
+    .exec<{ rank: Rank; set_by: string }>(
+      "SELECT rank, set_by FROM team_rank_overrides WHERE team_id = ? AND person_id = ?",
       teamId,
       personId,
     )
-    .toArray()[0]?.rank;
+    .toArray()[0];
 }
 
 export type RankDetail = {
@@ -90,10 +98,37 @@ export type RankDetail = {
   onTeam: boolean;
   /** The stored override, applied or not. */
   override: Rank | null;
+  /** The override is a letter that needs an account or a manager's confirmation first. */
+  waits: boolean;
   /** The rank the roles give, ignoring any override; null without a team role. */
   fromRoles: Rank | null;
   effective: Rank | null;
 };
+
+/**
+ * The one rule for the rank in force, over facts the caller has read: it needs an
+ * account and a place on the team. `held` is undefined without an account.
+ */
+export function rankInForce(
+  settings: RankRoles,
+  set: Rank | null,
+  held: readonly string[] | undefined,
+  byRole: boolean,
+  onTeam: boolean,
+): { fromRoles: Rank | null; effective: Rank | null } {
+  const holds = (id: string) => Boolean(id) && !!held?.includes(id);
+  const fromRoles: Rank | null = !byRole
+    ? null
+    : holds(settings.captainRoleId)
+      ? "captain"
+      : holds(settings.alternateRoleId)
+        ? "alternate"
+        : "player";
+  return {
+    fromRoles,
+    effective: held && onTeam ? (set ?? fromRoles ?? "player") : null,
+  };
+}
 
 /** Every step of design 4.4 for one member, kept apart so a screen can show the override beside the role default. */
 export function rankDetail(
@@ -105,22 +140,24 @@ export function rankDetail(
   leagueRoster?: LeagueRoster,
 ): RankDetail {
   const who = standing(sql, personId, teamId, roles, leagueRoster);
-  const set = override(sql, teamId, personId) ?? null;
-  const holds = (id: string) => Boolean(id) && who.roles.includes(id);
-  const fromRoles: Rank | null = !who.byRole
-    ? null
-    : holds(settings.captainRoleId)
-      ? "captain"
-      : holds(settings.alternateRoleId)
-        ? "alternate"
-        : "player";
+  const stored = override(sql, teamId, personId);
+  const set = stored?.rank ?? null;
+  const waits =
+    !!set &&
+    set !== "player" &&
+    (!who.account || !!stored?.set_by.startsWith(WAITING));
   return {
     account: who.account,
     onTeam: who.onTeam,
     override: set,
-    fromRoles,
-    effective:
-      who.account && who.onTeam ? (set ?? fromRoles ?? "player") : null,
+    waits,
+    ...rankInForce(
+      settings,
+      waits ? null : set,
+      who.account ? who.roles : undefined,
+      who.byRole,
+      who.onTeam,
+    ),
   };
 }
 
@@ -165,21 +202,23 @@ export function effectiveRank(
 }
 
 /**
- * Sets (or, with `null`, clears) a member's rank override. Administrators only;
- * a rank can be given only to a member who is on the team. Clearing is always
+ * Sets (or, with `null`, clears) a member's rank override. Managers and administrators;
+ * setting the letter that waits again confirms it, once there is an account. A rank can be given only to a member who is on the team. Clearing is always
  * allowed, so an inactive override can be removed. The write and its audit row share the caller's transaction.
  */
 export function setOverride(
   sql: Sql,
-  access: Pick<Access, "administrator">,
+  access: { administrator: boolean; manager?: boolean },
   teamId: string,
   personId: string,
   rank: Rank | null,
   actorId: string,
-  leagueRoster?: LeagueRoster,
+  leagueRoster: LeagueRoster | undefined,
+  /** The server's rank roles: "None" beside a waiting letter is stored where one of them would give a letter. */
+  settings: RankRoles,
 ) {
-  if (!access.administrator)
-    throw new InputError("Only an administrator can change a rank.");
+  if (!access.administrator && !access.manager)
+    throw new InputError("Only a manager can change a rank.");
   if (!ranksReady(sql)) throw new InputError("Ranks are unavailable.");
   if (rank !== null && !RANKS.includes(rank))
     throw new InputError("Choose a rank.");
@@ -187,13 +226,27 @@ export function setOverride(
     .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", teamId)
     .toArray()[0];
   if (!team) throw new InputError("Team not found.");
-  const before = override(sql, teamId, personId) ?? null;
-  if (
-    rank !== null &&
-    !standing(sql, personId, teamId, undefined, leagueRoster).onTeam
-  )
+  const stored = override(sql, teamId, personId);
+  const before = stored?.rank ?? null;
+  const who = standing(sql, personId, teamId, undefined, leagueRoster);
+  if (rank !== null && !who.onTeam)
     throw new InputError(`Not on ${team.name}.`);
-  if (rank === before) return;
+  // Without an account there are no roles to overrule: "Player" just clears the letter.
+  // "None" beside a letter that waits clears it too, unless a role would then give one.
+  const waiting =
+    stored?.set_by.startsWith(WAITING) && stored.rank !== "player";
+  if (rank === "player" && (!who.account || waiting)) {
+    const roleGives = rankInForce(
+      settings,
+      null,
+      who.account ? who.roles : undefined,
+      who.byRole,
+      who.onTeam,
+    ).fromRoles;
+    if (roleGives !== "captain" && roleGives !== "alternate") rank = null;
+  }
+  const confirms = who.account && !!stored?.set_by.startsWith(WAITING);
+  if (rank === before && !confirms) return;
   if (rank === null)
     sql.exec(
       "DELETE FROM team_rank_overrides WHERE team_id = ? AND person_id = ?",
@@ -206,7 +259,7 @@ export function setOverride(
       teamId,
       personId,
       rank,
-      actorId,
+      who.account ? actorId : `${WAITING}${actorId}`,
       Date.now(),
     );
   sql.exec(

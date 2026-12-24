@@ -141,7 +141,7 @@ function Profile({ me, onClose, host }: Props & { me: Read<PlayerMe> }) {
       <div className="stride-profile-sheet__head" {...paintProps(look.hero)}>
         <Sweater
           number={number}
-          name={name?.split(" ")[0]}
+          name={name}
           label={[name, number].filter(Boolean).join(", ")}
           colors={look.dark}
         />

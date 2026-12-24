@@ -62,6 +62,7 @@ import { escapeMarkdown, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { alertRef, claimAlert, raiseAlert, resolveAlert } from "./alerts";
 import {
@@ -107,12 +108,8 @@ const noon = (date: string, zone: string) =>
     plainTime: "12:00",
   }).epochMilliseconds / 1000;
 
-const nameOf = (sql: Sql, personId: string) =>
-  escapeMarkdown(
-    sql
-      .exec<{ name: string }>("SELECT name FROM people WHERE id = ?", personId)
-      .toArray()[0]?.name ?? DISC_PLAYER,
-  );
+const titleName = (sql: Sql, personId: string) =>
+  escapeMarkdown(nameOf(sql, personId));
 
 const versus = (sql: Sql, gameId: string) => {
   const game = sql
@@ -396,7 +393,7 @@ export function detectDiscipline(core: Core, now: number) {
     const item = standing(sql, personId).items.find((i) => i.id === row.id);
     const covered = item?.covered ?? [];
     const first = covered[0] ? versus(sql, covered[0]) : undefined;
-    const name = nameOf(sql, personId);
+    const name = titleName(sql, personId);
     const teamId = row.team_id;
     if (teamId) want("suspension", `susp:${row.id}`);
     const lines = [
@@ -506,7 +503,7 @@ export function detectDiscipline(core: Core, now: number) {
       teamId: event.team_id,
       gameId: event.game_id,
       key: `warn:${event.id}`,
-      title: `${textEmoji("susp_likely")} ${DISC_LIKELY} · ${nameOf(sql, event.person_id)}`,
+      title: `${textEmoji("susp_likely")} ${DISC_LIKELY} · ${titleName(sql, event.person_id)}`,
       lines: [
         ...(game
           ? [`${textEmoji("game")} ${game.name} · <t:${game.at}:D>`]
@@ -556,7 +553,7 @@ export function detectDiscipline(core: Core, now: number) {
       key: `pen:${pen.id}`,
       title: unlinked
         ? `${textEmoji("link_suggested")} ${DISC_UNLINKED} · ${escapeMarkdown(pen.sheet_name || DISC_PLAYER)}`
-        : `${textEmoji("pen_unknown")} ${DISC_CHECK} · ${nameOf(sql, pen.person_id as string)}`,
+        : `${textEmoji("pen_unknown")} ${DISC_CHECK} · ${titleName(sql, pen.person_id as string)}`,
       lines: [
         [
           unlinked && pen.class !== "unknown"

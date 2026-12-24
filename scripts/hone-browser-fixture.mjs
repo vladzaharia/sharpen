@@ -1025,6 +1025,7 @@ export async function mockHone(
                 positions: ["C"],
                 suspended: false,
                 hasContact: false,
+                known: { discord: p.name, league: null, missing: null },
               })),
             },
           ],

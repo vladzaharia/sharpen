@@ -247,6 +247,10 @@ export const RULES = {
           node.attributes.some((one) => one.name?.name === "views"),
       ).slice(1),
   },
+  sweaters: {
+    say: "a sweater takes the whole name: sweaterName writes the surname",
+    find: sweaterNamesIn,
+  },
   segmented: {
     say: "a value in a form is Segmented from packages/ui, not web/team/segmented.tsx",
     find: ({ nodes }) =>
@@ -320,6 +324,27 @@ export const WAITING = {
     "web/positions.tsx": 1,
   },
 };
+
+/** The name of a sweater cut down by its caller, which only the sweater itself may do. */
+function sweaterNamesIn({ nodes }) {
+  const cuts = /^(firstName|lastName|split)$/;
+  return nodes
+    .filter(
+      (node) =>
+        node.type === "JSXOpeningElement" && /Sweater/.test(node.name.name),
+    )
+    .flatMap((node) =>
+      starts(
+        node.attributes.filter((one) => one.name?.name === "name"),
+        (one) =>
+          [...walk(one.value)].some((part) =>
+            part.type === "CallExpression"
+              ? cuts.test(nameOf(part.callee.property ?? part.callee))
+              : /^(first|last)$/.test(part.name),
+          ),
+      ),
+    );
+}
 
 /** The breaks of one file: `{ rule, line }`. The path uses slashes, from the root. */
 export function breaks(path, text) {
