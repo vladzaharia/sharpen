@@ -85,26 +85,21 @@ describe("the one form of dates and times", () => {
     expect(gameDay(game, now - 86_401, LA)).toBe("Sat Dec 26");
     expect(dayWord(game, now - 86_401, LA)).toBe("Sat");
     expect(dayWord(game, now - 6 * 86_400, LA)).toBe("Sat");
-    expect(dayWord(game, now - 7 * 86_400, LA)).toBe("Sat 26");
+    expect(dayWord(game, now - 7 * 86_400, LA)).toBe("Dec 26");
     expect(dayWord(game, now + 3 * 86_400, LA)).toBe("Sat 26");
   });
-  it("keeps the month once a number alone could mean two days", () => {
+  it("names the month from the seventh day on, and across a month", () => {
     const now = at("2026-12-23T12:00:00-08:00");
     const away = (days: number) => dayWord(now + days * 86_400, now, LA);
-    expect([6, 7, 26, 27, 40].map(away)).toEqual([
+    expect([6, 7, 26, 40].map(away)).toEqual([
       "Tue",
-      "Wed 30",
-      "Mon 18",
-      "Jan 19, 2027",
+      "Dec 30",
+      "Jan 18, 2027",
       "Feb 1, 2027",
     ]);
-    expect([-6, -7, -26, -27, -40].map(away)).toEqual([
-      "Thu 17",
-      "Wed 16",
-      "Fri 27",
-      "Nov 26",
-      "Nov 13",
-    ]);
+    expect([-6, -7, -40].map(away)).toEqual(["Thu 17", "Dec 16", "Nov 13"]);
+    const early = at("2027-03-02T12:00:00-08:00");
+    expect(dayWord(early - 3 * 86_400, early, LA)).toBe("Feb 27");
   });
   it("says from when, and until when", () => {
     expect(plain(range(game, game + 4500, LA))).toBe("7:15–8:30 PM");

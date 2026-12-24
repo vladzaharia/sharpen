@@ -30,7 +30,7 @@ export function useNextGames(on: boolean) {
   return data && next;
 }
 
-/** "Thu 9:30 PM", or with the date when it is more than six days off. */
+/** "Thu 9:30 PM", or "Dec 30 9:30 PM" from the seventh day on. */
 export function gameTime(startsAt: number, timeZone = DEFAULT_TIMEZONE) {
   const now = Date.now() / 1000;
   return `${dayWord(startsAt, now, timeZone)} ${clock(startsAt, timeZone)}`;

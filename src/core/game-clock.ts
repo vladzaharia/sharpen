@@ -139,10 +139,8 @@ export const gameDay = (
   now: number,
   timeZone = DEFAULT_TIMEZONE,
 ) => nearDay(seconds, now, timeZone) ?? dayLabel(seconds, now, timeZone);
-/** How near a day must be for "Wed 27" to mean only one day. */
-const ONE_MONTH = 27;
-/** "Tonight", "Today", "Tomorrow", "Sun" within the week to come, "Wed 23"
- * while fewer than 27 days away either way, else "Jan 27". */
+/** "Tonight", "Today", "Tomorrow", "Sun" within the six days to come, "Wed 23"
+ * within the six days past of this month, else "Jan 27". */
 export function dayWord(
   seconds: number,
   now: number,
@@ -151,8 +149,9 @@ export function dayWord(
   const near = nearDay(seconds, now, timeZone);
   if (near) return near;
   const days = daysAway(seconds, now, timeZone);
-  if (days > 0 && days < 7) return weekdayOf(gameDateTime(seconds, timeZone));
-  return Math.abs(days) < ONE_MONTH
+  const date = gameDateTime(seconds, timeZone);
+  if (days > 0 && days < 7) return weekdayOf(date);
+  return Math.abs(days) < 7 && date.month === gameDateTime(now, timeZone).month
     ? shortDay(seconds, timeZone)
     : monthDay(seconds, now, timeZone);
 }
