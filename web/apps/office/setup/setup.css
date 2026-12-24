@@ -327,7 +327,8 @@
     min-height: calc(100dvh - 1px);
     margin-inline: auto;
     /* The header lies on the page: the ice starts below it. */
-    padding: calc(var(--head, 56px) + var(--safe-top, 0px) + var(--space)) var(--space) 0;
+    padding: calc(var(--head, 56px) + var(--safe-top, 0px) + var(--space))
+      var(--space) 0;
     /* The fact starts where the ice and the buttons do. */
     .ui-band__field {
       padding-inline: 0;
