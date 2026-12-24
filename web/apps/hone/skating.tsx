@@ -5,7 +5,8 @@ import {
   type SkatingExample,
   skatingCues,
 } from "../../../src/team/coaching/skating-review";
-import { dayLabel } from "../../team/format";
+import { clubDay } from "./club-zone";
+
 import type { Visit } from "./data";
 import { Ice } from "./lesson/ice";
 import { Skater } from "./lesson/jersey";
@@ -93,7 +94,7 @@ export function SkateFilm({
       <SkateLine {...example} />
       <div className="hone-skate-caption">
         <span>
-          {dated ? skatingCues[route.move].label : dayLabel(session.startsAt)} ·
+          {dated ? skatingCues[route.move].label : clubDay(session.startsAt)} ·
           Shift {route.shift}
         </span>
         {visit && (

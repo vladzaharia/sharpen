@@ -78,6 +78,8 @@ export type PracticeChange =
   | {
       op: "complete";
       elapsed?: number;
+      /** Seconds since the session stopped, when it is logged later. */
+      ago?: number;
       drills: number[];
       people: number;
       goalie: boolean;

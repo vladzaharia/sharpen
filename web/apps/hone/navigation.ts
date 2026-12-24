@@ -20,6 +20,17 @@ declare module "@tanstack/react-router" {
 
 type Entry = { visit: Visit; inner?: Inner; origin?: Origin; parent?: string };
 
+type Held = { who?: string; entries: Map<string, Entry> };
+
+/** What one person opened in the workspace is nobody else's. */
+export function ownEntries(held: Held, who?: string) {
+  if (held.who !== who) {
+    held.who = who;
+    held.entries.clear();
+  }
+  return held.entries;
+}
+
 function entryKey(state: HistoryLocation["state"]) {
   return state.honeStep?.key ?? state.__TSR_key ?? state.key ?? "initial";
 }
@@ -27,17 +38,18 @@ function entryKey(state: HistoryLocation["state"]) {
 /** Browser history owns every visit. The mounted workspace can additionally
  * restore focus, unsaved setup and playback without serializing them into a
  * link or browser storage. A fresh visit always resolves from the URL. */
-export function useHoneHistory(guild: string, team: string) {
+export function useHoneHistory(guild: string, team: string, who?: string) {
   const router = useRouter();
   const search = useSearch({ strict: false });
   const { hash, state } = useLocation();
   const isCurrent = useCurrentPage();
   const pane = useRef<HTMLDivElement>(null);
-  const entries = useRef(new Map<string, Entry>());
+  const held = useRef<Held>({ who, entries: new Map() });
+  const entries = ownEntries(held.current, who);
   const index = state.__TSR_index;
   const up = state.honeStep?.up ?? 0;
   const key = entryKey(state);
-  const entry = entries.current.get(key);
+  const entry = entries.get(key);
   const visit = entry?.visit ?? honeEntry(search, hash);
 
   function move(target: Visit, next: Entry, from: Entry, mode: Move = "push") {
@@ -45,7 +57,7 @@ export function useHoneHistory(guild: string, team: string) {
     const destination = reviewTarget(from.visit, target);
     if (next.visit === target) next = { ...next, visit: destination };
     const replace = mode === "replace";
-    const cache = entries.current;
+    const cache = entries;
     const id = crypto.randomUUID();
     cache.set(key, from);
     cache.set(id, { ...next, parent: mode === "push" ? key : entry?.parent });
@@ -122,8 +134,10 @@ export function useHoneHistory(guild: string, team: string) {
               entryKey(currentLocation.state) === entryKey(nextLocation.state))
           )
             return false;
-          const current = entries.current.get(entryKey(currentLocation.state));
-          const next = entries.current.get(entryKey(nextLocation.state));
+          const current = held.current.entries.get(
+            entryKey(currentLocation.state),
+          );
+          const next = held.current.entries.get(entryKey(nextLocation.state));
           if (
             !session &&
             next?.inner?.practice &&
@@ -135,7 +149,7 @@ export function useHoneHistory(guild: string, team: string) {
       }),
     [router],
   );
-  const parent = entry?.parent ? entries.current.get(entry.parent) : undefined;
+  const parent = entry?.parent ? entries.get(entry.parent) : undefined;
   const nested: Nested = {
     protectPlan,
     current: entry?.inner,

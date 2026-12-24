@@ -76,7 +76,7 @@ export function RunnerDone({
         <ol className="hone-library__down" aria-label="Drills">
           {drills.map(({ i, x }, at) => (
             <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: a drill may stand twice, and what was done never changes.
+              // biome-ignore lint/suspicious/noArrayIndexKey: what was done never changes.
               key={`${i} ${at}`}
               className="hone-library__deep"
               style={{ "--m": x.minutes, "--at": at } as CSSProperties}

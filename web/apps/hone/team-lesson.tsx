@@ -185,7 +185,7 @@ function Lesson({
           </span>
           {plays.length > 1 && (
             <>
-              <span>
+              <span role="status">
                 {at + 1} of {plays.length}
               </span>
               <IconButton

@@ -53,7 +53,7 @@ function Goals({
                     </span>
                   ))}
                   {missing > 0 &&
-                    `${jerseys.length ? ", " : ""}${missing} not read`}
+                    `${jerseys.length ? ", " : ""}${missing} not found`}
                 </small>
               )}
             </span>

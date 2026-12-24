@@ -6,7 +6,8 @@ import {
   scrimmageKey,
   skaterChoices,
 } from "../../../../src/team/coaching/scrimmage-types";
-import { dayLabel } from "../../../team/format";
+import { clubDay } from "../club-zone";
+
 import { Reel, useFilm } from "../film";
 import { useWide } from "../replay/use-wide";
 import { Deck } from "./deck";
@@ -86,7 +87,7 @@ export function Evening({
       <div {...paintProps("black")} ref={stage} className="hone-scrim__stage">
         <Reel
           film={film}
-          label={`Scrimmage, ${dayLabel(session.startsAt)}`}
+          label={`Scrimmage, ${clubDay(session.startsAt)}`}
           draws
           bleed
         />

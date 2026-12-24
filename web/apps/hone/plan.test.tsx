@@ -217,7 +217,8 @@ describe("Sharing the plan", () => {
     // Once the new name is saved too, only its id still tells.
     e.state.plan = { ...group, participants: [] };
     expect(ownShare(renamed, e)).toBeUndefined();
-    expect(ownShare(renamed, e, "mine")?.id).toBe("mine");
+    e.state.plan = { ...group, participants: [], shareId: "mine" };
+    expect(ownShare(renamed, e)?.id).toBe("mine");
   });
   it("offers to stop a session that is shared", () => {
     const staff = editor(group);
@@ -226,6 +227,19 @@ describe("Sharing the plan", () => {
     ];
     expect(control(share(staff), "Stop sharing")).toBeDefined();
     expect(control(share(staff), "Share plan")).toBeUndefined();
+  });
+  it("offers a changed plan's new version beside the way to stop", () => {
+    const e = editor(group);
+    e.state.shared = [
+      { ...group, drills: [31], at, id: "mine", mine: true, owner: self.name },
+    ];
+    e.state.plan = { ...group, shareId: "mine" };
+    expect(control(share(e), "Share plan")).toBeDefined();
+    expect(control(share(e), "Stop sharing")).toBeDefined();
+    expect(control(share(e, true), "Save changes")).toBeDefined();
+    // A newly built plan has no share of its own.
+    e.state.plan = { ...group, drills: [7] };
+    expect(ownShare(draftOf(e.state.plan, true), e)).toBeUndefined();
   });
   it("names who sees it, by the whole name where two share a first", () => {
     const sam = { id: "a", name: "Sam Reed" };

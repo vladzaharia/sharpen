@@ -125,9 +125,6 @@
     --h: 158px;
     margin: 12px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
   }
-  .hone-library__first > :is(.ui-poster, .hone-library__words) {
-    margin-block-start: calc(var(--up) * 0.28 + 10px);
-  }
   .hone-library__first--bare > .ui-poster {
     margin-block-start: calc(var(--up) * 0.8 + 16px);
   }
@@ -381,14 +378,6 @@
   .hone-library__add:disabled {
     opacity: 0.4;
   }
-  .hone-library__failed {
-    display: flex;
-    flex-basis: 100%;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 8px;
-    color: var(--danger);
-  }
   .hone-library :is(.hone-library__ses, .hone-library__row):hover b {
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -565,12 +554,6 @@
     padding: 0;
     font-weight: 650;
     list-style: none;
-  }
-  .hone-library__cue {
-    max-inline-size: 34em;
-    margin: 12px 0 0;
-    font: 650 1.125rem / 1.35 var(--body);
-    text-wrap: pretty;
   }
   .hone-library__down {
     --per: max(12px, 1.6dvh);

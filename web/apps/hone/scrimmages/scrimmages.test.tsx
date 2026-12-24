@@ -261,7 +261,7 @@ describe("Scrimmage reports", () => {
     );
   });
 
-  it("says who was on for a goal, and how many were not read", () => {
+  it("says who was on for a goal, and how many were not found", () => {
     const s = session("2030-01-06");
     s.goals = [
       { at: 50, watchAt: 38.6, forTeam: true, onIce: [0, 7], unmatched: 1 },
@@ -272,9 +272,9 @@ describe("Scrimmage reports", () => {
     const text = words(html);
     expect(text).toMatch(/1–0 0:50 .*1–1 1:39 .*2–1 1:45 /);
     expect(text.replaceAll(" ,", ",")).toContain(
-      "On the ice · #0, #7, 1 not read",
+      "On the ice · #0, #7, 1 not found",
     );
-    expect(text).toContain("On the ice · 2 not read");
+    expect(text).toContain("On the ice · 2 not found");
     expect(html).not.toMatch(/scored|assist|credit|Skater A/);
   });
 
@@ -460,7 +460,7 @@ describe("Scrimmage reports", () => {
       staff: true,
     });
     expect(html).toContain("0–0");
-    expect(html).toContain("No jerseys read");
+    expect(html).toContain("No jerseys found");
     expect(html).toContain("Watch replay");
     expect(html).not.toMatch(
       /Watch goal|Watch shift|Previous goal|Moments|Link player/,

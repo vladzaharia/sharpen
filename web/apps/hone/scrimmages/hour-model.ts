@@ -20,8 +20,8 @@ export const lengthOf = (session: Scrimmage) =>
 
 export function goalsOf(session: Scrimmage): Goal[] {
   let lead = 0;
-  return scoring(session).goals.map((goal, i) => {
-    const forTeam = session.goals[i]?.forTeam ?? false;
+  return scoring(session).goals.map((goal) => {
+    const { forTeam } = goal;
     lead += forTeam ? 1 : -1;
     return {
       ...goal,

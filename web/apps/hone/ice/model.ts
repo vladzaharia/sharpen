@@ -14,7 +14,8 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import { sampleTime } from "../../../../src/team/coaching/time";
-import { clock, dayLabel, plural, stamp } from "../../../team/format";
+import { clock, plural, stamp } from "../../../team/format";
+import { clubDay } from "../club-zone";
 
 // A Going choice opens the event, but only the paired color and number
 // can label it as the viewer's jersey. Neither adds a game to their stats.
@@ -92,7 +93,7 @@ export const canStart = (event: IceSession) =>
 
 export function recording(event: IceSession) {
   const end =
-    dayLabel(event.startsAt) === dayLabel(event.endsAt)
+    clubDay(event.startsAt) === clubDay(event.endsAt)
       ? clock(event.endsAt)
       : stamp(event.endsAt);
   const time = `${stamp(event.startsAt)} – ${end} PT`;

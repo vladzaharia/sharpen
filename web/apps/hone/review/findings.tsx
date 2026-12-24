@@ -15,7 +15,8 @@ import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
 import { relatedSkill } from "../../../../src/training/skills";
 import { summaries } from "../../../../src/training/summary";
-import { dayLabel } from "../../../team/format";
+import { clubDay } from "../club-zone";
+
 import { opportunityFor } from "../learning";
 import { Lesson, References, stopPlayback } from "../lesson";
 import { coachingSetup, drillFor } from "../training-choice";
@@ -223,7 +224,7 @@ export function Film({
           ? "Team adjustment"
           : "Next shift";
   const first = finding.games[0];
-  const scope = game && first ? dayLabel(first.at) : sampleLabel(finding);
+  const scope = game && first ? clubDay(first.at) : sampleLabel(finding);
   const pauseFilm = () => root.current?.querySelector("video")?.pause();
 
   return (

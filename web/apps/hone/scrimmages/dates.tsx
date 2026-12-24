@@ -5,8 +5,9 @@ import type {
 } from "../../../../src/team/coaching/scrimmage-types";
 import { filmClock, filmFacts } from "../../../../src/team/film-facts";
 import { Task } from "../../../shell/side";
-import { dayLabel, plural } from "../../../team/format";
-import { clothOf } from "./cloth";
+import { plural } from "../../../team/format";
+import { clubDay } from "../club-zone";
+import { clothFor } from "./cloth";
 import { goalsOf, lengthOf } from "./hour-model";
 import { Figures } from "./person";
 import { scoring } from "./score";
@@ -36,7 +37,7 @@ export function Dates({
             key={session.date}
             name={
               <span className={chosen(session.date === current)}>
-                {dayLabel(session.startsAt)}
+                {clubDay(session.startsAt)}
               </span>
             }
             meta={`vs ${session.opponent}`}
@@ -103,7 +104,7 @@ export function ByDate({
         />
         <Sweater
           number={String(number)}
-          colors={clothOf(mine ? now?.session.myColor : undefined)}
+          colors={now && clothFor(now.session, number)}
         />
       </div>
       <ul className="hone-scrim__nights" aria-label="Dates">
@@ -119,7 +120,7 @@ export function ByDate({
                 disabled={busy}
                 onClick={() => choose(session.date, skater.number)}
               >
-                {dayLabel(session.startsAt)}
+                {clubDay(session.startsAt)}
               </button>{" "}
               <small>
                 {scoring(session).score} vs {session.opponent}

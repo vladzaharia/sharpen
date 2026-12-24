@@ -40,7 +40,7 @@ import { END_SESSION } from "../../../src/copy";
 import { activity } from "../../../src/training/practice";
 import { cueTime } from "../../../src/training/resources";
 import { validSetup } from "../../../src/training/summary";
-import { maxWorkoutSeconds } from "../../../src/training/timing";
+import { maxAgoSeconds, maxWorkoutSeconds } from "../../../src/training/timing";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { DrillNotes } from "./drill-page";
@@ -50,7 +50,14 @@ import { posterLines } from "./library-words";
 import { useHonePages } from "./pages";
 import { type Editor, roles, type Skate } from "./practice/session";
 import css from "./runner.css?url";
-import { skate as begin, more, useAwake, useRun } from "./runner-clock";
+import {
+  skate as begin,
+  hold,
+  more,
+  resume,
+  useAwake,
+  useRun,
+} from "./runner-clock";
 import { LiveIce } from "./runner-ice";
 import { dropSession, type Kept, keepSession } from "./runner-keep";
 
@@ -232,11 +239,13 @@ function Live({
     // A held clock ends the session when it last ran, not when this is pressed.
     const until = run.end === undefined ? run.stood : undefined;
     const elapsed = Math.floor(((until ?? Date.now()) - started) / 1000);
+    const ago = until ? Math.floor((Date.now() - until) / 1000) : 0;
     const known = elapsed > 0 && elapsed <= maxWorkoutSeconds;
     stopPlayback();
     const change = {
       op: "complete" as const,
       ...(known ? { elapsed } : {}),
+      ...(ago > 0 ? { ago: Math.min(ago, maxAgoSeconds) } : {}),
       drills: drills.slice(0, count),
       people,
       goalie,
@@ -276,8 +285,8 @@ function Live({
       over
         ? begin(step, minutes[step] ?? 0, now)
         : running
-          ? { ...run, left, end: undefined }
-          : { ...run, end: now + left },
+          ? hold(run, now)
+          : resume(run, now),
     );
   };
   if (!drill) return null;
@@ -340,7 +349,7 @@ function Live({
       <div className="hone-runner__march" aria-hidden>
         {all.map(({ i, x }, at) => (
           <i
-            // biome-ignore lint/suspicious/noArrayIndexKey: a drill may stand twice in one session, and the order never changes.
+            // biome-ignore lint/suspicious/noArrayIndexKey: the order never changes.
             key={`${i} ${at}`}
             style={
               {

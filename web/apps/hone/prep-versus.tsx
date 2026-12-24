@@ -133,7 +133,20 @@ export function Match({
       }),
     ),
   ];
-  const shown = chosen(items, page.counter ?? page.key);
+  const pressed = page.counter ?? page.key;
+  if (pressed && game && !items.some((item) => item.finding.key === pressed))
+    return (
+      <Nothing lines={["No observations", "in this game"]}>
+        <Button
+          variant="primary"
+          size="big"
+          onClick={() => select({ ...page, game: undefined })}
+        >
+          All games
+        </Button>
+      </Nothing>
+    );
+  const shown = chosen(items, pressed);
   const others = metIn(surface);
   return (
     <>
@@ -261,7 +274,7 @@ export function Match({
           name={`Against ${match.name}`}
           fact={!game && plural(dates.length, "game")}
           items={items}
-          selected={page.counter ?? page.key}
+          selected={pressed}
           choose={(counter) => select({ ...page, counter })}
           label="Habits"
           seen={

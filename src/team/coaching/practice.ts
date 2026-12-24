@@ -8,7 +8,11 @@ import {
   summaries,
   validSetup,
 } from "../../training/summary";
-import { healthWorkout, maxWorkoutSeconds } from "../../training/timing";
+import {
+  healthWorkout,
+  maxAgoSeconds,
+  maxWorkoutSeconds,
+} from "../../training/timing";
 import { watchWindow } from "../../training/watch";
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
@@ -559,7 +563,7 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
     a.teamId,
     a.now - 30 * 86400,
   );
-  const { shareId: _, ...kept } = plan;
+  const { shareId: before, ...kept } = plan;
   const saved = JSON.stringify({ ...kept, binding });
   const same = sql
     .exec<{ id: string }>(
@@ -569,7 +573,29 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
       a.personId,
     )
     .toArray()[0];
-  if (same) return same.id;
+  if (same) {
+    if (before && before !== same.id)
+      sql.exec(
+        "DELETE FROM hone_skates WHERE team_id=? AND owner=? AND staff=? AND id=?",
+        ...keys(a),
+        before,
+      );
+    return same.id;
+  }
+  // A changed plan takes the place of its own share, under the same id.
+  const [replaced] = before
+    ? sql
+        .exec<{ id: string }>(
+          "UPDATE hone_skates SET plan=?,owner_person=?,at=? WHERE team_id=? AND owner=? AND staff=? AND id=? RETURNING id",
+          saved,
+          a.personId,
+          a.now,
+          ...keys(a),
+          before,
+        )
+        .toArray()
+    : [];
+  if (replaced) return replaced.id;
   check(
     sql
       .exec<{ n: number }>(
@@ -789,6 +815,7 @@ export function applyPractice(
         )
         .toArray()[0];
       check(removed, "Plan unavailable.");
+      if (state.plan?.shareId === change.id) delete state.plan.shareId;
       if (removed.staff !== Number(a.staff))
         expireConfirmation(sql, a.teamId, a.userId, removed.staff);
       break;
@@ -827,15 +854,18 @@ export function applyPractice(
             elapsed > 0 &&
             elapsed <= maxWorkoutSeconds),
       );
+      const { ago = 0 } = change;
+      check(Number.isSafeInteger(ago) && ago >= 0 && ago <= maxAgoSeconds);
+      const at = a.now - ago;
       state.log = [
         {
           id: crypto.randomUUID(),
-          at: a.now,
+          at,
           people,
           goalie,
           minutes,
           drills,
-          ...(elapsed !== undefined && { started: a.now - elapsed }),
+          ...(elapsed !== undefined && { started: at - elapsed }),
         },
         ...state.log,
       ].slice(0, 100);

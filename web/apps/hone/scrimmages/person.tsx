@@ -6,7 +6,7 @@ import type {
 } from "../../../../src/team/coaching/scrimmage-types";
 import { filmFacts } from "../../../../src/team/film-facts";
 import { plural } from "../../../team/format";
-import { clothOf } from "./cloth";
+import { clothFor, type clothOf } from "./cloth";
 
 export function Figures({
   items,
@@ -130,8 +130,7 @@ export function Person({
 }) {
   const { ice, average, longest } = filmFacts(skater);
   const mine = skater.number === session.myNumber;
-  const known = session.links?.find((item) => item.number === skater.number);
-  const colors = clothOf(mine ? session.myColor : known?.sweater?.color);
+  const colors = clothFor(session, skater.number);
   const edges = skater.estimatedEdges;
   return (
     <section

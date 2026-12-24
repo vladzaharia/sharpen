@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ConfirmDialog, toast } from "../../../../packages/ui/src";
-import { dayLabel } from "../../../team/format";
+import { clubDay } from "../club-zone";
+
 import { disputeRequest, type PersonalGame, type ReviewProps } from "./model";
 
 export function JerseyDispute({
@@ -50,7 +51,7 @@ export function JerseyDispute({
       onClose={onClose}
     >
       <p>
-        {dayLabel(pending.at)} · {pending.title}
+        {clubDay(pending.at)} · {pending.title}
       </p>
       <p>
         {pending.id.startsWith("scrimmage-")

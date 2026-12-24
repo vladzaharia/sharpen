@@ -289,7 +289,12 @@ function Picker({
           onClose={close}
           footer={
             <>
-              <Button size="big" disabled={pending} onClick={close}>
+              <Button
+                size="big"
+                data-landing={opened.owner ? "" : undefined}
+                disabled={pending}
+                onClick={close}
+              >
                 Cancel
               </Button>
               <Button

@@ -43,7 +43,9 @@ export const hold = (run: Run, now: number): Run =>
     : { ...run, left: leftOf(run, now), end: undefined, stood: now };
 
 export const resume = (run: Run, now: number): Run =>
-  run.end !== undefined || !run.left ? run : { ...run, end: now + run.left };
+  run.end !== undefined || !run.left
+    ? run
+    : { ...run, end: now + run.left, stood: undefined };
 
 /** One more minute. A clock on zero runs again, a held one stays held. */
 export function more(run: Run, now: number): Run {
