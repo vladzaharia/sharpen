@@ -234,9 +234,9 @@ function Directory({ data }: { data: Dashboard }) {
   const range =
     pathname === grindPaths.history
       ? "past"
-      : search.range === "past" || search.range === "upcoming"
+      : search.range === "past" || search.range === "all"
         ? search.range
-        : "all";
+        : "upcoming";
   const behind = range === "past";
   const { ahead } = split(data.sessions, now);
   const next = behind ? undefined : nextSession(ahead);
@@ -441,7 +441,7 @@ function Directory({ data }: { data: Dashboard }) {
             void navigate({
               to: grindPaths.sessions,
               search: scopedSearch(search, guild, {
-                range: value === "all" ? undefined : value,
+                range: value === "upcoming" ? undefined : value,
                 q: term || undefined,
               }),
               resetScroll: false,
@@ -493,7 +493,7 @@ function Directory({ data }: { data: Dashboard }) {
         id="Sessions"
         title="Sessions"
         sign={<Sign of="sessions" />}
-        fact={ready > 0 && `${ready} ahead`}
+        fact={range === "upcoming" && ready > 0 && `${ready} ahead`}
         action={whole ? tools : schedule}
         poster={
           next && (
