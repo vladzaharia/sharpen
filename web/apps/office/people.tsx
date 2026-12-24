@@ -183,6 +183,20 @@ export function PeoplePage() {
   const data = query.isError ? undefined : query.data;
   const record = manager ? roster.data : undefined;
   const csrf = data?.csrf ?? "";
+  // A team that is gone narrows nothing: the address loses it.
+  const unknownTeam =
+    !!data &&
+    !!narrow.team &&
+    narrow.team !== "none" &&
+    !data.teams.some((item) => item.id === narrow.team);
+  useEffect(() => {
+    if (unknownTeam)
+      void navigate({
+        to: ".",
+        replace: true,
+        search: (now: object) => ({ ...now, team: undefined }) as never,
+      });
+  }, [unknownTeam, navigate]);
   const denied = useRosterDenial(guild, "team-players");
   const write = useWrite(guild, record?.csrf ?? "", "team");
   const sync = useWrite(guild, csrf, true);

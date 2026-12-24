@@ -19,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Button,
   Failure,
@@ -281,6 +282,11 @@ export function PersonPane({
     setIntent(next);
   };
   const close = () => ask();
+  // The question goes first: one that is still busy would hold the side open.
+  const done = () => {
+    flushSync(() => setIntent(undefined));
+    onClose();
+  };
   const stale = error instanceof ApiError && error.field === "matches";
   const confirmProps = { busy, error, disabled: stale, onClose: close };
   const name = playerName(row);
@@ -313,7 +319,7 @@ export function PersonPane({
         targetRef: target,
         expectedCandidates: candidateIds,
       },
-      onClose,
+      done,
     );
   const passOver = row.candidates
     .filter((item) => item.personId !== linking?.personId)
@@ -347,7 +353,7 @@ export function PersonPane({
           accountId: discord?.id ?? null,
         },
       },
-      onClose,
+      done,
     );
   const decide = (s: Suggestion) => {
     const moving = s.holder || previousLink(s);
@@ -356,7 +362,7 @@ export function PersonPane({
         <Button
           disabled={busy}
           onClick={() =>
-            run({ action: "player-dismiss", items: [item(s)] }, onClose)
+            run({ action: "player-dismiss", items: [item(s)] }, done)
           }
         >
           {s.claim ? "Decline" : "Dismiss"}
@@ -384,7 +390,7 @@ export function PersonPane({
         ...(keep ? { flag: "non-league" } : {}),
         clear: keep ? row.keep : row.status === "ignored",
       },
-      onClose,
+      done,
     );
   const moving = intent?.kind === "move" ? intent.suggestion : undefined;
   const replaces = moving && !!(moving.holder || previousLink(moving));
@@ -414,7 +420,7 @@ export function PersonPane({
                   personId,
                   targetRef: intent.player.ref,
                 },
-                onClose,
+                done,
               )
             }
           >
@@ -446,7 +452,7 @@ export function PersonPane({
                   action: "player-account-unlink",
                   discordId: row.merge?.discordId,
                 },
-                onClose,
+                done,
               )
             }
           >
@@ -522,7 +528,7 @@ export function PersonPane({
                     accountId: linking.discordId,
                   },
                 },
-                onClose,
+                done,
               )
             }
           >
@@ -1017,7 +1023,7 @@ export function PersonPane({
           onConfirm={() =>
             run(
               { action: "player-remove", personId, teamId: intent.team.id },
-              onClose,
+              done,
             )
           }
         >
