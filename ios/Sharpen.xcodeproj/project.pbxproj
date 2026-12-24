@@ -160,6 +160,7 @@
 		890F0C7009DDFDC772B80CBE /* Pride.icon in Resources */ = {isa = PBXBuildFile; fileRef = 70D6C206DEE0A85EB3EE9F50 /* Pride.icon */; };
 		8A32010106A4B02110946987 /* TeamSilver.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7F2279A1795C70FED178EE5F /* TeamSilver.icon */; };
 		8B7AE09F039F8CC26DBD2109 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5381197AA030D6C73699248E /* Assets.xcassets */; };
+		8CE42538FA312C489B6F3C78 /* archivo.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A48D65D8599E2B7B150D7AF6 /* archivo.ttf */; };
 		8E2D2AD0D7C7D39F4DC431E8 /* DriveEstimate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74151F82D92AD7EE72EE72DA /* DriveEstimate.swift */; };
 		8F8744C4893632014B965FA4 /* TrainingChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CCEE1A9644C634D4E18A410 /* TrainingChoice.swift */; };
 		9108153C10043B5921A97DA2 /* Product.swift in Sources */ = {isa = PBXBuildFile; fileRef = F504DA4FB13DAB8120877B30 /* Product.swift */; };
@@ -288,6 +289,7 @@
 		F369B04152E73E20838CC463 /* LightGreen.icon in Resources */ = {isa = PBXBuildFile; fileRef = 94499E11D7FC777ED6048B19 /* LightGreen.icon */; };
 		F4BFD08D54033047C925E787 /* ActivityChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B83A5E47E585A168B86238 /* ActivityChanges.swift */; };
 		F61017BBC009632EBBE6CAF8 /* DarkTeal.icon in Resources */ = {isa = PBXBuildFile; fileRef = 8EA1EF5975607103EAAC2EAF /* DarkTeal.icon */; };
+		F65AF008A4643AAC35F344B2 /* archivo.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A48D65D8599E2B7B150D7AF6 /* archivo.ttf */; };
 		F72AAD7AE8F55608C3A3515B /* GameDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 050A66629B014D85CB09394A /* GameDay.swift */; };
 		F792F0C43CF3DF34E5959E5E /* TeamRose.icon in Resources */ = {isa = PBXBuildFile; fileRef = 4D1144DDEC5F451991EBDE43 /* TeamRose.icon */; };
 		F79AD199086AFDB4D199869D /* AppClean.icon in Resources */ = {isa = PBXBuildFile; fileRef = CDC93C2090DEED26DEEA8115 /* AppClean.icon */; };
@@ -512,6 +514,7 @@
 		A28F6482D1BC81F978057837 /* TeamBlue.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = TeamBlue.icon; sourceTree = "<group>"; };
 		A2B018D3C7A4BA945CA4A677 /* BenchSheetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchSheetTests.swift; sourceTree = "<group>"; };
 		A435D92C6710373D6E5A20BB /* LightTeal.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = LightTeal.icon; sourceTree = "<group>"; };
+		A48D65D8599E2B7B150D7AF6 /* archivo.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = archivo.ttf; sourceTree = "<group>"; };
 		A627DF7BC7DEC3A0B3FED94A /* ActivityUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityUpdates.swift; sourceTree = "<group>"; };
 		AA53EFA04212BEF93F359510 /* Fourth.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Fourth.icon; sourceTree = "<group>"; };
 		ABD1BCC8A390BBDD5E1D6CDD /* LightOrange.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = LightOrange.icon; sourceTree = "<group>"; };
@@ -756,6 +759,7 @@
 		735AF707CB88C9AE07774401 /* native */ = {
 			isa = PBXGroup;
 			children = (
+				A48D65D8599E2B7B150D7AF6 /* archivo.ttf */,
 				4ED23831B58A1C6548DC948B /* top-edge.js */,
 			);
 			name = native;
@@ -1141,6 +1145,7 @@
 				7682566B9B1FED8FF6FD7461 /* Thanksgiving.icon in Resources */,
 				49E2F9B9E5C618DB06530955 /* Valentine.icon in Resources */,
 				5827BC53CBB595DE18D949C6 /* WinterClassic.icon in Resources */,
+				8CE42538FA312C489B6F3C78 /* archivo.ttf in Resources */,
 				0BFA4487FB87C5547AEAFC09 /* top-edge.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1203,6 +1208,7 @@
 				B3DFF7A25942D2340EECE866 /* Thanksgiving.icon in Resources */,
 				9E258B5E310856B21D0BAD3D /* Valentine.icon in Resources */,
 				CE2C14FB463E09B637903EBB /* WinterClassic.icon in Resources */,
+				F65AF008A4643AAC35F344B2 /* archivo.ttf in Resources */,
 				7BB5DF37BB6F9B0F31E49EDE /* top-edge.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

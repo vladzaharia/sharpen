@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -126,6 +127,9 @@ public class MainActivity extends ComponentActivity {
         frame.addView(progress, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         recovery = getLayoutInflater().inflate(R.layout.recovery, frame, false);
+        type(R.id.problem, 800);
+        type(R.id.retry, 700);
+        type(R.id.home, 700);
         recovery.setVisibility(View.GONE);
         recovery.findViewById(R.id.retry).setOnClickListener(v -> open(calendarLink == null ? destination : calendarLink));
         recovery.findViewById(R.id.home).setOnClickListener(v -> open(routes.home));
@@ -171,7 +175,7 @@ public class MainActivity extends ComponentActivity {
     private void createWebView() {
         web = new WebView(this);
         web.setId(R.id.web);
-        web.setBackgroundColor(getColor(R.color.canvas));
+        web.setBackgroundColor(getColor(R.color.ground));
         web.setSaveEnabled(false);
         WebSettings settings = web.getSettings();
         // Only the product's main frame can request a validated device action.
@@ -194,6 +198,12 @@ public class MainActivity extends ComponentActivity {
         WebClient.guardServiceWorkers(routes);
         frame.addView(web, 0, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** The web pages' heading typeface, so this page reads like the one that follows. */
+    private void type(int id, int weight) {
+        ((TextView) recovery.findViewById(id)).setTypeface(new Typeface.Builder(getAssets(), "archivo.ttf")
+                .setFontVariationSettings("'wght' " + weight + ", 'wdth' 88").build());
     }
 
     /** Keeps what scrolls under the clock readable, and its signs light or dark to match. */

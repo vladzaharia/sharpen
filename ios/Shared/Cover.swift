@@ -32,7 +32,7 @@ final class Cover: UIView {
         contents.addSubview(stack)
         mark.contentMode = .scaleAspectFit
         mark.isAccessibilityElement = false
-        title.font = .preferredFont(forTextStyle: .title2)
+        title.font = BrandType.font(24, weight: 800, style: .title2)
         title.adjustsFontForContentSizeCategory = true
         title.numberOfLines = 0
         title.textAlignment = .center
@@ -41,6 +41,16 @@ final class Cover: UIView {
         indicator.color = .white
         indicator.accessibilityLabel = "Loading"
         retry.configuration?.title = "Try again"
+        for button in [retry, home] {
+            // The web pages' button: its typeface and corners, 48 high.
+            button.configuration?.cornerStyle = .fixed
+            button.configuration?.background.cornerRadius = 8
+            button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
+                var attributes = $0
+                attributes.font = BrandType.font(16, weight: 700, style: .body)
+                return attributes
+            }
+        }
         retry.configuration?.baseForegroundColor = UIColor(named: "Ink")
         retry.configuration?.baseBackgroundColor = UIColor(named: "AccentColor")
         retry.addAction(UIAction { _ in reload() }, for: .touchUpInside)
@@ -126,5 +136,25 @@ final class Cover: UIView {
         retry.isHidden = false
         home.isHidden = !showHome
         UIAccessibility.post(notification: .screenChanged, argument: card ?? title)
+    }
+}
+
+/// The web pages' heading typeface, so the app's own pages read like the page that follows.
+@MainActor
+enum BrandType {
+    private static let registered: Void = {
+        guard let url = Bundle.main.url(forResource: "archivo", withExtension: "ttf") else { return }
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+    }()
+
+    static func font(_ size: CGFloat, weight: Int, style: UIFont.TextStyle) -> UIFont {
+        _ = registered
+        // The axes are named by their OpenType tags: "wght" and "wdth".
+        let descriptor = UIFontDescriptor(fontAttributes: [
+            .name: "Archivo-SemiBold",
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String):
+                [0x7767_6874: weight, 0x7764_7468: 88],
+        ])
+        return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: size))
     }
 }

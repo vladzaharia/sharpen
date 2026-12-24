@@ -33,7 +33,7 @@ final class SafeFrame extends FrameLayout {
     public SafeFrame(Context context) {
         super(context);
         activity = (ComponentActivity) context;
-        setBackgroundResource(R.color.canvas);
+        setBackgroundResource(R.color.ground);
         setClipToPadding(false);
         reachesTop = passesInsets(context);
         tracker = new WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity));

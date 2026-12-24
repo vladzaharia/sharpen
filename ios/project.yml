@@ -27,6 +27,8 @@ targetTemplates:
       - path: ${target_name}/Icons
       - path: ../assets/native/top-edge.js
         buildPhase: resources
+      - path: ../assets/native/archivo.ttf
+        buildPhase: resources
       - path: Glance
     dependencies:
       - target: ${target_name}Widgets
