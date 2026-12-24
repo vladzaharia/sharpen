@@ -659,7 +659,7 @@ async function savedSession(t, traffic) {
 async function clips(t, traffic) {
   const { page } = t;
   await heading(page, "Recent games");
-  const recent = page.getByRole("button", { name: /Northshore.*1 of 2/ });
+  const recent = page.getByRole("button", { name: /Ice Hogs.*1 of 2/ });
   const older = page.getByRole("button", { name: /Falcons.*2 of 3/ });
   await recent.press("ArrowDown");
   assert.ok(await older.evaluate((node) => node === document.activeElement));
