@@ -5,6 +5,7 @@ import {
   item,
   openMenu,
   pageTitle,
+  panel,
   text,
 } from "./admin.mjs";
 import {
@@ -93,7 +94,7 @@ const previewDraft = (p) =>
       },
     }),
   );
-const joinPreview = async (p) => {
+export const joinPreview = async (p) => {
   await p.route(`${origin}/api/team/players/join-people**`, (r) =>
     r.fulfill({
       json: {
@@ -136,14 +137,28 @@ const joinPreview = async (p) => {
     }),
   );
 };
-const chooseRecord = async (p) => {
-  await openMenu(p, "Actions: Conway", "Join with another record");
-  await item(p, "Join with another record").click();
-  const sheet = dialog(p, "Join with another record");
-  await sheet.getByRole("combobox").click();
-  await p.getByRole("option", { name: /Lucas #27/ }).click();
-  await sheet.getByRole("radio", { name: /Conway #96 .*14 games/ }).waitFor();
+const side = (kind) =>
+  kind === "phone" ? ".shell-side--sheet" : ".shell-side";
+const listRecords = async (p) => {
+  await p.getByRole("checkbox", { name: "Select Conway", exact: true }).check();
+  await button(p, "Join with another record").click();
+  await p.getByRole("button", { name: /C\. Conway/ }).waitFor();
 };
+const reviewJoin = async (p) => {
+  await listRecords(p);
+  await p.getByRole("button", { name: /C\. Conway/ }).click();
+  await p
+    .getByRole("button", { name: "Join", exact: true, disabled: false })
+    .waitFor();
+};
+/** A pane is as tall as the window: the window is only as tall as what it holds. */
+const tall = (height) => (p, kind) =>
+  kind === "desktop" && p.setViewportSize({ width: 1440, height });
+const joinSetup = (height) => async (p, kind) => {
+  await tall(height)(p, kind);
+  await joinPreview(p);
+};
+const sidePhoto = (_, kind) => ({ selector: side(kind), pad: 0 });
 const schedule = async (p) => {
   await p.locator("input[name=description]").fill("Winter skills");
   await p.locator("input[name=date]").fill("2026-12-22");
@@ -178,6 +193,8 @@ const settings = [
   ready: async (p) => {
     await pageTitle(p, title).waitFor();
     if (section === "teams") await button(p, "League for Ice Owls").waitFor();
+    if (section === "messages")
+      await p.getByRole("region", { name: "Before the game" }).waitFor();
   },
   photo: (_, kind) => {
     if (
@@ -199,8 +216,15 @@ const summer = {
   last: Date.UTC(2026, 7, 30, 1) / 1000,
   status: "archived",
 };
-function endedSeason(p, deleted) {
+const withSummer = (p) =>
+  p.route(`${origin}/api/team/league?**`, (route) =>
+    route.fulfill({
+      json: { ...leagueBase, seasons: [...leagueBase.seasons, summer] },
+    }),
+  );
+async function endedSeason(p, deleted) {
   const { first, last } = summer;
+  await withSummer(p);
   return p.route(`${origin}/api/team/season**`, (route) =>
     route.fulfill({
       json: {
@@ -239,12 +263,7 @@ const screens = [
     name: "seasons",
     path: "/league?part=seasons",
     only: "desktop",
-    setup: (p) =>
-      p.route(`${origin}/api/team/league?**`, (route) =>
-        route.fulfill({
-          json: { ...leagueBase, seasons: [...leagueBase.seasons, summer] },
-        }),
-      ),
+    setup: withSummer,
     ready: (p) => text(p, summer.name).waitFor(),
     photo: { fit: true },
   },
@@ -254,9 +273,12 @@ const screens = [
     only: "phone",
     setup: (p) => endedSeason(p, false),
     act: async (p) => {
-      await openMenu(p, "More actions", "Delete season");
+      await openMenu(p, "More", "Delete season");
       await item(p, "Delete season").click();
-      await dialog(p, "Delete season?").getByRole("checkbox").waitFor();
+      await p
+        .getByRole("dialog", { name: /^Delete / })
+        .getByRole("checkbox")
+        .check();
     },
     photo: { selector: ".modal--confirm", pad: 0 },
   },
@@ -267,7 +289,7 @@ const screens = [
     setup: (p) => endedSeason(p, true),
     act: async (p) => {
       await button(p, "Restore season").click();
-      await dialog(p, "Restore season?").waitFor();
+      await dialog(p, `Restore ${summer.name}?`).waitFor();
     },
     photo: { selector: ".modal--confirm", pad: 0 },
   },
@@ -277,10 +299,16 @@ const screens = [
     path: "/settings/teams",
     act: async (p) => {
       await button(p, "League for Ice Owls").click();
-      await dialog(p, "Ice Owls").waitFor();
+      await p.getByRole("region", { name: "Ice Owls" }).waitFor();
       await text(p, "Rink schedule").waitFor();
+      // A pasted link leaves the form ready to save.
+      const link = p
+        .getByRole("region", { name: "Ice Owls" })
+        .getByRole("textbox", { name: "Team link" });
+      await link.fill("https://league.example.test/teams/ice-owls");
+      await link.blur();
     },
-    photo: modal,
+    photo: panel,
   },
   {
     name: "calendar",
@@ -295,6 +323,12 @@ const screens = [
       await dialog(p, "Barn Owls")
         .locator('input[value="calendar.example.test"]')
         .waitFor();
+      // The replacement link is typed, so the form is ready to save.
+      const box = dialog(p, "Barn Owls");
+      await box.getByRole("button", { name: "Replace" }).click();
+      const link = box.getByRole("textbox", { name: "Calendar link" });
+      await link.fill("https://calendar.example.test/barn-owls.ics");
+      await link.blur();
     },
     photo: modal,
   },
@@ -307,29 +341,25 @@ const screens = [
         r.fulfill({ json: disciplineExample() }),
       ),
     act: async (p, kind) => {
-      const record = button(
-        p.getByRole("list", { name: "Suspensions" }),
-        "Dolo",
-      );
-      await record.waitFor();
+      await p.getByText("League change", { exact: true }).waitFor();
       if (kind === "phone") {
-        await record.click();
-        await button(dialog(p, "Dolo"), "Appeal sent").waitFor();
+        await p.getByRole("button", { name: /^Dolo Appeal/ }).click();
+        await p.getByRole("button", { name: /^Record an appeal/ }).waitFor();
       }
     },
-    photo: (_, kind) => (kind === "phone" ? modal : { fit: true }),
+    photo: panel,
   },
   {
     name: "team-messages",
-    path: `/teams/${team.id}`,
+    path: `/teams/${team.id}?part=messages`,
     setup: (p, kind) =>
-      kind === "phone" && p.setViewportSize({ width: 414, height: 1040 }),
-    act: async (p) => {
-      await button(p, "Messages").click();
-      await button(p, "Edit").click();
-      await dialog(p, "Messages · Ice Owls").waitFor();
-    },
-    photo: modal,
+      p.setViewportSize(
+        kind === "phone"
+          ? { width: 414, height: 1040 }
+          : { width: 1440, height: 1330 },
+      ),
+    ready: (p) => p.getByRole("region", { name: "Messages" }).waitFor(),
+    photo: panel,
   },
   {
     name: "game-new",
@@ -337,19 +367,24 @@ const screens = [
     role: "manager",
     act: async (p, kind) => {
       await button(p, "Add game").click();
-      const modal = dialog(p, "Add game");
-      if (kind === "phone") await button(modal, "Practice").click();
-      else await modal.locator('[name="opponent"]').fill("Wolves");
-      await modal
-        .locator('[name="date"]')
+      const form = p.getByRole("button", { name: "Scrimmage", exact: true });
+      await form.waitFor();
+      if (kind === "phone") await button(p, "Practice").click();
+      else {
+        await form.click();
+        await p.getByLabel("Team name").fill("Wolves");
+      }
+      await p
+        .getByLabel("Date", { exact: true })
         .fill(kind === "phone" ? "2027-01-03" : "2027-01-02");
-      await modal.locator('[name="time"]').fill("18:30");
-      await modal.locator('[name="minutes"]').fill("75");
-      const rink = modal.locator('[name="rink"]');
+      await p.getByLabel("Time", { exact: true }).fill("18:30");
+      if (kind === "desktop")
+        await p.getByRole("spinbutton", { name: "Length" }).fill("75");
+      const rink = p.getByRole("textbox", { name: "Rink", exact: true });
       await rink.fill("Kirkland, Rink 1");
       await rink.blur();
     },
-    photo: modal,
+    photo: panel,
   },
   {
     name: "game-result",
@@ -357,23 +392,18 @@ const screens = [
     role: "manager",
     act: async (p) => {
       await button(p, "Enter result").click();
-      const sheet = dialog(p, "Enter result");
-      // Touch opens at the title. Keyboard entry can start on the score.
-      await sheet.and(p.locator(":focus-within")).waitFor();
-      await sheet.locator("input[name=goalsFor]").fill("3");
-      await sheet.locator("input[name=goalsAgainst]").fill("2");
-      await sheet.locator("input[name=goalsAgainst]").blur();
-      const ended = sheet.locator("select[name=decidedIn]");
-      await ended.selectOption("OT");
-      await ended.blur();
+      await p.getByLabel("Ice Owls, goals").fill("3");
+      await p.getByLabel("Northshore, goals").fill("2");
+      await p.getByRole("radio", { name: "Overtime" }).check();
+      await p.getByRole("radio", { name: "Overtime" }).blur();
     },
-    photo: modal,
+    photo: panel,
   },
   {
     name: "session-new",
     path: "/sessions",
     setup: (p, kind) =>
-      kind === "desktop" && p.setViewportSize({ width: 1440, height: 1180 }),
+      kind === "desktop" && p.setViewportSize({ width: 1440, height: 1330 }),
     act: async (p, kind) => {
       await button(p, "Schedule").click();
       await dialog(p, "Schedule session").waitFor();
@@ -469,7 +499,9 @@ const screens = [
           },
         });
       }),
-    ready: (p) => button(p, "Try again").waitFor(),
+    ready: (p) => button(p, "Retry Result").waitFor(),
+    // The sheet opens on its first link; the picture shows no focus ring.
+    act: (p) => p.evaluate(() => document.activeElement?.blur()),
     photo: { fit: true },
   },
   {
@@ -478,7 +510,7 @@ const screens = [
     role: "manager",
     only: "phone",
     act: async (p) => {
-      await button(p, "Review 1").click();
+      await button(p, "Accept 1 match").click();
       await dialog(p, "Accept 1 match?").waitFor();
     },
     photo: modal,
@@ -488,20 +520,24 @@ const screens = [
     path: "/players",
     role: "manager",
     setup: joinPreview,
-    act: chooseRecord,
-    photo: modal,
+    act: listRecords,
+    // The list is one row: the picture ends under it, not at the window's foot.
+    photo: async (p, kind) => {
+      if (kind === "phone") return sidePhoto(p, kind);
+      const pane = await p.locator(".shell-side").boundingBox();
+      const row = await p
+        .getByRole("button", { name: /C\. Conway/ })
+        .boundingBox();
+      return { clip: { ...pane, height: row.y + row.height - pane.y + 16 } };
+    },
   },
   {
     name: "players-join-confirm",
     path: "/players",
     role: "manager",
-    setup: joinPreview,
-    act: async (p) => {
-      await chooseRecord(p);
-      await button(p, "Review join").click();
-      await p.getByText(/This cannot be undone/).waitFor();
-    },
-    photo: { selector: ".modal--confirm", pad: 0 },
+    setup: joinSetup(640),
+    act: reviewJoin,
+    photo: sidePhoto,
   },
   {
     name: "league-rink",
@@ -529,20 +565,25 @@ const screens = [
           },
         }),
       ),
-    ready: (p) => button(p, "Use rink schedule").waitFor(),
-    photo: (_, kind) =>
-      kind === "phone" ? { selector: "[role=dialog]", pad: 0 } : { fit: true },
+    ready: (p) =>
+      p.getByRole("button", { name: "Use 9:30 PM" }).first().waitFor(),
+    photo: { fit: true },
   },
   {
     name: "players-detail",
     path: "/players",
+    setup: tall(780),
     only: "desktop",
     role: "manager",
     act: async (p) => {
       await button(p, "Reed").click();
-      await p.getByRole("dialog").waitFor();
+      await p
+        .locator(".shell-side")
+        .getByRole("radio", { name: "Account" })
+        .check({ force: true });
+      await text(p, "Open in Discord").waitFor();
     },
-    photo: modal,
+    photo: sidePhoto,
   },
 ];
 export const run = (kinds) => capturePages(kinds, screens);

@@ -43,6 +43,7 @@ export const people = roster.map(([id, name, number]) => ({
   number,
   discordId: `d${id}`,
   suspended: false,
+  played: [],
   issues: [],
 }));
 /** Where each player stands in the Northshore lineup. */

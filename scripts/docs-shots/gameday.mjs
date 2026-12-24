@@ -13,6 +13,16 @@ import {
 } from "./common.mjs";
 
 export let shared;
+export const playerRow = (page, name) =>
+  page
+    .getByRole("list", { name: "Players" })
+    .getByRole("button", { name, exact: true });
+/** The game's page with its Details sheet open. */
+export async function details(page, go) {
+  await go("/g1", "game");
+  await button(page, "Details").click();
+  return dialog(page, "Details");
+}
 export const team = {
   ...teams.ice,
   logo: "/team-logos/ice-owls.png",
@@ -280,7 +290,7 @@ async function frame(kind, prepare) {
   const go = (path = "", tab) =>
     page.goto(h.url(path) + (tab ? `&tab=${tab}` : ""));
   const shot = async (name, options = {}) => {
-    await page.getByRole("main").first().waitFor();
+    await page.waitForTimeout(400);
     await page.locator(".toast").waitFor({ state: "hidden" });
     await capture(page, `captain-${name}-${kind}`, options);
   };
@@ -383,43 +393,34 @@ export async function run(kinds) {
     arrived,
     async ({ page, go, shot, kind }) => {
       await go();
-      // The card's own controls: the region stands before its content does.
-      await page
-        .getByRole("region", { name: "Next" })
-        .first()
-        .getByRole("button")
-        .first()
-        .waitFor();
+      await page.getByText("Nudge Mendoza").waitFor();
       await shot("home");
-      // A row opens in the place of the game's card.
-      for (const [name, row] of [
-        ["duties", /^Who has water/],
-        ["watch", /^Watch /],
-      ]) {
-        if (!wanted(`captain-${name}-${kind}`)) continue;
-        await go();
-        await page.getByRole("button", { name: row }).click();
-        const card = page.getByRole("region", { name: /Northshore 9:30/ });
-        await card
-          .getByText(
-            name === "duties"
-              ? "They get a message on Discord."
-              : /^Watch Dane/,
-          )
-          .first()
-          .waitFor();
-        await shot(name, { selector: "role=region[name=/Northshore 9:30/]" });
+      if (kind === "desktop" || kind === "phone") {
+        if (wanted(`captain-duties-${kind}`)) {
+          await page.getByText("Who has water?").click();
+          await page.waitForTimeout(800);
+          await shot("duties");
+          await go();
+        }
+        if (wanted(`captain-watch-${kind}`)) {
+          await page.getByText("Watch Rozanov").click();
+          await page.waitForTimeout(800);
+          await shot("watch");
+        }
       }
     },
   );
   await scene(kinds, ["roll-call"], arrived, async ({ page, go, shot }) => {
     await go("/g1", "roll");
-    await page.getByRole("region", { name: "Roll call" }).first().waitFor();
+    await page.getByText("of 12 here").waitFor();
+    // A shorter phone keeps the controls above the tab bar whole.
+    if (page.viewportSize().width < 500)
+      await page.setViewportSize({ width: 375, height: 812 });
     await shot("roll-call");
   });
   await scene(kinds, ["wrap-up"], finished, async ({ page, go, shot }) => {
     await go("/g1", "after");
-    await page.getByRole("group", { name: "MVP" }).waitFor();
+    await button(page, "Save MVP").waitFor();
     await shot("wrap-up");
   });
 }

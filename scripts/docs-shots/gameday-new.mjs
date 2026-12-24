@@ -1,16 +1,7 @@
 // Lineups, timing, waitlists, players, suspensions and published rules.
 import { roster } from "./cast.mjs";
 import { guildId, pinned } from "./common.mjs";
-import {
-  button,
-  dialog,
-  draft,
-  people,
-  scene,
-  shared,
-  sheet,
-  team,
-} from "./gameday.mjs";
+import { button, draft, people, scene, shared, team } from "./gameday.mjs";
 import { gameTools } from "./gameday-tools.mjs";
 import { rulebooks, topics, viewEntries } from "./rules-book.mjs";
 
@@ -197,11 +188,9 @@ const discipline = {
 
 async function lineups(kinds, phone) {
   await scene(phone, ["rink"], null, async ({ go, page, shot }) => {
-    await go();
-    await page
-      .locator(".gd-lineup")
-      .evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await shot("rink", { selector: ".gd-lineup" });
+    await go("/g1", "lineup");
+    await page.getByText("Line 2").first().waitFor();
+    await shot("rink");
   });
   await scene(
     kinds,
@@ -212,7 +201,6 @@ async function lineups(kinds, phone) {
     async ({ go, page, shot, kind }) => {
       await go("/g1", "lineup");
       await button(page, "Publish lineup").waitFor();
-      await page.locator(".method-switch").waitFor();
       await shot(kind === "desktop" ? "lineup" : "draft");
     },
   );
@@ -227,14 +215,11 @@ async function lineups(kinds, phone) {
     async ({ go, page, shot }) => {
       await go("/g1", "lineup");
       await page.getByRole("button", { name: /^Issues/ }).click();
-      await shared.h
-        .row({ page }, "Jonesy")
-        .getByText("Suspended · 2 of 3")
-        .waitFor();
+      await page.getByText("Suspended · 2 of 3").waitFor();
       await shot("eligibility");
       await button(page, "Publish lineup").click();
-      await dialog(page, "Publish anyway?").waitFor();
-      await shot("eligibility-publish", sheet);
+      await page.getByText("Publish anyway?").waitFor();
+      await shot("eligibility-publish");
     },
   );
   await scene(
@@ -245,9 +230,9 @@ async function lineups(kinds, phone) {
     },
     async ({ go, page, shot }) => {
       await go("/g1", "roll");
-      await page.getByRole("button", { name: /Jonesy.*Mark here/ }).click();
-      await dialog(page, "Jonesy is suspended").waitFor();
-      await shot("eligibility-roll-call", sheet);
+      await page.getByText("Jonesy", { exact: true }).first().click();
+      await page.getByText("Jonesy is suspended").waitFor();
+      await shot("eligibility-roll-call");
     },
   );
   await scene(
@@ -265,11 +250,7 @@ async function lineups(kinds, phone) {
       await go("/g1", "lineup");
       await page.getByRole("button", { name: /^Waitlist/ }).click();
       await page.getByRole("heading", { name: /^Skaters/ }).waitFor();
-      const selector = ".gd-waitlist";
-      await page
-        .locator(selector)
-        .evaluate((el) => el.scrollIntoView({ block: "center" }));
-      await shot("waitlist", { selector });
+      await shot("waitlist");
     },
   );
   await scene(
@@ -292,11 +273,8 @@ async function lineups(kinds, phone) {
     },
     async ({ go, page, shot }) => {
       await go("/g1", "lineup");
-      const selector = '.player-section:has-text("Leaving at 10:30")';
-      await page
-        .locator(selector)
-        .evaluate((el) => el.scrollIntoView({ block: "center" }));
-      await shot("lineup-notes", { selector });
+      await page.getByText("Line 2").first().waitFor();
+      await shot("lineup-notes");
     },
   );
 }
@@ -323,36 +301,30 @@ async function contacts(kinds, phone) {
         reliability: { answered: 0, of: 0, noShows: 0, played: 0 },
       });
       await go("/team/players");
-      await button(page, "Add player").waitFor();
+      await page.getByText("Add player").waitFor();
       await shot("players");
       if (kind !== "phone") return;
-      await shared.h.row({ page }, "Wu").click();
-      const form = dialog(page, "Wu");
-      await button(form, "Add number").waitFor();
-      await button(form, "Remove from team").click();
-      await dialog(page, "Remove Wu from the team?").waitFor();
-      await shot("remove-player", sheet);
+      await page.getByText("Wu", { exact: true }).last().click();
+      await page.getByText("Remove from team").click();
+      await page.getByText("Remove Wu from the team?").waitFor();
+      await shot("remove-player");
     },
   );
   await scene(
     kinds,
     ["suspensions"],
     null,
-    async ({ page, go, shot, read, kind }) => {
+    async ({ page, go, shot, read }) => {
       await read("discipline", discipline);
       await go("/team/discipline");
-      await button(page, "Record appeal").waitFor();
-      if (kind === "desktop") {
-        await button(page, "Mark games").first().click();
-        await dialog(page, "Jonesy").getByText("League decides").waitFor();
-        await shot("suspensions", sheet);
-      } else await shot("suspensions", { selector: ".gd-discipline" });
+      await page.getByText("Record appeal").waitFor();
+      await shot("suspensions");
     },
   );
   await scene(phone, ["rules"], null, async ({ page, go, shot, read }) => {
     await read("rules", rulesView);
     await go("/team/rules");
-    await page.locator(".gd-rule").first().waitFor();
+    await page.getByText("Read the rule").waitFor();
     await shot("rules");
   });
 }

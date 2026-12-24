@@ -11,13 +11,13 @@ order: 1
 <p id="accept-suggestions" tabindex="-1">Check the team list before adding a team. Choose <strong>Review</strong> beside a suggestion. Check the Discord role and channel before you choose <strong>Accept</strong>. For <strong>No access</strong>, restore access in Discord first.</p>
 <p>To review strong matches together, open <strong>More actions</strong> and choose <strong>Accept all</strong>. For more than 100 suggestions, review them in batches of 100. Start the <a href="/docs/admin#guided-tours">Manage teams</a> tour here.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-teams-desktop.webp" alt="Ice Owls already has a role and channel. Barn Owls has two suggested links and no assigned channel."></figure>
+<figure class="shot"><img src="/docs/img/admin-teams-desktop.webp" alt="The Teams table lists the Ice Owls and Barn Owls with players, captain, next game and league. Two suggestions wait for review."></figure>
 <figure class="shot phone"><img src="/docs/img/admin-teams-phone.webp" alt="The suggested Barn Owls role and channel share the team name. Sharpen has no access to #barn-owls."></figure>
 </div>
 <ol class="steps">
 <li><p id="add-a-team" tabindex="-1">Choose <strong>Add team</strong>. Under <strong>Name</strong>, pick the team with the right division and season.</p></li>
 <li>If the team is missing, choose <strong>Other team</strong> and enter a <strong>Team name</strong> up to 80 characters. If there’s no list, type the name directly. Add the team’s league link when offered.</li>
-<li>Choose <strong>Save team</strong>. To set membership and the posting channel, open the team, choose <strong>Team actions</strong> and select <strong>Edit roles</strong> or <strong>Edit channel</strong>.</li>
+<li>Choose <strong>Save team</strong>. To set membership and the posting channel, open the team and choose <strong>Discord</strong>.</li>
 </ol>
 <p id="check-the-badge" tabindex="-1"><strong>No channel</strong> means the team has no channel of its own. Cards can still use <a href="/docs/admin/settings#channels">Game posts or Announcements</a>. For <strong>Can’t post</strong>, restore access in Discord and choose <strong>Check again</strong>.</p>
 <p>Before moving a role or channel, check which team will lose it and who can see the posts. If someone changed the links while you were editing, compare them before choosing <strong>Use current</strong> or <strong>Keep my changes</strong>.</p>
@@ -34,18 +34,18 @@ order: 1
 <h3>Jersey colors</h3>
 <p>In <strong>Edit team</strong>, choose <strong>Add jersey colors</strong>. Pick a primary and secondary color for <strong>Home</strong> and <strong>Away</strong> or type their six-digit hex values. Check both <a href="/docs/start/apps#change-the-colors">team themes</a> in the preview.</p>
 <p>Under <strong>Sign-in jersey</strong>, keep <strong>App colors</strong> or show a team jersey to anyone with a server sign-in link. <strong>Random</strong> picks a jersey each visit. <strong>Next game</strong> follows the next scheduled home or away game and picks at random if the side is unknown. Choose <strong>Save team</strong>.</p>
-<figure class="shot"><img src="/docs/img/admin-jersey-desktop.webp" alt="The home jersey is navy and gold. The away jersey is white and navy. The preview shows Team light and Team dark, with Next game selected for sign-in."></figure>
+<figure class="shot"><img src="/docs/img/admin-jersey-desktop.webp" alt="The Ice Owls are being edited. The home jersey is navy and gold and the away jersey is white and navy, previewed dark and light. Next game is selected for sign-in."></figure>
 <p>To keep the team themes and stop showing the jerseys at sign-in, choose <strong>App colors</strong>. To clear both jerseys, choose <strong>Remove</strong> beside <strong>Jersey colors</strong> and save the team.</p>
 
 <h2>A team’s page</h2>
-<p>Open a team and choose <strong>Members</strong>, <strong>Suspensions</strong> or <strong>Messages</strong>. Choose a member with a linked Discord account to open their profile.</p>
+<p>Open a team. Its pane has <strong>Players</strong>, <strong>Suspensions</strong>, <strong>Messages</strong> and more, with <strong>Lineups</strong> and <strong>Discord</strong> beside <strong>Team</strong>.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-team-desktop.webp" alt="The Ice Owls have 13 members. Hollander is Captain and Dolo is Alternate. The lineup calls for three forward lines and three defense pairs."></figure>
-<figure class="shot phone"><img src="/docs/img/admin-team-phone.webp" alt="Team actions includes Edit team, Edit roles, Edit channel and History."></figure>
+<figure class="shot"><img src="/docs/img/admin-team-desktop.webp" alt="Teams with the Ice Owls open at the side: 13 players, their record, league, next game and messages five days before."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-team-phone.webp" alt="The Ice Owls’ team panel lists players, record, league, next game, suspensions, messages, Add from a file and History."></figure>
 </div>
 
 <h3>Lineup method</h3>
-<p>Open <strong>Members</strong> and find <strong>Lineup</strong> beside or below the roster. To use replies and roll call only, switch off <strong>Team lineups</strong>. Choose <strong>Turn off lineups</strong> to withdraw published lines for every upcoming game. Turn lineups back on to build drafts from current replies.</p>
+<p>Open the team and choose <strong>Lineups</strong>. To use replies and roll call only, switch off <strong>Team lineups</strong>. Choose <strong>Turn off lineups</strong> to withdraw published lines for every upcoming game. Turn lineups back on to build drafts from current replies.</p>
 <figure class="shot"><img src="/docs/img/admin-lineups-off-desktop.webp" alt="Turn off lineups withdraws published lines for all upcoming games. Keep lineups leaves them in place."></figure>
 <p>For a team still trying out positions, leave lineups on and turn off <strong>Match positions</strong>. Players skate in numbered lines of up to five, with separate goalie spots. Captains and Alternates can also <a href="/docs/captain/lineups#team-lineups">change these choices in Rally</a>.</p>
 <p>When the team has a choice of methods, managers and administrators can choose <strong>Hone</strong> or <strong>Traditional</strong> under <strong>Lineup method</strong>. Hone learns from previous games and league records. Traditional puts the strongest line first.</p>
@@ -60,7 +60,7 @@ order: 1
 </ol>
 <figure class="shot"><img src="/docs/img/admin-team-ranks-desktop.webp" alt="Germaine is a Player. An administrator can choose Captain or Alternate from the menu beside Germaine’s name."></figure>
 <p><strong>No Discord account</strong> identifies an unlinked player. A missing team role can appear under the name too. When a player with a manual rank leaves, look for <strong>Not on team</strong> and use <strong>Clear rank</strong>.</p>
-<p id="history" tabindex="-1">Under <strong>Team actions</strong>, choose <strong>History</strong> to see who changed ranks, roles, channels or the lineup method. For team-specific reminders, an administrator can edit <a id="messages" href="/docs/admin/messages">Messages</a>.</p>
+<p id="history" tabindex="-1">Open the team and choose <strong>History</strong> to see who changed ranks, roles, channels or the lineup method. For team-specific reminders, an administrator can edit <a id="messages" href="/docs/admin/messages">Messages</a>.</p>
 
 <h3>Discipline</h3>
 <p>See the <a href="/docs/discord/league#discipline">notices for the player</a> and the <a href="/docs/discord/league#captains">Captains thread</a>.</p>
@@ -70,7 +70,7 @@ order: 1
 <li>Use today’s date or one in the last 14 days. Managers, Captains and Alternates can read the note. Keep it to 60 characters and choose <strong>Save</strong>.</li>
 </ol>
 <p>Open the player under <strong>Records</strong>. Under <strong>Games served</strong>, choose <strong>Served</strong>, <strong>Not served</strong> or <strong>League decides</strong>. The record shows the original length and the games left separately.</p>
-<p>After sending an appeal to the league, choose <strong>Appeal sent</strong> and confirm with <strong>Record</strong>. You can record a past appeal after its deadline. This step doesn’t send the appeal.</p>
+<p>After sending an appeal to the league, choose <strong>Record an appeal</strong> and confirm with <strong>Record</strong>. You can record a past appeal after its deadline. This step doesn’t send the appeal.</p>
 <p>Use <strong>Lift</strong> to end a suspension and give a reason. The player stays under Records so you can <strong>Restore</strong> it. If the suspension changed during an edit, compare the current version before saving.</p>
 <p>Under <strong>League change</strong>, compare the full lengths. Choose <strong>Use league</strong> and confirm, or <strong>Keep ours</strong>. If the league removed a suspension, confirm <strong>Lift</strong> to follow that decision.</p>
 <div class="pair">
@@ -102,11 +102,11 @@ order: 1
 <h2>Players</h2>
 <p>Search by name or number and filter by <strong>Team</strong> or <strong>Status</strong>. A league with rosters can flag <strong>Conflict</strong> and <strong>Not on league</strong>. Open each conflict to compare the people before deciding.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="Review shows one strong match. More actions includes Add player and Import positions. The two records for Moreau show a conflict."></figure>
-<figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="The Players menu on a phone, with Add player and Import positions above search and the team and status filters."></figure>
+<figure class="shot"><img src="/docs/img/admin-players-desktop.webp" alt="The Players list with the Add player pane open beside it, filled in for Goldberg, number 33, on the Ice Owls."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-phone.webp" alt="Add player on a phone, filled in for Goldberg, number 33, above the Add player button."></figure>
 </div>
 <p>Choose <strong>Review</strong> to compare strong matches across <strong>All teams</strong>, even when you’re viewing one team. Check the player, jersey, team and account before you choose <strong>Confirm</strong> (<strong>Accept</strong> when every player asked). If matches changed, reopen the review.</p>
-<figure class="shot phone"><img src="/docs/img/admin-players-review-phone.webp" alt="Jonesy matches the league entry by name, jersey and role. The review covers all teams."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-review-phone.webp" alt="Accept 1 match lists Jonesy, number 74, with the same name, number and role as the league entry. Conflicts are left out."></figure>
 <p>For a smaller group, check the players and open <strong>Selected players</strong>. Choose <strong>Confirm</strong>, <strong>Dismiss</strong> or <strong>Ignore</strong> and review the names.</p>
 
 <h3>Add a player</h3>
@@ -136,23 +136,23 @@ order: 1
 <div><dt>League player</dt><dd>Check the league profile and choose <strong>Link</strong>. If a proposed link already belongs to someone else, <strong>Move link</strong> reassigns it. Check both names carefully.</dd></div>
 <div><dt>Player added by hand</dt><dd>In <strong>Merge profiles</strong>, choose which conflicting name, number or team to keep. Choose <strong>Merge</strong>. You can reverse this with <strong>Undo merge</strong>.</dd></div>
 </dl>
-<figure class="shot"><img src="/docs/img/admin-players-detail-desktop.webp" alt="Reed, number 44, already has a league link. League profile opens it and Unlink removes it. Open in Discord leads to the account."></figure>
-<p>Use <strong>Unlink</strong> to remove a league connection. Use <strong>Remove from team</strong> to take a hand-added player off the roster.</p>
+<figure class="shot"><img src="/docs/img/admin-players-detail-desktop.webp" alt="Reed, number 44, on the Account tab: Open in Discord, League, Join with another record and Record history."></figure>
+<p>Open <strong>League</strong> on the <strong>Account</strong> tab and use <strong>Unlink</strong> to remove a league connection. Use <strong>Remove from team</strong> to take a hand-added player off the roster.</p>
 
 <h2>Join two records</h2>
 <div class="warn"><p><strong>Join with another record</strong> is permanent. Use it only for two records of the same person. The name and jersey alone can match someone else.</p></div>
 <ol class="steps">
-<li><p id="choose-the-other-record" tabindex="-1">Open the player’s row menu and choose <strong>Join with another record</strong>. Select the other record. Compare the games played and Discord accounts.</p></li>
-<li><p id="check-what-stays" tabindex="-1">Under <strong>Keep</strong>, select the record that stays. If one has a Discord account, that one stays. Two linked Discord accounts block the join.</p></li>
+<li><p id="choose-the-other-record" tabindex="-1">Select the player’s checkbox, then choose <strong>Join with another record</strong>. It is also on the player’s <strong>Account</strong> tab. Choose the other record.</p></li>
+<li><p id="check-what-stays" tabindex="-1">On <strong>Review join</strong>, check which record <strong>Stays</strong> and what moves to it. If one has a Discord account, that one stays; otherwise choose under <strong>Keep</strong>. Two linked Discord accounts block the join.</p></li>
 </ol>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-players-join-desktop.webp" alt="C. Conway and Conway both wear 27. C. Conway has three games. Conway has the Discord account, so only Conway can be kept."></figure>
-<figure class="shot phone"><img src="/docs/img/admin-players-join-phone.webp" alt="C. Conway #96 is selected as the same person as Conway #96. Keep is locked to Conway, the record with the Discord account."></figure>
+<figure class="shot"><img src="/docs/img/admin-players-join-desktop.webp" alt="Join Conway 96 with lists C. Conway, number 96, who has three games."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-join-phone.webp" alt="Join Conway 96 with on a phone, listing C. Conway and three games."></figure>
 </div>
-<p id="join" tabindex="-1">Choose <strong>Review join</strong>. Check which record stays and the count for each item moving to it. Choose <strong>Join</strong> or <strong>Cancel</strong>. If either record changed, choose <strong>Review changes</strong> and check again.</p>
+<p id="join" tabindex="-1">Choose <strong>Join</strong>, or close the pane to leave both records as they are. If either record changed, choose <strong>Review join</strong> and check again.</p>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-players-join-confirm-desktop.webp" alt="The confirmation moves one team, six answers, three game records, one penalty and the league link from C. Conway to Conway. Joining cannot be undone."></figure>
-<figure class="shot phone"><img src="/docs/img/admin-players-join-confirm-phone.webp" alt="Join C. Conway #96 into Conway #96 transfers the listed records permanently. Cancel leaves the two records separate."></figure>
+<figure class="shot"><img src="/docs/img/admin-players-join-confirm-desktop.webp" alt="Review join: Conway, with the Discord account, stays and C. Conway joins it. One team, three game records, six answers, one penalty and the league link move."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-players-join-confirm-phone.webp" alt="Review join on a phone, with what moves and the Join button. Joining cannot be undone."></figure>
 </div>
 
 <h2>People</h2>
