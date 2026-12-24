@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { RULEBOOK } from "../../../src/copy";
 import { IconButton, Menu, MenuItem, MenuLink } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { Place } from "../../shell/place";
@@ -162,7 +163,7 @@ export function LeaguePlace({
                 League and rinks
               </MenuLink>
               <MenuLink render={<Link to="/rules" search={link()} />}>
-                Rules
+                {RULEBOOK}
               </MenuLink>
             </Menu>
           )}
