@@ -1786,8 +1786,8 @@ try {
               ).searchParams.get("id"),
               profile.discord_id,
             );
-          // The pane covers a phone: it is closed before the menu is opened.
-          if (device === "phone") {
+          // Below a wide screen the pane covers the page: it is closed before the menu is opened.
+          if (device !== "desktop") {
             await pane
               .getByRole("button", { name: "Close", exact: true })
               .click();
