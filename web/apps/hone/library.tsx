@@ -2,7 +2,7 @@ import { Play, Timer } from "lucide-react";
 import { useState } from "react";
 import { Band, Button, Poster, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
-import { START_SESSION } from "../../../src/copy";
+import { LOG, START_SESSION } from "../../../src/copy";
 import { effortLabels, levels } from "../../../src/training/platform";
 import { ratingFor } from "../../../src/training/practice";
 import { goaliePace } from "../../../src/training/summary";
@@ -51,7 +51,7 @@ const TABS = {
   sessions: "Sessions",
   skills: "Skills",
   library: "Drills",
-  log: "Log",
+  log: LOG,
 } as const;
 
 type Props = {
@@ -114,6 +114,8 @@ export function TrainingLibrary(props: Props) {
           open={actions.open}
           tabs={tabs}
           pick={() => browse("sessions")}
+          goalie={props.goalie}
+          openSession={props.openSession}
         />
       )}
     </div>
@@ -248,7 +250,7 @@ function Sessions(props: View) {
             pick("Length", "duration", TIMES),
           ],
           narrow,
-          clear: () => setSessions({ sort: f.sort }),
+          clear: (query) => setSessions({ sort: f.sort, query }),
         }}
         chips={
           <>
@@ -416,7 +418,7 @@ function Skills(props: View) {
             },
           ],
           narrow,
-          clear: () => setSkills({ sort: f.sort, role: f.role }),
+          clear: (query) => setSkills({ sort: f.sort, role: f.role, query }),
         }}
         closest={
           <Closest>
@@ -556,7 +558,8 @@ function Drills(props: View) {
           setSort: (sort) => patch({ sort }),
           picks,
           narrow,
-          clear: () => setDrills({ ...allDrills, sort: f.sort }),
+          clear: (query = "") =>
+            setDrills({ ...allDrills, sort: f.sort, query }),
         }}
         none={
           f.collection === "Saved" && !editor.state.favorites.length

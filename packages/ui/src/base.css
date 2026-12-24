@@ -54,9 +54,10 @@
      field in the app's paint. Trouble, teams and the quiet stay as they are. */
   :root[data-worn]:not([data-volume="calm"])
     :is(
-      :is(
-        .ui-stack__block:not([data-form="shut"]),
-        .shell-header__side
+      .ui-stack__block:not([data-form="shut"])[data-paint="accent"],
+      /* A band keeps the app's own paint, so the header over one does too. */
+      .shell-header__side:where(
+        :not(:root:has(.ui-band[data-paint="accent"]) *)
       )[data-paint="accent"],
       [data-dress]:not([data-form="shut"]),
       /* The header lies over a dressed surface at the head of the page. */
