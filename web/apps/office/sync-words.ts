@@ -49,7 +49,8 @@ export const taskWord = (source: Pick<SyncSource, "id" | "task">) =>
   source.task;
 
 /** A day inside a sentence: "Updated today 3:45 PM". */
-const inside = (words: string) => words.replace(/^Today/, "today");
+const inside = (words: string) =>
+  words.replace(/^(Today|Tomorrow)/, (day) => day.toLowerCase());
 
 export type FeedState = {
   /** An exception in a word. A plain update has none. */
