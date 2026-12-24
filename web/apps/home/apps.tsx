@@ -107,9 +107,16 @@ export function MyApps() {
   const requested = embedded ? undefined : search.guild;
   // My profile is its own page in this frame: nobody is sent on from it.
   const mine = useLocation({ select: ({ pathname }) => pathname === HOME_ME });
+  // Path and query are read together. Back and forward move the path before `search` follows, and
+  // My profile carries no `from`: read apart, a step between pages would send the person on.
+  const onward = useLocation({
+    select: ({ pathname, search }) =>
+      (pathname === "/apps" || pathname === PINNED_HOME) &&
+      (search as Search).from !== "app",
+  });
   const here = mine ? HOME_ME : "/apps";
   const target =
-    !mine && list && search.from !== "app"
+    onward && list
       ? directAppPath(allowed, rememberedServer(), requested, embedded)
       : undefined;
   useEffect(() => {

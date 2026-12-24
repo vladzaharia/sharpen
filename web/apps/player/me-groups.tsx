@@ -74,7 +74,7 @@ function Discard({
 }
 
 /** Leaving the page, or changing server, with something typed is asked about first. */
-function Leaving({ unsaved }: { unsaved: boolean }) {
+export function Leaving({ unsaved }: { unsaved: boolean }) {
   const question = useBlocker({
     shouldBlockFn: ({ current, next }) =>
       unsaved &&

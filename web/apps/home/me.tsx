@@ -15,6 +15,7 @@ import staffCss from "../../staff-profile.css?url";
 import { EditProfile } from "../../staff-profile-edit";
 import { scopedSearch, ViewerScope } from "../../workspace";
 import { MeField } from "../player/me-field";
+import { Leaving } from "../player/me-groups";
 import { MyProfile } from "../player/profile-sheet";
 
 /** My profile in Home's frame, for the server Home has chosen. */
@@ -137,16 +138,22 @@ function ServerProfile({
   );
 }
 
-/** Without the team module, the existing editor stands in the page itself. */
+/** Without the team module, the existing editor stands in the page itself, and asks before what
+ * was entered is left behind, as the groups do. */
 const InPage: OwnLayer = ({
   children,
   footer,
+  unsaved,
+  busy,
 }: {
   children: ReactNode;
   footer: ReactNode;
+  unsaved?: boolean;
+  busy: boolean;
 }) => (
   <div className="home-me__form">
     {children}
     {footer}
+    <Leaving unsaved={!!unsaved && !busy} />
   </div>
 );
