@@ -18,6 +18,7 @@ import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { positionMoments, teamMoments } from "../observations";
 import { reviewedRoute } from "../replay/route-open";
 import { ReviewSurface } from "../review";
+import type { ReviewProps } from "../review/model";
 import { skatingVisit } from "../skating";
 import { Learn } from "./index";
 import type { Props } from "./types";
@@ -182,25 +183,27 @@ vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
-function html(p: Props) {
+function html(p: Props, start: "review" | "team" = "review") {
+  const review = (target: Pick<ReviewProps, "data" | "reports">) => (
+    <ReviewSurface
+      {...target}
+      start={start}
+      busy={p.busy}
+      staff={p.staff}
+      onBack={p.onBack}
+      openVisit={vi.fn()}
+      practice={vi.fn()}
+      clip={vi.fn()}
+      dispute={vi.fn()}
+    />
+  );
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <Learn
-        {...p}
-        review={(target) => (
-          <ReviewSurface
-            {...target}
-            start="review"
-            busy={p.busy}
-            staff={p.staff}
-            onBack={p.onBack}
-            openVisit={vi.fn()}
-            practice={vi.fn()}
-            clip={vi.fn()}
-            dispute={vi.fn()}
-          />
-        )}
-      />
+      {start === "team" ? (
+        review({ data: p.data })
+      ) : (
+        <Learn {...p} review={review} />
+      )}
     </QueryClientProvider>,
   );
 }
@@ -814,20 +817,28 @@ describe("Findings and coaching from team film", () => {
     const s = scrimmage(6, 0);
     const p = props([s]);
     p.busy = true;
-    for (const page of ["findings", "coaching"] as const) {
-      p.page = page;
+    for (const page of ["findings", "team", "coaching"] as const) {
+      const team = page === "team";
+      p.page = team ? "findings" : page;
+      p.staff = team;
       for (const reviews of [[], [recap(s)]]) {
         p.data.reviews = reviews;
-        const controls = html(p).match(/<(?:button|select)\b[^>]*>/g) ?? [];
+        const screen = html(p, team ? "team" : "review");
+        const controls = screen.match(/<(?:button|select)\b[^>]*>/g) ?? [];
         expect(controls.length).toBeGreaterThan(0);
-        if (page === "findings")
-          expect(html(p)).toMatch(/<fieldset class="hr-content" disabled/);
-        else if (page === "findings")
-          expect(html(p)).toMatch(
-            /<fieldset class="hone-prep__field" disabled/,
-          );
-        else
+        if (page === "coaching") {
           for (const control of controls) expect(control).toContain("disabled");
+          continue;
+        }
+        expect(screen).toContain(
+          `<h1 class="sr-only">${team ? "Team findings" : "Reviews"}</h1>`,
+        );
+        const [before = "", inside = ""] = screen.split(
+          '<fieldset class="hr-content" disabled="">',
+        );
+        const [, after = ""] = inside.split("</fieldset>");
+        expect(inside).toMatch(/<(?:button|select)\b/);
+        expect(before + after).not.toMatch(/<(?:button|select)\b/);
       }
     }
   });
