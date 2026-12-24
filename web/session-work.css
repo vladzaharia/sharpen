@@ -982,3 +982,19 @@
     }
   }
 }
+
+/* A hollow that changed, as the ring booked and the ring used. */
+.hollow-change {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 24px;
+  margin: 8px 0 0;
+}
+.hollow-change .hollows-ring {
+  inline-size: 96px;
+}
+.hollow-change__facts {
+  margin: 0;
+  text-align: center;
+}

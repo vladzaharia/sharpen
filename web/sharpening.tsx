@@ -1,11 +1,17 @@
-import { Minus, Plus, X } from "lucide-react";
+import { ArrowRight, Minus, Plus, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { confirmPasses, cycles, PASSES_PER_BLADE } from "../src/copy";
+import {
+  confirmPasses,
+  cycles,
+  PASSES_PER_BLADE,
+  passes as passesWord,
+} from "../src/copy";
 import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
 import { ringCycles } from "../src/sharpening/work";
 import { WorkTours } from "./apps/sharpening/work-tours";
 import { JerseyDisc, useChangeMotion } from "./brand";
 import type { Choice, Hollow } from "./client";
+import { Ring } from "./hollows/ring";
 import styles from "./session-work.css?url";
 import {
   Button,
@@ -437,7 +443,10 @@ export function HollowConfirmation({
   onClose,
   busy,
   error,
+  quiet,
 }: Skater & {
+  /** Front Office's volume: the two rings and what follows from them. */
+  quiet?: boolean;
   booked?: string;
   actual: string;
   passes: number;
@@ -457,13 +466,34 @@ export function HollowConfirmation({
       onClose={onClose}
       onConfirm={onConfirm}
     >
-      <WorkPlayer name={name} number={number} detail={detail} />
-      <WorkFacts
-        booked={booked}
-        actual={actual}
-        passes={passes}
-        usage={ringCycles(passes)}
-      />
+      {quiet && booked ? (
+        <>
+          <WorkStyles />
+          <p
+            className="hollow-change"
+            role="img"
+            aria-label={`${hollowLabel(booked)} to ${hollowLabel(actual)}`}
+          >
+            <Ring id={booked} figures />
+            <ArrowRight aria-hidden />
+            <Ring id={actual} figures />
+          </p>
+          <p className="hollow-change__facts">
+            {name} booked {hollowLabel(booked)}. {passesWord(passes)},{" "}
+            {cycles(ringCycles(passes))}.
+          </p>
+        </>
+      ) : (
+        <>
+          <WorkPlayer name={name} number={number} detail={detail} />
+          <WorkFacts
+            booked={booked}
+            actual={actual}
+            passes={passes}
+            usage={ringCycles(passes)}
+          />
+        </>
+      )}
     </ConfirmDialog>
   );
 }

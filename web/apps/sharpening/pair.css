@@ -338,3 +338,24 @@
     margin-block-start: 18px;
   }
 }
+
+/* Front Office: what changed under the hand, over the pane, beside its remedy. */
+.grind-pair__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding-block: 12px;
+  border-block-start: 3px solid var(--danger);
+  border-block-end: 1px solid var(--line);
+}
+.grind-pair__stale svg {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--danger);
+}
+.grind-pair__stale strong {
+  flex: 1 1 12ch;
+}

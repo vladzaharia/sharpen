@@ -96,7 +96,11 @@ export function SessionPage({
           </div>
         ) : quiet ? (
           <Failure
-            error={query.error as Error}
+            error={
+              missing
+                ? (query.error as Error)
+                : new Error("Couldn’t load this session")
+            }
             retry={() => void query.refetch()}
             action={
               missing ? (

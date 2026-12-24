@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useSearch } from "@tanstack/react-router";
 import {
   CalendarClock,
+  CircleAlert,
   Clock3,
   ExternalLink,
   History,
@@ -16,6 +17,7 @@ import { useState } from "react";
 import {
   Action,
   Actions,
+  Button,
   ConfirmDialog,
   Crest,
   Facts,
@@ -31,6 +33,7 @@ import { Ring as Drawn } from "../../hollows/ring";
 import { HollowConfirmation } from "../../sharpening";
 import { Task } from "../../shell/side";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { Alert } from "./alert";
 import { inches } from "./bench/art";
 import { useNeedsSignal } from "./bench/context";
 import { Jot } from "./bench/jot";
@@ -149,6 +152,15 @@ export function PairPage({
   const asked = !work.edited && known && !trouble;
   const [outcome, setOutcome] = useState<"sharpened" | "skipped">("sharpened");
   const skipping = outcome === "skipped";
+  /* In Front Office what changed under the hand is said over the pane, beside
+     the one thing that takes it up; the button waits below. */
+  const stale =
+    quiet &&
+    trouble?.fix &&
+    trouble.fix !== "sign-in" &&
+    trouble.said !== "Not saved."
+      ? trouble.fix
+      : undefined;
   const finish = () =>
     skipping
       ? work.record(true)
@@ -158,16 +170,16 @@ export function PairPage({
   return (
     <Task
       title={name}
-      className={`grind-pair${quiet ? " grind-pair--quiet" : ""}${behind && asked ? " grind-pair--behind" : ""}${trouble ? " grind-pair--said" : ""}`}
+      className={`grind-pair${quiet ? " grind-pair--quiet" : ""}${behind && asked ? " grind-pair--behind" : ""}${trouble && !stale ? " grind-pair--said" : ""}`}
       fact={<WorkTours />}
       busy={busy}
       unsaved={held ? false : undefined}
       onClose={onClose}
       footer={
         <>
-          {trouble && <Said>{trouble.said}</Said>}
+          {trouble && !stale && <Said>{trouble.said}</Said>}
           <MainButton
-            trouble={trouble}
+            trouble={stale ? undefined : trouble}
             busy={busy}
             blocked={noSignal}
             onBack={onClose}
@@ -175,13 +187,22 @@ export function PairPage({
             wide
             tour="grind-complete"
             disabled={
-              locked || (!skipping && (!work.valid || !ready || !work.hollow))
+              !!stale ||
+              locked ||
+              (!skipping && (!work.valid || !ready || !work.hollow))
             }
             onPress={finish}
           />
         </>
       }
     >
+      {stale && trouble && (
+        <Alert className="grind-pair__stale">
+          <CircleAlert aria-hidden />
+          <strong>{trouble.said}</strong>
+          <Button onClick={stale.run}>{stale.label}</Button>
+        </Alert>
+      )}
       <SelectedTours
         player={player}
         event={event?.id}
@@ -360,6 +381,7 @@ export function PairPage({
       )}
       {layer === "changed" && (
         <HollowConfirmation
+          quiet={quiet}
           name={name}
           number={number}
           booked={booking?.hollow_id ?? work.holes.current}
