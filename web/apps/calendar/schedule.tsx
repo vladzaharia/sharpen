@@ -21,6 +21,7 @@ import { intoView } from "../../../packages/ui/src/in-view";
 import { Slab } from "../../../packages/ui/src/slab";
 import type { Search } from "../../router";
 import { DetailsPlace } from "../../shell/place";
+import { useMedia } from "../../shell/shell";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
@@ -257,6 +258,8 @@ export function Calendar({
   useTurn(list, view === "agenda" ? day : "", !pending);
   useRise(list, view === "month" ? day : only);
   const [open, setOpen, openPlan] = useOpenDay(visible);
+  // Narrower than this, the month would squeeze the days: its button opens it.
+  const monthBeside = useMedia("(min-width: 80em)");
   // A team event and a sharpening time have no side: the month stays beside them.
   const kind = visible.find(({ item }) => item.key === open)?.item.kind;
   const hasOwnSide = !!kind && kind !== "event" && kind !== "sharpening";
@@ -456,7 +459,7 @@ export function Calendar({
             )
           )}
         </div>
-        {!hasOwnSide && (
+        {!hasOwnSide && (monthBeside || beside) && (
           <Touches
             of="calendar"
             title="Calendar"

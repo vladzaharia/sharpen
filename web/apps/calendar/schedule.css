@@ -134,6 +134,15 @@
       }
     }
   }
+  /* With nothing beside the page, the bell and the number stand over its right
+     end: the row of the dates ends before them. */
+  @media (min-width: 68.75em) {
+    .calendar-schedule__head-days:is(
+      .shell-shell:not([data-wing="beside"], [data-wing="over"]) *
+    ) {
+      margin-inline-end: 14rem;
+    }
+  }
   .calendar-schedule__head-filter {
     position: relative;
     display: grid;
