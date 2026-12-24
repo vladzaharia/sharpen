@@ -16,6 +16,21 @@ it("does not count the way back at the end of a private page", () => {
   ).toEqual([]);
 });
 
+it("knows a private page that changes in place by its buttons", () => {
+  const place = [
+    press("back", "tm:me:t1:train"),
+    press("next", "tm:dm:1:-:next"),
+  ] as const;
+  expect(
+    aggregateViolations(
+      pages((body) => ({
+        ...view({ body: [body], ways: place }),
+        flags: 32768,
+      })),
+    ),
+  ).toEqual([]);
+});
+
 it("counts the same buttons anywhere else", () => {
   // In a message everybody sees.
   expect(
