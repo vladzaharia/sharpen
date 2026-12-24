@@ -3122,10 +3122,7 @@ try {
         page.getByRole("button", { name: `Update now, ${team}`, exact: true });
       assert.equal(await updateNow("Ice Owls").isEnabled(), true);
       // The nav shows League only to a manager.
-      assert.equal(
-        (await officeDestinations(page)).includes("League"),
-        true,
-      );
+      assert.equal((await officeDestinations(page)).includes("League"), true);
       await screenshot("league");
       await page
         .getByRole("button", { name: "More for Ice Owls", exact: true })
@@ -3750,10 +3747,7 @@ try {
       await page
         .getByRole("heading", { name: "Games", exact: true, level: 1 })
         .waitFor();
-      assert.equal(
-        (await officeDestinations(page)).includes("League"),
-        false,
-      );
+      assert.equal((await officeDestinations(page)).includes("League"), false);
       await page.goto(`${origin}/league?guild=${guildId}`);
       await page.waitForURL((url) => url.pathname === "/teams", {
         timeout: 10000,
@@ -3838,15 +3832,7 @@ try {
           );
         assert.equal(await currentDestination(page), "Games");
         assert.deepEqual(await listed(), [
-          [
-            "Games",
-            [
-              "This week",
-              "Games",
-              "League",
-              "Rulebook",
-            ],
-          ],
+          ["Games", ["This week", "Games", "League", "Rulebook"]],
           ["Team", ["Players", "People", "Teams", "Roles", "Suspensions"]],
           [
             "Sharpening",
@@ -3899,12 +3885,7 @@ try {
           ["Server", ["Roles", "Channels", "Time zone"]],
           [
             "Teams",
-            [
-              "League and rinks",
-              "Rulebooks",
-              "Team defaults",
-              "Messages",
-            ],
+            ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
           ],
           ["Sharpening", ["Bookings", "Session posts", "Equipment", "Offers"]],
           ["Ice Times", ["Area and rinks", "Weekly posts"]],

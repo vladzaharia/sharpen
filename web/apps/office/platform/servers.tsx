@@ -545,9 +545,7 @@ function Directory({
           </Empty>
         )}
         {more && shown.length > 0 && (
-          <div className="platform-more">
-            {loadMore}
-          </div>
+          <div className="platform-more">{loadMore}</div>
         )}
       </section>
     </>
