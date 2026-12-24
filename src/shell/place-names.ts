@@ -128,6 +128,7 @@ function known(app: Product, path: string, search: URLSearchParams) {
       );
     if (path === playerPaths.games)
       return at(SEGMENTS, of("segment")) ?? at(PLAYER, path);
+    if (path === playerPaths.profile && of("view") === "team") return "Team";
     return at(PLAYER, path);
   }
   if (app === "gameday") {
