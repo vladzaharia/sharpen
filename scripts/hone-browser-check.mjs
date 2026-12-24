@@ -1772,7 +1772,7 @@ async function checkHealth(platform, staff) {
       .click();
     await page
       .getByRole("list", { name: "Workouts" })
-      .getByRole("button", { name: "My workout", exact: true })
+      .getByRole("button", { name: /My workout/ })
       .click();
     await save.waitFor();
     await capture(t, `health-${platform}-away`);
@@ -2124,7 +2124,7 @@ async function savedInRally(t, traffic) {
   await heading(page, "Saved in Rally");
   await page
     .getByRole("list", { name: "Saved in Rally" })
-    .getByRole("button", { name: "Bodyweight squat", exact: true })
+    .getByRole("button", { name: /Bodyweight squat/ })
     .click();
   await heading(page, "Bodyweight squat");
   assert.equal(await button(page, "Repeat workout").count(), 0);
@@ -2132,7 +2132,7 @@ async function savedInRally(t, traffic) {
   await button(page, "Back").click();
   await page
     .getByRole("list", { name: "Saved in Rally" })
-    .getByRole("button", { name: "Bodyweight squat", exact: true })
+    .getByRole("button", { name: /Bodyweight squat/ })
     .click();
   await button(page, "Remove").click();
   await page

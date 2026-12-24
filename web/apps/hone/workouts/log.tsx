@@ -53,7 +53,7 @@ export function Log({ rally, ...room }: Room & { rally: WorkoutLog[] }) {
   const wide = useWide();
   const kept = old.length > 0 && (
     <Group name="Saved in Rally">
-      <ul className="hone-log__rows">
+      <ul className="hone-log__rows" aria-label="Saved in Rally">
         {old.map((l) => (
           <LogRow
             key={l.item.id}
