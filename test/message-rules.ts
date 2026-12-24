@@ -307,7 +307,8 @@ export function messageViolations(message: unknown): string[] {
         /\bnumber 00\b|<t:\d+:\w>|<[@#&]\d+>|https?:\S+|#\d+|\d+:\d+|\d{6,}/g,
         "",
       );
-    if (/(?<![\d.])0[1-9]\b/.test(bare)) found.push(`zero-padded number: ${line}`);
+    if (/(?<![\d.])0[1-9]\b/.test(bare))
+      found.push(`zero-padded number: ${line}`);
     if (
       /\b1 (?:pairs|slots|passes|cycles|games|players|sessions|teams|requests|hollows|rings|skaters|goalies|spares|(?:skater |goalie )?spots)\b|\((?:e?s)\)|\b(?:[02-9]|\d\d+) (?:pair|slot|pass|cycle|game|player|session|team|request|hollow|skater(?! spots?\b| and \d)|goalie(?! spots?\b)|spare|(?:skater |goalie )?spot)\b/.test(
         bare,
