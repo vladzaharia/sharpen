@@ -224,7 +224,12 @@ export function useIceFinder({
       return [
         {
           key: skate.key,
-          label: `${markLabel(iceLabels(session).title, session.startsAt, zone)}, ${iceVenue(session).rink}`,
+          label: [
+            markLabel(iceLabels(session).title, session.startsAt, zone),
+            iceVenue(session).rink,
+            // What the plate's paint says, in words.
+            ...(skate.own ? ["you’re in"] : fits ? ["you can make it"] : []),
+          ].join(", "),
           sign: signOf(session, 17),
           from: skate.leave,
           to: skate.home,
