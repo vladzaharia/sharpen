@@ -21,7 +21,7 @@ import { useOnline, type ViewProps } from "../gameday";
 import { privateGameUnavailable } from "../ops";
 import { RosterFrame } from "../roster";
 import { firstName } from "../roster-words";
-import { ALL_SEASONS, rallySeasonLinks, SeasonTabs } from "../season-tabs";
+import { ALL_SEASONS, rallySeasonLinks, useSeasonTabs } from "../season-tabs";
 
 export const title = SEASON;
 
@@ -128,6 +128,7 @@ export default function Season({ team, guild }: ViewProps) {
   }, [missing]);
   const current = seasons[0];
   const none = !leaders && !!data && !missing && !data.games.length;
+  const tabs = useSeasonTabs(segment);
   const past = !!season && !!current && season !== current.id;
   const field = leaders ? "snow" : none ? "steel" : fieldOf(team);
   useFieldTop(field);
@@ -181,7 +182,7 @@ export default function Season({ team, guild }: ViewProps) {
         className="rally-season"
         segment={segment}
         field={field}
-        tabs={<SeasonTabs value={segment} />}
+        tabs={tabs}
         line={line}
         ghosts={<Pending />}
         read={{ data, error, retry: () => void read.refetch() }}

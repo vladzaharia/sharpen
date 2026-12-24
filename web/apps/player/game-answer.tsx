@@ -4,7 +4,7 @@ import { Button, Choice, ConfirmDialog } from "../../../packages/ui/src";
 import { CONFIRM_IN } from "../../../src/copy";
 import type { AnswerStatus, PlayerGameRow } from "./api";
 import { dayInWords } from "./next/words";
-import { ANSWER_WORDS, type useAnswerer } from "./shared";
+import { ANSWER_WORDS, answerWaits, type useAnswerer } from "./shared";
 
 const VALUES = ["in", "maybe", "out"] as const;
 /** After a moved time the two that matter; Maybe stays under them, as wide as both. */
@@ -73,14 +73,19 @@ export function GameAnswer({
       }
       data-tour-control="button"
       className="stride-next__answer"
-      data-waiting={!!answerer.row.waitlist || undefined}
+      data-waiting={answerWaits(answerer.row)}
     >
       <Choice
         answer
         label={`Your answer for ${day}`}
         options={(again ? AGAIN : VALUES).map((status) => ({
           value: status,
-          label: again && status === "in" ? CONFIRM_IN : ANSWER_WORDS[status],
+          label:
+            again && status === "in"
+              ? held === "maybe"
+                ? "I’m in"
+                : CONFIRM_IN
+              : ANSWER_WORDS[status],
         }))}
         value={again ? null : value}
         pending={isAnswer(busy) ? busy : pending ? value : null}

@@ -829,7 +829,7 @@
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} Still in",
+          "label": "{{e:answer_in}} Confirm I’m in",
           "style": 2
         },
         {

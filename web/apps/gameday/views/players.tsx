@@ -94,14 +94,8 @@ export default function Players({ team, guild, today }: ViewProps) {
         <RosterFrame
           title={title}
           paint={list.hero}
-          line={
-            count > 0 && (
-              <>
-                <p>{headcount(count)}</p>
-                <AddFirst onAdd={add} />
-              </>
-            )
-          }
+          line={count > 0 && <p>{headcount(count)}</p>}
+          action={count > 0 && <AddFirst onAdd={add} />}
         >
           {count ? (
             <Rail

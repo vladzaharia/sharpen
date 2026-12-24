@@ -108,11 +108,10 @@ export function useSuspension(person: Read<PlayerMe>) {
 }
 type Suspension = ReturnType<typeof useSuspension>;
 
-/** Over the card: what holds, and what can be done. */
+/** Over the card: what holds. The ruling under it has what can be done. */
 export function SuspendedStrip({ mine }: { mine: Suspension }) {
-  const next = mine.rows.find(open);
-  // The games are those of the ruling the button appeals.
-  const row = next ?? mine.rows[0];
+  // The games are those of the first ruling still open to appeal.
+  const row = mine.rows.find(open) ?? mine.rows[0];
   if (!row) return null;
   return (
     <div className="stride-season__trouble" role="note">
@@ -122,15 +121,6 @@ export function SuspendedStrip({ mine }: { mine: Suspension }) {
           ? SUSPENDED
           : `${SUSPENDED} ${plural(row.left, "game")}`}
       </span>
-      {next && (
-        <button
-          type="button"
-          disabled={mine.working || !!mine.blocked}
-          onClick={() => mine.record(next)}
-        >
-          {APPEAL_RECORD}
-        </button>
-      )}
     </div>
   );
 }

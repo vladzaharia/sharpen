@@ -4,6 +4,7 @@ import type { MyAnswer } from "../../../src/player/views";
 import { carAt, minuteAt, nightOf, sceneryOf, timeAt } from "./road-map";
 import {
   answerAsk,
+  changedLine,
   changedWords,
   daylight,
   holdsSpot,
@@ -232,9 +233,22 @@ describe("a trip that is no longer ahead", () => {
   const kept = {
     cancelled: false,
     start: row.startsAt * 1000,
+    end: row.endsAt * 1000,
     place: "Twin Rinks",
   };
   const before = row.startsAt * 1000 - 3_600_000;
+  it("says the same in one line", () => {
+    const moved = changedWords(
+      { ...kept, start: kept.start - 3_600_000 },
+      row,
+      before,
+    );
+    expect(moved && changedLine(moved)).toBe(
+      "vs Wolves is now Thu Dec 17, 9:30 PM, Twin Rinks",
+    );
+    const off = changedWords({ ...kept, cancelled: true }, row, before);
+    expect(off && changedLine(off)).toBe("vs Wolves: Cancelled");
+  });
   it("says which game and what became of it", () => {
     expect(
       changedWords({ ...kept, start: kept.start - 3_600_000 }, row, before),
@@ -251,6 +265,10 @@ describe("a trip that is no longer ahead", () => {
       changedWords({ ...kept, final: true }, undefined, before)?.lines,
     ).toEqual(["Final"]);
     expect(changedWords(undefined, undefined, before)).toBeUndefined();
+  });
+  it("never calls a plan still ahead over", () => {
+    expect(changedWords(kept, undefined, before)).toBeUndefined();
+    expect(changedWords(kept, undefined, kept.end)?.lines).toEqual(["Over"]);
   });
   it("says a move only when the time or the place differs", () => {
     const same = changedWords(

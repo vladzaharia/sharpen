@@ -152,6 +152,12 @@ const rosterPublished = (sql: Sql, gameId: string) => {
   );
 };
 
+/** The answer as a message words it: with the place on the waitlist a yes may hold. */
+export function answerAndPlace(sql: Sql, gameId: string, personId: string) {
+  const row = answerOf(sql, gameId, personId);
+  return row && { ...row, place: waitlistPlace(sql, gameId, personId) };
+}
+
 export function answerOf(
   sql: Sql,
   gameId: string,

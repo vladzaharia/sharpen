@@ -22,6 +22,7 @@ import {
   canEstimate,
   canFollow,
   firstTrip,
+  namedPlan,
   planGuide,
   previewTrip,
   savedDrive,
@@ -675,5 +676,23 @@ describe("Personal trip times", () => {
     expect(planned(data(event), prefs).plans[0]?.path).toContain(
       "day=2027-01-16",
     );
+  });
+});
+
+describe("the trip a drive page names", () => {
+  const trip = (id: string) => ({ id, confirmed: true }) as unknown as Plan;
+  const ahead = [trip("tonight"), trip("next")];
+  const timed = [ahead[0] as Plan];
+  it("is never exchanged for another trip", () => {
+    expect(namedPlan(ahead, timed, "next")).toEqual({
+      lost: false,
+      missed: true,
+      plan: undefined,
+    });
+    expect(namedPlan(ahead, timed, "over")).toMatchObject({
+      lost: true,
+      plan: undefined,
+    });
+    expect(namedPlan(ahead, timed).plan?.id).toBe("tonight");
   });
 });

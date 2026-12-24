@@ -31,6 +31,7 @@ export function RosterFrame({
   tab = "team",
   paint,
   line,
+  action,
   of,
   beside,
   children,
@@ -39,6 +40,8 @@ export function RosterFrame({
   tab?: RallySeasonView;
   paint: Paint;
   line?: ReactNode;
+  /** What can be done, at the end of that line. */
+  action?: ReactNode;
   /** Whose it is, so another player starts at the top. */
   of?: string;
   beside?: ReactNode;
@@ -54,8 +57,7 @@ export function RosterFrame({
         data-full={!beside || undefined}
       >
         <div className="stride-season__over" {...paintProps(paint)}>
-          <SeasonTabs value={tab} className="stride-season__tabs" />
-          {line && <div className="stride-season__row">{line}</div>}
+          <SeasonTabs value={tab} line={line} action={action} />
         </div>
         <div className="stride-season__hero" {...paintProps(paint)}>
           {children}
