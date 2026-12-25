@@ -435,15 +435,18 @@
   }
   /* Marked out in the apps' own colours, before anything is sewn on. */
   .home-apps .home-apps__hem[data-stitched] .home-apps__stripe {
-    background: color-mix(in oklab, var(--own) 16%, transparent);
+    --edge: color-mix(in oklab, var(--own) 16%, transparent);
+
+    background: var(--edge);
   }
   .home-apps__hem[data-stitched] .home-apps__stripe::before,
   .home-apps__hem[data-stitched] .home-apps__stripe::after {
     content: "";
     position: absolute;
     inset: 1px 0 auto;
-    border-block-start: 2px dashed
-      color-mix(in oklab, var(--own) 55%, var(--thread-ink));
+    --edge: color-mix(in oklab, var(--own) 55%, var(--thread-ink));
+
+    border-block-start: 2px dashed var(--edge);
     opacity: 0.55;
   }
   .home-apps__hem[data-stitched] .home-apps__stripe::after {

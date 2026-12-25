@@ -158,6 +158,7 @@ function Card({
       {(teams.length > 0 || custom) && (
         <section
           className="stride-season__card-foot stride-me__teams"
+          data-registering={!person.registration.registered || undefined}
           aria-label="Teams"
           {...paintProps(look.foot)}
         >

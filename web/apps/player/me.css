@@ -58,7 +58,7 @@
   }
   /* Who registers finds the form directly under the field. */
   @media (max-width: 1099.98px) {
-    :root:has(.stride-me__side .stride-register) .stride-me__teams {
+    .stride-me__teams[data-registering] {
       display: none;
     }
   }
@@ -116,7 +116,9 @@
   /* ---------- nobody read: the sweater is marked out, as the number is in My apps ---------- */
   .stride-me__outline path {
     fill: var(--block);
-    stroke: color-mix(in srgb, var(--ink) 62%, transparent);
+    --edge: color-mix(in srgb, var(--ink) 62%, transparent);
+
+    stroke: var(--edge);
     stroke-width: 2px;
     stroke-dasharray: 7px 5px;
     vector-effect: non-scaling-stroke;
