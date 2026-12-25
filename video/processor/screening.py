@@ -129,7 +129,7 @@ class Screening:
                             "invalid_coverage",
                         )
                 if self.until is not None and monotonic() + MINIMUM_SECONDS > self.until:
-                    raise ReviewError("timeout")
+                    raise ReviewError("search_timeout")
                 for chunk in self._run(pool, group):
                     hints.update(chunk)
         require(not schedule, "invalid_coverage")

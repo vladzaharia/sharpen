@@ -28,7 +28,7 @@ import {
 import { expectVideo } from "./evidence";
 import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
 import { filmPlans } from "./film-limits";
-import { sheetReview, unbought } from "./film-standing";
+import { filmLimited, sheetReview, unbought } from "./film-standing";
 import { checkForgotten } from "./forgotten";
 import { visiblePlayers } from "./game-jerseys";
 import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
@@ -882,10 +882,19 @@ function consider(
     (total, f) => total + (f.panorama ? f.seconds : 0),
     recording ? seconds : 0,
   );
-  const tight = rinkFilm > likelyRinkFilmMinutes * 60;
-  if (rinkFilm > rinkFilmMinutes * 60 || (auto && tight))
+  const likely = likelyRinkFilmMinutes * 60;
+  const tight = rinkFilm > likely;
+  const long = rinkFilm > rinkFilmMinutes * 60 || (auto && tight);
+  // Here an upload counts whether or not it is marked: it may be the whole rink.
+  const searched = feeds.reduce(
+    (total, f) => total + (f.angle === "rink" ? f.seconds : 0),
+    recording ? seconds : 0,
+  );
+  const limited = searched > likely && filmLimited(sql, a.teamId, a.now);
+  if (long || limited)
     throw new LongFilmError(
       ice ? "none" : recording && !game.id && !game.key ? "choose" : "upload",
+      limited,
     );
   const charge = filmCharge(a, quote, {
     kind: game.kind,

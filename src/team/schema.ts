@@ -2382,4 +2382,19 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       sql.exec(confirmedScrimmages(scrimmageEligible, "scrimmage_assignments"));
     },
   },
+  {
+    // A search that ran out of time, kept with its cost.
+    name: "team-0096-unfinished-film",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(hone_budget_jobs)")
+          .toArray()
+          .some((c) => c.name === "unfinished")
+      )
+        sql.exec(
+          "ALTER TABLE hone_budget_jobs ADD COLUMN unfinished INTEGER NOT NULL DEFAULT 0",
+        );
+    },
+  },
 ];

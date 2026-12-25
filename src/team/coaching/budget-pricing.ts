@@ -140,22 +140,33 @@ export const rinkFilmMinutes = 65;
  * a margin. Nothing longer is ordered automatically, and a person is told. */
 export const likelyRinkFilmMinutes = 40;
 
+/** After this many searches of a team ran out of time in a calendar month, a
+ * person can order no more than `likelyRinkFilmMinutes` until the next. Each
+ * one held one of few places for hours. */
+export const unfinishedFilms = 3;
+
 /** Said before a person orders film between the two limits. */
 export const tightFilm =
-  "Film this long may not finish. Credits are used only for a review.";
+  "Film this long may not finish. If time runs out before the review, no credits are used.";
 
 /** Said where nothing shorter can be chosen. */
 export const longFilm = `This film is too long to review. The limit is ${rinkFilmMinutes} minutes.`;
 
 export class LongFilmError extends InputError {
-  // `next` is what this person can do about it.
-  constructor(next: "choose" | "upload" | "none") {
+  // `next` is what this person can do about it. `limited` is for a team whose
+  // film ran out of time too often this month.
+  constructor(next: "choose" | "upload" | "none", limited = false) {
+    const limit = limited
+      ? `Film ran out of time ${unfinishedFilms} times this month. The limit is ${likelyRinkFilmMinutes} minutes until next month.`
+      : longFilm;
     super(
       next === "choose"
-        ? `This film is too long to review. Choose ${rinkFilmMinutes} minutes or less.`
+        ? limited
+          ? limit
+          : `This film is too long to review. Choose ${rinkFilmMinutes} minutes or less.`
         : next === "upload"
-          ? `${longFilm} Upload a shorter part.`
-          : longFilm,
+          ? `${limit} Upload a shorter part.`
+          : limit,
     );
     this.name = "LongFilmError";
   }

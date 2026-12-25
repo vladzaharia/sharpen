@@ -770,6 +770,61 @@ describe("Hone+ video admission", () => {
         expect(sql.exec(`SELECT * FROM ${table}`).toArray()).toEqual([]);
     }));
 
+  it("limits a team's film for the month after three searches ran out of time", () =>
+    run((h) => {
+      const { sql, estimate, reserve, begin, update } = h;
+      const last = (minutes: number) =>
+        sql.exec(
+          "UPDATE games SET starts_at=ends_at-? WHERE id='game'",
+          minutes * 60,
+        );
+      last(41);
+      const stop = (error: string) => {
+        const { jobId } = reserve(own()).quote;
+        begin(jobId);
+        update(jobId, {
+          action: "failed",
+          uncertain: false,
+          usage: emptyUsage(),
+          error,
+        });
+      };
+      for (const error of [
+        "search_timeout",
+        "time_limit",
+        "search_timeout",
+        "search_timeout",
+      ]) {
+        expect(estimate(own()).tight).toBe(true);
+        stop(error);
+      }
+      const refused =
+        "Film ran out of time 3 times this month. The limit is 40 minutes until next month. Upload a shorter part.";
+      expect(() => estimate(own())).toThrow(refused);
+      expect(() => h.commit(own(), 100_000_000)).toThrow(refused);
+      // An upload counts even where nobody marked it as the whole rink.
+      const feed = { ...upload(sql), seconds: 41 * 60 };
+      const uploaded = { ...own(), recording: undefined, feeds: [feed] };
+      expect(() => estimate(uploaded)).toThrow(refused);
+      expect(
+        estimate({ ...uploaded, feeds: [{ ...feed, seconds: 2400 }] }).tight,
+      ).toBe(false);
+      last(40);
+      expect(estimate(own()).tight).toBe(false);
+      last(41);
+      // The count outlives the game's jobs, and ends with the month.
+      sql.exec("DELETE FROM hone_jobs");
+      expect(() => estimate(own())).toThrow(refused);
+      const next = Date.parse("2030-02-01T00:00:00-08:00") / 1000;
+      const february = {
+        ...runtime,
+        HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, month: "2030-02" }]),
+      };
+      expect(estimate(own(), { ...captain, now: next }, february).tight).toBe(
+        true,
+      );
+    }));
+
   const tooLong =
     "This film was too long to finish. No credits were used. Upload a shorter part.";
   it.each([
@@ -2965,7 +3020,7 @@ describe("Team film lifecycle", () => {
   );
 
   const off = "UPDATE team_hone SET plus_enabled=0 WHERE team_id='t'";
-  it("gives the credits back for a withheld result with no review in it", () =>
+  it("keeps the credits spent for a withheld paid search with no review in it", () =>
     run(({ sql, reserve, begin, update }) => {
       const q = reserve(own()).quote;
       begin(q.jobId);
@@ -2975,25 +3030,42 @@ describe("Team film lifecycle", () => {
       });
       expect(
         creditBalance(sql, { teamId: "t", userId: null }, now),
-      ).toMatchObject({ used: 0, reserved: 0 });
+      ).toMatchObject({ used: 15, reserved: 0 });
     }));
 
   it.each([
-    ["a stopped run after a team change", off, 500, "disabled", "usage"],
-    ["a lost delivery after a team change", off, 500, "delivery", "metered"],
-    ["a team change before any paid work", off, 0, "disabled", "usage"],
-    ["a provider failure", "SELECT 1", 500, "delivery", "usage"],
-    ["an unconfirmed provider failure", "SELECT 1", 500, "", "metered"],
+    ["a stopped run after a team change", off, 500, "disabled", "usage", 15],
+    [
+      "a lost delivery after a team change",
+      off,
+      500,
+      "delivery",
+      "metered",
+      15,
+    ],
+    ["a team change before any paid work", off, 0, "disabled", "usage", 0],
+    ["a provider failure", "SELECT 1", 500, "delivery", "usage", 0],
+    ["an unconfirmed provider failure", "SELECT 1", 500, "", "metered", 0],
+    ["a search out of time", off, 500, "search_timeout", "usage", 0],
+    [
+      "an unconfirmed search out of time",
+      off,
+      500,
+      "search_timeout",
+      "metered",
+      0,
+    ],
     [
       "a withdrawn Hone+ grant",
       "UPDATE team_hone SET plus_granted=0 WHERE team_id='t'",
       500,
       "disabled",
       "usage",
+      0,
     ],
   ])(
-    "gives the credits back without a review after %s",
-    (_, change, paid, error, seen) =>
+    "settles credits by cause after %s",
+    (_, change, paid, error, seen, used) =>
       run(({ sql, reserve, begin, update }) => {
         const q = reserve(own()).quote;
         begin(q.jobId);
@@ -3008,14 +3080,72 @@ describe("Team film lifecycle", () => {
         });
         expect(
           creditBalance(sql, { teamId: "t", userId: null }, now),
-        ).toMatchObject({ used: 0, reserved: 0 });
+        ).toMatchObject({ used, reserved: 0 });
+      }),
+  );
+
+  it.each([
+    [
+      "Hone+ is switched off and on",
+      off,
+      "UPDATE team_hone SET plus_enabled=1 WHERE team_id='t'",
+      false,
+    ],
+    [
+      "the goalie is blocked and unblocked",
+      `INSERT OR IGNORE INTO people(id) VALUES('coach');
+       INSERT OR IGNORE INTO profiles(discord_id,person_id) SELECT owner,'coach' FROM hone_jobs;
+       INSERT OR IGNORE INTO profiles(discord_id,person_id) VALUES('them','t-a');
+       INSERT INTO person_blocks(id,owner,target,source,blocked_at) SELECT 'b',owner,'them','player',1 FROM hone_jobs LIMIT 1`,
+      "DELETE FROM person_blocks",
+      true,
+    ],
+  ])(
+    "ends repeated orders with the credits when %s",
+    (_, change, back, goalie) =>
+      run(({ storage }) => {
+        const { sql, reserve, begin, update } = harness(storage, {
+          ...runtime,
+          HONE_VIDEO_POLICY: JSON.stringify([
+            {
+              ...rates,
+              footageMinutes: 9000,
+              downloads: 900,
+              downloadMinutes: 9000,
+            },
+          ]),
+        });
+        const order = () => {
+          const q = reserve(own()).quote;
+          if (goalie) {
+            sql.exec("UPDATE hone_numbers SET goalie=1 WHERE job=?", q.jobId);
+            sql.exec(
+              "UPDATE hone_jobs SET request=json_set(request,'$.goalieCamera',json('{}')) WHERE id=?",
+              q.jobId,
+            );
+          }
+          begin(q.jobId);
+          sql.exec(change);
+          update(q.jobId, {
+            action: "failed",
+            uncertain: false,
+            usage: complete(q).result.usage,
+            error: "disabled",
+          });
+          sql.exec(back);
+        };
+        for (let n = 0; n < 20; n++) order();
+        expect(
+          creditBalance(sql, { teamId: "t", userId: null }, now).used,
+        ).toBe(300);
+        expect(order).toThrow("credits");
       }),
   );
 
   it.each([
     ["a delivery refusal that the team then reverted", "disabled"],
     ["a cost nobody confirmed", undefined],
-  ])("gives the credits back after %s", (_, error) =>
+  ])("keeps the credits spent after %s", (_, error) =>
     run(({ sql, reserve, begin, update }) => {
       const q = reserve(own()).quote;
       begin(q.jobId);
@@ -3036,11 +3166,11 @@ describe("Team film lifecycle", () => {
       });
       expect(
         creditBalance(sql, { teamId: "t", userId: null }, now),
-      ).toMatchObject({ used: 0, reserved: 0 });
+      ).toMatchObject({ used: 15, reserved: 0 });
     }),
   );
 
-  it("gives the credits back when the Team module is switched off", () =>
+  it("keeps the credits spent when the Team module is switched off", () =>
     run(({ sql, storage, reserve, begin }) => {
       const q = reserve(own()).quote;
       begin(q.jobId);
@@ -3059,7 +3189,7 @@ describe("Team film lifecycle", () => {
       );
       expect(
         creditBalance(sql, { teamId: "t", userId: null }, now),
-      ).toMatchObject({ used: 0, reserved: 0 });
+      ).toMatchObject({ used: 15, reserved: 0 });
     }));
 
   it.each(
@@ -3077,7 +3207,7 @@ describe("Team film lifecycle", () => {
       [false, true].map((uncertain) => ({ name, change, uncertain })),
     ),
   )(
-    "gives a goalie review’s credits back after $name, uncertain $uncertain",
+    "keeps a goalie review’s credits spent after $name, uncertain $uncertain",
     ({ change, uncertain }) =>
       run(({ sql, reserve, begin, update }) => {
         const q = reserve(own()).quote;
@@ -3102,7 +3232,7 @@ describe("Team film lifecycle", () => {
               `hone:${q.jobId}`,
             )
             .toArray(),
-        ).toEqual([{ state: "released" }]);
+        ).toEqual([{ state: "used" }]);
       }),
   );
 

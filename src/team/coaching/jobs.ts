@@ -461,6 +461,10 @@ const publicFailures = new Set([
   "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
 ]);
 
+const paidWork = (usage?: BudgetUsage) =>
+  !!usage &&
+  usage.openaiMicros + usage.anthropicMicros + usage.recordingMicros > 0;
+
 // Called only by the team's Workshop in a synchronous transaction. The runner
 // receives jersey labels, never the list of person ids or a provider secret.
 export function commitReceipt(
@@ -500,6 +504,7 @@ export function commitReceipt(
       return commit({
         action: "failed",
         uncertain: true,
+        error: update.error,
         archive: update.archive,
       });
     if (update.action !== "complete") throw error;
@@ -572,10 +577,10 @@ export function lifecycle(
       .exec("SELECT 1 FROM teams WHERE id=? AND archived_at IS NULL", j.team_id)
       .toArray().length;
   const allowed = enabled && settings.honePlusEnabled && unchanged;
-  // The one rule for credits on every ending: no review, no credits. A review is
-  // charged when it is delivered, or when it was made but is withheld because
-  // the team changed something during the run. Every failure gives them back.
-  // A change seen once still counts after the team puts it back.
+  // The one rule for credits on every ending: a delivered review is charged, and
+  // so is paid work that the team's own change during the run made useless.
+  // A change seen once still counts after the team puts it back. Every other
+  // failure gives them back, and a search that ran out of time always does.
   const changed =
     !!j.team_changed ||
     switchedOff ||
@@ -585,14 +590,14 @@ export function lifecycle(
     sql.exec("UPDATE hone_jobs SET team_changed=1 WHERE id=?", j.id);
   const settle = (
     delivered: boolean,
-    made = false,
+    paid = false,
     part?: { done: number; of: number },
   ) =>
     settleCredits(
       sql,
       t.teamId,
       filmReference(j.id),
-      delivered || (changed && made),
+      delivered || (changed && paid),
       now,
       part,
     );
@@ -665,7 +670,15 @@ export function lifecycle(
         { ...key, actual: update.usage, completed: false },
         now,
       );
-    settle(false);
+    const unfinishedSearch = update.error === "search_timeout";
+    if (unfinishedSearch && !uncertain)
+      sql.exec(
+        "UPDATE hone_budget_jobs SET unfinished=1 WHERE team_id=? AND job_id=?",
+        t.teamId,
+        j.id,
+      );
+    // Without a confirmed cost, the provider work may already be paid for.
+    settle(false, !unfinishedSearch && (uncertain || paidWork(update.usage)));
     const { recording, sessionId } = JSON.parse(
       j.request,
     ) as Dispatch["request"];
@@ -679,7 +692,7 @@ export function lifecycle(
       saved ? JSON.stringify(saved) : null,
       uncertain
         ? "Cost unconfirmed. Funds held."
-        : update.error === "search_timeout"
+        : unfinishedSearch
           ? unfinished(sessionId !== undefined)
           : failure(update.error, !!recording),
       now,
@@ -770,7 +783,7 @@ export function lifecycle(
   );
   settle(
     usable,
-    result.reviewed > 0,
+    paidWork(result.usage),
     result.offered === undefined
       ? undefined
       : { done: result.reviewed, of: result.offered },
