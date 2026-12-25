@@ -360,30 +360,33 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       {events.layers}
     </div>
   );
-  const list = (name: string, items: EventRow[], went = false) =>
+  const rowsOf = (name: string, items: EventRow[], went = false) =>
     items.length > 0 && (
-      <Group name={name}>
-        <RowList
-          label={name}
-          cells={{ lead: true, fact: true, badge: true, last: true }}
-        >
-          {items.map((row) => (
-            <TeamEventRow
-              key={row.event.id}
-              row={row}
-              zone={zone}
-              went={went}
-              open={
-                <button
-                  type="button"
-                  onClick={() => chosen.open(row.event.id)}
-                />
-              }
-            />
-          ))}
-        </RowList>
-      </Group>
+      <RowList
+        label={name}
+        cells={{ lead: true, fact: true, badge: true, last: true }}
+      >
+        {items.map((row) => (
+          <TeamEventRow
+            key={row.event.id}
+            row={row}
+            zone={zone}
+            went={went}
+            open={
+              <button type="button" onClick={() => chosen.open(row.event.id)} />
+            }
+          />
+        ))}
+      </RowList>
     );
+  const list = (name: string, items: EventRow[], went = false) =>
+    items.length > 0 && <Group name={name}>{rowsOf(name, items, went)}</Group>;
+  const chosenRows =
+    week && only
+      ? plans
+          .filter(({ plan }) => onDay(plan, only, week.first, zone))
+          .map(({ row }) => row)
+      : [];
   const add = <AddAction onClick={addEvent}>{EVENT_ADD}</AddAction>;
 
   if (events.failure && !rows.length)
@@ -494,21 +497,26 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       )}
       {week && only ? (
         <div ref={theDay} className="rally-events-page__day">
-          <div className="calendar-week-above__all">
-            <Button variant="quiet" onClick={() => chooseDay(only)}>
-              All events
-            </Button>
-          </div>
-          {list(
-            weekdayOf(only, true),
-            plans
-              .filter(({ plan }) => onDay(plan, only, week.first, zone))
-              .map(({ row }) => row),
-          ) || (
-            <p className="calendar-week-above__none" role="status">
-              Nothing on {weekdayOf(only, true)}
-            </p>
-          )}
+          <Group
+            name={
+              chosenRows.length ? (
+                weekdayOf(only, true)
+              ) : (
+                <span role="status">Nothing on {weekdayOf(only, true)}</span>
+              )
+            }
+            action={
+              <Button
+                variant="quiet"
+                className="calendar-week-above__back"
+                onClick={() => chooseDay(only)}
+              >
+                All events
+              </Button>
+            }
+          >
+            {rowsOf(weekdayOf(only, true), chosenRows)}
+          </Group>
         </div>
       ) : (
         <>

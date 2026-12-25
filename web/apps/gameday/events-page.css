@@ -13,7 +13,7 @@
   }
   /* With the week over it, the band no longer stands under the header. */
   .rally-events-page__week {
-    margin: 0 var(--pad-r) 0 var(--pad);
+    margin: 0 var(--pad-r) 14px var(--pad);
     padding-block-start: calc(var(--head) + var(--safe-top));
   }
   .rally-events-page[data-week] .rally-events-page__band > .ui-band__field {

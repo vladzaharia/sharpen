@@ -2,16 +2,9 @@
 @layer screens {
   .calendar-week-above {
     min-inline-size: 0;
-    margin-block-end: 14px;
   }
-  .calendar-week-above__none {
-    margin: 0;
-    padding: 16px;
-    font-weight: 700;
-  }
-  .calendar-week-above__all {
-    display: flex;
-    justify-content: flex-end;
-    margin-block-end: 8px;
+  /* A chosen day's way back ends where the rows and the head above it end. */
+  .calendar-week-above__back {
+    padding-inline-end: 0;
   }
 }

@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useContext, useState } from "react";
+import { Group } from "../../../packages/ui/src";
 import { intoView } from "../../../packages/ui/src/in-view";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
@@ -224,6 +225,26 @@ export function Upcoming({ data }: { data: PlayerGames }) {
       item.querySelector<HTMLElement>("a")?.focus({ preventScroll: true });
     });
   }
+  const list = (
+    <Panel className="player-games__panel">
+      <ul
+        className="player-rows player-games__list"
+        aria-label="Upcoming games"
+      >
+        {before.map((row) => (
+          <UpcomingRow key={row.id} row={row} compact={false} now={now} />
+        ))}
+        {divider !== null && after.length ? (
+          <li className="player-divider" aria-label="Further out">
+            After {dateShort(addDays(divider, zone, -1), zone)}
+          </li>
+        ) : null}
+        {after.map((row) => (
+          <UpcomingRow key={row.id} row={row} compact now={now} />
+        ))}
+      </ul>
+    </Panel>
+  );
   return (
     <>
       <Styles href={aboveStyles} />
@@ -239,37 +260,30 @@ export function Upcoming({ data }: { data: PlayerGames }) {
           />
         </div>
       )}
-      {only && (
-        <div className="calendar-week-above__all">
-          <Button variant="quiet" onClick={() => setOnly("")}>
-            All games
-          </Button>
-        </div>
+      {only ? (
+        <Group
+          name={
+            games.length ? (
+              weekdayOf(only, true)
+            ) : (
+              <span role="status">Nothing on {weekdayOf(only, true)}</span>
+            )
+          }
+          action={
+            <Button
+              variant="quiet"
+              className="calendar-week-above__back"
+              onClick={() => setOnly("")}
+            >
+              All games
+            </Button>
+          }
+        >
+          {games.length > 0 && list}
+        </Group>
+      ) : (
+        list
       )}
-      <Panel className="player-games__panel">
-        {only && !games.length ? (
-          <p className="calendar-week-above__none" role="status">
-            Nothing on {weekdayOf(only, true)}
-          </p>
-        ) : (
-          <ul
-            className="player-rows player-games__list"
-            aria-label="Upcoming games"
-          >
-            {before.map((row) => (
-              <UpcomingRow key={row.id} row={row} compact={false} now={now} />
-            ))}
-            {divider !== null && after.length ? (
-              <li className="player-divider" aria-label="Further out">
-                After {dateShort(addDays(divider, zone, -1), zone)}
-              </li>
-            ) : null}
-            {after.map((row) => (
-              <UpcomingRow key={row.id} row={row} compact now={now} />
-            ))}
-          </ul>
-        )}
-      </Panel>
     </>
   );
 }
