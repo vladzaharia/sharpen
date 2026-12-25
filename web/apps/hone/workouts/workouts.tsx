@@ -220,18 +220,25 @@ export function Workouts(room: Browse) {
   const count = used(filters, room.role);
   return (
     <Place
-      title={title}
       tab="sessions"
       {...{ back, busy, browse }}
-      fact={
-        done
-          ? `Last done ${dateOf(done.at)}`
-          : plural(setCount(work.sheet), "set")
-      }
       field={
         <>
           <Lineup sheet={work.sheet} open={open} />
-          <Poster lines={linesOf(work.name)} cap={0.115} />
+          <Poster
+            lede={
+              <>
+                <span>{title}</span>
+                <small>
+                  {done
+                    ? `Last done ${dateOf(done.at)}`
+                    : plural(setCount(work.sheet), "set")}
+                </small>
+              </>
+            }
+            lines={linesOf(work.name)}
+            cap={0.115}
+          />
           <p className="hone-workouts__said">
             <b>{work.minutes} min</b>
             <span>{strong(work)}</span>
