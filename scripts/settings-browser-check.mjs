@@ -1880,7 +1880,7 @@ try {
         assert.deepEqual(await indexRows(page), [
           "Roles",
           "Channels",
-          "Time zone",
+          "Time zone and quiet hours",
         ]);
         await shot("zero");
         await layout("zero");
@@ -2261,7 +2261,7 @@ try {
         gate.resolve();
       }
       await page
-        .getByText("Time zone saved", { exact: true })
+        .getByText("Time zone and quiet hours saved", { exact: true })
         .first()
         .waitFor();
       assert.equal(
