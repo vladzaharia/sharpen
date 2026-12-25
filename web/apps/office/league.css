@@ -72,6 +72,7 @@
     & > b {
       flex: 1 1 12rem;
       min-inline-size: 0;
+      color: var(--snow);
     }
     & > button {
       margin-inline-start: auto;

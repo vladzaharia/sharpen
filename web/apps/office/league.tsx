@@ -193,9 +193,6 @@ function Teams({
   upload: ReturnType<typeof useUpload>;
 }) {
   const { guild } = useWorkspace();
-  // One at a time: what failed comes before what waits.
-  const notice =
-    data.notices.find((one) => one.tone === "error") ?? data.notices[0];
   const search = useSearch({ strict: false });
   const history = useSyncHistory();
   const action = (team: LeagueTeam, failed: boolean) => (
@@ -247,19 +244,20 @@ function Teams({
   );
   return (
     <>
-      {notice && (
+      {data.notices.map((notice, i) => (
         <div
+          key={notice.text}
           className="office-league__note"
           data-tone={notice.tone}
           role="status"
         >
           <TriangleAlert size={18} aria-hidden />
           <b>{notice.text}</b>
-          {upload.able && (
+          {i === 0 && upload.able && (
             <Button onClick={() => upload.open("")}>Add from a file</Button>
           )}
         </div>
-      )}
+      ))}
       {data.teams.length ? (
         <FeedTable
           data={data}
