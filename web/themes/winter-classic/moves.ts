@@ -209,10 +209,7 @@ export const moves: Moves = {
    * low banks. */
   goal(k) {
     const c = day();
-    const middle = k.from.y + k.from.height / 2;
-    const y =
-      Math.max(k.height * 0.3, Math.min(k.height * 0.7, middle)) +
-      (k.width * k.tan) / 2;
+    const y = k.middle(0.3, 0.7) + (k.width * k.tan) / 2;
     for (const [at, height] of [
       [0, 5],
       [12, 3],

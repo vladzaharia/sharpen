@@ -75,6 +75,7 @@ export function RunnerDone({
           <ol
             className="hone-drills__row"
             aria-label="Drills"
+            data-whole
             style={{ "--across": Math.min(drills.length, 3) } as CSSProperties}
           >
             {drills.map(({ i, x }, at) => (

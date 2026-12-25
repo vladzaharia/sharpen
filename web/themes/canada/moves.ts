@@ -182,7 +182,7 @@ export const moves: Moves = {
   goal(tools) {
     const t = tone();
     const z = tools.wide ? 1.7 : 1;
-    const mid = tools.height * 0.45;
+    const mid = tools.middle(0.45, 0.45);
     const rows: [number, number, number][] = [
       [-62, 14, 700],
       [-44, 92, 900],
