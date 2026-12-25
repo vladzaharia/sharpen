@@ -564,7 +564,11 @@ export const seasonBase = {
     channels: 2,
     previousLeft: { name: "Winter 2030", games: 7 },
   },
-  rules: { options: [{ id: "rs1", name: "League rules 2030" }], value: null },
+  rules: {
+    options: [{ id: "rs1", name: "League rules 2030" }],
+    value: null,
+    server: null,
+  },
   timeZone: "America/Los_Angeles",
   csrf: "fixture-csrf",
 };

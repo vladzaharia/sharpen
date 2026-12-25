@@ -3384,7 +3384,7 @@ try {
         await screenshot(index === 4 ? "league-cancel" : "league-remove");
         await confirm
           .getByRole("button", {
-            name: index === 4 ? "Back" : "Cancel",
+            name: index === 4 ? "Keep game" : "Keep player",
             exact: true,
           })
           .click();
@@ -3394,7 +3394,7 @@ try {
       }
       assert.equal(writes.length, beforeReview);
       await chooseChange(5);
-      const mergeButton = decideButton("Merge");
+      const mergeButton = decideButton("That's this game");
       assert.equal(await mergeButton.isDisabled(), true);
       const mergeOptions = decision
         .getByRole("group", { name: "Which of ours is it?" })
@@ -3492,14 +3492,17 @@ try {
       if (only) {
         teamsOn = true;
       }
-      // A found season: the League page links to its Season page.
+      // A found season is set up from Seasons, never a second time under Sync.
       leagueState = {
         ...leagueStates.healthy,
         newSeason: { id: "78", name: "Spring 2030", key: seasonState.key },
       };
       await page.goto(`${origin}/league?guild=${guildId}`);
-      await page.getByRole("link", { name: "Set up season" }).waitFor();
-      await screenshot("league-setup-season");
+      await leagueTab("Seasons").waitFor();
+      assert.equal(
+        await page.getByRole("link", { name: "Set up season" }).count(),
+        0,
+      );
       await leagueTab("Seasons").click();
       const seasonsList = page.getByRole("list", { name: "Seasons" });
       await seasonsList.waitFor();
@@ -3534,7 +3537,7 @@ try {
       await lanes.first().waitFor();
       assert.equal(await lanes.count(), 3);
       await setupRowOf("Blue Team")
-        .getByText("Harbor Blue?", { exact: true })
+        .getByText("Looks like Harbor Blue", { exact: true })
         .waitFor();
       const missingRow = setupRowOf("Purple Team");
       await missingRow.getByText("Not in season", { exact: true }).waitFor();
@@ -3561,11 +3564,17 @@ try {
       });
       await seasonRules.click();
       await page
-        .getByRole("option", { name: "No rules", exact: true })
+        .getByRole("option", {
+          name: "As the server: No rulebook",
+          exact: true,
+        })
         .waitFor();
       assert.equal(
         await page
-          .getByRole("option", { name: "No rules", exact: true })
+          .getByRole("option", {
+            name: "As the server: No rulebook",
+            exact: true,
+          })
           .count(),
         1,
       );
@@ -3638,7 +3647,7 @@ try {
       await screenshot("season-running");
       seasonState = seasonStates.archived;
       await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
-      await page.getByText("Ended", { exact: true }).waitFor();
+      await page.getByText(/^Ended · /).waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Start season" }).count(),
         0,
@@ -3750,7 +3759,9 @@ try {
       });
       await typeDialog.getByText("Who counts as short will change.").waitFor();
       await screenshot("season-playoff-type");
-      await typeDialog.getByRole("button", { name: "Keep it" }).click();
+      await typeDialog
+        .getByRole("button", { name: "Keep Fall and winter" })
+        .click();
       await typeDialog.waitFor({ state: "hidden" });
       seasonState = playoffSeason([
         { ...mia, exempt: "", short: null },

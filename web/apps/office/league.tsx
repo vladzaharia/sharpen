@@ -1,9 +1,8 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis, Info, Trophy } from "lucide-react";
+import { Ellipsis, Info, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Button,
-  Group,
   IconButton,
   Menu,
   MenuItem,
@@ -20,8 +19,6 @@ import {
 } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { Sign } from "../../shell/sign";
-import { Styles } from "../../shell/styles";
-import { plural } from "../../team/format";
 import { InFlight } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { useSyncHistory } from "./attempts";
@@ -36,8 +33,6 @@ import {
   useUpload,
 } from "./league-place";
 import { type LeagueRead, useLeagueSync } from "./league-sync";
-import seasonCss from "./season.css?url";
-import { Lanes, seasonDates, useSeason } from "./season-lanes";
 import { SeasonList } from "./season-list";
 import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { sourceParts } from "./sync-words";
@@ -135,14 +130,17 @@ function League({ data }: { data: LeagueRead }) {
       leaving={upload.leaving}
       action={
         !data.teams.length ? undefined : only ? (
-          <Button variant="primary" onClick={() => upload.open("")}>
+          <Button
+            variant={upload.dialog ? "secondary" : "primary"}
+            onClick={() => upload.open("")}
+          >
             Add from a file
           </Button>
         ) : (
           at === "teams" &&
           sync.able && (
             <Button
-              variant="primary"
+              variant={upload.dialog ? "secondary" : "primary"}
               data-tour="league-update"
               aria-busy={sync.checking || undefined}
               disabled={sync.checking || !sync.ready}
@@ -195,9 +193,6 @@ function Teams({
   upload: ReturnType<typeof useUpload>;
 }) {
   const { guild } = useWorkspace();
-  const next = data.seasons?.find(
-    (season) => season.key === data.newSeason?.key,
-  );
   const search = useSearch({ strict: false });
   const history = useSyncHistory();
   const action = (team: LeagueTeam, failed: boolean) => (
@@ -249,10 +244,19 @@ function Teams({
   );
   return (
     <>
-      {data.notices.map((notice) => (
-        <Notice key={notice.text} tone={notice.tone}>
-          {notice.text}
-        </Notice>
+      {data.notices.map((notice, i) => (
+        <div
+          key={notice.text}
+          className="office-league__note"
+          data-tone={notice.tone}
+          role="status"
+        >
+          <TriangleAlert size={18} aria-hidden />
+          <b>{notice.text}</b>
+          {i === 0 && upload.able && (
+            <Button onClick={() => upload.open("")}>Add from a file</Button>
+          )}
+        </div>
       ))}
       {data.teams.length ? (
         <FeedTable
@@ -279,68 +283,6 @@ function Teams({
           {LEAGUE_NO_TEAM_LINKED(data.features.sources[0]?.name ?? "")}
         </EmptyPage>
       )}
-      {data.seasons
-        ?.filter((season) => season.status === "running")
-        .map((season) => (
-          <Running key={season.key} season={season} />
-        ))}
-      {data.newSeason && (
-        <Group name="New season">
-          <div className="office-league__season">
-            <Trophy aria-hidden />
-            <span>
-              <b>{data.newSeason.name}</b>
-              {next && (
-                <small>
-                  {seasonDates(next.first, next.last, data.timeZone)}
-                </small>
-              )}
-            </span>
-            <Link
-              className={buttonClass({})}
-              to="/league/seasons/$seasonId"
-              params={{ seasonId: data.newSeason.id }}
-              search={scopedSearch(search, guild, {
-                season: data.newSeason.key,
-              })}
-            >
-              Set up season
-            </Link>
-          </div>
-        </Group>
-      )}
     </>
-  );
-}
-
-/** A season being played: the line of its games for each team. */
-function Running({
-  season,
-}: {
-  season: NonNullable<LeagueRead["seasons"]>[number];
-}) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const data = useSeason(season.key, true).data;
-  if (!data) return null;
-  const games = data.schedule.reduce((sum, team) => sum + team.games, 0);
-  return (
-    <Group
-      name={season.name}
-      fact={games ? plural(games, "game") : undefined}
-      action={
-        <Link
-          className={buttonClass({})}
-          to="/league/seasons/$seasonId"
-          params={{ seasonId: season.id }}
-          search={scopedSearch(search, guild, { season: season.key })}
-        >
-          Open season
-        </Link>
-      }
-    >
-      <Styles href={seasonCss} />
-      <Lanes data={data} />
-    </Group>
   );
 }

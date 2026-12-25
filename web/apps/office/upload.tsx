@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { type Ref, useRef, useState } from "react";
 import {
   Button,
-  Field,
   Form,
   Group,
   Notice,
@@ -12,6 +11,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
+import { Crest, emojiCrest } from "../../brand";
 import { workspaceKey } from "../../client";
 import { useRosterDenial } from "../../office-roster";
 import { Task } from "../../shell/side";
@@ -19,7 +19,7 @@ import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { InFlight } from "../../ui";
 import { useMutationPost } from "../../use-write";
-import { scopedSearch } from "../../workspace";
+import { scopedSearch, useTeamOverview } from "../../workspace";
 import { tellsLine } from "./told";
 import css from "./upload.css?url";
 
@@ -87,6 +87,8 @@ export function UploadFile({
   const sending = useRef(false);
   const [team, setTeam] = useState(initialTeam || (teams[0]?.id ?? ""));
   const selected = teams.find((item) => item.id === team);
+  const known = useTeamOverview(guild).data?.teams;
+  const both = selected?.schedule !== false && selected?.roster !== false;
   const [preferred, setKind] = useState("schedule");
   const kind =
     selected?.schedule === false
@@ -203,7 +205,9 @@ export function UploadFile({
           ? `${selected.name} ${kind}`
           : look
             ? selected?.name
-            : undefined
+            : teams.length === 1
+              ? selected?.name
+              : undefined
       }
       onClose={onClose}
       leaving={leaving}
@@ -303,83 +307,81 @@ export function UploadFile({
             void submit(file, undefined, true);
           }}
         >
-          <div className="office-upload__pick">
-            <span aria-hidden>Team</span>
-            {teams.length > 3 ? (
-              <SelectField
-                label="Team"
-                hideLabel
-                required
-                disabled={busy}
-                value={team}
-                onValueChange={(value) => {
-                  setError(null);
-                  setTeam(value);
-                }}
-                options={teams.map((item) => ({
-                  value: item.id,
-                  label: item.name,
-                }))}
-              />
-            ) : (
-              <Slab
-                label="Team"
-                disabled={busy}
-                value={team}
-                onChange={(value) => {
-                  setError(null);
-                  setTeam(value);
-                }}
-                options={teams.map((item) => ({
-                  value: item.id,
-                  label: item.name,
-                }))}
-              />
-            )}
-          </div>
-          <div className="office-upload__pick">
-            <span aria-hidden>What's in it</span>
-            <Slab
-              label="What's in it"
-              disabled={busy}
-              value={kind}
-              onChange={(value) => {
-                setError(null);
-                setKind(value);
-              }}
-              options={[
-                {
-                  value: "schedule",
-                  label: "Schedule",
-                  disabled: selected?.schedule === false,
-                },
-                {
-                  value: "roster",
-                  label: "Roster",
-                  disabled: selected?.roster === false,
-                },
-              ]}
-            />
-          </div>
-          <Field
-            label="File"
-            error={error?.field === "file" ? error.message : null}
-          >
-            <input
-              name="file"
-              type="file"
-              accept=".csv,.txt,.html,text/*"
+          {teams.length > 1 && (
+            <SelectField
+              label="Team"
               required
               disabled={busy}
-              onChange={(event) => {
+              value={team}
+              onValueChange={(value) => {
                 setError(null);
-                setFile(event.target.files?.[0] ?? null);
+                setTeam(value);
               }}
+              options={teams.map((item) => ({
+                value: item.id,
+                label: item.name,
+                content: (
+                  <span className="office-upload__team">
+                    <Crest
+                      team={emojiCrest(
+                        known?.find((one) => one.id === item.id) ?? item,
+                      )}
+                      size={22}
+                      decorative
+                    />
+                    {item.name}
+                  </span>
+                ),
+              }))}
             />
-          </Field>
-          {error && error.field !== "file" && (
-            <Notice tone="error">{error.message}</Notice>
           )}
+          {both && (
+            <div className="office-upload__pick">
+              <span aria-hidden>What's in it</span>
+              <Slab
+                label="What's in it"
+                disabled={busy}
+                value={kind}
+                onChange={(value) => {
+                  setError(null);
+                  setKind(value);
+                }}
+                options={[
+                  { value: "schedule", label: "Schedule" },
+                  { value: "roster", label: "Roster" },
+                ]}
+              />
+            </div>
+          )}
+          <div className="office-upload__file">
+            <span id="office-upload-file">
+              {both ? "File" : kind === "schedule" ? "Schedule" : "Roster"}
+            </span>
+            {file && <b id="office-upload-name">{file.name}</b>}
+            <label className="button" data-disabled={busy || undefined}>
+              <input
+                name="file"
+                type="file"
+                className="sr-only"
+                accept=".csv,.txt,.html,text/*"
+                aria-labelledby="office-upload-file office-upload-choose"
+                aria-describedby={file ? "office-upload-name" : undefined}
+                disabled={busy}
+                onChange={(event) => {
+                  const next = event.target.files?.[0];
+                  // The same file, corrected, can be chosen again.
+                  event.target.value = "";
+                  if (!next) return;
+                  setError(null);
+                  setFile(next);
+                }}
+              />
+              <span id="office-upload-choose">
+                {file ? "Choose another" : "Choose a file"}
+              </span>
+            </label>
+          </div>
+          {error && <Notice tone="error">{error.message}</Notice>}
           {spinner}
         </Form>
       )}

@@ -162,7 +162,7 @@ export function changeOf(row: Held, zone: string): Change {
       title: `${player} left the league roster`,
       rest: row.team ?? "",
       apply: "Remove",
-      keep: "Keep",
+      keep: "Keep player",
       asks: {
         title: `Remove ${player} from ${row.team || "the team"}?`,
         line: "No longer on the league roster.",
@@ -177,7 +177,7 @@ export function changeOf(row: Held, zone: string): Change {
         .filter(Boolean)
         .join(" · "),
       apply: "Cancel game",
-      keep: "Keep",
+      keep: "Keep game",
       asks: {
         title: `Cancel ${against}?`,
         line: `${gameTime} · Not on the league schedule`,
@@ -198,7 +198,7 @@ export function changeOf(row: Held, zone: string): Change {
         : first
           ? `Ours ${stamp(first.startsAt, Date.now() / 1000, zone)} · ${league}`
           : league,
-      apply: "Merge",
+      apply: "That's this game",
       keep: "Keep both",
       merge: true,
     };
@@ -296,7 +296,7 @@ export function decidedOf(row: Decided, zone: string) {
   if (row.kind === "adopt")
     return {
       title: `${against} was there twice`,
-      outcome: applied ? "Merged" : "Both kept",
+      outcome: applied ? "Same game" : "Both kept",
     };
   const theirs = row.rink ? RINK_SCHEDULE : "League";
   const thing =

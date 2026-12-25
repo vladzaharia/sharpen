@@ -123,10 +123,11 @@ export function SeasonList({
     .filter((value): value is number => value !== null)
     .concat(now)
     .map((value) => monthOf(value, data.timeZone));
-  // Today's flag may stand left of its line, so the line keeps room for it.
   const [from, to] = [Math.min(...months) - 1, Math.max(...months) + 1];
-  const room = Math.ceil((to - from) * 0.15);
-  const line = span(Math.min(from, monthOf(now, data.timeZone) - room), to);
+  const line = span(from, to);
+  // Quarters while they can be read, else years.
+  const step = to - from > 30 ? 12 * Math.ceil((to - from) / 96) : 3;
+  const marks = line.months.filter((month) => month % step === 0);
 
   if (!all.length)
     return (
@@ -150,7 +151,7 @@ export function SeasonList({
       aria-label={label}
       data-do
     >
-      {head && <Head line={line} now={now} />}
+      {head && <Head line={line} marks={marks} now={now} />}
       {list.map((season) => {
         const key = season.key ?? season.id;
         const fresh =
@@ -180,6 +181,8 @@ export function SeasonList({
                 ),
               );
         const said = [
+          // The button stands where the word would.
+          fresh && is === "ahead" ? "Coming up" : "",
           sources.size > 1 ? season.source : "",
           seasonDates(season.first, season.last, data.timeZone),
         ]
@@ -202,11 +205,9 @@ export function SeasonList({
               </span>
             </div>
             <div className="office-season__run" aria-hidden>
-              {line.months
-                .filter((month) => month % 3 === 0)
-                .map((month) => (
-                  <i key={month} className="m" style={at(line.monthX(month))} />
-                ))}
+              {marks.map((month) => (
+                <i key={month} className="m" style={at(line.monthX(month))} />
+              ))}
               <i className="now" style={at(line.x(now))} />
               {first !== null && (
                 <span
@@ -225,6 +226,8 @@ export function SeasonList({
                 </Link>
               ) : is === "ended" ? (
                 <span>Ended</span>
+              ) : is === "ahead" ? (
+                <span>Coming up</span>
               ) : null}
             </div>
           </li>
@@ -260,36 +263,31 @@ export function SeasonList({
   );
 }
 
-function Head({ line, now }: { line: Span; now: number }) {
+function Head({
+  line,
+  marks,
+  now,
+}: {
+  line: Span;
+  marks: number[];
+  now: number;
+}) {
   return (
     <li className="office-season__lane office-season__lane--head" aria-hidden>
       <span />
       <div className="office-season__run">
-        {line.months
-          .filter((month) => month % 3 === 0)
-          .map((month) => (
-            <i
-              key={month}
-              className="m"
-              data-minor={month % 12 !== 0 || undefined}
-              style={at(line.monthX(month))}
-            >
-              {month % 12 === 0 ? month / 12 : monthName(month)}
-            </i>
-          ))}
-        <i className="now" style={at(line.x(now))}>
-          <b
-            data-left={
-              line.x(now) > 0.85 ||
-              line.months.some((month) => {
-                const gap = line.monthX(month) - line.x(now);
-                return month % 12 === 0 && gap > 0 && gap < 0.14;
-              }) ||
-              undefined
-            }
+        {marks.map((month) => (
+          <i
+            key={month}
+            className="m"
+            data-minor={month % 12 !== 0 || undefined}
+            style={at(line.monthX(month))}
           >
-            Today
-          </b>
+            {month % 12 === 0 ? month / 12 : monthName(month)}
+          </i>
+        ))}
+        <i className="now" style={at(line.x(now))}>
+          <b data-left={line.x(now) > 0.8 || undefined}>Today</b>
         </i>
       </div>
       <span />
