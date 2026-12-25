@@ -194,6 +194,7 @@ function Identity({
           <p className="field-hint">Sharpeners see your hollow.</p>
         </div>
       )}
+      {form.discordMessages}
       {form.failure}
       <RegistrationFoot form={form} label="Save" />
     </Form>

@@ -614,6 +614,10 @@ export const FORWARD_LINES = "Forward lines";
 export const DEFENSE_PAIRS = "Defense pairs";
 
 /** Team page: what each game message choice gives people, said where it is chosen. */
+/** The button that opens a teammate's Discord direct message. */
+export const MESSAGE_TEAMMATE = "Message";
+export const DISCORD_MESSAGES = "Discord messages";
+export const DISCORD_MESSAGES_SEEN = "Teammates see a Message button.";
 export const MESSAGE_CHOICE = {
   openDays: "Players get the Who's in card",
   pingRole: "Mention team roles in the game post",
