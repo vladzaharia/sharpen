@@ -584,6 +584,7 @@ export default async function ({ browser, origin, output }) {
       waitUntil: "domcontentloaded",
     });
     const mineTeams = group(page, "Teams").getByRole("listitem");
+    await mineTeams.first().waitFor();
     assert.equal(await mineTeams.count(), 2);
     await mineTeams
       .nth(0)
