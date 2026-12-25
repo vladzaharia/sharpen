@@ -276,7 +276,6 @@ export const WAITING = {
     "web/apps/device/trip-night.tsx": 1,
     "web/apps/device/trip-widgets.tsx": 1,
     "web/apps/device/trip-words.ts": 1,
-    "web/apps/device/trips.tsx": 1,
     "web/apps/hone/credit-view.ts": 1,
     "web/apps/hone/credits.tsx": 1,
     "web/apps/hone/hub/states.tsx": 1,
