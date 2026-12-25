@@ -112,6 +112,7 @@ function RemoveLogo({
     <ConfirmDialog
       title="Remove uploaded logo?"
       confirm="Remove"
+      tone="danger"
       cancel="Keep logo"
       busy={write.isPending}
       error={write.error}

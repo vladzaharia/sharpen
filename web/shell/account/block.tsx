@@ -206,7 +206,7 @@ function Confirm({
       title={`${confirm} ${name}?`}
       confirm={confirm}
       cancel={block ? "Cancel" : "Keep blocked"}
-      paint="snow"
+      tone={block ? "primary" : "danger"}
       onConfirm={() => void submit()}
       onClose={onClose}
       busy={saving}
