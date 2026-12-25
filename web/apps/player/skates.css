@@ -93,6 +93,36 @@
     height: 16px;
     stroke-width: 3;
   }
+  .stride-skates__holder.is-task {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .stride-skates__holder.is-task > button {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 48px;
+    margin-left: -12px;
+  }
+  .stride-skates__holder.is-task > button:disabled {
+    opacity: 0.4;
+  }
+  .stride-skates__holder.is-task > h2 {
+    margin: 0;
+    font: inherit;
+    font-stretch: inherit;
+    letter-spacing: inherit;
+    white-space: nowrap;
+    outline: none;
+  }
+  .stride-skates__holder.is-task > em {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+  }
   .stride-skates__holder em {
     flex: none;
     font-style: normal;
@@ -116,13 +146,9 @@
     height: 100%;
     overflow: visible;
   }
-  .stride-skates__line,
-  .stride-skates__oldline {
+  .stride-skates__line {
     stroke-width: 4;
     stroke-linejoin: round;
-  }
-  .stride-skates__oldline {
-    opacity: 0.55;
   }
   .stride-skates__gone {
     stroke-width: 2;
@@ -200,11 +226,121 @@
     letter-spacing: inherit;
   }
 
+  /* The page that could not be read: the skate over its own blade, down to the foot of the window. */
+  /* The band, its cut and the page's own room are not the picture's. */
+  .stride-skates.is-unread {
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(100dvh - 158px - 100cqi * var(--tan, 0));
+  }
+  .stride-skates.is-unread > .failure {
+    margin-inline-end: calc(var(--pad-r) * -1);
+  }
+  .stride-skates.is-unread > .stride-skates__page {
+    padding-inline: 0;
+  }
+  /* From edge to edge, and up to the strip along the cut. */
+  .stride-skates__lost {
+    position: relative;
+    flex: 1 0 auto;
+    display: grid;
+    align-items: center;
+    min-block-size: min(100cqi, 62dvh);
+    margin: calc(-100cqi * var(--tan, 0)) calc(var(--pad-r) * -1) 0
+      calc(var(--pad) * -1);
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan, 0)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan, 0)),
+      0 100%
+    );
+  }
+  /* The pairs are at the side: the picture goes down to the page's end. */
+  @media (min-width: 1100px) {
+    .stride-skates.is-unread > .stride-skates__page {
+      display: none;
+    }
+    .stride-skates__lost {
+      margin-block-end: -60px;
+      padding-inline-end: var(--pad-r);
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan, 0)),
+        100% 0,
+        100% 100%,
+        0 100%
+      );
+    }
+  }
+  .stride-skates__lost > svg {
+    display: block;
+    inline-size: min(100%, 86dvh);
+    margin-inline: auto;
+    overflow: visible;
+    transform: skewY(var(--cut));
+    pointer-events: none;
+  }
+  .stride-skates__lost-ice {
+    fill: var(--ink);
+    fill-opacity: 0.1;
+  }
+  .stride-skates__lost-boot {
+    fill: var(--ink);
+  }
+  .stride-skates__lost-seam {
+    fill: none;
+    stroke: var(--block);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
+  .stride-skates__lost-sole {
+    fill: var(--ink);
+    stroke: var(--block);
+    stroke-width: 1.4;
+  }
+  .stride-skates__lost-holder {
+    fill: var(--accent);
+  }
+  .stride-skates__lost-gap {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.4;
+    stroke-dasharray: 5 3.4;
+  }
+  .stride-skates__lost-blade {
+    transform: translate(6px, 38px) rotate(3.4deg);
+    transform-origin: 120px 178px;
+  }
+  .stride-skates__lost-blade > path:first-child {
+    fill: var(--ink);
+  }
+  .stride-skates__lost-blade > path:last-child {
+    fill: none;
+    stroke: var(--block);
+    stroke-width: 1.8;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .stride-skates__lost-blade {
+      animation: stride-skates-drop 620ms 180ms cubic-bezier(0.5, 0, 0.9, 0.5)
+        backwards;
+    }
+  }
+  @keyframes stride-skates-drop {
+    from {
+      transform: none;
+    }
+  }
+
   /* What stands under the ice. */
   .stride-skates__deck {
     display: grid;
     gap: 14px;
     padding: 14px var(--pad-r) 0 var(--pad);
+  }
+  /* These have no page under them: the last button stands clear of the bar. */
+  .stride-skates__deck:is(.is-reserve, .is-change, .is-request) {
+    padding-bottom: 28px;
   }
   .stride-skates__deck > .ui-climb {
     margin-top: 0;
@@ -526,6 +662,28 @@
     :is(small, .calendar-visitor) {
     color: inherit;
   }
+  /* What can be chosen, and what is. */
+  .stride-skates__mark {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 26px;
+    block-size: 26px;
+    margin-inline-end: 6px;
+    box-shadow: inset 0 0 0 2px var(--line-strong);
+    transform: skewX(var(--slant));
+  }
+  .stride-skates__mark > svg {
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 3.4;
+    transform: skewX(calc(-1 * var(--slant)));
+  }
+  [aria-pressed="true"] > .stride-skates__mark {
+    background: var(--on-accent);
+    box-shadow: none;
+    color: var(--accent);
+  }
   .stride-skates__when button:disabled {
     opacity: 1;
     color: var(--muted);
@@ -541,11 +699,9 @@
 
   /* The slot you have. */
   .stride-skates__ticket {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    justify-content: space-between;
-    gap: 8px 10px;
+    display: grid;
+    justify-items: start;
+    gap: 10px;
   }
   .stride-skates__ticket .ui-segment {
     font-size: min(5.25rem, 16.5cqi);
@@ -554,10 +710,7 @@
   .stride-skates__ticket p {
     display: grid;
     gap: 6px;
-    margin: 0 0 0 auto;
-  }
-  .stride-skates__ticket p > * {
-    text-align: right;
+    margin: 0;
   }
   .stride-skates__ticket p b {
     font: 850 var(--t-title) / 1 var(--heading);
@@ -671,6 +824,36 @@
       min-height: 60px;
       font-size: 1.5rem;
     }
+    .stride-skates__holder.is-task {
+      justify-content: flex-start;
+      gap: 4px;
+    }
+    .stride-skates__holder.is-task > button {
+      flex: none;
+      display: grid;
+      place-items: center;
+      inline-size: 48px;
+      margin-left: -12px;
+    }
+    .stride-skates__holder.is-task > button:disabled {
+      opacity: 0.4;
+    }
+    .stride-skates__holder.is-task > h2 {
+      margin: 0;
+      font: inherit;
+      font-stretch: inherit;
+      letter-spacing: inherit;
+      white-space: nowrap;
+      outline: none;
+    }
+    .stride-skates__holder.is-task > em {
+      flex: 0 1 auto;
+      min-width: 0;
+      margin-left: auto;
+      overflow: hidden;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+    }
     .stride-skates__holder em {
       font-size: var(--t-lead);
     }
@@ -732,18 +915,20 @@
       grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
     }
     .stride-skates__deck.is-booked {
-      grid-template-columns: minmax(92px, auto) minmax(92px, auto) minmax(
-          0,
-          1fr
-        );
-      align-items: center;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: end;
     }
-    .stride-skates__deck.is-booked > .is-wide {
-      grid-column: 3;
+    .stride-skates__deck.is-booked > .stride-skates__ticket {
+      grid-column: 1;
+    }
+    .stride-skates__deck.is-booked > .is-alone.is-alone {
+      grid-column: 2 / -1;
+    }
+    .stride-skates__steel.is-booked {
+      --steel-h: clamp(190px, 25dvh, 340px);
     }
     .stride-skates__deck
       > :is(
-        .stride-skates__ticket,
         .stride-skates__laps,
         .ui-climb,
         .stride-skates__curves,
@@ -757,11 +942,11 @@
     }
     /* Closed: the words, and beside them the one thing left to do. */
     .stride-skates__deck.is-booked > .ui-climb.ui-climb {
-      grid-column: 1 / 3;
+      grid-column: 1 / -1;
     }
     .stride-skates__deck.is-booked > .ui-climb + .is-alone.is-alone {
-      grid-column: 3;
-      justify-self: end;
+      grid-column: 1 / -1;
+      justify-self: start;
       min-width: 274px;
     }
     .stride-skates__steel.is-reserve {

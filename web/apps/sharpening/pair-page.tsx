@@ -333,6 +333,7 @@ export function PairPage({
         <ConfirmDialog
           title={`Take ${name} off the bench?`}
           confirm="Take off the bench"
+          tone="danger"
           cancel="Keep pair"
           busy={removing}
           onConfirm={() => {

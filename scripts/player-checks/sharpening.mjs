@@ -148,10 +148,8 @@ export async function skateLog({ browser, origin, output }) {
     const url = playerUrl(origin, "/sharpening");
     const form = task("Log a skate");
     const picked = (root) =>
-      root
-        .getByRole("radiogroup", { name: "Pair" })
-        .getByRole("radio", { name: "Home ice" })
-        .isChecked();
+      // The only pair is named, not offered.
+      root.locator("b", { hasText: /^Home ice$/ }).isVisible();
     const rows = () => task("Skate log").getByRole("listitem");
     await page.goto(`${url}&skates=log`);
     await task("Add pair").waitFor();
@@ -229,7 +227,10 @@ export async function skateLog({ browser, origin, output }) {
     // A shortcut preselects the pair and writes nothing until it is submitted.
     await page.goto(`${url}&skates=log&pair=${first.id}`);
     await form.waitFor();
-    assert.equal(await picked(form), true);
+    assert.equal(
+      await form.getByRole("radio", { name: "Home ice" }).isChecked(),
+      true,
+    );
     assert.equal((await pageLog()).entries.length, 2);
     await button("Log a skate", form).click();
     await toast(page, "Skate logged");
@@ -265,7 +266,7 @@ export async function skateLog({ browser, origin, output }) {
     await rows().first().getByRole("button").click();
     await button("Remove skate", edit).click();
     const confirm = page.getByRole("dialog", { name: "Remove this skate?" });
-    await button("Keep", confirm).click();
+    await button("Keep skate", confirm).click();
     await confirm.waitFor({ state: "hidden" });
     assert.equal((await pageLog()).entries.length, 3);
     await button("Remove skate", edit).click();
@@ -297,7 +298,7 @@ export async function skateLog({ browser, origin, output }) {
     const pair = task("Edit pair");
     await button("Remove pair", pair).click();
     const removal = page.getByRole("dialog", { name: "Remove this pair?" });
-    await button("Keep", removal).click();
+    await button("Keep pair", removal).click();
     await removal.waitFor({ state: "hidden" });
     assert.equal((await pageLog()).pairs.length, 2);
     await button("Remove pair", pair).click();
@@ -442,7 +443,7 @@ export default async function ({ browser, origin, output }) {
         assert.equal(await reserve.count(), 0);
       } else if (name === "partial") {
         // No hollow is known to be on the skates, so none is claimed: it is asked.
-        await page.getByRole("button", { name: /^Change$/ }).waitFor();
+        await page.getByRole("button", { name: /^Change hollow$/ }).waitFor();
         await reserve.and(page.locator(":enabled")).first().click();
         await page
           .getByRole("combobox", { name: "On your skates now" })
@@ -482,12 +483,17 @@ export default async function ({ browser, origin, output }) {
         ])
           await shown(page, words).first().waitFor();
         await page.getByRole("img", { name: "12:10 PM" }).waitFor();
-        for (const control of ["Change", "Cancel slot", "Request hollow"])
+        for (const control of [
+          "Change hollow",
+          "Cancel slot",
+          "Request hollow",
+        ])
           await page
             .getByRole("button", { name: control, exact: true })
             .first()
             .waitFor();
         await page.getByRole("button", { name: /^Withdraw / }).waitFor();
+        await page.getByRole("heading", { name: "Sharpenings" }).waitFor();
         await shown(page, "Sharpened", { exact: true }).first().waitFor();
         await shown(page, "Not sharpened").waitFor();
         // At home there is one clock.
@@ -541,7 +547,10 @@ export default async function ({ browser, origin, output }) {
       assert.doesNotMatch(text, /\dPT|leftPT/);
     };
     const main = page.getByRole("main");
-    const change = page.getByRole("button", { name: "Change", exact: true });
+    const change = page.getByRole("button", {
+      name: "Change hollow",
+      exact: true,
+    });
     await change.waitFor();
     await checkSlot(main);
     await page
@@ -557,7 +566,7 @@ export default async function ({ browser, origin, output }) {
     assert.equal(await focused(), "Change hollow");
     await page.getByRole("button", { name: "Go back" }).press("Enter");
     await change.waitFor();
-    assert.equal(await focused(), "Change");
+    assert.equal(await focused(), "Change hollow");
     await change.press("Enter");
     await page
       .getByRole("group", { name: "Hollow, deepest first" })
@@ -592,7 +601,7 @@ export default async function ({ browser, origin, output }) {
     const button = (name) => page.getByRole("button", { name, exact: true });
     const reserveGame = () => button(/^Reserve, .*Wolves/).click();
     const confirm = page.getByRole("button", { name: /^Reserve( \d.*)?$/ });
-    const change = button("Change");
+    const change = button("Change hollow");
     await change.waitFor();
     const shot = async (name) => {
       await settled(page);
@@ -632,7 +641,7 @@ export default async function ({ browser, origin, output }) {
     assert.equal(sent.changeConfirmed, true);
     assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
     // What the server answers is what shows: the sooner slot, and the other below.
-    await page.getByRole("button", { name: /^Change (?!hollow)./ }).waitFor();
+    await page.getByRole("button", { name: /^Change hollow, / }).waitFor();
     await shot("reserved");
 
     // Change opens with the slot's own hollow; unchanged, there is nothing to save.
@@ -672,7 +681,7 @@ export default async function ({ browser, origin, output }) {
       wrote("cancel-reservation")[0].requestId,
     );
     await page
-      .getByRole("button", { name: /^Change (?!hollow)./ })
+      .getByRole("button", { name: /^Change hollow, / })
       .waitFor({ state: "hidden" });
 
     // Request a hollow that is not stocked.
@@ -681,15 +690,13 @@ export default async function ({ browser, origin, output }) {
     await note.waitFor();
     await shown(page, "Sharpeners see your note.").waitFor();
     assert.equal(await note.getAttribute("maxlength"), "300");
-    // The hollow I already asked for is not offered again.
+    // The hollow I already asked for is not offered again: the one that is left
+    // needs no row to choose from, the button names it.
     const choices = page.getByRole("group", {
       name: "Hollows not on offer, deepest first",
     });
-    assert.equal(
-      await choices.getByRole("button", { name: /3\/8/ }).count(),
-      0,
-    );
-    await choices.getByRole("button", { name: /3\/4/ }).click();
+    assert.equal(await choices.count(), 0);
+    assert.equal(await button(/^Request .*3\/8/).count(), 0);
     await note.fill("For outdoor ice, please");
     await shot("request");
     await button(/^Request .*3\/4/).click();
@@ -701,10 +708,17 @@ export default async function ({ browser, origin, output }) {
     // Nothing is left to request.
     await button("Request hollow").first().waitFor({ state: "hidden" });
 
-    // Withdraw has no dialog: one click, the receipt, the row gone.
+    // Withdraw takes the note with it, so it asks first.
     const withdraw = button(/^Withdraw /);
     assert.equal(await withdraw.count(), 2);
     await withdraw.first().click();
+    const leaving = page.getByRole("dialog", { name: "Withdraw request?" });
+    await leaving.getByRole("button", { name: "Keep request" }).click();
+    assert.equal(wrote("withdraw-request").length, 0);
+    await withdraw.first().click();
+    await leaving
+      .getByRole("button", { name: "Withdraw", exact: true })
+      .click();
     await toast(page, /^Withdrew /);
     const withdrawn = wrote("withdraw-request").at(-1);
     assert.match(withdrawn.requestId, /^[0-9a-f-]{36}$/);
