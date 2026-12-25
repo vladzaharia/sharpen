@@ -1,0 +1,199 @@
+/* The error scenes: one look on every host, under a fixed address so it stands when nothing else loads.
+   Part 1 the page (.er) · 2 the card · 3 what the machines are made of · 4 a holiday. */
+
+@font-face { font-family: Archivo; src: url("/fonts/archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: Inter; src: url("/fonts/inter-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Sharpen Clock Plain"; src: url("/fonts/sharpen-clock.woff2") format("woff2"); font-display: swap; }
+
+/* ---------- 1 the page ----------
+   One set for every host. The scene owns the colour; the size of .er itself (not of the window) picks the layout:
+   upright   headline on two lines, scene under it, words and button at the foot
+   wide      headline on one line from edge to edge, the scene uses the whole width under it
+   low       headline, words and button at the left, the scene at the right, the ice under both
+   40-errors.js then sets the headline to the exact width and gives the machine its measure. */
+.er {
+  --black: #000; --snow: #f3f7f8; --ground: #000; --text: #f3f7f8; --lamp: #ff4a3d;
+  --accent: #c9fa3d; --field: #c9fa3d; --ink: #000; --go: var(--field);
+  --n: 9; --m: 14;
+  container-type: size; position: relative; isolation: isolate; height: var(--high, 100dvh);
+  background: var(--ground); color: var(--text); font: 500 1rem/1.4 Inter, sans-serif;
+}
+.er[data-scene="missing"] { --accent: #c9fa3d; --field: #c9fa3d; }
+.er[data-scene="broke"] { --accent: #ff5064; --field: #ff5064; }
+.er[data-scene="down"] { --field: #cfe2ec; --ink: #04182e; }
+.er[data-scene="limited"] { --accent: #4d8dff; --field: #4d8dff; }
+.er[data-scene="update"] { --accent: #24fa94; --field: #24fa94; }
+.er[data-scene="offline"] { --field: #0b0e10; --ink: #f3f7f8; --go: #c9fa3d; }
+.er[data-scene="denied"] { --accent: #14d6ff; --field: #14d6ff; }
+.er[data-scene="label"] { --accent: #ffd31a; --field: #ffd31a; }
+.er[data-scene="expired"] { --accent: #ff941a; --field: #ff941a; }
+.er[data-n="8"] { --n: 8.4; } .er[data-n="10"] { --n: 10; } .er[data-n="11"] { --n: 11; } .er[data-n="12"] { --n: 12; }
+.er[data-m="9"] { --m: 9; } .er[data-m="12"] { --m: 12; } .er[data-m="15"] { --m: 15; } .er[data-m="17"] { --m: 17; } .er[data-m="21"] { --m: 21; }
+.er *, .er *::before, .er *::after { box-sizing: border-box; }
+.er__page { --cut: -5deg; --tan: .0875; --ice: 6px; --low: 0; --head: 56px; --pad: 16px; --type: min((100cqi - 32px) / (var(--n) * .405), 21cqh); display: grid; --drop: 0px; grid-template: calc(var(--head) + var(--drop)) minmax(0, 1fr) auto / minmax(0, 1fr); min-height: 100cqh; }
+.er__head { position: relative; display: flex; align-items: center; gap: 9px; padding-inline: var(--pad); background: #000; color: #f3f7f8; font: 800 1.0625rem/1 Archivo, sans-serif; font-stretch: 88%; text-decoration: none; }
+.er__head svg { width: 22px; height: 22px; }
+
+.er__field { position: relative; overflow: clip; min-height: 200px; background: var(--field); color: var(--ink); }
+.er__field::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, color-mix(in srgb, var(--ink) 15%, transparent) 1.1px, transparent 1.5px) 0 0 / 9px 9px; }
+.er__title { position: relative; z-index: 2; margin: 0; padding: calc((100cqi - 2 * var(--pad)) * var(--tan) + 12px) var(--pad) 0; font: 900 var(--type)/.86 Archivo, sans-serif; font-stretch: 62%; letter-spacing: -.014em; white-space: nowrap; pointer-events: none; transform: skewY(var(--cut)); transform-origin: 0 100%; }
+.er__title > span { display: block; width: max-content; }
+.er__title b { display: inline-block; font: inherit; }
+
+/* The world climbs with the cut: what stands in it stands on the page's own edge. */
+.er__world { position: absolute; z-index: 1; inset: 0; transform: skewY(var(--cut)); transform-origin: 0 100%; pointer-events: none; }
+.er__world::after { content: ""; position: absolute; inset: calc(100% - var(--ice)) -20px auto; height: calc(100cqi * var(--tan) + 60px); background: var(--ground); border-top: 6px solid var(--snow); }
+.er__stage {
+  position: absolute; z-index: 1; inset: 0 0 var(--ice); padding: 0; margin: 0; border: 0;
+  background: none; color: inherit; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.er__stage:disabled { cursor: default; color: inherit; opacity: 1; }
+.er__stage svg { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.er__stage:not(.is-set) svg { visibility: hidden; } /* without the script: headline, words and button on the field */
+.er :focus-visible { outline: 3px solid var(--ink); outline-offset: -5px; border-radius: 8px; }
+.er__foot :focus-visible { outline-color: var(--text); outline-offset: 3px; }
+
+.er__foot { position: relative; z-index: 3; display: grid; gap: 12px; padding: 14px var(--pad) calc(20px + env(safe-area-inset-bottom)); background: var(--ground); }
+.er__line { margin: 0; min-height: 1.4em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.er__acts { display: grid; }
+.er__btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 6px 22px; border: 0; border-radius: 8px; background: var(--go); color: #000;
+  font: 800 1.25rem/1.05 Archivo, sans-serif; font-stretch: 88%; text-align: center; text-decoration: none; cursor: pointer;
+}
+.er__btn[aria-disabled="true"] { background: color-mix(in srgb, var(--text) 14%, var(--ground)); color: color-mix(in srgb, var(--text) 62%, var(--ground)); cursor: not-allowed; }
+@media (hover: hover) { .er__btn:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--go) 84%, #fff); } }
+@media (prefers-reduced-motion: no-preference) { .er__btn { transition: scale 120ms cubic-bezier(.2,.8,.2,1); } .er__btn:active:not([aria-disabled="true"]) { scale: .97; } }
+
+/* small phone */
+@container (max-height: 600px) and (max-aspect-ratio: 1.15) { .er__page { --head: 48px; } .er__foot { gap: 6px; padding-top: 8px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); } .er__btn { min-height: 50px; } }
+/* from a tablet up the foot is one row */
+@container (min-width: 700px) {
+  .er__page { --pad: clamp(24px, 2.6cqi, 64px); --type: min((100cqi - 2 * var(--pad)) / (var(--n) * .405), 20cqh); }
+  .er__foot { grid-template-columns: 1fr auto; align-items: center; padding-block: 20px clamp(22px, 2.6cqh, 36px); }
+  .er__line { font-size: clamp(1.25rem, 1.5cqi, 2rem); }
+  .er__btn { min-width: 240px; min-height: clamp(56px, 3.6cqi, 80px); font-size: clamp(1.25rem, 1.4cqi, 1.875rem); }
+}
+/* wide */
+@container (min-aspect-ratio: 1.15) and (min-height: 600px) {
+  .er__page { --head: clamp(56px, 3.4cqi, 88px); --cut: -3.5deg; --tan: .0612; --type: min((100cqi - 2 * var(--pad)) / (var(--m) * .405), 27cqh); }
+  .er__title > span { display: inline-block; }
+}
+@container (min-width: 1700px) and (min-height: 600px) { .er__head { gap: .6cqi; font-size: 1.15cqi; } .er__head svg { width: 1.5cqi; height: 1.5cqi; } }
+/* low: a phone on its side, a short window */
+@container (min-aspect-ratio: 1.15) and (max-height: 599.98px) {
+  .er__page { --cut: -2.5deg; --tan: .0437; --ice: 14px; --low: 1; --head: clamp(40px, 10cqh, 56px); --pad: clamp(16px, 2.6cqi, 40px); --type: min(40cqi / (var(--n) * .405), 25cqh); grid-template-rows: calc(var(--head) + var(--drop)) minmax(0, 1fr); }
+  .er__field, .er__foot { grid-area: 2 / 1; }
+  .er__title { width: 46cqi; padding: calc(44cqi * var(--tan) + 8px) 0 0 var(--pad); }
+  .er__title > span { display: block; }
+  .er__foot { align-self: end; justify-self: start; grid-template-columns: auto; gap: 8px; margin: 0 0 calc(var(--ice) + 34px); padding: 0 0 0 calc(var(--pad) + env(safe-area-inset-left)); background: none; color: var(--ink); pointer-events: none; }
+  .er__line { font-size: clamp(1rem, 1.7cqi, 1.375rem); }
+  .er__btn { justify-self: start; min-width: 180px; min-height: clamp(48px, 11cqh, 60px); pointer-events: auto; background: var(--ink); color: var(--field); font-size: 1.25rem; }
+  .er__btn[aria-disabled="true"] { background: color-mix(in srgb, var(--ink) 22%, var(--field)); color: color-mix(in srgb, var(--ink) 74%, var(--field)); }
+  .er__foot :focus-visible { outline-color: var(--ink); }
+}
+@container (min-aspect-ratio: 1.15) and (max-height: 599.98px) { @media (hover: hover) { .er__btn:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--ink) 84%, var(--field)); } } }
+
+.er[data-scheme="light"] { --ground: #fff; --text: #0d1113; --snow: #0d1113; }
+.er[data-scheme="light"] .er__stage { --snow: #f3f7f8; }
+
+/* The fresh sheet covers the whole field and goes over the headline, too. */
+.er[data-scene="update"] .er__stage { inset: 0; }
+.er[data-scene="update"] .er__field { background: #b9c8d0; }
+.er[data-scene="update"] .er__field::before { display: none; }
+.er__over { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; transform: skewY(var(--cut)); transform-origin: 0 100%; }
+/* What is sunk in the ice stays behind its edge. */
+.er:is([data-scene="update"], [data-scene="expired"]) .er__world::after { z-index: 2; }
+
+/* A silent film: black and white lies over the whole page, --film is what is left of it while the colour comes. */
+.er[data-scene="old"]::after { content: ""; position: absolute; z-index: 9; inset: 0; background: #000; mix-blend-mode: saturation; clip-path: var(--film, none); pointer-events: none; }
+.er__lens, .er__film { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.er__lens { z-index: 1; } .er__film { z-index: 3; }
+.er__film .scr { fill: none; stroke: #000; stroke-width: 1.5; opacity: .4; } .er__film .scr-w { stroke: #fff; opacity: .7; }
+.er__film .bit { fill: none; stroke: #000; stroke-width: 3; stroke-linecap: round; opacity: .55; }
+/* While the round picture opens or closes, the words turn white where it is black. */
+.er[data-iris] .er__title { color: #fff; mix-blend-mode: difference; }
+@container (min-aspect-ratio: 1.15) and (max-height: 599.98px) { .er[data-iris] .er__foot { color: #fff; mix-blend-mode: difference; } .er[data-iris] .er__btn, .er[data-iris] .er__btn:hover { background: #fff; color: #000; } }
+.er[data-form="card"][data-iris] .er__title { color: var(--text); mix-blend-mode: normal; }
+
+/* ---------- 2 the card: a part of a page failed. The machine at the left, the fact and the way on beside it. ---------- */
+.er[data-form="card"] { container-type: normal; height: auto; background: #121517; border-radius: 8px; overflow: clip; }
+.er[data-form="card"] .er__page { --ice: 3px; min-height: 0; grid-template: auto auto / 132px minmax(0, 1fr); column-gap: 14px; }
+.er[data-form="card"] .er__head { display: none; }
+.er[data-form="card"] .er__field { grid-row: 1 / 3; grid-column: 1; min-height: 132px; height: 100%; }
+.er[data-form="card"] .er__world::after { height: 40px; border-top-width: 3px; background: #121517; }
+.er[data-form="card"] .er__title { grid-area: 1 / 2; align-self: end; padding: 14px 12px 0 0; color: var(--text); font: 800 1.25rem/1.1 Archivo, sans-serif; font-stretch: 84%; letter-spacing: -.01em; white-space: normal; transform: none; }
+.er[data-form="card"] .er__title > span { display: inline; }
+.er[data-form="card"] .er__foot { grid-area: 2 / 2; display: block; margin: 0; padding: 10px 12px 14px 0; background: none; color: var(--text); }
+.er[data-form="card"] .er__line { display: none; }
+.er[data-form="card"] .er__line[data-left] { display: block; margin: -4px 0 8px; font-size: .9375rem; }
+.er[data-form="card"] .er__acts { justify-content: start; }
+.er[data-form="card"] .er__btn { min-height: 48px; min-width: 0; padding-inline: 18px; font: 700 1rem/1.1 Inter, sans-serif; background: var(--go); color: #000; }
+.er[data-form="card"] .er__btn[aria-disabled="true"] { background: color-mix(in srgb, var(--text) 14%, #121517); color: color-mix(in srgb, var(--text) 62%, #121517); }
+.er[data-form="card"][data-scheme="light"], .er[data-form="card"][data-scheme="light"] .er__world::after { background: #eef2f4; }
+
+/* ---------- 3 what the machines are made of ---------- */
+.er .k { fill: #000; stroke: #f3f7f8; stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; paint-order: stroke; }
+.er .k2 { fill: #000; }
+.er .k.edge { fill: #c9fa3d; }
+.er .leather { fill: #8a5227; } .er .wood { fill: #c98a3f; } .er .iron, .er .tongue { fill: #5b4a3f; }
+.er .patch { fill: #c98a3f; stroke: #000; stroke-width: 2.5; stroke-dasharray: 4 3; }
+.er .seam, .er .grain { fill: none; stroke: #000; stroke-width: 3; stroke-linecap: round; opacity: .6; } .er .grain { stroke-width: 2; }
+.er .lace { fill: none; stroke: #f3f7f8; stroke-width: 4; stroke-linecap: round; }
+.er .runner-w { fill: none; stroke: #f3f7f8; stroke-width: 20; stroke-linecap: round; stroke-linejoin: round; } .er .runner { fill: none; stroke: #5b4a3f; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+.er .web { fill: none; stroke: #000; stroke-width: 1.6; opacity: .55; }
+.er .fluff, .er .puff { fill: #7d8480; } .er .fluff { stroke: #f3f7f8; stroke-width: 4; paint-order: stroke; } .er .puff-w { fill: #f3f7f8; }
+.er .rope-w { fill: none; stroke: #f3f7f8; stroke-width: 16; stroke-linecap: round; } .er .rope { fill: none; stroke: #c4222f; stroke-width: 9; stroke-linecap: round; }
+.er .gust { fill: none; stroke: #f3f7f8; stroke-width: 6; stroke-linecap: round; }
+.er .wing { fill: #e2d3b1; stroke: #000; stroke-width: 3; stroke-linejoin: round; }
+.er .year { font: 850 30px/1 Archivo, sans-serif; font-stretch: 84%; fill: #000; }
+.er .s { fill: #f3f7f8; }
+.er .a { fill: var(--accent); }
+.er .edge { fill: #c9fa3d; } /* the mark's blade: lime in every theme */
+.er .f { fill: var(--field); }
+.er .g { fill: #5d6a72; }
+.er .st { fill: #c4d0d6; }
+.er .red { fill: #cf1f32; }
+.er .amber { fill: #ffbd60; }
+.er .water { fill: #6fcdf2; }
+.er .shine { fill: #fff; }
+.er .rust { fill: #b4562a; }
+.er .rust2 { fill: #7c3515; }
+.er .ln { fill: none; stroke: #f3f7f8; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.er .lk { fill: none; stroke: #000; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.er .li { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.er .lg { fill: none; stroke: #5d6a72; stroke-width: 3; stroke-linecap: round; }
+.er .post-w { fill: none; stroke: #f3f7f8; stroke-width: 19; stroke-linejoin: round; stroke-linecap: round; }
+.er .post { fill: none; stroke: #cf1f32; stroke-width: 10; stroke-linejoin: round; stroke-linecap: round; }
+.er .mesh { fill: url(#er-mesh); stroke: #f3f7f8; stroke-width: 4; stroke-linejoin: round; }
+.er .mesh-bg { fill: #04182e; opacity: .32; }
+.er .meshline { fill: none; stroke: #f3f7f8; stroke-width: 1.8; }
+.er .num { font-family: "Sharpen Clock Plain", monospace; font-size: 30px; fill: var(--accent); }
+.er .num--big { font-size: 58px; } .er .num--mid { font-size: 42px; }
+.er .cap { font: 700 15px Archivo, sans-serif; font-stretch: 88%; fill: #f3f7f8; }
+.er .spark { fill: none; stroke: #ffd76a; stroke-width: 4; stroke-linecap: round; }
+.er .puff { fill: #46525a; }
+.er .steam { fill: #fff; }
+.er .glass { fill: #d6f0fb; opacity: .5; }
+.er .seg { fill: #252b2f; }
+.er .seg.on { fill: var(--accent); }
+.er .cable { fill: none; stroke: color-mix(in srgb, var(--ink) 32%, var(--field)); stroke-width: 6; }
+.er .ring { fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
+.er .beam { fill: var(--lamp); opacity: .5; }
+.er .w3 { stroke-width: 3; } .er .w4 { stroke-width: 4; } .er .w5 { stroke-width: 5; } .er .w6 { stroke-width: 6; } .er .w7 { stroke-width: 7; } .er .w9 { stroke-width: 9; } .er .w12 { stroke-width: 12; }
+.er .cone { fill: #f3f7f8; fill-opacity: .1; }
+.er .off { opacity: 0; }
+
+/* What a page adds to the drawing: the quieter ways beside it. */
+.er__acts form { display: grid; }
+.er__more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 20px; font: 600 .875rem/1.2 Inter, sans-serif; pointer-events: auto; }
+.er__more form { display: contents; }
+.er__more :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.er__more :disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- 4 a holiday ----------
+   The day's string along the top edge of the bar, from the theme that is on (themes/<id>/theme.css). The scene keeps its own colours. */
+.er__page { --drop: calc(var(--th-string-h, 4px) - 4px); }
+.er__head { padding-top: var(--drop); }
+.er__head::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--th-string-h, 0px); background: var(--th-string, none); pointer-events: none; }
+.er .day { display: none; }
+:root[data-worn="holidays"] .er .day-holidays, :root[data-worn="halloween"] .er .day-halloween { display: inline; }

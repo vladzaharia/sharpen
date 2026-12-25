@@ -1995,3 +1995,89 @@ export const cancelReservationLines = (name: string, day: string) => [
 ];
 export const reservationCancelled = (name: string, day: string) =>
   `${day} cancelled. Told ${name}`;
+
+// The error pages: one scene, one set of words, on every host. The title stands on two lines.
+export type SceneName =
+  | "missing"
+  | "broke"
+  | "down"
+  | "limited"
+  | "update"
+  | "offline"
+  | "denied"
+  | "label"
+  | "expired"
+  | "old";
+export type SceneWords = {
+  title: readonly [string, string];
+  line: string;
+  action: string;
+  press: string; // what a press on the picture does
+};
+export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
+  missing: {
+    title: ["Page not", "found"],
+    line: "Wide of the net.",
+    action: "My apps",
+    press: "Shoot again",
+  },
+  broke: {
+    title: ["This page", "broke"],
+    line: "The stick went with it.",
+    action: "Try again",
+    press: "Tape the stick",
+  },
+  down: {
+    title: ["Sharpen", "is down"],
+    line: "Stalled halfway up the ice.",
+    action: "Try again",
+    press: "Kick the machine",
+  },
+  limited: {
+    title: ["Too many", "tries"],
+    line: "Next try in 0:24",
+    action: "Try again",
+    press: "Knock the tower",
+  },
+  update: {
+    title: ["Just", "updated"],
+    line: "A fresh sheet. One moment.",
+    action: "Reload",
+    press: "Flood it again",
+  },
+  offline: {
+    title: ["No", "signal"],
+    line: "Nothing saved for this page.",
+    action: "Try again",
+    press: "Thump the scoreboard",
+  },
+  denied: {
+    title: ["No", "access"],
+    line: "This door opens for another role.",
+    action: "My apps",
+    press: "Try the door",
+  },
+  label: {
+    title: ["Unknown", "label"],
+    line: "This one didn’t stick.",
+    action: "Scan again",
+    press: "Slap it back on",
+  },
+  expired: {
+    title: ["This link", "expired"],
+    line: "The horn has gone.",
+    action: "Sign in",
+    press: "Sound the horn",
+  },
+};
+export const oldScene = (app: string): SceneWords => ({
+  title: [`${app} is`, "out of date"],
+  line: "Old-time hockey.",
+  action: `Update ${app}`,
+  press: "Blow the dust off",
+});
+// public/scenes.js writes the same two lines as the time runs out.
+export const nextTry = (seconds: number) =>
+  seconds > 0
+    ? `Next try in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+    : "Go ahead.";
