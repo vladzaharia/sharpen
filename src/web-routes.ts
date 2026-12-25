@@ -1221,6 +1221,7 @@ export function barePage(
   const label = `${sign(icon, "")}${way}`;
   return shell({
     title: lines.join(" "),
+    ...appearance,
     status,
     stage: { step: "say", lines, emblem },
     actions: token

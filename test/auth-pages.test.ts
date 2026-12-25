@@ -109,6 +109,14 @@ describe("what a refusal says, and its way on", () => {
     expect(html).toContain("<title>Couldn’t sign out · Sharpen</title>");
     expect(html).toMatch(/action="\/auth\/logout".*Try again<\/button>/s);
   });
+  it("keeps the theme they wear on a check that failed", async () => {
+    for (const kind of ["session", "signout"] as const)
+      expect(
+        await barePage(kind, 503, ORIGIN, undefined, {
+          theme: { theme: "holidays", scheme: "dark" },
+        }).text(),
+      ).toContain('data-theme="holidays"');
+  });
   it("offers every way to sign in after one was cancelled or failed", async () => {
     for (const kind of ["cancelled", "discord"] as const) {
       const html = await accessError(kind, 400, NEXT, undefined, ORIGIN).text();
