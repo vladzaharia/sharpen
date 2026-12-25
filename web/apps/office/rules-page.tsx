@@ -83,20 +83,22 @@ function Frame({
   children: ReactNode;
 }) {
   return (
-    <Place
-      id="office-rules"
-      title={RULEBOOK}
-      paint="snow"
-      low
-      sign={<Sign of="rulebook" />}
-      fact={fact && <span className="office-rules-page__count">{fact}</span>}
-      action={action && <div className="office-rules-page__do">{action}</div>}
-      wide
-    >
-      <Styles href={css} />
-      <Styles href={paneCss} />
-      <div className="office-rules-page">{children}</div>
-    </Place>
+    <div className="office-rules-page__frame">
+      <Place
+        id="office-rules"
+        title={RULEBOOK}
+        paint="snow"
+        low
+        sign={<Sign of="rulebook" />}
+        fact={fact && <span className="office-rules-page__count">{fact}</span>}
+        action={action && <div className="office-rules-page__do">{action}</div>}
+        wide
+      >
+        <Styles href={css} />
+        <Styles href={paneCss} />
+        <div className="office-rules-page">{children}</div>
+      </Place>
+    </div>
   );
 }
 

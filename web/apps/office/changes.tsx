@@ -215,6 +215,11 @@ export function ChangeList({
                     (["keep", "apply"] as const).map((decision) => (
                       <Button
                         key={decision}
+                        variant={
+                          decision === "apply" && words.asks
+                            ? "danger"
+                            : undefined
+                        }
                         aria-label={`${words[decision]}, ${words.title}`}
                         aria-busy={busy(row, decision)}
                         disabled={locked(row)}
@@ -366,7 +371,7 @@ function ChangePane({
             {several ? "Keep all" : words.keep}
           </Button>
           <Button
-            variant="primary"
+            variant={words.asks ? "danger" : "primary"}
             aria-busy={busy("apply")}
             disabled={locked || (words.merge && !target)}
             onClick={() => press("apply", words.merge ? target : undefined)}

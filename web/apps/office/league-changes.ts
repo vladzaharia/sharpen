@@ -162,7 +162,7 @@ export function changeOf(row: Held, zone: string): Change {
       title: `${player} left the league roster`,
       rest: row.team ?? "",
       apply: "Remove",
-      keep: "Keep",
+      keep: "Keep player",
       asks: {
         title: `Remove ${player} from ${row.team || "the team"}?`,
         line: "No longer on the league roster.",
@@ -177,7 +177,7 @@ export function changeOf(row: Held, zone: string): Change {
         .filter(Boolean)
         .join(" · "),
       apply: "Cancel game",
-      keep: "Keep",
+      keep: "Keep game",
       asks: {
         title: `Cancel ${against}?`,
         line: `${gameTime} · Not on the league schedule`,
