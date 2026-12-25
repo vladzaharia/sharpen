@@ -1,5 +1,6 @@
 // What the view from above shows at one moment, worked out from the record
 // alone: no element, no pixel. The page only paints it.
+
 import type {
   SentHead,
   XY,
@@ -8,6 +9,7 @@ import type {
   GameRecord,
   Known,
 } from "../../../../../src/team/coaching/record/judge";
+import { countsAs } from "../../../../../src/team/coaching/record/judge";
 import { type Around, around, playing } from "./move";
 import type { Look, ViewProps } from "./view";
 
@@ -209,7 +211,8 @@ export function scene(input: SceneInput): Scene {
   } else if (!input.playing && !moved.length)
     for (const one of skaters) {
       // Speeds over time: only for those this reader may have figures of.
-      if (!may(figures, one.id) || !playing(one.look.kind)) continue;
+      const kind = countsAs(one.look.kind, one.look.kindSure);
+      if (!may(figures, one.id) || !playing(kind)) continue;
       const own = one.id === input.mine;
       // Never an opponent's, and nobody's while our side is not known.
       if (!input.ours || one.look.side !== input.ours) continue;

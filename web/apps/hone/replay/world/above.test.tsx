@@ -60,7 +60,8 @@ describe("the view from above", () => {
     expect(count(page, /data-s="/)).toBe(record.present(20).ids.length);
     expect(page).toContain(">18</text>");
     expect(page).toMatch(/opacity="0.65">44</);
-    expect(count(page, /data-id="/)).toBe(record.present(20).ids.length);
+    // The official stands outside the part opened on: no button for him there.
+    expect(count(page, /data-id="/)).toBe(record.present(20).ids.length - 1);
   });
 
   it("offers nothing to drag while the film plays", () => {

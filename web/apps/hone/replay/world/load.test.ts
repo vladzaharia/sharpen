@@ -210,6 +210,7 @@ describe("the record in the page", () => {
     expect(look(1, 10)).toEqual({
       side: "a",
       kind: "skater",
+      kindSure: 97,
       color: 1,
       number: 18,
       sure: 99,
