@@ -59,7 +59,7 @@ def exact(value: object, keys: set[str]) -> Record:
 def number(value: object, low: float, high: float) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise Refused("number")
-    if not math.isfinite(value) or not low <= value <= high:
+    if not low <= value <= high:  # Not a number is in no range.
         raise Refused("range")
     return float(value)
 

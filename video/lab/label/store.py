@@ -190,6 +190,9 @@ class Store:
             return None
         return self._picture_path(picture).read_bytes()
 
+    def has_practice(self) -> bool:
+        return bool(self._rows("SELECT 1 FROM items WHERE place IS NOT NULL LIMIT 1"))
+
     # What is asked and answered
 
     def _queue(self, task: str, by: str, second: bool) -> list[sqlite3.Row]:
