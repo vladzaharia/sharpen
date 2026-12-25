@@ -151,7 +151,6 @@ function TeamList({
   const { guild } = scope;
   const denied = useRosterDenial(guild, "teams");
   const navigate = useNavigate();
-  const { manager } = useWorkspace();
   const adding = search.action === "add-team" && data.manager;
   const dialog: Open | undefined =
     local ?? (adding ? { kind: "edit" } : undefined);
@@ -352,10 +351,11 @@ function TeamList({
     const missing =
       pending.length || canRecheck || !data.manager
         ? undefined
-        : link.roles.length === 0
-          ? "roles"
-          : !link.channelId && !link.effective
-            ? "channel"
+        : // The word beside the name says the channel first, and so does the button.
+          !link.channelId && !link.effective
+          ? "channel"
+          : link.roles.length === 0
+            ? "roles"
             : league?.length &&
                 !leagueState(
                   league.find((one) => one.id === team.id),
