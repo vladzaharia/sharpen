@@ -135,10 +135,89 @@ export async function run(h, size) {
   await copy.waitFor({ state: "detached" });
   await t.context.close();
 
+  await asked(h, size, serve);
+
   const empty = await open(size);
   await serve(empty, read([]));
   await empty.page.goto(url("/team/players"));
   await empty.page.getByRole("heading", { name: "No players" }).waitFor();
   await shot(empty, "players-none");
   await empty.context.close();
+}
+
+/** Who asked to join: opened from the season line, and each answer ends its row. */
+async function asked({ open, shot, noOverflow, url, origin }, size, serve) {
+  const t = await open(size);
+  await serve(t, read(full));
+  const names = ["Ann Ray", "Ben Ode", "Cy Holt", "Di Moss"];
+  let requests = names.map((name, i) => ({
+    id: `j${i}`,
+    team: "t1",
+    teamName: "Blue Team",
+    askedAt: 1_700_000_000 - i,
+    name,
+    avatar: null,
+  }));
+  // What the server holds: the last two were answered by somebody else first.
+  const ends = {
+    j0: "accepted",
+    j1: "not-accepted",
+    j2: "not-accepted",
+    j3: "on-team",
+  };
+  const sent = [];
+  await t.page.route(`${origin}/api/gameday/bench/joins**`, (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { requests, csrf: "csrf" } });
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    requests = requests.filter((row) => row.id !== body.id);
+    return route.fulfill({ json: { state: ends[body.id], team: "t1" } });
+  });
+  await t.page.goto(url("/team/players"));
+  const count = t.page.getByRole("button", {
+    name: `${names.length} asked to join`,
+  });
+  await count.waitFor();
+  // The line lies over the page, so on a phone the page starts below its second line.
+  if (size[0] === "phone") {
+    const line = await count.boundingBox();
+    const content = await t.page
+      .locator(".stride-season__hero > *")
+      .first()
+      .boundingBox();
+    assert.ok(
+      line.y + line.height <= content.y,
+      "the season line lies on the page's content",
+    );
+  }
+  // The count, the headcount and Add player all fit: the actions go under.
+  await noOverflow(t, "season line with requests");
+  await count.click();
+  // A sheet on a phone, the side of the page from a desk.
+  const side = t.page.locator(".rally-join-asks");
+  const row = (name) => side.getByRole("listitem").filter({ hasText: name });
+  await row("Ann Ray").waitFor();
+  await noOverflow(t, "asked to join");
+  await shot(t, "players-asked");
+  for (const [name, press, says] of [
+    ["Ann Ray", "Accept", "Accepted"],
+    ["Ben Ode", "Not now", "Not accepted"],
+    ["Cy Holt", "Accept", "Not accepted"],
+    ["Di Moss", "Accept", "Already on the team"],
+  ]) {
+    await row(name).getByRole("button", { name: press }).click();
+    await row(name).getByRole("status").getByText(says).waitFor();
+    assert.equal(await row(name).getByRole("button").count(), 0);
+  }
+  assert.deepEqual(
+    sent.map(({ id, accept }) => [id, accept]),
+    [
+      ["j0", true],
+      ["j1", false],
+      ["j2", true],
+      ["j3", true],
+    ],
+  );
+  await t.context.close();
 }

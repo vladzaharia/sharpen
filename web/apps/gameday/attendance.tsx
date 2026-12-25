@@ -4,10 +4,12 @@ import {
   MARK_HERE_ANYWAY,
   rollSuspendedTitle,
 } from "../../../src/copy";
+import { Task } from "../../shell/side";
 import { plural, stamp } from "../../team/format";
-import { Button, ConfirmDialog, Sheet } from "../../ui";
+import { Button, ConfirmDialog } from "../../ui";
 import { ApprovedControl } from "./approval";
 import type { DockLine } from "./dock";
+import { FindPlayer } from "./find-player";
 import type { ScreenProps } from "./frame";
 import { answerPhrase } from "./lineup-model";
 import {
@@ -71,6 +73,11 @@ export function useAttendance(props: ScreenProps) {
   const { game, send, online, step } = props;
   const [editing, setEditing] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  // Find player and the person it leads to are two steps of one side.
+  const [finding, setFinding] = useState(false);
+  const [sought, setSought] = useState("");
+  /** The list in the side the person was opened from, for the step back. */
+  const [from, setFrom] = useState<"Find player" | "Players">();
   const [pending, setPending] = useState<Request | null>(null);
   const [last, setLast] = useState<Receipt | null>(null);
   const { nowMs: now, opens } = props.time;
@@ -89,7 +96,16 @@ export function useAttendance(props: ScreenProps) {
   const rowFor = (id: string) => rows.find((row) => row.person.id === id);
   // Resolve IDs on each render, so a sheet opened before a poll uses the latest issues.
   const more = editing && rowFor(editing);
-  const edit = (row: RollRow) => setEditing(row.person.id);
+  const edit = (row: RollRow, list?: "Find player" | "Players") => {
+    setFinding(false);
+    setFrom(list);
+    setEditing(row.person.id);
+  };
+  const showFind = () => {
+    setEditing(null);
+    setSought("");
+    setFinding(true);
+  };
   const warnings = (change: Request) =>
     suspendedOf(
       game.people,
@@ -206,6 +222,7 @@ export function useAttendance(props: ScreenProps) {
   useEffect(() => {
     if (closed) {
       setEditing(null);
+      setFinding(false);
       setAll(false);
       setLast(null);
     }
@@ -218,7 +235,19 @@ export function useAttendance(props: ScreenProps) {
   const layers = !closed && (
     <>
       {more && (
-        <Sheet title={more.person.name} onClose={() => setEditing(null)}>
+        <Task
+          title={more.person.name}
+          onClose={() => setEditing(null)}
+          back={
+            from && {
+              to: from,
+              onClick: () => {
+                setEditing(null);
+                setFinding(from === "Find player");
+              },
+            }
+          }
+        >
           <div className="more-actions more-actions--row">
             {(["here", "late", "no_show", "excused"] as const).map((value) => (
               <Button
@@ -248,7 +277,19 @@ export function useAttendance(props: ScreenProps) {
               Clear
             </Button>
           </div>
-        </Sheet>
+        </Task>
+      )}
+      {finding && !more && (
+        <FindPlayer
+          marks={marks}
+          rows={rows}
+          text={sought}
+          onText={setSought}
+          onClose={() => setFinding(false)}
+          onPick={(row) => {
+            edit(row, "Find player");
+          }}
+        />
       )}
       {all && !confirmed && missing.length > 0 && (
         <ConfirmDialog
@@ -319,6 +360,8 @@ export function useAttendance(props: ScreenProps) {
     ids,
     rows,
     edit,
+    editing,
+    showFind,
     request,
     receipt,
     layers,

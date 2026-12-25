@@ -197,7 +197,6 @@ function Stock({ data }: { data: Dashboard }) {
       <div
         className="grind-rings-page__stock"
         data-office={!grind || undefined}
-        data-beside={(grind && beside) || undefined}
       >
         {empty && (
           <div data-tour="hollows-start">

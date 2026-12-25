@@ -441,13 +441,6 @@
     .grind-sessions__next[data-empty] .ui-poster {
       inline-size: min(100%, 390px);
     }
-    /* A task stands over the end of the page: what the page says moves out from under it. */
-    .grind-sessions__next[data-beside] {
-      padding-inline-end: calc(var(--wing, 360px) + var(--lean, 0px) + 24px);
-    }
-    .grind-sessions__under[data-beside] {
-      padding-inline-end: calc(var(--wing, 360px) + var(--lean, 0px) - 8px);
-    }
     .grind-sessions__next:not([data-beside], [data-empty]) {
       display: grid;
       grid-template-columns: 372px minmax(0, 1fr);
@@ -461,7 +454,7 @@
       margin-block-start: 36px;
     }
     .grind-sessions__next:not([data-empty]) > .grind-sessions__time > time {
-      font-size: calc(285px / var(--em));
+      font-size: calc(min(285px, 45cqi) / var(--em));
     }
     .grind-sessions__next:not([data-beside]) > .grind-sessions__time > span {
       display: flex;

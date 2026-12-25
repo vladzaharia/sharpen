@@ -195,6 +195,21 @@ const stridePages = [
       }),
     },
   }),
+  stride("next, no team yet", "", {
+    mock: { meFields: { teams: [] } },
+    edit: {
+      "/api/player": (now) => ({ ...quiet(now), stream: [], sharpening: [] }),
+      "/api/player/join": () => ({
+        teams: mePayload().teams.map(({ id, name }) => ({
+          id,
+          name,
+          logo: null,
+          canAsk: true,
+        })),
+        request: null,
+      }),
+    },
+  }),
   stride("calendar", "/schedule"),
   stride("results", "/games?segment=results"),
   stride("upcoming games", "/games"),
@@ -260,6 +275,10 @@ const stridePages = [
     mock: rostered("plus"),
     edit: { hone: "plus" },
   }).map((entry) => filmed(entry, "player")),
+  stride("focus", "/hone?section=focus", {
+    mock: rostered("plus"),
+    edit: { hone: "plus" },
+  }),
   // The training plan, what is shared and a session on the ice.
   ...training.map(([name, section, plan, run]) =>
     stride(name, `/hone?section=${section}`, {
@@ -292,14 +311,34 @@ const stridePages = [
 
 /** A Captain's Rally, from its harness. */
 /** `film` is what Hone's own fixture serves instead of the plain hub. */
-function rally(name, path, { setup, hone = "plus", plan, run, film } = {}) {
+/** Two people waiting for an answer. */
+const askers = (team) =>
+  ["Ann Ray", "Ben Ode"].map((name, i) => ({
+    id: `j${i}`,
+    team,
+    teamName: "Blue Team",
+    askedAt: PINNED_NOW - i,
+    name,
+    avatar: null,
+    roster: [],
+  }));
+
+function rally(
+  name,
+  path,
+  { setup, hone = "plus", plan, run, film, asks, viewport = DESKTOP } = {},
+) {
   return {
     name: `rally ${name}`,
-    width: DESKTOP.width,
+    width: viewport.width,
     url: `${origin}/apps/gameday${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
     async open(harness) {
       const opened = await harness.open(
-        ["desktop", DESKTOP.width, DESKTOP.height],
+        [
+          viewport === PHONE ? "phone" : "desktop",
+          viewport.width,
+          viewport.height,
+        ],
         setup,
       );
       const { page, context, server } = opened;
@@ -314,6 +353,10 @@ function rally(name, path, { setup, hone = "plus", plan, run, film } = {}) {
           "/api/gameday/bench/subs",
         ],
       });
+      if (asks)
+        await page.route(`${origin}/api/gameday/bench/joins**`, (route) =>
+          route.fulfill({ json: { requests: asks, csrf: "csrf" } }),
+        );
       await page.route(`${origin}/api/tours**`, (route) =>
         route.fulfill({
           json: { progress: {}, available: [], csrf: "csrf" },
@@ -363,12 +406,23 @@ const rallyPages = [
     "settings",
     "subs",
   ].map((view) => rally(view, `/team/${view}`)),
+  rally("players, asked to join", "/team/players", {
+    asks: askers("t1"),
+  }),
+  // On a phone the requests add a line that the page starts below.
+  rally("phone players, asked to join", "/team/players", {
+    asks: askers("t1"),
+    viewport: PHONE,
+  }),
   rally("season goals", "/team/goals", {
     setup: (server) => {
       server.goals = "three";
     },
   }),
   rally("open ice", "/team/hone?section=ice"),
+  rally("focus", "/team/hone?section=focus", {
+    film: { tier: "plus", drawn: true, learning: true },
+  }),
   rally("team findings", "/team/hone?team=t1&section=team", {
     film: { tier: "plus", drawn: true },
   }),
@@ -575,6 +629,19 @@ const officePages = [
 ].map(([name, path, reads]) =>
   own(`office ${name}`, `${origin}${path}`, Date.now() / 1000, reads),
 );
+const peopleAsked = own(
+  "office people, asked to join",
+  `${origin}${officePaths.find(([name]) => name === "people")[1]}`,
+  Date.now() / 1000,
+  async (page) => {
+    await officeReads(page);
+    await page.route(`${origin}/api/people/join-requests**`, (route) =>
+      route.fulfill({
+        json: { requests: askers("blue"), csrf: "fixture-csrf" },
+      }),
+    );
+  },
+);
 
 export const pages = [
   ...stridePages,
@@ -585,4 +652,5 @@ export const pages = [
   ...rinks,
   ...grindPages,
   ...officePages,
+  peopleAsked,
 ];

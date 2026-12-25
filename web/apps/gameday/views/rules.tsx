@@ -7,10 +7,10 @@ import { RULEBOOK } from "../../../../src/copy";
 import type { gamedayRules } from "../../../../src/team/rules/gameday";
 import { get } from "../../../client";
 import { RulebookPage } from "../../../parts/rulebook/page";
+import { useTop } from "../../../shell/stage";
 import { useRuleLink } from "../../../team/rule-link";
 import { useRulebookBack } from "../../rulebook-link";
 import { retryRead } from "../data";
-import { useFieldTop } from "../field-top";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 
@@ -18,7 +18,7 @@ export const title = RULEBOOK;
 
 /** The bar over the page takes the paint of the view. */
 function Frame({ paint, children }: { paint: Paint; children: ReactNode }) {
-  useFieldTop(paint);
+  useTop(paint);
   return children;
 }
 

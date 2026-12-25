@@ -7,6 +7,16 @@ import { ANSWER_WORDS } from "../player/shared";
 import { usePhone } from "./context";
 import { planLabel } from "./timeline";
 
+/** Whether a tapped reminder is waiting for its answer on this device. */
+export function useAlerted() {
+  const { answer, check } = useSearch({ strict: false });
+  return (
+    !!usePhone()?.native &&
+    !!check &&
+    (answer === "in" || answer === "maybe" || answer === "out")
+  );
+}
+
 /** A navigation can originate in a browser or a shared link. Only the player
  * can authorize this write, from the current game on the signed-in device. */
 export function AlertReply({

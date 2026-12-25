@@ -1,7 +1,14 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ScanLine, UserRound } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   cycles as cycleLabel,
   HOLLOW_CHANGE_NEEDS,
@@ -24,11 +31,11 @@ import {
   WorkChoice,
   WorkControls,
   WorkFacts,
-  WorkPane,
-  WorkPlayer,
   WorkStyles,
   type WorkTarget,
+  WorkTask,
 } from "./sharpening";
+import type { Leaving } from "./shell/side";
 import {
   Avatar,
   Button,
@@ -127,7 +134,7 @@ export function activeReservations(
 type WorkMode = "receipt" | "edit" | "correct";
 type Lookup = { error: Error | null; retry: () => void };
 type SessionEditor = {
-  inline: boolean;
+  leaving?: Ref<Leaving>;
   qualifier?: string;
   filtered?: boolean;
   arrival?: number;
@@ -830,18 +837,12 @@ export function PlayerWorkSheet({
       lookup={lookup}
       session={session}
       layout={(form, actions, busy) => (
-        <WorkPane
-          inline={session?.inline ?? false}
+        <WorkTask
           title={title}
           onClose={onClose}
           busy={busy}
-          heading={
-            mode === "receipt"
-              ? (session && eventName) || "Work receipt"
-              : mode === "correct"
-                ? "Correct outcome"
-                : "Sharpening"
-          }
+          leaving={session?.leaving}
+          person={{ name, number: profile.person.number, detail }}
           profile={
             <Link
               className="button button--quiet icon-button"
@@ -856,14 +857,6 @@ export function PlayerWorkSheet({
               <UserRound size={19} aria-hidden />
             </Link>
           }
-          player={
-            <WorkPlayer
-              name={name}
-              number={profile.person.number}
-              detail={detail}
-              prominent
-            />
-          }
           footer={
             <ScanFooter
               primary={actions}
@@ -873,11 +866,9 @@ export function PlayerWorkSheet({
             />
           }
         >
-          {session && !session.inline && eventName && mode === "receipt" && (
-            <h3>{eventName}</h3>
-          )}
+          {session && eventName && mode === "receipt" && <h3>{eventName}</h3>}
           {form}
-        </WorkPane>
+        </WorkTask>
       )}
     />
   );

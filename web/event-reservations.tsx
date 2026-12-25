@@ -265,7 +265,6 @@ export function ReservationRows({
   reviewTour,
   filter,
   selected,
-  inline,
   busy,
   onSelect,
 }: {
@@ -274,7 +273,6 @@ export function ReservationRows({
   reviewTour?: boolean;
   filter: ReturnType<typeof useReservationFilter>;
   selected?: string;
-  inline: boolean;
   busy: boolean;
   onSelect: (id: string) => void;
 }) {
@@ -298,7 +296,6 @@ export function ReservationRows({
   const open = (id: string) => (
     <button
       type="button"
-      aria-haspopup={inline ? undefined : "dialog"}
       aria-current={selected === id || undefined}
       data-player={id}
       data-tour={

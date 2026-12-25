@@ -1,4 +1,6 @@
-import { Button, Disclosure, Panel } from "../../../../packages/ui/src";
+import { ChevronRight } from "lucide-react";
+import type { ComponentProps } from "react";
+import { Button, Disclosure } from "../../../../packages/ui/src";
 import type {
   LearningJump,
   LearningSample,
@@ -25,6 +27,16 @@ import type { Screen } from "../data";
 import { DrillPreview } from "../lesson/preview";
 import { replayClock } from "../replay/clock";
 import { rows, type Selection } from "./model";
+
+/** A way on from what was seen: one line, divided from the next. */
+function Row({ children, ...props }: ComponentProps<"button">) {
+  return (
+    <button type="button" className="hf-row" {...props}>
+      <span>{children}</span>
+      <ChevronRight size={18} aria-hidden />
+    </button>
+  );
+}
 
 type Media = {
   jump: (value: LearningJump) => void;
@@ -58,13 +70,13 @@ function Sample({
         ? "Open report"
         : `${other ? "Compare" : "Watch"} ${replayClock(target.at)}${outcome && outcome !== "Review" ? ` · ${outcome}` : ""}`;
     return (
-      <Button
+      <Row
         disabled={busy}
         aria-label={`${text} · ${when}`}
         onClick={() => jump(target)}
       >
         {text}
-      </Button>
+      </Row>
     );
   }
   return (
@@ -87,7 +99,7 @@ function Sample({
         <span>During reported shift {s.shift}</span>
       )}
       {(s.jump || s.other) && (
-        <div className="hf-media">
+        <div className="hf-rows">
           {link(s.jump)}
           {link(s.other, true)}
         </div>
@@ -149,8 +161,11 @@ export function Practice({
   selection,
   go,
   busy,
+  main,
 }: {
   staff: boolean;
+  /** Whether starting the drill is the one main action here. */
+  main: boolean;
   selection: Selection;
   go: (page: Screen, detail?: string) => void;
   busy: boolean;
@@ -171,7 +186,7 @@ export function Practice({
   const progress = !staff && scope === "personal" && focus?.practice;
   return (
     <section className="hf-stack">
-      <Panel className="hf-training">
+      <div className="hf-training">
         {drill && (
           <div className="hf-task">
             <DrillPreview x={drill} />
@@ -190,20 +205,21 @@ export function Practice({
             <p>{check}</p>
             <div className="hf-actions">
               <Button
+                variant={main ? "primary" : "secondary"}
+                size="big"
                 disabled={busy}
                 onClick={() => go(ice.i, ice.detail)}
-                aria-label={`OnIce · ${drill.title}`}
               >
-                OnIce
+                Start {drill.title}
               </Button>
               {session && (
-                <Button
+                <Row
                   disabled={busy}
                   aria-label={`Session · ${session.setup.minutes} min · ${session.title}`}
                   onClick={() => go("sessions", sessionCode(lesson))}
                 >
                   Session · {session.setup.minutes} min
-                </Button>
+                </Row>
               )}
             </div>
           </div>
@@ -218,13 +234,15 @@ export function Practice({
               </span>
             </div>
             <p>{start.cue}</p>
-            <Button
-              disabled={busy}
-              onClick={() => go(start.i, start.detail)}
-              aria-label={`Practice solo · ${solo.title}`}
-            >
-              Practice solo
-            </Button>
+            <div className="hf-actions">
+              <Row
+                disabled={busy}
+                onClick={() => go(start.i, start.detail)}
+                aria-label={`Practice solo · ${solo.title}`}
+              >
+                Practice solo
+              </Row>
+            </div>
           </div>
         )}
         {move && (
@@ -238,44 +256,44 @@ export function Practice({
             </div>
             <p>{awayFocus}</p>
             <div className="hf-actions">
-              <Button
+              <Row
                 disabled={busy}
                 onClick={() => go("away", move.id)}
                 aria-label={`TrainAway · ${move.title}`}
               >
                 TrainAway
-              </Button>
+              </Row>
               {workout?.minutes && (
-                <Button
+                <Row
                   disabled={busy}
                   aria-label={`Workout · ${workout.minutes} min · ${workout.title}`}
                   onClick={() => go("away", workout.key)}
                 >
                   Workout · {workout.minutes} min
-                </Button>
+                </Row>
               )}
             </div>
           </div>
         )}
-      </Panel>
+      </div>
       {progress && (
         <div className="hf-progress">
           <h3>Private practice</h3>
           <span className="hf-meta">
             Since {stamp(focus.since, Date.now() / 1000)}
           </span>
-          <div className="hf-media">
-            <Button disabled={busy} onClick={() => go("log")}>
+          <div className="hf-rows">
+            <Row disabled={busy} onClick={() => go("log")}>
               {plural(progress.ice, "OnIce session")}
-            </Button>
+            </Row>
             {progress.solo !== undefined && (
-              <Button disabled={busy} onClick={() => go("log")}>
+              <Row disabled={busy} onClick={() => go("log")}>
                 {plural(progress.solo, "solo rehearsal")}
-              </Button>
+              </Row>
             )}
-            <Button disabled={busy} onClick={() => go("away", "log")}>
+            <Row disabled={busy} onClick={() => go("away", "log")}>
               {plural(progress.away, "TrainAway workout")}
-            </Button>
+            </Row>
           </div>
         </div>
       )}

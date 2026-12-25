@@ -6,6 +6,7 @@ import {
   History,
   Inbox,
   Link2,
+  Map as MapIcon,
   Plus,
 } from "lucide-react";
 import {
@@ -17,7 +18,9 @@ import {
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
+import { findInMaps, sideOfRink } from "../../../rinks/browse";
 import { playerPaths } from "../../../routes";
+import { SideLink } from "../../../shell/area";
 import { useWorkspace } from "../../../workspace";
 import type { SharpeningReservation, SharpeningSession } from "../api";
 import { ACTION, inAction, iso } from "../next/parts";
@@ -105,6 +108,24 @@ function Ticket({ slot }: { slot: SharpeningReservation }) {
   );
 }
 
+/** The way to where the skates are dropped off, when the rink is known. */
+function DropOff({ rink, big }: { rink?: string; big?: boolean }) {
+  if (!rink) return null;
+  const side = sideOfRink(rink);
+  const words = big ? "Where to drop off" : "Drop-off";
+  const props = {
+    className: big
+      ? `${buttonClass({ variant: "primary", size: "big" })} is-alone`
+      : ACTION,
+    children: inAction(<MapIcon aria-hidden />, words),
+  };
+  return side ? (
+    <SideLink side={side} {...props} />
+  ) : (
+    <a {...props} href={findInMaps(rink)} target="_blank" rel="noreferrer" />
+  );
+}
+
 function Booked({ slot }: { slot: SharpeningReservation }) {
   const { go, cancel, log, open } = useSkates();
   const changing = useNeedsSignal("Changing a slot needs a signal");
@@ -138,7 +159,8 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
         </Button>
       )}
       {shut && <Climb>Changes closed</Climb>}
-      {shut && log.log && (
+      {shut && slot.rink && <DropOff rink={slot.rink} big />}
+      {shut && !slot.rink && log.log && (
         <Button
           variant="primary"
           size="big"
@@ -149,8 +171,9 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
         </Button>
       )}
       <Actions className="is-wide">
-        {!shut && <LogSkate />}
+        {(!shut || slot.rink) && <LogSkate />}
         <OpenLog />
+        {!shut && <DropOff rink={slot.rink} />}
         <RequestHollow />
       </Actions>
     </div>

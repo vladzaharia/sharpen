@@ -7,20 +7,14 @@ import { SAVE } from "../../../src/copy";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
 import { accessRefused } from "../../query-client";
+import { Task, type TaskProps } from "../../shell/side";
 import { clock, dayLabel, plural } from "../../team/format";
 import {
   AddGameForm,
   EditGameForm,
   type ScheduleError,
 } from "../../team/game-form";
-import {
-  Button,
-  ConfirmDialog,
-  Failure,
-  Pending,
-  Sheet,
-  toast,
-} from "../../ui";
+import { Button, ConfirmDialog, Failure, Pending, toast } from "../../ui";
 import { useAddGame } from "./add-game";
 import { gameKey, readFailure, retryRead, todayKey } from "./data";
 import { gameTitle } from "./gameday";
@@ -59,7 +53,7 @@ export function useGameOp(
 export const nudgeTargets = (game: Game) =>
   game.nudgeable.filter((id) => id !== game.viewer?.personId);
 
-/** Add game, as a sheet: a Captain or Alternate adds a game for a team they lead. */
+/** Add game, at the side: a Captain or Alternate adds a game for a team they lead. */
 export function AddGameSheet({
   guild,
   teamId,
@@ -67,6 +61,7 @@ export function AddGameSheet({
   onSaved,
   onClose,
   stay = false,
+  back,
 }: {
   guild: string;
   /** The team the form starts on. */
@@ -76,12 +71,15 @@ export function AddGameSheet({
   onClose: () => void;
   /** Stay on the page that opened the form instead of opening the new game. */
   stay?: boolean;
+  /** Opened from inside another side: the step back to it. */
+  back?: TaskProps["back"];
 }) {
   const { list, write } = useAddGame({ guild, stay, onSaved, onClose });
   const teams = list.data?.teams ?? [];
   return (
-    <Sheet
+    <Task
       title="Add game"
+      back={back}
       onClose={onClose}
       busy={write.isPending}
       footer={
@@ -121,7 +119,7 @@ export function AddGameSheet({
       ) : (
         <Pending />
       )}
-    </Sheet>
+    </Task>
   );
 }
 
@@ -184,7 +182,7 @@ export function EditGameSheet({
 }) {
   const op = useGameOp(send);
   return (
-    <Sheet
+    <Task
       title="Edit game"
       onClose={onClose}
       busy={op.pending}
@@ -238,7 +236,7 @@ export function EditGameSheet({
           );
         }}
       />
-    </Sheet>
+    </Task>
   );
 }
 
@@ -344,7 +342,7 @@ export function GameLayer({
   const read = useOneGame(guild, team, id);
   if (!read.data || read.error)
     return (
-      <Sheet title="Edit game" onClose={onClose}>
+      <Task title="Edit game" onClose={onClose}>
         {read.error ? (
           <Failure
             error={readFailure(
@@ -357,7 +355,7 @@ export function GameLayer({
         ) : (
           <Pending />
         )}
-      </Sheet>
+      </Task>
     );
   const game = read.data;
   return kind === "edit" ? (

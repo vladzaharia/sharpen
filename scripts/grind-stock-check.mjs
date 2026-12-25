@@ -32,6 +32,54 @@ export async function checkUnreadRefresh(page, said, kept) {
   await notice.waitFor({ state: "hidden" });
 }
 
+/** Across a desk a page keeps the whole width that the side beside it leaves. */
+export async function checkRoomBeside(page, name, open) {
+  const before = page.viewportSize();
+  for (const width of [1100, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open();
+    const side = page.locator(".grind-rings-page__pane");
+    await side.waitFor();
+    const { room, used, tall } = await page.evaluate(() => {
+      const main = document.querySelector(".shell-shell__main");
+      const body = main.querySelector(".ui-frame__page");
+      const style = getComputedStyle(body);
+      const boxes = [...body.querySelectorAll("*")]
+        .filter((element) => element.checkVisibility())
+        .map((element) => element.getBoundingClientRect())
+        .filter((box) => box.width > 0);
+      return {
+        room:
+          body.clientWidth -
+          Number.parseFloat(style.paddingInlineStart) -
+          Number.parseFloat(style.paddingInlineEnd),
+        used:
+          Math.max(...boxes.map((box) => box.right)) -
+          Math.min(...boxes.map((box) => box.left)),
+        // A button's words stand beside each other, never letter under letter.
+        tall: [...main.querySelectorAll("button, a.button")]
+          .filter((button) => {
+            const box = button.getBoundingClientRect();
+            return box.width < 40 && box.height > 80;
+          })
+          .map((button) => button.textContent),
+      };
+    });
+    if (process.env.SHARPEN_SCREENSHOTS)
+      await page.screenshot({
+        path: `${process.env.SHARPEN_SCREENSHOTS}/beside-${name}-${width}.png`,
+      });
+    assert.ok(
+      used > room * 0.9,
+      `${name} at ${width}: ${Math.round(used)} of ${Math.round(room)} px beside the side`,
+    );
+    assert.deepEqual(tall, [], `${name} at ${width}: squeezed buttons`);
+    await page.keyboard.press("Escape");
+    await side.waitFor({ state: "hidden" });
+  }
+  await page.setViewportSize(before);
+}
+
 /** Only synthetic dashboard data reaches this surface. No physical equipment is changed. */
 export async function checkGrindStock({
   page,
@@ -65,6 +113,7 @@ export async function checkGrindStock({
   const open = (ring) =>
     stock.getByRole("button", { name: new RegExp(cutWords(ring)) }).first();
   const details = by("dialog", cutWords(empty));
+  await checkRoomBeside(page, "hollows", () => open(low).click());
   await open(empty).press("Enter");
   await details.getByText(`of ${empty.cycle_capacity} cycles left`).waitFor();
   await by("button", "Set remaining", details).click();
@@ -226,6 +275,11 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
     });
   await actions.first().waitFor();
   await checkUnreadRefresh(page, "Couldn’t load requests", actions.first());
+  await checkRoomBeside(page, "requests", () =>
+    by("button", `Offer ${cutWords(selected)}`)
+      .first()
+      .click(),
+  );
   await search.fill("skills class");
   await actionsFor(last).waitFor({ state: "hidden" });
   assert.equal(await actions.count(), 1);

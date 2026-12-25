@@ -1,8 +1,9 @@
 // Every link, button, tab and field a team without games is shown can be pressed where it is drawn:
 // after scrolling to it, its centre and the points near its four corners answer with the control
 // itself. Also: nothing is wider than the window. WebKit and Chromium, five widths, two heights,
-// and doubled text on a phone and a desktop.
+// and doubled text on a phone and a desktop. The bar's words can be read on the paint behind them.
 import assert from "node:assert/strict";
+import sharp from "sharp";
 import { chromium, webkit } from "./browsers.mjs";
 import {
   emptyRally,
@@ -19,6 +20,7 @@ import { officePaths, operatorPaths } from "./office-pages.mjs";
 import {
   gamesPayload,
   guildId,
+  homePayload,
   mePayload,
   seasons,
 } from "./player-checks/fixture.mjs";
@@ -54,6 +56,7 @@ const stride = [
   "/settings",
   "/hone",
   "/hone?section=findings",
+  "/hone?section=focus",
   "/hone?section=scrimmages",
   "/hone?section=watch",
   "/hone?section=ice",
@@ -76,6 +79,7 @@ const rally = [
   "/team/hone",
   "/team/hone?section=findings",
   "/team/hone?section=team",
+  "/team/hone?section=focus",
   "/team/hone?section=scrimmages",
   "/team/hone?section=watch",
   "/team/hone?section=ice",
@@ -279,6 +283,65 @@ function blocked() {
   return { found, untested };
 }
 
+/** How light a colour is, as the contrast of two is reckoned. */
+function light(rgb) {
+  const [r, g, b] = rgb.map((value) => {
+    const part = value / 255;
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The bar's buttons, their colour, and a corner where only what lies behind the bar is painted. */
+function barInks() {
+  return [
+    ...document.querySelectorAll(".shell-header .shell-header__button"),
+  ].flatMap((button) => {
+    const { left, top, width, height } = button.getBoundingClientRect();
+    const seen =
+      width > 0 &&
+      document
+        .elementFromPoint(left + width / 2, top + height / 2)
+        ?.closest(".shell-header");
+    return seen
+      ? {
+          name: button.getAttribute("aria-label") || button.textContent.trim(),
+          x: Math.max(0, Math.round(left + 4)),
+          y: Math.round(top + height - 5),
+          color: getComputedStyle(button).color,
+        }
+      : [];
+  });
+}
+
+/** The bar's buttons whose words are too close to the colour painted behind them. */
+async function faint(page) {
+  const spots = await page.evaluate(barInks);
+  if (!spots.length) return [];
+  const { width } = page.viewportSize();
+  const { data, info } = await sharp(
+    await page.screenshot({ clip: { x: 0, y: 0, width, height: 80 } }),
+  )
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  // A page that changed while its picture was taken says nothing.
+  if (JSON.stringify(await page.evaluate(barInks)) !== JSON.stringify(spots))
+    return [];
+  return spots.flatMap(({ name, x, y, color }) => {
+    const at = (y * info.width + x) * info.channels;
+    const paint = [...data.subarray(at, at + 3)];
+    const ink = color
+      .match(/[\d.]+/g)
+      .slice(0, 3)
+      .map(Number);
+    const [low, high] = [light(paint), light(ink)].sort((a, b) => a - b);
+    const contrast = (high + 0.05) / (low + 0.05);
+    return contrast < 4.5
+      ? `the bar's "${name}" reads ${contrast.toFixed(1)} to 1, rgb(${ink}) on rgb(${paint})`
+      : [];
+  });
+}
+
 /** Resolves once the page has asked for nothing for a third of a second. */
 async function quiet(page, pending) {
   for (let still = 0, spent = 0; still < 300 && spent < 15000; spent += 50) {
@@ -292,7 +355,7 @@ async function quiet(page, pending) {
 async function visit(
   browser,
   engine,
-  { places, app, ahead, failed, plan, ice, goals },
+  { places, app, ahead, failed, plan, ice, goals, unteamed },
 ) {
   const context = await browser.newContext({
     viewport: shots[0],
@@ -330,6 +393,34 @@ async function visit(
           ),
         }),
     );
+  // A player with no team has the teams to ask under the heading of Next.
+  if (unteamed) {
+    const answer = (path, json) =>
+      page.route(
+        (url) => url.origin === origin && url.pathname === path,
+        (route) =>
+          route.fulfill({
+            json: { csrf: "csrf", guildId: "100000000000000002", ...json },
+          }),
+      );
+    await answer("/api/player", {
+      ...homePayload("quiet", PINNED_NOW),
+      hero: null,
+      stream: [],
+      sharpening: [],
+      teams: [],
+    });
+    await answer("/api/player/me", { ...mePayload(), teams: [] });
+    await answer("/api/player/join", {
+      teams: mePayload().teams.map(({ id, name }) => ({
+        id,
+        name,
+        logo: null,
+        canAsk: true,
+      })),
+      request: null,
+    });
+  }
   if (goals)
     await page.route(
       (url) =>
@@ -485,6 +576,9 @@ async function visit(
           unseen.add(
             `${where}: ${point} [${width}x${height}${text > 1 ? " doubled text" : ""}]`,
           );
+        // Once for the phone's bar and once for the desktop's: the paint is the same at every height.
+        if (text === 1 && height === 1000 && [390, 1440].includes(width))
+          lines = [...lines, ...(await faint(page))];
         for (const line of lines)
           failures.push({
             line: `${where}: ${line}`,
@@ -566,6 +660,12 @@ for (const [engine, type] of engines) {
     places: ["/apps/gameday/team/blocked"].filter(
       (path) => !only || path.includes(only),
     ),
+  });
+  jobs.push({
+    app: "stride",
+    ahead: false,
+    unteamed: true,
+    places: ["/apps/player"].filter((path) => !only || path.includes(only)),
   });
   // A filter that names no page would pass without having tested anything.
   assert.ok(

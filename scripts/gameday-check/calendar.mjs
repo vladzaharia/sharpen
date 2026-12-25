@@ -181,7 +181,10 @@ export async function run(h, size) {
   const gathering = row(page, "event-e1");
   const pick = row(page, "ice-drop-in-2026-12-11");
   const filter = page.getByRole("button", { name: /^Filter, / });
-  const sheet = page.getByRole("dialog");
+  // The filter stands beside the calendar where there is room for it.
+  const sheet = page
+    .getByRole("dialog")
+    .or(page.getByRole("region", { name: "Filter" }));
   await openWithHeaderFocus(
     page,
     `${url("/team/games")}&team=t1&return=%2F%2Funtrusted.test%2F&extra=no`,
@@ -299,7 +302,6 @@ export async function run(h, size) {
 
   assert.equal(await filter.getAttribute("aria-label"), "Filter, My plans");
   await filter.click();
-  await page.getByRole("dialog", { name: "Filter" }).waitFor();
   await sheet.getByText("My plans", { exact: true }).first().waitFor();
   await shot(t, "calendar-filter");
   const what = sheet.getByRole("group", { name: "What" });
@@ -588,7 +590,7 @@ async function pendingChanges(h) {
     await button(page, "Details").click();
     await button(page, "More").click();
     await page.getByRole("menuitem", { name: "Add game" }).click();
-    const sheet = page.getByRole("dialog", { name: "Add game" });
+    const sheet = h.layer({ page }, "Add game");
     await sheet.getByLabel("Team name").fill("Ravens");
     await sheet.getByLabel("Date").fill(day);
     await sheet.getByLabel("Time").fill("20:15");

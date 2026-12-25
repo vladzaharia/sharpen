@@ -20,13 +20,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import {
-  ACCESS_ERRORS,
-  MY_PROFILE,
-  SCENES,
-  SHARPENING_OFF,
-  TEAMS_OFF,
-} from "../src/copy";
+import { ACCESS_ERRORS, MY_PROFILE, SCENES, TEAMS_OFF } from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
 import type { AppTeam } from "../src/core/apps";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
@@ -83,6 +77,7 @@ import { accessLost } from "./query-client";
 import { mayPass } from "./refusals";
 import type { Search } from "./router";
 import { scopedSearch } from "./scoped-search";
+import { SharpeningOff } from "./sharpening-off";
 import { signFor } from "./shell/meanings";
 import { Missing } from "./shell/missing";
 import { Scene } from "./shell/scene";
@@ -1100,8 +1095,8 @@ function WorkspaceScope() {
     return (
       <WorkspaceContext.Provider key={key} value={scope}>
         <OfficeFrame servers={available} viewer={own.data}>
-          <Empty
-            action={
+          <SharpeningOff
+            actions={
               <>
                 <Link
                   className="button"
@@ -1125,9 +1120,7 @@ function WorkspaceScope() {
                 )}
               </>
             }
-          >
-            {SHARPENING_OFF}
-          </Empty>
+          />
         </OfficeFrame>
       </WorkspaceContext.Provider>
     );
