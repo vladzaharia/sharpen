@@ -43,6 +43,10 @@ const PROPER = new Set([
   // The rink of the seed that has a guide.
   "Marta",
   "Iceplex",
+  // What the drawing's question asks about and the places it offers.
+  "Wed's",
+  "Grill",
+  "Dunlop's",
   "Discord",
   "Stick",
   "Puck",

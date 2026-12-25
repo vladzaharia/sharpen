@@ -61,6 +61,9 @@ const weekday = (game: CardGame) =>
 
 /* ---- the message in the channel */
 
+/** A question that is over still leads somewhere: every message has a control. */
+const ONWARD = row([press("next", "tm:me:-:next")]);
+
 const votesText = (count: number) =>
   count === 1 ? "1 vote" : `${count} votes`;
 
@@ -125,6 +128,7 @@ function channelMessage(core: Core, question: Question): Message {
         ].join("\n"),
       ),
       ...(counted ? [text(counted)] : []),
+      ONWARD,
     ],
   } as Message;
 }
@@ -143,7 +147,7 @@ export const questionPost: PostKind = {
       return {
         flags: 32768,
         allowed_mentions: noMentions,
-        components: [text("Taken down")],
+        components: [text("Taken down"), ONWARD],
       } as Message;
     return channelMessage(core, question);
   },
@@ -241,6 +245,9 @@ const send: TeamHandler = (context) => {
     const checked = allowed(context, target.subject);
     if ("error" in checked) return checked.error;
     const { game, seat } = checked;
+    // An archived team asks nothing, from a form left open too.
+    const team = allowedTeam(context, game.team_id);
+    if ("error" in team) return team.error;
     const now = nowSeconds();
     const channel = teamPostChannel(core, game.team_id);
     const input = typed(context, game, now);
@@ -290,7 +297,7 @@ const send: TeamHandler = (context) => {
 
 /* ---- the answers */
 
-const gone = () => refused("That question is gone", []);
+const gone = () => refused("That question is gone", [ONWARD]);
 
 const answer: TeamHandler = (context) => {
   const { core, i, target } = context;
@@ -310,7 +317,7 @@ const answer: TeamHandler = (context) => {
     const answers = JSON.parse(question.answers) as string[];
     const chosen = Number(target.arg);
     if (!isAsking(question, now))
-      return show(context, refused("That question is closed", []));
+      return show(context, refused("That question is closed", [ONWARD]));
     if (!Object.hasOwn(answers, target.arg ?? "")) return show(context, gone());
     const held = vote(sql, question.id, at.seat.personId, chosen, now);
     return show(
