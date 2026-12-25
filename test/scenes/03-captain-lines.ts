@@ -1,0 +1,145 @@
+/** The lines of Wednesday's game, to the Captain: ready, swapped, open, rebuilt and sent. */
+
+import { fogHawks, id, onTeam, WED } from "./03-captain-answers";
+import { type Bench, stored } from "./bench";
+import { answers, club, type Person, TEAM } from "./club";
+import type { Scene } from "./scene";
+
+type Place = [slot: string, person: Person, position: string, rank?: number];
+const PLACES: Place[] = [
+  ["L1W1", "Hollander", "W"],
+  ["L1C", "Dunlop", "C"],
+  ["L1W2", "Shoresy", "W"],
+  ["L2W1", "Moreau", "W"],
+  ["L2C", "Germaine", "C"],
+  ["L2W2", "Jonesy", "W", 2],
+  ["P1L", "Dolo", "D"],
+  ["P1R", "Conway", "D"],
+  ["P2L", "Hitch", "D"],
+  ["G1", "Gaffney", "G"],
+];
+const PLAYERS = PLACES.map(([, person]) => person);
+
+/** The lines as drawn, standing as the draft of this game. */
+const placed = (places: Place[]) => async (bench: Bench) => {
+  // Opening the lines drafts them; the drawn places then stand in the draft's stead.
+  await bench.pressDirect(id("lineup"), "Hollander");
+  await bench.inServer((_, sql) => {
+    sql.exec("DELETE FROM roster_slots WHERE game_id = ?", WED);
+    for (const [slot, person, position, rank = 1] of places)
+      sql.exec(
+        "INSERT INTO roster_slots (game_id, slot, person_id, position, line, rank_used) VALUES (?, ?, ?, ?, ?, ?)",
+        WED,
+        slot,
+        person,
+        position,
+        Number(/\d/.exec(slot)?.[0] ?? 1),
+        rank,
+      );
+  });
+  bench.out.length = 0;
+};
+
+const lines = (
+  places = PLACES,
+  ...adds: ((bench: Bench) => Promise<unknown>)[]
+) =>
+  club(
+    "2026-12-22T18:02",
+    onTeam(...PLAYERS, "Goldberg"),
+    fogHawks,
+    answers(
+      {
+        ...Object.fromEntries(places.map(([, person]) => [person, "in"])),
+        Goldberg: "out",
+      },
+      WED,
+    ),
+    ...adds,
+    placed(places),
+  );
+const open = (bench: Bench) => bench.pressDirect(id("lineup"), "Hollander");
+const swap = async (bench: Bench, one: string, two: string) => {
+  await bench.press(id("swap"), "Hollander");
+  await bench.submit({ one, two }, "Hollander");
+};
+
+/** The league lists everybody on the lines but Wu. */
+const leagueWithout = (missing: Person, players: Person[]) => (bench: Bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '1', '1', '1', 'test', 0)",
+      TEAM,
+    );
+    players.forEach((person, at) => {
+      sql.exec(
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '1', ?, 'test', 0)",
+        person,
+        `${at}`,
+      );
+      if (person !== missing)
+        sql.exec(
+          "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '1', '1', '1', ?, 0, 0)",
+          `${at}`,
+        );
+    });
+  });
+const withWu = PLACES.map(
+  ([slot, person, ...rest]): Place => [
+    slot,
+    person === "Jonesy" ? "Wu" : person,
+    ...rest,
+  ],
+);
+
+export default [
+  {
+    page: "03",
+    title: "Ready to send",
+    ...stored(lines(), async (b) => {
+      await open(b);
+    }),
+  },
+  {
+    page: "03",
+    title: "Swap two",
+    ...stored(lines(), async (b) => {
+      await open(b);
+      await b.press(id("swap"), "Hollander");
+    }),
+  },
+  {
+    page: "03",
+    title: "Something is open",
+    ...stored(
+      lines(
+        withWu,
+        onTeam(...PLAYERS, "Goldberg", "Wu"),
+        leagueWithout("Wu", [...PLAYERS, "Wu"]),
+      ),
+      async (b) => {
+        await open(b);
+        await b.press(id("publish"), "Hollander");
+      },
+    ),
+  },
+  {
+    page: "03",
+    title: "Rebuild",
+    ...stored(lines(), async (b) => {
+      await open(b);
+      await swap(b, "l2w2", "l1w2");
+      await swap(b, "l2w1", "l1w1");
+      await b.press(id("rebuild"), "Hollander");
+    }),
+  },
+  {
+    page: "03",
+    title: "Sent, then changed",
+    ...stored(lines(), async (b) => {
+      await open(b);
+      await b.press(id("publish"), "Hollander");
+      await swap(b, "l2w2", "l1w2");
+    }),
+  },
+] satisfies Scene[];
