@@ -437,7 +437,12 @@ export function payload(name, now) {
     case "guest": {
       const data = payload("sub", now);
       data.ask = null;
-      data.game.guest = { state: "accepted", seat: "skater", position: "Wing" };
+      data.game.guest = {
+        state: "accepted",
+        askId: "ask-1",
+        seat: "skater",
+        position: "Wing",
+      };
       data.game.spot = "Line 2, left wing";
       return data;
     }
