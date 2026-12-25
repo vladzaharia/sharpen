@@ -49,6 +49,14 @@
     flex: none;
     white-space: nowrap;
   }
+  /* Two actions leave a narrow line no room: they go under the count, which is never cut. */
+  .parts-season-switch__row:has(.parts-season-switch__action > :nth-child(2)) {
+    flex-wrap: wrap;
+  }
+  .parts-season-switch__row:has(.parts-season-switch__action > :nth-child(2))
+    > p {
+    flex: none;
+  }
   .parts-season-switch__action {
     display: flex;
     flex-wrap: wrap;
