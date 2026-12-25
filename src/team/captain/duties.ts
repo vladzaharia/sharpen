@@ -5,7 +5,7 @@ import { runMutation } from "../../core/ledger";
 import { fact, pick, text } from "../../discord/parts";
 import { InputError } from "../../errors";
 import type { Message } from "../../protocol";
-import { type CardGame, people } from "../card";
+import type { CardGame } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
 import {
   DUTIES,
@@ -17,7 +17,17 @@ import {
 } from "../duties";
 import { applyDutyPick, dutyVersion } from "../duties-discord";
 import { seated } from "../waitlist";
-import { allowed, gid, nowSeconds, partView, picked, show, when } from "./part";
+import {
+  allowed,
+  gid,
+  isOpen,
+  namesIn,
+  nowSeconds,
+  partView,
+  picked,
+  show,
+  when,
+} from "./part";
 
 const isDuty = (value: string): value is Duty =>
   (DUTIES as readonly string[]).includes(value);
@@ -26,24 +36,25 @@ const isDuty = (value: string): value is Duty =>
 export function dutiesView(
   context: TeamContext,
   game: CardGame,
-  { focus, done }: { focus?: Duty; done?: string } = {},
+  { focus, done, mark }: { focus?: Duty; done?: string; mark?: "denied" } = {},
 ): Message {
   const sql = context.core.storage.sql;
-  const named = people(sql, game.team_id);
-  const name = (id: string) => named.get(id)?.name ?? "Player";
+  const { plain: name, written } = namesIn(sql, game.team_id);
   const on = dutiesOn(sql, game.team_id);
   const skipped = skippedDuties(sql, game.id);
   const held = new Map(
     gameDuties(sql, game.id).map((row) => [row.duty, row.personId]),
   );
-  const holder = (duty: Duty) => {
+  const holder = (duty: Duty, say = name) => {
     const id = held.get(duty);
-    return id ? name(id) : skipped.includes(duty) ? DUTY_SKIPPED : "open";
+    return id ? say(id) : skipped.includes(duty) ? DUTY_SKIPPED : "open";
   };
   const open = on.find((duty) => !held.get(duty) && !skipped.includes(duty));
   const shown = focus && on.includes(focus) ? focus : open;
   const picks: ReturnType<typeof pick>[] = [];
-  if (shown) {
+  // Nothing is picked for a game that has started or is off.
+  const live = isOpen(game, nowSeconds());
+  if (live && shown) {
     const current = held.get(shown);
     const version = dutyVersion(sql, game.id, shown);
     const turns = dutyTurns(sql, game.team_id, {
@@ -56,7 +67,9 @@ export function dutiesView(
       (a, b) => last(a) - last(b) || name(a).localeCompare(name(b)),
     );
     const options = [
-      ...(current ? [{ label: dutyWords.open, value: `open.${version}` }] : []),
+      ...(current || skipped.includes(shown)
+        ? [{ label: dutyWords.open, value: `open.${version}` }]
+        : []),
       ...due.map((id) => ({
         label: name(id),
         value: `${id}.${version}`,
@@ -76,7 +89,7 @@ export function dutiesView(
       );
   }
   const others = on.filter((duty) => duty !== shown);
-  if (others.length)
+  if (live && others.length)
     picks.push(
       pick(
         gid(game.id, "duty"),
@@ -89,16 +102,20 @@ export function dutiesView(
         })),
       ),
     );
-  const head = open
-    ? dutyWords.nobody(DUTY_NAMES[open].toLowerCase(), when(game))
-    : dutyWords.head(when(game));
+  const head =
+    live && open
+      ? dutyWords.nobody(DUTY_NAMES[open].toLowerCase(), when(game))
+      : dutyWords.head(when(game));
   return partView(context, game, "duties", {
     done,
+    mark,
     body: [
       text(`### ${head}`),
       text(
         on
-          .map((duty) => fact(`duty_${duty}`, DUTY_NAMES[duty], holder(duty)))
+          .map((duty) =>
+            fact(`duty_${duty}`, DUTY_NAMES[duty], holder(duty, written)),
+          )
           .join("\n"),
       ),
       ...picks,
@@ -145,7 +162,11 @@ export const DUTY_HANDLERS: Partial<Record<string, TeamHandler>> = {
           if (!(error instanceof InputError)) throw error;
           return show(
             context,
-            dutiesView(context, game, { focus: duty, done: error.message }),
+            dutiesView(context, game, {
+              focus: duty,
+              done: error.message,
+              mark: "denied",
+            }),
           );
         }
         return show(

@@ -8,7 +8,6 @@ import {
   F,
   fact,
   form,
-  name,
   type Part,
   pick,
   press,
@@ -16,7 +15,7 @@ import {
   text,
 } from "../../discord/parts";
 import { says } from "../../discord/refusals";
-import { webUrl } from "../../discord-layout";
+import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import {
   type EmojiName,
@@ -28,7 +27,7 @@ import {
 import { InputError } from "../../errors";
 import type { Message } from "../../protocol";
 import { answersFor } from "../availability";
-import { type CardGame, lineupState, people } from "../card";
+import { type CardGame, lineupState } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
 import {
   applyApprovalAction,
@@ -50,6 +49,7 @@ import { queueLineupChanged } from "../nudges";
 import { cardPostId, quietTimes } from "../posts";
 import {
   ensureRoster,
+  isPositionsNote,
   moveSlot,
   overMaximum,
   publishFill,
@@ -71,6 +71,7 @@ import {
   findCardGame,
   gid,
   isOpen,
+  namesIn,
   nowSeconds,
   partView,
   show,
@@ -158,11 +159,6 @@ export function publishFillLineup(
 }
 
 /* ---- the view */
-
-function named(sql: SqlStorage, teamId: string) {
-  const rows = people(sql, teamId);
-  return (id: string | null) => name((id && rows.get(id)?.name) || "Player");
-}
 
 const channelOf = (sql: SqlStorage, teamId: string) => {
   const id = sql
@@ -252,7 +248,7 @@ const overFact = (
       .map((one) => one.person_id),
   );
   const dressed = roster.slots.filter(
-    (s) => s.personId && s.slot !== SCRATCH && s.slot !== SPARE,
+    (s) => s.personId && slotKind(s.slot) !== "scratch",
   );
   const first = (s: RosterSlot) => Number(!over.suggested.includes(s.slot));
   const options = dressed
@@ -267,6 +263,10 @@ const overFact = (
 
 type Shown = { done?: string; refused?: boolean };
 
+/** Sent lines with something a send would do: a change that waits, or a positions note it clears. */
+const waiting = (roster: Roster) =>
+  stagedChanges(roster) > 0 || roster.needsReview.some(isPositionsNote);
+
 export function linesView(
   context: TeamContext,
   game: CardGame,
@@ -276,12 +276,12 @@ export function linesView(
   const { core } = context;
   const sql = core.storage.sql;
   const open = isOpen(game, nowSeconds());
-  const who = named(sql, game.team_id);
+  const { plain, written: who } = namesIn(sql, game.team_id);
   const placed = roster.slots.some((s) => s.personId);
   const out = roster.state === "published";
   const staged = out ? stagedChanges(roster) : 0;
-  const unsent = out && (staged > 0 || roster.needsReview.length > 0);
-  const over = open ? overFact(sql, roster, who) : undefined;
+  const unsent = out && waiting(roster);
+  const over = open ? overFact(sql, roster, plain) : undefined;
   const head = !open
     ? lineWords.closed(when(game))
     : over
@@ -308,7 +308,7 @@ export function linesView(
     short.tone === "short" ? short.text : "",
     staged ? `${textEmoji("warning")} ${lineWords.unsent(staged)}` : "",
     ...roster.needsReview.map(
-      (note) => `${textEmoji("warning")} ${name(note)}`,
+      (note) => `${textEmoji("warning")} ${escapeMarkdown(note)}`,
     ),
     issuesLine(sql, game.id),
   ].filter(Boolean);
@@ -317,8 +317,12 @@ export function linesView(
   const rebuild = press("rebuild", gid(game.id, `rebuild:${rev}`), {
     look: "plain",
   });
-  // Rebuild throws away moves made by hand; with none there is nothing for it to do.
-  const moved = roster.slots.some((slot) => slot.locked && slot.personId);
+  // Rebuild throws away moves made by hand. Sent lines also wait for it: answers do not rebuild them.
+  const rebuildable = roster.slots.some((slot) =>
+    slot.personId
+      ? slot.locked || (out && slotKind(slot.slot) === "unplaced")
+      : out && onIce(slot.slot),
+  );
   // Three to a row, so that each keeps its emoji on a phone: with Send first, Rebuild moves down.
   const first = [
     ...(send
@@ -333,10 +337,10 @@ export function linesView(
         ]
       : []),
     { ...press("swaptwo", gid(game.id, `swap:${rev}`)), disabled: !placed },
-    ...(send || !moved ? [] : [rebuild]),
+    ...(send || !rebuildable ? [] : [rebuild]),
     press("moveplayers", webUrl(`/apps/gameday/${game.id}`)),
   ];
-  const second = send && moved ? [{ ...rebuild, disabled: !placed }] : [];
+  const second = send && rebuildable ? [{ ...rebuild, disabled: !placed }] : [];
   const sitting = over
     ? [
         pick(
@@ -372,8 +376,8 @@ function openIssues(
   revision: number,
 ) {
   const sql = context.core.storage.sql;
-  const who = named(sql, game.team_id);
-  const first = unlisted(sql, game.id)[0];
+  const { plain, written: who } = namesIn(sql, game.team_id);
+  const [first, ...more] = unlisted(sql, game.id);
   const lines = issueLines(sql, error.issues);
   // Not being on the league's list stops nothing, but it is one of the things asked about.
   const waiting = error.issues.flatMap((issue) =>
@@ -382,6 +386,8 @@ function openIssues(
   const count = lines.length + waiting.length;
   const sub = !lines.length && waiting.length === 1 ? waiting[0] : undefined;
   const roster = readRoster(sql, game.id);
+  // Changes that wait are not in the channel yet, whatever stands against sending them.
+  const staged = roster?.state === "published" ? stagedChanges(roster) : 0;
   const theirs = roster?.slots.find((s) => s.personId === sub);
   const facts = sub
     ? [
@@ -419,12 +425,21 @@ function openIssues(
     partView(context, game, "lines", {
       body: [
         text(`### ${head}`),
-        text(facts.join("\n")),
+        text(
+          [
+            ...facts,
+            ...(staged
+              ? [`${textEmoji("warning")} ${lineWords.unsent(staged)}`]
+              : []),
+          ].join("\n"),
+        ),
         row([
           ...(first
             ? [
                 press("approvesub", gid(game.id, "approve"), {
-                  label: lineWords.approve(who(first)),
+                  label: more.length
+                    ? lineWords.approveAny
+                    : lineWords.approve(plain(first)),
                 }),
               ]
             : []),
@@ -456,7 +471,9 @@ function asShown(context: TeamContext, game: CardGame, revision: number) {
     throw new InputError(
       lineWords.changedBy(
         roster.updatedBy
-          ? named(context.core.storage.sql, game.team_id)(roster.updatedBy)
+          ? namesIn(context.core.storage.sql, game.team_id).written(
+              roster.updatedBy,
+            )
           : undefined,
       ),
     );
@@ -498,7 +515,7 @@ const write =
         if (!(error instanceof InputError)) throw error;
         result = {
           refused: true,
-          done: `${textEmoji("denied")} ${name(error.message)}`.slice(0, 300),
+          done: `${textEmoji("denied")} ${error.message}`.slice(0, 300),
         };
       }
       if (result.message) return result.message;
@@ -533,15 +550,15 @@ const send = (anyway: boolean) => (noLines: NoLines) =>
     const revision = argOf(context);
     // Sent already, by this press or another: the roster it was pressed on is the one that is out.
     const standing = current(context, game);
-    if (
-      standing.state === "published" &&
-      !stagedChanges(standing) &&
-      !standing.needsReview.length
-    )
+    if (standing.state === "published" && !waiting(standing))
       return { done: lineWords.same };
     // A player who is not on the league's list is asked about, though nothing stops the send.
     const sql = context.core.storage.sql;
-    if (!anyway && unlisted(sql, game.id).length) {
+    if (
+      !anyway &&
+      standing.revision === revision &&
+      unlisted(sql, game.id).length
+    ) {
       const issues = publishIssues(sql, game.id).filter(
         (issue) => issue.hard || issue.kind === "not-on-roster",
       );
@@ -575,7 +592,7 @@ const send = (anyway: boolean) => (noLines: NoLines) =>
 
 /** Every place a player can be sent: the others on the lines, the open spots, the bench. */
 function swapForm(context: TeamContext, game: CardGame, roster: Roster) {
-  const who = named(context.core.storage.sql, game.team_id);
+  const who = namesIn(context.core.storage.sql, game.team_id).plain;
   const placed = roster.slots
     .filter((s) => s.personId)
     .sort(
@@ -619,14 +636,32 @@ const swapped = (noLines: NoLines) =>
     const roster = asShown(context, game, argOf(context));
     const from = chosen(context, "one").toUpperCase();
     const value = chosen(context, "two");
-    const to =
-      value === SPARE || value === SCRATCH ? value : value.toUpperCase();
+    const away = value === SPARE || value === SCRATCH;
+    const to = away ? value : value.toUpperCase();
     const one = roster.slots.find((s) => s.slot === from)?.personId;
     const two = roster.slots.find((s) => s.slot === to)?.personId;
     if (!one || from === to || sameSpot(from, to))
       throw new InputError(lineWords.pick);
-    moveSlot(sql, game.id, seat.personId, from, to, roster.revision, now);
-    const who = named(sql, game.team_id);
+    const move = (a: string, b: string, revision = roster.revision) =>
+      moveSlot(sql, game.id, seat.personId, a, b, revision, now);
+    const bench = (slot: string) =>
+      slotKind(slot) === "scratch" ? SCRATCH : SPARE;
+    if (away) {
+      // Sent where they already are.
+      if (!onIce(from) && slotKind(from) !== "unplaced" && bench(from) === to)
+        throw new InputError(lineWords.pick);
+      move(from, to);
+    } else if (onIce(to) || !two) move(from, to);
+    // Only a place on the lines takes a player, so the one who stands there is the one moved.
+    else if (onIce(from)) move(to, from);
+    else {
+      const kinds = [slotKind(from), slotKind(to)];
+      if (kinds.includes("unplaced")) throw new InputError(lineWords.onLines);
+      if (kinds[0] === kinds[1]) throw new InputError(lineWords.pick);
+      const moved = move(from, bench(to));
+      move(to, bench(from), moved.revision);
+    }
+    const who = namesIn(sql, game.team_id).written;
     return sendOn(
       context,
       game,
@@ -647,7 +682,7 @@ const scratched = (noLines: NoLines) =>
   write(noLines, (context, game, seat, now) => {
     const sql = context.core.storage.sql;
     const roster = asShown(context, game, argOf(context));
-    const who = named(sql, game.team_id);
+    const who = namesIn(sql, game.team_id).written;
     const over = overMaximum(sql, roster);
     if (!over) return {};
     const people = over.suggested
@@ -670,7 +705,7 @@ const sat = (noLines: NoLines) =>
   write(noLines, (context, game, seat, now) => {
     const sql = context.core.storage.sql;
     const roster = asShown(context, game, argOf(context));
-    const who = named(sql, game.team_id);
+    const who = namesIn(sql, game.team_id).written;
     const slots = (context.i.data as { values?: string[] }).values ?? [];
     const names = roster.slots
       .filter((s) => s.personId && slots.includes(s.slot))
@@ -742,7 +777,7 @@ const openApprove =
     const sql = context.core.storage.sql;
     const ids = unlisted(sql, game.id).slice(0, 25);
     if (!ids.length) return show(context, noLines(context, game));
-    const who = named(sql, game.team_id);
+    const who = namesIn(sql, game.team_id).plain;
     const found = sql
       .exec<{ season_ref: string | null }>(
         "SELECT season_ref FROM games WHERE id = ?",
@@ -801,7 +836,9 @@ const submitApprove = (noLines: NoLines) =>
       },
     );
     return {
-      done: lineWords.approved(named(core.storage.sql, game.team_id)(personId)),
+      done: lineWords.approved(
+        namesIn(core.storage.sql, game.team_id).written(personId),
+      ),
     };
   });
 

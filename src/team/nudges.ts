@@ -1387,6 +1387,9 @@ export function forgetKeptFor(core: Core, personId: string): void {
 /** Drops the words of Answered for you DMs that are gone, and what was kept for messages that are gone. */
 export function prunePicks(core: Core, now: number): void {
   pruneKept(core, now);
+  // Nothing reads a Captain's picks any more.
+  for (const [key] of core.storage.kv.list({ prefix: "tm-pick:" }))
+    core.storage.kv.delete(key);
   for (const [key] of core.storage.kv.list({ prefix: ANSWERED_FOR }))
     if (
       !core.storage.sql

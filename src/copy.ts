@@ -2263,10 +2263,11 @@ export const captainWords = {
     `${names} ${count === 1 ? "has the net" : "have the nets"} on ${day}`,
   takeTitle: (who: string, when: string) => `${who}'s answer for ${when}`,
   takeAnswer: "Answer",
+  late: "Late",
   takeAbout: (who: string) => `${who} gets a line that you did this`,
   subs: (day: string) => `Subs for ${day}`,
-  head: (count: number, day: string, silent: number) =>
-    `${count} in for ${day}${silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
+  head: (count: number, day: string, silent: number, waiting = 0) =>
+    `${count} in for ${day}${waiting ? `, ${waiting} on the waitlist` : ""}${silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
   cancelled: (day: string) => `${day} is cancelled`,
   silent: "Not answered",
   unreachable: (who: string) => `${who} cannot be reached here`,
@@ -2342,6 +2343,7 @@ export const lineWords = {
   moved: (who: string, where: string) => `${who} moved to ${where}`,
   out: (who: string) => `${who} is not playing`,
   pick: "Choose two different places",
+  onLines: "One of the two has to be on the lines",
   takenOut: (who: string) => `${who} taken out`,
   delivered: "The lines are sent",
   updated: "The changes are sent",
