@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { task } from "./mobile-browser-fixture.mjs";
 
 const month = "2026-12";
 const old = "2026-11";
@@ -117,10 +118,14 @@ export async function checkUsage(
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `${path}.png` });
   // The sheet of this block, not the settings sheet it may stand in.
-  const dialog = page.getByRole("dialog", {
-    name: /^(History|All costs)$/,
-  });
+  // A side from 1100 px, a sheet below it, a step inside either when a side is around it.
+  const dialog = task(page, /^(History|All costs)$/);
   const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const leave = async () => {
+    const back = dialog.getByRole("button", { name: /^Back to / });
+    await ((await back.count()) ? back : close).click();
+    await dialog.waitFor({ state: "hidden" });
+  };
   const history = credits.getByRole("button", { name: "History", exact: true });
   // Beside the page there is room for the month; elsewhere it opens over it.
   const beside = !(await history.isVisible());
@@ -128,11 +133,13 @@ export async function checkUsage(
   const place = beside
     ? credits.getByRole("region", { name: "History" })
     : dialog;
-  const month = place.locator(".hone-credits__month");
+  const month = place.locator(".hone-credits__month").filter({ visible: true });
   await month
     .getByText(player ? "15 of 30 used" : "220 of 300 used", { exact: true })
     .waitFor();
-  const entries = place.locator(".hone-credits__rows > li");
+  const entries = place
+    .locator(".hone-credits__rows > li")
+    .filter({ visible: true });
   await entries
     .filter({ hasText: player ? "Drop-in" : "Goalie video" })
     .first()
@@ -147,28 +154,22 @@ export async function checkUsage(
   await place.getByRole("button", { name: "Month before" }).click();
   await month.getByRole("heading", { name: "November" }).waitFor();
   await entries.filter({ hasText: "+10" }).waitFor();
-  if (!beside) {
-    await close.click();
-    await dialog.waitFor({ state: "hidden" });
-  }
+  if (!beside) await leave();
   const all = credits.getByRole("button", { name: "All costs", exact: true });
   const prices = (await all.count()) ? dialog : credits;
   if (prices === dialog) await all.click();
   await prices
     .locator(".hone-credits__price")
-    .filter({ hasText: "Stick and Puck" })
+    .filter({ hasText: "Stick and Puck", visible: true })
     .first()
     .waitFor();
   if (!player)
     await prices
       .locator(".hone-credits__price")
-      .filter({ hasText: "Goalie video" })
+      .filter({ hasText: "Goalie video", visible: true })
       .waitFor();
   await page.screenshot({ path: `${path}-rates.png` });
-  if (prices === dialog) {
-    await close.click();
-    await dialog.waitFor({ state: "hidden" });
-  }
+  if (prices === dialog) await leave();
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

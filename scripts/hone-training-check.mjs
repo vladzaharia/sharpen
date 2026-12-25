@@ -279,7 +279,10 @@ export function checkDraft(capture) {
       .locator('.hone-home [data-job="games"]')
       .getByRole("button", { name: /^Why these lines/ })
       .click();
-    const sheet = page.getByRole("dialog", { name: "Why these lines" });
+    // At the side from 1100 px, a sheet below it.
+    const sheet = page
+      .getByRole("dialog", { name: "Why these lines" })
+      .or(page.getByRole("region", { name: "Why these lines" }));
     await sheet.getByText(/shared ice in multiple sessions/).waitFor();
     assert.doesNotMatch(
       (await sheet.textContent()) ?? "",
