@@ -61,6 +61,7 @@
   }
   .office-games__filters .ui-chips__chip {
     flex: none;
+    max-inline-size: none;
     white-space: nowrap;
     cursor: pointer;
   }
@@ -72,7 +73,7 @@
     color: var(--muted);
     font-size: inherit;
   }
-  @container office-games (inline-size <= 620px) {
+  @container office-games (inline-size <= 38.75em) {
     .office-games__filters {
       flex-direction: column;
       flex-wrap: nowrap;
@@ -97,7 +98,7 @@
   }
   /* Beside an open game the search is its sign until it is used, so the row stays one line. */
   @media (min-width: 1100px) {
-    @container office-games (inline-size <= 620px) {
+    @container office-games (inline-size <= 38.75em) {
       .office-games__filters {
         flex-direction: row;
         align-items: center;
@@ -185,6 +186,11 @@
     inset-block-start: calc(50% - 22px);
     block-size: max(44px, 100%);
     content: "";
+  }
+  /* Under the name: it grows down only, or it would lie over the name's own corner. */
+  .office-games .office-games__who a.office-games__change::after {
+    inset-block-start: 0;
+    block-size: calc(100% + 8px);
   }
   /* The state goes under the name, flush with it, unless the column has room
      for it beside the name. Every row does the same. */

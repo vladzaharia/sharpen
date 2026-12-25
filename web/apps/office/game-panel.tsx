@@ -33,6 +33,7 @@ import { restorable } from "../../../src/team/restorable";
 import { ApiError, get, workspaceKey } from "../../client";
 import { useSessionClock, withServerClock } from "../../session-clock";
 import { Styles } from "../../shell/styles";
+import { nameTabOver } from "../../shell/tab";
 import { calledOffKey, dayLabel, stamp } from "../../team/format";
 import { headcountOf } from "../../team/game-roster";
 import { gameSearch, useScheduleWrite } from "../../team/schedule";
@@ -171,13 +172,7 @@ const focusSoon = (find: () => HTMLElement | null | undefined) =>
 
 /** The tab names the open game, the home team last when it is away, and the list again after. */
 function useGameTab(game: string) {
-  useEffect(() => {
-    const list = document.title;
-    document.title = `${game} · ${APP_NAMES.dashboard}`;
-    return () => {
-      document.title = list;
-    };
-  }, [game]);
+  useEffect(() => nameTabOver(`${game} · ${APP_NAMES.dashboard}`), [game]);
 }
 
 type Dialog = "edit" | "result" | "cancel" | "restore" | "delete";

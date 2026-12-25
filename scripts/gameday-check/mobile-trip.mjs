@@ -246,12 +246,11 @@ export async function run(h, size) {
     await page.waitForURL(from);
     if (shut) await toPlace(page, "Settings");
     await settings.waitFor();
-    assert.equal(
-      await page
-        .getByRole("link", { name: /Switch apps|My apps|Account|Back/ })
-        .count(),
-      0,
-    );
+    // The way back of the page that was left may stand for a moment longer.
+    await page
+      .getByRole("link", { name: /Switch apps|My apps|Account|Back/ })
+      .first()
+      .waitFor({ state: "detached" });
     // Behind the sheet the header is inert.
     const brand = page
       .getByRole("banner", { includeHidden: true })
