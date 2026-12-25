@@ -514,10 +514,7 @@
     .home-apps__hem[data-count="1"] .home-apps__in > b {
       font-size: min(calc(min(2.5rem, 14.5cqi) * var(--up, 1)), 26cqi);
     }
-    .home-apps__hem[data-count="1"]
-      [data-app="dashboard"]
-      .home-apps__in
-      > b {
+    .home-apps__hem[data-count="1"] [data-app="dashboard"] .home-apps__in > b {
       font-size: min(calc(min(2.5rem, 14.5cqi) * var(--up, 1)), 16cqi);
     }
   }
