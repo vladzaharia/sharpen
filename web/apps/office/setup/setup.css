@@ -6,9 +6,9 @@
     gap: 24px;
   }
   .office-setup__body {
-    min-height: calc(100dvh - var(--head) - var(--safe-top) - 40px);
+    min-height: calc(100dvh - var(--head) - var(--safe-top) - 80px);
     @media (width < 48em) {
-      min-height: calc(100dvh - var(--head) - var(--safe-top) - 168px);
+      min-height: calc(100dvh - var(--head) - var(--safe-top) - 181px);
     }
   }
   .office-setup .list-row__lead,
