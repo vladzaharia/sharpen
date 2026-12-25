@@ -189,21 +189,25 @@ const drop = (sql: Sql, where: string, value: string | number) => {
 export const forgetTeamQuestions = (sql: Sql, teamId: string) =>
   drop(sql, "team_id = ?", teamId);
 
-/** Their answers go, and what they asked stays without them. */
+/** Their answers go, and what they asked stays without them. Every message that names them is drawn again,
+ * also of a question that is over. For removing a person from a server, not for leaving their film out. */
 export function forgetPersonQuestions(sql: Sql, personId: string) {
   if (!installed(sql)) return;
-  for (const { question_id } of sql
-    .exec<{ question_id: string }>(
-      "DELETE FROM team_question_votes WHERE person_id = ? RETURNING question_id",
-      personId,
-    )
-    .toArray())
-    if (findQuestion(sql, question_id)?.closed_at === null)
-      redraw(sql, question_id);
-  sql.exec(
-    "UPDATE team_questions SET asked_by = 'gone' WHERE asked_by = ?",
-    personId,
-  );
+  const theirs = [
+    ...sql
+      .exec<{ id: string }>(
+        "DELETE FROM team_question_votes WHERE person_id = ? RETURNING question_id AS id",
+        personId,
+      )
+      .toArray(),
+    ...sql
+      .exec<{ id: string }>(
+        "UPDATE team_questions SET asked_by = 'gone' WHERE asked_by = ? RETURNING id",
+        personId,
+      )
+      .toArray(),
+  ];
+  for (const id of new Set(theirs.map((one) => one.id))) redraw(sql, id);
 }
 
 export function forgetOldQuestions(sql: Sql, now: number) {

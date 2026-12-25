@@ -585,7 +585,6 @@ import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import {
   forgetOldQuestions,
-  forgetPersonQuestions,
   oldQuestionsWake,
 } from "./team/captain/question-store";
 import { honePrivacy, privacyReader } from "./team/coaching/privacy";
@@ -2132,7 +2131,6 @@ export class Workshop extends DurableObject<Env> {
       const now = Math.floor(Date.now() / 1000);
       for (const id of samePerson(sql, personId)) {
         forgetKeptFor(this.leagueCore(), id);
-        forgetPersonQuestions(sql, id);
         if (!forgetLineupRows(sql, id, now)) return "none";
       }
       forgetFilm(sql, personId, now);

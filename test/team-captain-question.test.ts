@@ -3,9 +3,11 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
+import { questionPost } from "../src/team/captain/question";
 import {
   forgetPersonQuestions,
   forgetTeamQuestions,
+  questionPostId,
 } from "../src/team/captain/question-store";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { guildId, interaction, namespace, workshop } from "./helpers";
@@ -320,6 +322,38 @@ describe("a Captain's question", () => {
       expect(await questions(bench)).toMatchObject([{ text: "" }]);
       expect(JSON.stringify(channel(bench).at(-1)?.message)).toContain(
         "Taken down",
+      );
+    }));
+
+  it("draws a removed person's name out of every message, asked or answered, open or over", () =>
+    run(async (bench) => {
+      await ask(bench, { q: "Who drives?" });
+      await ask(bench, { q: "Where to?", who: "Dolo" });
+      await bench.alarm();
+      const [asked, answered] = await questions(bench);
+      await bench.pressDirect(`tm:game:${answered?.id}:vote:0`, "Hollander");
+      await bench.pressDirect(`tm:game:${answered?.id}:vote:0`, "Hitch");
+      for (const one of [asked, answered])
+        await bench.pressDirect(`tm:game:${one?.id}:question-close`, "Dolo");
+      await bench.alarm();
+      const shown = async () =>
+        JSON.stringify(
+          await bench.inServer((core) =>
+            [asked, answered].map((one) =>
+              questionPost.render(core, {
+                id: questionPostId(one?.id ?? ""),
+              } as Parameters<typeof questionPost.render>[1]),
+            ),
+          ),
+        );
+      expect(await shown()).toContain("Hollander");
+      const before = await posts(bench);
+      await bench.inServer((_, db) => forgetPersonQuestions(db, "Hollander"));
+      const after = await shown();
+      expect(after).not.toContain("Hollander");
+      expect(after).toContain("Hitch");
+      expect((await posts(bench)).map(({ revision }) => revision)).toEqual(
+        before.map(({ revision }) => revision + 1),
       );
     }));
 
