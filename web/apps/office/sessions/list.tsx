@@ -231,8 +231,8 @@ export function SessionList({ data }: { data: Dashboard }) {
     if (delivery && session.publishAt && session.publishAt > now)
       return (
         <span className="office-sessions__note">
+          <span className="office-sessions__hour">Posts</span>{" "}
           <span className="office-sessions__hour">
-            Posts{" "}
             {gameDay(session.publishAt, now, zone).replace(
               /^(Today|Tonight|Tomorrow)/,
               (word) => word.toLowerCase(),
