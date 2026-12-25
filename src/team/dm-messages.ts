@@ -627,11 +627,7 @@ export type MovedLine = {
 };
 
 /** The one DM a person gets when several games they answered move at once. */
-export function movedManyMessage(
-  guildId: string,
-  moves: MovedLine[],
-  now = Math.floor(Date.now() / 1000),
-): Message {
+export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
   const teams = new Set(moves.map(({ game }) => game.team_name));
   const team = teams.size === 1 ? moves[0]?.game.team_name : undefined;
   const items = moves.slice(0, 5).map(({ game, was, thumb, status, dated }) => {

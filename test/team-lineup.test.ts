@@ -608,7 +608,9 @@ describe("lineup draft", () => {
     await players(g, C, W, D);
     const body = await send(click(`tm:game:${g}:lineup`));
     expect(body).toContain("Open");
-    expect(body).not.toMatch(/"label":"Send the lines"[^}]*"disabled":true/);
+    expect(body).not.toMatch(
+      /"label":"Send the lines"(?:[^{}]|\{[^{}]*\})*"disabled":true/,
+    );
     await publish(g);
     expect((await roster(g))?.state).toBe("published");
     const published = await card(g);
@@ -701,7 +703,9 @@ describe("lineup draft", () => {
     const g = await game();
     const body = await send(click(`tm:game:${g}:lineup`));
     expect(body).toContain("Nobody is in for");
-    expect(body).toMatch(/"label":"Send the lines"[^}]*"disabled":true/);
+    expect(body).toMatch(
+      /"label":"Send the lines"(?:[^{}]|\{[^{}]*\})*"disabled":true/,
+    );
     expect(await publish(g)).toContain("Nobody is in for");
     expect((await roster(g))?.state).toBe("draft");
   });
