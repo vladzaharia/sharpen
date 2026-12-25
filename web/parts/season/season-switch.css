@@ -50,7 +50,10 @@
     white-space: nowrap;
   }
   .parts-season-switch__action {
-    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-inline-size: 100%;
     margin-inline-start: auto;
   }
   .parts-season-switch__row :is(button, a, p) {
