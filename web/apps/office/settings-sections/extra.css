@@ -173,9 +173,10 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 12px;
-    min-block-size: 52px;
-    padding-inline: 8px;
+    gap: 4px 14px;
+    min-block-size: 58px;
+    padding-block: 8px;
+    padding-inline: 0;
     border-block-end: 1px solid var(--rule);
     color: inherit;
     text-decoration: none;
@@ -185,17 +186,22 @@
   }
   .office-extra__links svg {
     flex: none;
-    inline-size: 17px;
-    block-size: 17px;
+    inline-size: 21px;
+    block-size: 21px;
     color: var(--muted);
   }
   .office-extra__links strong {
     flex: 1;
     min-inline-size: 0;
+    font-weight: 650;
   }
   .office-extra__links span {
     color: var(--muted);
-    font-size: var(--t-small);
+    overflow-wrap: anywhere;
+  }
+  .office-extra__links a > svg:last-child {
+    inline-size: 18px;
+    block-size: 18px;
   }
   .office-extra__noarea {
     display: flex;

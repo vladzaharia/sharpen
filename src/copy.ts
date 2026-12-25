@@ -835,7 +835,6 @@ export const LEAGUE_FIELD = "League";
 export const LEAGUE_TEAM_LINK = "Team link";
 export const LEAGUE_STOP = "Stop syncing";
 export const LEAGUE_SAVE = "Save";
-export const LEAGUE_EDIT = "Edit";
 export const LEAGUE_NO_TEAMS = "No teams";
 export const LEAGUE_STOPPED = "Syncing stopped.";
 export const LEAGUE_SAVED = "League saved.";
