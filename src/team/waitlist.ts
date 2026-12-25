@@ -120,6 +120,18 @@ const heldAll = (
 const held = (sql: Sql, game: Game): HeldRow[] =>
   heldAll(sql, game).filter((row) => !row.suspended);
 
+/** For a goalie on the waitlist: the maximum and who is in net. */
+export function netsTaken(sql: Sql, gameId: string, personId: string) {
+  const game = findGame(sql, gameId);
+  const rows = held(sql, game);
+  const max = maximums(sql, game.team_id).goalies;
+  if (rows.find((row) => row.person_id === personId)?.seat !== "goalie") return;
+  const holders = rows
+    .filter((row) => row.seat === "goalie" && holdsSeat(row))
+    .map((row) => row.person_id);
+  return max !== null && holders.length ? { max, holders } : undefined;
+}
+
 /** In and not waiting. A reconfirm row (the game's date changed) keeps its seat, or its place if waiting, but does not move up. */
 const holdsSeat = (row: HeldRow) => row.wait_seq === null;
 

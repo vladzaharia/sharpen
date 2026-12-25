@@ -1384,7 +1384,7 @@ export function forgetKeptFor(core: Core, personId: string): void {
     if (key.endsWith(`:${personId}`)) kv.delete(key);
 }
 
-/** Drops stored Nudge picks of games that are gone or started, the words of Answered for you DMs that are gone, and what was kept for messages that are gone. */
+/** Drops the words of Answered for you DMs that are gone, and what was kept for messages that are gone. */
 export function prunePicks(core: Core, now: number): void {
   pruneKept(core, now);
   for (const [key] of core.storage.kv.list({ prefix: ANSWERED_FOR }))
@@ -1397,10 +1397,6 @@ export function prunePicks(core: Core, now: number): void {
         .toArray().length
     )
       core.storage.kv.delete(key);
-  for (const [key] of core.storage.kv.list({ prefix: "tm-pick:" })) {
-    const game = findGame(core.storage.sql, key.split(":")[1] ?? "");
-    if (!game || !live(game, now)) core.storage.kv.delete(key);
-  }
 }
 
 export const movedNoticeId = (

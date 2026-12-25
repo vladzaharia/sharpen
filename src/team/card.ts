@@ -201,13 +201,17 @@ export function lineupState(
   const options = lineupOptions(sql, game.team_id);
   if (!options.lineupEnabled) return { text: "", tone: "full" };
   // A lineup that exists says its own truth: a slot nobody fills is an open spot, whatever the answers would build.
-  const openSpots = openSlots(readRoster(sql, game.id)?.slots ?? []).length;
+  const slots = readRoster(sql, game.id)?.slots ?? [];
+  const openSpots = openSlots(slots).length;
   if (openSpots)
     return {
       text: `${textEmoji("roster_short")} ${counted(openSpots, "open spot")}`,
       tone: "short",
     };
   if (!options.matchPositions) return { text: "", tone: "full" };
+  // Whoever stands in the lines holds that spot, whichever position they would have picked.
+  if (slots.some((slot) => slot.personId))
+    return { text: `${textEmoji("roster_full")} Full lineup`, tone: "full" };
   const players: LineupPlayer[] = inIds.map((row) => {
     return {
       personId: row.person_id,
