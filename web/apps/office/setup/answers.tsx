@@ -75,7 +75,7 @@ export function Picks({
         />
       )}
       {shown.length ? (
-        <fieldset className="office-setup__picks">
+        <fieldset className="office-picks">
           <legend className="sr-only">{name}</legend>
           {shown.map((option) => {
             const checked = value.includes(option.value);

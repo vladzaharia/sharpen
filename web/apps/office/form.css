@@ -176,7 +176,7 @@
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  .office-form__row[data-opens]:has(.office-form__choose:enabled:hover) {
+  .office-form__row[data-opens]:not([data-off]):hover {
     background: var(--surface);
   }
   .office-form__checks {

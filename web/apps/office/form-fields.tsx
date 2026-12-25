@@ -361,7 +361,12 @@ export function SettingRow({
   );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: leaving any control of the row checks what was typed
-    <div {...state} data-opens={opens || undefined} onBlur={onBlur}>
+    <div
+      {...state}
+      data-opens={opens || undefined}
+      data-off={(opens && props.disabled) || undefined}
+      onBlur={onBlur}
+    >
       {opens && (
         <span className="office-form__row-sign" aria-hidden>
           {iconOf(field.id)}

@@ -1,6 +1,6 @@
 /* The searched list of answers, in Setup and in Settings. */
 @layer screens {
-  .office-setup__picks {
+  .office-picks {
     display: grid;
     margin: 0;
     padding: 0;
