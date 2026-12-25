@@ -190,7 +190,7 @@ try {
   // The foot of the menu.
   for (const [name, path] of [
     ["Session posts", "/settings/sharpening?part=posts"],
-    ["Account", "/account"],
+    ["Account", "/apps?from=app&side=account"],
     ["Help", "/docs/player/sharpeners"],
   ]) {
     const href = await by("link", name, everything).getAttribute("href");
