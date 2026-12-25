@@ -170,7 +170,9 @@ export class Bench {
 
   /** A press on a control that a direct message the bench did not send carried. */
   pressDirect(custom_id: string, who: Person = "Moreau") {
-    return this.handle(who, "", { type: 3, data: { custom_id } });
+    // A server's control is refused without a channel.
+    const channel = custom_id.includes(":dm:") ? "" : CHANNELS["ice-owls"];
+    return this.handle(who, channel, { type: 3, data: { custom_id } });
   }
 
   /** Sends the open form as it stands, with these fields changed, by their custom ids. */
