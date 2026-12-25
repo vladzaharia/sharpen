@@ -1,4 +1,3 @@
-import { InputError } from "../../../errors";
 import { sha256Hex } from "../../../sha256";
 import {
   filmFolder,
@@ -14,8 +13,8 @@ import {
   unpublishedFilm,
   withdrawnFilm,
 } from "../storage";
-import { type Carried, checkRows, type NumberRow } from "./carry";
-import { MINUTE, maxId, type PathRow, RATE, type Shift } from "./form";
+import { checkRows, type NumberRow } from "./carry";
+import { MINUTE, maxId, type PathRow, type Shift } from "./form";
 
 const maxMinutes = 240;
 // Stretches of one path, and of a film.
@@ -29,7 +28,8 @@ type Part = [shift: number, path: number, first: number, last: number];
 /**
  * Which path wore which number, in one row for each stretch. A film's own row says that its numbers are done, also when
  * none was read. It holds the shifts' stretches: whoever is forgotten closes every path of their shifts at once, also
- * those where nobody read a number, and the record's files cannot be read at that moment. No person is in here.
+ * those where nobody read a number, and the record's files cannot be read at that moment. No player is in here; a
+ * stretch that was corrected by hand says whose account did it, and when.
  */
 export function initNumbers(sql: Sql) {
   const gone = (row: "OLD" | "NEW" | "s", team = row) =>
@@ -44,7 +44,8 @@ export function initNumbers(sql: Sql) {
     team_id TEXT NOT NULL, film TEXT NOT NULL, path INTEGER NOT NULL,
     number INTEGER, color INTEGER, reads INTEGER NOT NULL, sure INTEGER NOT NULL,
     first INTEGER NOT NULL, last INTEGER NOT NULL,
-    PRIMARY KEY(team_id,film,path,first),
+    corrected_by TEXT, corrected_at INTEGER,
+    PRIMARY KEY(team_id,film,path,first), CHECK((corrected_by IS NULL)=(corrected_at IS NULL)),
     FOREIGN KEY(team_id,film) REFERENCES hone_path_films(team_id,film) ON DELETE CASCADE
   );
   CREATE TRIGGER IF NOT EXISTS hone_paths_withdrawn AFTER UPDATE OF state,active,coverage,request ON hone_jobs
@@ -182,15 +183,18 @@ const between = (n: unknown, low: number, high: number) =>
 const badRows = () => new Error("Not the numbers of a record");
 
 /** The rows with a number, in order. A closed path is never taken from outside: the marks close it. */
-function readRows(rows: readonly NumberRow[], paths?: readonly PathRow[]) {
-  const all = paths && new Map(paths.map((p) => [p[0], p]));
+function readRows(rows: readonly NumberRow[], paths: readonly PathRow[]) {
+  const all = new Map(paths.map((p) => [p[0], p]));
   const read = checkRows(rows.filter((row) => row[0] !== 0 && row[1] !== null));
   const count = new Map<number, number>();
   for (const [path, number, color, reads, sure, first, last] of read) {
     const n = (count.get(path) ?? 0) + 1;
     count.set(path, n);
-    const way = all?.get(path);
+    const way = all.get(path);
     if (
+      !way ||
+      first < way[5] ||
+      way[6] < last ||
       !between(path, 1, maxId) ||
       !between(number, 0, 99) ||
       !(color === null || between(color, 1, 16)) ||
@@ -198,7 +202,6 @@ function readRows(rows: readonly NumberRow[], paths?: readonly PathRow[]) {
       !between(sure, 0, 100) ||
       !between(first, 0, maxMinutes * MINUTE) ||
       !between(last, first, maxMinutes * MINUTE) ||
-      (all && !(way && way[5] <= first && last <= way[6])) ||
       n > maxOfPath
     )
       throw badRows();
@@ -207,29 +210,54 @@ function readRows(rows: readonly NumberRow[], paths?: readonly PathRow[]) {
   return read;
 }
 
+type Drawn = { paths: readonly PathRow[]; shifts: readonly Shift[] };
+/** The stretches of the shifts. Each is on a path there is, and a moment of a path is in one shift. */
+function readParts({ paths, shifts }: Drawn): Part[] {
+  const all = new Map(paths.map((p) => [p[0], p]));
+  const parts = shifts.flatMap((s) =>
+    s.parts.map(([path, first, last]): Part => [s.id, path, first, last]),
+  );
+  const sorted = [...parts].sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+  if (
+    parts.length > maxStretches ||
+    sorted.some(([, path, first, last], i) => {
+      const way = all.get(path);
+      const next = sorted[i + 1];
+      return (
+        !way ||
+        first < way[5] ||
+        last < first ||
+        way[6] < last ||
+        (next?.[1] === path && next[2] <= last)
+      );
+    })
+  )
+    throw badRows();
+  return parts;
+}
+
 /**
- * The numbers of a film, all of them at once, in the place of those before. The shifts belong to it: without them a path
- * of somebody who was forgotten stays open where no number was read. A film without a record has none. False when the
- * film went or was withdrawn meanwhile. Throws before it writes on rows out of form.
+ * The numbers of a film, all of them at once, in the place of those before. The record belongs to them: without its
+ * shifts a path of somebody who was forgotten stays open where no number was read. A film without a record has none, and
+ * says so with an empty list. False when the film went or was withdrawn meanwhile. Throws before it writes on rows out
+ * of form.
  */
 export function writeNumbers(
   sql: Sql,
   team: string,
   film: string,
   rows: readonly NumberRow[],
-  record?: { paths: readonly PathRow[]; shifts: readonly Shift[] },
+  record?: Drawn,
 ): boolean {
-  const read = readRows(rows, record?.paths);
-  const parts = (record?.shifts ?? []).flatMap((s) =>
-    s.parts.map(([path, first, last]): Part => [s.id, path, first, last]),
-  );
-  if (parts.length > maxStretches) throw badRows();
+  const read = readRows(rows, record?.paths ?? []);
+  const parts = record ? readParts(record) : [];
   const found = filmState(sql, team, film);
   if (!found) return false;
-  // What was closed before stays closed, also when this set was read from the film before somebody asked.
-  const before = (stored(sql, team, film)?.rows ?? []).filter(
-    (row) => row[1] === null,
-  );
+  // What was closed for somebody who asked to be forgotten stays closed, also when this set was read from the film before.
+  // Somebody who was only left out can be let back in, and then their paths open again here.
+  const before = forgottenIn(sql, team, film).length
+    ? (stored(sql, team, film)?.rows ?? []).filter((row) => row[1] === null)
+    : [];
   const shut = new Set(before.map((row) => row[0]));
   const kept = close(
     [...read.filter((row) => !shut.has(row[0])), ...before],
@@ -333,74 +361,15 @@ export function closeForgotten(sql: Sql, team: string) {
     const marks = forgottenIn(sql, team, film);
     const found = marks.length ? stored(sql, team, film) : undefined;
     if (!found) continue;
-    const rows = close(found.rows, found.parts, marks);
-    sql.exec("DELETE FROM hone_paths WHERE team_id=? AND film=?", team, film);
-    insert(sql, team, film, rows);
+    const shut = close(found.rows, found.parts, marks).filter(
+      (row) => row[1] === null,
+    );
+    sql.exec(
+      "DELETE FROM hone_paths WHERE team_id=? AND film=? AND path IN (SELECT value->>0 FROM json_each(?))",
+      team,
+      film,
+      JSON.stringify(shut),
+    );
+    insert(sql, team, film, shut);
   }
-}
-
-/**
- * Somebody says who this is: that stretch of the path changes, and nothing else of it. It lasts until the film's numbers
- * are written again. One refusal for all: it must not tell that somebody asked to be forgotten.
- */
-export function correctNumber(
-  sql: Sql,
-  team: string,
-  film: string,
-  { path, at, number, color }: { path: number; at: number } & Mark,
-) {
-  const m = Math.floor(at * RATE + 0.5);
-  const row = numbersOf(sql, team, film)?.find(
-    (r) => r[0] === path && r[5] <= m && m <= r[6],
-  );
-  if (
-    !row ||
-    !between(number, 0, 99) ||
-    !between(color, 1, 16) ||
-    marked(hiddenIn(sql, team, film), number, color)
-  )
-    throw new InputError("That number can't be changed here.");
-  sql.exec(
-    "UPDATE hone_paths SET number=?,color=?,sure=100 WHERE team_id=? AND film=? AND path=? AND first=?",
-    number,
-    color,
-    team,
-    film,
-    path,
-    row[5],
-  );
-}
-
-/**
- * The shifts of one player, for those whose number is carried from on to off. Two of them at one moment are two people:
- * the one that has the number then stays, and neither does when that is not one of them. Without a color a shift is alone.
- */
-export function samePlayer(
-  said: Carried,
-  shifts: readonly Shift[],
-): number[][] {
-  const groups = new Map<string, Shift[]>();
-  for (const s of [...shifts].sort((a, b) => a.on - b.on || a.id - b.id)) {
-    const number = said.whole(s.id);
-    if (number === null) continue;
-    let color: number | null = null;
-    for (let m = s.on; m <= s.off && color === null; m++)
-      color = said.of(s.id, m / RATE).color;
-    const key = color === null ? `shift-${s.id}` : `${number}/${color}`;
-    groups.set(key, [...(groups.get(key) ?? []), s]);
-  }
-  return [...groups.values()].flatMap((group) => {
-    const out = new Set<number>();
-    for (const [i, a] of group.entries())
-      for (const b of group.slice(i + 1)) {
-        if (b.on > a.off) break;
-        const has = [a, b].map(
-          (s) => said.of(s.id, b.on / RATE).number !== null,
-        );
-        if (!has[0] || has[1]) out.add(a.id);
-        if (!has[1] || has[0]) out.add(b.id);
-      }
-    const same = group.filter((s) => !out.has(s.id)).map((s) => s.id);
-    return same.length ? [same] : [];
-  });
 }

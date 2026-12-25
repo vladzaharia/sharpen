@@ -19,6 +19,8 @@ export type IceInk = {
   more?: number[];
   goalie: false;
   automatic?: true;
+  /** Somebody had it and gave it up. Whoever takes it now gets no figures made for them. */
+  released?: true;
 };
 
 export function printed(n: unknown): n is number {

@@ -35,6 +35,17 @@ class CarryTest(unittest.TestCase):
         self.assertEqual(self.said.of(1, 12).number, 9)
         self.assertEqual(self.said.of(1, 60).number, 17)
 
+    def test_the_same_number_in_two_colors_is_two_people(self):
+        rows = [
+            r._replace(number=9, color=6) if (r.path, r.number) == (1, 17) else r
+            for r in record_made_up.NUMBERS
+        ]
+        said = carry(self.record, self.shifts, rows)
+        self.assertIsNone(said.whole(1))
+        self.assertEqual([(said.of(1, at).number, said.of(1, at).color) for at in (12, 60)], [(9, 1), (9, 6)])
+        self.assertIsNone(said.of(1, 30).number)
+        self.assertIsNone(said.himself(1, 30))
+
     def test_a_number_is_carried_back_over_a_way_nobody_saw(self):
         for at in (0, 12, 26, 44):
             self.assertEqual(self.said.of(8, at).number, 22)

@@ -3,12 +3,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Env } from "../src/env";
 import { forgetFilm } from "../src/team/coaching/forget";
-import {
-  type Carried,
-  carry,
-  him,
-  type NumberRow,
-} from "../src/team/coaching/record/carry";
+import { releaseIceJersey } from "../src/team/coaching/people";
+import { carry, him, type NumberRow } from "../src/team/coaching/record/carry";
 import {
   type Head,
   type Loaded,
@@ -18,22 +14,21 @@ import {
   unpackPart,
 } from "../src/team/coaching/record/form";
 import {
-  figureAt,
+  correctNumber,
+  figuresOf,
   type RecordGrant,
   recordGrant,
 } from "../src/team/coaching/record/grant";
 import { openRecord } from "../src/team/coaching/record/judge";
 import {
-  correctNumber,
   filmOf,
   filmRevision,
   numbersForMaking,
   numbersOf,
-  samePlayer,
   writeNumbers,
 } from "../src/team/coaching/record/numbers";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
-import { historyPrefix } from "../src/team/coaching/replays";
+import { historyPrefix, replayLocation } from "../src/team/coaching/replays";
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
@@ -141,26 +136,29 @@ async function seed(kind = "game") {
   return drawn;
 }
 const viewer = (personId: string | null, staff = false) => ({
-  ...{ teamId: "t", guildId, now, admin: false, review: false },
+  ...{ teamId: "t", guildId, userId, now, admin: false, review: false },
   ...{ staff, personId: personId ?? undefined },
 });
-const granted = (sql: SqlStorage, who: string | null, staff = false) =>
-  recordGrant(sql, viewer(who, staff), "game-first") as RecordGrant;
+const granted = (
+  sql: SqlStorage,
+  who: string | null,
+  staff = false,
+  id = "game-first",
+) => recordGrant(sql, viewer(who, staff), id) as RecordGrant;
 /** The moments of each shift that count for a viewer: the first, the last and how many. */
-function counted(
-  grant: Pick<RecordGrant, "figures" | "numbers">,
-  { record, shifts }: Drawn,
-  carried: Carried = carry(record, shifts, grant.numbers ?? []),
-) {
+function counted(grant: RecordGrant, { record, shifts }: Drawn) {
+  const { figure } = figuresOf(grant, record, shifts);
   const out: Record<number, [first: number, last: number, many: number]> = {};
   for (const { id } of shifts)
     for (let m = 0; m < head.seconds * 10; m++)
-      if (figureAt(grant, carried, id, m / 10)) {
+      if (figure(id, m / 10)) {
         const some = out[id];
         out[id] = some ? [some[0], m, some[2] + 1] : [m, m, 1];
       }
   return out;
 }
+const whose = (grant: RecordGrant, drawn: Drawn) =>
+  Object.keys(counted(grant, drawn));
 const table = (sql: SqlStorage) => [
   ...sql
     .exec("SELECT path,number FROM hone_paths ORDER BY film,path,first")
@@ -226,33 +224,61 @@ describe("9 leaves a path to 17", () => {
     });
   });
 
-  it("corrects the stretch of one moment, and refuses the time between", async () => {
-    await seed();
+  it("lets staff correct the stretch of one moment, and says who did and when", async () => {
+    const drawn = await seed();
     await db((sql) => {
-      const say = (at: number, number = 19) =>
-        correctNumber(sql, "t", "game-first", {
-          path: 1,
-          at,
-          number,
-          color: 1,
+      const say = (patch: object = {}, who = viewer(null, true)) =>
+        correctNumber(sql, who, "game-first", {
+          ...{ path: 1, at: 10, number: 19, color: 1 },
+          ...patch,
         });
-      say(10);
-      const rows = numbersOf(sql, "t", "game-first");
-      expect(wornOn(rows, 1)).toEqual([19, 17]);
-      expect(rows?.filter((r) => r[0] !== 1)).toHaveLength(
-        read.filter((r) => ![0, 1].includes(r[0]) && r[1] !== null).length,
+      const refuses = (patch: object, who = viewer(null, true)) =>
+        expect(() => say(patch, who)).toThrow(
+          "That number can't be changed here.",
+        );
+      const stored = () => sql.exec("SELECT * FROM hone_paths").toArray();
+      const before = stored();
+      refuses({}, viewer("t-a"));
+      refuses({}, { ...viewer(null, true), teamId: "u" });
+      // Before the stretch, between two, after the last, and on no path.
+      for (const at of [5, 33, 69]) refuses({ at });
+      refuses({ path: 99 });
+      for (const number of [100, -1, 1.5]) refuses({ number });
+      // An opponent's path takes no number of ours, nor theirs from us, and ours none of theirs.
+      for (const color of [1, 6]) refuses({ path: 11, at: 54, color });
+      refuses({ color: 6 });
+      expect(stored()).toEqual(before);
+
+      say();
+      expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([19, 17]);
+      expect(stored()).toEqual(
+        before.map((row) =>
+          row.path === 1 && row.number === 9
+            ? {
+                ...{ ...row, number: 19, sure: 100 },
+                ...{ corrected_by: userId, corrected_at: now },
+              }
+            : row,
+        ),
       );
-      const refusal = "That number can't be changed here.";
-      expect(() => say(33)).toThrow(refusal);
-      expect(() => say(10, 100)).toThrow(refusal);
-      // Neither onto a forgotten sweater nor on its path, in the same words.
+      // It counts for whoever wears it now.
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual([]);
+
+      // Neither onto the sweater of somebody left out or forgotten nor on their path, in the same words.
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('t-c',1)");
+      refuses({ number: 22 });
+      refuses({ path: 9, at: 31 });
+      sql.exec("DELETE FROM lineup_excluded");
       forgetFilm(sql, "t-c", now);
-      expect(() => say(10, 22)).toThrow(refusal);
-      expect(() =>
-        correctNumber(sql, "t", "game-first", {
-          ...{ path: 9, at: 31, number: 19, color: 1 },
-        }),
-      ).toThrow(refusal);
+      sql.exec("DELETE FROM lineup_excluded");
+      refuses({ number: 22 });
+      refuses({ path: 9, at: 31 });
+      // Who corrected another stretch is still said.
+      expect(
+        sql
+          .exec("SELECT number FROM hone_paths WHERE corrected_by=?", userId)
+          .toArray(),
+      ).toEqual([{ number: 19 }]);
     });
   });
 
@@ -268,6 +294,49 @@ describe("9 leaves a path to 17", () => {
       ]);
       sql.exec("DELETE FROM lineup_excluded");
       expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([9, 17]);
+    });
+  });
+
+  it("writes no number of somebody left out, and has it again once they are back and it is read anew", async () => {
+    const drawn = await seed();
+    await db((sql) => {
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('t-a',1)");
+      writeNumbers(sql, "t", "game-first", read, drawn);
+      expect(table(sql).filter(([path]) => path === 1)).toEqual([[1, null]]);
+      sql.exec("DELETE FROM lineup_excluded");
+      expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
+      writeNumbers(sql, "t", "game-first", read, drawn);
+      expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([9, 17]);
+    });
+  });
+
+  // 9 goes off and somebody comes on who is then followed on the same path.
+  it("tells no number of a shift that touches a closed path", async () => {
+    const drawn = await seed();
+    const [first, , ...rest] = drawn.shifts as [Shift, Shift, ...Shift[]];
+    const shifts: Shift[] = [
+      { ...first, off: 450, parts: [[1, 50, 450]] },
+      {
+        ...{ ...first, id: 20, on: 0 },
+        parts: [
+          [2, 0, 350],
+          [1, 490, 690],
+        ],
+      },
+      ...rest,
+    ];
+    await db((sql) => {
+      const rows = read.filter((r) => r !== seventeen);
+      writeNumbers(sql, "t", "game-first", rows, { ...drawn, shifts });
+      expect(wornOn(numbersOf(sql, "t", "game-first"), 2)).toEqual([10]);
+      forgetFilm(sql, "t-a", now);
+      // The table goes no further than their own shift. A reader does: 10 would be carried onto the closed path.
+      expect(table(sql).filter(([path]) => path < 3)).toEqual([
+        [1, null],
+        [2, 10],
+      ]);
+      expect(wornOn(numbersOf(sql, "t", "game-first"), 2)).toEqual([]);
+      expect(wornOn(numbersOf(sql, "t", "game-first"), 9)).toEqual([22]);
     });
   });
 
@@ -338,26 +407,345 @@ describe("whose figures", () => {
     });
   });
 
-  it("do not change when every moment below the bar is nonsense", async () => {
+  it("are not for a clip, nor for a film of which only the master is kept, is not out or is switched off", async () => {
+    await seed();
+    await db((sql) => {
+      const ask = (id = "game-first") =>
+        recordGrant(sql, viewer("t-a"), id)?.seconds;
+      sql.exec(
+        `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+          VALUES ('cut','first','cut','rink',1,5,3,95,?)`,
+        now + 86_400,
+      );
+      sql.exec(
+        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at)
+          VALUES ('cut','home','touch',1,0.98,9,3)`,
+      );
+      // They may see the clip, and still nothing of the record.
+      expect(
+        replayLocation(sql, viewer("t-a"), "cut", () => undefined),
+      ).toBeDefined();
+      expect(ask("cut")).toBeUndefined();
+      const [kept] = sql
+        .exec<{ coverage: string }>("SELECT coverage FROM hone_jobs")
+        .toArray();
+      for (const change of [
+        "coverage=json_set(coverage,'$.replay.master',json('true'))",
+        "coverage=json_remove(coverage,'$.replay')",
+        "active=0",
+        "state='running'",
+        "ends_at=NULL",
+      ]) {
+        expect(ask()).toBe(3600);
+        sql.exec(`UPDATE hone_jobs SET ${change} WHERE id='first'`);
+        expect(ask()).toBeUndefined();
+        sql.exec(
+          "UPDATE hone_jobs SET coverage=?,active=1,state='complete',ends_at=starts_at+3600 WHERE id='first'",
+          kept?.coverage ?? "",
+        );
+      }
+      expect(ask()).toBe(3600);
+      for (const off of ["enabled", "plus_granted", "plus_enabled"]) {
+        sql.exec(`UPDATE team_hone SET ${off}=0`);
+        expect(ask()).toBeUndefined();
+        sql.exec(`UPDATE team_hone SET ${off}=1`);
+      }
+    });
+  });
+
+  it("have no moment below the bar", async () => {
     const drawn = await seed();
     await db((sql) => {
-      for (const grant of [granted(sql, null, true), granted(sql, "t-a")]) {
-        const all = carry(drawn.record, drawn.shifts, grant.numbers ?? []);
-        let changed = 0;
-        const nonsense: Carried = {
-          ...all,
-          of(shift, at) {
-            const said = all.of(shift, at);
-            if (said.sure !== null && said.sure >= him) return said;
-            changed++;
-            return { ...said, number: 9, color: 1 };
-          },
-        };
-        expect(counted(grant, drawn, nonsense)).toEqual(
-          counted(grant, drawn, all),
+      const at = (sure: number) => {
+        writeNumbers(
+          sql,
+          "t",
+          "game-first",
+          read.map((r) => (r === nine ? (r.with(4, sure) as NumberRow) : r)),
+          drawn,
         );
-        expect(changed).toBeGreaterThan(100);
+        return whose(granted(sql, "t-a"), drawn);
+      };
+      expect(at(him)).toEqual(["1"]);
+      expect(at(him - 1)).toEqual([]);
+    });
+  });
+
+  // Whoever puts a teammate's number in their profile does not become them.
+  it("follow the number of that game's sheet, never the one in the profile", async () => {
+    const drawn = await seed();
+    await db((sql) => {
+      const before = counted(granted(sql, "t-a"), drawn);
+      sql.exec("UPDATE people SET number='9' WHERE id IN ('t-c','t-b')");
+      sql.exec("UPDATE people SET number='22' WHERE id='t-a'");
+      expect(counted(granted(sql, "t-a"), drawn)).toEqual(before);
+      expect(whose(granted(sql, "t-c"), drawn)).toEqual(["8"]);
+      expect(counted(granted(sql, "t-b"), drawn)[1]?.[0]).toBeGreaterThan(
+        nine[6],
+      );
+    });
+  });
+
+  // Ours is 1, theirs 6. Set by staff as ours and theirs, then what was read on each side.
+  it.each<[string, number, number, ["home" | "away", number][], boolean]>([
+    ["staff set ours alone", 1, 0, [], true],
+    ["staff set ours, whatever was read", 1, 6, [["home", 6]], true],
+    ["staff set theirs alone", 0, 6, [], false],
+    ["both are set the same, whatever was read", 1, 1, [["home", 1]], false],
+    ["one color was read on us", 0, 0, [["home", 1]], true],
+    [
+      "one was read on each side",
+      0,
+      0,
+      [
+        ["home", 1],
+        ["away", 6],
+      ],
+      true,
+    ],
+    ["it was read on them alone", 0, 0, [["away", 1]], false],
+    [
+      "it was read on both",
+      0,
+      0,
+      [
+        ["home", 1],
+        ["away", 1],
+      ],
+      false,
+    ],
+    [
+      "two were read on us",
+      0,
+      0,
+      [
+        ["home", 1],
+        ["home", 6],
+      ],
+      false,
+    ],
+    ["it was read on us, but set for them", 0, 1, [["home", 1]], false],
+    ["it was read on us, and another set for them", 0, 6, [["home", 1]], true],
+  ])("ask for our color: %s", async (_, ours, theirs, seen, known) => {
+    const drawn = await seed();
+    await db((sql) => {
+      colors(sql, "first", ours, theirs);
+      for (const [i, [side, color]] of seen.entries()) {
+        sql.exec(
+          `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+            VALUES (?1,'first',?1,'rink',1,5,3,95,?2)`,
+          `cut-${i}`,
+          now + 86_400,
+        );
+        sql.exec(
+          `INSERT INTO hone_reads(clip,side,metric,observed,confidence,at,jersey_points)
+            VALUES (?,?,'touch',1,0.95,3,json_object('color',?))`,
+          ...[`cut-${i}`, side, color],
+        );
       }
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual(known ? ["1"] : []);
+      expect(whose(granted(sql, null, true), drawn).includes("1")).toBe(known);
+      // The other way round when we were the visitors, and never without a side.
+      sql.exec(
+        "UPDATE hone_reads SET side=CASE side WHEN 'home' THEN 'away' ELSE 'home' END",
+      );
+      sql.exec(
+        "UPDATE hone_jobs SET our_side='away',home_ref=away_ref,away_ref=home_ref,home_name=away_name,away_name=home_name",
+      );
+      colors(sql, "first", theirs, ours);
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual(known ? ["1"] : []);
+      sql.exec("UPDATE hone_jobs SET our_side=NULL");
+      expect(granted(sql, null, true)).toBeUndefined();
+    });
+  });
+
+  // 10 is on shift 2, and at 12.5 somebody else in 10 is on path 10.
+  it("are nobody's while two wear the same", async () => {
+    const drawn = await seed();
+    await db((sql) => {
+      const grant = granted(sql, "t-d");
+      const { theirs } = figuresOf(grant, drawn.record, drawn.shifts);
+      expect([theirs(2, 13), theirs(10, 13)]).toEqual([true, false]);
+      // 9 on path 1, and all along on another shift of ours.
+      const rows = read.map(
+        (r): NumberRow => (r[0] === 2 ? [2, 9, 1, 40, 94, 20, 300] : r),
+      );
+      writeNumbers(sql, "t", "game-first", rows, drawn);
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual(["2"]);
+      expect(whose(granted(sql, "t-a", true), drawn)).toEqual([
+        "1",
+        "2",
+        "5",
+        "8",
+      ]);
+    });
+  });
+
+  it("are not carried from one color to the other on a path", async () => {
+    const drawn = await seed();
+    await db((sql) => {
+      const rows = read.map((r) =>
+        r === seventeen ? (r.with(1, 9).with(2, 6) as NumberRow) : r,
+      );
+      writeNumbers(sql, "t", "game-first", rows, drawn);
+      for (const seen of [
+        counted(granted(sql, "t-a"), drawn),
+        counted(granted(sql, null, true), drawn),
+      ])
+        expect(seen[1]?.[1]).toBeLessThanOrEqual(nine[6]);
+    });
+  });
+});
+
+describe("a session where the team plays itself", () => {
+  type Print = [person: string, number: number, color: number];
+  /** Who confirmed which sweater. */
+  function dress(sql: SqlStorage, id: string, prints: Print[]) {
+    sql.exec("DELETE FROM hone_numbers WHERE job=?", id);
+    for (const [person, number, color] of prints)
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,color,person_id,goalie) VALUES (?,?,?,?,0)",
+        ...[id, number, color, person],
+      );
+    sql.exec(
+      "UPDATE hone_jobs SET request=json_patch(request,?) WHERE id=?",
+      JSON.stringify({
+        assignment: {
+          numbers: prints.map(([, number, color]) => ({
+            ...{ number, color, goalie: false },
+          })),
+        },
+      }),
+      id,
+    );
+  }
+  /** Stick & Puck has a session and no game. */
+  const openIce = (sql: SqlStorage) => {
+    const session = "a".repeat(32);
+    const away = JSON.stringify(["ice", session]);
+    sql.exec(
+      `UPDATE hone_jobs SET game_id=NULL,home_ref=json_array('local','t'),away_ref=?1,fixture=json_array(?1),
+        request=json_patch(request,?2)`,
+      away,
+      JSON.stringify({
+        ...{ sessionId: session, sessionKind: "stick-puck", feeds: [] },
+        ...{ sessionStart: start, sessionEnd: start + 3600 },
+        recording: { view: "pano", venue: "Rink", surface: "One" },
+        assignment: { expectedSide: "home" },
+      }),
+    );
+  };
+  const prints: Print[] = [
+    ["t-a", 9, 1],
+    ["t-b", 17, 1],
+    ["t-c", 22, 1],
+    ["t-d", 10, 6],
+  ];
+  async function skate(kind: string) {
+    const drawn = await seed(kind);
+    await db((sql) => {
+      dress(sql, "first", prints);
+      if (kind === "practice") openIce(sql);
+    });
+    return drawn;
+  }
+
+  it.each(["scrimmage", "practice"])(
+    "gives a player themself, by number and color, and staff the team's own people in both, at a %s",
+    async (kind) => {
+      const drawn = await skate(kind);
+      await db((sql) => {
+        expect(whose(granted(sql, "t-a"), drawn)).toEqual(["1"]);
+        // 10 in the other color is somebody else, whom nobody on the team said they are.
+        expect(whose(granted(sql, "t-d"), drawn)).toEqual(["9"]);
+        expect(whose(granted(sql, null, true), drawn)).toEqual(["1", "8", "9"]);
+        expect(whose(granted(sql, "t-e"), drawn)).toEqual([]);
+        // A guest is on their own for staff.
+        sql.exec("DELETE FROM team_players WHERE person_id='t-d'");
+        expect(whose(granted(sql, null, true), drawn)).toEqual(["1", "8"]);
+        expect(whose(granted(sql, "t-d"), drawn)).toEqual(["9"]);
+      });
+    },
+  );
+
+  it("gives nobody the figures of a sweater that two confirmed", async () => {
+    const drawn = await skate("scrimmage");
+    await db((sql) => {
+      const both = () => [
+        whose(granted(sql, "t-a"), drawn),
+        counted(granted(sql, null, true), drawn)[1]?.[0],
+      ];
+      const alone = both();
+      expect(alone).toEqual([["1"], expect.any(Number)]);
+      expect(alone[1]).toBeLessThan(nine[6]);
+      // The other one said so in another review of the same session.
+      job(sql, "again", "first", { kind: "scrimmage", state: "running" });
+      dress(sql, "again", [["t-d", 9, 1]]);
+      const [mine, first] = both();
+      expect(mine).toEqual([]);
+      expect(first).toBeGreaterThan(nine[6]);
+      // Another color is another sweater, and what was withdrawn or is disputed counts no more.
+      dress(sql, "again", [["t-d", 9, 6]]);
+      expect(both()).toEqual(alone);
+      dress(sql, "again", [["t-d", 9, 1]]);
+      expect(both()).not.toEqual(alone);
+      sql.exec("UPDATE hone_numbers SET disputed=1 WHERE job='again'");
+      expect(both()).toEqual(alone);
+      sql.exec("UPDATE hone_numbers SET disputed=0 WHERE job='again'");
+      sql.exec("UPDATE hone_jobs SET state='failed' WHERE id='again'");
+      expect(both()).toEqual(alone);
+      // In the same review: once in a known color, once from before colors were noted.
+      sql.exec(
+        "UPDATE hone_numbers SET number=9,color=0 WHERE job='first' AND person_id='t-d'",
+      );
+      expect(both()[0]).toEqual([]);
+    });
+  });
+
+  // The color that was confirmed can be another than the one that was read.
+  it.each([
+    ["left out", "scrimmage"],
+    ["left out", "practice"],
+    ["forgotten", "scrimmage"],
+    ["forgotten", "practice"],
+  ])(
+    "closes the number of somebody %s in every color, at a %s",
+    async (how, kind) => {
+      const drawn = await skate(kind);
+      await db((sql) => {
+        dress(sql, "first", [["t-a", 9, 6], ...prints.slice(1)]);
+        expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([9, 17]);
+        if (how === "forgotten") forgetFilm(sql, "t-a", now);
+        else
+          sql.exec(
+            "INSERT INTO lineup_excluded(person_id,at) VALUES ('t-a',1)",
+          );
+        expect(wornOn(numbersOf(sql, "t", "game-first"), 1)).toEqual([]);
+        expect(whose(granted(sql, null, true), drawn)).toEqual(["8", "9"]);
+      });
+    },
+  );
+
+  // At open ice a player says themself which sweater is theirs.
+  it("opens nothing to whoever takes a sweater that somebody gave up", async () => {
+    const drawn = await skate("practice");
+    await db((sql) => {
+      expect(whose(granted(sql, "t-a"), drawn)).toEqual(["1"]);
+      const [row] = sql
+        .exec<{ id: string; request: string }>(
+          "SELECT id,request FROM hone_jobs",
+        )
+        .toArray();
+      if (!row) throw new Error("No review");
+      releaseIceJersey(sql, "t-a", row, 9, 1);
+      sql.exec(
+        "UPDATE hone_numbers SET number=9,color=1 WHERE person_id='t-d'",
+      );
+      expect(whose(granted(sql, "t-d"), drawn)).toEqual([]);
+      expect(whose(granted(sql, "t-c"), drawn)).toEqual(["8"]);
+      expect(counted(granted(sql, null, true), drawn)[1]?.[0]).toBeGreaterThan(
+        nine[6],
+      );
     });
   });
 });
@@ -502,6 +890,21 @@ describe("no way back in", () => {
       expect([before, out, forgotten]).not.toContain(state());
     });
   });
+
+  it("closes them in numbers that were read before they asked and are written after", async () => {
+    const drawn = await seed();
+    await db((sql) => {
+      const before = filmRevision(sql, "t", "game-first");
+      const rows = numbersForMaking(sql, "t", "game-first") ?? [];
+      expect(wornOn(rows, 1)).toEqual([9, 17]);
+      forgetFilm(sql, "t-a", now);
+      expect(filmRevision(sql, "t", "game-first")).not.toBe(before);
+      // Whoever does not ask in between writes nothing about them either.
+      expect(writeNumbers(sql, "t", "game-first", rows, drawn)).toBe(true);
+      expect(table(sql).filter(([path]) => path === 1)).toEqual([[1, null]]);
+      hidden(sql, drawn);
+    });
+  });
 });
 
 describe("recordings of a day", () => {
@@ -572,9 +975,59 @@ describe("recordings of a day", () => {
       expect(Object.keys(ask("t-a"))).toEqual(["1"]);
       expect(ask("t-a")[1]?.[1]).toBeLessThanOrEqual(nine[6]);
       expect(Object.keys(ask("t-c"))).toEqual([]);
-      expect(Object.keys(ask(null, true))).toEqual(
-        expect.arrayContaining(["1", "2", "9"]),
+      // 10 and 22 are nobody's who was linked to that day.
+      expect(Object.keys(ask(null, true))).toEqual(["1"]);
+      expect(ask(null, true)[1]?.[1]).toBeGreaterThan(nine[6]);
+      // Somebody who left the team is still themself, and no longer staff's.
+      sql.exec("DELETE FROM team_players WHERE person_id='t-b'");
+      expect(ask(null, true)[1]?.[1]).toBeLessThanOrEqual(nine[6]);
+      expect(Object.keys(ask("t-b"))).toEqual(["1"]);
+    });
+  });
+
+  // Theirs was never noted, and somebody else in 9 was read on the other side.
+  it("gives nobody figures in a sweater whose color was not noted", async () => {
+    const drawn = await twoTeams();
+    await db((sql) => {
+      const ask = (staff = false) =>
+        whose(granted(sql, "t-a", staff, `scrimmage-${day}`), drawn);
+      const rows = read.flatMap((r) =>
+        r[0] === 11 ? [r.with(1, 9) as NumberRow] : [],
       );
+      writeNumbers(sql, "t", folder(blue), rows, drawn);
+      expect(ask()).toEqual([]);
+      sql.exec("DELETE FROM hone_scrimmage_colors WHERE team_id='t'");
+      expect(ask()).toEqual([]);
+      expect(ask(true)).toEqual([]);
+      writeNumbers(sql, "t", folder(blue), read, drawn);
+      expect(ask()).toEqual([]);
+    });
+  });
+
+  it("follows the number of that day's link, never the one in the profile", async () => {
+    const drawn = await twoTeams();
+    await db((sql) => {
+      const ask = (who: string) =>
+        counted(granted(sql, who, false, `scrimmage-${day}`), drawn);
+      const before = [ask("t-a"), ask("t-b"), ask("t-c")];
+      sql.exec("UPDATE people SET number='9' WHERE id IN ('t-b','t-c')");
+      sql.exec("UPDATE people SET number='17' WHERE id='t-a'");
+      expect([ask("t-a"), ask("t-b"), ask("t-c")]).toEqual(before);
+      expect(before[2]).toEqual({});
+    });
+  });
+
+  it("withholds one without a known time", async () => {
+    const drawn = await twoTeams();
+    await db((sql) => {
+      const id = `scrimmage-${day}`;
+      expect(granted(sql, "t-a", false, id)).toBeDefined();
+      for (const change of [{ startsAt: null }, { endsAt: null }]) {
+        const report = { ...blue, ...change } as unknown as ScrimmageReport;
+        importDay(sql, report);
+        expect(granted(sql, "t-a", false, id)).toBeUndefined();
+        expect(writeNumbers(sql, "t", folder(report), read, drawn)).toBe(false);
+      }
     });
   });
 
@@ -588,6 +1041,117 @@ describe("recordings of a day", () => {
       ]);
     });
   });
+
+  // Forgotten once, on the number and the day, whatever recording comes later and whatever color was noted or read.
+  it("closes them in the next recording of that day, in every color", async () => {
+    const drawn = await twoTeams();
+    await db((sql) => {
+      sql.exec("UPDATE hone_scrimmage_colors SET color=3 WHERE number=9");
+      forgetFilm(sql, "t-a", now);
+      expect(wornOn(numbersOf(sql, "t", folder(blue)), 1)).toEqual([]);
+      importDay(sql, again);
+      writeNumbers(sql, "t", folder(again), read, drawn);
+      expect(wornOn(numbersOf(sql, "t", folder(again)), 1)).toEqual([]);
+      const theirs = read.map((r) =>
+        r === nine ? (r.with(2, 6) as NumberRow) : r,
+      );
+      writeNumbers(sql, "t", folder(again), theirs, drawn);
+      expect(wornOn(numbersOf(sql, "t", folder(again)), 1)).toEqual([]);
+      expect(wornOn(numbersOf(sql, "t", folder(again)), 9)).toEqual([22]);
+    });
+  });
+
+  it.each([
+    ["the day it began", day],
+    ["the day it ended", "2030-01-09"],
+  ])(
+    "closes one that runs past midnight for somebody forgotten on %s",
+    async (_, on) => {
+      const drawn = await twoTeams();
+      await db((sql) => {
+        const late = {
+          ...blue,
+          startsAt: Date.parse(`${day}T23:30:00-08:00`) / 1000,
+          endsAt: Date.parse("2030-01-09T00:40:00-08:00") / 1000,
+        };
+        importDay(sql, late);
+        writeNumbers(sql, "t", folder(late), read, drawn);
+        sql.exec("DELETE FROM hone_scrimmage_links WHERE person_id='t-a'");
+        expect(wornOn(numbersOf(sql, "t", folder(late)), 1)).toEqual([9, 17]);
+        // The day after has its own recording, in the evening.
+        const next = {
+          ...blue,
+          date: "2030-01-09",
+          startsAt: late.endsAt + 72_000,
+          endsAt: late.endsAt + 73_000,
+        };
+        sql.exec(
+          "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES ('t','2030-01-09',?)",
+          JSON.stringify(next),
+        );
+        writeNumbers(sql, "t", folder(next), read, drawn);
+        sql.exec(
+          "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES ('t',?,9,'t-a')",
+          on,
+        );
+        forgetFilm(sql, "t-a", now);
+        for (const film of [late, next])
+          expect(wornOn(numbersOf(sql, "t", folder(film)), 1)).toEqual([]);
+      });
+    },
+  );
+
+  // The same people in the same hour, once as a game of the schedule and once as a day's recording.
+  it.each(["game", "recording"])(
+    "closes both films of a session for somebody known from its %s",
+    async (known) => {
+      const drawn = await seed("scrimmage");
+      await db((sql) => {
+        const report = { ...blue, startsAt: start + 60, endsAt: start + 3000 };
+        importDay(sql, { ...report, date: day });
+        writeNumbers(sql, "t", folder(report), read, drawn);
+        sql.exec("DELETE FROM hone_numbers WHERE number=9");
+        if (known === "game")
+          sql.exec(
+            "INSERT INTO hone_numbers(job,number,color,person_id,goalie) VALUES ('first',9,1,'t-a',0)",
+          );
+        else
+          sql.exec(
+            "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES ('t',?,9,'t-a')",
+            day,
+          );
+        expect(wornOn(numbersOf(sql, "t", folder(report)), 1)).toEqual([9, 17]);
+        forgetFilm(sql, "t-a", now);
+        for (const film of [folder(report), "game-first"])
+          expect(wornOn(numbersOf(sql, "t", film), 1)).toEqual([]);
+      });
+    },
+  );
+
+  it.each(["replaced", "changed", "moved to another day", "deleted"])(
+    "has no numbers of a recording that is %s",
+    async (how) => {
+      await twoTeams();
+      await db((sql) => {
+        if (how === "replaced") importDay(sql, again);
+        else if (how === "deleted")
+          sql.exec("DELETE FROM hone_scrimmages WHERE team_id='t'");
+        else {
+          const date = how === "changed" ? day : "2030-01-07";
+          sql.exec(
+            "UPDATE hone_scrimmages SET local_date=?,report=? WHERE team_id='t'",
+            date,
+            JSON.stringify({ ...(how === "changed" ? again : blue), date }),
+          );
+        }
+        expect(
+          sql
+            .exec("SELECT film FROM hone_path_films WHERE recording NOT NULL")
+            .toArray(),
+        ).toEqual([{ film: folder(white, "u") }]);
+      });
+    },
+  );
 
   it("never gives one recording's numbers to another of the same day", async () => {
     const drawn = await twoTeams();
@@ -643,6 +1207,72 @@ describe("the table", () => {
     });
   });
 
+  it("takes no shifts that are not the record's, no numbers without one, and no more than fit", async () => {
+    const drawn = await seed();
+    const { paths, shifts } = drawn;
+    const [first, ...rest] = shifts as [Shift, ...Shift[]];
+    const parts = (...some: Shift["parts"]) => ({
+      ...{ paths, shifts: [{ ...first, parts: some }, ...rest] },
+    });
+    const every = (many: number, path = 5) =>
+      Array.from(
+        { length: many },
+        (_, m): NumberRow => [path, 9, 1, 1, 90, m, m],
+      );
+    const way = (id: number, last = 698) =>
+      [id, "skater", 97, "a", 95, 0, last] as PathRow;
+    // As many paths as one stretch too many needs.
+    const many = Array.from({ length: 51 }, (_, i) => way(i + 1));
+    const long = 240 * 600;
+    await db((sql) => {
+      const before = table(sql);
+      const put = (
+        rows: NumberRow[],
+        record?: Pick<Drawn, "paths" | "shifts">,
+      ) => writeNumbers(sql, "t", "game-first", rows, record);
+      for (const [rows, record] of [
+        [read, undefined],
+        [read, { paths: [], shifts: [] }],
+        [read, parts([99, 50, 450])],
+        [read, parts([1, 40, 450])],
+        [read, parts([1, 50, 700])],
+        [read, parts([1, 450, 50])],
+        // One moment of path 2 in shift 1 and in its own.
+        [read, parts([1, 50, 450], [2, 350, 350])],
+        [every(401), drawn],
+        [
+          [[1, 9, 1, 1, 90, 0, long + 1]],
+          { paths: [way(1, long + 1)], shifts: [] },
+        ],
+        [
+          many
+            .slice(0, 50)
+            .flatMap(([id]) => every(400, id))
+            .concat(every(1, 51)),
+          { paths: many, shifts: [] },
+        ],
+        [
+          [],
+          {
+            paths: many,
+            shifts: many.map(([id]) => ({
+              ...{ ...first, id },
+              parts: every(393, id).map((r) => [id, r[5], r[6]]),
+            })),
+          },
+        ],
+      ] as [NumberRow[], Drawn | undefined][])
+        expect(() => put(rows, record)).toThrow("Not the numbers of a record");
+      expect(table(sql)).toEqual(before);
+      expect(put(every(400), drawn)).toBe(true);
+      expect(
+        put([[1, 9, 1, 1, 90, 0, long]], { paths: [way(1, long)], shifts: [] }),
+      ).toBe(true);
+      expect(put([])).toBe(true);
+      expect(numbersOf(sql, "t", "game-first")).toEqual([]);
+    });
+  });
+
   it("has no row of an opponent's scouting film", async () => {
     const drawn = await seed();
     await db((sql) => {
@@ -678,7 +1308,14 @@ describe("the table", () => {
           game(sql, "first");
           job(sql, "one", "first");
           job(sql, "two", "first");
-          for (const film of ["game-one", "game-two", "scrimmage-x"])
+          sql.exec(
+            "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES ('t','2030-01-08',?)",
+            JSON.stringify(scrimmageFixture("2030-01-08")),
+          );
+          const day = filmOf(
+            historyPrefix(guildId, "t", scrimmageFixture("2030-01-08")),
+          );
+          for (const film of ["game-one", "game-two", "scrimmage-x", day])
             sql.exec(
               "INSERT INTO hone_forgotten(team_id,film,number,color,at) VALUES ('t',?,9,1,1)",
               film,
@@ -695,9 +1332,17 @@ describe("the table", () => {
         ).toHaveLength(2);
         expect(table(sql)).toEqual([]);
         expect(
-          sql.exec("SELECT film FROM hone_forgotten ORDER BY film").toArray(),
+          sql
+            .exec("SELECT film,color FROM hone_forgotten ORDER BY film")
+            .toArray(),
         ).toEqual(
-          last ? [{ film: "game-first" }, { film: "scrimmage-x" }] : [],
+          last
+            ? [
+                { film: "day-2030-01-08", color: 0 },
+                { film: "game-first", color: 1 },
+                { film: "scrimmage-x", color: 1 },
+              ]
+            : [],
         );
       },
     );
@@ -705,26 +1350,50 @@ describe("the table", () => {
 });
 
 describe("the same player over shifts", () => {
-  it("joins a number in one color, and nobody who is on the ice twice", async () => {
-    const { record, shifts } = await opened();
-    const groups = (rows: NumberRow[], all = shifts) =>
-      samePlayer(carry(record, all, rows), all).map((ids) => [...ids].sort());
-    // 10 on one side is not 10 on the other.
-    expect(groups(read)).toEqual(expect.arrayContaining([[2], [8], [9]]));
-    const blue = read.map((r) =>
-      r[0] === 11 ? (r.with(2, 1) as NumberRow) : r,
-    );
-    expect(groups(blue)).toContainEqual([2, 9]);
-    // Somebody else in 10 at the same time: the one it was read on most keeps it, and none when that is not clear.
-    const twice: NumberRow[] = [
-      ...blue.filter((r) => r[0] !== 4),
-      [4, 10, 1, 50, 94, 110, 400],
-    ];
-    expect(groups(twice).flat()).not.toContain(2);
-    expect(groups(twice).flat()).not.toContain(4);
-    const side = shifts.map((s) => (s.id === 4 ? { ...s, side: "a" } : s));
-    const ours = groups(twice, side as Shift[]).flat();
-    expect(ours).toContain(4);
-    expect(ours).not.toContain(2);
+  it("joins a number in our color, and nobody who is on the ice twice", async () => {
+    const { record, shifts } = await seed();
+    await db((sql) => {
+      const groups = (
+        rows: NumberRow[],
+        all = shifts,
+        grant = granted(sql, null, true),
+      ) =>
+        figuresOf({ ...grant, numbers: rows }, record, all)
+          .players.map((ids) => [...ids].sort())
+          .sort();
+      // 10 on one side is not 10 on the other, whom nobody joins. 9 and 17 share shift 1.
+      expect(groups(read)).toEqual([[2], [5], [8]]);
+      const blue = read.map((r) =>
+        r[0] === 11 ? (r.with(2, 1) as NumberRow) : r,
+      );
+      expect(groups(blue)).toContainEqual([2, 9]);
+      expect(groups(blue, shifts, granted(sql, "t-d"))).toEqual([[2, 9]]);
+      expect(groups(blue, shifts, granted(sql, "t-c"))).toEqual([[8]]);
+      // Somebody else in 10 at the same time: the one it was read on most keeps it, and none when that is not clear.
+      const twice: NumberRow[] = [
+        ...blue.filter((r) => r[0] !== 4),
+        [4, 10, 1, 50, 94, 110, 400],
+      ];
+      expect(groups(twice).flat()).not.toContain(2);
+      expect(groups(twice).flat()).not.toContain(4);
+      const side = shifts.map((s) => (s.id === 4 ? { ...s, side: "a" } : s));
+      const ours = groups(twice, side as Shift[]).flat();
+      expect(ours).toContain(4);
+      expect(ours).not.toContain(2);
+      // The same for a stretch of a shift that two numbers share.
+      const nines: NumberRow[] = [
+        ...read.filter((r) => r[0] !== 4),
+        [4, 9, 1, 50, 94, 110, 400],
+      ];
+      const at = (rows: NumberRow[], path: number, moment: number) =>
+        figuresOf(
+          { ...granted(sql, "t-a"), numbers: rows },
+          record,
+          shifts,
+        ).theirs(path, moment / 10);
+      expect(at(read, 1, 150)).toBe(true);
+      expect(at(nines, 1, 150)).toBe(false);
+      expect(at(nines, 4, 150)).toBe(false);
+    });
   });
 });

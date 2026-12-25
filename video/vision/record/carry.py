@@ -78,7 +78,7 @@ def _worn(rows: list[NumberRow]) -> _Worn:
     if any(r.number is None for r in rows):
         return _Worn([], None)
     rows = sorted(rows, key=lambda r: (r.first, r.path))
-    if len({r.number for r in rows}) != 1 or sum(r.reads for r in rows) < ENOUGH:
+    if len({(r.number, r.color) for r in rows}) != 1 or sum(r.reads for r in rows) < ENOUGH:
         return _Worn(rows, None)
     return _Worn(rows, max(rows, key=lambda r: r.reads))
 

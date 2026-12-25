@@ -1,4 +1,6 @@
 import { InputError } from "../../errors";
+import { localDate } from "../../local-time";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import { printColor, printNumber } from "./replay-print";
 import { historyPrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
@@ -11,10 +13,10 @@ export type Mark = { number: number; color: number };
 
 /**
  * The sweaters of forgotten players. A review's marks are its game's, under `game-<game>`: every camera and every later
- * review shows the same people, so they stay as long as the game does. A review without a game stands alone, under its
- * own id. A recording's marks are under its folder, `scrimmage-<hash>`, and go with its files. Never the date: two teams
- * can skate on one day, and a day can be imported again with another recording. No person. Color 0 is a color nobody
- * knows, and stands for every sweater with that number.
+ * review shows the same people, so they stay as long as the game does. A recording's marks are its day's, under
+ * `day-<date>`: a day can be imported again with another recording, and they were there all the same. That can hide
+ * somebody else with that number on that day. A review without a game has both, its own id and its day. No person. Color
+ * 0 stands for every sweater with that number, and every new mark has it: what was noted and what is read can differ.
  */
 export function initForgotten(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_forgotten (
@@ -57,38 +59,60 @@ const installed = (sql: Sql) =>
     )
     .toArray().length > 0;
 
-/** The name a film's marks are under. */
-const markName = (sql: Sql, team: string, film: string) => {
-  const [row] = sql
-    .exec<{ game: string }>(
-      "SELECT coalesce(game_id,id) game FROM hone_jobs WHERE team_id=? AND 'game-'||id=?",
-      team,
-      film,
-    )
-    .toArray();
-  return row ? `game-${row.game}` : film;
-};
-
 /** The folder's own name does not depend on the server. `report` holds at least what `recording` keeps. */
 export const recordingFolder = (team: string, report: string) =>
   filmFolder(historyPrefix("", team, JSON.parse(report) as ScrimmageReport));
 
-/** Every name that shows the same people: a scrimmage's recording and the reviews of its game. */
-export function markNames(sql: Sql, team: string, film: string) {
-  const name = markName(sql, team, film);
-  const same = sql
-    .exec<{ game: string; report: string }>(
-      `SELECT 'game-'||g.id game,${recording("s")} report FROM games g
-        JOIN hone_scrimmages s ON ${sameSession}
-        WHERE g.team_id=?1 AND ${hasRecording("s")}
-          AND (?2 NOT LIKE 'game-%' OR 'game-'||g.id=?2)`,
+type Clock = { date?: string; startsAt: number; endsAt: number };
+/** The days a recording lies on in Los Angeles: two when it runs past midnight. */
+function daysOf({ date, startsAt, endsAt }: Clock) {
+  const first = Math.floor(startsAt);
+  const last = Math.max(first, Math.ceil(endsAt) - 1);
+  const days = [first, last].map((at) => localDate(at, DEFAULT_TIMEZONE));
+  return [...(date ? [date] : []), ...days].map((day) => `day-${day}`);
+}
+
+/** A team's recordings: the folder of each, and the names of its days and of the games it is a film of. */
+const recordingsOf = (sql: Sql, team: string) =>
+  sql
+    .exec<{ report: string; games: string }>(
+      `SELECT ${recording("s")} report,
+          (SELECT json_group_array('game-'||g.id) FROM games g WHERE ${sameSession}) games
+        FROM hone_scrimmages s WHERE s.team_id=? AND ${hasRecording("s")}`,
       team,
-      name,
     )
     .toArray()
-    .map((row) => [row.game, recordingFolder(team, row.report)])
-    .filter((names) => names.includes(name));
-  return [...new Set([name, ...same.flat()])];
+    .map(({ report, games }) => ({
+      folder: recordingFolder(team, report),
+      same: [
+        ...daysOf(JSON.parse(report) as Clock),
+        ...(JSON.parse(games) as string[]),
+      ],
+    }));
+
+/** Every name the marks of a film are under. */
+export function markNames(
+  sql: Sql,
+  team: string,
+  film: string,
+  recordings = recordingsOf(sql, team),
+) {
+  const [job] = sql
+    .exec<Clock & { game: string; alone: number }>(
+      `SELECT coalesce(game_id,id) game,game_id IS NULL alone,starts_at startsAt,coalesce(ends_at,starts_at+1) endsAt
+        FROM hone_jobs WHERE team_id=? AND 'game-'||id=?`,
+      team,
+      film,
+    )
+    .toArray();
+  const name = job ? `game-${job.game}` : film;
+  const names = new Set([name, ...(job?.alone ? daysOf(job) : [])]);
+  for (const { folder, same } of recordings) {
+    if (folder === film) names.delete(film);
+    if (folder === film || same.includes(name))
+      for (const one of same) names.add(one);
+  }
+  return [...names];
 }
 
 /** The sweaters nobody may be told from in this film. */
@@ -131,31 +155,16 @@ export type Sweater = Mark & { team_id: string; film: string };
 /** Every sweater these people were linked to in film, also where the link is disputed. `people` is a list in JSON. */
 export function sweatersOf(sql: Sql, people: string): Sweater[] {
   const theirs = "IN (SELECT value FROM json_each(?1))";
-  return [
-    ...sql
-      .exec<Sweater>(
-        `SELECT j.team_id,'game-'||n.job film,n.number,n.color FROM hone_numbers n
-          JOIN hone_jobs j ON j.id=n.job WHERE n.person_id ${theirs}`,
-        people,
-      )
-      .toArray(),
-    ...sql
-      .exec<Mark & { team_id: string; report: string }>(
-        `SELECT s.team_id,n.number,coalesce(c.color,0) color,${recording("s")} report
-          FROM hone_scrimmages s JOIN (
-            SELECT team_id,local_date,number FROM hone_scrimmage_links WHERE person_id ${theirs}
-            UNION SELECT r.team_id,r.local_date,r.number FROM hone_scrimmage_roster r JOIN player_league_links k
-              ON r.slot->>0=k.provider AND r.slot->>1=k.league_ref AND r.slot->>4=k.player_ref WHERE k.person_id ${theirs}
-          ) n USING(team_id,local_date) LEFT JOIN hone_scrimmage_colors c USING(team_id,local_date,number)
-          WHERE ${hasRecording("s")}`,
-        people,
-      )
-      .toArray()
-      .map(({ report, ...s }) => ({
-        ...s,
-        film: recordingFolder(s.team_id, report),
-      })),
-  ];
+  return sql
+    .exec<Sweater>(
+      `SELECT j.team_id,'game-'||n.job film,n.number,0 color FROM hone_numbers n
+          JOIN hone_jobs j ON j.id=n.job WHERE n.person_id ${theirs}
+        UNION SELECT team_id,'day-'||local_date,number,0 FROM hone_scrimmage_links WHERE person_id ${theirs}
+        UNION SELECT r.team_id,'day-'||r.local_date,r.number,0 FROM hone_scrimmage_roster r JOIN player_league_links k
+          ON r.slot->>0=k.provider AND r.slot->>1=k.league_ref AND r.slot->>4=k.player_ref WHERE k.person_id ${theirs}`,
+      people,
+    )
+    .toArray();
 }
 
 /** The marks of a film, and the sweaters of everybody who is left out of film by now, under any id they were joined to. */
@@ -170,11 +179,15 @@ export function hiddenIn(sql: Sql, team: string, film: string): Mark[] {
       ) SELECT json_group_array(id) people FROM every`,
     )
     .toArray();
-  const names = new Set(markNames(sql, team, film));
-  const theirs = sweatersOf(sql, out?.people ?? "[]").filter(
-    (s) =>
-      s.team_id === team &&
-      markNames(sql, team, s.film).some((name) => names.has(name)),
+  const some = sweatersOf(sql, out?.people ?? "[]").filter(
+    (s) => s.team_id === team,
+  );
+  const recordings = some.length ? recordingsOf(sql, team) : [];
+  const names = new Set(
+    some.length ? markNames(sql, team, film, recordings) : [],
+  );
+  const theirs = some.filter((s) =>
+    markNames(sql, team, s.film, recordings).some((name) => names.has(name)),
   );
   const all = [...forgottenIn(sql, team, film), ...theirs].map(
     ({ number, color }) => ({ number, color }),
@@ -188,7 +201,7 @@ export function hiddenIn(sql: Sql, team: string, film: string): Mark[] {
     .sort((a, b) => a.number - b.number || a.color - b.color);
 }
 
-/** After a film's files are gone. A game that is still there keeps its marks for its next review. */
+/** After a film's files are gone. A game that is still there keeps its marks for its next review, and a day always does. */
 export function dropMarks(sql: Sql, team: string, film: string) {
   if (installed(sql))
     sql.exec(
@@ -200,7 +213,10 @@ export function dropMarks(sql: Sql, team: string, film: string) {
     );
 }
 
-/** Before this step a review's marks had its own name. Now they are its game's, and go when the game does. */
+/**
+ * Before this step a review's marks had its own name and a recording's its folder's. Now they are the game's, and go when
+ * it does, and the day's, in every color.
+ */
 export function marksOfGames(sql: Sql) {
   sql.exec(`UPDATE OR IGNORE hone_forgotten SET film='game-'||j.game_id FROM hone_jobs j
       WHERE j.team_id=hone_forgotten.team_id AND 'game-'||j.id=hone_forgotten.film AND j.game_id IS NOT NULL;
@@ -209,6 +225,21 @@ export function marksOfGames(sql: Sql) {
     CREATE TRIGGER IF NOT EXISTS hone_forgotten_game AFTER DELETE ON games BEGIN
       DELETE FROM hone_forgotten WHERE team_id=OLD.team_id AND film='game-'||OLD.id;
     END`);
+  for (const { at, ...mark } of sql
+    .exec<Sweater & { at: number }>(
+      "SELECT team_id,film,number,color,at FROM hone_forgotten",
+    )
+    .toArray()) {
+    const names = markNames(sql, mark.team_id, mark.film);
+    const moved = !names.includes(mark.film);
+    markForgotten(sql, moved ? { ...mark, color: 0 } : mark, at);
+    if (moved)
+      sql.exec(
+        "DELETE FROM hone_forgotten WHERE team_id=? AND film=?",
+        mark.team_id,
+        mark.film,
+      );
+  }
 }
 
 /** Whether a sweater is one of these. A color nobody knows, on either side, is every color. */

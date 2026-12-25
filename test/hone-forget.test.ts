@@ -10,6 +10,7 @@ import {
 } from "../src/team/coaching/evidence";
 import { forgetFilm, inFilm, LEFT } from "../src/team/coaching/forget";
 import { applyPractice, practiceState } from "../src/team/coaching/practice";
+import type { PathRow } from "../src/team/coaching/record/form";
 import { writeNumbers } from "../src/team/coaching/record/numbers";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import { historyPrefix } from "../src/team/coaching/replays";
@@ -57,6 +58,8 @@ const merging = (payload: Record<string, unknown>) =>
     ),
   );
 
+/** A path on which a number was read from 1.0 to 2.0. */
+const skated = (id: number): PathRow => [id, "skater", 97, "a", 95, 10, 20];
 const read = (patch: Partial<Read> = {}): Read => ({
   metric: "press2",
   side: "home",
@@ -245,10 +248,21 @@ async function seed() {
     );
     // Their number, a teammate's, and the same number on somebody else in another game.
     for (const job of ["first", "second"])
-      writeNumbers(sql, "t", `game-${job}`, [
-        [1, 85, 1, 9, 95, 10, 20],
-        [2, 71, 1, 9, 95, 10, 20],
-      ]);
+      writeNumbers(
+        sql,
+        "t",
+        `game-${job}`,
+        [
+          [1, 85, 1, 9, 95, 10, 20],
+          [2, 71, 1, 9, 95, 10, 20],
+        ],
+        { paths: [1, 2].map(skated), shifts: [] },
+      );
+    // They said by hand who 71 is.
+    sql.exec(
+      "UPDATE hone_paths SET corrected_by=?,corrected_at=1 WHERE film='game-first' AND path=2",
+      userId,
+    );
   });
   for (const job of ["first", "second"])
     for (const { id } of cuts)
@@ -357,12 +371,15 @@ it("takes a player out of the film and leaves the team's clips and everybody els
 
   // The sweater is off its path in this film, and stays on the one in the other.
   expect(
-    await all("SELECT film,path,number FROM hone_paths ORDER BY film,path"),
+    await all(
+      'SELECT film,path,number,corrected_by "by",corrected_at at FROM hone_paths ORDER BY film,path',
+    ),
   ).toEqual([
-    { film: "game-first", path: 1, number: null },
-    { film: "game-first", path: 2, number: 71 },
-    { film: "game-second", path: 1, number: 85 },
-    { film: "game-second", path: 2, number: 71 },
+    { film: "game-first", path: 1, number: null, by: null, at: null },
+    // It stays corrected, and no longer says by whom.
+    { film: "game-first", path: 2, number: 71, by: "gone", at: 1 },
+    { film: "game-second", path: 1, number: 85, by: null, at: null },
+    { film: "game-second", path: 2, number: 71, by: null, at: null },
   ]);
 
   // Every cut that shows them by themselves is gone, also where somebody else was seen. The rest stays, without them.
@@ -1084,8 +1101,6 @@ const recorded = (id: string): ScrimmageReport => {
 const blue = recorded("test-blue01");
 const again = recorded("test-blue02");
 const white = recorded("test-white1");
-const folder = (report: ScrimmageReport, team = "t") =>
-  historyPrefix(guildId, team, report).split("/").at(-2);
 const importDay = (report: ScrimmageReport, team = "t") =>
   db((sql) =>
     sql.exec(
@@ -1206,25 +1221,27 @@ async function twoTeams() {
   });
 }
 
-it("leaves a mark in the film they were in, not in another team's of the same day", async () => {
+it("leaves a mark on the day of a recording and in the game they were in, not for another team", async () => {
   await twoTeams();
   await setStudy("t", `scrimmage-${day}`);
   await setStudy("u", `scrimmage-${day}`);
   await forget();
   const left = [
+    // A day without a recording is marked as well: one can still come.
+    { team_id: "t", film: "day-2030-01-01", number: 85, color: 0, at: 1 },
+    { team_id: "t", film: `day-${day}`, number: 8, color: 0, at: 1 },
     { team_id: "t", film: "game-first", number: 85, color: 0, at: 1 },
-    { team_id: "t", film: folder(blue), number: 8, color: 9, at: 1 },
   ];
   expect(await marks()).toEqual(left);
   expect(await studyOf("u", `scrimmage-${day}`)).toEqual(studied());
 
-  // The sweater is gone alone and in every pair. Nothing else is.
+  // The number is gone alone and in every pair, in every color: what was noted and what was read can differ.
   const { motion, lessons, progress } = studied();
   const cleared = {
     motion: {
-      jerseys: [motion.jerseys[0], motion.jerseys[2]],
-      pairs: [motion.pairs[2], motion.pairs[3]],
-      routes: [motion.routes[0], motion.routes[2]],
+      jerseys: [motion.jerseys[0]],
+      pairs: [motion.pairs[2]],
+      routes: [motion.routes[0]],
     },
     lessons: {
       ...lessons,
@@ -1234,7 +1251,7 @@ it("leaves a mark in the film they were in, not in another team's of the same da
       ...progress,
       live: [{ key: 900 }],
       reads: { 2: { number: 0, color: 9 } },
-      jerseys: { size: 2, rows: { 900: [1], 308: [3] } },
+      jerseys: { size: 1, rows: { 900: [1] } },
       pairs: { size: 1, rows: { 90017: [3] } },
     },
   };
@@ -1252,7 +1269,7 @@ it("clears a number of no known color in every color", async () => {
   await forget();
   expect(await marks()).toContainEqual({
     team_id: "t",
-    film: folder(blue),
+    film: `day-${day}`,
     number: 8,
     color: 0,
     at: 1,
@@ -1335,27 +1352,27 @@ it("keeps them out of a film that is being read, and of the same film read again
   expect(forgotten).toBe(true);
   await importDay(blue);
   await cleanUp();
-  expect((await marks()).map((m) => m.film)).toContain(folder(blue));
+  expect((await marks()).map((m) => m.film)).toContain(`day-${day}`);
   await putReplay(blue);
   expect(await study()).toEqual([[0], []]);
 });
 
-it("does not carry the mark to another recording of the same day", async () => {
+it("keeps them out of another recording of the same day, whenever it comes", async () => {
   await twoTeams();
   await forget();
+  const left = await marks();
   await importDay(again);
   await putReplay(again);
-  expect(await study()).toEqual([[0, 8], [[0, 8]]]);
+  expect(await study()).toEqual([[0], []]);
   await cleanUp();
-  // It went with its own film.
-  expect((await marks()).map((m) => m.film)).toEqual(["game-first"]);
+  expect(await marks()).toEqual(left);
 });
 
 it("keeps the marks of a withdrawn game as long as the game is there", async () => {
   await seed();
   await forget();
   const left = await marks();
-  expect(left).toHaveLength(1);
+  expect(left.map((m) => m.film)).toEqual(["day-2030-01-01", "game-first"]);
   await db((sql) =>
     sql.exec("UPDATE hone_jobs SET state='withdrawn' WHERE id='first'"),
   );
@@ -1366,5 +1383,5 @@ it("keeps the marks of a withdrawn game as long as the game is there", async () 
       sql.exec(`DELETE FROM ${table} WHERE game_id='first'`);
     sql.exec("DELETE FROM games WHERE id='first'");
   });
-  expect(await marks()).toEqual([]);
+  expect((await marks()).map((m) => m.film)).toEqual(["day-2030-01-01"]);
 });

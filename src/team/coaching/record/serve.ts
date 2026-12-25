@@ -1,5 +1,5 @@
 import { missing, privateHeaders } from "../../../replay-route";
-import { type Carried, carry, type NumberRow, sentShifts } from "./carry";
+import { type NumberRow, sentShifts } from "./carry";
 import { partFile, recordHead, recordPart } from "./feet";
 import {
   type Head,
@@ -12,7 +12,7 @@ import {
   type Shift,
   sentHead,
 } from "./form";
-import { figureAt, pathsOf, type RecordGrant, theirs } from "./grant";
+import { figuresOf, type Readers, type RecordGrant } from "./grant";
 import { type GameRecord, openRecord } from "./judge";
 
 const words = ["id", "team", "guild", "record", "minute"];
@@ -31,7 +31,7 @@ const packed = async (value: unknown) =>
     ).arrayBuffer(),
   );
 
-type Worn = { shifts: Shift[]; rows: readonly NumberRow[]; carried: Carried };
+type Worn = { shifts: Shift[]; rows: readonly NumberRow[]; readers: Readers };
 /** The numbers on the shifts of a record. Nothing: nobody's figures can be told. */
 async function worn(
   bucket: R2Bucket,
@@ -44,7 +44,7 @@ async function worn(
   if (!shifts) return;
   try {
     const some = shifts as Shift[];
-    return { shifts: some, rows, carried: carry(record, some, rows) };
+    return { shifts: some, rows, readers: figuresOf(grant, record, some) };
   } catch {
     return;
   }
@@ -74,7 +74,7 @@ async function movement(
   for (const { id, parts } of all.shifts)
     for (const [path, from, to] of parts)
       for (let m = Math.max(from, first); m <= Math.min(to, last); m++)
-        if (figureAt(grant, all.carried, id, m / RATE))
+        if (all.readers.figure(id, m / RATE))
           open.set(path, (open.get(path) ?? new Set()).add(m - first));
   return (rows as MoveMinute[]).flatMap((row) => {
     const moments = open.get(row.id);
@@ -92,12 +92,12 @@ async function movement(
 }
 
 /** A play about one player only to who may see their figures. In the team's plays everybody else has no name. */
-function playsFor(grant: RecordGrant, all: Worn | undefined, plays: Play[]) {
+function playsFor(all: Worn | undefined, plays: Play[]) {
   return plays.flatMap((play) => {
     const his = (path: number) => {
       if (!all) return false;
       for (let m = play.from; m <= play.to; m++)
-        if (!theirs(grant, all.carried, path, m / RATE)) return false;
+        if (!all.readers.theirs(path, m / RATE)) return false;
       return true;
     };
     if (play.about !== null && !his(play.about)) return [];
@@ -147,19 +147,16 @@ export async function recordResponse(
   if (name === "head" || name === "shifts" || name === "plays") {
     const record = openRecord(head, {});
     const all = await worn(bucket, grant, head, record);
-    if (name === "head") {
-      const paths = (figures: RecordGrant["figures"]) =>
-        all ? pathsOf(figures, all.carried, all.shifts, all.rows) : [];
+    if (name === "head")
       return told({
         ...sentHead(head),
-        figures: paths(grant.figures),
-        today: grant.today === "all" ? "all" : paths(grant.today),
+        figures: all?.readers.paths ?? [],
+        today: all?.readers.today ?? (grant.today === "all" ? "all" : []),
       });
-    }
     if (name === "shifts")
       return all ? packed(sentShifts(all.shifts, all.rows, record)) : missing();
     const plays = await recordPart(bucket, prefix, head, "plays");
-    return plays ? packed(playsFor(grant, all, plays as Play[])) : missing();
+    return plays ? packed(playsFor(all, plays as Play[])) : missing();
   }
   const data = await partFile(bucket, prefix, head, name, n);
   return data ? file(data) : missing();

@@ -73,6 +73,7 @@ const ACTED: [table: string, column: string, where: string][] = [
     "actor_id",
     `actor_id ${ACCOUNTS} AND subject IN ${FILM_SUBJECTS}`,
   ],
+  ["hone_paths", "corrected_by", `corrected_by ${ACCOUNTS}`],
 ];
 const LINKED = {
   hone_numbers: `person_id ${THEIRS}`,

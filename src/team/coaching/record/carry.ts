@@ -100,8 +100,8 @@ export function checkRows(rows: readonly NumberRow[]): NumberRow[] {
 function worn(some: NumberRow[]): Worn {
   if (some.some((r) => r[1] === null)) return NOBODY;
   const rows = [...some].sort((a, b) => a[5] - b[5] || a[0] - b[0]);
-  if (new Set(rows.map((r) => r[1])).size !== 1 || readings(rows) < enough)
-    return { rows, one: null };
+  const worn = new Set(rows.map((r) => `${r[1]}/${r[2]}`));
+  if (worn.size !== 1 || readings(rows) < enough) return { rows, one: null };
   return { rows, one: rows.reduce((a, b) => (b[3] > a[3] ? b : a)) };
 }
 

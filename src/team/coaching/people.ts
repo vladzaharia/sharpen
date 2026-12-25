@@ -73,7 +73,10 @@ export function releaseIceJersey(
   const ink = (request.assignment.numbers as IceInk[]).find(
     (p) => p.number === number && p.color === color,
   );
-  if (ink) delete ink.automatic;
+  if (ink) {
+    delete ink.automatic;
+    ink.released = true;
+  }
   sql.exec(
     "UPDATE hone_jobs SET request=?,revision=revision+1 WHERE id=?",
     JSON.stringify(request),

@@ -104,6 +104,27 @@ describe("whose moment it is", () => {
     }
   });
 
+  // The same number, first in one color and then in the other, is two people.
+  it("gives nobody the time between two colors", async () => {
+    const { record, shifts } = await opened();
+    const all = carry(
+      record,
+      shifts,
+      rows.map(
+        (r): NumberRow =>
+          r[0] === 1 && r[1] === 17 ? [1, 9, 6, r[3], r[4], r[5], r[6]] : r,
+      ),
+    );
+    expect(all.whole(1)).toBeNull();
+    for (const [at, color] of [
+      [12, 1],
+      [60, 6],
+    ] as const)
+      expect(all.of(1, at)).toMatchObject({ number: 9, color });
+    expect(all.of(1, 30)).toMatchObject({ number: null, sure: null });
+    expect(all.himself(1, 30)).toBeNull();
+  });
+
   it("puts a number on one player of a side at a time", async () => {
     const { record, shifts } = await opened();
     const twice = rows.map(
