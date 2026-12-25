@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+// Fails when `how` or `off` of a game's record is read outside the two record
+// folders. What may be judged and what may be shown is asked of the opened
+// record, so a filled-in place can never count. Before scanning, it checks that
+// planted reads are caught and clean ones are left alone.
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const HOMES = ["video/vision/record/", "src/team/coaching/record/"];
+// Hone is where a record can be at hand. Elsewhere `how` is another word.
+const NEAR = /^(src\/team\/coaching|web\/apps\/hone|video)\//;
+
+const LISTS =
+  "at|length|slice|map|filter|reduce|forEach|every|some|find|findIndex|indexOf|includes|entries|values|join|charAt|split|startsWith|endsWith";
+const RULES = {
+  ts: [
+    // The types that hold the lists, and the lists by name.
+    /\b(PathMinute|MoveMinute)\b/,
+    /\.\s*how\b(?!\s*\()/,
+    /\[\s*["'`](how|off)["'`]\s*\]/,
+    // By id it is a table of what is switched off, by moment the list.
+    new RegExp(
+      `\\boff\\s*(\\?\\.)?\\s*\\[(?!id\\])|\\boff\\s*\\??\\.\\s*(${LISTS})\\b`,
+    ),
+    // Taken out of a row, there or in a function's head; off under another name.
+    /\{[^{}]*\bhow\b[^{}]*\}\s*(=(?!=|>)|of\b)/,
+    /\(\s*\{[^{}]*\bhow\b[^{}]*\}\s*(:(?![^()]*\bhow\??:(?!\s*string))[^()]*)?\)\s*(=>|\{)/,
+    /\{[^{}]*\boff\s*:\s*\w+[^{}]*\}\s*(=(?!=|>)(?![^;\n]*\b(spot|rink|cam|values)\b)|of\b)/,
+    /\(\s*\{[^{}]*\boff\s*:\s*\w+[^{}]*\}\s*(:[^()]*)?\)\s*(=>|\{)/,
+    /\.\.\.\s*[\w.]+\.off\b/,
+  ],
+  py: [
+    /\b(PathMinute|MoveMinute)\b/,
+    /(?<!values)(?<!\[["'](?:rink|cam|values)["']\])\s*\[\s*["'](how|off)["']\s*\](?!\s*=(?!=))/,
+    /(?<!values)(?<!\[["'](?:rink|cam|values)["']\])\.(get|pop)\(\s*["'](how|off)["']/,
+    /itemgetter\([^)]*["'](how|off)["']/,
+    /\bcase\b[^\n]*["'](how|off)["']\s*:/,
+  ],
+};
+// Unpacked files are `unknown` (`object` in Python): they are handed on, not
+// looked into. A file that unpacks or checks them may go through the parts and
+// their files, but not give them a form or go through a row's fields.
+const RECORD = /\brecord[/.](form|judge)\b|\brecord import (form|judge)\b/;
+const HOLDS =
+  /\b(unpackPart|validPart|checkParts|Loaded|unpack|check_part|check_parts)\b/;
+const KEYS = "(?!(?:i|n|m|id|at|name|part|minute)\\s*\\])[a-z_]\\w*";
+const WHOLE = "(?!(?:[\\w.]+\\.)?(?:parts|files|loaded|minutes)\\s*\\))";
+const HELD = {
+  ts: [
+    new RegExp(`\\bObject\\s*\\.\\s*(values|entries)\\(\\s*${WHOLE}`),
+    new RegExp(`[\\w)\\]]\\s*(\\?\\.)?\\[\\s*${KEYS}\\s*\\]`),
+    /\bas\s+(any\b|Record\s*<\s*string|\{)/,
+  ],
+  py: [
+    /(?<!\b(?:parts|files|loaded|minutes))\.(values|items)\(\)/,
+    new RegExp(`[\\w)\\]]\\[\\s*${KEYS}\\s*\\]`),
+  ],
+};
+const PLANTED = {
+  ts: [
+    'if (row.how[i] === "s") count++;',
+    "const seen = row.how;",
+    'row["off"]',
+    "const feet = row.off[i] / 10;",
+    "row.off.map((n) => n / 10)",
+    "const { id, how } = row;",
+    "for (const { how, x } of rows)",
+    "import type { PathMinute } from './record/form';",
+    "Math.max(...row.off)",
+    "const { how: letters } = row;",
+    "const { id, off: feet } = row;",
+    "for (const { off: feet } of rows)",
+    "rows.map(({ id, how }) => how)",
+    "rows.map(({ off: feet }) => feet)",
+    "function one({ how }: Row) {",
+    "function one({ how }: { how: string }) {",
+    "import { unpackPart } from './record/form';\nObject.values(row)",
+    "import { unpackPart } from './record/form';\nObject.entries(rows[0])",
+    "import { unpackPart } from './record/form';\nrow[k]",
+    "import { unpackPart } from './record/form';\nrow as any",
+    "import type { Loaded } from './record/form';\nloaded.places as { x: number[] }",
+  ],
+  py: [
+    'if row["how"][i] == "s":',
+    "feet = row['off'][i] / 10",
+    'row.get("how")',
+    "from .record.form import PathMinute",
+    'rows.sort(key=itemgetter("off"))',
+    'case {"id": id, "how": letters}:',
+    "case {'off': feet}:",
+    "from vision.record.form import unpack\nfor k, v in row.items(): pass",
+    "from vision.record.form import unpack\nlist(row.values())",
+    "from vision.record.form import unpack\nrow[k]",
+  ],
+};
+const CLEAN = {
+  ts: [
+    "const near = spot.off < 2;",
+    "head.rink.off.middle",
+    "head.cam.off",
+    "// how it is known: row.how[i]",
+    "const { x, y, off } = spot;",
+    "play.values.off",
+    "disabled={off[id]}",
+    "function Failed({ how }: { how: Remark }) {",
+    "const { off: feet } = spot;",
+    'draw({ how: "fast", off: 2 });',
+    "import { unpackPart } from './record/form';\nObject.entries(head.parts); files[n]",
+    "Object.values(row); row[k]",
+  ],
+  py: [
+    "spot.off < 2",
+    'head["rink"]["off"]["ends"]',
+    'head["cam"]["off"]',
+    'values["off"]',
+    'play["values"]["off"]',
+    '{"off": len(left), "on": len(came)}',
+    '# row["how"]',
+    "from vision.record.form import unpack\nfor n, file in files.items(): parts[name][n] = file",
+    "row.items(); row[k]",
+  ],
+};
+
+/** Comments are blanked, and keep their lines. */
+const bare = (source, kind) =>
+  source.replace(
+    kind === "ts"
+      ? /\/\*[\s\S]*?\*\/|(?<![:"'`\\])\/\/[^\n]*/g
+      : /(?<=^|\s)#[^\n]*/g,
+    (comment) => comment.replace(/[^\n]/g, " "),
+  );
+const reads = (source, kind) => {
+  const code = bare(source, kind);
+  const rules = [
+    ...RULES[kind],
+    ...(RECORD.test(code) && HOLDS.test(code) ? HELD[kind] : []),
+  ];
+  return rules.flatMap((rule) =>
+    [...code.matchAll(new RegExp(rule, "g"))].map(
+      ({ index }) => code.slice(0, index).split("\n").length,
+    ),
+  );
+};
+
+const wrong = ["ts", "py"].flatMap((kind) => [
+  ...PLANTED[kind]
+    .filter((code) => !reads(code, kind).length)
+    .map((code) => `missed: ${code}`),
+  ...CLEAN[kind]
+    .filter((code) => reads(code, kind).length)
+    .map((code) => `refused: ${code}`),
+]);
+if (wrong.length) {
+  console.error(
+    `check-record-readers: the guard is wrong:\n${wrong.join("\n")}`,
+  );
+  process.exit(1);
+}
+
+const root = join(import.meta.dirname, "..");
+const files = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory())
+      return ["node_modules", "tests", "generated", ".venv"].includes(
+        entry.name,
+      )
+        ? []
+        : files(path);
+    return /(?<!\.test)\.(tsx?|mjs|js|py)$/.test(entry.name) ? [path] : [];
+  });
+const found = [];
+let homes = 0;
+for (const path of ["src", "web", "video"].flatMap((dir) =>
+  files(join(root, dir)),
+)) {
+  const name = relative(root, path).split("\\").join("/");
+  if (HOMES.some((home) => name.startsWith(home))) {
+    homes++;
+    continue;
+  }
+  const source = readFileSync(path, "utf8");
+  if (!NEAR.test(name) && !RECORD.test(source)) continue;
+  const lines = reads(source, name.endsWith(".py") ? "py" : "ts");
+  found.push(...new Set(lines.map((line) => `${name}:${line}`)));
+}
+if (found.length || !homes) {
+  console.error(
+    homes
+      ? `check-record-readers: read outside the record; ask judge, movement, show or present:\n${found.join("\n")}`
+      : "check-record-readers: the record's folders are missing",
+  );
+  process.exit(1);
+}
