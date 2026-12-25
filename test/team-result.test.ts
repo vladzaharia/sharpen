@@ -982,13 +982,17 @@ describe("what a changed sheet asks of the Captain", () => {
       league: ["1 4:12 germaine hollander", "jonesy 0 G 1 A 6 PIM"],
       yours: ["1 4:12 jonesy", "jonesy 0 G 1 A 8 PIM"],
       sheet: {
-        players: [{ name: "Germaine" }, { name: "Jonesy" }],
+        players: [
+          { name: "Germaine" },
+          { name: "Jonesy" },
+          { name: "Hollander" },
+        ],
         goalies: [],
       } as never,
     });
     expect(changes.map((one) => `${one.label}: ${one.value}`)).toEqual([
-      "Goal, period 1 4:12: Germaine hollander, was Jonesy",
-      "Jonesy: 0 goals, 1 assist, 6 penalty minutes, was 0 goals, 1 assist, 8 penalty minutes",
+      "Goal, period 1 4:12: Germaine from Hollander, was Jonesy",
+      "Jonesy: 6 penalty minutes, was 8 penalty minutes",
     ]);
   });
 });

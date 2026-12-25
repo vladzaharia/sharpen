@@ -1,6 +1,7 @@
 /** After a game: its score, who was there and the MVP. The same calls as Rally. */
 
 import { SCORE_WORDS } from "../../copy";
+import { gameDateTime, weekdayOf } from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import type { Core } from "../../core/module";
 import { forget, heldAs, hold, remember } from "../../discord/held";
@@ -76,10 +77,7 @@ export function own(context: TeamContext, gameId: string): Allowed {
 }
 
 const weekday = (game: CardGame) =>
-  new Intl.DateTimeFormat("en-US", {
-    weekday: "short",
-    timeZone: game.time_zone,
-  }).format(game.starts_at * 1000);
+  weekdayOf(gameDateTime(game.starts_at, game.time_zone));
 
 /* ---- the score */
 type How = "REG" | "OT" | "SO";

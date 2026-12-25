@@ -2435,7 +2435,7 @@ export const SCORE_WORDS = {
 /** The league's sheet against ours, to the Captain. */
 export const SHEET_WORDS = {
   ask: (team: string, n: number, day: string) =>
-    `${team}: the league changed ${n === 1 ? "1 line" : `${n} lines`} of ${day}’s sheet. Take ${n === 1 ? "it" : "them"}?`,
+    `${team}: the league changed ${n === 1 ? "1 line" : `${n} lines`} of the sheet for ${day}`,
   take: (n: number) => (n === 1 ? "Take it" : `Take all ${n}`),
   open: "Open the sheet",
   goal: (period: string, clock: string) =>
@@ -2445,6 +2445,7 @@ export const SHEET_WORDS = {
     `${assists} ${assists === 1 ? "assist" : "assists"}`,
     `${minutes} penalty ${minutes === 1 ? "minute" : "minutes"}`,
   ],
+  from: (scorer: string, assists: string) => `${scorer} from ${assists}`,
   against: (n: number) => `${n} against`,
   in: "on the sheet",
   was: (now: string | undefined, before: string | undefined) =>

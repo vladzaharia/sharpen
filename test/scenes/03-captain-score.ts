@@ -2,7 +2,7 @@
 
 import { fogHawks, id, onTeam, WED } from "./03-captain-answers";
 import { type Bench, stored } from "./bench";
-import { answers, club, type Person, TEAM } from "./club";
+import { answers, club, PEOPLE, type Person, TEAM } from "./club";
 import type { Scene } from "./scene";
 
 const PLAYERS: Person[] = [
@@ -22,14 +22,14 @@ const scored = (bench: Bench) =>
   bench.inServer((_, sql) => {
     sql.exec(
       "UPDATE games SET status = 'final', goals_for = 4, goals_against = 2, result = 'W', result_source = 'ca', result_by = ? WHERE id = ?",
-      "1",
+      PEOPLE.Dolo.id,
       WED,
     );
   });
 
 const night = club(
   "2026-12-23T23:30",
-  onTeam(...PLAYERS),
+  onTeam(...PLAYERS, "Dolo"),
   fogHawks,
   answers(Object.fromEntries(PLAYERS.map((p) => [p, "in"])), WED),
   scored,
@@ -47,12 +47,12 @@ const corrected = (bench: Bench) =>
         league: [
           "3 2:40 germaine hollander",
           "jonesy 0 G 1 A 6 PIM",
-          "4 9:02 wu hollander",
+          "2 9:02 wu hollander",
         ],
         yours: [
           "3 2:40 jonesy hollander",
           "jonesy 0 G 1 A 8 PIM",
-          "4 9:02 wu ",
+          "2 9:02 wu ",
         ],
         sheet: {
           players: ["Germaine", "Jonesy", "Hollander", "Wu"].map((name) => ({

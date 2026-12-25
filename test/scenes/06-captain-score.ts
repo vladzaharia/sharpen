@@ -1,14 +1,14 @@
-/** A score that somebody else entered while her form was open. */
+/** A score that somebody else entered while his form was open. */
 
 import { fogHawks, id, onTeam, WED } from "./03-captain-answers";
 import { stored } from "./bench";
-import { club } from "./club";
+import { club, PEOPLE } from "./club";
 import type { Scene } from "./scene";
 
 export default [
   {
     page: "06",
-    title: "What she typed is kept",
+    title: "What he typed is kept",
     ...stored(
       club("2026-12-23T22:58", onTeam("Hollander", "Dolo"), fogHawks),
       async (b) => {
@@ -16,7 +16,7 @@ export default [
         await b.inServer((_, sql) => {
           sql.exec(
             "UPDATE games SET status = 'final', goals_for = 3, goals_against = 2, result = 'W', result_source = 'ca', result_by = ? WHERE id = ?",
-            "1",
+            PEOPLE.Dolo.id,
             WED,
           );
         });
