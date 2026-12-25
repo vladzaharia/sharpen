@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { Group, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import type {
@@ -7,9 +9,10 @@ import type {
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { camera as filmCamera } from "../lens";
-import { filmView, ofRink, project } from "./camera";
+import { camPlace, filmView, framed, ofRink, project, type V3 } from "./camera";
 import { type Env, lanes, open3d, type SpaceProps } from "./floor";
-import source from "./space.tsx?raw";
+import { scene } from "./seen";
+import { Words } from "./space";
 
 const head = madeUp.head as unknown as SentHead;
 
@@ -41,6 +44,8 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     drawn: 0,
     freed: [] as string[],
     tags: [] as string[],
+    kinds: [] as string[],
+    toggled: 0,
   };
   const frames = new Map<number, (at: number) => void>();
   let last = 0;
@@ -77,6 +82,7 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     look: (id) => ({
       side: id === 1 ? "a" : "b",
       kind: "skater",
+      kindSure: 100,
       color: 1,
       number: id,
       sure: 100,
@@ -85,6 +91,7 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     moved: [],
     move: (one) => void (one && said.moved.push(one)),
     failed: () => void said.failed++,
+    toggle: () => void said.toggled++,
     ...over,
   };
   const stage = open3d(
@@ -94,6 +101,7 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     {
       tags: (tags) => {
         said.tags = tags.map((t) => t.text);
+        said.kinds = tags.map((t) => t.kind);
       },
       turned() {},
       settled: (high) => void said.settled.push(high),
@@ -106,6 +114,10 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     frames.clear();
     for (const frame of due) frame(at);
   };
+  // Frames until nothing is left to draw.
+  const rest = () => {
+    for (let i = 1; frames.size && i < 500; i++) run(i * 100);
+  };
   const send = (type: string, more: object = {}) =>
     canvas.dispatchEvent(Object.assign(new Event(type), more));
   // The pixel where somebody's sweater is drawn.
@@ -116,7 +128,11 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     );
     return { clientX: ((p.x + 1) / 2) * 1600, clientY: ((1 - p.y) / 2) * 900 };
   };
-  return { stage, said, frames, props, run, send, where };
+  const tap = (at: object) => {
+    send("pointerdown", { pointerId: 1, ...at });
+    send("pointerup", { pointerId: 1, ...at });
+  };
+  return { stage, said, frames, props, run, rest, send, tap, where };
 }
 
 describe("3D view", () => {
@@ -162,11 +178,12 @@ describe("3D view", () => {
     stage?.update({ ...props, now: 1.1 });
     stage?.update({ ...props, now: 1.2 });
     expect(frames.size).toBe(1);
-    run();
+    for (let i = 1; frames.size && i < 500; i++) run(i * 100);
+    const before = said.drawn;
     send("pointerdown", { pointerId: 1, clientX: 20, clientY: 20 });
     send("pointermove", { pointerId: 1, clientX: 80, clientY: 20 });
     run();
-    expect(said.drawn).toBe(3);
+    expect(said.drawn).toBe(before + 1);
     expect(frames.size).toBe(0);
   });
 
@@ -211,14 +228,28 @@ describe("3D view", () => {
     expect(failed).toBe(1);
   });
 
-  it("chooses with a tap on a sweater and lets go with one beside", () => {
+  it("chooses with a tap on a sweater, and lets go with a second", () => {
+    const first = world();
+    first.run();
+    first.tap(first.where(2));
+    first.tap({ clientX: 3, clientY: 3 });
+    expect(first.said.chosen).toEqual([2]);
+    expect(first.said.toggled).toBe(1);
+    const again = world({ chosen: 2 });
+    again.run();
+    again.tap(again.where(2));
+    expect(again.said.chosen).toEqual([undefined]);
+  });
+
+  it("takes nothing from the right mouse button", () => {
     const { said, send, where, run } = world();
     run();
-    for (const at of [where(2), { clientX: 3, clientY: 3 }]) {
-      send("pointerdown", { pointerId: 1, ...at });
-      send("pointerup", { pointerId: 1, ...at });
-    }
-    expect(said.chosen).toEqual([2, undefined]);
+    const at = { ...where(1), pointerType: "mouse", button: 2 };
+    send("pointerdown", { pointerId: 1, ...at });
+    send("pointermove", { pointerId: 1, ...at, clientX: at.clientX + 40 });
+    send("pointerup", { pointerId: 1, ...at });
+    expect(said.moved).toEqual([]);
+    expect(said.chosen).toEqual([]);
   });
 
   it("moves a player by dragging, only while paused", () => {
@@ -232,38 +263,156 @@ describe("3D view", () => {
     }
   });
 
-  it("moves the chosen player a foot with the arrows, five with shift", () => {
-    const { said, send, run } = world({ chosen: 1 });
+  it("holds the view still under a player who is moved", () => {
+    const { stage, said, props, run, rest, send, where } = world({
+      chosen: 1,
+    });
     run();
-    send("keydown", { key: "ArrowRight" });
-    send("keydown", { key: "ArrowUp", shiftKey: true });
-    expect(said.moved).toEqual([
+    send("pointerdown", { pointerId: 1, clientX: 20, clientY: 20 });
+    send("pointermove", { pointerId: 1, clientX: 200, clientY: 20 });
+    send("pointerup", { pointerId: 1, clientX: 200, clientY: 20 });
+    rest();
+    if (!stage) throw new Error("no stage");
+    const before = stage.camera.position.clone();
+    stage.update({ ...props, moved: [{ id: 1, at: [150, 60] }] });
+    rest();
+    expect(stage.camera.position.distanceTo(before)).toBeLessThan(1e-9);
+    expect(said.moved).toEqual([]);
+    expect(where(1)).toBeDefined();
+  });
+
+  it("steps a player a foot or five as the arrows say, only paused", () => {
+    const paused = world({ chosen: 1 });
+    paused.run();
+    paused.stage?.nudge(1, [1, 0]);
+    paused.stage?.nudge(1, [0, -5]);
+    expect(paused.said.moved).toEqual([
       { id: 1, at: [101, 40] },
       { id: 1, at: [100, 45] },
     ]);
+    const playing = world({ playing: true });
+    playing.run();
+    playing.stage?.nudge(1, [1, 0]);
+    expect(playing.said.moved).toEqual([]);
   });
 
-  it("writes the speed of the chosen one and the distances it is given", () => {
-    const speed = world({ chosen: 1 });
-    speed.run();
-    expect(speed.said.tags).toEqual(["7 mph"]);
-    const moved = world({
-      moved: [{ id: 1, at: [150, 40] }],
-      around: { net: 39, near: [{ id: 2, feet: 40 }], lanes: [] },
+  it("shows a speed for our own side alone, and only where allowed", () => {
+    const speeds = (over: Partial<SpaceProps>) => {
+      const w = world(over);
+      w.run();
+      return [w.said.tags, w.said.kinds];
+    };
+    expect(speeds({ ours: "a", chosen: 1 })).toEqual([["7 mph"], ["speed"]]);
+    // An opponent picked: his is not shown, ours is not marked.
+    expect(speeds({ ours: "a", chosen: 2 })).toEqual([["7 mph"], ["feet"]]);
+    expect(speeds({ ours: "a", figures: [2] })).toEqual([[], []]);
+    expect(speeds({ ours: null, chosen: 1 })).toEqual([[], []]);
+    expect(speeds({ chosen: 1 })).toEqual([[], []]);
+  });
+
+  it("writes the same distances as the view from above", () => {
+    const moved = [{ id: 1, at: [150, 40] as XY }];
+    const w = world({ moved });
+    w.run();
+    const found = scene({ ...w.props });
+    expect(found.tags.length).toBe(2);
+    expect(w.said.tags.sort()).toEqual(
+      found.tags.map((t) => `${t.text} ${t.unit}`).sort(),
+    );
+  });
+
+  it("says that a team is not known under a resting pointer", () => {
+    const w = world({
+      look: () => ({
+        side: null,
+        kind: "skater",
+        kindSure: 100,
+        color: null,
+        number: null,
+        sure: 0,
+      }),
     });
-    moved.run();
-    expect(moved.said.tags).toEqual(["40 ft", "39 ft"]);
+    w.run();
+    w.send("pointermove", {
+      pointerId: 9,
+      pointerType: "mouse",
+      ...w.where(1),
+    });
+    w.run();
+    expect(w.said.tags).toContain("Team not known");
+    w.send("pointerleave", { pointerType: "mouse" });
+    w.run();
+    expect(w.said.tags).not.toContain("Team not known");
+  });
+
+  it("fills the picture with the players under little black", () => {
+    for (const [w, h] of [
+      [390, 293],
+      [820, 500],
+      [1440, 700],
+    ] as const) {
+      const rim: V3[] = [];
+      for (let x = 0; x <= head.rink.length; x += 4)
+        for (const y of [0, head.rink.width])
+          rim.push(ofRink([x, y], head.rink, 4));
+      const players = [
+        ofRink([60, 30], head.rink),
+        ofRink([120, 55], head.rink),
+      ];
+      const view = framed(camPlace(head), players, rim, w / h);
+      const spots = players.map((p) => project(view, w / h, p));
+      for (const spot of spots) {
+        expect(spot?.[0]).toBeGreaterThan(0);
+        expect(spot?.[0]).toBeLessThan(1);
+        expect(spot?.[1]).toBeGreaterThan(0);
+        expect(spot?.[1]).toBeLessThan(1);
+      }
+      const across = Math.abs(
+        (spots[0]?.[0] as number) - (spots[1]?.[0] as number),
+      );
+      expect(across).toBeGreaterThan(0.45);
+    }
+  });
+
+  it("follows the play calmly, and stays with reduced motion", () => {
+    for (const reduced of [false, true]) {
+      const { stage, props, run, rest, frames } = world({}, reduced);
+      run();
+      if (!stage) throw new Error("no stage");
+      const facing = () => stage.camera.getWorldDirection(new Vector3());
+      const start = facing();
+      stage.update({ ...props, playing: true, now: 6 });
+      run(100);
+      const first = facing().angleTo(start);
+      rest();
+      const whole = facing().angleTo(start);
+      expect(frames.size).toBe(0);
+      if (reduced) expect(whole).toBeCloseTo(0);
+      else {
+        expect(whole).toBeGreaterThan(0.05);
+        expect(first).toBeLessThan(whole / 2);
+      }
+    }
   });
 
   it("draws open lanes whole and closed ones short of the opponent", () => {
     const far = (open: boolean) => {
       const marks = new Group();
+      const width = head.rink.width;
       lanes(
         marks,
-        [20, 40],
-        { net: 0, near: [], lanes: [{ to: 2, feet: 40, open }] },
-        () => [60, 40],
-        [[40, 41]],
+        {
+          trail: [],
+          lanes: [
+            {
+              to: 2,
+              from: [20, width - 40],
+              end: [open ? 60 : 38, width - 40],
+              open,
+            },
+          ],
+        },
+        width,
       );
       let x = 0;
       for (const mesh of marks.children) {
@@ -298,12 +447,39 @@ describe("3D view", () => {
     expect(rising.stage?.camera.position.x).toBeCloseTo(0);
     expect(rising.stage?.camera.position.z).toBeCloseTo(0);
   });
+});
 
-  it("loads the drawing code only when it is opened", () => {
-    expect(source).not.toMatch(/from "three/);
-    expect(source).not.toMatch(
-      /^import (?!type).*"\.\/(floor|player|sweater)"/m,
+describe("3D view's words", () => {
+  const words = (over: Partial<SpaceProps>) =>
+    renderToStaticMarkup(
+      createElement(Words, {
+        props: { ...world().props, ...over },
+        places: [
+          { id: 1, x: 10, y: 20 },
+          { id: 2, x: 30, y: 40 },
+        ],
+        nudge() {},
+      }),
     );
-    expect(source).toContain('import("./floor")');
+
+  it("offers each player to the keyboard while paused", () => {
+    const paused = words({ ours: "a", chosen: 1 });
+    expect(paused).toContain('aria-label="1, ours, 7 mph. Move"');
+    expect(paused).toContain('aria-label="2, theirs. Move"');
+    expect(paused).toContain('aria-pressed="true"');
+    expect(words({ playing: true })).not.toContain("<button");
+  });
+
+  it("counts the hidden", () => {
+    const some: GameRecord = {
+      ...record,
+      present: (at) => ({ ids: at === 1 ? [1] : [1, 2], seen: 2 }),
+    };
+    expect(words({ record: some })).toContain("1 hidden");
+    expect(words({})).not.toContain("hidden</div>");
+  });
+
+  it("says the distances after a move as the view from above does", () => {
+    expect(words({ moved: [{ id: 1, at: [150, 40] }] })).toContain("Net ");
   });
 });

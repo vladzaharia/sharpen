@@ -10,7 +10,7 @@ import {
 } from "../../../../../src/team/coaching/record/form";
 import { openRecord } from "../../../../../src/team/coaching/record/judge";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
-import { filmUntil, movedBy, Switch } from "./pictures";
+import { movedBy, Switch } from "./pictures";
 
 const head = sentHead(madeUp.head as unknown as Head);
 const read = async () => {
@@ -66,15 +66,6 @@ describe("the three pictures of a replay", () => {
     expect(off(html)).toBe(2);
     expect(html).toContain("From above");
     expect(html).toContain("Only film until 0:37");
-  });
-
-  it("finds the next moment anybody is on the record", () => {
-    const record = (from: number) =>
-      ({
-        present: (t: number) => ({ ids: t >= from ? [1] : [] }),
-      }) as unknown as Parameters<typeof filmUntil>[0];
-    expect(filmUntil(record(12.3), 10)).toBe(12.5);
-    expect(filmUntil(record(500), 10)).toBeUndefined();
   });
 
   it("says how far a moved player stands from his place", async () => {

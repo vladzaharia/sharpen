@@ -105,13 +105,92 @@ export function aimed(pos: V3, at: V3, fov: number): View {
   return { pos, right, up: cross(back, right), back, fov };
 }
 
-/** Without the film's own picture: from the camera's place toward the play. */
-export function homeView(head: SentHead, at: XY, aspect: number): View {
-  const wide = (aspect > 1 ? 62 : 44) * RAD;
+/** The most of the picture that may be empty above the boards. */
+const SKY = 0.16;
+
+/**
+ * From the camera's place toward the players, near enough that they fill the
+ * picture. `rim` is the top of the boards: where much black would stand above
+ * it, the view looks further down.
+ */
+export function framed(
+  pos: V3,
+  players: V3[],
+  rim: V3[],
+  aspect: number,
+): View {
+  // In bearings from the camera and not in the picture's own plane, so that
+  // somebody almost underneath cannot throw the whole view off.
+  const range = (all: number[]) => [Math.min(...all), Math.max(...all)];
+  const ways = players
+    .flatMap((p) => [p, [p[0], 4.5, p[2]] as V3])
+    .map((p) => sub(p, pos));
+  const [left, right] = range(ways.map(([x, , z]) => Math.atan2(x, -z))) as [
+    number,
+    number,
+  ];
+  const [low, high] = range(
+    ways.map(([x, y, z]) => Math.atan2(y, Math.hypot(x, z))),
+  ) as [number, number];
+  const across = (left + right) / 2;
+  const down = (low + high) / 2;
+  const far =
+    ways.reduce((sum, way) => sum + Math.hypot(...way), 0) / ways.length;
+  // Never so near that one player alone fills it: 36 ft across at least.
+  const half = clamp(
+    Math.max(
+      Math.tan(Math.min(1.4, ((right - left) / 2) * 1.12)) / aspect,
+      Math.tan(Math.min(1.4, ((high - low) / 2) * 1.25)),
+      18 / far / aspect,
+    ),
+    0.05,
+    0.8,
+  );
+  let view = aimed(
+    pos,
+    add(pos, [
+      Math.sin(across) * Math.cos(down),
+      Math.sin(down),
+      -Math.cos(across) * Math.cos(down),
+    ]),
+    (2 * Math.atan(half)) / RAD,
+  );
+  const seen = (p: V3): [number, number] | null => {
+    const d = sub(p, pos);
+    const depth = -dot(d, view.back);
+    return depth > 0.1
+      ? [dot(d, view.right) / depth, dot(d, view.up) / depth]
+      : null;
+  };
+  for (let i = 0; i < 2; i++) {
+    // Column by column, how far down the boards begin.
+    const top: number[] = [];
+    for (const p of rim) {
+      const at = seen(p);
+      if (!at) continue;
+      const column = Math.floor((at[0] / (half * aspect) / 2 + 0.5) * 12);
+      if (column < 0 || column > 11) continue;
+      const y = 0.5 - at[1] / half / 2;
+      top[column] = Math.min(top[column] ?? 1, y);
+    }
+    const black = Math.max(0, ...top.filter((y) => y !== undefined));
+    if (black <= SKY) break;
+    const way = add(
+      times(view.back, -1),
+      times(view.up, -(black - SKY) * 2 * half),
+    );
+    view = aimed(pos, add(pos, way), view.fov);
+  }
+  return view;
+}
+
+/** Part of the way from one level view to another from the same place. */
+export function toward(from: View, to: View, part: number): View {
+  const back = unit(add(times(from.back, 1 - part), times(to.back, part)));
   return aimed(
-    camPlace(head),
-    ofRink(at, head.rink, 2),
-    (2 * Math.atan(Math.tan(wide / 2) / aspect)) / RAD,
+    to.pos,
+    sub(to.pos, back),
+    from.fov + (to.fov - from.fov) * part,
   );
 }
 

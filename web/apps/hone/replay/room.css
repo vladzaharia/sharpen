@@ -934,12 +934,9 @@
     min-height: 0;
   }
   .hone-room__over .hone-world__all,
-  .hone-room__over .hone-world__hidden {
+  .hone-room__over .hone-world__hidden,
+  .hone-room__over .hone-space__hidden {
     top: calc(var(--r) + 8px);
-  }
-  .hone-room__over > .hone-world__hidden {
-    position: absolute;
-    right: 0;
   }
   .hone-room__over .hone-space__home {
     bottom: calc(var(--r) + 8px);
@@ -949,7 +946,8 @@
     clip-path: none;
   }
   .hone-room__over:is(.hone-room[data-full] *) .hone-world__all,
-  .hone-room__over:is(.hone-room[data-full] *) .hone-world__hidden {
+  .hone-room__over:is(.hone-room[data-full] *) .hone-world__hidden,
+  .hone-room__over:is(.hone-room[data-full] *) .hone-space__hidden {
     top: 8px;
   }
   .hone-room__over > .hone-room__moved {

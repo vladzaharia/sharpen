@@ -1,8 +1,10 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { SpaceProps, Stage, Tag } from "./floor";
+import { step } from "./move";
+import { nextSeen, note, said, scene, who } from "./seen";
 import "./space.css";
 
-export type { Around, SpaceProps } from "./floor";
+export type { SpaceProps } from "./floor";
 
 /** Fetches the 3D view's own code, once. */
 export const load3d = () => import("./floor");
@@ -24,23 +26,112 @@ export function Tags({ tags }: { tags: Tag[] }): ReactNode {
   ));
 }
 
+/** Whether nothing else in the picture changes what was found. */
+function useFound(props: SpaceProps) {
+  const { record, head, now, playing, chosen } = props;
+  const { look, figures, moved, ours, mine } = props;
+  return useMemo(
+    () =>
+      scene({
+        record,
+        head,
+        now,
+        playing,
+        chosen,
+        look,
+        figures,
+        moved,
+        ours,
+        mine,
+      }),
+    [record, head, now, playing, chosen, look, figures, moved, ours, mine],
+  );
+}
+
+type Place = { id: number; x: number; y: number };
+
+/** What the drawing cannot say: the count of the hidden, a button for each
+ * player for the keyboard, and the last move in words. */
+export function Words({
+  props,
+  places,
+  nudge,
+}: {
+  props: SpaceProps;
+  places: Place[];
+  nudge(id: number, by: [number, number]): void;
+}) {
+  const found = useFound(props);
+  const { record, now, say, ours, chosen, moved } = props;
+  const gap = found.skaters.length === 0;
+  const line = note(found, gap ? nextSeen(record, now) : undefined);
+  const told = useRef("");
+  useEffect(() => {
+    const next = `${gap}${line}`;
+    if (next === told.current) return;
+    told.current = next;
+    say?.(line, gap);
+  }, [say, line, gap]);
+  const last = found.skaters.find((one) => one.id === moved.at(-1)?.id);
+  return (
+    <>
+      {!!found.hidden && (
+        <div className="hone-space__hidden">{found.hidden} hidden</div>
+      )}
+      {!props.playing &&
+        !props.high &&
+        // Listed by player, so the tab order holds.
+        found.skaters.map((one) => {
+          const at = places.find((place) => place.id === one.id);
+          if (!at) return null;
+          const speed = found.tags.find(
+            (tag) => tag.id === one.id && tag.unit === "mph",
+          );
+          return (
+            <button
+              key={one.id}
+              type="button"
+              className="hone-space__grab"
+              style={{ left: at.x, top: at.y }}
+              aria-label={`${who(one, ours)}${one.known === "hollow" ? ", not seen" : ""}${speed ? `, ${speed.text} mph` : ""}. Move`}
+              aria-pressed={one.chosen}
+              onClick={() =>
+                props.choose(one.id === chosen ? undefined : one.id)
+              }
+              onKeyDown={(event) => {
+                const by = step(event.key, event.shiftKey);
+                if (!by) return;
+                event.preventDefault();
+                nudge(one.id, by);
+              }}
+            />
+          );
+        })}
+      <p className="hone-space__said" role="status">
+        {said(found, ours, last)}
+      </p>
+    </>
+  );
+}
+
 export function Space(props: SpaceProps) {
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const latest = useRef(props);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [places, setPlaces] = useState<Place[]>([]);
   const [turned, setTurned] = useState(false);
   latest.current = props;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a stage belongs to one record; later props reach it through update.
+  // A stage lives as long as the view of one game: a new minute of the record
+  // only changes what it reads, through update.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the game's head is why it is opened anew.
   useEffect(() => {
     const holder = box.current;
     if (!holder) return;
     let gone = false;
     // A canvas of its own each time: a freed context is never given out again.
     const canvas = document.createElement("canvas");
-    canvas.tabIndex = 0;
-    canvas.setAttribute("role", "application");
     canvas.setAttribute("aria-label", "3D");
     holder.insertBefore(canvas, holder.firstChild);
     load3d().then(
@@ -51,11 +142,16 @@ export function Space(props: SpaceProps) {
             setTags((now) =>
               JSON.stringify(now) === JSON.stringify(next) ? now : next,
             ),
+          places: (next) =>
+            setPlaces((now) =>
+              JSON.stringify(now) === JSON.stringify(next) ? now : next,
+            ),
           turned: setTurned,
           settled: (high) => latest.current.settled?.(high),
           fail: () => {
             canvas.hidden = true;
             setTags([]);
+            setPlaces([]);
             setTurned(false);
             latest.current.failed?.();
           },
@@ -72,7 +168,7 @@ export function Space(props: SpaceProps) {
       stage.current = null;
       canvas.remove();
     };
-  }, [props.record]);
+  }, [props.head]);
 
   useEffect(() => {
     stage.current?.update(props);
@@ -83,6 +179,11 @@ export function Space(props: SpaceProps) {
       <div className="hone-space__tags">
         <Tags tags={tags} />
       </div>
+      <Words
+        props={props}
+        places={places}
+        nudge={(id, by) => stage.current?.nudge(id, by)}
+      />
       {turned && !props.high && (
         <button
           type="button"

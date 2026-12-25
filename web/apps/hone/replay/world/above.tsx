@@ -16,7 +16,6 @@ import type {
   SentHead,
   XY,
 } from "../../../../../src/team/coaching/record/form";
-import { replayClock } from "../clock";
 import { crease, Spots } from "./markings";
 import { fingers, step } from "./move";
 import {
@@ -25,13 +24,18 @@ import {
   cloth,
   ease,
   inkOn,
+  nextSeen,
+  note,
   type Part,
   place,
   playPart,
   type Scene,
   type Skater,
+  said,
   scene,
+  sureEnough,
   type Tag,
+  who,
   widen,
 } from "./seen";
 import type { Look, Moved, ViewProps } from "./view";
@@ -42,8 +46,6 @@ const shirt =
 const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
 /** Width of the shirt in the units it is drawn in. */
 const units = 50;
-/** Below this a number is drawn faint and said to be unsure. */
-const sureEnough = 95;
 
 const Rink = memo(function Rink({
   length,
@@ -287,37 +289,6 @@ function Tags({
   });
 }
 
-/** A player in words: whose he is, and his number as sure as it was read. */
-function who(one: Skater, ours?: "a" | "b" | null) {
-  const { kind, side, number, sure } = one.look;
-  if (kind === "official") return "Official";
-  const name = number === null ? "Player" : String(number);
-  const whose = !side
-    ? ""
-    : ours
-      ? side === ours
-        ? ", ours"
-        : ", theirs"
-      : `, side ${side === "a" ? 1 : 2}`;
-  const doubt = number !== null && sure < sureEnough ? ", number not sure" : "";
-  return `${name}${whose}${doubt}`;
-}
-
-/** What the last move changed, said once for a screen reader. */
-function said(found: Scene, ours?: "a" | "b" | null, last?: Skater) {
-  if (!last) return "";
-  const name = (id: number) =>
-    who(found.skaters.find((one) => one.id === id) ?? last, ours);
-  return [
-    ...found.tags.map((tag) =>
-      tag.net ? `Net ${tag.text} ft.` : `${name(tag.id)}: ${tag.text} ft away.`,
-    ),
-    ...found.lanes.map(
-      (lane) => `Line to ${name(lane.to)}: ${lane.open ? "open" : "closed"}.`,
-    ),
-  ].join(" ");
-}
-
 export type AboveProps = ViewProps & {
   /** The reader's own side: speed tags are kept to it. */
   ours?: "a" | "b" | null;
@@ -331,9 +302,6 @@ export type AboveProps = ViewProps & {
   /** The stage before it is measured. */
   size?: { w: number; h: number };
 };
-
-/** Seconds ahead in which the next moment with somebody is looked for. */
-const ahead = 90;
 
 export function Above(props: AboveProps) {
   const { record, head, now, playing, chosen, moved } = props;
@@ -560,23 +528,16 @@ export function Above(props: AboveProps) {
   }, []);
 
   const gap = found.skaters.length === 0;
-  const hollow = found.skaters.some((one) => one.known === "hollow");
   // Looked for again when the film has passed it, or has gone back.
   const until = useRef<{ from: number; at: number }>(undefined);
   const known = until.current;
   if (!gap || (known && (now < known.from || now >= known.at)))
     until.current = undefined;
-  if (gap && !until.current)
-    for (let t = 1; t <= ahead * 2; t++)
-      if (record.present(now + t / 2).ids.length) {
-        until.current = { from: now, at: now + t / 2 };
-        break;
-      }
-  const line = gap
-    ? until.current && `Only film until ${replayClock(until.current.at)}`
-    : hollow
-      ? "Hollow: not seen"
-      : undefined;
+  if (gap && !until.current) {
+    const at = nextSeen(record, now);
+    if (at !== undefined) until.current = { from: now, at };
+  }
+  const line = note(found, until.current?.at);
   const { say } = props;
   const told = useRef<string>("");
   useEffect(() => {

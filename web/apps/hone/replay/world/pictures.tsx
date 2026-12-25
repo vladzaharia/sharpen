@@ -4,7 +4,8 @@ import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import { replayClock } from "../clock";
 import { Above } from "./above";
 import { useRecord } from "./load";
-import { around, moves } from "./move";
+import { moves } from "./move";
+import { nextSeen } from "./seen";
 import type { Space as SpaceView } from "./space";
 import type { Moved } from "./view";
 
@@ -14,12 +15,6 @@ const names: Record<Picture, string> = {
   above: "From above",
   space: "3D",
 };
-
-/** The next moment, in half seconds, at which anybody is on the record. */
-export function filmUntil(record: GameRecord, now: number) {
-  for (let t = 1; t <= 240; t++)
-    if (record.present(now + t / 2).ids.length) return now + t / 2;
-}
 
 /** Whether this device can draw in three dimensions. */
 function drawable() {
@@ -107,6 +102,8 @@ export function usePictures({
   const [rising, rise] = useState(false);
   const [three, has] = useState(drawable);
   const asked = useRef(0);
+  // What the view on screen has to say: an outline, or nothing to draw.
+  const [said, say] = useState<string>();
   if (record && had !== id) keep(id);
   if (away && wanted !== "film") want("film");
 
@@ -162,18 +159,13 @@ export function usePictures({
       });
   }
 
-  const hollow =
-    shown !== "film" &&
-    !!record?.present(now).ids.some((one) => {
-      return record.show(one, now)?.as === "hollow";
-    });
-  const until = gap && record ? filmUntil(record, now) : undefined;
+  const until = gap && record ? nextSeen(record, now) : undefined;
   const line =
     until !== undefined
       ? `Only film until ${replayClock(until)}`
-      : hollow
-        ? "Hollow: not seen"
-        : undefined;
+      : shown === "film"
+        ? undefined
+        : said;
 
   const last = moved.at(-1);
   const far = record && last ? movedBy(record, now, last) : undefined;
@@ -203,60 +195,32 @@ export function usePictures({
     };
   // A reader with figures of their own reads them as their side's.
   const own = figures === "all" ? undefined : figures[0];
+  const seen = view && {
+    ...view,
+    ours: own === undefined ? undefined : look(own, now).side,
+    mine: own,
+    say,
+    toggle,
+  };
   let over = null;
-  if (view && shown === "above")
+  if (seen && shown === "above") over = <Above {...seen} />;
+  else if (seen && shown === "space" && Space)
     over = (
-      <Above
-        {...view}
-        ours={own === undefined ? undefined : look(own, now).side}
-        mine={own}
-        toggle={toggle}
+      <Space
+        {...seen}
+        high={rising}
+        settled={(high) => {
+          if (!high || !rising) return;
+          rise(false);
+          want("above");
+        }}
+        failed={() => {
+          has(false);
+          rise(false);
+          want("film");
+        }}
       />
     );
-  else if (view && shown === "space" && Space) {
-    const unseen = view.record
-      .present(now)
-      .ids.filter((one) => !view.record.show(one, now)).length;
-    const near =
-      last &&
-      around(
-        view.record,
-        now,
-        last.id,
-        last.at,
-        moved,
-        look,
-        view.head.rink.goals,
-      );
-    over = (
-      <>
-        <Space
-          {...view}
-          high={rising}
-          around={
-            near && {
-              net: near.net,
-              near: near.near,
-              lanes: near.lanes.flatMap(({ to, feet, open }) =>
-                feet === null || open === null ? [] : [{ to, feet, open }],
-              ),
-            }
-          }
-          settled={(high) => {
-            if (!high || !rising) return;
-            rise(false);
-            want("above");
-          }}
-          failed={() => {
-            has(false);
-            rise(false);
-            want("film");
-          }}
-        />
-        {!!unseen && <div className="hone-world__hidden">{unseen} hidden</div>}
-      </>
-    );
-  }
 
   return {
     offered,
