@@ -26,7 +26,12 @@ const practice = game({
   opponent: "",
   kind: "practice",
 });
-const games = [northshore, practice, fogHawks, ducks];
+const next = game({
+  id: "jan5",
+  at: "2027-01-05T21:00",
+  rink: "Rink 2",
+});
+const games = [northshore, practice, fogHawks, ducks, next];
 
 /** Entered by Hollander on this day, for two games, with four days to appeal. */
 const suspended =
@@ -80,7 +85,7 @@ const onTheLines = async (bench: Bench) => {
   await bench.pressDirect(id("lineup"), "Hollander");
   await bench.inServer((_, sql) => {
     sql.exec(
-      "INSERT OR REPLACE INTO roster_slots (game_id, slot, person_id, position, line, rank_used) VALUES (?, 'C1', 'Mendoza', 'C', 1, 1)",
+      "INSERT OR REPLACE INTO roster_slots (game_id, slot, person_id, position, line, rank_used) VALUES (?, 'L1C', 'Mendoza', 'C', 1, 1)",
       WED,
     );
   });
@@ -259,7 +264,7 @@ const scenes: Scene[] = [
   }),
   scene(
     "06",
-    "Putting an alert away",
+    "Somebody was faster: Putting an alert away",
     "2026-12-18T14:00",
     [...captain, event("Shoresy", "open", null)],
     async (bench) => {

@@ -141,6 +141,8 @@ const DATA = [
     "g",
   ),
   /\b(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day(?:'s)?/g,
+  // And the short form a heading uses, "on Wed's lines".
+  /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)'s/g,
 ];
 /** The product's own exceptions to the maps, by the words on the button. */
 const byWords = (table: typeof LINK) =>
