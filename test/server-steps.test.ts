@@ -55,7 +55,17 @@ function shape(sql: SqlStorage) {
   return lines;
 }
 
-/** What each step did to an empty server's tables. */
+/** A step's own code, without the numbers the test build gives its imports. */
+const source = (step: Migration) =>
+  step.run
+    .toString()
+    .replace(/__vi\w*?_import_\d+__\./g, "")
+    .replace(/\s+/g, " ");
+
+/**
+ * What each step did to an empty server's tables. A step that changes rows
+ * alone leaves them as they were, so its own code stands in.
+ */
 function effects(storage: DurableObjectStorage) {
   const found: Record<string, string> = {};
   let before = new Set<string>();
@@ -68,7 +78,7 @@ function effects(storage: DurableObjectStorage) {
         ...[...after].filter((line) => !before.has(line)).map((l) => `+${l}`),
       ].sort();
       found[step.name] = sha256Hex(
-        new TextEncoder().encode(changed.join("\n")),
+        new TextEncoder().encode(changed.join("\n") || source(step)),
       ).slice(0, 12);
       before = after;
     }
