@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from hashlib import sha256
 from io import BufferedIOBase
 from pathlib import Path
+from typing import NamedTuple
 
 MAX_BYTES = 120_000_000
 PARTS = ("finder", "numbers-first", "numbers", "puck-a", "puck-b")
@@ -15,9 +16,25 @@ FILE = re.compile(r"[a-z0-9][a-z0-9-]{0,60}\.onnx")
 SHA = re.compile(r"[0-9a-f]{64}")
 # The only parts `src/team/coaching/run-evidence.ts` accepts in a review's versions.
 # It refuses them all for one it does not know.
-_IN_EVIDENCE = ("finder", "numbers")
 _DOMAINS = (b"", b"ai.onnx")
+# The sets a file may list without using them: what our exporter writes, and no other.
+_LISTED = (
+    *_DOMAINS,
+    b"ai.onnx.ml",
+    b"ai.onnx.training",
+    b"ai.onnx.preview",
+    b"ai.onnx.preview.training",
+    b"com.microsoft",
+    b"com.microsoft.experimental",
+    b"com.microsoft.nchwc",
+    b"org.pytorch.aten",
+)
 _ran: dict[str, str] = {}
+
+
+class Model(NamedTuple):
+    data: bytes
+    sha: str
 
 
 class Refused(ValueError):
@@ -42,6 +59,9 @@ def _fields(data: memoryview) -> Iterator[tuple[int, int | memoryview]]:
     at = 0
     while at < len(data):
         key, at = _number(data, at)
+        # The runtime drops the bits above 32 and would see another field than we do.
+        if key > 0xFFFFFFFF:
+            raise Refused("not_onnx")
         field, kind = key >> 3, key & 7
         if not field or kind not in (0, 1, 2, 5):
             raise Refused("not_onnx")
@@ -60,7 +80,7 @@ def _fields(data: memoryview) -> Iterator[tuple[int, int | memoryview]]:
 
 # For each message, the fields that lead to a node or a tensor.
 _INSIDE: dict[str, dict[int, str]] = {
-    "model": {7: "graph"},
+    "model": {7: "graph", 8: "opset"},
     "graph": {1: "node", 5: "tensor", 15: "sparse"},
     "node": {5: "attribute"},
     "attribute": {
@@ -73,6 +93,7 @@ _INSIDE: dict[str, dict[int, str]] = {
     },
     "sparse": {1: "tensor", 2: "tensor"},
     "tensor": {},
+    "opset": {},
 }
 
 
@@ -83,7 +104,11 @@ def _walk(kind: str, data: memoryview, depth: int) -> None:
         # Training graphs and local functions are operators of the file's own.
         if kind == "model" and field in (20, 25):
             raise Refused("custom_operator")
-        # An exporter may list sets of operators it never uses. Only a node's own counts.
+        # A node may use ONNX's own operators only, whatever else the file lists.
+        if (kind, field) == ("opset", 1) and (
+            not isinstance(value, memoryview) or bytes(value) not in _LISTED
+        ):
+            raise Refused("custom_operator")
         if (kind, field) == ("node", 7) and (
             not isinstance(value, memoryview) or bytes(value) not in _DOMAINS
         ):
@@ -134,26 +159,30 @@ def take(root: Path, body: BufferedIOBase, size: int, digest: str, name: str, fi
     return 204
 
 
-def ready(root: Path, name: str) -> Path | None:
-    """The part's checked file, or None: use the model in the image, or do without."""
+def ready(root: Path, name: str) -> Model | None:
+    """The part's checked bytes, or None: use the model in the image, or do without."""
     if name not in PARTS:
         return None
     folder = root / "weights"
     try:
         note = json.loads((folder / f"{name}.json").read_bytes())
-        path = folder / note["file"]
-        with path.open("rb") as file:
+        with (folder / note["file"]).open("rb") as file:
             data = file.read(MAX_BYTES + 1)
         check(data, note["bytes"], note["sha256"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    _ran[name] = note["sha256"]
-    return path
+    return Model(data, note["sha256"])
+
+
+def opened(name: str, sha: str | None) -> None:
+    """Said by the one that opened a model, after its first good look. None: the image's."""
+    if name in PARTS and sha:
+        _ran[name] = sha
 
 
 def ran() -> dict[str, str]:
-    """For a review's versions: the handed-over files that were asked for and given."""
-    return {name: digest for name, digest in _ran.items() if name in _IN_EVIDENCE}
+    """For a review's versions: the handed-over files that ran."""
+    return dict(_ran)
 
 
 def forget() -> None:

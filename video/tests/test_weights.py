@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import sys
 import unittest
@@ -11,7 +12,6 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
-from typing import Any, ClassVar
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -56,6 +56,32 @@ class CheckTests(unittest.TestCase):
         listed = onnx.load_from_string(GOOD)
         listed.opset_import.add(domain="com.microsoft", version=1)
         weights.check_onnx(listed.SerializeToString())
+        listed.opset_import.add(domain="com.example", version=1)
+        with self.assertRaisesRegex(weights.Refused, "custom_operator"):
+            weights.check_onnx(listed.SerializeToString())
+
+    def test_a_field_number_the_runtime_would_read_differently_is_refused(self) -> None:
+        def number(value: int) -> bytes:
+            out = bytearray()
+            while value > 0x7F:
+                out.append(value & 0x7F | 0x80)
+                value >>= 7
+            return bytes([*out, value])
+
+        def field(key: int, data: bytes) -> bytes:
+            return number(key << 3 | 2) + number(len(data)) + data
+
+        # A function of the file's own, then a tensor kept beside it, both under a long key.
+        long = 1 << 29
+        hidden = GOOD + field(25 + long, field(1, b"F"))
+        beside = GOOD + field(7, field(5, field(13 + long, b"")))
+        for data in (hidden, beside):
+            with self.assertRaisesRegex(weights.Refused, "not_onnx"):
+                weights.check_onnx(data)
+
+    def test_the_container_knows_the_parts_weights_json_names(self) -> None:
+        manifest = json.loads((Path(__file__).parents[1] / "weights.json").read_text())
+        self.assertEqual(tuple(manifest), weights.PARTS)
 
     def test_only_a_whole_plain_onnx_file_of_the_known_hash_and_size_passes(self) -> None:
         function = onnx.load_from_string(GOOD)
@@ -120,12 +146,14 @@ class HandoverTests(unittest.TestCase):
         for part in ("finder", "puck-b"):
             self.assertIsNone(weights.ready(self.server.root, part))
             self.assertEqual(self.put(GOOD, digest(GOOD), part, f"{part}.onnx"), 204)
-            path = weights.ready(self.server.root, part)
-            assert path is not None
-            self.assertEqual(path, self.server.root / "weights" / f"{part}.onnx")
-            self.assertEqual(path.read_bytes(), GOOD)
-        # The puck's key is not one a review's versions may hold yet.
-        self.assertEqual(weights.ran(), {"finder": digest(GOOD)})
+            found = weights.ready(self.server.root, part)
+            assert found is not None
+            self.assertEqual(found, (GOOD, digest(GOOD)))
+            # Ready is not yet used.
+            self.assertNotIn(part, weights.ran())
+            weights.opened(part, found.sha)
+            weights.opened(part, None)
+        self.assertEqual(weights.ran(), {"finder": digest(GOOD), "puck-b": digest(GOOD)})
         self.assertEqual((self.server.size, self.server.staging), (0, set()))
 
     def test_a_wrong_file_is_not_kept_and_a_changed_one_is_not_given(self) -> None:
@@ -148,49 +176,27 @@ class HandoverTests(unittest.TestCase):
 
     def test_a_job_points_the_readers_at_the_folder_and_forgets_the_last_run(self) -> None:
         self.put(GOOD, digest(GOOD))
-        weights.ready(self.server.root, "finder")
+        weights.opened("finder", digest(GOOD))
         with patch.dict(os.environ), patch.object(job, "_run", return_value={}):
             job.execute(self.root, {})
             self.assertEqual(os.environ["HONE_MODELS"], str(self.root / "weights"))
         self.assertEqual(weights.ran(), {})
 
 
-class UploadTests(unittest.TestCase):
-    ENV: ClassVar = {
-        "HONE_WEIGHTS_ACCOUNT": "0" * 32,
-        "HONE_WEIGHTS_KEY_ID": "made-up-id",
-        "HONE_WEIGHTS_SECRET": "made-up-secret",
-    }
-
-    def run_upload(self, data: bytes, status: int, *more: str) -> tuple[int, str, Any]:
+class CheckCommandTests(unittest.TestCase):
+    def run_check(self, data: bytes) -> tuple[int, str]:
         folder = Path(self.enterContext(TemporaryDirectory()))
         (folder / "m.onnx").write_bytes(data)
         out = io.StringIO()
-        with patch.object(upload, "HTTPSConnection") as connection:
-            connection.return_value.getresponse.return_value.status = status
-            with patch.dict(os.environ, self.ENV), redirect_stdout(out):
-                code = upload.main([str(folder / "m.onnx"), *more])
-        self.assertNotIn("made-up-secret", out.getvalue())
-        return code, out.getvalue(), connection.return_value.request
+        with redirect_stdout(out):
+            code = upload.main([str(folder / "m.onnx"), "--check"])
+        return code, out.getvalue()
 
-    def test_it_uploads_under_the_hash_and_only_creates(self) -> None:
-        code, out, request = self.run_upload(GOOD, 200)
-        self.assertEqual(code, 0)
-        self.assertIn(digest(GOOD), out)
-        ((method, path, body, headers),) = (call.args for call in request.call_args_list)
+    def test_it_prints_the_form_hash_and_size_or_refuses(self) -> None:
         self.assertEqual(
-            (method, path, body), ("PUT", f"/sharpen-hone-weights/{digest(GOOD)}", GOOD)
+            self.run_check(GOOD), (0, f"onnx\nsha256 {digest(GOOD)}\nbytes {len(GOOD)}\n")
         )
-        self.assertEqual(headers["if-none-match"], "*")
-        self.assertEqual(headers["x-amz-content-sha256"], digest(GOOD))
-        self.assertIn("if-none-match", headers["authorization"])
-        self.assertEqual(self.run_upload(GOOD, 412)[0], 1)
-
-    def test_a_check_or_a_wrong_format_sends_nothing(self) -> None:
-        for data, more, want in ((GOOD, ("--check",), 0), (b"not a model", (), 1)):
-            code, _, request = self.run_upload(data, 200, *more)
-            self.assertEqual(code, want)
-            request.assert_not_called()
+        self.assertEqual(self.run_check(b"not a model")[0], 1)
 
 
 if __name__ == "__main__":

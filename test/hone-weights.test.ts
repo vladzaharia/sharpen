@@ -1,6 +1,11 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { handWeights, liveWeights } from "../src/team/coaching/weights";
+import { validVersions } from "../src/team/coaching/run-evidence";
+import {
+  handover,
+  handWeights,
+  liveWeights,
+} from "../src/team/coaching/weights";
 import manifest from "../video/weights.json";
 
 const weight = (part: string, sha256: string, bytes: number) => ({
@@ -25,7 +30,18 @@ function container(status = 204) {
 }
 
 describe("handing model files to the container", () => {
-  it("names one version of each part, and goes back by one line", () => {
+  it("names a version that exists, and goes back by one line", () => {
+    for (const [part, { live, previous, versions }] of Object.entries<{
+      live: string | null;
+      previous: string | null;
+      versions: Record<string, unknown>;
+    }>(manifest)) {
+      for (const named of [live, previous])
+        if (named !== null)
+          expect(Object.keys(versions), part).toContain(named);
+    }
+    // Only what something opens is fetched.
+    expect(liveWeights().map((w) => w.part)).toEqual(["finder"]);
     for (const { sha256, bytes, file } of liveWeights()) {
       expect(sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(file).toMatch(/^[a-z0-9-]+\.onnx$/);
@@ -36,59 +52,79 @@ describe("handing model files to the container", () => {
       old: { bytes: 1, file: "a.onnx" },
       new: { bytes: 2, file: "a.onnx" },
     };
-    for (const live of ["new", "old"])
+    for (const live of ["new", "old"] as const)
       expect(liveWeights({ finder: { live, versions } })).toEqual([
-        { part: "finder", sha256: live, ...versions[live as "old"] },
+        { part: "finder", sha256: live, ...versions[live] },
       ]);
     expect(liveWeights({ finder: { live: null, versions } })).toEqual([]);
-    expect(Object.keys(manifest)).toEqual([
-      "finder",
-      "numbers-first",
-      "numbers",
-      "puck-a",
-      "puck-b",
-    ]);
   });
 
-  it("sends one file a call, under its hash", async () => {
+  it("lets a review name the file that ran for any part, and no other", () => {
+    const image = Object.fromEntries(
+      ["prompts", "topics", "rules"].map((k) => [k, "0".repeat(64)]),
+    );
+    const versions = { ...image, reader: "a", checker: "b" };
+    expect(validVersions(versions)).toBe(true);
+    for (const part of Object.keys(manifest))
+      expect(validVersions({ ...versions, [part]: "1".repeat(64) })).toBe(true);
+    expect(validVersions({ ...versions, other: "1".repeat(64) })).toBe(false);
+  });
+
+  const run = () => handover(60_000);
+  const saved = () => {};
+
+  it("sends one file a call, under its hash, by name", async () => {
     await bucket().put("one", "first");
     await bucket().put("two", "second");
     const list = [weight("finder", "one", 5), weight("numbers", "two", 6)];
     const { put, fetch } = container();
-    expect(await handWeights(bucket(), fetch, undefined, list)).toBe(1);
-    expect(await handWeights(bucket(), fetch, 1, list)).toBe(2);
-    expect(await handWeights(bucket(), fetch, 2, list)).toBeUndefined();
+    const state = run();
+    const hand = (parts = list) =>
+      handWeights(bucket(), fetch, state, saved, parts);
+    expect(await hand(list.slice(1))).toBe(true);
+    // A release in the middle put another part ahead of the one already sent.
+    expect(await hand()).toBe(true);
+    expect(await hand()).toBe(false);
     expect(put.map((p) => [p.path, p.body])).toEqual([
-      ["/weights/one", "first"],
       ["/weights/two", "second"],
+      ["/weights/one", "first"],
     ]);
-    expect(put[0]?.headers.get("Content-Length")).toBe("5");
-    expect(put[0]?.headers.get("X-Hone-Part")).toBe("finder");
-    expect(put[0]?.headers.get("X-Hone-File")).toBe("finder.onnx");
+    expect(put[1]?.headers.get("Content-Length")).toBe("5");
+    expect(put[1]?.headers.get("X-Hone-Part")).toBe("finder");
+    expect(put[1]?.headers.get("X-Hone-File")).toBe("finder.onnx");
   });
 
-  it("passes over a missing or wrong-sized object without stopping", async () => {
+  it("goes past a missing or wrong file, a refusal and a lost container", async () => {
     await bucket().put("short", "cu");
-    await bucket().put("whole", "whole");
+    await bucket().put("one", "first");
     const list = [
       weight("finder", "absent", 5),
       weight("numbers-first", "short", 5),
-      weight("numbers", "whole", 5),
+      weight("numbers", "one", 5),
     ];
-    const { put, fetch } = container();
-    expect(await handWeights(bucket(), fetch, 0, list)).toBe(3);
-    expect(put.map((p) => p.path)).toEqual(["/weights/whole"]);
-    expect(
-      await handWeights(bucket(), fetch, 0, list.slice(0, 2)),
-    ).toBeUndefined();
-    expect(await handWeights(undefined, fetch, 0, list)).toBeUndefined();
+    const { put, fetch } = container(400);
+    const state = run();
+    while (await handWeights(bucket(), fetch, state, saved, list));
+    expect(state.tried).toEqual(["finder", "numbers-first", "numbers"]);
+    expect(put.map((p) => p.path)).toEqual(["/weights/one"]);
+    const lost = () => Promise.reject(new Error("lost"));
+    expect(await handWeights(bucket(), lost, run(), saved, list)).toBe(true);
+    expect(await handWeights(undefined, fetch, run(), saved, list)).toBe(false);
   });
 
-  it("goes on when the container refuses or cannot be reached", async () => {
-    await bucket().put("one", "first");
+  it("keeps one short time limit, within what the job has to spare", async () => {
+    const before = Date.now();
+    expect(handover(3_600_000).until - before).toBeLessThanOrEqual(31_000);
     const list = [weight("finder", "one", 5)];
-    expect(await handWeights(bucket(), container(400).fetch, 0, list)).toBe(1);
-    const lost = () => Promise.reject(new Error("lost"));
-    expect(await handWeights(bucket(), lost, 0, list)).toBe(1);
+    const { put, fetch } = container();
+    expect(await handWeights(bucket(), fetch, handover(-1), saved, list)).toBe(
+      false,
+    );
+    // A store that never answers is given up on.
+    const silent = { get: () => new Promise(() => {}) } as unknown as R2Bucket;
+    expect(await handWeights(silent, fetch, handover(100), saved, list)).toBe(
+      true,
+    );
+    expect(put).toEqual([]);
   });
 });

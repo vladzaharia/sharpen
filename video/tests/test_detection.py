@@ -121,7 +121,8 @@ class WholeFinderTests(unittest.TestCase):
         for name, rows, shared in (
             ("around both", ((around, 0.9), (front, 0.8), (beside, 0.7)), True),
             ("rear one surer", ((behind, 0.9), (front, 0.8)), True),
-            ("the second is weak", ((behind, 0.9), (front, 0.1)), True),
+            ("the second is weak", ((behind, 0.9), (front, 0.2)), True),
+            ("the second is next to nobody", ((behind, 0.9), (front, 0.1)), False),
             ("one body twice", ((front, 0.9), (again, 0.8)), False),
             ("one alone", ((front, 0.9),), False),
         ):

@@ -23,6 +23,8 @@ _REVIEW_SCORE = 0.30
 _REPLAY_SCORE = 0.032
 # Two boxes that overlap this far, of all they cover, are one body.
 ONE_BODY = 0.75
+# From here on a dropped box counts as another body.
+_ANOTHER = 0.10
 # OpenCV compares scores strictly above its single-precision threshold.
 _REVIEW_SCORE_F32 = float(np.float32(_REVIEW_SCORE))
 # OpenCV Zoo object_detection_yolox, 640px COCO, class 0 only. Never request
@@ -230,7 +232,8 @@ def _apart(boxes: NDArray[np.int64], scores: NDArray[np.floating]) -> list[Found
     both = side.clip(0).prod(axis=2)
     overlap = both / (area[kept, None] + area - both)
     # A dropped box that is nearly some kept one is that body again, not another.
-    other = (overlap > limit) & ~(overlap >= ONE_BODY).any(axis=0)
+    # A very weak one is mostly nobody, and would hide numbers for nothing.
+    other = (overlap > limit) & ~(overlap >= ONE_BODY).any(axis=0) & (scores >= _ANOTHER)
     shared = (other & (scores[kept, None] >= scores)).any(axis=1)
     return [
         Found(tuple(found[i]), sure[i], "person", bool(two))
