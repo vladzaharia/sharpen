@@ -50,6 +50,8 @@ type Servers = {
   csrf: string;
   servers: PlatformServer[];
   next: string | null;
+  /** Servers the last pass of Discord's list could not account for. */
+  held?: { gen: number; missing: number } | null;
 };
 type Detail = {
   csrf: string;
@@ -385,6 +387,38 @@ const needs = (server: PlatformServer) =>
 
 const normalized = (value: string) => value.normalize("NFKC").toLowerCase();
 
+/** Too many servers gone from Discord's list at once: an operator says whether to believe it. */
+function Missing({
+  held,
+  csrf,
+}: {
+  held: NonNullable<Servers["held"]>;
+  csrf: string;
+}) {
+  const client = useQueryClient();
+  const confirm = useMutation({
+    mutationFn: () =>
+      post<unknown>("/api/platform/gone", "", csrf, { gen: held.gen }),
+    onError: (error) => toast(error.message, "error", "platform:gone"),
+    onSettled: () => client.invalidateQueries({ queryKey: ["platform"] }),
+  });
+  return (
+    <ul className="platform-faults">
+      <Fault
+        tone="warning"
+        name={`${counted(held.missing, "server")} missing from Discord`}
+        action={
+          <Button disabled={confirm.isPending} onClick={() => confirm.mutate()}>
+            {held.missing === 1
+              ? "This server is really gone"
+              : "These servers are really gone"}
+          </Button>
+        }
+      />
+    </ul>
+  );
+}
+
 function Directory({
   pages,
   opened,
@@ -453,6 +487,7 @@ function Directory({
     );
   return (
     <>
+      {pages[0]?.held && <Missing held={pages[0].held} csrf={csrf} />}
       <search className="platform-bar">
         <SearchField
           label={FIND_SERVER}

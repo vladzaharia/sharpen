@@ -137,6 +137,7 @@ const apiPaths = [
   `/api/platform/servers/${A}/film`,
   `/api/platform/servers/${A}/credits`,
   `/api/platform/servers/${A}/people`,
+  "/api/platform/gone",
 ];
 const pagePaths = [
   "/platform/promotion",
@@ -1162,5 +1163,27 @@ describe("the operator's read of who is on a team", () => {
       differences: [],
       doubles: { likely: 0, twoAccounts: 0, twoLeaguePlayers: 0 },
     });
+  });
+});
+
+describe("saying that missing servers are really gone", () => {
+  it("is an operator's alone, and only for the pass that is waiting", async () => {
+    await seed();
+    await runInDurableObject(directory(), (_, state) =>
+      state.storage.kv.put("departure-hold", { gen: 4, ids: [A, B] }),
+    );
+    const headers = await asOperator();
+    const listed = await get("/api/platform/servers", headers);
+    expect(await listed.json()).toMatchObject({
+      held: { gen: 4, missing: 2 },
+    });
+    const other = await cookie(admin);
+    expect((await post("/api/platform/gone", other, { gen: 4 })).status).toBe(
+      (await post("/api/nothing-here", other, { gen: 4 })).status,
+    );
+    const stale = await post("/api/platform/gone", headers, { gen: 3 });
+    expect(stale.status).toBe(400);
+    const taken = await post("/api/platform/gone", headers, { gen: 4 });
+    expect(await taken.json()).toEqual({ ok: true });
   });
 });
