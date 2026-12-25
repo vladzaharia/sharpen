@@ -20,13 +20,13 @@
             <ImageView
                 android:id="@+id/widget_slope"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:adjustViewBounds="true" android:src="@drawable/widget_slope"
+                android:adjustViewBounds="true" android:src="@drawable/widget_slope" android:scaleType="fitXY"
                 android:contentDescription="@null" android:importantForAccessibility="no" />
         </LinearLayout>
         <ImageView
             android:id="@+id/widget_edge"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_gravity="bottom" android:adjustViewBounds="true" android:src="@drawable/widget_edge"
+            android:layout_gravity="bottom" android:adjustViewBounds="true" android:src="@drawable/widget_edge" android:scaleType="fitXY"
             android:contentDescription="@null" android:importantForAccessibility="no" />
         <ImageView
             android:id="@+id/widget_diagram"

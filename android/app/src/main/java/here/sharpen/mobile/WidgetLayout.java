@@ -332,6 +332,9 @@ final class WidgetLayout {
         CharSequence value = figure.value();
         float room = width - 2 * inset - picture - shirtRoom;
         float bottom = tiny ? 8 : !wide ? 14 : Math.max(15, Math.min(22, field * 0.11f));
+        // A launcher may declare a card some 10dp taller than it draws it (Pixel does), and the word stands
+        // on the bottom edge while the signs hang from the top. Short cards have none to give.
+        float drawn = field - (height < 150 ? 0 : 10);
         float space = tiny ? 4 : !wide ? 7 : large ? 11 : 8, lede = 0, head = 0, ledeWide = 0;
         if (!figure.label().isEmpty()) {
             float widest = WidgetBoard.largest(context, figure.label(), room, false);
@@ -352,7 +355,7 @@ final class WidgetLayout {
         for (int i = 0; i < limits.length; ++i) {
             float widest = WidgetBoard.largest(context, ways.get(i), room, !sentence);
             spans[i] = room / widest;
-            float high = field - bottom - head - (tiny ? lede > 0 ? 10 : 4 : 8) - inset * SLOPE; // clear of a cell's round corner
+            float high = drawn - bottom - head - (tiny ? lede > 0 ? 10 : 4 : 8) - inset * SLOPE; // clear of a cell's round corner
             limits[i] = Math.max(6, Math.min(Math.min(most, widest), high / (cap(ways.get(i)) + spans[i] * SLOPE)));
             free = Math.max(free, limits[i]);
         }
@@ -375,9 +378,9 @@ final class WidgetLayout {
             for (int i = 0; i < limits.length; ++i) {
                 for (float part = 1; part > 0.3f; part -= 0.04f) {
                     float now = limits[i] * part, end = inset + now * spans[i], cap = now * cap(ways.get(i));
-                    boolean clear = end < left || field - bottom - cap - end * SLOPE >= down + 2;
+                    boolean clear = end < left || drawn - bottom - cap - end * SLOPE >= down + 2;
                     float ledeEnd = inset + ledeWide;
-                    clear &= lede == 0 || ledeEnd < left || field - bottom - cap - head - ledeEnd * SLOPE >= down + 2;
+                    clear &= lede == 0 || ledeEnd < left || drawn - bottom - cap - head - ledeEnd * SLOPE >= down + 2;
                     if (!clear) continue;
                     if (now > chosen * 1.08f) {
                         chosen = now;
