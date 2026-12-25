@@ -573,7 +573,7 @@ describe("duties", () => {
       expect(
         sql.exec("SELECT message FROM notices WHERE id = ?", current).one()
           .message,
-      ).toContain("duty is yours");
+      ).toContain("beer is on you");
       expect(
         sql.exec("SELECT message FROM notices WHERE id = ?", current).one()
           .message,

@@ -449,7 +449,7 @@ function reminders() {
       at,
     ),
     promoted: guideMessage(movedUpMessage(game, guildId, wing), at),
-    duty: guideMessage(dutyMessage(game, guildId, "pucks", card), at),
+    duty: guideMessage(dutyMessage(game, guildId, "pucks"), at),
     lineup: guideMessage(
       lineupChangedMessage(game, guildId, card, wing, true),
       at,

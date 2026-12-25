@@ -1394,9 +1394,7 @@ function dutyReady(
     return "drop";
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
-    JSON.stringify(
-      dutyMessage(game, guildId, duty as Duty, cardUrl(core, guildId, game.id)),
-    ),
+    JSON.stringify(dutyMessage(game, guildId, duty as Duty)),
     noticeId,
   );
   return "send";
