@@ -11,18 +11,20 @@ import { paintProps } from "../../../packages/ui/src/paint";
 import { monthAndYear } from "../../../src/core/game-clock";
 import { calendarGrid, dayButtonLabel } from "./dates";
 import type { CalendarItem, CalendarRange } from "./model";
+import { isOwn } from "./selection";
 import { countWords, dayLeader } from "./words";
 
 const LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const TURN = 48;
 
-/** A month of days, each painted by the first thing on it. */
+/** A month of days: one tone for a day with a plan of mine, one for every other day. */
 export function CalendarMonth({
   range,
   byDay,
   choose,
   small,
   marked,
+  every,
 }: {
   range: CalendarRange;
   byDay: Map<string, CalendarItem[]>;
@@ -31,6 +33,8 @@ export function CalendarMonth({
   small?: boolean;
   /** The day shown as chosen, where it is not the range's own. */
   marked?: string;
+  /** Whatever is listed is for me: Find ice shows nothing else. */
+  every?: boolean;
 }) {
   const selected = Temporal.PlainDate.from(range.day);
   const { from, weeks } = calendarGrid(range.day, true);
@@ -133,17 +137,17 @@ export function CalendarMonth({
           const items = byDay.get(key) ?? [];
           const lead = dayLeader(items);
           const picked = key === range.day;
-          const paint = lead
-            ? paintProps(lead.look.off ? "steel" : lead.look.paint)
-            : {};
+          const own = items.some(
+            (item) => !item.look.off && (every || isOwn(item)),
+          );
           return (
             <button
               key={key}
               type="button"
-              {...paint}
+              {...(own ? paintProps("accent") : {})}
               className="calendar-schedule__month-day"
               data-day={key}
-              data-plan={lead ? "" : undefined}
+              data-plan={own || undefined}
               data-outside={date.month !== selected.month || undefined}
               aria-pressed={key === (marked ?? range.day)}
               aria-current={key === range.today ? "date" : undefined}
@@ -163,7 +167,7 @@ export function CalendarMonth({
                     .filter((item) => item !== lead)
                     .slice(0, 3)
                     .map((item) => (
-                      <i key={item.key} {...paintProps(item.look.paint)} />
+                      <i key={item.key} />
                     ))}
                 </span>
               )}

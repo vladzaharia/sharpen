@@ -5,23 +5,12 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { ArrowRight, CalendarDays, Moon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import {
-  Action,
-  Actions,
-  Block,
-  Button,
-  Foot,
-  Pending,
-  Poster,
-  Stack,
-} from "../../../packages/ui/src";
+import { Pending, Stack } from "../../../packages/ui/src";
 import { intoView } from "../../../packages/ui/src/in-view";
 import { Slab } from "../../../packages/ui/src/slab";
-import { weekdayOf } from "../../../src/core/game-clock";
+import { dayOfDate } from "../../../src/core/game-clock";
 import type { Search } from "../../router";
-import { DetailsPlace } from "../../shell/place";
 import { SideInSheet, SideUnder, Touches } from "../../shell/side";
 import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
@@ -33,7 +22,7 @@ import { useBoardFold } from "./board-fold";
 import { type DrawnLines, dayBlocks } from "./day";
 import opened from "./day.css?url";
 import { CalendarFilter, filterCount, filterWords } from "./filters";
-import { FindIceMain, FindsIce, useFindIce } from "./find-ice";
+import { FindsIce } from "./find-ice";
 import findIce from "./find-ice.css?url";
 import { CalendarHead } from "./head";
 import { hoursWord, isAnyHours } from "./ice-board";
@@ -47,6 +36,7 @@ import type {
   CalendarView,
 } from "./model";
 import { CalendarMonth } from "./month";
+import { Nothing } from "./nothing";
 import { CalendarPane } from "./pane";
 import { HoldReturn, leftFrom, useCalendarReturn } from "./return";
 import styles from "./schedule.css?url";
@@ -418,6 +408,7 @@ export function Calendar({
             <CalendarMonth
               range={range}
               byDay={byDay}
+              every={!!finds}
               choose={(next) => choose(next)}
             />
           )}
@@ -433,7 +424,9 @@ export function Calendar({
               ) : shown.length ? (
                 <HoldReturn value={hold}>
                   <Stack
-                    label={view === "month" ? "The day" : "Days"}
+                    label={
+                      view === "month" ? dayOfDate(day, range.today) : "Days"
+                    }
                     open={open}
                     onOpen={setOpen}
                     shuts
@@ -452,8 +445,7 @@ export function Calendar({
                 </HoldReturn>
               ) : only && visible.length ? (
                 <Nothing
-                  name={weekdayOf(only, true)}
-                  lines={["Nothing", `on ${weekdayOf(only, true)}`]}
+                  days={dayOfDate(only, range.today)}
                   week={() => setOnly("")}
                 />
               ) : finds ? (
@@ -469,16 +461,17 @@ export function Calendar({
               ) : (
                 !incomplete && (
                   <Nothing
-                    name={view === "month" ? "" : weekWords(day, range.today)}
-                    lines={
-                      filtered || filters.mode === "asks"
-                        ? ["No match"]
-                        : view === "month"
-                          ? ["Nothing on"]
-                          : choices.teams.length
-                            ? ["Bye week"]
-                            : ["No plans", "this week"]
+                    days={
+                      view === "month"
+                        ? dayOfDate(day, range.today)
+                        : weekWords(day, range.today)
                     }
+                    line={
+                      filtered || filters.mode === "asks"
+                        ? "No match"
+                        : undefined
+                    }
+                    low={view === "month"}
                     clear={
                       filtered || filters.mode === "asks"
                         ? () => apply(clearedFrom(filters, !!filtered))
@@ -588,63 +581,4 @@ function useOpenDay(visible: Visible[]) {
     });
   }
   return [open, (key: string | null) => set(key), set] as const;
-}
-
-function Nothing({
-  name: days,
-  lines,
-  week,
-  clear,
-  all,
-  next,
-}: {
-  /** The days that have nothing, or none for one day of a month. */
-  name: string;
-  lines: string[];
-  /** Back from one day to all of its week. */
-  week?(): void;
-  clear?(): void;
-  all?(): void;
-  next?(): void;
-}) {
-  const look = useFindIce();
-  return (
-    <Stack label="Days" open="nothing" onOpen={() => {}}>
-      <Block
-        id="nothing"
-        paint="steel"
-        shut={{ name: "Nothing" }}
-        opened={{
-          sign: <Moon aria-hidden />,
-          name: days ? `Nothing, ${days}` : "Nothing",
-        }}
-      >
-        <Poster lines={lines} cap={0.2} />
-        <Foot className="calendar-schedule__foot">
-          {week || clear ? (
-            <Button variant="primary" size="big" wide onClick={week ?? clear}>
-              {week ? "Whole week" : "Clear filters"}
-            </Button>
-          ) : (
-            look && <FindIceMain look={look} />
-          )}
-          <Actions>
-            {all && (
-              <Action sign={<CalendarDays aria-hidden />} onClick={all}>
-                All events
-              </Action>
-            )}
-            {next && (
-              <Action sign={<ArrowRight aria-hidden />} onClick={next}>
-                Next 7 days
-              </Action>
-            )}
-            <span hidden>
-              <DetailsPlace />
-            </span>
-          </Actions>
-        </Foot>
-      </Block>
-    </Stack>
-  );
 }
