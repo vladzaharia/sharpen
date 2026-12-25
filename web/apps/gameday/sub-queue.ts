@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import {
+  askedToo,
   SUB_ASK_FAILED,
   SUB_LIST_FAILED,
   subChange,
@@ -78,6 +79,8 @@ export type SubPayload =
       mode: "all" | "order";
       personIds: string[];
       availableOnly?: true;
+      /** A second goalie beside the one already asked. */
+      too?: true;
     }
   | { action: "ask-stop"; askId: string }
   /** What the sub said outside the app. */
@@ -180,6 +183,12 @@ export function useSubQueue(session: QueueSession) {
         const { told, acceptedBy, reply, askedPeople } = (result.current ??
           {}) as Partial<AskLine & { told: boolean; reply: ReplyStands }>;
         const said = op.payload as SubPayload;
+        if (said.action === "ask-start" && said.too && !result.conflict) {
+          const added = askedPeople?.find(
+            (one) => one.personId === said.personIds[0],
+          );
+          if (added) toast(askedToo(added.name.split(" ")[0]!), "success");
+        }
         // An earlier answer stands: the press changed nothing.
         if (
           said.action === "ask-reply" &&

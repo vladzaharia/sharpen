@@ -219,15 +219,7 @@ export function useAttendance(props: ScreenProps) {
     <>
       {more && (
         <Sheet title={more.person.name} onClose={() => setEditing(null)}>
-          {step === "roll" && (
-            <ApprovedControl
-              game={game}
-              person={more.person}
-              send={send}
-              disabled={!online}
-            />
-          )}
-          <div className="more-actions">
+          <div className="more-actions more-actions--row">
             {(["here", "late", "no_show", "excused"] as const).map((value) => (
               <Button
                 key={value}
@@ -239,6 +231,16 @@ export function useAttendance(props: ScreenProps) {
                 {MARK_WORDS[value]}
               </Button>
             ))}
+          </div>
+          <div className="more-actions__foot">
+            {step === "roll" && (
+              <ApprovedControl
+                game={game}
+                person={more.person}
+                send={send}
+                disabled={!online}
+              />
+            )}
             <Button
               disabled={!statusOf(more.person.id)}
               onClick={() => request(more, null)}

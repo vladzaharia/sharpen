@@ -1,11 +1,12 @@
-import { alreadyAsking, CA_ONLY, SUB } from "../copy";
+import { alreadyAsking, CA_ONLY, SPOT_TAKEN, SUB } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { quietSpan } from "../core/quiet-hours";
-import { richMessage } from "../discord-layout";
+import { escapeMarkdown, richMessage } from "../discord-layout";
 import { InputError } from "../errors";
 import { nameOf } from "../people/facts";
 import { type Answerer, answer, answersOpen } from "./availability";
 import { cannotContact } from "./contact";
+import { dmRows } from "./dm";
 import { checkAnswerIn } from "./eligibility";
 import { tableExists } from "./games";
 import { onGameMerged } from "./league/game-merged";
@@ -404,6 +405,8 @@ export function startAsk(
     mode: AskMode;
     personIds: string[];
     availableOnly?: boolean;
+    /** One more goalie beside the one whose answer is out: it joins that ask. */
+    too?: boolean;
   },
   now: number,
   quiet: Quiet,
@@ -442,6 +445,7 @@ export function startAsk(
   }
   if (!answersOpen(game, now) || now >= game.starts_at - ASK_STOP_BEFORE)
     throw new InputError("Too close to the game to ask.");
+  if (input.too) return askToo(sql, who, game, input.kind, ids, now, quiet);
   // One open ask per net: a second Captain, a stale page or an ask that waited for a signal must
   // not find a second goalie for it.
   if (input.kind === "goalie") {
@@ -507,6 +511,119 @@ export function startAsk(
   if (!row) throw new InputError("This request is out of date.");
   advanceAsk(sql, row, now, quiet);
   return toAsk(askRow(sql, id) ?? row);
+}
+
+/**
+ * Asks a second goalie while the first has not answered. Both stand in the one ask of the net, so the first yes
+ * takes it and closes the other (`replyAsk`): never two goalies.
+ */
+function askToo(
+  sql: Sql,
+  who: Who,
+  game: GameRow,
+  kind: "skater" | "goalie",
+  ids: string[],
+  now: number,
+  quiet: Quiet,
+): SubAsk {
+  const [personId, ...more] = ids;
+  const latest = sql
+    .exec<AskRow>(
+      "SELECT * FROM sub_asks WHERE game_id = ? AND kind = 'goalie' ORDER BY state = 'asking' DESC, started_at DESC LIMIT 1",
+      game.id,
+    )
+    .toArray()[0];
+  if (kind !== "goalie" || !personId || more.length || !latest)
+    throw new InputError("This request is out of date.");
+  if (latest.state === "filled" || spotTaken(sql, latest))
+    throw new InputError(SPOT_TAKEN);
+  if (latest.state === "asking") advanceAsk(sql, latest, now, quiet);
+  if (
+    sql
+      .exec(
+        `SELECT 1 FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ?1 AND p.person_id = ?2
+           AND a.state = 'asking' AND NOT (a.id = ?3 AND p.state = 'waiting')`,
+        game.id,
+        personId,
+        latest.id,
+      )
+      .toArray().length
+  )
+    throw new InputError("Already asking them.", "personIds");
+  const out = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",
+      latest.id,
+    )
+    .one().n;
+  if (
+    latest.mode !== "order" ||
+    askRow(sql, latest.id)?.state !== "asking" ||
+    out !== 1
+  )
+    throw new InputError("This request is out of date.");
+  const discord = cannotContact(sql, who.personId, personId)
+    ? null
+    : askable(sql, latest, game, personId, now);
+  if (!discord)
+    throw new InputError("Nobody available for this game.", "personIds");
+  sql.exec(
+    `INSERT OR IGNORE INTO sub_ask_people (ask_id, person_id, seq, state)
+     SELECT ?1, ?2, COALESCE(MAX(seq), 0) + 1, 'waiting' FROM sub_ask_people WHERE ask_id = ?1`,
+    latest.id,
+    personId,
+  );
+  askPerson(sql, latest, game, personId, discord, now, quiet);
+  return toAsk(latest);
+}
+
+/**
+ * The goalies still to answer when another's yes took the net are told so. A request still waiting to go out is
+ * withdrawn with the ask instead, and they hear nothing of it.
+ */
+function tellPassed(sql: Sql, ask: AskRow, winner: string, now: number) {
+  const game = gameRow(sql, ask.game_id);
+  if (!game) return;
+  const team =
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM teams WHERE id = ?",
+        game.team_id,
+      )
+      .toArray()[0]?.name ?? "";
+  for (const { person_id, discord_id } of sql
+    .exec<{ person_id: string; discord_id: string }>(
+      `SELECT p.person_id, r.discord_id FROM sub_ask_people p JOIN profiles r ON r.person_id = p.person_id
+       WHERE p.ask_id = ? AND p.state = 'asked' AND p.person_id != ?`,
+      ask.id,
+      winner,
+    )
+    .toArray()) {
+    const request = `${noticePrefix(ask.id)}${discord_id}`;
+    const unsent = sql
+      .exec(
+        "SELECT 1 FROM notices WHERE substr(id || ':', 1, length(?1)) = ?1",
+        `${request}:`,
+      )
+      .toArray().length;
+    if (unsent || !levelSends(reminderLevel(sql, person_id), "sub")) continue;
+    enqueueNotice(
+      { sql },
+      {
+        id: `sub-filled:${ask.id}:${discord_id}`,
+        userId: discord_id,
+        ring: "dm.ask",
+        startsAt: game.starts_at,
+        module: "team",
+        at: now * 1000,
+        message: richMessage(
+          SPOT_TAKEN,
+          [`${escapeMarkdown(team)} · <t:${game.starts_at}:F>`],
+          dmRows(),
+        ),
+      },
+    );
+  }
 }
 
 /** Stops an ask: nobody else is asked and unsent DMs are withdrawn. Captains and Alternates only. */
@@ -777,6 +894,9 @@ export function replyAsk(
     return { state: "taken" };
   }
   seatSub(sql, ask.game_id, personId, now, by);
+  // Asked one at a time, a second goalie still out was asked beside them.
+  if (ask.kind === "goalie" && ask.mode === "order")
+    tellPassed(sql, ask, personId, now);
   sql.exec(
     "UPDATE sub_ask_people SET state = 'accepted', answered_at = ?, answered_by = ? WHERE ask_id = ? AND person_id = ?",
     now,
@@ -861,7 +981,7 @@ export function askStatus(sql: Sql, gameId: string): AskStatus[] {
         ask.mode === "order" && ask.state === "asking"
           ? sql
               .exec<{ person_id: string; until: number }>(
-                "SELECT person_id, until FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",
+                "SELECT person_id, until FROM sub_ask_people WHERE ask_id = ? AND state = 'asked' ORDER BY seq",
                 ask.id,
               )
               .toArray()[0]

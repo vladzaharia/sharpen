@@ -1082,7 +1082,11 @@ export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
 export const SUB_LIST = "Sub list";
 export const NO_PUBLISHED_SPOT = "No published spot";
-export const SPOT_TAKEN = "Spot taken";
+/** A second goalie, asked while the first has not answered. */
+export const askToo = (name: string) => `Ask ${name} too`;
+export const askedToo = (name: string) => `Asked ${name} too`;
+export const ASKING_TWO = "Asking 2 goalies";
+export const SPOT_TAKEN = "The spot is filled";
 /** What a sub-ask DM edits to once its ask is over. */
 export const SUB_ASK_ENDED = {
   filled: SPOT_TAKEN,
@@ -1524,7 +1528,7 @@ export const subReplyStood = (
   ({
     subbing: `${name} already said yes`,
     passed: `${name} already said no`,
-    taken: "The spot is taken",
+    taken: SPOT_TAKEN,
     closed: "This ask has closed",
   })[stands];
 const SUB_CHANGE_WORDS = {

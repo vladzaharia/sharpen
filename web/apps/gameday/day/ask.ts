@@ -19,6 +19,10 @@ export type GoalieAsk = {
     askId: string;
     up?: { personId: string; name: string; until: number; number?: string };
     next?: Asked;
+    /** A second goalie asked beside the one up. */
+    too?: Asked;
+    /** Who could be asked beside the one up: the next in line, else the best not yet asked. */
+    also?: Asked;
   };
   /** Said yes, and stands nowhere yet. */
   winner?: Asked;
@@ -69,17 +73,37 @@ export function useGoalieAsk(game: Game, beforeStart: boolean): GoalieAsk {
           number: numbers.get(live.current.personId),
         }
       : undefined;
+  const can = data?.candidates.goalie
+    .filter(({ off }) => !off)
+    .map((one) => ({ ...one, number: numbers.get(one.personId) }));
+  const second =
+    up &&
+    live?.askedPeople.find(
+      ({ personId, state }) => state === "asked" && personId !== up.personId,
+    );
+  const also =
+    up &&
+    !second &&
+    (live?.next[0] ??
+      can?.find(
+        ({ personId }) =>
+          !live?.askedPeople.some((one) => one.personId === personId),
+      ));
   return {
     closed,
     now,
     left: stops - now,
-    can: data?.candidates.goalie
-      .filter(({ off }) => !off)
-      .map((one) => ({ ...one, number: numbers.get(one.personId) })),
+    can,
     ...(live &&
       !closed && {
         asking: askingNow(live, stops, game.timeZone, now),
-        live: { askId: live.askId, up, next: who(live.next[0]) },
+        live: {
+          askId: live.askId,
+          up,
+          next: who(live.next[0]),
+          too: who(second || undefined),
+          also: who(also || undefined),
+        },
       }),
     ...(stands && { winner: who(winner) }),
   };
