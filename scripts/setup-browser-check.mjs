@@ -770,7 +770,12 @@ try {
       const week = async () => {
         await heading("This week");
         const settings = await openOfficeGroup(page, "Server");
-        for (const name of ["Settings", "Channels", "Time zone", "Messages"])
+        for (const name of [
+          "Settings",
+          "Channels",
+          "Time zone and quiet hours",
+          "Messages",
+        ])
           await settings.getByRole("link", { name, exact: true }).waitFor();
         await closeOfficeMenu(settings);
         await page.getByText("No games this week", { exact: true }).waitFor();
