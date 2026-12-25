@@ -34,6 +34,7 @@ import {
 } from "../src/team/coaching/budget-pricing";
 import { canonicalBlocks } from "../src/team/coaching/coordinator";
 import type { FilmProfile } from "../src/team/coaching/film-limits";
+import { forgetFilm } from "../src/team/coaching/forget";
 import type { IcePrint, IceSession } from "../src/team/coaching/ice-api";
 import {
   type Dispatch,
@@ -68,6 +69,7 @@ import { processingWindow } from "../src/team/coaching/runner";
 import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { teamModule } from "../src/team/module";
+import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { outbound } from "./setup";
@@ -849,8 +851,18 @@ async function closed(h: Harness) {
   expect(h.traffic).toHaveLength(before);
 }
 
+/** What an operator's deletion does to the lineup and the film, in one transaction. */
+const forget = (person: string) =>
+  runInDurableObject(workshop(), (_, { storage }) =>
+    storage.transactionSync(() => {
+      const at = Math.floor(Date.now() / 1000);
+      forgetLineupRows(storage.sql, person, at);
+      forgetFilm(storage.sql, person, at);
+    }),
+  );
+
 describe("Hone+ receipts and private media", () => {
-  it.each(["unchanged", "dispute", "absence and lost receipt"])(
+  it.each(["unchanged", "dispute", "forgotten", "absence and lost receipt"])(
     "keeps only personal clips accepted by Workshop at settlement (%s)",
     async (change) => {
       const h = await setup();
@@ -894,6 +906,7 @@ describe("Hone+ receipts and private media", () => {
             skater.personId,
           );
       });
+      if (change === "forgotten") await forget(skater.personId);
       if (change === "absence and lost receipt") {
         h.host.loseAck = true;
         await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
@@ -922,6 +935,17 @@ describe("Hone+ receipts and private media", () => {
         { source: team.id },
       ]);
       expect(!!(await film.head(privateKey))).toBe(kept);
+      if (change === "forgotten")
+        expect(
+          await db((sql) =>
+            sql
+              .exec(
+                "SELECT job FROM hone_numbers WHERE person_id=?",
+                skater.personId,
+              )
+              .toArray(),
+          ),
+        ).toEqual([]);
       expect((await film.head(teamKey))?.version).toBe(stored?.version);
       expect(await locateGame(h, skater)).toMatchObject({
         expected: { parts: 5, mapped: false },
@@ -6095,6 +6119,15 @@ describe("Open ice runner", () => {
     expect(claimed.prints).toStrictEqual([
       { number: 0, color: 14, at: 0.285, mine: "manual" },
     ]);
+  });
+
+  it("does not match a player forgotten while their session is reviewed", async () => {
+    const { h } = await review("drop-in", 1);
+    tracks(h, 0, [0, 14]);
+    await forget(`${teamId}-a`);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete" });
+    expect(await links()).toEqual([]);
   });
 
   it.each(["stick-puck", "drop-in"] as const)(

@@ -39,13 +39,11 @@ const receipt = {
 } as const;
 const key = (job: string, name = "evidence/reads-0.json") =>
   `${archivePrefix(guildId, "t", job, job !== "scouted")}${name}`;
-const server = workshop();
 const runs = () =>
-  runInDurableObject(server, (_, { storage }) =>
+  runInDurableObject(workshop(), (_, { storage }) =>
     storage.sql
       .exec(
-        `SELECT r.job,r.evidence,r.files,r.digest,r.expires,x.role FROM hone_runs r
-         JOIN hone_clips c ON c.job=r.job JOIN hone_reads x ON x.clip=c.id ORDER BY r.job`,
+        "SELECT job,evidence,files,digest,expires FROM hone_runs ORDER BY job",
       )
       .toArray(),
   );
@@ -54,12 +52,11 @@ const gone = {
   files: 0,
   digest: null,
   expires: null,
-  role: "unknown",
 };
-const stay = { evidence: "stored", files: 1, digest: "d", role: "forward" };
+const stay = { evidence: "stored", files: 1, digest: "d" };
 
 beforeEach(async () => {
-  await runInDurableObject(server, (_, { storage }) => {
+  await runInDurableObject(workshop(), (_, { storage }) => {
     const { sql } = storage;
     storage.kv.put("guild-id", guildId);
     seedTeam(sql, "t");
@@ -112,7 +109,7 @@ it("says when a scouting review's evidence ends", async () => {
 });
 
 it("forgets what was kept of a person's reviews, not their film or another person's", async () => {
-  expect(await server.platformForget("t-a", userId)).toEqual({
+  expect(await workshop().platformForget("t-a", userId)).toEqual({
     forgotten: true,
   });
   expect(await runs()).toEqual([
@@ -120,7 +117,7 @@ it("forgets what was kept of a person's reviews, not their film or another perso
     { job: "scouted", ...gone },
     { job: "theirs", ...stay, expires: null },
   ]);
-  await runDurableObjectAlarm(server);
+  await runDurableObjectAlarm(workshop());
   await vi.waitFor(async () => {
     expect(await film.head(key("mine"))).toBeNull();
     expect(await film.head(key("scouted"))).toBeNull();
@@ -129,11 +126,46 @@ it("forgets what was kept of a person's reviews, not their film or another perso
   expect(await film.head(key("theirs"))).not.toBeNull();
 });
 
+it("forgets the reviews of every record a person was merged from", async () => {
+  await runInDurableObject(workshop(), (_, { storage }) =>
+    storage.sql.exec("UPDATE people SET merged_into='t-a' WHERE id='t-b'"),
+  );
+  await workshop().platformForget("t-a", userId);
+  expect(await runs()).toEqual([
+    { job: "mine", ...gone },
+    { job: "scouted", ...gone },
+    { job: "theirs", ...gone },
+  ]);
+});
+
+it("keeps nothing of a review that was running while a person was forgotten", async () => {
+  await runInDurableObject(workshop(), (_, { storage }) =>
+    storage.sql.exec("DELETE FROM hone_runs WHERE job='mine'"),
+  );
+  await workshop().platformForget("t-a", userId);
+  await runInDurableObject(workshop(), (_, { storage }) =>
+    saveRun(
+      storage.sql,
+      { id: "mine", kind: "game", team_id: "t", level: "own" },
+      "film",
+      receipt,
+      2,
+    ),
+  );
+  expect((await runs())[0]).toEqual({ job: "mine", ...gone });
+  await runInDurableObject(workshop(), async (_, { storage }) => {
+    for (let n = 0; n < 3; n++)
+      await drainReplayCleanup(storage, film, guildId);
+  });
+  expect(await film.head(key("mine"))).toBeNull();
+  expect(await film.head(key("mine", "index.json"))).not.toBeNull();
+});
+
 it("tries a refused delete again, also when the audit fails", async () => {
   const refused = vi.fn(async () => {
     throw new Error("Refused");
   });
-  await runInDurableObject(server, (instance) => {
+  await runInDurableObject(workshop(), (instance) => {
     Object.assign(instance, {
       env: {
         ...env,
@@ -145,17 +177,21 @@ it("tries a refused delete again, also when the audit fails", async () => {
       "Refused",
     );
   });
-  await runDurableObjectAlarm(server);
+  await runDurableObjectAlarm(workshop());
   await vi.waitFor(() => expect(refused).toHaveBeenCalledTimes(3));
   expect(await film.head(key("mine"))).not.toBeNull();
-  await runInDurableObject(server, async (_, { storage }) => {
+  await runInDurableObject(workshop(), async (_, { storage }) => {
     const { sql } = storage;
     expect(
       sql
-        .exec("SELECT target FROM hone_replay_cleanup ORDER BY target")
+        .exec(
+          "SELECT target FROM hone_replay_cleanup WHERE target LIKE '%/evidence' ORDER BY target",
+        )
         .toArray(),
     ).toEqual([{ target: "mine/evidence" }, { target: "scouted/evidence" }]);
     sql.exec("UPDATE hone_replay_cleanup SET next_attempt=0");
+    // Two at a time, with the clips that go as well.
+    await drainReplayCleanup(storage, film, guildId);
     await drainReplayCleanup(storage, film, guildId);
     expect(sql.exec("SELECT 1 FROM hone_replay_cleanup").toArray()).toEqual([]);
   });

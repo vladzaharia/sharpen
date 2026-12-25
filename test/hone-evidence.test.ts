@@ -270,7 +270,7 @@ it("keeps no place of a player who asked to be forgotten", () =>
         read("press2"),
         read("press1", { number: 71 }),
         read("goalieSet", { number: 99, unit: undefined }),
-        read("rebound", { number: null, unit: undefined }),
+        read("steer", { number: null, unit: undefined }),
       ]),
     ];
     session(sql, "game", clips);
@@ -296,7 +296,7 @@ it("keeps no place of a player who asked to be forgotten", () =>
       "goalieSet home game 0 unknown",
       "press1 home game 0 defense",
       "press2 home game 0 unknown",
-      "rebound home game 0 goalie",
+      "steer home game 0 goalie",
     ]);
   }));
 

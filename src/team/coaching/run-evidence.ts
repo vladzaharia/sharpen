@@ -1,5 +1,6 @@
 import { hex } from "../../bytes";
 import { sha256Hex } from "../../sha256";
+import { forgottenIn } from "./forgotten";
 import { clearFilm, stillsWait } from "./replay-transfer";
 import { archivePrefix } from "./replays";
 import type { VideoDispatch } from "./video-api";
@@ -252,7 +253,12 @@ export function saveRun(
     // A scouting review's files sit with its clips and end with them.
     stored && job.level !== "own" ? now + clipDays * 86400 : null,
   );
-  if (sql.exec(matched, job.id).toArray().length) dropEvidence(sql, job);
+  // Somebody forgotten during the review has no link any more, only the mark.
+  if (
+    sql.exec(matched, job.id).toArray().length ||
+    forgottenIn(sql, job.team_id, `game-${job.id}`).length
+  )
+    dropEvidence(sql, job);
 }
 
 /** The outbox deletes the files and tries again until they are gone. */
@@ -281,8 +287,8 @@ function dropEvidence(
 }
 
 /** On request, with the mark that keeps later reviews clear: what is kept
- * beside the film of every review this person was matched in, and their
- * place in each play. */
+ * beside the film of every review this person was matched in. It finds them
+ * through the links, so it goes before those. */
 export function forgetRuns(sql: Sql, person: string) {
   if (
     !sql
@@ -300,9 +306,4 @@ export function forgetRuns(sql: Sql, person: string) {
     )
     .toArray())
     dropEvidence(sql, job);
-  sql.exec(
-    `UPDATE hone_reads SET role='unknown' FROM hone_clips c JOIN hone_numbers n ON n.job=c.job
-     WHERE c.id=hone_reads.clip AND n.person_id=? AND hone_reads.jersey=n.number+100*n.color`,
-    person,
-  );
 }
