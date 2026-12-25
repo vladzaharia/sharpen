@@ -17,8 +17,11 @@
   .parts-season-switch__place {
     block-size: 48px;
   }
+  /* It ends with the field, whether or not something stands beside it: no tab moves the bar. */
   .parts-season-switch--across {
-    margin-inline-end: 0;
+    margin-inline-end: calc(
+      var(--wing) - 12rem - var(--pad) + 68px * var(--tan) + 20px
+    );
     background: none;
     color: var(--ink);
   }

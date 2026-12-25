@@ -139,7 +139,7 @@ export function SeasonFrame({
       </div>
       {(beside || waits) && pane && (
         <Touches of={of} title={name} paint="black">
-          {beside && <div>{beside}</div>}
+          {beside && <div className="stride-season__side">{beside}</div>}
         </Touches>
       )}
     </PlayerPage>

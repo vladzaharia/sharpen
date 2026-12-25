@@ -61,6 +61,11 @@
     color: var(--danger);
   }
 
+  /* Under the bell and the rise of its own head, as the details of My profile. */
+  .stride-season__side {
+    padding-block-start: calc(var(--rise-side, 30px) + 14px);
+  }
+
   /* A theme's edge runs along the cut, as under the results. */
   .stride-season__hero[data-dress] {
     overflow: visible;
