@@ -1,28 +1,27 @@
+import { NO_RULEBOOK } from "../../../src/copy";
 import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 
 export type Book = RulebookSettings["books"][number];
 export type BookId = Book["id"];
 export type BookTeam = RulebookSettings["teams"][number];
 
-/** The book that decides where the chosen ones differ: no other of them builds on it. */
-export const governing = (books: readonly Book[], chosen: readonly BookId[]) =>
-  chosen.length < 2
-    ? undefined
-    : chosen.find(
-        (id) =>
-          !books.some((book) => chosen.includes(book.id) && book.parent === id),
-      );
-
-/** Books apply together when each builds on the next. */
-export function goTogether(books: readonly Book[], chosen: readonly BookId[]) {
-  if (chosen.length < 2) return true;
-  let id: string | null | undefined = governing(books, chosen);
-  let count = 0;
-  while (id && chosen.some((one) => one === id)) {
-    count += 1;
-    id = books.find((book) => book.id === id)?.parent;
-  }
-  return count === chosen.length;
+/** What can be chosen: each book that is on, alone and with the ones it builds on. */
+export function choices(books: readonly Book[]): BookId[][] {
+  const on = (id: string | null | undefined) =>
+    books.find((book) => book.id === id && book.enabled);
+  return books.flatMap((first) => {
+    const chains: BookId[][] = [];
+    const chain: BookId[] = [];
+    for (
+      let book = on(first.id);
+      book && !chain.includes(book.id);
+      book = on(book.parent)
+    ) {
+      chain.push(book.id);
+      chains.push([...chain]);
+    }
+    return chains;
+  });
 }
 
 export const sameBooks = (a: readonly BookId[], b: readonly BookId[]) =>
@@ -35,21 +34,23 @@ export const settles = (
   inherit: boolean,
 ) => !sameBooks(editing.selected, chosen) || inherit !== editing.inherited;
 
-/** What a team plays by: each chosen book before the one it builds on. */
-export function playsBy(books: readonly Book[], chosen: readonly BookId[]) {
+/** The names of chosen books: each before the one it builds on. */
+export function namesOf(books: readonly Book[], chosen: readonly BookId[]) {
   const depth = (id: string | null | undefined): number =>
     id ? 1 + depth(books.find((book) => book.id === id)?.parent) : 0;
-  const names = [...chosen]
+  return [...chosen]
     .sort((a, b) => depth(b) - depth(a))
     .map((id) => books.find((book) => book.id === id)?.name ?? id);
-  return `Plays by: ${names.join(", ") || "no rulebook"}`;
 }
 
 /** A team's row: what it plays by, and whether that is the server's choice. */
-export const teamLine = (books: readonly Book[], team: BookTeam) =>
-  team.id && !team.inherited && !team.selected.length
-    ? "No rulebook, set by the team"
-    : `${playsBy(books, team.selected)}${team.id ? ` · ${team.inherited ? "As the server" : "Its own"}` : ""}`;
+export function teamLine(books: readonly Book[], team: BookTeam) {
+  const names = namesOf(books, team.selected);
+  return [
+    names.length ? `Plays by: ${names.join(", ")}` : NO_RULEBOOK,
+    ...(team.id ? [team.inherited ? "As the server" : "Its own"] : []),
+  ].join(" · ");
+}
 
 /** A book's row: its edition, and the teams that keep it from turning off. */
 export function usedLine(book: Book, teams: readonly BookTeam[]) {

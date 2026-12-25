@@ -258,6 +258,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ["phone-clear", () => undefined],
   ["sub-block", () => "dm_blocked"],
   ["sub-unblock", () => undefined],
+  ["clip-block", () => "dm_blocked"],
   ["phone-change", () => undefined],
   ...anyOf("answer_in", ["move-in", "in-anyway"]),
   ...anyOf("lineup_published", ["publish-anyway"]),

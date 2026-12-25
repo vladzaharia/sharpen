@@ -176,7 +176,8 @@ export async function checkProfileEditors({
     await pair.getByText("Walk-in, no session").waitFor();
     await screenshot("profile-walk-in");
     await page.keyboard.press("Escape");
-    // The person stands there again, under the same name.
+    // The person stands where the pair stood and has the same name.
+    await pair.getByText("Walk-in, no session").waitFor({ state: "hidden" });
     await work.waitFor();
     assert.equal(writes.length, 2);
 

@@ -27,6 +27,7 @@ import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { changeBlock } from "./blocks";
 import { type CardGame, GAME_SQL, gameName, people, rankRoles } from "./card";
+import { clipSender } from "./coaching/clip-sends";
 import { contactLimits } from "./contact";
 import type { TeamContext, TeamHandler } from "./discord";
 import { dmRows, refusalRows } from "./dm";
@@ -621,7 +622,7 @@ const reply =
     });
   };
 
-/** The invited player's private DM. Undo is keyed to this block, so an old
+/** The private DM of an invited player, or of one who was sent a clip. Undo is keyed to this block, so an old
  * button can't remove a newer decision or another player's block. */
 const senderChoice: TeamHandler = (context) => {
   const { core, i, actor, target, access } = context;
@@ -629,6 +630,7 @@ const senderChoice: TeamHandler = (context) => {
   const guild = storage.kv.get<string>("guild-id");
   if (!context.dm || !guild || i.user?.id !== actor.id)
     return privateReply(SUB_ASK_GONE, dmRows());
+  const clip = target.action === "clip-block";
   try {
     return runMutation(storage, "mutations", `tm-int:${i.id}`, () => {
       const undo = target.action === "sub-unblock";
@@ -637,7 +639,12 @@ const senderChoice: TeamHandler = (context) => {
         gameWho(storage.sql, rankRoles(core), access, actor),
         undo
           ? { action: "unblock", id: target.subject }
-          : { action: "block", source: "ask", askId: target.subject },
+          : clip
+            ? {
+                action: "block",
+                ...clipSender(storage.sql, actor.id, target.subject),
+              }
+            : { action: "block", source: "ask", askId: target.subject },
         nowSeconds(),
         quietTimes(core),
       );
@@ -661,7 +668,7 @@ const senderChoice: TeamHandler = (context) => {
     });
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
-    return privateReply(SUB_ASK_GONE, dmRows());
+    return privateReply(clip ? error.message : SUB_ASK_GONE, dmRows());
   }
 };
 
@@ -672,4 +679,5 @@ export const DM_SUB_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "sub-undo": reply("undo"),
   "sub-block": senderChoice,
   "sub-unblock": senderChoice,
+  "clip-block": senderChoice,
 };

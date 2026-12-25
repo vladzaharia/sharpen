@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { mePayload, PINNED_NOW, playerUrl, setTextScale } from "./fixture.mjs";
-import { open, payload } from "./game.mjs";
+import { open, payload, RESULT_MESSAGE } from "./game.mjs";
 
 const LONG = "Northern Lights Thunderbolts Hockey Association";
 
 /** A night that has everything the story can tell: the viewer scored, assisted, was MVP and won,
  * and has a season behind it. */
-function everything({ opponent, logos = true } = {}) {
+function everything({ opponent, logos = true, posted = true } = {}) {
   const data = payload("final", PINNED_NOW);
+  if (!posted) delete data.resultUrl;
   Object.assign(data.game.result, {
     mvp: "Kim Lee",
     mvpPersonId: "p1",
@@ -372,6 +373,70 @@ async function assertSmall(browser, origin, output) {
   }
 }
 
+/** With the result posted, a third action opens its message; without it there is no trace of one. */
+async function assertPosted(browser, origin, output) {
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+    [820, 1180],
+    [1440, 900],
+  ])
+    for (const posted of [true, false]) {
+      const label = `share ${posted ? "posted" : "unposted"} at ${width}`;
+      const view = await visit(browser, origin, 390, {
+        viewport: { width, height },
+        posted,
+      });
+      const { page } = view;
+      await page.getByRole("button", { name: "Share", exact: true }).click();
+      // Wide, the sheet is a side panel and not a dialog.
+      await page
+        .locator(".stride-share__foot button:not([disabled])")
+        .filter({ hasText: /^\s*Share$/ })
+        .waitFor();
+      await settled(page);
+      const open = page.getByRole("button", {
+        name: "Open in Discord",
+        exact: true,
+      });
+      assert.equal(await open.count(), posted ? 1 : 0, label);
+      await nothingCut(page, ".stride-share__foot", label);
+      const spilling = await page
+        .locator(".stride-share__foot .ui-actions-row__item > span")
+        .evaluateAll((words) =>
+          words
+            .filter((word) => {
+              const box = word.getBoundingClientRect();
+              const own = word.parentElement.getBoundingClientRect();
+              return (
+                word.scrollWidth > word.clientWidth + 1 ||
+                box.left < own.left - 0.5 ||
+                box.right > own.right + 0.5
+              );
+            })
+            .map((word) => word.textContent),
+        );
+      assert.deepEqual(spilling, [], label);
+      await page.screenshot({
+        path: `${output}/share-${posted ? "posted" : "unposted"}-${width}.png`,
+      });
+      if (posted) {
+        await page.evaluate(() => {
+          window.open = (...args) => {
+            window.opened = args;
+          };
+        });
+        await open.click();
+        assert.deepEqual(await page.evaluate(() => window.opened), [
+          RESULT_MESSAGE,
+          "_blank",
+          "noopener",
+        ]);
+      }
+      await view.close();
+    }
+}
+
 const sheet = (page) =>
   page.getByRole("dialog", { name: "Share", exact: true });
 const button = (page, name) =>
@@ -520,4 +585,5 @@ export default async function ({ browser, origin, output }) {
       shape === "story" ? `share-${kind}-long.png` : null,
   });
   await assertSmall(browser, origin, output);
+  await assertPosted(browser, origin, output);
 }

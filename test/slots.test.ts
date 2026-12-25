@@ -334,7 +334,7 @@ describe("league alerts read the slot", () => {
   });
 });
 
-describe("service panel and session posts read the slots", () => {
+describe("booking panel and session posts read the slots", () => {
   const grant = (permissions: bigint, status = 200) =>
     outbound.mockImplementation(async (input) => {
       const url = String(input);

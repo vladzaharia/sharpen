@@ -92,6 +92,22 @@ function Lead({ data, now }: { data: OpenGame; now: number }) {
   );
 }
 
+/** Both crests with the time or the score between them. */
+export function GameScore({ data, now }: { data: OpenGame; now: number }) {
+  const { us, them } = sides(data);
+  return (
+    <div className="office-game__face">
+      <Crest team={us} size={60} />
+      <Lead data={data} now={now} />
+      {data.kind === "practice" ? (
+        <TrafficCone aria-hidden className="office-game__cone" />
+      ) : (
+        <Crest team={them} size={60} />
+      )}
+    </div>
+  );
+}
+
 /** Both crests with the time or the score, and what a person needs to know to be there. */
 export function GameFace({
   data,
@@ -100,7 +116,6 @@ export function GameFace({
   data: OpenGame;
   now?: number;
 }) {
-  const { us, them } = sides(data);
   const practice = data.kind === "practice";
   const off = calledOffKey(data.status);
   const score = off ? null : scoreOf(data);
@@ -112,15 +127,7 @@ export function GameFace({
   const mvp = !off && !practice && data.resultInfo.mvp;
   return (
     <div className="office-game__top" data-tour="office-game-facts">
-      <div className="office-game__face">
-        <Crest team={us} size={60} />
-        <Lead data={data} now={now} />
-        {practice ? (
-          <TrafficCone aria-hidden className="office-game__cone" />
-        ) : (
-          <Crest team={them} size={60} />
-        )}
-      </div>
+      <GameScore data={data} now={now} />
       <Facts
         items={[
           ...(was !== null &&

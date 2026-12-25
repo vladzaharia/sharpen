@@ -1,0 +1,43 @@
+/* The searched list of answers, in Setup and in Settings. */
+@layer screens {
+  .office-picks {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    label {
+      display: flex;
+      align-items: center;
+      gap: var(--space);
+      min-height: 44px;
+      border-block-end: 1px solid var(--rule);
+      cursor: pointer;
+      &:has(:disabled) {
+        cursor: default;
+        opacity: 0.5;
+      }
+    }
+    input {
+      flex: none;
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent);
+    }
+    span {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    small {
+      display: block;
+      color: var(--muted);
+    }
+    em {
+      color: var(--muted);
+      font-style: normal;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+  }
+}

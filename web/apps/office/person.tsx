@@ -18,7 +18,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button, MenuItem, Segmented, Switch } from "../../../packages/ui/src";
 import {
@@ -227,10 +227,9 @@ export function PersonMenuItems({
         <MenuItem
           onClick={() =>
             void navigate({
-              to: "/teams/$teamId",
-              params: { teamId: team },
+              to: "/suspensions",
               search: scopedSearch(search, guild, {
-                part: "discipline",
+                team: team,
                 player: personId,
               }),
             })
@@ -245,6 +244,7 @@ export function PersonMenuItems({
 
 /** One player of the list, beside it. */
 export function PersonPane({
+  step,
   row,
   state,
   data,
@@ -266,6 +266,7 @@ export function PersonPane({
   run: (payload: object, done?: () => void) => void;
   onJoin: () => void;
   onClose: () => void;
+  step?: string;
 }) {
   const [intent, setIntent] = useState<Intent>();
   const { guild } = useWorkspace();
@@ -283,6 +284,21 @@ export function PersonPane({
     setIntent(next);
   };
   const close = () => ask();
+  const unlinked = !row.discord;
+  useEffect(() => {
+    if (step === "link" && unlinked) setIntent({ kind: "account" });
+    if (step !== "match" && step !== "keep") return;
+    const at = document.querySelector<HTMLElement>(
+      step === "match"
+        ? '[data-tour="office-match-evidence"]'
+        : '.office-person-pane [role="switch"]',
+    );
+    at?.scrollIntoView({ block: "center" });
+    (at?.matches("button, [role=switch]")
+      ? at
+      : at?.querySelector<HTMLElement>("button, a")
+    )?.focus({ preventScroll: true });
+  }, [step, unlinked]);
   // The question goes first: one that is still busy would hold the side open.
   const done = () => {
     flushSync(() => setIntent(undefined));
@@ -377,7 +393,7 @@ export function PersonPane({
               : link(s, false)
           }
         >
-          {moving ? "Move link" : s.claim ? "Accept" : "Confirm"}
+          {moving ? "Move link" : "Confirm"}
         </Button>
       </>
     );
@@ -658,8 +674,8 @@ export function PersonPane({
           disabled={busy}
           options={[
             { value: "player", label: "None" },
-            { value: "alternate", label: "A" },
-            { value: "captain", label: "C" },
+            { value: "alternate", label: "Alternate" },
+            { value: "captain", label: "Captain" },
           ]}
           onValueChange={(next) =>
             run(rankWrite(team.id, personId as string, next))
@@ -897,15 +913,14 @@ export function PersonPane({
             label={SUSPENSIONS}
             rows={[
               {
-                key: "discipline",
+                key: "suspension",
                 sign: <ShieldAlert aria-hidden size={20} />,
                 name: row.suspended ? "Suspension" : "Likely suspension",
                 onPress: () =>
                   void navigate({
-                    to: "/teams/$teamId",
-                    params: { teamId: row.teams[0] as string },
+                    to: "/suspensions",
                     search: scopedSearch(search, guild, {
-                      part: "discipline",
+                      team: row.teams[0],
                       player: personId,
                     }),
                   }),
@@ -973,7 +988,6 @@ export function PersonPane({
             />
             {part === "team" && (
               <>
-                {ranks.pending && <LoadingRows what="roles" rows={2} />}
                 {ranks.failed && (
                   <FailedRead
                     what="roles"
@@ -981,7 +995,12 @@ export function PersonPane({
                     retry={() => void ranks.failed?.refetch()}
                   />
                 )}
-                <PaneRows label="Team" rows={teamRows} />
+                {/* The rows wait for the roles, so that none moves under a hand. */}
+                {ranks.pending || (discord && person.read.isPending) ? (
+                  <LoadingRows what="roles" rows={teamRows.length || 2} />
+                ) : (
+                  <PaneRows label="Team" rows={teamRows} />
+                )}
               </>
             )}
             {part === "skates" && (
@@ -1074,7 +1093,7 @@ export function PersonPane({
           {...confirmProps}
           onClose={() => setClearing(undefined)}
           title={`Clear ${name}'s rank?`}
-          confirm="Clear rank"
+          confirm="Clear letter"
           cancel="Keep it"
           onConfirm={() =>
             run(rankWrite(clearing.team, personId as string), () =>
@@ -1160,7 +1179,10 @@ export function ProfilePane({
     >
       <PersonStyles />
       {read.isPending ? (
-        <LoadingRows what="the profile" />
+        <>
+          <PersonCard name="" number="" facts={[]} />
+          <LoadingRows what="the profile" />
+        </>
       ) : read.isError ? (
         <FailedRead
           what="the profile"
@@ -1168,7 +1190,7 @@ export function ProfilePane({
           retry={() => void read.refetch()}
         />
       ) : !profile ? (
-        <p>Profile unavailable.</p>
+        <p>Profile unavailable</p>
       ) : (
         <>
           <PersonCard

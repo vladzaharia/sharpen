@@ -118,7 +118,8 @@ const screens = [
     name: "session-import",
     path: "/sessions",
     act: async (p) => {
-      await button(p, "Import").click();
+      await button(p, "Session tools").click();
+      await item(p, "Add sessions from a file").click();
       const list = p.locator("textarea[name=schedule]");
       await list.fill(
         [
@@ -127,9 +128,9 @@ const screens = [
         ].join("\n"),
       );
       await list.blur();
-      await dialog(p, "Import schedule").getByText("2 sessions").waitFor();
+      await p.locator(".grind-plan__side").getByText("2 sessions").waitFor();
     },
-    photo: { selector: "[role=dialog]", pad: 0 },
+    photo: { selector: ".grind-plan__side", pad: 0 },
   },
   {
     name: "availability",

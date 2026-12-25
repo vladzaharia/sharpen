@@ -802,13 +802,7 @@
       visibility: hidden;
     }
     .grind-rings-page__twins {
-      grid-template-columns: 1fr 1fr;
       margin-block-start: 22px;
-    }
-    @container (max-width: 720px) {
-      .grind-rings-page__twins {
-        grid-template-columns: 1fr;
-      }
     }
     .grind-rings-page__stock:not([data-office]) .grind-rings-page__rings {
       display: grid;

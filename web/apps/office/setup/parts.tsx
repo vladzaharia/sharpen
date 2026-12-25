@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearch } from "@tanstack/react-router";
-import { Copy, Pause, UserRound } from "lucide-react";
+import { CircleAlert, Copy, Pause, RotateCw, UserRound } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useRef } from "react";
 import { publicUrl } from "../../../../src/hosts";
 import { serversQuery } from "../../../client";
@@ -59,17 +59,20 @@ export function Halt({
   retry,
   busy,
   handOver,
+  unknown,
 }: {
   title: string;
   retry?: () => void;
   busy?: boolean;
   /** Someone else has to finish: offer the address of setup to send them. */
   handOver?: boolean;
+  /** Whether this person may be here could not be asked. */
+  unknown?: boolean;
 }) {
   const { guild } = useWorkspace();
   const servers = useQuery(serversQuery());
   const server = servers.data?.servers.find((item) => item.id === guild);
-  const Sign = handOver ? UserRound : Pause;
+  const Sign = handOver ? UserRound : unknown ? CircleAlert : Pause;
   return (
     <>
       <Styles href={css} />
@@ -96,6 +99,7 @@ export function Halt({
             {handOver && <CopySetupLink />}
             {retry && (
               <Button variant="primary" disabled={busy} onClick={retry}>
+                <RotateCw aria-hidden size={18} />
                 Try again
               </Button>
             )}

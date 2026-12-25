@@ -21,13 +21,13 @@ import { isFire, rim } from "../../hollows/blade";
 import { Ring } from "../../hollows/ring";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { Button, Failure, toast } from "../../ui";
+import { Button, toast } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import css from "./reports.css?url";
 import { StockGate } from "./rings-page";
 import rings from "./rings-page.css?url";
 import { RowsWaiting } from "./rows-waiting";
-import { cutWords, StockPlace, wornWords } from "./stock-parts";
+import { cutWords, StockPlace, Unread, wornWords } from "./stock-parts";
 import { StockScene } from "./stock-scene";
 
 const TITLE = "Reports";
@@ -268,8 +268,9 @@ export function ReportBody({
         />
       </div>
       {report.error ? (
-        <Failure
-          error={new Error("Couldn’t load reports")}
+        <Unread
+          page={!quiet}
+          said="Couldn’t load reports"
           retry={report.retry}
         />
       ) : report.pending ? (

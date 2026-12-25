@@ -16,6 +16,7 @@ import { useWorkspace } from "../../workspace";
 import { PairWork } from "./pair";
 import pair from "./pair.css?url";
 import { usePairWays } from "./pair-ways";
+import { unreadPair } from "./pair-work";
 import receipt from "./receipt.css?url";
 
 const ADHOC: WorkTarget = { kind: "adhoc" };
@@ -118,7 +119,10 @@ export function PairFor({
       <Task title={name} links onClose={onClose}>
         {styles}
         {roster.error ? (
-          <Failure error={roster.error} retry={() => void roster.refetch()} />
+          <Failure
+            error={unreadPair(roster.error)}
+            retry={() => void roster.refetch()}
+          />
         ) : (
           <Pending />
         )}

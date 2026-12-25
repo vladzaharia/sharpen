@@ -626,6 +626,7 @@ const POSTS: Record<string, Owner> = {
     "ca-alert",
     "ca-moved",
     "ca-status",
+    "ca-bench",
     "join-ask",
   ]),
 };

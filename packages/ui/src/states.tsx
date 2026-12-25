@@ -89,12 +89,15 @@ function onSignal(change: () => void) {
 }
 
 /** One line above what is there, never in its place. Without a signal it says
- * that instead of the error. */
+ * that instead of the error. `poster` is for a page of which nothing could be
+ * read: the words climb, with `art` beside them and one large way on. */
 export function Failure({
   error,
   retry,
   action,
   since,
+  poster,
+  art,
 }: {
   /** What was thrown, or a fixed sentence. */
   error: Error | string;
@@ -102,6 +105,9 @@ export function Failure({
   action?: ReactNode;
   /** When what is on the screen was last read, such as "5:20 PM". */
   since?: string;
+  poster?: boolean;
+  /** One drawing for the poster. */
+  art?: ReactNode;
 }) {
   const online = useSyncExternalStore(
     onSignal,
@@ -112,6 +118,21 @@ export function Failure({
   const message = online ? said : "No signal";
   useInlineFailure(said);
   const Sign = online ? TriangleAlert : WifiOff;
+  if (poster)
+    return (
+      <div className="failure-poster" role="alert">
+        <Poster as="p" lines={[message]} cap={0.17} />
+        {art}
+        <div className="failure-poster__way">
+          {action ??
+            (retry && (
+              <Button variant="primary" size="big" wide onClick={retry}>
+                Try again
+              </Button>
+            ))}
+        </div>
+      </div>
+    );
   return (
     <div className="failure" role="alert" data-offline={!online || undefined}>
       <div className="failure__line">

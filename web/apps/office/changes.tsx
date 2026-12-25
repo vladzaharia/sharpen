@@ -29,9 +29,16 @@ import {
   leagueKey,
 } from "./league-changes";
 import { OfficePane, Refusal } from "./parts/office-pane";
-import { tellsLine } from "./told";
+import { type Told, tellsLine } from "./told";
 
 type Decision = "apply" | "keep";
+/** Who hears of it once the change is taken. Keeping ours tells nobody. */
+const told = (tells: Told) => {
+  const line = tellsLine(tells, true);
+  return /^(Tells|Updates) /.test(line)
+    ? `The change ${line.charAt(0).toLowerCase()}${line.slice(1)}`
+    : line;
+};
 /** The same change with other values is another question. */
 const keyOf = (row: Held) => `${row.id}-${row.seenAt}`;
 
@@ -190,7 +197,7 @@ export function ChangeList({
                   </small>
                   {row.tells && (
                     <small className="office-changes__tells">
-                      {words.apply}: {tellsLine(row.tells, true)}
+                      {told(row.tells)}
                     </small>
                   )}
                 </div>
@@ -206,9 +213,14 @@ export function ChangeList({
                       Decide
                     </Button>
                   ) : (
-                    (["apply", "keep"] as const).map((decision) => (
+                    (["keep", "apply"] as const).map((decision) => (
                       <Button
                         key={decision}
+                        variant={
+                          decision === "apply" && words.asks
+                            ? "danger"
+                            : undefined
+                        }
                         aria-label={`${words[decision]}, ${words.title}`}
                         aria-busy={busy(row, decision)}
                         disabled={locked(row)}
@@ -251,7 +263,7 @@ export function ChangeList({
         <ConfirmDialog
           title={questions.asks.title}
           confirm={questions.apply}
-          cancel={questions.apply === "Cancel game" ? "Back" : "Cancel"}
+          cancel={asked.kind === "roster_removed" ? "Keep player" : "Keep game"}
           tone="danger"
           busy={write.isPending}
           disabled={locked(asked)}
@@ -266,9 +278,7 @@ export function ChangeList({
           }}
         >
           {questions.asks.line}
-          {asked.tells && (
-            <p className="office-tells">{tellsLine(asked.tells, true)}</p>
-          )}
+          {asked.tells && <p className="office-tells">{told(asked.tells)}</p>}
         </ConfirmDialog>
       )}
     </>
@@ -354,12 +364,7 @@ function ChangePane({
       refusal={refusal}
       footer={
         <>
-          {row.tells && (
-            <p className="office-tells">
-              {words.apply}: {tellsLine(row.tells, true)}. {words.keep} tells
-              nobody
-            </p>
-          )}
+          {row.tells && <p className="office-tells">{told(row.tells)}</p>}
           <Button
             aria-busy={busy("keep")}
             disabled={locked}
@@ -368,7 +373,7 @@ function ChangePane({
             {several ? "Keep all" : words.keep}
           </Button>
           <Button
-            variant="primary"
+            variant={words.asks ? "danger" : "primary"}
             aria-busy={busy("apply")}
             disabled={locked || (words.merge && !target)}
             onClick={() => press("apply", words.merge ? target : undefined)}

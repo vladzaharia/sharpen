@@ -108,13 +108,13 @@ export function seasonDates(
   );
 }
 
-export function Lines({ line, now }: { line: Span; now: number }) {
+export function Lines({ line, now }: { line: Span; now?: number }) {
   return (
     <>
       {line.months.map((month) => (
         <i key={month} className="m" style={at(line.monthX(month))} />
       ))}
-      <i className="now" style={at(line.x(now))} />
+      {now !== undefined && <i className="now" style={at(line.x(now))} />}
     </>
   );
 }
@@ -187,7 +187,7 @@ export function Lanes({
               ))}
               {todayIn && (
                 <i className="now" style={at(line.x(now))}>
-                  <b data-left={line.x(now) > 0.85 || undefined}>Today</b>
+                  <b data-left={line.x(now) > 0.8 || undefined}>Today</b>
                 </i>
               )}
             </div>
@@ -198,7 +198,8 @@ export function Lanes({
         {rows.map((team) => {
           const full = "missing" in team ? team : null;
           const own = data.schedule.find((item) => item.teamId === team.id);
-          const games = (season ?? [])
+          /* Marks stand only beside a count: both say the same. */
+          const games = (own ? (season ?? []) : [])
             .filter(
               (game) =>
                 game.team_id === team.id && !(game.status in CALLED_OFF),
@@ -209,7 +210,7 @@ export function Lanes({
           const said = !full
             ? null
             : full.suggestion
-              ? `${full.suggestion}?`
+              ? `Looks like ${full.suggestion}`
               : (full.current ??
                 (full.previous && data.previous
                   ? `${full.previous} in ${data.previous.name}`
@@ -253,8 +254,8 @@ export function Lanes({
                   .filter(Boolean)
                   .join(", ")}
               >
-                {line && <Lines line={line} now={now} />}
-                <span className="rail" />
+                {line && <Lines line={line} now={todayIn ? now : undefined} />}
+                {games.length > 0 && <span className="track" />}
                 {line &&
                   games.map((game, i) => (
                     <span

@@ -25,10 +25,8 @@ import { PrivateRead } from "../../../platform-read";
 import { Task } from "../../../shell/side";
 import { Sign } from "../../../shell/sign";
 import { SignInMethodsSection } from "../../../sign-in-methods";
-import { CopyRow, Refreshable, Screen, useGo } from "./parts";
-
-const avatarSrc = (id: string, hash?: string) =>
-  hash ? `/avatars/${id}/${hash}.png` : undefined;
+import { EmptyPage } from "../states";
+import { avatarSrc, CopyRow, Screen, useGo } from "./parts";
 
 type Accounts = { csrf: string; accounts: AccountSummary[] };
 type AccountRead = { csrf: string; account: PublicAccount };
@@ -103,7 +101,7 @@ export function AccountTable({
         {NO_MATCHING_ACCOUNTS}
       </Empty>
     ) : (
-      <Refreshable sign={<Sign of="members" />}>No accounts yet</Refreshable>
+      <EmptyPage sign={<Sign of="members" />}>No accounts yet</EmptyPage>
     );
   return (
     <div className="platform-accounts">

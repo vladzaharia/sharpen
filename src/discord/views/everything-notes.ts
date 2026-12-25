@@ -7,6 +7,7 @@ import { DUTY_NAMES, POSITION_NAMES, SUB_REQUEST_WORDS } from "../../copy";
 import { numberOf } from "../../people/facts";
 import type { TeamContext } from "../../team/discord-controls";
 import { dutiesOn, dutyOptIns } from "../../team/duties";
+import { leagueOnly } from "../../team/night-goals";
 import { playerPrefs } from "../../team/player-prefs";
 import {
   playerKind,
@@ -55,8 +56,8 @@ export function everythingNotes(
     .filter((team) => mine.who.rank(team.id));
   const team = teams[0]?.id ?? "";
   const season = currentSeason(sql, team);
-  const stats = myStats(sql, personId);
-  const sheet = leaders(sql, team, season);
+  const stats = myStats(leagueOnly(sql), personId);
+  const sheet = leaders(leagueOnly(sql), team, season);
   const at = sheet.points.findIndex((row) => row.personId === personId);
   const kind = playerKind(sql, personId, team);
   const ranked = rankedPositions(kind, skaterPositions(sql, personId, team));

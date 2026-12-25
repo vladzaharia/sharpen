@@ -34,6 +34,8 @@ const back = {
 const server = createServer({ key, cert }, async (request, response) => {
   const host = request.headers.host;
   const url = new URL(request.url, `https://${host}`);
+  // A full browser asks for this by itself; the headless shell does not.
+  if (url.pathname === "/favicon.ico") return response.writeHead(404).end();
   let body = "";
   for await (const chunk of request) body += chunk;
   const form = new URLSearchParams(body);

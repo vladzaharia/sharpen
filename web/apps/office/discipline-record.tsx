@@ -30,7 +30,6 @@ import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { SHARED } from "../page-actions";
-import type { Form } from "./discipline";
 import css from "./discipline.css?url";
 import { LeagueChanges } from "./discipline-changes";
 import { type Ask, Asked } from "./discipline-confirms";
@@ -43,6 +42,7 @@ import {
   type View,
 } from "./discipline-data";
 import { OfficePane } from "./parts/office-pane";
+import type { Form } from "./suspension-side";
 
 const MARKS = [
   { value: "served", label: "Served" },
@@ -223,6 +223,7 @@ export function RecordPane({
           <Button
             className="office-discipline__wide"
             disabled={busy}
+            variant="danger"
             onClick={() => ask({ kind: "lift", id: only.id, row: only })}
           >
             Lift suspension
@@ -237,7 +238,7 @@ export function RecordPane({
         <div
           className="office-discipline__ticks"
           role="img"
-          aria-label={`${ticks.done} of ${ticks.of} served`}
+          aria-label={`${ticks.done} of ${ticks.of}`}
         >
           {Array.from({ length: ticks.of }, (_, index) => (
             <span
@@ -307,7 +308,7 @@ export function RecordPane({
                 Would miss
                 <small>
                   {row.games === null
-                    ? "Until the league rules"
+                    ? "Until the league decides"
                     : counted(row.games, "game")}
                 </small>
               </h3>

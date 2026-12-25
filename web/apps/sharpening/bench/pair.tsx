@@ -70,16 +70,18 @@ import {
   leftPasses,
   lostAnswer,
   MOST_PASSES,
+  movedUnder,
   type Outcome,
   pairJob,
   passRule,
   recordInput,
+  runsShort,
   takeBack,
   type Waiting,
 } from "../jobs";
 import { useWorkProfile } from "../player-query";
 import { life, shelf } from "../stock";
-import { Blade, inches, isFire } from "./art";
+import { Blade, inches, isFire, sharpenedAt } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
 import { Jot } from "./jot";
 import { Ring } from "./ring";
@@ -176,15 +178,17 @@ export function PairBody({
   const navigate = useNavigate();
   const player = pair.user_id;
   const work = useWorkProfile(guild, player, event, pair.booked);
-  const context = work.authorized ? work.profile.data : undefined;
   const csrf = work.profile.data?.csrf ?? "";
   // Sent at once even without a signal: a write held back would record later, unasked.
   const write = useWrite(guild, csrf, true, "always");
+  const [saved, setSaved] = useState<Attempt["tone"]>();
+  const sent = write.isPending || !!saved;
+  // From the press on the pair stands as it was recorded: what is read of it now is its next one.
+  const [pressed, setPressed] = useState<ProfileContext>();
+  const context =
+    (sent && pressed) || (work.authorized ? work.profile.data : undefined);
   const [seen, setSeen] = useState<Snapshot>();
-  const [layer, setLayer] = useState<
-    "hollow" | "leave" | "remove" | "changed"
-  >();
-  const [saved, setSaved] = useState(false);
+  const [layer, setLayer] = useState<"hollow" | "leave" | "remove">();
   const [opened] = useState(() => {
     const found = draftFor(bench.drafts.get(player), pair.hollow_id);
     // A stale draft stays until Try again, so coming back still says it changed.
@@ -239,7 +243,7 @@ export function PairBody({
   const ring = context?.equipment?.rings?.find(({ id }) => id === hollow);
   const needed = ringCycles(passes || 0);
   const left = ring && ring.remaining - needed;
-  const short = !!ring && (ring.remaining <= 0 || ring.remaining < needed);
+  const short = runsShort(ring, needed);
 
   const fresh = context && snapshotOf(context);
   const ringChanged =
@@ -282,9 +286,17 @@ export function PairBody({
     void queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
     void work.profile.refetch();
   };
+  const gone = !sent && !!context && pair.booked && !booking;
+  const moved = movedUnder({
+    sent,
+    gone,
+    reservation: stale || !!work.changed || (!!context && !work.confirmed),
+    ring: ringChanged,
+    hollows: hollowsChanged,
+  });
   const trouble: Trouble | undefined = unconfirmed
     ? { said: "Couldn’t save" }
-    : denied
+    : denied && !sent
       ? {
           said: "Sharpening access required",
           fix: (
@@ -296,14 +308,14 @@ export function PairBody({
             </a>
           ),
         }
-      : context && pair.booked && !booking
+      : moved === "gone"
         ? { said: "This reservation is no longer available" }
-        : stale || work.changed || (context && !work.confirmed)
+        : moved === "reservation"
           ? {
               said: "This reservation changed",
               fix: again("Try again", reread),
             }
-          : ringChanged
+          : moved === "ring"
             ? {
                 said: "Ring changed",
                 fix: again("Use current ring", () => {
@@ -311,7 +323,7 @@ export function PairBody({
                   setSeen(fresh);
                 }),
               }
-            : hollowsChanged
+            : moved === "hollows"
               ? {
                   said: "Hollows changed",
                   fix: again("Use latest", () => {
@@ -319,7 +331,7 @@ export function PairBody({
                     setSeen(fresh);
                   }),
                 }
-              : work.profile.error
+              : work.profile.error && !sent
                 ? {
                     said: "Couldn’t load this pair",
                     fix: again("Try again", reread),
@@ -330,8 +342,7 @@ export function PairBody({
                       fix: again("Try again", reread),
                     }
                   : undefined;
-  const gone = !!context && pair.booked && !booking;
-  const locked = write.isPending || saved || !!trouble || !!bench.fault;
+  const locked = sent || !!trouble || !!bench.fault;
   // A ring that was short and has been replaced is the one to record on.
   const wasShort = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: when the ring moves
@@ -346,11 +357,12 @@ export function PairBody({
     if (sending.current) return;
     sending.current = true;
     bench.attempts.set(player, attempt);
+    setPressed(context);
     try {
       const result = (await write.mutateAsync(attempt.input)) as {
         completedAt?: number;
       };
-      setSaved(true);
+      setSaved(attempt.tone);
       setLayer(undefined);
       bench.attempts.delete(player);
       bench.drafts.delete(player);
@@ -366,8 +378,15 @@ export function PairBody({
                   (body) =>
                     undo
                       .mutateAsync(body)
-                      // Undone before the bench moved on, this pair is still here.
-                      .then(() => setSaved(false)),
+                      // Undone before the bench moved on, this pair is still here,
+                      // and is worked on again once it is read as undone.
+                      .then(() =>
+                        queryClient.refetchQueries(
+                          { queryKey: workspaceKey(guild), type: "active" },
+                          { cancelRefetch: false },
+                        ),
+                      )
+                      .then(() => setSaved(undefined)),
                   {
                     action: "profile-undo",
                     profileId: player,
@@ -441,7 +460,7 @@ export function PairBody({
     );
   };
   useEffect(() => {
-    if (saved && body.current && !prefersReducedMotion())
+    if (saved === "success" && body.current && !prefersReducedMotion())
       body.current.dataset.flash = "";
   }, [saved]);
 
@@ -522,7 +541,7 @@ export function PairBody({
           </div>
         )}
       </div>
-      <Blade hollow={hollow}>
+      <Blade hollow={hollow} struck={saved === "success"}>
         {!trouble && bench.fault}
         {trouble && <Fault {...trouble} />}
         {notes(pair).map((note) => (
@@ -629,9 +648,7 @@ export function PairBody({
                   finish(false);
                 }}
               >
-                {draft.hollow && draft.hollow !== pair.hollow_id
-                  ? `Sharpened at ${inches(hollow)}`
-                  : "Sharpened"}
+                {sharpenedAt(draft.hollow, pair.hollow_id)}
               </Button>
             )}
           </div>

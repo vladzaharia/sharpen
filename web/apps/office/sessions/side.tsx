@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { CalendarX2, Clock3, Megaphone, SquarePen, Timer } from "lucide-react";
-import { Action, Actions } from "../../../../packages/ui/src/actions-row";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { Clock } from "../../../../packages/ui/src/segment";
 import { OPEN_IN_DISCORD, postFailedIn } from "../../../../src/copy";
@@ -8,6 +7,7 @@ import { clock, gameDay } from "../../../../src/core/game-clock";
 import { cancellable, sessionStatus } from "../../../../src/session-state";
 import type { Dashboard } from "../../../client";
 import { Task } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
 import { Button } from "../../../ui";
 import { ExternalLink } from "../../../workspace";
 import { SHARED } from "../../page-actions";
@@ -18,6 +18,8 @@ import {
   type Session,
   type SessionChange,
 } from "../../sharpening/session-status";
+import gameCss from "../game.css?url";
+import { GameLine } from "../game-row";
 
 /** The chosen session beside the list: when, who has a slot, its post, and what can be done. */
 export function SessionSide({
@@ -163,26 +165,30 @@ export function SessionSide({
           )}
         </section>
         {(free || stop) && (
-          <Actions>
-            {free && (
-              <Action
-                sign={<SquarePen aria-hidden />}
-                disabled={busy}
-                onClick={() => onChange({ kind: "edit", session })}
-              >
-                Edit
-              </Action>
-            )}
-            {stop && (
-              <Action
-                sign={<CalendarX2 aria-hidden />}
-                disabled={busy}
-                onClick={() => onChange({ kind: "cancel", session })}
-              >
-                Cancel session
-              </Action>
-            )}
-          </Actions>
+          <>
+            <Styles href={gameCss} />
+            <ul className="office-game office-game__lines" aria-label="Session">
+              {free && (
+                <GameLine
+                  icon={SquarePen}
+                  name="Edit"
+                  opens
+                  disabled={busy}
+                  onClick={() => onChange({ kind: "edit", session })}
+                />
+              )}
+              {stop && (
+                <GameLine
+                  icon={CalendarX2}
+                  name="Cancel session"
+                  tone="danger"
+                  opens
+                  disabled={busy}
+                  onClick={() => onChange({ kind: "cancel", session })}
+                />
+              )}
+            </ul>
+          </>
         )}
       </div>
     </Task>

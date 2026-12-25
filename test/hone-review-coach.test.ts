@@ -65,44 +65,42 @@ function report(at: number, overrides: Partial<Recap> = {}): Recap {
 }
 
 describe("Overall player review", () => {
-  it("checks the most recent comparable plays in time order and pairs progress with a single adjustment", () => {
-    const entry = finding("onTime", rise);
-    entry.games.reverse();
-    const touch = finding("touch", fall);
+  it("pairs what’s working with a single adjustment, in the latest setting", () => {
+    const steady: Sample[] = [
+      [5, 5],
+      [4, 5],
+    ];
     const result = overallReview(
-      [touch, entry, finding("hold", rise)],
+      [finding("touch", fall), finding("onTime", steady)],
       [],
     ).advice;
-    expect(result?.notes.map((n) => n.heading)).toEqual([
-      "Progress",
-      "What to watch",
+    expect(result?.notes).toEqual([
+      {
+        heading: "What’s working",
+        text: "You waited for the puck to cross the blue line on 9 of 10 entries across 2 games.",
+      },
+      {
+        heading: "What to watch",
+        text: "You kept 12 of 20 wall passes close on your first touch across 4 games. Can you see the inside lane before the pass reaches the wall?",
+      },
     ]);
-    expect(result?.notes[0]?.text).toMatch(
-      /9 of 10 entries.+last 2 reviewed games.+up from 3 of 10/,
-    );
-    expect(result?.notes[1]?.text).toMatch(
-      /3 of 10 wall passes.+down from 9 of 10/,
-    );
     expect(result?.drill).toBe(topics.touch.drill);
     expect(result?.next).toBe(topics.touch.action);
     expect(result?.goalie).toBe(false);
   });
-  it("includes an exact 15 percentage point change, without rounding smaller gains up", () => {
-    const result = (hits: number) =>
-      overallReview(
-        [
-          finding("touch", [
-            [6, 10],
-            [6, 10],
-            [5, 10],
-            [hits, 10],
-          ]),
-        ],
-        [],
-      ).advice?.notes[0]?.heading;
-    expect(result(4)).toBe("Progress");
-    expect(result(5)).not.toBe("Progress");
-  });
+  it.each([rise, fall])(
+    "counts every game together, whichever way the later ones went",
+    (...samples: Sample[]) => {
+      expect(
+        overallReview([finding("onTime", samples)], []).advice?.notes,
+      ).toEqual([
+        {
+          heading: "What to watch",
+          text: "You waited for the puck to cross the blue line on 12 of 20 entries across 4 games. When the carrier slows at the line, can you stay in stride without crossing early?",
+        },
+      ]);
+    },
+  );
   it("pools chances rather than averaging percentages, never using unclear plays as attempts", () => {
     const x = finding("support", [
       [2, 2],
@@ -111,18 +109,19 @@ describe("Overall player review", () => {
       [1, 7, 1],
     ]);
     const result = overallReview([x], []).advice;
-    expect(result?.notes[0]?.text).toMatch(/9 of 12.+up from 2 of 11/);
+    expect(result?.notes[0]?.text).toMatch(
+      /11 of 23 retrievals across 4 games/,
+    );
   });
   it.each(["offside", "ownClear"] as const)(
-    "reads a reduction in %s as progress without declaring a penalty",
+    "counts %s plays without declaring a penalty",
     (key) => {
-      const { advice } = overallReview([finding(key, fall)], []);
-      expect(advice?.notes[0]?.heading).toBe("Progress");
-      expect(advice?.notes[0]?.text).toContain("down from 9 of 10");
-      expect(advice?.notes[0]?.text).not.toMatch(/penalty|called|whistle/);
-      expect(
-        overallReview([finding(key, rise)], []).advice?.notes[0]?.heading,
-      ).toBe("What to watch");
+      for (const samples of [rise, fall]) {
+        const { advice } = overallReview([finding(key, samples)], []);
+        expect(advice?.notes[0]?.heading).toBe("What to watch");
+        expect(advice?.notes[0]?.text).toMatch(/12 of 20 .+ across 4 games\./);
+        expect(advice?.notes[0]?.text).not.toMatch(/penalty|called|whistle/);
+      }
     },
   );
   it("keeps net work, skater decisions and different settings separate", () => {
@@ -137,15 +136,17 @@ describe("Overall player review", () => {
     );
     expect(advice?.goalie).toBe(true);
     expect(advice?.notes).toHaveLength(1);
-    expect(advice?.notes[0]?.text).toMatch(/9 of 10 shots.+up from 3 of 10/);
+    expect(advice?.notes[0]?.text).toMatch(/12 of 20 shots across 4 games/);
     expect(advice?.next).toEqual(topics.goalieSet.action);
     expect(advice?.drill).toEqual(topics.goalieSet.drill);
     expect(overallReview([practice], []).advice?.notes[0]?.text).toContain(
-      "reviewed practices",
+      "across 4 practices",
     );
   });
-  it("describes small samples, noisy results and outliers without a direction", () => {
+  it("never says a player changed, got better or got worse", () => {
     for (const samples of [
+      rise,
+      fall,
       [[1, 1]],
       [
         [2, 3],
@@ -179,14 +180,16 @@ describe("Overall player review", () => {
     ] satisfies Sample[][]) {
       const { advice } = overallReview([finding("touch", samples)], []);
       expect(advice?.next).toBe(topics.touch.action);
-      expect(JSON.stringify(advice)).not.toMatch(/Progress|up from|down from/);
+      expect(JSON.stringify(advice)).not.toMatch(
+        /Progress|up from|down from|previous/,
+      );
     }
     expect(overallReview([], []).advice).toBeUndefined();
     expect(
       overallReview([finding("touch", [[0, 0, 4]])], []).advice,
     ).toBeUndefined();
   });
-  it("keeps wholly unclear dates in the reliability check, separate from the counts", () => {
+  it("adds no count for a wholly unclear date", () => {
     const sample = finding("touch", [
       [4, 5],
       [0, 0, 20],
@@ -196,17 +199,6 @@ describe("Overall player review", () => {
     ]);
     const note = overallReview([sample], []).advice?.notes[0];
     expect(note?.text).toMatch(/9 of 20 wall passes.+across 4 games/);
-    expect(note?.text).not.toMatch(/up from|down from/);
-  });
-  it("labels different dates for two comparisons rather than implying the same periods", () => {
-    const entry = finding("onTime", rise);
-    const touch = finding("touch", fall);
-    touch.games.forEach((g) => {
-      g.id += "next";
-      g.at += 300;
-    });
-    const notes = overallReview([entry, touch], []).advice?.notes;
-    expect(notes?.[1]?.text).toContain("last 2 reviewed games");
   });
   it("formats cumulative ice time in hours once the sessions add up", () => {
     const { groups } = overallReview(
@@ -266,20 +258,20 @@ describe("Overall player review", () => {
       overallReview([], [latest, light]).advice?.notes[0]?.text,
     ).not.toContain("your end");
   });
-  it("describes shift duration with no performance judgment and skips comparisons for estimated boundaries", () => {
+  it("states one average shift length, never two periods, and skips it for estimated boundaries", () => {
     const reports = [
       report(1),
       report(2),
       report(3, { seconds: 210 }),
       report(4, { seconds: 170 }),
     ];
-    const compare = overallReview([], reports).advice;
-    expect(compare?.notes[0]?.text).toContain("1:35");
-    expect(compare?.notes[0]?.text).toContain("0:45");
-    expect(compare?.notes[0]?.heading).toBe("Shift length");
-    expect(JSON.stringify(compare)).not.toMatch(
-      /change options|Progress|late change/,
-    );
+    const { advice } = overallReview([], reports);
+    expect(advice?.notes).toEqual([
+      {
+        heading: "On the ice",
+        text: `Your shifts averaged 1:10 across 4 scrimmages. ${reports[3]?.plan.after}`,
+      },
+    ]);
     reports.push(report(5, { estimatedEdges: 1 }));
     expect(overallReview([], reports).advice?.notes[0]?.text).not.toContain(
       "averaged",
