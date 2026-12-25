@@ -79,6 +79,14 @@ class CheckTests(unittest.TestCase):
             with self.assertRaisesRegex(weights.Refused, "not_onnx"):
                 weights.check_onnx(data)
 
+    def test_a_file_with_the_mark_of_the_runtimes_own_form_is_refused(self) -> None:
+        # The version, then a number of eight bytes that holds the mark: still a plain model.
+        marked = b"\x08\x01\x19\x00ORTM\x00\x00\x00" + GOOD
+        for data in (marked, GOOD[:4] + b"ORTM" + GOOD[8:]):
+            with self.assertRaisesRegex(weights.Refused, "not_onnx"):
+                weights.check_onnx(data)
+        weights.check_onnx(marked.replace(b"ORTM", b"ORTN"))
+
     def test_the_container_knows_the_parts_weights_json_names(self) -> None:
         manifest = json.loads((Path(__file__).parents[1] / "weights.json").read_text())
         self.assertEqual(tuple(manifest), weights.PARTS)

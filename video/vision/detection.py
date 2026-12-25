@@ -25,6 +25,7 @@ _REPLAY_SCORE = 0.032
 ONE_BODY = 0.75
 # From here on a dropped box counts as another body.
 _ANOTHER = 0.10
+_MOST = 1000
 # OpenCV compares scores strictly above its single-precision threshold.
 _REVIEW_SCORE_F32 = float(np.float32(_REVIEW_SCORE))
 # OpenCV Zoo object_detection_yolox, 640px COCO, class 0 only. Never request
@@ -222,6 +223,9 @@ def _apart(boxes: NDArray[np.int64], scores: NDArray[np.floating]) -> list[Found
     limit = 0.45
     if not len(boxes):
         return []
+    # Every kept box is held against every other: a made picture must not fill the memory.
+    first = np.argsort(-scores, kind="stable")[:_MOST]
+    boxes, scores = boxes[first], scores[first]
     found, sure = boxes.tolist(), scores.tolist()
     kept = np.asarray(cv.dnn.NMSBoxes(found, sure, _REPLAY_SCORE, limit), dtype=int)
     start, size = boxes[:, :2], boxes[:, 2:]

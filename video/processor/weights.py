@@ -123,6 +123,9 @@ def _walk(kind: str, data: memoryview, depth: int) -> None:
 
 def check_onnx(data: bytes) -> None:
     """One whole ONNX model: standard operators only, every number inside the file."""
+    # onnxruntime guesses the form of bytes by this mark, and would run another model.
+    if data[4:8] == b"ORTM":
+        raise Refused("not_onnx")
     view = memoryview(data)
     if not {7, 8} <= {field for field, _ in _fields(view)}:
         raise Refused("not_onnx")
