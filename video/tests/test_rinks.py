@@ -1,0 +1,147 @@
+"""Drawn rinks through known lenses: which map, if any, a clear picture belongs to."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from dataclasses import replace
+from math import pi
+from pathlib import Path
+
+import cv2 as cv
+import numpy as np
+from test_rinkmap import _camera, _clicks, _draw, _miss
+
+from vision.media import Image
+from vision.rinkmap import SPOTS, Camera, Rink, read, survey
+from vision.rinks import MAPS, find, maps, text
+
+SIZE = (2256, 864)
+ONE = _camera(SIZE)
+TWO = Camera(3, -52, 19, 0.03, -0.4, -0.008, 0.9 * pi / SIZE[0], 0.47 * SIZE[1], ONE.column)
+THIRD = Camera(-6, -45, 12, -0.03, -0.29, 0.004, 1.03 * pi / SIZE[0], 0.5 * SIZE[1], ONE.column)
+
+
+def _map(name: str, camera: Camera) -> Rink:
+    return survey(name, _clicks(camera), SIZE)
+
+
+def _turned(camera: Camera, pixels: float, roll: float = 0) -> Camera:
+    turn = pixels * camera.pixel
+    return replace(
+        camera,
+        yaw=camera.yaw + turn,
+        pitch=camera.pitch + turn / 2,
+        roll=camera.roll + roll,
+    )
+
+
+def _as_marked(rink: Rink) -> Image:
+    """Ice with each mark's paint exactly where the map's marks say it was seen."""
+    wide, high = rink.picture
+    out: Image = np.full((high, wide, 3), 215, np.uint8)
+    for mark in rink.marks:
+        x, y = (float(a[0]) for a in rink.camera.feet(np.array([mark.u]), np.array([mark.v])))
+        if mark.name.endswith(("dot-far", "dot-near")):
+            turn = np.linspace(0, 2 * pi, 40)
+            u, v = rink.camera.picture(x + np.cos(turn), y + np.sin(turn))
+        elif not mark.name.endswith("end") and mark.name != "center-dot":
+            half = 1 / 12 if "goal" in mark.name else 0.5
+            along = np.array([-half, half, half, -half])
+            u, v = rink.camera.picture(x + along, y + np.array([-2.5, -2.5, 2.5, 2.5]))
+        else:
+            continue
+        at = np.round(np.stack([u, v], 1) * 16).astype(np.int32)
+        cv.fillPoly(out, [at], (60, 50, 190), cv.LINE_AA, 4)
+    return out
+
+
+class FindTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.known = [_map("one", ONE), _map("two", TWO)]
+        cls.image = _draw(ONE, SIZE)
+
+    def test_the_right_one_of_two(self) -> None:
+        for name, camera in (("one", ONE), ("two", TWO)):
+            with self.subTest(name):
+                rink = find(_draw(camera, SIZE), self.known)
+                assert rink is not None
+                self.assertEqual(rink.sheet_id, name)
+                self.assertLess(max(_miss(rink, camera)), 0.35)
+
+    def test_a_camera_shifted_a_little_is_followed(self) -> None:
+        for pixels, roll in ((4, 0), (-6, 0.001)):
+            with self.subTest(pixels=pixels):
+                camera = _turned(ONE, pixels, roll)
+                image = np.asarray(cv.convertScaleAbs(_draw(camera, SIZE), alpha=0.8), np.uint8)
+                rink = find(image, self.known)
+                assert rink is not None
+                self.assertEqual(rink.sheet_id, "one")
+                self.assertGreater(max(_miss(self.known[0], camera)), 0.5)
+                self.assertLess(max(_miss(rink, camera)), 0.4)
+
+    def test_a_third_rink_or_a_camera_moved_too_far_gives_none(self) -> None:
+        hung = replace(ONE, x=ONE.x + 1.5, height=ONE.height + 1)
+        for name, camera in (("third", THIRD), ("turned", _turned(ONE, 25)), ("hung", hung)):
+            with self.subTest(name):
+                self.assertIsNone(find(_draw(camera, SIZE), self.known))
+
+    def test_a_dark_empty_or_other_sized_picture_gives_none(self) -> None:
+        rng = np.random.default_rng(3)
+        for name, image in (
+            ("dark", np.zeros_like(self.image)),
+            ("empty", np.full_like(self.image, 215)),
+            ("noise", rng.integers(0, 255, self.image.shape, np.uint8)),
+            ("faint", np.asarray(cv.convertScaleAbs(self.image, alpha=0.02), np.uint8)),
+            ("small", self.image[::2, ::2]),
+        ):
+            with self.subTest(name):
+                self.assertIsNone(find(image, self.known))
+
+    def test_two_maps_that_fit_alike_give_none(self) -> None:
+        twin = replace(self.known[0], sheet_id="twin")
+        self.assertIsNone(find(self.image, [self.known[0], twin]))
+        beside = _map("beside", _turned(ONE, 8))
+        rink = find(self.image, [beside, self.known[0]])
+        assert rink is not None
+        self.assertEqual(rink.sheet_id, "one")
+
+
+class MapTests(unittest.TestCase):
+    def test_every_map_reads_back_and_holds_paint_and_camera_only(self) -> None:
+        files = sorted(MAPS.glob("*.json"))
+        self.assertTrue(files)
+        for file in files:
+            with self.subTest(file.name):
+                rink = read(file.read_bytes())
+                self.assertTrue(rink.go, rink.refused)
+                self.assertEqual(file.stem, rink.sheet_id)
+                self.assertRegex(rink.sheet_id, r"^r[0-9a-f]{1,8}$")
+                self.assertTrue({m.name for m in rink.marks} <= set(SPOTS))
+                self.assertEqual(file.read_text(), text(rink))
+
+    def test_the_home_map_is_found_from_paint_where_its_marks_are(self) -> None:
+        home = next(r for r in maps() if r.sheet_id == "r1")
+        self.assertEqual((len(home.marks), home.picture), (19, (3840, 1920)))
+        self.assertLess(home.errors["middle"] or 9, 0.3)
+        self.assertLess(home.errors["ends"] or 9, 0.45)
+        rink = find(_as_marked(home))
+        assert rink is not None
+        self.assertEqual(rink.sheet_id, "r1")
+        self.assertIsNone(find(_draw(_camera(home.picture), home.picture)))
+
+    def test_only_the_newest_map_of_a_sheet_that_gives_positions_counts(self) -> None:
+        rink = _map("r2", ONE)
+        with tempfile.TemporaryDirectory() as folder:
+            for name, one in (
+                ("a", rink),
+                ("b", replace(rink, version=3)),
+                ("c", replace(rink, version=4, refused="ends off")),
+            ):
+                (Path(folder) / f"{name}.json").write_text(text(one))
+            self.assertEqual(maps(Path(folder)), [replace(rink, version=3)])
+
+
+if __name__ == "__main__":
+    unittest.main()
