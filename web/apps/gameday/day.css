@@ -3,7 +3,7 @@
   /* What is not saved and what the team was told, under the header and over
      everything it is about. Lines of the page: they lie over nothing. */
   .rally-day__save {
-    padding: calc(var(--safe-top) + var(--head) + 100vw * var(--tan))
+    padding: calc(var(--safe-top) + var(--head))
       max(var(--gutter), env(safe-area-inset-right)) 0
       max(var(--gutter), env(safe-area-inset-left));
     background: var(--ground);
@@ -16,7 +16,7 @@
     --head: 0px;
     --safe-top: 0px;
     /* The stack keeps what is left, so its controls stay in sight. */
-    --screen: calc(100svh - 102px - 100vw * var(--tan));
+    --screen: calc(100svh - 102px);
   }
   @media (min-width: 68.75em) {
     .rally-day__save {

@@ -223,8 +223,10 @@
     }
   }
 
-  /* A page that puts something on the bare ground under the header says so. */
-  .shell-header:where(:root:has([data-head="ground"]) *) .shell-header__side {
+  /* A page that puts something on the bare ground under the header says so. It
+     counts only while something stands there. */
+  .shell-header:where(:root:has([data-head="ground"] > :not([hidden])) *)
+    .shell-header__side {
     --ink: var(--snow);
     --block: var(--ground);
     --focus: var(--accent);
