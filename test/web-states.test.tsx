@@ -174,7 +174,7 @@ describe("shared states", () => {
     const boundary = new ErrorBoundary({ children: <Boom /> });
     boundary.state = ErrorBoundary.getDerivedStateFromError(thrown as Error);
     const html = renderToStaticMarkup(boundary.render());
-    expect(html).toContain("Something went wrong");
+    expect(html).toContain('data-scene="broke"');
     expect(html).toContain("Try again");
     spy.mockRestore();
   });

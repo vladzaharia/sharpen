@@ -216,6 +216,35 @@ function FootLink(props: { href: string; children: string }) {
   return embedded ? <ExternalLink {...props} /> : <a {...props} />;
 }
 
+/** Every way out of an error page that is not its one button. */
+export function StopWays({
+  account,
+}: {
+  account: { pending: boolean; signOut: () => void };
+}) {
+  return (
+    <>
+      <a href={appHref(REPORT_ABUSE)} aria-label={REPORT_LABEL}>
+        Report
+      </a>
+      <button
+        type="button"
+        onClick={account.signOut}
+        disabled={account.pending}
+      >
+        Sign out
+      </button>
+      <a href={appHref(DELETE_ACCOUNT)} onClick={forgetForDeletion}>
+        Delete account
+      </a>
+      <FootLink href={appHref("/docs")}>Guides</FootLink>
+      <FootLink href={appHref("/terms")}>Terms</FootLink>
+      <FootLink href={appHref("/privacy")}>Privacy</FootLink>
+      <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>
+    </>
+  );
+}
+
 /** A word that stays on one line. */
 const HYPHENED = /(\p{L}+-\p{L}+)/u;
 const MINUTE = 60_000;

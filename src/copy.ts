@@ -2070,6 +2070,11 @@ export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
     press: "Sound the horn",
   },
 };
+// A part of a page that the server did not answer, on its card.
+export const PART_DOWN: SceneWords = {
+  ...SCENES.broke,
+  title: ["Didn’t", "load"],
+};
 export const oldScene = (app: string): SceneWords => ({
   title: [`${app} is`, "out of date"],
   line: "Old-time hockey.",

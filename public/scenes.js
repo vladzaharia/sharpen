@@ -438,6 +438,8 @@ class Scene {
     this.lines = {}; for (const p of this.svg.querySelectorAll("[data-l]")) this.lines[p.dataset.l] = p;
     this.quiet = !!root.dataset.form; this.v = {}; this.age = 0; this.t = 0; this.done = new Set(); this.bump = 0; this.bumpAt = -1; this.off = new AbortController();
     const { signal } = this.off; this.stage.addEventListener("click", () => this.press(), { signal });
+    /* The way on that is still waiting sends nothing. */
+    root.addEventListener("click", (e) => { if (e.target.closest('[data-wait-for][aria-disabled="true"]')) e.preventDefault(); }, { signal });
     this.stage.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && !this.act) this.press(); }, { signal });
     if (!byHand) { const beat = setInterval(() => this.pulse?.(), 250); signal.addEventListener("abort", () => clearInterval(beat)); }
     this.build();
@@ -463,6 +465,8 @@ class Scene {
       if (this.low) { this.fit(w * .44 - pad, f.offsetHeight - top - foot.offsetHeight - ice - 34 - 14); from = max(...[...this.head.children].map((x) => x.offsetLeft + x.offsetWidth), foot.offsetWidth) + 18; room = h - ice - climb - 6; U = min((w - from) / mw, room / mh); }
       else { const size = this.fit(w - 2 * pad, (h - top) * (this.head.children[0].offsetTop === this.head.lastElementChild.offsetTop ? .4 : .5)); room = h - ice - this.head.offsetTop - this.head.offsetHeight - size * .13; U = min(w / mw, room / mh); }
     }
+    /* A room not laid out yet has no size; a viewBox is never negative. */
+    U = max(U, .2);
     const W = w / U, H = (h - ice) / U, a = from / U, D = a + (W - a - 390) * at; this.L = -D; this.R = W - D; this.T = -room / U; this.Top = -H;
     if (name !== "update") this.svg.setAttribute("viewBox", `${-D} ${-H} ${W} ${H}`); this.was = [w, h];
   }

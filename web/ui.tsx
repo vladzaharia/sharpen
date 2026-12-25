@@ -1,6 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Link, type LinkComponentProps } from "@tanstack/react-router";
-import { RotateCw } from "lucide-react";
 import {
   Component,
   type ComponentProps,
@@ -14,14 +13,19 @@ import {
 } from "react";
 import {
   Badge,
-  Button,
   SelectField,
   type Tone,
   Failure as UiFailure,
   Pending as UiPending,
 } from "../packages/ui/src";
 import { waitSays } from "../packages/ui/src/wait";
-import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TRAINING } from "../src/copy";
+import {
+  CANT_ADD,
+  NO_THREAD,
+  POST_FAILED_LABEL,
+  SCENES,
+  TRAINING,
+} from "../src/copy";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { awayZone, dayAndTime } from "../src/core/game-clock";
 import { entryApp } from "../src/core/sweater";
@@ -34,6 +38,7 @@ import { ApiError, type Hollow } from "./client";
 import { Onward } from "./onward";
 import { ProductIcon } from "./product-icon";
 import { FrameContext } from "./shell/frame";
+import { Scene } from "./shell/scene";
 
 export * from "../packages/ui/src";
 
@@ -117,16 +122,15 @@ export class ErrorBoundary extends Component<
 /** What a crashed page shows in place of React's or the router's own error screen. */
 export function Crashed() {
   return (
-    <div className="app-page app-page--crashed">
-      <Failure
-        error="Something went wrong."
-        action={
-          <Button onClick={() => location.reload()}>
-            <RotateCw size={16} aria-hidden /> Try again
-          </Button>
-        }
-      />
-    </div>
+    <Scene scene="broke" words={SCENES.broke}>
+      <button
+        type="button"
+        className="er__btn"
+        onClick={() => location.reload()}
+      >
+        {SCENES.broke.action}
+      </button>
+    </Scene>
   );
 }
 

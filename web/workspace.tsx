@@ -12,9 +12,7 @@ import { LayoutGrid, Plus, RotateCw, ScanLine, UserRound } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
-  lazy,
   type ReactNode,
-  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -25,6 +23,7 @@ import {
 import {
   ACCESS_ERRORS,
   MY_PROFILE,
+  SCENES,
   SHARPENING_OFF,
   TEAMS_OFF,
 } from "../src/copy";
@@ -38,6 +37,7 @@ import {
   Beside,
   Stop,
   type StopArt,
+  StopWays,
   TryAgain,
   useWait,
 } from "./apps/access/stop";
@@ -85,6 +85,7 @@ import type { Search } from "./router";
 import { scopedSearch } from "./scoped-search";
 import { signFor } from "./shell/meanings";
 import { Missing } from "./shell/missing";
+import { Scene } from "./shell/scene";
 import { PlaceSign } from "./shell/sign";
 
 export { scopedSearch };
@@ -434,6 +435,38 @@ function Problem({
   const unchecked = limited || error.message === ACCESS_ERRORS.membership;
   const torn: StopArt = { seam: ["discord", "sharpen"] };
   const again = <TryAgain onClick={retry} waiting={waiting} />;
+  // No answer, a failing server and a refused page have their scenes. A check
+  // that could not be made keeps its own words.
+  const gone =
+    status === 408 && !navigator.onLine
+      ? "offline"
+      : status === 408 || status >= 500
+        ? "down"
+        : status === 403 && !unchecked
+          ? "denied"
+          : undefined;
+  if (gone && !unchecked)
+    return (
+      <Scene
+        scene={gone}
+        words={SCENES[gone]}
+        more={
+          <>
+            {home && !embedded && <ProfileWay />}
+            <StopWays account={account} />
+          </>
+        }
+      >
+        <button
+          type="button"
+          className="er__btn"
+          onClick={retry}
+          disabled={waiting}
+        >
+          Try again
+        </button>
+      </Scene>
+    );
   if (embedded) {
     const offline = status === 408;
     return (
@@ -650,6 +683,25 @@ function LabelAccess({
   const account = useSignOut();
   const failure = labelFailure(status, message);
   const failed = status !== 403 && status !== 404;
+  if (status === 404)
+    return (
+      <Scene
+        scene="label"
+        words={SCENES.label}
+        more={
+          <>
+            <Link to="/apps" search={search}>
+              Open my apps
+            </Link>
+            <StopWays account={account} />
+          </>
+        }
+      >
+        <Link className="er__btn" to="/apps/sharpening" search={search}>
+          {SCENES.label.action}
+        </Link>
+      </Scene>
+    );
   const [first = "", ...rest] = failure.title.split(" ");
   return (
     <Stop
@@ -679,7 +731,7 @@ function LabelAccess({
 
 export function NotFound() {
   const staff = hasDashboardShell(useWorkspace());
-  return <Missing calm action={<Onward staff={staff} />} />;
+  return <Missing action={<Onward staff={staff} className="er__btn" />} />;
 }
 
 export function WorkspaceRedirect({

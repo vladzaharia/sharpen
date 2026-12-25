@@ -3,7 +3,7 @@ import { SCENE_ART } from "./scene-art";
 
 // The markup public/scenes.css dresses and public/scenes.js moves. The web app builds the same tree in web/shell/scene.tsx.
 export const SCENE_MARK =
-  '<svg viewBox="0 0 15 15" aria-hidden="true"><path fill="#f3f7f8" d="M3.900 0H15V3H1.500ZM0 4H4L7 7H0ZM15 11H11L8 8H15Z"/><path class="blade" fill="#c9fa3d" d="M11 15H0V12H14Z"/></svg>';
+  '<svg viewBox="0 0 15 15" width="15" height="15" aria-hidden="true"><path fill="#f3f7f8" d="M3.900 0H15V3H1.500ZM0 4H4L7 7H0ZM15 11H11L8 8H15Z"/><path class="blade" fill="#c9fa3d" d="M11 15H0V12H14Z"/></svg>';
 
 // The sizes the headline is set by: its longest line and its whole length.
 export const sceneMeasure = ([first, second]: readonly [string, string]) => ({
