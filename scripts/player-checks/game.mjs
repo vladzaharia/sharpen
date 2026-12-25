@@ -1215,16 +1215,14 @@ async function assertWrites(browser, origin, output) {
   await closed(page);
   await openNote();
   await dialog.getByRole("textbox").fill("Bringing the good tape");
-  // Timing: the four choices Discord's note form offers.
-  await dialog.getByRole("combobox").click();
-  for (const label of [
-    "On time",
-    "Running late",
-    "Leaves early",
-    "Running late, leaves early",
-  ])
-    await page.getByRole("option", { name: label, exact: true }).waitFor();
-  await page.getByRole("option", { name: "Leaves early", exact: true }).click();
+  // Late has its one picker, opened from here too; leaving early is a switch beside it.
+  await dialog.getByRole("button", { name: "Running late" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  assert.equal(
+    await dialog.getByRole("textbox").inputValue(),
+    "Bringing the good tape",
+  );
+  await dialog.getByRole("switch", { name: "Leaves early" }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
   await closed(page);
   const note = state.actions.findLast((a) => a.action === "note");

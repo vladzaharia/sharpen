@@ -18,7 +18,7 @@ async function checkNoteLayout(page) {
     .getByRole("button", { name: "Add note" })
     .click();
   const sheet = page.getByRole("dialog");
-  const timing = sheet.getByRole("combobox", { name: "Timing" });
+  const timing = sheet.getByRole("switch", { name: "Leaves early" });
   const note = sheet.getByRole("textbox", { name: "Note" });
   const audience = sheet.getByText("Captains and Alternates see it.");
   await note.waitFor();
@@ -43,7 +43,7 @@ async function checkNoteLayout(page) {
       return {
         field: box("textarea"),
         text: box("#pgame-who-sees"),
-        select: box('[role="combobox"]'),
+        select: box(".pgame-note__timing"),
         footer: box(".layer-footer"),
       };
     });
@@ -59,9 +59,6 @@ async function checkNoteLayout(page) {
   assert.ok(Math.abs(wide.select.top - wide.field.top) < 1);
   assert.ok(wide.text.top > wide.field.bottom);
   await timing.click();
-  await page
-    .getByRole("option", { name: "Running late, leaves early" })
-    .click();
   assert.deepEqual((await layout()).field, wide.field);
   await page.setViewportSize({ width: 667, height: 320 });
   const short = await layout();
