@@ -241,6 +241,13 @@ export function jerseyEmoji(number: string) {
   if (text === "0") return "#0";
   return textEmoji(`number_${text.padStart(2, "0")}`);
 }
+/** The same emoji for a button or a choice; none where a number has none. */
+export function jerseyChoiceEmoji(number: string) {
+  const text = number.trim();
+  return /^\d{1,2}$/.test(text) && text !== "0"
+    ? componentEmoji(`number_${text.padStart(2, "0")}` as EmojiName)
+    : undefined;
+}
 /** A score: one digit emoji per digit. */
 export const scoreEmoji = (score: number) =>
   Array.from(String(score), (digit) => textEmoji(`number_${digit}`)).join("");

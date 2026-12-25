@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Button } from "../../../packages/ui/src";
+import { feel } from "../../../packages/ui/src/feel";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { monthDay } from "../../../src/core/game-clock";
 import type { ProfileContext } from "../../client";
-import { HollowSelect } from "../../ui";
 import { inches } from "./bench/art";
+import { Picks } from "./bench/pair";
 import type { PairWork } from "./pair-work";
 
 type Work = ProfileContext["profile"]["history"][number];
@@ -56,24 +57,26 @@ export function Holes({
       {last.length > 0 && <Trio last={last} zone={zone} />}
       {open && (
         <div className="grind-pair__holes">
-          <HollowSelect
-            label="Preferred"
-            catalog={context.hollows}
-            value={holes.preferred}
-            empty="Choose"
-            required
-            disabled={locked}
-            onChange={(preferred) => work.editHoles({ preferred })}
-          />
-          <HollowSelect
-            label="Current"
-            catalog={context.hollows}
-            value={holes.current}
-            empty="Choose"
-            required
-            disabled={locked}
-            onChange={(current) => work.editHoles({ current })}
-          />
+          {(
+            [
+              ["preferred", "Preferred"],
+              ["current", "Current"],
+            ] as const
+          ).map(([key, legend]) => (
+            <Picks
+              key={key}
+              legend={legend}
+              className="grind-pair__rings"
+              catalog={context.hollows}
+              rings={context.equipment?.rings}
+              value={holes[key]}
+              disabled={locked}
+              onPick={(id) => {
+                feel("tick");
+                work.editHoles({ [key]: id });
+              }}
+            />
+          ))}
           {dirty && (
             <Button
               wide

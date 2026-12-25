@@ -259,7 +259,7 @@ const checks = {
     assert.equal(await t.passes(t.front).inputValue(), "14");
     await (await t.find()).getByRole("button", { name: /Sam Chen/ }).click();
     await sheet.getByRole("button", { name: /^Sharpened/ }).click();
-    await t.by("button", /^Confirm \d+ passes$/).click();
+    await t.by("button", /^Confirm .+″$/).click();
     await t.page.waitForTimeout(500);
     assert.equal(t.state.sent[0].hollow, "radius-5_8");
     assert.equal(t.state.sent[0].cyclesPerBlade, 14);

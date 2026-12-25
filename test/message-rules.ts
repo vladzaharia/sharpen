@@ -95,6 +95,8 @@ const DATA = [
   /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/g,
   // The players of the seeded club (test/scenes/club.ts).
   /\b(?:Kim|Rae|Bo|Tay|Nik|Sam)\b/g,
+  // The opponent of the Hone review tests.
+  /(?<= vs )Lakers\b/g,
   // A person's name, where a line says who has the skates.
   /(?<=still with )\p{Lu}[^.\n]*/gu,
   // A month is a proper noun.

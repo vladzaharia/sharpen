@@ -401,7 +401,7 @@ try {
       [["sharpening-manage", "dismissed"]],
     );
     await page.reload();
-    await button(page, "Import").waitFor();
+    await page.getByText("Sunday team game").first().waitFor();
     assert.equal(
       await offer.count(),
       0,
@@ -491,7 +491,7 @@ try {
       // Neither page keeps a menu of its own: the tour is replayed from the app's.
       await (path === "teams"
         ? page.locator('[data-tour="teams-add"]')
-        : button(page, "Import")
+        : page.getByText("Sunday team game").first()
       ).waitFor();
       assert.equal(await button(page, "More actions").count(), 0);
       const picker = await chooseTour(page);

@@ -1746,7 +1746,7 @@ try {
   const configured = callback.status() === 400;
   await page
     .getByRole("heading", {
-      name: configured ? "Sign in again" : "Sign-in unavailable",
+      name: configured ? "This link expired" : "Sign-in unavailable",
       exact: true,
     })
     .waitFor();
@@ -1804,9 +1804,7 @@ try {
     }),
   );
   await page.reload();
-  await page
-    .getByRole("heading", { name: "Couldn’t open this page" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Sharpen is down" }).waitFor();
   await page.screenshot({ path: `${output}/phone-unavailable.png` });
   await context.close();
   await checkOfficeHome(browser, origin, fixture, output);

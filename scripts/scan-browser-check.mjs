@@ -736,7 +736,7 @@ try {
   assert.equal(corrections.length, 0);
   await Promise.all([
     page.waitForResponse("**/api/profile-action**"),
-    asks.getByRole("button", { name: /^Confirm \d+ passes$/ }).click(),
+    asks.getByRole("button", { name: /^Confirm .+″$/ }).click(),
   ]);
   assert.equal(corrections[0].correct, true);
   assert.equal(corrections[0].hollowChangeConfirmed, true);
@@ -865,7 +865,7 @@ try {
   assert.equal(writes.length, 0);
   await Promise.all([
     page.waitForResponse("**/api/profile-action**"),
-    changed.getByRole("button", { name: /^Confirm \d+ passes$/ }).click(),
+    changed.getByRole("button", { name: /^Confirm .+″$/ }).click(),
   ]);
   assert.equal(writes[0].hollowChangeConfirmed, true);
   // The question takes its history entry with it; a page read before that is cut off.

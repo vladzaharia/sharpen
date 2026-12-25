@@ -264,7 +264,6 @@ export function CorrectTask({
     >
       {asking && (
         <HollowConfirmation
-          quiet={quiet}
           name={name}
           number={number}
           booked={fix.booking?.hollow_id ?? fix.holes.current}
