@@ -318,10 +318,13 @@ function Problem({
   server,
   csrf,
   first,
+  short,
 }: {
   server: PlatformServer;
   csrf: string;
   first: boolean;
+  /** A side is open and holds the rest. */
+  short: boolean;
 }) {
   // A phone has no column for the teams, so the line says them.
   const teams = server.summary
@@ -356,7 +359,9 @@ function Problem({
       <span className="platform-problem">
         {write.error && write.variables?.action.startsWith("retry/")
           ? write.error.message
-          : said.join(". ")}
+          : short && said.length > 1
+            ? `${said[0]}, ${said.length - 1} more`
+            : said.join(". ")}
       </span>
       {paused ? (
         <Button
@@ -617,7 +622,8 @@ function Directory({
                     key="problems"
                     server={server}
                     csrf={csrf}
-                    first={server.id === lead}
+                    first={!opened && server.id === lead}
+                    short={!!opened}
                   />,
                   summary?.teams ?? "",
                   summary?.sessions ?? "",
