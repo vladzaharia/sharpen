@@ -373,9 +373,11 @@ export async function platformRoute(
       );
     }
     const [live, league] = await Promise.all([
-      env.WORKSHOPS.getByName(server.id)
-        .platformSummary()
-        .catch(() => null),
+      server.deletedAt === null
+        ? env.WORKSHOPS.getByName(server.id)
+            .platformSummary()
+            .catch(() => null)
+        : null,
       leagueUse(env, server.id),
     ]);
     return json({ csrf: session.csrf, server, live, league });
@@ -499,7 +501,8 @@ export async function platformRoute(
     return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
   const { guildId, action } = write;
   const found = await directory.platformServer(guildId);
-  if (!found) return notFound();
+  // Nothing is left of a deleted server to act on, and asking its object would make a new one.
+  if (!found || found.deletedAt !== null) return notFound();
   const workshop = env.WORKSHOPS.getByName(guildId);
   if (
     action === "resume" ||

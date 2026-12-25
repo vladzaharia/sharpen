@@ -151,7 +151,7 @@ export function recordPage(
          VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(guild_id) DO UPDATE SET
            name = excluded.name, icon = excluded.icon, last_seen_gen = MAX(COALESCE(last_seen_gen, 0), excluded.last_seen_gen),
-           removed_at = NULL, updated_at = excluded.updated_at`,
+           removed_at = NULL, deleted_at = NULL, deletion_waiting_at = NULL, updated_at = excluded.updated_at`,
         guild.id,
         guild.name,
         guild.icon,
@@ -227,7 +227,7 @@ export function finishGeneration(
   });
 }
 
-/** A server's heartbeat. The row is made if the passes have not listed the server yet; the removal mark is only the passes' to change. */
+/** A server's heartbeat. The row is made if the passes have not listed the server yet; the removal mark is only the passes' to change. A server whose records were deleted and that reports again starts anew. */
 export function recordSummary(
   storage: DurableObjectStorage,
   guildId: string,
@@ -238,7 +238,9 @@ export function recordSummary(
     `INSERT INTO platform_servers (guild_id, installed_at, last_activity_at, summary, updated_at)
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(guild_id) DO UPDATE SET
-       last_activity_at = excluded.last_activity_at, summary = excluded.summary, updated_at = excluded.updated_at`,
+       last_activity_at = excluded.last_activity_at, summary = excluded.summary, updated_at = excluded.updated_at,
+       installed_at = CASE WHEN deleted_at IS NULL THEN installed_at ELSE excluded.installed_at END,
+       removed_at = CASE WHEN deleted_at IS NULL THEN removed_at END, deleted_at = NULL`,
     guildId,
     now,
     summary.lastInteractionAt,
@@ -323,6 +325,12 @@ export type PlatformServer = {
   icon: string | null;
   installedAt: number;
   removedAt: number | null;
+  /** Its records were deleted 90 days after the bot left. */
+  deletedAt: number | null;
+  /** Due, but the day's three are taken. */
+  deletionWaitingAt: number | null;
+  /** An operator keeps its records, and why. */
+  deletionHold: { at: number; reason: string } | null;
   suspendedAt: number | null;
   lastActivityAt: number | null;
   summary: PlatformSummary | null;
@@ -334,12 +342,16 @@ type ServerRow = {
   icon: string | null;
   installed_at: number;
   removed_at: number | null;
+  deleted_at: number | null;
+  deletion_waiting_at: number | null;
+  deletion_hold_at: number | null;
+  deletion_hold_reason: string | null;
   suspended_at: number | null;
   last_activity_at: number | null;
   summary: string | null;
 };
 const SERVER_COLUMNS =
-  "guild_id, name, icon, installed_at, removed_at, suspended_at, last_activity_at, summary";
+  "guild_id, name, icon, installed_at, removed_at, deleted_at, deletion_waiting_at, deletion_hold_at, deletion_hold_reason, suspended_at, last_activity_at, summary";
 const ICON_HASH = /^(?:a_)?[a-f\d]{32}$/;
 
 const asServer = (row: ServerRow): PlatformServer => ({
@@ -351,6 +363,12 @@ const asServer = (row: ServerRow): PlatformServer => ({
       : null,
   installedAt: row.installed_at,
   removedAt: row.removed_at,
+  deletedAt: row.deleted_at,
+  deletionWaitingAt: row.deletion_waiting_at,
+  deletionHold:
+    row.deletion_hold_at === null
+      ? null
+      : { at: row.deletion_hold_at, reason: row.deletion_hold_reason ?? "" },
   suspendedAt: row.suspended_at,
   lastActivityAt: row.last_activity_at,
   summary: row.summary ? cleanSummary(JSON.parse(row.summary)) : null,
@@ -509,11 +527,11 @@ export function auditRows(storage: DurableObjectStorage, limit = 200) {
     });
 }
 
-/** The servers shown as removed. */
+/** The servers shown as removed whose records are still there. */
 export const removedServers = (storage: DurableObjectStorage) =>
   storage.sql
     .exec<{ guild_id: string }>(
-      "SELECT guild_id FROM platform_servers WHERE removed_at IS NOT NULL",
+      "SELECT guild_id FROM platform_servers WHERE removed_at IS NOT NULL AND deleted_at IS NULL",
     )
     .toArray()
     .map((row) => row.guild_id);
@@ -530,6 +548,232 @@ export function markRemoved(
     now,
     guildId,
   );
+}
+
+const DAY_MS = 86_400_000;
+/** How many servers' records may begin to be deleted in any 24 hours, in the whole installation. */
+export const DELETIONS_A_DAY = 3;
+/** The audit's operator for what Sharpen does by itself. */
+export const BY_ITSELF = "system";
+
+/**
+ * Whether the records of a server that left at `leftAt` may be deleted, as far as the directory knows: the last
+ * complete pass is under a day old, listed somebody and not this server, no list waits for an operator, and no
+ * operator holds it. With `begin` it also takes one of the day's three places, once per departure.
+ */
+export function askDeletion(
+  storage: DurableObjectStorage,
+  guildId: string,
+  leftAt: number,
+  begin: boolean,
+  now: number,
+) {
+  const { sql } = storage;
+  return storage.transactionSync(() => {
+    const pass = sql
+      .exec<{ gen: number; finished_at: number }>(
+        "SELECT gen, finished_at FROM platform_sync WHERE finished_at IS NOT NULL ORDER BY gen DESC LIMIT 1",
+      )
+      .toArray()[0];
+    if (!pass || now - pass.finished_at >= DAY_MS) return false;
+    if (storage.kv.get(DEPARTURE_HOLD)) return false;
+    const listed = sql
+      .exec(
+        "SELECT 1 FROM platform_servers WHERE last_seen_gen >= ? AND guild_id <> ? LIMIT 1",
+        pass.gen,
+        guildId,
+      )
+      .toArray().length;
+    const gone = sql
+      .exec(
+        "SELECT 1 FROM platform_servers WHERE guild_id = ? AND removed_at IS NOT NULL AND COALESCE(last_seen_gen, 0) < ? AND deletion_hold_at IS NULL",
+        guildId,
+        pass.gen,
+      )
+      .toArray().length;
+    if (!listed || !gone) return false;
+    if (
+      !begin ||
+      sql
+        .exec(
+          "SELECT 1 FROM platform_deletions WHERE guild_id = ? AND left_at = ?",
+          guildId,
+          leftAt,
+        )
+        .toArray().length
+    )
+      return true;
+    const begun = sql
+      .exec<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM platform_deletions WHERE granted_at > ?",
+        now - DAY_MS,
+      )
+      .one().n;
+    if (begun >= DELETIONS_A_DAY) {
+      sql.exec(
+        "UPDATE platform_servers SET deletion_waiting_at = COALESCE(deletion_waiting_at, ?) WHERE guild_id = ?",
+        now,
+        guildId,
+      );
+      return false;
+    }
+    sql.exec(
+      "INSERT INTO platform_deletions (guild_id, left_at, granted_at) VALUES (?, ?, ?)",
+      guildId,
+      leftAt,
+      now,
+    );
+    sql.exec(
+      "UPDATE platform_servers SET deletion_waiting_at = NULL WHERE guild_id = ?",
+      guildId,
+    );
+    return true;
+  });
+}
+
+export type DeletedServer = {
+  guildId: string;
+  leftAt: number;
+  tables: number;
+  rows: number;
+  files: number;
+  /** For the books: credits granted and used in each month, for the whole server. */
+  credits: { month: string; granted: number; used: number }[];
+};
+
+const audit = (
+  { sql }: DurableObjectStorage,
+  now: number,
+  operatorId: string,
+  action: string,
+  guildId: string,
+  detail: string | null,
+) =>
+  sql.exec(
+    "INSERT INTO platform_audit (at, operator_id, action, guild_id, detail) VALUES (?, ?, ?, ?, ?)",
+    now,
+    operatorId,
+    action,
+    guildId,
+    detail,
+  );
+
+/** The directory's part of a deletion: the trace and the credits stay, the server's name, icon and summary go. False, with nothing written, for a server that is listed, held or was never let through. */
+export function recordDeletion(
+  storage: DurableObjectStorage,
+  entry: DeletedServer,
+  now: number,
+) {
+  const { sql, kv } = storage;
+  const { guildId, leftAt, tables, rows, files } = entry;
+  return storage.transactionSync(() => {
+    const begun = sql
+      .exec<{ deleted_at: number | null }>(
+        `SELECT d.deleted_at FROM platform_deletions d JOIN platform_servers s ON s.guild_id = d.guild_id
+         WHERE d.guild_id = ? AND d.left_at = ? AND s.removed_at IS NOT NULL AND s.deletion_hold_at IS NULL`,
+        guildId,
+        leftAt,
+      )
+      .toArray()[0];
+    if (!begun) return false;
+    if (begun.deleted_at !== null) return true;
+    sql.exec(
+      `INSERT INTO platform_credits (guild_id, left_at, month, granted, used)
+       SELECT ?, ?, value ->> 'month', value ->> 'granted', value ->> 'used' FROM json_each(?) WHERE true
+       ON CONFLICT DO UPDATE SET granted = excluded.granted, used = excluded.used`,
+      guildId,
+      leftAt,
+      JSON.stringify(entry.credits),
+    );
+    sql.exec(
+      "UPDATE platform_deletions SET deleted_at = ?, tables = ?, rows = ?, files = ? WHERE guild_id = ? AND left_at = ?",
+      now,
+      tables,
+      rows,
+      files,
+      guildId,
+      leftAt,
+    );
+    sql.exec(
+      "UPDATE platform_servers SET deleted_at = ?, name = NULL, icon = NULL, summary = NULL, last_activity_at = NULL, updated_at = ? WHERE guild_id = ?",
+      now,
+      now,
+      guildId,
+    );
+    kv.put(
+      "guild-known",
+      (kv.get<string[]>("guild-known") ?? []).filter((id) => id !== guildId),
+    );
+    audit(
+      storage,
+      now,
+      BY_ITSELF,
+      "deleted",
+      guildId,
+      JSON.stringify({ leftAt, tables, rows, files }),
+    );
+    return true;
+  });
+}
+
+/** The bot came back before the store itself went: the server is not deleted after all. */
+export function stopDeletion(
+  storage: DurableObjectStorage,
+  guildId: string,
+  leftAt: number,
+  now: number,
+) {
+  storage.transactionSync(() => {
+    if (
+      !storage.sql
+        .exec(
+          "UPDATE platform_deletions SET deleted_at = NULL WHERE guild_id = ? AND left_at = ? AND deleted_at IS NOT NULL RETURNING guild_id",
+          guildId,
+          leftAt,
+        )
+        .toArray().length
+    )
+      return;
+    storage.sql.exec(
+      "UPDATE platform_servers SET deleted_at = NULL, updated_at = ? WHERE guild_id = ?",
+      now,
+      guildId,
+    );
+    audit(storage, now, BY_ITSELF, "deletion-stopped", guildId, null);
+  });
+}
+
+/** An operator keeps a server's records past the 90 days, with a reason, or lets go of them. False for a server that is not known or already deleted. */
+export function holdDeletion(
+  storage: DurableObjectStorage,
+  entry: { guildId: string; operatorId: string; reason: string | null },
+  now: number,
+) {
+  const { guildId, operatorId, reason } = entry;
+  return storage.transactionSync(() => {
+    if (
+      !storage.sql
+        .exec(
+          `UPDATE platform_servers SET deletion_hold_at = ?, deletion_hold_by = ?, deletion_hold_reason = ?, deletion_waiting_at = NULL
+           WHERE guild_id = ? AND deleted_at IS NULL RETURNING guild_id`,
+          reason === null ? null : now,
+          reason === null ? null : operatorId,
+          reason,
+          guildId,
+        )
+        .toArray().length
+    )
+      return false;
+    audit(
+      storage,
+      now,
+      operatorId,
+      reason === null ? "deletion-release" : "deletion-hold",
+      guildId,
+      reason,
+    );
+    return true;
+  });
 }
 
 /** An open report, as the operator's inbox reads it. */
