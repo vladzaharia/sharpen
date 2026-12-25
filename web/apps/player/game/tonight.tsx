@@ -120,6 +120,9 @@ export function TonightBody() {
   const answer = row.mine?.status;
   const gap = team && !isPractice(game) ? data.whoIsIn.gap : null;
   const asks = team && !started;
+  const answers = (
+    <GameAnswer row={game} now={view.now} answerer={answerer} full={full} />
+  );
   return (
     <div className="stride-game-before__tonight">
       {view.wrong}
@@ -168,15 +171,9 @@ export function TonightBody() {
                 row={row}
                 disabled={!!answerer.busy}
                 respond={answerer.fromAlert}
+                answers={answers}
               />
-              {!alerted && (
-                <GameAnswer
-                  row={game}
-                  now={view.now}
-                  answerer={answerer}
-                  full={full}
-                />
-              )}
+              {!alerted && answers}
             </>
           )}
           <Actions>
