@@ -9,9 +9,10 @@ import { forget, heldAs, hold, remember } from "../../discord/held";
 import { F, form, press, row, text, view } from "../../discord/parts";
 import { refused } from "../../discord/refusals";
 import { readDay } from "../../discord/views/calendar";
-import { under } from "../../discord/views/private";
+import { answerTo, under } from "../../discord/views/private";
 import { modalValue, privateReply } from "../../discord-ui";
 import { InputError, SkippedHour } from "../../errors";
+import { gamePicture } from "../../pictures/game";
 import type { Message } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { answerCounts } from "../availability";
@@ -207,6 +208,8 @@ function panel(context: TeamContext, game: CardGame, done?: string): Message {
   const open = isOpen(game, nowSeconds());
   return view({
     done,
+    // Before the team sees it, the Captain sees the ticket they will.
+    picture: out.early && open ? gamePicture(context.core, game) : undefined,
     body: [
       text(
         `### ${capital(named(game))} ${dayClock(game.starts_at, game.time_zone)} ${out.words}`,
@@ -238,6 +241,14 @@ function panel(context: TeamContext, game: CardGame, done?: string): Message {
     ],
     ways: under(context, "everything"),
   });
+}
+
+/** The ticket can only go on a reply that is sent after the press is answered. */
+function showGame(context: TeamContext, game: CardGame, done?: string) {
+  const message = panel(context, game, done);
+  return "pictures" in message
+    ? answerTo(context, message)
+    : show(context, message);
 }
 
 /** A refusal that keeps what was typed, with the way back to the form. */
@@ -374,7 +385,7 @@ function add(context: TeamContext, force: boolean) {
       } satisfies NewGame);
       forget(sql, actor.id, id);
       const game = added && findCardGame(sql, added.id);
-      return game ? show(context, panel(context, game)) : addAgain(teamId);
+      return game ? showGame(context, game) : addAgain(teamId);
     } catch (error) {
       // An hour the clocks skip is answered as on every form.
       if (!(error instanceof InputError) || error instanceof SkippedHour)
@@ -469,7 +480,7 @@ const openChange: TeamHandler = (context) => {
   const { game } = checked;
   return game.status === "scheduled"
     ? changeForm(context, game)
-    : show(context, panel(context, game));
+    : showGame(context, game);
 };
 
 /**
@@ -483,7 +494,7 @@ const submitChange: TeamHandler = (context) => {
     const checked = allowed(context, target.subject);
     if ("error" in checked) return checked.error;
     const { game } = checked;
-    if (game.status !== "scheduled") return show(context, panel(context, game));
+    if (game.status !== "scheduled") return showGame(context, game);
     const id = gid(game.id, "change-submit");
     const again = gid(game.id, "change");
     const was = stored(context, game.id);
@@ -541,22 +552,17 @@ const submitChange: TeamHandler = (context) => {
       );
     }
     forget(sql, context.actor.id, id);
-    return show(
+    return showGame(
       context,
-      panel(
-        context,
-        findCardGame(sql, game.id) ?? game,
-        changed ? GAME_SAVED : undefined,
-      ),
+      findCardGame(sql, game.id) ?? game,
+      changed ? GAME_SAVED : undefined,
     );
   });
 };
 
 const made: TeamHandler = (context) => {
   const checked = allowed(context, context.target.subject);
-  return "error" in checked
-    ? checked.error
-    : show(context, panel(context, checked.game));
+  return "error" in checked ? checked.error : showGame(context, checked.game);
 };
 
 const postNow: TeamHandler = (context) => {
@@ -566,17 +572,14 @@ const postNow: TeamHandler = (context) => {
   const sent =
     isOpen(game, nowSeconds()) &&
     postGameNow(context.core, game.id, nowSeconds());
-  return show(
-    context,
-    panel(context, game, sent ? "It goes out now" : undefined),
-  );
+  return showGame(context, game, sent ? "It goes out now" : undefined);
 };
 
 const askCancel: TeamHandler = (context) => {
   const checked = allowed(context, context.target.subject);
   if ("error" in checked) return checked.error;
   const { game } = checked;
-  if (!isOpen(game, nowSeconds())) return show(context, panel(context, game));
+  if (!isOpen(game, nowSeconds())) return showGame(context, game);
   const inNow = answerCounts(context.core.storage.sql, game.id).in;
   const hear = inNow
     ? ` ${inNow === 1 ? "1 is in and hears it" : `${inNow} are in and hear it`}`

@@ -57,7 +57,7 @@ const weekday = (game: CardGame) =>
       .toPlainDate()
       .toString(),
     null,
-  ).split(",")[0];
+  ).split(/[ ,]/)[0];
 
 /* ---- the message in the channel */
 

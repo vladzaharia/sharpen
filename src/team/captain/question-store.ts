@@ -129,7 +129,7 @@ export function vote(
 export const votesOf = (sql: Sql, id: string) =>
   sql
     .exec<{ person_id: string; answer: number }>(
-      "SELECT person_id, answer FROM team_question_votes WHERE question_id = ? ORDER BY at, person_id",
+      "SELECT person_id, answer FROM team_question_votes WHERE question_id = ? ORDER BY at, rowid",
       id,
     )
     .toArray();
