@@ -684,11 +684,15 @@ export function open3d(
   let lifting: { from: View; start: number | null } | null = null;
   let fitted = 0;
 
-  /** The camera's own view this frame: it follows calmly, or stays. */
+  /** The camera's own view this frame: it follows calmly, or in steps. */
   function base(found: Scene, at: number, aspect: number): View {
     const calm = env.reduced();
     const resized = aspect !== fitted;
-    if (!goal || resized || (!calm && props.now !== aimedAt)) {
+    // With reduced motion, a playing film is re-aimed once a second of it.
+    const due =
+      props.now !== aimedAt &&
+      (!calm || !props.playing || Math.abs(props.now - aimedAt) >= 1);
+    if (!goal || resized || due) {
       goal = wanted(found, aspect);
       aimedAt = props.now;
       fitted = aspect;
@@ -810,6 +814,7 @@ export function open3d(
         kind: one.look.kind,
         chosen: false,
         moved: true,
+        ghost: true,
       });
       ghost.lie(lie);
       ghost.root.scale.setScalar(grow);

@@ -310,6 +310,23 @@ describe("3D view", () => {
     expect(speeds({ chosen: 1 })).toEqual([[], []]);
   });
 
+  it("gives no speed for somebody who was not seen", () => {
+    for (const as of ["hollow", "worked"] as const) {
+      const w = world({
+        ours: "a",
+        record: {
+          ...record,
+          show: (id, at) => {
+            const spot = record.show(id, at);
+            return spot && { ...spot, as: id === 1 ? as : "seen" };
+          },
+        },
+      });
+      w.run();
+      expect(w.said.tags).toEqual([]);
+    }
+  });
+
   it("writes the same distances as the view from above", () => {
     const moved = [{ id: 1, at: [150, 40] as XY }];
     const w = world({ moved });
@@ -374,24 +391,29 @@ describe("3D view", () => {
     }
   });
 
-  it("follows the play calmly, and stays with reduced motion", () => {
+  it("follows the play calmly, and in steps with reduced motion", () => {
     for (const reduced of [false, true]) {
       const { stage, props, run, rest, frames } = world({}, reduced);
       run();
       if (!stage) throw new Error("no stage");
       const facing = () => stage.camera.getWorldDirection(new Vector3());
       const start = facing();
+      if (reduced) {
+        // Under a second of film later the view has not moved.
+        stage.update({ ...props, playing: true, now: props.now + 0.5 });
+        run(50);
+        expect(facing().angleTo(start)).toBeCloseTo(0);
+      }
       stage.update({ ...props, playing: true, now: 6 });
       run(100);
       const first = facing().angleTo(start);
       rest();
       const whole = facing().angleTo(start);
       expect(frames.size).toBe(0);
-      if (reduced) expect(whole).toBeCloseTo(0);
-      else {
-        expect(whole).toBeGreaterThan(0.05);
-        expect(first).toBeLessThan(whole / 2);
-      }
+      expect(whole).toBeGreaterThan(0.05);
+      // There at once with reduced motion, on the way otherwise.
+      if (reduced) expect(first).toBeCloseTo(whole);
+      else expect(first).toBeLessThan(whole / 2);
     }
   });
 

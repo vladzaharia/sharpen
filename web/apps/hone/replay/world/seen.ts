@@ -214,6 +214,8 @@ export function scene(input: SceneInput): Scene {
       // Speeds over time: only for those this reader may have figures of.
       const kind = countsAs(one.look.kind, one.look.kindSure);
       if (!may(figures, one.id) || !playing(kind)) continue;
+      // A speed is a measurement: none for somebody who was not seen.
+      if (one.known !== "seen") continue;
       const own = one.id === input.mine;
       // Never an opponent's, and nobody's while our side is not known.
       if (!input.ours || one.look.side !== input.ours) continue;
