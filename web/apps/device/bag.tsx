@@ -41,6 +41,8 @@ import { Games } from "./bag-games";
 import { BagNight } from "./bag-night";
 import { Slats, useBag, usePack } from "./bag-pack";
 import { type Phone, usePhone } from "./context";
+import gamesStyles from "./games.css?url";
+import nightStyles from "./night.css?url";
 import { useCommand } from "./phone";
 import roadStyles from "./road.css?url";
 import { clock } from "./timeline";
@@ -155,6 +157,8 @@ const Styles = () => (
     <link rel="stylesheet" href={roadStyles} precedence="trip" />
     <link rel="stylesheet" href={tripStyles} precedence="trip" />
     <link rel="stylesheet" href={styles} precedence="trip" />
+    <link rel="stylesheet" href={nightStyles} precedence="trip" />
+    <link rel="stylesheet" href={gamesStyles} precedence="trip" />
   </>
 );
 

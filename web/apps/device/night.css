@@ -1,0 +1,131 @@
+@layer screens {
+  /* Nothing to pack for: the line, and under it a picture on the block's cut. */
+  .device-night {
+    display: grid;
+    flex: 1;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    gap: 22px;
+    min-block-size: 0;
+    padding-block-end: 22px;
+  }
+  .device-night__field {
+    --side: color-mix(in srgb, var(--black) 80%, var(--white));
+    --seam: color-mix(in srgb, var(--black) 45%, var(--white));
+    --far: color-mix(in srgb, var(--white) 72%, var(--black));
+    --post: color-mix(in srgb, var(--white) 70%, var(--black));
+    --door: color-mix(in srgb, var(--white) 88%, var(--black));
+    display: grid;
+    min-block-size: 240px;
+    block-size: clamp(240px, 44svh, 560px);
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    overflow: clip;
+    background: var(--accent);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .device-night__field > svg {
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 0;
+  }
+  .device-night__field[data-kind="bag"] > svg {
+    padding: 8px 20px;
+  }
+  /* Low enough for the button under it to be in sight. */
+  @media (min-width: 1100px) {
+    .device-night {
+      gap: 14px;
+    }
+    .device-night__field {
+      block-size: clamp(240px, 38svh, 560px);
+    }
+    .device-night__field[data-kind="bag"] > svg {
+      padding-block: 30px;
+    }
+  }
+  .device-night__field .dn-black {
+    fill: var(--black);
+  }
+  .device-night__field .dn-side {
+    fill: var(--side);
+  }
+  .device-night__field .dn-white {
+    fill: var(--white);
+  }
+  .device-night__field .dn-dim {
+    fill: var(--black);
+    opacity: 0.22;
+  }
+  .device-night__field
+    :is(
+      .dn-seam,
+      .dn-teeth,
+      .dn-strap,
+      .dn-grip,
+      .dn-shaft,
+      .dn-post,
+      .dn-blueline
+    ) {
+    fill: none;
+  }
+  .device-night__field .dn-seam {
+    stroke: var(--seam);
+    stroke-width: 2;
+  }
+  .device-night__field .dn-teeth {
+    stroke: var(--white);
+    stroke-width: 5;
+    stroke-dasharray: 4 4;
+  }
+  .device-night__field .dn-pull {
+    fill: var(--accent);
+  }
+  .device-night__field .dn-strap {
+    stroke: var(--white);
+    stroke-width: 11;
+    stroke-linejoin: round;
+  }
+  .device-night__field .dn-grip {
+    stroke: var(--black);
+    stroke-width: 15;
+  }
+  .device-night__field .dn-shaft {
+    stroke: var(--white);
+    stroke-width: 11;
+  }
+  .device-night__field .dn-glass {
+    fill: var(--rink-glass);
+  }
+  .device-night__field .dn-far {
+    fill: var(--far);
+  }
+  .device-night__field :is(.dn-kick, .dn-farkick) {
+    fill: var(--rink-kick);
+  }
+  .device-night__field .dn-red {
+    fill: var(--ice-red);
+  }
+  .device-night__field .dn-blueline {
+    stroke: var(--rink-blue);
+    stroke-width: 5;
+  }
+  .device-night__field .dn-post {
+    stroke: var(--post);
+    stroke-width: 4;
+  }
+  .device-night__field .dn-rail {
+    fill: var(--rink-blue);
+  }
+  .device-night__field .dn-door {
+    fill: var(--door);
+  }
+  .device-night__field :is(.dn-floor, .dn-sill) {
+    fill: var(--black);
+  }
+}
