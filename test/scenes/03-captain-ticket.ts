@@ -52,7 +52,15 @@ const settled = async (bench: Bench) => {
     Conway: "in",
     Reed: "in",
   })(bench);
-  await bench.press("Ask Gaffney", "Hollander");
+  // A typed name in the label is not the cast's, so the start of it finds the button.
+  const ask = [...bench.out]
+    .reverse()
+    .map((out) => JSON.stringify(out.message).match(/"label":"(Ask Gaf[^"]*)"/))
+    .find(Boolean)?.[1];
+  await bench.press(
+    ask ? (JSON.parse(`"${ask}"`) as string) : "Ask Gaffney",
+    "Hollander",
+  );
   await bench.alarm();
   await bench.press("I'm in", "Gaffney");
   await bench.alarm();
