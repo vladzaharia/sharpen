@@ -4,27 +4,58 @@ import { cuts as DIGITS, PLACE } from "../../../packages/ui/src/numerals";
 
 const GAP = 15;
 
+/** From one line of the plate to the next. */
+const LINE = 26;
+/** The smallest letters of a plate. A name that is still too long ends in an ellipsis. */
+const SMALLEST = 17;
+
+/** A long double name takes two lines and breaks at its hyphen. */
+function linesOf(plate?: string) {
+  const at = plate?.indexOf("-") ?? -1;
+  return plate && plate.length > 13 && at > 0 && at < plate.length - 1
+    ? [plate.slice(0, at + 1), plate.slice(at + 1)]
+    : [plate ?? ""];
+}
+
 /** The plate takes the room there is: its letters narrow first, down to 62, and only then shrink. */
 function fitPlate(svg: SVGSVGElement) {
-  const text = svg.querySelector("text");
-  if (!text) return;
+  const lines = [...svg.querySelectorAll("text")];
+  if (!lines.length) return;
   const width = svg.viewBox.baseVal.width;
   const room = width - 34;
   let size = 27;
-  text.style.fontSize = "27px";
+  const measure = () =>
+    Math.max(...lines.map((line) => line.getComputedTextLength()));
+  for (const line of lines) {
+    line.textContent = line.dataset.words ?? "";
+    line.style.fontSize = "27px";
+  }
   for (const stretch of [112, 100, 88, 76, 62]) {
-    text.style.fontStretch = `${stretch}%`;
-    if (text.getComputedTextLength() <= room) break;
+    for (const line of lines) line.style.fontStretch = `${stretch}%`;
+    if (measure() <= room) break;
   }
-  const long = text.getComputedTextLength();
+  const long = measure();
   if (long > room) {
-    size = Math.floor(((27 * room) / long) * 10) / 10;
-    text.style.fontSize = `${size}px`;
+    size = Math.max(SMALLEST, Math.floor(((27 * room) / long) * 10) / 10);
+    for (const line of lines) {
+      line.style.fontSize = `${size}px`;
+      let words = line.dataset.words ?? "";
+      while (words.length > 1 && line.getComputedTextLength() > room) {
+        words = words.slice(0, -1);
+        line.textContent = `${words}…`;
+      }
+    }
   }
-  text.setAttribute("y", String(22 + size * 0.356));
+  const head = 6 - (lines.length - 1) * LINE;
+  lines.forEach((line, index) => {
+    line.setAttribute(
+      "y",
+      String(22 + size * 0.356 - (lines.length - 1 - index) * LINE),
+    );
+  });
   const half = (Math.min(long, room) + 32) / 2;
   const box = (inset: number) =>
-    `M${width / 2 - half + inset} ${6 + inset}H${width / 2 + half - inset}V${38 - inset}H${width / 2 - half + inset}Z`;
+    `M${width / 2 - half + inset} ${head + inset}H${width / 2 + half - inset}V${38 - inset}H${width / 2 - half + inset}Z`;
   svg.querySelector(".home-apps__patch")?.setAttribute("d", box(0));
   svg.querySelector(".home-apps__stitch")?.setAttribute("d", box(2.5));
 }
@@ -66,7 +97,7 @@ function sew(svg: SVGSVGElement) {
 }
 
 /** Name and number in twill. A guest finds two places cut out, which wait for a number; a name
- * without a number stands alone. A loose number is only marked out until its player registers. */
+ * without a number stands over the same two places. A loose number is only marked out until its player registers. */
 export function Back({
   name,
   number,
@@ -78,6 +109,7 @@ export function Back({
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const plate = name?.toUpperCase();
+  const lines = linesOf(plate);
   // biome-ignore lint/correctness/useExhaustiveDependencies: The lettering is measured again when its words or its number change.
   useLayoutEffect(() => {
     const drawing = svg.current;
@@ -93,15 +125,14 @@ export function Back({
     if (svg.current) sew(svg.current);
   }, []);
   const digits = number ? [...number].map(Number) : [];
-  const alone = !!plate && !number;
   const widths = number
     ? digits.map((digit) => (digit === 1 ? 80 : 90))
     : [90, 90];
   const wide =
     widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * GAP;
   const width = Math.max(wide, 128) + 20;
-  const top = plate ? 0 : 42;
-  const bottom = alone ? 46 : 208;
+  const top = plate ? (1 - lines.length) * LINE : 42;
+  const bottom = 208;
   const at = widths.map(
     (_, index) =>
       (width - wide) / 2 +
@@ -124,9 +155,16 @@ export function Back({
         <g className="home-apps__plate-in">
           <path className="home-apps__patch" />
           <path className="home-apps__stitch" />
-          <text x={width / 2} textAnchor="middle">
-            {plate}
-          </text>
+          {lines.map((line) => (
+            <text
+              key={line}
+              x={width / 2}
+              textAnchor="middle"
+              data-words={line}
+            >
+              {line}
+            </text>
+          ))}
         </g>
       )}
       {number
@@ -151,8 +189,7 @@ export function Back({
               )}
             </g>
           ))
-        : !alone &&
-          at.map((x) => (
+        : at.map((x) => (
             <path
               key={x}
               className="home-apps__place"

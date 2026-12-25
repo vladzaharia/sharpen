@@ -107,6 +107,15 @@ export function MyProfile({
 }
 
 /** The person as a poster: the sweater, the name, where they play and for whom. */
+/** The first name over the rest. A long double surname breaks at its hyphen. */
+function posterName(name: string) {
+  const [first = "", ...others] = name.split(/\s+/);
+  const last = others.join(" ");
+  const at = last.length > 13 ? last.indexOf("-") : -1;
+  if (at > 0) return [first, last.slice(0, at + 1), last.slice(at + 1)];
+  return last ? [first, last] : [first];
+}
+
 function Card({
   person,
   teams,
@@ -126,7 +135,6 @@ function Card({
     draft?.number ||
     (person.registered ? team?.numeral || registration.number : "") ||
     "";
-  const [first = "", ...rest] = (name ?? "").split(/\s+/);
   const plays = positionWords(person);
   const custom = teams.length ? "" : registration.customTeam;
   return (
@@ -139,10 +147,7 @@ function Card({
           colors={look.dark}
         />
         {person.registered && name ? (
-          <Poster
-            as="h2"
-            lines={rest.length ? [first, rest.join(" ")] : [first]}
-          />
+          <Poster as="h2" lines={posterName(name)} />
         ) : (
           <Poster as="h2" lines={["Pick your", "number"]} />
         )}

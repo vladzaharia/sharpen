@@ -95,6 +95,7 @@
   }
   .shell-door__name {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
     margin-inline-end: auto;
     min-inline-size: 0;
@@ -117,6 +118,7 @@
     overflow: visible;
   }
   .shell-door__server > button > span {
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -148,6 +150,7 @@
     block-size: 1.2em;
   }
   .shell-door__server .server-current > :last-child {
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }

@@ -466,9 +466,14 @@ function Page({
             <Back />
           </div>
         ) : poster ? (
-          <div className="home-apps__says">
-            <Poster {...poster} />
-          </div>
+          <>
+            <div className="home-apps__you home-apps__blank">
+              <Back />
+            </div>
+            <div className="home-apps__says">
+              <Poster {...poster} />
+            </div>
+          </>
         ) : (
           <>
             <h1 className="sr-only" tabIndex={-1}>
@@ -557,6 +562,8 @@ function Poster({ lines, cap }: { lines: [string, string]; cap: number }) {
   );
 }
 
+const STITCHED = ["player", "gameday", "sharpening", "dashboard"] as const;
+
 /** Where four apps would run round the sweater: only their stitching. `bare` is the page that has
  * none, where it lies low under the words; while it loads it stands where the apps will. */
 function Stitching({ bare }: { bare?: boolean }) {
@@ -567,8 +574,12 @@ function Stitching({ bare }: { bare?: boolean }) {
       data-bare={bare ? "" : undefined}
       aria-hidden="true"
     >
-      {["a", "b", "c", "d"].map((line) => (
-        <span key={line} className="home-apps__stripe" />
+      {STITCHED.map((app) => (
+        <span
+          key={app}
+          className="home-apps__stripe"
+          style={{ "--own": APP_DEFAULT_ACCENTS[app] } as CSSProperties}
+        />
       ))}
     </div>
   );
@@ -700,7 +711,8 @@ function Waiting({ context }: { context: string }) {
     <span className="home-apps__fact">
       {fact.about && <small>{fact.about}</small>}
       <span>
-        {fact.words} {fact.clock && <Clock {...fact.clock} />}
+        <span className="home-apps__words">{fact.words}</span>{" "}
+        {fact.clock && <Clock {...fact.clock} />}
       </span>
     </span>
   );
@@ -735,9 +747,11 @@ function Foot({
   const why =
     state === "none"
       ? "Ask your captain or manager for a role in Discord."
-      : waiting
-        ? ACCESS_ERRORS.limited
-        : said;
+      : lost
+        ? "Sharpen isn’t in this server, or you have no role there."
+        : waiting
+          ? ACCESS_ERRORS.limited
+          : said;
   return (
     <div className="home-apps__foot" data-why={why ? "" : undefined}>
       {why && (
