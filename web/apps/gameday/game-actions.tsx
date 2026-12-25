@@ -49,6 +49,38 @@ export function useGameOp(
   return { pending, error, run, reset: () => setError(null) };
 }
 
+/** Who hears of a game that is cancelled, or moved in time or to another rink. */
+export const GAME_TELLS = "Players who said in or maybe get a message";
+
+const Told = ({ children }: { children: ReactNode }) => (
+  <p className="gd-told">
+    <Users size={16} aria-hidden /> <span>{children}</span>
+  </p>
+);
+
+/** What saving a changed game sends, before it is saved. */
+export function SaveTells({
+  game,
+  moved,
+  dated,
+}: {
+  game: Pick<Game, "status" | "startsAt">;
+  /** Another time, another date or another rink. */
+  moved: boolean;
+  /** Another date may be among it. */
+  dated: boolean;
+}) {
+  if (!moved && !dated) return null;
+  const tells =
+    moved && game.status === "scheduled" && game.startsAt * 1000 > Date.now();
+  return (
+    <div role="status">
+      {tells && <Told>{GAME_TELLS}</Told>}
+      {dated && <Told>A new date asks everyone again</Told>}
+    </div>
+  );
+}
+
 /** The ids a nudge reaches, without the person sending it. */
 export const nudgeTargets = (game: Game) =>
   game.nudgeable.filter((id) => id !== game.viewer?.personId);
@@ -163,6 +195,10 @@ export function useListSend(guild: string) {
   };
 }
 
+/** From one rink to another. A first rink, or none, is no move. */
+export const otherRink = (before: string | null | undefined, now: string) =>
+  !!before && !!now.trim() && before !== now.trim();
+
 type SendOp = (payload: GamePayload) => Promise<unknown>;
 type EditableGame = Game;
 
@@ -181,6 +217,9 @@ export function EditGameSheet({
   onCancel?: () => void;
 }) {
   const op = useGameOp(send);
+  const [moved, setMoved] = useState(false);
+  const [date, setDate] = useState(game.date);
+  const [rink, setRink] = useState(game.rink ?? "");
   return (
     <Task
       title="Edit game"
@@ -204,37 +243,52 @@ export function EditGameSheet({
         </>
       }
     >
-      <EditGameForm
-        id="edit-game"
-        game={{
-          kind: String(game.kind),
-          source: String(game.source),
-          date: game.date,
-          time: String(game.time),
-          rink: String(game.rink ?? ""),
-          lockerRoom: String(game.lockerRoom ?? ""),
-          dressMinutes: game.dressMinutes ?? null,
-          opponent: game.opponent ? String(game.opponent) : "",
-          opponentIsTeam: Boolean(game.opponentTeamId),
-          minutes: game.minutes,
+      <div
+        className="gd-edit-game"
+        onInput={({ target }) => {
+          if (!(target instanceof HTMLInputElement)) return;
+          if (target.name === "rink") setRink(target.value);
+          if (target.name === "date") setDate(target.value);
         }}
-        timeZone={game.timeZone}
-        error={op.error as ScheduleError}
-        pending={op.pending}
-        onSubmit={(fields) => {
-          if (!fields) {
-            onClose();
-            return;
-          }
-          void op.run(
-            { action: "game-edit", gameId: game.id, ...fields },
-            () => {
-              toast("Game saved.");
+      >
+        <EditGameForm
+          id="edit-game"
+          onMoved={setMoved}
+          game={{
+            kind: String(game.kind),
+            source: String(game.source),
+            date: game.date,
+            time: String(game.time),
+            rink: String(game.rink ?? ""),
+            lockerRoom: String(game.lockerRoom ?? ""),
+            dressMinutes: game.dressMinutes ?? null,
+            opponent: game.opponent ? String(game.opponent) : "",
+            opponentIsTeam: Boolean(game.opponentTeamId),
+            minutes: game.minutes,
+          }}
+          timeZone={game.timeZone}
+          error={op.error as ScheduleError}
+          pending={op.pending}
+          onSubmit={(fields) => {
+            if (!fields) {
               onClose();
-              if (typeof fields.date === "string") onSaved?.(fields.date);
-            },
-          );
-        }}
+              return;
+            }
+            void op.run(
+              { action: "game-edit", gameId: game.id, ...fields },
+              () => {
+                toast("Game saved.");
+                onClose();
+                if (typeof fields.date === "string") onSaved?.(fields.date);
+              },
+            );
+          }}
+        />
+      </div>
+      <SaveTells
+        game={game}
+        moved={moved || otherRink(game.rink, rink)}
+        dated={date !== game.date}
       />
     </Task>
   );
@@ -293,9 +347,7 @@ export function CancelGameDialog({
           </small>
         </span>
       </div>
-      <p className="gd-told">
-        <Users size={16} aria-hidden /> Players are told it's cancelled
-      </p>
+      <Told>{GAME_TELLS}</Told>
     </ConfirmDialog>
   );
 }
@@ -472,7 +524,9 @@ export function useGameActions({
           error={op.error}
           onClose={close}
           onConfirm={() => act("game-restore")}
-        />
+        >
+          <Told>Answers stand</Told>
+        </ConfirmDialog>
       )}
       {layer === "add" && (
         <AddGameSheet guild={guild} teamId={game.teamId} onClose={close} />
@@ -546,7 +600,7 @@ export function RestoreButton({
       onClick={() => {
         setBusy(true);
         send({ action: "game-restore", gameId })
-          .then(() => toast("Game restored."))
+          .then(() => toast("Game restored. Answers stand."))
           .catch((error: Error) => toast(error.message, "error"))
           .finally(() => setBusy(false));
       }}

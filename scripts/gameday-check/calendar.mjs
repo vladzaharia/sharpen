@@ -539,7 +539,7 @@ async function pendingChanges(h) {
   const edit = Promise.withResolvers();
   server.action = () => edit.promise;
   await change(await openPlan(page, "game-g1")).click();
-  const form = page.getByRole("dialog", { name: "Change", exact: true });
+  const form = page.getByRole("dialog", { name: "Edit game", exact: true });
   await form.getByLabel("Date").fill("2027-01-11");
   const changed = await t.written(() => button(form, "Save").click());
   assert.equal(changed.gameId, "g1");
@@ -715,8 +715,8 @@ async function actions(h) {
   await openPlan(page, "game-g1");
   await game.getByRole("button", { name: /^Cancel game/ }).click();
   await page
-    .getByRole("dialog", { name: "Cancel it?" })
-    .getByRole("button", { name: "Cancel it" })
+    .getByRole("dialog", { name: "Cancel this game?" })
+    .getByRole("button", { name: "Cancel game" })
     .click();
   await game.getByText("Cancelled").first().waitFor();
   await openPlan(page, "game-g1");
