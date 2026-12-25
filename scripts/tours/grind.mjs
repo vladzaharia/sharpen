@@ -475,24 +475,13 @@ export async function grind({
     await done();
     await shot("change-focus");
     assert.equal(await passes.inputValue(), "10");
-    // Only the operator can open the confirmation. It cannot launch a tour.
-    // Another hollow than the booked one asks first.
     // The tiles wait behind one button, and close on a pick.
     const tile = async (name) => {
       await button(work, "Hollow").click();
       await work.getByRole("button", { name, exact: true }).click();
     };
     await tile("11/16″");
-    await button(work, "Sharpened").click();
-    const confirm = page.getByRole("dialog", { name: "Hollow changed" });
-    await confirm.waitFor();
-    await noHelp();
-    // One Escape closes one layer, also while focus is still on the button
-    // that asked, before the question has taken it.
-    // Sent from the button: the question may take the focus at any moment.
-    const asked = work.locator("button", { hasText: /^Sharpened/ });
-    await asked.dispatchEvent("keydown", { key: "Escape", bubbles: true });
-    await confirm.waitFor({ state: "detached" });
+    await button(work, "Sharpened at 11/16″").waitFor();
     await tile("5/8″");
     await closeWork();
 

@@ -81,7 +81,7 @@ import {
 } from "../jobs";
 import { useWorkProfile } from "../player-query";
 import { life, shelf } from "../stock";
-import { Blade, inches, isFire } from "./art";
+import { Blade, inches, isFire, sharpenedAt } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
 import { Jot } from "./jot";
 import { Ring } from "./ring";
@@ -188,9 +188,7 @@ export function PairBody({
   const context =
     (sent && pressed) || (work.authorized ? work.profile.data : undefined);
   const [seen, setSeen] = useState<Snapshot>();
-  const [layer, setLayer] = useState<
-    "hollow" | "leave" | "remove" | "changed"
-  >();
+  const [layer, setLayer] = useState<"hollow" | "leave" | "remove">();
   const [opened] = useState(() => {
     const found = draftFor(bench.drafts.get(player), pair.hollow_id);
     // A stale draft stays until Try again, so coming back still says it changed.
@@ -650,9 +648,7 @@ export function PairBody({
                   finish(false);
                 }}
               >
-                {draft.hollow && draft.hollow !== pair.hollow_id
-                  ? `Sharpened at ${inches(hollow)}`
-                  : "Sharpened"}
+                {sharpenedAt(draft.hollow, pair.hollow_id)}
               </Button>
             )}
           </div>

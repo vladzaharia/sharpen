@@ -280,8 +280,6 @@ const checks = {
     await sheet.getByRole("button", { name: /^Sharpened/ }).waitFor();
     await t.page.waitForTimeout(400);
     await sheet.getByRole("button", { name: /^Sharpened/ }).click();
-    // The pair sheet still asks about another hollow.
-    await t.by("button", /^Confirm .+″$/).click();
     await t.page.waitForTimeout(500);
     assert.equal(t.state.sent[0].hollow, "radius-5_8");
     assert.equal(t.state.sent[0].cyclesPerBlade, 14);

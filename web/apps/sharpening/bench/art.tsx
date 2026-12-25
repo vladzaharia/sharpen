@@ -3,6 +3,9 @@ import { hollowLabel } from "../../../../src/hollows";
 
 /** A hollow as it is said on the bench, with the sign for inches. */
 export const inches = (id: string) => hollowLabel(id).replaceAll('"', "″");
+/** The button that records a pair. Another hollow than the one asked for is named on it. */
+export const sharpenedAt = (picked?: string, asked?: string | null) =>
+  picked && picked !== asked ? `Sharpened at ${inches(picked)}` : "Sharpened";
 export const isFire = (id: string) => id.startsWith("fire-");
 
 /** How deep the arch of the blade is: a small radius cuts deep. */
