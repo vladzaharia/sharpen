@@ -81,8 +81,14 @@ function Hero({
   open,
   ice,
   as,
+  lede,
   children,
-}: { skill: AwaySkill; as?: "h1"; children?: ReactNode } & Ice &
+}: {
+  skill: AwaySkill;
+  as?: "h1";
+  lede?: ReactNode;
+  children?: ReactNode;
+} & Ice &
   Pick<Room, "open">) {
   const [time, move] = useState(0);
   const [playing] = useState(
@@ -121,7 +127,7 @@ function Hero({
           </button>
         )}
       </div>
-      <Poster as={as} lines={linesOf(skill.title)} cap={0.13} />
+      <Poster as={as} lede={lede} lines={linesOf(skill.title)} cap={0.13} />
       <p className="hone-workouts__cue">{skill.cue}</p>
       <Foot>
         {work && (
@@ -172,12 +178,20 @@ export function Skills(room: Browse & Ice) {
   if (!skill) return null;
   return (
     <Place
-      title="Gym and ice"
       tab="skills"
       className="hone-workouts__skill"
       {...{ back, busy, browse }}
-      fact={plural(skill.moves.length, "exercise")}
-      field={<Hero {...{ skill, open, ice }} />}
+      field={
+        <Hero
+          {...{ skill, open, ice }}
+          lede={
+            <>
+              <span>Gym and ice</span>
+              <small>{plural(skill.moves.length, "exercise")}</small>
+            </>
+          }
+        />
+      }
     >
       <Group
         name="All skills"

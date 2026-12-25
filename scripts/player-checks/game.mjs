@@ -437,7 +437,12 @@ export function payload(name, now) {
     case "guest": {
       const data = payload("sub", now);
       data.ask = null;
-      data.game.guest = { state: "accepted", seat: "skater", position: "Wing" };
+      data.game.guest = {
+        state: "accepted",
+        askId: "ask-1",
+        seat: "skater",
+        position: "Wing",
+      };
       data.game.spot = "Line 2, left wing";
       return data;
     }
@@ -947,7 +952,7 @@ async function assertReports(browser, origin, output) {
   );
   const guide = new URL(
     await main
-      .getByRole("link", { name: "Iceplex Rink 2" })
+      .getByRole("link", { name: "Iceplex, Rink 2" })
       .getAttribute("href"),
     origin,
   );
@@ -1215,16 +1220,14 @@ async function assertWrites(browser, origin, output) {
   await closed(page);
   await openNote();
   await dialog.getByRole("textbox").fill("Bringing the good tape");
-  // Timing: the four choices Discord's note form offers.
-  await dialog.getByRole("combobox").click();
-  for (const label of [
-    "On time",
-    "Running late",
-    "Leaves early",
-    "Running late, leaves early",
-  ])
-    await page.getByRole("option", { name: label, exact: true }).waitFor();
-  await page.getByRole("option", { name: "Leaves early", exact: true }).click();
+  // Late has its one picker, opened from here too; leaving early is a switch beside it.
+  await dialog.getByRole("button", { name: "Running late" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  assert.equal(
+    await dialog.getByRole("textbox").inputValue(),
+    "Bringing the good tape",
+  );
+  await dialog.getByRole("switch", { name: "Leaves early" }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
   await closed(page);
   const note = state.actions.findLast((a) => a.action === "note");
@@ -1375,7 +1378,7 @@ async function assertOthers(browser, origin) {
     "Vic asks",
     /^Answer by /,
     "Light jersey",
-    "15 skaters, 1 goalie",
+    "Full bench, 1 goalie",
   ])
     await sub.main.getByText(said).first().waitFor();
   const subbed = actionDone(sub.page, (a) => a.action === "sub-reply");
@@ -1443,7 +1446,7 @@ async function assertOthers(browser, origin) {
     .getByText(/Line 2, left wing/)
     .first()
     .waitFor();
-  await lineup.page.getByText("Iceplex Rink 2").first().waitFor();
+  await lineup.page.getByText("Iceplex, Rink 2").first().waitFor();
   assert.equal(await lineup.page.getByText("<:rink:").count(), 0);
   await lineup.context.close();
 }

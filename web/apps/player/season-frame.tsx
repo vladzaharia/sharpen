@@ -2,7 +2,7 @@ import { useIsFetching } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
-import { UPCOMING } from "../../../src/copy";
+import { MY_SEASON, UPCOMING } from "../../../src/copy";
 import { SeasonSwitch } from "../../parts/season/season-switch";
 import { SEASON_VIEWS } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
@@ -19,8 +19,7 @@ import { useSeasonPlace } from "./season-read";
 type SeasonView = "upcoming" | "me" | "results" | "leaders" | "team";
 export const VIEWS: { value: SeasonView; label: string }[] = [
   { value: "upcoming", label: UPCOMING },
-  // Short, so that five views stand whole on a phone. The page is "My season".
-  { value: "me", label: "Me" },
+  { value: "me", label: MY_SEASON },
   ...SEASON_VIEWS,
 ];
 
@@ -139,7 +138,7 @@ export function SeasonFrame({
       </div>
       {(beside || waits) && pane && (
         <Touches of={of} title={name} paint="black">
-          {beside && <div>{beside}</div>}
+          {beside && <div className="stride-season__side">{beside}</div>}
         </Touches>
       )}
     </PlayerPage>

@@ -48,7 +48,7 @@ const room = (value: TeamRoom): TeamRoom => ({
 const guest = (value: NonNullable<PlayerGameRow["guest"]>) => {
   if (value.state === "closed") return pick(value, ["state"]);
   if (value.state === "accepted")
-    return pick(value, ["state", "seat", "position"]);
+    return pick(value, ["state", "seat", "position", "askId"]);
   return {
     ...words(value, ["line"]),
     ...pick(value, [

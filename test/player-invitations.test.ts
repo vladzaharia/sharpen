@@ -901,6 +901,7 @@ it("keeps only the winning goalie informed through placement, publication, resta
     won,
   );
   await noAccess(loser);
+  expect(JSON.stringify(await visit(loser))).not.toContain(askId);
   const accepted = await rally(vacancy.revision);
   expect(accepted.answers.find((a) => a.personId === winner)).toMatchObject({
     status: "in",
@@ -918,7 +919,7 @@ it("keeps only the winning goalie informed through placement, publication, resta
     id: gameId,
     startsAt: start,
     place: "Rink 4",
-    guest: { state: "accepted", seat: "goalie" },
+    guest: { state: "accepted", seat: "goalie", askId },
     mine: { status: "in" },
     spot: null,
   };

@@ -22,17 +22,14 @@ type Standing = BladeView & {
 const SVG = "http://www.w3.org/2000/svg";
 const PRE = "stride-skates";
 
-/** The steel is black on every cloth. An old blade lets the cloth through. */
+/** The steel is black on every cloth. The one asked for is only its outline, in the cloth's ink. */
 const STEEL = "#000";
 const PAINT = {
   now: { fill: STEEL },
   face: { fill: "#1a2226" },
   line: { fill: "none", stroke: "#f3f7f8" },
-  old: { fill: STEEL, "fill-opacity": "0.34" },
-  oldface: { fill: STEEL, "fill-opacity": "0.18" },
-  oldline: { fill: "none", stroke: "#f3f7f8" },
-  gone: { fill: "none", stroke: STEEL },
-  ask: { fill: "none", stroke: STEEL },
+  gone: { fill: "none", stroke: "currentColor" },
+  ask: { fill: "none", stroke: "currentColor" },
 };
 
 const path = (d: string, name: keyof typeof PAINT) => {
@@ -176,9 +173,9 @@ export class BladeStage {
         .map((u) => `${px(u).toFixed(1)} ${y(u).toFixed(1)}`)
         .join("L");
       nodes.push(
-        path(`M${x} -2L${line}V-2Z`, old ? "old" : "now"),
-        path(`M${x + w * 0.86} -2L${face}V-2Z`, old ? "oldface" : "face"),
-        path(`M${line}`, old ? "oldline" : "line"),
+        path(`M${x} -2L${line}V-2Z`, "now"),
+        path(`M${x + w * 0.86} -2L${face}V-2Z`, "face"),
+        path(`M${line}`, "line"),
       );
     }
     this.svg.replaceChildren(...nodes);
@@ -188,7 +185,8 @@ export class BladeStage {
   private stamp(blade: Standing, H: number) {
     const { stamp, hollow, from, word, w, x } = blade;
     stamp.dataset.kind = blade.kind ?? "now";
-    stamp.dataset.paint = stamp.dataset.kind === "now" ? "black" : "accent";
+    if (stamp.dataset.kind === "ask") delete stamp.dataset.paint;
+    else stamp.dataset.paint = "black";
     const text = word ?? hollowSize(hollow);
     const fire = !word && isFire(hollow);
     if (stamp.dataset.is !== `${text}${fire}`) {
@@ -202,7 +200,8 @@ export class BladeStage {
     }
     const deep = Math.max(arch(hollow, 0), arch(from, 0)) * w;
     const room = H - deep - 34;
-    const share = this.blades.length > 1 ? 0.72 : 0.8;
+    const share =
+      blade.kind === "old" ? 0.46 : this.blades.length > 1 ? 0.72 : 0.8;
     const scale = Math.min(
       (w * share) / (stamp.offsetWidth || 1),
       (word ? Math.min(room, w * 0.56) : room) / (stamp.offsetHeight || 1),

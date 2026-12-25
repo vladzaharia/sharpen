@@ -56,7 +56,10 @@ async function known(list: string[]) {
   discord([list]);
   await pass();
 }
-const held = async () => (await directory().platformServers(null)).held;
+const held = async () => {
+  const { held } = await directory().platformServers(null);
+  return held && { gen: held.gen, missing: held.missing.length };
+};
 
 describe("the token of the directory pass", () => {
   it("marks nobody and clears nobody when it is another application's", async () => {

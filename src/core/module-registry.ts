@@ -518,11 +518,21 @@ const CALLS: Record<string, Owner> = {
     "platformFilmCharges",
     "platformReconcileFilm",
     "platformRetry",
+    "platformFindPeople",
+    "platformForgetLook",
     "platformForget",
     "platformMinimums",
     "platformAppVersions",
     "platformLeave",
     "platformLeaveEnded",
+    // A new store asks the directory whether its server is paused.
+    "platformPaused",
+    // The directory's and the label object's part in deleting a departed server.
+    "platformDeletionAsk",
+    "platformDeleted",
+    "platformDeletionStopped",
+    "platformHoldDeletion",
+    "forgetLabels",
   ]),
   ...owned("team", [
     "teamRefusal",

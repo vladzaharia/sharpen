@@ -5,13 +5,13 @@ import {
   type AnnouncementVersion,
   unreadAnnouncements,
 } from "../announcement-notices";
+import { askWords, dayInWords } from "./next/words";
 import {
   clock,
   knownDuty,
   needsAnswer,
   previousTime,
   relativeDay,
-  weekdayLong,
 } from "./shared";
 
 export type StrideNotice = {
@@ -25,29 +25,22 @@ export type StrideNotice = {
 
 const DAY = 86_400;
 
-/** "today", "tomorrow", "Wednesday", then the date. */
-function dayWords(at: number, now: number, timeZone: string) {
-  const day = relativeDay(at, now, timeZone);
-  if (day === "Today" || day === "Tomorrow") return day.toLowerCase();
-  return at - now < 6 * DAY ? weekdayLong(at, timeZone) : day;
-}
-
 function waiting(game: PlayerGameRow, sub: boolean, now: number): StrideNotice {
-  const { startsAt, timeZone, opponent, teamName } = game;
-  const day = dayWords(startsAt, now, timeZone);
-  const time = clock(startsAt, timeZone);
-  const who = opponent || teamName;
   const before = previousTime(game);
-  const moved = !sub && game.reconfirm && before;
+  const ask = sub ? "sub" : game.reconfirm && before ? "moved" : "answer";
+  const { name, fact } = askWords(game, now, ask);
+  const who = game.opponent || game.teamName;
+  const time = clock(game.startsAt, game.timeZone);
   return {
     id: `game ${game.id}`,
     game,
-    text: moved
-      ? `Moved to ${day}, ${time}`
-      : sub
-        ? `Can you sub ${day}?`
-        : `In for ${day}?`,
-    when: moved ? `${who}, was ${before}` : `${who}, ${time}`,
+    text: name,
+    when:
+      ask === "answer"
+        ? `${fact} ${time}`
+        : ask === "moved"
+          ? `${who}, ${fact}, was ${before}`
+          : `${who}, ${fact}`,
   };
 }
 
@@ -120,7 +113,7 @@ export function strideFacts(
     ...(lastGame?.result?.score && { result: lastGame.result.score }),
     ...(mine &&
       duty && {
-        duty: `${knownDuty(duty) ? DUTY_NAMES[duty] : duty} ${dayWords(mine.startsAt, now, mine.timeZone)}`,
+        duty: `${knownDuty(duty) ? DUTY_NAMES[duty] : duty} ${dayInWords(mine.startsAt, now, mine.timeZone)}`,
       }),
   };
 }

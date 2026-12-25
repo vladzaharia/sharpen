@@ -206,14 +206,13 @@ export function Routines(room: Room) {
   if (!saved.length)
     return (
       <Place
-        title={HERE}
         {...{ back, busy, browse }}
         field={
           <>
             {resume}
             <Nobody
               ids={["split-squat", "bird-dog", "squat"]}
-              lines={["Nothing", "saved yet"]}
+              lines={["No routines", "yet"]}
             >
               <Button
                 variant={state.active ? undefined : "primary"}
@@ -233,28 +232,23 @@ export function Routines(room: Room) {
       </Place>
     );
   return (
-    <Place
-      title={HERE}
-      {...{ back, busy, browse }}
-      low
-      fact={
-        <span className="hone-workouts__count">
-          {saved.length}
-          <span> of {limits.routines}</span>
-        </span>
-      }
-      action={
-        <AddButton variant="primary" disabled={busy || full} onClick={add}>
-          New
-        </AddButton>
-      }
-    >
+    <Place {...{ back, busy, browse }} low>
       {resume}
-      <ol className="hone-workouts__cards" aria-label={HERE}>
-        {saved.map((r) => (
-          <Card key={r.id} {...room} item={r} remove={() => remove.ask(r)} />
-        ))}
-      </ol>
+      <Group
+        name={HERE}
+        fact={`${saved.length} of ${limits.routines}`}
+        action={
+          <AddButton variant="primary" disabled={busy || full} onClick={add}>
+            New
+          </AddButton>
+        }
+      >
+        <ol className="hone-workouts__cards" aria-label={HERE}>
+          {saved.map((r) => (
+            <Card key={r.id} {...room} item={r} remove={() => remove.ask(r)} />
+          ))}
+        </ol>
+      </Group>
       {more}
       {remove.dialog}
     </Place>

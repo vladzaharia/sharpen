@@ -234,6 +234,7 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
         <ConfirmDialog
           title="Cancel your slot?"
           confirm="Cancel slot"
+          tone="danger"
           cancel="Keep slot"
           onClose={() => setOpen(null)}
           onConfirm={async () => {

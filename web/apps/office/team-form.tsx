@@ -34,6 +34,7 @@ function Changed({ draft }: { draft: TeamDraft }) {
   if (readError)
     return (
       <FailedRead
+        strip
         what="the team"
         error={readError}
         retry={() => void draft.reload()}
@@ -41,7 +42,9 @@ function Changed({ draft }: { draft: TeamDraft }) {
     );
   if (draft.removed) return <Notice tone="warning">{TEAM_EDIT_REMOVED}</Notice>;
   if (!latest)
-    return <FailedRead what="the team" retry={() => void draft.reload()} />;
+    return (
+      <FailedRead strip what="the team" retry={() => void draft.reload()} />
+    );
   const logo = (id?: string | null) =>
     id ? <TeamLogo id={id} size={28} /> : "None";
   const color = (value: string) => (
@@ -112,6 +115,7 @@ function RemoveLogo({
     <ConfirmDialog
       title="Remove uploaded logo?"
       confirm="Remove"
+      tone="danger"
       cancel="Keep logo"
       busy={write.isPending}
       error={write.error}

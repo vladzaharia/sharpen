@@ -10,7 +10,6 @@ export type Turning = {
   selection: ReturnType<typeof choices>;
   turn: number;
   onTurn(): void;
-  library(): void;
   /** A pane beside the home holds the other drills. */
   beside: boolean;
 };
@@ -19,11 +18,11 @@ export type Turning = {
 export function basicBlock(
   id: HoneJob,
   props: HomeProps,
-  { selection, turn, onTurn, library, beside }: Turning,
+  { selection, turn, onTurn, beside }: Turning,
 ): ReactElement<BlockProps> | undefined {
   const block =
     id === "drill"
-      ? drillBlock({ ...props, selection, library, beside }, turn, onTurn)
+      ? drillBlock({ ...props, selection, beside }, turn, onTurn)
       : id === "plan"
         ? planBlock(props)
         : id === "sessions"

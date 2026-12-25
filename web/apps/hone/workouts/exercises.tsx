@@ -62,10 +62,8 @@ export function Exercises(room: Browse) {
   const clear = () => filter({ role: room.role });
   return (
     <Place
-      title="Press a muscle"
       tab="library"
       {...{ back, busy, browse }}
-      fact={list.length}
       field={
         <>
           <div className="hone-workouts__map">
@@ -73,7 +71,11 @@ export function Exercises(room: Browse) {
             <span>Front</span>
             <span>Back</span>
           </div>
-          <Poster lines={linesOf(muscle ?? "Any muscle")} cap={0.12} />
+          <Poster
+            lede="Press a muscle"
+            lines={linesOf(muscle ?? "Any muscle")}
+            cap={0.12}
+          />
           <Chips
             label="Muscle"
             single

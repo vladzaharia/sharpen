@@ -33,7 +33,7 @@ export function useDropOut() {
     <ConfirmDialog
       title={dropOutOfWords(asked.name)}
       confirm="I’m out"
-      cancel="Stay in"
+      cancel="Keep spot"
       onClose={() => setAsked(undefined)}
       onConfirm={() => {
         setAsked(undefined);
