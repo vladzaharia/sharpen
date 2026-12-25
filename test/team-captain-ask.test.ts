@@ -271,6 +271,16 @@ describe("the asker's message", () => {
     expect((await told(id)).said).toContain("s1 is in goal");
   });
 
+  it("goes back to asking when the sub who said yes drops out", async () => {
+    await captains();
+    const id = await ask("g1");
+    await deliver(id);
+    await press("sub-accept", id, SUBS.s1);
+    await told(id);
+    await press("sub-decline", id, SUBS.s1);
+    expect((await told(id)).said).toContain("s2 is asked");
+  });
+
   it("says the game is off, and is gone for whoever lost their letter", async () => {
     await captains();
     const id = await one("g1", ["s1"]);

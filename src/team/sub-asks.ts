@@ -592,6 +592,7 @@ export function stopPersonalAsks(
       row.ask_id,
       row.person_id,
     );
+    queueCaptain(sql, row.ask_id);
     const ask = askRow(sql, row.ask_id);
     if (quiet && ask) advanceAsk(sql, ask, now, quiet);
   }
@@ -857,6 +858,7 @@ function takeBack(
     ask.id,
     personId,
   );
+  queueCaptain(sql, ask.id);
   if (ask.state !== "filled") return;
   sql.exec(
     "UPDATE sub_asks SET state = 'asking', ended_at = NULL WHERE id = ?",
