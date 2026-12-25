@@ -110,9 +110,11 @@ class Detector:
             return []
         size = np.exp(raw[keep, 2:4]) * self.strides[keep] / scale
         corner = (raw[keep, :2] + self.grid[keep]) * self.strides[keep] / scale - size / 2
+        boxes = np.column_stack((corner, size)).round().astype(int).tolist()
+        scores = confidence[keep].tolist()
+        indices = cv.dnn.NMSBoxes(boxes, scores, floor, 0.50)
         # This model knows a person, not a goalie or an official.
-        boxes = np.column_stack((corner, size)).round().astype(int)
-        return _apart(boxes, confidence[keep], floor, 0.50)
+        return [Found(tuple(boxes[i]), scores[i], "person") for i in indices]
 
     def rink(self, image: Image) -> list[Found] | None:
         """Everybody on a whole rink in one look. None: `boxes` finds them in closer views."""
@@ -210,17 +212,16 @@ def _find_whole(net: cv.dnn.Net, image: Image) -> list[Found]:
     boxes = np.column_stack((ends[:, :2], ends[:, 2:] - ends[:, :2]))
     solid = (boxes[:, 2:] > 0).all(axis=1)
     # It also tells goalies and officials, but not yet well enough on our film.
-    return _apart(boxes[solid], sure[keep][solid], _REPLAY_SCORE, 0.45)
+    return _apart(boxes[solid], sure[keep][solid])
 
 
-def _apart(
-    boxes: NDArray[np.int64], scores: NDArray[np.floating], floor: float, limit: float
-) -> list[Found]:
+def _apart(boxes: NDArray[np.int64], scores: NDArray[np.floating]) -> list[Found]:
     """One box for each body, surest first. A box that drops another body says so."""
+    limit = 0.45
     if not len(boxes):
         return []
     found, sure = boxes.tolist(), scores.tolist()
-    kept = np.asarray(cv.dnn.NMSBoxes(found, sure, floor, limit), dtype=int)
+    kept = np.asarray(cv.dnn.NMSBoxes(found, sure, _REPLAY_SCORE, limit), dtype=int)
     start, size = boxes[:, :2], boxes[:, 2:]
     area = size.prod(axis=1)
     side = np.minimum((start + size)[kept, None], start + size) - np.maximum(
