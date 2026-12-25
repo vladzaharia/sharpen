@@ -1,57 +1,127 @@
-import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Trophy } from "lucide-react";
 import { useState } from "react";
-import { DataTable, Plate } from "../../../packages/ui/src";
-import { gamesLeft, MANAGERS_ONLY, SUSPENSIONS } from "../../../src/copy";
+import {
+  AddButton,
+  Button,
+  Chips,
+  DataTable,
+  Empty,
+  Fault,
+  Plate,
+} from "../../../packages/ui/src";
+import {
+  counted,
+  gamesLeft,
+  MANAGERS_ONLY,
+  SUSPENSIONS,
+} from "../../../src/copy";
+import { today as clubToday, dayOfDate } from "../../../src/core/game-clock";
+import type { Suspensions } from "../../../src/team/discipline";
+import { AppealDeadline } from "../../appeal-deadline";
 import { RosterStyles } from "../../office-roster";
+import { useRinkDay } from "../../session-clock";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { usePageDetail } from "../../use-page-search";
-import { useWorkspace } from "../../workspace";
-import { TeamDiscipline } from "./discipline";
+import { useTeamOverview, useWorkspace } from "../../workspace";
 import css from "./discipline.css?url";
-import { NameCell, PersonCellStyles, TeamCell } from "./parts/person-cells";
+import {
+  NameCell,
+  orNone,
+  PersonCellStyles,
+  TeamCell,
+} from "./parts/person-cells";
 import { EmptyPage, FailedRead, LoadingRows } from "./states";
-import { useSuspended } from "./suspended-data";
-import { teamQuery } from "./team-data";
+import { useSuspensions } from "./suspended-data";
+import { SuspendSide, SuspensionSide } from "./suspension-side";
 
-/** One player's record beside the list, from the team they sit out for. */
-function Record({
-  teamId,
-  teamName,
-  onClose,
-}: {
-  teamId: string;
-  teamName: string;
-  onClose: () => void;
-}) {
-  const { guild } = useWorkspace();
-  const team = useQuery(teamQuery(guild, teamId));
+type Row = Suspensions["suspended"][number] | Suspensions["record"][number];
+
+function Who({ row, onOpen }: { row: Row; onOpen: () => void }) {
+  const today = useRinkDay(undefined, undefined);
   return (
-    <TeamDiscipline
-      teamId={teamId}
-      teamName={teamName}
-      members={team.data?.members.filter((member) => !member.inactive) ?? []}
-      onClose={onClose}
-    />
+    <span className="office-person__who">
+      <Plate number={row.number} size={32} label={row.number} />
+      <NameCell
+        name={row.name}
+        under={
+          row.appealBy ? (
+            <span className="office-discipline__warn">
+              <AppealDeadline deadline={row.appealBy} today={today} />
+            </span>
+          ) : row.appealSentOn ? (
+            `Appeal sent ${dayOfDate(row.appealSentOn, clubToday())}`
+          ) : undefined
+        }
+        onOpen={onOpen}
+      />
+    </span>
   );
 }
 
-/** Who is sitting out, whichever team they play for. A row opens their record. */
+const crest = (row: Row) => (
+  <TeamCell
+    key="team"
+    teams={[{ id: row.teamId, name: row.team, logo_emoji_id: row.logoEmojiId }]}
+  />
+);
+
+/** Every suspension, whichever team it is on. A row opens the player's record at the side. */
 export function SuspensionsPage() {
   const scope = useWorkspace();
-  const query = useSuspended(scope.guild, scope.manager);
-  const rows = query.data;
+  const query = useSuspensions(scope.guild, scope.manager);
+  const overview = useTeamOverview(scope.guild, scope.manager);
+  const search = useSearch({ strict: false }) as { team?: string };
+  const navigate = useNavigate();
   const detail = usePageDetail("player");
-  // A record stays open when a change takes its player off the list.
-  const [held, setHeld] = useState<NonNullable<typeof rows>[number]>();
-  const shown =
-    rows?.find((one) => one.personId === detail.value) ??
-    (held && held.personId === detail.value ? held : undefined);
+  const [side, setSide] = useState<"suspend" | { changes: string }>();
+  const data = query.data;
+  const teams = overview.data?.teams ?? [];
+  const team = teams.find((one) => one.id === search.team);
+  const mine = <T extends { teamId: string; teamIds?: string[] }>(
+    rows: readonly T[] = [],
+    id = team?.id,
+  ) => rows.filter((row) => !id || (row.teamIds ?? [row.teamId]).includes(id));
+  const suspended = mine(data?.suspended);
+  const likely = mine(data?.likely);
+  const changes = mine(data?.changes);
+  const record = mine(data?.record);
+  const bare = !suspended.length && !record.length;
+  // The team a player's record is read on: the one narrowed to, else the row's own.
+  const home =
+    team?.id ??
+    [
+      ...(data?.suspended ?? []),
+      ...(data?.likely ?? []),
+      ...(data?.changes ?? []),
+      ...(data?.record ?? []),
+    ].find((row) => row.personId === detail.value)?.teamId ??
+    search.team;
+  // A record stays on its team when a change takes its player off the list.
+  const [held, setHeld] = useState<{ player: string; team: string }>();
+  const readOn =
+    held && held.player === detail.value ? held.team : (home ?? undefined);
+  if (detail.value && home && held?.player !== detail.value)
+    setHeld({ player: detail.value, team: home });
   const open = (personId: string) => {
-    setHeld(rows?.find((one) => one.personId === personId));
+    setSide(undefined);
     detail.open(personId);
   };
+  const beside = !!side || !!detail.value;
+  const add = (
+    <AddButton
+      variant={beside ? "secondary" : "primary"}
+      disabled={!teams.length}
+      onClick={() => {
+        if (detail.value) detail.close();
+        setSide("suspend");
+      }}
+    >
+      Suspend a player
+    </AddButton>
+  );
   return (
     <Place
       id="office-suspensions"
@@ -59,7 +129,8 @@ export function SuspensionsPage() {
       paint="snow"
       low
       sign={<Sign of="suspensions" />}
-      fact={rows?.length || undefined}
+      fact={suspended.length || undefined}
+      action={scope.manager && data && !bare && add}
       wide
     >
       <Styles href={css} />
@@ -67,7 +138,7 @@ export function SuspensionsPage() {
       <PersonCellStyles />
       {!scope.manager ? (
         <EmptyPage sign={<Sign of="suspensions" />}>{MANAGERS_ONLY}</EmptyPage>
-      ) : !rows ? (
+      ) : !data ? (
         query.isError ? (
           <FailedRead
             what="suspensions"
@@ -77,53 +148,174 @@ export function SuspensionsPage() {
         ) : (
           <LoadingRows what="suspensions" />
         )
-      ) : rows.length === 0 ? (
-        <EmptyPage sign={<Sign of="suspensions" />}>
-          Nobody is suspended
-        </EmptyPage>
       ) : (
-        <DataTable
-          label={SUSPENSIONS}
-          columns={[
-            { key: "player", label: "Player" },
-            { key: "team", label: "Team" },
-            { key: "kind", label: "Suspension", extra: true },
-            { key: "left", label: "Left", num: true },
-          ]}
-          rows={rows.map((row) => ({
-            id: row.personId,
-            name: row.name,
-            cells: [
-              <span key="player" className="office-person__who">
-                <Plate number={row.number} size={32} label={row.number} />
-                <NameCell name={row.name} onOpen={() => open(row.personId)} />
-              </span>,
-              <TeamCell
-                key="team"
-                teams={[
-                  {
-                    id: row.teamId,
-                    name: row.team,
-                    logo_emoji_id: row.logoEmojiId,
-                  },
+        <>
+          {(changes.length > 0 || likely.length > 0) && (
+            <ul className="office-suspensions__jobs">
+              {changes.map((row) => (
+                <Fault
+                  key={row.id}
+                  sign={<Trophy />}
+                  name={
+                    row.name ? `${row.name}: league change` : "League change"
+                  }
+                  since={row.team}
+                  action={
+                    <Button
+                      onClick={() => {
+                        if (row.personId) return open(row.personId);
+                        if (detail.value) detail.close();
+                        setSide({ changes: row.teamId });
+                      }}
+                    >
+                      Review
+                    </Button>
+                  }
+                />
+              ))}
+              {likely.map((row) => (
+                <Fault
+                  key={row.id}
+                  sign={<Sign of="suspensions" />}
+                  name={`${row.name}: likely ${
+                    row.games === null
+                      ? "suspension"
+                      : counted(row.games, "game")
+                  }`}
+                  since={`${row.opponent}, ${dayOfDate(row.localDate, clubToday())}`}
+                  action={
+                    <Button onClick={() => open(row.personId)}>Review</Button>
+                  }
+                />
+              ))}
+            </ul>
+          )}
+          {teams.length > 1 && (!bare || team) && (
+            <div className="office-suspensions__teams">
+              <Chips
+                label="Team"
+                single
+                options={[
+                  { value: "", label: "All", count: data.suspended.length },
+                  ...teams.map((one) => ({
+                    value: one.id,
+                    label: one.name,
+                    count: mine(data.suspended, one.id).length,
+                  })),
                 ]}
-              />,
-              row.kind ?? "",
-              <span key="left" className="office-discipline__danger">
-                {gamesLeft(row.openEnded ? null : row.remaining)}
-              </span>,
-            ],
-          }))}
-          onOpen={(id) => open(String(id))}
-        />
+                value={[team?.id ?? ""]}
+                onChange={([next]) => {
+                  void navigate({
+                    to: ".",
+                    replace: true,
+                    resetScroll: false,
+                    search: (now: object) =>
+                      ({ ...now, team: next || undefined }) as never,
+                  });
+                }}
+              />
+            </div>
+          )}
+          {bare && !team ? (
+            <EmptyPage sign={<Sign of="suspensions" />} action={add}>
+              Nobody is suspended
+            </EmptyPage>
+          ) : suspended.length ? (
+            <DataTable
+              label={SUSPENSIONS}
+              columns={[
+                { key: "player", label: "Player" },
+                { key: "team", label: "Team", extra: true },
+                { key: "kind", label: "What for", extra: true },
+                { key: "back", label: "Next game back", extra: true },
+                { key: "served", label: "Served", num: true },
+              ]}
+              rows={suspended.map((row) => ({
+                id: row.personId,
+                name: row.name,
+                current: row.personId === detail.value,
+                cells: [
+                  <Who
+                    key="player"
+                    row={row}
+                    onOpen={() => open(row.personId)}
+                  />,
+                  crest(row),
+                  orNone(row.kind),
+                  row.back
+                    ? `${dayOfDate(row.back.localDate, clubToday())}, ${row.back.opponent}`
+                    : orNone(),
+                  <span key="served" className="office-discipline__danger">
+                    {row.openEnded
+                      ? gamesLeft(null)
+                      : row.games
+                        ? `${row.served} of ${counted(row.games, "game")}`
+                        : gamesLeft(row.remaining)}
+                  </span>,
+                ],
+              }))}
+              onOpen={(id) => open(String(id))}
+            />
+          ) : (
+            <Empty>Nobody is suspended</Empty>
+          )}
+          {record.length > 0 && (
+            <section
+              className="office-suspensions__year"
+              data-tour="office-discipline-records"
+            >
+              <h2>Last 12 months</h2>
+              <DataTable
+                label="Last 12 months"
+                columns={[
+                  { key: "player", label: "Player" },
+                  { key: "team", label: "Team", extra: true },
+                  { key: "three", label: "3-penalty games", num: true },
+                  { key: "majors", label: "Majors", num: true },
+                  { key: "end", label: "Suspension", extra: true },
+                ]}
+                rows={record.map((row) => ({
+                  id: row.personId,
+                  name: row.name,
+                  current: row.personId === detail.value,
+                  cells: [
+                    <Who
+                      key="player"
+                      row={row}
+                      onOpen={() => open(row.personId)}
+                    />,
+                    crest(row),
+                    row.threePenalty || orNone(),
+                    row.majors || orNone(),
+                    row.lifted ? "Lifted" : orNone(),
+                  ],
+                }))}
+                onOpen={(id) => open(String(id))}
+              />
+            </section>
+          )}
+        </>
       )}
-      {scope.manager && shown && (
-        <Record
-          key={shown.personId}
-          teamId={shown.teamId}
-          teamName={shown.team}
+      {scope.manager && detail.value && readOn ? (
+        <SuspensionSide
+          key={`${readOn}:${detail.value}`}
+          teamId={readOn}
+          personId={detail.value}
           onClose={detail.close}
         />
+      ) : scope.manager && side === "suspend" ? (
+        <SuspendSide
+          teams={teams}
+          teamId={team?.id}
+          onClose={() => setSide(undefined)}
+        />
+      ) : (
+        typeof side === "object" && (
+          <SuspensionSide
+            teamId={side.changes}
+            onClose={() => setSide(undefined)}
+          />
+        )
       )}
     </Place>
   );

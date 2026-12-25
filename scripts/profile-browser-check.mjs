@@ -902,7 +902,9 @@ try {
           },
         });
       if (u.pathname === "/api/team/suspensions")
-        return route.fulfill({ json: { suspended: [], guildId: "guild" } });
+        return route.fulfill({
+          json: { suspended: sittingOut, guildId: "guild" },
+        });
       if (u.pathname === "/api/people/join-requests")
         return route.fulfill({ json: { requests: [], csrf: "fixture-csrf" } });
       if (u.pathname === "/api/people" || u.pathname === "/api/people/person") {
@@ -4806,11 +4808,36 @@ try {
         clubClock.now = midnight / 1000 - 60;
         await page.clock.setFixedTime(midnight);
         playerApp = self;
-        const path = self ? "/profile" : `/teams/${team.id}`;
+        const { personId, name, number } = disciplineFixture.suspensions[0];
+        sittingOut = self
+          ? []
+          : [
+              {
+                personId,
+                name,
+                number,
+                teamId: team.id,
+                teamIds: [team.id],
+                team: team.name,
+                logoEmojiId: null,
+                kind: null,
+                openEnded: false,
+                served: 1,
+                games: 3,
+                remaining: 2,
+                back: null,
+                appealBy: "2026-12-14",
+                appealSentOn: null,
+              },
+            ];
         await page.goto(
-          `${origin}${path}?guild=${guildId}${self ? "" : "&part=discipline"}`,
+          self
+            ? `${origin}/profile?guild=${guildId}`
+            : `${origin}/suspensions?guild=${guildId}&team=${team.id}`,
         );
-        const list = page.getByRole("list", { name: "Suspensions" });
+        const list = page.getByRole(self ? "list" : "table", {
+          name: "Suspensions",
+        });
         await list.getByText("Appeal by Dec 14").waitFor();
         await list.scrollIntoViewIfNeeded();
         const view = self

@@ -220,4 +220,22 @@
     gap: 8px;
     padding-block: 12px;
   }
+  .office-suspensions__jobs {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+  }
+  .office-suspensions__teams {
+    margin-block-end: 8px;
+  }
+  .office-suspensions__year {
+    margin-block-start: 28px;
+  }
+  .office-suspensions__year > h2 {
+    margin: 0 0 4px;
+    font: inherit;
+    font-weight: 700;
+  }
 }

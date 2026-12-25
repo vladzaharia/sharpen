@@ -248,8 +248,14 @@ describe("discipline through the routes", () => {
           kind: null,
           openEnded: false,
           remaining: 2,
+          served: 1,
+          games: 3,
+          teamIds: ["t1"],
         },
       ],
+      likely: expect.any(Array),
+      changes: expect.any(Array),
+      record: expect.any(Array),
     });
     for (const who of [captain, player, outsider])
       expect((await call(who, "/api/team/suspensions")).status).toBe(403);

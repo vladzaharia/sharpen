@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
+  Navigate,
   useLocation,
   useNavigate,
   useRouter,
@@ -45,12 +46,12 @@ import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import mark from "../hone/mark.css?url";
-import { DisciplineFact, TeamDiscipline } from "./discipline";
-import { useDiscipline } from "./discipline-data";
 import { fetchLeague } from "./league-changes";
 import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
 import { FailedRead, LoadingRows } from "./states";
+import { useSuspensions } from "./suspended-data";
+import { SuspensionsFact } from "./suspension-side";
 import { leagueState } from "./sync-words";
 import css from "./team.css?url";
 import {
@@ -83,7 +84,7 @@ export function TeamPane({
   const query = useQuery(teamQuery(guild, teamId));
   const known = teams.data?.teams.find((team) => team.id === teamId);
   // What waits for a ruling is part of its row, so the pane waits for it too.
-  const ruling = useDiscipline(teamId, manager);
+  const ruling = useSuspensions(guild, manager);
   // Its League line stands above the others, so the pane waits for that too.
   const league = useQuery({ ...fetchLeague(guild), enabled: manager });
   // Only the first answer is waited for: a refused read asks again when the pane
@@ -107,13 +108,7 @@ export function TeamPane({
   return (
     <OfficePane
       // Blank until the team is known, so that no other title stands there first.
-      title={
-        !known
-          ? "\u00a0"
-          : search.part === "discipline"
-            ? `${known.name} discipline`
-            : known.name
-      }
+      title={!known ? "\u00a0" : known.name}
       onClose={onClose}
     >
       {query.isError ? (
@@ -287,14 +282,17 @@ function Team({
   const shown: Tab =
     TABS.find((tab) => tab === wanted && (tab !== "film" || plus)) ?? "team";
 
+  // The old address of a team's suspensions leads to their page.
   if (part === "discipline")
     return (
-      <TeamDiscipline
-        key={id}
-        teamId={id}
-        teamName={name}
-        members={active}
-        onClose={() => go(undefined)}
+      <Navigate
+        replace
+        to="/suspensions"
+        search={scopedSearch(search, guild, {
+          part: undefined,
+          team: id,
+          player: search.player,
+        })}
       />
     );
 
@@ -394,12 +392,24 @@ function Team({
               )}
             />
           )}
-          <Line
-            sign={<Sign of="suspensions" />}
-            name={SUSPENSIONS}
-            end={manager && <DisciplineFact teamId={id} />}
-            onClick={() => go("discipline")}
-          />
+          {manager && (
+            <Line
+              sign={<Sign of="suspensions" />}
+              name={SUSPENSIONS}
+              end={<SuspensionsFact teamId={id} />}
+              render={(body) => (
+                <Link
+                  to="/suspensions"
+                  search={scopedSearch(search, guild, {
+                    part: undefined,
+                    team: id,
+                  })}
+                >
+                  {body}
+                </Link>
+              )}
+            />
+          )}
           {messages && (
             <Line
               sign={<Sign of="messages" />}

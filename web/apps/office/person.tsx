@@ -227,10 +227,9 @@ export function PersonMenuItems({
         <MenuItem
           onClick={() =>
             void navigate({
-              to: "/teams/$teamId",
-              params: { teamId: team },
+              to: "/suspensions",
               search: scopedSearch(search, guild, {
-                part: "discipline",
+                team: team,
                 player: personId,
               }),
             })
@@ -897,15 +896,14 @@ export function PersonPane({
             label={SUSPENSIONS}
             rows={[
               {
-                key: "discipline",
+                key: "suspension",
                 sign: <ShieldAlert aria-hidden size={20} />,
                 name: row.suspended ? "Suspension" : "Likely suspension",
                 onPress: () =>
                   void navigate({
-                    to: "/teams/$teamId",
-                    params: { teamId: row.teams[0] as string },
+                    to: "/suspensions",
                     search: scopedSearch(search, guild, {
-                      part: "discipline",
+                      team: row.teams[0],
                       player: personId,
                     }),
                   }),

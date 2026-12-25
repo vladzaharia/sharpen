@@ -43,7 +43,7 @@ export type RecordRow = {
   /** Three-penalty games in the window. */
   threePenalty: number;
   majors: number;
-  /** An open early warning: a suspension is likely until the league rules. */
+  /** An open early warning: a suspension is likely until the league decides. */
   likely: boolean;
 };
 

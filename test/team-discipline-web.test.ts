@@ -150,7 +150,7 @@ describe("everyone sitting out", () => {
           date,
           games: 1,
         });
-      expect(sittingOut(sql, manager, clock)?.map((row) => row.team)).toEqual([
+      expect(sittingOut(sql, manager, clock)?.suspended.map((row) => row.team)).toEqual([
         "Barn Owls, Owls",
       ]);
     }));
