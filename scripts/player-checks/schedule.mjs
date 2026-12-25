@@ -911,7 +911,7 @@ async function gameOverview(browser, origin, output) {
       .getByRole("link", { name: "Game details" })
       .click();
     await dialog.getByRole("button", { name: "7", exact: true }).waitFor();
-    await dialog.getByRole("link", { name: rink }).click();
+    await dialog.getByRole("link", { name: "Iceplex, Rink 2" }).click();
     // The guide stands beside the game and knows its room.
     const guide = page.locator(".rinks-guide");
     await page.locator(standing("l7")).waitFor();

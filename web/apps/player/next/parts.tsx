@@ -201,9 +201,9 @@ export function placeFacts(
     jersey: wear ? (game.jersey ?? hero?.jersey) : null,
   });
 }
-/** Who is in. A net that is still open is named too. */
-export const whoFact = ({ hero }: Night, open = false): Fact[] => {
-  const words = whoWords(hero?.counts ?? null, open);
+/** Who is in. The line over the time names a net that is still open. */
+export const whoFact = ({ hero }: Night): Fact[] => {
+  const words = whoWords(hero?.counts ?? null);
   return words ? [{ icon: Users, text: words }] : [];
 };
 /** How many are in, for someone asked to sub: the count the game page says. */

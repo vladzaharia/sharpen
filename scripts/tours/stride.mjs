@@ -392,7 +392,7 @@ async function publicIce({ page, player, open, shot, width }) {
     assert.equal(new URL(page.url()).searchParams.get("types"), "team");
     player.empty = true;
     await open("/schedule?mode=all", "strideIce");
-    await page.getByRole("heading", { name: /^Nothing/ }).waitFor();
+    await page.getByText("Nothing on").first().waitFor();
     assert.equal(await offer(page).count(), 0);
     player.empty = false;
   }

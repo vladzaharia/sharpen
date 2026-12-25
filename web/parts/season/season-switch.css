@@ -17,16 +17,9 @@
   .parts-season-switch__place {
     block-size: 48px;
   }
-  /* It ends with the field, whether or not something stands beside it: no tab moves the bar. */
+  /* Across the page's whole length, whether or not something stands beside it: no tab moves the bar. */
   .parts-season-switch--across {
-    margin-inline-end: calc(
-      var(--wing) -
-      12rem -
-      var(--pad) +
-      68px *
-      var(--tan) +
-      20px
-    );
+    margin-inline-end: 0;
     background: none;
     color: var(--ink);
   }
@@ -37,21 +30,6 @@
     min-block-size: 44px;
     margin-block-start: 4px;
     margin-inline: -8px;
-  }
-  /* With nothing beside the page its line still ends under the bar. */
-  @media (min-width: 1100px) {
-    .parts-season-switch__row:not(
-      :is([data-wing="beside"], [data-wing="over"]) *
-    ) {
-      margin-inline-end: calc(
-        var(--wing) -
-        12rem -
-        var(--pad) +
-        68px *
-        var(--tan) +
-        12px
-      );
-    }
   }
   /* One line at any text size: the season's name is cut, never the view pushed down. */
   .parts-season-switch__row :is(button, a, p) {

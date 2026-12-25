@@ -97,17 +97,16 @@ export function LeadGame({
       <div className="player-lead__says">
         <Poster
           as="h2"
-          lede={
-            <GameDetailsLink
-              className="player-lead__open"
-              origin="games"
-              gameId={game.id}
-            >
-              {versusOf(game)}
-            </GameDetailsLink>
-          }
+          lede={versusOf(game)}
           lines={on ? ["In", "progress"] : [day, time]}
         />
+        <GameDetailsLink
+          className="player-lead__open"
+          origin="games"
+          gameId={game.id}
+        >
+          <span className="sr-only">{versusOf(game)}</span>
+        </GameDetailsLink>
       </div>
       <span
         className="player-lead__plate"

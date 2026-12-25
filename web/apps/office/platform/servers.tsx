@@ -333,8 +333,7 @@ function Problem({
   );
   const paused = server.suspendedAt !== null;
   const summary = server.summary;
-  if (server.deletedAt !== null)
-    return <span>{deletedOn(server.deletedAt)}</span>;
+  if (server.deletedAt) return <span>{deletedOn(server.deletedAt)}</span>;
   const retry: Retry | undefined = summary?.failedPosts
     ? "retry/posts"
     : summary?.noticesRetrying
@@ -752,7 +751,7 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
     </Button>
   );
   const troubles = problems(summary);
-  if (server.deletedAt !== null)
+  if (server.deletedAt)
     return (
       <div className="office-platform platform-pane">
         <Facts

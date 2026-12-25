@@ -246,12 +246,7 @@ export default async function ({ browser, origin, output }) {
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
       await button("I’m in").waitFor();
-      await page
-        .getByText(
-          poster(path) ? "Answer by 12:05 PM" : "Answer by 12:05 PM PT",
-          { exact: true },
-        )
-        .waitFor();
+      await page.getByText("Answer by 12:05 PM", { exact: true }).waitFor();
       assert.equal(
         await page.locator(".player-ask .calendar-visitor").count(),
         0,
@@ -337,7 +332,7 @@ export default async function ({ browser, origin, output }) {
             .waitFor();
         } else
           for (const words of [
-            /^Answer by 9:03\sPM$/,
+            /^Answer by 9:03\sPM\sPT$/,
             // Next says both on one line; the calendar writes the puck drop its
             // way, as it does for any game.
             ...(path === ""
