@@ -530,13 +530,7 @@ export function RemoveEmail({
   );
 }
 
-export function AddEmail({
-  csrf,
-  onClose,
-}: {
-  csrf: string;
-  onClose: () => void;
-}) {
+function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
   const form = useId();
   const client = useQueryClient();
   const [address, setAddress] = useState("");

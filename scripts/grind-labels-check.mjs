@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSvg } from "../src/labels.ts";
+import { checkRoomBeside } from "./grind-stock-check.mjs";
 
 // Both the person and the printed name can change in a second tab. Check that
 // an old detail, preview, or confirmation can never authorize the next output.
@@ -205,6 +206,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       page.getByRole("dialog").filter({
         has: page.locator(".grind-labels-page__code code", { hasText: code }),
       });
+    await checkRoomBeside(page, "labels", () => player.click());
     const dialog = editor(codes[0]);
     const image = by("img", "Skate label preview", dialog);
     const print = by("button", "Print label", dialog);

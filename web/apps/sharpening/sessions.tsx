@@ -510,10 +510,7 @@ function Directory({ data }: { data: Dashboard }) {
           )
         }
       >
-        <div
-          data-beside={selected || change ? "" : undefined}
-          className="grind-sessions__under"
-        >
+        <div className="grind-sessions__under">
           {whole ? (
             <Empty poster action={schedule ?? to(grindPaths.walkIn, WALK_IN)}>
               No sessions

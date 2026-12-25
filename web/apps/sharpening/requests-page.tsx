@@ -209,10 +209,7 @@ function Asked({ data }: { data: Dashboard }) {
         </section>
       }
     >
-      <div
-        className="grind-rings-page__stock grind-requests-page__under"
-        data-beside={beside || undefined}
-      >
+      <div className="grind-rings-page__stock grind-requests-page__under">
         {body}
       </div>
     </StockPlace>
