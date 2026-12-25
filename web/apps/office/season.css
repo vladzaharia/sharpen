@@ -268,6 +268,10 @@
         position: absolute;
         inset: 0;
         inline-size: calc(var(--played) * 100%);
+        background: var(--line-strong);
+      }
+      /* As the marks of a season: played is grey, to come is white. */
+      &[data-is="running"] {
         background: var(--snow);
       }
       &[data-is="ahead"] {

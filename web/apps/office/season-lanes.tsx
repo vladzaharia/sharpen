@@ -198,7 +198,8 @@ export function Lanes({
         {rows.map((team) => {
           const full = "missing" in team ? team : null;
           const own = data.schedule.find((item) => item.teamId === team.id);
-          const games = (season ?? [])
+          /* Marks stand only beside a count: both say the same. */
+          const games = (own ? (season ?? []) : [])
             .filter(
               (game) =>
                 game.team_id === team.id && !(game.status in CALLED_OFF),
