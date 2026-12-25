@@ -131,6 +131,35 @@ jobs:
         with:
           key: ${{ fromJSON(needs.changes.outputs.run).video }}
 
+  # The private film store: its Worker, and the program that fills it.
+  lab:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.run).lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npx tsc -p lab/tsconfig.json
+      - run: npx vitest run --config lab/vitest.config.ts
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Test the program on drawn films
+        working-directory: video
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          pip install --quiet --only-binary=:all: --require-hashes -r vision/requirements.txt
+          python -B -m unittest lab.films.test_films
+      - uses: ./.github/actions/passed
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run).lab }}
+
   test:
     name: test (${{ matrix.mode }}, ${{ matrix.shard }})
     needs: changes
@@ -271,7 +300,7 @@ jobs:
 
   # The required check: every job that had to run passed, and only the others were skipped.
   check:
-    needs: [changes, static, build, video, test, tests, browser]
+    needs: [changes, static, build, video, lab, test, tests, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -289,6 +318,7 @@ jobs:
               and was("static"; $run | has("static"))
               and was("build"; $run | has("build"))
               and was("video"; $run | has("video"))
+              and was("lab"; $run | has("lab"))
               and was("test"; $run | has("tests"))
               and was("tests"; $run | has("tests"))
               and was("browser"; any($run | keys[]; startswith("browser ")))
