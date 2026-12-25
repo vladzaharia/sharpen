@@ -11,7 +11,7 @@ export function Tags({ tags }: { tags: Tag[] }): ReactNode {
   return tags.map((tag) => (
     <span
       key={tag.key}
-      className={`world3d__tag world3d__tag--${tag.kind}`}
+      className={`hone-space__tag hone-space__tag--${tag.kind}`}
       style={{ left: tag.x, top: tag.y }}
     >
       {tag.kind === "net" && (
@@ -79,14 +79,14 @@ export function Space(props: SpaceProps) {
   });
 
   return (
-    <div className="world3d" ref={box}>
-      <div className="world3d__tags">
+    <div className="hone-space" ref={box}>
+      <div className="hone-space__tags">
         <Tags tags={tags} />
       </div>
       {turned && !props.high && (
         <button
           type="button"
-          className="world3d__home"
+          className="hone-space__home"
           onClick={() => stage.current?.home()}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
