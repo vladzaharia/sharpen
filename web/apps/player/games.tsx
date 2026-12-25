@@ -1,14 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarOff } from "lucide-react";
+import { CalendarDays, CalendarOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Failure } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { ApiError } from "../../client";
+import { DOWNLOAD_CALENDAR } from "../../../src/copy";
+import { nativeClient } from "../../../src/core/native-client";
+import { ApiError, embedded, endpoint } from "../../client";
 import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
 import { teamField } from "../../parts/season/results";
 import { SeasonPick } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
+import { needsSignal } from "../../shell/account/phone";
 import { DetailsPlace } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { useCurrentPage } from "../../use-current-page";
@@ -126,6 +129,18 @@ export function GamesPage() {
       ? shown?.games.find((game) => !game.guest)?.teamColor
       : undefined;
   const skip = (segment === "upcoming" ? data : coming.data)?.skip ?? [];
+  // The phone apps keep the calendar themselves, and Discord's window takes no file.
+  const download =
+    segment === "upcoming" &&
+    !embedded &&
+    !nativeClient(navigator.userAgent) &&
+    !!data?.games.some(
+      (game) =>
+        game.state !== "postponed" &&
+        (!game.guest ||
+          game.guest.state === "accepted" ||
+          teams.some((entry) => entry.id === game.teamId)),
+    );
   // Every view stands on its team's color, and one without games on steel. Before it is in,
   // the page has none. The games to come are a list on black.
   const field =
@@ -204,10 +219,22 @@ export function GamesPage() {
         }
         action={
           segment === "upcoming" &&
-          skip.length > 0 && (
-            <button type="button" onClick={() => setSkipping(true)}>
-              <CalendarOff aria-hidden /> Skip games
-            </button>
+          (skip.length > 0 || download) && (
+            <>
+              {download && (
+                <a
+                  href={endpoint("/api/player/calendar.ics", guild).href}
+                  onClick={needsSignal("Downloads need a signal")}
+                >
+                  <CalendarDays aria-hidden /> {DOWNLOAD_CALENDAR}
+                </a>
+              )}
+              {skip.length > 0 && (
+                <button type="button" onClick={() => setSkipping(true)}>
+                  <CalendarOff aria-hidden /> Skip games
+                </button>
+              )}
+            </>
           )
         }
         read={{

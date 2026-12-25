@@ -152,7 +152,7 @@ export function rallyPlaces(
     signFor("rulebook"),
     RULEBOOK,
     link(view("rules")),
-    "rules penalties",
+    "rules penalties signals referee",
   );
   add(
     "team",

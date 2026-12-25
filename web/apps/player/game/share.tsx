@@ -19,6 +19,7 @@ export function ShareSheet({ onClose }: { onClose: () => void }) {
         list={sharedOf(facts)}
         words={sharedWords(finalLine(data.game), facts)}
         url={gameUrl(new URL(location.href), guild, embedded)}
+        posted={data.resultUrl}
         onClose={onClose}
       />
     )
