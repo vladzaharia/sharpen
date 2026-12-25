@@ -1305,9 +1305,12 @@ async function savedCopy(options) {
       .getByRole("link", { name: "Open game" })
       .waitFor();
     await page.goto(`${url("/settings")}&preference=device`);
-    await page.getByRole("list", { name: "On this device" }).waitFor();
+    // An address of a removed part leads to the settings that hold it now.
+    await page
+      .getByRole("heading", { name: "Trip settings", exact: true })
+      .waitFor({ timeout: 8000 });
     // The phone has said nothing about itself, so no control of its own shows.
-    assert.equal(await button(page, "Phone features").count(), 0);
+    assert.equal(await toggle(page, "Update in the background").count(), 0);
     await quiet("phone features");
     await snap(t, "offline-features");
     await openTrip(page);

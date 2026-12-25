@@ -1,4 +1,4 @@
-import { Link, Navigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Bell,
   CalendarClock,
@@ -10,6 +10,7 @@ import {
   Smartphone,
   Timer,
 } from "lucide-react";
+import { useEffect } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { playerPaths } from "../../routes";
@@ -42,6 +43,19 @@ export function PlanPreferences(props: { phone: Phone; player: boolean }) {
       <Parts {...props} />
     </Beside>
   );
+}
+
+/** An address of a removed part goes on to where it is now, once. */
+function Moved({ guild, preference }: { guild: string; preference: string }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    void navigate({
+      to: playerPaths.schedule,
+      search: { guild, preference },
+      replace: true,
+    });
+  }, [navigate, guild, preference]);
+  return null;
 }
 
 function Parts({ phone, player }: { phone: Phone; player: boolean }) {
@@ -148,14 +162,7 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
   const requested = detail.value?.split(".")[0];
   const page = !phone.unavailable && local.find(([k]) => k === requested)?.[0];
   const moved = player && detail.value && MOVED[detail.value];
-  if (moved)
-    return (
-      <Navigate
-        to={playerPaths.schedule}
-        search={{ guild: workspace.guild, preference: moved }}
-        replace
-      />
-    );
+  if (moved) return <Moved guild={workspace.guild} preference={moved} />;
   return (
     <>
       {!phone.unavailable && (
