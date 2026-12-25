@@ -1038,7 +1038,7 @@ describe("DM answer buttons", () => {
       type: number;
     };
     expect(reply.type).toBe(7);
-    expect(text(reply)).toContain("In on ");
+    expect(text(reply)).toContain(`:gd:${g}:late`);
     expect((await status(g, pa.id))?.status).toBe("in");
     expect(await status(g, pb.id)).toBeUndefined();
     const again = await workshop().handleDm(press("in", g));
@@ -1232,7 +1232,7 @@ describe("DM answer buttons", () => {
       running_late_minutes: 20,
     });
     const confirmed = text(await workshop().handleDm(submit("20")));
-    expect(confirmed).toContain("In on ");
+    expect(confirmed).toContain("20 minutes late");
     const told = await runInDurableObject(workshop(), (_, state) =>
       state.storage.sql
         .exec("SELECT id FROM notices WHERE id LIKE 'late:%'")

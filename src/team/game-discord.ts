@@ -1067,6 +1067,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
       return {
         gameDayFor: JSON.stringify([guildId, gameId, seat.personId]),
         asked: kind !== "gd" && kind !== "lc",
+        plain: !kind,
       };
     }
     // The ticket shows the answer. Only what it cannot say is said beside it, to this player alone.
@@ -1172,9 +1173,11 @@ function record(context: TeamContext, gameId: string, change: Change) {
   const room = teamRoom(sql, gameId, now);
   if (!room) return refuse("Game unavailable", refusalRows(context.dm));
   const mine = answerAndPlace(sql, game.id, seat.personId);
-  // A reminder from before games were asked about together is drawn as that ask.
+  // A reminder from before games were asked about together is drawn as that ask. Whoever is In for its one game keeps
+  // that game's ticket, which has the buttons for being late and for dropping out.
   const data =
     (receipt.asked &&
+      !(receipt.plain && mine?.status === "in" && !mine.place) &&
       askedMessage(
         core,
         context.actor.id ?? "",
@@ -1572,7 +1575,7 @@ const dutyDm =
           }
         return {
           type: 7,
-          data: dutyMessage(game, guildId, duty, undefined, outcome),
+          data: dutyMessage(game, guildId, duty, outcome),
         };
       },
     );
