@@ -103,19 +103,15 @@ export function askView(
   const guide =
     rinkGuideFor(game.rink) &&
     press("guide", webUrl(gameRinkPath(game.id), guildId));
-  /** The empty seat; asked of one person alone, the picture says it to them. */
-  const wanted = (asked: boolean): GameSpec | undefined => {
+  /** The empty seat, the picture saying it to the one who reads. */
+  const wanted = (): GameSpec | undefined => {
     const spec = gamePicture(core, game);
     const word = goalie ? "Goalie wanted" : "Skater wanted";
     return (
       spec && {
         face: "hole",
-        alt: asked ? `${word}, ${spec.alt}` : spec.alt,
-        data: {
-          ...spec.data,
-          seat: ask.kind,
-          ...(asked && { word, asked }),
-        },
+        alt: `${word}, ${spec.alt}`,
+        data: { ...spec.data, seat: ask.kind, word, asked: true },
       }
     );
   };
@@ -222,7 +218,7 @@ export function askView(
     captain: lettered(core, captain, ask.started_by, game.team_id),
     asked: others,
     until: ask.mode === "order" ? ask.until : null,
-    face: wanted(others <= 1),
+    face: wanted(),
     facts: facts.filter((fact) => fact !== false),
     guide: guide || undefined,
   });
