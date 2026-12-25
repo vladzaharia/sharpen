@@ -1217,9 +1217,11 @@ describe("Ice plans from Discord", () => {
   const ticked = (page: Page) =>
     (
       page.data.components as unknown as {
-        component: { options: { default?: boolean }[] };
+        component: { type: number; options: { default?: boolean }[] };
       }[]
-    ).flatMap(({ component }) => component.options.map((o) => !!o.default));
+    )
+      .filter(({ component }) => component.type === 22)
+      .flatMap(({ component }) => component.options.map((o) => !!o.default));
   const running = async () => {
     await build("2s", "40");
     return click((await click(`${personal}-plan`)).id("Start"));
