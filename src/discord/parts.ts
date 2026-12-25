@@ -260,7 +260,6 @@ export const ACTIONS = {
   opendrill: ["Open drill", "main"],
   alldrills: ["All drills", "plain"],
   trainaway: ["TrainAway", "plain"],
-  nextskill: ["Next skill", "plain"],
   coachhome: ["Coaching", "plain"],
   skillplan: ["Skill plan", "plain"],
   reviewedclips: ["Reviewed clips", "plain"],
