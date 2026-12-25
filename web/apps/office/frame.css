@@ -13,10 +13,7 @@
   }
   /* Stopped, there is no way through either: no column, only the name over the page. */
   @media (width >= 48em) {
-    .office-frame[data-setup]:has(
-      .office-setup__gate,
-      .office-setup[data-stopped]
-    ) {
+    .office-frame[data-setup]:has(.office-setup__gate) {
       .shell-shell {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -104,22 +101,6 @@
   }
   .office .page-heading :where(.actions:empty) {
     display: none;
-  }
-  /* Nothing to do on it: its name stands where the design has a title, in the
-     header's own line beside the menu. */
-  .office .old-page:has(> .office-frame__none) {
-    padding-block-start: calc(var(--head) + var(--safe-top) + 6px);
-    @media (width >= 48em) {
-      padding-block-start: calc(var(--safe-top) + 15px);
-    }
-  }
-  .office-frame__none {
-    display: grid;
-    justify-items: start;
-    gap: 14px;
-    padding-block: 32px;
-    color: var(--muted);
-    font-weight: 600;
   }
 }
 @layer screens {

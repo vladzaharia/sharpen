@@ -6,9 +6,7 @@ import {
   Button,
   Crest,
   Empty,
-  Failure,
   Form,
-  Pending,
   RadioGroup,
   toast,
 } from "../../../../packages/ui/src";
@@ -32,6 +30,7 @@ import {
 } from "../../../workspace";
 import { fetchLeague } from "../league-changes";
 import { OfficePane } from "../parts/office-pane";
+import { FailedRead, LoadingRows } from "../states";
 import css from "./league.css?url";
 import {
   type LeagueSources,
@@ -321,8 +320,14 @@ export function LeagueComes({ level }: { level: string }) {
 export function LeagueSourceRead() {
   const { guild } = useWorkspace();
   const query = useQuery(leagueSourcesQuery(guild));
-  if (query.isPending) return <Pending />;
+  if (query.isPending) return <LoadingRows what="leagues" />;
   if (query.error)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
+    return (
+      <FailedRead
+        what="leagues"
+        error={query.error}
+        retry={() => void query.refetch()}
+      />
+    );
   return <LeagueList data={query.data} />;
 }

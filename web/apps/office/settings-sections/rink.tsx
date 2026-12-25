@@ -1,12 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import {
-  Button,
-  ConfirmDialog,
-  Failure,
-  Pending,
-  toast,
-} from "../../../../packages/ui/src";
+import { Button, ConfirmDialog, toast } from "../../../../packages/ui/src";
 import {
   RINK_FIELD,
   RINK_LINK,
@@ -23,6 +17,7 @@ import {
 import { Styles } from "../../../shell/styles";
 import { useWrite } from "../../../use-write";
 import { useWorkspace } from "../../../workspace";
+import { FailedRead, LoadingRows } from "../states";
 import css from "./league.css?url";
 import {
   type FoundTeam,
@@ -212,10 +207,11 @@ export function RinkSchedules({
       <Styles href={css} />
       <h2>{RINK_FIELD}</h2>
       {query.isPending ? (
-        <Pending />
+        <LoadingRows what="the rink schedule" rows={3} />
       ) : query.error ? (
-        <Failure
-          error="The rink schedule did not load."
+        <FailedRead
+          what="the rink schedule"
+          error={query.error}
           retry={() => void query.refetch()}
         />
       ) : (
