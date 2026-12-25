@@ -45,7 +45,7 @@ import {
   uploadPath,
   videoUsage,
 } from "./resources";
-import type { RunReceipt } from "./run-evidence";
+import { type RunReceipt, saveRun } from "./run-evidence";
 import { scoutTeams } from "./scout";
 import { checkedScreening } from "./screening";
 import type {
@@ -758,6 +758,7 @@ export function lifecycle(
         j.fixture,
       );
     }
+    saveRun(sql, j, quote.upgrade ? "reread" : "film", update.receipt, now);
     refreshHone(sql, now, t.teamId);
   }
   return usable ? completed(sql, j, update) : { state };

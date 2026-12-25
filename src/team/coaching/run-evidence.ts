@@ -15,6 +15,7 @@ export type RunReceipt = {
   bytes: number;
   digest: string | null;
 };
+type Sql = Pick<SqlStorage, "exec">;
 type EvidenceFile = { name: string; bytes: number; sha256: string };
 
 export const evidenceFiles = 32;
@@ -210,4 +211,30 @@ export async function copyEvidence(
       ),
     ),
   };
+}
+
+/** Written with the review itself. One from an older runner has no receipt. */
+export function saveRun(
+  sql: Sql,
+  job: { id: string; kind: string },
+  mode: "film" | "reread",
+  receipt: RunReceipt | undefined,
+  now: number,
+) {
+  sql.exec(
+    `INSERT OR REPLACE INTO hone_runs(job,mode,kind,versions,settings,commit_sha,seconds,evidence,files,bytes,digest,at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+    job.id,
+    mode,
+    job.kind,
+    receipt?.versions ? JSON.stringify(receipt.versions) : null,
+    receipt?.settings ?? null,
+    receipt?.commit ?? null,
+    receipt?.seconds ?? 0,
+    receipt?.evidence ?? "missing",
+    receipt?.files ?? 0,
+    receipt?.bytes ?? 0,
+    receipt?.digest ?? null,
+    now,
+  );
 }

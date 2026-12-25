@@ -171,6 +171,25 @@ export function initClipStills(sql: Sql) {
     sql.exec("ALTER TABLE hone_clips ADD COLUMN stills TEXT");
 }
 
+/** Which versions made a review, and what is kept of its doubts beside the
+ * film. It follows its job through a merge and goes with it, or with its film. */
+export function initRuns(sql: Sql) {
+  sql.exec(`CREATE TABLE IF NOT EXISTS hone_runs (
+    job TEXT PRIMARY KEY REFERENCES hone_jobs(id) ON DELETE CASCADE,
+    mode TEXT NOT NULL CHECK(mode IN ('film','reread')),
+    kind TEXT NOT NULL CHECK(kind IN ('game','playoff','scrimmage','practice')),
+    versions TEXT, settings TEXT, commit_sha TEXT,
+    seconds INTEGER NOT NULL DEFAULT 0,
+    evidence TEXT NOT NULL CHECK(evidence IN ('stored','missing','none')),
+    files INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0,
+    digest TEXT, at INTEGER NOT NULL
+  );
+  CREATE TRIGGER IF NOT EXISTS hone_runs_withdrawn AFTER UPDATE OF state,coverage,request ON hone_jobs
+  WHEN ${withdrawnFilm("NEW")} AND NOT ${withdrawnFilm("OLD")} BEGIN
+    DELETE FROM hone_runs WHERE job=OLD.id;
+  END`);
+}
+
 /** An answer is about one recording: it goes when the scrimmage does, or when
  * another recording takes its date. */
 export function filmEndTriggers(sql: Sql) {

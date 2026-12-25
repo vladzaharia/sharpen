@@ -16,6 +16,7 @@ import {
   initClipStills,
   initReplayCleanup,
   initReviewedFrames,
+  initRuns,
   initSweaterColors,
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
@@ -2333,4 +2334,6 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           sql.exec(`ALTER TABLE sub_asks ADD COLUMN ${column} TEXT`);
     },
   },
+  // What made each review.
+  { name: "team-0092-review-runs", run: initRuns },
 ];

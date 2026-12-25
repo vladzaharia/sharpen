@@ -5529,6 +5529,13 @@ describe("What made a review", () => {
     const done = h.updates.findLast((u) => u.action === "complete");
     return done?.action === "complete" ? done.receipt : undefined;
   };
+  const run = (h: Harness) =>
+    db(
+      (sql) =>
+        sql
+          .exec("SELECT * FROM hone_runs WHERE job=?", h.ticket.id)
+          .toArray()[0],
+    );
   const offer = (h: Harness, evidence: unknown, body?: string) => {
     h.host.status = {
       ...complete(),
@@ -5561,18 +5568,38 @@ describe("What made a review", () => {
       bytes: body.length,
       digest: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
+    const saved = receipt(h);
+    expect(await run(h)).toEqual({
+      job: h.ticket.id,
+      mode: "film",
+      kind: "game",
+      versions: JSON.stringify(versions),
+      settings: saved?.settings,
+      commit_sha: null,
+      seconds: saved?.seconds,
+      evidence: "stored",
+      files: 1,
+      bytes: body.length,
+      digest: saved?.digest,
+      at: expect.any(Number),
+    });
     await closed(h);
     await clearFilm(film, await db((sql) => withdraw(sql, actor, h.ticket.id)));
     await runInDurableObject(workshop(), (_, ctx) =>
       drainReplayCleanup(ctx.storage, film, guildId),
     );
     expect(await kept(h)).toEqual([]);
+    expect(await run(h)).toBeUndefined();
   });
 
   const body = table();
-  const refused = (evidence: unknown, sent: string | undefined, asks: number) =>
-    ({ evidence, sent, asks }) as const;
-  it.each([
+  type Refused = { evidence: unknown; sent: string | undefined; asks: number };
+  const refused = (
+    evidence: unknown,
+    sent: string | undefined,
+    asks: number,
+  ): Refused => ({ evidence, sent, asks });
+  it.each<[string, Refused]>([
     ["no list", refused(undefined, undefined, 0)],
     [
       "too many files",
@@ -5606,7 +5633,7 @@ describe("What made a review", () => {
       ] as const
     ).map(([name, row]) => {
       const bad = table([...row, ...Array(9 - row.length).fill(null)]);
-      return [name, refused([entry(bad)], bad, 1)] as const;
+      return [name, refused([entry(bad)], bad, 1)] as [string, Refused];
     }),
   ])("publishes the review without evidence: %s", async (_, bad) => {
     const h = await setup();
@@ -5619,6 +5646,12 @@ describe("What made a review", () => {
       evidence: "missing",
       files: 0,
       bytes: 0,
+      digest: null,
+    });
+    expect(await run(h)).toMatchObject({
+      versions: JSON.stringify(versions),
+      evidence: "missing",
+      files: 0,
       digest: null,
     });
     expect(asked(h)).toHaveLength(bad.asks);
@@ -5637,6 +5670,7 @@ describe("What made a review", () => {
     await h.step();
     expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
     expect(receipt(h)).toMatchObject({ versions: null, evidence: "none" });
+    expect(await run(h)).toMatchObject({ versions: null, evidence: "none" });
     await closed(h);
   });
 });
