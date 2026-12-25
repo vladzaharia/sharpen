@@ -192,12 +192,14 @@ async function checkEntry(h, t, staff) {
   const selected = page
     .locator(".hv-fixtures h2")
     .filter({ hasText: item.opponent });
-  const picker = staff
-    ? page.getByRole("combobox", { name: "Game", exact: true })
-    : selected;
-  await picker.filter({ hasText: item.opponent }).waitFor();
+  // The desk's title is the game, and a press on it lists the games.
+  const picker = selected;
+  await picker.first().waitFor();
   assert.ok(reads.length);
   assert.equal(new URL(page.url()).searchParams.get("game"), id);
+  const list = page.getByRole("dialog", { name: "Game film" });
+  const choose = () => picker.first().getByRole("button").click();
+  if (staff) await choose();
   const venue = page.locator(".hv-meta .rink-place-link");
   const location = await venue.textContent();
   assert.match(location, /Kraken Community Iceplex/);
@@ -214,14 +216,26 @@ async function checkEntry(h, t, staff) {
     assert.equal(new URL(page.url()).searchParams.get("game"), id);
     await page.goBack();
     await guide.waitFor({ state: "hidden" });
-    await picker.filter({ hasText: item.opponent }).waitFor();
+    await picker.first().waitFor();
     if (staff) {
       const camera = page.getByRole("button", { name: UPLOAD_GOALIE_CLIP });
-      await page.getByRole("radio", { name: "Scouting", exact: true }).check();
-      await picker.waitFor({ state: "hidden" });
+      const view = async (name) => {
+        // While scouting, the game's line lies under the scouted team's.
+        const line = page
+          .locator(".hv-fixtures .ui-strip__press")
+          .filter({
+            hasText: name === "Scouting" ? item.opponent : "Scouting",
+          });
+        for (let press = 0; press < 2 && !(await list.isVisible()); press++)
+          await line.first().click();
+        await list.getByRole("radio", { name, exact: true }).click();
+      };
+      await view("Scouting");
+      await picker.first().waitFor({ state: "hidden" });
       assert.equal(await camera.count(), 0);
-      await page.getByRole("radio", { name: "Team film", exact: true }).check();
-      await picker.filter({ hasText: item.opponent }).waitFor();
+      await view("Team film");
+      await list.getByRole("button", { name: "Close" }).click();
+      await picker.first().waitFor();
       await camera.click();
       await page.waitForURL((u) => u.searchParams.get("section") === "camera");
       assert.equal(new URL(page.url()).searchParams.get("game"), id);
@@ -231,11 +245,15 @@ async function checkEntry(h, t, staff) {
         0,
       );
       await page.getByRole("button", { name: "Back", exact: true }).click();
-      await picker.filter({ hasText: item.opponent }).waitFor();
-      await picker.click();
-      await page.getByRole("option", { name: /Orcas/ }).click();
+      await picker.first().waitFor();
+      await choose();
+      await list.getByRole("button", { name: /Orcas/ }).click();
       await page.waitForURL((u) => u.searchParams.get("game") === other.id);
-      await picker.filter({ hasText: other.opponent }).waitFor();
+      await page
+        .locator(".hv-fixtures h2")
+        .filter({ hasText: other.opponent })
+        .first()
+        .waitFor();
     } else {
       assert.equal(await number.inputValue(), "35");
       assert.equal(
@@ -254,7 +272,11 @@ async function checkEntry(h, t, staff) {
     await link.waitFor();
     games = [other];
     await page.goto(path.href);
-    if (staff) await picker.filter({ hasText: "Game unavailable" }).waitFor();
+    if (staff)
+      await page
+        .locator(".hv-fixtures")
+        .getByText("Game unavailable")
+        .waitFor();
     else await page.getByText("Game unavailable.", { exact: true }).waitFor();
     assert.equal(await page.locator('input[type="file"]').count(), 0);
     assert.equal(

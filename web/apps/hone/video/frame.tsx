@@ -3,6 +3,7 @@ import {
   type ReactNode,
   useContext,
   useLayoutEffect,
+  useState,
 } from "react";
 import {
   Block,
@@ -22,15 +23,26 @@ export function DeskStack({
   blocks,
   open: wish,
   onOpen,
+  alone,
 }: {
   blocks: BlockProps[];
   open: string;
   /** `null` is a press on the open one's own line. */
   onOpen: (id: string | null) => void;
+  /** One job and no other: the stack itself opens what lies under the desk. */
+  alone?: boolean;
 }) {
   const under = useContext(Under);
   const all = under ? [...blocks, under] : blocks;
-  const open = openOf(all, wish);
+  const [below, lay] = useState(false);
+  const down = !!alone && below && !!under;
+  const open = openOf(all, down ? under.id : wish);
+  const press = (id: string | null) => {
+    if (!alone) return onOpen(id);
+    if (under && id === under.id) return lay(true);
+    lay(false);
+    if (!down) onOpen(id);
+  };
   const first = arrange(all, open)[0];
   const lies = first?.id === open ? first : undefined;
   useTop(lies ? lies.paint : "black", lies ? lies.quiet : false);
@@ -42,7 +54,7 @@ export function DeskStack({
     return () => setLit?.(null);
   }, [quiet, setLit]);
   return (
-    <Stack label="Game film" open={open} onOpen={onOpen} shuts>
+    <Stack label="Game film" open={open} onOpen={press} shuts>
       {all.map((block) => (
         <Block key={block.id} {...block} />
       ))}

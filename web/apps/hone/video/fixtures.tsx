@@ -57,6 +57,7 @@ import {
 } from "./model";
 import { type Depth, SavedReports, ScoutDepth } from "./scout-depth";
 import { Table } from "./table";
+import { FixtureVenue } from "./venue";
 
 const polls = 8;
 const count = 10;
@@ -306,7 +307,7 @@ function Scout({
     ),
   };
   if (!ready || (!typed && !selected.length))
-    return <DeskStack blocks={[block]} open="scout" onOpen={other} />;
+    return <DeskStack alone blocks={[block]} open="scout" onOpen={other} />;
   const name = typed ? "Film" : (team ?? "Film");
   return (
     <Editor
@@ -375,6 +376,8 @@ function GamesTask({
           }}
         />
       )}
+      {/* The chosen game's rink, with the way to its guide. */}
+      {!scouting && game?.rink && <FixtureVenue game={game} />}
       {options.games.length ? (
         <RowList label="Games">
           {options.games.map((g) => {
@@ -446,6 +449,7 @@ function Bare({
 }) {
   return (
     <DeskStack
+      alone
       open="film"
       onOpen={onTitle}
       blocks={[
