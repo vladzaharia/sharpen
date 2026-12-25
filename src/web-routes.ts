@@ -475,7 +475,6 @@ export type SignInStep =
   | {
       kind: "email";
       error?: "invalid" | "limited" | "expired";
-      /** Seconds until a "limited" step is taken again. */
       /** What was typed, so that nobody types it twice. */
       typed?: string;
     }
@@ -1038,7 +1037,9 @@ export function errorPage(origin?: string, appearance?: Appearance) {
     // An empty address asks for this same page again.
     acts:
       sceneLink("", SCENES.down.action) +
-      moreActs(`<a href="${origin ? publicUrl("/", origin) : "/"}">Home</a>`),
+      moreActs(
+        `<a href="${escapeHtml(origin ? publicUrl("/", origin) : "/")}">Home</a>`,
+      ),
   });
 }
 export function accessError(
@@ -1078,7 +1079,7 @@ export function accessError(
           (kind === "missing" &&
           origin &&
           hostRole(new URL(origin).hostname) === "docs"
-            ? `<a href="${publicUrl("/docs", origin)}">Guides</a>`
+            ? `<a href="${escapeHtml(publicUrl("/docs", origin))}">Guides</a>`
             : "") + signOutForm(signOutToken),
         ),
     });
@@ -1173,7 +1174,7 @@ export function updatePage(
     scene: "old",
     words,
     acts:
-      sceneLink(href, words.action) +
+      sceneLink(href, escapeHtml(words.action)) +
       moreActs(
         (account ? `<a href="${escapeHtml(account)}">Sign out</a>` : "") +
           '<a href="mailto:support@sharpen.here">support@sharpen.here</a>',

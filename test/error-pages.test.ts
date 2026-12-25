@@ -82,6 +82,39 @@ describe("error pages", () => {
     expect(old).toContain("?a=&#34;b");
   });
 
+  it("escapes every address and destination it puts into a page", async () => {
+    const hostile = `/apps/player?"'><b>x`;
+    const typed = `"'><b>x@example.com`;
+    const pages = [
+      accessError("expired", 400, hostile),
+      signInPage(hostile, undefined, ORIGIN, undefined, {
+        kind: "email",
+        error: "limited",
+        typed,
+      }),
+      emailLinkPage(
+        {
+          kind: "out-of-date",
+          status: 403,
+          next: hostile,
+          email: typed,
+        },
+        ORIGIN,
+      ),
+      emailLinkPage(
+        { kind: "out-of-date", status: 403, next: hostile },
+        ORIGIN,
+      ),
+      updatePage(request, "player", `${ORIGIN}/?${typed}`),
+    ];
+    for (const page of pages) {
+      const html = await page.text();
+      expect(html).toContain('class="er"');
+      expect(html).not.toContain("<b>x");
+      expect(html).not.toContain(`"'>`);
+    }
+  });
+
   it.each([
     [`${ORIGIN}/nowhere`, 404],
     ["https://guides.sharpen.here/docs/nowhere", 404],
