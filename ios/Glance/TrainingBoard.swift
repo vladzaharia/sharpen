@@ -15,12 +15,7 @@ struct TrainingBoard: Codable, Equatable, Sendable {
         var durations: [Int]?
         var pace: String?
 
-        var group: String {
-            let skaters = people - (goalie ? 1 : 0)
-            let players = skaters == 1 ? "1 skater" : "\(skaters) skaters"
-            guard goalie else { return players }
-            return skaters == 0 ? "1 goalie" : "1 goalie + \(players)"
-        }
+        var skaters: Int { people - (goalie ? 1 : 0) }
     }
 
     struct Favorite: Codable, Equatable, Sendable {
@@ -128,7 +123,7 @@ struct TrainingBoard: Codable, Equatable, Sendable {
 
 /// Widgets hand the app an opaque lookup, never a caller-selected path.
 enum WidgetTarget: String, Sendable {
-    case game, bag, rink, team, roll
+    case game, bag, rink, team, roll, calendar
     case training, plan, favorite, onIce
     #if STRIDE
         case workouts, resume
