@@ -146,7 +146,7 @@ try {
             `Stick and Puck posts Thursday at 6 PM in <#${CHANNELS[1].id}>`,
             "Drop-in · No channel",
           ],
-          postTimeLabel: "Post time (Pacific Time)",
+          postTimeLabel: "Post time (Pacific time)",
         },
         teams: { maxSkaters: 12, maxGoalies: 2, dutiesOn: ["beer", "pucks"] },
       };
@@ -1318,7 +1318,7 @@ try {
       await shot("ice-times");
       await layout("ice-times");
       assert.equal(await save.count(), 0);
-      await pick(ice, "Post time (Pacific Time)", "8:00 PM");
+      await pick(ice, "Post time (Pacific time)", "8:00 PM");
       await ice.getByRole("radio", { name: /^Fri/ }).check();
       await ice.getByLabel("Drop-in · Youth", { exact: true }).check();
       saved = await written(() => save.click());

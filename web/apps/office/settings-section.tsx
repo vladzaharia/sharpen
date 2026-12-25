@@ -160,14 +160,13 @@ export function SectionContent({
               : {
                   title: "Comes from the league",
                   body: <LeagueComes level={String(values.fetchScope)} />,
-                  last: true,
                 }
             : // The form never waits for its picture: only the picture's place is held.
               nextWaits
               ? // No words until the game is known: its title names the day and the team.
-                { title: "\u00a0", body: <Pending />, last: true }
+                { title: "\u00a0", body: <Pending /> }
               : ringsWait
-                ? { title: "Rings", body: <Pending />, last: true }
+                ? { title: "Rings", body: <Pending /> }
                 : defaults
                   ? benchPicture(bench ?? undefined, data, values)
                   : equipment

@@ -121,8 +121,7 @@ export function BookingPanel({ data }: { data: PageData }) {
               <Hash aria-hidden />
               <strong>Channel</strong>
               <span>
-                {selected?.name ??
-                  (saved ? UNKNOWN_CHANNEL : "Choose channel")}
+                {selected?.name ?? (saved ? UNKNOWN_CHANNEL : "Choose channel")}
               </span>
               <ChevronRight aria-hidden />
             </Link>
