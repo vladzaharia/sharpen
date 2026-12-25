@@ -44,6 +44,7 @@ import { usePageQuery } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AddPlayer } from "./add-player";
+import { AskedToJoin } from "./asked";
 import { ImportPositions } from "./import";
 import { JoinPane } from "./join";
 import {
@@ -529,6 +530,9 @@ export function PeoplePage() {
         {sharpening && busy && <InFlight>Syncing members</InFlight>}
         {sharpening && data?.sync?.error && (
           <Failure error={data.sync.error} retry={startSync} />
+        )}
+        {manager && data && (
+          <AskedToJoin guild={guild} timeZone={data.timeZone} />
         )}
         <PeopleFilters
           data={data}
