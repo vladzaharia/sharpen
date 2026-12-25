@@ -488,7 +488,7 @@ try {
     });
     state.league.state = state.sets[0].state = "published";
     await page.reload();
-    await page.getByText("Rules unavailable.").waitFor();
+    await page.getByText("Couldn’t load rules").waitFor();
     assert.equal(await table.count(), 0);
     await page.goto(`${origin}/rules?guild=${guild}`);
     await search.fill("captain");
@@ -522,7 +522,7 @@ try {
     state.canEdit = true;
     state.league.state = state.sets[0].state = "draft";
     await page.goto(`${origin}/rules?guild=${guild}`);
-    await page.getByText("Rules unavailable.").waitFor();
+    await page.getByText("Couldn’t load rules").waitFor();
     assert.equal(await table.count(), 0);
     assert.equal(await button("Publish").count(), 0);
     Object.assign(state, {
@@ -552,7 +552,7 @@ try {
     await page.reload();
     await button("Version Choose a version").click();
     await versions.filter({ hasText: "Draft" }).click();
-    await page.getByText("This version is gone").waitFor();
+    await page.getByText("Version not found").waitFor();
     await button("Current rules").click();
     await button("Version Choose a version").waitFor();
 

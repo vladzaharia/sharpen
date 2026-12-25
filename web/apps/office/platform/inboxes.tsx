@@ -5,7 +5,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Button,
   Checkbox,
@@ -129,10 +135,12 @@ function useInbox<Name extends Inbox["name"], Row extends { id: unknown }>({
 
 function Cases<Name extends Inbox["name"], Row extends { id: unknown }>({
   inbox,
+  sign,
   empty,
   children,
 }: {
   inbox: Inbox & { name: Name };
+  sign: ReactElement;
   empty: string;
   children: (rows: Row[]) => ReactNode;
 }) {
@@ -146,12 +154,16 @@ function Cases<Name extends Inbox["name"], Row extends { id: unknown }>({
       replace: true,
     } as never);
   return (
-    <PrivateRead query={query}>
+    <PrivateRead query={query} what={name}>
       {(data) => {
         const rows: Row[] = data[name];
         return (
           <div className="platform-section platform-inbox">
-            {rows.length ? children(rows) : <Refreshable>{empty}</Refreshable>}
+            {rows.length ? (
+              children(rows)
+            ) : (
+              <Refreshable sign={sign}>{empty}</Refreshable>
+            )}
             {data.more && (
               <div className="platform-more">
                 <Button disabled={query.isFetching} onClick={load}>
@@ -278,7 +290,7 @@ function ReportSide({ rest: id, onClose }: SideProps) {
       }
     >
       <span hidden ref={mark} />
-      <PrivateRead query={query}>
+      <PrivateRead query={query} what="the report">
         {() =>
           report && (
             <div className="office-platform platform-pane platform-report">
@@ -404,7 +416,7 @@ function RequestSide({ rest: id, onClose }: SideProps) {
         )
       }
     >
-      <PrivateRead query={query}>
+      <PrivateRead query={query} what="the request">
         {() =>
           asked && (
             <div className="office-platform platform-pane platform-request">
@@ -454,7 +466,8 @@ export function ReportsPage() {
     >
       <Cases<"reports", PlatformReport>
         inbox={{ ...REPORTS, name: "reports" }}
-        empty="No open reports."
+        sign={<Sign of="complaints" />}
+        empty="No open reports"
       >
         {(rows) => <ReportRows rows={rows} />}
       </Cases>
@@ -468,7 +481,8 @@ export function DeletionsPage() {
     <Screen title="Deletion requests" sign={<Sign of="deletions" />}>
       <Cases<"requests", PlatformDeletion>
         inbox={{ ...REQUESTS, name: "requests" }}
-        empty="No pending requests."
+        sign={<Sign of="deletions" />}
+        empty="No pending requests"
       >
         {(rows) => <RequestRows rows={rows} />}
       </Cases>

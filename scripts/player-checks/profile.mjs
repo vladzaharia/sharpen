@@ -288,6 +288,11 @@ const task = (page, name) =>
   page
     .getByRole("dialog", { name, exact: true })
     .or(page.getByRole("region", { name, exact: true }));
+/** Name and number, open: a sheet on a phone, a pane beside the page on a desktop. */
+const nameTask = (page) =>
+  page
+    .getByRole("dialog", { name: "Name and number" })
+    .or(page.getByRole("region", { name: "Name and number" }));
 /** The big number with the word it counts. */
 const figure = (page, words) =>
   page
@@ -749,23 +754,23 @@ async function registerRoundTrip(browser, origin, output) {
     // Registered: the group opens the same form with the saved values.
     await openGroup(page, "Name and number");
     await page.getByRole("heading", { name: "Name and number" }).waitFor();
-    await dialog.getByRole("button", { name: "Save" }).waitFor();
-    await dialog
+    // The saved form stands beside the page, with its Save in the task's foot.
+    const task = nameTask(page);
+    await task.getByRole("button", { name: "Save" }).waitFor();
+    await task
       .locator(".stride-register__teams b")
       .getByText("00", { exact: true })
       .first()
       .waitFor();
     assert.equal(
-      await dialog
-        .getByRole("textbox", { name: /(?<!Phone )number$/i })
-        .count(),
+      await task.getByRole("textbox", { name: /(?<!Phone )number$/i }).count(),
       0,
     );
+    assert.equal(await task.getByRole("combobox", { name: "Team" }).count(), 0);
     assert.equal(
-      await dialog.getByRole("combobox", { name: "Team" }).count(),
-      0,
+      await task.getByLabel("Name", { exact: true }).inputValue(),
+      "Kim Lee",
     );
-    assert.equal(await dialog.getByLabel("Name").inputValue(), "Kim Lee");
     await page.screenshot({
       path: `${output}/profile-register-edit-${width}.png`,
       fullPage: true,
@@ -1127,11 +1132,11 @@ async function changedRoster(browser, origin, output) {
     );
     await page.getByRole("link", { name: "Edit" }).click();
     await openGroup(page, "Name and number");
-    const editor = page.locator("form.stride-register__form");
+    const editor = nameTask(page);
     assert.equal(await editor.getByRole("combobox").count(), 0);
     const worn = editor.locator(".stride-register__teams b");
     await worn.getByText("00", { exact: true }).waitFor();
-    await editor.getByLabel("Name").fill("Kim Moreno");
+    await editor.getByLabel("Name", { exact: true }).fill("Kim Moreno");
     await editor
       .getByRole("textbox", { name: /(?<!Phone )number$/ })
       .fill("00");
@@ -1148,7 +1153,10 @@ async function changedRoster(browser, origin, output) {
     await page.screenshot({ path: `${output}/profile-roster-changed.png` });
     await review.click();
     await save.waitFor();
-    assert.equal(await editor.getByLabel("Name").inputValue(), "Kim Moreno");
+    assert.equal(
+      await editor.getByLabel("Name", { exact: true }).inputValue(),
+      "Kim Moreno",
+    );
     assert.equal(
       await editor
         .getByRole("textbox", { name: /(?<!Phone )number$/ })

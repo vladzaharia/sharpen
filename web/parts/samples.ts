@@ -32,7 +32,7 @@ const list = (groups: Partial<Record<GroupId, Row[]>>): Entry[] =>
 const settings: Row[] = [
   ["icon:bell", "Messages and reminders", "", "alerts notifications discord"],
   ["icon:smartphone", "This phone", "", "calendar sync widgets watch"],
-  ["icon:key-round", "Sign-in and account", "", "delete sign out"],
+  ["icon:key-round", "Account", "", "delete sign out"],
   ["icon:circle-help", "Guides and tours", "", "help terms privacy"],
 ];
 /** What each app lists, as long as it has no data of its own here. */

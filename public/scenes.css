@@ -209,7 +209,15 @@
 .shell-shell:has(.shell-shell__side > :not(.shell-side--touches)) .er[data-frame] .er__foot { padding-inline-end: calc(var(--pad) + var(--lean, 0px)); }
 
 /* A server page's own body, and the button that starts Discord sign-in. */
-body.er-body { margin: 0; background: #000; }
+body.er-body { --legal: calc(48px + env(safe-area-inset-bottom)); margin: 0; background: #000; }
+body.er-body .er { height: calc(100dvh - var(--legal)); }
+body.er-body .er__foot { padding-bottom: 12px; }
+.er-legal { min-height: var(--legal); box-sizing: border-box; background: #000; font: 600 .875rem/1.2 Inter, sans-serif; }
+.er-legal nav { display: flex; flex-wrap: wrap; padding: 0 8px env(safe-area-inset-bottom); }
+.er-legal a { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding-inline: 8px; box-sizing: border-box; color: #b9c3c9; text-decoration: none; }
+.er-legal a:last-child { margin-inline-start: auto; font-size: min(.875rem, 7.6vw); }
+.er-legal a:focus-visible { outline: 3px solid #f3f7f8; outline-offset: -3px; border-radius: 6px; }
+@media (hover: hover) { .er-legal a:hover { color: #f3f7f8; } }
 .er .er__btn.er__btn--discord { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #5865f2; color: #fff; }
 .er__btn--discord svg { width: 20px; height: 20px; flex: none; }
 

@@ -107,7 +107,7 @@ export async function accountShots(browser, fresh) {
     "/settings",
     { prefix: "start", trips: true, beforeOpen: accountReads },
     async (page, shot) => {
-      await page.getByRole("link", { name: "Sign-in and account" }).waitFor();
+      await page.getByRole("link", { name: "Account", exact: true }).waitFor();
       // A new edition is announced in a dialog of its own, over the page.
       const unlocked = page.getByRole("dialog", { name: / icon unlocked$/ });
       if (await unlocked.isVisible())

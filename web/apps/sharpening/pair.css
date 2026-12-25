@@ -34,6 +34,45 @@
     margin-block-end: 14px;
   }
 
+  .grind-pair__cut {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+  }
+  .grind-pair__cut .hollows-ring {
+    flex: none;
+    inline-size: 64px;
+    block-size: 64px;
+  }
+  /* The size never breaks: with large text the button goes under it. */
+  .grind-pair__cut strong {
+    flex: 1;
+    min-inline-size: max-content;
+    font: 900 2.5rem / 0.95 var(--heading);
+    font-stretch: 70%;
+  }
+  .grind-pair__cut strong small {
+    display: block;
+    padding-block-start: 6px;
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.2 var(--heading);
+    font-stretch: 100%;
+  }
+  .grind-pair__cut .button[aria-expanded="true"] svg {
+    scale: 1 -1;
+  }
+  .grind-pair__picks {
+    padding-block-start: 14px;
+  }
+  .grind-pair--quiet .grind-pair__cut .hollows-ring {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  .grind-pair--quiet .grind-pair__cut strong {
+    font-size: 1.75rem;
+  }
+
   .grind-pair__rings {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -340,26 +379,5 @@
   .grind-pair--fix .grind-pair__step,
   .grind-pair__life + .field {
     margin-block-start: 18px;
-  }
-
-  /* Front Office: what changed under the hand, over the pane, beside its remedy. */
-  .grind-pair__stale {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-    margin: 0;
-    padding-block: 12px;
-    border-block-start: 3px solid var(--danger);
-    border-block-end: 1px solid var(--line);
-  }
-  .grind-pair__stale svg {
-    flex: none;
-    inline-size: 20px;
-    block-size: 20px;
-    color: var(--danger);
-  }
-  .grind-pair__stale strong {
-    flex: 1 1 12ch;
   }
 }

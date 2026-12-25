@@ -127,7 +127,7 @@ export function FilmReview({
   }
   return (
     <Task links title="Analysis review" onClose={close} busy={write.isPending}>
-      <PrivateRead query={query}>
+      <PrivateRead query={query} what="film">
         {({ reservations, csrf }) =>
           reservations.length ? (
             <RowList label="Reservations to review" cells={{ last: true }}>

@@ -4,7 +4,7 @@ import { accountsContext } from "../src/accounts";
 import { LINK_COOKIE } from "../src/accounts/link";
 import { addEmail } from "../src/accounts/self-routes";
 import { HANDOFF_PATH } from "../src/auth";
-import { EMAIL_ALREADY, EMAIL_TAKEN, LINK_EXPIRED } from "../src/copy";
+import { EMAIL_ALREADY, EMAIL_TAKEN, SIGN_IN_AGAIN } from "../src/copy";
 import { linkEmailTitle } from "../src/copy.ts";
 import type { Env } from "../src/env";
 import { fakeDiscord } from "./fakes/discord";
@@ -179,7 +179,7 @@ describe("attaching an unknown email after Discord", () => {
     });
     expect(elsewhere.status).toBe(400);
     expect(elsewhere.headers.getSetCookie().join()).not.toContain(LINK_COOKIE);
-    expect(await elsewhere.text()).toContain(LINK_EXPIRED);
+    expect(await elsewhere.text()).toContain(SIGN_IN_AGAIN);
     const unfollowed = await fetchAuth(linkPath(asked.link), other);
     expect(await unfollowed.text()).not.toContain("/auth/email/attach");
 
@@ -315,12 +315,12 @@ describe("attaching an unknown email after Discord", () => {
     const cookies = new Jar().take(attach);
     // No session at all.
     const bare = await fetchAuth("/auth/link", cookies);
-    expect(await bare.text()).toContain(LINK_EXPIRED);
+    expect(await bare.text()).toContain(SIGN_IN_AGAIN);
     // A forged cookie.
     const forged = new Jar();
     forged.cookies.set(LINK_COOKIE, `${LINK_COOKIE}=e30.AAAA`);
     expect(await (await fetchAuth("/auth/link", forged)).text()).toContain(
-      LINK_EXPIRED,
+      SIGN_IN_AGAIN,
     );
     // A session that started with email, not Discord.
     const accountId = await person("holder@example.com");
@@ -340,7 +340,7 @@ describe("attaching an unknown email after Discord", () => {
     expect(signed.status).toBe(303);
     holder.take(attach);
     const viaEmail = await fetchAuth("/auth/link", holder);
-    expect(await viaEmail.text()).toContain(LINK_EXPIRED);
+    expect(await viaEmail.text()).toContain(SIGN_IN_AGAIN);
     expect((await userOf(accountId))?.email).toBe("holder@example.com");
     const post = await choose(holder, { choice: "link", csrf: "x" });
     expect(post?.status).not.toBe(303);

@@ -269,13 +269,7 @@ export const moves: Moves = {
     const count = 15;
     const tall = count * c;
     const fringeLong = 7 * c;
-    const y =
-      Math.min(
-        k.height * 0.7,
-        Math.max(k.height * 0.26, k.from.y + k.from.height / 2),
-      ) +
-      (k.width / 2) * k.tan -
-      tall / 2;
+    const y = k.middle(0.26, 0.7) + (k.width / 2) * k.tan - tall / 2;
     let fringe = "";
     for (let i = 0; i < count; i++)
       fringe += `M0 ${f((i + 0.24) * c)}H${fringeLong + 1}v${f(c * 0.52)}H0zM${fringeLong + long - 1} ${f((i + 0.24) * c)}h${fringeLong + 1}v${f(c * 0.52)}h${-fringeLong - 1}z`;

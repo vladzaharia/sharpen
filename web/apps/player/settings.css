@@ -76,6 +76,11 @@
     border-block-end: 1px solid var(--rule);
     font-weight: 600;
   }
+  .stride-settings__said {
+    min-block-size: 1lh;
+    margin: 0;
+    font-weight: 650;
+  }
   .stride-settings__ranks {
     margin: 6px 0 0;
     padding: 0;

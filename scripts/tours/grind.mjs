@@ -379,12 +379,9 @@ export async function grind({
     assert.ok(
       await page.evaluate(() => Object.hasOwn(navigator, "mediaDevices")),
     );
-    // Beside a waiting pair the desktop bench keeps the scanner under More.
+    // Beside a waiting pair the desktop bench keeps its own Scan.
     if (width <= 600) await target(page, "grind-scan").click();
-    else {
-      await button(page, "More").click();
-      await page.getByRole("menuitem", { name: "Scan", exact: true }).click();
-    }
+    else await page.locator(".grind-bench__scan").click();
     const blocked = page.getByText("Camera blocked", { exact: true });
     await blocked.waitFor();
     await noHelp();
@@ -480,8 +477,12 @@ export async function grind({
     assert.equal(await passes.inputValue(), "10");
     // Only the operator can open the confirmation. It cannot launch a tour.
     // Another hollow than the booked one asks first.
-    const tile = (name) => work.getByRole("button", { name, exact: true });
-    await tile("11/16″").click();
+    // The tiles wait behind one button, and close on a pick.
+    const tile = async (name) => {
+      await button(work, "Hollow").click();
+      await work.getByRole("button", { name, exact: true }).click();
+    };
+    await tile("11/16″");
     await button(work, "Sharpened").click();
     const confirm = page.getByRole("dialog", { name: "Hollow changed" });
     await confirm.waitFor();
@@ -492,7 +493,7 @@ export async function grind({
     const asked = work.locator("button", { hasText: /^Sharpened/ });
     await asked.dispatchEvent("keydown", { key: "Escape", bubbles: true });
     await confirm.waitFor({ state: "detached" });
-    await tile("5/8″").click();
+    await tile("5/8″");
     await closeWork();
 
     // With every booking reviewed the finished list is the bench, latest first.
@@ -536,7 +537,7 @@ export async function grind({
     await done();
     // A cancelled session's record is a dialog of its own.
     const record = page.getByRole("dialog");
-    await button(record, "Done").click();
+    await button(record, "Close").click();
     await record.waitFor({ state: "detached" });
     await search.fill("Casey");
     await latest.waitFor();
@@ -671,6 +672,9 @@ export async function grind({
     await lookup.fill("Alex");
     await lookup.press("/");
     assert.equal(await lookup.inputValue(), "Alex/");
+    // The first Escape empties the search, the second closes it.
+    await page.keyboard.press("Escape");
+    assert.equal(await lookup.inputValue(), "");
     await page.keyboard.press("Escape");
     await lookup.waitFor({ state: "detached" });
     assert.deepEqual(tours.writes, []);
@@ -797,10 +801,10 @@ export async function grind({
     await step("preferred", "1 of 3", null);
     await step("actual", "2 of 3");
     const rows = await work
-      .locator('[data-tour="grind-actual"] button[aria-pressed="true"]')
-      .evaluate((tile) => {
+      .locator('[data-tour="grind-actual"] .grind-pair__cut > strong')
+      .evaluate((hollow) => {
         const text = document.createRange();
-        text.selectNodeContents(tile.lastChild);
+        text.selectNodeContents(hollow.firstChild);
         return text.getClientRects().length;
       });
     assert.equal(rows, 1, "Keep the hollow and inch mark together");

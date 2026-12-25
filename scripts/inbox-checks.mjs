@@ -150,11 +150,11 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   held = { reports: [], requests: [] };
   more = false;
   await page.goto(`${origin}/platform/reports`);
-  await page.getByText("No open reports.").waitFor();
+  await page.getByText("No open reports").waitFor();
   await noOverflow("no reports");
   await shot("reports-empty");
   await page.goto(`${origin}/platform/deletions`);
-  await page.getByText("No pending requests.").waitFor();
+  await page.getByText("No pending requests").waitFor();
   readStatus = 500;
   await button("Refresh").click();
   await button("Try again").waitFor();

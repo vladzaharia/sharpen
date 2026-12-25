@@ -456,10 +456,12 @@ export function AppSignOut({ row = false }: { row?: boolean }) {
       name="Sign out"
       lead={<LogOut size={21} aria-hidden />}
       menu={false}
-      open={<button type="button" disabled={pending} onClick={signOut} />}
+      open={
+        <button type="button" disabled={pending} onClick={() => signOut()} />
+      }
     />
   ) : (
-    <Button variant="quiet" disabled={pending} onClick={signOut}>
+    <Button variant="quiet" disabled={pending} onClick={() => signOut()}>
       Sign out
     </Button>
   );

@@ -1679,7 +1679,7 @@ try {
         await hollow.click();
         await own.getByText("Sharpeners see your hollow.").waitFor();
         await screenshot("profile-teams-off");
-        await own.getByRole("button", { name: "Close hollow" }).click();
+        await own.getByRole("button", { name: "Close" }).click();
         const controls = await openAccount(page);
         assert.equal(
           await controls.getByRole("button", { name: /^Switch club/ }).count(),
@@ -2394,7 +2394,7 @@ try {
           page.waitForRequest(/\/api\/team\/team\?/),
           page.reload(),
         ]);
-        await teamPane.locator(".pending").first().waitFor();
+        await teamPane.locator("[aria-busy='true']").first().waitFor();
         await screenshot("team-state-loading");
         teamRelease?.();
         teamState = "error";
@@ -4796,7 +4796,7 @@ try {
         await page.goto(`${origin}/events/${shift.id}?guild=${guildId}`);
         await page.getByRole("heading", { name: shift.description }).waitFor();
         await page.getByRole("button", { name: "More actions" }).click();
-        await page.getByRole("menuitem", { name: "Open in Grind" }).waitFor();
+        await page.getByRole("menuitem", { name: "Go to bench" }).waitFor();
         await page.keyboard.press("Escape");
       }
       // The device is already on Dec 15. The club has one minute left on Dec 14.

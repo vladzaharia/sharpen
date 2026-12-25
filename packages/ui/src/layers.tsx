@@ -101,6 +101,14 @@ function firstTarget(
         Array.from(
           layer.querySelectorAll<HTMLElement>(".button--primary, .button--ink"),
         ).find(available));
+  // What stands above it is still to come, and would push it away.
+  const pending = body.querySelector('[aria-busy="true"]');
+  const early =
+    pending &&
+    target &&
+    target !== requested?.current &&
+    !pending.contains(target) &&
+    pending.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING;
   const touch =
     type === "touch" ||
     (!type &&
@@ -118,7 +126,8 @@ function firstTarget(
   const below = target && target.getBoundingClientRect().bottom > bottom - 8;
   if (
     title &&
-    ((touch && keyboard && !requested) ||
+    (early ||
+      (touch && keyboard && !requested) ||
       (scrolls && (!target || footer?.contains(target) || below)))
   ) {
     if (title.getBoundingClientRect().height > layer.clientHeight - 16)

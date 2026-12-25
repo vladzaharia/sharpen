@@ -18,7 +18,7 @@ import {
   cyclesLeft,
   NOT_ON_OFFER,
 } from "../../../src/copy";
-import { clock, monthDay } from "../../../src/core/game-clock";
+import { clock, gameDay, monthDay } from "../../../src/core/game-clock";
 import { reservationArrival, workEndsAt } from "../../../src/session-state";
 import { ringCycles } from "../../../src/sharpening/work";
 import { ApiError, appHref, type Dashboard } from "../../client";
@@ -356,17 +356,19 @@ function Holders({
           )}`;
           const row = (
             <>
-              {r.player_number && (
+              {r.player_number ? (
                 <Plate
                   number={r.player_number}
                   letter={r.letter}
                   size={28}
                   label={wornWords(r.player_number, r.letter)}
                 />
+              ) : (
+                <i className="grind-rings-page__bare" aria-hidden="true" />
               )}
               <strong>{r.player_name ?? r.name}</strong>
               <span>
-                {day(r.at * 1000, zone)}, {clock(r.at, zone)}
+                {gameDay(r.at, now, zone)}, {clock(r.at, zone)}
               </span>
             </>
           );
@@ -551,24 +553,41 @@ function Usage({
       unsaved={rest.stale ? false : undefined}
       onClose={close}
       footer={
-        <Save
-          {...rest}
-          label={label}
-          disabled={!valid}
-          onSave={() =>
-            void rest.save(
-              {
-                action: "usage",
-                generation: catalog.find((item) => item.id === hollow)
-                  ?.generation,
-                hollow,
-                uses: Number(uses),
-                cyclesPerBlade: Number(passes),
-              },
-              "Usage recorded.",
-            )
-          }
-        />
+        <>
+          {ring && (
+            <p
+              className="grind-rings-page__sum"
+              data-over={cost > left || undefined}
+            >
+              <strong>{cycles(cost)}</strong>
+              <strong>
+                {cost > left
+                  ? `Only ${left} on this ring`
+                  : cost === left
+                    ? "Empty after"
+                    : `${left - cost} left after`}
+              </strong>
+            </p>
+          )}
+          <Save
+            {...rest}
+            label={label}
+            disabled={!valid}
+            onSave={() =>
+              void rest.save(
+                {
+                  action: "usage",
+                  generation: catalog.find((item) => item.id === hollow)
+                    ?.generation,
+                  hollow,
+                  uses: Number(uses),
+                  cyclesPerBlade: Number(passes),
+                },
+                "Usage recorded.",
+              )
+            }
+          />
+        </>
       }
     >
       <fieldset className="grind-rings-page__field">
@@ -585,7 +604,7 @@ function Usage({
         disabled={rest.busy}
       />
       <Count
-        label="Passes a blade"
+        label="Passes per blade"
         value={passes}
         onChange={setPasses}
         min={1}
@@ -601,19 +620,6 @@ function Usage({
             full={capacity(ring)}
             taken={cost}
           />
-          <p
-            className="grind-rings-page__sum"
-            data-over={cost > left || undefined}
-          >
-            <strong>{cycles(cost)}</strong>
-            <strong>
-              {cost > left
-                ? `Only ${left} on this ring`
-                : cost === left
-                  ? "Empty after"
-                  : `${left - cost} left after`}
-            </strong>
-          </p>
         </>
       )}
     </Pane>
@@ -730,6 +736,7 @@ function Replace({
   return (
     <ConfirmDialog
       title="Replace this ring?"
+      tone="danger"
       confirm={stale ? "Refresh" : "Replace ring"}
       cancel="Keep ring"
       busy={busy}

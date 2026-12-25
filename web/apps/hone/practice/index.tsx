@@ -22,6 +22,8 @@ import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import { Runner } from "../runner";
 import { RunnerDone } from "../runner-done";
 import { keptSession } from "../runner-keep";
+import { readOptions } from "../runner-options";
+import { wakeWhistle } from "../runner-whistle";
 import { setupCode } from "../training-choice";
 import type { Selection, TrainingPage } from "./catalog";
 import { allDrills } from "./library";
@@ -241,7 +243,9 @@ function Workspace(props: Props) {
     stopPlayback();
     if (mode === "push" && pages?.previous?.practice?.page === next)
       return onBack();
-    const to = typeof next === "object" && "drills" in next ? page : next;
+    const session = typeof next === "object" && "drills" in next;
+    if (session && readOptions().whistle) void wakeWhistle();
+    const to = session ? page : next;
     const net =
       next === "library" && page === "plan" ? plan.setup.goalie : goalie;
     pages?.open(

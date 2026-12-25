@@ -7,7 +7,6 @@ import {
   type SectionField,
   viewableFields,
 } from "../../../src/core/sections";
-import { QueryContent } from "../../dashboard";
 import { ownOf, type PageData } from "../../settings/data";
 import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
@@ -31,6 +30,7 @@ import ringsCss from "./settings-sections/rings.css?url";
 import { ServicePanel } from "./settings-sections/service-panel";
 import { benchPicture, useNextBench } from "./settings-sections/team-defaults";
 import benchCss from "./settings-sections/team-defaults.css?url";
+import { Read } from "./states";
 
 /** The fields of one section in their groups, with what stands around its form. */
 export function SectionContent({
@@ -177,7 +177,7 @@ export function SectionContent({
         }
       >
         {league && (
-          <QueryContent headed query={sources}>
+          <Read what="leagues" query={sources}>
             {(items) => (
               <LeagueList
                 key={String(data.paused)}
@@ -185,7 +185,7 @@ export function SectionContent({
                 paused={data.paused}
               />
             )}
-          </QueryContent>
+          </Read>
         )}
       </SettingsForm>
       {part === "messages" &&

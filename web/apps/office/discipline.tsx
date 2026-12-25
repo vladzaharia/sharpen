@@ -1,13 +1,6 @@
 import { User } from "lucide-react";
 import { useState } from "react";
-import {
-  AddButton,
-  Button,
-  Empty,
-  Failure,
-  Pending,
-  Plate,
-} from "../../../packages/ui/src";
+import { AddButton, Empty, Plate } from "../../../packages/ui/src";
 import { counted, SUSPENSIONS } from "../../../src/copy";
 import { today as clubToday } from "../../../src/core/game-clock";
 import { AppealDeadline } from "../../appeal-deadline";
@@ -28,6 +21,7 @@ import {
 import { SuspensionForm } from "./discipline-form";
 import { RecordPane } from "./discipline-record";
 import { OfficePane } from "./parts/office-pane";
+import { FailedRead, LoadingRows } from "./states";
 
 /** What waits on the team's Discipline row: a league change to decide. */
 export function DisciplineFact({ teamId }: { teamId: string }) {
@@ -136,9 +130,13 @@ export function TeamDiscipline({
       >
         {styles}
         {query.isError ? (
-          <Failure error={query.error} retry={() => void query.refetch()} />
+          <FailedRead
+            what="suspensions"
+            error={query.error}
+            retry={() => void query.refetch()}
+          />
         ) : (
-          <Pending />
+          <LoadingRows what="suspensions" />
         )}
       </OfficePane>
     );

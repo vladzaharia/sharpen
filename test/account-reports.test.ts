@@ -7,6 +7,12 @@ import { publicUrl } from "../src/hosts";
 import { signedIn, type TestSession } from "./session";
 import { outbound } from "./setup";
 
+/** A code a person keeps, as it is read and copied: its groups joined. */
+const kept = (html: string, id: string) =>
+  new RegExp(`<output[^>]* id="${id}">(.*?)</output>`)
+    .exec(html)?.[1]
+    ?.replace(/<[^>]*>/g, "");
+
 const apex = "https://sharpen.here";
 const direct = publicUrl(REPORT_ABUSE, apex);
 const inbox = publicUrl(USER_REPORTS, apex);
@@ -135,7 +141,7 @@ it("keeps the reporter, context and contents out of receipts, links and other ac
   ]);
   const id = saved[0]?.id ?? "";
   expect(id).toMatch(/^[a-zA-Z0-9_-]{22}$/);
-  expect(receipt).toContain(`readonly value="${id}"`);
+  expect(kept(receipt, "reference")).toBe(id);
   const own = await (await get(direct, s)).text();
   expect(own).toContain(id);
   expect(own).toContain("Awaiting review");
@@ -230,7 +236,8 @@ it("replays one receipt and caps concurrent reports per account across devices, 
   const saved = await rows();
   expect(saved).toHaveLength(1);
   const id = saved[0]?.id ?? "";
-  for (const response of attempts) expect(await response.text()).toContain(id);
+  for (const response of attempts)
+    expect(kept(await response.text(), "reference")).toBe(id);
   expect((await post(inbox, operator, resolve(operator, id))).status).toBe(303);
   const burst = await Promise.all(
     [a, b, a, b, a, b].map((s, i) =>
@@ -240,7 +247,9 @@ it("replays one receipt and caps concurrent reports per account across devices, 
   expect(burst.map((r) => r.status).sort()).toEqual([
     200, 200, 200, 200, 429, 429,
   ]);
-  expect(await (await post(direct, b, content(b))).text()).toContain(id);
+  expect(
+    kept(await (await post(direct, b, content(b))).text(), "reference"),
+  ).toBe(id);
   expect(await rows()).toHaveLength(5);
   expect((await post(direct, c, content(c))).status).toBe(200);
   vi.setSystemTime(Date.now() + 3600000);
@@ -361,8 +370,10 @@ it("dates a past report with its year when that is not this year", async () => {
   await add("o".repeat(22), Date.parse("2024-03-05T20:00:00Z"));
   await add("n".repeat(22), Date.now());
   const html = await (await get(direct, s)).text();
-  expect(html).toContain("5<small>Mar 2024</small>");
-  expect(html.match(/<small>\w{3}<\/small>/g)).toHaveLength(1);
+  expect(html).toMatch(
+    /<time datetime="2024-03-05[^>]*>Tue Mar 5, 2024<\/time>/,
+  );
+  expect(html.match(/<time[^>]*>\w{3} \w{3} \d{1,2}<\/time>/g)).toHaveLength(1);
   onlyOwnServers();
 });
 

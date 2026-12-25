@@ -44,12 +44,7 @@ export function SetupPlace({
         sign={sign}
         fact={step}
       >
-        <div
-          className="office-setup"
-          data-stopped={id === "failed" || undefined}
-        >
-          {children}
-        </div>
+        <div className="office-setup">{children}</div>
       </Place>
     </>
   );

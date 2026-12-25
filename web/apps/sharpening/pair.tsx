@@ -1,17 +1,22 @@
 import { type Ref, useEffect, useRef, useState } from "react";
+import { Empty } from "../../../packages/ui/src";
+import { UNDO_MS } from "../../../src/session-state";
+import { bookedWork, bookingOutcome } from "../../../src/sharpening/work";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError, type EventRoster } from "../../client";
 import { canRetainWork } from "../../event-reservations";
 import { priorWork } from "../../player";
+import { serverNowMs } from "../../server-clock";
 import { type Leaving, Task } from "../../shell/side";
 import { Failure, Pending } from "../../ui";
 import { SignIn, useWorkspace } from "../../workspace";
 import { type Attempt, type PairSet, walkedOf } from "./jobs";
 import { PairPage, saidOf, type Ways } from "./pair-page";
 import { Said } from "./pair-parts";
+import { usePairWays } from "./pair-ways";
 import type { Trouble } from "./pair-work";
 import { useWorkProfile } from "./player-query";
-import { CorrectTask, ReceiptTask } from "./receipt";
+import { CorrectTask, type Receipt, ReceiptTask } from "./receipt";
 import { GrindPlans } from "./work-tours";
 
 /** Everything about one player’s pair: to be sharpened, its receipt, or the receipt’s correction. */
@@ -55,7 +60,6 @@ export function PairWork({
     late ? "correct" : "receipt",
   );
   const [own, setOwn] = useState<PairSet>({});
-  const [fresh, setFresh] = useState(false);
   const denied =
     (context && !work.authorized) ||
     (read.error instanceof ApiError && [401, 403].includes(read.error.status));
@@ -68,6 +72,10 @@ export function PairWork({
   const slot = useRef(selected?.slot);
   const gone = slot.current !== undefined && selected?.slot !== slot.current;
   const { onClose } = ways;
+  const after = usePairWays(player, event);
+  // Nothing is read of a player for a session that was cancelled: its list has the record.
+  if (event?.status === "cancelled")
+    return <CalledOff event={event} player={player} onClose={onClose} />;
   if (denied || !context || !canRetainWork(read.error))
     return (
       <Task
@@ -95,10 +103,7 @@ export function PairWork({
   const { profile } = context;
   const { name, number } = profile.person;
   const zone = event?.timeZone ?? context.timeZone ?? DEFAULT_TIMEZONE;
-  const walked =
-    event && !work.booking && event.status !== "cancelled"
-      ? walkedOf(event, player)
-      : undefined;
+  const walked = event && !work.booking ? walkedOf(event, player) : undefined;
   const receipt =
     page === "again" || gone
       ? undefined
@@ -129,10 +134,6 @@ export function PairWork({
       <PairPage
         key={`${selected?.slot}:${page}`}
         {...ways}
-        onDone={(...done) => {
-          setFresh(true);
-          ways.onDone(...done);
-        }}
         quiet={quiet}
         work={work}
         context={context}
@@ -182,17 +183,84 @@ export function PairWork({
   return (
     <ReceiptTask
       quiet={quiet}
-      fresh={quiet && fresh}
       {...shown}
       note={note}
       tour={{ player, event: event?.id, slot: work.booking?.slot }}
       walked={!!walked}
       onClose={onClose}
       onNext={ways.onNext}
+      undoing={after.busy}
+      onUndo={
+        event?.workOpen &&
+        serverNowMs(context.serverClock) - receipt.completedAt < UNDO_MS
+          ? () => after.undo(receipt.completedAt, () => setPage("correct"))
+          : undefined
+      }
       onCorrect={
         (work.booking || walked) && event ? () => setPage("correct") : undefined
       }
       onAgain={event ? undefined : () => setPage("again")}
+    />
+  );
+}
+
+/** A pair of a session that was cancelled: what was recorded of it, if anything was. */
+function CalledOff({
+  event,
+  player,
+  onClose,
+}: {
+  event: EventRoster;
+  player: string;
+  onClose: () => void;
+}) {
+  const mine = ({ user_id }: { user_id: string }) => user_id === player;
+  const booked = event.reservations.find(mine);
+  const cut = event.walkups.find(mine);
+  const left = event.walkIns.find(mine);
+  const pair = booked ?? cut ?? left;
+  const outcome = cut
+    ? "sharpened"
+    : booked
+      ? bookingOutcome(booked)
+      : left && bookingOutcome(left);
+  const completedAt = cut ? cut.created_at : (booked ?? left)?.completed_at;
+  const work = booked && bookedWork(booked);
+  if (!pair || !outcome || !completedAt)
+    return (
+      <Task
+        title={pair?.name ?? "Pair"}
+        className="grind-pair"
+        onClose={onClose}
+      >
+        <GrindPlans />
+        <Empty>Session cancelled</Empty>
+      </Task>
+    );
+  const sharpened = outcome === "sharpened";
+  const receipt: Receipt = {
+    description: event.description,
+    completedAt,
+    booked: booked?.hollow_id,
+    outcome: sharpened ? "sharpened" : "not-sharpened",
+    actual: sharpened
+      ? (cut?.hollow_id ?? booked?.actual_hollow_id ?? booked?.hollow_id)
+      : undefined,
+    passes: sharpened ? (cut?.passes_per_blade ?? work?.passes) : undefined,
+    pairs: sharpened ? work?.pairs : undefined,
+    usage: sharpened ? (cut?.cycles ?? work?.cycles ?? null) : 0,
+  };
+  return (
+    <ReceiptTask
+      receipt={receipt}
+      name={pair.name}
+      number={pair.number}
+      zone={event.timeZone}
+      session
+      note={(booked ?? left)?.note}
+      tour={{ player, event: event.id, slot: booked?.slot }}
+      walked={!booked}
+      onClose={onClose}
     />
   );
 }

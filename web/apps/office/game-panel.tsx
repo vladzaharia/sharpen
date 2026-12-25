@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { notifyManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   CalendarX,
@@ -12,12 +12,12 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Button,
   ConfirmDialog,
+  Empty,
   Group,
-  Pending,
   toast,
 } from "../../../packages/ui/src";
 import {
@@ -29,7 +29,6 @@ import {
 import { APP_NAMES } from "../../../src/core/app-names";
 import { restorable } from "../../../src/team/restorable";
 import { ApiError, get, workspaceKey } from "../../client";
-import { QueryFailure } from "../../dashboard";
 import { useSessionClock, withServerClock } from "../../session-clock";
 import { Styles } from "../../shell/styles";
 import { calledOffKey, dayLabel, stamp } from "../../team/format";
@@ -47,6 +46,7 @@ import { GamePosts } from "./game-posts";
 import { GameLine } from "./game-row";
 import { noun, type OpenGame, opponentOf, started } from "./games-list";
 import { OfficePane } from "./parts/office-pane";
+import { FailedRead, LoadingRows } from "./states";
 import { tellsLine } from "./told";
 
 /** One game, beside the list it was opened from. */
@@ -66,6 +66,21 @@ export function GamePanel({ id }: { id: string }) {
       !(error instanceof ApiError && error.status < 500) && count < 2,
   });
   const { data, refetch } = query;
+  // The list that it was opened from knows its name already.
+  const client = useQueryClient();
+  const onList = () =>
+    client
+      .getQueriesData<{ games?: OpenGame[] }>({
+        queryKey: [...workspaceKey(guild), "team-games"],
+      })
+      .flatMap(([, read]) => read?.games ?? [])
+      .find((game) => game.id === id);
+  const listed = useSyncExternalStore(
+    (changed) =>
+      client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
+    onList,
+    onList,
+  );
   const scheduled = data?.status === "scheduled";
   const now = useSessionClock(
     scheduled ? [{ startsAt: data.starts_at, endsAt: data.ends_at }] : [],
@@ -86,6 +101,7 @@ export function GamePanel({ id }: { id: string }) {
       search: gameSearch(search, guild),
       resetScroll: false,
     });
+  const gone = query.error instanceof ApiError && query.error.status === 404;
   const right = data?.guildId === guild && data.id === id;
   // A closed game gives the focus back to its row, unless it went elsewhere.
   useEffect(
@@ -115,15 +131,26 @@ export function GamePanel({ id }: { id: string }) {
       ) : (
         <OfficePane
           {...SHARED}
-          title={query.isPending ? "\u00a0" : "Game"}
+          title={
+            listed && !gone
+              ? listed.kind === "practice"
+                ? "Practice"
+                : opponentOf(listed)
+              : query.isPending
+                ? "\u00a0"
+                : "Game"
+          }
           onClose={close}
           className="office-game"
         >
           {query.isPending ? (
-            <Pending />
+            <LoadingRows what="the game" />
+          ) : gone ? (
+            <Empty>Game not found</Empty>
           ) : (
-            <QueryFailure
-              error={query.error ?? new Error("Game changed.")}
+            <FailedRead
+              what="the game"
+              error={query.error}
               retry={() => void refetch()}
             />
           )}

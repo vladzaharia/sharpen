@@ -30,7 +30,6 @@ import { playerHollow } from "../../../src/hollows";
 import type { PeopleRow } from "../../../src/people";
 import type { PlayerRow } from "../../../src/team/players";
 import { ApiError, directoryQuery, workspaceKey } from "../../client";
-import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { KnownFrom } from "../../parts/known-from";
 import { RowMenu } from "../../row-menu";
@@ -39,7 +38,7 @@ import { Place } from "../../shell/place";
 import type { Leaving } from "../../shell/side";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { HollowValue, Pending, when } from "../../ui";
+import { HollowValue, when } from "../../ui";
 import { usePageQuery } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -71,6 +70,7 @@ import {
 } from "./players-list";
 import { playersQuery } from "./players-query";
 import { ReviewPane } from "./review";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 
 /** Team and positions under the name. The team goes where its column stands. */
 const under = (team?: string, positions?: string) =>
@@ -468,6 +468,7 @@ export function PeoplePage() {
     setPicked(new Set());
     to({ show: undefined, known: undefined, team: undefined, q: undefined });
   };
+  const blank = !!data && !people.length && !text.trim() && !narrowed;
   return (
     <Place
       id="office-people"
@@ -487,6 +488,12 @@ export function PeoplePage() {
                 </IconButton>
               }
             >
+              {blank &&
+                sharpening &&
+                manager &&
+                (record?.teams.length ?? 0) > 0 && (
+                  <MenuItem onClick={() => show("add")}>{PLAYER_ADD}</MenuItem>
+                )}
               {manager && (
                 <MenuItem onClick={() => show("import")}>
                   Import positions
@@ -507,7 +514,7 @@ export function PeoplePage() {
               )}
             </Menu>
           )}
-          {manager && (record?.teams.length ?? 0) > 0 && (
+          {!blank && manager && (record?.teams.length ?? 0) > 0 && (
             <AddButton
               variant={pane ? "secondary" : "primary"}
               onClick={() => show("add")}
@@ -537,38 +544,46 @@ export function PeoplePage() {
         {manager && data && (
           <AskedToJoin asks={asks} timeZone={data.timeZone} />
         )}
-        <PeopleFilters
-          data={data}
-          manager={manager}
-          narrow={narrow}
-          text={text}
-          onText={(next) => {
-            change(next);
-            if (offset) to({ q: next || undefined }, true);
-          }}
-          apply={(next) =>
-            to({ show: undefined, known: undefined, team: undefined, ...next })
-          }
-        >
-          {review && (
-            <Button
-              disabled={write.isPending}
-              onClick={() => show({ kind: "all", review })}
-            >
-              Review {counted(review.matches.length, "match", "matches")}
-            </Button>
-          )}
-        </PeopleFilters>
+        {!blank && (
+          <PeopleFilters
+            data={data}
+            manager={manager}
+            narrow={narrow}
+            text={text}
+            onText={(next) => {
+              change(next);
+              if (offset) to({ q: next || undefined }, true);
+            }}
+            apply={(next) =>
+              to({
+                show: undefined,
+                known: undefined,
+                team: undefined,
+                ...next,
+              })
+            }
+          >
+            {review && (
+              <Button
+                disabled={write.isPending}
+                onClick={() => show({ kind: "all", review })}
+              >
+                Review {counted(review.matches.length, "match", "matches")}
+              </Button>
+            )}
+          </PeopleFilters>
+        )}
         {query.isError || roster.isError ? (
-          <QueryFailure
-            error={(query.error ?? roster.error) as Error}
+          <FailedRead
+            what="people"
+            error={query.error ?? roster.error}
             retry={() => {
               void query.refetch();
               void roster.refetch();
             }}
           />
         ) : !data ? (
-          <Pending />
+          <LoadingRows what="people" />
         ) : !people.length ? (
           text.trim() || narrowed ? (
             <Empty
@@ -594,15 +609,23 @@ export function PeoplePage() {
               No players match
             </Empty>
           ) : (
-            <Empty
+            <EmptyPage
+              sign={<Sign of="members" />}
               action={
                 sharpening ? (
-                  <Button disabled={busy} onClick={startSync}>
+                  <Button variant="primary" disabled={busy} onClick={startSync}>
                     Sync members
                   </Button>
+                ) : manager && (record?.teams.length ?? 0) > 0 ? (
+                  <AddButton
+                    variant={pane ? "secondary" : "primary"}
+                    onClick={() => show("add")}
+                  >
+                    {PLAYER_ADD}
+                  </AddButton>
                 ) : (
                   <Link
-                    className={buttonClass({})}
+                    className={buttonClass({ variant: "primary" })}
                     to="/teams"
                     search={scopedSearch(route, guild)}
                   >
@@ -612,7 +635,7 @@ export function PeoplePage() {
               }
             >
               No people yet
-            </Empty>
+            </EmptyPage>
           )
         ) : (
           <div

@@ -38,7 +38,7 @@ import {
 } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
 import { internalPath, publicUrl } from "../../../src/hosts";
-import { framed, get, post } from "../../client";
+import { embedded, framed, get, post } from "../../client";
 import { accountHref } from "../../hosts";
 import { ProfileFormStyles } from "../../profile-form";
 import { playerPaths } from "../../routes";
@@ -56,6 +56,8 @@ import {
   Pending,
   toast,
 } from "../../ui";
+import { signInUrl, useSignOut } from "../../workspace";
+import { MethodMark } from "./method-mark";
 import styles from "./sign-in.css?url";
 
 type OwnMethod = MethodRow & { action: "add" | "remove" | null };
@@ -73,6 +75,48 @@ export const accountMethods = {
     get<OwnMethods>("/api/account/methods", { signal }),
 };
 
+/** The words of a read that did not arrive. */
+export const METHODS_LOST = "Couldn’t load sign-in methods";
+
+const HELD = [
+  ["discord", "Discord"],
+  ["apple", "Apple"],
+  ["google", "Google"],
+  ["email", "Email"],
+] as const;
+
+/** The ways to sign in before they are read: what they are is known, only what each holds comes. */
+export function HeldMethods() {
+  return (
+    <section className="staff-section" aria-busy="true">
+      <link rel="stylesheet" href={staffStyles} precedence="staff-profile" />
+      <link rel="stylesheet" href={styles} precedence="my-sign-in" />
+      <ProfileFormStyles />
+      <h2>{SIGN_IN_METHODS_HEADING}</h2>
+      <span className="sr-only" role="status">
+        Loading
+      </span>
+      <div aria-hidden="true">
+        <RowList className="my-methods" label="" cells={ROW}>
+          {HELD.map(([id, label]) => (
+            <ListRow
+              key={id}
+              name={label}
+              lead={<MethodMark id={id} />}
+              meta={
+                id === "discord" && <span className="method-value">&nbsp;</span>
+              }
+            />
+          ))}
+        </RowList>
+      </div>
+      <p className="staff-audience">{METHODS_WHO_SEES}</p>
+    </section>
+  );
+}
+
+const ROW = { lead: true, action: true };
+
 /** The signed-in person's own methods, with the email actions only a session that started with Discord may use. Renders nothing for a demo session, nor in another site's frame. */
 export function MySignInMethods() {
   const read = useQuery({ ...accountMethods, enabled: !framed });
@@ -81,7 +125,7 @@ export function MySignInMethods() {
     return (
       <section className="staff-section">
         <h2>{SIGN_IN_METHODS_HEADING}</h2>
-        <Failure error={read.error} retry={() => void read.refetch()} />
+        <Failure error={METHODS_LOST} retry={() => void read.refetch()} />
       </section>
     );
   if (read.isPending || !read.data.methods.length) return null;
@@ -111,13 +155,14 @@ export function Panel({ data }: { data: OwnMethods }) {
       <RowList
         className="my-methods"
         label={SIGN_IN_METHODS_HEADING}
-        cells={{ action: true }}
+        cells={ROW}
       >
         {methods.map((method) => (
           <ListRow
             key={`${method.id}:${method.identity}`}
             item={`${method.id}:${method.identity}`}
             name={method.label}
+            lead={<MethodMark id={method.id} />}
             meta={
               method.identity && (
                 <span className="method-value" title={method.identity}>
@@ -158,6 +203,7 @@ export function Panel({ data }: { data: OwnMethods }) {
       <p className="staff-audience">
         {locked ? CHANGE_NEEDS_DISCORD : METHODS_WHO_SEES}
       </p>
+      {locked && !embedded && <WithDiscord />}
       {removing && (
         <RemoveProvider
           method={removing}
@@ -176,6 +222,24 @@ export function Panel({ data }: { data: OwnMethods }) {
         />
       )}
     </section>
+  );
+}
+
+/** The sign-in is changed by signing in again, and the person comes back to where they were. */
+function WithDiscord() {
+  const { pending, signOutTo } = useSignOut();
+  return (
+    <Button
+      disabled={pending}
+      onClick={() =>
+        signOutTo(
+          signInUrl(internalPath(new URL(location.href)) + location.search),
+        )
+      }
+    >
+      <MethodMark id="discord" />
+      Sign in with Discord
+    </Button>
   );
 }
 
@@ -267,7 +331,7 @@ function LinkProvider({
     return (
       <a
         className={buttonClass({})}
-        href={accountHref(here.searchParams.get("guild") ?? "")}
+        href={`${accountHref(here.searchParams.get("guild") ?? "")}#method-${method.id}`}
         aria-label={label}
         onClick={needsSignal("Linking needs a signal")}
       >

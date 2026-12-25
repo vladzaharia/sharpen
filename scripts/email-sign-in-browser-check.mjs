@@ -434,7 +434,7 @@ try {
       await main.getByRole("button", { name: "Send again" }).click();
       await delivered(long, 2);
       await code.waitFor();
-      await saidTo(`Sent to ${long}`, long, code, "sent again");
+      await saidTo(`New code sent to ${long}`, long, code, "sent again");
     }
     await main.getByRole("link", { name: "Use another email" }).click();
     await email.waitFor();

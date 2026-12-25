@@ -1293,14 +1293,22 @@ try {
         async ({ page, shot }) => {
           await page.goto(`${origin}/s/ABCD1234EFGH?guild=${guild}`);
           await page.getByText("Sharpening is off", { exact: true }).waitFor();
+          // The page has one way on: the switch for who holds it, else their own profile.
+          const [way, other] =
+            role === "manager"
+              ? ["Open settings", "My profile"]
+              : ["My profile", "Open settings"];
           await page
             .getByRole("main")
-            .getByRole("link", { name: "My profile" })
+            .getByRole("link", { name: way })
             .waitFor();
           assert.equal(
-            await page.getByRole("link", { name: "Open settings" }).count(),
-            role === "manager" ? 1 : 0,
-            `${size} ${role}: Open settings`,
+            await page
+              .getByRole("main")
+              .getByRole("link", { name: other })
+              .count(),
+            0,
+            `${size} ${role}: ${other}`,
           );
           assert.equal(new URL(page.url()).pathname, "/s/ABCD1234EFGH");
           await shot("scan-off");

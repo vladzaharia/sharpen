@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
-import { Button, Empty, Fault } from "../../../packages/ui/src";
+import { Button, Fault } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { MODULE_NAMES, SERVER_PAUSED } from "../../../src/copy";
 import {
@@ -21,14 +21,14 @@ import {
   settingsQuery,
   workspaceKey,
 } from "../../client";
-import { QueryContent } from "../../dashboard";
+import type { QueryContent } from "../../dashboard";
 import { Onward } from "../../onward";
 import type { PageData } from "../../settings/data";
 import { signFor } from "../../shell/meanings";
 import { Missing } from "../../shell/missing";
 import { Place } from "../../shell/place";
 import { Lost } from "../../shell/save-bar";
-import { PlaceSign } from "../../shell/sign";
+import { PlaceSign, Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { keptOn } from "./form-kept";
@@ -47,6 +47,7 @@ import {
 } from "./settings-index";
 import { SectionContent } from "./settings-section";
 import { useSettingsTours } from "./settings-tours";
+import { EmptyPage, FailedRead, LoadingRows, Read } from "./states";
 
 /** Keep old posting channel and time links useful for a sharpener without
  * manager access. Their only editable setting belongs to Session posts. */
@@ -107,22 +108,6 @@ function Sheet({ entry, children }: { entry?: Entry; children: ReactNode }) {
   );
 }
 
-function FormLoading() {
-  return (
-    <div className="office-settings--loading" role="status">
-      <span className="sr-only">Loading settings</span>
-      <div className="office-settings__wait" aria-hidden>
-        {[0, 1, 2, 3].map((row) => (
-          <div key={row}>
-            <i />
-            <i />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function Settings({ id }: { id?: string }) {
   const who = useWorkspace();
   const search = useSearch({ strict: false });
@@ -145,12 +130,16 @@ function Settings({ id }: { id?: string }) {
       <Sheet entry={guess}>
         {query.isPending ? (
           id ? (
-            <FormLoading />
+            <LoadingRows what="settings" />
           ) : (
             <IndexLoading />
           )
         ) : (
-          <QueryContent query={query}>{() => null}</QueryContent>
+          <FailedRead
+            what="settings"
+            error={query.error}
+            retry={() => void query.refetch()}
+          />
         )}
       </Sheet>
     );
@@ -192,9 +181,9 @@ function SettingsPage({
   useSettingsTours(data, id, search.part);
   const sheet = (body: ReactNode, entry?: Entry) => (
     <Sheet entry={entry}>
-      <QueryContent part query={query}>
+      <Read what="settings" query={query}>
         {() => body}
-      </QueryContent>
+      </Read>
     </Sheet>
   );
   if (
@@ -203,9 +192,16 @@ function SettingsPage({
       : !who.operator || !read.access.sharpener
   )
     return sheet(
-      <Empty action={<Button onClick={refresh}>Refresh</Button>}>
+      <EmptyPage
+        sign={<Sign of="settings" />}
+        action={
+          <Button variant="primary" onClick={refresh}>
+            Refresh
+          </Button>
+        }
+      >
         Settings access changed
-      </Empty>,
+      </EmptyPage>,
       guess,
     );
   const manager =

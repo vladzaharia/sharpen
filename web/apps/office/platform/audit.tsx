@@ -65,7 +65,7 @@ export function AuditPage() {
   });
   return (
     <Screen title="Audit" sign={<Sign of="audit" />}>
-      <PrivateRead query={query}>
+      <PrivateRead query={query} what="the audit">
         {({ audit }) => <Log audit={audit} />}
       </PrivateRead>
     </Screen>
@@ -76,7 +76,8 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const go = useGo();
-  if (!audit.length) return <Refreshable>No actions yet.</Refreshable>;
+  if (!audit.length)
+    return <Refreshable sign={<Sign of="audit" />}>No actions yet</Refreshable>;
   const term = normalize(search);
   const matches = audit.filter(
     (entry) =>

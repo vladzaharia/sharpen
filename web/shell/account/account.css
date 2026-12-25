@@ -37,7 +37,8 @@
     min-width: 44px;
     min-height: 44px;
     border: 0;
-    background: none;
+    /* A long rack scrolls under it. */
+    background: var(--paint);
     color: inherit;
   }
   .shell-account > .layer-heading svg {
@@ -49,6 +50,16 @@
     padding: 0;
     background: none;
   }
+  /* The slanted top belongs to the window that scrolls, so it stays while a long rack moves. */
+  @media (max-width: 47.99em) {
+    .shell-account.sheet {
+      container-type: inline-size;
+    }
+    .shell-account.sheet .layer-body {
+      --rise: calc(100cqi * var(--tan));
+      clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    }
+  }
   .shell-account__room {
     container-type: inline-size;
   }
@@ -57,7 +68,6 @@
     --start: var(--pad);
     --foot: calc(env(safe-area-inset-bottom, 0px) + 10px);
     padding-bottom: var(--foot);
-    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
     background: var(--ground);
     color: var(--snow);
   }
@@ -68,6 +78,17 @@
     padding: calc(var(--rise) + 6px) 16px calc(var(--rise) + 20px) var(--start);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     color: var(--ink);
+  }
+  /* The clubs scroll under the sweater, which stays whole. */
+  @media (min-height: 40em) {
+    .shell-account .layer-body {
+      scroll-padding-top: 19rem;
+    }
+    .shell-account__you {
+      position: sticky;
+      z-index: 2;
+      top: 0;
+    }
   }
   .shell-account__cloth {
     position: absolute;
@@ -166,9 +187,18 @@
   .shell-account__blank {
     display: grid;
     justify-items: center;
-    --plate-face: var(--scrim);
-    --plate-rim: var(--ink);
-    --plate-ink: var(--top);
+  }
+  .shell-account__blank svg {
+    display: block;
+    width: calc(var(--sweater) * 0.8);
+    overflow: visible;
+  }
+  .shell-account__blank path {
+    fill: var(--scrim);
+    fill-opacity: 0.12;
+    stroke: var(--ink);
+    stroke-width: 2.4;
+    stroke-dasharray: 8 6;
   }
   .shell-account__blank b {
     display: block;
@@ -229,19 +259,6 @@
     place-items: center;
     width: 28px;
   }
-  .shell-account__letter {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 30px;
-    padding-bottom: 5px;
-    clip-path: polygon(0 0, 100% 0, 100% 66%, 50% 100%, 0 66%);
-    background: var(--frost);
-    color: var(--ground);
-    font-size: 18px;
-    font-weight: 900;
-    text-transform: uppercase;
-  }
 
   /* From a tablet up it hangs from the top corner, as tall as its content. What is taller
      scrolls inside it, and the cut and its line stay on the lower edge. */
@@ -271,7 +288,6 @@
     }
     .shell-account.sheet .shell-account__panel {
       --foot: calc(var(--rise) + 12px);
-      clip-path: none;
     }
     .shell-account.sheet .shell-account__you {
       padding-top: 10px;

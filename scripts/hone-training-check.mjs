@@ -1053,6 +1053,14 @@ export function checkAway(capture) {
   };
 }
 
+/** The same place: half a pixel rounds up once and down the next time.
+ * @param {number[]} now @param {number[]} before @param {string} message */
+const stays = (now, before, message) =>
+  assert.ok(
+    now.every((side, at) => Math.abs(side - before[at]) <= 1),
+    `${message}: ${before} became ${now}`,
+  );
+
 /** @param {Shot} capture */
 export function checkWorkout(capture) {
   /** @param {Harness} t @param {Traffic} traffic */
@@ -1073,13 +1081,13 @@ export function checkWorkout(capture) {
     await button("Set done").press("Enter");
     await button("Undo set 1 · Bodyweight squat").waitFor();
     await focusOn(page, "Go now");
-    assert.deepEqual(await mainPlace(page), place, "nothing jumps into a rest");
+    stays(await mainPlace(page), place, "nothing jumps into a rest");
     await reached(page, "resting");
     await button("15 s rest").click();
     // A press does not wait for a disabled button: the rest is saved first.
     await button("Go now").and(page.locator(":enabled")).press("Enter");
     await focusOn(page, "Set done");
-    assert.deepEqual(await mainPlace(page), place, "nor out of it");
+    stays(await mainPlace(page), place, "nor out of it");
     await inMore(page, "Pause workout");
     await button("Resume").waitFor();
     assert.equal(await button("Set done").count(), 0);

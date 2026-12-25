@@ -12,7 +12,8 @@ import { RULEBOOK, SUB_REQUESTS } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { appHref, embedded } from "../../client";
-import { accountHref, appWindow } from "../../hosts";
+import { appWindow } from "../../hosts";
+import { homeAccountHref } from "../../own-profile";
 import type { Search } from "../../router";
 import { BlockedPeople, useBlockedCount } from "../../shell/account/block";
 import { needsSignal } from "../../shell/account/phone";
@@ -201,7 +202,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
                     ) : (
                       // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
                       <a
-                        href={accountHref(guild)}
+                        href={homeAccountHref(guild)}
                         onClick={needsSignal("Account needs a signal")}
                       />
                     )

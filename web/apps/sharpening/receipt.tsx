@@ -39,20 +39,10 @@ type Shown = {
 };
 
 /** What was recorded, as it was recorded. */
-function ReceiptBody({
-  receipt,
-  number,
-  letter,
-  session,
-  zone,
-  fresh,
-}: Shown & { fresh?: boolean }) {
+function ReceiptBody({ receipt, number, letter, session, zone }: Shown) {
   const cut = receipt.outcome === "sharpened";
   const rows: [string, ReactNode][] = [
-    [
-      fresh ? "Recorded at" : "Already recorded at",
-      clock(receipt.completedAt / 1000, zone),
-    ],
+    ["Recorded at", clock(receipt.completedAt / 1000, zone)],
     [
       "Booked",
       receipt.booked
@@ -99,8 +89,9 @@ export function ReceiptTask({
   onCorrect,
   onAgain,
   onNext,
+  onUndo,
+  undoing = false,
   quiet,
-  fresh,
   ...shown
 }: Shown & {
   name: string;
@@ -113,13 +104,13 @@ export function ReceiptTask({
   onAgain?: () => void;
   /** Back to the camera, for the next pair. */
   onNext?: () => void;
+  /** The pair waits again, while the server still takes it back. */
+  onUndo?: () => void;
+  undoing?: boolean;
   quiet?: boolean;
-  /** Recorded just now. */
-  fresh?: boolean;
 }) {
   const { receipt } = shown;
   const noSignal = useNeedsSignal("Correcting a record needs a signal");
-  const [asking, setAsking] = useState(false);
   return (
     <Task
       title={`${name}’s receipt`}
@@ -128,8 +119,14 @@ export function ReceiptTask({
       fact={<WorkTours />}
       onClose={onClose}
       footer={
-        (onCorrect || onAgain || onNext || quiet) && (
+        (onUndo || onCorrect || onAgain || onNext || quiet) && (
           <>
+            {onUndo && (
+              <Button size="big" wide disabled={undoing} onClick={onUndo}>
+                <Undo2 aria-hidden />
+                Undo
+              </Button>
+            )}
             {onCorrect && (
               <Button
                 size="big"
@@ -178,7 +175,7 @@ export function ReceiptTask({
               : "cancelled"
         }
       />
-      <ReceiptBody {...shown} fresh={fresh} />
+      <ReceiptBody {...shown} />
       {note && <Jot>{note}</Jot>}
     </Task>
   );
@@ -212,7 +209,7 @@ export function CorrectTask({
   onBack: () => void;
   onDone: (outcome: "sharpened" | "skipped") => void;
 }) {
-  const { receipt, number } = shown;
+  const { receipt } = shown;
   const [draft, keep] = useState<PairSet>({});
   const fix = usePairWork({
     work,
@@ -254,6 +251,7 @@ export function CorrectTask({
             blocked={noSignal}
             onBack={onBack}
             label={cut ? "Not sharpened" : "Sharpened"}
+            plain={cut}
             disabled={locked || (!cut && !valid)}
             onPress={() =>
               !cut && fix.changed ? setAsking(true) : fix.record(cut)
@@ -265,7 +263,6 @@ export function CorrectTask({
       {asking && (
         <HollowConfirmation
           name={name}
-          number={number}
           booked={fix.booking?.hollow_id ?? fix.holes.current}
           actual={fix.hollow}
           passes={fix.passes}

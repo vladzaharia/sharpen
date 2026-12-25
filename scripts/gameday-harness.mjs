@@ -1214,7 +1214,19 @@ const FORBIDDEN = [
 ];
 /** The UI rules that can be read off the page; every screenshot is taken under them. */
 export const guide = async (t, name) => {
-  const found = await t.page.evaluate(() => {
+  const found = await t.page.evaluate(async () => {
+    // What slides in stands past the edge until it has arrived. An endless motion never does.
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          (motion) =>
+            motion.timeline === document.timeline &&
+            motion.playState === "running" &&
+            motion.effect?.getComputedTiming().endTime !== Infinity,
+        )
+        .map((motion) => motion.finished),
+    );
     const width = document.documentElement.clientWidth;
     const overlay =
       ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popup-positioner .popover, .row-menu-popup, [data-base-ui-toast], .toast, .me-toast, .tour-spot, .coach";

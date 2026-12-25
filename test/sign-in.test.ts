@@ -387,6 +387,16 @@ describe("Discord sign-in through the library", () => {
     expect(await page("/apps/player")).toContain("/entry/steps.css");
     expect(await page("/signin")).not.toContain("/entry/steps.css");
   });
+  it("the handoff leaves no empty back for a person without a number", async () => {
+    const page = (number = "") =>
+      handoffPage(
+        { name: "Shoresy", number },
+        "/apps/player",
+        "https://auth.sharpen.here",
+      ).text();
+    expect(await page()).toContain("twill-mark");
+    expect(await page("69")).not.toContain("twill-mark");
+  });
   it("a request that is not a page navigation goes straight to the destination", async () => {
     const { finish } = await signIn("next=%2Fapps%3Fx%3D1");
     expect(finish.status).toBe(302);
@@ -669,7 +679,7 @@ describe("sign-in screen", () => {
     expect(recovery.status).toBe(400);
     const html = await recovery.text();
     expect(html).toContain("Sign in again");
-    expect(html).toContain('href="/auth/discord?next=%2Fgo"');
+    expect(html).toMatch(/href="[^"]*\/signin[^"]*"/);
   });
   it("keeps the same layout for the cancelled state", async () => {
     const html = await carried("%2Fapps");

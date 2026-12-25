@@ -1,20 +1,32 @@
 @layer components {
   .sharpening-off {
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    gap: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
     box-sizing: border-box;
     inline-size: 100%;
-    max-inline-size: 720px;
     min-block-size: 70svh;
-    margin-inline: auto;
-    padding-block: 32px 16px;
+    padding: 28px var(--pad, 16px) 20px;
+    background: var(--paint);
+    color: var(--paint-ink);
+  }
+  .sharpening-off[data-calm] {
+    max-inline-size: 720px;
+    min-block-size: 0;
+    padding-inline: 0;
+    background: none;
+    color: inherit;
   }
   .sharpening-off__art {
     align-self: center;
-    justify-self: center;
     inline-size: min(100%, 320px);
-    opacity: 0.3;
+    margin-block: auto;
+    filter: grayscale(1);
+    opacity: 0.34;
+  }
+  .sharpening-off[data-calm] .sharpening-off__art {
+    align-self: start;
+    inline-size: 200px;
   }
   .sharpening-off__art > svg {
     display: block;
@@ -24,13 +36,35 @@
   .sharpening-off__art > .stride-skates-rest__floor {
     display: none;
   }
-  .sharpening-off__actions {
+  .sharpening-off__action {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    gap: 10px;
   }
-  .sharpening-off__actions > .button {
+  .sharpening-off[data-calm] .sharpening-off__action {
+    justify-content: start;
+  }
+  .sharpening-off__action > .button {
     justify-content: center;
+  }
+  @media (min-width: 768px) {
+    .sharpening-off {
+      display: grid;
+      grid-template: auto 1fr / 1.25fr 1fr;
+      gap: 32px 48px;
+      align-items: start;
+      min-block-size: 480px;
+      padding: 44px;
+    }
+    .sharpening-off[data-calm] {
+      padding: 32px 0;
+    }
+    .sharpening-off__art,
+    .sharpening-off[data-calm] .sharpening-off__art {
+      grid-area: 1 / 2 / span 2;
+      align-self: center;
+      justify-self: center;
+    }
+    .sharpening-off__action {
+      max-inline-size: 420px;
+    }
   }
 }

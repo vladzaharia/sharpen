@@ -24,13 +24,15 @@ import { Doors } from "../../../shell/account/parts";
 import { browserHistory } from "../../../shell/history";
 import { connectLayers } from "../../../shell/layers";
 import { signFor } from "../../../shell/meanings";
+import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
-import { Pending } from "../../../ui";
 import { AppFrame, OldPage } from "../../frame";
+import { LoadingRows } from "../states";
 import { AccountPage } from "./accounts";
 import { AuditPage } from "./audit";
 import { CreditsPage } from "./credits";
 import { DeletionsPage, inboxSides, ReportsPage } from "./inboxes";
+import { Screen as Page } from "./parts";
 import styles from "./platform.css?url";
 import { ServersPage } from "./servers";
 import { VersionsPage } from "./versions";
@@ -79,7 +81,13 @@ function Screen({ path }: { path: string }) {
   if (path === "/platform/promotion")
     return (
       <OldPage title="Promotions" kind="own">
-        <Suspense fallback={<Pending page />}>
+        <Suspense
+          fallback={
+            <Page title="Promotions" sign={<Sign of="announcement" />}>
+              <LoadingRows what="promotions" />
+            </Page>
+          }
+        >
           <Promotions />
         </Suspense>
       </OldPage>

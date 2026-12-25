@@ -2,6 +2,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Button, Empty, Group, SearchField } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { LeagueRead } from "./league-sync";
@@ -14,6 +15,7 @@ import {
   seasonDates,
   span,
 } from "./season-lanes";
+import { EmptyPage } from "./states";
 
 type Entry = {
   id: string;
@@ -128,7 +130,8 @@ export function SeasonList({
 
   if (!all.length)
     return (
-      <Empty
+      <EmptyPage
+        sign={<Sign of="seasons" />}
         action={
           onAdd && (
             <Button variant="primary" onClick={onAdd}>
@@ -138,7 +141,7 @@ export function SeasonList({
         }
       >
         No seasons yet
-      </Empty>
+      </EmptyPage>
     );
 
   const rows = (label: string, list: Entry[], head: boolean) => (

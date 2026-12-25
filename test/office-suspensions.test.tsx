@@ -32,8 +32,9 @@ vi.mock("../web/apps/office/parts/person-cells", () => ({
 
 describe("the Suspended page", () => {
   it("says who it is for instead of waiting", () => {
-    expect(renderToStaticMarkup(createElement(SuspensionsPage))).toContain(
-      "Managers only",
-    );
+    const said = renderToStaticMarkup(createElement(SuspensionsPage))
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ");
+    expect(said).toContain("Managers only");
   });
 });

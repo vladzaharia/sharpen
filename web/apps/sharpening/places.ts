@@ -35,6 +35,8 @@ export function grindPlaces(
     // Walk-in stands on the page itself; the bar opens the scanner.
     bar: {
       next: bench,
+      // A desktop lists the bench already.
+      once: true,
       main: entry(
         signFor("scan"),
         "Scan",

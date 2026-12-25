@@ -222,7 +222,7 @@ describe("the auth page", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain(
-      '<h1 class="sr-only">Signed in as Skater &#60;b&#62;</h1>',
+      '<p class="sr-only">Signed in as Skater &#60;b&#62;</p>',
     );
     expect(html).toContain('action="/auth/logout"');
     expect(html).not.toContain("Continue with Discord");
