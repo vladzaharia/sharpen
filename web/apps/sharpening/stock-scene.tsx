@@ -77,7 +77,22 @@ const Tape = () => (
   </svg>
 );
 
-const ART = { labels: Sheet, hollows: Rail, requests: Blade, reports: Tape };
+/** A sheet of ice that was never drawn in: nothing stands at this address. */
+const Ice = () => (
+  <svg viewBox="-4 -4 208 108" aria-hidden="true">
+    <rect data-part="gone" width="200" height="100" rx="27" />
+    <path data-part="gone" d="M100 0v100" />
+    <circle data-part="gone" cx="100" cy="50" r="16" />
+  </svg>
+);
+
+const ART = {
+  labels: Sheet,
+  hollows: Rail,
+  requests: Blade,
+  reports: Tape,
+  session: Ice,
+};
 
 /** A page of Grind with nothing on it: what is missing, one picture and the way on, set as the bench sets its own. */
 export function StockScene({

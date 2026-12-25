@@ -20,6 +20,8 @@ export interface Out {
   form?: Form;
   time: number;
   edited?: boolean;
+  /** When it was last edited. */
+  editedAt?: number;
   private?: boolean;
   reader?: Person;
   files: Shown["files"];
@@ -156,6 +158,16 @@ export class Bench {
     throw new Error(`Nothing to press is called "${name}"`);
   }
 
+  /** A press on a message as a reader still sees it, from before it was edited. */
+  pressOn(on: Out | undefined, custom_id: string, who: Person = "Moreau") {
+    if (!on) throw new Error("No such message");
+    return this.handle(who, on.channel, {
+      type: 3,
+      on,
+      data: { custom_id },
+    });
+  }
+
   /** A press on a control that a direct message the bench did not send carried. */
   pressDirect(custom_id: string, who: Person = "Moreau") {
     return this.handle(who, "", { type: 3, data: { custom_id } });
@@ -245,6 +257,10 @@ export class Bench {
             message: {
               id: on.id,
               flags: on.message?.flags,
+              timestamp: new Date(on.time * 1000).toISOString(),
+              ...(on.editedAt && {
+                edited_timestamp: new Date(on.editedAt * 1000).toISOString(),
+              }),
               components: moveAddresses(
                 on.message?.components,
                 "attachment://",
@@ -307,6 +323,7 @@ export class Bench {
       ...old,
       message: { ...old.message, ...message },
       edited: !old.private,
+      editedAt: seconds(),
       files: !kept
         ? { ...old.files, ...files }
         : Object.fromEntries(

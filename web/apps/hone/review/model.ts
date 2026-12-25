@@ -108,6 +108,14 @@ export type ReviewProps = {
   ) => void;
   clip: (id: string, signal: AbortSignal) => Promise<Blob>;
   dispute: (request: Dispute) => Promise<boolean>;
+  /** The server this team belongs to. */
+  guild?: string;
+  /** Sends a player a clip and its words. */
+  tell?: (
+    body: object,
+    requestId: string,
+    says: { failed: (message: string) => void },
+  ) => Promise<boolean>;
 };
 
 export type Subject =
@@ -175,7 +183,10 @@ export type ReviewReturn = {
   current: ReviewVisit;
 };
 
-export type Surface = Pick<ReviewProps, "data" | "staff" | "color" | "logo"> & {
+export type Surface = Pick<
+  ReviewProps,
+  "data" | "staff" | "color" | "logo" | "tell" | "guild"
+> & {
   busy?: boolean;
   reports?: ReviewProps["reports"];
   observations?: {

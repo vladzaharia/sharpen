@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_lime">#c9fa3d</color>
-    <color name="widget_line">#303739</color>
-    <color name="widget_ink">#101314</color>
+    <!-- The widgets' board: its ground, its paints and the ink on them. -->
+    <color name="widget_ground">#0b0f12</color>
+    <color name="widget_quiet">#1d252a</color>
+    <color name="widget_control">#20282d</color>
+    <color name="widget_line">#263036</color>
+    <color name="widget_off">#34414a</color>
+    <color name="widget_soft">#c3cdd2</color>
+    <color name="widget_snow">#f3f7f8</color>
+    <color name="widget_ice">#f8fbfc</color>
+    <color name="widget_plan">#7fd6f7</color>
+    <color name="widget_plus">#12e8ca</color>
+    <color name="widget_trouble">#ff857b</color>
+    <color name="widget_ink">#000000</color>
     <color name="canvas">#101214</color>
     <!-- The ground of the web pages that follow the native ones. -->
     <color name="ground">#000000</color>
@@ -18,9 +28,8 @@
         <item name="android:stateListAnimator">@null</item>
         <item name="android:elevation">0dp</item>
         <item name="android:background">@drawable/widget_action</item>
-        <item name="android:textColor">@color/accent</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:textColor">@color/widget_snow</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textSize">15sp</item>
         <item name="android:maxLines">1</item>
         <item name="android:textAllCaps">false</item>

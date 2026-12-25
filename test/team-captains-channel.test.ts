@@ -194,11 +194,10 @@ const discord = () => {
   outbound.mockImplementation(async (url, init) => {
     const target = String(url).replace("https://discord.com/api/v10", "");
     const method = init?.method ?? "GET";
-    calls.push({
-      method,
-      path: target,
-      body: init?.body ? sentJson(init.body) : undefined,
-    });
+    const body = init?.body ? sentJson(init.body) : undefined;
+    // The channel also gets each game's ticket (captain-ticket.test.ts); these tests follow the thread.
+    if (!/ vs Wolves: /.test(JSON.stringify(body ?? "")))
+      calls.push({ method, path: target, body });
     if (method === "GET" && /^\/guilds\/\d+\/members\//.test(target))
       return Response.json({ roles: [] });
     if (method === "GET" && target.endsWith("/roles"))

@@ -21,6 +21,7 @@ import { Styles } from "../../shell/styles";
 import { Badge } from "../../ui";
 import { gamesQuery, personQuery } from "../player/api";
 import person from "../player/person.css?url";
+import { AlternateSwitch } from "./alternate";
 import { retryRead } from "./data";
 import { ReliabilityRows } from "./duties";
 import { PhoneRow } from "./phone";
@@ -87,6 +88,11 @@ export function PlayerPage({
     read.isError &&
     !(read.error instanceof ApiError && read.error.status === 404);
   const rank = rankWord(player);
+  // A Captain names Alternates among the others on the team who are not Captains.
+  const names =
+    !mine &&
+    players.some((mate) => mate.personId === me && mate.rank === "captain") &&
+    (player.rank === "player" || player.rank === "alternate");
   const positions = positionWords(player);
   // One word beside the sweater; the rest stand under Record.
   const first = positionWords({
@@ -128,8 +134,16 @@ export function PlayerPage({
             <LastGames games={games} clubs={[]} />
             {children}
             <Group name="Record">
+              {names && (
+                <AlternateSwitch
+                  key={id}
+                  guild={guild}
+                  team={team}
+                  player={player}
+                />
+              )}
               <dl className="rally-roster__facts">
-                {rank && (
+                {rank && !names && (
                   <div>
                     <dt>Rank</dt>
                     <dd>{rank}</dd>

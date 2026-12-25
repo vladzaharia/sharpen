@@ -17,14 +17,22 @@ import {
   type Attempt,
   lostAnswer,
   MOST_PASSES,
+  movedUnder,
   type PairSet,
   passRule,
   recordInput,
   requestOf,
+  runsShort,
   waitingOf,
   walkedOf,
 } from "./jobs";
 import type { useWorkProfile } from "./player-query";
+
+/** What is said of a pair that could not be read. One that is not there says so itself. */
+export const unreadPair = (error: Error) =>
+  error instanceof ApiError && error.status === 404
+    ? error
+    : "Couldn’t load this pair";
 
 export type WorkRead = ReturnType<typeof useWorkProfile>;
 /** What stands in the way, and the one thing that puts it right. */
@@ -114,6 +122,7 @@ export function usePairWork({
     Number.isInteger(passes) && passes >= least && passes <= MOST_PASSES;
   const ring = equipment?.rings?.find(({ id }) => id === hollow);
   const usage = ringCycles(passes || 0);
+  const short = !correcting && runsShort(ring, usage);
 
   const fresh = snapshotOf(context);
   const reversing =
@@ -124,6 +133,13 @@ export function usePairWork({
     (seen.epoch !== fresh.epoch ||
       seen.id !== fresh.id ||
       seen.rings[hollow] !== fresh.rings[hollow]);
+  // A ring that was short and has been replaced is the one to record on.
+  const wasShort = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the ring moves
+  useEffect(() => {
+    if (!ringChanged) wasShort.current = short;
+    else if (wasShort.current && !short) setSeen(fresh);
+  }, [short, ringChanged]);
   // While the saved hollows are being read, the old ones on screen are not a change.
   const hollowsChanged =
     !rereading &&
@@ -136,6 +152,17 @@ export function usePairWork({
     void work.profile.refetch();
   };
   const retry = { label: "Try again", run: reread };
+  const sent = write.isPending || saved;
+  // A read that failed or waits for a signal says nothing of the hollows.
+  const unread =
+    !sent && (!!work.profile.error || (rereading && work.profile.isPaused));
+  const moved = movedUnder({
+    sent,
+    gone,
+    reservation: !!work.changed || !work.confirmed,
+    ring: ringChanged,
+    hollows: hollowsChanged && !unread,
+  });
   const trouble: Trouble | undefined = unconfirmed
     ? {
         said: "Couldn’t save",
@@ -145,15 +172,15 @@ export function usePairWork({
       ? { said: "Session expired.", fix: "sign-in" }
       : stop
         ? stop
-        : gone
+        : moved === "gone"
           ? // Moved or cancelled: reading again cannot bring it back.
             { said: "This reservation changed" }
-          : work.changed || !work.confirmed
+          : moved === "reservation"
             ? {
                 said: "This reservation changed",
                 fix: { label: "Use latest", run: reread },
               }
-            : ringChanged
+            : moved === "ring"
               ? {
                   said: "Ring changed",
                   fix: {
@@ -164,10 +191,9 @@ export function usePairWork({
                     },
                   },
                 }
-              : // A read that failed or waits for a signal says nothing of the hollows.
-                work.profile.error || (rereading && work.profile.isPaused)
+              : unread
                 ? { said: "Couldn’t load this pair", fix: retry }
-                : hollowsChanged
+                : moved === "hollows"
                   ? {
                       said: "Hollows changed",
                       fix: {
@@ -185,7 +211,7 @@ export function usePairWork({
                         fix: FINAL.test(refused.message) ? undefined : retry,
                       }
                     : undefined;
-  const locked = write.isPending || saved || rereading || !!trouble;
+  const locked = sent || rereading || !!trouble;
 
   const here = useRef(true);
   useEffect(() => {
@@ -204,10 +230,10 @@ export function usePairWork({
     sending.current = true;
     let tried: Attempt | undefined;
     try {
-      const sent = requestOf(tries?.get(player), outcome, name, input);
-      tried = sent.tried ?? tries?.get(player);
-      if (sent.tried) tries?.set(player, sent.tried);
-      const result = (await write.mutateAsync(sent.input)) as {
+      const request = requestOf(tries?.get(player), outcome, name, input);
+      tried = request.tried ?? tries?.get(player);
+      if (request.tried) tries?.set(player, request.tried);
+      const result = (await write.mutateAsync(request.input)) as {
         completedAt?: number;
         profile?: ProfileContext["profile"];
       };
@@ -315,6 +341,7 @@ export function usePairWork({
     valid,
     ring,
     usage,
+    short,
     left: ring && ring.remaining - usage,
     own,
     holes,

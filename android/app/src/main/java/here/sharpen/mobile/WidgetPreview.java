@@ -74,12 +74,6 @@ final class WidgetPreview {
         return new RemoteViews(sizes);
     }
 
-    static WidgetBoard example(Context context) {
-        WidgetFeed feed = sample(context, WidgetKind.NEXT);
-        Plan plan = feed.game();
-        return new WidgetBoard(context, plan, plan.title(), WidgetCard.at(context, plan, feed.now(), feed.checked()), null, null);
-    }
-
     static WidgetFeed sample(Context context, WidgetKind kind) {
         boolean captain = BuildConfig.PRODUCT.equals("rally");
         ZoneId zone = ZoneId.of("America/Los_Angeles");

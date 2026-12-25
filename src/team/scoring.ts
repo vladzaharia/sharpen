@@ -60,7 +60,7 @@ export function teamGoals(sheet: Sheet | null, viewer?: string): GoalRow[] {
       );
       return {
         ...when(goal),
-        scorer: name(goal.scorer),
+        scorer: goal.nobody ?? name(goal.scorer),
         ...(scorer?.personId && { scorerId: scorer.personId }),
         ...(assistIds.some(Boolean) && { assistIds }),
         ...(numeral && { numeral }),

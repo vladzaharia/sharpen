@@ -82,6 +82,7 @@ const onCard = (b: Bench, button: string, who: Person) => {
   b.out.push({
     channel: CHANNELS["ice-owls"],
     message: { components: [{ type: 2, custom_id }] },
+    time: Math.floor(Date.now() / 1000),
   } as unknown as Out);
   return b.press(custom_id, who);
 };

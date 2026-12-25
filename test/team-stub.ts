@@ -1,8 +1,10 @@
 import { MODULES, type Module, type PostKind } from "../src/core/module";
 
+const mode = (import.meta as { env?: { MODE?: string } }).env?.MODE;
 /** True in the fault-isolation run (`vitest run --mode broken`). */
-export const brokenMode =
-  (import.meta as { env?: { MODE?: string } }).env?.MODE === "broken";
+export const brokenMode = mode === "broken";
+/** True when scripts/discord-preview.mjs photographs the scenes (`--mode preview`). */
+export const previewMode = mode === "preview";
 /** Log events the stub causes by being broken; broken mode expects them without declaration. */
 export const STUB_EVENTS = [
   "module_migration_failed",

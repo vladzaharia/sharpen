@@ -863,7 +863,7 @@ describe("the card's picture", () => {
     expect(logo.bytes).not.toEqual(letters.bytes);
   });
 
-  it("follows a moved game, and leaves a called-off or removed one without it", {
+  it("follows a moved and a called-off game, and leaves a removed one as it was", {
     timeout: 60_000,
   }, async () => {
     await seed();
@@ -891,12 +891,10 @@ describe("the card's picture", () => {
     await pass();
     const off = calls()[2] as Call;
     expect(off[1].method).toBe("PATCH");
-    expect(off[1].body).not.toBeInstanceOf(FormData);
-    expect(payload(off).attachments).toEqual([]);
-    expect(JSON.stringify(payload(off))).not.toContain("attachment://");
-    expect(await posts()).toMatchObject([
-      { picture_key: null, attachment_id: null },
-    ]);
+    expect(off[1].body).toBeInstanceOf(FormData);
+    expect(payload(off).attachments[0].description).toContain("Cancelled");
+    const [last] = await posts();
+    expect(last?.picture_key).not.toBe(moved?.picture_key);
 
     await inServer((_, sql) => {
       sql.exec("DELETE FROM games");

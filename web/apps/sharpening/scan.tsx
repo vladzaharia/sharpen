@@ -193,7 +193,7 @@ export function Said({
   return (
     <div className="grind-scan__said">
       <div role="status">
-        <Poster as="p" lines={lines} cap={0.1} />
+        <Poster as="p" lines={lines} cap={0.17} />
         {line && <p>{line}</p>}
       </div>
       <div className="grind-scan__ways">{children}</div>

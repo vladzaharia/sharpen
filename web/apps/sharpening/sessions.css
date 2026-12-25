@@ -90,6 +90,10 @@
     background: var(--ink, var(--snow));
     color: var(--block, var(--surface));
   }
+  /* A cut fills its plate with words, so its tick takes the lower corner. */
+  .grind-sessions__plate > .grind-sessions__cut + em {
+    inset-block: auto -2px;
+  }
   /* Nobody told the number: the cut hangs in its place. */
   .grind-sessions__cut {
     display: grid;

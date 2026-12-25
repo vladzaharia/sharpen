@@ -472,6 +472,26 @@ export async function open(
           },
         });
       }
+      if (g?.nightGoals && payload.action === "goals-set") {
+        const night = g.nightGoals;
+        if (night.version !== payload.version)
+          return route.fulfill({
+            json: {
+              conflict: { current: night, by: "Sam", at: now },
+              revision: server.revision,
+            },
+          });
+        g.nightGoals = nameGoals(g, payload.goals);
+        server.revision += 1;
+        return route.fulfill({
+          json: {
+            saved: true,
+            changed: true,
+            current: g.nightGoals,
+            revision: server.revision,
+          },
+        });
+      }
       if (g && payload.action === "mvp-set") {
         if ((g.mvp?.version ?? null) !== payload.expectedVersion) {
           server.shown.delete(g.id);
@@ -1036,6 +1056,27 @@ export async function open(
  * One game's waitlist: who holds a seat and who waits, each with the version of their answer.
  * `seated` and `waiting` list people by harness id; `max` is the skaters' seat count.
  */
+/** Our goals as the server keeps them: the list, and the same goals for the recap. */
+export const nameGoals = (g, goals, over = {}) => {
+  const person = (id) => g.people.find((one) => one.id === id);
+  g.goalRows = goals.map(({ scorerId, assistIds }) => ({
+    period: null,
+    time: null,
+    scorer: scorerId ? person(scorerId).name : "Nobody named",
+    ...(person(scorerId)?.number && { numeral: person(scorerId).number }),
+    assists: assistIds.map((id) => person(id).name),
+  }));
+  return {
+    from: "night",
+    open: true,
+    may: g.people.map(({ id }) => id),
+    ...g.nightGoals,
+    goals,
+    version: `v${Number(g.nightGoals?.version.slice(1) ?? 0) + 1}`,
+    ...over,
+  };
+};
+
 export const benchSeed = (overrides = {}) => ({
   max: 1,
   seated: ["p1"],

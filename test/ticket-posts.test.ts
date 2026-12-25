@@ -260,8 +260,8 @@ it("a deleted ticket comes back once; the second time the Captain can post it ag
   expect(
     sent.some(
       (one) =>
-        one.body.includes("was deleted twice") &&
-        one.body.includes("2 answers are kept"),
+        one.body.includes("was deleted again. It stays away") &&
+        one.body.includes("Still counted"),
     ),
   ).toBe(true);
 

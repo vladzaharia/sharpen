@@ -570,6 +570,7 @@ import {
   refusing,
   touchGame,
 } from "./team/gameday";
+import { applyAlternateOp, isAlternateAction } from "./team/gameday-alternates";
 import * as bench from "./team/gameday-bench";
 import {
   applyCaptainOp,
@@ -2928,6 +2929,8 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
+      // A sent clip queues a message.
+      if (body?.action === "clip-send") await this.schedule();
       if (!body && game && result.plus && "practice" in result) {
         const action = eventAction(this.ctx.storage.sql, who, this.env, game);
         if (action) result.eventAction = action;
@@ -3891,6 +3894,16 @@ export class Workshop extends DurableObject<Env> {
             : isPenaltyAction(payload.action)
               ? applyPenaltyOp
               : null;
+        if (isAlternateAction(payload.action))
+          return applyAlternateOp(
+            {
+              ...caller,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+              settings: this.settings(),
+            },
+            payload,
+          );
         if (gameAction)
           return gameAction(
             {
@@ -7022,6 +7035,7 @@ export class Workshop extends DurableObject<Env> {
           (drawnLate ||
             notice.id.startsWith("sub:") ||
             notice.id.startsWith("ca:") ||
+            notice.id.startsWith("clip:") ||
             notice.id.includes(":answered:") ||
             notice.id.includes(":moved:") ||
             notice.id.includes(":cancelled:") ||
@@ -7065,7 +7079,6 @@ export class Workshop extends DurableObject<Env> {
           enforce_nonce: true,
         });
         dropSentNotice(this.ctx.storage, notice.id, queued);
-        done();
         if (sent?.id && channelId)
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
@@ -7073,6 +7086,8 @@ export class Workshop extends DurableObject<Env> {
             notice.user_id,
             { channelId, messageId: sent.id },
           );
+        // After, so that what was sent is still known when it is recorded.
+        done();
         // Discord accepted a DM: the person can be reached, whatever was marked before.
         if (notice.team)
           sql.exec(

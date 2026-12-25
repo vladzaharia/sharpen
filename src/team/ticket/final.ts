@@ -15,7 +15,8 @@ import { orWords } from "../../pictures/post";
 import type { GameSpec } from "../../pictures/spec";
 import type { Message } from "../../protocol";
 import { type CardGame, versus } from "../card";
-import { mvpOf, resultGame, type Sheet, sheetOf } from "../result";
+import { leagueOnly } from "../night-goals";
+import { mvpOf, resultGame, type Sheet, storedSheet } from "../result";
 import { gameStats } from "../stats";
 
 type Result = NonNullable<ReturnType<typeof resultGame>>;
@@ -63,7 +64,7 @@ const saved = ({ saves, goalsAgainst }: Player) =>
 /** What the sheet says of our side, and the MVP with or without one. */
 function facts(core: Core, game: Result): Fact[] {
   const { sql } = core.storage;
-  const sheet = sheetOf(sql, game);
+  const sheet = storedSheet(sql, game);
   const ours = sheet ? [...sheet.players.values()].filter((p) => p.ours) : [];
   const called = (player: Player) => name(player.name);
   const tally = (of: "goals" | "assists") =>
@@ -107,7 +108,7 @@ export function finalTicket(core: Core, card: CardGame): Message | null {
   const game = resultGame(sql, card.id);
   if (!game || (game.status !== "final" && game.status !== "forfeit"))
     return null;
-  const sheet = gameStats(sql, game.id);
+  const sheet = gameStats(leagueOnly(sql), game.id);
   const marks = [
     game.status === "forfeit" && "Forfeit",
     game.result_source === "ca" && UNOFFICIAL,

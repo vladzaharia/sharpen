@@ -1974,7 +1974,7 @@ describe("every table that names a person", () => {
   /** A column of "whoever did it": a Discord id, kept as written. */
   const ACTOR = /(^|_)by$/;
   const NAMED =
-    /^(person_id|subject_id|subject|user_id|discord_id|actor_id|claimed_by|vacated_by|from_person|to_person|merged_into)$/;
+    /^(person_id|subject_id|sender_person|subject|user_id|discord_id|actor_id|claimed_by|vacated_by|from_person|to_person|merged_into)$/;
 
   it("is moved by a merge or stays with a reason", () =>
     inServer((sql) => {

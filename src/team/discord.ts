@@ -18,6 +18,7 @@ import type { Interaction, Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
+import { DM_DAY_HANDLERS } from "./captain-day";
 import {
   type CardGame,
   GAME_SQL,
@@ -339,6 +340,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...DM_CAPTAIN_HANDLERS,
+  ...DM_DAY_HANDLERS,
   ...PREFS_HANDLERS,
   ...VIEW_HANDLERS,
   "no-thanks": noThanks,

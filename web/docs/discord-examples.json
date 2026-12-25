@@ -463,22 +463,18 @@
     ]
   },
   "calledOff": {
-    "accent": 7634829,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:game_cancelled}} Cancelled · Thursday, December 17, 2026 at 9:30 PM"
-    ],
+    "lines": ["### Cancelled: Thu 9:30 PM vs Northshore"],
     "rows": [
       [
         {
-          "label": "{{e:game}} My games",
+          "label": "{{e:calendar}} Calendar",
           "style": 2
         }
       ],
       [
         {
-          "label": "{{e:game_day}} Announcements & events",
+          "label": "Announcements & events",
           "style": 2
         }
       ]
@@ -748,54 +744,67 @@
     ]
   },
   "cancelled": {
-    "accent": 7634829,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:game_cancelled}} Cancelled · Dec 17, 9:30 PM"
+      "{{e:game_cancelled}} **Ice Owls: Thu 9:30 PM vs Northshore is cancelled**"
     ],
     "rows": [
       [
         {
-          "label": "{{e:game}} My games",
+          "label": "{{e:calendar}} Calendar",
           "style": 2
         }
       ]
     ]
   },
   "moved": {
-    "accent": 14388796,
     "sent": "Dec 14, 9:30 PM",
     "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:game_moved}} Moved to Thursday, December 17, 2026 at 9:30 PM",
-      "Was Dec 16, 9:30 PM"
+      "{{e:game_moved}} **Ice Owls: Wed vs Northshore moved to Thu 9:30 PM**",
+      "It was Wed 9:30 PM. In or out?"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} Confirm I’m in",
+          "label": "Confirm I’m in",
           "style": 2
         },
         {
-          "label": "{{e:answer_out}} Out",
+          "label": "Out",
+          "style": 2
+        },
+        {
+          "label": "{{e:calendar}} Calendar",
           "style": 2
         }
       ]
     ]
   },
   "schedule": {
-    "accent": 14388796,
     "sent": "Dec 14, 9:30 PM",
     "lines": [
-      "## {{e:game_moved}} Games moved",
-      "{{e:game_moved}} Ice Owls vs Northshore moved from Dec 16, 9:30 PM to Dec 17, 9:30 PM",
-      "{{e:game_moved}} Ice Owls vs Wolves moved from Dec 22, 9:30 PM to Dec 24, 9:30 PM"
+      "### Ice Owls: 2 games moved",
+      "**Thu Dec 17, 2026, 9:30 PM vs Northshore**",
+      "Was Wed Dec 16, 2026, 9:30 PM",
+      "**Thu Dec 24, 2026, 9:30 PM vs Wolves**",
+      "Was Tue Dec 22, 2026, 9:30 PM"
     ],
     "rows": [
       [
         {
-          "label": "{{e:game}} My games",
+          "label": "Out Thu",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "Out Thu",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:calendar}} Calendar",
           "style": 2
         }
       ]
