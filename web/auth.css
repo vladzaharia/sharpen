@@ -33,12 +33,7 @@
      cut lifts the right one by the width's slope. */
   --drop: max(
     0px,
-    var(--row) +
-    6px +
-    100vw *
-    var(--tan) -
-    0.72 *
-    var(--yoke-h)
+    var(--row) + 6px + 100vw * var(--tan) - 0.72 * var(--yoke-h)
   );
   --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
   --collar-y: 25px;
@@ -96,6 +91,10 @@
   background: var(--th-edge, none);
   pointer-events: none;
 }
+/* What stands on the sweater ends above its hem. */
+[data-worn] .auth-poster {
+  border-block-end: var(--th-edge-h, 0px) solid transparent;
+}
 .auth :focus-visible {
   outline: 3px solid var(--snow);
   outline-offset: 2px;
@@ -120,11 +119,7 @@
 /* The words end before the collar begins; a long club name shortens there. */
 .auth .site-lockup {
   --lock-words: calc(
-    (100vw - var(--way, 0px) - var(--collar-w)) /
-    2 +
-    35px -
-    var(--side) -
-    45px
+    (100vw - var(--way, 0px) - var(--collar-w)) / 2 + 35px - var(--side) - 45px
   );
   display: flex;
   flex: 0 1 auto;
@@ -476,11 +471,8 @@
   margin: 0;
   font-family: var(--heading);
   font-size: min(
-    100cqi /
-    (var(--whole) + var(--tenth) + var(--hundredth)),
-    100svh *
-    var(--share) /
-    (0.8 * var(--lines, 1))
+    100cqi / (var(--whole) + var(--tenth) + var(--hundredth)),
+    100svh * var(--share) / (0.8 * var(--lines, 1))
   );
   font-stretch: 62%;
   font-weight: 900;
@@ -1061,11 +1053,8 @@
   }
   .auth-big {
     font-size: min(
-      100cqi /
-      (var(--whole) + var(--tenth) + var(--hundredth)),
-      130svh *
-      var(--share) /
-      (0.8 * var(--lines, 1))
+      100cqi / (var(--whole) + var(--tenth) + var(--hundredth)),
+      130svh * var(--share) / (0.8 * var(--lines, 1))
     );
   }
   [data-step="say"] {
@@ -1132,7 +1121,8 @@
 
 /* ---------- Desktop, and a phone on its side: one long cut, the way in on the right of it ---------- */
 /* The narrowest and lowest phones on their side join them, or the first way in stands below the fold. */
-@media (width >= 1100px), (width >= 768px) and (height <= 560px),
+@media (width >= 1100px),
+  (width >= 768px) and (height <= 560px),
   (560px <= width < 768px) and (height <= 420px) {
   .auth {
     --way: 560px;
@@ -1221,17 +1211,11 @@
   /* The digits climb along the cut and Sign in stands where they arrive. */
   .auth-panel[data-step="code"] {
     --slot: calc(
-      ((100vw - var(--way) - var(--lean) - 60px) * 0.9 - 8 * 13px) /
-      8 *
-      1.63
+      ((100vw - var(--way) - var(--lean) - 60px) * 0.9 - 8 * 13px) / 8 * 1.63
     );
     align-content: safe end;
     padding-block-end: calc(
-      (100vw - var(--way)) *
-      0.0875 +
-      var(--slot) /
-      2 +
-      6px
+      (100vw - var(--way)) * 0.0875 + var(--slot) / 2 + 6px
     );
   }
   .sign-in-form > .field-error {

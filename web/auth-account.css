@@ -53,7 +53,8 @@
   background: var(--snow);
 }
 .auth-me > span {
-  font: 850 1.0625rem / 1 var(--heading);
+  /* Larger letters grow as far as the plate does. */
+  font: 850 min(1.0625rem, 22px) / 1 var(--heading);
   font-stretch: 78%;
 }
 .auth-me > svg {
@@ -362,6 +363,7 @@ li.me-row {
   display: grid;
   align-content: center;
   min-block-size: 44px;
+  flex: none;
   margin-inline-start: auto;
   color: inherit;
   text-underline-offset: 3px;
@@ -914,7 +916,6 @@ li.me-row {
   }
   .me-theme .me-acts {
     position: static;
-    max-inline-size: 340px;
     margin: 0;
     padding: 0;
   }
