@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Badge,
   Button,
@@ -27,7 +27,6 @@ import {
   counted,
   FIND_SERVER,
   MODULE_NAMES,
-  SLOT_BADGE,
 } from "../../../../src/copy";
 import type {
   PlatformServer,
@@ -43,7 +42,7 @@ import { Task } from "../../../shell/side";
 import { Sign } from "../../../shell/sign";
 import { STATUS } from "../../../ui";
 import { EmptyPage } from "../states";
-import { inside, lately } from "./days";
+import { day, inside, lately } from "./days";
 import { FilmReview } from "./film";
 import { CopyRow, Facts, Screen, useGo } from "./parts";
 
@@ -59,6 +58,8 @@ type Detail = {
   server: PlatformServer;
   live: (PlatformSummary & { suspended: boolean; honeEnabled: boolean }) | null;
   league: { id: string; name: string; sent: number; budget: number }[];
+  /** When a departed server's records go; null where there is no date to say. */
+  recordsDue?: number | null;
 };
 
 const serversQuery = () => ({
@@ -134,6 +135,8 @@ type Step = "suspend" | "resume" | "remove";
 type Retry = "retry/posts" | "retry/notices";
 type Change =
   | { action: Retry }
+  | { action: "hold"; reason: string }
+  | { action: "release" }
   | { action: Step; value: string }
   | { action: "hone"; enabled: boolean };
 
@@ -150,7 +153,7 @@ const COPY: Record<Step, { title: string; body: string; confirm: string }> = {
   },
   remove: {
     title: "Remove Sharpen from",
-    body: "The server is paused and Sharpen leaves. Its data is kept. Add Sharpen again, then resume.",
+    body: "The server is paused and Sharpen leaves. Its records are deleted after 90 days. Add Sharpen again before then, then resume.",
     confirm: "Remove Sharpen",
   },
 };
@@ -159,6 +162,8 @@ const DONE: Record<Step, (name: string) => string> = {
   resume: (name) => `${name} resumed`,
   remove: (name) => `Sharpen left ${name}`,
 };
+
+const deletedOn = (at: number) => `Deleted ${inside(day(at))}`;
 
 /** Every write to one server, one at a time. */
 function useServerWrite(
@@ -178,9 +183,11 @@ function useServerWrite(
         csrf,
         change.action === "hone"
           ? { enabled: change.enabled }
-          : change.action === "suspend" || change.action === "remove"
-            ? { name: change.value }
-            : {},
+          : change.action === "hold"
+            ? { reason: change.reason }
+            : change.action === "suspend" || change.action === "remove"
+              ? { name: change.value }
+              : {},
       ),
     onSuccess: async (_, { action }) => {
       done();
@@ -198,9 +205,15 @@ function useServerWrite(
         ]);
         // A stale form can be refused even when the fresh read succeeds.
         if (client.getQueryData(queryKey)) toast(error.message, "error", scope);
-      } else if (action === "hone") {
+      } else if (
+        action === "hone" ||
+        action === "hold" ||
+        action === "release"
+      ) {
         toast(error.message, "error", scope);
-        await client.invalidateQueries({ queryKey });
+        await client.invalidateQueries({
+          queryKey: action === "hone" ? queryKey : ["platform"],
+        });
       } else if (action === "remove" || action === "suspend") {
         // The server may have been renamed. A failed departure can also
         // pause it. Keep the typed value for the same server and grant.
@@ -320,6 +333,8 @@ function Problem({
   );
   const paused = server.suspendedAt !== null;
   const summary = server.summary;
+  if (server.deletedAt !== null)
+    return <span>{deletedOn(server.deletedAt)}</span>;
   const retry: Retry | undefined = summary?.failedPosts
     ? "retry/posts"
     : summary?.noticesRetrying
@@ -583,7 +598,16 @@ function Directory({
                     <span>
                       <span className="platform-name">
                         <bdi>{nameOf(server)}</bdi>
-                        {server.removedAt !== null && <Badge>Removed</Badge>}
+                        {server.deletedAt === null &&
+                          server.removedAt !== null && (
+                            <Badge>
+                              {server.deletionHold
+                                ? "Held"
+                                : server.deletionWaitingAt !== null
+                                  ? "Waiting"
+                                  : "Removed"}
+                            </Badge>
+                          )}
                       </span>
                       {search && /^\d+$/.test(search.trim()) && (
                         <small>{server.id}</small>
@@ -625,6 +649,76 @@ function Directory({
   );
 }
 
+/** A server the bot left: when, the day its records go, and an operator's hold on that. */
+function Departed({
+  server,
+  due,
+  busy,
+  submit,
+}: {
+  server: PlatformServer;
+  due: number | null;
+  busy: boolean;
+  submit: (change: Change) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const hold = server.deletionHold;
+  const waiting = server.deletionWaitingAt;
+  const left: [string, string][] =
+    server.removedAt === null ? [] : [["Left", day(server.removedAt)]];
+  return (
+    <section className="platform-section" aria-label="Records">
+      <Facts
+        items={[
+          ...left,
+          ...(hold
+            ? ([
+                ["Records", <Badge key="held">Held</Badge>],
+                ["Reason", hold.reason],
+              ] satisfies [string, ReactNode][])
+            : waiting !== null
+              ? ([
+                  ["Records", <Badge key="waiting">Waiting</Badge>],
+                  ["Waiting since", day(waiting)],
+                ] satisfies [string, ReactNode][])
+              : due === null
+                ? []
+                : ([["Records deleted", day(due)]] satisfies [
+                    string,
+                    string,
+                  ][])),
+        ]}
+      />
+      {hold ? (
+        <Button disabled={busy} onClick={() => submit({ action: "release" })}>
+          Let go
+        </Button>
+      ) : (
+        <form
+          className="platform-hold"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (reason.trim()) submit({ action: "hold", reason });
+          }}
+        >
+          <Field label="Reason" hint="Operators see it.">
+            <input
+              value={reason}
+              maxLength={500}
+              required
+              disabled={busy}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </Field>
+          <Button type="submit" disabled={busy || !reason.trim()}>
+            Hold
+          </Button>
+        </form>
+      )}
+    </section>
+  );
+}
+
 function Server({ detail, film }: { detail: Detail; film: () => void }) {
   const { server, live, league, csrf } = detail;
   const go = useGo();
@@ -658,6 +752,20 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
     </Button>
   );
   const troubles = problems(summary);
+  if (server.deletedAt !== null)
+    return (
+      <div className="office-platform platform-pane">
+        <Facts
+          items={[
+            ...(server.removedAt === null
+              ? []
+              : [["Left", day(server.removedAt)] as [string, string]]),
+            ["Deleted", day(server.deletedAt)],
+            ["Server ID", server.id],
+          ]}
+        />
+      </div>
+    );
   return (
     <div className="office-platform platform-pane">
       <div className="platform-glance">
@@ -678,6 +786,14 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
           />
         )}
       </div>
+      {server.removedAt !== null && (
+        <Departed
+          server={server}
+          due={detail.recordsDue ?? null}
+          busy={write.isPending}
+          submit={submit}
+        />
+      )}
       {!summary && <Empty>Nothing reported yet</Empty>}
       {troubles.length > 0 && (
         <ul className="platform-faults">
@@ -828,7 +944,13 @@ function ServerPane({ id }: { id: string }) {
       <Task
         links
         title={known ? nameOf(known) : query.isError ? "Server" : ""}
-        fact={server && server.removedAt !== null ? "Removed" : undefined}
+        fact={
+          !server || server.removedAt === null
+            ? undefined
+            : server.deletedAt === null
+              ? "Removed"
+              : "Deleted"
+        }
         onClose={() => go("/platform", true)}
       >
         <PrivateRead query={query} what="the server">

@@ -593,6 +593,7 @@ describe("an operator's pages and API", () => {
       "csrf",
       "league",
       "live",
+      "recordsDue",
       "server",
     ]);
     expect(detail.league).toEqual([
@@ -896,6 +897,18 @@ describe("an operator's writes", () => {
     expect(await may()).toBe(false);
     expect((await post(release, headers)).status).toBe(200);
     expect(await may()).toBe(true);
+    await runInDurableObject(directory(), (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE platform_servers SET deleted_at = ? WHERE guild_id = ?",
+        leftAt,
+        A,
+      );
+    });
+    const late = await post(hold, headers, why);
+    expect(late.status).toBe(400);
+    expect(await late.json()).toMatchObject({
+      error: "Too late to hold. Records are already being deleted.",
+    });
     expect(
       await rows(
         "SELECT operator_id, action, guild_id, detail FROM platform_audit ORDER BY id",

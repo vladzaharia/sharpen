@@ -36,6 +36,7 @@ import {
 } from "./platform-film";
 import { promotion, releasedBuild } from "./promotion";
 import { jsonObject } from "./request-body";
+import { DELETE_AFTER_MS } from "./server-deletion";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE =
@@ -175,7 +176,7 @@ async function appVersions(env: Env): Promise<AppVersion[]> {
               : null
             : (released[index] ?? null),
         seenAt: last ? last.seen_at : null,
-        typed: Boolean(last && last.typed),
+        typed: Boolean(last?.typed),
       };
     }),
   );
@@ -382,7 +383,12 @@ export async function platformRoute(
         : null,
       leagueUse(env, server.id),
     ]);
-    return json({ csrf: session.csrf, server, live, league });
+    // A server the bot has only just left has not counted yet: 90 days from then.
+    const recordsDue =
+      server.removedAt !== null && server.deletedAt === null && live
+        ? (live.deletionDue ?? server.removedAt + DELETE_AFTER_MS)
+        : null;
+    return json({ csrf: session.csrf, server, live, league, recordsDue });
   }
   if (request.method === "POST" && APP_WRITES.has(url.pathname)) {
     if (!(await validJsonWrite(request, env, session.csrf)))
@@ -504,7 +510,9 @@ export async function platformRoute(
   const { guildId, action } = write;
   const found = await directory.platformServer(guildId);
   // Nothing is left of a deleted server to act on, and asking its object would make a new one.
-  if (!found || found.deletedAt !== null) return notFound();
+  // A hold alone is answered: the operator is told that it came too late.
+  if (!found || (found.deletedAt !== null && action !== "hold"))
+    return notFound();
   const workshop = env.WORKSHOPS.getByName(guildId);
   if (
     action === "resume" ||
@@ -582,11 +590,17 @@ export async function platformRoute(
       if (!reason || reason.length > 500)
         return refused("Give a reason of at most 500 characters.");
     }
-    await directory.platformHoldDeletion({
+    const changed = await directory.platformHoldDeletion({
       guildId,
       operatorId: session.id,
       reason,
     });
+    if (!changed)
+      return refused(
+        action === "hold"
+          ? "Too late to hold. Records are already being deleted."
+          : APP_REFUSED.changed,
+      );
     console.log(
       JSON.stringify({
         event: "platform_action",

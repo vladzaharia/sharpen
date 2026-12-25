@@ -199,7 +199,7 @@ describe("the summary has no member field", () => {
     await workshop().bootstrap(guildId);
     const summary = await workshop().platformSummary();
     expect(Object.keys(summary).sort()).toEqual(
-      [...SUMMARY_KEYS, "suspended", "honeEnabled"].sort(),
+      [...SUMMARY_KEYS, "suspended", "honeEnabled", "deletionDue"].sort(),
     );
     expect(
       summary.modulesOn.every((id) =>

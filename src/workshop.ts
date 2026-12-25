@@ -414,6 +414,7 @@ import {
   deletable,
   deletionWake,
   keepAlreadyGone,
+  due as recordsDue,
   storeMayGo,
 } from "./server-deletion";
 import { cleanServerName } from "./server-name";
@@ -1826,6 +1827,7 @@ export class Workshop extends DurableObject<Env> {
       ...this.platformCounts(),
       suspended: this.suspended(),
       honeEnabled: serverHoneEnabled(this.ctx.storage.sql),
+      deletionDue: recordsDue(this.ctx.storage.kv) ?? null,
     };
   }
   /** Who is on each team, old readers against new, by person id. It reads only. */

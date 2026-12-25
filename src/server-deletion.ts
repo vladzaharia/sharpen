@@ -99,7 +99,7 @@ export function keepAlreadyGone(kv: Kv, now: number) {
 }
 
 /** When a departure's records are due, or nothing while the bot is there. */
-function due(kv: Kv) {
+export function due(kv: Kv) {
   const since = kv.get<number>("absent-since");
   const floor = kv.get<number>("deletion-floor");
   return since === undefined || floor === undefined
