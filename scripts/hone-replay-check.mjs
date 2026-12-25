@@ -34,7 +34,7 @@ async function goTo(page, at) {
     /** @type {HTMLElement} */ (document.activeElement)?.blur(),
   );
   // A film inside another page hears its keys only from within it.
-  const inside = page.locator(".hr-film .hone-keys__play");
+  const inside = page.locator(".hone-finding .hone-keys__play");
   const embedded = (await inside.count()) > 0;
   /** @param {string} key */
   const press = (key) =>
@@ -822,8 +822,10 @@ async function scoutReplay(page, traffic, capture) {
   await page.getByText("Is the middle open?", { exact: true }).waitFor();
   assert.equal(await button(page, "Next clip").count(), 0);
   assert.equal(await button(page, "Previous clip").count(), 0);
-  const panels = await page.locator(".hr-film").evaluate((root) => {
-    const lesson = root.querySelector(".hr-teaching")?.getBoundingClientRect();
+  const panels = await page.locator(".hone-finding").evaluate((root) => {
+    const lesson = root
+      .querySelector(".hone-finding__teaching")
+      ?.getBoundingClientRect();
     const history = root.querySelector(".hr-games")?.getBoundingClientRect();
     const screen = root
       .querySelector(".hone-room__view")
@@ -868,8 +870,15 @@ async function scoutReplay(page, traffic, capture) {
   paired(reads, 226, 14);
   await playback(page, "Play").click();
   await advancing(page, 160);
-  await button(page, "Avoid").click();
-  await playback(page, "Play").waitFor();
+  await page.getByRole("radio", { name: "What to do", exact: true }).click();
+  // The drawn play takes the film's place, so the film must have stopped.
+  await page
+    .locator('.hone-finding[data-side="do"]')
+    .first()
+    .waitFor({ state: "attached" });
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("video")].every((v) => v.paused),
+  );
   await privateScreen(page);
   for (const heading of ["Game review", "Scouting"]) {
     await button(page, "Back").click();

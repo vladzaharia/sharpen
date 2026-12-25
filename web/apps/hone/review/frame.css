@@ -268,7 +268,7 @@
     min-width: 0;
     container-type: inline-size;
   }
-  .hone-frame__side h2 {
+  .hone-frame__side h2:not(.ui-poster *) {
     margin: 0;
     font: 850 var(--t-title) / 1.1 var(--heading);
     font-stretch: 78%;
@@ -593,5 +593,11 @@
   /* The page brings its own top. */
   .old-page.old-page--own:has(.hone-frame) {
     padding-block-start: 0;
+  }
+  .hr-report {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    min-inline-size: 0;
   }
 }

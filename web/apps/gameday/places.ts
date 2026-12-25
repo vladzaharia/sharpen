@@ -210,15 +210,15 @@ export function rallyPlaces(
     if (level === "plus") {
       add(
         "training",
-        signFor("review"),
+        signFor("film"),
         "Reviews",
         hone("findings"),
         "film clips",
       );
       const reviews = entries.at(-1);
-      // One player's review and the team's are this page too.
+      // One player's review, the team's and what the film shows are this page too.
       if (reviews)
-        reviews.also = [hone("review"), hone("players"), hone("team")];
+        reviews.also = ["review", "players", "team", "film"].map(hone);
       add(
         "training",
         signFor("coaching"),

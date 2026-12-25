@@ -13,7 +13,7 @@ import { replayClock } from "../replay/clock";
 
 export const sources = {
   personal: "My findings",
-  team: "Team findings",
+  team: "Team reviews",
   opponent: "Opponent",
   report: "My report",
   play: "Teaching play",
