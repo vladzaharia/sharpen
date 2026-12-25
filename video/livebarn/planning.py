@@ -74,6 +74,15 @@ class Quote:
     remaining_minutes: int
     game_start_ms: int
     game_end_ms: int
+    # What LiveBarn lists for this sheet, in bits a second.
+    bit_rate: int | None = None
+
+    @property
+    def listed_bytes(self) -> tuple[int, ...] | None:
+        """About how large each half hour is."""
+        if self.bit_rate is None:
+            return None
+        return tuple((b.end_ms - b.start_ms) * self.bit_rate // 8000 for b in self.blocks)
 
     @property
     def required_minutes(self) -> int:

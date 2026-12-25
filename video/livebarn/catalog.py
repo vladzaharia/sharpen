@@ -57,6 +57,16 @@ class Location:
     venue_id: int
     surface_id: int
     time_zone: str
+    bit_rate: int | None = None
+
+
+def _bit_rate(sheet: Row) -> int | None:
+    """The largest listed picture. It only gives a size, so a strange list is no error."""
+    listed = sheet.get("renditions")
+    if not isinstance(listed, list):
+        return None
+    rates = [row.get("bitrate") for row in listed if isinstance(row, dict)]
+    return max((r for r in rates if type(r) is int and 100_000 <= r <= 100_000_000), default=None)
 
 
 def resolve(data: object, venue: str | int, surface: str | int) -> Location:
@@ -67,7 +77,7 @@ def resolve(data: object, venue: str | int, surface: str | int) -> Location:
     tz = rink.get("zoneIds")
     if not isinstance(tz, dict) or not isinstance(tz.get("name"), str):
         raise LiveBarnError("unsupported")
-    return Location(venue_id, surface_id, zone(tz["name"]).key)
+    return Location(venue_id, surface_id, zone(tz["name"]).key, _bit_rate(sheet))
 
 
 def allowance(data: object) -> int:
