@@ -897,8 +897,7 @@ export const OPEN_IN_DISCORD = "Open in Discord";
 /** Status labels shared by every screen that shows the state. */
 export const POST_FAILED_LABEL = "Post failed";
 
-export const LEAGUE_UPDATE_ALL = "Update all";
-export const LEAGUE_UPDATE_NOW = "Update now";
+export const LEAGUE_UPDATE_ALL = "Sync all";
 export const LEAGUE_UPDATED = "Updated";
 export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_SCORE = "Score from the league";

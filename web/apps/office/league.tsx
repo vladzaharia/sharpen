@@ -14,7 +14,7 @@ import {
   DISC_DECIDED,
   LEAGUE_NO_TEAM_LINKED,
   LEAGUE_UPDATE_ALL,
-  LEAGUE_UPDATE_NOW,
+  SYNC_NOW,
   LINK_A_TEAM,
 } from "../../../src/copy";
 import { ApiError } from "../../client";
@@ -199,7 +199,7 @@ function Teams({
     <>
       {sync.canSync(team) && (
         <Button
-          aria-label={`${failed ? "Try again" : LEAGUE_UPDATE_NOW}, ${team.name}`}
+          aria-label={`${failed ? "Try again" : SYNC_NOW}, ${team.name}`}
           aria-busy={sync.asked === team.id || undefined}
           disabled={sync.checking || !sync.isReady(team)}
           onClick={() => sync.one(team)}
@@ -209,7 +209,7 @@ function Teams({
               <span className="sr-only">Updating</span>
             </InFlight>
           )}
-          {failed ? "Try again" : LEAGUE_UPDATE_NOW}
+          {failed ? "Try again" : SYNC_NOW}
         </Button>
       )}
       <Menu

@@ -3209,13 +3209,13 @@ try {
         0,
       );
       assert.equal(await page.getByText("41 of 150").count(), 0);
-      // One Update all for the page, and each team keeps its own Update now.
+      // One Sync all for the page, and each team keeps its own Sync now.
       assert.equal(
-        await page.getByRole("button", { name: "Update all" }).count(),
+        await page.getByRole("button", { name: "Sync all" }).count(),
         1,
       );
       const updateNow = (team) =>
-        page.getByRole("button", { name: `Update now, ${team}`, exact: true });
+        page.getByRole("button", { name: `Sync now, ${team}`, exact: true });
       assert.equal(await updateNow("Ice Owls").isEnabled(), true);
       // The nav shows League only to a manager.
       assert.equal((await officeDestinations(page)).includes("League"), true);
@@ -3269,7 +3269,7 @@ try {
         /Fetch|Runs|Last sync|Sync now|requests today/,
       );
       assert.equal((await page.getByText(/(^|· )Updated /).count()) > 0, true);
-      // Update now shows the cooldown refusal as it is.
+      // Sync now shows the cooldown refusal as it is.
       writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
       await updateNow("Ice Owls").click();
       await page.getByText("Try again after 7:25 AM.").first().waitFor();
@@ -3287,7 +3287,7 @@ try {
         document.dispatchEvent(new Event("visibilitychange"));
       });
       await page
-        .locator("button:enabled", { hasText: "Update now" })
+        .locator("button:enabled", { hasText: "Sync now" })
         .nth(1)
         .waitFor();
       assert.equal(await updateNow("Ice Owls").isEnabled(), true);
@@ -3303,7 +3303,7 @@ try {
         .waitFor();
       assert.equal(await page.getByText(/requests today/).count(), 0);
       assert.equal(
-        await page.getByRole("button", { name: "Update all" }).isDisabled(),
+        await page.getByRole("button", { name: "Sync all" }).isDisabled(),
         true,
       );
       assert.equal(await updateNow("Ice Owls").isDisabled(), true);
@@ -3682,7 +3682,7 @@ try {
       await screenshot("season-running");
       seasonState = seasonStates.archived;
       await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
-      await page.getByText(/^Ended · /).waitFor();
+      await page.getByText(/^Past · /).waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Start season" }).count(),
         0,
@@ -3893,7 +3893,7 @@ try {
         .getByRole("link", { name: "Link a team", exact: true })
         .waitFor();
       assert.equal(
-        await page.getByRole("button", { name: "Update all" }).count(),
+        await page.getByRole("button", { name: "Sync all" }).count(),
         0,
       );
       await screenshot("league-source-unlinked");

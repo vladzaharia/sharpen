@@ -225,7 +225,7 @@ export function SeasonList({
                   Set up season
                 </Link>
               ) : is === "ended" ? (
-                <span>Ended</span>
+                <span>Past</span>
               ) : is === "ahead" ? (
                 <span>Coming up</span>
               ) : null}
