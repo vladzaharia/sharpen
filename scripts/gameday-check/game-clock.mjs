@@ -25,6 +25,10 @@ const clockAt = (seconds) =>
     .toPlainTime()
     .toLocaleString("en-US", { hour: "numeric", minute: "2-digit" });
 
+/** Until when to ask, which names the day too once it is past midnight. */
+const closing = (seconds) =>
+  new RegExp(`^By (?:.+ )?${clockAt(seconds).replace(/\s/, "\\s")}$`);
+
 /** A step of the game by its place, which may say beside its name what waits there. */
 async function goTo(p, name) {
   const place = p
@@ -237,8 +241,8 @@ export async function run(h, size) {
     // The sheet's code loads on the press, and its reveal waits on the page's own timers.
     await t.advance(1000);
     // Asking closes 30 minutes before the puck drops, said as a time of the club.
-    const closes = `By ${clockAt(g.startsAt - 30 * minute)}`;
-    await sheet.getByText(closes, { exact: true }).waitFor();
+    const closes = closing(g.startsAt - 30 * minute);
+    await sheet.getByText(closes).waitFor();
     const order = sheet
       .getByRole("radiogroup", { name: "How to ask" })
       .locator("label", { hasText: "In order" });
@@ -261,7 +265,7 @@ export async function run(h, size) {
       rest,
       "The selected mode keeps its contrast on hover",
     );
-    await sheet.getByText(closes, { exact: true }).waitFor();
+    await sheet.getByText(closes).waitFor();
     assert.doesNotMatch(await sheet.textContent(), /20 minutes each/);
     await shot(t, "urgent-order");
     await p.getByRole("button", { name: "Start asking" }).click();
@@ -360,9 +364,7 @@ export async function run(h, size) {
     const p = t.page;
     await p.clock.install({ time: (now + skew) * 1000 });
     await p.goto(`${url("/team/find-sub")}&game=g1&team=t1&kind=goalie`);
-    const by = p.getByText(`By ${clockAt(g.startsAt - 30 * minute)}`, {
-      exact: true,
-    });
+    const by = p.getByText(closing(g.startsAt - 30 * minute));
     await by.waitFor();
     // On resume only the Worker has advanced. Home arrives while the list
     // is still loading. Its fresh clock must close this cached ask immediately.
