@@ -146,7 +146,7 @@ export async function run(h, size) {
     );
     assert.equal(all.action, "attendance-all-showed");
     await h.closeList(t);
-    await p.getByText(/^Confirmed by Vlad/).waitFor();
+    await p.getByText(/^Roll call by Vlad/).waitFor();
     await noOverflow(t, "rollcall");
     await shot(t, "rollcall-confirmed");
     await t.context.close();
@@ -197,12 +197,10 @@ export async function run(h, size) {
     await h.openList(t);
     await button(t.page, "Mark 6 no-shows").click();
     await shot(t, "rollcall-noshow-confirm");
-    const sent = await t.written(() =>
-      button(t.page, "Confirm no-show").click(),
-    );
+    const sent = await t.written(() => button(t.page, "Mark no-shows").click());
     assert.equal(sent.status, "no_show");
     await h.closeList(t);
-    await t.page.getByText(/^Confirmed by Vlad/).waitFor();
+    await t.page.getByText(/^Roll call by Vlad/).waitFor();
     await t.context.close();
   }
 
@@ -217,7 +215,7 @@ export async function run(h, size) {
     await disc(t, "Sam Ortiz").click();
     await t.page.getByText("Offline · 2 not saved").waitFor();
     // A mark that is not saved yet says so, in words.
-    await t.page.getByText("2 to send").waitFor();
+    await t.page.getByText("2 marks wait for a signal").waitFor();
     await h.openList(t);
     for (const name of ["Kim Lee", "Sam Ortiz"])
       await line(t.page, name)
@@ -241,7 +239,9 @@ export async function run(h, size) {
       ],
     );
     assert.equal(new Set(seen.map((p) => p.opId)).size, 2);
-    await t.page.getByText("2 to send").waitFor({ state: "detached" });
+    await t.page
+      .getByText(/^(2 marks wait|Sending)/)
+      .waitFor({ state: "detached" });
     await t.context.close();
   }
 
@@ -262,12 +262,14 @@ export async function run(h, size) {
     await t.page.goto(roll);
     // The sender only sends a mark once it is stored.
     await t.written(() => disc(t, "Kim Lee").click());
-    await t.page.getByText("1 to send").waitFor();
+    await t.page.getByText(/^(1 mark waits|Sending 1)/).waitFor();
     await t.page.reload();
-    await t.page.getByText("1 to send").waitFor();
+    await t.page.getByText(/^(1 mark waits|Sending 1)/).waitFor();
     fail = false;
     await t.page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await t.page.getByText("1 to send").waitFor({ state: "detached" });
+    await t.page
+      .getByText(/^(1 mark waits|Sending 1)/)
+      .waitFor({ state: "detached" });
     assert.ok(ids.length >= 2);
     assert.equal(new Set(ids).size, 1, "a retry keeps its opId");
     await t.context.close();
@@ -291,7 +293,9 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: "Discard all" }).waitFor();
     await shot(t, "rollcall-held-discard");
     await t.page.getByRole("button", { name: "Discard all" }).click();
-    await t.page.getByText("1 to send").waitFor({ state: "detached" });
+    await t.page
+      .getByText(/^(1 mark waits|Sending 1)/)
+      .waitFor({ state: "detached" });
     await t.page
       .getByRole("button", { name: "Discard all" })
       .waitFor({ state: "detached" });
@@ -338,7 +342,9 @@ export async function run(h, size) {
       (p) => p.personId === "p1" && ++attempts === 2,
     );
     await t.page.getByText("#19 Kim Lee · Here").waitFor();
-    await t.page.getByText("1 to send").waitFor({ state: "detached" });
+    await t.page
+      .getByText(/^(1 mark waits|Sending 1)/)
+      .waitFor({ state: "detached" });
     assert.equal(t.server.refused, 1);
     assert.equal(t.server.attendance.get("p1").status, "here");
     const sent = t.writes.filter((p) => p.personId === "p1");

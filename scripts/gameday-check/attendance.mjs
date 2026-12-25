@@ -93,7 +93,7 @@ export async function run(h, size) {
       { personId: "p2", game: 1, of: 3 },
     ]);
     await h.closeList(t);
-    await p.getByText(/^Confirmed by Vlad/).waitFor();
+    await p.getByText(/^Roll call by Vlad/).waitFor();
     await h.findPlayer(t, "Sam Ortiz Jr");
     await button(sam, "Late").click();
     await warning.getByText(/Game 1 of 3/i).waitFor();
@@ -184,7 +184,7 @@ export async function run(h, size) {
     const kim = await h.findPlayer(t, "Kim Lee");
     const result = t.answered((body) => body.action === "attendance-mark");
     await button(kim, "Here").click();
-    await p.getByText("1 to send").waitFor();
+    await p.getByText("1 mark waits for a signal").waitFor();
     assert.equal(await button(p, "Undo").count(), 0);
     release();
     assert.equal((await result).status(), 400);
