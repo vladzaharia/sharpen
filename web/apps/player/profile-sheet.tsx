@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useContext, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Crest, Failure, Poster, Sweater } from "../../../packages/ui/src";
+import { Crest, Poster, Sweater } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { MY_PROFILE } from "../../../src/copy";
 import { clubCrest } from "../../brand";
@@ -13,6 +13,7 @@ import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { usePlayerIdentity } from "./identity";
 import { type Draft, Groups, Register } from "./me-groups";
+import { Unread } from "./me-unread";
 import { roleName } from "./shared";
 import { profileTeams } from "./teams";
 
@@ -21,6 +22,7 @@ export function MyProfile({
   saved,
   season,
   onPaint,
+  onUnread,
 }: {
   /** A save went through. */
   saved?(): void;
@@ -28,6 +30,7 @@ export function MyProfile({
   season?: boolean;
   /** The colour it stands on, for what the frame draws around it. */
   onPaint?(paint: Paint | undefined): void;
+  onUnread?(unread: boolean): void;
 }) {
   const { guild } = useWorkspace();
   const me = useQuery(meQuery(guild));
@@ -43,7 +46,7 @@ export function MyProfile({
   const hero = person ? look.hero : undefined;
   const key = JSON.stringify(hero);
   useLayoutEffect(() => {
-    onPaint?.(key === undefined ? undefined : (JSON.parse(key) as Paint));
+    if (key !== undefined) onPaint?.(JSON.parse(key) as Paint);
   }, [key, onPaint]);
   const failed = !person && (me.isError || me.isPaused);
   const [box, slot] = useBox();
@@ -75,13 +78,12 @@ export function MyProfile({
     );
   return (
     <>
-      <div
-        className="stride-season__hero stride-me__hero"
-        {...(hero && paintProps(hero))}
-        data-dress={person && !person.registered ? "" : undefined}
-        aria-busy={!person && !failed}
-      >
-        {person ? (
+      {person ? (
+        <div
+          className="stride-season__hero stride-me__hero"
+          {...paintProps(look.hero)}
+          data-dress={person.registered ? undefined : ""}
+        >
           <Card
             person={person}
             teams={teams}
@@ -89,17 +91,10 @@ export function MyProfile({
             look={look}
             draft={draft}
           />
-        ) : failed ? (
-          <Failure
-            error={me.error ?? new Error("Profile unavailable offline.")}
-            retry={() => void me.refetch()}
-          />
-        ) : (
-          <span className="sr-only" role="status">
-            Loading
-          </span>
-        )}
-      </div>
+        </div>
+      ) : (
+        <Unread read={me} onPaint={onPaint} onUnread={onUnread} />
+      )}
       {beside}
       {person && !pane && <div className="stride-season__rest" ref={slot} />}
       {!failed && pane && (

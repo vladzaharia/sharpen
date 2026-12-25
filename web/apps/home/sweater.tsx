@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { move, unseen } from "../../../packages/ui/src/motion";
-import { cuts as DIGITS } from "../../../packages/ui/src/numerals";
+import { cuts as DIGITS, PLACE } from "../../../packages/ui/src/numerals";
 
-const PLACE = "M13 0H77L90 13V133L77 146H13L0 133V13Z";
 const GAP = 15;
 
 /** The plate takes the room there is: its letters narrow first, down to 62, and only then shrink. */

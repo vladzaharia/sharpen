@@ -95,6 +95,26 @@
     text-align: end;
   }
 
+  /* ---------- nobody read: the sweater is marked out, as the number is in My apps ---------- */
+  .stride-me__outline path {
+    fill: var(--block);
+    stroke: color-mix(in srgb, var(--ink) 62%, transparent);
+    stroke-width: 2px;
+    stroke-dasharray: 7px 5px;
+    vector-effect: non-scaling-stroke;
+  }
+  .stride-me__hero:not([data-paint]) .stride-me__outline path {
+    fill: var(--black);
+  }
+  .stride-me__held {
+    visibility: hidden;
+  }
+  @media (min-width: 1100px) {
+    .stride-me__card > :is(.stride-me__held, .stride-me__said) {
+      grid-area: 2 / 1;
+    }
+  }
+
   /* ---------- what can be changed: one group at a time ---------- */
   .stride-me__side {
     --slope: calc(100cqi * var(--tan));

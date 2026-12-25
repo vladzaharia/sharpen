@@ -200,8 +200,9 @@ export function MyApps() {
   const sides = state === "apps" || state === "loading" ? homeSides : noSides;
   // My profile always holds the room beside it: whether this server has a team module is read after
   // the header is drawn, and releasing the room then would move the header.
+  const [unread, setUnread] = useState(false);
   const beside = mine
-    ? state === "loading" || state === "apps"
+    ? (state === "loading" || state === "apps") && !unread
     : Object.hasOwn(sides, side) && sided;
   const go = (id: string) => {
     rememberServer(id);
@@ -245,7 +246,7 @@ export function MyApps() {
               }
             : undefined
         }
-        signal={strip}
+        signal={unread ? { ...strip, on: true, savedAt: undefined } : strip}
         server={
           // The line is held while the list loads, so the name does not move when it arrives.
           !list && !error ? (
@@ -327,6 +328,7 @@ export function MyApps() {
           <HomeProfile
             guild={guild ?? ""}
             saved={() => void client.invalidateQueries({ queryKey: ["apps"] })}
+            onUnread={setUnread}
           />
         ) : mine && state === "loading" ? (
           <div className="home-me" aria-busy="true">

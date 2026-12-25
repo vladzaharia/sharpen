@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
-import { Failure } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { MY_APPS, MY_PROFILE } from "../../../src/copy";
 import { ApiError, profileQuery } from "../../client";
@@ -10,15 +9,19 @@ import { useArrival } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { scopedSearch, ViewerScope } from "../../workspace";
 import { MeField } from "../player/me-field";
+import { Unread } from "../player/me-unread";
 import { MyProfile } from "../player/profile-sheet";
 
 /** My profile in Home's frame, for the server Home has chosen. */
 export function HomeProfile({
   guild,
   saved,
+  onUnread,
 }: {
   guild: string;
   saved(): void;
+  /** It could not be read: it needs no room beside it, and says itself that there is no signal. */
+  onUnread(unread: boolean): void;
 }) {
   const root = useArrival("me", MY_PROFILE);
   const [paint, setPaint] = useState<Paint>();
@@ -46,6 +49,7 @@ export function HomeProfile({
           guild={guild}
           saved={saved}
           onPaint={setPaint}
+          onUnread={onUnread}
         />
       </MeField>
     </div>
@@ -56,10 +60,12 @@ function ServerProfile({
   guild,
   saved,
   onPaint,
+  onUnread,
 }: {
   guild: string;
   saved(): void;
   onPaint(paint?: Paint): void;
+  onUnread(unread: boolean): void;
 }) {
   const own = useQuery({
     ...profileQuery(guild),
@@ -72,26 +78,11 @@ function ServerProfile({
       : undefined;
   const viewer = refused ? undefined : own.data;
   // Who is asking is checked before anything kept is shown.
-  if (!viewer || (own.isFetching && !own.isFetchedAfterMount)) {
-    const failed = own.isError || own.isPaused;
-    return (
-      <div className="stride-season__hero stride-me__hero" aria-busy={!failed}>
-        {failed ? (
-          <Failure
-            error={own.error ?? new Error("Profile unavailable offline.")}
-            retry={() => void own.refetch()}
-          />
-        ) : (
-          <span className="sr-only" role="status">
-            Loading
-          </span>
-        )}
-      </div>
-    );
-  }
+  if (!viewer || (own.isFetching && !own.isFetchedAfterMount))
+    return <Unread read={own} onPaint={onPaint} onUnread={onUnread} />;
   return (
     <ViewerScope guild={guild} viewer={viewer}>
-      <MyProfile saved={saved} onPaint={onPaint} />
+      <MyProfile saved={saved} onPaint={onPaint} onUnread={onUnread} />
     </ViewerScope>
   );
 }
