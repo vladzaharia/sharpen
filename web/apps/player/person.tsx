@@ -23,6 +23,7 @@ import {
 } from "../../parts/season/person";
 import { playerPaths } from "../../routes";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
+import { useFrame } from "../../shell/frame";
 import { Styles } from "../../shell/styles";
 import {
   askToMessage,
@@ -151,6 +152,8 @@ function Ready({
       />
     </div>
   ) : null;
+  /* In the pane it leads the side; on a narrow screen it stands in the card. */
+  const { pane } = useFrame();
   const message = person.messageable && (
     <MessageButton
       key={person.personId}
@@ -204,9 +207,9 @@ function Ready({
         }
         beside={
           line &&
-          (message || together || games.length || block ? (
+          ((pane && message) || together || games.length || block ? (
             <>
-              {message}
+              {pane && message}
               {together && (
                 <NextRow
                   name={togetherWords(together.game.kind)}
@@ -252,6 +255,7 @@ function Ready({
                 ) : (
                   <ScrubWaits />
                 )}
+                {!pane && message}
                 <Crew
                   mates={mates.mates.filter(({ mine }) => !mine)}
                   current={person.personId}
@@ -332,6 +336,7 @@ function MessageButton({ guild, person }: { guild: string; person: string }) {
   };
   return (
     <Button
+      className="stride-person__message"
       variant="primary"
       size="big"
       wide

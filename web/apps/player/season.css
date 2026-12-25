@@ -81,6 +81,11 @@
     container-type: size;
     flex: 1 0 clamp(190px, 30dvh, 460px);
   }
+  /* On a teammate's page on a narrow screen Message stands above the numbers, and the sweater
+   * gives it the room so the row stays in view. */
+  .stride-season__card:has(.stride-person__message) .stride-season__card-art {
+    flex-basis: clamp(190px, 22dvh, 460px);
+  }
   .stride-season__card-figure {
     margin: 0;
   }
