@@ -17,11 +17,13 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintProps } from "../../../packages/ui/src/paint";
+import { media } from "../../../packages/ui/src/tokens";
 import { rinkPositionForSlot } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import { useStage, useTop } from "../../shell/stage";
+import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
 import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
@@ -215,7 +217,8 @@ export function Unread({
 
 /** Nothing of the game is known, not even who plays: the ice waits without them. */
 function Unreadable({ said, retry }: { said: string; retry(): void }) {
-  useTop("snow");
+  // On a phone the bar keeps its own field, so the red line never runs through the team's name.
+  useTop(useMedia(media.side) ? "snow" : "steel");
   return (
     <>
       <CenterIce />

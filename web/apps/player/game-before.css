@@ -368,6 +368,19 @@
     );
     forced-color-adjust: none;
   }
+  /* On a phone the bar names the team: it keeps a field of its own, clear of the red line. */
+  @media not (min-width: 51.2em) {
+    .stride-game-before__center {
+      margin-block-start: var(--head);
+      block-size: clamp(320px, 48dvh, 560px);
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan)),
+        100% 0,
+        100% calc(100% - 100cqi * var(--tan)),
+        0 100%
+      );
+    }
+  }
   .stride-game-before__unread .failure-poster {
     display: grid;
     grid-template: auto / minmax(0, 1fr);
