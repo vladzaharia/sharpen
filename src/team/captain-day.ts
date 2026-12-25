@@ -28,6 +28,7 @@ import { currentCa } from "./alerts";
 import { lastGoalieOut } from "./availability";
 import type { TeamHandler } from "./discord";
 import { type Duty, gameDuties, nextUp, setDuty } from "./duties";
+import { onGameMerged } from "./league/game-merged";
 import { lastNudges, nudgeable, queueNudge } from "./nudges";
 import { personOf, teamPlayerKinds } from "./positions";
 import { quietTimes } from "./posts";
@@ -53,15 +54,21 @@ const troubled = (kind: string): kind is Trouble =>
   kind === "goalie" || kind === "skater";
 /** The other Captain is asked after this long without an answer. */
 const SECOND = 600;
+/** A Captain is not rung about the same game again within this long. */
+const AGAIN = 3600;
 
 type Row = {
   id: string;
   team_id: string;
   person_id: string;
   kind: Kind | Trouble;
-  /** The local date of a list; the game of a question. */
+  /** The local date of a list; empty for a question. */
   day: string;
+  /** The game of a question. */
+  game_id: string | null;
+  /** When it went out, for a question the last time it rang. */
   made_at: number;
+  /** The lines a list showed; the players a question rang about. */
   seen: string;
   channel_id: string | null;
   message_id: string | null;
@@ -489,7 +496,7 @@ function question(
 ) {
   const { sql } = core.storage;
   const game = upcoming(core, row.team_id, now).find(
-    (one) => one.id === row.day,
+    (one) => one.id === row.game_id,
   );
   if (!game) return;
   const today = zoned(now, game.time_zone)
@@ -760,7 +767,7 @@ function send(core: Core, row: Row, discordId: string) {
       ? (core.storage.sql
           .exec<{ starts_at: number }>(
             "SELECT starts_at FROM games WHERE id = ?",
-            row.day,
+            row.game_id,
           )
           .toArray()[0]?.starts_at ?? null)
       : null,
@@ -786,7 +793,10 @@ function* troubles(core: Core, now: number) {
     }
 }
 
-/** The Captain first, and the other one after ten minutes with nobody asked. */
+/**
+ * The Captain first, and the other one after ten minutes with nobody asked. Each has one question a
+ * game and kind: a later drop out edits it, and rings only for another player, an hour on at the earliest.
+ */
 function askCaptain(core: Core, now: number) {
   const { sql } = core.storage;
   for (const { team, game, kind, dropped } of troubles(core, now)) {
@@ -794,37 +804,47 @@ function askCaptain(core: Core, now: number) {
     const ranked = currentCa(core, team.id).sort(
       (a, b) => Number(b.rank === "captain") - Number(a.rank === "captain"),
     );
-    const idOf = (personId: string) =>
-      short(
-        `${game.id}|${personId}|${kind}|${dropped.person_id}|${dropped.set_at}`,
-      );
     for (const one of ranked.slice(0, 2)) {
-      const id = idOf(one.personId);
-      const before = rowOf(core, id);
-      if (before) {
+      const before = sql
+        .exec<Row>(
+          "SELECT * FROM captain_lists WHERE game_id = ? AND person_id = ? AND kind = ? ORDER BY made_at DESC LIMIT 1",
+          game.id,
+          one.personId,
+          kind,
+        )
+        .toArray()[0];
+      const told = JSON.parse(before?.seen ?? "[]") as string[];
+      if (
+        before &&
+        (told.includes(dropped.person_id) || now < before.made_at + AGAIN)
+      ) {
         if (now < before.made_at + SECOND) break;
         continue;
       }
+      // A new message: an edit would not ring.
       const row: Row = {
-        id,
+        id: before?.id ?? short(`${game.id}|${one.personId}|${kind}`),
         team_id: team.id,
         person_id: one.personId,
         kind,
-        day: game.id,
+        day: "",
+        game_id: game.id,
         made_at: now,
-        seen: "[]",
+        seen: JSON.stringify([...told, dropped.person_id]),
         channel_id: null,
         message_id: null,
         shown: "",
       };
       sql.exec(
-        "INSERT INTO captain_lists (id, team_id, person_id, kind, day, made_at, seen) VALUES (?, ?, ?, ?, ?, ?, '[]')",
-        id,
+        `INSERT INTO captain_lists (id, team_id, person_id, kind, day, game_id, made_at, seen) VALUES (?, ?, ?, ?, '', ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET made_at = excluded.made_at, seen = excluded.seen, channel_id = NULL, message_id = NULL, shown = ''`,
+        row.id,
         team.id,
         one.personId,
         kind,
         game.id,
         now,
+        row.seen,
       );
       send(core, row, one.discordId);
       break;
@@ -867,6 +887,7 @@ export function sweepCaptainDay(core: Core, now: number) {
         person_id: one.personId,
         kind,
         day: today.toString(),
+        game_id: null,
         made_at: now,
         seen: "[]",
         channel_id: null,
@@ -1141,6 +1162,18 @@ const show: TeamHandler = (context) => {
     return afterPress(context, row, nowSeconds());
   });
 };
+
+// A question follows its game.
+onGameMerged(
+  "captain_lists",
+  (sql, from, to) =>
+    sql.exec(
+      "UPDATE captain_lists SET game_id = ? WHERE game_id = ?",
+      to,
+      from,
+    ),
+  { tables: ["captain_lists"] },
+);
 
 export const DM_DAY_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "list-ask": line("ask"),

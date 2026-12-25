@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runGameMerged } from "../src/team/league/game-merged";
 import { Bench } from "./scenes/bench";
 import { answers, club, crests, game, positions, TEAM } from "./scenes/club";
 
@@ -72,5 +73,51 @@ describe("a goalie drops out", () => {
       sql.exec("SELECT state FROM sub_asks").toArray(),
     );
     expect(asks).toEqual([{ state: "asking" }]);
+  });
+});
+
+describe("changes of mind, and games joined into one", () => {
+  it("keeps one question however often the same player drops out", async () => {
+    const made = await dropped();
+    for (const hour of ["18", "19", "20"]) {
+      made.at(`2026-12-17T${hour}:00`);
+      await made.press("tm:game:northshore:in", "Goldberg");
+      await made.alarm();
+      made.at(`2026-12-17T${hour}:05`);
+      await made.press("tm:game:northshore:out", "Goldberg");
+      await made.alarm();
+    }
+    expect((await told(made)).map((row) => row.person_id).sort()).toEqual([
+      "Dolo",
+      "Hollander",
+    ]);
+    const rang = made.out.filter(
+      (out) =>
+        !out.edited &&
+        JSON.stringify(out.message).includes("Goldberg is out tonight"),
+    );
+    expect(rang).toHaveLength(2);
+  });
+
+  it("moves the question to the game that stays", async () => {
+    const made = await dropped();
+    const moved = await made.inServer((_, sql) => {
+      // The row the two sources' games are joined into.
+      const columns = sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('games')")
+        .toArray()
+        .map((column) => column.name)
+        .filter((name) => !["id", "external_id", "source_key"].includes(name));
+      sql.exec(
+        `INSERT INTO games (id, ${columns}) SELECT 'kept', ${columns} FROM games WHERE id = 'northshore'`,
+      );
+      runGameMerged(sql, "northshore", "kept", 0);
+      return sql
+        .exec<{ game_id: string }>(
+          "SELECT DISTINCT game_id FROM captain_lists WHERE kind = 'goalie'",
+        )
+        .toArray();
+    });
+    expect(moved).toEqual([{ game_id: "kept" }]);
   });
 });

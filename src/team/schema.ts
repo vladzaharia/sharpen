@@ -2338,7 +2338,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     run(sql) {
       sql.exec(
         `CREATE TABLE IF NOT EXISTS captain_lists (id TEXT PRIMARY KEY, team_id TEXT NOT NULL, person_id TEXT NOT NULL,
-           kind TEXT NOT NULL, day TEXT NOT NULL, made_at INTEGER NOT NULL, seen TEXT NOT NULL,
+           kind TEXT NOT NULL, day TEXT NOT NULL, game_id TEXT, made_at INTEGER NOT NULL, seen TEXT NOT NULL,
            channel_id TEXT, message_id TEXT, shown TEXT NOT NULL DEFAULT '')`,
       );
     },
