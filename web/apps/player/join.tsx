@@ -19,7 +19,12 @@ import {
   Sweater,
 } from "../../../packages/ui/src";
 import { wearOf } from "../../../packages/ui/src/wear";
-import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
+import {
+  ASK_FOR_ACCESS,
+  JOIN_ASK,
+  JOIN_TAKE_BACK,
+  ROLE_REQUESTED,
+} from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { clubCrest } from "../../brand";
 import { playerPaths } from "../../routes";
@@ -40,6 +45,7 @@ import { useNeedsSignal } from "./next/signal";
 import { RegisterDialog } from "./register-sheet";
 import { clubSearch, roleName, useProfileWrite } from "./shared";
 import { profileTeams } from "./teams";
+import { useJoin } from "./use-join";
 
 const JOB = [{ id: "join", kind: "join" as const, place: "next", rank: 0 }];
 
@@ -159,6 +165,13 @@ function Teamless({
   teams: PlayerHome["teams"];
 }) {
   const scope = useWorkspace();
+  const join = useJoin();
+  const open = join.view?.request;
+  const toAsk = join.view?.teams ?? [];
+  // The team that said no, while it still cannot be asked again.
+  const refused =
+    open?.state === "not-accepted" &&
+    toAsk.some((team) => team.id === open.team && !team.canAsk);
   const { isBusy, write } = useProfileWrite();
   const noSignal = useNeedsSignal("Your request needs a signal");
   const listed = me ? profileTeams(me) : teams;
@@ -169,13 +182,60 @@ function Teamless({
   );
   return (
     <>
-      <Poster lines={["No team", "yet"]} cap={0.22} />
-      {!asks && scope.server && (
+      {!join.loading && (
+        <Poster
+          lines={
+            open?.state === "asked"
+              ? ["Asked"]
+              : refused
+                ? ["Not", "accepted"]
+                : ["No team", "yet"]
+          }
+          cap={toAsk.length ? 0.26 : 0.22}
+        />
+      )}
+      {!!toAsk.length && (
+        <ul className="stride-join__asks" aria-label="Teams">
+          {toAsk.map((team) => {
+            const mine = open?.state === "asked" && open.team === team.id;
+            return (
+              <li key={team.id} data-wear={wearOf(team.id)}>
+                <Crest team={clubCrest(team)} size={44} decorative />
+                <b>{team.name}</b>
+                {mine ? (
+                  <Button
+                    className="stride-join__back"
+                    blocked={noSignal}
+                    disabled={join.busy}
+                    onClick={() =>
+                      void join.send({ action: "take-back", id: open.id })
+                    }
+                  >
+                    {JOIN_TAKE_BACK}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    blocked={noSignal}
+                    disabled={join.busy || !team.canAsk}
+                    onClick={() =>
+                      void join.send({ action: "ask", team: team.id })
+                    }
+                  >
+                    {JOIN_ASK}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!join.loading && !toAsk.length && !asks && scope.server && (
         <p className="stride-join__for">
           {scope.server.name} managers add players
         </p>
       )}
-      {!!listed.length && (
+      {!toAsk.length && !!listed.length && (
         <ul className="stride-join__asks" aria-label="My teams">
           {listed.map((team) => {
             const ask = me?.accessAsks.find((row) => row.teamId === team.id);
@@ -218,7 +278,9 @@ function Teamless({
           })}
         </ul>
       )}
-      <Jersey me={me} number={me?.numeral} />
+      {!join.loading && !toAsk.length && (
+        <Jersey me={me} number={me?.numeral} />
+      )}
       {me?.personId && <ClaimRows person={me} />}
       <Foot className="stride-join__foot">
         <FindIce main sign={<Compass aria-hidden />} />

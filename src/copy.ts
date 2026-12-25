@@ -2031,6 +2031,11 @@ export const JOIN_ANSWER_REFUSAL = "You can’t answer this.";
 export const JOIN_ROSTER_REFUSAL = "That roster name is taken.";
 export const joinAsks = (name: string) => `${name} asks to join`;
 export const JOIN_ACCEPT = "Accept";
+export const JOIN_DECLINE = "Not now";
+export const JOIN_HEADING = "Asked to join";
+export const JOIN_NO_NAME = "No roster name";
+export const JOIN_ASK = "Ask to join";
+export const JOIN_TAKE_BACK = "Take it back";
 export const JOIN_NOT_ACCEPTED = "Not accepted";
 export const JOIN_ENDED = {
   accepted: "Accepted",
