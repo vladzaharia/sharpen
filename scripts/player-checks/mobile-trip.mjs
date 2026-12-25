@@ -826,7 +826,7 @@ async function gameDay(t) {
   await page.goto(url("/settings"));
   await page.getByRole("link", { name: "Trips and alarms" }).click();
   await page.waitForURL((to) => to.searchParams.get("side") === "trips");
-  await page.getByRole("button", { name: /^Travel times/ }).waitFor();
+  await page.getByRole("link", { name: /^Trip settings/ }).waitFor();
   await page.goto(url("/games/g1"));
   // The trip is followed and opened from the game's details.
   await button(page, "Details").click();
@@ -1334,8 +1334,8 @@ async function savedCopy(options) {
 /** The settings' trips open as a list, and the usual times are one of its rows. */
 async function travelTimes(page) {
   await page.getByRole("link", { name: "Trips and alarms" }).click();
-  await page.getByRole("button", { name: /^Travel times/ }).click();
-  await page.getByRole("form", { name: "Travel times" }).waitFor();
+  await page.getByRole("link", { name: /^Trip settings/ }).click();
+  await page.getByRole("heading", { name: "Travel times" }).waitFor();
 }
 
 export default async function run(options) {
@@ -1372,9 +1372,8 @@ export default async function run(options) {
         await button(t.page, "Add email").waitFor();
         await button(t.page, "Link Google").waitFor();
         await t.page.goto(trips);
-        // The address of the times opens them again, with Save below the form.
-        await t.page.getByRole("form", { name: "Travel times" }).waitFor();
-        await button(t.page, "Save times").waitFor();
+        // The address of the times opens them again.
+        await t.page.getByRole("heading", { name: "Travel times" }).waitFor();
         const reads = t.state.tripReads ?? 0;
         await openTrip(t.page);
         await time(t.page, "Leave", "6:15 PM");
