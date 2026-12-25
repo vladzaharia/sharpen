@@ -405,13 +405,18 @@ export function checkKeyboard(capture) {
       name: "End session?",
     });
     // The question opens on the answer that loses nothing, and Escape is that answer.
-    await asked.getByRole("button", { name: "Keep going" }).waitFor();
-    await page.waitForFunction(
-      () => document.activeElement?.textContent === "Keep going",
-    );
+    const opened = async () => {
+      await asked.getByRole("button", { name: "Keep going" }).waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.textContent === "Keep going",
+      );
+    };
+    await opened();
     await page.keyboard.press("Escape");
     await asked.waitFor({ state: "hidden" });
     await press(button("End session"));
+    // A Tab before the focus has moved in would be taken back, and Enter would answer "Keep going".
+    await opened();
     await press(
       asked.getByRole("button", {
         name: staff ? "End session" : "Log what you did",
