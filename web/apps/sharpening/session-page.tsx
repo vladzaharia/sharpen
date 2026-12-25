@@ -9,31 +9,39 @@ import {
   Ticket,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { Empty, Plate } from "../../../packages/ui/src";
+import { Chips, Empty, Plate } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { Slab } from "../../../packages/ui/src/slab";
 import { wearOf } from "../../../packages/ui/src/wear";
-import { cycles, pairs, passes, WALK_IN } from "../../../src/copy";
+import { cycles, GO_TO_BENCH, pairs, passes, WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { OFFERS_LIVE } from "../../../src/core/offers";
 import { reservationArrival } from "../../../src/session-state";
 import { bookedWork, bookingOutcome } from "../../../src/sharpening/work";
 import { ApiError, appHref, type EventRoster, embedded } from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
-import { type SessionParts, SessionWork } from "../../event-view";
+import {
+  type PairProps,
+  type SessionParts,
+  SessionWork,
+} from "../../event-view";
 import { Ring as Drawn, Ring } from "../../hollows/ring";
 import { PageActions } from "../../list";
 import { grindPaths, routePaths } from "../../routes";
 import { RowMenuItem } from "../../row-menu";
 import { sessionWhen } from "../../session-clock";
+import { WorkStyles } from "../../sharpening";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, Failure, SearchField, toast } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
+import { Bare } from "./bench/state";
+import bench from "./bench.css?url";
 import { PairWork } from "./pair";
 import pair from "./pair.css?url";
+import { usePairWays } from "./pair-ways";
 import receipt from "./receipt.css?url";
 import rings from "./rings-page.css?url";
+import { matchingSkates } from "./roster";
 import { RowsWaiting } from "./rows-waiting";
 import css from "./session-page.css?url";
 import { Rack } from "./session-parts";
@@ -58,15 +66,12 @@ export function SessionPage({
   const query = useEventRoster(guild, eventId);
   const styles = (
     <>
+      <WorkStyles />
       <Styles href={rings} />
       <Styles href={sessions} />
       <Styles href={css} />
-      {quiet && (
-        <>
-          <Styles href={pair} />
-          <Styles href={receipt} />
-        </>
-      )}
+      <Styles href={pair} />
+      <Styles href={receipt} />
     </>
   );
   if (query.data && canRetainWork(query.error))
@@ -79,6 +84,7 @@ export function SessionPage({
           error={query.error}
           retry={() => void query.refetch()}
           page={quiet ? QUIET : PARTS}
+          quiet={quiet}
         />
       </>
     );
@@ -181,41 +187,108 @@ const headOf =
         }
       >
         <Booked event={event} now={now} quiet={quiet} scan={!!open} />
+        {!quiet && open && (
+          <div className="grind-session-page__bench">{open}</div>
+        )}
       </StockPlace>
     </div>
   );
 
-const PARTS: SessionParts = { Head: headOf(false), Roster, Side };
+const PARTS: SessionParts = {
+  Head: headOf(false),
+  Roster,
+  Side,
+  Player: SessionPair,
+};
 const QUIET: SessionParts = {
   Head: headOf(true),
   Roster: (props) => <Roster {...props} quiet />,
   Side: (props) => <Side {...props} quiet />,
-  Player: ({ event, player, name, close, error, retry, leaving }) => (
+  Player: (props) => <SessionPair {...props} quiet />,
+};
+
+/** The bench's own scene, for a session nobody booked. */
+function NoBookings({
+  event,
+  canScan,
+  quiet,
+}: {
+  event: EventRoster;
+  canScan: boolean;
+  quiet: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const add = canScan && (
+    <Link
+      className={buttonClass(
+        quiet
+          ? { variant: "secondary" }
+          : { variant: "primary", size: "big", wide: true },
+      )}
+      to={grindPaths.walkIn}
+      search={scopedSearch(search, guild, { event: event.id })}
+    >
+      {WALK_IN}
+    </Link>
+  );
+  if (quiet) return <Empty action={add || undefined}>No bookings</Empty>;
+  return (
+    <>
+      <Styles href={bench} />
+      <Bare lines={["No bookings"]}>{add}</Bare>
+    </>
+  );
+}
+
+/** The pair of a row: the sheet the bench opens too. */
+function SessionPair({
+  event,
+  player,
+  name,
+  close,
+  settle,
+  error,
+  retry,
+  leaving,
+  quiet,
+}: PairProps & { quiet?: boolean }) {
+  const ways = usePairWays(player, event);
+  const { scope } = ways;
+  return (
     <PairWork
-      quiet
+      quiet={quiet}
       leaving={leaving}
       player={player}
       name={name}
       event={event}
       stop={
         error
-          ? { said: "Not loaded", fix: { label: "Retry", run: retry } }
+          ? {
+              said: "Couldn’t load this session",
+              fix: { label: "Try again", run: retry },
+            }
           : undefined
       }
       onClose={close}
-      onDone={(outcome) =>
-        toast(
-          outcome === "corrected"
-            ? "Correction saved."
-            : outcome === "skipped"
-              ? "Not sharpened."
-              : "Sharpening saved.",
-          outcome === "skipped" ? "neutral" : "success",
-        )
-      }
+      onRemove={async () => {
+        settle(true);
+        await ways.remove(name, close);
+        settle(false);
+      }}
+      onDone={(outcome, said, who, completedAt) => {
+        if (outcome !== "corrected") close();
+        toast(`${who}, ${said}`, said === "sharpened" ? "success" : "neutral", {
+          scope,
+          undo:
+            outcome !== "corrected" && completedAt
+              ? () => ways.undo(completedAt)
+              : undefined,
+        });
+      }}
     />
-  ),
-};
+  );
+}
 
 /** The hand-off to Grind's scanner. The Activity cannot use a camera, so it opens outside. */
 function scanner(
@@ -265,8 +338,8 @@ function Menu({ event, scan }: { event: EventRoster; scan: boolean }) {
         Sessions
       </RowMenuItem>
       {scan && (
-        <RowMenuItem render={scanner(guild, event.id, search, "Open in Grind")}>
-          Open in Grind
+        <RowMenuItem render={scanner(guild, event.id, search, GO_TO_BENCH)}>
+          {GO_TO_BENCH}
         </RowMenuItem>
       )}
     </PageActions>
@@ -366,6 +439,7 @@ function Booked({
   );
 }
 
+/** The half of the day steps back where the row is narrow. */
 function Roster({
   event,
   filter,
@@ -383,29 +457,20 @@ function Roster({
     !event.walkups.length &&
     !event.walkIns.length
   )
-    return (
-      <Empty
-        action={
-          canScan ? (
-            <Link
-              className={buttonClass({ variant: "secondary" })}
-              to={grindPaths.walkIn}
-              search={scopedSearch(search, guild, { event: event.id })}
-            >
-              {WALK_IN}
-            </Link>
-          ) : undefined
-        }
-      >
-        No reservations
-      </Empty>
-    );
+    return <NoBookings event={event} canScan={canScan} quiet={quiet} />;
   const rows = [
     ...[...filter.reservations]
       .sort((a, b) => a.slot - b.slot)
       .map((item) => {
         const outcome = bookingOutcome(item);
         const work = bookedWork(item);
+        // The time of the place on the rack; when the player comes is said beside it.
+        const at = event.startsAt + item.slot * event.slotMinutes * 60;
+        const arrival = reservationArrival(
+          event.startsAt,
+          { slot: item.slot, hollow_change: item.hollow_change },
+          event.slotMinutes,
+        );
         const was =
           item.actual_hollow_id &&
           item.hollow_id &&
@@ -416,21 +481,16 @@ function Roster({
           name: item.name,
           number: item.number,
           hollow: item.actual_hollow_id ?? item.hollow_id,
-          time: clock(
-            reservationArrival(
-              event.startsAt,
-              { slot: item.slot, hollow_change: item.hollow_change },
-              event.slotMinutes,
-            ),
-            event.timeZone,
-          ),
+          time: clock(at, event.timeZone),
           small:
             outcome === "sharpened"
               ? [work.passes !== null && passes(work.passes), was]
                   .filter(Boolean)
                   .join(", ")
-              : outcome && "Not sharpened",
-          act: outcome ? "Correct" : "Complete",
+              : outcome
+                ? "Not sharpened"
+                : arrival !== at && `Arrives ${clock(arrival, event.timeZone)}`,
+          act: outcome ? "Correct" : "Sharpen",
         };
       }),
     ...filter.unsharpened.map((item) => ({
@@ -440,7 +500,7 @@ function Roster({
       hollow: item.hollow_id,
       time: WALK_IN,
       small: item.completed_at ? "Not sharpened" : "",
-      act: item.completed_at ? "Correct" : "Complete",
+      act: item.completed_at ? "Correct" : "Sharpen",
     })),
     ...filter.walkIns.map((item) => ({
       id: item.user_id,
@@ -453,12 +513,20 @@ function Roster({
       act: "Receipt",
     })),
   ];
+  const count = (value: string) => {
+    const found = matchingSkates(event, term, value);
+    return (
+      found.reservations.length +
+      found.unsharpened.length +
+      found.walkIns.length
+    );
+  };
   // Front Office has one thing to do: the next pair, while none is open.
   const next =
-    quiet && !selected ? rows.find((row) => row.act === "Complete") : undefined;
+    quiet && !selected ? rows.find((row) => row.act === "Sharpen") : undefined;
   return (
     <>
-      <search className="grind-session-page__bar" aria-label="Reservations">
+      <search className="grind-session-page__bar" aria-label="Bookings">
         <SearchField
           label="Name or number"
           hideLabel
@@ -466,15 +534,16 @@ function Roster({
           onChange={(event) => setTerm(event.currentTarget.value)}
           placeholder="Name or number"
         />
-        <Slab
+        <Chips
           label="Show"
+          single
           options={[
-            { value: "all", label: "All" },
-            { value: "pending", label: "To do" },
-            { value: "reviewed", label: "Done" },
+            { value: "all", label: "All", count: count("all") },
+            { value: "pending", label: "To do", count: count("pending") },
+            { value: "reviewed", label: "Done", count: count("reviewed") },
           ]}
-          value={review}
-          onChange={setReview}
+          value={[review]}
+          onChange={([value]) => value && setReview(value)}
         />
       </search>
       {rows.length ? (
@@ -490,12 +559,24 @@ function Roster({
               <Plate number={row.number} />
               <div>
                 <strong>{row.name}</strong>
-                {row.small && <small>{row.small}</small>}
+                {row.small && <small data-wide>{row.small}</small>}
+                <small data-narrow>
+                  {[
+                    row.time,
+                    row.small &&
+                      row.small.charAt(0).toLowerCase() + row.small.slice(1),
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </small>
               </div>
               <b>
                 {row.hollow && (
                   <>
-                    <Drawn id={row.hollow} small /> {cutWords(row.hollow)}
+                    <span className="grind-session-page__ring">
+                      <Drawn id={row.hollow} small />
+                    </span>{" "}
+                    {cutWords(row.hollow)}
                   </>
                 )}
               </b>
@@ -526,13 +607,13 @@ function Roster({
                 setReview("all");
               }}
             >
-              Show everybody
+              {review === "all" ? "Clear search" : "Clear filters"}
             </Button>
           }
         >
           {review === "pending" && !term.trim()
             ? "Every pair is done"
-            : "Nobody like that"}
+            : "No pairs match"}
         </Empty>
       )}
     </>
@@ -540,29 +621,50 @@ function Roster({
 }
 
 function Side({
+  event,
   review,
   quiet = false,
 }: Parameters<SessionParts["Side"]>[0] & { quiet?: boolean }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  if (!review.rings.length) return null;
+  // Before the work: the hollows that wait, so the rings can be laid out.
+  const waiting = new Map<string, number>();
+  for (const item of event.status === "cancelled"
+    ? []
+    : [...event.reservations.filter((one) => !bookingOutcome(one))]) {
+    if (item.hollow_id)
+      waiting.set(item.hollow_id, (waiting.get(item.hollow_id) ?? 0) + 1);
+  }
+  const rings = [
+    ...review.rings,
+    ...[...waiting.keys()]
+      .filter((id) => !review.rings.some(({ hollow }) => hollow === id))
+      .map((hollow) => ({ hollow, entries: [], cycles: null })),
+  ];
+  if (!rings.length) return null;
+  const toDo = [...waiting.values()].reduce((sum, one) => sum + one, 0);
   return (
     <section
       className="grind-session-page__rings"
       data-tour="grind-usage"
+      data-ahead={!review.rings.length || undefined}
       aria-label="Rings"
     >
       <header>
         <h2>Rings</h2>
         <p>
-          {[
-            review.pairs === null ? "Pairs unknown" : pairs(review.pairs),
-            review.cycles === null ? "cycles unknown" : cycles(review.cycles),
-          ].join(", ")}
+          {review.rings.length
+            ? [
+                review.pairs === null ? "Pairs unknown" : pairs(review.pairs),
+                review.cycles === null
+                  ? "cycles unknown"
+                  : cycles(review.cycles),
+              ].join(", ")
+            : `${pairs(toDo)} to do`}
         </p>
       </header>
       <ul>
-        {review.rings.map((ring) => (
+        {rings.map((ring) => (
           <li key={ring.hollow}>
             {ring.hollow && <Ring id={ring.hollow} />}
             <strong>
@@ -573,6 +675,11 @@ function Side({
                     work.passes === null
                       ? work.name
                       : `${work.name} ${passes(work.passes)}`,
+                  )
+                  .concat(
+                    ring.hollow && waiting.has(ring.hollow)
+                      ? `${waiting.get(ring.hollow)} to do`
+                      : [],
                   )
                   .join(", ")}
               </small>
@@ -586,7 +693,7 @@ function Side({
         to={quiet ? "/hollows" : grindPaths.hollows}
         search={scopedSearch(search, guild)}
       >
-        All rings
+        Hollows
       </Link>
     </section>
   );

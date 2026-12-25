@@ -289,8 +289,11 @@ async function rink(browser, width) {
     task,
     go,
     passes: (scope) => scope.getByLabel("Passes per blade", { exact: true }),
-    tile: (scope, name, pressed) =>
-      scope.getByRole("button", { name, pressed }).first(),
+    /** Another hollow than the player's stands behind "Hollow". */
+    async pick(scope, name) {
+      await click("Hollow", scope);
+      await scope.getByRole("button", { name, pressed: false }).first().click();
+    },
     refresh: () =>
       page.evaluate(() =>
         document.dispatchEvent(
@@ -406,7 +409,10 @@ const checks = {
   async "a booked pair starts from what was booked"(t) {
     const pair = await t.label("sam");
     // The booked hollow is set. A change of hollow starts at ten passes, two cycles each.
-    await t.tile(pair, /^1\/2/, true).waitFor();
+    await pair
+      .locator(".grind-pair__cut strong")
+      .filter({ hasText: /^1\/2/ })
+      .waitFor();
     assert.equal(await t.passes(pair).inputValue(), "10");
     await pair.getByText("20 cycles").first().waitFor();
     // What the player prefers and what is on the blades now are both told.
@@ -451,7 +457,7 @@ const checks = {
     await pair.getByText("26 cycles").first().waitFor();
     await pair.getByText("129 left after").waitFor();
     // The number of passes belongs to the hollow it was set for.
-    await t.tile(pair, /^5\/8/, false).click();
+    await t.pick(pair, /^5\/8/);
     assert.equal(await t.passes(pair).inputValue(), "10");
     await t.passes(pair).fill("13");
     await t.click("Sharpened", pair);
@@ -513,7 +519,7 @@ const checks = {
     await t.label("sam");
     const receipt = t.task("Sam Chen’s receipt");
     const rows = receipt.getByRole("definition");
-    await receipt.getByText("Already recorded at").waitFor();
+    await receipt.getByText("Recorded at").waitFor();
     await rows.filter({ hasText: /^20 cycles/ }).waitFor();
     await rows.filter({ hasText: /^10/ }).first().waitFor();
     // Nothing there records it again, and reading it writes nothing.
@@ -759,7 +765,7 @@ const checks = {
     }
     // A filter leaves the totals alone.
     await box.fill("");
-    await t.by("radio", "Done").check();
+    await t.page.getByRole("button", { name: /^Done/ }).click();
     await rows.nth(2).waitFor({ state: "detached" });
     assert.equal(await rows.count(), 2);
     await total.waitFor();
@@ -782,7 +788,7 @@ const checks = {
       assert.equal(await t.passes(pair).inputValue(), "13");
     }
     // An open question stays open too.
-    await t.tile(pair, /^5\/8/, false).click();
+    await t.pick(pair, /^5\/8/);
     await t.passes(pair).fill("13");
     await t.click("Sharpened", pair);
     const confirm = t.by("button", /^Confirm .+″$/);
@@ -799,10 +805,10 @@ const checks = {
     await t.passes(pair).fill("13");
     t.state.unread = true;
     await t.refresh();
-    await pair.getByText("Not loaded").waitFor();
+    await pair.getByText("Couldn’t load this pair").waitFor();
     assert.equal(await t.by("button", "Sharpened", pair).count(), 0);
     t.state.unread = false;
-    await t.click("Retry", pair);
+    await t.click("Try again", pair);
     await t.by("button", "Sharpened", pair).waitFor();
     assert.equal(await t.passes(pair).inputValue(), "13");
   },
@@ -847,7 +853,7 @@ const checks = {
   },
   async "a second press sends nothing more"(t) {
     const pair = await t.over("sam");
-    await t.tile(pair, /^5\/8/, false).click();
+    await t.pick(pair, /^5\/8/);
     await t.passes(pair).fill("13");
     await t.click("Sharpened", pair);
     const release = t.hold();

@@ -22,6 +22,8 @@ export function reservationArrival(
 }
 
 export const WORK_GRACE_SECONDS = 30 * 60;
+/** How long a settled pair can be put back to waiting. */
+export const UNDO_MS = 10 * 60_000;
 // Slots run after startsAt, so sharpening stays open until the last slot ends plus a grace period.
 export function workEndsAt(session: {
   startsAt: number;

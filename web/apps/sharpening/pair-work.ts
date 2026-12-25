@@ -135,7 +135,7 @@ export function usePairWork({
     void client.invalidateQueries({ queryKey: workspaceKey(guild) });
     void work.profile.refetch();
   };
-  const retry = { label: "Retry", run: reread };
+  const retry = { label: "Try again", run: reread };
   const trouble: Trouble | undefined = unconfirmed
     ? {
         said: "Not saved.",
@@ -149,7 +149,10 @@ export function usePairWork({
           ? // Moved or cancelled: reading again cannot bring it back.
             { said: "This reservation changed" }
           : work.changed || !work.confirmed
-            ? { said: "This reservation changed", fix: retry }
+            ? {
+                said: "This reservation changed",
+                fix: { label: "Use latest", run: reread },
+              }
             : ringChanged
               ? {
                   said: "Ring changed",
@@ -163,7 +166,7 @@ export function usePairWork({
                 }
               : // A read that failed or waits for a signal says nothing of the hollows.
                 work.profile.error || (rereading && work.profile.isPaused)
-                ? { said: "Not loaded", fix: retry }
+                ? { said: "Couldn’t load this pair", fix: retry }
                 : hollowsChanged
                   ? {
                       said: "Hollows changed",

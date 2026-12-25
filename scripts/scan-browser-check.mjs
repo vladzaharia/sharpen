@@ -735,6 +735,7 @@ try {
   await lookUpNoel();
   await click("Correct", by("dialog", "Noel Lewis’s receipt"));
   const fixing = by("dialog", "Correct Noel Lewis");
+  await click("Hollow", fixing);
   await fixing.getByRole("button", { name: /^5\/8/ }).first().click();
   await click("Sharpened", fixing);
   const asks = by("dialog", "Hollow changed");

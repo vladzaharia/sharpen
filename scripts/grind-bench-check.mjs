@@ -264,7 +264,10 @@ const checks = {
     await t.passes(t.front).fill("12");
     const sheet = t.task("Sam Chen");
     await (await t.find()).getByRole("button", { name: /Sam Chen/ }).click();
-    await sheet.getByRole("button", { name: /^5\/8/, pressed: true }).waitFor();
+    await sheet
+      .locator(".grind-pair__cut strong")
+      .filter({ hasText: /^5\/8/ })
+      .waitFor();
     assert.equal(await t.passes(sheet).inputValue(), "12");
     await t.passes(sheet).fill("14");
     await t.click("Close", sheet);
