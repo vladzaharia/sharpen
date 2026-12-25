@@ -75,7 +75,7 @@ The catalogue supports Sparx’s [radius-ring variants](https://sparxhockey.com/
 
 FLAT is a preparation ring and is excluded from finishing-hollow bookings. Ring thumbnails come from Sparx’s product images and include the original FIRE branding. This service is independent of Sparx Hockey.
 
-On the Discord service panel, choose **Browse hollows** to compare bite and glide. **Request a hollow** sends a request to the Sharpeners. Use **My requests** to review or withdraw it.
+On the Discord booking panel, choose **Browse hollows** to compare bite and glide. **Request a hollow** sends a request to the Sharpeners. Use **My requests** to review or withdraw it.
 
 In Front Office, Sharpeners open **Sharpening** to review **Requests** or manage availability under **Hollows**. Fulfilling a request leaves availability and reservations unchanged.
 
@@ -101,7 +101,7 @@ The apps share [SharpenUI](https://guides.sharpen.here/development/sharpen-ui) f
 
 Discord messages and confirmations are delivered from a persistent queue. Capacity checks, booking, cancellation, and completion happen in transactions before confirmation. Public posts are updated serially, with persisted retry times for rate limits and failures.
 
-Session posts, service panels and private confirmations use Discord Components V2. A player can browse hollows and manage a reservation in a private reply while the shared post stays available to everyone in the channel.
+Session posts, booking panels and private confirmations use Discord Components V2. A player can browse hollows and manage a reservation in a private reply while the shared post stays available to everyone in the channel.
 
 Use Node 24.22 or newer in the 24.x series (`.nvmrc`), or Node 26.12 or newer in the 26.x series. The package scripts cover environment preparation, command registration, local development, lint, types, runtime tests, browser checks, build, and deployment. Deployment uploads `.env` values as Worker secrets without printing them. `.env` is ignored by Git.
 

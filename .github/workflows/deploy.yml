@@ -185,7 +185,6 @@ jobs:
           HONE_OPENAI_API_KEY: ${{ secrets.HONE_OPENAI_API_KEY }}
           HONE_LIVEBARN_EMAIL: ${{ secrets.HONE_LIVEBARN_EMAIL }}
           HONE_LIVEBARN_PASSWORD: ${{ secrets.HONE_LIVEBARN_PASSWORD }}
-          HONE_LIVEBARN_TOKEN: ${{ secrets.HONE_LIVEBARN_TOKEN }}
           LEAGUE_LINK_KEY: ${{ secrets.LEAGUE_LINK_KEY }}
           LEAGUE_LINK_KEYS: ${{ secrets.LEAGUE_LINK_KEYS }}
           LEAGUE_URL_SERVERS: ${{ secrets.LEAGUE_URL_SERVERS }}
@@ -204,7 +203,6 @@ jobs:
           [ -n "$HONE_OPENAI_API_KEY" ] || unset HONE_OPENAI_API_KEY
           [ -n "$HONE_LIVEBARN_EMAIL" ] || unset HONE_LIVEBARN_EMAIL
           [ -n "$HONE_LIVEBARN_PASSWORD" ] || unset HONE_LIVEBARN_PASSWORD
-          [ -n "$HONE_LIVEBARN_TOKEN" ] || unset HONE_LIVEBARN_TOKEN
           [ -n "$LEAGUE_LINK_KEY" ] || unset LEAGUE_LINK_KEY
           [ -n "$LEAGUE_LINK_KEYS" ] || unset LEAGUE_LINK_KEYS
           [ -n "$LEAGUE_URL_SERVERS" ] || unset LEAGUE_URL_SERVERS

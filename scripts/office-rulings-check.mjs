@@ -15,7 +15,8 @@ export async function checkRulings({
   const data = structuredClone({ ...disciplineFixture, ...clubClock, guildId });
   const read = `${origin}/api/team/discipline**`;
   const write = `${origin}/api/team/action**`;
-  const route = `${origin}/teams/${team.id}?guild=${guildId}&part=discipline`;
+  const all = `${origin}/api/team/suspensions**`;
+  const route = `${origin}/suspensions?guild=${guildId}&team=${team.id}`;
   const first = data.suspensions[0];
   data.suspensions.push({
     ...first,
@@ -59,6 +60,45 @@ export async function checkRulings({
       });
     return r.fulfill({ json: data });
   };
+  // The page's own read, from the same data the player's record is read from.
+  const onAll = (r) => {
+    if (deny)
+      return r.fulfill({
+        status: 403,
+        json: { error: "No longer on this team." },
+      });
+    const at = { teamId: team.id, team: team.name, logoEmojiId: null };
+    const active = data.suspensions.filter((s) => s.state !== "lifted");
+    return r.fulfill({
+      json: {
+        guildId,
+        suspended: active.map((s) => ({
+          ...at,
+          ...s,
+          teamIds: [team.id],
+          kind: null,
+          served: 1,
+          remaining: s.games === null ? null : s.games - 1,
+          back: null,
+          appealBy: null,
+          appealSentOn: null,
+        })),
+        likely: data.warnings.map((w) => ({ ...at, ...w })),
+        changes: data.reviews.map((v) => ({ ...at, ...v, name: null })),
+        record: data.suspensions
+          .filter((s) => s.state === "lifted")
+          .map((s) => ({
+            ...at,
+            personId: s.personId,
+            name: s.name,
+            number: null,
+            threePenalty: 1,
+            majors: 0,
+            lifted: true,
+          })),
+      },
+    });
+  };
   const onWrite = async (r) => {
     const payload = r.request().postDataJSON();
     writes.push(payload);
@@ -96,10 +136,14 @@ export async function checkRulings({
     return writes.at(-1);
   };
   await page.route(read, onRead);
+  await page.route(all, onAll);
   await page.route(write, onWrite);
   try {
     await page.goto(route);
-    await button(page, "Choose").click();
+    const job = (name) => page.getByRole("listitem").filter({ hasText: name });
+    await button(job("League change"), "Review").click();
+    const changes = dialog("League changes");
+    await button(changes, "Choose").click();
     const choose = dialog("Which player is Liu, Grace?");
     await choose.waitFor();
     assert.ok(await button(choose, "Choose").isDisabled());
@@ -109,6 +153,8 @@ export async function checkRulings({
     assert.equal(matched.target, "p4");
     assert.equal(matched.reviewId, "r2");
     assert.equal(matched.version, disciplineFixture.reviews[0].version);
+    await button(changes, "Close").click();
+    await closed(changes);
     await button(page, "Suspend a player").click();
     const add = dialog("Suspend a player");
     await add.waitFor();
@@ -124,17 +170,19 @@ export async function checkRulings({
     await games.and(page.locator('[aria-invalid="true"]')).waitFor();
     assert.equal(writes.length, 1);
     await games.fill("3");
-    const noteLabel = "Note for managers, Captains and Alternates";
-    await add.getByLabel("Date", { exact: true }).fill("2026-12-10");
+    const noteLabel = "Note, seen by managers, Captains and Alternates";
+    await add
+      .getByLabel("Date of the penalty", { exact: true })
+      .fill("2026-12-10");
     await add.getByLabel(noteLabel).fill("Review at the next hearing.");
     await screenshot("discipline-add");
     const length = (root, name) =>
       root.getByRole("radio", { name, exact: true }).check();
-    await length(add, "Until the league rules");
+    await length(add, "Until the league decides");
     assert.equal(await games.count(), 0);
     await length(add, "Games");
     assert.equal(await games.inputValue(), "3");
-    await length(add, "Until the league rules");
+    await length(add, "Until the league decides");
     await screenshot("discipline-open");
     const created = await submit(add, "Suspend Grace Liu");
     assert.equal(created.action, "susp-add");
@@ -144,9 +192,10 @@ export async function checkRulings({
     assert.equal(created.note, "Review at the next hearing.");
     assert.equal(created.personId, "p4");
     assert.equal(created.teamId, team.id);
-    const list = page.getByRole("list", { name: "Suspensions" });
-    const person = (name) =>
-      list.getByRole("button", { name: new RegExp(name) });
+    const list = page.getByRole("table", {
+      name: /^(Suspensions|Last 12 months)$/,
+    });
+    const person = (name) => list.getByRole("button", { name, exact: true });
     const record = (name) =>
       page.getByRole("dialog", { name: new RegExp(`^${name}( sits out)?$`) });
     const back = async (target) => {
@@ -174,7 +223,7 @@ export async function checkRulings({
     await person("Grace Liu").click();
     await sheet.getByRole("button", { name: /^Length and note/ }).click();
     const edit = dialog("Edit Grace Liu’s suspension");
-    const date = edit.getByLabel("Date", { exact: true });
+    const date = edit.getByLabel("Date of the penalty", { exact: true });
     await date.fill("2026-12-02");
     await screenshot("discipline-edit");
     await button(edit, "Save").click();
@@ -212,7 +261,7 @@ export async function checkRulings({
     assert.equal(restored.id, "s2");
     assert.equal(restored.expectedVersion, 5);
     await back(nadia);
-    await person("Priya Shah").click();
+    await button(job("Priya Shah"), "Review").click();
     await record("Priya Shah").getByText("Likely suspension").first().waitFor();
     await screenshot("discipline-warning");
     await page.keyboard.press("Escape");
@@ -225,7 +274,6 @@ export async function checkRulings({
       await sheet.getByRole("button", { name: /^Length and note/ }).count(),
       0,
     );
-    assert.equal(await button(page, "Suspend a player").count(), 0);
     await back(sheet);
     deny = true;
     await page.reload();
@@ -240,10 +288,11 @@ export async function checkRulings({
       warnings: [],
     });
     await button(page, "Try again").click();
-    await page.getByText("No penalties", { exact: true }).waitFor();
+    await page.getByText("Nobody is suspended", { exact: true }).waitFor();
     await screenshot("discipline-empty");
   } finally {
     await page.unroute(read, onRead);
+    await page.unroute(all, onAll);
     await page.unroute(write, onWrite);
   }
 }

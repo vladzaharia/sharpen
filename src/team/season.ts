@@ -5,6 +5,7 @@ import { richMessage, webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message } from "../protocol";
+import { serverDefault } from "./defaults";
 import { recountAll } from "./discipline";
 import { createAlert } from "./league/alerts";
 import { forgetDivisionSeason } from "./league/division-rows";
@@ -12,6 +13,8 @@ import { legacyLeagueRefs, sourceOf } from "./league/sources";
 import { expireWarnings } from "./penalties";
 import { seasonLinksFull } from "./players";
 import { playoffAlerts, playoffView } from "./playoff";
+import { BOOK_REGISTRY } from "./rules/books/books";
+import { selectedBooks } from "./rules/books/team";
 import { seasonKey, seasonName, seasonPath } from "./season-label";
 import { changeSeason, isSeasonChange, seasonImpact } from "./season-removal";
 
@@ -719,6 +722,11 @@ export function seasonView(
         name: `${set.title} ${set.revision_label}`.trim(),
       })),
       value: bound ?? null,
+      /** What the server plays by, where the season has no rules of its own. */
+      server:
+        selectedBooks(serverDefault(sql, "rulebook").choice)
+          .map((id) => BOOK_REGISTRY[id].name)
+          .join(", then ") || null,
     },
     playoff: playoffView(sql, row, now, zone),
   };

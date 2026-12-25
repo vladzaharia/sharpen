@@ -40,12 +40,17 @@ ErrorCode = Literal[
 ]
 
 
+# Where LiveBarn stopped letting us in. For the container log, beside the code.
+Step = Literal["sign_in_page", "password", "token", "account"]
+
+
 class LiveBarnError(Exception):
-    """Only fixed codes and counts may cross the container boundary."""
+    """Only fixed codes, steps and counts may cross the container boundary."""
 
     def __init__(self, code: ErrorCode):
         super().__init__(code)
         self.code = code
+        self.step: Step | None = None
         self.charged_minutes = 0
         self.uncertain = False
 

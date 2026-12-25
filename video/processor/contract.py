@@ -36,7 +36,6 @@ JOB_FIELDS = REVIEW_FIELDS | {
     "footageMinutes",
     "downloads",
     "upgrade",
-    "livebarnToken",
     "livebarnEmail",
     "livebarnPassword",
 }

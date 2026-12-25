@@ -9,7 +9,7 @@ import {
 import type { Core } from "../core/module";
 import type { SectionStore } from "../core/sections";
 import { InputError } from "../errors";
-import { zoneName } from "../zones";
+import { zoneLabel } from "../zones";
 import { nameKey } from "./groups";
 import { defaultFollow, followedRinks, groupKey, packOf } from "./packs/index";
 import { spSnapshot, syncArenaPosts } from "./posts";
@@ -174,7 +174,7 @@ export const iceStore: SectionStore = {
       receives: iceReceivesLines(core, now, offeredNames(core, now)),
       groupChoices: groupChoices(core, now),
       followChoices: followChoices(settings.area),
-      postTimeLabel: postTimeLabel(zoneName(serverZone(core), now)),
+      postTimeLabel: postTimeLabel(zoneLabel(serverZone(core), now)),
     };
   },
   save(core, values, by) {

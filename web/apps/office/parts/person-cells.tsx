@@ -19,6 +19,8 @@ export function NameCell({
   word,
   under,
   beside,
+  mark,
+  onWord,
   onOpen,
 }: {
   name: string;
@@ -27,6 +29,10 @@ export function NameCell({
   under?: ReactNode;
   /** The line under stays when there is a word, after it. */
   beside?: boolean;
+  /** Stands beside the name: the letter worn. */
+  mark?: ReactNode;
+  /** Makes the word a way to the step it names. */
+  onWord?: () => void;
   onOpen(): void;
 }) {
   return (
@@ -34,7 +40,22 @@ export function NameCell({
       <button type="button" tabIndex={-1} onClick={onOpen}>
         {name}
       </button>
-      {word && <em data-quiet={word.quiet || undefined}>{word.word}</em>}
+      {mark}
+      {word && (
+        <em data-quiet={word.quiet || undefined}>
+          {onWord ? (
+            <button
+              type="button"
+              className="office-person__word"
+              onClick={onWord}
+            >
+              {word.word}
+            </button>
+          ) : (
+            word.word
+          )}
+        </em>
+      )}
       {(!word || beside) && under && <small>{under}</small>}
     </span>
   );

@@ -25,7 +25,12 @@
     list-style: none;
   }
 
-  /* Before the first answer. */
+  .office-week__all {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 16px 0 0;
+  }
 
   /* On a narrow page the week is one list, day by day. */
   .office-week__lanes-grid {
@@ -185,7 +190,7 @@
       background: var(--ground);
       padding-block-start: 13px;
       color: var(--snow);
-      font-size: var(--t-small, 0.8125rem);
+      font-size: var(--t-body, 0.9375rem);
       line-height: 1.25;
       text-decoration: none;
     }

@@ -55,13 +55,12 @@ describe("the places of Front Office", () => {
   it("lists a server's teams once they are known", () => {
     const team = (now?: OfficeFacts) =>
       Object.fromEntries(names(administrator, now)).Team;
-    expect(team()).toEqual(["People", "Teams", "Roles", "Suspensions"]);
+    expect(team()).toEqual(["People", "Teams", "Suspensions"]);
     expect(team(facts)).toEqual([
       "People",
       "Teams",
       "Riptide",
       "Tidal",
-      "Roles",
       "Suspensions",
     ]);
   });

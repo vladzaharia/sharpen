@@ -1,47 +1,63 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   Check,
   ChevronRight,
-  CircleDashed,
+  CircleAlert,
   ListChecks,
   Minus,
-  X,
+  RotateCw,
+  TriangleAlert,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import {
-  ROLE_SLOT_COPY,
-  SLOT_BADGE,
-  UNKNOWN_CHANNEL,
-} from "../../../../src/copy";
+import { ROLE_SLOT_COPY } from "../../../../src/copy";
+import { dayAndTime } from "../../../../src/core/game-clock";
 import type { InitStep } from "../../../../src/core/module-registry";
 import { SECTIONS, type SectionField } from "../../../../src/core/sections";
+import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { serversQuery } from "../../../client";
 import { DiscordPicker } from "../../../settings/controls";
 import { draftOf, fieldLabel, rendererOf } from "../../../settings/fields";
-import {
-  Button,
-  Crest,
-  Failure,
-  Group,
-  InFlight,
-  StatusBadge,
-} from "../../../ui";
+import { Button, Crest, Failure, Group, Switch } from "../../../ui";
 import { useWrite } from "../../../use-write";
 import { scopedSearch, useWorkspace } from "../../../workspace";
-import { INIT_NAMES, slotLabel } from "./copy";
+import { DONE_NAMES, INIT_NAMES, slotLabel } from "./copy";
 import { entryOf, type SetupData, setupQuery } from "./data";
 import { Deck, SetupPlace } from "./parts";
 import { leagueQuery } from "./reads";
 import { IceSheet } from "./sheet";
 import { Wired } from "./wired";
 
-const doneNames: Record<InitStep, string> = {
-  members: "Members loaded",
-  league: "League update requested",
-  panel: "Panel requested",
-  check: "Channels and roles checked",
-};
+const listed = new Intl.ListFormat("en-US");
+/** Without these roles a Captain and an Alternate are named on each team, so nothing is lost. */
+const PER_PLAYER = ["team.captains", "team.alternates"];
+
+/** When the weekly Ice Times post goes out for the first time. */
+function firstPost(data: SetupData) {
+  if (!data.modules.some((module) => module.id === "stick-puck" && module.on))
+    return;
+  const values = data.steps.find(
+    (step) => step.module === "stick-puck" && step.id === "schedule",
+  )?.values;
+  const zone = String(
+    data.steps.find((step) => step.module === "core" && step.id === "basics")
+      ?.values.timeZone || DEFAULT_TIMEZONE,
+  );
+  const [day, hour] = [Number(values?.postDay), Number(values?.postHour)];
+  if (!values || !Number.isInteger(day) || !Number.isInteger(hour)) return;
+  const now = Temporal.Now.zonedDateTimeISO(zone);
+  let post = now
+    .add({ days: (day - (now.dayOfWeek % 7) + 7) % 7 })
+    .withPlainTime({ hour });
+  if (Temporal.ZonedDateTime.compare(post, now) <= 0)
+    post = post.add({ days: 7 });
+  return dayAndTime(
+    post.epochMilliseconds / 1000,
+    now.epochMilliseconds / 1000,
+    zone,
+  );
+}
 
 export function finished(data: SetupData) {
   return (
@@ -65,14 +81,16 @@ export function findings(data: SetupData) {
     })),
   ].flatMap(({ slot, health, role }) => {
     if (health !== "missing" && health !== "cant-post") return [];
+    const lost =
+      ROLE_SLOT_COPY[slot as keyof typeof ROLE_SLOT_COPY]?.lost ?? "";
     // With no role set everyone can reserve, so there is nothing to report.
-    if (role && slot === "sharpening.reserve") return [];
+    if (role && (!lost || PER_PLAYER.includes(slot))) return [];
     const label = slotLabel(slot, role);
     if (!label) return [];
-    const channel = !role && check?.destinations?.[slot];
-    const name =
-      channel && data.channels.find((choice) => choice.id === channel)?.name;
-    const target = channel ? ` · ${name ? `#${name}` : UNKNOWN_CHANNEL}` : "";
+    const channel = check?.destinations?.[slot];
+    const name = data.channels.find((choice) => choice.id === channel)?.name;
+    const place = name ? `#${name}` : "its channel";
+    const lacking = check?.lacking?.[slot];
     const section = SECTIONS.find((item) =>
       item.fields.some(
         (field) => field.slot === slot && (field.kind !== "channel") === role,
@@ -91,11 +109,15 @@ export function findings(data: SetupData) {
       {
         key: `${role}:${slot}`,
         health,
-        label: label + target,
-        // A role that is not set is named with what nobody can do without it.
-        missed: role
-          ? ROLE_SLOT_COPY[slot as keyof typeof ROLE_SLOT_COPY]?.lost
-          : undefined,
+        label,
+        // The one fact: what nobody can do without the role, or what Discord keeps from the bot.
+        fact: role
+          ? lost
+          : health === "missing"
+            ? "No channel that Sharpen can see"
+            : lacking?.length
+              ? `Sharpen lacks ${listed.format(lacking)} in ${place}`
+              : `Sharpen can’t post in ${place}`,
         field,
         section: section.id,
       },
@@ -167,6 +189,9 @@ export function Finish({
     write.isPending || data.init.some((item) => item.status === "queued");
   const failed = data.init.some((item) => item.status === "failed");
   const complete = finished(data);
+  const [weekly] = useState(() => firstPost(data));
+  // What was pressed keeps its name until the work has stopped.
+  const [pressed, press] = useState("Set up");
   const checked = state("check")?.status === "done" && !dirty && !failed;
   const ready = checked && !running;
   const problems = dirty && !complete ? [] : findings(data);
@@ -230,7 +255,8 @@ export function Finish({
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "nearest", behavior: "instant" });
   }, [running, complete, restore, repair, write.error]);
-  const submit = () =>
+  const submit = () => {
+    press(action);
     send(
       ready
         ? { action: "setup-finish" }
@@ -240,6 +266,7 @@ export function Finish({
             panelChannelId: consent ? panel?.id : undefined,
           },
     );
+  };
   const close = () => {
     focusResult(null);
     setRepair(null);
@@ -250,11 +277,30 @@ export function Finish({
     ? findings(data).length
       ? "Setup saved"
       : "Setup complete"
-    : failed
-      ? "Setup interrupted"
-      : state("check")?.status === "done" && !dirty
-        ? "Check results"
-        : "Final checks";
+    : running
+      ? "Final checks"
+      : failed
+        ? "Setup interrupted"
+        : state("check")?.status === "done" && !dirty
+          ? "Check results"
+          : "Final checks";
+  const action = failed
+    ? "Try again"
+    : checked
+      ? "Finish"
+      : state("check")
+        ? "Recheck"
+        : "Set up";
+  const posts =
+    weekly &&
+    !["stick-puck.schedule", "stick-puck.dropIn"].every((slot) =>
+      problems.some((item) => item.key === `false:${slot}`),
+    ) ? (
+      <li key="first">
+        <strong>First Ice Times post</strong>
+        <span className="office-setup__when">{weekly}</span>
+      </li>
+    ) : null;
   const attention = problems.length > 0 && (
     <Group
       name="Needs attention"
@@ -273,19 +319,15 @@ export function Finish({
       }
     >
       <ul className="office-setup__faults">
-        {problems.map(({ key, label, missed, health, field, section }) => {
+        {problems.map(({ key, label, fact, field, section }) => {
           const fix =
             field.kind === "channel" ? "Change channel" : "Change role";
           return (
             <li key={key}>
               <strong>{label}</strong>
-              {missed && <small>{missed}</small>}
-              <StatusBadge status={health as keyof typeof SLOT_BADGE}>
-                {SLOT_BADGE[health as keyof typeof SLOT_BADGE]}
-              </StatusBadge>
+              <span>{fact}</span>
               {stepFor(field) && !complete ? (
                 <Button
-                  variant="quiet"
                   aria-label={`${fix}: ${label}`}
                   disabled={running}
                   onClick={() => edit(field)}
@@ -294,7 +336,7 @@ export function Finish({
                 </Button>
               ) : (
                 <Link
-                  className="button button--quiet"
+                  className="button"
                   aria-label={`${fix}: ${label}`}
                   to="/settings/$section"
                   params={{ section }}
@@ -356,57 +398,72 @@ export function Finish({
                 (!dirty || key !== "check") &&
                 !unfixed;
               const skipped = key === "panel" && checked && !done;
-              const Sign = done
-                ? Check
-                : item?.status === "failed"
-                  ? X
-                  : skipped || unfixed
-                    ? Minus
-                    : CircleDashed;
+              const working = item?.status === "queued";
+              // Nothing has happened yet, so no sign says that something did.
+              const Sign = working
+                ? RotateCw
+                : done
+                  ? Check
+                  : item?.status === "failed"
+                    ? CircleAlert
+                    : unfixed
+                      ? TriangleAlert
+                      : skipped
+                        ? Minus
+                        : null;
               return (
                 <li
                   key={key}
                   data-state={
-                    done ? "done" : unfixed ? "todo" : (item?.status ?? "todo")
+                    done
+                      ? "done"
+                      : unfixed
+                        ? "unfixed"
+                        : (item?.status ?? "todo")
                   }
                 >
-                  <Sign aria-hidden size={20} />
+                  {Sign && <Sign aria-hidden size={20} />}
                   {optional ? (
-                    <label>
-                      <strong>
-                        {INIT_NAMES.panel} in #{panel.name}
-                      </strong>
-                      <input
-                        type="checkbox"
-                        checked={consent}
-                        disabled={running}
-                        onChange={(event) => {
-                          approve(event.target.checked ? panel.id : null);
-                          write.reset();
-                        }}
-                      />
-                    </label>
+                    <Switch
+                      label={
+                        <span className="office-setup__choice">
+                          <strong>
+                            {INIT_NAMES.panel} in #{panel.name}
+                          </strong>
+                          <small>Players reserve sharpening there</small>
+                        </span>
+                      }
+                      checked={consent}
+                      disabled={running}
+                      onCheckedChange={(on) => {
+                        approve(on ? panel.id : null);
+                        write.reset();
+                      }}
+                    />
                   ) : (
                     <strong>
                       {done || (unfixed && item?.status === "done")
-                        ? doneNames[key]
+                        ? DONE_NAMES[key]
                         : skipped
-                          ? "Panel skipped"
+                          ? "No booking panel"
                           : INIT_NAMES[key]}
                     </strong>
                   )}
-                  {item?.status === "queued" && <InFlight>Working</InFlight>}
+                  {working && (
+                    <span className="office-setup__when" role="status">
+                      Working
+                    </span>
+                  )}
                   {item?.status === "failed" && (
-                    <>
-                      <StatusBadge status="failed" />
-                      {item.error && <p>{item.error}</p>}
-                    </>
+                    <p>{item.error || "Try again"}</p>
                   )}
                 </li>
               );
             })}
+            {checked && posts}
           </ul>
         )}
+        {complete && posts && <ul className="office-setup__checks">{posts}</ul>}
         {attention}
         {complete && (
           <nav className="office-setup__next" aria-label="Next">
@@ -455,13 +512,7 @@ export function Finish({
               disabled={running}
               onClick={submit}
             >
-              {failed
-                ? "Try again"
-                : checked
-                  ? "Finish"
-                  : state("check")
-                    ? "Recheck"
-                    : "Set up"}
+              {running ? pressed : action}
             </Button>
           )}
         </Deck>

@@ -26,7 +26,7 @@ from .planning import (
     View,
     plan_blocks,
 )
-from .transport import MAX_TOTAL, Transport
+from .transport import MAX_TOTAL, Session, Transport
 
 # A nominal block boundary need not be a video frame boundary. This is
 # acceptance slack for a short file, never credit for unrecorded time.
@@ -109,13 +109,18 @@ def _verify(probe: str, path: Path, block: Block) -> None:
 class LiveBarn:
     """Use one client per authorized job. The caller owns the cross-job reservation."""
 
-    def __init__(self, access_token: str, *, download_hosts: tuple[str, ...] = ()):
-        self._http = Transport(access_token, download_hosts)
+    def __init__(self, session: Session, *, download_hosts: tuple[str, ...] = ()):
+        self._http = Transport(session, download_hosts)
         self._pending: _Offer | None = None
         self._lock = Lock()
 
     def _remaining(self) -> int:
-        return allowance(self._http.api("/user/getAccount"))
+        try:
+            data = self._http.api("/user/getAccount")
+        except LiveBarnError as error:
+            error.step = "account"
+            raise
+        return allowance(data)
 
     def _media(
         self, location: Location, view: View, windows: tuple[Block, ...]

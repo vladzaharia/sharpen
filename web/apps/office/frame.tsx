@@ -271,7 +271,9 @@ export function OfficeFrame({
   const here = officeHere(scope, facts, pages, shownPath, shownSearch);
   // The office's front stays its front for a person it refuses: no Back there.
   const front =
-    !staff && pathname === "/dashboard" ? { ...bar, next: pathname } : bar;
+    !staff && pathname === "/dashboard"
+      ? { ...bar, first: undefined, next: pathname }
+      : bar;
   return (
     <div
       className={

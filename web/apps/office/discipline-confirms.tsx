@@ -170,7 +170,7 @@ export function Asked({
     >
       <p>
         {row.openEnded
-          ? `${name} sits out until the league rules.`
+          ? `${name} sits out until the league decides.`
           : `${name} sits out ${length}.`}
       </p>
       {review}

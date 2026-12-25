@@ -494,4 +494,7 @@ export type PlatformDeletion = {
   requestedAt: number;
   /** The account is gone, so the request may be marked fulfilled. */
   removed: boolean;
+  /** Who asked, while the account is there. */
+  name: string | null;
+  avatar: string | null;
 };

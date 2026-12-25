@@ -162,7 +162,7 @@ export async function run(h, size) {
     await t.page.getByText("1 of 3 served").first().waitFor();
     assert.equal(await appeal.count(), 1);
     await seat(/^Alex Wu/).click();
-    await words.getByText("Until the league rules").waitFor();
+    await words.getByText("Until the league decides").waitFor();
     await words.getByText("Appeal sent Nov 25").waitFor();
     assert.equal(await appeal.count(), 0);
     // Only the controls the reader may use answer.

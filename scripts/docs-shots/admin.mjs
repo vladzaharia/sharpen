@@ -270,7 +270,7 @@ const screens = [
     name: "league",
     path: "/league",
     role: "manager",
-    ready: (p) => button(p, "Update all").waitFor(),
+    ready: (p) => button(p, "Sync all").waitFor(),
     act: (p) => openMenu(p, "More", "Add from a file"),
     photo: { fit: true },
   },
@@ -306,7 +306,7 @@ const screens = [
       if (kind === "desktop") {
         await text(p, "Friday skills class").click();
         await p.getByRole("link", { name: "Event view" }).waitFor();
-      } else await button(p, "Import").waitFor();
+      } else await button(p, "Session tools").waitFor();
     },
     photo: { fit: true },
   },

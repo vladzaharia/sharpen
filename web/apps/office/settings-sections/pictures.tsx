@@ -1,14 +1,19 @@
+import { useQuery } from "@tanstack/react-query";
 import { BellOff, Hash, Moon } from "lucide-react";
 import {
   KIND_NAMES,
   POST_EXAMPLE,
   UNKNOWN_CHANNEL,
 } from "../../../../src/copy";
-import { clockParts } from "../../../../src/core/game-clock";
+import { clock, clockParts, dayLabel } from "../../../../src/core/game-clock";
+import { officeAccess } from "../../../../src/core/office";
+import { sessionStatus } from "../../../../src/session-state";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
+import { dashboardQuery } from "../../../client";
 import type { PageData } from "../../../settings/data";
 import { ownOf } from "../../../settings/data";
 import { Styles } from "../../../shell/styles";
+import { useWorkspace } from "../../../workspace";
 import { Example } from "../post-example";
 import type { Picture } from "./beside";
 import { Beside } from "./beside";
@@ -126,44 +131,103 @@ function Spine({ steps }: { steps: [string, string][] }) {
   );
 }
 
+/** "Last booking and first slot": moments that fall together share one line. */
+const together = (names: string[]) => {
+  const said =
+    names.length < 2
+      ? (names[0] ?? "")
+      : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return said.charAt(0).toUpperCase() + said.slice(1);
+};
+
+/** The next session on the calendar, from the read the menu already holds. */
+function useNextSession() {
+  const scope = useWorkspace();
+  const read = useQuery({
+    ...dashboardQuery(scope.guild),
+    enabled: !!scope.guild && officeAccess(scope).sharpening,
+  });
+  const now = Date.now() / 1000;
+  const next = read.data?.sessions
+    .filter(
+      (session) =>
+        session.startsAt > now && sessionStatus(session, now) !== "cancelled",
+    )
+    .sort((a, b) => a.startsAt - b.startsAt)[0];
+  return { next, now, zone: read.data?.settings.timeZone ?? DEFAULT_TIMEZONE };
+}
+
 function Bookings({ values }: { values: Values }) {
   const length = count(values, "slotMinutes");
   const most = count(values, "maxSlots");
   const book = count(values, "bookingCloseMinutes");
   const cancel = count(values, "cancellationCloseMinutes");
-  const before = (minutes: number) =>
-    minutes ? `${spanWords(minutes)} before` : "At the start";
-  const closes: [number, string][] = [];
-  if (cancel !== undefined) closes.push([cancel, "Last cancellation"]);
-  if (book !== undefined) closes.push([book, "Last booking"]);
+  const { next, now, zone } = useNextSession();
+  const slots = next?.capacity || most;
+  // Without a session ahead there is no clock time to give, only how long before its start.
+  const at = (minutes: number) =>
+    next
+      ? clock(next.startsAt - minutes * 60, zone)
+      : minutes
+        ? `${spanWords(minutes)} before`
+        : "Start";
+  const moments = new Map<number, string[]>();
+  const add = (minutes: number | undefined, what: string) => {
+    if (minutes === undefined) return;
+    moments.set(minutes, [...(moments.get(minutes) ?? []), what]);
+  };
+  add(cancel, "last cancellation");
+  add(book, "last booking");
+  add(0, "first slot");
   return (
     <>
+      {next && !!slots && (
+        <p className="office-extra__session">
+          {dayLabel(next.startsAt, now, zone)}, {slots}{" "}
+          {slots === 1 ? "slot" : "slots"}
+        </p>
+      )}
       <Spine
-        steps={[
-          ...closes
-            .sort(([a], [b]) => b - a)
-            .map(([minutes, what]): [string, string] => [
-              before(minutes),
-              what,
-            ]),
-          ["Start", "First slot"],
-        ]}
+        steps={[...moments]
+          .sort(([a], [b]) => b - a)
+          .map(([minutes, what]): [string, string] => [
+            at(minutes),
+            together(what),
+          ])}
       />
-      {!!length && !!most && most <= 60 && (
+      {!!length && !!slots && slots <= 60 && (
         <>
-          <div className="office-extra__rack" aria-hidden>
-            {Array.from({ length: most }, (_, at) => (
+          <ol className="office-extra__rack" aria-label="Slots">
+            {Array.from({ length: slots }, (_, slot) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: slots differ only by place
-              <span key={at} />
+              <li key={slot}>
+                <span aria-hidden />
+                {next
+                  ? clock(next.startsAt + slot * length * 60, zone).replace(
+                      / [AP]M$/,
+                      "",
+                    )
+                  : slot
+                    ? `+${slot * length}`
+                    : "Start"}
+              </li>
             ))}
-          </div>
+          </ol>
           <dl className="office-extra__facts">
-            <div>
-              <dt>
-                Longest session, {most} {most === 1 ? "slot" : "slots"}
-              </dt>
-              <dd>{spanWords(most * length)}</dd>
-            </div>
+            {next && (
+              <div>
+                <dt>Ends</dt>
+                <dd>{clock(next.startsAt + slots * length * 60, zone)}</dd>
+              </div>
+            )}
+            {!!most && (
+              <div>
+                <dt>
+                  Longest session, {most} {most === 1 ? "slot" : "slots"}
+                </dt>
+                <dd>{spanWords(most * length)}</dd>
+              </div>
+            )}
           </dl>
         </>
       )}
@@ -201,7 +265,7 @@ function Offers({ values }: { values: Values }) {
       {extra !== undefined && (
         <dl className="office-extra__facts">
           <div>
-            <dt>Offers</dt>
+            <dt>Who is offered</dt>
             <dd>{extra ? `Free slots and ${extra} more` : "Free slots"}</dd>
           </div>
         </dl>
@@ -267,7 +331,7 @@ export function sectionPicture(
         : "slotMinutes" in values
           ? { title: "A session", body: <Bookings values={values} /> }
           : "offerHoldDays" in values
-            ? { title: "Offers", body: <Offers values={values} /> }
+            ? { title: "Before a session", body: <Offers values={values} /> }
             : "postDay" in values
               ? {
                   title: POST_EXAMPLE.out,
