@@ -655,6 +655,40 @@
       ]
     ]
   },
+  "nudge": {
+    "sent": "Dec 16, 9:30 PM",
+    "lines": [
+      "### Ice Owls: 1 game to answer",
+      "**Thu 9:30 PM vs Northshore**",
+      "Iceplex, Rink 2, 9 in"
+    ],
+    "rows": [
+      [
+        {
+          "label": "In Thu",
+          "style": 3
+        },
+        {
+          "label": "Maybe Thu",
+          "style": 2
+        },
+        {
+          "label": "Out Thu",
+          "style": 2
+        }
+      ],
+      [
+        {
+          "label": "{{e:calendar}} Calendar",
+          "style": 2
+        },
+        {
+          "label": "{{e:reminder}} Reminders",
+          "style": 2
+        }
+      ]
+    ]
+  },
   "answered": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",

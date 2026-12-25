@@ -123,6 +123,28 @@ const room =
       );
       refreshRoom(sql, gameId);
     });
+/** Pucks on Moreau, and the plan Hollander saved for Tuesday. */
+const planned: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    const now = Math.floor(Date.now() / 1000);
+    saveDutiesOn(sql, TEAM, ["pucks"], now);
+    setDuty(
+      sql,
+      { personId: "Hollander", rank: () => "captain" },
+      "practice",
+      "pucks",
+      "Moreau",
+      now,
+    );
+    sql.exec(
+      `INSERT INTO hone_skates (id,team_id,owner,owner_person,staff,plan,at)
+       SELECT 'tuesday', ?1, discord_id, person_id, 1, ?2, 0
+       FROM profiles WHERE person_id='Hollander'`,
+      TEAM,
+      JSON.stringify({ on: clock("2026-12-29T20:15"), drills: [0, 1, 2] }),
+    );
+    sql.exec("INSERT INTO hone_skaters VALUES ('tuesday','Moreau')");
+  });
 /** A sub goalie who was asked and said yes. */
 const cole: Add = (bench) =>
   bench.inServer((_, sql) => {
@@ -342,7 +364,7 @@ export default [
   scene(
     "02",
     "Your night",
-    practice(later("2026-12-29T18:45", room("3", "practice"))),
+    practice(planned, later("2026-12-29T18:45", room("3", "practice"))),
     direct,
   ),
 ] satisfies Scene[];

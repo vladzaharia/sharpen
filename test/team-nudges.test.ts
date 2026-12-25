@@ -15,11 +15,16 @@ import {
 import { REMINDER_LEVELS, RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
-import { answeredForMessage, movedMessage } from "../src/team/dm-messages";
+import {
+  answeredForMessage,
+  type DmGame,
+  movedMessage,
+} from "../src/team/dm-messages";
 import { nextGame } from "../src/team/game-discord";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
+import { nightMessage } from "../src/team/night-dm";
 import {
   forgetUnsent,
   gameDayDueAt,
@@ -2664,5 +2669,51 @@ describe("games to answer, all in one message", () => {
     await plan();
     await tick();
     expect(posts()).toHaveLength(0);
+  });
+});
+
+describe("his night at practice", () => {
+  const starts = utc("2030-01-02T04:15:00Z");
+  let id = "";
+  const read = () =>
+    inServer((core) =>
+      text(
+        nightMessage(
+          core,
+          {
+            id,
+            team_id: "t1",
+            team_name: "Owls",
+            kind: "practice",
+            starts_at: starts,
+            time_zone: "America/Los_Angeles",
+            rink: "Harbor Ice, Rink 1",
+            opponent: "",
+          } as DmGame,
+          pa.id,
+        ),
+      ),
+    );
+
+  it("names the rink, and a Captain's plan only when one is set", async () => {
+    await seed();
+    id = await game(starts);
+    expect(await read()).toContain("Harbor Ice, Rink 1");
+    expect(await read()).not.toContain("plan");
+    await inServer((_, sql) => {
+      sql.exec("UPDATE people SET name='Kim Hollander' WHERE id=?", pb.id);
+      sql.exec(
+        `INSERT INTO hone_skates (id,team_id,owner,owner_person,staff,plan,at)
+         VALUES ('s1','t1',?,?,1,?,0)`,
+        pb.discord,
+        pb.id,
+        JSON.stringify({ on: starts, drills: [0, 1] }),
+      );
+      sql.exec("INSERT INTO hone_skaters VALUES ('s1',?)", pa.id);
+    });
+    const said = await read();
+    expect(said).toContain("Kim's plan");
+    expect(said).toMatch(/\d+ minutes/);
+    expect(said).toContain("section=shared");
   });
 });

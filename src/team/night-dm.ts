@@ -10,6 +10,8 @@ import { nameOf, numberOf } from "../people/facts";
 import { yoursPicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
 import type { Message } from "../protocol";
+import { playerPaths } from "../core/player-paths";
+import { summaries } from "../training/summary";
 import { type AnswerRow, isLate, leavesEarly } from "./availability";
 import { type DmGame, dmId, remindersButton } from "./dm-messages";
 import { gameDuties } from "./duties";
@@ -89,6 +91,39 @@ const guideButton = (core: Core, game: DmGame) => {
     : undefined;
 };
 
+/** The plan a Captain or an Alternate saved for this practice, with him in it. */
+function practicePlan(core: Core, game: DmGame, personId: string) {
+  const row = core.storage.sql
+    .exec<{ owner_person: string; plan: string }>(
+      `SELECT s.owner_person, s.plan FROM hone_skates s
+       WHERE s.team_id=?1 AND s.staff=1 AND s.plan<>'null'
+         AND json_extract(s.plan,'$.on')=?2
+         AND (s.owner_person=?3 OR EXISTS
+           (SELECT 1 FROM hone_skaters m WHERE m.skate=s.id AND m.person_id=?3))
+       ORDER BY s.at DESC, s.id DESC LIMIT 1`,
+      game.team_id,
+      game.starts_at,
+      personId,
+    )
+    .toArray()[0];
+  if (!row) return undefined;
+  const { drills } = JSON.parse(row.plan) as { drills: number[] };
+  const minutes = drills.reduce((sum, i) => sum + (summaries[i]?.minutes ?? 0), 0);
+  return {
+    title: `${name(nameOf(core.storage.sql, row.owner_person).split(" ")[0] ?? "")}'s plan`,
+    minutes,
+  };
+}
+
+const planButton = (core: Core, game: DmGame, title: string) => {
+  const guildId = core.storage.kv.get<string>("guild-id");
+  if (!guildId) return undefined;
+  const url = new URL(webUrl(playerPaths.hone, guildId));
+  url.searchParams.set("team", game.team_id);
+  url.searchParams.set("section", "shared");
+  return press("openplan", url.href, { label: title });
+};
+
 /** The game and its rink in one line, which the picture does not say. */
 const gameFact = (game: DmGame): Fact => [
   "rink",
@@ -122,16 +157,24 @@ export function nightMessage(
   const when = practice
     ? `on the ice ${clock(game.starts_at, game.time_zone)}`
     : `dressed by ${clock(game.starts_at - DRESSED_BEFORE, game.time_zone)}`;
+  // A practice names its room beside the rink.
   const say = `${name(game.team_name)}: ${
-    out ? "you are out" : [when, room].filter(Boolean).join(", ")
+    out ? "you are out" : [when, !practice && room].filter(Boolean).join(", ")
   }`;
   const duties = gameDuties(sql, game.id)
     .filter((duty) => duty.personId === personId)
     .map(({ duty }): Fact => [`duty_${duty}`, "", DUTY_YOURS[duty]]);
+  const plan = practice && !out ? practicePlan(core, game, personId) : undefined;
+  const where = [game.rink.trim() && name(game.rink.trim()), room]
+    .filter(Boolean)
+    .join(", ");
   const facts: (Fact | false | undefined)[] = out
     ? [gameFact(game)]
     : [
+        practice && !!where && ["rink", "", where],
+        practice && kitFact(game, false),
         place.fact,
+        !!plan?.minutes && ["drill", plan.title, `${plan.minutes} minutes`],
         ...duties,
         !!mine &&
           isLate(mine.timing) && [
@@ -141,15 +184,20 @@ export function nightMessage(
           ],
         !!mine &&
           leavesEarly(mine.timing) && ["answer_early", "", "Leaves early"],
-        kitFact(game, false),
-        gameFact(game),
+        !practice && kitFact(game, false),
+        !practice && gameFact(game),
       ];
   const guildId = core.storage.kv.get<string>("guild-id") ?? "";
   const id = (action: string) => dmId(guildId, `gd:${game.id}`, action);
   const guide = guideButton(core, game);
+  const planned = plan && planButton(core, game, plan.title);
   const answers = out
     ? [press("in", id("in"))]
-    : [press("late", id("late")), press("drop", id("out"))];
+    : [
+        press("late", id("late")),
+        press("drop", id("out")),
+        ...(planned ? [planned] : []),
+      ];
   // After puck drop there is nothing left to answer; only the way in stays.
   const buttons =
     given.now !== undefined && given.now >= game.starts_at

@@ -28,6 +28,7 @@ import {
   phoneClearedMessage,
   phoneSetMessage,
   testDmMessage,
+  toAnswerMessage,
 } from "../src/team/dm-messages";
 import { sheetAlertText } from "../src/team/league/sheet";
 import { nightMessage } from "../src/team/night-dm";
@@ -435,6 +436,10 @@ function reminders() {
         position: null,
       }),
       at,
+    ),
+    nudge: guideMessage(
+      toAnswerMessage(guildId, game.team_name, [{ game, in: 9 }], []),
+      starts - day,
     ),
     answered: guideMessage(
       answeredForMessage(game, guildId, "in", {
