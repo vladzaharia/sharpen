@@ -179,6 +179,18 @@ async function asked({ open, shot, noOverflow, url, origin }, size, serve) {
     name: `${names.length} asked to join`,
   });
   await count.waitFor();
+  // The line lies over the page, so on a phone the page starts below its second line.
+  if (size[0] === "phone") {
+    const line = await count.boundingBox();
+    const content = await t.page
+      .locator(".stride-season__hero > *")
+      .first()
+      .boundingBox();
+    assert.ok(
+      line.y + line.height <= content.y,
+      "the season line lies on the page's content",
+    );
+  }
   // The count, the headcount and Add player all fit: the actions go under.
   await noOverflow(t, "season line with requests");
   await count.click();
