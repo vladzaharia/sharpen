@@ -948,13 +948,13 @@ async function checkHomeSide(size, viewport) {
   await context.setOffline(false);
   await page.unroute(`${origin}/api/**`);
 
-  // Without the team module the staff editor stands in the same page.
+  // Without the team module the same page shows what the club keeps.
   await mockPlayer(page, origin, {
     apps: both,
     enabledModules: ["sharpening"],
   });
   await page.goto(`${home}&side=profile`);
-  await page.getByRole("textbox", { name: "Jersey number" }).waitFor();
+  await rows.first().waitFor();
   atMine();
   await title.waitFor();
   await page.screenshot({ path: `${output}/home-side-no-team-${size}.png` });
@@ -974,7 +974,7 @@ async function checkHomeSide(size, viewport) {
   await page.locator('.home-me [aria-busy="true"]').waitFor();
   const before = (await head.boundingBox()).width;
   release();
-  await page.getByRole("textbox", { name: "Jersey number" }).waitFor();
+  await rows.first().waitFor();
   assert.equal((await head.boundingBox()).width, before);
   await page.unroute(profile);
 
@@ -1011,7 +1011,7 @@ async function checkHomeSide(size, viewport) {
   for (const [title, label, mock] of [
     [
       "My profile",
-      "Hollow",
+      "Preferred hollow",
       {
         apps: both,
         enabledModules: ["sharpening"],
@@ -1037,6 +1037,7 @@ async function checkHomeSide(size, viewport) {
       await openMore(page);
       await headerLink(page, "My profile").click();
     }
+    if (title === "My profile") await openGroup(page, "Hollow");
     await page.getByRole("combobox", { name: label }).click();
     await page.getByRole("option").last().click();
     await kept(() => toApps.click());
