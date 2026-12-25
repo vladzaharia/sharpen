@@ -8,6 +8,7 @@ import {
 } from "react";
 import { drag, move } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
+import { monthAndYear } from "../../../src/core/game-clock";
 import { calendarGrid, dayButtonLabel } from "./dates";
 import type { CalendarItem, CalendarRange } from "./model";
 import { countWords, dayLeader } from "./words";
@@ -124,7 +125,7 @@ export function CalendarMonth({
         onKeyDown={keys}
       >
         <legend id={name} className="sr-only">
-          {selected.toLocaleString("en-US", { month: "long", year: "numeric" })}
+          {monthAndYear(selected)}
         </legend>
         {Array.from({ length: weeks * 7 }, (_, index) => {
           const date = Temporal.PlainDate.from(from).add({ days: index });

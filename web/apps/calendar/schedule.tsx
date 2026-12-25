@@ -469,7 +469,7 @@ export function Calendar({
               ) : (
                 !incomplete && (
                   <Nothing
-                    name={view === "month" ? "" : weekWords(day)}
+                    name={view === "month" ? "" : weekWords(day, range.today)}
                     lines={
                       filtered || filters.mode === "asks"
                         ? ["No match"]
