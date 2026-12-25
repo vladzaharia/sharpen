@@ -15,9 +15,19 @@
   .office-team-form__pair input[type="color"] {
     inline-size: 100%;
   }
-  .office-team-form__delete {
-    justify-self: start;
+  /* The last row of the form, on the edge of the fields above it. */
+  .office-team-form > .office-team-form__delete {
+    justify-content: start;
+    inline-size: 100%;
+    min-block-size: 56px;
+    margin: 0;
     padding-inline: 0;
+    border: 0;
+    border-block-start: 1px solid var(--rule);
+    border-radius: 0;
+  }
+  .office-team-form__pair input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 0;
   }
 
   .office-team-form__logo {
