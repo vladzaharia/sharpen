@@ -1404,7 +1404,7 @@ async function feeds(browser, origin, output) {
   await line(page, /Drop-in/)
     .first()
     .waitFor();
-  await page.getByText("Couldn’t load that.").first().waitFor();
+  await page.getByText("Couldn’t load the calendar").first().waitFor();
   assert.equal(query(page).get("teams"), "t1");
   await shot(page, output, "plans-unavailable");
   await button(page, "Next week").click();

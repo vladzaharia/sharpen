@@ -179,6 +179,14 @@
   .hone-plan__begin > .button {
     inline-size: 100%;
   }
+  .hone-plan__begin[data-waits] {
+    visibility: hidden;
+  }
+  ul.hone-plan__begin {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    padding: 0;
+    list-style: none;
+  }
 
   /* Drills that still fit. */
   .hone-plan__picks {

@@ -171,7 +171,7 @@ async function checkSections(page, payload) {
     /^Duties/,
     /^Credits/,
     /^Blocked people/,
-    "Report",
+    "Report abuse",
     "Account",
   ])
     await rows.getByRole("link", { name }).waitFor();
@@ -900,7 +900,10 @@ async function emptyPreferences(browser, origin) {
     }
     // The last position stays on, and pressing it says what to do instead.
     await position("Center").click();
-    await page.getByText("Turn sub requests off instead").first().waitFor();
+    await page
+      .getByText("Keep one position, or turn sub requests off")
+      .first()
+      .waitFor();
     assert.ok(await position("Center").isChecked());
     assert.equal(state.actions.length, 3);
     // At the end of the list a toast can obscure the Goalie switch.

@@ -105,7 +105,10 @@ export function SubRequests({ data }: { data: Mine }) {
                     p === position ? enabled : on.includes(p),
                   );
                   if (!picks.length)
-                    return toast("Turn sub requests off instead", "neutral");
+                    return toast(
+                      "Keep one position, or turn sub requests off",
+                      "neutral",
+                    );
                   void setAt(picks.length === SUB_AT.length ? [] : picks);
                 }}
               />

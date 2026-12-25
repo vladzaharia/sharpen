@@ -6,7 +6,7 @@ import { Failure } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { DOWNLOAD_CALENDAR } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
-import { ApiError, embedded, endpoint } from "../../client";
+import { ApiError, embedded, endpoint, isRefusal } from "../../client";
 import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
 import { teamField } from "../../parts/season/results";
 import { SeasonPick } from "../../parts/season/top";
@@ -262,7 +262,11 @@ export function GamesPage() {
             {waiting ? (
               <PlayerLoading hero={false} />
             ) : games.isError ? (
-              <Failure error={games.error} retry={() => void games.refetch()} />
+              <Failure
+                error={games.error}
+                what={isRefusal(games.error) ? undefined : "games"}
+                retry={() => void games.refetch()}
+              />
             ) : (
               <GameClock value={games.data.serverClock}>
                 <Upcoming data={games.data} />
