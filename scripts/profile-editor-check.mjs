@@ -26,9 +26,6 @@ export async function checkProfileEditors({
   const booked = jordan.reservations;
   jordan.reservations = profile.reservations;
   target.reservations = profile.reservations;
-  // The session's list has to hold the same booking, or the pair asks for the latest one.
-  const booked = jordan.reservations;
-  jordan.reservations = target.reservations;
   const viewer = structuredClone(profile);
   const operator = true;
   let manager = true;
