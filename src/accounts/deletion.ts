@@ -186,7 +186,7 @@ export async function deletionRequests(
     WHERE d.fulfilled_at IS NULL ORDER BY d.requested_at, d.id LIMIT ? OFFSET ?`),
     ({ image, ...row }) => ({
       ...row,
-      avatar: avatarHashOf(image),
+      avatar: avatarHashOf(image) ?? null,
       removed: Boolean(row.removed),
     }),
   );
