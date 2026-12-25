@@ -101,10 +101,16 @@ export const partView = (
   context: TeamContext,
   game: CardGame,
   on: GamePart,
-  given: { done?: string; body: Parameters<typeof view>[0]["body"] },
+  given: {
+    done?: string;
+    /** "denied" where what was asked for did not happen. */
+    mark?: "denied";
+    body: Parameters<typeof view>[0]["body"];
+  },
 ): Message =>
   view({
     done: given.done,
+    mark: given.mark,
     body: [...given.body, parts(context.core.storage.sql, game, on)],
     ways: under(context, "everything"),
   });

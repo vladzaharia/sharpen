@@ -298,4 +298,12 @@ describe("the Captain's duties in Discord", () => {
       await shown(bench);
       expect(said(bench)).not.toContain(`${id("set-duty")}:`);
     }, duties));
+
+  it("does not mark a refusal as done", () =>
+    on(async (bench) => {
+      await shown(bench);
+      await press(bench, "set-duty:beer", ["Hollander.99"]);
+      expect(said(bench)).not.toContain("sharpen_complete");
+      expect(said(bench)).toContain("sharpen_denied");
+    }, duties));
 });

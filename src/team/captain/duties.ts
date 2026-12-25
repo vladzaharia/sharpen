@@ -26,7 +26,7 @@ const isDuty = (value: string): value is Duty =>
 export function dutiesView(
   context: TeamContext,
   game: CardGame,
-  { focus, done }: { focus?: Duty; done?: string } = {},
+  { focus, done, mark }: { focus?: Duty; done?: string; mark?: "denied" } = {},
 ): Message {
   const sql = context.core.storage.sql;
   const named = people(sql, game.team_id);
@@ -96,6 +96,7 @@ export function dutiesView(
     : dutyWords.head(when(game));
   return partView(context, game, "duties", {
     done,
+    mark,
     body: [
       text(`### ${head}`),
       text(
@@ -147,7 +148,11 @@ export const DUTY_HANDLERS: Partial<Record<string, TeamHandler>> = {
           if (!(error instanceof InputError)) throw error;
           return show(
             context,
-            dutiesView(context, game, { focus: duty, done: error.message }),
+            dutiesView(context, game, {
+              focus: duty,
+              done: error.message,
+              mark: "denied",
+            }),
           );
         }
         return show(

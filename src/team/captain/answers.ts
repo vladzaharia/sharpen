@@ -53,7 +53,12 @@ import { allowed, gid, isOpen, nowSeconds, partView, show, when } from "./part";
 
 /** A row of the list under the roll that only the waitlist and the maximum need. */
 export type Seats = (context: TeamContext, game: CardGame) => Part | undefined;
-type Roll = { done?: string; seats?: Seats; from?: number };
+type Roll = {
+  done?: string;
+  mark?: "denied";
+  seats?: Seats;
+  from?: number;
+};
 
 /** What Discord takes in one list. */
 const NAMES = 25;
@@ -171,7 +176,7 @@ function answerForPick(
 export function rollView(
   context: TeamContext,
   game: CardGame,
-  { done, seats, from }: Roll = {},
+  { done, mark, seats, from }: Roll = {},
 ): Message {
   const { core } = context;
   const sql = core.storage.sql;
@@ -219,6 +224,7 @@ export function rollView(
   const extra = open ? seats?.(context, game) : undefined;
   return partView(context, game, "roll", {
     done,
+    mark,
     body: [
       text(
         `### ${call ? captainWords.call(roll.who(call.id), call.phone ?? "") : head}`,
@@ -463,7 +469,9 @@ export const remindAll =
             : result.at > now
               ? captainWords.held(result.at)
               : captainWords.reminded(ready.map(roll.who));
-      return show(context, rollView(context, game, { done, seats }));
+      const mark =
+        result.season || result.quiet || !result.queued ? "denied" : undefined;
+      return show(context, rollView(context, game, { done, mark, seats }));
     });
   };
 
