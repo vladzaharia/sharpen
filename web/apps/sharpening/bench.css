@@ -469,7 +469,7 @@
 
   /* Rows of finished pairs, of namesakes and of sessions */
   .grind-bench__switch h3 {
-    margin: 12px 0 0;
+    margin: 12px 0 8px;
     font: 800 var(--t-small) / 1.2 var(--body);
     color: var(--muted);
   }
@@ -528,6 +528,10 @@
     border-radius: var(--radius);
     background: var(--snow);
     color: var(--ground);
+  }
+  .grind-bench__switch button[aria-current] .nr-day,
+  .grind-bench__switch button[aria-current] .nr-day b {
+    color: inherit;
   }
   .grind-bench__switch {
     display: grid;
