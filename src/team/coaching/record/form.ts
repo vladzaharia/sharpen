@@ -131,12 +131,7 @@ export type Play = {
 };
 /** Each has a line in PARTS. */
 export type PartName =
-  | "places"
-  | "movement"
-  | "paths"
-  | "shifts"
-  | "clock"
-  | "plays";
+  "places" | "movement" | "paths" | "shifts" | "clock" | "plays";
 /** A part's files by minute, one file at 0. Unknown on purpose: ask openRecord. */
 export type Loaded = Partial<Record<PartName, Record<number, unknown>>>;
 

@@ -145,12 +145,14 @@ def _taken(wrong: int, true: int) -> float:
 def _roster(walks: list[Walk]) -> Row:
     """The numbers of this film, as often as they were read well."""
     worth: dict[Name, float] = defaultdict(float)
-    for w in walks:
+    for w in sorted(walks, key=lambda w: w.side is None):
         for b in bursts(w.reads) if not w.closed else ():
             if b.reads >= 3:
-                sides: tuple[Side, ...] = (w.side,) if w.side else ("a", "b")
+                # Nobody knows the side: that of a player of this number, or either.
+                both: tuple[Side, ...] = ("a", "b")
+                sides = (w.side,) if w.side else [s for s in both if (s, b.number) in worth] or both
                 for s in sides:
-                    worth[s, b.number] += right(b.reads) * min(b.reads, 20) / len(sides)
+                    worth[s, b.number] += right(b.reads) * min(b.reads, 20)
     least = max(5.0, 0.03 * max(worth.values(), default=0))
     ids: list[Name] = sorted(
         (i for i, v in worth.items() if v >= least), key=lambda i: (i[0] or "", i[1] or 0)
@@ -342,6 +344,8 @@ class _Net:
         self.dice = np.random.default_rng(seed)
         size = self.size
         sides = [_of_side(w, row) for w in walks]
+        if all(w.side is None for w in walks):  # Nobody told us any, so it means nothing.
+            sides = [np.zeros(len(row.ids))] * len(walks)
         evidence = []
         for p in pieces:
             w = walks[p.walk]
@@ -846,7 +850,7 @@ class _Drawn:
             way[:, 0],
             len(good),
         )
-        return np.rint(100 * said).astype(int).tolist()
+        return np.minimum(99, np.rint(100 * said)).astype(int).tolist()
 
     def parts(self, walks: list[Walk]) -> list[list[int]]:
         """Path, first and last moment. Stretches of one path that touch are one."""
@@ -872,28 +876,42 @@ class _Drawn:
         return gaps
 
 
+type _Busy = dict[int, list[tuple[Side, int, int]]]
+
+
+def _free(busy: _Busy, name: Name, on: int, off: int) -> bool:
+    """Nobody of this side has the number then. A side nobody knows may be any."""
+    side, number = name
+    return number is None or not any(
+        on <= b and a <= off and (s == side or None in (s, side)) for s, a, b in busy[number]
+    )
+
+
 def _names(
-    chains: list[list[int]], net: _Net, who: Floats
-) -> tuple[list[Name], dict[Name, list[tuple[int, int]]]]:
-    """At one moment a number stands on one player of a side: the one it is surest on."""
+    chains: list[list[int]], net: _Net, walks: list[Walk], who: Floats
+) -> tuple[list[tuple[Name, int]], _Busy]:
+    """Side, number and its place in the list. At one moment a number stands on one player
+    of a side: the one it is surest on."""
     row, pieces = net.row, net.pieces
     best = [int((net.raw[c].sum(0) + row.prior).argmax()) for c in chains]
     proof = [
         sum(float(who[p, b]) * len(pieces[p].x) for p in c)
         for c, b in zip(chains, best, strict=True)
     ]
-    busy: dict[Name, list[tuple[int, int]]] = defaultdict(list)
-    names: list[Name] = [(None, None)] * len(chains)
+    busy: _Busy = defaultdict(list)
+    names: list[tuple[Name, int]] = [((None, None), 0)] * len(chains)
     for k in sorted(range(len(chains)), key=lambda k: -proof[k]):
         side, number = row.ids[best[k]]
+        if all(walks[pieces[p].walk].side is None for p in chains[k]):
+            side = None  # A guess is not a side.
         if number is not None:
             on, off = pieces[chains[k][0]].on, pieces[chains[k][-1]].off
             reads = sum(n == number for p in chains[k] for _, n in pieces[p].reads)
-            if reads < ENOUGH or any(on <= b and a <= off for a, b in busy[side, number]):
+            if reads < ENOUGH or not _free(busy, (side, number), on, off):
                 number = None
             else:
-                busy[side, number].append((on, off))
-        names[k] = side, number
+                busy[number].append((side, on, off))
+        names[k] = (side, number), best[k]
     return names, busy
 
 
@@ -914,10 +932,9 @@ def solve(
     net = _Net(walks, pieces, row, doors, end, links, seed)
     chains, who, same = net.solve()
     chains = [part for c in chains for part in _whole(c, pieces, length, width)]
-    names, busy = _names(chains, net, who)
-    index = {name: k for k, name in enumerate(row.ids)}
+    names, busy = _names(chains, net, walks, who)
     out: list[_Drawn] = []
-    for c, (side, number) in zip(chains, names, strict=True):
+    for c, ((side, number), me) in zip(chains, names, strict=True):
         some = [pieces[k] for k in c]
         deep = max(
             doors.boards(x, y)
@@ -929,14 +946,17 @@ def solve(
         some, c = _trim(some, c, doors, side)
         if number is not None and not any(n == number for p in some for _, n in p.reads):
             number = None
-        me = index[side, number] if number is not None else None
-        chance = [float(same[k] if me is None else who[k, me]) for k in c]
+        chance = [float(same[k] if number is None else who[k, me]) for k in c]
         one = _Drawn(side, number, some, chance)
         one.draw(length, width)
-        others = [s for s in busy.get((side, number), []) if not s[0] <= some[0].on <= s[1]]
-        one.lead(doors, end, others if number is not None else [])
+        others = [
+            (a, b)
+            for s, a, b in (busy[number] if number is not None else ())
+            if (s == side or None in (s, side)) and not a <= some[0].on <= b
+        ]
+        one.lead(doors, end, others)
         if number is not None:
-            busy[side, number].append((min(one.way), max(one.way)))
+            busy[number].append((side, min(one.way), max(one.way)))
         out.append(one)
     out.sort(key=lambda s: (min(s.way), walks[s.some[0].walk].id))
     shifts: list[Shift] = []

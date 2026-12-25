@@ -43,6 +43,8 @@ export interface Carried {
   at(path: number, at: number): Said;
   /** The same for a shift, also where no path goes on. */
   of(shift: number, at: number): Said;
+  /** The number carried over the whole shift: only then does its own `sure` count. */
+  whole(shift: number): number | null;
   path(shift: number, at: number): number | null;
   /** Everybody on the ice. Where nobody saw them: hollow, on the likely way. */
   show(shift: number, at: number): (Spot & { as: Known }) | null;
@@ -246,6 +248,7 @@ export function carry(
       if (!shift || !inside(shift.on, shift.off, m)) return nobody(null);
       return said(wears.get(id) ?? NOBODY, shift, carried.path(id, at), m);
     },
+    whole: (id) => wears.get(id)?.one?.[1] ?? null,
     path(id, at) {
       const m = moment(at);
       return (
@@ -287,11 +290,6 @@ export function sentShifts(
   rows: readonly NumberRow[],
   record: GameRecord,
 ): Shift[] {
-  const { of } = carry(record, shifts, rows);
-  return shifts.map((s) => {
-    let told = false;
-    for (let m = s.on; m <= s.off && !told; m++)
-      told = of(s.id, m / RATE).number !== null;
-    return told ? s : { ...s, sure: [] };
-  });
+  const { whole } = carry(record, shifts, rows);
+  return shifts.map((s) => (whole(s.id) === null ? { ...s, sure: [] } : s));
 }

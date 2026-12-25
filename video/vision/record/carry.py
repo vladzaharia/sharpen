@@ -175,6 +175,11 @@ class Carried:
             return Said(None, None, None, None, False, ())
         return self._said(self._worn[shift], one, self.path(shift, at), moment)
 
+    def whole(self, shift: int) -> int | None:
+        """The number carried over the whole shift: only then does the shift's own sure count."""
+        worn = self._worn.get(shift)
+        return worn.one.number if worn and worn.one else None
+
     def path(self, shift: int, at: float) -> int | None:
         moment = self._moment(at)
         one = self._shifts.get(shift)
