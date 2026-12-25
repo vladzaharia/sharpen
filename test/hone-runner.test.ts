@@ -47,6 +47,7 @@ import {
   videoJobs,
   withdraw,
 } from "../src/team/coaching/jobs";
+import type { Head } from "../src/team/coaching/record/form";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type {
   ReplayManifest,
@@ -73,6 +74,7 @@ import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { liveWeights } from "../src/team/coaching/weights";
 import { teamModule } from "../src/team/module";
 import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
+import madeUp from "./fixtures/record/made-up.json";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { outbound } from "./setup";
@@ -4081,6 +4083,108 @@ describe("Hone+ replay transfer", () => {
     },
   );
 
+  describe("the game's record", () => {
+    const head = madeUp.head as unknown as Head;
+    const rows = [[1, 18, 9, 3, 95, 50, 690]];
+    const sent = Object.entries(madeUp.files).flatMap(([part, minutes]) =>
+      Object.entries(minutes).map(
+        ([n, text]) =>
+          [
+            `/record/${part}/${n}`,
+            Uint8Array.from(atob(text), (c) => c.charCodeAt(0)),
+          ] as const,
+      ),
+    );
+    async function reviewed() {
+      const h = await setup();
+      await launch(h);
+      offerReplay(h, manifest(true, 1), complete(0));
+      h.host.status = {
+        ...(h.host.status as object),
+        record: head,
+        numbers: rows,
+      } as typeof h.host.status;
+      for (const [path, data] of sent)
+        h.host.responses.set(
+          path,
+          () =>
+            new Response(data, {
+              headers: { "Content-Length": String(data.byteLength) },
+            }),
+        );
+      return h;
+    }
+    const kept = () =>
+      db((sql) =>
+        sql
+          .exec("SELECT path,number FROM hone_paths ORDER BY path,first")
+          .raw<[number, number | null]>()
+          .toArray(),
+      );
+    const recordKeys = async (h: Harness) =>
+      (await replayKeys(ownPrefix(h))).filter((k) => k.startsWith("record/"));
+    const replayOf = (h: Harness) =>
+      db(
+        (sql) =>
+          JSON.parse(
+            sql
+              .exec<{ coverage: string }>(
+                "SELECT coverage FROM hone_jobs WHERE id=?",
+                h.ticket.id,
+              )
+              .one().coverage,
+          ).replay,
+      );
+
+    it("is kept beside the film, with its numbers in the table", async () => {
+      const h = await reviewed();
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "complete" });
+      expect(await replayOf(h)).toMatchObject({ record: true });
+      expect(await recordKeys(h)).toHaveLength(sent.length + 1);
+      expect(await kept()).toEqual([[1, 18]]);
+      expect(await replayKeys(ownPrefix(h))).not.toContain("sightings.json");
+      await closed(h);
+    });
+
+    it("is left out whole when a file is wrong, and the review stays", async () => {
+      const h = await reviewed();
+      h.host.responses.delete("/record/clock/0");
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "complete" });
+      expect(await replayOf(h)).not.toHaveProperty("record");
+      expect(await recordKeys(h)).toEqual([]);
+      expect(await replayKeys(ownPrefix(h))).toContain("0.mp4");
+      await closed(h);
+    });
+
+    it("is thrown away when somebody is forgotten while it is taken", async () => {
+      const h = await reviewed();
+      const last = h.host.responses.get("/record/plays/0") as () => Response;
+      h.host.responses.set(
+        "/record/plays/0",
+        () => new Response(null, { status: 503 }),
+      );
+      await h.step();
+      expect(await recordKeys(h)).not.toEqual([]);
+      await db((sql) => {
+        sql.exec(
+          `INSERT INTO hone_forgotten(team_id,film,number,color,at)
+            SELECT team_id,'game-'||coalesce(game_id,id),18,9,0 FROM hone_jobs WHERE id=?`,
+          h.ticket.id,
+        );
+      });
+      await evictDurableObject(h.stub);
+      h.host.responses.set("/record/plays/0", last);
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "complete" });
+      expect(await replayOf(h)).not.toHaveProperty("record");
+      expect(await recordKeys(h)).toEqual([]);
+      expect(await kept()).toEqual([]);
+      await closed(h);
+    });
+  });
+
   it("requests Pano when a reservation made by an earlier client is resumed", async () => {
     const h = await setup();
     await db((sql) => {
@@ -5215,7 +5319,11 @@ describe("Recording balance and media delivery", () => {
           action: "check",
           delivery: true,
         }),
-      ).toEqual({ state: "reserved", allowed: false });
+      ).toEqual({
+        state: "reserved",
+        allowed: false,
+        revision: expect.any(String),
+      });
       await h.start();
       await h.step();
       if (phase !== "prelaunch") await h.step();
@@ -6221,6 +6329,15 @@ describe("Open ice runner", () => {
   // after the chosen tick in a 15-second part.
   // An unknown color remains a jump only, never an identity.
   type Print = [number: number, color: number];
+  /** A map as it is stored: without the sweater numbers. */
+  const unnumbered = (map: ReturnType<typeof tracksAt>) =>
+    map.map(([a, b, c, d, spots]) => [
+      a,
+      b,
+      c,
+      d,
+      spots && spots.map((spot) => spot.with(14, null)),
+    ]);
   function tracks(h: Harness, part: number, ...prints: Print[]) {
     return tracksAt(h, part, 0, ...prints);
   }
@@ -6418,7 +6535,6 @@ describe("Open ice runner", () => {
         "1.json",
         "1.mp4",
         "index.json",
-        "sightings.json",
       ]);
       expect(replayRequests(h)).toEqual([
         "/replay/0.mp4",
@@ -6434,11 +6550,11 @@ describe("Open ice runner", () => {
         lens: [-1, 20, 0.7],
       });
       expect(await (await playback(h, captain, "sightings=1")).json()).toEqual(
-        jumps,
+        [],
       );
       expect(
         await (await playback(h, peer, "part=0&map=1&tracks=1")).json(),
-      ).toEqual(first);
+      ).toEqual(unnumbered(first));
       const claimed = await session(peer, {
         action: "match",
         version: other.version,
