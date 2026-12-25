@@ -6,7 +6,6 @@ import {
   MessageSquare,
   PartyPopper,
   Plus,
-  TriangleAlert,
   Undo2,
   Users,
 } from "lucide-react";
