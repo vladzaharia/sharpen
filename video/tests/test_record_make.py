@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import tempfile
 import unittest
@@ -38,7 +39,9 @@ def _skater(seed: int, x: float, reach: float = 14) -> Path_:
 
     def at(t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         waves = [np.sin(w * t + p) for w, p in zip(turn, phase)]
-        return x + 0.75 * reach * waves[0] + 0.15 * reach * waves[1], y + 9 * waves[2] + 2 * waves[3]
+        return x + 0.75 * reach * waves[0] + 0.15 * reach * waves[1], y + 9 * waves[2] + 2 * waves[
+            3
+        ]
 
     return at
 
@@ -127,7 +130,9 @@ class StatedErrorTests(unittest.TestCase):
                 )
                 # The map itself is not exact either.
                 rink = _rink()
-                camera = Camera(-0.6, -47.8, 14.9, -0.0145, -0.33, 0.0103, CAMERA.pixel, 940.8, 1919.5)
+                camera = Camera(
+                    -0.6, -47.8, 14.9, -0.0145, -0.33, 0.0103, CAMERA.pixel, 940.8, 1919.5
+                )
                 rink = Rink("drawn", 1, PICTURE, camera, rink.sheet, (), dict(ERRORS))
                 errors = _errors(_unpacked(places(looks, rink, 120)), paths)
                 for how in "sw":
@@ -211,7 +216,9 @@ class GapTests(unittest.TestCase):
         crowd = {i + 1: _skater(i, (-60, 0, 60)[i % 3]) for i in range(42)}
         looks = _draw(crowd, _times(4), hidden=lambda i, at: i in (5, 9) and at > 2)
         rows = places(looks, _rink(), 4)[0]
-        self.assertEqual(sorted(r["id"] for r in rows), [i for i in range(1, 43) if i not in (5, 9)])
+        self.assertEqual(
+            sorted(r["id"] for r in rows), [i for i in range(1, 43) if i not in (5, 9)]
+        )
         moved = movement(looks, _rink(), 4)[0]
         self.assertEqual([r["id"] for r in moved], [r["id"] for r in rows])
 
@@ -302,11 +309,17 @@ class FormTests(unittest.TestCase):
                     for at, spots in looks[100 * n : 100 * n + 100]
                 ]
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
-            head, numbers = build(index, folder, _rink(), of, {})
+            reads = {1: [(12.345, 97)]}
+            head, numbers = build(index, folder, _rink(), of, {}, reads)
             out = folder / "record"
             self.assertEqual(numbers, [])
+            # The single readings are for the shifts and stay out of the files.
+            for file in out.rglob("*.gz"):
+                self.assertNotIn(b"12.345", gzip.decompress(file.read_bytes()))
             self.assertEqual(read_head((out / "head.json").read_bytes()), head)
-            self.assertEqual((head["v"], head["seconds"], head["rate"], head["looks"]), (1, 120, 10, 5))
+            self.assertEqual(
+                (head["v"], head["seconds"], head["rate"], head["looks"]), (1, 120, 10, 5)
+            )
             self.assertIn([100, 42.5], head["rink"]["dots"])
             self.assertEqual(set(head["parts"]), {"places", "movement", "paths"})
             self.assertEqual(head["parts"]["places"]["files"], 2)
@@ -328,7 +341,7 @@ class FormTests(unittest.TestCase):
             self.assertLess(size * 75 / 2, 4 * 1024 * 1024)
 
             before = {f.relative_to(out): f.read_bytes() for f in out.rglob("*") if f.is_file()}
-            build(index, folder, _rink(), of, {})
+            build(index, folder, _rink(), of, {}, reads)
             after = {f.relative_to(out): f.read_bytes() for f in out.rglob("*") if f.is_file()}
             self.assertEqual(before, after)
 

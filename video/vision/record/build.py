@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Collection
 from math import ceil
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from .movement import move_rows
 # path, number, color, reads, how sure, first and last moment.
 NumberRow = tuple[int, int, int, int, int, int, int]
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
+Reads = dict[int, list[tuple[float, int]]]  # Path to (film seconds, number read).
 
 
 def _rink(rink: Rink) -> RinkForm:
@@ -52,9 +54,19 @@ def _paths(places: list[list[PathMinute]]) -> list[PathRow]:
 
 
 def build(
-    index: Record, folder: Path, rink: Rink, of: dict[str, str], hints: Hints
+    index: Record,
+    folder: Path,
+    rink: Rink,
+    of: dict[str, str],
+    hints: Hints,
+    reads: Reads,
+    closed: Collection[int] = (),
 ) -> tuple[Head, list[NumberRow]]:
-    """Writes folder/record; the head comes last, so no head means no record."""
+    """Writes folder/record; the head comes last, so no head means no record.
+
+    reads are every number reading, for the shifts, and are never written. closed
+    are the paths of forgotten players: no number may reach them.
+    """
     seconds = ceil(index["seconds"])
     moments = solve(read_maps(index, folder), rink, seconds)
     if moments.dropped:
