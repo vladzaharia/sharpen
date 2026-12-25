@@ -160,8 +160,11 @@ function Choices({
   part,
   saved = "Messages saved.",
   held,
+  underWeek,
 }: {
   settings: GameSettings;
+  /** The week over the choices bears their heading for both. */
+  underWeek?: boolean;
   /** What is sent stands on Messages; who plays on Team defaults and a team's Lineups. */
   part?: "posts" | "lineup";
   saved?: string;
@@ -260,8 +263,11 @@ function Choices({
       {part !== "lineup" && (
         <>
           {/* The three that go out on a clock, in the order they go. */}
-          <section className="office-messages__panel">
-            <h2>{MESSAGE_CHOICE.timedGroup}</h2>
+          <section
+            className="office-messages__panel"
+            aria-label={MESSAGE_CHOICE.timedGroup}
+          >
+            {!underWeek && <h2>{MESSAGE_CHOICE.timedGroup}</h2>}
             {posts.filter(({ key }) => key !== "roster").map(row)}
           </section>
           <section
@@ -699,6 +705,7 @@ export function MessagesPage({
                 settings={current}
                 editable={data.access.manager}
                 part="posts"
+                underWeek={loaded.length > 0}
                 note={note}
                 save={save}
                 onTouch={touch}

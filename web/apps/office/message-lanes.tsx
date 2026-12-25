@@ -1,5 +1,5 @@
 import { Bell, BellRing, ClipboardCheck } from "lucide-react";
-import { OPEN_IN_DISCORD } from "../../../src/copy";
+import { MESSAGE_CHOICE, OPEN_IN_DISCORD } from "../../../src/copy";
 import { stamp } from "../../team/format";
 import { toValues } from "../../team/messages";
 import type { TeamData } from "./team-data";
@@ -44,7 +44,7 @@ export function Lanes({
       className="office-messages__panel"
       aria-labelledby="office-messages-lanes"
     >
-      <h2 id="office-messages-lanes">Before the game</h2>
+      <h2 id="office-messages-lanes">{MESSAGE_CHOICE.timedGroup}</h2>
       <div className="office-messages__scroll">
         <table className="office-messages__lanes">
           <thead>
