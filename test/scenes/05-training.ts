@@ -339,7 +339,7 @@ const scenes: Scene[] = [
     await plusHome(bench);
     await bench.press(id("more"), "Moreau", ["drills"]);
     await bench.press(id("more"), "Moreau", ["develop"]);
-    return bench.press("Pick a step", "Moreau", ["protect-the-puck"]);
+    return bench.press(id("goal"), "Moreau", ["protect-the-puck"]);
   }),
   scene("No ice coming", home, club(FRIDAY)),
   scene("Set", async (bench) => {
