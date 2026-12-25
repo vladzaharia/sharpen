@@ -376,7 +376,7 @@ export function PersonPane({
               : link(s, false)
           }
         >
-          {moving ? "Move link" : s.claim ? "Accept" : "Confirm"}
+          {moving ? "Move link" : "Confirm"}
         </Button>
       </>
     );
@@ -657,8 +657,8 @@ export function PersonPane({
           disabled={busy}
           options={[
             { value: "player", label: "None" },
-            { value: "alternate", label: "A" },
-            { value: "captain", label: "C" },
+            { value: "alternate", label: "Alternate" },
+            { value: "captain", label: "Captain" },
           ]}
           onValueChange={(next) =>
             run(rankWrite(team.id, personId as string, next))
@@ -1072,7 +1072,7 @@ export function PersonPane({
           {...confirmProps}
           onClose={() => setClearing(undefined)}
           title={`Clear ${name}'s rank?`}
-          confirm="Clear rank"
+          confirm="Clear letter"
           cancel="Keep it"
           onConfirm={() =>
             run(rankWrite(clearing.team, personId as string), () =>
@@ -1166,7 +1166,7 @@ export function ProfilePane({
           retry={() => void read.refetch()}
         />
       ) : !profile ? (
-        <p>Profile unavailable.</p>
+        <p>Profile unavailable</p>
       ) : (
         <>
           <PersonCard

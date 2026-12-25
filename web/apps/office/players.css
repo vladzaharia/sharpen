@@ -291,4 +291,10 @@
   .office-players__table td:has(.office-person__team) {
     white-space: normal;
   }
+  .office-players__jobs {
+    margin-block: 0 12px;
+    padding: 0;
+    border-block-start: 1px solid var(--rule);
+    list-style: none;
+  }
 }

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AddButton,
@@ -8,6 +8,7 @@ import {
   DataTable,
   Empty,
   Failure,
+  Fault,
   IconButton,
   InFlight,
   Menu,
@@ -544,6 +545,22 @@ export function PeoplePage() {
         {manager && data && (
           <AskedToJoin asks={asks} timeZone={data.timeZone} />
         )}
+        {review && people.length > 0 && (
+          <ul className="office-players__jobs">
+            <Fault
+              sign={<Sparkles />}
+              name={counted(review.matches.length, "match", "matches")}
+              action={
+                <Button
+                  disabled={write.isPending}
+                  onClick={() => show({ kind: "all", review })}
+                >
+                  Review
+                </Button>
+              }
+            />
+          </ul>
+        )}
         {!blank && (
           <PeopleFilters
             data={data}
@@ -562,16 +579,7 @@ export function PeoplePage() {
                 ...next,
               })
             }
-          >
-            {review && (
-              <Button
-                disabled={write.isPending}
-                onClick={() => show({ kind: "all", review })}
-              >
-                Review {counted(review.matches.length, "match", "matches")}
-              </Button>
-            )}
-          </PeopleFilters>
+          ></PeopleFilters>
         )}
         {query.isError || roster.isError ? (
           <FailedRead
@@ -743,6 +751,8 @@ export function PeoplePage() {
             guild={guild}
             csrf={record?.csrf ?? ""}
             teams={record.teams}
+            players={record.players}
+            onPerson={(player) => open(playerRef(player))}
             selectedTeam={teams.get(narrow.team ?? "")?.id}
             leaving={adding}
             onClose={close}
