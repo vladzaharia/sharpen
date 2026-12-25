@@ -133,7 +133,7 @@ const Shirt = memo(function Shirt({
       {number !== null && !official && (
         <text
           y="11"
-          className="hone-above__number"
+          className="hone-world__number"
           fill={hollow ? "#0b1013" : ink}
           opacity={sure >= 95 ? 1 : 0.65}
         >
@@ -181,13 +181,13 @@ const Player = memo(function Player({
       {chosen && (
         <g fill="none" data-chosen>
           <circle r="31" stroke="#0b1013" strokeWidth="8" />
-          <circle r="31" className="hone-above__teal" strokeWidth="4" />
+          <circle r="31" className="hone-world__teal" strokeWidth="4" />
         </g>
       )}
       {moved && (
         <g fill="none" data-moved strokeLinejoin="round">
           <path d={shirt} stroke="#0b1013" strokeWidth="13" />
-          <path d={shirt} className="hone-above__teal" strokeWidth="9" />
+          <path d={shirt} className="hone-world__teal" strokeWidth="9" />
         </g>
       )}
       {heading !== undefined && (
@@ -241,7 +241,7 @@ function Tags({
       <g
         key={`${tag.id}${tag.net ? "n" : ""}`}
         transform={`translate(${box.x} ${box.y})`}
-        className="hone-above__tag"
+        className="hone-world__tag"
         data-mine={tag.mine}
         data-tag={tag.net ? "net" : tag.unit}
       >
@@ -497,7 +497,7 @@ export function Above(props: AboveProps) {
   return (
     <div
       ref={root}
-      className="hone-above"
+      className="hone-world"
       data-paused={!playing}
       onPointerDown={(event) => {
         if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -530,7 +530,7 @@ export function Above(props: AboveProps) {
         <g transform={`translate(${ox} ${oy}) scale(${ppf})`}>
           <Rink length={length} width={width} />
           {found.trail.map((piece) => (
-            <g key={piece[0]?.join()} className="hone-above__trail">
+            <g key={piece[0]?.join()} className="hone-world__trail">
               <polyline points={piece.join(" ")} />
               <polyline points={piece.join(" ")} />
             </g>
@@ -546,7 +546,7 @@ export function Above(props: AboveProps) {
             return (
               <g
                 key={lane.to}
-                className="hone-above__lane"
+                className="hone-world__lane"
                 data-open={lane.open}
               >
                 <path d={d} />
@@ -559,7 +559,7 @@ export function Above(props: AboveProps) {
               key={ghost.id}
               d={shirt}
               transform={`translate(${ghost.x} ${ghost.y}) scale(${k})`}
-              className="hone-above__ghost"
+              className="hone-world__ghost"
               data-ghost={ghost.id}
             />
           ))}
@@ -595,7 +595,7 @@ export function Above(props: AboveProps) {
         />
       </svg>
       {!!found.hidden && (
-        <div className="hone-above__hidden">{found.hidden} hidden</div>
+        <div className="hone-world__hidden">{found.hidden} hidden</div>
       )}
       {!playing &&
         found.skaters.map((one) => {
@@ -606,7 +606,7 @@ export function Above(props: AboveProps) {
               key={one.id}
               type="button"
               data-id={one.id}
-              className="hone-above__grab"
+              className="hone-world__grab"
               style={{ transform: `translate(${x - 22}px, ${y - 22}px)` }}
               aria-label={`${who(one)}${one.known === "hollow" ? ", not seen" : ""}. Move`}
               aria-pressed={one.chosen}
@@ -621,7 +621,7 @@ export function Above(props: AboveProps) {
             />
           );
         })}
-      <p className="hone-above__said" role="status">
+      <p className="hone-world__said" role="status">
         {said(found, lastMoved)}
       </p>
     </div>

@@ -81,7 +81,7 @@ describe("the view from above", () => {
   it("marks the chosen player and draws his last six seconds", () => {
     const page = draw({ chosen: 1 });
     expect(page).toContain("data-chosen");
-    expect(page).toContain("hone-above__trail");
+    expect(page).toContain("hone-world__trail");
   });
 
   it("shows speeds only while paused and only where figures allow", () => {
