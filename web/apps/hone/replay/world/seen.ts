@@ -198,7 +198,7 @@ export function scene(input: SceneInput): Scene {
     tags.push({ id: last.id, text: String(found.net), unit: "ft", net: true });
     for (const lane of found.lanes) {
       const mate = skaters.find((one) => one.id === lane.to);
-      if (!mate) continue;
+      if (!mate || lane.open === null) continue;
       lanes.push({
         to: lane.to,
         from,
@@ -211,7 +211,8 @@ export function scene(input: SceneInput): Scene {
       // Speeds over time: only for those this reader may have figures of.
       if (!may(figures, one.id) || !playing(one.look.kind)) continue;
       const own = one.id === input.mine;
-      if (input.ours && one.look.side !== input.ours && !own) continue;
+      // Never an opponent's, and nobody's while our side is not known.
+      if (!input.ours || one.look.side !== input.ours) continue;
       const speed = record.movement(one.id, now)?.speed;
       if (speed === undefined) continue;
       tags.push({

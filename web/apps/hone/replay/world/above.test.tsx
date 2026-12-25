@@ -86,8 +86,10 @@ describe("the view from above", () => {
 
   it("shows speeds only while paused and only where figures allow", () => {
     const speeds = (more: Partial<AboveProps>) =>
-      count(draw(more), /data-tag="mph"/);
+      count(draw({ ours: "a", ...more }), /data-tag="mph"/);
     expect(speeds({})).toBeGreaterThan(1);
+    // Never a speed while our side is not known, whatever figures allow.
+    expect(speeds({ ours: null, figures: "all", mine: 1 })).toBe(0);
     expect(speeds({ playing: true })).toBe(0);
     expect(speeds({ figures: [] })).toBe(0);
     expect(speeds({ figures: [1] })).toBe(1);

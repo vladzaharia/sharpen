@@ -79,6 +79,32 @@ describe("what is around a player", () => {
     expect(found.near[0]?.id).toBe(4);
   });
 
+  it("measures nothing that was not seen", () => {
+    const hidden = (id: number): GameRecord => ({
+      ...record,
+      show: (one, t) => {
+        const spot = record.show(one, t);
+        return spot && one === id ? { ...spot, as: "hollow", off: 3 } : spot;
+      },
+    });
+    const opponent = around(hidden(3), 0, 1, [50, 40], [], look, goals);
+    expect(opponent.near.map((one) => one.id)).not.toContain(3);
+    expect(opponent.lanes[0]?.open).toBeNull();
+    const mate = around(hidden(2), 0, 1, [50, 10], [], look, goals);
+    expect(mate.lanes[0]).toMatchObject({ feet: null, open: null });
+  });
+
+  it("forgets a moved player who is gone after a seek", () => {
+    const gone: GameRecord = {
+      ...record,
+      present: () => ({ ids: [1, 2, 4], seen: 3 }),
+    };
+    const moved = [{ id: 3, at: [70, 40] as [number, number] }];
+    const found = around(gone, 0, 1, [50, 40], moved, look, goals);
+    expect(found.lanes[0]?.open).toBe(true);
+    expect(found.near.map((one) => one.id)).not.toContain(3);
+  });
+
   it("leaves officials out and keeps the last moved last", () => {
     const official = (id: number): Look =>
       id === 3 ? { ...look(id), kind: "official", side: null } : look(id);

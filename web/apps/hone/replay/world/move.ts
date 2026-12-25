@@ -13,9 +13,16 @@ const reach = 4;
 
 export type Around = {
   net: number;
+  /** Seen players only: what was not seen is not measured. */
   near: { id: number; feet: number }[];
-  /** `block`: where on the line the opponent who closes it stands nearest. */
-  lanes: { to: number; feet: number; open: boolean; block?: XY }[];
+  /** `open: null`: not known, so not drawn; `feet: null`: he was not seen.
+   * `block`: where on the line the opponent who closes it stands nearest. */
+  lanes: {
+    to: number;
+    feet: number | null;
+    open: boolean | null;
+    block?: XY;
+  }[];
 };
 
 export const playing = (kind: Kind) => kind === "skater" || kind === "goalie";
@@ -33,7 +40,8 @@ function onto(p: XY, a: XY, b: XY): XY {
 }
 
 /** What is around player `id` if he stood at `place`. Places are the record's,
- * in feet. The others moved are taken where they were put. */
+ * in feet. The others moved are taken where they were put. A passing line is
+ * judged as `lanes()` in video/vision/record/room.py judges it. */
 export function around(
   record: GameRecord,
   at: number,
@@ -44,33 +52,50 @@ export function around(
   goals: readonly XY[],
 ): Around {
   const put = new Map(moved.map((one) => [one.id, one.at]));
-  const others: { id: number; at: XY; side: Side }[] = [];
-  for (const other of new Set([...record.present(at).ids, ...put.keys()])) {
-    if (other === id) continue;
-    const spot = record.show(other, at);
-    const where = put.get(other) ?? (spot ? ([spot.x, spot.y] as XY) : null);
+  // Only who is on the record at this moment, moved or not.
+  const others = record.present(at).ids.flatMap((other) => {
+    const spot = other === id ? null : record.show(other, at);
+    if (!spot) return [];
     const { kind, side } = look(other, at);
-    if (where && playing(kind)) others.push({ id: other, at: where, side });
-  }
+    if (!playing(kind) && kind !== "unknown") return [];
+    const where = put.get(other) ?? ([spot.x, spot.y] as XY);
+    const seen = spot.as !== "hollow";
+    return [{ id: other, at: where, side, kind, seen, off: spot.off }];
+  });
   const side = look(id, at).side;
+  const theirs = others.filter(
+    (one) => playing(one.kind) && one.side && one.side !== side,
+  );
   const lanes = others
-    .filter((mate) => side && mate.side === side)
+    .filter((mate) => side && mate.side === side && playing(mate.kind))
     .map((mate) => {
-      const block = others
-        .filter((one) => one.side && one.side !== side)
-        .map((one) => ({ off: one.at, on: onto(one.at, place, mate.at) }))
-        .filter((one) => far(one.off, one.on) <= reach)
-        .sort((a, b) => far(place, a.on) - far(place, b.on))[0]?.on;
+      const from = (p: XY) => far(p, onto(p, place, mate.at));
+      const block = theirs
+        .filter((one) => one.seen && from(one.at) <= reach)
+        .map((one) => onto(one.at, place, mate.at))
+        .sort((a, b) => far(place, a) - far(place, b))[0];
+      // Somebody who may be an opponent, and may be on the line.
+      const doubt =
+        !mate.seen ||
+        !theirs.some((one) => one.seen) ||
+        others.some(
+          (one) =>
+            one !== mate &&
+            one.side !== side &&
+            (!one.seen || !one.side || one.kind === "unknown") &&
+            from(one.at) <= reach + one.off,
+        );
       return {
         to: mate.id,
-        feet: Math.round(far(place, mate.at)),
-        open: !block,
+        feet: mate.seen ? Math.round(far(place, mate.at)) : null,
+        open: block ? false : doubt ? null : true,
         ...(block && { block }),
       };
     });
   return {
     net: Math.round(Math.min(...goals.map((goal) => far(place, goal)))),
     near: others
+      .filter((one) => one.seen && playing(one.kind))
       .map((one) => ({ id: one.id, feet: far(place, one.at) }))
       .sort((a, b) => a.feet - b.feet)
       .slice(0, 3)
