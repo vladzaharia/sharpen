@@ -918,8 +918,13 @@ export function open3d(
             y + h / 2 <= t ||
             y - h / 2 >= btm,
         );
+      // What a finger asks about hangs on that sweater, over whatever is there:
+      // put beside it, it would read as another player's.
       const [x, y] =
-        tries.map(inside).find(free) ?? inside(tries[0] as [number, number]);
+        kind === "team"
+          ? inside([c.x, c.y + c.tall / 2])
+          : (tries.map(inside).find(free) ??
+            inside(tries[0] as [number, number]));
       taken.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
       list.push({ key, x, y, text, kind });
     };
