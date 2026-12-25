@@ -2157,3 +2157,4 @@ export const nextTry = (seconds: number) =>
   seconds > 0
     ? `Next try in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
     : "Go ahead.";
+export const SCAN_STICKER = "Sharpeners scan this sticker.";
