@@ -40,16 +40,19 @@
     font-family: var(--heading);
     font-weight: 800;
     font-size: 1.5rem;
-    font-stretch: 78%;
+    font-stretch: 72%;
     line-height: 1.05;
     text-wrap: balance;
   }
+  .hone-runner__strip > .ui-climb > span {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+  }
   .hone-runner__strip .ui-climb svg {
-    display: inline-block;
+    flex: none;
     inline-size: 0.95em;
     block-size: 0.95em;
-    margin-inline-end: 0.35em;
-    vertical-align: -0.12em;
   }
   .hone-runner__corner {
     position: absolute;
@@ -139,7 +142,7 @@
     transform-origin: 50% 100%;
   }
   .hone-runner[data-rest] .ui-poster {
-    margin-block: 10px 0;
+    margin-block: 24px 0;
   }
 
   .hone-runner__floor {
@@ -276,6 +279,9 @@
     .hone-runner__strip > .ui-climb {
       font-size: 2.5rem;
       font-stretch: 72%;
+    }
+    .hone-runner[data-rest] .ui-poster {
+      margin-block-start: 40px;
     }
     .hone-runner__corner {
       inset: 12px -12px auto auto;

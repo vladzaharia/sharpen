@@ -69,7 +69,7 @@ export function RunnerDone({
         sign={<Check />}
         name="In the log"
       >
-        <p className="hone-library__min">{finished} min</p>
+        <p className="hone-library__spent">{finished} min</p>
         <Poster as="h1" lines={posterLines(name)} cap={0.14} />
         <div className="hone-drills hone-library__did">
           <ol
