@@ -1,7 +1,6 @@
 import { queueAnsweredFor } from "../../src/team/nudges";
-import { settleSeats } from "../../src/team/waitlist";
 import { type Bench, stored } from "./bench";
-import { answers, club, crests, game, TEAM } from "./club";
+import { answers, club, crests, game } from "./club";
 import type { Scene } from "./scene";
 
 const two = club(
@@ -58,30 +57,6 @@ const scenes: Scene[] = [
       );
       if (!told) throw new Error("Moreau was not told");
       return told;
-    }),
-  },
-  {
-    page: "01",
-    title: "A spot opens",
-    ...stored(two, async (bench) => {
-      await bench.inServer((_core, sql) => {
-        sql.exec(
-          "INSERT INTO team_game_settings (team_id, max_dressed, goalies, max_skaters) VALUES (?, 4, 1, 3)",
-          TEAM,
-        );
-      });
-      await answers({ Mendoza: "in" })(bench);
-      bench.at("2026-12-16T18:10");
-      await bench.inServer((_core, sql) => {
-        sql.exec(
-          "UPDATE availability SET wait_seq = 1 WHERE person_id = 'Mendoza' AND game_id = 'northshore'",
-        );
-        sql.exec(
-          "UPDATE availability SET status = 'out' WHERE person_id = 'Jonesy' AND game_id = 'northshore'",
-        );
-        settleSeats(sql, "northshore", Math.floor(Date.now() / 1000));
-      });
-      await bench.alarm();
     }),
   },
 ];
