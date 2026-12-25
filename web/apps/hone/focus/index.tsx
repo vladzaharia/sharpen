@@ -194,7 +194,7 @@ function Workspace({
           <>
             <Rink />
             <Poster
-              lines={[detail ? "Example unavailable." : "No examples yet."]}
+              lines={[detail ? "Example unavailable" : "No examples yet"]}
               cap={0.16}
             />
           </>
