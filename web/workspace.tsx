@@ -231,17 +231,14 @@ export function SignIn() {
 export function useSignOut() {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
-  async function signOut() {
+  async function signOut(to?: string) {
     setPending(true);
     try {
       await signOutRequest();
     } catch (failure) {
       // A session that expired in another tab is already signed out.
       if (!(failure instanceof ApiError && failure.status === 401)) {
-        toast(
-          failure instanceof Error ? failure.message : "Unable to sign out.",
-          "error",
-        );
+        toast("Couldn’t sign out", "error");
         setPending(false);
         return;
       }
@@ -252,10 +249,10 @@ export function useSignOut() {
     await offlineOf(queryClient)?.signedOut();
     await clearDevice({ signedOut: true });
     const installed = appWindow();
-    const href = signedOutHref(location, installed);
+    const href = to ?? signedOutHref(location, installed);
     leave(href, installed ? "replace" : "assign");
   }
-  return { pending, signOut: () => void signOut() };
+  return { pending, signOut: (to?: string) => void signOut(to) };
 }
 
 /** A join or installation can happen in a different window while the local and Worker lists are still fresh. */

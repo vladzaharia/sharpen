@@ -1988,7 +1988,7 @@ export const removeEmailBody = (address: string) =>
 export const EMAIL_REMOVED = "Email removed.";
 export const removeProviderTitle = (label: string) => `Remove ${label}?`;
 export const removeProviderBody = (label: string) =>
-  `${label} can no longer sign in.`;
+  "You can’t sign in this way until you add it again.";
 export const providerRemoved = (label: string) => `${label} removed.`;
 /** A channel chosen by someone who does not manage the server and cannot post there. */
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";

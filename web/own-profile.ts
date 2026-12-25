@@ -26,6 +26,12 @@ export const personalLink = <T>(guild: string, pathname: string, stays: T) =>
 export const personalHref = (guild: string, stays: string) =>
   appHref(embedded ? stays : `${HOME_ME}?${new URLSearchParams({ guild })}`);
 
+/** The account beside Home, from a page of another app. */
+export const homeAccountHref = (guild: string) =>
+  appHref(
+    `/apps?${new URLSearchParams({ from: "app", guild, side: "account" })}`,
+  );
+
 /** A door to My profile. */
 export const ownProfileDoor = (
   player: boolean | undefined,
