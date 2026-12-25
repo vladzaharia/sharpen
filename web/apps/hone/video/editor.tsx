@@ -12,6 +12,7 @@ import {
   Video,
 } from "lucide-react";
 import {
+  Fragment,
   type ReactNode,
   useCallback,
   useContext,
@@ -33,6 +34,7 @@ import {
 } from "../../../../packages/ui/src";
 import { fileSize } from "../../../../packages/ui/src/upload-list";
 import { features } from "../../../../src/credits/catalog";
+import type { Side } from "../../../../src/team/coaching/topics";
 import { useSignal } from "../../../offline/signal";
 import { plural } from "../../../team/format";
 import { scopedSearch } from "../../../workspace";
@@ -65,7 +67,7 @@ import {
 import { useOrder } from "./order";
 import { StayUntilUp } from "./stay";
 import { Table } from "./table";
-import { PlayerLinks, Uniforms } from "./uniforms";
+import { fieldOf, known, PlayerLinks, Uniforms, worn } from "./uniforms";
 
 type Review = { target: Target; draft: Draft };
 type Job = "game" | "film" | "jerseys" | "numbers";
@@ -184,6 +186,8 @@ export function Editor({
   );
   const [aligning, align] = useState<File>();
   const [barn, setBarn] = useState<number>();
+  const [kit, setKit] = useState<{ at: number; side: Side }>();
+  const [player, setPlayer] = useState<number>();
   // How far the last upload came, for the page that says it stopped.
   const [reached, reach] = useState<number>();
   if (progress !== undefined && progress !== reached) reach(progress);
@@ -304,6 +308,8 @@ export function Editor({
     <Form
       className="hv-order"
       onSubmit={(event) => {
+        // A task's own form is not the order.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         const { submitter } = event.nativeEvent as SubmitEvent;
         const job = (submitter as HTMLButtonElement | null)?.value;
@@ -322,6 +328,17 @@ export function Editor({
   );
   const wrong = error && <Trouble error={error} />;
   const at = (n: number) => reviews[n];
+  // The confirm boxes ask about what is there, so what is not comes first.
+  const plain = reviews.flatMap(({ target: { game }, draft }, i) =>
+    internal(game) || (game && !draft.side)
+      ? []
+      : (["home", "away"] as const)
+          .filter((side) => !worn(draft.colors[side]))
+          .map((side) => ({ at: i, side })),
+  )[0];
+  const unknown = first.draft.players.findIndex(
+    (p) => !known(p, internal(first.target.game)),
+  );
 
   const source = single?.draft.sources.find((s) => s.file === aligning);
   const film = () => {
@@ -674,7 +691,7 @@ export function Editor({
     if (!internal(first.target.game))
       blocks.push({
         id: "jerseys",
-        paint: "snow",
+        paint: fieldOf(options.colors),
         shut: {
           sign: <Shirt />,
           name: "Jerseys",
@@ -683,30 +700,44 @@ export function Editor({
         children: wrap(
           "jerseys",
           <>
-            <div className="hv-form">
-              {reviews.map((r, i) => (
-                <div
-                  className="hv-stack"
-                  key={r.target.recent?.key ?? r.target.game?.id ?? "manual"}
-                >
-                  {!single && (
-                    <h2>
-                      {r.target.recent?.homeName} vs {r.target.recent?.awayName}
-                    </h2>
-                  )}
-                  <Uniforms
-                    draft={r.draft}
-                    edit={((fields) => edit(fields, at(i))) as Edit}
-                    team={data.name}
-                    game={r.target.game}
-                    ours={options.colors}
-                  />
-                </div>
-              ))}
-            </div>
+            {reviews.map((r, i) => (
+              <Fragment
+                key={r.target.recent?.key ?? r.target.game?.id ?? "manual"}
+              >
+                {!single && (
+                  <h2 className="hv-versus">
+                    {r.target.recent?.homeName} vs {r.target.recent?.awayName}
+                  </h2>
+                )}
+                <Uniforms
+                  field
+                  many={!single}
+                  draft={r.draft}
+                  edit={((fields) => edit(fields, at(i))) as Edit}
+                  team={data.name}
+                  game={r.target.game}
+                  ours={options.colors}
+                  open={kit?.at === i ? kit.side : undefined}
+                  onOpen={(side) => setKit(side && { at: i, side })}
+                />
+              </Fragment>
+            ))}
             <div className="hv-go">
               {wrong}
-              {next("jerseys")}
+              {plain ? (
+                <Button
+                  variant="primary"
+                  size="big"
+                  onClick={() => setKit(plain)}
+                >
+                  <Shirt aria-hidden />
+                  {plain.side === "home"
+                    ? "Set home colors"
+                    : "Set away colors"}
+                </Button>
+              ) : (
+                next("jerseys")
+              )}
             </div>
           </>,
         ),
@@ -715,7 +746,7 @@ export function Editor({
     if (game && roster.length)
       blocks.push({
         id: "numbers",
-        paint: "snow",
+        paint: "accent",
         shut: {
           sign: <Hash />,
           name: "Numbers",
@@ -730,11 +761,24 @@ export function Editor({
                 draft={first.draft}
                 edit={(fields) => edit(fields, first)}
                 game={game}
+                open={player}
+                onOpen={setPlayer}
               />
             </div>
             <div className="hv-go">
               {wrong}
-              {next("numbers")}
+              {unknown >= 0 ? (
+                <Button
+                  variant="primary"
+                  size="big"
+                  onClick={() => setPlayer(unknown)}
+                >
+                  <Shirt aria-hidden />
+                  Set sweater color
+                </Button>
+              ) : (
+                next("numbers")
+              )}
             </div>
           </>,
         ),

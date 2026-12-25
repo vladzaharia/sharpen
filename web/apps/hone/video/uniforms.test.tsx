@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { shirtColors } from "../../../../src/team/coaching/replay-print";
 import { type Draft, kits, type Player } from "./model";
-import { PlayerLinks, Uniforms } from "./uniforms";
+import { PlayerForm, PlayerLinks, Uniforms } from "./uniforms";
 
 const roster = [
   { id: "one", name: "First", number: "0" },
@@ -40,9 +40,23 @@ function form(kind: string, links = players) {
     <>
       <Uniforms {...props} team="Team" />
       <PlayerLinks {...props} roster={roster} />
+      {links.map((player, i) => (
+        <PlayerForm
+          key={player.personId}
+          id={player.personId}
+          place={i + 1}
+          people={roster}
+          game={game}
+          player={player}
+          set={vi.fn()}
+          onSave={vi.fn()}
+        />
+      ))}
     </>,
   );
 }
+
+vi.mock("./kits.css?url", () => ({ default: "/kits.css" }));
 
 describe("Rally sweater choices", () => {
   it.each(["practice", "scrimmage"])(

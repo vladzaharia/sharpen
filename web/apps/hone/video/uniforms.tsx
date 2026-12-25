@@ -1,17 +1,35 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { SquarePen, Trash2, UserPlus, X } from "lucide-react";
 import {
+  type CSSProperties,
+  type ReactNode,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import {
+  Action,
+  Actions,
   Button,
   Checkbox,
   Field,
+  Form,
   InputGroup,
   Options,
   Segmented,
   SelectField,
 } from "../../../../packages/ui/src";
+import type { Paint } from "../../../../packages/ui/src/paint";
+import { paintProps } from "../../../../packages/ui/src/paint";
+import { Sweater } from "../../../../packages/ui/src/sweater";
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import { shirtColors } from "../../../../src/team/coaching/replay-print";
 import type { Side } from "../../../../src/team/coaching/topics";
 import type { JerseyColors } from "../../../../src/team/coaching/video-api";
+import { Task } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
+import { GoalieMask } from "../../calendar/signs";
+import { clothOf } from "../scrimmages/cloth";
+import css from "./kits.css?url";
 import {
   type Draft,
   type Edit,
@@ -25,6 +43,24 @@ export const sweaters = shirtColors
   .map((name, id) => ({ id: String(id), name }))
   .slice(1);
 
+type Kit = JerseyColors[Side];
+const dyed = (value: string) => /^#[a-f\d]{6}$/i.test(value);
+/** Both colors are there. */
+export const worn = (kit: Kit) => dyed(kit.primary) && dyed(kit.secondary);
+/** Everything film needs to know about one player. */
+export const known = (p: Player, session: boolean) =>
+  !!p.personId &&
+  !!p.role &&
+  /^\d{1,2}$/.test(p.number) &&
+  (!session || !!p.color);
+/** The dark field of a team, from the jersey it wears at home. */
+export const fieldOf = (ours?: JerseyColors): Paint =>
+  ours && dyed(ours.home.primary)
+    ? { team: ours.home.primary, deep: true }
+    : "steel";
+
+const dye = (color: string) => ({ "--kt-dye": color }) as CSSProperties;
+
 function Color({
   label,
   value,
@@ -34,37 +70,130 @@ function Color({
   value: string;
   set: (value: string) => void;
 }) {
-  const valid = /^#[a-f\d]{6}$/i.test(value);
+  const valid = dyed(value);
   return (
-    <InputGroup
-      label={label}
-      start={
+    <div className="kt-dye">
+      <InputGroup
+        label={label}
+        start={
+          <input
+            type="color"
+            aria-label={`Pick ${label.toLowerCase()}`}
+            data-empty={!valid || undefined}
+            value={valid ? value : "#000000"}
+            onChange={(e) => set(e.currentTarget.value)}
+          />
+        }
+      >
         <input
-          type="color"
-          aria-label={`Pick ${label.toLowerCase()}`}
-          data-empty={!valid || undefined}
-          value={valid ? value : "#000000"}
-          onChange={(e) => set(e.currentTarget.value)}
+          type="text"
+          dir="ltr"
+          spellCheck={false}
+          autoComplete="off"
+          required
+          maxLength={7}
+          pattern="#[a-fA-F0-9]{6}"
+          placeholder="#RRGGBB"
+          value={value}
+          data-invalid="Choose a color or enter six hex digits."
+          onChange={(e) => {
+            const v = e.currentTarget.value.trim();
+            set(v && !v.startsWith("#") ? `#${v}` : v);
+          }}
         />
+      </InputGroup>
+      <fieldset className="kt-swatches" aria-label={`${label} colors`}>
+        {sweaters.map(({ id, name }) => {
+          const color = clothOf(Number(id))?.primary ?? "";
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-label={name}
+              aria-pressed={color === value.toLowerCase()}
+              style={dye(color)}
+              onClick={() => set(color)}
+            />
+          );
+        })}
+      </fieldset>
+    </div>
+  );
+}
+
+/** The page's own form is around a task: nothing sent in here, not even a save
+ * that lacks something, may reach it and order the film. */
+function Apart({ children }: { children: ReactNode }) {
+  return <div onSubmit={(event) => event.stopPropagation()}>{children}</div>;
+}
+
+function KitTask({
+  side,
+  name,
+  kit,
+  paint,
+  onSave,
+  onClose,
+}: {
+  side: Side;
+  name: string;
+  kit: Kit;
+  paint: Paint;
+  onSave: (kit: Kit) => void;
+  onClose: () => void;
+}) {
+  const [now, set] = useState(kit);
+  const form = useId();
+  const changed =
+    now.primary !== kit.primary || now.secondary !== kit.secondary;
+  const label = side === "home" ? "Home" : "Away";
+  return (
+    <Task
+      title={name ? `${label}, ${name}` : label}
+      paint={paint}
+      unsaved={changed}
+      onClose={onClose}
+      footer={
+        <div className="hone-kits kt-foot">
+          <Button type="submit" form={form} variant="primary" size="big">
+            Save
+          </Button>
+        </div>
       }
     >
-      <input
-        type="text"
-        dir="ltr"
-        spellCheck={false}
-        autoComplete="off"
-        required
-        maxLength={7}
-        pattern="#[a-fA-F0-9]{6}"
-        placeholder="#RRGGBB"
-        value={value}
-        data-invalid="Choose a color or enter six hex digits."
-        onChange={(e) => {
-          const v = e.currentTarget.value.trim();
-          set(v && !v.startsWith("#") ? `#${v}` : v);
-        }}
-      />
-    </InputGroup>
+      <Apart>
+        <Form
+          id={form}
+          className="hone-kits kt-task"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (changed) onSave(now);
+            onClose();
+          }}
+        >
+          <div className="kt-band">
+            <div>
+              <Sweater number="" side="front" colors={now} />
+            </div>
+          </div>
+          <fieldset
+            className="kt-dye"
+            aria-label={name ? `${label} · ${name}` : label}
+          >
+            <Color
+              label="Primary"
+              value={now.primary}
+              set={(primary) => set({ ...now, primary })}
+            />
+            <Color
+              label="Secondary"
+              value={now.secondary}
+              set={(secondary) => set({ ...now, secondary })}
+            />
+          </fieldset>
+        </Form>
+      </Apart>
+    </Task>
   );
 }
 
@@ -74,83 +203,318 @@ export function Uniforms({
   team,
   game,
   ours,
+  field,
+  many,
+  open: asked,
+  onOpen,
 }: {
   draft: Draft;
   edit: Edit;
   team: string;
   game?: Game;
   ours?: JerseyColors;
+  /** It fills a block from edge to edge. */
+  field?: boolean;
+  /** One of several games. */
+  many?: boolean;
+  /** The colors that are open, where the page opens them too. */
+  open?: Side;
+  onOpen?: (side?: Side) => void;
 }) {
+  const [own, setOwn] = useState<Side>();
+  const open = onOpen ? asked : own;
+  const show = onOpen ?? setOwn;
   if (internal(game)) return null;
   const side = d.side;
-  const change = (side: Side, key: "primary" | "secondary", value: string) =>
-    edit({
-      colors: { ...d.colors, [side]: { ...d.colors[side], [key]: value } },
-      kitsConfirmed: false,
-    });
+  const ready = !game || !!side;
+  const nameOf = (s: Side) =>
+    !ready
+      ? ""
+      : game
+        ? s === side
+          ? team
+          : game.opponent || "Opponent"
+        : d[s].trim();
   return (
-    <section className="hv-stack hv-rule">
-      <h3>Game jerseys</h3>
-      {game && !game.side && (
-        <Segmented
-          label={team}
-          required
-          options={[
-            { value: "home", label: "Home" },
-            { value: "away", label: "Away" },
-          ]}
-          value={side ?? ""}
-          onValueChange={(v) => {
-            const next = v === "home" ? "home" : "away";
-            edit({
-              side: next,
-              colors: kits(next, ours),
-              kitsConfirmed: false,
-            });
-          }}
-        />
-      )}
-      {(!game || side) && (
-        <>
-          <div className="hv-kits">
-            {(["home", "away"] as const).map((s) => {
-              const name = game
-                ? s === side
-                  ? team
-                  : game.opponent || "Opponent"
-                : d[s].trim();
-              const label = s === "home" ? "Home" : "Away";
-              return (
-                <fieldset key={s} className="hv-kit">
-                  <legend>
-                    {label}
-                    {name && ` · ${name}`}
-                  </legend>
-                  <div className="hv-pair">
-                    <Color
-                      label="Primary"
-                      value={d.colors[s].primary}
-                      set={(v) => change(s, "primary", v)}
-                    />
-                    <Color
-                      label="Secondary"
-                      value={d.colors[s].secondary}
-                      set={(v) => change(s, "secondary", v)}
-                    />
-                  </div>
-                </fieldset>
-              );
-            })}
-          </div>
+    <section
+      className="hone-kits kt-sides"
+      aria-label="Game jerseys"
+      data-field={field || undefined}
+      data-many={many || undefined}
+    >
+      <Styles href={css} />
+      <div className="kt-pair" data-many={many || undefined}>
+        {(["home", "away"] as const).map((s) => {
+          const kit = d.colors[s];
+          const name = nameOf(s);
+          const label = s === "home" ? "Home" : "Away";
+          return (
+            <button
+              key={s}
+              type="button"
+              className="hv-kit"
+              data-side={s}
+              disabled={!ready}
+              aria-label={`${label}${name && `, ${name}`}. Change colors`}
+              {...paintProps(
+                ready && worn(kit)
+                  ? { team: kit.secondary, second: kit.primary }
+                  : "steel",
+              )}
+              onClick={() => show(s)}
+            >
+              <span className="kt-name">
+                <b>{label}</b>
+                {name && <span>{name}</span>}
+              </span>
+              <Sweater
+                number=""
+                side="front"
+                colors={ready ? kit : undefined}
+              />
+              <span className="kt-dyes">
+                {([kit.primary, kit.secondary] as const).map((color, i) => (
+                  <i
+                    key={i === 0 ? "primary" : "secondary"}
+                    data-empty={!ready || !dyed(color) || undefined}
+                    style={ready && dyed(color) ? dye(color) : undefined}
+                  />
+                ))}
+                {ready && <SquarePen aria-hidden />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="kt-ask">
+        {game && !game.side && (
+          <Segmented
+            label={`${team} were`}
+            required
+            options={[
+              { value: "home", label: "Home" },
+              { value: "away", label: "Away" },
+            ]}
+            value={side ?? ""}
+            onValueChange={(v) => {
+              const next = v === "home" ? "home" : "away";
+              edit({
+                side: next,
+                colors: kits(next, ours),
+                kitsConfirmed: false,
+              });
+            }}
+          />
+        )}
+        {ready && (
           <Checkbox
             label="Confirm sides and colors worn in this game"
             required
+            disabled={!worn(d.colors.home) || !worn(d.colors.away)}
             checked={d.kitsConfirmed}
             onCheckedChange={(kitsConfirmed) => edit({ kitsConfirmed })}
           />
-        </>
+        )}
+      </div>
+      {open && ready && (
+        <KitTask
+          key={open}
+          side={open}
+          name={nameOf(open)}
+          kit={d.colors[open]}
+          paint={fieldOf(ours)}
+          onSave={(kit) =>
+            edit({
+              colors: { ...d.colors, [open]: kit },
+              kitsConfirmed: false,
+            })
+          }
+          onClose={() => show(undefined)}
+        />
       )}
     </section>
+  );
+}
+
+/** One player: who, the number, and the role or the sweater. */
+export function PlayerForm({
+  id,
+  place,
+  people,
+  game,
+  colors,
+  player: p,
+  set,
+  onSave,
+}: {
+  id: string;
+  /** Counted from one. */
+  place: number;
+  /** Those who are not linked yet, and this one. */
+  people: PracticePerson[];
+  game: Game;
+  /** What this team wore. */
+  colors?: Kit;
+  player: Player;
+  set: (player: Player) => void;
+  onSave: () => void;
+}) {
+  const skaters = game.kind === "scrimmage";
+  const session = internal(game);
+  const update = (patch: Partial<Player>) => set({ ...p, ...patch });
+  return (
+    <Form
+      id={id}
+      className="hone-kits kt-task"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave();
+      }}
+    >
+      <div className="kt-band" data-low>
+        <div>
+          <Sweater
+            number={p.number}
+            name={people.find((person) => person.id === p.personId)?.name}
+            colors={session ? clothOf(p.color) : colors}
+          />
+        </div>
+      </div>
+      <div className="kt-who">
+        <SelectField
+          label={`Player ${place}`}
+          value={p.personId}
+          required
+          empty={p.personId ? undefined : "Choose player"}
+          options={people.map((person) => ({
+            value: person.id,
+            label: person.name,
+          }))}
+          onValueChange={(personId) => {
+            const number = people.find(
+              (person) => person.id === personId,
+            )?.number;
+            update({
+              personId,
+              color: undefined,
+              number:
+                number && /^\d{1,2}$/.test(number)
+                  ? String(Number(number))
+                  : "",
+              role: skaters ? "skater" : "",
+            });
+          }}
+        />
+        <Field label="Number">
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]{1,2}"
+            maxLength={2}
+            autoComplete="off"
+            required
+            value={p.number}
+            onChange={(e) => update({ number: e.currentTarget.value })}
+          />
+        </Field>
+      </div>
+      {!skaters && (
+        <Segmented
+          label="Role"
+          hideLabel
+          required
+          value={p.role}
+          options={[
+            { value: "skater", label: "Skater" },
+            { value: "goalie", label: "Goalie" },
+          ]}
+          onValueChange={(role) =>
+            update({ role: role === "goalie" ? "goalie" : "skater" })
+          }
+        />
+      )}
+      {session && (
+        <Field label="Sweater color">
+          <Options
+            required
+            empty="Choose color"
+            options={sweaters}
+            value={p.color ?? ""}
+            onChange={(e) =>
+              update({ color: Number(e.currentTarget.value) || undefined })
+            }
+          />
+        </Field>
+      )}
+    </Form>
+  );
+}
+
+function PlayerTask({
+  before,
+  onSave,
+  onRemove,
+  onClose,
+  ...rest
+}: {
+  before?: Player;
+  onSave: (player: Player) => void;
+  onRemove: () => void;
+  onClose: () => void;
+  place: number;
+  people: PracticePerson[];
+  game: Game;
+  colors?: Kit;
+}) {
+  const start: Player = before ?? {
+    personId: "",
+    number: "",
+    role: rest.game.kind === "scrimmage" ? "skater" : "",
+  };
+  const [now, set] = useState(start);
+  const form = useId();
+  const changed = (["personId", "number", "role", "color"] as const).some(
+    (key) => now[key] !== start[key],
+  );
+  const name = rest.people.find((p) => p.id === before?.personId)?.name;
+  return (
+    <Task
+      title={name ? `${name}, ${Number(before?.number)}` : "Link player"}
+      sign={name ? undefined : <UserPlus />}
+      unsaved={changed}
+      onClose={onClose}
+      footer={
+        <div className="hone-kits kt-foot">
+          <Button type="submit" form={form} variant="primary" size="big">
+            Save
+          </Button>
+          {before && (
+            <Actions>
+              <Action
+                sign={<Trash2 />}
+                aria-label={`Remove player ${rest.place}`}
+                onClick={onRemove}
+              >
+                Remove
+              </Action>
+            </Actions>
+          )}
+        </div>
+      }
+    >
+      <Apart>
+        <PlayerForm
+          {...rest}
+          id={form}
+          player={now}
+          set={set}
+          onSave={() => {
+            if (changed) onSave(now);
+            onClose();
+          }}
+        />
+      </Apart>
+    </Task>
   );
 }
 
@@ -159,219 +523,71 @@ export function PlayerLinks({
   draft: d,
   edit,
   game,
+  open: asked,
+  onOpen,
 }: {
   roster: PracticePerson[];
   draft: Draft;
   edit: Edit;
   game: Game;
+  /** The player who is open, where the page opens one too. */
+  open?: number;
+  onOpen?: (place?: number) => void;
 }) {
-  const [editing, expand] = useState<string>();
+  const [own, setOwn] = useState<number>();
+  const open = onOpen ? asked : own;
+  const show = onOpen ?? setOwn;
   const list = useRef<HTMLElement>(null);
-  const add = useRef<HTMLButtonElement>(null);
-  const focus = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (focus.current === null) return;
-    // The row's first button is either the player picker or Edit.
-    const row = list.current?.querySelectorAll(".hv-entry")[focus.current];
-    focus.current = null;
-    (row?.querySelector("button") ?? add.current)?.focus();
-  });
   if (!roster.length) return null;
   const skaters = game.kind === "scrimmage";
   const session = internal(game);
   const set = (players: Player[]) => edit({ players, playersConfirmed: false });
   const selected = d.players.map((p) => p.personId);
+  const colors = session ? undefined : d.colors[d.side ?? "home"];
+  // The sweater that was pressed is gone.
+  const toAdd = () =>
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        list.current
+          ?.querySelector<HTMLButtonElement>("button[data-add]")
+          ?.focus();
+    });
   return (
-    <section ref={list} className="hv-stack hv-rule hv-links">
-      <div className="hv-line">
-        <h3>{skaters ? "Skater numbers" : "Player numbers"}</h3>
-        <div className="hv-line hv-actions">
-          {d.players.length > 1 && (
-            <Button
-              variant="quiet"
-              aria-label="Clear all players"
-              onClick={() => {
-                focus.current = 0;
-                expand(undefined);
-                set([]);
-              }}
-            >
-              Clear all
-            </Button>
-          )}
-          <Button
-            ref={add}
-            variant="quiet"
-            disabled={
-              d.players.length >= Math.min(roster.length, 50) ||
-              selected.includes("")
-            }
-            onClick={() => {
-              focus.current = d.players.length;
-              set([
-                ...d.players,
-                { personId: "", number: "", role: skaters ? "skater" : "" },
-              ]);
-            }}
-          >
-            Link player
-          </Button>
-        </div>
-      </div>
-      {d.players.map((p, i) => {
-        const person = roster.find((r) => r.id === p.personId);
-        const foldable = !!game.players?.length && !!person;
-        const complete = !!p.role && /^\d{1,2}$/.test(p.number);
-        const compact = foldable && complete && editing !== p.personId;
-        const update = (patch: Partial<Player>) =>
-          set(
-            d.players.map((item, index) =>
-              index === i ? { ...item, ...patch } : item,
-            ),
-          );
-        const sweater = session && (
-          <Field
-            label="Sweater color"
-            className={compact ? "hv-sweater ui-label-hidden" : "hv-sweater"}
-          >
-            <Options
-              required
-              empty="Choose color"
-              options={sweaters}
-              value={p.color ?? ""}
-              onChange={(e) =>
-                update({ color: Number(e.currentTarget.value) || undefined })
-              }
-            />
-          </Field>
-        );
-        const actions = (
-          <div className="hv-line hv-actions">
-            {foldable && (
-              <Button
-                variant="quiet"
-                aria-label={
-                  compact
-                    ? `Edit player ${i + 1}`
-                    : `Done editing player ${i + 1}`
-                }
-                aria-expanded={!compact}
-                disabled={!complete}
-                onClick={() => {
-                  focus.current = i;
-                  expand(compact ? p.personId : undefined);
-                }}
-              >
-                {compact ? "Edit" : "Done"}
-              </Button>
-            )}
-            <Button
-              variant="quiet"
-              aria-label={`Remove player ${i + 1}`}
-              onClick={() => {
-                focus.current = Math.max(0, Math.min(i, d.players.length - 2));
-                set(d.players.filter((player) => player !== p));
-              }}
-            >
-              Remove
-            </Button>
-          </div>
-        );
-        if (compact) {
-          return (
-            <fieldset
-              key={p.personId}
-              className="hv-entry hv-assignment"
-              aria-label={person.name}
-            >
-              <span className="hv-name">
-                <strong>
-                  #{Number(p.number)} {person.name}
-                </strong>
-                {!skaters && (
-                  <span className="hv-meta">
-                    {p.role === "goalie" ? "Goalie" : "Skater"}
-                  </span>
-                )}
-              </span>
-              {sweater}
-              {actions}
-            </fieldset>
-          );
-        }
-        const choices = roster.filter(
-          (person) => p.personId === person.id || !selected.includes(person.id),
-        );
-        return (
-          <div
-            className={
-              skaters && !foldable
-                ? "hv-stack hv-entry hv-skaters"
-                : "hv-stack hv-entry"
-            }
-            key={p.personId}
-          >
-            <div className="hv-player">
-              <SelectField
-                label={`Player ${i + 1}`}
-                value={p.personId}
-                required
-                empty={p.personId ? undefined : "Choose player"}
-                options={choices.map((person) => ({
-                  value: person.id,
-                  label: person.name,
-                }))}
-                onValueChange={(personId) => {
-                  focus.current = i;
-                  expand(personId);
-                  const number = choices.find(
-                    (person) => person.id === personId,
-                  )?.number;
-                  update({
-                    personId,
-                    color: undefined,
-                    number:
-                      number && /^\d{1,2}$/.test(number)
-                        ? String(Number(number))
-                        : "",
-                    role: skaters ? "skater" : "",
-                  });
-                }}
-              />
-              <Field label="Number">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]{1,2}"
-                  maxLength={2}
-                  required
-                  value={p.number}
-                  onChange={(e) => update({ number: e.currentTarget.value })}
-                />
-              </Field>
-              {sweater}
-            </div>
-            <div className="hv-line">
-              {!skaters && (
-                <Segmented
-                  label="Role"
-                  hideLabel
-                  required
-                  value={p.role}
-                  options={[
-                    { value: "skater", label: "Skater" },
-                    { value: "goalie", label: "Goalie" },
-                  ]}
-                  onValueChange={(role) =>
-                    update({ role: role === "goalie" ? "goalie" : "skater" })
-                  }
-                />
-              )}
-              {actions}
-            </div>
-          </div>
-        );
-      })}
+    <section
+      ref={list}
+      className="hone-kits kt-players"
+      aria-label={skaters ? "Skater numbers" : "Player numbers"}
+    >
+      <Styles href={css} />
+      {d.players.length ? (
+        <ul className="kt-wall">
+          {d.players.map((p, i) => {
+            const name =
+              roster.find((r) => r.id === p.personId)?.name ?? "Player";
+            const goalie = p.role === "goalie";
+            return (
+              <li key={p.personId}>
+                <button
+                  type="button"
+                  aria-label={`Edit player ${i + 1}: ${name}, ${p.number}${goalie ? ", Goalie" : ""}`}
+                  onClick={() => show(i)}
+                >
+                  <Sweater
+                    number={p.number}
+                    colors={session ? clothOf(p.color) : colors}
+                  />
+                  <b>
+                    {name}
+                    {goalie && <GoalieMask />}
+                  </b>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="kt-none">No numbers</p>
+      )}
       {d.players.length > 0 && (
         <Checkbox
           label={
@@ -382,8 +598,57 @@ export function PlayerLinks({
                 : "Confirm these players, numbers and roles"
           }
           checked={d.playersConfirmed}
+          disabled={!d.players.every((p) => known(p, session))}
           required
           onCheckedChange={(playersConfirmed) => edit({ playersConfirmed })}
+        />
+      )}
+      <Actions>
+        <Action
+          sign={<UserPlus />}
+          data-add=""
+          disabled={d.players.length >= Math.min(roster.length, 50)}
+          onClick={() => show(d.players.length)}
+        >
+          Link player
+        </Action>
+        {d.players.length > 1 && (
+          <Action
+            sign={<X />}
+            aria-label="Clear all players"
+            onClick={() => {
+              set([]);
+              toAdd();
+            }}
+          >
+            Clear all
+          </Action>
+        )}
+      </Actions>
+      {open !== undefined && (
+        <PlayerTask
+          key={open}
+          before={d.players[open]}
+          place={open + 1}
+          people={roster.filter(
+            (person) =>
+              person.id === selected[open] || !selected.includes(person.id),
+          )}
+          game={game}
+          colors={colors}
+          onSave={(player) =>
+            set(
+              open < d.players.length
+                ? d.players.map((p, i) => (i === open ? player : p))
+                : [...d.players, player],
+            )
+          }
+          onRemove={() => {
+            set(d.players.filter((_, i) => i !== open));
+            show(undefined);
+            toAdd();
+          }}
+          onClose={() => show(undefined)}
         />
       )}
     </section>
