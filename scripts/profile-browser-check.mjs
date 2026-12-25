@@ -1043,7 +1043,10 @@ try {
                   teams:
                     new URL(page.url()).pathname === "/people"
                       ? playersFixture.teams
-                      : [],
+                      : // Suspensions takes its teams from the same list, as the server sends it.
+                        new URL(page.url()).pathname === "/suspensions"
+                        ? [team]
+                        : [],
                   manager: teamsManager,
                   players: playersNav,
                   league: leagueOffered,
@@ -2344,18 +2347,23 @@ try {
             await modal.waitFor({ state: "hidden" });
             await trigger.and(page.locator(":focus")).waitFor();
           }
-          await view("Team");
-          await teamRows.getByRole("button", { name: /^Messages/ }).click();
+          await view("Discord");
+          const discordRows = teamPane.getByRole("list", {
+            name: "Discord",
+            exact: true,
+          });
+          await discordRows.getByRole("button", { name: /^Messages/ }).click();
           await page.waitForURL(
             (url) => url.searchParams.get("part") === "messages",
           );
           await page.getByText("Default 7 days", { exact: true }).waitFor();
           await page.goBack();
-          await teamRows.waitFor();
+          await discordRows.waitFor();
           await page.goForward();
           await page.getByText("Default 7 days", { exact: true }).waitFor();
           await page.goBack();
-          await teamRows.waitFor();
+          await discordRows.waitFor();
+          await view("Team");
         }
         // The rank menu, then the page with no members, while loading and when the read fails.
         await openMembers();
@@ -2454,9 +2462,8 @@ try {
         const sheet = paneNamed(/^Grace Liu( sits out)?$/);
         await sheet.getByText("Games served").waitFor();
         await screenshot("team-discipline");
-        const held = sheet
-          .locator(".office-discipline__change")
-          .filter({ hasText: "Grace Liu" });
+        // The pane is headed with her name, so the change does not say it again.
+        const held = sheet.locator(".office-discipline__change");
         await held.getByText("2 games").waitFor();
         await held.getByText("3 games").waitFor();
         await held.scrollIntoViewIfNeeded();
@@ -2692,7 +2699,7 @@ try {
         await page.getByRole("button", { name: "Add player" }).first().click();
         const typed = page.getByRole("textbox", { name: "Name" });
         await typed.fill("Kept Name");
-        await page.getByRole("button", { name: "Review 2 matches" }).click();
+        await page.getByRole("button", { name: "Review", exact: true }).click();
         const asked = page.getByRole("dialog", { name: "Discard changes?" });
         await asked.waitFor();
         await asked.getByRole("button", { name: "Cancel" }).click();
@@ -2718,7 +2725,7 @@ try {
       await page.getByRole("button", { name: "Clear filters" }).click();
       await playerRows.nth(playersFixture.players.length - 1).waitFor();
       assert.equal(await playerRows.count(), playersFixture.players.length);
-      await page.getByRole("button", { name: "Review 2 matches" }).click();
+      await page.getByRole("button", { name: "Review", exact: true }).click();
       // A task is a sheet where the list takes the width, and stands at the side of a desktop.
       const acceptDialog = task("Confirm 2 matches?");
       await acceptDialog.getByText("All teams", { exact: true }).waitFor();
@@ -3045,10 +3052,8 @@ try {
           .isDisabled(),
         true,
       );
-      await addDialog
-        .getByRole("group", { name: "Team" })
-        .getByRole("radio", { name: "Blue Team", exact: true })
-        .click();
+      await addDialog.getByRole("combobox", { name: "Team" }).click();
+      await page.getByRole("option", { name: "Blue Team" }).click();
       await written(() =>
         addDialog
           .getByRole("button", { name: "Add player", exact: true })
