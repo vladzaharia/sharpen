@@ -146,7 +146,7 @@ export function SessionPage({
             <i />
           </div>
         ) : missing ? (
-          <StockScene lines={["Session", "not found"]} art="requests">
+          <StockScene lines={["Session", "not found"]} art="session">
             <Link
               className={buttonClass({
                 variant: "primary",
