@@ -1,6 +1,7 @@
 import { isSnowflake } from "../../protocol";
 import { lineupRows } from "../smartmatch/store";
 import { type FilmKind, filmCounts, samePerson } from "./forget";
+import { plainName } from "./plain-name";
 
 /** What an operator reads to leave one person out of game film and lineups. No Discord ID, contact or film. */
 type Sql = Pick<SqlStorage, "exec">;
@@ -27,14 +28,6 @@ export type Shown = { name: string; counts: LeftCount[] };
 const FOUND = 10;
 const UNNAMED = "Unnamed player";
 const THEIRS = "IN (SELECT value FROM json_each(?1))";
-
-/** A name as it is typed back: without marks nobody can type, and without doubled spaces. */
-export const plainName = (name: string) =>
-  name
-    .normalize("NFKC")
-    .replace(/\p{Cf}/gu, "")
-    .replace(/\s+/g, " ")
-    .trim();
 
 const has = (sql: Sql, table: string) =>
   sql

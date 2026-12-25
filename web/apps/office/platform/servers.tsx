@@ -44,6 +44,7 @@ import { STATUS } from "../../../ui";
 import { EmptyPage } from "../states";
 import { day, inside, lately } from "./days";
 import { FilmReview } from "./film";
+import { LeaveOut } from "./leave-out";
 import { CopyRow, Facts, Screen, useGo } from "./parts";
 
 type Servers = {
@@ -718,7 +719,15 @@ function Departed({
   );
 }
 
-function Server({ detail, film }: { detail: Detail; film: () => void }) {
+function Server({
+  detail,
+  film,
+  leaveOut,
+}: {
+  detail: Detail;
+  film: () => void;
+  leaveOut: () => void;
+}) {
   const { server, live, league, csrf } = detail;
   const go = useGo();
   const [step, setStep] = useState<Step | null>(null);
@@ -816,7 +825,7 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
       {retried && write.error && (
         <Notice tone="error">{write.error.message}</Notice>
       )}
-      {(!gone || (live && !gone)) && (
+      {(!gone || !isReviewGuild(server.id)) && (
         <section className="platform-section" aria-label="Server actions">
           {live && !gone && <h3>Hone</h3>}
           {live && !gone && (
@@ -835,7 +844,7 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
             />
           )}
           <div className="platform-nav">
-            {!isReviewGuild(server.id) && (
+            {!gone && !isReviewGuild(server.id) && (
               <button
                 type="button"
                 onClick={() => go(`/platform/servers/${server.id}/credits`)}
@@ -843,9 +852,16 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
                 {CREDITS_NAME} <ChevronRight size={18} aria-hidden />
               </button>
             )}
-            <button type="button" onClick={film}>
-              Analysis review <ChevronRight size={18} aria-hidden />
-            </button>
+            {!gone && (
+              <button type="button" onClick={film}>
+                Analysis review <ChevronRight size={18} aria-hidden />
+              </button>
+            )}
+            {!isReviewGuild(server.id) && (
+              <button type="button" onClick={leaveOut}>
+                Leave a person out <ChevronRight size={18} aria-hidden />
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -931,6 +947,7 @@ function ServerPane({ id }: { id: string }) {
   const go = useGo();
   const query = useQuery(detailQuery(id));
   const [film, setFilm] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const server = query.data?.server;
   // The list knows the name already. Without it the place for it waits, so that
   // no other title is read first.
@@ -958,11 +975,13 @@ function ServerPane({ id }: { id: string }) {
               key={detail.server.id}
               detail={detail}
               film={() => setFilm(true)}
+              leaveOut={() => setLeaving(true)}
             />
           )}
         </PrivateRead>
       </Task>
       {film && <FilmReview guild={id} close={() => setFilm(false)} />}
+      {leaving && <LeaveOut guild={id} close={() => setLeaving(false)} />}
     </>
   );
 }

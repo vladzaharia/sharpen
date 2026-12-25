@@ -532,9 +532,9 @@ import {
   findPeople,
   type PersonLook,
   personLook,
-  plainName,
   type Shown,
 } from "./team/coaching/leave-out";
+import { plainName } from "./team/coaching/plain-name";
 import {
   filmCharges,
   filmStatus,
