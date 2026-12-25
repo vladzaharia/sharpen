@@ -166,27 +166,32 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
       ),
     };
   }
-  if (field.id === "timeZone")
+  if (field.id === "timeZone") {
+    const current = text || DEFAULT_TIMEZONE;
     return {
       ...base,
       muted: !text || text === DEFAULT_TIMEZONE,
       body: (held, change) =>
         picks(
-          ZONES.map((zone) => {
-            const [city = zone.name, ...rest] = zone.name.split(" · ");
-            const title = rest.join(" · ");
-            return {
-              value: zone.id,
-              label: title || city,
-              under: title ? city : undefined,
-              end: clock(Date.now() / 1000, zone.id),
-            };
-          }),
+          // The zone in use stands first, not somewhere down the list.
+          [...ZONES]
+            .sort((a, b) => Number(b.id === current) - Number(a.id === current))
+            .map((zone) => {
+              const [city = zone.name, ...rest] = zone.name.split(" · ");
+              const title = rest.join(" · ");
+              return {
+                value: zone.id,
+                label: title || city,
+                under: title ? city : undefined,
+                end: clock(Date.now() / 1000, zone.id),
+              };
+            }),
           String(held || DEFAULT_TIMEZONE),
           change,
           "Find a time zone",
         ),
     };
+  }
   if (field.kind === "integer" && field.id !== "postHour") {
     const unit = field.id === "cyclesPerBlade" ? "per blade" : undefined;
     return {

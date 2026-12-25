@@ -7392,8 +7392,7 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      | (MemberStatus & { nick?: string | null; roles?: string[] })
-      | null;
+      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
     try {
       member = await discordRequest(
         "GET",
@@ -8018,9 +8017,7 @@ export class Workshop extends DurableObject<Env> {
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
-            | "overview"
-            | "hollows"
-            | "people",
+            "overview" | "hollows" | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
         i,
@@ -8309,11 +8306,7 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          | "common"
-          | "radius"
-          | "fire"
-          | "radius-more"
-          | "radius-last",
+          "common" | "radius" | "fire" | "radius-more" | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);
@@ -10532,6 +10525,7 @@ export class Workshop extends DurableObject<Env> {
     const health: Record<string, string> = {};
     const roles: Record<string, string> = {};
     const destinations: Record<string, string> = {};
+    const lacking: Record<string, string[]> = {};
     if (!replay) {
       if (wantsPanel)
         await this.assertPanelPermissions(guildId, String(panelChannel)).catch(
@@ -10550,7 +10544,9 @@ export class Workshop extends DurableObject<Env> {
         // A slot nothing resolves is missing; a set one is as healthy as Discord says.
         const channel = channelOf(resolveChannel(slotCore, slot.id));
         health[slot.id] = channel
-          ? await slotHealth(slotCore, slot.id, undefined, reads)
+          ? await slotHealth(slotCore, slot.id, undefined, reads, (names) => {
+              lacking[slot.id] = names;
+            })
           : "missing";
         if (channel && health[slot.id] === "cant-post")
           destinations[slot.id] = channel;
@@ -10643,6 +10639,7 @@ export class Workshop extends DurableObject<Env> {
         slots: health,
         roles,
         destinations,
+        lacking,
       });
       return { saved: true as const, failed };
     });

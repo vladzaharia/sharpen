@@ -322,6 +322,23 @@ export async function botChannelPermissions(
   return { channel, granted };
 }
 
+/** The permissions a slot needs and the bot does not have, as Discord names them. */
+export const lackingPermissions = (slotId: SlotId, granted: bigint) =>
+  (
+    [
+      [VIEW_CHANNEL, "View Channel"],
+      ...(SLOT_REGISTRY[slotId].needs === "thread"
+        ? ([
+            [CREATE_PRIVATE_THREADS, "Create Private Threads"],
+            [SEND_IN_THREADS, "Send Messages in Threads"],
+          ] as const)
+        : ([[SEND_MESSAGES, "Send Messages"]] as const)),
+      ...(SLOT_REGISTRY[slotId].needs === "pin"
+        ? ([[PIN_MESSAGES, "Pin Messages"]] as const)
+        : []),
+    ] as const
+  ).flatMap(([needed, name]) => ((granted & needed) === needed ? [] : [name]));
+
 /**
  * What `slotHealth` last found for a slot, with no Discord call: the one derivation of a slot
  * that has no usable channel, and of the stored state for one that has. Anything that counts
@@ -356,6 +373,8 @@ export async function slotHealth(
   slotId: SlotId,
   teamId?: string,
   reads: HealthReads = healthReads(),
+  /** Hears what the bot lacks in a channel it cannot post in. */
+  lacks?: (permissions: string[]) => void,
 ): Promise<SlotHealth> {
   const channelId = channelOf(resolveChannel(core, slotId, teamId));
   if (!channelId) return knownSlotHealth(core, slotId, teamId);
@@ -389,6 +408,7 @@ export async function slotHealth(
         : allowed(granted)
           ? "ok"
           : "cant-post";
+      if (state === "cant-post") lacks?.(lackingPermissions(slotId, granted));
     }
   } catch (error) {
     if (

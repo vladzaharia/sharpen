@@ -64,56 +64,85 @@
   .office-setup__checks li {
     display: grid;
     grid-template-columns: 28px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 4px var(--space);
-    min-height: 60px;
-    > svg {
-      color: var(--muted);
-    }
-    &[data-state="done"] > svg {
-      color: var(--success);
-    }
-    &[data-state="failed"] > svg {
-      color: var(--danger);
-    }
-    p {
-      grid-column: 2 / -1;
-      margin: 0 0 var(--space);
-      color: var(--muted);
-    }
-    label {
-      grid-column: 2 / -1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space);
-      min-height: var(--control-height);
-      cursor: pointer;
-    }
-    input {
-      width: 22px;
-      height: 22px;
-      accent-color: var(--accent);
-    }
-  }
-  /* The name and what is lost without it, then the badge and the way to fix it. */
-  .office-setup__faults li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
     align-content: center;
     align-items: center;
     column-gap: var(--space);
     min-height: 60px;
     padding-block: 8px;
-    > :not(span, a, button) {
+    /* The sign has its place before there is one, so that no name moves when it comes. */
+    > strong,
+    > .ui-choice,
+    > label {
+      grid-column: 2;
+    }
+    > svg {
+      grid-area: 1 / 1;
+      color: var(--muted);
+    }
+    > p {
+      grid-column: 2 / -1;
+      margin: 0;
+      color: var(--danger);
+    }
+    > :has(:is(input[role="switch"], [role="switch"])) {
+      grid-column: 2 / -1;
+      width: 100%;
+    }
+    small {
+      display: block;
+      color: var(--muted);
+    }
+    &[data-state="done"] > svg {
+      color: var(--success);
+    }
+    &[data-state="unfixed"] > svg {
+      color: var(--warning);
+    }
+    &[data-state="failed"] > svg {
+      color: var(--danger);
+    }
+  }
+  .office-setup__choice {
+    display: grid;
+    small {
+      font-weight: 400;
+    }
+  }
+  .office-setup__when {
+    grid-column: 3;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The name and what is lost without it, then the one way to mend it. */
+  .office-setup__faults li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    column-gap: var(--space);
+    min-height: 64px;
+    padding: 8px 0 8px var(--space);
+    border-inline-start: 4px solid var(--warning);
+    > strong,
+    > span {
       grid-column: 1;
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
     }
     > span {
-      grid-area: 1 / 2 / span 2;
+      color: var(--muted);
     }
     > :is(a, button) {
-      grid-area: 1 / 3 / span 2;
+      grid-area: 1 / 2 / span 2;
+      min-width: 136px;
+      justify-content: center;
+    }
+    @media (width < 30em) {
+      grid-template-columns: minmax(0, 1fr);
+      > :is(a, button) {
+        grid-area: 3 / 1;
+        justify-self: start;
+        margin-block-start: 8px;
+      }
     }
   }
   .office-setup__clash {
@@ -129,11 +158,7 @@
   /* What is brought into view stops above the deck, which is two rows on a narrow screen. */
   .office-setup__body :is(.failure, [data-focus]) {
     scroll-margin-block-end: calc(
-      2 *
-      var(--control-height) +
-      3 *
-      var(--space) +
-      var(--safe-bottom, 0px)
+      2 * var(--control-height) + 3 * var(--space) + var(--safe-bottom, 0px)
     );
   }
 
@@ -535,6 +560,9 @@
     }
   }
   @media (prefers-reduced-motion: no-preference) {
+    .office-setup__checks li[data-state="queued"] > svg {
+      animation: sharpen-in-flight-turn var(--motion-spin) infinite;
+    }
     .office-setup__way li {
       transition: background-color 200ms;
     }
