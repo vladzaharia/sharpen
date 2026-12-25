@@ -37,6 +37,9 @@ const rows = (page) => page.locator(".office-games__list tbody tr");
 // A step beside the list is a region on a wide screen and a sheet below it.
 const pane = (page, name) =>
   exact(page, page.viewportSize().width >= 1100 ? "region" : "dialog", name);
+/** The tab is named after the pane has painted, so its words are waited for. */
+const titled = (page, title) =>
+  page.waitForFunction((words) => document.title === words, title);
 /** Answers every write, keeps what was sent, and refuses when `refuse` is set. */
 async function writes(page) {
   const sent = [];
@@ -237,7 +240,7 @@ const parts = {
     await old.getByText("MVP Jane Doe", { exact: true }).waitFor();
     assert.equal(await old.getByText("Unofficial").count(), 0);
     assert.equal(await exact(old, "button", "Edit result").count(), 0);
-    assert.equal(await page.title(), "Fog Hawks vs Ice Owls · Front Office");
+    await titled(page, "Fog Hawks vs Ice Owls · Front Office");
     await screenshot("game-result");
     await old.getByRole("button", { name: /^Goals/ }).click();
     const first = page.getByRole("list", { name: "1st period", exact: true });
@@ -258,14 +261,14 @@ const parts = {
       await next.getByRole("link", { name: /Rink 2/ }).getAttribute("href"),
       "/rinks/iceplex?sheet=2",
     );
-    assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
+    await titled(page, "Ice Owls vs Fog Hawks · Front Office");
     assert.equal(
       await next.locator("img.crest[src*='/league-logos/']").count(),
       0,
     );
     await exact(next, "button", "Close").click();
     await next.waitFor({ state: "hidden" });
-    assert.equal(await page.title(), "Games · Front Office");
+    await titled(page, "Games · Front Office");
 
     await page.goto(at("/games/g-moved"));
     await pane(page, "Sharks")
