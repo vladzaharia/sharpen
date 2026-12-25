@@ -625,7 +625,7 @@ export function open3d(
     }
   }
 
-  // A tag stands below, above or beside its place, clear of players and tags.
+  // A tag stands below, beside or above its place, clear of players and tags.
   function tags(): Tag[] {
     if (lie || rising) return [];
     const taken: [number, number, number, number][] = [];
@@ -659,9 +659,9 @@ export function open3d(
       for (const far of [34, 52, 74])
         tries.push(
           [c.x, c.y + far],
-          [c.x, c.y - far],
           [c.x + far + w / 2 - 10, c.y],
           [c.x - far - w / 2 + 10, c.y],
+          [c.x, c.y - far],
         );
       const inside = ([x, y]: [number, number]): [number, number] => [
         clamp(x, w / 2 + 2, size.w - w / 2 - 2),
