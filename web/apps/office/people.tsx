@@ -498,6 +498,8 @@ export function PeoplePage() {
     setPicked(new Set());
     to({ show: undefined, known: undefined, team: undefined, q: undefined });
   };
+  // Whatever stands at the side has the one lime button.
+  const beside = !!(pane || ref || joining);
   const blank = !!data && !people.length && !text.trim() && !narrowed;
   return (
     <Place
@@ -546,7 +548,7 @@ export function PeoplePage() {
           )}
           {!blank && manager && (record?.teams.length ?? 0) > 0 && (
             <AddButton
-              variant={pane ? "secondary" : "primary"}
+              variant={beside ? "secondary" : "primary"}
               onClick={() => show("add")}
             >
               {PLAYER_ADD}
@@ -655,7 +657,7 @@ export function PeoplePage() {
                   </Button>
                 ) : manager && (record?.teams.length ?? 0) > 0 ? (
                   <AddButton
-                    variant={pane ? "secondary" : "primary"}
+                    variant={beside ? "secondary" : "primary"}
                     onClick={() => show("add")}
                   >
                     {PLAYER_ADD}
@@ -729,7 +731,7 @@ export function PeoplePage() {
                         {DIFFERENT_PEOPLE}
                       </Button>
                       <Button
-                        variant={pane ? "secondary" : "primary"}
+                        variant={beside ? "secondary" : "primary"}
                         disabled={write.isPending || chosen.every(conflicted)}
                         onClick={() => batch("player-link")}
                       >
