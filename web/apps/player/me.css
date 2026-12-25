@@ -170,7 +170,9 @@
     gap: 12px;
     min-inline-size: 0;
     min-block-size: inherit;
+    padding-inline: 0;
     color: inherit;
+    text-align: start;
     text-decoration: none;
   }
   .stride-me__teams li > a > svg:last-child {

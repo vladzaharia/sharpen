@@ -69,6 +69,7 @@
   /* What failed is said at the same place: right under the tabs, from edge to edge. */
   .stride-season__hero > .failure {
     flex: none;
+    grid-template-columns: minmax(0, 1fr);
     margin-inline: 0;
   }
   .stride-season__hero > .failure > .failure__line {
@@ -164,8 +165,8 @@
     font-size: min(15cqi, 22cqh);
   }
   .stride-season__card-art[data-who] .stride-season__card-sweater {
-    inset-inline-end: -3cqi;
-    inline-size: min(56cqi, 104cqh);
+    inset-inline-end: 0.5cqi;
+    inline-size: min(54cqi, 104cqh);
   }
   .stride-season__card-named {
     position: absolute;
