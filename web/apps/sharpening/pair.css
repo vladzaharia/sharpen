@@ -215,8 +215,11 @@
     gap: 14px;
     margin-block-start: 16px;
   }
+  /* A legend stands inside a grid only when floated: WebKit gives it a tile. */
   .grind-pair__holes legend {
-    margin-block-end: 8px;
+    float: inline-start;
+    grid-column: 1 / -1;
+    inline-size: 100%;
     padding: 0;
   }
   .grind-pair__acts {
