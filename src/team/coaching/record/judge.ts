@@ -4,6 +4,7 @@
 import {
   checkParts,
   type Head,
+  type Kind,
   type Loaded,
   MINUTE,
   type MoveMinute,
@@ -13,6 +14,20 @@ import {
   validHead,
   validSentHead,
 } from "./form";
+
+// From how sure on somebody is one while distances and lanes are worked out. A player
+// taken for an official would vanish from the ice and open a lane that was closed.
+const counts: Record<Kind, number> = {
+  skater: 50,
+  goalie: 50,
+  official: 90,
+  other: 90,
+  unknown: 0,
+};
+
+/** What somebody is when others are measured against them. Drawing may show `kind`. */
+export const countsAs = (kind: Kind, sure: number): Kind =>
+  sure >= counts[kind] ? kind : "unknown";
 
 /** Feet. The true place lies within `off` two times out of three. */
 export type Spot = { x: number; y: number; off: number };

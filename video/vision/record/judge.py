@@ -10,10 +10,20 @@ import math
 from itertools import accumulate
 from typing import Any, Literal, NamedTuple
 
-from .form import MINUTE, RATE, Head, Loaded, check_head, check_parts
+from .form import MINUTE, RATE, Head, Kind, Loaded, check_head, check_parts
 
 HOLLOW = RATE  # Moments a skater is still shown after their path ends.
 _AS: dict[str, Literal["seen", "worked", "hollow"]] = {"s": "seen", "w": "worked", "f": "hollow"}
+
+
+# From how sure on somebody is one while distances and lanes are worked out. A player
+# taken for an official would vanish from the ice and open a lane that was closed.
+_COUNTS: dict[Kind, int] = {"skater": 50, "goalie": 50, "official": 90, "other": 90, "unknown": 0}
+
+
+def counts_as(kind: Kind, sure: int) -> Kind:
+    """What somebody is when others are measured against them. Drawing may show `kind`."""
+    return kind if sure >= _COUNTS[kind] else "unknown"
 
 
 class Spot(NamedTuple):

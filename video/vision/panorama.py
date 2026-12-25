@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from statistics import median_low
 from typing import NamedTuple
 
 import cv2 as cv
 import numpy as np
 
-from .detection import Box, Detector, Player, Scored, describe
+from .detection import ONE_BODY, Box, Detector, Found, Player, describe, strong
 from .jersey import Palette
 from .media import Image
 from .shape import CANVAS as PANO_SIZE
@@ -20,7 +21,7 @@ class _Tile(NamedTuple):
     top: int
     width: int
     ice: Image
-    scored: list[Scored]
+    scored: list[Found]
 
 
 @dataclass(slots=True)
@@ -39,7 +40,36 @@ def project(box: Box, source: tuple[int, int], target: tuple[int, int] = PANO_SI
     return left, top, round((x + w) * sx) - left, round((y + h) * sy) - top
 
 
-def _sheet(view: Image) -> tuple[Image, int] | None:
+@dataclass(slots=True)
+class Top:
+    """Where the ice of one film starts, settled once so that no path sees the views move."""
+
+    rows: list[int] = field(default_factory=list)
+
+    def settle(self, sheet: Image) -> int:
+        # Five seconds of looks outvote an odd one. Until then nothing is left out.
+        if len(self.rows) < 25:
+            self.rows.append(_far_edge(sheet))
+        return median_low(self.rows) if len(self.rows) == 25 else 0
+
+
+def _far_edge(sheet: Image) -> int:
+    # The ice of a whole rink never reaches the top of the picture. When the
+    # bright area does, a light roof has run into it, and the darker stands
+    # between them leave a neck. The ice starts below it, where the bright area
+    # has won back half of what it lost there. tiles() keeps headroom above that row.
+    wide = sheet.sum(axis=1, dtype=np.int64)
+    if not wide[0]:
+        return int(np.flatnonzero(wide)[0])
+    above, below = np.maximum.accumulate(wide), np.maximum.accumulate(wide[::-1])[::-1]
+    lost = np.minimum(above, below) - wide
+    neck = int(lost.argmax())
+    if lost[neck] < sheet.shape[1] / 10:
+        return 0
+    return neck + int(np.argmax(wide[neck:] >= wide[neck] + lost[neck] / 2))
+
+
+def _sheet(view: Image) -> Image | None:
     # Find a broad, connected, bright playing surface on *this* exposure.
     # Small gaps in the ice can be paint. Disconnected advertising, roof
     # lights and individual white shirts must not provide skate support.
@@ -58,7 +88,7 @@ def _sheet(view: Image) -> tuple[Image, int] | None:
     if not candidates:
         return None
     i = max(candidates, key=lambda j: stats[j, cv.CC_STAT_AREA] * centers[j, 1])
-    return np.asarray(labels == i, dtype=np.uint8), int(stats[i, cv.CC_STAT_TOP])
+    return np.asarray(labels == i, dtype=np.uint8)
 
 
 def _on_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:
@@ -70,32 +100,34 @@ def _on_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:
     return bool(support.size and support.mean() >= 0.40)
 
 
-def _distinct(candidates: list[tuple[int, int, Box]]) -> list[Box]:
-    # Prefer the view with more context on both sides of a seam. Only
-    # suppress near-identical *cross-tile* boxes. If two bodies still
-    # obscure each other, withhold both rather than link a combined shirt.
-    kept: list[tuple[int, Box]] = []
-    obscured: set[Box] = set()
-    for _, tile, box in sorted(candidates, reverse=True):
-        x, y, w, h = box
-        for other_tile, prior in kept:
-            a, b, u, v = prior
-            overlap = max(0, min(x + w, a + u) - max(x, a)) * max(
-                0, min(y + h, b + v) - max(y, b)
-            )
-            if overlap < 0.40 * min(w * h, u * v):
-                continue
-            if (
-                tile != other_tile
-                and overlap >= 0.45 * (w * h + u * v - overlap)
-                and abs(x + w / 2 - a - u / 2) <= 0.30 * min(w, u)
-                and abs(y + h - b - v) <= 0.16 * min(h, v)
-            ):
+def _both(box: Box, other: Box) -> int:
+    x, y, w, h = box
+    a, b, u, v = other
+    return max(0, min(x + w, a + u) - max(x, a)) * max(0, min(y + h, b + v) - max(y, b))
+
+
+def one_body(box: Box, other: Box) -> bool:
+    """Nearly the same box, as two looks at one skater give it."""
+    both = _both(box, other)
+    return both >= ONE_BODY * (box[2] * box[3] + other[2] * other[3] - both)
+
+
+def _distinct(candidates: list[tuple[float, int, Box, bool]]) -> list[tuple[Box, bool]]:
+    # Two boxes on one body are one player, whether a seam or a second guess
+    # made them: keep the surer. Two bodies that touch stay two players. A box
+    # that takes in one unlike it may hold two bodies: say so with the box, as the
+    # finder already does of one that it dropped itself.
+    kept: dict[Box, bool] = {}
+    for _, _, box, shared in sorted(candidates, reverse=True):
+        area = box[2] * box[3]
+        for other in kept:
+            both, size = _both(box, other), other[2] * other[3]
+            if both >= 0.45 * (area + size - both) or both >= 0.70 * min(area, size):
+                kept[other] |= not one_body(box, other)
                 break
-            obscured.update((box, prior))
         else:
-            kept.append((tile, box))
-    return [box for _, box in kept if box not in obscured][:24]
+            kept[box] = shared
+    return list(kept.items())[:24]
 
 
 def players(
@@ -103,25 +135,36 @@ def players(
     image: Image,
     view: Image,
     colors: Palette | None,
+    film: Top | None = None,
     *,
     proposals: Proposals | None = None,
 ) -> list[Player]:
-    sheet = _sheet(view)
-    if sheet is None:
+    ice = _sheet(view)
+    if ice is None:
         return []
-    ice, top = sheet
     h, w = image.shape[:2]
-    width, y0, lefts = tiles((w, h), round(top * h / ice.shape[0]))
+    found = detector.rink(image)
+    if found is not None:
+        width, y0, lefts = w, 0, (0,)
+    else:
+        # A picture on its own answers for itself.
+        top = film.settle(ice) if film else _far_edge(ice)
+        width, y0, lefts = tiles((w, h), round(top * h / ice.shape[0]))
     margin = max(1, round(width / 480))
     candidates = []
     for left in lefts:
         patch = image[y0:, left : left + width]
-        if proposals is None or detector.net is None:
+        scored: list[Found] = []
+        if detector.net is None:
             boxes = detector.boxes(patch)
         else:
-            scored: list[Scored] = []
-            boxes = detector.boxes(patch, proposals=scored)
-            proposals.tiles.append(_Tile(left, y0, width, ice, scored))
+            if found is None:
+                boxes = detector.boxes(patch, proposals=scored)
+            else:
+                boxes, scored = strong(found), found[:96]
+            if proposals is not None:
+                proposals.tiles.append(_Tile(left, y0, width, ice, scored))
+        said = {one.box: one for one in scored}
         for a, b, bw, bh in boxes[:64]:
             room = min(a, width - a - bw)
             if (
@@ -135,13 +178,17 @@ def players(
                 continue
             box = left + a, y0 + b, bw, bh
             if _on_ice(box, (w, h), ice):
-                candidates.append((room, left, box))
+                one = said.get((a, b, bw, bh))
+                score, shared = (one.score, one.shared) if one else (0.0, False)
+                candidates.append((score, room, box, shared))
 
     out = []
-    for box in _distinct(candidates):
+    for box, shared in _distinct(candidates):
         # Kit and digit evidence must use the source pixels before any
         # scaling. Motion, puck masking and review boxes use the small view.
         player = describe(image, box, colors)
+        if shared:
+            player.number, player.shared = None, True
         player.native_box = box
         player.pano_box = project(box, (w, h))
         player.box = project(box, (w, h), (view.shape[1], view.shape[0]))

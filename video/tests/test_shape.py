@@ -29,7 +29,7 @@ from test_master import recording
 from test_panorama import _movie
 from test_processor import FEED, START, Offline, request
 from vision import contacts
-from vision.detection import Detector
+from vision.detection import Detector, Found
 from vision.media import MAX_BYTES, Source, VisionError, _run, decode, probe
 from vision.panorama import players
 from vision.shape import (
@@ -125,10 +125,10 @@ def drawn_boxes(
         mask = (image[:, :, channel].astype(int) - other > 35).astype(np.uint8)
         for x, y, w, h, area in cv.connectedComponentsWithStats(mask)[2][1:].tolist():
             if area > 1000:
-                found.append(((x, y, w, h), score))
+                found.append(Found((x, y, w, h), score, "person"))
     if proposals is not None:
         proposals.extend(found)
-    return [box for box, score in found if score > 0.3]
+    return [one.box for one in found if one.score > 0.3]
 
 
 def read(path: Path, *, ordered: bool = False, angle: str = "rink") -> Source:

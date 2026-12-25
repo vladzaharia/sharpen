@@ -14,12 +14,14 @@ from . import contacts, impressions, panorama, sweater
 from .detection import Detector, Player, Point, dark_points, motion
 from .digits import Reader
 from .jersey import Palette
+from .joins import End
 from .media import Image, Source, decode
 from .replay_tracker import MODEL_SHA256, ReplayTracker
 from .screen import Capture
 from .uprights import Uprights
 
 Observer = Callable[[int, float, list[list[int]], bool], None]
+Ended = Callable[[int, list[End]], None]
 
 
 @dataclass(slots=True)
@@ -208,6 +210,7 @@ def scan(
     colors: Palette | None,
     observe: Observer | None = None,
     *,
+    ended: Ended | None = None,
     screen: Capture | None = None,
 ) -> Generator[Sample, None, None]:
     previous = None
@@ -238,6 +241,7 @@ def scan(
         except ValueError:
             pass  # The legacy reader still runs on the native crop.
     puck = PuckTracker()
+    top = panorama.Top()
     w, h = source.width, source.height
     with closing(decode(source)) as frames:
         for pts, native in frames:
@@ -266,32 +270,35 @@ def scan(
                 if posts:
                     posts = Uprights()
                 puck.previous.clear()
+                top = panorama.Top()
             if replay is not None:
                 players, candidates, marks = contacts.collect(
-                    detector, native, image, colors, posts, ms
+                    detector, native, image, colors, posts, ms, top
                 )
                 raw = replay.add(native, gray, marks, candidates, source.observed_at(pts), cut)
                 if direct:
+                    single = [p for p in candidates if not p.shared]
                     boxes = {p.native_box for p in candidates if p.native_box is not None}
                     boxes.update(c.box for c in marks)
-                    impressions.attach(native, candidates, raw, list(boxes))
+                    impressions.attach(native, single, raw, list(boxes))
             else:
                 players = (
-                    panorama.players(detector, native, image, colors)
+                    panorama.players(detector, native, image, colors, top)
                     if source.panorama
                     else detector.players(image, gray, colors)
                 )
                 candidates = posts.filter(native, players, ms) if posts else players
                 if direct:
+                    single = [p for p in candidates if not p.shared]
                     raw = {}
                     if extra is not None:
                         try:
-                            raw = impressions.inspect(native, candidates, extra)
+                            raw = impressions.inspect(native, single, extra)
                         except ValueError:
                             extra = None
                     impressions.attach(
                         native,
-                        candidates,
+                        single,
                         raw,
                         [p.native_box for p in candidates if p.native_box is not None],
                     )
@@ -318,4 +325,7 @@ def scan(
             yield sample
             previous, last_ms = small, ms
     if replay is not None:
-        replay.finish()
+        ends = replay.finish()
+        if ended is not None:
+            # Known only now: how every path stopped, and who may go on from it.
+            ended(source.index, ends)

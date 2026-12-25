@@ -69,6 +69,8 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       HONE_FILM: bindings.r2({ name: "sharpen-hone-film" }),
+      // Hone+'s trained models. No public address: only the runner reads them.
+      HONE_WEIGHTS: bindings.r2({ name: "sharpen-hone-weights" }),
       HONE_COORDINATOR: bindings.durableObject({
         worker: "sharpen",
         exportName: "HoneCoordinator",
