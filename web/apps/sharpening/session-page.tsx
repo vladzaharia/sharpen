@@ -28,13 +28,13 @@ import { RowMenuItem } from "../../row-menu";
 import { sessionWhen } from "../../session-clock";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { Button, Failure, SearchField, toast } from "../../ui";
+import { Button, SearchField, toast } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
+import { FailedRead, LoadingRows, NotHere } from "../office/states";
 import { PairWork } from "./pair";
 import pair from "./pair.css?url";
 import receipt from "./receipt.css?url";
 import rings from "./rings-page.css?url";
-import { RowsWaiting } from "./rows-waiting";
 import css from "./session-page.css?url";
 import { Rack } from "./session-parts";
 import sessions from "./sessions.css?url";
@@ -84,16 +84,40 @@ export function SessionPage({
     );
   const missing =
     query.error instanceof ApiError && [400, 404].includes(query.error.status);
-  // Front Office waits for the name: a bone in the heading's place, never "Session" first.
-  if (quiet && query.isPending)
+  if (quiet && missing)
+    return (
+      <NotHere
+        id="session"
+        title="Session"
+        sign={SIGN}
+        action={
+          <Link
+            className="button button--primary"
+            to="/sessions"
+            search={scopedSearch(search, guild)}
+          >
+            Sessions
+          </Link>
+        }
+      >
+        Session not found
+      </NotHere>
+    );
+  if (quiet)
     return (
       <>
         {styles}
-        <div className="grind-session-page__waiting" aria-busy="true">
-          <StockPlace id="session" title="Session" sign={SIGN}>
-            <RowsWaiting said="Loading session" />
-          </StockPlace>
-        </div>
+        <StockPlace id="session" title="Session" sign={SIGN}>
+          {query.isPending ? (
+            <LoadingRows what="the session" />
+          ) : (
+            <FailedRead
+              what="the session"
+              error={query.error}
+              retry={() => void query.refetch()}
+            />
+          )}
+        </StockPlace>
       </>
     );
   return (
@@ -107,26 +131,6 @@ export function SessionPage({
             <i />
             <i />
           </div>
-        ) : quiet ? (
-          <Failure
-            error={
-              missing
-                ? (query.error as Error)
-                : new Error("Couldn’t load this session")
-            }
-            retry={() => void query.refetch()}
-            action={
-              missing ? (
-                <Link
-                  className="button"
-                  to="/sessions"
-                  search={scopedSearch(search, guild)}
-                >
-                  Sessions
-                </Link>
-              ) : undefined
-            }
-          />
         ) : missing ? (
           <Empty
             poster

@@ -96,7 +96,7 @@ describe("a season page read again", () => {
   };
 
   it("keeps what it read through a failure, and not through a refusal", () => {
-    expect(page(500)).toContain("That season isn&#x27;t here");
+    expect(page(500)).toContain("Season not found");
     expect(page(403)).toContain("No answer.");
   });
 });
