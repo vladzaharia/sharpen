@@ -13,7 +13,7 @@ import { orWords } from "../pictures/post";
 import type { Message } from "../protocol";
 import { summaries } from "../training/summary";
 import { type AnswerRow, isLate, leavesEarly } from "./availability";
-import { type DmGame, dmId, remindersButton } from "./dm-messages";
+import { type DmGame, dmId, remindersButton, DUTY_YOURS } from "./dm-messages";
 import { gameDuties } from "./duties";
 import { slotKind, slotLine } from "./lineup-slots";
 import type { TeamRoom } from "./rink/room";
@@ -21,15 +21,6 @@ import { publishedSpot, readRoster } from "./roster";
 import { DRESSED_BEFORE, faceOf } from "./ticket/night";
 import { clock } from "./ticket/times";
 import { kitFact } from "./ticket/week";
-
-const DUTY_YOURS = {
-  beer: "Beer is on you",
-  pucks: "Pucks are on you",
-  water: "Water is on you",
-  snacks: "Snacks are on you",
-  laundry: "Laundry is on you",
-  scorekeeper: "You are scorekeeper",
-} as const;
 
 const listed = (names: readonly string[]) =>
   names.length > 1
@@ -197,16 +188,16 @@ export function nightMessage(
   const planned = plan && planButton(core, game, plan.title);
   const answers = out
     ? [press("in", id("in"))]
-    : [
-        press("late", id("late")),
-        press("drop", id("out")),
-        ...(planned ? [planned] : []),
-      ];
+    : [press("late", id("late")), press("drop", id("out"))];
+  // A plan and the guide stand on their own row: four on one row would cost every button its emoji.
+  const shown = planned
+    ? [answers, [planned, ...(guide ? [guide] : [])]]
+    : [guide ? [...answers, guide] : answers];
   // After puck drop there is nothing left to answer; only the way in stays.
   const buttons =
     given.now !== undefined && given.now >= game.starts_at
       ? [[guide ?? remindersButton(guildId).components[0]]]
-      : [guide ? [...answers, guide] : answers];
+      : shown;
   const number = numberOf(sql, personId, game.team_id);
   return ticket({
     face: orWords(() =>

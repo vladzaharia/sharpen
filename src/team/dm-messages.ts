@@ -46,7 +46,6 @@ import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName, versus } from "./card";
 import type { Duty } from "./duties";
-import { dutyWord } from "./duties-discord";
 import { meId, myGamesId } from "./my-games";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
 import { gameKitLine } from "./place";
@@ -450,45 +449,45 @@ export function movedUpMessage(
   });
 }
 
-/** The duty handover DM: the duty is yours for this game, with the game and its time. */
+/** What a duty says to the one who holds it. */
+export const DUTY_YOURS = {
+  beer: "Beer is on you",
+  pucks: "Pucks are on you",
+  water: "Water is on you",
+  snacks: "Snacks are on you",
+  laundry: "Laundry is on you",
+  scorekeeper: "You are scorekeeper",
+} as const;
+
+/** The duty handover DM: the duty is yours for this game. */
 export function dutyMessage(
   game: DmGame,
   guildId: string,
   duty: Duty,
-  cardUrl: string | undefined,
   /** What became of the duty after a press: the DM keeps the game and shows this in place of the offer. */
   outcome?: string,
 ): Message {
-  return richMessage(
-    title(game),
-    [
-      outcome ??
-        `${dutyWord(duty)} duty is yours · <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
-    ],
-    keepOrder([
+  const team = name(cut(game.team_name, 20));
+  const when = dayClock(game.starts_at, game.time_zone);
+  if (outcome)
+    return sentence({
+      say: `${team}: ${outcome}, ${when}`,
+      buttons: [
+        press("calendar", meId({ dm: true, guildId }, "-", "calendar")),
+      ],
+    });
+  return sentence({
+    mark: `duty_${duty}`,
+    say: `${team}: ${DUTY_YOURS[duty].replace(/^./, (c) => c.toLowerCase())} ${when}`,
+    buttons: [
       {
-        type: 1,
-        components: [
-          ...(outcome
-            ? []
-            : [
-                {
-                  type: 2 as const,
-                  style: 2 as const,
-                  label: "Can't do it",
-                  custom_id: dmId(
-                    guildId,
-                    withKind("du", game.id),
-                    dutyDmAction(duty),
-                  ),
-                },
-              ]),
-          myGamesButton(guildId),
-        ],
+        type: 2,
+        style: 2,
+        label: "Can't do it",
+        custom_id: dmId(guildId, withKind("du", game.id), dutyDmAction(duty)),
       },
-      ...cardLink(cardUrl),
-    ]),
-  );
+    ],
+  });
 }
 
 /** The action of a duty's Can't do it in the DM: the duty rides in it, as the id has room for no more. */
