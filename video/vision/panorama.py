@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from statistics import median_low
 from typing import NamedTuple
 
 import cv2 as cv
@@ -39,6 +40,19 @@ def project(box: Box, source: tuple[int, int], target: tuple[int, int] = PANO_SI
     return left, top, round((x + w) * sx) - left, round((y + h) * sy) - top
 
 
+@dataclass(slots=True)
+class Top:
+    """Where the ice of one film starts, settled once so that no path sees the views move."""
+
+    rows: list[int] = field(default_factory=list)
+
+    def settle(self, sheet: Image) -> int:
+        # Five seconds of looks outvote an odd one. Until then nothing is left out.
+        if len(self.rows) < 25:
+            self.rows.append(_far_edge(sheet))
+        return median_low(self.rows) if len(self.rows) == 25 else 0
+
+
 def _far_edge(sheet: Image) -> int:
     # The ice of a whole rink never reaches the top of the picture. When the
     # bright area does, a light roof has run into it, and the darker stands
@@ -55,7 +69,7 @@ def _far_edge(sheet: Image) -> int:
     return neck + int(np.argmax(wide[neck:] >= wide[neck] + lost[neck] / 2))
 
 
-def _sheet(view: Image) -> tuple[Image, int] | None:
+def _sheet(view: Image) -> Image | None:
     # Find a broad, connected, bright playing surface on *this* exposure.
     # Small gaps in the ice can be paint. Disconnected advertising, roof
     # lights and individual white shirts must not provide skate support.
@@ -74,8 +88,7 @@ def _sheet(view: Image) -> tuple[Image, int] | None:
     if not candidates:
         return None
     i = max(candidates, key=lambda j: stats[j, cv.CC_STAT_AREA] * centers[j, 1])
-    sheet = np.asarray(labels == i, dtype=np.uint8)
-    return sheet, _far_edge(sheet)
+    return np.asarray(labels == i, dtype=np.uint8)
 
 
 def _on_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:
@@ -121,13 +134,15 @@ def players(
     image: Image,
     view: Image,
     colors: Palette | None,
+    film: Top | None = None,
     *,
     proposals: Proposals | None = None,
 ) -> list[Player]:
-    sheet = _sheet(view)
-    if sheet is None:
+    ice = _sheet(view)
+    if ice is None:
         return []
-    ice, top = sheet
+    # A picture on its own answers for itself.
+    top = film.settle(ice) if film else _far_edge(ice)
     h, w = image.shape[:2]
     width, y0, lefts = tiles((w, h), round(top * h / ice.shape[0]))
     margin = max(1, round(width / 480))

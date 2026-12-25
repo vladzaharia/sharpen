@@ -241,6 +241,7 @@ def scan(
         except ValueError:
             pass  # The legacy reader still runs on the native crop.
     puck = PuckTracker()
+    top = panorama.Top()
     w, h = source.width, source.height
     with closing(decode(source)) as frames:
         for pts, native in frames:
@@ -269,9 +270,10 @@ def scan(
                 if posts:
                     posts = Uprights()
                 puck.previous.clear()
+                top = panorama.Top()
             if replay is not None:
                 players, candidates, marks = contacts.collect(
-                    detector, native, image, colors, posts, ms
+                    detector, native, image, colors, posts, ms, top
                 )
                 raw = replay.add(native, gray, marks, candidates, source.observed_at(pts), cut)
                 if direct:
@@ -281,7 +283,7 @@ def scan(
                     impressions.attach(native, single, raw, list(boxes))
             else:
                 players = (
-                    panorama.players(detector, native, image, colors)
+                    panorama.players(detector, native, image, colors, top)
                     if source.panorama
                     else detector.players(image, gray, colors)
                 )
