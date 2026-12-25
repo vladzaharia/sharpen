@@ -263,6 +263,43 @@ it.each([
     }),
 );
 
+it("keeps no place of a player who asked to be forgotten", () =>
+  run((sql) => {
+    const clips = [
+      clip(5, [
+        read("press2"),
+        read("press1", { number: 71 }),
+        read("goalieSet", { number: 99, unit: undefined }),
+        read("rebound", { number: null, unit: undefined }),
+      ]),
+    ];
+    session(sql, "game", clips);
+    sql.exec(
+      `INSERT INTO rosters(game_id,state,published_slots,updated_at) VALUES('game','published',?1,1)
+       ON CONFLICT(game_id) DO UPDATE SET state='published',published_slots=?1`,
+      JSON.stringify([
+        { personId: "t-a", slot: "L1LW" },
+        { personId: "t-b", slot: "P1LD" },
+      ]),
+    );
+    // Also one whose sweater was disputed, and a goalie.
+    sql.exec(
+      `INSERT INTO lineup_excluded(person_id,at)
+       SELECT DISTINCT person_id,1 FROM hone_numbers WHERE job='game' AND number IN (85,99)`,
+    );
+    sql.exec(
+      "UPDATE hone_numbers SET disputed=1 WHERE job='game' AND number=85",
+    );
+    sql.exec("DELETE FROM hone_clips");
+    deliver(sql, "game", clips);
+    expect(places(sql)).toEqual([
+      "goalieSet home game 0 unknown",
+      "press1 home game 0 defense",
+      "press2 home game 0 unknown",
+      "rebound home game 0 goalie",
+    ]);
+  }));
+
 it("keeps the pictures of a clip only when they fit it", () =>
   run((sql) => {
     const cut = (at: number, stills: Still[]) => ({

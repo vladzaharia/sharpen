@@ -20,6 +20,9 @@ type EvidenceFile = { name: string; bytes: number; sha256: string };
 
 export const evidenceFiles = 32;
 export const evidenceBytes = 512 * 1024;
+/** Marks an outbox row that clears a job's evidence and leaves its film. */
+export const evidenceTarget = "/evidence";
+const clipDays = 30;
 // The one shape a file may have. `video/processor/evidence.py` writes it.
 const columns: Record<string, string> = {
   select:
@@ -29,14 +32,18 @@ const columns: Record<string, string> = {
   reads:
     "clip reader side metric before decision after observed confidence sideConfidence number sweater numberConfidence kit unit digits",
   control: "clip reader view at state same carrier number sweater visible",
-  "clip-tracks": "clip track first last seen side number color withheld",
-  tracks: "input track first last seen quality number color withheld",
+  "clip-tracks": "clip track first last seen side number color",
+  tracks: "input track first last seen quality number color",
+  // The last file says what the limit left out.
+  cut: "part kept files",
 };
 const words = new Set(
-  "clip angle route outcome phase event side metric observed state track withheld".split(
-    " ",
-  ),
+  "part angle route outcome phase event side metric observed state".split(" "),
 );
+const ids: Record<string, RegExp> = {
+  clip: /^(?:rink|goalie)-\d{1,3}-\d{1,9}-[0-9a-f]{16}$/,
+  track: /^t\d{1,3}-\d{1,9}$/,
+};
 const sha = /^[0-9a-f]{64}$/;
 const model = /^[a-z0-9][a-z0-9.-]{0,39}$/;
 const versionParts: Record<string, RegExp> = {
@@ -99,8 +106,8 @@ const cell = (value: unknown, column: string) =>
     Number.isFinite(value) &&
     Math.abs(value) <= 1e9) ||
   (typeof value === "string" &&
-    words.has(column) &&
-    /^(?!\d+$)[a-zA-Z0-9_-]{1,80}$/.test(value)) ||
+    (ids[column]?.test(value) ??
+      (words.has(column) && /^(?!\d+$)[a-zA-Z0-9_-]{1,80}$/.test(value)))) ||
   (Array.isArray(value) &&
     value.length <= 32 &&
     value.every((n) => whole(n, 1000)));
@@ -140,7 +147,7 @@ export const settingsHash = ({ level, quote, request }: VideoDispatch) =>
     ),
   );
 
-const evidencePrefix = (
+export const evidencePrefix = (
   guild: string,
   team: string,
   job: string,
@@ -166,6 +173,8 @@ export async function copyEvidence(
     job.level === "own",
   );
   const written: string[] = [];
+  const digests: [string, string][] = [];
+  let total = 0;
   try {
     // One wait for all of them.
     const signal = AbortSignal.timeout(stillsWait);
@@ -180,16 +189,19 @@ export async function copyEvidence(
       }
       const body = await file.arrayBuffer();
       const digest = await crypto.subtle.digest("SHA-256", body);
-      if (
-        body.byteLength !== bytes ||
-        hex(new Uint8Array(digest)) !== sha256 ||
-        !validEvidence(name, JSON.parse(new TextDecoder().decode(body)))
-      )
+      if (body.byteLength !== bytes || hex(new Uint8Array(digest)) !== sha256)
         throw new Error("Unexpected evidence");
+      const value: unknown = JSON.parse(new TextDecoder().decode(body));
+      // Only what was checked is kept. The text can say more than its value.
+      const checked = new TextEncoder().encode(JSON.stringify(value));
+      if (!validEvidence(name, value) || checked.byteLength > evidenceBytes)
+        throw new Error("Unexpected evidence");
+      total += checked.byteLength;
+      digests.push([name, sha256Hex(checked)]);
       const key = `${prefix}${name}.json`;
       staged(key);
       written.push(key);
-      await bucket.put(key, body, {
+      await bucket.put(key, checked, {
         httpMetadata: {
           contentType: "application/json",
           cacheControl: "private, no-store",
@@ -204,26 +216,27 @@ export async function copyEvidence(
   return {
     evidence: "stored",
     files: listed.length,
-    bytes: listed.reduce((sum, f) => sum + f.bytes, 0),
-    digest: sha256Hex(
-      new TextEncoder().encode(
-        JSON.stringify(listed.map((f) => [f.name, f.sha256])),
-      ),
-    ),
+    bytes: total,
+    digest: sha256Hex(new TextEncoder().encode(JSON.stringify(digests))),
   };
 }
 
-/** Written with the review itself. One from an older runner has no receipt. */
+const matched = `SELECT 1 FROM hone_numbers n
+  JOIN lineup_excluded x ON x.person_id=n.person_id WHERE n.job=?`;
+
+/** Written with the review itself. One from an older runner has no receipt.
+ * Nothing is kept of a review with a person who asked to be forgotten. */
 export function saveRun(
   sql: Sql,
-  job: { id: string; kind: string },
+  job: { id: string; kind: string; team_id: string; level: string },
   mode: "film" | "reread",
   receipt: RunReceipt | undefined,
   now: number,
 ) {
+  const stored = receipt?.evidence === "stored";
   sql.exec(
-    `INSERT OR REPLACE INTO hone_runs(job,mode,kind,versions,settings,commit_sha,seconds,evidence,files,bytes,digest,at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT OR REPLACE INTO hone_runs(job,mode,kind,versions,settings,commit_sha,seconds,evidence,files,bytes,digest,at,expires)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     job.id,
     mode,
     job.kind,
@@ -236,17 +249,41 @@ export function saveRun(
     receipt?.bytes ?? 0,
     receipt?.digest ?? null,
     now,
+    // A scouting review's files sit with its clips and end with them.
+    stored && job.level !== "own" ? now + clipDays * 86400 : null,
+  );
+  if (sql.exec(matched, job.id).toArray().length) dropEvidence(sql, job);
+}
+
+/** The outbox deletes the files and tries again until they are gone. */
+function dropEvidence(
+  sql: Sql,
+  job: { id: string; team_id: string; level: string },
+) {
+  const { evidence } = sql
+    .exec<{ evidence: string }>(
+      "SELECT evidence FROM hone_runs WHERE job=?",
+      job.id,
+    )
+    .one();
+  if (evidence === "none") return;
+  sql.exec(
+    "UPDATE hone_runs SET evidence='none',files=0,bytes=0,digest=NULL,expires=NULL WHERE job=?",
+    job.id,
+  );
+  sql.exec(
+    `INSERT INTO hone_replay_cleanup(team_id,kind,target) VALUES(?,?,?)
+     ON CONFLICT(team_id,kind,target) DO UPDATE SET leased=0,next_attempt=0`,
+    job.team_id,
+    job.level === "own" ? "own" : "scout",
+    job.id + evidenceTarget,
   );
 }
 
-/** On request, before the rows that lead here change: what was kept beside the
- * film of every review this person was matched in, and their place in each play. */
-export async function forgetRuns(
-  sql: Sql,
-  bucket: R2Bucket,
-  guild: string,
-  person: string,
-) {
+/** On request, with the mark that keeps later reviews clear: what is kept
+ * beside the film of every review this person was matched in, and their
+ * place in each play. */
+export function forgetRuns(sql: Sql, person: string) {
   if (
     !sql
       .exec(
@@ -255,23 +292,14 @@ export async function forgetRuns(
       .toArray().length
   )
     return;
-  const runs = sql
+  for (const job of sql
     .exec<{ id: string; team_id: string; level: string }>(
       `SELECT DISTINCT j.id,j.team_id,j.level FROM hone_runs r JOIN hone_jobs j ON j.id=r.job
-       JOIN hone_numbers n ON n.job=j.id WHERE n.person_id=? AND r.evidence<>'none'`,
+       JOIN hone_numbers n ON n.job=j.id WHERE n.person_id=?`,
       person,
     )
-    .toArray();
-  for (const { id, team_id, level } of runs) {
-    const prefix = evidencePrefix(guild, team_id, id, level === "own");
-    const { objects } = await bucket.list({ prefix });
-    // A refused delete leaves the row, so the next request finds it again.
-    if (objects.length) await bucket.delete(objects.map((o) => o.key));
-    sql.exec(
-      "UPDATE hone_runs SET evidence='none',files=0,bytes=0,digest=NULL WHERE job=?",
-      id,
-    );
-  }
+    .toArray())
+    dropEvidence(sql, job);
   sql.exec(
     `UPDATE hone_reads SET role='unknown' FROM hone_clips c JOIN hone_numbers n ON n.job=c.job
      WHERE c.id=hone_reads.clip AND n.person_id=? AND hone_reads.jersey=n.number+100*n.color`,

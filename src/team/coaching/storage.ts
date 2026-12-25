@@ -182,7 +182,7 @@ export function initRuns(sql: Sql) {
     seconds INTEGER NOT NULL DEFAULT 0,
     evidence TEXT NOT NULL CHECK(evidence IN ('stored','missing','none')),
     files INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0,
-    digest TEXT, at INTEGER NOT NULL
+    digest TEXT, at INTEGER NOT NULL, expires INTEGER
   );
   CREATE TRIGGER IF NOT EXISTS hone_runs_withdrawn AFTER UPDATE OF state,coverage,request ON hone_jobs
   WHEN ${withdrawnFilm("NEW")} AND NOT ${withdrawnFilm("OLD")} BEGIN

@@ -30,8 +30,10 @@ COLUMNS = {
     "reads": "clip reader side metric before decision after observed confidence sideConfidence"
     " number sweater numberConfidence kit unit digits",
     "control": "clip reader view at state same carrier number sweater visible",
-    "clip-tracks": "clip track first last seen side number color withheld",
-    "tracks": "input track first last seen quality number color withheld",
+    "clip-tracks": "clip track first last seen side number color",
+    "tracks": "input track first last seen quality number color",
+    # The last file, when the limit left something out.
+    "cut": "part kept files",
 }
 
 
@@ -186,7 +188,6 @@ def _clip_tracks(clip: Record) -> Iterator[list[object]]:
                 _word(track.get("side"), ("session", *SIDES)),
                 int(number) if number is not None else None,
                 _whole(track.get("sweater")),
-                "unconfirmed" if number is None else None,
             ]
 
 
@@ -196,16 +197,13 @@ def _tracks(observations: list[Observation]) -> list[list[object]]:
     for index, at, rows, _ in observations:
         for serial, *_, number, quality, color in rows:
             path = paths.setdefault(
-                (index, serial), [index, serial, round(at, 3), 0, 0, 0, None, 0, None]
+                (index, serial), [index, serial, round(at, 3), 0, 0, 0, None, 0]
             )
             path[3] = round(at, 3)
             path[4] += 1
             path[5] = max(path[5], quality)
             path[6] = number if number >= 0 else path[6]
             path[7] = color or path[7]
-    for path in paths.values():
-        # The tracker gives out a number only after two separate clear reads.
-        path[8] = "unconfirmed" if path[6] is None else None
     return list(paths.values())
 
 
@@ -262,15 +260,28 @@ def _write(
     tables["tracks"] = _tracks(observations)
     folder.mkdir()
     files: list[Record] = []
+
+    def write(name: str, data: bytes) -> None:
+        (folder / name).write_bytes(data)
+        files.append(
+            {"name": name, "bytes": len(data), "sha256": sha256(data).hexdigest()}
+        )
+
+    made: dict[str, int] = {}
     for part, rows in tables.items():
         for i, data in enumerate(_files(part, rows)):
-            if len(files) == FILES:
-                return files
-            name = f"{part}-{i}"
-            (folder / name).write_bytes(data)
-            files.append(
-                {"name": name, "bytes": len(data), "sha256": sha256(data).hexdigest()}
-            )
+            made[part] = i + 1
+            if len(files) < FILES:
+                write(f"{part}-{i}", data)
+    if sum(made.values()) > FILES:
+        (folder / files.pop()["name"]).unlink()
+        kept = [file["name"].rpartition("-")[0] for file in files]
+        lost: list[list[object]] = [
+            [part, kept.count(part), count]
+            for part, count in made.items()
+            if kept.count(part) < count
+        ]
+        write("cut-0", next(_files("cut", lost)))
     return files
 
 

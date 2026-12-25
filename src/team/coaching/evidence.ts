@@ -535,7 +535,7 @@ export function saveEvidence(
           : null,
         kind === "playoff" ? "game" : kind,
         Number(kind === "playoff"),
-        goalie ? "goalie" : (roles.get(number ?? -1) ?? "unknown"),
+        roles.get(number ?? -1) ?? (goalie ? "goalie" : "unknown"),
       );
     }
     const samples = admittedSamples(c, b.side, visible, session);
@@ -586,6 +586,13 @@ function playPlaces(sql: Sql, job: string) {
         ];
       }),
   );
+  // No place is kept of a person who asked to be forgotten.
+  for (const { number } of sql.exec<{ number: number }>(
+    `SELECT n.number+100*n.color AS number FROM hone_numbers n
+     JOIN lineup_excluded x ON x.person_id=n.person_id WHERE n.job=?`,
+    job,
+  ))
+    roles.set(number, "unknown");
   return { kind, roles };
 }
 

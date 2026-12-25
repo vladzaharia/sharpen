@@ -2,7 +2,7 @@ import { jobKey } from "./evidence";
 import { replayPartLimit } from "./replay-format";
 import { archivePrefix, historyPrefix } from "./replays";
 import { keyOf } from "./resources";
-import { evidenceFiles } from "./run-evidence";
+import { evidenceFiles, evidencePrefix, evidenceTarget } from "./run-evidence";
 import type { ScrimmageReport } from "./scrimmage-types";
 import { unpublishedFilm, withdrawnFilm } from "./storage";
 
@@ -78,6 +78,20 @@ function scope(sql: Sql, guild: string, item: Removal) {
           historyPrefix(guild, team, report) === prefix
         );
       },
+    };
+  }
+  if (target.endsWith(evidenceTarget)) {
+    const job = target.slice(0, -evidenceTarget.length);
+    if (!jobKey(job)) return;
+    return {
+      prefixes: [evidencePrefix(guild, team, job, kind === "own")],
+      retained: () =>
+        !!sql
+          .exec(
+            "SELECT 1 FROM hone_runs WHERE job=? AND evidence='stored'",
+            job,
+          )
+          .toArray().length,
     };
   }
   if (!jobKey(target)) return;

@@ -5505,15 +5505,14 @@ describe("What made a review", () => {
     reader: "gpt-6.2-sol",
     checker: "gpt-6.1-terra",
   };
+  const clipId = "rink-1-10000-0123456789abcdef";
   const table = (
-    row: unknown[] = ["play-0", "t1", 0, 2.5, 9, "home", 12, null, "short"],
+    row: unknown[] = [clipId, "t1-4", 0, 2.5, 9, "home", 12, null],
   ) =>
     JSON.stringify({
       format: 1,
       part: "clip-tracks",
-      columns: "clip track first last seen side number color withheld".split(
-        " ",
-      ),
+      columns: "clip track first last seen side number color".split(" "),
       rows: [row],
     });
   const entry = (body: string, name = "clip-tracks-0") => ({
@@ -5582,6 +5581,7 @@ describe("What made a review", () => {
       bytes: body.length,
       digest: saved?.digest,
       at: expect.any(Number),
+      expires: null,
     });
     await closed(h);
     await clearFilm(film, await db((sql) => withdraw(sql, actor, h.ticket.id)));
@@ -5628,11 +5628,13 @@ describe("What made a review", () => {
     ...(
       [
         ["an account id", ["123456789012345678"]],
-        ["words in a number's place", ["play-0", "t1", "someone"]],
-        ["a sentence", ["play-0", "a b"]],
+        ["words in a number's place", [clipId, "t1-4", "someone"]],
+        ["a sentence", [clipId, "a b"]],
+        ["a name for a clip", ["Shoresy"]],
+        ["a name for a track", [clipId, "Shoresy"]],
       ] as const
     ).map(([name, row]) => {
-      const bad = table([...row, ...Array(9 - row.length).fill(null)]);
+      const bad = table([...row, ...Array(8 - row.length).fill(null)]);
       return [name, refused([entry(bad)], bad, 1)] as [string, Refused];
     }),
   ])("publishes the review without evidence: %s", async (_, bad) => {
@@ -5658,6 +5660,54 @@ describe("What made a review", () => {
     expect(await kept(h)).toEqual([]);
     await closed(h);
   });
+
+  it("keeps only the checked rows of a file that has them twice", async () => {
+    const h = await setup();
+    await launch(h);
+    const clean = table();
+    const body = clean.replace('"rows"', '"rows":[["Shoresy, 12"]],"rows"');
+    offer(h, [entry(body)], body);
+    await h.step();
+    const saved = await film.get(`${ownPrefix(h)}evidence/clip-tracks-0.json`);
+    expect(await saved?.text()).toBe(clean);
+    expect(await run(h)).toMatchObject({
+      evidence: "stored",
+      bytes: clean.length,
+      digest: sha256Hex(
+        new TextEncoder().encode(
+          JSON.stringify([["clip-tracks-0", entry(clean).sha256]]),
+        ),
+      ),
+    });
+    await closed(h);
+  });
+
+  it.each(["before the review", "while it runs"])(
+    "keeps no evidence with a player forgotten %s",
+    async (when) => {
+      const h = await setup();
+      const forget = () =>
+        workshop().platformForget(skater.personId ?? "", userId);
+      if (when === "before the review") await forget();
+      await launch(h);
+      if (when === "while it runs") await forget();
+      const body = table();
+      offer(h, [entry(body)], body);
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+      expect(asked(h)).toHaveLength(1);
+      expect(await run(h)).toMatchObject({
+        evidence: "none",
+        files: 0,
+        bytes: 0,
+        digest: null,
+      });
+      // The review's own reply sets the wake that clears the files.
+      await runDurableObjectAlarm(workshop());
+      await vi.waitFor(async () => expect(await kept(h)).toEqual([]));
+      await closed(h);
+    },
+  );
 
   it("publishes a review that kept no evidence or sent unknown versions", async () => {
     const h = await setup();

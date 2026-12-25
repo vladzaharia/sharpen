@@ -1836,13 +1836,17 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("Player not found.");
     const guildId = this.serverId();
-    await forgetRuns(sql, this.env.HONE_FILM, guildId, personId);
     // The deletion runs first; the audit row records only one that happened, naming the person by id.
     const forgotten = this.ctx.storage.transactionSync(() => {
       forgetKeptFor(this.leagueCore(), personId);
-      return forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000));
+      if (!forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000)))
+        return false;
+      forgetRuns(sql, personId);
+      return true;
     });
     if (!forgotten) throw new InputError("Nothing to forget here.");
+    // The files go even when the audit cannot be written now.
+    await this.schedule();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
       { operatorId, action: "forget", guildId, detail: personId },
     );
@@ -1854,7 +1858,6 @@ export class Workshop extends DurableObject<Env> {
         guild: guildId,
       }),
     );
-    await this.schedule();
     return { forgotten: true };
   }
   /** A write of a paused server is refused before it reads or stores anything. */
@@ -3084,7 +3087,8 @@ export class Workshop extends DurableObject<Env> {
     if (
       (result.state === "complete" &&
         studyAlarm(this.ctx.storage.sql) !== undefined) ||
-      ((result.state === "failed" ||
+      ((result.state === "complete" ||
+        result.state === "failed" ||
         result.state === "uncertain" ||
         result.state === "cancelled") &&
         replayCleanupWake(this.ctx.storage.sql) !== undefined)

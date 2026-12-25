@@ -107,7 +107,7 @@ class TableTests(TestCase):
             "observations": [{"at": 1.5}],
         }
         (row,) = evidence._clip_tracks({"id": "c-1", "tracks": [track]})
-        self.assertEqual(row, ["c-1", "t1-4", 1.5, 1.5, 1, None, 17, 5, None])
+        self.assertEqual(row, ["c-1", "t1-4", 1.5, 1.5, 1, None, 17, 5])
 
     def test_an_answer_keeps_numbers_and_known_words_only(self) -> None:
         tables: dict[str, list[list[object]]] = {part: [] for part in evidence.COLUMNS}
@@ -135,7 +135,7 @@ class TableTests(TestCase):
         self.assertEqual(tables["reads"][0][2:4], ["home", None])
         self.assertEqual([row[4] for row in tables["control"]], ["home", None])
 
-    def test_a_path_keeps_its_span_and_says_a_number_was_withheld(self) -> None:
+    def test_a_path_keeps_its_span_and_number(self) -> None:
         def seen(serial: int, number: int, quality: int, color: int) -> list[int]:
             return [serial, 0, 0, 10, 10, 0, 0, number, quality, color]
 
@@ -149,9 +149,9 @@ class TableTests(TestCase):
         self.assertEqual(
             rows,
             [
-                [0, 1, 1.0, 1.1, 2, 2, 17, 3, None],
-                [0, 2, 1.0, 1.1, 2, 1, None, 4, "unconfirmed"],
-                [1, 1, 1.1, 1.1, 1, 1, None, 0, "unconfirmed"],
+                [0, 1, 1.0, 1.1, 2, 2, 17, 3],
+                [0, 2, 1.0, 1.1, 2, 1, None, 4],
+                [1, 1, 1.1, 1.1, 1, 1, None, 0],
             ],
         )
 
@@ -174,8 +174,16 @@ class TableTests(TestCase):
         ):
             files = evidence._write(Path(folder) / "evidence", {}, [], clips, [], [])
             self.assertEqual(
-                [f["name"] for f in files], [f"select-{i}" for i in range(5)]
+                [f["name"] for f in files],
+                [*(f"select-{i}" for i in range(4)), "cut-0"],
             )
+            self.assertEqual(
+                {f["name"] for f in files},
+                {p.name for p in (Path(folder) / "evidence").iterdir()},
+            )
+            (cut,) = table((Path(folder) / "evidence" / "cut-0").read_bytes())
+            self.assertEqual((cut["part"], cut["kept"]), ("select", 4))
+            self.assertGreater(cut["files"], 5)
             for file in files:
                 body = (Path(folder) / "evidence" / file["name"]).read_bytes()
                 self.assertLessEqual(len(body), 400)
