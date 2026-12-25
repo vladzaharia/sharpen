@@ -83,7 +83,20 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       return json({ teams: [], games: [], likely: [] });
     if (pathname === "/api/team/league")
       return json({ csrf: "", teams: [], held: [], features: {} });
-    if (pathname === "/api/dashboard") return json(fixture);
+    // A session tomorrow: a week with nothing in it offers no list, whatever the hour.
+    if (pathname === "/api/dashboard")
+      return json({
+        ...fixture,
+        sessions: [
+          ...fixture.sessions,
+          {
+            ...fixture.sessions[0],
+            id: "100000000000000084",
+            cancelled: false,
+            startsAt: Math.floor(Date.now() / 1000) + 86_400,
+          },
+        ],
+      });
     if (pathname === "/api/team/players")
       return json({ guildId: guild, manager: true, players: [] });
     if (pathname === "/api/settings" && route.request().method() === "GET") {

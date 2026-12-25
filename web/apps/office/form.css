@@ -97,7 +97,8 @@
     inline-size: 196px;
   }
   .office-form__row-control > .field:has(input[type="time"]) {
-    max-inline-size: 160px;
+    max-inline-size: 10rem;
+    min-inline-size: max-content;
   }
   .office-form__row-suffix {
     color: var(--muted);
