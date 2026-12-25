@@ -188,7 +188,13 @@ const plusHome = async (bench: Bench) => {
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('ice-owls',1,1)",
     );
   });
-  return home(bench);
+  await home(bench);
+  // The answer draws first, so reminders due meanwhile come out after it.
+  const shown = bench.out.findLast((out) =>
+    JSON.stringify(out.message).includes("More from Hone+"),
+  );
+  if (!shown) throw new Error("The home did not come out");
+  return shown;
 };
 /** Thursday's game on film: one clip of Moreau, with its still. */
 const reviewed = async (bench: Bench) => {
