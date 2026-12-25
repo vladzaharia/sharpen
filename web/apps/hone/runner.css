@@ -33,13 +33,14 @@
     display: flex;
     min-block-size: 56px;
     align-items: center;
-    padding-inline-end: 60px;
+    padding-inline-end: 108px;
   }
   .hone-runner__strip > .ui-climb {
     margin-block-start: 12px;
     font-family: var(--heading);
     font-weight: 800;
     font-size: 1.5rem;
+    font-stretch: 78%;
     line-height: 1.05;
     text-wrap: balance;
   }
@@ -50,9 +51,13 @@
     margin-inline-end: 0.35em;
     vertical-align: -0.12em;
   }
-  .hone-runner__close {
+  .hone-runner__corner {
     position: absolute;
     inset: 6px -6px auto auto;
+    display: flex;
+    gap: 4px;
+  }
+  .hone-runner__corner > button {
     display: grid;
     inline-size: 52px;
     block-size: 52px;
@@ -61,7 +66,7 @@
     background: none;
     color: inherit;
   }
-  .hone-runner__close svg {
+  .hone-runner__corner svg {
     inline-size: 28px;
     block-size: 28px;
   }
@@ -261,18 +266,20 @@
     }
     .hone-runner__strip {
       min-block-size: 76px;
-      padding-inline-end: 80px;
+      padding-inline-end: 132px;
     }
     .hone-runner__strip > .ui-climb {
       font-size: 2.5rem;
       font-stretch: 72%;
     }
-    .hone-runner__close {
+    .hone-runner__corner {
       inset: 12px -12px auto auto;
+    }
+    .hone-runner__corner > button {
       inline-size: 60px;
       block-size: 60px;
     }
-    .hone-runner__close svg {
+    .hone-runner__corner svg {
       inline-size: 34px;
       block-size: 34px;
     }
@@ -334,9 +341,11 @@
       grid-column: 1;
       padding-inline-end: 0;
     }
-    .hone-runner__close {
+    .hone-runner__corner {
       z-index: 1;
       inset: calc(var(--safe-top) + 18px) 20px auto auto;
+    }
+    .hone-runner__corner > button {
       border-radius: 8px;
       background: var(--on);
       color: var(--block);

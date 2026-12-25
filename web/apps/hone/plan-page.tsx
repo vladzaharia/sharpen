@@ -7,6 +7,7 @@ import {
   SlidersHorizontal,
   TrafficCone,
   Users,
+  Volume2,
 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import {
@@ -27,7 +28,7 @@ import {
 import { activity, drills as known } from "../../../src/training/practice";
 import { fitsSession } from "../../../src/training/summary";
 import { PageBack } from "../../shell/back";
-import { Touches } from "../../shell/side";
+import { Task, Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { DrillStill } from "./film";
@@ -51,6 +52,7 @@ import {
   type Skate,
   validTime,
 } from "./practice/session";
+import { KeptOptions, SOUND_AND_VIBRATION } from "./runner-options";
 import { ToWatch } from "./watch";
 import { iceOffer, iceSession } from "./watch-plan";
 
@@ -119,9 +121,9 @@ export function PlanPage({
   const tight = timed && !empty && free < 0;
   const valid = canSave(plan);
   const choices = empty ? [] : fitting(plan, editor.state);
-  const [task, open] = useState<"setup" | "share">();
+  const [task, open] = useState<"setup" | "share" | "sound">();
   const showing = task;
-  const ask = (at: "setup" | "share") => open(at);
+  const ask = (at: NonNullable<typeof task>) => open(at);
   const close = () => open(undefined);
   const setupOf = { draft: plan, editor, change, build };
   const picks = choices.length > 0 && (
@@ -327,6 +329,9 @@ export function PlanPage({
                   {SHARE_PLAN}
                 </Action>
               )}
+              <Action sign={<Volume2 />} onClick={() => ask("sound")}>
+                {SOUND_AND_VIBRATION}
+              </Action>
             </Actions>
           </>
         )}
@@ -357,6 +362,16 @@ export function PlanPage({
           save={save}
           onClose={close}
         />
+      )}
+      {showing === "sound" && (
+        <Task
+          title={SOUND_AND_VIBRATION}
+          sign={<Volume2 />}
+          paint="steel"
+          onClose={close}
+        >
+          <KeptOptions />
+        </Task>
       )}
     </article>
   );

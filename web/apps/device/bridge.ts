@@ -305,6 +305,9 @@ export function send(command: DeviceCommand): Promise<Reply> {
 }
 
 /** Nothing waits for a touch, and an app that never offered it is not asked. */
+/** The installed app can make the phone move. */
+export const feels = () => !!channel() && advertised.includes("feel");
+
 export function sendFeel(kind: Feel) {
   const target = channel();
   if (!target || !advertised.includes("feel")) return;

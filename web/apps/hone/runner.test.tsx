@@ -14,6 +14,9 @@ vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("./runner.css?url", () => ({ default: "/runner.css" }));
+vi.mock("./runner-options.css?url", () => ({
+  default: "/runner-options.css",
+}));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 const roster = ["Ari", "Amselik", "Dunlop"].map((name) => ({ id: name, name }));

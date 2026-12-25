@@ -10,6 +10,7 @@ import {
   Route,
   SkipBack,
   SkipForward,
+  Volume2,
   X,
 } from "lucide-react";
 import {
@@ -60,6 +61,11 @@ import {
 } from "./runner-clock";
 import { LiveIce } from "./runner-ice";
 import { dropSession, type Kept, keepSession } from "./runner-keep";
+import {
+  OptionRows,
+  SOUND_AND_VIBRATION,
+  useSessionOptions,
+} from "./runner-options";
 
 /** Next and Done share a place: a press this soon after a change is its twin. */
 const TWICE = 500;
@@ -175,6 +181,8 @@ function Live({
   const [offset, rotate] = useState(kept?.offset ?? 0);
   const [asking, ask] = useState(false);
   const [reading, read] = useState(false);
+  const [tuning, tune] = useState(false);
+  const [options, choose] = useSessionOptions();
   const all = drills.map((i) => ({ i, x: activity(i, people, goalie) }));
   const minutes = all.map(({ x }) => x.minutes);
   const waiting = asking || busy;
@@ -210,6 +218,7 @@ function Live({
         if (leaving.current) return resolve(true);
         leaving.current = resolve;
         read(false);
+        tune(false);
         ask(true);
       });
     }, true);
@@ -336,15 +345,23 @@ function Live({
           {rest ? <Droplets aria-hidden /> : <Route aria-hidden />}
           <span>{rest ? "Water" : x.title}</span>
         </Climb>
-        <button
-          type="button"
-          className="hone-runner__close"
-          aria-label={END_SESSION}
-          disabled={busy}
-          onClick={() => ask(true)}
-        >
-          <X aria-hidden />
-        </button>
+        <div className="hone-runner__corner">
+          <button
+            type="button"
+            aria-label={SOUND_AND_VIBRATION}
+            onClick={() => tune(true)}
+          >
+            <Volume2 aria-hidden />
+          </button>
+          <button
+            type="button"
+            aria-label={END_SESSION}
+            disabled={busy}
+            onClick={() => ask(true)}
+          >
+            <X aria-hidden />
+          </button>
+        </div>
       </header>
       <div className="hone-runner__march" aria-hidden>
         {all.map(({ i, x }, at) => (
@@ -492,6 +509,16 @@ function Live({
           </Action>
         </Actions>
       </div>
+      {tuning && (
+        <Sheet
+          title={SOUND_AND_VIBRATION}
+          sign={<Volume2 />}
+          paint="steel"
+          onClose={() => tune(false)}
+        >
+          <OptionRows options={options} change={choose} />
+        </Sheet>
+      )}
       {asking && (
         <ConfirmDialog
           title={`${END_SESSION}?`}
