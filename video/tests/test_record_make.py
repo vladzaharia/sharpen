@@ -150,25 +150,41 @@ class StatedErrorTests(unittest.TestCase):
 
 class GapTests(unittest.TestCase):
     def test_what_is_seen_worked_out_and_filled_in(self) -> None:
-        # Looks at 1.0 and 1.4, at 2.0 and 2.8, at 4.0 and 5.0, and none between.
-        gone = {6, 11, 12, 13, 21, 22, 23, 24}
-        looks = _draw(
-            {1: _skater(3, 0)}, _times(7), hidden=lambda i, at: round(at * 5) in gone
-        )
-        how = {m: v[2] for m, v in _unpacked(places(looks, _rink(), 7))[1].items()}
-        self.assertEqual(sorted(how), list(range(0, 69)))
+        # Looks at 1.0 and 1.4, at 2.0 and 2.8, at 4.0 and 5.0, at 5.4 and 8.8.
+        gone = {6, 11, 12, 13, 21, 22, 23, 24, *range(28, 44)}
+        way = _skater(3, 0)
+        looks = _draw({1: way}, _times(10), hidden=lambda i, at: round(at * 5) in gone)
+        rows = places(looks, _rink(), 10)
+        how = {m: v[2] for m, v in _unpacked(rows)[1].items()}
+        self.assertEqual(sorted(how), list(range(0, 99)))
+        # Two looks 0.2 seconds apart saw what lies between them.
+        self.assertEqual("".join(how[m] for m in range(0, 10)), "s" * 10)
         self.assertEqual([how[m] for m in (10, 11, 12, 14)], ["s", "w", "w", "s"])
         self.assertEqual("".join(how[m] for m in range(20, 29)), "swwwwwwws")
         self.assertEqual("".join(how[m] for m in range(40, 51)), "sfffffffffs")
 
-        speed = _moves(movement(looks, _rink(), 7))[1]
+        self.assertEqual("".join(how[m] for m in range(54, 89)), "s" + "-" * 33 + "s")
+        row = rows[0][0]
+        self.assertEqual({row[k][m] for k in ("x", "y", "off") for m in range(55, 88)}, {0})
+        # The steps go on from the last place before the gap.
+        x, y = way(np.array([8.8]))
+        back = _unpacked(rows)[1][88]
+        self.assertLess(float(np.hypot(back[0] - x[0], back[1] - y[0])), 3)
+
+        speed = _moves(movement(looks, _rink(), 10))[1]
+        self.assertEqual({speed[m] for m in range(55, 88)}, {None})
         self.assertIsNotNone(speed[12])  # One look of seven is missing.
         for moment in (24, 45):
             self.assertIsNone(speed[moment])
         self.assertIsNone(speed[0])  # Only half of the looks around a path's end.
 
-        off = {m: v[3] for m, v in _unpacked(places(looks, _rink(), 7))[1].items()}
+        off = {m: v[3] for m, v in _unpacked(rows)[1].items()}
         self.assertGreater(off[45], off[40] + 4)
+
+    def test_looks_further_apart_than_0_8_seconds_do_not_work_it_out(self) -> None:
+        looks = _draw({1: _skater(3, 0)}, np.r_[_times(2), _times(2, 2.69)])
+        how = "".join(places(looks, _rink(), 5)[0][0]["how"])
+        self.assertEqual(how[19:28], "ffffffffs")
 
     def test_a_dropped_picture_is_film_time(self) -> None:
         times = np.delete(_times(10, 0.04), [3, 4, 17])
@@ -185,8 +201,29 @@ class GapTests(unittest.TestCase):
         minutes = places(looks, _rink(), 180)
         self.assertEqual([len(rows) for rows in minutes], [2, 0, 2])
         self.assertEqual(minutes[0][0]["from"], 0)
-        self.assertEqual(len(minutes[0][0]["how"]), 199)
-        self.assertEqual(minutes[2][0]["from"], 100)
+        # The same id is there again: the break between is nothing, not a way.
+        self.assertEqual(minutes[0][0]["how"][198:], "s" + "-" * 401)
+        self.assertEqual(minutes[2][0]["how"][:101], "-" * 100 + "s")
+
+    def test_the_least_seen_paths_are_left_out_over_the_limits(self) -> None:
+        # 42 at once, two of them seen less: and in another minute 410 paths.
+        crowd = {i + 1: _skater(i, (-60, 0, 60)[i % 3]) for i in range(42)}
+        looks = _draw(crowd, _times(4), hidden=lambda i, at: i in (5, 9) and at > 2)
+        rows = places(looks, _rink(), 4)[0]
+        self.assertEqual(sorted(r["id"] for r in rows), [i for i in range(1, 43) if i not in (5, 9)])
+        moved = movement(looks, _rink(), 4)[0]
+        self.assertEqual([r["id"] for r in moved], [r["id"] for r in rows])
+
+        many: list[Look] = [(float(t), []) for t in _times(60)]
+        for i in range(410):
+            a = i % 280
+            seen = 3 if i in (7, 300) else 4
+            for look in _draw({i + 1: _skater(i, 0)}, _times(seen / 5, a / 5)):
+                many[round(look[0] * 5)][1].extend(look[1])
+        rows = places(many, _rink(), 60)[0]
+        self.assertEqual(len(rows), 400)
+        self.assertNotIn(8, [r["id"] for r in rows])
+        self.assertNotIn(301, [r["id"] for r in rows])
 
     def test_a_jump_gives_no_speed_and_is_not_worked_out(self) -> None:
         # Two skaters wrongly joined: forty feet in 0.4 seconds.

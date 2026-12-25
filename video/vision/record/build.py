@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import sys
 from math import ceil
 from pathlib import Path
 from typing import Any
@@ -84,6 +85,8 @@ def build(
     """Writes folder/record; the head comes last, so no head means no record."""
     seconds = ceil(index["seconds"])
     moments = solve(read_maps(index, folder), rink, seconds)
+    if moments.dropped:
+        print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
     places = place_rows(moments, rink)
     out = folder / "record"
     parts: dict[str, Made] = {}
