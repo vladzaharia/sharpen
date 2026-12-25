@@ -16,6 +16,7 @@ import {
   PLAYER_NAME_LABEL,
   PLAYER_NAME_MAX,
 } from "../../../src/copy";
+import { Crest, clubCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { useRosterDenial } from "../../office-roster";
 import type { Leaving } from "../../shell/side";
@@ -41,7 +42,7 @@ export function AddPlayer({
 }: {
   guild: string;
   csrf: string;
-  teams: { id: string; name: string }[];
+  teams: { id: string; name: string; logo_emoji_id?: string | null }[];
   /** Everybody on the list already: a name of theirs opens them instead. */
   players: Players["players"];
   onPerson: (player: Players["players"][number]) => void;
@@ -85,13 +86,37 @@ export function AddPlayer({
       },
     );
   };
-  const options = teams.map((item) => ({ value: item.id, label: item.name }));
+  // The list as Games draws it: each team by its logo, or its letters.
+  const marked = (item: (typeof teams)[number]) => (
+    <span className="logo-name">
+      <Crest
+        team={clubCrest({
+          name: item.name,
+          logo: item.logo_emoji_id
+            ? `/team-logos/${item.logo_emoji_id}.png`
+            : null,
+        })}
+        size={22}
+        decorative
+      />
+      {item.name}
+    </span>
+  );
+  const options = teams.map((item) => ({
+    value: item.id,
+    label: item.name,
+    content: marked(item),
+  }));
   const choice = {
     label: "Team",
     value: validTeam ? team : "",
     disabled: write.isPending,
     onValueChange: change(setTeam),
     options,
+    renderValue: (value: string) => {
+      const picked = teams.find((item) => item.id === value);
+      return picked ? marked(picked) : <span>Choose a team</span>;
+    },
   };
   return (
     <OfficePane
