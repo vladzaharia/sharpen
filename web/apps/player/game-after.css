@@ -82,8 +82,25 @@
   .stride-game-after__mine {
     background: var(--block);
     color: var(--ink);
-    margin-top: -8px;
-    clip-path: polygon(0 32px, 100% 0, 100% 100%, 0 100%);
+    position: relative;
+    clip-path: polygon(0 calc(100cqi * var(--tan)), 100% 0, 100% 100%, 0 100%);
+  }
+  /* It lies along the board, or along the goals, with a thin dark line between. */
+  .stride-game-after__score + .stride-game-after__mine {
+    margin-top: calc(100cqi * var(--tan) * -1 + 5px);
+  }
+  .stride-game-after__do {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-block: 18px 20px;
+  }
+  .stride-game-after__do > .button {
+    --button: var(--ink);
+    --button-ink: var(--block);
+    --button-line: transparent;
+    --button-hover: color-mix(in srgb, var(--ink) 86%, var(--block));
+    min-height: 60px;
   }
   .stride-game-after__mine-in {
     display: grid;
@@ -91,7 +108,7 @@
     align-items: end;
     gap: 14px;
     min-height: 190px;
-    padding-top: 40px;
+    padding-top: calc(100cqi * var(--tan) + 8px);
   }
   .stride-game-after__mine h2,
   .stride-game-after__mine-in > div > p {

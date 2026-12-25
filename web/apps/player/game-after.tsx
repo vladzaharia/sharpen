@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Share2, Trophy } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import {
   Action,
   Actions,
@@ -50,15 +50,19 @@ type Played = NonNullable<PlayerGame["played"]>;
 
 /** The recap: the score, how it came about, my part in it and everybody's. */
 export function After() {
-  const { data, team, wrong } = useView();
+  const { data, team, me, wrong } = useView();
   const { game, played } = data;
   useTop("steel");
+  const mine = team && hasNight(game, me);
+  const steps = team && !!played && goalSteps(played).length > 0;
+  // Without the goals, what can be done with the score stands on my own field.
+  const apart = mine && !steps && !!scoreOf(game);
   return (
     <div className="stride-game-after" style={ON_ICE}>
       <Styles href={styles} />
-      <Score />
+      <Score apart={apart} />
       {wrong}
-      {team && <Mine />}
+      {mine && <Mine>{apart && <Doing />}</Mine>}
       {team && played && <Everybody played={played} />}
       <Published />
       {team && (
@@ -99,7 +103,7 @@ function Published() {
 }
 
 const NONE: string[] = [];
-function Score() {
+function Score({ apart }: { apart: boolean }) {
   const { data, team } = useView();
   const { game, played } = data;
   const score = scoreOf(game);
@@ -165,10 +169,11 @@ function Score() {
           away={side(opponentTeam(game))}
         />
       </div>
-      <Flow steps={steps} whole={whole} replay={replay}>
-        <Share />
-        {team && <StoryButton />}
-      </Flow>
+      {!apart && (
+        <Flow steps={steps} whole={whole} replay={replay}>
+          <Doing />
+        </Flow>
+      )}
     </section>
   );
 }
@@ -193,29 +198,39 @@ function Unscored() {
   );
 }
 
-function Share() {
+/** What can be done with a score. */
+function Doing() {
+  const { team } = useView();
   const detail = usePageDetail("detail");
   return (
-    <Actions>
-      <Action
-        sign={<Share2 aria-hidden />}
-        onClick={() => detail.open("share")}
-      >
-        Share
-      </Action>
-    </Actions>
+    <>
+      <Actions>
+        <Action
+          sign={<Share2 aria-hidden />}
+          onClick={() => detail.open("share")}
+        >
+          Share
+        </Action>
+      </Actions>
+      {team && <StoryButton />}
+    </>
   );
 }
 
+type View = ReturnType<typeof useView>;
+const isMvp = ({ result }: View["data"]["game"], me: View["me"]) =>
+  !!me?.personId && result?.mvpPersonId === me.personId;
+const hasNight = (game: View["data"]["game"], me: View["me"]) =>
+  isMvp(game, me) || !!myLineWords(game.myLine) || !!game.mark;
+
 /** What I did, in my team's color. */
-function Mine() {
+function Mine({ children }: { children?: ReactNode }) {
   const { data, me } = useView();
   const { game, played } = data;
-  const { result, myLine } = game;
-  const mvp = !!me?.personId && result?.mvpPersonId === me.personId;
+  const { myLine } = game;
+  const mvp = isMvp(game, me);
   const line = myLineWords(myLine);
   const missed = !!game.mark;
-  if (!mvp && !line && !missed) return null;
   const numeral = numeralOf(played, me, game.teamId);
   const paint: Paint = missed ? "steel" : "accent";
   const rest =
@@ -233,6 +248,7 @@ function Mine() {
           <Poster lines={lines} />
           {mvp && line && <p>{line}</p>}
           {rest && <p>{rest}</p>}
+          {children && <div className="stride-game-after__do">{children}</div>}
         </div>
         {!missed && (
           <Sweater

@@ -242,10 +242,6 @@
     .stride-flow {
       --unit: 1.25px;
     }
-    .stride-flow__teller {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: start;
-    }
     .stride-flow__teller p {
       grid-template-columns: auto auto 1fr;
       font-size: 1.75rem;
@@ -253,9 +249,26 @@
     .stride-flow__teller .ui-plate {
       --plate: 44px;
     }
+  }
+  @media (min-width: 768px) {
+    .stride-flow__do {
+      grid-template-columns: auto auto;
+      justify-content: start;
+      gap: 20px;
+      margin-top: 18px;
+    }
+  }
+  /* The page's own width: a goal stays one line, with the two buttons under it until both fit. */
+  @container shell-main (min-width: 50em) {
+    .stride-flow__teller {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+    }
     .stride-flow__do {
       grid-column: 2;
       grid-template-columns: 150px 150px;
+      gap: 8px;
+      margin-top: 0;
     }
   }
   @media (min-width: 1100px) {
