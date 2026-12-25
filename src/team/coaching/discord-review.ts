@@ -1,4 +1,4 @@
-import { counted, GAME_STATS } from "../../copy";
+import { counted } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
 import { row as buttonRow, pick, press, text, view } from "../../discord/parts";
 import { answerTo, idOf } from "../../discord/views/private";
@@ -294,7 +294,7 @@ function clipScreen(c: Training, given: ClipScreen) {
   const buttons = [
     press("watch", link.url),
     ...(sheet.skaters.length + sheet.goalies.length
-      ? [press("stats", `tm:game:${date.id}:game-stats`, { label: GAME_STATS })]
+      ? [press("stats", `tm:game:${date.id}:game-stats`)]
       : []),
     ...(version
       ? [c.button("mismatch", "Not me", `${game}.${keyOf(version)}`)]

@@ -192,10 +192,9 @@ export async function previewPicture(
 }
 
 /**
- * The picture of a spec: from the table by its key, else drawn and kept, except
- * a clip's. A club
- * whose logo cannot be read is drawn without one, under the key of that picture,
- * so the logo appears once it can be read.
+ * The picture of a spec: from the table by its key, else drawn and kept, except a clip's.
+ * A club whose logo cannot be read is drawn without one, under the key of that
+ * picture, so the logo appears once it can be read.
  */
 export async function picture(
   core: Core,
