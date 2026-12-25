@@ -303,9 +303,11 @@ export function checkLearning(capture) {
       .waitFor();
     await capture(t, `${name}-focus`);
     assert.deepEqual(traffic.clips, []);
-    assert.deepEqual(
-      traffic.replays.filter((read) => read.kind === "movie"),
-      [],
+    // The small pictures are drawn from the film of the habit, and from no other.
+    assert.ok(
+      traffic.replays.every(
+        (read) => read.kind !== "movie" || read.id === gameId,
+      ),
     );
     if (staff) {
       await page
