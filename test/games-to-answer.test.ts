@@ -14,9 +14,11 @@ import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import {
   askedMessage,
+  forgetKeptFor,
   noticeReady,
   nudgeNoticeId,
   planNotices,
+  prunePicks,
 } from "../src/team/nudges";
 import { guildId, interaction, workshop } from "./helpers";
 import { allowNoControl, expectLogs, outbound } from "./setup";
@@ -306,5 +308,52 @@ describe("games to answer", () => {
     expect(message).toContain("2 games to answer");
     expect(message).toContain("Survivors");
     expect(message).not.toContain(`ga:${gone}:`);
+  });
+
+  const kept = (core: Core) =>
+    [...core.storage.kv.list()]
+      .map(([key]) => key)
+      .filter((key) => /^(to-answer|gdroom|gdplace|gdat|late-told)/.test(key));
+
+  it("keeps nothing for a message that is gone, nor a late count of a game that is over", async () => {
+    await seed();
+    await game("g1", "t1", now() + 3 * DAY);
+    await game("g0", "t1", now() - 2 * DAY);
+    const left = await inServer((core, sql) => {
+      const id = nudgeNoticeId("g1", now() + 3 * DAY, ME);
+      const other = nudgeNoticeId("g1", now() + 3 * DAY, OTHER);
+      sql.exec(
+        "INSERT INTO notices (id, user_id, module, message, next_attempt) VALUES (?, ?, 'team', '{}', 0)",
+        other,
+        OTHER,
+      );
+      for (const prefix of ["to-answer:", "to-answer-shown:", "gdroom:"])
+        for (const one of [id, other]) core.storage.kv.put(prefix + one, []);
+      core.storage.kv.put(`gdplace:${id}`, "");
+      core.storage.kv.put("late-told:g0:me", {});
+      core.storage.kv.put("late-told:g1:me", {});
+      prunePicks(core, now());
+      return kept(core);
+    });
+    expect(left.filter((key) => key.endsWith(ME))).toEqual([]);
+    expect(left.filter((key) => key.endsWith(OTHER))).toHaveLength(3);
+    expect(left.filter((key) => key.startsWith("late"))).toEqual([
+      "late-told:g1:me",
+    ]);
+  });
+
+  it("drops what is kept about a person whose records are deleted", async () => {
+    await seed();
+    await inServer((core) => {
+      for (const who of [ME, OTHER])
+        core.storage.kv.put(`to-answer:${nudgeNoticeId("g1", 1, who)}`, []);
+      core.storage.kv.put("late-told:g1:me", {});
+      core.storage.kv.put("late-told:g1:other", {});
+      forgetKeptFor(core, "me");
+      expect(kept(core)).toEqual([
+        "late-told:g1:other",
+        `to-answer:${nudgeNoticeId("g1", 1, OTHER)}`,
+      ]);
+    });
   });
 });

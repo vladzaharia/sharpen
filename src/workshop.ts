@@ -676,6 +676,7 @@ import {
 } from "./team/message";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
+import { forgetKeptFor } from "./team/nudges";
 import {
   declineOffer,
   gameDayWithOffer,
@@ -1834,9 +1835,10 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Player not found.");
     const guildId = this.serverId();
     // The deletion runs first; the audit row records only one that happened, naming the person by id.
-    const forgotten = this.ctx.storage.transactionSync(() =>
-      forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000)),
-    );
+    const forgotten = this.ctx.storage.transactionSync(() => {
+      forgetKeptFor(this.leagueCore(), personId);
+      return forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000));
+    });
     if (!forgotten) throw new InputError("Nothing to forget here.");
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
       { operatorId, action: "forget", guildId, detail: personId },

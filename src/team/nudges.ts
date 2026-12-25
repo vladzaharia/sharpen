@@ -1288,8 +1288,64 @@ function lineupReady(core: Core, match: RegExpExecArray, nowMs: number) {
   return "send";
 }
 
-/** Drops stored Nudge picks of games that are gone or started, and the words of Answered for you DMs that are gone. */
+/** What a queued direct message keeps in `kv`, each key ending with its notice id. */
+const KEPT_FOR_NOTICE = [
+  "to-answer:",
+  "to-answer-shown:",
+  "gdroom:",
+  "gdplace:",
+  "gdat:",
+];
+/** How often somebody was said to be late: the key ends with the game and the person. */
+const LATE_TOLD = "late-told:";
+
+/**
+ * Clears what is kept for a message once its notice is gone (sent, or dropped), and late counts of games that are over.
+ * A sent notice is read by `noticeSent` in the same turn it leaves, so nothing is taken from under it.
+ */
+function pruneKept(core: Core, now: number): void {
+  const { sql, kv } = core.storage;
+  // A merged ask still has its list under the old id.
+  for (const { id } of sql
+    .exec<{ id: string }>(
+      "SELECT id FROM notices WHERE id GLOB 'game:*:nudge:*'",
+    )
+    .toArray())
+    carryAsked(core, id);
+  for (const prefix of KEPT_FOR_NOTICE)
+    for (const [key] of [...kv.list({ prefix })])
+      if (
+        !sql
+          .exec("SELECT 1 FROM notices WHERE id = ?", key.slice(prefix.length))
+          .toArray().length
+      )
+        kv.delete(key);
+  for (const [key] of [...kv.list({ prefix: LATE_TOLD })]) {
+    const game = findGame(sql, key.split(":")[1] ?? "");
+    if (!game || game.ends_at <= now) kv.delete(key);
+  }
+}
+
+/** Drops what is kept in `kv` about one person, when their records are deleted on request. */
+export function forgetKeptFor(core: Core, personId: string): void {
+  const { sql, kv } = core.storage;
+  const ends = sql
+    .exec<{ discord_id: string }>(
+      "SELECT discord_id FROM profiles WHERE person_id = ?",
+      personId,
+    )
+    .toArray()
+    .map(({ discord_id }) => `:${discord_id}`);
+  for (const prefix of KEPT_FOR_NOTICE)
+    for (const [key] of [...kv.list({ prefix })])
+      if (ends.some((end) => key.endsWith(end))) kv.delete(key);
+  for (const [key] of [...kv.list({ prefix: LATE_TOLD })])
+    if (key.endsWith(`:${personId}`)) kv.delete(key);
+}
+
+/** Drops stored Nudge picks of games that are gone or started, the words of Answered for you DMs that are gone, and what was kept for messages that are gone. */
 export function prunePicks(core: Core, now: number): void {
+  pruneKept(core, now);
   for (const [key] of core.storage.kv.list({ prefix: ANSWERED_FOR }))
     if (
       !core.storage.sql
