@@ -9,6 +9,7 @@ import {
 } from "../../client";
 import { syncOverview } from "../../office-home";
 import { useWorkspace } from "../../workspace";
+import { pendingPost } from "../sharpening/session-status";
 import { officeJobs, readsOf } from "./jobs";
 import { fetchLeague } from "./league-changes";
 import { playersQuery } from "./players-query";
@@ -81,6 +82,11 @@ export function useOfficeJobs(enabled = true, read?: typeof MENU_READ) {
           syncs: syncs?.sources ?? [],
           games: games.data?.games.filter((game) => game.postFailed) ?? [],
           failedPanels: due.failedPanels,
+          sessions: work.data?.sessions.filter(
+            (session) => pendingPost(session, Date.now() / 1000) === "failed",
+          ),
+          unscored: games.data?.unscored,
+          noChannel: games.data?.teams.filter((team) => team.noChannel),
           held: due.held,
           changes: league.data?.held,
           likely: games.data?.likely,

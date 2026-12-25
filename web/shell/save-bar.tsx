@@ -94,6 +94,7 @@ export function SaveBar({
   reset,
   refresh,
   onDiscard,
+  counts,
 }: {
   diffs: Diff[];
   form: string;
@@ -103,6 +104,8 @@ export function SaveBar({
   reset: () => void;
   /** Reads again what the form was filled from. */
   refresh: () => Promise<unknown>;
+  /** Say how many changes wait instead of listing them: for long values. */
+  counts?: boolean;
   onDiscard: () => void;
 }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -169,6 +172,7 @@ export function SaveBar({
       className="shell-save-bar"
       aria-label="Changes not saved"
       data-refused={failure ? "" : undefined}
+      data-counts={counts || undefined}
       data-night={failure ? "" : undefined}
     >
       <Styles href={css} />

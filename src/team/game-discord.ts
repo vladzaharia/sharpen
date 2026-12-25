@@ -588,7 +588,7 @@ function suspendedCard(
         ]),
       ],
       error.issue.of == null
-        ? "Until the league rules"
+        ? "Until the league decides"
         : `Game ${error.issue.game ?? 1} of ${error.issue.of}${until}`,
     ),
   );

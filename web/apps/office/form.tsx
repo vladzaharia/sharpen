@@ -15,7 +15,13 @@ import type { SectionDescriptor } from "../../../src/core/sections";
 import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, type PageData } from "../../settings/data";
 import { valueOfDraft } from "../../settings/fields";
-import { Changes, Lost, outOfDate, SaveBar } from "../../shell/save-bar";
+import {
+  Changes,
+  type Diff,
+  Lost,
+  outOfDate,
+  SaveBar,
+} from "../../shell/save-bar";
 import saveBar from "../../shell/save-bar.css?url";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
@@ -30,6 +36,18 @@ import {
   EquipmentPoolGroup,
   useEquipmentPool,
 } from "./settings-sections/equipment";
+
+/** Values of this page that are written another way and saved by the same bar. */
+export type FormPart = {
+  diffs: Diff[];
+  error: Error | null;
+  reset: () => void;
+  editable: boolean;
+  save: () => Promise<void>;
+  /** Puts the saved values back; the answer undoes that. */
+  discard: () => () => void;
+  body: (busy: boolean) => ReactNode;
+};
 
 /** What a tour points at within a group, besides the group itself. */
 // A short list of answers stands side by side, a long one in a select.
@@ -49,6 +67,7 @@ export function SettingsForm({
   withPool,
   before,
   picture,
+  more,
   children,
 }: {
   data: PageData;
@@ -59,6 +78,7 @@ export function SettingsForm({
   before?: ReactNode;
   /** Drawn from what the form holds now. */
   picture?: (values: Record<string, unknown>) => Picture | undefined;
+  more?: FormPart;
   /** What belongs to the section and stands under its rows. */
   children?: ReactNode;
 }) {
@@ -91,6 +111,7 @@ export function SettingsForm({
     resetWrite();
     resetPool();
   }, [resetWrite, resetPool]);
+  const extra = more?.diffs ?? [];
   const change = (id: string, edit?: Edit) => {
     edited();
     setEdits((prev) => {
@@ -105,8 +126,8 @@ export function SettingsForm({
   const changed = all.filter((row) => row.altered);
   const stale = busy ? undefined : changed.find((row) => row.conflict);
   const area = changed.find((row) => row.field.id === "area" && row.stored);
-  const dirty = !!changed.length || pool.changed;
-  const failure = poolWrite.error ?? write.error;
+  const dirty = !!changed.length || pool.changed || !!extra.length;
+  const failure = poolWrite.error ?? write.error ?? more?.error;
   const refused = failure instanceof ApiError ? failure.field : undefined;
   const problems = new Map(
     changed.flatMap((row) => {
@@ -116,6 +137,7 @@ export function SettingsForm({
   );
   const diffs = [
     ...changed.flatMap((row) => row.diffs),
+    ...extra,
     ...(pool.changed
       ? [
           {
@@ -197,6 +219,7 @@ export function SettingsForm({
         await refetch();
         setEdits({});
       }
+      if (extra.length) await more?.save();
       if (pool.changed) {
         // A section save refetches the grant and pool. Never append a
         // second write if either changed while the first was saving.
@@ -244,7 +267,7 @@ export function SettingsForm({
       setBusy(false);
     }
   };
-  const editable = open.size > 0 || pool.editable;
+  const editable = open.size > 0 || pool.editable || !!more?.editable;
   useEffect(() => {
     if (!editable) return;
     const save = (event: KeyboardEvent) => {
@@ -281,10 +304,13 @@ export function SettingsForm({
     setEdits({});
     setSeen(new Set());
     pool.reset();
+    more?.reset();
+    const restore = more?.discard();
     toast("Changes discarded", "neutral", {
       scope: "settings-form",
       undo: () => {
         setEdits(undo);
+        restore?.();
         if (source) pool.choose(source);
       },
     });
@@ -298,7 +324,6 @@ export function SettingsForm({
       {picture && <BesideStyles />}
       <Lost diffs={lost} />
       {before}
-      {drawn && !drawn.last && <Beside {...drawn} />}
       {!editable && !data.access.administrator && (
         <p className="office-settings__locked office-form__locked">
           <Lock aria-hidden />
@@ -377,7 +402,7 @@ export function SettingsForm({
                     row={row}
                     error={
                       (seen.has(id) && problems.get(id)) ||
-                      (refused === id ? failure?.message : undefined)
+                      (refused === id && !stale ? failure?.message : undefined)
                     }
                     onBlur={() =>
                       problems.has(id) &&
@@ -390,6 +415,7 @@ export function SettingsForm({
             </div>
           </section>
         ))}
+        {more?.body(busy)}
         {withPool && pool.shown && (
           <div className="settings-main">
             <EquipmentPoolGroup
@@ -412,13 +438,14 @@ export function SettingsForm({
         )}
       </Form>
       {children}
-      {drawn?.last && <Beside {...drawn} />}
+      {drawn && <Beside {...drawn} />}
       {(dirty || busy) && (
         <SaveBar
           diffs={diffs}
           form={formId}
           busy={busy}
           stale={!!stale}
+          counts={section.id === "ice-times"}
           failure={busy || stale ? undefined : failure}
           reset={edited}
           refresh={refresh}

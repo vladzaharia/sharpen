@@ -14,41 +14,9 @@
   .roster-count:empty {
     display: none;
   }
-  .roster-list > .list-rows:has(.list-row + .list-row) {
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-  }
 }
 
 @layer features {
-  .logo-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space);
-  }
-  .logo-swap {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-  }
-}
-
-@layer features {
-  .roster-columns {
-    display: grid;
-    min-inline-size: 0;
-    align-content: start;
-    grid-template-columns: minmax(0, 1fr);
-    gap: clamp(18px, 3cqi, 32px);
-  }
-  .roster-list {
-    min-inline-size: 0;
-  }
-  .roster-list .list-row__badge {
-    pointer-events: none;
-  }
-
   .roster-conflict,
   .roster-facts {
     display: grid;
@@ -81,96 +49,5 @@
   .roster-facts dd {
     font-weight: var(--weight-strong);
     margin: 0;
-  }
-}
-
-@layer features {
-  .team-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-inline-size: 0;
-    align-items: start;
-    gap: clamp(var(--space), 3cqi, 42px);
-  }
-  .team-section-title,
-  .team-review {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-sm) var(--space);
-    min-inline-size: 0;
-  }
-  .team-section-title h2 {
-    margin: 0;
-  }
-  .team-review {
-    padding-block-end: var(--space);
-    border-block-end: 1px solid var(--line);
-  }
-  .team-person {
-    display: flex;
-    align-items: center;
-    min-inline-size: 0;
-    gap: var(--space-sm);
-  }
-  .team-review > .team-person {
-    flex: 1 1 9.5rem;
-  }
-  .team-review .appeal-deadline {
-    align-items: start;
-  }
-  .team-person > div {
-    display: grid;
-    min-inline-size: 0;
-    gap: 2px;
-    overflow-wrap: anywhere;
-  }
-  .team-person > div > span {
-    font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-    color: var(--muted);
-  }
-  @container team-desk (inline-size >= 52rem) {
-    .team-columns:has(> :nth-child(2)) {
-      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-    }
-    .team-review {
-      inline-size: calc((100% - clamp(var(--space), 3cqi, 42px)) * 1.6 / 2.6);
-    }
-  }
-}
-
-@layer features {
-  .team-person h2 {
-    margin: 0;
-  }
-  .suspension-length {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: start;
-    gap: var(--space);
-    min-inline-size: 0;
-  }
-  .suspension-length > :first-child {
-    flex: 2 1 12rem;
-    min-inline-size: 0;
-  }
-  .suspension-length > :nth-child(2) {
-    flex: 1 1 6rem;
-    min-inline-size: 0;
-  }
-}
-
-@layer features {
-  .players,
-  .match-details {
-    display: grid;
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr);
-    overflow-wrap: anywhere;
-  }
-  .match-details {
-    gap: 2px;
   }
 }

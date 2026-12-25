@@ -227,6 +227,11 @@
       display: flex;
       flex-wrap: wrap;
     }
+    /* Each line names itself: heads that sort nothing would only say it twice. */
+    .ui-data-table thead:not(:has(button, input)),
+    .ui-data-table tbody td:empty {
+      display: none;
+    }
     .ui-data-table tbody tr {
       padding-block: 8px;
       border-block-end: 1px solid var(--rule);
@@ -265,6 +270,10 @@
     .ui-data-table[data-early] thead tr {
       display: flex;
       flex-wrap: wrap;
+    }
+    .ui-data-table[data-early] thead:not(:has(button, input)),
+    .ui-data-table[data-early] tbody td:empty {
+      display: none;
     }
     .ui-data-table[data-early] tbody tr {
       padding-block: 8px;

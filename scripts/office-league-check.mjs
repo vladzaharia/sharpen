@@ -67,7 +67,7 @@ export async function checkLeagueControls({
   await page.route(upload, importFile);
   try {
     await page.goto(url);
-    const update = button("Update all");
+    const update = button("Sync all");
     await update.evaluate((node) => {
       node.click();
       node.click();
@@ -172,9 +172,10 @@ export async function checkLeagueControls({
     await screenshot("league-upload-only");
     await button("Add from a file").click();
     const form = task("Add from a file");
-    assert.ok(await form.getByRole("radio", { name: "Schedule" }).isDisabled());
-    assert.ok(await form.getByRole("radio", { name: "Roster" }).isChecked());
-    const file = form.locator('input[type="file"]');
+    // Only a roster can come in, so there is nothing to choose, and the field says so.
+    const file = form.getByLabel(/^Roster/);
+    await file.waitFor({ state: "attached" });
+    assert.equal(await form.getByRole("radio").count(), 0);
     const submit = form.getByRole("button", { name: "Upload" });
     // Nothing can be sent before a file is chosen.
     assert.ok(await submit.isDisabled());

@@ -1,4 +1,5 @@
-import { Link, useSearch } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   CalendarClock,
   Check,
@@ -17,7 +18,13 @@ import { clock } from "../../../src/core/game-clock";
 import { OFFERS_LIVE } from "../../../src/core/offers";
 import { reservationArrival } from "../../../src/session-state";
 import { bookedWork, bookingOutcome } from "../../../src/sharpening/work";
-import { ApiError, appHref, type EventRoster, embedded } from "../../client";
+import {
+  ApiError,
+  appHref,
+  dashboardQuery,
+  type EventRoster,
+  embedded,
+} from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
 import {
   type PairProps,
@@ -30,10 +37,12 @@ import { grindPaths, routePaths } from "../../routes";
 import { RowMenuItem } from "../../row-menu";
 import { sessionWhen } from "../../session-clock";
 import { WorkStyles } from "../../sharpening";
+import { PageBack } from "../../shell/back";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, SearchField, toast } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
+import { SessionActions } from "../office/sessions/page-actions";
 import { FailedRead, LoadingRows, NameComing, NotHere } from "../office/states";
 import { Bare } from "./bench/state";
 import bench from "./bench.css?url";
@@ -65,6 +74,9 @@ export function SessionPage({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const query = useEventRoster(guild, eventId);
+  // Front Office's actions come with the page, so that no line arrives under the reader.
+  const actions = useQuery({ ...dashboardQuery(guild), enabled: quiet });
+  const waits = quiet && actions.isLoading;
   const styles = (
     <>
       <WorkStyles />
@@ -75,7 +87,7 @@ export function SessionPage({
       <Styles href={receipt} />
     </>
   );
-  if (query.data && canRetainWork(query.error))
+  if (query.data && !waits && canRetainWork(query.error))
     return (
       <>
         {styles}
@@ -110,7 +122,7 @@ export function SessionPage({
         Session not found
       </NotHere>
     );
-  if (quiet && query.isPending)
+  if (quiet && (query.isPending || waits))
     return (
       <>
         {styles}
@@ -199,6 +211,8 @@ const headOf =
         }
       >
         <Booked event={event} now={now} quiet={quiet} scan={!!open} />
+        {quiet && <SessionActions id={event.id} />}
+        {quiet && <Way event={event} />}
         {!quiet && open && (
           <div className="grind-session-page__bench">{open}</div>
         )}
@@ -334,27 +348,33 @@ function scanner(
 function Menu({ event, scan }: { event: EventRoster; scan: boolean }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  if (!scan) return null;
   return (
     <PageActions>
-      <RowMenuItem
-        render={
-          <Link
-            to="/sessions"
-            search={scopedSearch(search, guild, {
-              session: event.id,
-              range: search.range,
-            })}
-          />
-        }
-      >
-        Sessions
+      <RowMenuItem render={scanner(guild, event.id, search, GO_TO_BENCH)}>
+        {GO_TO_BENCH}
       </RowMenuItem>
-      {scan && (
-        <RowMenuItem render={scanner(guild, event.id, search, GO_TO_BENCH)}>
-          {GO_TO_BENCH}
-        </RowMenuItem>
-      )}
     </PageActions>
+  );
+}
+
+/** The shell's arrow leads back to the list, with this session beside it. */
+function Way({ event }: { event: EventRoster }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  return (
+    <PageBack
+      onBack={() =>
+        void navigate({
+          to: "/sessions",
+          search: scopedSearch(search, guild, {
+            session: event.id,
+            range: search.range,
+          }),
+        })
+      }
+    />
   );
 }
 

@@ -8,8 +8,6 @@ import css from "./beside.css?url";
 export type Picture = {
   title: string;
   body: ReactNode;
-  /** In the page it follows the rows; otherwise it comes before them. */
-  last?: boolean;
   /** Stands there instead, and draws itself: a picture that may come to nothing. */
   instead?: ReactNode;
 };
@@ -20,7 +18,7 @@ export type Picture = {
  */
 export const BesideStyles = () => <Styles href={css} />;
 
-/** The one way a picture stands with a form: in the third pane when there is one, else in the page. */
+/** The one way a picture stands with a form: in the third pane when there is one, else in the page, after the rows. */
 export function Beside({ title, body, instead }: Picture) {
   const { pane } = useFrame();
   // The picture alone waits for its styles; without this the whole page would be taken away.

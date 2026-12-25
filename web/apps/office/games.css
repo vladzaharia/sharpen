@@ -15,19 +15,24 @@
   .office-games__do > button {
     white-space: nowrap;
   }
+  .office-games__change {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .office-games__list:focus {
     outline: none;
   }
 
+  /* One line high at every width, so that the rows stay when a side opens. */
   .office-games__filters {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin-block-end: 10px;
   }
   .office-games__filters > :has(> input, input[type="search"]) {
-    flex: 1 1 200px;
+    flex: 1 0 176px;
     min-inline-size: 0;
     margin: 0;
   }
@@ -44,15 +49,19 @@
   }
   .office-games__filters > fieldset {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
     gap: 6px;
     min-inline-size: 0;
-    margin: 0;
-    padding: 0;
+    overflow-x: auto;
+    /* Room for the focus ring inside the part that scrolls. */
+    margin: -4px;
+    padding: 4px;
     border: 0;
+    scrollbar-width: none;
   }
   .office-games__filters .ui-chips__chip {
     flex: none;
+    max-inline-size: none;
     white-space: nowrap;
     cursor: pointer;
   }
@@ -64,7 +73,7 @@
     color: var(--muted);
     font-size: inherit;
   }
-  @container office-games (inline-size <= 620px) {
+  @container office-games (inline-size <= 38.75em) {
     .office-games__filters {
       flex-direction: column;
       flex-wrap: nowrap;
@@ -87,6 +96,42 @@
       padding: 4px;
     }
   }
+  /* Beside an open game the search is its sign until it is used, so the row stays one line. */
+  @media (min-width: 1100px) {
+    @container office-games (inline-size <= 38.75em) {
+      .office-games__filters {
+        flex-direction: row;
+        align-items: center;
+      }
+      .office-games__filters > :has(> input, input[type="search"]) {
+        flex: 0 0 44px;
+        overflow: hidden;
+      }
+      .office-games__filters
+        > :has(> input, input[type="search"]):is(
+          :focus-within,
+          :has(input:not(:placeholder-shown))
+        ) {
+        flex-basis: 176px;
+      }
+      .office-games__filters
+        > :first-child:not(:focus-within)
+        input:placeholder-shown {
+        color: transparent;
+        cursor: pointer;
+        min-inline-size: 0;
+        padding-inline-end: 0;
+      }
+      .office-games__filters
+        > :first-child:not(:focus-within)
+        input::placeholder {
+        color: transparent;
+      }
+      .office-games__when {
+        flex-wrap: nowrap;
+      }
+    }
+  }
 
   .office-games__table thead th:first-child {
     inline-size: 104px;
@@ -99,26 +144,6 @@
   }
   .office-games__table[data-played] thead th:last-child {
     inline-size: 118px;
-  }
-  .office-games__when-cell {
-    display: inline-grid;
-    white-space: nowrap;
-  }
-  .office-games__when-cell b {
-    font-weight: 700;
-  }
-  .office-games__when-cell small {
-    display: block;
-  }
-  .office-games__when-cell small,
-  .office-games__when-cell s,
-  .office-games__when-cell s b {
-    color: var(--muted);
-    font-size: var(--t-small);
-    font-weight: 500;
-  }
-  .office-games__when-cell[data-moved] > span b {
-    color: var(--warning);
   }
   .office-games__team,
   .office-games__who {
@@ -162,6 +187,11 @@
     block-size: max(44px, 100%);
     content: "";
   }
+  /* Under the name: it grows down only, or it would lie over the name's own corner. */
+  .office-games .office-games__who a.office-games__change::after {
+    inset-block-start: 0;
+    block-size: calc(100% + 8px);
+  }
   /* The state goes under the name, flush with it, unless the column has room
      for it beside the name. Every row does the same. */
   .office-games__who small {
@@ -195,7 +225,7 @@
     white-space: nowrap;
   }
   .office-games__off
-    :is(.office-games__when-cell > span, .office-games__team > span, a) {
+    :is(.office-day-cell > span, .office-games__team > span, a) {
     color: var(--muted);
     text-decoration: line-through;
   }
@@ -263,7 +293,7 @@
     }
   }
   @container office-games (inline-size <= 43.75em) {
-    .office-games__table:not([data-played]) :is(th, td):nth-last-child(-n + 2) {
+    .office-games__table[data-seats] :is(th, td):nth-last-child(-n + 2) {
       display: none;
     }
     .office-games__who small > b.office-games__short {

@@ -13,5 +13,6 @@ export function Sessions(): React.JSX.Element {
   const { data } = useQuery({ ...dashboardQuery(guild), enabled: false });
   const organizer = scheduler && (!operator || data?.schedulingOnly);
   if (view === "reports") return <Reports />;
-  return view || organizer ? <Plan quiet /> : <ListPage />;
+  // With the list, Schedule and the file open beside it.
+  return organizer || (view && !scheduler) ? <Plan quiet /> : <ListPage />;
 }

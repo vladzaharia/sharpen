@@ -101,6 +101,8 @@ it("answers the two inbox reads with JSON for an operator, and writes no audit e
         id: expect.any(Number),
         accountId: s.accountId,
         discordId: player,
+        name: "Skater",
+        avatar: null,
         requestedAt: Date.now(),
         removed: false,
       },

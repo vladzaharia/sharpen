@@ -662,13 +662,6 @@ function TaskFrame({
   return (
     <>
       <Styles href={side} />
-      {/* A task inside a side's body keeps its own entry for Back. */}
-      {createPortal(
-        <LayerBase value={stands}>
-          <Addressed value={false}>{children}</Addressed>
-        </LayerBase>,
-        at.held.own,
-      )}
       {pane &&
         at.in("pane") &&
         createPortal(
@@ -745,6 +738,14 @@ function TaskFrame({
         />
       )}
       {over && ran && <LayerBase value={stands}>{over}</LayerBase>}
+      {/* After the section, so that a task opened with it lies over it. */}
+      {/* A task inside a side's body keeps its own entry for Back. */}
+      {createPortal(
+        <LayerBase value={stands}>
+          <Addressed value={false}>{children}</Addressed>
+        </LayerBase>,
+        at.held.own,
+      )}
     </>
   );
 }

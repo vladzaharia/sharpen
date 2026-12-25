@@ -508,9 +508,9 @@ describe("planning the next minimum", () => {
       const page = await (await admin.get()).json<{ apps: AppVersion[] }>();
       return newestWords(page.apps[0]!);
     };
-    expect(await first()).toMatch(/^Newest build 1060, entered /);
+    expect(await first()).toMatch(/^Build 1060, entered /);
     await directory().platformSeeBuild("Stride", 1060);
-    expect(await first()).toMatch(/^Newest build 1060, seen /);
+    expect(await first()).toMatch(/^Build 1060, seen /);
   });
 
   it("starts at once for today or a past date", async () => {

@@ -12,41 +12,15 @@
     max-inline-size: 860px;
   }
 
-  .office-rulebooks__choices {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-inline-size: 0;
-  }
-  .office-rulebooks__choices > * {
-    align-items: center;
-    min-block-size: 48px;
-    padding-block: 6px;
-    border-block-end: 1px solid var(--rule);
-  }
-  .office-rulebooks__choices > :last-child {
-    border-block-end: 0;
-  }
   .office-rulebooks__choices b {
     font-weight: 650;
   }
-  .office-rulebooks__choices label > span,
   .office-rulebooks__choices span:has(> small) {
     display: grid;
-    flex: 1;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 12px;
   }
   .office-rulebooks__choices small {
-    grid-column: 1;
     color: var(--muted);
     font-size: var(--t-small);
-  }
-  .office-rulebooks__choices em {
-    grid-area: 1 / 2 / span 2 / auto;
-    color: var(--accent);
-    font: 650 var(--t-small) / 1.2 var(--body, inherit);
   }
   .office-rulebooks__foot {
     display: flex;
@@ -71,118 +45,5 @@
   }
   .office-rulebooks__foot > p > span {
     flex: 1 1 10rem;
-  }
-
-  @container (inline-size <= 19em) {
-    .office-rulebooks table,
-    .office-rulebooks table :is(thead, tbody, tfoot, tr, th, td) {
-      display: block;
-      inline-size: auto;
-      block-size: auto;
-      min-inline-size: 0;
-    }
-    .office-rulebooks table :is(thead, tfoot td:first-child) {
-      display: none;
-    }
-    .office-rulebooks table tbody tr {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      padding-block: 8px;
-      border-block-end: 1px solid var(--rule);
-    }
-    .office-rulebooks table tbody :is(th, td:nth-child(2)) {
-      padding: 6px 0;
-      border: 0;
-    }
-    .office-rulebooks table td[data-of] {
-      display: flex;
-      grid-column: 1 / -1;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 4px 12px;
-      min-block-size: 48px;
-      padding: 4px 12px;
-      border-block-end: 1px solid var(--rule);
-      border-inline-start: 0;
-      text-align: start;
-    }
-    .office-rulebooks table tbody td[data-of]:last-child {
-      border-block-end: 0;
-    }
-    .office-rulebooks table td[data-of]::before {
-      flex: 1;
-      content: attr(data-of);
-      font-weight: 600;
-      overflow-wrap: anywhere;
-    }
-    .office-rulebooks table .office-rulebooks__has {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .office-rulebooks table tfoot {
-      margin-block-start: 16px;
-    }
-    .office-rulebooks table tfoot button {
-      inline-size: 52px;
-      margin: 0;
-    }
-  }
-  @container (inline-size <= 44rem) {
-    .office-rulebooks table[data-many],
-    .office-rulebooks table[data-many] :is(thead, tbody, tfoot, tr, th, td) {
-      display: block;
-      inline-size: auto;
-      block-size: auto;
-      min-inline-size: 0;
-    }
-    .office-rulebooks table[data-many] :is(thead, tfoot td:first-child) {
-      display: none;
-    }
-    .office-rulebooks table[data-many] tbody tr {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      padding-block: 8px;
-      border-block-end: 1px solid var(--rule);
-    }
-    .office-rulebooks table[data-many] tbody :is(th, td:nth-child(2)) {
-      padding: 6px 0;
-      border: 0;
-    }
-    .office-rulebooks table[data-many] td[data-of] {
-      display: flex;
-      grid-column: 1 / -1;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 4px 12px;
-      min-block-size: 48px;
-      padding: 4px 12px;
-      border-block-end: 1px solid var(--rule);
-      border-inline-start: 0;
-      text-align: start;
-    }
-    .office-rulebooks table[data-many] tbody td[data-of]:last-child {
-      border-block-end: 0;
-    }
-    .office-rulebooks table[data-many] td[data-of]::before {
-      flex: 1;
-      content: attr(data-of);
-      font-weight: 600;
-      overflow-wrap: anywhere;
-    }
-    .office-rulebooks table[data-many] .office-rulebooks__has {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .office-rulebooks table[data-many] tfoot {
-      margin-block-start: 16px;
-    }
-    .office-rulebooks table[data-many] tfoot button {
-      inline-size: 52px;
-      margin: 0;
-    }
   }
 }

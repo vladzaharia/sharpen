@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import {
   Button,
@@ -7,8 +7,11 @@ import {
   Segmented,
 } from "../../../../packages/ui/src";
 import { KIND_NAMES, WEEKDAY_NAMES } from "../../../../src/copy";
+import { DEFAULT_TIMEZONE, zoneLabel } from "../../../../src/zones";
 import { CHOICES, type ControlProps } from "../../../settings/fields";
+import { Task } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
+import { ZonePicks } from "../zones";
 import css from "./extra.css?url";
 import { rinkCount } from "./reads";
 
@@ -224,10 +227,51 @@ function Answers({
   );
 }
 
+/** The zone as a row that opens a searched list, as Setup asks it. */
+function Zone({ label, draft, onChange, disabled, error }: ControlProps) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const value = String(draft ?? "") || DEFAULT_TIMEZONE;
+  const close = () => setOpen(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="office-form__choose"
+        aria-haspopup="dialog"
+        aria-label={label}
+        aria-describedby={`${id}-value${error ? ` ${id}-error` : ""}`}
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
+        <span id={`${id}-value`}>{zoneLabel(value)}</span>
+        <ChevronRight aria-hidden />
+      </button>
+      {error && (
+        <p className="field-error" id={`${id}-error`}>
+          {error}
+        </p>
+      )}
+      {open && !disabled && (
+        <Task title={label} onClose={close}>
+          <ZonePicks
+            name={label}
+            value={value}
+            onChange={onChange}
+            onPress={close}
+          />
+        </Task>
+      )}
+    </>
+  );
+}
+
 /** The controls of this page's own settings; nothing for every other one. */
 export function sectionControl(props: ControlProps) {
   const { field, draft } = props;
   switch (field.id) {
+    case "timeZone":
+      return <Zone {...props} />;
     case "follow":
       return <Follow {...props} />;
     case "groups":
