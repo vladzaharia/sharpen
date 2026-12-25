@@ -654,9 +654,9 @@ describe("After tab", () => {
     await seed();
     const id = await game(nowSeconds() - 2 * 3600);
     const tab = text(await send(click(`tm:game:${id}:after`)));
-    expect(tab).toContain("Enter result");
+    expect(tab).toContain("Enter the score");
     expect(tab).toContain("Confirm attendance");
-    expect(tab).toContain("No MVP yet");
+    expect(tab).toContain("Pick the MVP");
     // A player is refused as on the web; a manager with no rank keeps the Game tab and never the After tab's controls.
     for (const action of ["after", "result"])
       expect(
@@ -668,7 +668,7 @@ describe("After tab", () => {
       ),
     ).toContain(said);
     const managed = text(await send(click(`tm:game:${id}:after`, admin)));
-    expect(managed).not.toContain("Enter result");
+    expect(managed).not.toContain("Enter the score");
     expect(managed).not.toContain("Confirm attendance");
     expect(text(await send(click(`tm:game:${id}:result`, admin)))).toContain(
       "Captains and Alternates only",
@@ -708,7 +708,7 @@ describe("After tab", () => {
     expect(changes).toBe(1);
     // A finished game keeps the After tab, whichever tab was asked for.
     expect(text(await send(click(`tm:game:${id}:answers`)))).toContain(
-      "Edit result",
+      "Change the score",
     );
   });
 
@@ -777,7 +777,7 @@ describe("After tab", () => {
         id,
       );
     });
-    const tab = (await send(click(`tm:game:${id}:after`))) as unknown;
+    const tab = (await send(click(`tm:game:${id}:fixmvp`))) as unknown;
     const selects: { options: { value: string }[] }[] = [];
     const walk = (node: unknown) => {
       if (Array.isArray(node)) return node.forEach(walk);

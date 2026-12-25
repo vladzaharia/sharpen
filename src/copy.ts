@@ -2392,3 +2392,42 @@ export const PLAYERS_WORDS = {
     `Take ${name} off the team?${games ? ` ${games} ${games === 1 ? "game stays" : "games stay"} in the stats` : ""}`,
   spotOpens: (when: string) => `In on ${when}. That spot opens`,
 };
+
+/** The score of a game and who was there, to its Captain. */
+export const SCORE_WORDS = {
+  enter: "Enter the score",
+  change: "Change the score",
+  seatOnly: CA_ONLY,
+  league: (score: string) =>
+    `The league's score is in: ${score}. Nothing was saved`,
+  entered: (who: string, score: string) =>
+    `${who} entered ${score} while you typed. Nothing was saved`,
+  kept: (score: string) => `Your ${score} is kept`,
+  saved: (score: string) => `${score} is in`,
+  notStarted: "The game has not started",
+  were: (n: number, day: string) =>
+    `${n} ${n === 1 ? "was" : "were"} there on ${day}`,
+  wereAll: (n: number, day: string) =>
+    n === 1
+      ? `1 was in on ${day}. Were they there?`
+      : `${n} were in on ${day}. Were all ${n} there?`,
+  who: (day: string) => `Who was there on ${day}?`,
+  allThere: (n: number) =>
+    n === 1 ? "They were there" : `All ${n} were there`,
+  confirm: "Confirm attendance",
+  unofficial: UNOFFICIAL,
+  fromLeague: "from the league",
+  noScore: "Not entered",
+  noMvp: "Not picked",
+  pickMvp: "Pick the MVP",
+  mvpSaved: "MVP saved",
+  mvpTaken: (by: string, who: string) => `${by} just made ${who} MVP`,
+  mvpCleared: (by: string) => `${by} just cleared the MVP`,
+  missing: "Somebody was missing",
+  fixRoll: "Change who was there",
+  gone: "Did not come",
+  extra: "Came without being in",
+  why: "Did they say so?",
+  whoSees: "Captains and managers see it",
+  rollSaved: "Attendance saved",
+} as const;

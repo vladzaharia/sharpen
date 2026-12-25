@@ -1,9 +1,4 @@
-import {
-  LabelBuilder,
-  ModalBuilder,
-  StringSelectMenuBuilder,
-  TextInputBuilder,
-} from "@discordjs/builders";
+import { LabelBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import {
   ANSWERS_CLOSED,
   CA_ONLY,
@@ -14,7 +9,6 @@ import {
   OPEN_TEAMS,
   ordinal,
   PLAYER_ADD,
-  resultAction,
   SYNC_NOW,
   TEAM_SETTINGS_ON_DASHBOARD,
   WAITLIST,
@@ -41,6 +35,7 @@ import { GAME_HANDLERS } from "./captain/games";
 import { lineHandlers, openLines } from "./captain/lineup";
 import { parts, picked } from "./captain/part";
 import { PLAYER_HANDLERS } from "./captain/players";
+import { afterView, SCORE_HANDLERS } from "./captain/score";
 import {
   type CardGame,
   calledOffStatus,
@@ -59,17 +54,10 @@ import { refusalRows } from "./dm";
 import { DUTIES, type Duty } from "./duties";
 import type { IssuesError } from "./eligibility";
 import { captainSeat, standing } from "./game-discord";
-import {
-  applyGamedayOp,
-  GamedayRefusal,
-  mvpCandidates,
-  unmarkedLineup,
-} from "./gameday";
 import { gameWho, mayWrite, restoreGame, type Who } from "./games";
 import { ISSUE_EMOJI, issueLines, issuesLine } from "./issues-view";
 import { effectiveScope } from "./league/jobs";
 import { leagueFeatures } from "./league/offer";
-import { enterResult, mayEnterResult, resultLineOf } from "./result";
 import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions } from "./smartmatch/method";
@@ -99,11 +87,6 @@ const button = (gameId: string, action: string, label: string, style = 2) =>
     custom_id: customId(`tm:game:${gameId}:${action}`),
   }) as const;
 const refuse = (title: string) => privateReply(title, refusalRows(false));
-/** A refusal from inside a game's panel: the way back is the panel. */
-const refuseGame = (title: string, gameId: string) =>
-  privateReply(title, [
-    { type: 1, components: [button(gameId, "manage", "Manage game")] },
-  ]);
 const update = (message: Message) => ({
   type: 7,
   data: { ...message, flags: (message.flags ?? 0) | 64 },
@@ -349,252 +332,13 @@ const isFinished = (game: { status: string }) =>
   game.status === "final" || game.status === "forfeit";
 
 /** The reader as a gameday caller: the rank is read now, never a tier. */
-const callerOfContext = (context: TeamContext) => {
+const _callerOfContext = (context: TeamContext) => {
   const seat = standing(context, context.actor);
   return {
     discordId: context.actor.id,
     rank: seat ? seat.who.rank : () => null,
   };
 };
-
-/** The After tab: the result, the attendance roll call and the MVP, the state the app's Game day shows. */
-function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
-  const sql = context.core.storage.sql;
-  const { title, status } = header(
-    context.core,
-    game,
-    isOpen(game, nowSeconds()),
-  );
-  const result = resultLineOf(sql, game.id);
-  const marks = sql
-    .exec<{ status: string; n: number }>(
-      "SELECT status, COUNT(*) AS n FROM attendance WHERE game_id = ? AND status IS NOT NULL GROUP BY status",
-      game.id,
-    )
-    .toArray();
-  const count = (word: string) => marks.find((m) => m.status === word)?.n ?? 0;
-  const confirmed = sql
-    .exec<{ roll_call_confirmed_at: number | null }>(
-      "SELECT roll_call_confirmed_at FROM games WHERE id = ?",
-      game.id,
-    )
-    .one().roll_call_confirmed_at;
-  const award = sql
-    .exec<{ person_id: string | null; version: number }>(
-      "SELECT person_id, version FROM game_awards WHERE game_id = ? AND award = 'mvp'",
-      game.id,
-    )
-    .toArray()[0];
-  // Room for the current MVP and No MVP: never more than Discord's 25 options.
-  const choices = mvpCandidates(sql, game.id).slice(
-    0,
-    award?.person_id ? MAX_OPTIONS - 2 : MAX_OPTIONS,
-  );
-  if (award?.person_id && !choices.includes(award.person_id))
-    choices.push(award.person_id);
-  const label = names(sql, choices, game.team_id);
-  const now = nowSeconds();
-  const started = game.starts_at <= now;
-  const unmarked = unmarkedLineup(sql, game.id).length;
-  const lines = [
-    result ?? status,
-    ...(panel.notice ? [panel.notice] : []),
-    count("here") + count("late") + count("no_show")
-      ? `${textEmoji("roll_here")} ${count("here") + count("late")} here · ${textEmoji("roll_noshow")} ${count("no_show")} no-show${confirmed ? " · attendance confirmed" : ""}`
-      : `${textEmoji("roll_unmarked")} No attendance marked`,
-    award?.person_id
-      ? `${textEmoji("mvp")} MVP ${label.get(award.person_id)?.text ?? "Player"}`
-      : `${textEmoji("mvp")} No MVP yet`,
-  ];
-  const actions = [
-    ...(mayEnterResult(sql, callerOfContext(context), now, game.id)
-      ? [
-          button(
-            game.id,
-            "result",
-            resultAction(result !== null),
-            result ? 2 : 1,
-          ),
-        ]
-      : []),
-    // Attendance is confirmed with everyone marked; All Showed marks the rest here first, as in the app.
-    ...(confirmed || !started
-      ? []
-      : [
-          unmarked
-            ? button(game.id, "all-showed", "All showed")
-            : button(game.id, "confirm-roll", "Confirm attendance"),
-        ]),
-  ];
-  const out: MessageRows = [
-    parts(context.core.storage.sql, game, "after"),
-    ...gameExtrasRows(context.core, game.id),
-    ...(actions.length ? [{ type: 1 as const, components: actions }] : []),
-  ];
-  if (choices.length)
-    out.push({
-      type: 1,
-      components: [
-        {
-          type: 3,
-          custom_id: customId(
-            `tm:game:${game.id}:mvp:${award ? award.version : "-"}`,
-          ),
-          placeholder: "MVP",
-          min_values: 1,
-          max_values: 1,
-          options: [
-            ...choices.map((id) => ({
-              label: (label.get(id)?.label ?? "Player").slice(0, 100),
-              value: id,
-              default: id === award?.person_id,
-            })),
-            ...(award?.person_id ? [{ label: "No MVP", value: "none" }] : []),
-          ],
-        },
-      ],
-    });
-  return richMessage(title, lines, keepOrder(out), [], GREY);
-}
-
-const DECIDED = [
-  ["REG", "Regulation"],
-  ["OT", "Overtime"],
-  ["SO", "Shootout"],
-] as const;
-
-const scoreField = (id: string, label: string) =>
-  new LabelBuilder()
-    .setLabel(label)
-    .setTextInputComponent(
-      new TextInputBuilder()
-        .setCustomId(id)
-        .setStyle(1)
-        .setRequired(true)
-        .setMinLength(1)
-        .setMaxLength(2),
-    );
-
-/** The score form; `id` is where it is sent. */
-export const scoreModal = (id: string, game: CardGame) => ({
-  type: 9,
-  data: new ModalBuilder()
-    .setCustomId(id)
-    .setTitle("Enter result")
-    .addLabelComponents(
-      scoreField("goalsFor", game.team_name.slice(0, 45)),
-      scoreField("goalsAgainst", (game.opponent || "Opponent").slice(0, 45)),
-      select(
-        "decidedIn",
-        "Ended in",
-        DECIDED.map(([value, text]) => [value, text]),
-        "REG",
-      ),
-    )
-    .toJSON(),
-});
-
-/** Enter Result: our score, theirs, and how it ended. */
-const openResult: TeamHandler = (context) => {
-  const checked = allowed(context, context.target.subject);
-  if ("error" in checked) return checked.error;
-  const { game } = checked;
-  return scoreModal(customId(`tm:game:${game.id}:result-submit`), game);
-};
-
-/** The gameday caller of this seat: the rank is read when applied, never a tier. */
-const callerOf = (
-  context: TeamContext,
-  seat: NonNullable<ReturnType<typeof standing>>,
-) => ({ discordId: context.actor.id, rank: seat.who.rank });
-
-/** Runs one After tab write once per interaction and shows the tab again, with what happened. */
-const afterWrite =
-  (
-    write: (
-      context: TeamContext,
-      game: CardGame,
-      caller: ReturnType<typeof callerOf>,
-      now: number,
-    ) => string | undefined,
-  ): TeamHandler =>
-  (context) =>
-    runMutation(
-      context.core.storage,
-      "mutations",
-      `tm-int:${context.i.id}`,
-      () => {
-        const checked = allowed(context, context.target.subject);
-        if ("error" in checked) return checked.error;
-        const { game, seat } = checked;
-        let notice: string | undefined;
-        try {
-          notice = write(context, game, callerOf(context, seat), nowSeconds());
-        } catch (error) {
-          if (!(error instanceof InputError || error instanceof GamedayRefusal))
-            throw error;
-          return refuseGame(escapeMarkdown(error.message), game.id);
-        }
-        const fresh = find(context.core.storage.sql, game.id) ?? game;
-        return update(afterTab(context, fresh, { notice }));
-      },
-    );
-
-const submitResult = afterWrite((context, game, caller, now) => {
-  const { i } = context;
-  const value = (id: string) => modalValue(i, id)?.values?.[0] ?? "";
-  const field = (id: string) => modalValue(i, id)?.value ?? "";
-  enterResult(context.core.storage.sql, caller, now, {
-    gameId: game.id,
-    goalsFor: field("goalsFor"),
-    goalsAgainst: field("goalsAgainst"),
-    decidedIn: value("decidedIn") || "REG",
-  });
-  return undefined;
-});
-
-const allShowedNow = afterWrite((context, game, caller, now) => {
-  applyGamedayOp(context.core.storage.sql, caller, now, {
-    action: "attendance-all-showed",
-    gameId: game.id,
-    noShow: [],
-  });
-  return undefined;
-});
-
-const confirmAttendance = afterWrite((context, game, caller, now) => {
-  applyGamedayOp(context.core.storage.sql, caller, now, {
-    action: "attendance-confirm",
-    gameId: game.id,
-  });
-  return undefined;
-});
-
-/** The MVP select: the version the tab showed rides in the id, so a change made meanwhile is told, never overwritten. */
-const chooseMvp = afterWrite((context, game, caller, now) => {
-  const sql = context.core.storage.sql;
-  const picked = (context.i.data as { values?: string[] } | undefined)
-    ?.values?.[0];
-  const result = applyGamedayOp(sql, caller, now, {
-    action: "mvp-set",
-    gameId: game.id,
-    personId: !picked || picked === "none" ? null : picked,
-    expectedVersion:
-      context.target.arg && context.target.arg !== "-"
-        ? Number(context.target.arg)
-        : null,
-  });
-  if ("conflict" in result) {
-    const current = result.conflict.current as { personId?: string | null };
-    const by = escapeMarkdown(result.conflict.by ?? "Someone");
-    if (!current.personId)
-      return `${textEmoji("mvp")} ${by} just cleared the MVP`;
-    const who =
-      names(sql, [current.personId]).get(current.personId)?.text ?? "a player";
-    return `${textEmoji("mvp")} ${by} just made ${who} MVP`;
-  }
-  return undefined;
-});
 
 // Waitlist and duties (P12). Move in, To waitlist, Move up, Move down and Set duty serve Captains and Alternates only.
 /** The answer's version rides in each button, so a tap on a panel shown before the answer changed is told. */
@@ -842,7 +586,7 @@ const tabHandler =
       seat &&
       (isFinished(game) || (tab === "after" && game.status === "scheduled"))
     )
-      return show(context, afterTab(context, game));
+      return show(context, afterView(context, game));
     if (game.status !== "scheduled" && !isFinished(game))
       return show(context, calledOffPanel(context, game));
     return show(
@@ -940,7 +684,7 @@ const pickPlayer: TeamHandler = (context) => {
  * suspended player is asked first; `in-anyway` (`anyway`) answers over the issue the refusal showed, and asks again
  * if it is no longer the same.
  */
-const select = (
+const _select = (
   id: string,
   label: string,
   options: [string, string, string?][],
@@ -1030,11 +774,6 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...GAME_HANDLERS,
   ...PLAYER_HANDLERS,
   after: tabHandler("after"),
-  result: openResult,
-  "result-submit": submitResult,
-  "confirm-roll": confirmAttendance,
-  "all-showed": allShowedNow,
-  mvp: chooseMvp,
   ...lineHandlers(noLines),
   part: (context) => {
     const chosen = picked(context);
@@ -1055,6 +794,7 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "move-up": moveWaiterHandler(-1),
   "move-down": moveWaiterHandler(1),
   ...DUTY_HANDLERS,
+  ...SCORE_HANDLERS,
   settings: settingsMoved,
   "settings-submit": settingsMoved,
 };
