@@ -60,7 +60,7 @@ export function RoutineSheet({
   openSet: (id: ExerciseId, set: number) => void;
 }) {
   // Its exercises lie under the right end of the header.
-  useTop("plus", false, useWide() ? "black" : undefined);
+  useTop(useWide() ? "black" : "plus");
   return (
     <Place
       title={title}
