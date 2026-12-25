@@ -190,7 +190,6 @@ async function askStep(
       return page(request, env, next, {
         kind: "email",
         error: "limited",
-        wait: LOOKUP_WINDOW_MS / 1000,
         typed,
       });
     if (await demoAddress(env, typed))
@@ -228,7 +227,7 @@ async function askStep(
       next,
       sent && REQUEST_ID.test(sent)
         ? { kind: "code", address, request: sent, error: "limited" }
-        : { kind: "email", error: "limited", wait: asked.wait, typed },
+        : { kind: "email", error: "limited", typed },
     );
   }
   return page(

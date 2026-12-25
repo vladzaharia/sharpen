@@ -1,4 +1,5 @@
 import { CODE_SLOTS, type Emblem, type Piece, sign } from "./accounts/art.ts";
+import { SIGN_IN_WAIT_S } from "./accounts/email.ts";
 import {
   DISCORD_METHOD,
   SIGN_IN_METHODS,
@@ -475,7 +476,6 @@ export type SignInStep =
       kind: "email";
       error?: "invalid" | "limited" | "expired";
       /** Seconds until a "limited" step is taken again. */
-      wait?: number;
       /** What was typed, so that nobody types it twice. */
       typed?: string;
     }
@@ -492,7 +492,6 @@ export type SignInStep =
       kind: "password";
       address: string;
       error?: "wrong" | "limited";
-      wait?: number;
     };
 
 const stepError = (id: string, message: string | undefined) =>
@@ -667,7 +666,6 @@ export function signInPage(
       : undefined;
   // A refused "Send again" keeps the code page: the code already sent still works there.
   if (step.error === "limited" && step.kind !== "code") {
-    const wait = step.wait;
     const restart = `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`;
     const at = (path: string) => (origin ? publicUrl(path, origin) : path);
     // A typed address is asked for again in one press; a password is not kept.
@@ -683,8 +681,8 @@ export function signInPage(
       brand: "auth",
       scene: "limited",
       words: SCENES.limited,
-      line: wait === undefined ? undefined : nextTry(wait),
-      wait,
+      line: nextTry(SIGN_IN_WAIT_S),
+      wait: SIGN_IN_WAIT_S,
       acts,
     });
   }

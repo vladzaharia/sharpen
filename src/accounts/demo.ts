@@ -68,12 +68,7 @@ export async function signInDemo(
       await signedServer(env, next),
       url.origin,
       readWorn(request),
-      {
-        kind: "password",
-        address: username,
-        error: "limited",
-        wait: Number(result.headers.get("X-Retry-After")) || undefined,
-      },
+      { kind: "password", address: username, error: "limited" },
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
       env,

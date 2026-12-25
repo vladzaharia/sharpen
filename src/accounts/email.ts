@@ -45,6 +45,9 @@ const LIMITS = {
   notLinkedDay: { count: 200, ms: EMAIL_REQUEST_KEEP_MS },
 } as const;
 
+/** The one wait every refused sign-in shows, whatever refused it: a wait worked out from the requests would tell a stranger when an address was last used. */
+export const SIGN_IN_WAIT_S = LIMITS.addressShort.ms / 1000;
+
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN = /^[A-Za-z0-9]{43}$/;
 const LOCAL = /^[^\s@"(),:;<>[\]\\\p{Cc}]{1,64}$/u;
@@ -229,37 +232,6 @@ const ASK_TO_ADD = `${INSERTED}
 
 const NOT_LINKED_TODAY = `SELECT count(*) AS "count" FROM "email_requests" WHERE "createdAt" > ?1 AND "purpose" = 'not-linked'`;
 
-// The row whose ageing out of a window frees a place in it, for each limit a sign-in can meet. ?1 addressKey, ?2 ipKey, ?3 siteKey, ?4-?6 the windows' starts.
-const freeing = (where: string, count: number) =>
-  `(SELECT "createdAt" FROM "email_requests" WHERE ${where} ORDER BY "createdAt" DESC LIMIT 1 OFFSET ${count - 1})`;
-const FREEING = `SELECT
-  ${freeing(`"addressKey" = ?1 AND "createdAt" > ?4`, LIMITS.addressShort.count)} AS "addressShort",
-  ${freeing(`"addressKey" = ?1 AND "createdAt" > ?6`, LIMITS.addressDay.count)} AS "addressDay",
-  ${freeing(`"ipKey" = ?2 AND "createdAt" > ?5`, LIMITS.ip.count)} AS "ip",
-  (SELECT "createdAt" FROM (SELECT "createdAt", sum("attempts") OVER (ORDER BY "createdAt" DESC) AS "wrong" FROM "email_requests" WHERE "ipKey" = ?2 AND "createdAt" > ?5) WHERE "wrong" >= ${LIMITS.ipWrongCodes.count} ORDER BY "createdAt" DESC LIMIT 1) AS "ipWrongCodes",
-  ${freeing(`"ipKey" = ?2 AND "createdAt" > ?6`, LIMITS.networkDay.count)} AS "networkDay",
-  ${freeing(`"siteKey" = ?3 AND "createdAt" > ?6`, LIMITS.siteDay.count)} AS "siteDay",
-  ${freeing(`"createdAt" > ?6 AND "purpose" <> 'not-linked'`, LIMITS.serviceDay.count)} AS "serviceDay"`;
-
-/** Seconds until a refused sign-in is taken again. */
-async function waitFor(env: Env, address: string, ip: string) {
-  const now = Date.now();
-  const row = await env.ACCOUNTS.prepare(FREEING)
-    .bind(
-      await addressKey(env, address),
-      await ipKeyOf(env, ip),
-      await siteKeyOf(env, ip),
-      iso(now - LIMITS.addressShort.ms),
-      iso(now - LIMITS.ip.ms),
-      iso(now - EMAIL_REQUEST_KEEP_MS),
-    )
-    .first<Partial<Record<keyof typeof LIMITS, string | null>>>();
-  const free = Object.entries(row ?? {}).map(([limit, at]) =>
-    at ? Date.parse(at) + LIMITS[limit as keyof typeof LIMITS].ms : 0,
-  );
-  return Math.max(0, Math.ceil((Math.max(0, ...free) - now) / 1000));
-}
-
 async function insert(
   env: Env,
   sql: string,
@@ -344,7 +316,7 @@ export async function askToSignIn(
     next: string;
     origin: string;
   },
-): Promise<{ id: string } | { limited: true; wait: number }> {
+): Promise<{ id: string } | { limited: true }> {
   const address = normalOrThrow(input.address);
   if (!NONCE.test(input.browser)) throw new TypeError("Not a browser nonce");
   const asked = await insert(env, ASK_TO_SIGN_IN, {
@@ -355,8 +327,7 @@ export async function askToSignIn(
     native: input.native,
     next: input.next,
   });
-  if (!asked)
-    return { limited: true, wait: await waitFor(env, address, input.ip) };
+  if (!asked) return { limited: true };
   const link = `${originOf(input.origin, "auth")}/auth/email?token=${asked.token}`;
   let mail: Mail;
   if (asked.purpose !== "sign-in") {

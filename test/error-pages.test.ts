@@ -12,7 +12,7 @@ import {
 const ORIGIN = "https://sharpen.here";
 const request = new Request(`${ORIGIN}/`);
 const signIn = (step: Parameters<typeof signInPage>[4]) =>
-  signInPage("/apps/player", null, ORIGIN, undefined, step);
+  signInPage("/apps/player", undefined, ORIGIN, undefined, step);
 
 const onePage = async (response: Response, status: number, scene: string) => {
   expect(response.status).toBe(status);
@@ -46,19 +46,18 @@ describe("error pages", () => {
     await onePage(page(), status, scene);
   });
 
-  it("counts down the true time left, with a way on that keeps the address", async () => {
+  it("counts down the one fixed wait, with a way on that keeps the address", async () => {
     const html = await onePage(
       signIn({
         kind: "email",
         error: "limited",
-        wait: 95,
         typed: 'a"b@example.com',
       }),
       429,
       "limited",
     );
-    expect(html).toContain('data-wait="95"');
-    expect(html).toContain("Next try in 1:35");
+    expect(html).toContain('data-wait="900"');
+    expect(html).toContain("Next try in 15:00");
     expect(html).toContain('value="a&#34;b@example.com"');
     expect(html).toContain("data-wait-for");
     await onePage(
