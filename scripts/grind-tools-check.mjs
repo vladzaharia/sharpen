@@ -684,8 +684,9 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
   await page.goto(publicUrl(`/events/${session.id}?guild=${guild}`, origin));
   const rings = by("region", "Rings");
   await rings.getByText("1 pair, 12 cycles", { exact: true }).waitFor();
-  const show = (name) => by("radio", name).check({ force: true });
-  const complete = by("button", "Complete, Morgan Li");
+  const show = (name) =>
+    page.getByRole("button", { name: new RegExp(`^${name} ?\\d`) }).click();
+  const complete = by("button", "Sharpen, Morgan Li");
   await show("Done");
   await complete.waitFor({ state: "hidden" });
   await by("button", "Correct, Alex Skater").click();
@@ -703,7 +704,10 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
   await by("button", "Done", receipt).click();
   await receipt.waitFor({ state: "hidden" });
   // Nothing was ground after all: no ring has turned.
-  await rings.waitFor({ state: "hidden" });
+  await rings
+    .getByText(/cycles/)
+    .first()
+    .waitFor({ state: "hidden" });
   await show("All");
   await complete.click();
   const editor = by("dialog", "Morgan Li");
@@ -713,7 +717,7 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
   await page
-    .getByText("This work is no longer available.", { exact: true })
+    .getByText("This pair is no longer on the list", { exact: true })
     .waitFor();
   await editor.waitFor({ state: "hidden" });
   assert.equal(writes.length, before + 1);
