@@ -103,6 +103,10 @@
     display: block;
     padding-block: 6px;
   }
+  /* Air between a case's time and its state. */
+  .office-platform .platform-inbox :is(th, td).num {
+    padding-inline-end: 32px;
+  }
   .office-platform .platform-who small {
     display: block;
     margin-block-start: 2px;

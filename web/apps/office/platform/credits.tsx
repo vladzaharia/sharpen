@@ -145,7 +145,6 @@ function Grant({
       onClose={close}
       footer={
         <>
-          <Button onClick={close}>Cancel</Button>
           <Button type="submit" form="platform-grant" variant="primary">
             Review grant
           </Button>
