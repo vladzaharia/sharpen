@@ -75,7 +75,7 @@ export function OptionRows({
   change: (part: Partial<SessionOptions>) => void;
 }) {
   return (
-    <div className="hone-options">
+    <div className="hone-runner-options">
       <Styles href={css} />
       {rows.map(
         ({ name, label, Sign }) =>
