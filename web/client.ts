@@ -142,6 +142,7 @@ export type LabelInventory = Rpc<"labelInventory"> & {
   csrf: string;
   timeZone?: string;
 };
+export type PeriodReport = Rpc<"sharpeningReport">;
 export type LabelDetails = Rpc<"labelDetails"> & {
   csrf: string;
   guildId: string;

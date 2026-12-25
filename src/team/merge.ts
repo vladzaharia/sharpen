@@ -334,7 +334,7 @@ type Moved = {
   film?: string;
   originals?: Stored[];
   opened?: string[];
-  /** A pass list rewritten in place: the value before and after. */
+  /** A value rewritten in place: before and after. */
   before?: string;
   after?: string;
 };
@@ -483,6 +483,25 @@ function settleKind(
     );
   }
   return fromWins;
+}
+
+/** Whoever turned off Discord messages in either record stays unreachable. The other choices follow `to`. */
+function keepMessagesOff(sql: Sql, from: string, to: string, moved: Moved[]) {
+  const off = sql.exec(
+    `UPDATE player_prefs SET discord_messages = 0
+     WHERE person_id = ? AND discord_messages = 1
+       AND EXISTS (SELECT 1 FROM player_prefs WHERE person_id = ? AND discord_messages = 0)`,
+    to,
+    from,
+  ).rowsWritten;
+  if (off)
+    moved.push({
+      table: "player_prefs",
+      column: "discord_messages",
+      key: { person_id: to },
+      before: "1",
+      after: "0",
+    });
 }
 
 /** Moves `from`'s rows of one table to `to`, recording what moved and what collided. */
@@ -990,6 +1009,7 @@ function mergePeople(
   const scrimmageTeams = exists(sql, "hone_skates")
     ? withdrawSkates(sql, from, personId, discordId)
     : [];
+  if (exists(sql, "player_prefs")) keepMessagesOff(sql, from, personId, moved);
   for (const s of ROWS)
     if (!s.external && exists(sql, s.table))
       moveRows(sql, s, from, personId, moved, dropped, fromWins);

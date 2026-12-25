@@ -38,6 +38,7 @@ jobs:
   build:
     needs: validate
     permissions:
+      actions: read
       contents: read
     uses: ./.github/workflows/mobile.yml
     with:

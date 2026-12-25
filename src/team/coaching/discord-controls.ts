@@ -15,7 +15,8 @@ import {
 } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { InputError } from "../../errors";
-import type { MessageRows } from "../../protocol";
+import { PICTURE_FILE, type PictureSpec } from "../../pictures/spec";
+import type { Message, MessageRows } from "../../protocol";
 import type { Position } from "../../training/platform";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import type { TeamContext } from "../discord";
@@ -43,8 +44,8 @@ export const button = (id: string, label: string, style: ButtonStyle = 2) =>
   new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style).toJSON();
 export const link = (label: string, url: string) =>
   new ButtonBuilder().setStyle(5).setLabel(label).setURL(url).toJSON();
-export const trainingButton = (team = "-") =>
-  button(`tm:me:${team}:train`, "Training");
+export const trainingButton = (team = "-", plus = false) =>
+  button(`tm:me:${team}:train`, plus ? "Hone+" : "Training");
 export const select = (id: string, placeholder: string, options: Option[]) =>
   new StringSelectMenuBuilder()
     .setCustomId(id)
@@ -173,7 +174,10 @@ export class Training {
     return row(select(this.id(action, arg), label, options).toJSON());
   }
   get home() {
-    return this.button("", this.staff ? "Group ice" : "Training");
+    return this.button(
+      "",
+      this.staff ? "Group ice" : this.data.plus ? "Hone+" : "Training",
+    );
   }
   get plan() {
     return this.button("plan", this.staff ? "Group plan" : "My plan");
@@ -329,6 +333,33 @@ export class Training {
         0x12e8ca,
       ),
       this.context.i,
+    );
+  }
+
+  /** The page with a picture on top. A drawn file cannot go with the answer, so it follows. */
+  pictured(
+    reply: { data: Message & { flags: number } },
+    spec: PictureSpec | undefined,
+  ): object {
+    const { i, core } = this.context;
+    if (!spec || !core.respond) return reply;
+    const top = {
+      type: 12 as const,
+      items: [
+        {
+          media: { url: `attachment://${PICTURE_FILE}` },
+          description: spec.alt,
+        },
+      ],
+    };
+    return privateMessage(
+      {
+        ...reply.data,
+        components: [top, ...(reply.data.components ?? [])],
+        pictures: [spec],
+      },
+      i,
+      core.respond,
     );
   }
 

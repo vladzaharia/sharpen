@@ -277,7 +277,7 @@ try {
       "The link did not sign in",
     );
     await context.clearCookies();
-    const spent = late.getByRole("heading", { name: "This link has expired" });
+    const spent = late.getByRole("heading", { name: "This link expired" });
     await late.getByRole("button", { name: "Continue" }).click();
     await spent.waitFor();
     await late.goto(secondLink);

@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import { Empty } from "../../../packages/ui/src";
@@ -5,18 +6,26 @@ import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { CYCLES_LEFT } from "../../../src/copy";
+import { monthOf, today } from "../../../src/core/game-clock";
 import { hollowLabel } from "../../../src/hollows";
-import type { Dashboard } from "../../client";
+import { reportPeriod } from "../../../src/sharpening/report-period";
+import {
+  type Dashboard,
+  get,
+  type PeriodReport,
+  workspaceKey,
+} from "../../client";
 import { download } from "../../dashboard";
 import { isFire, rim } from "../../hollows/blade";
 import { Ring } from "../../hollows/ring";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { Button, toast } from "../../ui";
+import { Button, Failure, toast } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import css from "./reports.css?url";
 import { StockGate } from "./rings-page";
 import rings from "./rings-page.css?url";
+import { RowsWaiting } from "./rows-waiting";
 import { cutWords, StockPlace } from "./stock-parts";
 
 const TITLE = "Reports";
@@ -87,9 +96,52 @@ export function ExportCsv({
   );
 }
 
+/** The report as the address asks for it: all time as read, else one month or season. */
+function usePeriod(all: Dashboard) {
+  const { guild } = useWorkspace();
+  const period = reportPeriod(useSearch({ strict: false }).period);
+  const query = useQuery({
+    queryKey: [...workspaceKey(guild), "report", period],
+    queryFn: ({ signal }) =>
+      get<PeriodReport>("/api/report", {
+        guild,
+        values: { period },
+        signal,
+      }),
+    enabled: !!period,
+    refetchOnWindowFocus: "always",
+  });
+  const month = monthOf(today(all.settings.timeZone), true);
+  const read = period ? query.data : undefined;
+  const counts = new Map(read?.hollows.map((hollow) => [hollow.id, hollow]));
+  const data: Dashboard = read
+    ? {
+        ...all,
+        hollows: all.hollows.map((hollow) => ({
+          ...hollow,
+          reserved: counts.get(hollow.id)?.reserved ?? 0,
+          completed: counts.get(hollow.id)?.completed ?? 0,
+        })),
+        people: read.people,
+        stats: { ...all.stats, completed: read.completed },
+      }
+    : all;
+  return {
+    period,
+    month,
+    data,
+    // A period that could not be read again shows no older numbers.
+    error: period ? query.error : null,
+    pending: !!period && query.isPending,
+    retry: () => void query.refetch(),
+  };
+}
+
 /** What a report counts, for Grind and, `quiet`, for Front Office. */
-export function useReport(data: Dashboard, quiet = false) {
+export function useReport(all: Dashboard, quiet = false) {
   const people = useSearch({ strict: false }).by === "people";
+  const read = usePeriod(all);
+  const { data, period, month } = read;
   const used = data.hollows.filter(
     (item) => item.enabled || item.uses || item.reserved || item.completed,
   );
@@ -97,11 +149,16 @@ export function useReport(data: Dashboard, quiet = false) {
   const persons = [...data.people].sort((a, b) => b.completed - a.completed);
   const nothing = !data.stats.completed && !persons.length;
   const empty =
-    (quiet && nothing) || (people ? !persons.length : !hollows.length);
+    read.pending ||
+    !!read.error ||
+    ((quiet || !!period) && nothing) ||
+    (people ? !persons.length : !hollows.length);
+  const span = period === "month" ? month.toLowerCase() : period;
+  const file = (kind: string) => `sharpen-${kind}${span ? `-${span}` : ""}.csv`;
   // Each app's file keeps its own order of rows and its own names of hollows.
   const save = () =>
     people
-      ? saveCsv("sharpen-people.csv", [
+      ? saveCsv(file("people"), [
           [
             "Person",
             "Discord ID",
@@ -117,7 +174,7 @@ export function useReport(data: Dashboard, quiet = false) {
             person.completed,
           ]),
         ])
-      : saveCsv("sharpen-hollows.csv", [
+      : saveCsv(file("hollows"), [
           ["Hollow", "Reserved", "Sharpened", CYCLES_LEFT, "Cycle capacity"],
           ...(quiet ? used : hollows).map((item) => [
             quiet ? item.label : hollowLabel(item.id),
@@ -127,12 +184,12 @@ export function useReport(data: Dashboard, quiet = false) {
             item.cycle_capacity ?? 0,
           ]),
         ]);
-  return { people, hollows, persons, nothing, empty, save };
+  return { ...read, people, hollows, persons, nothing, empty, save };
 }
 
 /** By hollow or by person: the count, each hollow's share and the table. */
 export function ReportBody({
-  data,
+  data: all,
   quiet = false,
 }: {
   data: Dashboard;
@@ -141,13 +198,14 @@ export function ReportBody({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const { people, hollows, persons, nothing } = useReport(data, quiet);
+  const report = useReport(all, quiet);
+  const { data, people, hollows, persons, nothing, period, month } = report;
   const done = data.stats.completed;
   const served = persons.filter((person) => person.completed > 0).length;
   const most = Math.max(1, ...persons.map((person) => person.completed));
   const link = scopedSearch(search, guild);
   // Front Office with nothing to count offers no views of nothing.
-  if (quiet && nothing)
+  if (quiet && nothing && !period)
     return (
       <Empty
         action={
@@ -181,21 +239,49 @@ export function ReportBody({
             })
           }
         />
+        <Slab
+          label="Period"
+          options={[
+            { value: "month", label: month },
+            { value: "season", label: "Season" },
+            { value: "all", label: "All" },
+          ]}
+          value={period ?? "all"}
+          onChange={(next) =>
+            void navigate({
+              to: ".",
+              search: (old) =>
+                ({ ...old, period: reportPeriod(next) }) as never,
+              resetScroll: false,
+            })
+          }
+        />
       </div>
-      {nothing ? (
+      {report.error ? (
+        <Failure
+          error={new Error("Couldn’t load reports")}
+          retry={report.retry}
+        />
+      ) : report.pending ? (
+        <RowsWaiting said="Loading reports" />
+      ) : nothing ? (
         <Empty
-          poster
+          poster={!quiet}
           action={
             <Link
               className={buttonClass({ variant: "primary" })}
-              to="/apps/sharpening"
+              to={quiet ? "/sessions" : "/apps/sharpening"}
               search={link}
             >
-              Open the bench
+              {quiet ? "Sessions" : "Open the bench"}
             </Link>
           }
         >
-          No sharpenings yet
+          {period === "month"
+            ? `No sharpenings in ${month}`
+            : period === "season"
+              ? "No sharpenings this season"
+              : "No sharpenings yet"}
         </Empty>
       ) : (
         <>
@@ -208,7 +294,7 @@ export function ReportBody({
               : "sharpened"}
           </p>
           {!people ? (
-            <Hollows hollows={hollows} cycles={quiet} />
+            <Hollows hollows={hollows} />
           ) : quiet && !persons.length ? (
             <Empty>No reservations or sharpenings</Empty>
           ) : (
@@ -220,13 +306,7 @@ export function ReportBody({
   );
 }
 
-function Hollows({
-  hollows,
-  cycles,
-}: {
-  hollows: Dashboard["hollows"];
-  cycles: boolean;
-}) {
+function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
   const shared = hollows.filter((item) => item.completed > 0);
   const total = shared.reduce((sum, item) => sum + item.completed, 0);
   return (
@@ -257,7 +337,7 @@ function Hollows({
                 <th scope="col">Hollow</th>
                 <th scope="col">Reserved</th>
                 <th scope="col">Sharpened</th>
-                {cycles && <th scope="col">{CYCLES_LEFT}</th>}
+                <th scope="col">{CYCLES_LEFT}</th>
               </tr>
             </thead>
             <tbody>
@@ -276,7 +356,7 @@ function Hollows({
                     <td data-none={!item.completed || undefined}>
                       {item.completed}
                     </td>
-                    {cycles && <Left hollow={item} />}
+                    <Left hollow={item} />
                   </tr>
                 );
               })}

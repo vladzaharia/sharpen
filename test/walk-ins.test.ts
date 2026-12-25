@@ -53,8 +53,10 @@ const walkInRow = async (sessionId: string, id: string) =>
   ).find((row) => row.user_id === id && row.session_id === sessionId);
 
 /** A session with one reservation, by `userId`. */
-async function session() {
+async function session(date = "2030-01-08") {
   const event = creation();
+  const named = event.data?.options?.find((option) => option.name === "date");
+  if (named) named.value = date;
   await registeredHandle(event);
   await workshop().mutate(admin, guildId, {
     action: "settings",
@@ -822,5 +824,75 @@ describe("a recorded Walk-in that is corrected", () => {
       error: "This session was cancelled.",
     });
     expect(await usage()).toHaveLength(1);
+  });
+});
+
+describe("the report of a month or a season", () => {
+  const report = (period: "month" | "season", at: string, actor = operator) =>
+    workshop().sharpeningReport(actor, period, Date.parse(at));
+  const done = async (period: "month" | "season", at: string) =>
+    (await report(period, at)).completed;
+
+  /** A Walk-in sharpened when the clock says `at`, in a session of its own. */
+  async function sharpened(at: string) {
+    vi.setSystemTime(new Date(at));
+    const id = await session(
+      at.slice(0, 10) < "2030-01-08" ? undefined : "2030-02-20",
+    );
+    const guest = await player();
+    await save(add(id, guest));
+    await save(settle(id, guest));
+    return { id, guest };
+  }
+
+  it("adds its months up to the season, by the calendar of the server's zone", async () => {
+    // 11 PM on Jan 31 in Los Angeles, already February in UTC.
+    await sharpened("2030-02-01T07:00:00Z");
+    await sharpened("2030-02-10T20:00:00Z");
+    expect(await done("month", "2030-01-15T20:00:00Z")).toBe(1);
+    expect(await done("month", "2030-02-15T20:00:00Z")).toBe(1);
+    const months = Array.from({ length: 12 }, (_, i) =>
+      new Date(Date.UTC(2029, 8 + i, 15)).toISOString(),
+    );
+    let sum = 0;
+    for (const month of months) sum += await done("month", month);
+    const season = await report("season", "2030-03-01T20:00:00Z");
+    expect(sum).toBe(season.completed);
+    expect(season.completed).toBe(2);
+    expect(season.hollows.find((hollow) => hollow.id === booked)).toMatchObject(
+      { completed: 2 },
+    );
+    expect(await done("season", "2029-08-31T20:00:00Z")).toBe(0);
+  });
+
+  it("counts a corrected Walk-in where its work was done, and a removed one not at all", async () => {
+    const { id, guest } = await sharpened("2030-01-05T20:00:00Z");
+    vi.setSystemTime(new Date("2030-02-05T20:00:00Z"));
+    const completed = async () => (await walkInRow(id, guest))?.completed_at;
+    const fix = async (over: Record<string, unknown>) =>
+      save({
+        ...settle(id, guest),
+        correct: true,
+        expectedCompletedAt: await completed(),
+        ...over,
+      });
+    await fix({ pairs: 0, cyclesPerBlade: 0 });
+    expect(await done("month", "2030-01-15T20:00:00Z")).toBe(0);
+    await fix({});
+    expect(await done("month", "2030-01-15T20:00:00Z")).toBe(1);
+    expect(await done("month", "2030-02-15T20:00:00Z")).toBe(0);
+  });
+
+  it("is read by those who read all time, and by nobody else", async () => {
+    await session();
+    const at = "2030-01-15T20:00:00Z";
+    await expect(report("month", at, admin)).resolves.toBeTruthy();
+    const outsider = { ...operator, id: nextId(), roles: [] };
+    // Refused inside the object: across the call it would also be reported as unhandled.
+    await runInDurableObject(workshop(), async (server) => {
+      await expect(
+        server.sharpeningReport(outsider, "month", Date.parse(at)),
+      ).rejects.toThrow();
+    });
   });
 });
