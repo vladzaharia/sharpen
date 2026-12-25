@@ -14,15 +14,32 @@
   letter-spacing: -0.018em;
   word-spacing: 0.1em;
 }
+/* On a phone the collar hangs beside the club's name, so the letters are narrow. */
+@media (width < 560px) {
+  .auth .site-lockup small {
+    max-inline-size: calc(var(--lock-words) - 16px);
+    font: 650 0.8125rem / 1.2 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+    word-spacing: 0;
+  }
+}
 .auth-me {
   display: grid;
   place-items: center;
   flex: none;
   inline-size: 44px;
   block-size: 44px;
-  margin-inline: auto -6px;
+  margin-inline-end: -6px;
   color: #101417;
   text-decoration: none;
+}
+/* Their number and the theme stand together at the end; the palette alone says Theme there. */
+.auth .site-top:has(.auth-me) .theme-trigger {
+  margin-inline: auto -8px;
+}
+.auth .site-top:has(.auth-me) .theme-trigger > span {
+  display: none;
 }
 .auth-me > * {
   grid-area: 1 / 1;
