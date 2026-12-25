@@ -253,11 +253,7 @@ export function OfficeWeek() {
           name: session.description || MODULE_NAMES.sharpening,
           under: booked(session),
           open: (
-            <Link
-              to="/events/$eventId"
-              params={{ eventId: session.id }}
-              search={link}
-            />
+            <Link to="/sessions" search={{ ...link, session: session.id }} />
           ),
         })),
     });

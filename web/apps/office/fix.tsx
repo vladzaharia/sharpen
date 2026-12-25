@@ -211,11 +211,7 @@ export function Fixes({
           sign: <MessageSquareWarning />,
           action: go(
             "Open session",
-            <Link
-              to="/events/$eventId"
-              params={{ eventId: session.id }}
-              search={link}
-            />,
+            <Link to="/sessions" search={{ ...link, session: session.id }} />,
             first,
           ),
         };
