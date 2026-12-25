@@ -119,6 +119,70 @@ export const peopleRows = [
   })),
 ];
 
+const setupChannels = [
+  { id: "100000000000000011", name: "announcements", postable: true },
+  { id: "100000000000000012", name: "sharpening", postable: true },
+];
+const setupRoles = [
+  { id: "100000000000000021", name: "Manager", color: "#5b8def" },
+];
+const setupSteps = [
+  ["core", "modules", []],
+  ["core", "basics", ["timeZone", "managerRoleIds", "announcementsChannelId"]],
+  ["team", "roles", ["captainRoleId", "alternateRoleId"]],
+  ["team", "teams", []],
+  ["team", "channels", ["captainsChannelId"]],
+  ["team", "league", ["fetchScope"]],
+  ["sharpening", "roles", ["sharpenerRoleId"]],
+  ["sharpening", "channels", ["panelChannelId"]],
+  ["sharpening", "rings", ["cyclesPerBlade", "lowRingPercent"]],
+  ["sharpening", "pool", []],
+  ["stick-puck", "channels", []],
+  ["stick-puck", "schedule", ["groups", "postDay", "postHour"]],
+];
+/** A server whose setup is under way: every step, with what is filled so far. */
+export const setupRead = (csrf, guildId) => {
+  const values = {
+    timeZone: "America/Los_Angeles",
+    managerRoleIds: [setupRoles[0].id],
+    announcementsChannelId: setupChannels[0].id,
+    panelChannelId: setupChannels[1].id,
+    fetchScope: "schedule",
+    cyclesPerBlade: 10,
+    lowRingPercent: 20,
+    groups: [],
+    postDay: 7,
+    postHour: 18,
+  };
+  return {
+    csrf,
+    paused: false,
+    panelChannelId: setupChannels[1].id,
+    equipment: { id: guildId, members: [], exclusive: false, shared: false },
+    // The other pages do not send anybody here.
+    offered: false,
+    finishedAt: null,
+    modules: ["team", "sharpening", "stick-puck"].map((id) => ({
+      id,
+      on: true,
+      offered: false,
+      finishedAt: null,
+    })),
+    steps: setupSteps.map(([module, id, fields]) => ({
+      module,
+      id,
+      status: "todo",
+      values: Object.fromEntries(
+        fields.map((field) => [field, values[field] ?? null]),
+      ),
+      ...(id === "teams" ? { progress: { done: 1, total: 2 } } : {}),
+    })),
+    init: [],
+    channels: setupChannels,
+    roles: setupRoles,
+  };
+};
+
 /** `GET /api/people` for those rows: searched, narrowed and cut into pages of 100. */
 export function peopleList(query, rows = peopleRows) {
   const asked = (key) => query.get(key) ?? "";
@@ -1210,7 +1274,7 @@ export async function officeReads(page) {
     "/api/servers": () => ({ servers }),
     "/api/profile-servers": () => ({ servers }),
     "/api/apps": () => ({ apps: [] }),
-    "/api/setup": () => ({ offered: false }),
+    "/api/setup": () => setupRead(common.csrf, guildId),
     "/api/tours": () => ({ available: [], progress: {} }),
     "/api/dashboard": () => fixture,
     "/api/event-roster": (query) => {
@@ -1507,6 +1571,8 @@ export async function operatorReads(page) {
             id: "q1",
             requestedAt: now - day,
             accountId: "acc-1",
+            name: "Reggie Dunlop",
+            avatar: null,
             discordId: account.discordId,
             removed: null,
           },

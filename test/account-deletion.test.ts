@@ -192,6 +192,8 @@ it("only a current platform operator can attest after the account is gone, leavi
       accountId: s.accountId,
       discordId: player,
       removed: false,
+      name: expect.any(String),
+      avatar: null,
     }),
   ]);
   expect((await post(inbox, operator, complete(id))).status).toBe(409);

@@ -428,6 +428,9 @@ try {
                     "sharpening.panel": CHANNELS[0].id,
                     "team.captains": "100000000000000888",
                   },
+                  lacking: {
+                    "sharpening.panel": ["Send Messages", "Pin Messages"],
+                  },
                 }),
           });
       }
@@ -435,6 +438,7 @@ try {
         const check = kept.init.get("check");
         check.slots = { "sharpening.panel": "ok", "team.captains": "ok" };
         check.destinations = {};
+        check.lacking = {};
       }
       if (kept.clearFindings && payload.action === "setup-init")
         kept.init.set("check", { status: "done", slots: {} });
@@ -541,9 +545,9 @@ try {
       await page.goto(dashboard);
       if (unavailable) {
         await page
-          .getByRole("alert")
-          .getByText("Couldn’t load setup")
-          .first()
+          .getByRole("heading", {
+            name: "We couldn’t check your Discord access",
+          })
           .waitFor();
         await shot("access");
         await layout("access");
@@ -645,8 +649,8 @@ try {
       await step("Ice Times", "5-ice-times");
       await next("Continue").click();
       await step("Final checks", "6-finish");
-      const postPanel = page.getByRole("checkbox", {
-        name: "Post the service panel in #team-games",
+      const postPanel = page.getByRole("switch", {
+        name: "Booking panel in #team-games",
       });
       await assertTapTargets(postPanel);
       assert.equal(await postPanel.isChecked(), false);
@@ -675,7 +679,14 @@ try {
       }
       await next("Set up").click();
       if (!lone) {
-        await page.getByText("Failed", { exact: true }).waitFor();
+        // The reason once, on the step that did not work.
+        await page
+          .getByText("Discord did not answer.", { exact: true })
+          .waitFor();
+        assert.equal(
+          await page.getByText("Failed", { exact: true }).count(),
+          0,
+        );
         assert.equal(await postPanel.isChecked(), true);
         await shot("7-failed");
         await layout("failed");
@@ -693,17 +704,22 @@ try {
       }
       const checks = page.locator(".office-setup__faults");
       for (const label of [
-        "Managers",
-        "Alternates",
-        "Captains role",
+        "Managers role",
         ...(lone
           ? []
           : [
-              "Captains channel · Unknown channel",
-              "Service panel · #team-games",
+              "Captains channel",
+              "Sharpen can’t post in its channel",
+              "Booking panel channel",
+              "Sharpen lacks Send Messages and Pin Messages in #team-games",
             ]),
       ])
         await checks.getByText(label, { exact: true }).waitFor();
+      // Without these roles the Captain and the Alternates are set on each team.
+      assert.equal(
+        await checks.getByText(/^(Captains|Alternates) role$/).count(),
+        0,
+      );
       assert.doesNotMatch(
         await checks.textContent(),
         /\b(?:core|team|sharpening|removed)\.|\d{17,20}/,
@@ -718,7 +734,7 @@ try {
         kept.discordRepaired = true;
         await next("Recheck").click();
         await checks
-          .getByText(/Can't post/)
+          .getByText(/^Sharpen (can’t|lacks)/)
           .first()
           .waitFor({ state: "hidden" });
         await next("Recheck").waitFor({ state: "hidden" });
@@ -726,7 +742,7 @@ try {
         assert.equal(repeated.action, "setup-init");
         assert.equal(Object.hasOwn(repeated, "panel"), false);
         assert.equal(Object.hasOwn(repeated, "panelChannelId"), false);
-        await checks.getByText("Captains role", { exact: true }).waitFor();
+        await checks.getByText("Managers role", { exact: true }).waitFor();
         await shot("7-rechecked");
         kept.discordRepaired = false;
       }
@@ -882,7 +898,7 @@ async function setupRecovery({
   assert.deepEqual(kept.values.managerRoleIds, [ROLES[0].id]);
   assert.equal(kept.values.announcementsChannelId, CHANNELS[0].id);
   assert.equal(kept.writes.at(-1).base.announcementsChannelId, CHANNELS[1].id);
-  assert.equal(await page.getByRole("checkbox").count(), 0);
+  assert.equal(await page.getByRole("switch").count(), 0);
   await point("minimum");
   await next("Set up").click();
   await next("Finish").waitFor();
@@ -953,8 +969,8 @@ async function setupRecovery({
       .confirmLeavePool,
     guild,
   );
-  const consent = page.getByRole("checkbox", {
-    name: /Post the service panel/,
+  const consent = page.getByRole("switch", {
+    name: /^Booking panel/,
   });
   // Kept the fallback from the server basics. Reopening an editor does not opt out.
   await consent.check();
@@ -966,7 +982,7 @@ async function setupRecovery({
   kept.values.panelChannelId = CHANNELS[1].id;
   await next("Recheck").click();
   await page
-    .getByRole("checkbox", { name: "Post the service panel in #rink-alerts" })
+    .getByRole("switch", { name: "Booking panel in #rink-alerts" })
     .waitFor();
   assert.equal(await consent.isChecked(), false);
   await point("channel-changed");

@@ -26,7 +26,7 @@ import { connectLayers } from "../../../shell/layers";
 import { signFor } from "../../../shell/meanings";
 import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
-import { AppFrame, OldPage } from "../../frame";
+import { AppFrame } from "../../frame";
 import { LoadingRows } from "../states";
 import { AccountPage } from "./accounts";
 import { AuditPage } from "./audit";
@@ -80,17 +80,15 @@ function Screen({ path }: { path: string }) {
   if (path === DELETION_REQUESTS) return <DeletionsPage />;
   if (path === "/platform/promotion")
     return (
-      <OldPage title="Promotions" kind="own">
-        <Suspense
-          fallback={
-            <Page title="Promotions" sign={<Sign of="announcement" />}>
-              <LoadingRows what="promotions" />
-            </Page>
-          }
-        >
-          <Promotions />
-        </Suspense>
-      </OldPage>
+      <Suspense
+        fallback={
+          <Page title="Promotions" sign={<Sign of="announcement" />}>
+            <LoadingRows what="promotions" />
+          </Page>
+        }
+      >
+        <Promotions />
+      </Suspense>
     );
   return <ServersPage open={server} />;
 }

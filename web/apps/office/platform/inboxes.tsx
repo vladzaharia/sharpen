@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import {
+  Avatar,
   Button,
   Checkbox,
   DataTable,
@@ -37,8 +38,9 @@ import {
 import { useFrame } from "../../../shell/frame";
 import { Task } from "../../../shell/side";
 import { Sign } from "../../../shell/sign";
+import { EmptyPage } from "../states";
 import { day, lately } from "./days";
-import { CopyRow, Refreshable, Screen } from "./parts";
+import { avatarSrc, CopyRow, Screen } from "./parts";
 
 type Page<Name extends string, Row> = { csrf: string; more: boolean } & Record<
   Name,
@@ -154,7 +156,10 @@ function Cases<Name extends Inbox["name"], Row extends { id: unknown }>({
       replace: true,
     } as never);
   return (
-    <PrivateRead query={query} what={name}>
+    <PrivateRead
+      query={query}
+      what={name === "reports" ? "complaints" : "deletion requests"}
+    >
       {(data) => {
         const rows: Row[] = data[name];
         return (
@@ -162,7 +167,7 @@ function Cases<Name extends Inbox["name"], Row extends { id: unknown }>({
             {rows.length ? (
               children(rows)
             ) : (
-              <Refreshable sign={sign}>{empty}</Refreshable>
+              <EmptyPage sign={sign}>{empty}</EmptyPage>
             )}
             {data.more && (
               <div className="platform-more">
@@ -191,7 +196,7 @@ function ReportRows({ rows }: { rows: PlatformReport[] }) {
       size={10000}
       columns={[
         { key: "about", label: "About" },
-        { key: "report", label: "Report", extra: true, width: "54%" },
+        { key: "report", label: "Complaint", extra: true, width: "54%" },
         { key: "sent", label: "Sent", num: true, width: "8rem" },
       ]}
       onOpen={(id) =>
@@ -236,8 +241,8 @@ function ReportSide({ rest: id, onClose }: SideProps) {
   const answer = useAnswer(
     "reports",
     USER_REPORTS,
-    "Report resolved",
-    "Report already closed.",
+    "Complaint resolved",
+    "Complaint already closed",
     query.data?.csrf ?? "",
   );
   const [chosen, setChosen] = useState<{ id: string; outcome: Outcome }>();
@@ -259,7 +264,7 @@ function ReportSide({ rest: id, onClose }: SideProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: only its leaving the list decides
   useEffect(() => {
     if (!gone) return;
-    if (!answered) toast("Report already closed.", "error");
+    if (!answered) toast("Complaint already closed", "error");
     if (!wide || !next) return onClose();
     replace(beside(next));
     // The button that was pressed waits for another outcome now, so the title takes the focus.
@@ -270,7 +275,7 @@ function ReportSide({ rest: id, onClose }: SideProps) {
   }, [gone, id]);
   return (
     <Task
-      title={report?.subject ?? (query.isError ? "Report" : "")}
+      title={report?.subject ?? (query.isError ? "Complaint" : "")}
       fact={report && kindOf(report)}
       unsaved={false}
       onClose={onClose}
@@ -284,13 +289,13 @@ function ReportSide({ rest: id, onClose }: SideProps) {
               outcome && answer.mutate({ report: report.id, outcome })
             }
           >
-            Resolve report
+            Resolve complaint
           </Button>
         )
       }
     >
       <span hidden ref={mark} />
-      <PrivateRead query={query} what="the report">
+      <PrivateRead query={query} what="the complaint">
         {() =>
           report && (
             <div className="office-platform platform-pane platform-report">
@@ -323,7 +328,7 @@ function ReportSide({ rest: id, onClose }: SideProps) {
                   label="Reporter’s Discord ID"
                   value={report.discordId}
                 />
-                <CopyRow label="Report ID" value={report.id} />
+                <CopyRow label="Complaint ID" value={report.id} />
               </div>
             </div>
           )
@@ -335,6 +340,26 @@ function ReportSide({ rest: id, onClose }: SideProps) {
 
 const asking = (id: number | string) => `request/${id}`;
 const STILL = "Account still exists";
+const REMOVED = "Account removed";
+
+/** Who asked, as Accounts shows them. What identifies them stands in the side. */
+function Asker({ asked }: { asked: PlatformDeletion }) {
+  const name = asked.name ?? REMOVED;
+  return (
+    <span className="platform-named">
+      <Avatar
+        name={name}
+        size={28}
+        src={
+          asked.discordId
+            ? avatarSrc(asked.discordId, asked.avatar ?? undefined)
+            : undefined
+        }
+      />
+      <b>{name}</b>
+    </span>
+  );
+}
 
 function RequestRows({ rows }: { rows: PlatformDeletion[] }) {
   const side = useSide();
@@ -351,7 +376,7 @@ function RequestRows({ rows }: { rows: PlatformDeletion[] }) {
       onOpen={(id) => (open ? side.replace(asking(id)) : side.open(asking(id)))}
       rows={rows.map((asked) => ({
         id: asked.id,
-        name: asked.accountId,
+        name: asked.name ?? REMOVED,
         current: String(asked.id) === open,
         cells: [
           <SideLink
@@ -360,7 +385,7 @@ function RequestRows({ rows }: { rows: PlatformDeletion[] }) {
             side={asking(asked.id)}
             replace={!!open}
           >
-            <bdi>{asked.accountId}</bdi>
+            <Asker asked={asked} />
           </SideLink>,
           lately(asked.requestedAt),
           asked.removed ? (
@@ -420,6 +445,7 @@ function RequestSide({ rest: id, onClose }: SideProps) {
         {() =>
           asked && (
             <div className="office-platform platform-pane platform-request">
+              <Asker asked={asked} />
               {!asked.removed && <p className="platform-problem">{STILL}</p>}
               <div className="platform-ids">
                 <CopyRow label="Account ID" value={asked.accountId} />
@@ -442,7 +468,7 @@ function RequestSide({ rest: id, onClose }: SideProps) {
 
 /** What opens beside an inbox: `?side=report/<id>` or `?side=request/<id>`. */
 export const inboxSides: Sides = {
-  report: { title: "Report", with: USER_REPORTS, Side: ReportSide },
+  report: { title: "Complaint", with: USER_REPORTS, Side: ReportSide },
   request: {
     title: "Deletion request",
     with: DELETION_REQUESTS,
@@ -467,7 +493,7 @@ export function ReportsPage() {
       <Cases<"reports", PlatformReport>
         inbox={{ ...REPORTS, name: "reports" }}
         sign={<Sign of="complaints" />}
-        empty="No open reports"
+        empty="No complaints"
       >
         {(rows) => <ReportRows rows={rows} />}
       </Cases>
@@ -482,7 +508,7 @@ export function DeletionsPage() {
       <Cases<"requests", PlatformDeletion>
         inbox={{ ...REQUESTS, name: "requests" }}
         sign={<Sign of="deletions" />}
-        empty="No pending requests"
+        empty="No deletion requests"
       >
         {(rows) => <RequestRows rows={rows} />}
       </Cases>

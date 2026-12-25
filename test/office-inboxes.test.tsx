@@ -39,9 +39,11 @@ vi.mock("../web/shell/area", () => ({
   SideLink: () => null,
   useSide: () => ({ name: "", rest: "" }),
 }));
+vi.mock("../web/apps/office/states", () => ({
+  EmptyPage: ({ children }: { children?: ReactNode }) => children,
+}));
 vi.mock("../web/apps/office/platform/parts", () => ({
   CopyRow: () => null,
-  Refreshable: ({ children }: { children?: ReactNode }) => children,
   Screen: ({ children }: { children?: ReactNode }) => children,
 }));
 
@@ -75,7 +77,7 @@ describe("a page of an inbox", () => {
     expect(all.reports).toEqual([{ id: "a" }, { id: "b" }]);
     expect(all.more).toBe(false);
     expect(renderToStaticMarkup(createElement(ReportsPage))).toContain(
-      "No open reports",
+      "No complaints",
     );
   });
 });
