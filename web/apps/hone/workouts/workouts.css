@@ -657,6 +657,11 @@
   .hone-workouts__row {
     min-block-size: 76px;
   }
+  /* A menu takes the row's end, so the name gets its room from the picture. */
+  .hone-workouts__row--menu .hone-workouts__pic--line {
+    inline-size: 92px;
+    clip-path: polygon(0 8px, 100% 0, 100% calc(100% - 8px), 0 100%);
+  }
   .hone-workouts__row .ui-row__lead,
   .hone-workouts__row [class*="lead"] {
     inline-size: auto;

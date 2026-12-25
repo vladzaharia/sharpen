@@ -145,14 +145,14 @@ export function Routines(room: Room) {
     >
       {first && (
         <Beside of="Workouts" title={HERE}>
-          <RowList label={HERE} cells={ROW}>
+          <RowList label={HERE} cells={{ ...ROW, last: true }}>
             {saved.map((r) => {
               const work = ofRoutine(r);
               return (
                 <ListRow
                   key={r.id}
                   item={r.id}
-                  className="hone-workouts__row hone-workouts__row--line"
+                  className="hone-workouts__row hone-workouts__row--line hone-workouts__row--menu"
                   open={
                     <button
                       type="button"
