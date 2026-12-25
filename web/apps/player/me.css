@@ -216,6 +216,13 @@
       inline-size: min(43cqi, 30dvh);
       margin: 0;
     }
+    /* A holiday dresses the page around them: the words stay as large, and next to the sweater. */
+    .stride-me__hero[data-dress] > .stride-me__card .ui-poster__text {
+      --th-room: 0px;
+    }
+    .stride-me__hero[data-dress] > .stride-me__card .ui-poster__text::before {
+      display: none;
+    }
   }
 
   /* ---------- nobody read: the sweater is marked out, as the number is in My apps ---------- */
