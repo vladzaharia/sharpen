@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import { AddButton, Sweater } from "../../../packages/ui/src";
+import { AddButton, Poster, Sweater } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { PLAYER_ADD, SUSPENDED } from "../../../src/copy";
@@ -9,7 +9,6 @@ import type {
   GamedayPlayers,
 } from "../../../src/team/gameday-home";
 import { KnownFrom } from "../../parts/known-from";
-import { SeasonNone } from "../../parts/season/season-none";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
@@ -196,17 +195,52 @@ function Under({ player }: { player: GamedayPlayer }) {
 
 export const headcount = (count: number) => plural(count, "player");
 
-/** A team without players. */
+/** A team without players: a sweater waits for the first. */
 export const NoPlayers = ({
-  team,
+  colors,
   onAdd,
 }: {
-  team: string;
+  colors?: { primary: string; secondary: string };
   onAdd: () => void;
 }) => (
-  <SeasonNone team={team} lines={["No players", "yet"]}>
-    <AddButton variant="primary" onClick={onAdd}>
-      {PLAYER_ADD}
-    </AddButton>
-  </SeasonNone>
+  <div className="stride-season__none">
+    <Poster as="h2" lines={["No players"]} cap={0.2} />
+    <Sweater colors={colors} />
+    <div className="stride-season__stand">
+      <AddButton
+        variant="primary"
+        size="big"
+        wide
+        aria-haspopup="dialog"
+        onClick={onAdd}
+      >
+        {PLAYER_ADD}
+      </AddButton>
+    </div>
+  </div>
 );
+
+/** The rail while nobody can be hung on it. */
+export function BareRail() {
+  const many = useFrame().pane ? 7 : 4;
+  return (
+    <div className="stride-season__rail" aria-hidden>
+      {[0, 1].map((row) => (
+        <div
+          key={row}
+          className="stride-season__rail-rack rally-roster__bare"
+          data-plain=""
+          style={{ "--n": many } as CSSProperties}
+        >
+          {Array.from({ length: many }, (_, column) => (
+            <i
+              // biome-ignore lint/suspicious/noArrayIndexKey: a hook is its place
+              key={column}
+              style={{ "--i": column } as CSSProperties}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
