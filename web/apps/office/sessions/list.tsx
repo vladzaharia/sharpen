@@ -14,10 +14,7 @@ import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { postFailedIn } from "../../../../src/copy";
 import {
   clock,
-  gameDateTime,
   gameDay,
-  monthOf,
-  weekdayOf,
 } from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
 import {
@@ -54,32 +51,11 @@ import {
   type Session,
   type SessionChange,
 } from "../../sharpening/session-status";
+import { DayCell, dayCellCss } from "../day-cell";
 import paneCss from "../../sharpening/sessions.css?url";
 import { EmptyPage, LoadingRows, Read } from "../states";
 import css from "./sessions.css?url";
 import { SessionSide } from "./side";
-
-/** The date as the list reads it: weekday and day, the month small beside them. */
-function Day({
-  seconds,
-  now,
-  zone,
-}: {
-  seconds: number;
-  now: number;
-  zone: string;
-}) {
-  const at = gameDateTime(seconds, zone);
-  return (
-    <>
-      <span>{weekdayOf(at)}</span> <b>{at.day}</b>{" "}
-      <small>
-        {monthOf(at)}
-        {at.year !== gameDateTime(now, zone).year && ` ${at.year}`}
-      </small>
-    </>
-  );
-}
 
 function Ticks({ places, on }: { places: number; on: number }) {
   return (
@@ -287,7 +263,7 @@ export function SessionList({ data }: { data: Dashboard }) {
             aria-current={search.session === session.id || undefined}
           >
             <td className="office-sessions__day">
-              <Day seconds={session.startsAt} now={now} zone={zone} />
+              <DayCell at={session.startsAt} now={now} zone={zone} />
             </td>
             <td className="office-sessions__time">
               {clock(session.startsAt, zone)}
@@ -414,6 +390,7 @@ export function SessionList({ data }: { data: Dashboard }) {
     >
       <Styles href={paneCss} />
       <Styles href={css} />
+      <Styles href={dayCellCss} />
       {!on ? (
         <EmptyPage sign={<Sign of="sessions" />}>
           Sharpening access required

@@ -1,0 +1,22 @@
+@layer screens {
+  .office-when {
+    display: inline-grid;
+    white-space: nowrap;
+  }
+  .office-when b {
+    font-weight: 700;
+  }
+  .office-when small {
+    display: block;
+  }
+  .office-when small,
+  .office-when s,
+  .office-when s b {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 500;
+  }
+  .office-when[data-moved] > span b {
+    color: var(--warning);
+  }
+}

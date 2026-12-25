@@ -144,26 +144,6 @@
   .office-games__table[data-played] thead th:last-child {
     inline-size: 118px;
   }
-  .office-games__when-cell {
-    display: inline-grid;
-    white-space: nowrap;
-  }
-  .office-games__when-cell b {
-    font-weight: 700;
-  }
-  .office-games__when-cell small {
-    display: block;
-  }
-  .office-games__when-cell small,
-  .office-games__when-cell s,
-  .office-games__when-cell s b {
-    color: var(--muted);
-    font-size: var(--t-small);
-    font-weight: 500;
-  }
-  .office-games__when-cell[data-moved] > span b {
-    color: var(--warning);
-  }
   .office-games__team,
   .office-games__who {
     display: flex;
@@ -239,7 +219,7 @@
     white-space: nowrap;
   }
   .office-games__off
-    :is(.office-games__when-cell > span, .office-games__team > span, a) {
+    :is(.office-when > span, .office-games__team > span, a) {
     color: var(--muted);
     text-decoration: line-through;
   }

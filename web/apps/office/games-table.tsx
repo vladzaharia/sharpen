@@ -10,10 +10,10 @@ import {
 import type { Search } from "../../router";
 import { calledOffKey, clock, dayLabel } from "../../team/format";
 import { gameSearch } from "../../team/schedule";
+import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   crestOf,
-  dayOf,
   type GamesView,
   type ListedGame,
   type ListedTeam,
@@ -21,44 +21,11 @@ import {
   resultOf,
 } from "./games-list";
 import { lacksGoalie } from "./short";
+import { DayCell, dayCellCss, TimeCell } from "./day-cell";
 
-function When({
-  game,
-  now,
-  timeZone,
-  part,
-}: {
-  game: ListedGame;
-  now: number;
-  timeZone: string;
-  part: "day" | "time";
-}) {
-  /** `said` is a year that already stands below. */
-  const words = (at: number, said?: number) => {
-    if (part === "time") return <b>{clock(at, timeZone)}</b>;
-    const { words, year } = dayOf(at, now, timeZone);
-    return (
-      <>
-        <b>{words}</b> {year && year !== said && <small>{year}</small>}
-      </>
-    );
-  };
-  const key = (at: number) =>
-    part === "time" ? clock(at, timeZone) : dayOf(at, now, timeZone).date;
-  const was = game.status === "scheduled" ? game.previous_starts_at : null;
-  const moved = was !== null && key(was) !== key(game.starts_at);
-  return (
-    <span className="office-games__when-cell" data-moved={moved || undefined}>
-      {moved && (
-        <s>
-          <span className="sr-only">Moved from </span>
-          {words(was, dayOf(game.starts_at, now, timeZone).year)}
-        </s>
-      )}
-      <span>{words(game.starts_at)}</span>
-    </span>
-  );
-}
+/** When a game still to be played stood before it moved. */
+const wasAt = (game: ListedGame) =>
+  game.status === "scheduled" ? game.previous_starts_at : null;
 
 function Opponent({
   game,
@@ -176,6 +143,7 @@ export function GamesTable({
       data-played={!upcoming || undefined}
       data-seats={seats || undefined}
     >
+      <Styles href={dayCellCss} />
       <DataTable
         label="Games"
         columns={[
@@ -211,19 +179,18 @@ export function GamesTable({
             className: off ? "office-games__off" : undefined,
             current: game.id === current,
             cells: [
-              <When
+              <DayCell
                 key="day"
-                part="day"
-                game={game}
+                at={game.starts_at}
+                was={wasAt(game)}
                 now={now}
-                timeZone={data.timeZone}
+                zone={data.timeZone}
               />,
-              <When
+              <TimeCell
                 key="time"
-                part="time"
-                game={game}
-                now={now}
-                timeZone={data.timeZone}
+                at={game.starts_at}
+                was={wasAt(game)}
+                zone={data.timeZone}
               />,
               ...(oneTeam
                 ? []
