@@ -10,16 +10,15 @@ import { Styles } from "../../shell/styles";
 import {
   Button,
   ConfirmDialog,
-  Failure,
   Field,
   Form,
   Notice,
-  Pending,
   SelectField,
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { OfficePane } from "./parts/office-pane";
 import { playersQuery } from "./players-query";
+import { FailedRead, LoadingRows } from "./states";
 import { teamDeleteWords } from "./takes";
 import { type TeamDraft, useTeamDraft } from "./team-draft";
 import css from "./team-form.css?url";
@@ -31,14 +30,18 @@ import { useTeams } from "./teams-data";
 /** Someone else saved this team while its fields were open: both, side by side. */
 function Changed({ draft }: { draft: TeamDraft }) {
   const { latest, readError } = draft;
-  if (draft.reading) return <Pending />;
+  if (draft.reading) return <LoadingRows what="the team" rows={3} />;
   if (readError)
-    return <Failure error={readError} retry={() => void draft.reload()} />;
+    return (
+      <FailedRead
+        what="the team"
+        error={readError}
+        retry={() => void draft.reload()}
+      />
+    );
   if (draft.removed) return <Notice tone="warning">{TEAM_EDIT_REMOVED}</Notice>;
   if (!latest)
-    return (
-      <Failure error="Team unavailable." retry={() => void draft.reload()} />
-    );
+    return <FailedRead what="the team" retry={() => void draft.reload()} />;
   const logo = (id?: string | null) =>
     id ? <TeamLogo id={id} size={28} /> : "None";
   const color = (value: string) => (

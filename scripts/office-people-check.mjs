@@ -278,7 +278,7 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
 
     broken = true;
     await page.goto(`${origin}/people?guild=${guildId}`);
-    await main.getByText("People unavailable.").waitFor();
+    await main.getByText("Couldn’t load people").waitFor();
     assert.equal(await table.count(), 0);
     broken = false;
     await button("Try again").click();

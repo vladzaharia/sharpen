@@ -49,7 +49,8 @@ import type { Search } from "../../router";
 import { DoorFace, door, ProfileDoor } from "../../shell/account/doors";
 import { OfficeAccount } from "../../shell/account/office";
 import { useEverything } from "../../shell/everything";
-import { PageHeading, toast } from "../../ui";
+import { Sign } from "../../shell/sign";
+import { toast } from "../../ui";
 import {
   ExternalLink,
   scopedSearch,
@@ -62,6 +63,7 @@ import styles from "./frame.css?url";
 import { jobCount } from "./jobs";
 import { officeHere, officePlaces } from "./places";
 import { officeSides } from "./sides";
+import { NotHere } from "./states";
 import { useSuspended } from "./suspended-data";
 import { failedSyncs } from "./sync-words";
 import { MENU_READ, useOfficeJobs } from "./use-jobs";
@@ -392,19 +394,21 @@ export function OfficeRefused() {
   const search = useSearch({ strict: false }) as Search;
   const { guild } = useWorkspace();
   return (
-    <>
-      <PageHeading title="Front Office" />
-      <div className="office-frame__none">
-        <span>Staff access required</span>
+    <NotHere
+      title="Front Office"
+      sign={<Sign of="week" />}
+      action={
         <Link
-          className="button button--secondary"
+          className="button button--primary"
           to="/apps"
           search={scopedSearch(search, guild)}
         >
           My apps
         </Link>
-      </div>
-    </>
+      }
+    >
+      Staff access required
+    </NotHere>
   );
 }
 

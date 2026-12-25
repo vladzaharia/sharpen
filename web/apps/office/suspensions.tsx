@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { DataTable, Empty, Pending, Plate } from "../../../packages/ui/src";
+import { DataTable, Plate } from "../../../packages/ui/src";
 import { gamesLeft, MANAGERS_ONLY, SUSPENSIONS } from "../../../src/copy";
-import { QueryFailure } from "../../dashboard";
 import { RosterStyles } from "../../office-roster";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
@@ -12,6 +11,7 @@ import { useWorkspace } from "../../workspace";
 import { TeamDiscipline } from "./discipline";
 import css from "./discipline.css?url";
 import { NameCell, PersonCellStyles, TeamCell } from "./parts/person-cells";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { useSuspended } from "./suspended-data";
 import { teamQuery } from "./team-data";
 
@@ -66,18 +66,21 @@ export function SuspensionsPage() {
       <RosterStyles />
       <PersonCellStyles />
       {!scope.manager ? (
-        <Empty>{MANAGERS_ONLY}</Empty>
+        <EmptyPage sign={<Sign of="suspensions" />}>{MANAGERS_ONLY}</EmptyPage>
       ) : !rows ? (
         query.isError ? (
-          <QueryFailure
+          <FailedRead
+            what="suspensions"
             error={query.error}
             retry={() => void query.refetch()}
           />
         ) : (
-          <Pending />
+          <LoadingRows what="suspensions" />
         )
       ) : rows.length === 0 ? (
-        <Empty>Nobody is suspended</Empty>
+        <EmptyPage sign={<Sign of="suspensions" />}>
+          Nobody is suspended
+        </EmptyPage>
       ) : (
         <DataTable
           label={SUSPENSIONS}

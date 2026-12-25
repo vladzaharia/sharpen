@@ -1267,7 +1267,7 @@ try {
     );
     await navigation("Teams");
     await page.waitForURL(/\/teams(\?|$)/);
-    await page.getByText("No teams", { exact: true }).waitFor();
+    await page.getByText("No teams yet", { exact: true }).waitFor();
     await teamsOn.waitFor();
     assert.equal(
       await page.getByRole("button", { name: "Add team" }).count(),

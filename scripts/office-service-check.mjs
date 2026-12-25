@@ -246,7 +246,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     );
 
     await page.goto(`${origin}/events/100000000000000099?guild=${north}`);
-    await page.getByText("Session no longer available.").waitFor();
+    await page.getByText("Session not found").waitFor();
     await by("link", "Sessions", page.locator("main")).tap();
     await by("heading", "Sessions").waitFor();
 
@@ -262,7 +262,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await by("region", "Sharpenings by person").waitFor();
     dashboard.enabledModules = [];
     await refresh();
-    await page.getByText("Sharpening access required.").waitFor();
+    await page.getByText("Sharpening access required").waitFor();
     assert.equal(await button("Export CSV").count(), 0);
     assert.equal(await page.locator("table").count(), 0);
     dashboard.enabledModules = fixture.enabledModules;

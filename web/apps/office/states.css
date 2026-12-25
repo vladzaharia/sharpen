@@ -1,0 +1,79 @@
+/* A page or a side with nothing in it yet, and one that is still being read. */
+@layer screens {
+  .office-states__empty {
+    padding-block-start: 24px;
+  }
+  .office-states__sign {
+    display: block;
+    block-size: 96px;
+    /* The sign's own margin, so that its line begins where the words do. */
+    margin-inline-start: -8px;
+    color: var(--muted);
+    opacity: 0.5;
+  }
+  .office-states__sign svg {
+    inline-size: 96px;
+    block-size: 96px;
+    stroke-width: 1;
+  }
+  .office-states__empty > .empty {
+    padding-block-start: 16px;
+  }
+  .office-states__rows {
+    display: grid;
+  }
+  .office-states__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    min-block-size: 48px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-states__row i {
+    block-size: 12px;
+    inline-size: 34%;
+    border-radius: 4px;
+    background: var(--raised);
+  }
+  .office-states__row i + i {
+    inline-size: 14%;
+  }
+  .office-states__row:nth-child(3n) i:first-child {
+    inline-size: 26%;
+  }
+  .office-states__row:nth-child(3n + 1) i:first-child {
+    inline-size: 42%;
+  }
+  @media (width >= 68.75em) and (pointer: fine) {
+    .office-states__row {
+      min-block-size: 44px;
+    }
+  }
+  @media (width <= 40rem) {
+    .office-states__row {
+      min-block-size: 56px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .office-states__row i {
+      animation: office-states__rows 1.6s ease-in-out infinite alternate;
+    }
+  }
+  .office-states__coming h1 {
+    min-inline-size: min(8ch, 100%);
+    background: linear-gradient(var(--raised) 0 0) 0 50% / 100% 0.8em no-repeat;
+    color: transparent;
+  }
+  @media (forced-colors: active) {
+    .office-states__row i {
+      forced-color-adjust: none;
+      background: GrayText;
+    }
+  }
+}
+@keyframes office-states__rows {
+  to {
+    opacity: 0.45;
+  }
+}

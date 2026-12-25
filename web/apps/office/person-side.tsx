@@ -6,7 +6,7 @@ import type { PeopleRow } from "../../../src/people";
 import { ApiError, get, workspaceKey } from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { type SideProps, useSide } from "../../shell/area";
-import { Failure, Pending, toast } from "../../ui";
+import { toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
 import { JoinPane } from "./join";
@@ -14,6 +14,7 @@ import { OfficePane } from "./parts/office-pane";
 import { PersonPane, ProfilePane } from "./person";
 import { playerRef, selectionKey } from "./players-list";
 import { playersQuery } from "./players-query";
+import { FailedRead, LoadingRows } from "./states";
 
 /** One person beside whatever the office shows. It reads by itself: the row may be on no page. */
 export function PersonSide({ rest, onClose }: SideProps) {
@@ -141,7 +142,8 @@ export function PersonSide({ rest, onClose }: SideProps) {
       {/* A refused record is said here too: a name alone would be an empty side. */}
       {!gone &&
         (failed ? (
-          <Failure
+          <FailedRead
+            what="this person"
             error={failed}
             retry={() => {
               void roster.refetch();
@@ -149,7 +151,7 @@ export function PersonSide({ rest, onClose }: SideProps) {
             }}
           />
         ) : (
-          !known && <Pending />
+          !known && <LoadingRows what="this person" />
         ))}
     </OfficePane>
   );

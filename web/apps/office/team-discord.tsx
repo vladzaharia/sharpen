@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SearchField } from "../../../packages/ui/src";
-import { FIND_CHANNEL, FIND_ROLE } from "../../../src/copy";
+import { couldntLoad, FIND_CHANNEL, FIND_ROLE } from "../../../src/copy";
 import type { Team } from "../../../src/profiles";
 import { type ChannelChoice, type Teams, workspaceKey } from "../../client";
 import { useRosterDenial } from "../../office-roster";
@@ -587,7 +587,7 @@ export function TeamChannel({
           </ul>
         </>
       ) : (
-        <Failure error="Unable to load channels." retry={retry} />
+        <Failure error={couldntLoad("channels")} retry={retry} />
       )}
       {confirming && !stale && (
         <ConfirmDialog

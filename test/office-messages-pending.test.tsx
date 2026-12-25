@@ -21,7 +21,7 @@ vi.mock("../web/use-write", () => ({
 }));
 
 describe("messages page", () => {
-  it("shows Pending while a team's messages load", () => {
+  it("keeps the teams and shows rows while a team's messages load", () => {
     const client = new QueryClient();
     client.setQueryData([...workspaceKey("g"), "teams"], {
       teams: [{ id: "owls", name: "Ice Owls" }],
@@ -37,7 +37,7 @@ describe("messages page", () => {
       </QueryClientProvider>,
     );
     expect(out).toContain("Ice Owls");
-    expect(out).toContain("pending");
+    expect(out).toContain('aria-busy="true"');
     expect(out).not.toContain("office-messages__all");
   });
 });

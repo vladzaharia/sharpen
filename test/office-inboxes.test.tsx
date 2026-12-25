@@ -75,7 +75,7 @@ describe("a page of an inbox", () => {
     expect(all.reports).toEqual([{ id: "a" }, { id: "b" }]);
     expect(all.more).toBe(false);
     expect(renderToStaticMarkup(createElement(ReportsPage))).toContain(
-      "No open reports.",
+      "No open reports",
     );
   });
 });

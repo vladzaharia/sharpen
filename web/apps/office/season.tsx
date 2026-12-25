@@ -11,14 +11,12 @@ import {
   Button,
   ConfirmDialog,
   Empty,
-  Failure,
   Field,
   Form,
   Group,
   IconButton,
   Menu,
   MenuItem,
-  Pending,
   Plate,
   SelectField,
   toast,
@@ -39,6 +37,7 @@ import { ApiError } from "../../client";
 import { PageBack } from "../../shell/back";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { useScheduleWrite } from "../../team/schedule";
@@ -51,6 +50,7 @@ import {
   teamLinks,
 } from "./season-decision";
 import { Lanes, type SeasonData, seasonDates, useSeason } from "./season-lanes";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 
 type Exempt = {
   teamId: string;
@@ -74,27 +74,44 @@ export function SeasonPage() {
     search: scopedSearch(search, guild, { part: "seasons", q: search.q }),
   };
   const back = (
-    <Link className={buttonClass({})} {...all}>
+    <Link className="button button--primary" {...all}>
       All seasons
     </Link>
   );
   const state = (children: ReactNode) => (
-    <Place id="league" title="Season" paint="snow" low>
+    <Place
+      id="league"
+      title="Season"
+      paint="snow"
+      low
+      sign={<Sign of="seasons" />}
+    >
       <PageBack onBack={() => void navigate(all)} />
       <Styles href={css} />
       <div className="office-season">{children}</div>
     </Place>
   );
   if (!allowed)
-    return state(<Empty action={back}>That season isn't here</Empty>);
-  if (query.isPending) return state(<Pending />);
+    return state(
+      <EmptyPage sign={<Sign of="seasons" />} action={back}>
+        Season not found
+      </EmptyPage>,
+    );
+  if (query.isPending) return state(<LoadingRows what="the season" />);
   // A failed reread keeps the page already read; a refusal does not.
   const refused =
     query.error instanceof ApiError &&
     [401, 403, 404].includes(query.error.status);
+  if (query.error instanceof ApiError && query.error.status === 404)
+    return state(
+      <EmptyPage sign={<Sign of="seasons" />} action={back}>
+        Season not found
+      </EmptyPage>,
+    );
   if (query.isError && (!query.data || refused))
     return state(
-      <Failure
+      <FailedRead
+        what="the season"
         error={query.error}
         retry={() => void query.refetch()}
         action={
@@ -111,7 +128,11 @@ export function SeasonPage() {
     (search.season && data.key !== id) ||
     (!administrator && data.removal?.deletedAt != null)
   )
-    return state(<Empty action={back}>That season isn't here</Empty>);
+    return state(
+      <EmptyPage sign={<Sign of="seasons" />} action={back}>
+        Season not found
+      </EmptyPage>,
+    );
   return (
     <Season
       key={`${guild}:${data.key}:${administrator}:${data.version}`}

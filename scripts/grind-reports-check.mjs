@@ -147,7 +147,7 @@ export async function checkGrindReports({
   permissions({ operator: false, scheduler: true });
   const before = reads();
   await page.goto(office("people"));
-  await page.getByText("Sharpening access required.").waitFor();
+  await page.getByText("Sharpening access required").waitFor();
   assert.equal(await page.locator("table").count(), 0);
   assert.equal(await exportButton.count(), 0);
   assert.equal(reads(), before);

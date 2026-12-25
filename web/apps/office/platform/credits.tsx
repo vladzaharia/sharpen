@@ -11,7 +11,6 @@ import {
   ConfirmDialog,
   clearToasts,
   DataTable,
-  Empty,
   Field,
   Form,
   Pending,
@@ -36,7 +35,9 @@ import creditStyles from "../../../credits.css?url";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
 import { Task } from "../../../shell/side";
+import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
+import { EmptyPage } from "../states";
 import { Facts, Screen, useGo } from "./parts";
 
 type Read = PlatformCredits & { csrf: string };
@@ -270,7 +271,7 @@ export function CreditsPage({ guild }: { guild: string }) {
   const back = () => go(`/platform/servers/${guild}`);
   const toServer = (
     <a
-      className="button button--secondary"
+      className="button button--primary"
       href={appHref(`/platform/servers/${guild}`)}
       onClick={(event) => {
         event.preventDefault();
@@ -283,6 +284,7 @@ export function CreditsPage({ guild }: { guild: string }) {
   return (
     <Screen
       title={CREDITS_NAME}
+      sign={<Sign of="credits" />}
       fact={server ?? undefined}
       action={
         <Button variant="quiet" onClick={back}>
@@ -291,22 +293,24 @@ export function CreditsPage({ guild }: { guild: string }) {
       }
     >
       <Styles href={creditStyles} />
-      <PrivateRead query={query}>
+      <PrivateRead query={query} what="credits">
         {({ pages }) => {
           const first = pages[0];
           const report = first?.report;
           if (!first || !report)
             return (
-              <Empty action={toServer}>
-                {server ? `${server} has no teams` : "No teams."}
-              </Empty>
+              <EmptyPage sign={<Sign of="credits" />} action={toServer}>
+                {server ? `${server} has no teams` : "No teams yet"}
+              </EmptyPage>
             );
           const club = first.teams.find((t) => t.id === report.teamId);
           if (!club)
             return (
-              <Empty
+              <EmptyPage
+                sign={<Sign of="credits" />}
                 action={
                   <Button
+                    variant="primary"
                     onClick={() => {
                       setTeam(undefined);
                       setMonth(undefined);
@@ -316,8 +320,8 @@ export function CreditsPage({ guild }: { guild: string }) {
                   </Button>
                 }
               >
-                This team is gone
-              </Empty>
+                Team not found
+              </EmptyPage>
             );
           const nameOf = (id: string | null) => {
             if (!id) return club.name;
