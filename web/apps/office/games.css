@@ -317,6 +317,10 @@
       font-weight: 500;
       content: ", ";
     }
+    /* The state's words stay together. The line may still end after its comma. */
+    .office-games__who small > b::after {
+      white-space: normal;
+    }
     /* The line breaks between two facts, not inside "Ice Owls" or "Rink 2". */
     .office-games__table
       .office-games__who

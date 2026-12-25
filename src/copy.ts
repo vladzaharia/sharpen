@@ -2266,8 +2266,9 @@ export const captainWords = {
   late: "Late",
   takeAbout: (who: string) => `${who} gets a line that you did this`,
   subs: (day: string) => `Subs for ${day}`,
+  /** The line under it names the silent. A phone's notification has room for one of the two. */
   head: (count: number, day: string, silent: number, waiting = 0) =>
-    `${count} in for ${day}${waiting ? `, ${waiting} on the waitlist` : ""}${silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
+    `${count} in for ${day}${waiting ? `, ${waiting} on the waitlist` : silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
   cancelled: (day: string) => `${day} is cancelled`,
   silent: "Not answered",
   unreachable: (who: string) => `${who} cannot be reached here`,
