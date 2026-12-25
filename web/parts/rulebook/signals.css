@@ -186,6 +186,7 @@
   .parts-signals__groups {
     display: grid;
     gap: 28px;
+    padding-block-start: 14px;
   }
   .parts-signals__groups + * {
     margin-block-start: 28px;
