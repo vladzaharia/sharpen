@@ -42,7 +42,7 @@ export function SignalsHead({
   toggle: () => void;
 }) {
   return (
-    <div className="parts-signal__head">
+    <div className="parts-signals__head">
       <Poster as="h2" lines={[SIGNALS_TITLE]} cap={0.1} width={0.94} />
       <button type="button" aria-pressed={hidden} onClick={toggle}>
         {HIDE_NAMES}
@@ -80,11 +80,11 @@ export function SignalList({
     ? [[SIGNALS_TITLE, only]]
     : SIGNAL_GROUPS;
   return (
-    <div className="parts-signal__groups">
+    <div className="parts-signals__groups">
       {groups.map(([group, all]) => (
         <Group key={group} name={group} fact={all.length}>
           {/* Hidden again, every name that was asked for goes too. */}
-          <ul className="parts-signal__list" key={String(hidden)}>
+          <ul className="parts-signals__list" key={String(hidden)}>
             {all.map((name) => (
               <Row
                 key={name}
@@ -127,7 +127,7 @@ function Row({
     <li data-hidden={(hidden && !shown) || undefined}>
       <button
         type="button"
-        className="parts-signal__pic"
+        className="parts-signals__pic"
         onClick={press}
         onPointerEnter={(event) => {
           if (event.pointerType === "mouse") press();
@@ -137,7 +137,7 @@ function Row({
       </button>
       {rule ? (
         <Link
-          className="parts-signal__words"
+          className="parts-signals__words"
           ref={words}
           {...to(rule)}
           data-rule={ruleKey(rule)}
@@ -145,12 +145,12 @@ function Row({
           {text}
         </Link>
       ) : (
-        <span className="parts-signal__words">{text}</span>
+        <span className="parts-signals__words">{text}</span>
       )}
       {hidden && !shown && (
         <button
           type="button"
-          className="parts-signal__ask button button--secondary"
+          className="parts-signals__ask button button--secondary"
           onClick={() => {
             setShown(true);
             requestAnimationFrame(() => words.current?.focus());

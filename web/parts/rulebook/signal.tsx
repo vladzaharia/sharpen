@@ -66,7 +66,7 @@ export function RefSignal({
   return (
     <svg
       ref={svg}
-      className="parts-signal"
+      className="parts-signals"
       viewBox={viewOf(name)}
       preserveAspectRatio="xMidYMid meet"
       {...(decorative
@@ -92,7 +92,7 @@ export function RuleSignals({
   if (!name) return null;
   const choose = names.length > 1 && (
     <Slab
-      className="parts-signal__cases"
+      className="parts-signals__cases"
       label="Signal"
       buttons
       options={names.map((one, index) => ({
@@ -109,7 +109,7 @@ export function RuleSignals({
   const press = () => setTurn((was) => was + 1);
   if (small)
     return (
-      <div className="parts-signal__beside">
+      <div className="parts-signals__beside">
         <button type="button" onClick={press}>
           <RefSignal name={name} turn={turn} />
           <b>{signalName(name)}</b>
@@ -119,7 +119,7 @@ export function RuleSignals({
     );
   return (
     <>
-      <button type="button" className="parts-signal__ice" onClick={press}>
+      <button type="button" className="parts-signals__ice" onClick={press}>
         <RefSignal name={name} turn={turn} once />
       </button>
       {choose}

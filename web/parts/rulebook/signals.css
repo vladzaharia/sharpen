@@ -1,84 +1,88 @@
 /* Referee signals: the empty sweater, its figure on a rule's page, and the list of all of them. */
 @layer screens {
-  .parts-signal {
+  .parts-signals {
     --sig-accent: var(--rink-zone);
+    --sig-shade: color-mix(in srgb, var(--black) 10%, var(--white));
+    --sig-soft: color-mix(in srgb, var(--black) 75%, var(--white));
+    --sig-mesh: color-mix(in srgb, var(--black) 45%, var(--white));
     overflow: visible;
   }
-  .parts-signal :is(.sg-case, .sg-line) {
+  .parts-signals :is(.sg-case, .sg-line) {
     fill: none;
     stroke-linejoin: round;
   }
-  .parts-signal .sg-case {
+  .parts-signals .sg-case {
     stroke: var(--white);
     stroke-width: 9;
   }
-  .parts-signal .sg-line {
+  .parts-signals .sg-line {
     stroke: var(--black);
     stroke-width: 4.6;
   }
-  .parts-signal .sg-butt {
+  .parts-signals .sg-butt {
     stroke-linecap: butt;
   }
-  .parts-signal .sg-w {
+  .parts-signals .sg-w {
     fill: var(--white);
   }
-  .parts-signal .sg-shade {
-    fill: color-mix(in srgb, var(--black) 10%, var(--white));
+  .parts-signals .sg-shade {
+    fill: var(--sig-shade);
   }
-  .parts-signal :is(.sg-k, .sg-in) {
+  .parts-signals :is(.sg-k, .sg-in) {
     fill: var(--black);
   }
-  .parts-signal .sg-soft {
-    fill: color-mix(in srgb, var(--black) 75%, var(--white));
+  .parts-signals .sg-soft {
+    fill: var(--sig-soft);
   }
-  .parts-signal .sg-edge {
+  .parts-signals .sg-edge {
     stroke: var(--black);
     stroke-width: 2.2;
-    fill: color-mix(in srgb, var(--black) 75%, var(--white));
+    fill: var(--sig-soft);
   }
-  .parts-signal :is(.sg-trail, .sg-arrow) {
+  .parts-signals :is(.sg-trail, .sg-arrow) {
     fill: var(--sig-accent);
   }
-  .parts-signal .sg-arrow-case {
+  .parts-signals .sg-arrow-case {
     fill: var(--black);
     stroke: var(--black);
     stroke-width: 6;
     stroke-linejoin: round;
   }
-  .parts-signal :is(.sg-hit, .sg-hit-case) {
+  .parts-signals :is(.sg-hit, .sg-hit-case) {
     fill: none;
     stroke: var(--black);
     stroke-width: 9;
     stroke-linecap: butt;
   }
-  .parts-signal .sg-hit {
+  .parts-signals .sg-hit {
     stroke: var(--sig-accent);
     stroke-width: 5;
   }
-  .parts-signal .sg-thing {
+  .parts-signals .sg-thing {
     stroke: var(--white);
     stroke-width: 2.4;
     paint-order: stroke;
   }
-  .parts-signal :is(.sg-post, .sg-mesh-case) {
+  .parts-signals :is(.sg-post, .sg-mesh-case) {
     fill: none;
     stroke: var(--ice-red);
     stroke-width: 6;
     stroke-linejoin: round;
   }
-  .parts-signal .sg-mesh-case {
+  .parts-signals .sg-mesh-case {
     fill: var(--white);
   }
-  .parts-signal .sg-mesh {
+  .parts-signals .sg-mesh {
     fill: none;
-    stroke: color-mix(in srgb, var(--black) 45%, var(--white));
+    stroke: var(--sig-mesh);
     stroke-width: 1.6;
   }
-  .parts-signal .sg-blue {
+  .parts-signals .sg-blue {
     fill: var(--rink-blue);
   }
 
-  .parts-signal__ice {
+  .parts-signals__ice {
+    --sig-circle: color-mix(in srgb, var(--ice-red) 48%, var(--white));
     position: relative;
     flex: 1 1 auto;
     inline-size: 100%;
@@ -97,7 +101,7 @@
       0 100%
     );
   }
-  .parts-signal__ice::before {
+  .parts-signals__ice::before {
     content: "";
     position: absolute;
     inset-inline-start: 50%;
@@ -105,26 +109,26 @@
     inline-size: 118%;
     aspect-ratio: 3.1;
     translate: -50% 0;
-    border: 7px solid color-mix(in srgb, var(--ice-red) 48%, var(--white));
+    border: 7px solid var(--sig-circle);
     border-radius: 50%;
   }
-  .parts-signal__ice .parts-signal {
+  .parts-signals__ice .parts-signals {
     position: absolute;
     inset-block-start: calc(var(--rise) * 0.5 + 10px);
     inset-inline-start: 12px;
     inline-size: calc(100% - 24px);
     block-size: calc(100% - var(--rise) - 20px);
   }
-  .parts-signal__cases {
+  .parts-signals__cases {
     align-self: start;
     max-inline-size: calc(100% - var(--pad) - var(--pad-r));
     margin: 14px var(--pad-r) 0 var(--pad);
     flex-wrap: wrap;
   }
-  .parts-signal__beside {
+  .parts-signals__beside {
     margin-block-start: 14px;
   }
-  .parts-signal__beside > button {
+  .parts-signals__beside > button {
     display: flex;
     align-items: center;
     gap: 16px;
@@ -137,7 +141,7 @@
     font-stretch: 84%;
     text-align: start;
   }
-  .parts-signal__beside .parts-signal {
+  .parts-signals__beside .parts-signals {
     box-sizing: content-box;
     inline-size: 100px;
     block-size: 94px;
@@ -147,22 +151,22 @@
     overflow: clip;
     clip-path: polygon(0 9px, 100% 0, 100% calc(100% - 9px), 0 100%);
   }
-  .parts-signal__beside .parts-signal__cases {
+  .parts-signals__beside .parts-signals__cases {
     margin-inline: 0;
   }
 
-  .parts-signal__head {
+  .parts-signals__head {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 16px;
   }
-  .parts-signal__head > .ui-poster {
+  .parts-signals__head > .ui-poster {
     flex: 1 1 260px;
     min-inline-size: 0;
   }
-  .parts-signal__head button {
+  .parts-signals__head button {
     flex: none;
     min-block-size: 44px;
     padding-inline: 16px;
@@ -175,18 +179,18 @@
     font-weight: 700;
     cursor: pointer;
   }
-  .parts-signal__head button[aria-pressed="true"] {
+  .parts-signals__head button[aria-pressed="true"] {
     background: var(--black);
     color: var(--white);
   }
-  .parts-signal__groups {
+  .parts-signals__groups {
     display: grid;
     gap: 28px;
   }
-  .parts-signal__groups + * {
+  .parts-signals__groups + * {
     margin-block-start: 28px;
   }
-  .parts-signal__list {
+  .parts-signals__list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
     column-gap: 28px;
@@ -194,7 +198,7 @@
     padding: 0;
     list-style: none;
   }
-  .parts-signal__list li {
+  .parts-signals__list li {
     display: grid;
     grid-template-columns: 112px minmax(0, 1fr);
     align-content: start;
@@ -203,7 +207,7 @@
     padding-block: 10px;
     border-block-end: 1px solid var(--rule);
   }
-  .parts-signal__pic {
+  .parts-signals__pic {
     grid-area: 1 / 1;
     inline-size: 112px;
     block-size: 112px;
@@ -215,16 +219,16 @@
     outline-offset: -6px;
     clip-path: polygon(0 9px, 100% 0, 100% calc(100% - 9px), 0 100%);
   }
-  .parts-signal__pic .parts-signal {
+  .parts-signals__pic .parts-signals {
     display: block;
     inline-size: 100%;
     block-size: 100%;
   }
-  .parts-signal__words,
-  .parts-signal__ask {
+  .parts-signals__words,
+  .parts-signals__ask {
     grid-area: 1 / 2;
   }
-  .parts-signal__words {
+  .parts-signals__words {
     display: grid;
     align-content: center;
     min-block-size: 112px;
@@ -232,27 +236,27 @@
     color: inherit;
     text-decoration: none;
   }
-  .parts-signal__words b {
+  .parts-signals__words b {
     font: 850 var(--t-lead) / 1.08 var(--heading);
     font-stretch: 84%;
     text-wrap: balance;
   }
-  .parts-signal__words small {
+  .parts-signals__words small {
     margin-block-start: 5px;
     color: var(--muted);
     font-size: 0.9375rem;
     line-height: 1.35;
     text-wrap: pretty;
   }
-  .parts-signal__ask {
+  .parts-signals__ask {
     justify-self: start;
     min-block-size: 44px;
   }
-  .parts-signal__list li[data-hidden] .parts-signal__words {
+  .parts-signals__list li[data-hidden] .parts-signals__words {
     visibility: hidden;
   }
   @media (hover: hover) {
-    a.parts-signal__words:hover b {
+    .parts-signals__words:is(a):hover b {
       text-decoration: underline;
       text-underline-offset: 3px;
     }
