@@ -23,9 +23,9 @@ export function EmptyPage({
   children: string;
 }) {
   return (
-    <div className="office-empty">
+    <div className="office-states__empty">
       <Styles href={css} />
-      <span className="office-empty__sign" aria-hidden="true">
+      <span className="office-states__sign" aria-hidden="true">
         {sign}
       </span>
       <Empty poster action={action}>
@@ -45,12 +45,12 @@ export function LoadingRows({
   rows?: number;
 }) {
   return (
-    <div className="office-loading" role="status" aria-busy="true">
+    <div className="office-states__rows" role="status" aria-busy="true">
       <Styles href={css} />
       <span className="sr-only">Loading {what}</span>
       {Array.from({ length: rows }, (_, row) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: rows that stand for nothing yet
-        <span className="office-loading__row" aria-hidden="true" key={row}>
+        <span className="office-states__row" aria-hidden="true" key={row}>
           <i />
           <i />
         </span>

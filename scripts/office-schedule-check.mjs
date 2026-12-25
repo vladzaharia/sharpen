@@ -329,7 +329,7 @@ export async function checkGameRights({
     posts: [failed(false)],
   };
   const payloads = [];
-  let response = { status: 404, json: { error: "Game not found." } };
+  let response = { status: 404, json: { error: "Game not found" } };
   let refusal = null;
   const read = (route) => route.fulfill(response);
   const write = (route) => {
@@ -350,7 +350,7 @@ export async function checkGameRights({
   const rows = () => page.locator(".office-games__list tbody tr");
   try {
     await page.goto(`${game("g-next")}&range=past&q=wolves`);
-    await pane("Game").getByText("Game not found.").waitFor();
+    await pane("Game").getByText("Game not found").waitFor();
     await close();
     await page.waitForURL(
       (url) =>

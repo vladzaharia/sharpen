@@ -246,7 +246,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     );
 
     await page.goto(`${origin}/events/100000000000000099?guild=${north}`);
-    await page.getByText("Session no longer available.").waitFor();
+    await page.getByText("Session not found").waitFor();
     await by("link", "Sessions", page.locator("main")).tap();
     await by("heading", "Sessions").waitFor();
 

@@ -540,7 +540,11 @@ try {
       ).href;
       await page.goto(dashboard);
       if (unavailable) {
-        await page.getByRole("alert").getByText(accessError).first().waitFor();
+        await page
+          .getByRole("alert")
+          .getByText("Couldn’t load setup")
+          .first()
+          .waitFor();
         await shot("access");
         await layout("access");
         unavailable = false;

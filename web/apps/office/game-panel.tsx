@@ -100,6 +100,7 @@ export function GamePanel({ id }: { id: string }) {
       search: gameSearch(search, guild),
       resetScroll: false,
     });
+  const gone = query.error instanceof ApiError && query.error.status === 404;
   const right = data?.guildId === guild && data.id === id;
   // A closed game gives the focus back to its row, unless it went elsewhere.
   useEffect(
@@ -129,7 +130,7 @@ export function GamePanel({ id }: { id: string }) {
       ) : (
         <OfficePane
           title={
-            listed
+            listed && !gone
               ? listed.kind === "practice"
                 ? "Practice"
                 : opponentOf(listed)
@@ -142,7 +143,7 @@ export function GamePanel({ id }: { id: string }) {
         >
           {query.isPending ? (
             <LoadingRows what="the game" />
-          ) : query.error instanceof ApiError && query.error.status === 404 ? (
+          ) : gone ? (
             <Empty>Game not found</Empty>
           ) : (
             <FailedRead

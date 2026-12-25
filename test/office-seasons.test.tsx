@@ -92,7 +92,9 @@ describe("a season page read again", () => {
       data: { guildId: "other" },
       refetch: () => {},
     };
-    return renderToStaticMarkup(createElement(SeasonPage));
+    return renderToStaticMarkup(createElement(SeasonPage))
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ");
   };
 
   it("keeps what it read through a failure, and not through a refusal", () => {
