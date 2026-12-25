@@ -142,6 +142,19 @@
       inline-size: 100%;
     }
   }
+  /* Large text on a phone: the switch has the row, the filter the next one. */
+  @container calendar-head (inline-size < 14rem) {
+    .calendar-schedule__head-tools {
+      flex-wrap: wrap;
+    }
+    .calendar-schedule__head-tools > .ui-slab {
+      flex: 1 0 100%;
+      grid-auto-columns: minmax(min-content, 1fr);
+    }
+    .calendar-schedule__head-tools > .ui-slab .ui-slab__words {
+      white-space: normal;
+    }
+  }
   @media (min-width: 68.75em) {
     @container (inline-size < 26rem) {
       .calendar-schedule__head-days {

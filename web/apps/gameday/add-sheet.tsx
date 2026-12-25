@@ -1,7 +1,5 @@
-import { RefreshCw } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import {
-  Button,
   Crest,
   Failure,
   Form,
@@ -9,7 +7,6 @@ import {
   SelectField,
   TextField,
 } from "../../../packages/ui/src";
-import { SYNC_NOW } from "../../../src/copy";
 import { OPPONENT_MAX, RINK_MAX } from "../../../src/team/limits";
 import { clubCrest } from "../../brand";
 import { clock } from "../../team/format";
@@ -28,7 +25,6 @@ import {
 } from "./entry-parts";
 import { type EventFormProps, safeDate, useEventForm } from "./event-form";
 import { useOnline } from "./gameday";
-import type { useSyncNow } from "./team-ops";
 
 type Team = { id: string; name: string; logo: string | null; color?: string };
 type Kind = "game" | "scrimmage" | "practice" | "event";
@@ -92,13 +88,11 @@ export function AddSheet({
   today,
   day,
   save,
-  sync,
   onSaved,
   onClose,
 }: {
   guild: string;
   teamId: string;
-  sync?: ReturnType<typeof useSyncNow>;
   onSaved: (day: string, team: string) => void;
 } & Pick<EventFormProps, "zone" | "today" | "day" | "save" | "onClose">) {
   const id = useId();
@@ -314,19 +308,6 @@ export function AddSheet({
               <EventRest form={event} zone={zone} today={today} />
             )}
           </>
-        )}
-        {sync && (
-          <Button
-            variant="quiet"
-            className="rally-entry__more"
-            disabled={sync.disabled}
-            onClick={() => {
-              onClose();
-              sync.run();
-            }}
-          >
-            <RefreshCw size={16} aria-hidden /> {SYNC_NOW}
-          </Button>
         )}
       </Form>
       {event.dialog}

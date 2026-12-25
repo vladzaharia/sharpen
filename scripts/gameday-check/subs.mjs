@@ -643,7 +643,7 @@ export async function run(h, size) {
       `${url("/team/find-sub")}&game=g1&kind=skater&position=D`,
     );
     const candidate = t.page.locator(".gd-ask .list-row", { hasText: "Mika" });
-    await candidate.getByText(/^D · Free until /).waitFor();
+    await candidate.getByText(/^Defense · Free until /).waitFor();
     assert.equal(await candidate.count(), 1);
     await t.context.close();
   }
