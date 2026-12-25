@@ -1,0 +1,61 @@
+name: Weekly check
+# Every check from scratch, also those that passed before on the same files. A pull request and a push
+# run only what they changed, so what changes from outside, or a missed file, shows here.
+on:
+  schedule:
+    # Monday, 3:23 in the morning in Vancouver in winter, 4:23 in summer.
+    - cron: "23 11 * * 1"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.repository == 'vladzaharia/sharpen'
+    uses: ./.github/workflows/check.yml
+    permissions:
+      actions: read
+      contents: read
+
+  apps:
+    if: github.repository == 'vladzaharia/sharpen'
+    uses: ./.github/workflows/mobile.yml
+    permissions:
+      actions: read
+      contents: read
+
+  # One issue while something is red, closed by the next run that is green.
+  report:
+    needs: [checks, apps]
+    if: ${{ !cancelled() && github.repository == 'vladzaharia/sharpen' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Open an issue when a job is red and close it when all are green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GREEN: ${{ needs.checks.result == 'success' && needs.apps.result == 'success' }}
+          ID: ${{ github.run_id }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: The weekly check is red
+        run: |
+          set -euo pipefail
+          # Only an issue that this workflow opened itself is taken up again.
+          open=$(gh issue list --app github-actions --state open --limit 100 --json number,title \
+            --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
+          if [[ "$GREEN" == true ]]; then
+            if [[ -n "$open" ]]; then gh issue close "$open" --comment "All green again: $RUN"; fi
+            exit 0
+          fi
+          red=$(gh run view "$ID" --json jobs --jq '.jobs[] | select(.conclusion == "failure") | "- " + .name')
+          body=$(printf '%s\n\n%s\n' "$RUN" "$red")
+          if [[ -n "$open" ]]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi
