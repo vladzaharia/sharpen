@@ -249,13 +249,15 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
       actorId,
     )
     .toArray()
-    .map((row): SharpeningRequest => ({
-      hollowId: row.hollow_id,
-      hollow: hollowSize(row.hollow_id),
-      note: row.note,
-      // Stored in milliseconds, shown in seconds like every other time here.
-      createdAt: Math.floor(row.created_at / 1000),
-    }));
+    .map(
+      (row): SharpeningRequest => ({
+        hollowId: row.hollow_id,
+        hollow: hollowSize(row.hollow_id),
+        note: row.note,
+        // Stored in milliseconds, shown in seconds like every other time here.
+        createdAt: Math.floor(row.created_at / 1000),
+      }),
+    );
   const history = sql
     .exec<{
       session_id: string;
@@ -277,19 +279,23 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
       actorId,
     )
     .toArray()
-    .map((row): SharpeningHistoryRow => ({
-      sessionId: row.session_id,
-      description: row.description,
-      at: Math.floor(row.created_at / 1000),
-      hollowId: row.hollow_id,
-      hollow: hollowSize(row.hollow_id),
-      outcome: row.kind === "completed" ? "sharpened" : "not-sharpened",
-      ...(row.kind === "completed" && row.pairs && row.pairs > 1
-        ? { pairs: row.pairs }
-        : {}),
-      passes:
-        row.kind === "completed" && row.cycles ? Math.round(row.cycles) : null,
-    }));
+    .map(
+      (row): SharpeningHistoryRow => ({
+        sessionId: row.session_id,
+        description: row.description,
+        at: Math.floor(row.created_at / 1000),
+        hollowId: row.hollow_id,
+        hollow: hollowSize(row.hollow_id),
+        outcome: row.kind === "completed" ? "sharpened" : "not-sharpened",
+        ...(row.kind === "completed" && row.pairs && row.pairs > 1
+          ? { pairs: row.pairs }
+          : {}),
+        passes:
+          row.kind === "completed" && row.cycles
+            ? Math.round(row.cycles)
+            : null,
+      }),
+    );
   // By the signed-in person alone: no code and nobody else's sticker is read.
   const stickers = sql
     .exec<{ label: string }>(
