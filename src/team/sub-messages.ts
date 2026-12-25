@@ -168,7 +168,10 @@ export function askView(
       label: `No more asks from ${asker}`.slice(0, 80),
     });
     return sentence({
-      say: `${name(team)}: ${captain} knows you can't play ${night}`,
+      // Said for them, or a yes taken back: their own word it was not.
+      say: ask.answered_by
+        ? `${name(team)}: ${captain} put you down as out ${night}`
+        : `${name(team)}: ${captain} knows you can't play ${night}`,
       buttons: ask.answered_by
         ? [subs]
         : undo
