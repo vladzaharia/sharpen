@@ -1,6 +1,11 @@
 import { History, Link2, Plus, QrCode } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Group } from "../../../../packages/ui/src";
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  Group,
+} from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { wearOf } from "../../../../packages/ui/src/wear";
 import { passes, WALK_IN } from "../../../../src/copy";
@@ -237,6 +242,9 @@ function Requested() {
   const { data, now, zone, go } = skates;
   const noSignal = useNeedsSignal("Requesting needs a signal");
   const { write, isBusy } = useWrite();
+  const [asked, setAsked] = useState<string>();
+  const [error, setError] = useState<Error>();
+  const leaving = data.requests.find(({ hollowId }) => hollowId === asked);
   const more = requestable(skates).length > 0;
   if (!data.requests.length && !more) return null;
   return (
@@ -270,15 +278,9 @@ function Requested() {
               <Button
                 aria-label={`Withdraw ${hollowWords(hollow)}`}
                 blocked={noSignal}
-                disabled={isBusy(`withdraw:${hollowId}`)}
-                onClick={async () => {
-                  const outcome = await write(
-                    `withdraw:${hollowId}`,
-                    "withdraw-request",
-                    { hollow: hollowId },
-                  );
-                  if (outcome.ok)
-                    outcome.notify(`Withdrew ${hollowWords(hollow)}`);
+                onClick={() => {
+                  setError(undefined);
+                  setAsked(hollowId);
                 }}
               >
                 Withdraw
@@ -286,6 +288,37 @@ function Requested() {
             </li>
           ))}
         </ul>
+      )}
+      {leaving && (
+        <ConfirmDialog
+          title="Withdraw request?"
+          confirm="Withdraw"
+          cancel="Keep request"
+          tone="danger"
+          busy={isBusy("withdraw")}
+          error={error}
+          onClose={() => setAsked(undefined)}
+          onConfirm={async () => {
+            setError(undefined);
+            const outcome = await write(
+              "withdraw",
+              "withdraw-request",
+              { hollow: leaving.hollowId },
+              { inlineFailure: true },
+            );
+            if (outcome.ok) {
+              setAsked(undefined);
+              outcome.notify(`Withdrew ${hollowWords(leaving.hollow)}`);
+            } else if (outcome.kind === "failed" || outcome.kind === "changed")
+              setError(new Error(outcome.message));
+          }}
+        >
+          <p>
+            {[hollowWords(leaving.hollow), leaving.note]
+              .filter(Boolean)
+              .join(", ")}
+          </p>
+        </ConfirmDialog>
       )}
     </Group>
   );

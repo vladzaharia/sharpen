@@ -701,10 +701,17 @@ export default async function ({ browser, origin, output }) {
     // Nothing is left to request.
     await button("Request hollow").first().waitFor({ state: "hidden" });
 
-    // Withdraw has no dialog: one click, the receipt, the row gone.
+    // Withdraw takes the note with it, so it asks first.
     const withdraw = button(/^Withdraw /);
     assert.equal(await withdraw.count(), 2);
     await withdraw.first().click();
+    const leaving = page.getByRole("dialog", { name: "Withdraw request?" });
+    await leaving.getByRole("button", { name: "Keep request" }).click();
+    assert.equal(wrote("withdraw-request").length, 0);
+    await withdraw.first().click();
+    await leaving
+      .getByRole("button", { name: "Withdraw", exact: true })
+      .click();
     await toast(page, /^Withdrew /);
     const withdrawn = wrote("withdraw-request").at(-1);
     assert.match(withdrawn.requestId, /^[0-9a-f-]{36}$/);
