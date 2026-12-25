@@ -26,8 +26,8 @@ const unscoredGames = (sql: Sql, teams: readonly string[], now: number) =>
           opponent: string;
           starts_at: number;
         }>(
-          `SELECT id, team_id, opponent, starts_at FROM games WHERE team_id IN (${teams.map(() => "?").join(",")}) AND archived_at IS NULL AND status = 'scheduled' AND kind <> 'practice' AND goals_for IS NULL AND ends_at < ? AND ends_at < ? - CASE WHEN source = 'league' THEN ? ELSE 0 END AND ends_at >= ? ORDER BY starts_at DESC, id LIMIT ?`,
-          ...teams,
+          `SELECT id, team_id, opponent, starts_at FROM games WHERE team_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL AND status = 'scheduled' AND kind <> 'practice' AND goals_for IS NULL AND ends_at < ? AND ends_at < ? - CASE WHEN source = 'league' THEN ? ELSE 0 END AND ends_at >= ? ORDER BY starts_at DESC, id LIMIT ?`,
+          JSON.stringify(teams),
           now,
           now,
           LEAGUE_WAIT,
@@ -109,16 +109,16 @@ export function overviewGames(
           logo_emoji_id: string | null;
           label_color: string;
         }>(
-          `SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL AND id IN (${ids.map(() => "?").join(",")}) ORDER BY name`,
-          ...ids,
+          `SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL AND id IN (SELECT value FROM json_each(?)) ORDER BY name`,
+          JSON.stringify(ids),
         )
         .toArray()
     : [];
   const rows = teams.length
     ? sql
         .exec<Row>(
-          `SELECT id, team_id, starts_at, ends_at, home, local_date, local_time, opponent, opponent_team_id, provider, league_ref, season_ref, opponent_ref, rink, locker_room, jersey, kind FROM games WHERE team_id IN (${teams.map(() => "?").join(",")}) AND archived_at IS NULL AND status = 'scheduled' AND ends_at >= ? ORDER BY starts_at, id LIMIT ?`,
-          ...teams.map((team) => team.id),
+          `SELECT id, team_id, starts_at, ends_at, home, local_date, local_time, opponent, opponent_team_id, provider, league_ref, season_ref, opponent_ref, rink, locker_room, jersey, kind FROM games WHERE team_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL AND status = 'scheduled' AND ends_at >= ? ORDER BY starts_at, id LIMIT ?`,
+          JSON.stringify(teams.map((team) => team.id)),
           now,
           LIMIT,
         )

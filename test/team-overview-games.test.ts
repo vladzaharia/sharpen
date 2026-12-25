@@ -157,6 +157,23 @@ describe("overview games", () => {
     expect(seen?.teams.some((team) => team.noChannel) ?? false).toBe(false);
   });
 
+  it("answers a server with more teams than a query takes values", async () => {
+    await seed(
+      Array.from({ length: 120 }, (_, n) => [
+        `t${n}`,
+        `Team ${n}`,
+        `2${String(n).padStart(17, "0")}`,
+      ]),
+    );
+    vi.setSystemTime(at("2030-01-20T20:00:00Z") * 1000);
+    await game("played", "t119", at("2030-01-19T05:30:00Z"), "2030-01-18");
+    await game(SOON, "t119", at("2030-01-21T05:30:00Z"), "2030-01-20");
+    const view = await workshop().teamOverviewGames(manager);
+    expect(view.teams).toHaveLength(120);
+    expect(view.unscored.map((row) => row.id)).toEqual(["played"]);
+    expect(view.games.map((row) => row.id)).toEqual([SOON]);
+  });
+
   it("reads two teams: counts, lineup and failed posts, soonest first", async () => {
     await seed([
       ["t1", "Blue Team", teamRole],
