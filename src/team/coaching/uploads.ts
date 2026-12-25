@@ -249,10 +249,7 @@ function prepare(
   // Check the whole review before asking for any bytes. Admission checks
   // again at completion, since another game may have spent capacity.
   if (source) {
-    if (
-      source.seconds > likelyRinkFilmMinutes * 60 &&
-      filmLimited(sql, teamId, now)
-    )
+    if (source.seconds > likelyRinkFilmMinutes * 60 && filmLimited(sql, a))
       throw new LongFilmError("upload", true);
     const quote = quoteBudget(
       sql,

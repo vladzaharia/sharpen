@@ -887,7 +887,7 @@ function consider(
   const long = rinkFilm > rinkFilmMinutes * 60 || (auto && tight);
   // Here film from every camera counts, and a rink upload need not be marked:
   // it may be the whole rink.
-  const limited = duration > likely && filmLimited(sql, a.teamId, a.now);
+  const limited = duration > likely && filmLimited(sql, a);
   if (long || limited)
     throw new LongFilmError(
       ice ? "none" : recording && !game.id && !game.key ? "choose" : "upload",

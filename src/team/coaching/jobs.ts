@@ -670,18 +670,19 @@ export function lifecycle(
         { ...key, actual: update.usage, completed: false },
         now,
       );
+    const { recording, sessionId, goalieCamera, personal } = JSON.parse(
+      j.request,
+    ) as Dispatch["request"];
     const unfinishedSearch = update.error === "search_timeout";
     if (unfinishedSearch && !uncertain)
       sql.exec(
-        "UPDATE hone_budget_jobs SET unfinished=1 WHERE team_id=? AND job_id=?",
+        "UPDATE hone_budget_jobs SET unfinished=? WHERE team_id=? AND job_id=?",
+        personal || goalieCamera === "player" ? 2 : 1,
         t.teamId,
         j.id,
       );
     // Without a confirmed cost, the provider work may already be paid for.
     settle(false, !unfinishedSearch && (uncertain || paidWork(update.usage)));
-    const { recording, sessionId } = JSON.parse(
-      j.request,
-    ) as Dispatch["request"];
     const state = uncertain ? "uncertain" : "failed";
     // A valid team recording survives a missing coaching pass, separately
     // from its billing receipt. There is no completed analysis to score.
