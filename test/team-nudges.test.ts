@@ -2518,6 +2518,7 @@ describe("game-day DM edits", () => {
     expect(edits()).toHaveLength(1);
     expect(posts()).toHaveLength(2);
     expect(JSON.stringify(posts()[1]?.body)).toContain("room 5 now, not 3");
+    expect(JSON.stringify(posts()[1]?.body)).toContain("attachment://");
   });
 
   it("drops the edit when the DM is gone, without retrying or sending a new DM", async () => {
