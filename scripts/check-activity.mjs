@@ -562,9 +562,7 @@ window.addEventListener('message', (event) => {
     await pickHollow();
     await page.screenshot({ path: `${output}/activity-hollow-${name}.png` });
     const before = writes.length;
-    await frame
-      .getByRole("button", { name: "Close hollow", exact: true })
-      .click();
+    await frame.getByRole("button", { name: "Close", exact: true }).click();
     // A choice that was not saved is asked about before it goes.
     await frame.getByRole("button", { name: "Discard", exact: true }).click();
     assert.equal(writes.length, before);

@@ -47,6 +47,24 @@
   .stride-me__card {
     padding-block-end: calc(var(--rise) + 12px);
   }
+  /* The first lines to change stand in the first window, and the whole sweater above the cut. */
+  .stride-me__card.stride-me__card > .ui-sweater {
+    inline-size: min(56cqi, 20dvh);
+  }
+  @media (min-width: 1100px) {
+    .stride-me__card.stride-me__card > .ui-sweater {
+      inline-size: min(38cqi, 50dvh);
+    }
+  }
+  /* Who registers finds the form directly under the field. */
+  @media (max-width: 1099.98px) {
+    :root:has(.stride-me__side .stride-register) .stride-me__teams {
+      display: none;
+    }
+  }
+  .stride-me__links {
+    margin-block-start: 24px;
+  }
   .stride-me__plays {
     margin: 10px 0 0;
     font: 800 var(--t-lead) / 1.15 var(--heading);

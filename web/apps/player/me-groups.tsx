@@ -1,7 +1,8 @@
 import { Link, useBlocker } from "@tanstack/react-router";
-import { KeyRound, Route, X } from "lucide-react";
 import {
+  Fragment,
   type ReactNode,
+  type Ref,
   useEffect,
   useId,
   useLayoutEffect,
@@ -20,17 +21,18 @@ import { paintProps } from "../../../packages/ui/src/paint";
 import { moduleOn } from "../../../src/core/module-registry";
 import { playerPaths } from "../../../src/core/player-paths";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
+import { clubCrest } from "../../brand/crest";
 import { appHref, embedded, framed } from "../../client";
 import { keptOf } from "../../parts/season/log";
 import { positionWords } from "../../parts/season/person";
 import { showPhone } from "../../profile-phone";
 import { SideLink } from "../../shell/area";
+import { type Leaving as Leave, Task } from "../../shell/side";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { RingImage } from "../../ui";
+import { Crest, RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { HoneLink } from "../hone/entry";
-import { HoneMark } from "../hone/mark";
 import type { PlayerMe, Read } from "./api";
 import { Claims } from "./claim";
 import { useNeedsSignal } from "./next/signal";
@@ -45,13 +47,14 @@ import { useSuspension } from "./suspension";
 
 /** What is typed into the name form, for the sweater beside it. */
 export type Draft = { name: string; number: string };
-/** What an open group says of itself: it has something typed, or it is sending. */
-type Work = "typed" | "sending" | undefined;
 type Tool = {
   me: Read<PlayerMe>;
-  onWork(work: Work): void;
+  /** Something is typed in it that is not saved. */
+  onUnsaved(unsaved: boolean): void;
   onDraft(draft?: Draft): void;
   done(): void;
+  onClose(): void;
+  leaving: Ref<Leave>;
 };
 type Named = "identity" | "positions" | "phone" | "hollow";
 
@@ -102,9 +105,9 @@ function useDraft(
   useEffect(() => () => onDraft(undefined), [onDraft]);
 }
 
-function useWork(work: Work, onWork: Tool["onWork"]) {
-  useEffect(() => onWork(work), [work, onWork]);
-  useEffect(() => () => onWork(undefined), [onWork]);
+function useUnsaved(unsaved: boolean, onUnsaved: Tool["onUnsaved"]) {
+  useEffect(() => onUnsaved(unsaved), [unsaved, onUnsaved]);
+  useEffect(() => () => onUnsaved(false), [onUnsaved]);
 }
 
 /** What somebody who is not registered yet gets. */
@@ -155,56 +158,65 @@ export function Register({
 /** The name and number, or the hollow: each saved with the other as it is. */
 function Identity({
   part,
-  labelled,
+  title,
   me,
-  onWork,
+  onUnsaved,
   onDraft,
   done,
-}: Tool & { part: "identity" | "hollow"; labelled: string }) {
+  ...task
+}: Tool & { part: "identity" | "hollow"; title: string }) {
   const form = useRegistration(me, part);
   useDraft(form, onDraft);
-  useWork(
-    form.working ? "sending" : form.unsaved ? "typed" : undefined,
-    onWork,
-  );
+  useUnsaved(form.unsaved && !form.working, onUnsaved);
   return (
-    <Form
-      id={FORM}
-      aria-labelledby={labelled}
-      className="stride-register__form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!form.unsaved && !form.stale && !form.working) return done();
-        void form.save().then((said) => {
-          if (!said) return;
-          said();
-          done();
-        });
-      }}
+    <Task
+      {...task}
+      title={title}
+      paint="accent"
+      busy={form.working}
+      unsaved={form.unsaved}
+      footer={<RegistrationFoot form={form} label="Save" />}
     >
-      {form.asksIdentity && (
-        <div className="stride-register__form">
-          {form.identity}
-          <p className="field-hint">{form.readers} see your name and number.</p>
-        </div>
-      )}
-      {part === "hollow" && (
-        <div>
-          {form.hollow}
-          <p className="field-hint">Sharpeners see your hollow.</p>
-        </div>
-      )}
-      {form.discordMessages}
-      {form.failure}
-      <RegistrationFoot form={form} label="Save" />
-    </Form>
+      <Form
+        id={FORM}
+        aria-label={title}
+        className="stride-register__form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!form.unsaved && !form.stale && !form.working) return done();
+          void form.save().then((said) => {
+            if (!said) return;
+            said();
+            done();
+          });
+        }}
+      >
+        {form.asksIdentity && (
+          <div className="stride-register__form">
+            {form.identity}
+            <p className="field-hint">
+              {form.readers} see your name and number.
+            </p>
+          </div>
+        )}
+        {part === "hollow" && (
+          <div>
+            {form.hollow}
+            <p className="field-hint">Sharpeners see your hollow.</p>
+          </div>
+        )}
+        {form.discordMessages}
+        {form.failure}
+      </Form>
+    </Task>
   );
 }
 
-function Phone({ labelled, me, onWork, done }: Tool & { labelled: string }) {
+function Phone({ me, onUnsaved, onDraft: _, done, ...task }: Tool) {
   const phone = usePhone(me);
   const noSignal = useNeedsSignal("Saving needs a signal");
-  useWork(phone.busy ? "sending" : phone.unsaved ? "typed" : undefined, onWork);
+  const form = useId();
+  useUnsaved(phone.unsaved && !phone.busy, onUnsaved);
   const send = async () => {
     const said = await phone.send(phone.value);
     if (!said) return phone.focus();
@@ -212,9 +224,29 @@ function Phone({ labelled, me, onWork, done }: Tool & { labelled: string }) {
     done();
   };
   return (
-    <>
+    <Task
+      {...task}
+      title="Phone"
+      paint="accent"
+      busy={phone.busy}
+      unsaved={phone.unsaved}
+      footer={
+        <Button
+          type="submit"
+          form={form}
+          variant="primary"
+          size="big"
+          wide
+          blocked={noSignal}
+          disabled={phone.busy}
+        >
+          Save
+        </Button>
+      }
+    >
       <Form
-        aria-labelledby={labelled}
+        id={form}
+        aria-label="Phone"
         className="stride-register__form"
         onSubmit={(event) => {
           event.preventDefault();
@@ -229,84 +261,51 @@ function Phone({ labelled, me, onWork, done }: Tool & { labelled: string }) {
           {phone.problem}
           {phone.foot}
         </div>
-        <Button
-          type="submit"
-          variant="primary"
-          size="big"
-          wide
-          blocked={noSignal}
-          disabled={phone.busy}
-        >
-          Save
-        </Button>
       </Form>
       {phone.dialog}
-    </>
+    </Task>
   );
 }
 
 /** Each choice is saved as it is made. Only one that lacks a 1st choice waits. */
-function Plays({ me, onWork }: Tool) {
+function Plays({ me, onUnsaved, onDraft: _, done: __, ...task }: Tool) {
   const [choosing, setChoosing] = useState(false);
-  useWork(choosing ? "typed" : undefined, onWork);
-  return <Positions data={me} onUnsaved={setChoosing} />;
+  useUnsaved(choosing, onUnsaved);
+  return (
+    <Task {...task} title="Positions" paint="accent" unsaved={choosing}>
+      <Positions data={me} onUnsaved={setChoosing} />
+    </Task>
+  );
 }
 
-/** One group: a line with what it holds now, or in its place the form that changes it. */
+/** One group: a line with what it holds now. It is changed beside the page. */
 function Part({
   name,
   value,
   open,
   focus,
   onOpen,
-  onClose,
-  children,
 }: {
   name: string;
   value?: ReactNode;
   open: boolean;
-  /** It takes the focus as it stands: closed again, or first after registering. */
+  /** The first line takes the focus after registering. */
   focus: boolean;
   onOpen(): void;
-  onClose(): void;
-  children(labelled: string): ReactNode;
 }) {
-  const root = useRef<HTMLElement>(null);
-  const id = useId();
+  const row = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    if (!open && !focus) return;
-    const at = root.current?.querySelector<HTMLElement>(
-      open
-        ? ".stride-me__fields :is(input, select, button):not(:disabled)"
-        : "button",
-    );
-    at?.focus({ preventScroll: !open });
-  }, [open, focus]);
+    if (focus) row.current?.focus({ preventScroll: true });
+  }, [focus]);
   return (
-    <section ref={root} className={open ? "stride-me__open" : "stride-me__row"}>
-      {open ? (
-        <>
-          <header {...paintProps("accent")}>
-            <h2 id={id}>{name}</h2>
-            <button
-              type="button"
-              aria-label={`Close ${name.toLowerCase()}`}
-              onClick={onClose}
-            >
-              <X aria-hidden />
-            </button>
-          </header>
-          <div className="stride-me__fields">{children(id)}</div>
-        </>
-      ) : (
-        <button type="button" aria-expanded={false} onClick={onOpen}>
-          <span>
-            <b>{name}</b>
-            {value && <small>{value}</small>}
-          </span>
-          <em>{value ? "Edit" : "Add"}</em>
-        </button>
-      )}
+    <section className="stride-me__row">
+      <button ref={row} type="button" aria-expanded={open} onClick={onOpen}>
+        <span>
+          <b>{name}</b>
+          {value && <small>{value}</small>}
+        </span>
+        <em>{value ? "Edit" : "Add"}</em>
+      </button>
     </section>
   );
 }
@@ -327,29 +326,29 @@ export function Groups({
 }) {
   const scope = useWorkspace();
   const suspension = useSuspension(me);
-  const [open, setOpen] = useState<Named>();
-  const [last, setLast] = useState<Named | undefined>(
-    arrived ? "identity" : undefined,
+  // What a roster holds is shown only where there is one.
+  const roster = moduleOn(scope, "team") && me.personId;
+  // Who has just registered is asked for the positions in the same visit.
+  const [open, setOpen] = useState<Named | undefined>(
+    arrived && roster && !positionWords(me) ? "positions" : undefined,
   );
-  const [work, setWork] = useState<Work>();
-  const [asking, setAsking] = useState<{ to?: Named }>();
-  const turn = (to?: Named) => {
-    setAsking(undefined);
-    setLast(to ? undefined : open);
-    setOpen(to);
-  };
-  const go = (to?: Named) => {
-    if (work === "sending") return;
-    if (work) setAsking({ to });
-    else turn(to);
+  const [unsaved, setUnsaved] = useState(false);
+  const leaving = useRef<Leave>(null);
+  const close = () => setOpen(undefined);
+  const go = (to: Named) => {
+    if (to === open) return;
+    if (open && leaving.current) leaving.current(() => setOpen(to));
+    else setOpen(to);
   };
   const tool: Tool = {
     me,
-    onWork: setWork,
+    onUnsaved: setUnsaved,
     onDraft,
+    onClose: close,
+    leaving,
     done: () => {
       saved?.();
-      turn();
+      close();
     },
   };
   const { registration } = me;
@@ -358,21 +357,21 @@ export function Groups({
     ring?.label ??
     registration.hollows.find(({ id }) => id === registration.hollow)?.label;
   const own = !registration.memberships?.length && registration.number;
-  // What a roster holds is shown only where there is one.
-  const roster = moduleOn(scope, "team") && me.personId;
   const parts: {
     id: Named;
     name: string;
     value?: ReactNode;
     show: unknown;
-    body(labelled: string): ReactNode;
+    body(): ReactNode;
   }[] = [
     {
       id: "identity",
       name: "Name and number",
       value: [registration.name || me.name, own].filter(Boolean).join(", "),
       show: true,
-      body: (id) => <Identity {...tool} part="identity" labelled={id} />,
+      body: () => (
+        <Identity {...tool} part="identity" title="Name and number" />
+      ),
     },
     {
       id: "positions",
@@ -386,7 +385,7 @@ export function Groups({
       name: "Phone",
       value: showPhone(me.phone ?? null),
       show: roster,
-      body: (id) => <Phone {...tool} labelled={id} />,
+      body: () => <Phone {...tool} />,
     },
     {
       id: "hollow",
@@ -398,7 +397,7 @@ export function Groups({
         </>
       ),
       show: moduleOn(scope, "sharpening"),
-      body: (id) => <Identity {...tool} part="hollow" labelled={id} />,
+      body: () => <Identity {...tool} part="hollow" title="Hollow" />,
     },
   ];
   const kept = keptOf(me.stats);
@@ -410,7 +409,8 @@ export function Groups({
       !!kept?.played ||
       !!me.discipline?.threePenalty ||
       !!me.discipline?.majors);
-  const account = season ? embedded || !framed : !framed;
+  // On Home the account is in the header, beside the number.
+  const account = season && (embedded || !framed);
   // Without the team module no menu of Stride's need be in reach: the skates are led to.
   const skates =
     moduleOn(scope, "sharpening") && !moduleOn(scope, "team")
@@ -423,53 +423,29 @@ export function Groups({
       <Claims person={me} />
       <div className="stride-me__groups">
         {parts.map(
-          ({ id, name, value, show, body }) =>
+          ({ id, name, value, show }) =>
             !!show && (
               <Part
                 key={id}
                 name={name}
                 value={value}
                 open={open === id}
-                focus={!open && last === id}
+                focus={arrived && !open && id === "identity"}
                 onOpen={() => go(id)}
-                onClose={() => go()}
-              >
-                {body}
-              </Part>
+              />
             ),
         )}
       </div>
-      {(skates || me.teams.length > 0 || account) && (
-        <Group name="More">
-          <RowList label="More" cells={LINKS}>
-            {skates && (
-              <ListRow
-                lead={<Sign of="skates" />}
-                open={
-                  season ? (
-                    <Link to={skates} search={clubSearch(scope.guild)} />
-                  ) : (
-                    // biome-ignore lint/a11y/useAnchorContent: the row puts its name in it
-                    <a
-                      href={appHref(
-                        `${skates}?${new URLSearchParams({ guild: scope.guild })}`,
-                      )}
-                    />
-                  )
-                }
-                name="My skates"
-              />
-            )}
+      <Fragment key={open}>
+        {parts.find(({ id }) => id === open)?.body()}
+      </Fragment>
+      {me.teams.length > 0 && (
+        <Group name="Training">
+          <RowList label="Training" cells={LINKS}>
             {me.teams.map((team) => (
               <ListRow
                 key={team.id}
-                lead={
-                  team.hone === "plus" ? (
-                    <HoneMark plus />
-                  ) : (
-                    <Route aria-hidden />
-                  )
-                }
+                lead={<Crest team={clubCrest(team)} size={32} decorative />}
                 open={
                   season ? (
                     <HoneLink team={team.id} section="hub">
@@ -484,32 +460,48 @@ export function Groups({
                     />
                   )
                 }
-                name={team.hone === "plus" ? "Personal coaching" : "Training"}
-                meta={me.teams.length > 1 ? team.name : undefined}
+                name={team.name}
+                meta={team.hone === "plus" ? "Personal coaching" : undefined}
               />
             ))}
-            {account && (
-              <ListRow
-                lead={<KeyRound aria-hidden />}
-                open={<SideLink side="account" />}
-                name="Sign-in and account"
-              />
-            )}
           </RowList>
         </Group>
+      )}
+      {(skates || account) && (
+        <RowList className="stride-me__links" label="More" cells={LINKS}>
+          {skates && (
+            <ListRow
+              lead={<Sign of="skates" />}
+              open={
+                season ? (
+                  <Link to={skates} search={clubSearch(scope.guild)} />
+                ) : (
+                  // biome-ignore lint/a11y/useAnchorContent: the row puts its name in it
+                  <a
+                    href={appHref(
+                      `${skates}?${new URLSearchParams({ guild: scope.guild })}`,
+                    )}
+                  />
+                )
+              }
+              name="My skates"
+            />
+          )}
+          {account && (
+            <ListRow
+              lead={<Sign of="account" />}
+              open={<SideLink side="account" />}
+              name="Account"
+            />
+          )}
+        </RowList>
       )}
       {record && (
         <Group name="Suspensions">
           <RecordFacts person={me} suspension={suspension} />
         </Group>
       )}
-      <Leaving unsaved={work === "typed"} />
-      {asking && (
-        <Discard
-          onConfirm={() => turn(asking.to)}
-          onClose={() => setAsking(undefined)}
-        />
-      )}
+      <Leaving unsaved={unsaved} />
       {suspension.dialog}
     </>
   );

@@ -106,7 +106,6 @@ export function MyProfile({
   );
 }
 
-/** The person as a poster: the sweater, the name, where they play and for whom. */
 /** The first name over the rest. A long double surname breaks at its hyphen. */
 function posterName(name: string) {
   const [first = "", ...others] = name.split(/\s+/);
@@ -116,6 +115,7 @@ function posterName(name: string) {
   return last ? [first, last] : [first];
 }
 
+/** The person as a poster: the sweater, the name, where they play and for whom. */
 function Card({
   person,
   teams,
