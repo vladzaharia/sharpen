@@ -2,14 +2,17 @@ import { jobKey } from "./evidence";
 import { replayPartLimit } from "./replay-format";
 import { archivePrefix, historyPrefix } from "./replays";
 import { keyOf } from "./resources";
+import { evidenceFiles } from "./run-evidence";
 import type { ScrimmageReport } from "./scrimmage-types";
 import { unpublishedFilm, withdrawnFilm } from "./storage";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Bucket = Pick<R2Bucket, "list" | "delete">;
 const pageSize = 500;
-// A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights and stills.
-const maxPages = Math.ceil((2 * replayPartLimit + 7) / pageSize);
+// A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights, stills and evidence.
+const maxPages = Math.ceil(
+  (2 * replayPartLimit + 7 + evidenceFiles) / pageSize,
+);
 type Removal = {
   id: number;
   team_id: string;

@@ -45,6 +45,7 @@ import {
   uploadPath,
   videoUsage,
 } from "./resources";
+import type { RunReceipt } from "./run-evidence";
 import { scoutTeams } from "./scout";
 import { checkedScreening } from "./screening";
 import type {
@@ -105,6 +106,7 @@ export type Update =
       cache: boolean;
       cachedClips?: number;
       replay?: ReplayStored;
+      receipt?: RunReceipt;
     };
 export type Reply = {
   state: RunStatus | "missing";

@@ -283,14 +283,14 @@ def record(
     clips: list[Record],
     observations: list[Observation],
 ) -> Record:
-    """Status fields for a finished review. Nothing here may fail a paid one."""
+    """Status fields for a finished review. Nothing here may fail a paid one.
+    An empty list had nothing to keep. A fault leaves the list out."""
     kept: Record = {}
     try:
         kept["versions"] = versions(not job["upgrade"])
-        if files := _write(
+        kept["evidence"] = _write(
             out / "evidence", result, offered, candidates, clips, observations
-        ):
-            kept["evidence"] = files
+        )
     except Exception:  # noqa: BLE001 - the review is already paid for
         shutil.rmtree(out / "evidence", ignore_errors=True)
     return kept

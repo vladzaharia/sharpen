@@ -16,6 +16,7 @@ import {
 } from "vitest";
 import type { Env } from "../src/env";
 import { replayResponse } from "../src/replay-route";
+import { sha256Hex } from "../src/sha256";
 import { admit } from "../src/team/coaching/admission";
 import {
   type BudgetConfig,
@@ -43,6 +44,7 @@ import {
   videoJobs,
   withdraw,
 } from "../src/team/coaching/jobs";
+import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type {
   ReplayManifest,
   ReplaySpot,
@@ -5488,6 +5490,153 @@ describe("Still pictures", () => {
     expect(await h.job()).toMatchObject({ state: "failed", clips: 0 });
     expect(await film.head(clipKey(h))).toBeNull();
     expect(await film.head(clipKey(h, "play-0", "mp4"))).toBeNull();
+    await closed(h);
+  });
+});
+
+describe("What made a review", () => {
+  const hash = (c: string) => c.repeat(64);
+  const versions = {
+    finder: hash("a"),
+    numbers: hash("b"),
+    prompts: hash("c"),
+    topics: hash("d"),
+    rules: hash("e"),
+    reader: "gpt-6.2-sol",
+    checker: "gpt-6.1-terra",
+  };
+  const table = (
+    row: unknown[] = ["play-0", "t1", 0, 2.5, 9, "home", 12, null, "short"],
+  ) =>
+    JSON.stringify({
+      format: 1,
+      part: "clip-tracks",
+      columns: "clip track first last seen side number color withheld".split(
+        " ",
+      ),
+      rows: [row],
+    });
+  const entry = (body: string, name = "clip-tracks-0") => ({
+    name,
+    bytes: body.length,
+    sha256: sha256Hex(new TextEncoder().encode(body)),
+  });
+  const asked = (h: Harness) =>
+    h.traffic.filter((t) => t.path.startsWith("/evidence/")).map((t) => t.path);
+  const kept = async (h: Harness) =>
+    (await replayKeys(ownPrefix(h))).filter((k) => k.startsWith("evidence/"));
+  const receipt = (h: Harness) => {
+    const done = h.updates.findLast((u) => u.action === "complete");
+    return done?.action === "complete" ? done.receipt : undefined;
+  };
+  const offer = (h: Harness, evidence: unknown, body?: string) => {
+    h.host.status = {
+      ...complete(),
+      versions,
+      evidence,
+    } as typeof h.host.status;
+    if (body !== undefined)
+      h.host.responses.set("/evidence/clip-tracks-0", () =>
+        mediaResponse(body),
+      );
+  };
+
+  it("keeps the versions and the evidence with the film across eviction, and takes them back with it", async () => {
+    const h = await setup();
+    await launch(h);
+    const body = table();
+    offer(h, [entry(body)], body);
+    h.host.loseAck = true;
+    await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+    await evictDurableObject(h.stub);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(asked(h)).toEqual(["/evidence/clip-tracks-0"]);
+    expect(await kept(h)).toEqual(["evidence/clip-tracks-0.json"]);
+    expect(receipt(h)).toMatchObject({
+      versions,
+      settings: expect.stringMatching(/^[0-9a-f]{64}$/),
+      evidence: "stored",
+      files: 1,
+      bytes: body.length,
+      digest: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    await closed(h);
+    await clearFilm(film, await db((sql) => withdraw(sql, actor, h.ticket.id)));
+    await runInDurableObject(workshop(), (_, ctx) =>
+      drainReplayCleanup(ctx.storage, film, guildId),
+    );
+    expect(await kept(h)).toEqual([]);
+  });
+
+  const body = table();
+  const refused = (evidence: unknown, sent: string | undefined, asks: number) =>
+    ({ evidence, sent, asks }) as const;
+  it.each([
+    ["no list", refused(undefined, undefined, 0)],
+    [
+      "too many files",
+      refused(
+        Array.from({ length: 33 }, (_, i) => entry(body, `tracks-${i}`)),
+        undefined,
+        0,
+      ),
+    ],
+    [
+      "a file over its limit",
+      refused([{ ...entry(body), bytes: 512 * 1024 + 1 }], undefined, 0),
+    ],
+    ["a path for a name", refused([entry(body, "../film")], undefined, 0)],
+    [
+      "an unknown field",
+      refused([{ ...entry(body), path: "x" }], undefined, 0),
+    ],
+    ["the same file twice", refused([entry(body), entry(body)], undefined, 0)],
+    ["another size", refused([entry(body)], `${body} `, 1)],
+    ["other content", refused([entry(body)], body.replace("12", "13"), 1)],
+    [
+      "a missing file",
+      refused([entry(body), entry(body, "tracks-0")], body, 2),
+    ],
+    ...(
+      [
+        ["an account id", ["123456789012345678"]],
+        ["words in a number's place", ["play-0", "t1", "someone"]],
+        ["a sentence", ["play-0", "a b"]],
+      ] as const
+    ).map(([name, row]) => {
+      const bad = table([...row, ...Array(9 - row.length).fill(null)]);
+      return [name, refused([entry(bad)], bad, 1)] as const;
+    }),
+  ])("publishes the review without evidence: %s", async (_, bad) => {
+    const h = await setup();
+    await launch(h);
+    offer(h, bad.evidence, bad.sent);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(receipt(h)).toMatchObject({
+      versions,
+      evidence: "missing",
+      files: 0,
+      bytes: 0,
+      digest: null,
+    });
+    expect(asked(h)).toHaveLength(bad.asks);
+    expect(await kept(h)).toEqual([]);
+    await closed(h);
+  });
+
+  it("publishes a review that kept no evidence or sent unknown versions", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = {
+      ...complete(),
+      versions: { ...versions, rules: "yesterday's" },
+      evidence: [],
+    } as typeof h.host.status;
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(receipt(h)).toMatchObject({ versions: null, evidence: "none" });
     await closed(h);
   });
 });
