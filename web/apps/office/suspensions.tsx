@@ -36,9 +36,29 @@ import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { useSuspensions } from "./suspended-data";
 import { SuspendSide, SuspensionSide } from "./suspension-side";
 
-type Row = Suspensions["suspended"][number] | Suspensions["record"][number];
+type Suspended = Suspensions["suspended"][number];
+type Row = Suspended | Suspensions["record"][number];
 
-function Who({ row, onOpen }: { row: Row; onOpen: () => void }) {
+const nextBack = ({ back }: Suspended) =>
+  back && `${dayOfDate(back.localDate, clubToday())}, ${back.opponent}`;
+
+/** "Fighting, back Sat Jan 3, Bears": what for and the next game back, in one line. */
+const awayFor = (row: Suspended) => {
+  const back = nextBack(row);
+  if (!back) return row.kind ?? undefined;
+  return row.kind ? `${row.kind}, back ${back}` : `Back ${back}`;
+};
+
+function Who({
+  row,
+  more,
+  onOpen,
+}: {
+  row: Row;
+  /** What the narrow list has no column for. */
+  more?: string;
+  onOpen: () => void;
+}) {
   // The club's clock, not the device's, says whether a deadline has passed.
   const today = useRinkDay(undefined, useWorkspace().serverClock);
   return (
@@ -48,8 +68,15 @@ function Who({ row, onOpen }: { row: Row; onOpen: () => void }) {
         name={row.name}
         under={
           <>
-            {/* The team stands here where its column has no room. */}
-            <span className="office-discipline__under-team">{row.team}</span>
+            {/* These stand here where their columns have no room. */}
+            {[row.team, more].map(
+              (line) =>
+                line && (
+                  <span key={line} className="office-discipline__under">
+                    {line}
+                  </span>
+                ),
+            )}
             {row.appealBy ? (
               <span className="office-discipline__warn">
                 <AppealDeadline deadline={row.appealBy} today={today} />
@@ -255,13 +282,12 @@ export function SuspensionsPage() {
                   <Who
                     key="player"
                     row={row}
+                    more={awayFor(row)}
                     onOpen={() => open(row.personId)}
                   />,
                   crest(row),
                   orNone(row.kind),
-                  row.back
-                    ? `${dayOfDate(row.back.localDate, clubToday())}, ${row.back.opponent}`
-                    : orNone(),
+                  nextBack(row) ?? orNone(),
                   <span key="served" className="office-discipline__danger">
                     {row.openEnded
                       ? gamesLeft(null)
