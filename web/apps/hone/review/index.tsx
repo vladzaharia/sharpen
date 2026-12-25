@@ -347,6 +347,8 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     staff,
     color: props.color,
     logo: props.logo,
+    tell: props.tell,
+    guild: props.guild,
     reports: reports && { ...reports, links },
     observations: {
       choice: view.choice,

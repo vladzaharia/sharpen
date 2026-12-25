@@ -1,0 +1,88 @@
+@layer app {
+  .hone-clip-send__go {
+    inline-size: 100%;
+  }
+  .hone-clip-send__sent {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    min-block-size: var(--control-height);
+    margin: 0;
+    font: 800 1.0625rem / 1 var(--heading);
+  }
+  .hone-clip-send__sheet {
+    display: grid;
+    gap: 18px;
+  }
+  .hone-clip-send__still {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    overflow: clip;
+  }
+  .hone-clip-send__still > * {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .hone-clip-send__still > small {
+    inset: auto auto 0 0;
+    inline-size: auto;
+    block-size: auto;
+    padding: 4px 8px;
+    background: #000;
+    color: #fff;
+    font: 800 0.9375rem / 1 var(--heading);
+  }
+  .hone-clip-send__sees {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--t-small, 0.875rem);
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  .hone-cues {
+    display: grid;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-cues > li {
+    display: grid;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .hone-cues > li + li {
+    margin-block-start: 16px;
+    padding-block-start: 16px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .hone-cues header {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .hone-cues h2 {
+    min-inline-size: 0;
+    margin: 0;
+    font: 850 1.375rem / 1.05 var(--heading);
+    font-stretch: 78%;
+    overflow-wrap: anywhere;
+  }
+  .hone-cues p {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .hone-cues .hone-clip-send__still {
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+  }
+}
