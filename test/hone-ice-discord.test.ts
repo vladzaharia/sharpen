@@ -155,6 +155,7 @@ function view(reply: object) {
     text: lines.join("\n"),
     data,
     has,
+    control: get,
     id: (name: string) => String(get(name).custom_id),
     options: (name: string) => get(name).options ?? [],
     url: (name: string) => new URL(String(get(name).url)),
@@ -261,7 +262,7 @@ it("keeps Going private and optional across both recent session kinds and both a
     );
     expect(page.type).toBe(7);
     expect(page.text).toContain(
-      `<t:${iceNow - 15300}:f> to <t:${iceNow - 12600}:t>`,
+      `<t:${iceNow - 17100}:f> to <t:${iceNow - 12600}:t>`,
     );
     expect(page.text.includes("Going")).toBe(staff);
     expect(page.has("Review request")).toBe(true);
@@ -385,11 +386,11 @@ const ask = async (actor = me, scope = train) =>
   click((await session(actor, scope)).id("Review request"), actor);
 
 it.each([
-  { actor: me, scope: train, kind: KIND_NAMES["stick-puck"], own: true },
-  { actor: alternate, scope: group, kind: KIND_NAMES["drop-in"], own: false },
+  { actor: me, scope: train, kind: KIND_NAMES["stick-puck"], minutes: 60 },
+  { actor: alternate, scope: group, kind: KIND_NAMES["drop-in"], minutes: 75 },
 ])(
   "reserves $kind once after consent and eviction",
-  async ({ actor, scope, kind, own }) => {
+  async ({ actor, scope, kind, minutes }) => {
     const selected = await session(actor, scope, kind);
     const sessionId = selected.url("Open session").searchParams.get("detail");
     const preview = press(selected.id("Review request"), actor);
@@ -398,11 +399,11 @@ it.each([
       "whole team can watch the recording and see the shared review",
     );
     expect(first.text).toContain("Captains and Alternates");
-    expect(first.text).toContain("45 min of video");
+    expect(first.text).toContain(`${minutes} min of video`);
     expect(first.text).toContain(
-      own ? "6 credits · Your credits" : "15 credits",
+      minutes === 60 ? "6 credits · Your credits" : "15 credits",
     );
-    expect(first.has("Credits from")).toBe(!own);
+    expect(first.has("Credits from")).toBe(minutes !== 60);
     const order = await db((sql) => {
       const row = sql
         .exec<{ result: string }>(
@@ -445,9 +446,9 @@ it.each([
           .toArray(),
       ).toEqual([
         {
-          account: own ? actor.user.id : "",
-          amount: own ? 6 : 15,
-          feature: own ? "stickPuck" : "dropIn",
+          account: minutes === 60 ? actor.user.id : "",
+          amount: minutes === 60 ? 6 : 15,
+          feature: minutes === 60 ? "stickPuck" : "dropIn",
           state: "reserved",
         },
       ]);
@@ -668,6 +669,25 @@ it("says when a session waits and when only some of its plays were reviewed", as
       )
     ).text,
   ).toContain("Waiting");
+});
+
+it("gives the limit and a disabled request for a session that is too long", async () => {
+  const label = "Review request";
+  expect((await session()).control(label)).not.toMatchObject({
+    disabled: true,
+  });
+  await runInDurableObject(workshop(), (_, { storage }) => {
+    iceSchedule({ storage }, (items) =>
+      items.map((s) => ({ ...s, startsAt: s.endsAt - 141 * 60 })),
+    );
+    storage.sql.exec(
+      "UPDATE sp_weeks SET version='long',snapshot=json_set(snapshot,'$.version','long')",
+    );
+  });
+  const page = await session();
+  expect(page.text).toContain("The limit is 140 minutes.");
+  expect(page.control(label)).toMatchObject({ disabled: true });
+  await noHold();
 });
 
 // Publish synthetic metadata on the actual request. Never dispatch a runner,

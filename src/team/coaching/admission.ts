@@ -20,12 +20,7 @@ import {
   priorAlias,
   quoteBudget,
 } from "./budget";
-import {
-  priceBudget,
-  processingWindow,
-  rinkFilmSeconds,
-  tooLong,
-} from "./budget-pricing";
+import { LongFilmError, rinkFilmMinutes } from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
 import { filmPlans } from "./film-limits";
@@ -447,7 +442,8 @@ export function admitCamera(
   return dispatch;
 }
 
-export type FilmSkip = Missing | "credits" | "reviewed" | "unavailable";
+export type FilmSkip =
+  Missing | "credits" | "reviewed" | "long" | "unavailable";
 type AutoOrder =
   | { dispatch: VideoDispatch; reason?: never }
   | { reason: FilmSkip; dispatch?: never };
@@ -603,12 +599,17 @@ export function admitGame(
         decision = attempt(numbers);
       } catch (error) {
         // Whatever else disagrees with the sheet: name nobody.
-        if (!(error instanceof InputError) || !numbers.length) throw error;
+        if (
+          !(error instanceof InputError) ||
+          error instanceof LongFilmError ||
+          !numbers.length
+        )
+          throw error;
         decision = attempt([]);
       }
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return skip("unavailable");
+      return skip(error instanceof LongFilmError ? "long" : "unavailable");
     }
     // Without a dispatch, a standing review already answers for this game.
     const { dispatch } = decision;
@@ -868,33 +869,17 @@ function consider(
   expectVideo(quote.clips > 0, "No new clips qualify for review.");
   expectVideo(!old || (quote.upgrade && quote.clips <= old.cache));
   if (quote.duplicate) return { quote };
-  // The size is known only for the whole rink's film. The hold above is taken
-  // back with the caller's transaction.
+  // The hold above is taken back with the caller's transaction. An upload not
+  // marked as the whole rink is searched as one picture, not in parts: several
+  // times faster, so this limit is not its limit.
   const rinkFilm = feeds.reduce(
     (total, f) => total + (f.panorama ? f.seconds : 0),
     recording ? seconds : 0,
   );
-  const fits = (film: number, q: BudgetQuote) =>
-    rinkFilmSeconds(film) * 1000 <= processingWindow(q);
-  if (rinkFilm && !fits(rinkFilm, quote)) {
-    let minutes = Math.ceil(rinkFilm / 60) - 1;
-    while (
-      minutes > 0 &&
-      !fits(
-        60 * minutes,
-        priceBudget(
-          { ...billing, minutes, screenWindows: Math.ceil((60 * minutes) / 8) },
-          null,
-          config,
-        ),
-      )
-    )
-      minutes--;
-    expectVideo(
-      false,
-      minutes ? tooLong(minutes) : "Video processing is unavailable.",
+  if (rinkFilm > rinkFilmMinutes * 60)
+    throw new LongFilmError(
+      ice ? "none" : recording && !game.id && !game.key ? "choose" : "upload",
     );
-  }
   const charge = filmCharge(a, quote, {
     kind: game.kind,
     skills: input.skills,

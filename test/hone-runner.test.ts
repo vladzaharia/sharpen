@@ -96,7 +96,7 @@ const rates: BudgetConfig = {
   perGameMicros: 10000,
   perDownloadMicros: 2000,
   perIngestMicros: 5000,
-  perAttemptMicros: 2_440_000,
+  perAttemptMicros: 75000,
   perFeedHourMicros: 400000,
   downloads: 12,
   downloadMinutes: 360,
@@ -135,7 +135,7 @@ const request = (level: RunRequest["level"] = "own"): RunRequest => ({
           home: "Test home",
           away: "Test away",
           startsAt,
-          minutes: 45,
+          minutes: 60,
         },
       }),
   assignment: {
@@ -180,7 +180,7 @@ beforeEach(async () => {
     sql.exec(
       "UPDATE games SET home=0,starts_at=?,ends_at=?",
       startsAt,
-      startsAt + 2700,
+      startsAt + 3600,
     );
     sql.exec(
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES (?,1,1)",
@@ -516,7 +516,11 @@ describe("Hone+ runner", () => {
     expect(h.container.start).toHaveBeenCalledTimes(1);
     expect(h.host.checkpoint).toMatchObject({ launched: true, staged: 2 });
     expect(h.container.getTcpPort).toHaveBeenCalledWith(8080);
-    expect(h.updates).toEqual([{ action: "begin" }, { action: "check" }]);
+    expect(h.updates).toEqual([
+      { action: "begin" },
+      { action: "wait", waiting: false },
+      { action: "check" },
+    ]);
     expect(
       h.traffic.filter((r) => r.method === "PUT").map((r) => [r.path, r.body]),
     ).toEqual([
@@ -530,7 +534,7 @@ describe("Hone+ runner", () => {
         archiveFirst: true,
         windowSeconds: processingWindow(h.quote) / 1000,
         startsAt,
-        endsAt: startsAt + 2700,
+        endsAt: startsAt + 3600,
         expectedSide: "away",
         numbers: [{ number: 18, goalie: false }],
         jerseyColors: colors,
@@ -540,7 +544,7 @@ describe("Hone+ runner", () => {
         ],
         downloads: 0,
         footageMinutes: 2,
-        screenWindows: 338,
+        screenWindows: 450,
         profile: "detailed",
         maxClips: h.quote.clips,
         upgrade: false,
@@ -1151,15 +1155,15 @@ describe("Hone+ receipts and private media", () => {
         level: "medium",
         windowSeconds: processingWindow(h.quote) / 1000,
         startsAt,
-        endsAt: startsAt + 2700,
+        endsAt: startsAt + 3600,
         expectedSide: "away",
         numbers: [],
         jerseyColors: colors,
         feeds: [{ angle: "rink", offset: 0, seconds: 60 }],
         recording,
         downloads: 2,
-        footageMinutes: 46,
-        screenWindows: 338,
+        footageMinutes: 61,
+        screenWindows: 450,
         profile: "balanced",
         maxClips: h.quote.clips,
         upgrade: false,
@@ -1219,12 +1223,13 @@ describe("Hone+ receipts and private media", () => {
     await h.step();
     expect(h.updates.map((u) => u.action)).toEqual([
       "begin",
+      "wait",
       "check",
       "meter",
       "complete",
       "complete",
     ]);
-    expect(h.updates[3]).toEqual(h.updates[4]);
+    expect(h.updates[4]).toEqual(h.updates[5]);
     expect(await storedExtras(h)).toBe(40);
     expect(h.traffic).toHaveLength(before);
     expect(h.posts()).toHaveLength(1);
@@ -1285,7 +1290,7 @@ describe("Hone+ receipts and private media", () => {
         level: "deep",
         windowSeconds: processingWindow(deep.quote) / 1000,
         startsAt,
-        endsAt: startsAt + 2700,
+        endsAt: startsAt + 3600,
         expectedSide: "away",
         numbers: [],
         jerseyColors: colors,
@@ -1366,7 +1371,7 @@ function manifest(mapped: boolean, count = 9): ReplayManifest {
   // A gap in the source and a fractional last segment must not change the game clock.
   return {
     version: 1,
-    seconds: 2700,
+    seconds: 3600,
     lens: mapped ? [-1, 20, 0.7] : undefined,
     parts: Array.from({ length: count }, (_, i) => ({
       start: 15 * i + (i >= 4 ? 5 : 0),
@@ -1468,10 +1473,10 @@ describe("Hone+ analysis allowances", () => {
           jobId: "quick",
           fixtureId: "quick",
           level: "quick",
-          minutes: 45,
+          minutes: 60,
           feeds: 1,
           downloads: 2,
-          screenWindows: 338,
+          screenWindows: 450,
         },
         now,
       ),
@@ -1501,7 +1506,7 @@ describe("Hone+ analysis allowances", () => {
     await launch(h);
     expect(h.posts()[0]).toMatchObject({
       maxClips: 384,
-      openaiMicros: routingCost(338, "detailed") + 384 * pairCost,
+      openaiMicros: routingCost(450, "detailed") + 384 * pairCost,
     });
     h.host.status = complete();
     await h.step();
@@ -1544,19 +1549,19 @@ describe("Hone+ analysis allowances", () => {
         });
       const h = await setup(req);
       const wide = profile === "balanced" ? 1_500 : 15_000;
-      const screen = 85 * (15_000 + wide);
+      const screen = 113 * (15_000 + wide);
       const openaiMicros = screen + clips * pairCost;
       expect(h.quote).toMatchObject({
         clips,
         profile,
         openaiMicros,
-        screenWindows: 338,
+        screenWindows: 450,
       });
       const ledger = await billing(h);
       expect(ledger.request).toMatchObject({
         profile,
         rankedClips: clips,
-        screenWindows: 338,
+        screenWindows: 450,
         gamesRemaining: 1,
       });
       expect(ledger.held).toEqual(h.quote);
@@ -1579,16 +1584,16 @@ describe("Hone+ analysis allowances", () => {
           kind,
           level,
           profile,
-          screenWindows: 338,
+          screenWindows: 450,
           maxClips: clips,
           openaiMicros,
           windowSeconds: processingWindow(h.quote) / 1000,
         },
       ]);
       const result = complete(clips);
-      // Lay seven-second cuts end to end, all on the same game clock.
+      // Space seven-second cuts nine seconds apart, all on the same game clock.
       for (const [i, clip] of result.clips.entries()) {
-        const at = 10 + i * 7;
+        const at = 10 + i * 9;
         Object.assign(clip, { at, start: at - 3, end: at + 4 });
         for (const read of clip.reads) {
           read.at = at;
@@ -1601,15 +1606,15 @@ describe("Hone+ analysis allowances", () => {
         }
       }
       Object.assign(result.coverage, {
-        intervals: [{ start: 0, end: 2700 }],
-        seconds: 2700,
+        intervals: [{ start: 0, end: 3600 }],
+        seconds: 3600,
         sampledFrames: 18_000,
       });
       Object.assign(result.screening, {
-        windows: 338,
-        frames: 2700,
+        windows: 450,
+        frames: 3600,
         openaiMicros: screen,
-        wideMicros: 85 * wide,
+        wideMicros: 113 * wide,
       });
       h.host.status = {
         ...result,
@@ -2349,9 +2354,9 @@ describe("Hone+ timeline screening", () => {
       } else {
         result.coverage.intervals = [
           { start: 0, end: 176 },
-          { start: 2696, end: 2700 },
+          { start: 3596, end: 3600 },
         ];
-        Object.assign(cut, { start: 2696, at: 2699, end: 2700.000001 });
+        Object.assign(cut, { start: 3596, at: 3599, end: 3600.000001 });
         for (const read of cut.reads) read.at = cut.at;
         result.screening.reviewedSeconds = 11.000001;
       }
@@ -2970,7 +2975,7 @@ describe("Early team recording", () => {
       fullGame: true,
       replayOnly: true,
       prefix: ownPrefix(h),
-      seconds: 2700,
+      seconds: 3600,
       expected: { parts: 2, mapped: true },
     });
     const ledger = () =>
@@ -3090,14 +3095,14 @@ describe("Early team recording", () => {
         replayOnly: true,
         prefix,
         expected,
-        seconds: 2700,
+        seconds: 3600,
       });
       expect(await locateGame(h)).toEqual({
         fullGame: true,
         replayOnly: true,
         prefix,
         expected,
-        seconds: 2700,
+        seconds: 3600,
       });
       expect(await h.job()).toMatchObject({
         replayOnly: true,
@@ -3192,7 +3197,7 @@ describe("Early team recording", () => {
         keep
           ? {
               prefix,
-              seconds: 2700,
+              seconds: 3600,
               fullGame: true,
               replayOnly: true,
               master: true,
@@ -3260,7 +3265,7 @@ describe("Early team recording", () => {
       archiveFirst: true,
       windowSeconds: processingWindow(h.quote) / 1000,
       startsAt,
-      endsAt: startsAt + 2700,
+      endsAt: startsAt + 3600,
       recording,
     });
     const master = await stageMaster(h);
@@ -3306,7 +3311,7 @@ describe("Early team recording", () => {
     expect(await locateGame(h, skater)).toEqual({
       fullGame: true,
       prefix,
-      seconds: 2700,
+      seconds: 3600,
       expected: { parts: 9, mapped: true },
     });
     expect(await h.job()).toMatchObject({
@@ -3414,7 +3419,7 @@ describe("Early team recording", () => {
           id: `game-${h.ticket.id}`,
           game: "private-game",
           startsAt,
-          seconds: 2700,
+          seconds: 3600,
         },
       ]);
       expect(await locateGame(h, { ...actor, admin: true })).toBeUndefined();
@@ -3900,28 +3905,28 @@ describe("Hone+ replay transfer", () => {
     ["medium", -10, -7, -4, -7],
     ["medium", -8, 1, 3, -7],
     ["medium", -0.25, 0, 2, -0.01],
-    ["medium", 2698, 2700, 2700, 2700],
-    ["medium", 2698, 2699, 2708, 2707],
-    ["medium", 2704, 2707, 2710, 2707],
+    ["medium", 3598, 3600, 3600, 3600],
+    ["medium", 3598, 3599, 3608, 3607],
+    ["medium", 3604, 3607, 3610, 3607],
     ["own", -8, 1, 3, -7],
-    ["own", 2698, 2700, 2700, 2700],
+    ["own", 3598, 3600, 3600, 3600],
   ] as const)(
     "does not grant neighboring footage on %s for an off-clock cut [%s, %s, %s] with a read at %s",
     async (level, start, at, end, observed) => {
       // A legacy report can discard an out-of-game cut individually. A
       // screened report can still have a read exactly at the final buzzer.
-      const outside = start < 0 || end > 2700;
+      const outside = start < 0 || end > 3600;
       const req = request(level);
       const h = outside ? await legacyReservation(req) : await setup(req);
       if (!outside) await launch(h);
-      // The cut [2698, 2700) is wholly inside [2690, 2700).
+      // The cut [3598, 3600) is wholly inside [3590, 3600).
       const screened = outside ? undefined : complete(2);
       if (screened) screened.screening.reviewedSeconds = 10;
       const result = screened ?? legacyReport(2);
       const [off, live] = result.clips;
       if (!off || !live) throw new Error("Missing reviews");
       const late = start > 0;
-      if (late) result.coverage.intervals = [{ start: 2520, end: 2700 }];
+      if (late) result.coverage.intervals = [{ start: 3420, end: 3600 }];
       // The stronger off-clock decision must not displace a valid nearby
       // decision or gain access to its retained movie.
       Object.assign(off, { start, at, end, score: 100 });
@@ -3929,7 +3934,7 @@ describe("Hone+ replay transfer", () => {
       Object.assign(
         live,
         late
-          ? { start: 2690, at: 2699.5, end: 2700 }
+          ? { start: 3590, at: 3599.5, end: 3600 }
           : { start: 0, at: 0, end: 10 },
       );
       for (const read of live.reads) read.at = live.at;
@@ -3937,8 +3942,8 @@ describe("Hone+ replay transfer", () => {
         h,
         {
           version: 1,
-          seconds: 2700,
-          parts: [{ start: late ? 2685 : 0, seconds: 15 }],
+          seconds: 3600,
+          parts: [{ start: late ? 3585 : 0, seconds: 15 }],
         },
         result,
       );
@@ -3964,13 +3969,13 @@ describe("Hone+ replay transfer", () => {
       if (level === "own")
         expect(grant).toEqual({
           prefix: ownPrefix(h),
-          seconds: 2700,
+          seconds: 3600,
           expected: { parts: 1, mapped: false },
         });
       else
         expect(grant).toMatchObject({
           required: { start: live.start, end: live.end },
-          window: late ? { start: 2630, end: 2700 } : { start: 0, end: 70 },
+          window: late ? { start: 3530, end: 3600 } : { start: 0, end: 70 },
         });
       expect(
         h.traffic.filter((t) => t.path.startsWith("/clip/")).map((t) => t.path),
@@ -4109,11 +4114,11 @@ describe("Hone+ replay transfer", () => {
       else expect(h.posts()[0]).not.toHaveProperty("archiveFirst");
       const replay: ReplayManifest = {
         version: 1,
-        seconds: 2700,
+        seconds: 3600,
         lens: [-1, 20, 0.7],
         parts: [
           { start: 0, seconds: 20 },
-          { start: 2680, seconds: 20 },
+          { start: 3580, seconds: 20 },
         ],
       };
       const report = { ...complete(), clips: [], highlights: [shot] };
@@ -4124,7 +4129,7 @@ describe("Hone+ replay transfer", () => {
       if (kind === "scrimmage") {
         await checkHighlightAccess(await locateGame(h, skater), [shot]);
         expect(listings).toMatchObject([
-          { game: req.gameId, kind: "scrimmage", startsAt, seconds: 2700 },
+          { game: req.gameId, kind: "scrimmage", startsAt, seconds: 3600 },
         ]);
         expect(await (await film.get(`${prefix}index.json`))?.json()).toEqual(
           replay,
@@ -4155,7 +4160,7 @@ describe("Hone+ replay transfer", () => {
       offerReplay(h, replay, report);
       expect(h.posts()[0]).toMatchObject({
         startsAt,
-        endsAt: startsAt + 2700,
+        endsAt: startsAt + 3600,
         downloads: 0,
       });
       for (const next of [4, 8]) {
@@ -4221,14 +4226,14 @@ describe("Hone+ replay transfer", () => {
       expect(listing).toMatchObject({
         game: req.gameId,
         startsAt,
-        seconds: 2700,
+        seconds: 3600,
       });
       const locate = () =>
         db((sql) => replayLocation(sql, player, listing.id, () => undefined));
       expect(await locate()).toEqual({
         fullGame: true,
         prefix,
-        seconds: 2700,
+        seconds: 3600,
         expected: stored,
       });
       await checkHighlightAccess(await locate(), []);
@@ -4379,7 +4384,7 @@ describe("Hone+ replay transfer", () => {
       else read.confidence = 0.79;
       offerReplay(
         h,
-        { version: 1, seconds: 2700, parts: [{ start: 0, seconds: 15 }] },
+        { version: 1, seconds: 3600, parts: [{ start: 0, seconds: 15 }] },
         result,
       );
       await h.step();
@@ -4423,7 +4428,7 @@ describe("Hone+ replay transfer", () => {
         h,
         {
           version: 1,
-          seconds: 2700,
+          seconds: 3600,
           parts: [
             { start: 0, seconds: 15 },
             { start, seconds },
@@ -4456,7 +4461,7 @@ describe("Hone+ replay transfer", () => {
     await launch(h);
     const replay: ReplayManifest = {
       version: 1,
-      seconds: 2700,
+      seconds: 3600,
       parts: [
         { start: 0, seconds: 15 },
         { start: 57, seconds: 17 },
@@ -4527,7 +4532,7 @@ describe("Hone+ replay transfer", () => {
       for (const read of duplicate.reads) read.at = duplicate.at;
       const replay: ReplayManifest = {
         version: 1,
-        seconds: 2700,
+        seconds: 3600,
         lens: [0, 20, 0],
         parts: [
           { start: 45, seconds: 12 },
@@ -4652,7 +4657,7 @@ describe("Hone+ processing costs", () => {
       if (change === "shortened within the same bin after eviction") {
         await restartBeforeDispatch(h);
         expect((await h.snapshot()).run).toMatchObject({
-          job: { quote: { screenWindows: 338 } },
+          job: { quote: { screenWindows: 450 } },
         });
       }
       if (change === "team disabled") await disable();
@@ -4668,6 +4673,7 @@ describe("Hone+ processing costs", () => {
       expect(h.posts()).toEqual([]);
       expect(h.updates.map((u) => u.action)).toEqual([
         "begin",
+        "wait",
         "check",
         "failed",
       ]);
@@ -4702,7 +4708,7 @@ describe("Hone+ processing costs", () => {
       await h.step();
       expect(h.traffic).toEqual([]);
       expect(h.updates.at(-1)).toMatchObject({
-        error: mode === "rejected start" ? "stopped" : "timeout",
+        error: mode === "rejected start" ? "stopped" : "expired",
       });
       expect(await h.job()).toMatchObject({
         state: "failed",
@@ -4932,6 +4938,7 @@ describe("Hone+ delivery boundaries", () => {
       [guildId],
       [guildId],
       [guildId],
+      [guildId],
     ]);
     expect(await h.job()).toMatchObject({ state: "complete" });
     await closed(h);
@@ -5001,7 +5008,8 @@ describe("Recording balance and media delivery", () => {
       const blocker = crypto.randomUUID();
       const origin = Date.now();
       const window = processingWindow(h.quote);
-      expect(window).toBe(6 * 3600000);
+      // Two thirds of the fixture's compute allowance at 62 µUSD/s, less 60s.
+      expect(window).toBe(7_762_000);
       expect(await gate().enter(blocker, true, origin + 6 * 3600000)).toBe(
         true,
       );
@@ -5040,11 +5048,18 @@ describe("Recording balance and media delivery", () => {
         expect(h.updates.at(-1)).toEqual({
           action: "failed",
           uncertain: false,
-          error: "timeout",
+          error: "expired",
           usage: emptyUsage(),
         });
       } else {
         const admitted = Date.now();
+        // A restart between the two notes loses this one.
+        await runInDurableObject(h.stub, (_, { storage }) => {
+          const kept = storage.kv.get<{ waiting?: boolean }>("run");
+          if (!kept) throw new Error("No run");
+          delete kept.waiting;
+          storage.kv.put("run", kept);
+        });
         await h.step();
         expect(waits().at(-1)).toEqual({ action: "wait", waiting: false });
         expect(await h.job()).not.toHaveProperty("waiting");
@@ -5061,7 +5076,7 @@ describe("Recording balance and media delivery", () => {
           windowSeconds: window / 1000 - 13,
           archiveFirst: true,
           startsAt,
-          endsAt: startsAt + 2700,
+          endsAt: startsAt + 3600,
         });
         h.host.status = complete();
         await h.step();
@@ -5143,6 +5158,7 @@ describe("Recording balance and media delivery", () => {
         expect(h.posts()).toEqual([]);
         expect(h.updates).toMatchObject([
           { action: "begin" },
+          { action: "wait", waiting: false },
           { action: "check" },
           { action: "failed", error: "disabled" },
         ]);
@@ -5177,7 +5193,7 @@ describe("Recording balance and media delivery", () => {
             fullGame: true,
             ...(phase === "failed" && { replayOnly: true }),
             prefix: ownPrefix(h),
-            seconds: 2700,
+            seconds: 3600,
             expected: { parts: 2, mapped: true },
           });
           await checkHighlightAccess(
@@ -5227,7 +5243,7 @@ describe("Recording balance and media delivery", () => {
           guildId,
           teamId,
           startsAt: 1800,
-          endsAt: 2700,
+          endsAt: 3600,
           request: { recording: { view: "auto" } },
           quote: { downloads: 1 },
         } as unknown as Dispatch,
@@ -5257,16 +5273,14 @@ describe("Recording balance and media delivery", () => {
         g.enter(second, true, until),
       ]),
     ).toEqual([true, false]);
-    // One container works at a time, for recordings and uploads alike.
-    expect(await g.enter("upload", false, until)).toBe(false);
-    await g.release("upload", null, true);
+    expect(await g.enter("upload", false, until)).toBe(true);
+    expect(await g.enter("third", false, until)).toBe(false);
+    await g.release("third", null, true);
     expect(await g.authorize(first, pair)).toBe(true);
     await evictDurableObject(g);
     expect(await g.authorize(first, pair)).toBe(true);
     expect(await g.authorize(first, pair.slice(0, 1))).toBe(false);
-    await g.release(first, 1, false);
-    expect(await g.enter(second, true, until)).toBe(false);
-    await g.release(first, null, true);
+    await g.release(first, 1, true);
     expect(await g.enter(second, true, until)).toBe(true);
     expect(await g.authorize(second, pair)).toBe(false);
     expect(await g.authorize(second, pair.slice(1))).toBe(true);
@@ -5284,30 +5298,28 @@ describe("Recording balance and media delivery", () => {
       until = Date.now() + 600000;
     const enter = (key: string, recording = true) =>
       g.enter(key, recording, until);
+    // An upload works beside a recording.
     expect(await enter("working")).toBe(true);
-    for (const key of ["oldest", "leaves", "newest"])
-      expect(await enter(key, key !== "leaves")).toBe(false);
+    expect(await enter("upload", false)).toBe(true);
+    for (const key of ["oldest", "newest"])
+      expect(await enter(key)).toBe(false);
     // Asking again keeps a job's place.
     expect(await enter("oldest")).toBe(false);
     await evictDurableObject(g);
     await g.release("working", 0, true);
     expect(await enter("newest")).toBe(false);
-    expect(await enter("leaves", false)).toBe(false);
     expect(await enter("oldest")).toBe(true);
     await g.release("oldest", 0, true);
-    expect(await enter("newest")).toBe(false);
-    await g.release("leaves", null, true);
-    expect(await enter("newest")).toBe(true);
     // One that stopped asking does not hold the others up.
-    expect(await enter("silent")).toBe(false);
-    await g.release("newest", 0, true);
     expect(await enter("next")).toBe(false);
     vi.setSystemTime(Date.now() + 120001);
     expect(await enter("next")).toBe(true);
     await g.release("next", 0, true);
+    await g.release("upload", null, true);
   });
   it.each([
     ["before the last deploy", undefined, "complete"],
+    ["of the form before", filmProtocol - 1, "complete"],
     ["of this form", filmProtocol, "complete"],
     ["of an unknown form", filmProtocol + 1, "uncertain"],
   ])("collects a finished answer %s", async (_, protocol, state) => {
@@ -5334,12 +5346,11 @@ describe("Recording balance and media delivery", () => {
       usage: { downloads: 2, downloadMinutes: 60 },
     });
     const other = crypto.randomUUID();
-    expect(await gate().enter(other, true, Date.now() + 20000)).toBe(false);
+    expect(await gate().enter(other, true, Date.now() + 20000)).toBe(true);
+    await gate().release(other, null, true);
     h.host.status = complete();
     await h.step();
     expect(await h.job()).toMatchObject({ state: "complete", heldMicros: 0 });
-    expect(await gate().enter(other, true, Date.now() + 20000)).toBe(true);
-    await gate().release(other, null, true);
     await closed(h);
   });
   it("denies an extra block even if a remote quote asks for it", async () => {
@@ -5394,6 +5405,7 @@ describe("Recording balance and media delivery", () => {
     expect(await h.job()).toMatchObject({ state: "failed", clips: 0 });
     expect(h.updates.map((x) => x.action)).toEqual([
       "begin",
+      "wait",
       "check",
       "meter",
       "failed",
@@ -5644,7 +5656,7 @@ describe("Open ice runner", () => {
       requestable: true,
       venue: "Kraken Community Iceplex",
       surface: "Rink 2",
-      startsAt: iceNow - (practice ? 5400 : 15300),
+      startsAt: iceNow - (practice ? 6300 : 17100),
       endsAt: iceNow - (practice ? 2700 : 12600),
     });
     const id = crypto.randomUUID();
@@ -5691,14 +5703,13 @@ describe("Open ice runner", () => {
       await launch(h);
       await evictDurableObject(h.stub);
       const key = "x".repeat(43);
-      const firstBlock = event.startsAt - (event.startsAt % 1800);
       h.host.status = {
         state: "recording",
         key,
         venue,
         surface,
         view: "pano",
-        blocks: [firstBlock, firstBlock + 1800],
+        blocks: [event.startsAt, event.startsAt + 1800],
       };
       await h.step();
       expect(h.posts().at(-1)).toEqual({ key, allow: false });
@@ -5732,8 +5743,7 @@ describe("Open ice runner", () => {
       const profile = practice ? "balanced" : "detailed";
       const maxClips = practice ? 144 : 384;
       const screenWindows = Math.ceil(seconds / 8);
-      const downloads = 2;
-      const firstBlock = event.startsAt - (event.startsAt % 1800);
+      const downloads = practice ? 2 : 3;
       const openaiMicros =
         routingCost(screenWindows, profile) + maxClips * pairCost;
       await launch(h);
@@ -5775,7 +5785,7 @@ describe("Open ice runner", () => {
         view: "pano",
         blocks: Array.from(
           { length: downloads },
-          (_, i) => firstBlock + 1800 * i,
+          (_, i) => event.startsAt + 1800 * i,
         ),
       };
       await h.step();

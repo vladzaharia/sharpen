@@ -36,10 +36,10 @@ import { useTeamModule } from "./team-stub";
 const now = Date.parse("2030-01-31T23:59:59-08:00") / 1000;
 const pair = openaiPacket + verificationPacket;
 const full = screenRates("detailed");
-const screening = 85 * (full.action + full.wide);
-// 45 minutes, two recording blocks and one attempt, before OpenAI usage.
-const recording = 465_000 + 14_000 + 3_660_000;
-const mediumCost = recording + 85 * (15_000 + 1_500) + 48 * pair;
+const screening = 113 * (full.action + full.wide);
+// One hour, two recording blocks and one attempt, before OpenAI usage.
+const recording = 615_000 + 14_000 + 112_500;
+const mediumCost = recording + 113 * (15_000 + 1_500) + 48 * pair;
 const captain: CoachingActor = {
   guildId,
   userId,
@@ -71,7 +71,7 @@ function runtime(
       perDownloadMicros: 2_000,
       perFeedHourMicros: 400_000,
       perIngestMicros: 5_000,
-      perAttemptMicros: 2_440_000,
+      perAttemptMicros: 75_000,
       openaiMicros,
       footageMinutes: 960,
       downloads,
@@ -96,7 +96,7 @@ function scout(day: number): RunRequest {
       home: clubs[0].id,
       away: clubs[1].id,
       startsAt: now + 1 - day * 86400,
-      minutes: 45,
+      minutes: 60,
     },
     feeds: [],
     recording: { venue: "Arena", surface: "East", view: "auto" },
@@ -176,7 +176,7 @@ beforeEach(async () => {
     seedTeam(sql, "t");
     seedTeam(sql, "u");
     seedGame(sql, "t", "game", 1, { a: [1, 0] });
-    sql.exec("UPDATE games SET home=1,ends_at=starts_at+2700 WHERE id='game'");
+    sql.exec("UPDATE games SET home=1 WHERE id='game'");
     sql.exec(
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES ('t',1,1),('u',1,1)",
     );
@@ -237,7 +237,7 @@ it("keeps prices private for the captain flow without a monthly policy", async (
     expect(await submit(run)).toMatchObject({ games: [{ duplicate: true }] });
     expect(await submit()).toMatchObject({
       jobs: [{ id: request.id, state: "reserved" }],
-      used: { downloads: 2, footageMinutes: 45, downloadMinutes: 60 },
+      used: { downloads: 2, footageMinutes: 60, downloadMinutes: 60 },
     });
     expect(schedule).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledExactlyOnceWith({
@@ -268,7 +268,7 @@ it.each(["own", "deep"] as const)(
             profile: "detailed",
             clips,
             summary: false,
-            screenWindows: 338,
+            screenWindows: 450,
             openaiMicros: screening + clips * pair,
             anthropicMicros: 0,
             totalMicros: perGame,
@@ -348,7 +348,7 @@ it("previews one team game without a hold and dispatches once across Workshop re
       credits: 15,
       downloads: 2,
       downloadMinutes: 60,
-      footageMinutes: 45,
+      footageMinutes: 60,
     });
     receipts();
     return result;
@@ -722,7 +722,7 @@ it("includes both checks per Deep clip even when the obsolete provider balance i
     receipts(...requests.map((r) => r.id));
     expect(getBudget(sql, captain.teamId, now)).toMatchObject({
       held: { openaiMicros: 2 * perGame, anthropicMicros: 0 },
-      remaining: { downloads: 28, downloadMinutes: 840, footageMinutes: 870 },
+      remaining: { downloads: 28, downloadMinutes: 840, footageMinutes: 840 },
     });
   }));
 

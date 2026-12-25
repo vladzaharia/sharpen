@@ -29,7 +29,7 @@ __all__ = ["VisionError", "process"]
 MAX_CLIPS = 384
 MAX_INPUTS = 12
 MAX_OUTPUT_BYTES = 2 * 1024**3
-cv.setNumThreads(4)
+cv.setNumThreads(2)
 
 
 class Screening(Protocol):

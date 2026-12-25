@@ -371,7 +371,7 @@ export class HoneRunner extends DurableObject<Env> {
     if (!status?.ok) {
       if (Date.now() - (run.started ?? 0) < 90000 || run.launched)
         return this.next(run, 5000);
-      return this.finish(run, preflight(run, "timeout"));
+      return this.finish(run, preflight(run, "expired"));
     }
     const result = await status.json<Status>();
     if (!run.launched && result.state !== "empty")
@@ -432,7 +432,7 @@ export class HoneRunner extends DurableObject<Env> {
       }
       const remaining = Math.floor(((run.deadline ?? 0) - Date.now()) / SECOND);
       if (remaining < minimumRunSeconds(job.quote))
-        return this.finish(run, preflight(run, "timeout"));
+        return this.finish(run, preflight(run, "expired"));
       run.launched = true;
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
@@ -516,11 +516,12 @@ export class HoneRunner extends DurableObject<Env> {
       return this.next(run, 9000);
     }
     // A finished answer can come from a container that started before the last
-    // deploy. The form before this one carried no number.
+    // deploy: its form is the one before this one, which can carry no number.
     if (
       (result.state === "complete" || result.state === "failed") &&
       result.protocol !== undefined &&
-      result.protocol !== filmProtocol
+      result.protocol !== filmProtocol &&
+      result.protocol !== filmProtocol - 1
     )
       return this.finish(run, unconfirmed);
     // The processor has already reported the transfer. A reset or stale
@@ -873,12 +874,12 @@ export class HoneRunner extends DurableObject<Env> {
       return this.finish(run, preflight(run, "incompatible"));
     if (!run.admitted) {
       if (run.expires && Date.now() >= run.expires)
-        return this.finish(run, preflight(run, "timeout"));
+        return this.finish(run, preflight(run, "expired"));
       // Pin a proposed deadline *before* the lease call. A lost receipt
       // cannot extend an accepted lease. Rejection consumes no CPU budget.
       run.deadline ??= Date.now() + processingWindow(run.job.quote);
       if (run.deadline <= Date.now())
-        return this.finish(run, preflight(run, "timeout"));
+        return this.finish(run, preflight(run, "expired"));
       await this.next(run, 30000);
       const reserved = await this.coordinator().enter(
         this.ctx.id.toString(),
@@ -893,17 +894,16 @@ export class HoneRunner extends DurableObject<Env> {
         }
         return this.next(run, 15000);
       }
-      if (run.waiting) {
-        await this.call(run, { action: "wait", waiting: false });
-        run.waiting = false;
-      }
+      // Always: a restart can lose the note that this job was shown as waiting.
+      await this.call(run, { action: "wait", waiting: false });
+      run.waiting = false;
       run.admitted = true;
     }
     const container = this.ctx.container;
     if (!container || !run.deadline || Date.now() >= run.deadline)
       return this.finish(
         run,
-        run.launched ? unconfirmed : preflight(run, "timeout"),
+        run.launched ? unconfirmed : preflight(run, "expired"),
       );
     // Ensure the persisted watchdog survives an eviction during staging.
     await this.next(run, 30000);

@@ -112,9 +112,9 @@ export const screeningBatch = 1_500;
 export const wideBatch = 1_500;
 export const filmProtocol = 3;
 
-// The standard-4 estimate includes four cores, allocated memory and disk.
+// The standard-3 estimate includes two cores, allocated memory and disk.
 // Reserve one third for Workers and transfer, plus a shutdown margin.
-export const computeMicrosPerSecond = (3 * 112) / 2;
+export const computeMicrosPerSecond = (3 * 62) / 2;
 export const shutdownSeconds = 60;
 
 /** How long a job may work, in milliseconds. */
@@ -128,14 +128,27 @@ export function processingWindow(q: BudgetQuote) {
   return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
 }
 
-/** The longest that film of the whole rink can take, in seconds: a minute to
- * start, up to 65 minutes to cut the first half hour, then 460 minutes for each
- * 75 of film. Upper ends from drawn film, with export and review scaled by length. */
-export const rinkFilmSeconds = (film: number) =>
-  60 + (Math.min(film, 1800) * 13) / 6 + (film * 92) / 15;
+/** Film of the whole rink that surely cannot be finished in six hours, in
+ * minutes: the fastest measured run took 151 seconds for each minute, and 345
+ * for one review and delivery. Shorter film may still run out of time. */
+export const rinkFilmMinutes = 140;
 
-export const tooLong = (minutes: number) =>
-  `This rink’s film is too large for a session this long. Choose ${minutes} ${minutes === 1 ? "minute" : "minutes"} or less.`;
+/** Said where nothing shorter can be chosen. */
+export const longFilm = `This film is too long to review. The limit is ${rinkFilmMinutes} minutes.`;
+
+export class LongFilmError extends InputError {
+  // `next` is what this person can do about it.
+  constructor(next: "choose" | "upload" | "none") {
+    super(
+      next === "choose"
+        ? `This film is too long to review. Choose ${rinkFilmMinutes} minutes or less.`
+        : next === "upload"
+          ? `${longFilm} Upload a shorter part.`
+          : longFilm,
+    );
+    this.name = "LongFilmError";
+  }
+}
 
 // Keep in sync with processor/job.py and processor/screening.py. Even a
 // short recording needs time for one screening batch, a close review and

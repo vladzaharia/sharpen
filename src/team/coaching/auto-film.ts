@@ -2,6 +2,7 @@
  * first. `admitGame` decides and writes; this only picks and delivers. */
 import type { Core } from "../../core/module";
 import { admitGame, FILM_DELAY, FILM_KEPT, FILM_RETRY } from "./admission";
+import { rinkFilmMinutes } from "./budget-pricing";
 import { unbought } from "./film-standing";
 import { lifecycle, runner } from "./jobs";
 
@@ -31,6 +32,7 @@ const open = (sql: Sql, now: number) =>
        AND h.film_auto=1 AND g.archived_at IS NULL
        AND g.status IN ('scheduled','final') AND g.kind IN ('game','playoff','scrimmage')
        AND g.ends_at>h.film_from AND g.ends_at>=?4-?3
+       AND NOT (coalesce(a.reason,'')='long' AND g.ends_at-g.starts_at>?5)
        AND (a.job IS NULL OR (${unbought("j")} AND a.attempts<3))
        AND NOT EXISTS(SELECT 1 FROM hone_jobs o WHERE o.team_id=g.team_id AND o.game_id=g.id
          AND o.request->>'$.goalieCamera' IS NULL
@@ -40,6 +42,7 @@ const open = (sql: Sql, now: number) =>
       FILM_RETRY,
       FILM_KEPT,
       now,
+      rinkFilmMinutes * 60,
     )
     .toArray()
     .filter((g) => g.due <= g.ends + FILM_KEPT);

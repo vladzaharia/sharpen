@@ -3,6 +3,7 @@ import type { Core } from "../../core/module";
 import { sha256Hex } from "../../sha256";
 import { iceEvents } from "../../stick-puck/film-calendar";
 import { personOf } from "../positions";
+import { rinkFilmMinutes } from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import {
   type IceAction,
@@ -276,6 +277,9 @@ export function iceCatalog(core: Core, a: CoachingActor): IceCatalog {
     };
     items.set(id, { ...row, goalieCamera: upload ? "upload" : "clips" });
   }
+  for (const item of items.values())
+    if (item.requestable && item.endsAt - item.startsAt > rinkFilmMinutes * 60)
+      item.long = true;
   return {
     teamId: a.teamId,
     events: [...items.values()]

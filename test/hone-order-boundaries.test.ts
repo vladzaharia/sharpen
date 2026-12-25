@@ -35,7 +35,7 @@ const sevenPM = Date.parse("2030-01-20T19:00:00-08:00") / 1000;
 const normal = {
   perFeedHourMicros: 400_000,
   perIngestMicros: 5_000,
-  perAttemptMicros: 2_440_000,
+  perAttemptMicros: 75_000,
 };
 const low = {
   perFeedHourMicros: 60_000,
@@ -69,7 +69,7 @@ function runtime(rates = normal): Runtime {
   };
 }
 
-function game(startsAt: number, surface = "East", minutes = 45): RunRequest {
+function game(startsAt: number, surface = "East", minutes = 60): RunRequest {
   return {
     id: crypto.randomUUID(),
     level: "medium",
@@ -124,7 +124,7 @@ it.each(["earlier", "later"])(
   "refuses a shared recording block at preview with the %s game first",
   (first) =>
     run(({ storage }) => {
-      const games = [game(sevenPM + 1200), game(sevenPM + 4200)];
+      const games = [game(sevenPM + 600), game(sevenPM + 4200)];
       if (first === "later") games.reverse();
       const submit = order(storage, games);
       expect(submit).toThrow(InputError);
@@ -135,61 +135,60 @@ it.each(["earlier", "later"])(
 it.each([
   {
     label: "games meeting at a block boundary",
-    offset: 900,
+    offset: 0,
     surface: "East",
-    blocks: [2, 2],
+    blocks: 2,
   },
   {
     label: "adjacent games on different sheets",
-    offset: 1200,
+    offset: 600,
     surface: "West",
-    blocks: [3, 2],
+    blocks: 3,
   },
 ])("reserves both $label once", ({ offset, surface, blocks }) =>
   run(({ storage }) => {
     const start = sevenPM + offset;
-    const games = [game(start), game(start + 2700, surface)];
+    const games = [game(start), game(start + 3600, surface)];
     const submit = order(storage, games);
     const { result } = submit();
     noHolds(storage.sql);
-    expect(result.games.map((g) => g.downloads)).toEqual(blocks);
+    expect(result.games.map((g) => g.downloads)).toEqual([blocks, blocks]);
     const { dispatch } = submit(result.confirmation);
     expect(dispatch.map((d) => d.id)).toEqual(games.map((g) => g.id));
     expect(submit(result.confirmation).dispatch).toEqual([]);
   }),
 );
 
-it("refuses film that the funded time cannot hold", () =>
-  run(({ storage }) => {
-    const submit = order(storage, [game(sevenPM, "East", 30)], low);
-    expect(submit).toThrow("Choose 1 minute or less.");
-    noHolds(storage.sql);
-  }));
-
-it("funds a 30-minute scout through startup and the first review", () =>
-  run(({ storage }) => {
-    const submit = order(storage, [game(sevenPM, "East", 30)]);
-    const { result: preview } = submit();
-    expect(preview.games).toMatchObject([
-      { clips: 48, downloads: 1, footageMinutes: 30 },
-    ]);
-    noHolds(storage.sql);
-    const { dispatch } = submit(preview.confirmation);
-    expect(dispatch).toHaveLength(1);
-    const job = dispatch[0];
-    if (!job) throw new Error("Missing dispatch");
-    expect(job.quote).toMatchObject({
-      profile: "balanced",
-      downloads: 1,
-      clips: 48,
-    });
-    // Match processor/job.py, then allow a minute for startup and staging.
-    const required = 135 + 195 + 150 + 2 * 180;
-    expect(minimumRunSeconds(job.quote)).toBe(required);
-    expect(processingWindow(job.quote) - 60_000).toBeGreaterThanOrEqual(
-      required * 1000,
-    );
-  }));
+it.each([
+  { label: "normal", rates: normal },
+  { label: "low", rates: low },
+])(
+  "funds a 30-minute scout through startup and the first review at $label rates",
+  ({ rates }) =>
+    run(({ storage }) => {
+      const submit = order(storage, [game(sevenPM, "East", 30)], rates);
+      const { result: preview } = submit();
+      expect(preview.games).toMatchObject([
+        { clips: 48, downloads: 1, footageMinutes: 30 },
+      ]);
+      noHolds(storage.sql);
+      const { dispatch } = submit(preview.confirmation);
+      expect(dispatch).toHaveLength(1);
+      const job = dispatch[0];
+      if (!job) throw new Error("Missing dispatch");
+      expect(job.quote).toMatchObject({
+        profile: "balanced",
+        downloads: 1,
+        clips: 48,
+      });
+      // Match processor/job.py, then allow a minute for startup and staging.
+      const required = 135 + 195 + 150 + 2 * 180;
+      expect(minimumRunSeconds(job.quote)).toBe(required);
+      expect(processingWindow(job.quote) - 60_000).toBeGreaterThanOrEqual(
+        required * 1000,
+      );
+    }),
+);
 
 // Use the registered schedule parser and an offline feed. The first page has
 // one minute of cache life left when the captain reviews the two games.
@@ -203,7 +202,7 @@ function schedule(storage: DurableObjectStorage) {
     { sql } = storage;
   const refs = [source.id, league, season];
   sql.exec(
-    "INSERT INTO team_game_settings(team_id,game_minutes) VALUES(?,45)",
+    "INSERT INTO team_game_settings(team_id,game_minutes) VALUES(?,60)",
     teamId,
   );
   sql.exec(

@@ -373,6 +373,29 @@ class ArchiveFirstTests(Offline):
                 if early:
                     self.assert_replay(api, result, mapped=False)
 
+    def test_a_search_that_outlasts_the_window_ends_with_a_known_cost(self) -> None:
+        now = Mock(return_value=1000)
+        seen = []
+
+        def search(*args: object, observe: Observer, **kwargs: object) -> None:
+            for at in (1249, 1250):
+                now.return_value = at
+                observe(0, 0.0, [], False)
+                seen.append(at)
+
+        job = request(archiveFirst=True, feeds=[PANO], windowSeconds=400)
+        with (
+            self.service() as api,
+            patch("processor.job.monotonic", now),
+            patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
+            patch("vision.process", side_effect=search),
+        ):
+            result = self.upload(api, job, self.pano)
+            # Known, so nothing is held, and the recording is kept.
+            self.assert_failed(api, result, "timeout", committed=False)
+            self.assertEqual(seen, [1249])
+        self.review.assert_not_called()
+
     def test_exactly_one_pair_fits_then_retains_both_recorded_intervals(self) -> None:
         job = request(
             archiveFirst=True,

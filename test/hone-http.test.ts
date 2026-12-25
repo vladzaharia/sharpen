@@ -255,15 +255,15 @@ describe("Open ice on the authenticated team routes", () => {
           {
             ...common,
             kind: "stick-puck",
-            calendarKey: `kraken:${iceNow - 5400}:Rink 2`,
-            startsAt: iceNow - 5400,
+            calendarKey: `kraken:${iceNow - 6300}:Rink 2`,
+            startsAt: iceNow - 6300,
             endsAt: iceNow - 2700,
           },
           {
             ...common,
             kind: "drop-in",
-            calendarKey: `kraken:${iceNow - 15300}:Rink 2:drop-in:Lunch hockey`,
-            startsAt: iceNow - 15300,
+            calendarKey: `kraken:${iceNow - 17100}:Rink 2:drop-in:Lunch hockey`,
+            startsAt: iceNow - 17100,
             endsAt: iceNow - 12600,
           },
         ],
@@ -277,7 +277,7 @@ describe("Open ice on the authenticated team routes", () => {
           teamId: "t",
           id: body.id,
           sessionId: session.id,
-          minutes: 45,
+          minutes: session.kind === "stick-puck" ? 60 : 75,
           credits: session.kind === "stick-puck" ? 6 : 15,
           payer: path === stride ? "player" : "team",
           clips: expect.any(Number),
@@ -486,7 +486,7 @@ describe("Coaching on the authenticated team routes", () => {
         `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
         VALUES('game','t',?,?,'America/Los_Angeles','2030-01-01','12:00','Wolves','manual','final',0,0)`,
         at,
-        at + 2700,
+        at + 3600,
       );
     });
     expect((await call(staff)).status).toBe(403);
@@ -1716,7 +1716,7 @@ describe("Coaching on the authenticated team routes", () => {
     const id = crypto.randomUUID();
     await db((sql) => {
       sql.exec(
-        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at) VALUES ('a','t',?1,?1+2700,'America/Los_Angeles','2026-12-13','16:20','Red','manual','final',?1,?1)`,
+        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at) VALUES ('a','t',?1,?1+3600,'America/Los_Angeles','2026-12-13','16:20','Red','manual','final',?1,?1)`,
         now - 7200,
       );
       sql.exec(

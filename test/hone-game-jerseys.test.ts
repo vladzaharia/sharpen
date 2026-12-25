@@ -36,7 +36,7 @@ const runtime: Runtime = {
       perDownloadMicros: 2000,
       perFeedHourMicros: 400000,
       perIngestMicros: 5000,
-      perAttemptMicros: 2_440_000,
+      perAttemptMicros: 75000,
       openaiMicros: 50000000,
       anthropicMicros: 50000000,
       footageMinutes: 480,
@@ -147,7 +147,7 @@ beforeEach(() =>
   run((sql) => {
     seedTeam(sql, "t");
     seedGame(sql, "t", "game", 1, {});
-    sql.exec("UPDATE games SET home=1,season_ref='s',ends_at=starts_at+2700");
+    sql.exec("UPDATE games SET home=1,season_ref='s'");
     sql.exec(
       "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('t',1,1)",
     );
@@ -437,7 +437,7 @@ it("never accepts a player on an opponent recording", () =>
     r.fixture = {
       home: "Other A",
       away: "Other B",
-      minutes: 45,
+      minutes: 60,
       startsAt: now - 7200,
     };
     expect(() => order(storage, r)).toThrow(InputError);

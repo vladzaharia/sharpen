@@ -109,6 +109,8 @@ def _candidates(
     def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
         if master.done():
             master.result()  # A recording that cannot be kept ends the search at once.
+        # End here, with the known cost, before the runner gives up on this job.
+        require(deadline is None or monotonic() < deadline - _DELIVERY, "timeout")
         if index in pano and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
 

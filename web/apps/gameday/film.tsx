@@ -41,6 +41,7 @@ const missingFilm: Record<FilmSkip, [fact: string, action: string]> = {
   credits: ["Not enough monthly team credits.", "Order film"],
   rink: ["No LiveBarn at this rink.", "Upload video"],
   reviewed: ["Film for this ice time is already ordered.", "Open review"],
+  long: ["The game is too long to review in one piece.", "Upload video"],
   unavailable: ["Film could not be ordered.", "Order film"],
 };
 /** One player's notes: the cue of the phase, then what stands behind it. */

@@ -43,7 +43,7 @@ const config: BudgetConfig = {
   subscriptionMicros: 0,
   perGameMicros: 10_000,
   perDownloadMicros: 2_000,
-  perFeedHourMicros: 120_000,
+  perFeedHourMicros: 60_000,
   perIngestMicros: 4_000,
   perAttemptMicros: 2_000,
   footageMinutes: 240,
@@ -66,10 +66,10 @@ const pair = openaiPacket + verificationPacket;
 // One hour spans 113 batches. Reserve both screeners and one detailed pair.
 const screening = 113 * batch;
 const minimum = { openaiMicros: screening + pair, anthropicMicros: 0 };
-const perGame = 183_000 + minimum.openaiMicros;
+const perGame = 93_000 + minimum.openaiMicros;
 // For these low fixture rates the processor floor covers one detailed
 // review, delivery, startup and shutdown. Issued attempts keep their rate.
-const cachedAttempt = (195 + 150 + 60 + 60) * 168;
+const cachedAttempt = (195 + 150 + 60 + 60) * 93;
 const deep: BudgetRequest = {
   ...job,
   jobId: "upgrade",
@@ -319,7 +319,7 @@ describe("Full timeline reservations", () => {
         summary: false,
         openaiMicros: usage.openaiMicros,
         anthropicMicros: 0,
-        totalMicros: 368_000,
+        totalMicros: 278_000,
       });
       return usage;
     });
@@ -361,10 +361,10 @@ describe("Full timeline reservations", () => {
           summary: false,
           openaiMicros: cost,
           anthropicMicros: 0,
-          processingMicros: 372_000,
+          processingMicros: 192_000,
           recordingMicros: 14_000,
           attemptMicros: 3_000,
-          totalMicros: 389_000 + cost,
+          totalMicros: 209_000 + cost,
         });
       }
       expect(getBudget(sql, teamId, now).heldMicros).toBe(0);
@@ -386,7 +386,7 @@ describe("Full timeline reservations", () => {
           summary: false,
           openaiMicros: rates.openaiMicros,
           anthropicMicros: 0,
-          totalMicros: 183_000 + rates.openaiMicros,
+          totalMicros: 93_000 + rates.openaiMicros,
         });
         const lower = {
           ...q,
@@ -423,7 +423,7 @@ describe("Full timeline reservations", () => {
         clips: 80,
         openaiMicros: 80 * pair,
         anthropicMicros: 0,
-        totalMicros: 183_000 + 80 * pair,
+        totalMicros: 93_000 + 80 * pair,
         summary: false,
       });
       expect(
@@ -776,7 +776,7 @@ describe("Screening ledger", () => {
         month: june.month,
         screenWindows: 450,
         summary: false,
-        totalMicros: 466_121,
+        totalMicros: 376_121,
       });
       expect(settleBudget(sql, report, now)).toEqual({
         ...receipt,
@@ -784,7 +784,7 @@ describe("Screening ledger", () => {
       });
       expect(getBudget(sql, teamId, now - 1)).toMatchObject({
         heldMicros: 0,
-        spentMicros: 466_121,
+        spentMicros: 376_121,
         spent: { openaiMicros: 283_121, anthropicMicros: 0 },
         remaining: { footageMinutes: 180 },
       });

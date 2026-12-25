@@ -17,7 +17,7 @@ import {
   recordBudgetUsage,
   settleBudget,
 } from "./budget";
-import { emptyUsage, tooLong } from "./budget-pricing";
+import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { filmLimits } from "./film-limits";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
@@ -434,16 +434,31 @@ const failures = new Map([
     "invalid_video",
     "This film can’t be read. Export it as MP4 and upload it again.",
   ],
-  ["too_long", tooLong(35)],
-  ["timeout", "Analysis time ran out."],
+  [
+    "too_long",
+    "This rink’s film is too large for a session this long. The limit is 35 minutes.",
+  ],
+  // The job never started.
+  ["expired", "Analysis time ran out."],
 ]);
+/** Time ended in the search: nothing was reviewed. */
+const unfinished = (ice: boolean, charged: boolean) =>
+  `This film was too long to finish.${charged ? "" : " No credits were used."} ${ice ? "Choose a shorter session." : "Upload a shorter part."}`;
 const failure = (code?: string, recording = false) =>
   // A LiveBarn recording is nobody's file to export again.
   failures.get(
     recording && code === "invalid_video" ? "invalid_media" : (code ?? ""),
   ) ?? "Couldn’t complete the review.";
 // Stored details can also include old operator messages. Only send recognized copy.
-const publicFailures = new Set([...failures.values(), failure()]);
+const publicFailures = new Set([
+  ...failures.values(),
+  failure(),
+  ...[true, false].flatMap((ice) =>
+    [true, false].map((charged) => unfinished(ice, charged)),
+  ),
+  // As stored before.
+  "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
+]);
 
 const paidWork = (usage?: BudgetUsage) =>
   !!usage &&
@@ -654,7 +669,11 @@ export function lifecycle(
         now,
       );
     // Without a confirmed cost, the provider work may already be paid for.
-    settle(false, uncertain || paidWork(update.usage));
+    const paid = uncertain || paidWork(update.usage);
+    settle(false, paid);
+    const { recording, sessionId } = JSON.parse(
+      j.request,
+    ) as Dispatch["request"];
     const state = uncertain ? "uncertain" : "failed";
     // A valid team recording survives a missing coaching pass, separately
     // from its billing receipt. There is no completed analysis to score.
@@ -665,10 +684,9 @@ export function lifecycle(
       saved ? JSON.stringify(saved) : null,
       uncertain
         ? "Cost unconfirmed. Funds held."
-        : failure(
-            update.error,
-            !!(JSON.parse(j.request) as Dispatch["request"]).recording,
-          ),
+        : update.error === "timeout" || update.error === "time_limit"
+          ? unfinished(sessionId !== undefined, !!changed && paid)
+          : failure(update.error, !!recording),
       now,
       j.id,
     );

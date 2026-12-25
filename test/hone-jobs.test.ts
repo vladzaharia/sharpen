@@ -76,7 +76,7 @@ import { useTeamModule } from "./team-stub";
 
 const now = Date.parse("2030-01-20T12:00:00-08:00") / 1000;
 const startsAt = Date.parse("2030-01-18T16:20:00-08:00") / 1000;
-const endsAt = startsAt + 2700;
+const endsAt = startsAt + 3600;
 const captain: CoachingActor = {
   guildId,
   userId,
@@ -97,7 +97,7 @@ const rates: BudgetConfig & { guildId: string } = {
   perDownloadMicros: 2_000,
   perFeedHourMicros: 400_000,
   perIngestMicros: 5_000,
-  perAttemptMicros: 2_440_000,
+  perAttemptMicros: 75_000,
   footageMinutes: 240,
   downloads: 3,
   downloadMinutes: 90,
@@ -110,18 +110,18 @@ const runtime: Runtime = {
   HONE_OPENAI_API_KEY: "test-only",
 };
 const pair = openaiPacket + verificationPacket;
-// Independent expectations for 338 eight-second windows in 85 batches.
+// Independent expectations for 450 eight-second windows in 113 batches.
 const prices = {
   balanced: { action: 15_000, wide: 1_500 },
   detailed: { action: 15_000, wide: 15_000 },
 };
 const fullScreen = (profile: FilmProfile) =>
-  85 * (prices[profile].action + prices[profile].wide);
+  113 * (prices[profile].action + prices[profile].wide);
 const clubs = [
   { id: JSON.stringify(["club", "a"]), name: "North" },
   { id: JSON.stringify(["club", "b"]), name: "South" },
 ];
-const fixture = { home: "North", away: "South", startsAt, minutes: 45 };
+const fixture = { home: "North", away: "South", startsAt, minutes: 60 };
 const colors = {
   home: { primary: "#112233", secondary: "#ddeeff" },
   away: { primary: "#ccddee", secondary: "#332211" },
@@ -274,14 +274,14 @@ function report(
   const reads = ownGame
     ? [read]
     : [read, { ...read, side: "away" as const, metric: "scout2" as const }];
-  // 45 minutes on a single game clock, 85 batches per pass. Detailed
+  // One hour on a single game clock, 113 batches per pass. Detailed
   // reviews include abstentions, so only one of them needs a retained clip.
   const screening: ScreenReceipt | undefined =
     q.screenWindows === undefined
       ? undefined
       : {
-          windows: 338,
-          frames: 2700,
+          windows: 450,
+          frames: 3600,
           reviewedFrames: reviewed * 5,
           reviewedSeconds: reviewed * 11,
           audited: 0,
@@ -292,9 +292,9 @@ function report(
     coverage: {
       complete: false,
       mode: "full",
-      seconds: 2700,
+      seconds: 3600,
       sampledFrames: 18000,
-      intervals: [{ start: 0, end: 2700 }],
+      intervals: [{ start: 0, end: 3600 }],
     },
     reviewed,
     verificationMicros: reviewed * 1_200,
@@ -685,12 +685,12 @@ describe("Hone+ video admission", () => {
       expect(estimate(scout()).quote.totalMicros).toBeGreaterThan(0);
     }));
 
-  it("quotes 4:20–5:05 Pacific as three blocks and rolls back an exceeded ceiling with its hold", () =>
+  it("quotes 4:20–5:20 Pacific as three blocks and rolls back an exceeded ceiling with its hold", () =>
     run(({ sql, estimate, commit, budget }) => {
       const request = own();
-      expect(blocks(startsAt, endsAt + 1500)).toBe(3);
-      expect(blocks(startsAt, endsAt + 1560)).toBe(4);
-      expect(blocks(startsAt + 600, endsAt + 1500)).toBe(2);
+      expect(blocks(startsAt, endsAt + 600)).toBe(3);
+      expect(blocks(startsAt, endsAt + 660)).toBe(4);
+      expect(blocks(startsAt + 600, endsAt + 600)).toBe(2);
       const { quote, dispatch } = estimate(request);
       expect(dispatch).toBeUndefined();
       expect(quote).toMatchObject({
@@ -703,7 +703,7 @@ describe("Hone+ video admission", () => {
         summary: false,
         downloads: 3,
         downloadMinutes: 90,
-        footageMinutes: 45,
+        footageMinutes: 60,
         recordingMicros: 16_000,
       });
       expect(budget().heldMicros).toBe(0);
@@ -729,30 +729,68 @@ describe("Hone+ video admission", () => {
       expect(reservedWake(sql)).toEqual([(now + 60) * 1000]);
     }));
 
-  it("accepts 47 minutes of the whole rink and refuses 48 before anything is held", () =>
-    run(({ sql, estimate, commit, budget }) => {
+  it("accepts 140 minutes of the whole rink and refuses 141 before anything is held", () =>
+    run(({ storage }) => {
+      const wide = { footageMinutes: 600, downloads: 10, downloadMinutes: 300 };
+      const { sql, estimate, commit, budget } = harness(storage, {
+        ...runtime,
+        HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, ...wide }]),
+      });
       const last = (minutes: number) =>
         sql.exec(
-          "UPDATE games SET ends_at=starts_at+? WHERE id='game'",
+          "UPDATE games SET starts_at=ends_at-? WHERE id='game'",
           minutes * 60,
         );
-      last(47);
-      const { quote } = estimate(own());
-      expect(quote.footageMinutes).toBe(47);
-      for (const minutes of [48, 60]) {
-        last(minutes);
-        for (const ask of [
-          () => estimate(own()),
-          () => commit(own(), 10 * quote.totalMicros),
-        ])
-          expect(ask).toThrow(
-            "This rink’s film is too large for a session this long. Choose 47 minutes or less.",
-          );
-      }
+      last(140);
+      expect(estimate(own()).quote.footageMinutes).toBe(140);
+      last(141);
+      for (const ask of [
+        () => estimate(own()),
+        () => commit(own(), 100_000_000),
+      ])
+        expect(ask).toThrow(
+          "This film is too long to review. The limit is 140 minutes. Upload a shorter part.",
+        );
+      const manual = scout();
+      expect(() =>
+        estimate({ ...manual, fixture: { ...fixture, minutes: 141 } }),
+      ).toThrow("Choose 140 minutes or less.");
       expect(budget().heldMicros).toBe(0);
       for (const table of ["hone_jobs", "hone_budget_jobs", "credit_entries"])
         expect(sql.exec(`SELECT * FROM ${table}`).toArray()).toEqual([]);
     }));
+
+  it.each(["timeout", "time_limit"])(
+    "gives the credits back and says so when the search ran out of time (%s)",
+    (error) =>
+      run(({ sql, reserve, begin, update }) => {
+        const team = { teamId: captain.teamId, userId: null };
+        const { jobId, downloads, recordingMicros } = reserve(own()).quote;
+        begin(jobId);
+        const usage = {
+          ...emptyUsage(),
+          recordingMicros,
+          downloads,
+          downloadMinutes: downloads * 30,
+        };
+        for (let i = 0; i < 2; i++)
+          expect(
+            update(jobId, { action: "failed", uncertain: false, usage, error })
+              .state,
+          ).toBe("failed");
+        expect(videoJobs(sql, "t")).toMatchObject([
+          {
+            state: "failed",
+            error:
+              "This film was too long to finish. No credits were used. Upload a shorter part.",
+          },
+        ]);
+        expect(creditBalance(sql, team, now)).toMatchObject({
+          reserved: 0,
+          used: 0,
+        });
+      }),
+  );
 
   it("isolates holds and recording allowances for a shared fixture across teams", () =>
     run(({ sql, reserve, tx, budget }) => {
@@ -920,13 +958,30 @@ describe("Hone+ video admission", () => {
       );
       expect(() => reserve({ ...r, feeds: [feed, feed] })).toThrow(InputError);
       expect(reserve(r).quote).toMatchObject({
-        footageMinutes: 47,
+        footageMinutes: 62,
         downloads: 3,
       });
       expect(sources(begin(r.id))).toEqual([part.key]);
       expect(() =>
         reserve({ ...scout(), recording: undefined, feeds: [feed] }),
       ).toThrow(/upload unavailable/i);
+    }));
+});
+
+describe("Length of an upload", () => {
+  // Only an upload marked as the whole rink is searched in parts.
+  it("holds the whole rink to its limit and leaves every other view as it was", () =>
+    run(({ sql, estimate, reserve, budget }) => {
+      const long = { ...upload(sql), offset: 0, seconds: 141 * 60 };
+      const request = { ...own(), recording: undefined };
+      sql.exec("UPDATE games SET starts_at=ends_at-? WHERE id='game'", 8460);
+      expect(() =>
+        estimate({ ...request, feeds: [{ ...long, panorama: true }] }),
+      ).toThrow("The limit is 140 minutes. Upload a shorter part.");
+      expect(budget().heldMicros).toBe(0);
+      expect(reserve({ ...request, feeds: [long] }).quote.footageMinutes).toBe(
+        141,
+      );
     }));
 });
 
@@ -1001,7 +1056,7 @@ describe("Workshop timeline screening", () => {
           )
           .one();
         expect(JSON.parse(stored.request)).toMatchObject({
-          screenWindows: 338,
+          screenWindows: 450,
           profile,
           rankedClips: maximum,
           gamesRemaining: 1,
@@ -1011,7 +1066,7 @@ describe("Workshop timeline screening", () => {
       expect(q).toMatchObject({
         protocol: 3,
         profile,
-        screenWindows: 338,
+        screenWindows: 450,
         state: "held",
         clips: maximum,
         summary: false,
@@ -1029,7 +1084,7 @@ describe("Workshop timeline screening", () => {
         expect(payload).toMatchObject({
           profile,
           maxClips: maximum,
-          screenWindows: 338,
+          screenWindows: 450,
           openaiMicros: q.openaiMicros,
         });
         expect(payload).not.toHaveProperty("anthropicMicros");
@@ -1040,9 +1095,9 @@ describe("Workshop timeline screening", () => {
           if (dispatch.kind === "practice" || dispatch.kind === "scrimmage")
             for (const read of result.clips[0]?.reads ?? []) read.sweater = 9;
           const s = screen(result);
-          s.reviewedSeconds = 7 * count;
+          s.reviewedSeconds = 8 * count;
           s.openaiMicros = fullScreen(profile);
-          s.wideMicros = 85 * prices[profile].wide;
+          s.wideMicros = 113 * prices[profile].wide;
           // The extra review fits the money but exceeds the authorized count.
           Object.assign(
             result,
@@ -1121,7 +1176,7 @@ describe("Workshop timeline screening", () => {
         };
         const request = scout("deep");
         const openaiMicros = fullScreen("detailed") + 120 * pair;
-        const totalMicros = 4_148_500 + openaiMicros;
+        const totalMicros = 751_000 + openaiMicros;
         expect(estimate(request, captain, env).quote).toMatchObject({
           clips: 120,
           profile: "detailed",
@@ -1155,7 +1210,7 @@ describe("Workshop timeline screening", () => {
       // A simultaneous angle adds detector frames but no screen exposures.
       feeds.push({ ...upload(sql), angle: "goalie", offset: 7, seconds: 12 });
       const q = reserve({ ...own(), recording: undefined, feeds }).quote;
-      expect(q).toMatchObject({ screenWindows: 338, summary: false });
+      expect(q).toMatchObject({ screenWindows: 450, summary: false });
       expect(begin(q.jobId).quote).toEqual(q);
       const done = complete(q, 13);
       const { result } = done;
@@ -1208,7 +1263,7 @@ describe("Workshop timeline screening", () => {
         { provider: "internal" },
       ])
         reject({ screening: { ...result.screening, ...change } });
-      // Only one batch was sampled, even though 85 were authorized.
+      // Only one batch was sampled, even though 113 were authorized.
       // Keep the two detailed charges unchanged across each refusal.
       for (const [action, wide] of [
         [prices.detailed.action + 1, 600],
@@ -1328,15 +1383,15 @@ describe("Workshop timeline screening", () => {
           result.coverage = {
             complete: false,
             mode: "clips",
-            seconds: 2684,
-            sampledFrames: 13420,
+            seconds: 3584,
+            sampledFrames: 17920,
             intervals: [
               { start: 0, end: 1792 },
-              { start: 1808, end: 2700 },
+              { start: 1808, end: 3600 },
             ],
           };
-          s.frames = 2684;
-          s.windows = 336;
+          s.frames = 3584;
+          s.windows = 448;
         } else {
           s.reviewedSeconds =
             scenario === "longer than the reviewed time"
@@ -1449,7 +1504,7 @@ describe("Workshop timeline screening", () => {
           protocol: 3,
           profile,
           clips,
-          screenWindows: 338,
+          screenWindows: 450,
           upgrade: false,
           summary: false,
           openaiMicros: fullScreen(profile) + clips * pair,
@@ -1521,7 +1576,7 @@ describe("Workshop timeline screening", () => {
         const before = budget();
         const done = complete(q, undefined, 2);
         const { result } = done;
-        const batches = 85;
+        const batches = 113;
         const wide = batches * (edge === "maximum" ? prices[profile].wide : 1);
         const main =
           batches * (edge === "maximum" ? prices[profile].action : 1);
@@ -1683,7 +1738,7 @@ describe("Scouting one fixture", () => {
     h.begin(fresh.jobId);
     const clips = fresh.upgrade ? fresh.clips : 40;
     const summary = !fresh.upgrade && perCheck === 36_000;
-    const screening = !fresh.upgrade && !summary ? 85 * 1_500 : 0;
+    const screening = !fresh.upgrade && !summary ? 113 * 1_500 : 0;
     const legacy = {
       ...fresh,
       clips,
@@ -1724,7 +1779,7 @@ describe("Scouting one fixture", () => {
       clips: 40,
       openaiMicros: 785_000,
       anthropicMicros: 1_440_000,
-      totalMicros: 6_373_500,
+      totalMicros: 2_976_000,
     });
     return { legacy, fresh };
   }
@@ -2074,7 +2129,7 @@ describe("Scouting one fixture", () => {
       expect(held).toMatchObject({
         openaiMicros: 72_000,
         anthropicMicros: 144_000,
-        totalMicros: 3_876_000,
+        totalMicros: 328_500,
       });
       return held;
     });
@@ -2163,7 +2218,7 @@ describe("Scouting one fixture", () => {
       expect(update(legacy.jobId, done)).toEqual({ state: "complete" });
       expect(budget()).toMatchObject({
         heldMicros: 0,
-        spentMicros: 6_068_500,
+        spentMicros: 2_671_000,
         spent: done.result.usage,
       });
       expect(videoJobs(sql, "t")[0]?.coverage).toStrictEqual(
@@ -2177,7 +2232,7 @@ describe("Scouting one fixture", () => {
         protocol: 3,
         openaiMicros: pair,
         anthropicMicros: 0,
-        totalMicros: 3_660_000 + pair,
+        totalMicros: 112_500 + pair,
       });
       expect(deep).not.toHaveProperty("screenWindows");
       expect(deep).not.toHaveProperty("profile");
@@ -2240,7 +2295,7 @@ describe("Scouting one fixture", () => {
       expect(jobs(sql, "t")).toHaveLength(1);
       expect(budget()).toMatchObject({
         heldMicros: 0,
-        spent: { downloads: 3, footageMinutes: 45 },
+        spent: { downloads: 3, footageMinutes: 60 },
       });
     });
   });
@@ -2371,8 +2426,8 @@ describe("Scouting one fixture", () => {
         videoJobs(sql, "t").find((j) => j.id === medium.jobId)?.coverage
           ?.screening,
       ).toMatchObject({
-        frames: 2700,
-        windows: 338,
+        frames: 3600,
+        windows: 450,
         reviewed: medium.clips,
       });
       expect(
@@ -2383,7 +2438,7 @@ describe("Scouting one fixture", () => {
       ]);
       expect(budget()).toMatchObject({
         heldMicros: 0,
-        spent: { downloads: 3, downloadMinutes: 90, footageMinutes: 45 },
+        spent: { downloads: 3, downloadMinutes: 90, footageMinutes: 60 },
       });
       expect(reserve(scout())).toMatchObject({
         quote: { jobId: deep.jobId, duplicate: true },
@@ -3100,7 +3155,7 @@ describe("Team film lifecycle", () => {
     ["a recording", "Check the recording and its duration."],
     [
       "a recording",
-      "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
+      "This rink’s film is too large for a session this long. The limit is 35 minutes.",
       "too_long",
     ],
   ])("says when %s cannot be read", (film, says, error = "invalid_video") =>

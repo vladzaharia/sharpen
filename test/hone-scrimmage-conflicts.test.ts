@@ -192,7 +192,7 @@ const runtime: Runtime = {
       perDownloadMicros: 2_000,
       perFeedHourMicros: 400_000,
       perIngestMicros: 5_000,
-      perAttemptMicros: 2_440_000,
+      perAttemptMicros: 75_000,
       openaiMicros: 100_000_000,
       anthropicMicros: 100_000_000,
       footageMinutes: 240,
@@ -672,7 +672,7 @@ describe("Rally and archived scrimmages", () => {
 
   it("invalidates a reassigned number and a reassigned person even with a shifted schedule", () =>
     run((sql) => {
-      sql.exec("UPDATE games SET starts_at=ends_at,ends_at=ends_at+2700");
+      sql.exec("UPDATE games SET starts_at=ends_at,ends_at=ends_at+3600");
       save(
         sql,
         reports.slice(1).map(({ report }) => ({ personId: "t-a", report })),
