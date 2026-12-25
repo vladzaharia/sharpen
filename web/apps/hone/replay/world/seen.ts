@@ -343,13 +343,18 @@ export type Part = { x: number; y: number; w: number; h: number };
 /** Feet of ice left around the outermost skater. */
 const air = 8;
 
-/** The part that holds the skaters. A goalie or an official does not widen it;
- * with no skater drawn it holds whoever there is. */
-export function playPart(skaters: Skater[]): Part | undefined {
+/** Whom both views follow: the skaters. A goalie or an official does not
+ * widen the picture; with no skater drawn it is whoever there is. */
+export function followed(skaters: Skater[]): Skater[] {
   const some = skaters.filter(
     (one) => one.look.kind !== "goalie" && one.look.kind !== "official",
   );
-  const among = some.length ? some : skaters;
+  return some.length ? some : skaters;
+}
+
+/** The part that holds them. */
+export function playPart(skaters: Skater[]): Part | undefined {
+  const among = followed(skaters);
   if (!among.length) return;
   const xs = among.map((one) => one.x);
   const ys = among.map((one) => one.y);

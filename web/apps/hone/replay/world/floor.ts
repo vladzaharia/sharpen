@@ -46,9 +46,8 @@ import {
   type V3,
   type View,
 } from "./camera";
-import { playing as plays } from "./move";
 import { type PlayerFigure, playerFigure, TEAL } from "./player";
-import { type Scene, scene as sceneOf, sureEnough } from "./seen";
+import { followed, type Scene, scene as sceneOf, sureEnough } from "./seen";
 import type { ViewProps } from "./view";
 
 export type SpaceProps = ViewProps & {
@@ -667,25 +666,14 @@ export function open3d(
       );
     });
   });
-  function wanted(aspect: number): View {
-    const ids = props.record.present(props.now).ids;
-    // The skaters where there are any: a goalie alone at each end would
-    // hold the view as wide as the rink.
-    const kinds = ids.map(
-      (id) => [id, props.look(id, props.now).kind] as const,
+  // Aimed at the same people as the view from above follows.
+  function wanted(found: Scene, aspect: number): View {
+    const spots = followed(found.skaters).map((one) =>
+      ofRink([one.x, rink.width - one.y], rink),
     );
-    const skating = kinds.filter(([, kind]) => kind === "skater");
-    const playing = kinds.filter(([, kind]) => plays(kind));
-    const spots = (skating.length ? skating : playing.length ? playing : kinds)
-      .map(([id]) => recorded(id))
-      .filter((p): p is XY => !!p);
-    if (!spots.length) spots.push([rink.length / 2, rink.width / 2]);
-    return framed(
-      camPlace(props.head),
-      spots.map((p) => ofRink(p, rink)),
-      rim,
-      aspect,
-    );
+    if (!spots.length)
+      spots.push(ofRink([rink.length / 2, rink.width / 2], rink));
+    return framed(camPlace(props.head), spots, rim, aspect);
   }
 
   let goal: View | null = null;
@@ -697,11 +685,11 @@ export function open3d(
   let fitted = 0;
 
   /** The camera's own view this frame: it follows calmly, or stays. */
-  function base(at: number, aspect: number): View {
+  function base(found: Scene, at: number, aspect: number): View {
     const calm = env.reduced();
     const resized = aspect !== fitted;
     if (!goal || resized || (!calm && props.now !== aimedAt)) {
-      goal = wanted(aspect);
+      goal = wanted(found, aspect);
       aimedAt = props.now;
       fitted = aspect;
     }
@@ -995,7 +983,7 @@ export function open3d(
     });
     stand(found);
     const aspect = size.w / size.h;
-    let view = base(at, aspect);
+    let view = base(found, at, aspect);
     if (lifting) {
       lifting.start ??= at;
       const t = clamp((at - lifting.start) / RISE, 0, 1);
