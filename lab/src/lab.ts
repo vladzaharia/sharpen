@@ -1,5 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
-import { adultLeagueGame, type Game, SAVES_FROM, seasonOf } from "./allowed";
+import {
+  adultLeagueGame,
+  type Game,
+  PURPOSES,
+  type Purpose,
+  SAVES_FROM,
+  seasonOf,
+} from "./allowed";
 import type { Env } from "./index";
 import {
   day,
@@ -37,6 +44,7 @@ type FilmRow = {
   home: string;
   away: string;
   starts_at: string;
+  purpose: Purpose;
   state: State;
   expires_at: number;
 };
@@ -66,7 +74,7 @@ export type ServerRemoved = {
 };
 type Answer = { status: number; body: unknown };
 
-const FILM = "id, game, home, away, starts_at, state, expires_at";
+const FILM = "id, game, home, away, starts_at, purpose, state, expires_at";
 
 /** R2's own words for an upload that is over or was sent wrong. Every other error may pass by itself. */
 const lost = (error: unknown) =>
@@ -110,7 +118,8 @@ export class HoneLab extends DurableObject<Env> {
         home TEXT NOT NULL,
         away_id INTEGER NOT NULL,
         away TEXT NOT NULL,
-        role TEXT NOT NULL CHECK (role IN ('training', 'test')),
+        purpose TEXT NOT NULL CHECK (purpose IN ('training', 'test')),
+        asked_at INTEGER NOT NULL,
         basis TEXT NOT NULL,
         server TEXT CHECK ((server IS NULL) = (basis = 'allow-list')),
         adult INTEGER NOT NULL CHECK (adult = 1),
@@ -179,6 +188,8 @@ export class HoneLab extends DurableObject<Env> {
         return this.finish(input);
       case "open":
         return this.open(input);
+      case "change":
+        return this.change(input);
       case "drop":
         return this.drop(input);
       case "remove":
@@ -199,7 +210,7 @@ export class HoneLab extends DurableObject<Env> {
       films: this.sql
         .exec(
           `SELECT id, game, league, division, season, sheet, starts_at AS start, ends_at AS end,
-             home, away, role, basis, adult, state, saved_at AS savedAt, expires_at AS expiresAt
+             home, away, purpose, asked_at AS askedAt, basis, adult, state, saved_at AS savedAt, expires_at AS expiresAt
            FROM films ORDER BY starts_at, game`,
         )
         .toArray(),
@@ -281,27 +292,27 @@ export class HoneLab extends DurableObject<Env> {
     return several(games, 100).map((wanted) => this.refusal(game(wanted)));
   }
 
-  /** Whether a game may still be worked on, asked before anything of it is taken in elsewhere. */
+  /**
+   * Whether a game may still be worked on for this one purpose, asked before anything of it is taken in elsewhere.
+   * Only `usable: true` is a yes. An error or no answer is a no.
+   */
   private usable(input: unknown) {
-    const { game } = fields(input, ["game"]);
+    const { game, purpose } = fields(input, ["game", "purpose"]);
+    const wanted = oneOf(purpose, PURPOSES);
     const [row] = this.sql
-      .exec<FilmRow & { role: string }>(
-        `SELECT ${FILM}, role FROM films WHERE game = ?`,
+      .exec<FilmRow>(
+        `SELECT ${FILM} FROM films WHERE game = ?`,
         text(game, /^[a-z0-9-]{1,40}-\d{1,10}$/),
       )
       .toArray();
     if (
       row?.state !== "saved" ||
+      row.purpose !== wanted ||
       row.expires_at <= Date.now() ||
       this.isLeftOut(row.home, row.away, row.starts_at)
     )
       return { usable: false };
-    return {
-      usable: true,
-      film: row.id,
-      role: row.role,
-      expiresAt: row.expires_at,
-    };
+    return { usable: true, film: row.id, expiresAt: row.expires_at };
   }
 
   private async begin(input: unknown) {
@@ -313,8 +324,8 @@ export class HoneLab extends DurableObject<Env> {
     const { home, away } = wanted;
     this.sql.exec(
       `INSERT INTO films (id, game, league, division, season, sheet, starts_at, ends_at, home_id, home, away_id, away,
-         role, basis, adult, state, saved_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'allow-list', 1, 'saving', NULL, ?)`,
+         purpose, asked_at, basis, adult, state, saved_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'allow-list', 1, 'saving', NULL, ?)`,
       film,
       `${wanted.calendar}-${wanted.game}`,
       wanted.calendar,
@@ -327,7 +338,8 @@ export class HoneLab extends DurableObject<Env> {
       home.name,
       away.id,
       away.name,
-      wanted.role,
+      wanted.purpose,
+      Date.now(),
       expiresAt,
     );
     await this.schedule();
@@ -518,14 +530,52 @@ export class HoneLab extends DurableObject<Env> {
   }
 
   private open(input: unknown) {
-    const found = fields(input, ["film", "file", "reason"]);
+    const found = fields(input, ["film", "file", "reason", "purpose"]);
     const reason = oneOf(found.reason, OPEN_REASONS);
+    const purpose = oneOf(found.purpose, PURPOSES);
     const film = this.live(id(found.film));
+    if (
+      film.purpose !== purpose ||
+      (reason === "train" && purpose !== "training") ||
+      (reason === "test" && purpose !== "test")
+    )
+      throw new Refusal("wrong_purpose");
     const row = this.fileOf(film.id, id(found.file));
     if (row.place !== "bucket" || !row.stored_at)
       throw new Refusal("not_found", 404);
     this.write("open", reason, film.id, row.id);
     return { film: film.id, file: row.id };
+  }
+
+  /** A saved game is asked for again, for the other purpose. It takes the place of the first. */
+  private change(input: unknown) {
+    const found = fields(input, ["film", "purpose"]);
+    const purpose = oneOf(found.purpose, PURPOSES);
+    const film = this.live(id(found.film));
+    if (film.state !== "saved") throw new Refusal("wrong_state");
+    if (film.purpose === purpose) throw new Refusal("same_purpose");
+    // A model may have learned from a film that was opened, so it can no longer be a fair test.
+    if (purpose === "test" && this.wasOpened(film.id))
+      throw new Refusal("opened");
+    this.sql.exec(
+      `UPDATE films SET purpose = ?, asked_at = ? WHERE id = ?`,
+      purpose,
+      Date.now(),
+      film.id,
+    );
+    this.write("change", purpose, film.id);
+    return {};
+  }
+
+  private wasOpened(film: string): boolean {
+    return (
+      this.sql
+        .exec(
+          `SELECT 1 FROM log WHERE film_id = ? AND action = 'open' LIMIT 1`,
+          film,
+        )
+        .toArray().length > 0
+    );
   }
 
   /** Takes back a saving that broke off, so the game can be saved again. */

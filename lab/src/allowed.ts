@@ -3,8 +3,9 @@ import list from "../leagues.json";
 // The league games that may be saved. Reviewed like code: each division is one whose rules admit adults only,
 // with the latest birthday it takes. The program on the Mac reads the same file before it asks LiveBarn anything.
 
-export const ROLES = ["training", "test"] as const;
-export type Role = (typeof ROLES)[number];
+// What a game was asked for. A film is used for that and nothing else.
+export const PURPOSES = ["training", "test"] as const;
+export type Purpose = (typeof PURPOSES)[number];
 
 export type Side = { id: number; name: string; division: number };
 export type Game = {
@@ -17,7 +18,7 @@ export type Game = {
   end: string;
   home: Side;
   away: Side;
-  role: Role;
+  purpose: Purpose;
 };
 
 const divisions = new Set(list.divisions.map(({ id }) => id));

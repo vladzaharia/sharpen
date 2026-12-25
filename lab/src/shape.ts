@@ -1,4 +1,4 @@
-import { type Game, ROLES, type Side } from "./allowed";
+import { type Game, PURPOSES, type Side } from "./allowed";
 
 /** A fixed word for the program. Never a detail. */
 export class Refusal extends Error {
@@ -125,7 +125,7 @@ export function game(value: unknown): Game {
     "end",
     "home",
     "away",
-    "role",
+    "purpose",
   ]);
   const start = time(found.start);
   const end = time(found.end);
@@ -140,6 +140,6 @@ export function game(value: unknown): Game {
     end,
     home: side(found.home),
     away: side(found.away),
-    role: oneOf(found.role, ROLES),
+    purpose: oneOf(found.purpose, PURPOSES),
   };
 }
