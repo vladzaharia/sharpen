@@ -296,6 +296,55 @@ describe("Training in the Workshop", () => {
       ).toEqual([]);
       expect(() => applyPractice(sql, a, 3, { ...save, drill: 500 })).toThrow();
     }));
+  it("keeps how a session went for its owner alone, changed and cleared by them", () =>
+    run((sql) => {
+      grant(sql, "c", "captain");
+      const done = {
+        op: "complete",
+        people: 1,
+        goalie: false,
+        drills: [14],
+      } as const;
+      const note = "Hollander's passes, my hands";
+      const first = applyPractice(sql, user("a"), 0, {
+        ...done,
+        feel: 2,
+        note: ` ${note} `,
+      });
+      expect(first.log).toMatchObject([{ feel: 2, note }]);
+      const id = first.log[0]?.id as string;
+      for (const reader of [user("b"), user("c", true), user("a", true)]) {
+        const read = JSON.stringify(practiceState(sql, reader));
+        expect(read).not.toContain(note);
+        expect(read).not.toContain('"feel"');
+      }
+      for (const bad of [{ feel: 4 }, { note: 7 }, { note: "x".repeat(301) }])
+        expect(() =>
+          applyPractice(sql, user("a"), 1, { op: "remark", id, ...bad }),
+        ).toThrow();
+      expect(() =>
+        applyPractice(sql, user("b"), 0, { op: "remark", id, note: "Mine" }),
+      ).toThrow("Session unavailable.");
+      expect(() =>
+        applyPractice(sql, user("c", true), 0, { op: "remark", id }),
+      ).toThrow();
+      const edited = applyPractice(sql, user("a"), 1, {
+        op: "remark",
+        id,
+        note: "Head up",
+      });
+      expect(edited.log[0]).toMatchObject({ note: "Head up" });
+      expect(edited.log[0]).not.toHaveProperty("feel");
+      const cleared = applyPractice(sql, user("a"), 2, {
+        op: "remark",
+        id,
+        note: "  ",
+      });
+      expect(cleared.log[0]).not.toHaveProperty("note");
+      expect(applyPractice(sql, user("a"), 3, done).log[0]).not.toHaveProperty(
+        "feel",
+      );
+    }));
   it("checks setup fit, group limits and planned time including resets", () =>
     run((sql) => {
       for (const people of [1, 2, 3])

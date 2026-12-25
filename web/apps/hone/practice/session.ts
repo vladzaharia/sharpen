@@ -23,7 +23,12 @@ export type PracticeProps = {
   state: PracticeState;
   staff: boolean;
   /** A change sent again under the same id is taken once. */
-  send: (change: PracticeChange, id?: string) => Promise<boolean>;
+  send: (
+    change: PracticeChange,
+    id?: string,
+    /** Takes a refusal's words, for a page that shows them itself. */
+    says?: { failed?: (message: string) => void },
+  ) => Promise<boolean>;
   busy: boolean;
   start:
     | "onice"

@@ -391,6 +391,15 @@
   .hone-library__log-in {
     padding-block-end: 18px;
   }
+  .hone-library__log-in > :is(.button, .notice) {
+    margin-block: 14px 0;
+  }
+  /* Nothing but words, so they start where the fields do. */
+  .hone-library__log-in .hone-library__duo > .button.button--quiet {
+    flex-grow: 0;
+    padding-inline: 0;
+    border-inline-width: 0;
+  }
 
   /* The black runs around the chosen tab too, and headings climb with the cuts. */
   .hone-library__top .ui-slab {
