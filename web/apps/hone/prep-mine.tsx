@@ -1,4 +1,4 @@
-import { Film, MapPin, Play, Target, Timer, UserRound } from "lucide-react";
+import { Film, MapPin, Play, Target, Timer, Tv } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Action,
@@ -436,7 +436,7 @@ function More({
       )}
       {game && (
         <Action
-          sign={<UserRound />}
+          sign={<Film />}
           onClick={() => open({ name: "review", game: game.id })}
         >
           {REVIEWS}
@@ -461,7 +461,7 @@ function Replays({ surface: { visit } }: { surface: Surface }) {
           size="big"
           onClick={() => visit({ page: "replays" })}
         >
-          <Film aria-hidden /> Game replays
+          <Tv aria-hidden /> Game replays
         </Button>
       </div>
     )

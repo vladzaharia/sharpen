@@ -1,9 +1,7 @@
 import {
-  ChartNoAxesColumn,
   Check,
   ChevronDown,
   ChevronLeft,
-  ClipboardList,
   FastForward,
   Film,
   History,
@@ -14,8 +12,8 @@ import {
   RotateCcw,
   ScanLine,
   Tv,
-  Users,
   X,
+  Video as Recordings,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -619,13 +617,13 @@ export function Video(
                 className="hone-frame__act"
                 onClick={() => (open ? open() : change({}))}
               >
-                <Film aria-hidden />
+                <Recordings aria-hidden />
                 Show recordings
               </Button>
             )}
             <Actions>
               {plain && open && (
-                <Action sign={<Film />} onClick={open}>
+                <Action sign={<Recordings />} onClick={open}>
                   Recordings
                 </Action>
               )}
@@ -636,10 +634,7 @@ export function Video(
               )}
               {!(none && staff) && manage}
               {!staff && (
-                <Action
-                  sign={<ChartNoAxesColumn />}
-                  onClick={() => go("findings")}
-                >
+                <Action sign={<Film />} onClick={() => go("findings")}>
                   {REVIEWS}
                 </Action>
               )}
@@ -686,7 +681,7 @@ export function Video(
     });
   const mine = review && (
     <Action
-      sign={<ChartNoAxesColumn />}
+      sign={<Film />}
       onClick={() =>
         go("review", review.gameId, staff ? review.personId : undefined)
       }
@@ -728,30 +723,6 @@ export function Video(
             {review && (
               <Section title={personal ? "Your night" : selected.label}>
                 <Night review={review} />
-                {wide && (
-                  <RowList
-                    label={personal ? "Your night" : selected.label}
-                    cells={{ lead: true }}
-                  >
-                    <ListRow
-                      item="review"
-                      lead={<ChartNoAxesColumn size={22} aria-hidden />}
-                      name={REVIEWS}
-                      open={
-                        <button
-                          type="button"
-                          onClick={() =>
-                            go(
-                              "review",
-                              review.gameId,
-                              staff ? review.personId : undefined,
-                            )
-                          }
-                        />
-                      }
-                    />
-                  </RowList>
-                )}
               </Section>
             )}
             {selected.subject.kind === "team" && findings.length > 0 && (
@@ -972,10 +943,7 @@ export function Video(
             {!mine &&
               !scout &&
               choices.some((p) => p.subject.kind === "team") && (
-                <Action
-                  sign={staff ? <ClipboardList /> : <Users />}
-                  onClick={() => go("team", current.id)}
-                >
+                <Action sign={<Film />} onClick={() => go("team", current.id)}>
                   {REVIEWS}
                 </Action>
               )}

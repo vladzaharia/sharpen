@@ -210,7 +210,7 @@ export function rallyPlaces(
     if (level === "plus") {
       add(
         "training",
-        signFor("review"),
+        signFor("film"),
         "Reviews",
         hone("findings"),
         "film clips",

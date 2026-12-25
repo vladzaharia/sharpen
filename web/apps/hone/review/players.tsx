@@ -5,6 +5,7 @@ import {
   ListChecks,
   type LucideIcon,
   Upload,
+  Play,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -251,7 +252,7 @@ export function ForCaptains({ surface }: { surface: Surface }) {
       act={
         visit && {
           label: "Reviews",
-          sign: ListChecks,
+          sign: Film,
           go: () => visit({ page: "findings" }),
         }
       }
@@ -261,7 +262,7 @@ export function ForCaptains({ surface }: { surface: Surface }) {
             ? [
                 {
                   label: "Reviewed clips",
-                  sign: Film,
+                  sign: Play,
                   go: () => visit({ page: "watch" }),
                 },
               ]
