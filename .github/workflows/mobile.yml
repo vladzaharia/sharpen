@@ -84,7 +84,9 @@ jobs:
             android/app/build/outputs/bundle/rallyPlayRelease/app-rally-play-release.aab
           if-no-files-found: error
           retention-days: 1
+      # Only a pull request also installs the F-Droid lock above.
       - uses: ./.github/actions/passed
+        if: github.event_name == 'pull_request'
         with:
           key: ${{ fromJSON(needs.changes.outputs.run).android }}
   android-instrumented:

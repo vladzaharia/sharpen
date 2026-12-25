@@ -61,6 +61,7 @@ jobs:
         run: |
           node scripts/mobile/products.mjs
           git diff --exit-code -- ios/ android/
+          test -z "$(git ls-files --others --exclude-standard ios android)"
       - uses: ./.github/actions/passed
         with:
           key: ${{ fromJSON(needs.changes.outputs.run).static }}

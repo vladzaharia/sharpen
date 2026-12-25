@@ -153,6 +153,18 @@ export async function needed(names, keys, passed, { push = false } = {}) {
 }
 
 // A record counts only when a branch of this repository wrote it, never a fork's pull request.
+// Dependabot's branches run new outside code, so an update runs its jobs once more on main.
+export function counts({ name, expired, workflow_run: from }, key) {
+  return (
+    name === `passed-${key}` &&
+    !expired &&
+    from?.repository_id > 0 &&
+    from.repository_id === from.head_repository_id &&
+    typeof from.head_branch === "string" &&
+    !from.head_branch.startsWith("dependabot/")
+  );
+}
+
 async function recorded(key) {
   const {
     GITHUB_API_URL: api,
@@ -169,13 +181,7 @@ async function recorded(key) {
     );
     if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
     const { artifacts } = await answer.json();
-    return artifacts.some(
-      ({ name, expired, workflow_run: from }) =>
-        name === `passed-${key}` &&
-        !expired &&
-        from?.repository_id > 0 &&
-        from.repository_id === from.head_repository_id,
-    );
+    return artifacts.some((artifact) => counts(artifact, key));
   } catch (error) {
     console.log(`::notice::No answer about an earlier pass: ${error.message}`);
     return false;

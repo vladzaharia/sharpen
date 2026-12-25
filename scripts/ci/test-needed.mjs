@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { inputs, keyOf, needed } from "./needed.mjs";
+import { counts, inputs, keyOf, needed } from "./needed.mjs";
 
 const repo = {
   "package.json": "{}",
@@ -116,4 +118,47 @@ test("a job that passed is skipped, and main still builds what it deploys", asyn
     "video",
   ]);
   assert.deepEqual(await needed(all, before, () => false), before);
+});
+
+test("only this repository's own branches leave a record", () => {
+  const record = (run, more) => ({
+    name: "passed-a",
+    expired: false,
+    workflow_run: {
+      repository_id: 1,
+      head_repository_id: 1,
+      head_branch: "main",
+      ...run,
+    },
+    ...more,
+  });
+  assert.equal(counts(record(), "a"), true);
+  assert.equal(counts(record(), "b"), false);
+  assert.equal(counts(record({}, { expired: true }), "a"), false);
+  assert.equal(counts(record({ head_repository_id: 2 }), "a"), false);
+  assert.equal(counts(record({ head_branch: "dependabot/npm/x" }), "a"), false);
+  assert.equal(counts(record({ head_branch: null }), "a"), false);
+  assert.equal(counts(record({}, { workflow_run: null }), "a"), false);
+});
+
+// A path put together at run time can escape the scan. Name it with new URL(..., import.meta.url).
+test("the folders of the browser checks belong to the groups that run them", () => {
+  const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
+    .split("\0")
+    .filter(Boolean);
+  const jobs = inputs(files, (file) => readFileSync(file, "utf8"));
+  for (const [folder, group] of [
+    ["scripts/gameday-check/", "gameday-1"],
+    ["scripts/parts/", "parts"],
+    ["scripts/player-checks/", "players-1"],
+    ["scripts/sharpen-ui/", "components"],
+    ["scripts/tours/", "guides"],
+  ]) {
+    const list = new Set(jobs[`browser ${group}`]);
+    assert.deepEqual(
+      files.filter((file) => file.startsWith(folder) && !list.has(file)),
+      [],
+      folder,
+    );
+  }
 });

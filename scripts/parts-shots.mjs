@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { createServer } from "vite";
 import { volumes } from "../packages/ui/src/tokens.ts";
 import { chromium } from "./browsers.mjs";
@@ -175,9 +174,8 @@ try {
         ...(await unnamed(page)),
         ...(await checkFocus(page)),
       );
-      const drive = join(import.meta.dirname, "parts", `${part}.mjs`);
-      if (existsSync(drive))
-        await (await import(pathToFileURL(drive).href)).check({ page });
+      const drive = new URL(`./parts/${part}.mjs`, import.meta.url);
+      if (existsSync(drive)) await (await import(drive.href)).check({ page });
     } else
       await page.screenshot({
         path: join(output, `${part}-${name}.png`),
