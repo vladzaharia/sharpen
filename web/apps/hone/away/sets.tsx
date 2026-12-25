@@ -181,6 +181,7 @@ export function Tiles({
   unit,
   edits,
   current,
+  half,
   busy,
   pick,
   add,
@@ -189,6 +190,8 @@ export function Tiles({
   unit: LoadUnit;
   edits: Changes;
   current?: number;
+  /** How far a hold with two sides has come. */
+  half?: "one" | "change" | "two";
   busy: boolean;
   pick: (set: number) => void;
   add?: () => void;
@@ -210,6 +213,7 @@ export function Tiles({
               disabled={busy}
               aria-current={set === current ? "step" : undefined}
               data-done={done || undefined}
+              data-half={set === current ? half : undefined}
               aria-label={[
                 `Set ${set + 1} · ${x.title}`,
                 timed ? said : `${said} reps`,
@@ -221,18 +225,23 @@ export function Tiles({
                 .join(" · ")}
               onClick={() => pick(set)}
             >
-              <b>{said}</b>
-              <small>
-                {done ? (
-                  <Check aria-hidden />
-                ) : fields.kind !== "Working" ? (
-                  fields.kind
-                ) : sides ? (
-                  "each side"
-                ) : (
-                  fields.load && `${fields.load} ${unit}`
-                )}
-              </small>
+              {done ? (
+                <Check aria-hidden />
+              ) : (
+                <>
+                  <b>
+                    {fields.value}
+                    {timed && <span> s</span>}
+                  </b>
+                  <small>
+                    {fields.kind !== "Working"
+                      ? fields.kind
+                      : sides
+                        ? "each side"
+                        : fields.load && `${fields.load} ${unit}`}
+                  </small>
+                </>
+              )}
             </button>
           </li>
         );

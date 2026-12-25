@@ -1,4 +1,5 @@
 import {
+  Check,
   Ellipsis,
   Pause,
   Play,
@@ -8,7 +9,13 @@ import {
   Timer,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Button, Clock, Poster } from "../../../../packages/ui/src";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import { equipmentLabel } from "../../../../src/training/away/session";
@@ -30,6 +37,7 @@ import {
 } from "../../../../src/training/away/workout";
 import { plural } from "../../../team/format";
 import { stopPlayback } from "../lesson";
+import { useWide } from "../replay/use-wide";
 import { usePlayer } from "../workouts/demo";
 import { linesOf, type Room, short } from "../workouts/model";
 import { Pic, Place } from "../workouts/parts";
@@ -186,6 +194,15 @@ export function RunningWorkout({
   const at = line ? sheet.lines.indexOf(line) : -1;
   const current = line?.sets.findIndex((s) => !s.order) ?? -1;
   const total = setCount(sheet);
+  // On a wide screen the exercises run on sideways: the one that is on is in view.
+  const strip = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const list = strip.current;
+    const item = list?.children[at];
+    if (list && item instanceof HTMLElement)
+      list.scrollLeft =
+        item.offsetLeft - (list.clientWidth - item.offsetWidth) / 2;
+  }, [at]);
   const fact = sheet.lines.length
     ? [paused && "Paused", `${at + 1} of ${sheet.lines.length}`]
         .filter(Boolean)
@@ -202,23 +219,6 @@ export function RunningWorkout({
       {...{ back, browse, busy }}
       field={
         <div className="hone-workout__field">
-          <div className="hone-workout__top">
-            {elapsed !== undefined && (
-              <strong
-                className="hone-workout__time"
-                role="timer"
-                aria-label="Workout time"
-              >
-                <Timer aria-hidden />
-                {clock(elapsed)}
-              </strong>
-            )}
-            {total > 0 && (
-              <span>
-                {active.done} / {plural(total, "set")}
-              </span>
-            )}
-          </div>
           {line ? (
             <Exercise
               key={line.id}
@@ -233,6 +233,7 @@ export function RunningWorkout({
                 paused,
                 resting,
                 left,
+                elapsed,
                 log,
                 openSet,
                 setup,
@@ -268,18 +269,25 @@ export function RunningWorkout({
             </div>
           )}
           {sheet.lines.length > 1 && (
-            <ul className="hone-workout__strip" aria-label="Exercises">
+            <ul
+              ref={strip}
+              className="hone-workout__strip"
+              aria-label={`Exercises, ${active.done} of ${plural(total, "set")} done`}
+            >
               {sheet.lines.map((l) => (
                 <li key={l.id}>
                   <button
                     type="button"
                     aria-current={l === line ? "true" : undefined}
-                    onClick={() => pick(l.id)}
+                    onClick={() => {
+                      pick(l.id);
+                      window.scrollTo(0, 0);
+                    }}
                   >
                     <Pic id={l.id} />
                     <b>{movementFor(l.id).title}</b>
                     <small>{short(l)}</small>
-                    <span aria-hidden>
+                    <span className="hone-workout__ticks" aria-hidden>
                       {l.sets.map((s, i) => (
                         // biome-ignore lint/suspicious/noArrayIndexKey: a set is its place
                         <i key={i} data-done={!!s.order || undefined} />
@@ -309,6 +317,7 @@ function Exercise({
   rested,
   extend,
   left,
+  elapsed,
   over,
   log,
   openSet,
@@ -331,6 +340,7 @@ function Exercise({
   rested: boolean;
   extend: boolean;
   left: number;
+  elapsed?: number;
   over: boolean;
   log: WorkoutLog[];
   openSet: (id: ExerciseId, set: number) => void;
@@ -344,6 +354,7 @@ function Exercise({
   const x = movementFor(line.id);
   const { timed, sides, label } = measure(x);
   const player = usePlayer();
+  const wide = useWide();
   const stage = useRef<StageHandle>(null);
   const [turned, turn] = useState(false);
   const set = current >= 0 ? current : undefined;
@@ -358,12 +369,24 @@ function Exercise({
   const previous = previousSet(log, x.id, set ?? 0);
   const name = `Set ${(set ?? 0) + 1} · ${x.title}`;
   const seconds = Number(state?.fields.value);
+  const said = hold
+    ? hold.side === "change"
+      ? "Change sides"
+      : sides
+        ? `Side ${hold.side}`
+        : "Hold"
+    : rested && "Rest complete";
   return (
     <div className="hone-workout__open">
       <div
         className="hone-workout__stage"
         data-rest={resting || undefined}
         data-hold={hold?.side}
+        style={
+          {
+            "--level": resting ? Math.min(1, left / line.rest) : 1,
+          } as CSSProperties
+        }
       >
         <MovingStage
           ref={stage}
@@ -375,31 +398,24 @@ function Exercise({
           move={player.move}
           press={() => player.play(!player.playing)}
         />
-        {hold ? (
+        {hold || resting ? (
           <div className="hone-workout__count">
             <Clock
-              time={clock(Math.ceil(hold.left / 1000))}
+              time={clock(hold ? Math.ceil(hold.left / 1000) : left)}
               running
-              label="Time left"
+              label={hold ? "Time left" : "Rest"}
             />
-            <b role="status">
-              {hold.side === "change"
-                ? "Change sides"
-                : sides
-                  ? `Side ${hold.side}`
-                  : "Hold"}
-            </b>
-          </div>
-        ) : resting ? (
-          <div className="hone-workout__count">
-            <Clock time={clock(left)} running label="Rest" />
-            <b>Rest</b>
           </div>
         ) : (
-          rested && (
-            <b className="hone-workout__rested" role="status">
-              Rest complete
-            </b>
+          elapsed !== undefined && (
+            <strong
+              className="hone-workout__time"
+              role="timer"
+              aria-label="Workout time"
+            >
+              <Timer aria-hidden />
+              {clock(elapsed)}
+            </strong>
           )
         )}
         <button
@@ -428,37 +444,39 @@ function Exercise({
       <div className="hone-workout__deck">
         <Poster
           as="h2"
-          lines={x.title.length > 18 ? linesOf(x.title) : [x.title]}
-          cap={0.1}
+          lines={
+            x.title.length > (wide ? 12 : 18) ? linesOf(x.title) : [x.title]
+          }
+          cap={0.13}
         />
-        <p className="hone-workout__about">
-          <span>
-            {[
-              equipmentLabel(x.equipment),
-              sides && "Each side",
-              paired && "Superset",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-          <button type="button" disabled={off} onClick={() => setup(x.id)}>
-            Rest {line.rest}s
-          </button>
-        </p>
-        {note && <p className="hone-workout__note">{note}</p>}
-        {previous && (
-          <p className="hone-workout__last">
-            Last{" "}
+        <p className="hone-workout__cue">
+          {said ? (
+            <b role="status">{said}</b>
+          ) : (
             <b>
+              {[
+                equipmentLabel(x.equipment),
+                sides && "Each side",
+                paired && "Superset",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </b>
+          )}
+          {previous && (
+            <span>
+              Last{" "}
               {[previous.value, weightText(previous.grams, unit)]
                 .filter(Boolean)
                 .join(" × ")}
               {previous.grams !== undefined && ` ${unit}`}
-            </b>
-          </p>
-        )}
+            </span>
+          )}
+        </p>
+        {note && <p className="hone-workout__note">{note}</p>}
         <Tiles
           {...{ line, unit, edits, current: set }}
+          half={sides ? hold?.side : undefined}
           busy={off}
           pick={(i) => openSet(x.id, i)}
         />
@@ -561,17 +579,19 @@ function Exercise({
               disabled={off || !state.dose}
               onClick={submit}
             >
+              <Check aria-hidden />
               Set done
             </Button>
           )}
         </div>
         <div className="hone-workout__small">
-          {state && timed && !paused && !resting && !hold && (
+          {state && timed && (
             <Button
               variant="quiet"
-              disabled={off || !state.dose}
+              disabled={off || paused || resting || !!hold || !state.dose}
               onClick={submit}
             >
+              <Check aria-hidden />
               Set done
             </Button>
           )}
@@ -582,6 +602,10 @@ function Exercise({
           >
             <Plus aria-hidden />
             15 s rest
+          </Button>
+          <Button variant="quiet" disabled={off} onClick={() => setup(x.id)}>
+            <Timer aria-hidden />
+            Rest {line.rest}s
           </Button>
           <Button variant="quiet" onClick={more}>
             <Ellipsis aria-hidden />

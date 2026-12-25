@@ -6,7 +6,6 @@ import {
   IconButton,
   Menu,
   MenuItem,
-  Poster,
   TextField,
 } from "../../../../packages/ui/src";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
@@ -18,6 +17,8 @@ import {
   movementFor,
   type Workout,
 } from "../../../../src/training/away/workout";
+import { useTop } from "../../../shell/stage";
+import { useWide } from "../replay/use-wide";
 import type { Room } from "../workouts/model";
 import { Lineup, Pic, Place, Scale } from "../workouts/parts";
 import { type Apply, type Changes, Tiles } from "./sets";
@@ -58,16 +59,8 @@ export function RoutineSheet({
   ) => void;
   openSet: (id: ExerciseId, set: number) => void;
 }) {
-  const more = (
-    <Button
-      variant={sheet.lines.length ? "secondary" : "primary"}
-      disabled={off || sheet.lines.length >= limits.exercises}
-      onClick={add}
-    >
-      <Plus aria-hidden />
-      Add exercise
-    </Button>
-  );
+  // Its exercises lie under the right end of the header.
+  useTop("plus", false, useWide() ? "black" : undefined);
   return (
     <Place
       title={title}
@@ -75,17 +68,17 @@ export function RoutineSheet({
       {...{ back, browse, busy }}
       field={
         <div className="hone-workout__over">
-          {sheet.lines.length ? (
+          {sheet.lines.length > 0 && (
             <Lineup
               sheet={sheet}
               open={(id) => open("guide", id as ExerciseId)}
             />
-          ) : (
-            <Poster as="h2" lines={["Nothing added"]} cap={0.12} />
           )}
           <TextField
             className="hone-workout__name"
             label="Routine name"
+            hideLabel
+            placeholder="Routine name"
             required
             maxLength={limits.name}
             value={sheet.name}
@@ -103,8 +96,16 @@ export function RoutineSheet({
             <Save aria-hidden />
             Save routine
           </Button>
-          <div className="hone-workout__small">
-            <Button variant="quiet" disabled={busy} onClick={back}>
+          <div className="hone-workout__pair">
+            <Button
+              variant="secondary"
+              disabled={off || sheet.lines.length >= limits.exercises}
+              onClick={add}
+            >
+              <Plus aria-hidden />
+              Add exercise
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={back}>
               Cancel
             </Button>
           </div>
@@ -196,7 +197,6 @@ export function RoutineSheet({
             })}
           </ul>
         )}
-        {more}
       </Group>
       <div className="hone-workout__form">
         <TextField
