@@ -18,7 +18,7 @@ import { Elsewhere } from "./deck-parts";
 import { Day } from "./marks";
 import { requestable } from "./request";
 import { SessionMark, sessionStatus } from "./reserve";
-import { SkateArt } from "./skate-art";
+import { NoSkateArt, SkateArt } from "./skate-art";
 
 const SHOWN = 12;
 
@@ -355,12 +355,12 @@ export function EverythingElse() {
 function EmptyStall() {
   return (
     <div
-      {...paintProps("snow")}
+      {...paintProps("black")}
       className="stride-skates-rest__stall layer-fill"
       role="img"
       aria-label="No skates here yet"
     >
-      <SkateArt bare />
+      <NoSkateArt />
     </div>
   );
 }
