@@ -89,6 +89,19 @@
     );
     margin-inline: auto;
   }
+  /* Lineups off: the same rink with nobody and no place on it, and the field down to the foot. */
+  .rally-board__ice[data-bare] .ui-iced__line {
+    display: none;
+  }
+  .rally-board > .ui-board:has(> [data-off]) {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .rally-board__all[data-off] {
+    display: grid;
+    grid-template: 1fr / minmax(0, 1fr);
+  }
   /* The blue line runs on past the boards. */
   .rally-board__ice::before {
     content: "";

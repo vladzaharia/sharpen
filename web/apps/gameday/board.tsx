@@ -410,6 +410,7 @@ export function Lineup(props: ScreenProps) {
         >
           <div
             className="rally-board__all"
+            data-off={enabled ? undefined : ""}
             style={
               { "--more": Math.max(0, others.length - 1) } as CSSProperties
             }
