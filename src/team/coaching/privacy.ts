@@ -7,7 +7,7 @@ import { hasRecording, withdrawnFilm } from "./storage";
 
 /** The Hone+ addendum to the privacy policy. Only a team with Hone+ is sent it; a new text takes a new version. */
 export const HONE_PRIVACY = {
-  version: 1,
+  version: 2,
   parts: [
     {
       title: "Game film",
@@ -19,6 +19,15 @@ export const HONE_PRIVACY = {
       title: "What we keep",
       lines: [
         "From your team’s recordings we keep a replay of the whole rink, with where skaters are on the ice and the sweater numbers we can read. We match those numbers to your team’s roster. Replays stay until we are asked to delete them. Clips from an opponent’s games open for 30 days.",
+      ],
+    },
+    {
+      title: "Teaching",
+      lines: [
+        "We also save adult league games from the rinks’ own cameras to teach and test Hone+, including games of teams that do not use Sharpen. For those teams we keep the game, the side and the sweater numbers, and no names. We keep this film, and everything we made from it, for up to 24 months.",
+        "Recordings your team uploads, the replays we keep for your team and clips from an opponent’s games are used only to show them to you and to find errors in Hone+, never to teach it.",
+        "We may offer services built on what Hone+ learned to others, including the company that runs the rinks’ cameras. They report what happens on the ice, never who someone is. We do not give them film, names, rosters or feedback about players.",
+        "To be left out, email support@sharpen.here with your team, your number and the dates you played. We delete the film we saved for teaching from those games, and we save none of your later games for teaching. If you change teams, write to us again. To do that we keep your team, number and dates on a list. What Hone+ already learned stays, and the next version is made without it.",
       ],
     },
     {
