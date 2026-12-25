@@ -1,8 +1,7 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Trophy } from "lucide-react";
+import { Plus, Trophy } from "lucide-react";
 import { useState } from "react";
 import {
-  AddButton,
   Button,
   Chips,
   DataTable,
@@ -111,7 +110,7 @@ export function SuspensionsPage() {
   };
   const beside = !!side || !!detail.value;
   const add = (
-    <AddButton
+    <Button
       variant={beside ? "secondary" : "primary"}
       disabled={!teams.length}
       onClick={() => {
@@ -119,10 +118,11 @@ export function SuspensionsPage() {
         setSide("suspend");
       }}
     >
+      <Plus aria-hidden />
       <span>
-        Suspend<span className="office-suspensions__more"> a player</span>
+        Suspend<span className="office-discipline__more"> a player</span>
       </span>
-    </AddButton>
+    </Button>
   );
   return (
     <Place
@@ -153,7 +153,7 @@ export function SuspensionsPage() {
       ) : (
         <>
           {(changes.length > 0 || likely.length > 0) && (
-            <ul className="office-suspensions__jobs">
+            <ul className="office-discipline__jobs">
               {changes.map((row) => (
                 <Fault
                   key={row.id}
@@ -193,7 +193,7 @@ export function SuspensionsPage() {
             </ul>
           )}
           {teams.length > 1 && (!bare || team) && (
-            <div className="office-suspensions__teams">
+            <div className="office-discipline__teams">
               <Chips
                 label="Team"
                 single
@@ -263,7 +263,7 @@ export function SuspensionsPage() {
           )}
           {record.length > 0 && (
             <section
-              className="office-suspensions__year"
+              className="office-discipline__year"
               data-tour="office-discipline-records"
             >
               <h2>Last 12 months</h2>

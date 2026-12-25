@@ -220,27 +220,27 @@
     gap: 8px;
     padding-block: 12px;
   }
-  .office-suspensions__jobs {
+  .office-discipline__jobs {
     display: grid;
     gap: 8px;
     margin: 0 0 12px;
     padding: 0;
     list-style: none;
   }
-  .office-suspensions__teams {
+  .office-discipline__teams {
     margin-block-end: 8px;
   }
-  .office-suspensions__year {
+  .office-discipline__year {
     margin-block-start: 28px;
   }
-  .office-suspensions__year > h2 {
+  .office-discipline__year > h2 {
     margin: 0 0 4px;
     font: inherit;
     font-weight: 700;
   }
   /* The title keeps its line on a phone; the button's whole name is still read out. */
   @media (width < 30rem) {
-    .office-suspensions__more {
+    .office-discipline__more {
       position: absolute;
       inline-size: 1px;
       block-size: 1px;
