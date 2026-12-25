@@ -1746,7 +1746,7 @@ try {
   const configured = callback.status() === 400;
   await page
     .getByRole("heading", {
-      name: configured ? "Sign in again" : "Sign-in unavailable",
+      name: configured ? "This link expired" : "Sign-in unavailable",
       exact: true,
     })
     .waitFor();
