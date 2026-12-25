@@ -1,3 +1,4 @@
+import { InputError } from "../../errors";
 import { printColor, printNumber } from "./replay-print";
 import type { MotionAccumulator, StudyMotion } from "./study-motion";
 
@@ -15,6 +16,28 @@ export function initForgotten(sql: Sql) {
     film TEXT NOT NULL, number INTEGER NOT NULL, color INTEGER NOT NULL,
     at INTEGER NOT NULL, PRIMARY KEY(team_id,film,number,color)
   )`);
+}
+
+/** Nobody puts a player who asked to be forgotten back on a sweater, except that player. */
+export function checkForgotten(
+  sql: Sql,
+  userId: string,
+  links: { personId: string; number: number }[],
+) {
+  const [row] = sql
+    .exec<{ number: number }>(
+      `SELECT value->>'$.number' number FROM json_each(?1)
+        WHERE value->>'$.personId' IN (SELECT person_id FROM lineup_excluded)
+          AND value->>'$.personId' IS NOT (SELECT person_id FROM profiles WHERE discord_id=?2)
+        LIMIT 1`,
+      JSON.stringify(links),
+      userId,
+    )
+    .toArray();
+  if (row)
+    throw new InputError(
+      `Leave ${row.number} without a player. They asked to be left out of film.`,
+    );
 }
 
 /** The film's own folder: the last piece of its prefix. */
