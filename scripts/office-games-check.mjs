@@ -528,8 +528,8 @@ const parts = {
     await screenshot("example-team");
     assert.equal(asked.at(-1).get("team"), team.id);
     for (const [group, choice, kind, words] of [
-      ["Nudge players who haven't answered", "2 days", "nudge", "You haven't"],
-      ["Players get a game-day reminder", "3 hours", "reminder", "Game today"],
+      ["Nudge players who haven't answered", "2 days", "nudge", "to answer"],
+      ["Players who are in get their ticket", "Off", "reminder", "dressed by"],
       ["Players get the lineup", "2 hours", "lineup", "Line 2"],
       ["Players get the Who's in card", "3 days", "card", "5 in:"],
     ]) {

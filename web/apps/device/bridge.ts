@@ -3,6 +3,7 @@ import { nativeClient } from "../../../src/core/native-client";
 import type { DeviceApp, Snapshot } from "../../../src/mobile/model";
 import type { CheckRange } from "../../../src/mobile/planner";
 import type { HealthWorkout } from "../../../src/training/timing";
+import { forgetRemarks } from "../hone/remark-keep";
 import {
   forgetCalendarChecks,
   forgetStrideTeams,
@@ -387,6 +388,11 @@ export async function clearDevice(options: ClearOptions = {}) {
       }
     } catch {
       // Unavailable web storage must never block revocation on the device.
+    }
+    try {
+      if (options.signedOut) forgetRemarks(sessionStorage);
+    } catch {
+      // As above.
     }
   }
   if (!channel()) return;

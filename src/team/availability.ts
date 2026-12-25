@@ -6,7 +6,7 @@ import { checkAnswerIn, suspendedAmong } from "./eligibility";
 import { onGameMerged } from "./league/game-merged";
 import { type PlayerKind, teamPlayerKinds } from "./positions";
 import type { Rank } from "./ranks";
-import { acceptedSpot } from "./sub-seat";
+import { acceptedSpot, ownIn } from "./sub-seat";
 import { seatIn, waitlistPlace } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -264,6 +264,7 @@ export function answer(
     : !wasLate || lateMinutes !== (before?.running_late_minutes ?? null)
       ? now
       : (before?.running_late_at ?? now);
+  if (!forOther && input.status === "in") ownIn(sql, game.id, target, source);
   if (
     before &&
     before.status === input.status &&

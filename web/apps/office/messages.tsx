@@ -56,9 +56,10 @@ const span = (minutes: number) =>
       ? plural(minutes / 60, "hour")
       : plural(minutes, "minute");
 
+/** "3h" is a choice saved before; it sends what "noon" does. */
 const GAMEDAY: Record<string, string> = {
-  noon: "Noon",
-  "3h": "3 hours",
+  noon: "90 minutes",
+  "3h": "90 minutes",
   off: "Off",
 };
 
@@ -105,7 +106,7 @@ function choices(settings: GameSettings, flags: Required<Flags>) {
     {
       key: "gameday",
       label: MESSAGE_CHOICE.gameday,
-      options: ["noon", "3h", "off"].map((value) => ({
+      options: [now.gameday === "3h" ? "3h" : "noon", "off"].map((value) => ({
         value,
         label: word("gameday", value),
       })),

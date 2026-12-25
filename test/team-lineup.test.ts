@@ -10,7 +10,6 @@ import {
 import { cardMessage, lineupLines, rowName } from "../src/team/card";
 import {
   type DmGame,
-  gameDayMessage,
   lineupChangedMessage,
   movedUpMessage,
 } from "../src/team/dm-messages";
@@ -21,6 +20,7 @@ import {
   removeTeamGames,
 } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import { nightMessage } from "../src/team/night-dm";
 import { lineupNoticeId, noticeReady } from "../src/team/nudges";
 import {
   lineupRanks,
@@ -903,30 +903,20 @@ describe("lineup publish", () => {
         }) as unknown as DmGame,
     );
     const dm = async (personId: string) =>
-      text(
-        gameDayMessage(
-          row,
-          guildId,
-          undefined,
-          null,
-          await inServer((sql) => publishedSpot(sql, g, personId)),
-        ),
-      );
-    expect(await dm(ids[0] as string)).toContain("Lineup not out yet");
+      inServer((_sql, core) => text(nightMessage(core, row, personId)));
+    expect(await dm(ids[0] as string)).not.toMatch(/Line \d|not out/);
     await open(g);
     await publish(g);
     const spot = await slotOf(g, ids[0] as string);
-    expect(await dm(ids[0] as string)).toContain(`Line ${spot?.[1]} · `);
-    expect(await dm(ids[10] as string)).toContain("starting goalie");
+    expect(await dm(ids[0] as string)).toContain(`Line ${spot?.[1]}`);
+    expect(await dm(ids[10] as string)).toContain("You are in goal");
     const [late] = await players(g, C);
     const absent = await inServer((sql) =>
       publishedSpot(sql, g, late as string),
     );
     expect(absent).toBeNull();
-    for (const words of [
-      await dm(late as string),
-      text(movedUpMessage(row, guildId, absent)),
-    ]) {
+    expect(await dm(late as string)).not.toMatch(/Line \d|in goal/);
+    for (const words of [text(movedUpMessage(row, guildId, absent))]) {
       expect(words).toContain("No published spot");
       expect(words).not.toContain(textEmoji("roster_scratch"));
       expect(words).not.toContain("You're out of the lineup");

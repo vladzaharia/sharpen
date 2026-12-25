@@ -147,7 +147,7 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
           <Actions>
             <Action
               sign={inPlan ? <Check /> : <Plus />}
-              disabled={busy}
+              disabled={busy || !!actions.full?.(i)}
               onClick={() => actions.toggle(choice)}
             >
               {inPlan ? "In plan" : "Add to plan"}
@@ -276,7 +276,10 @@ export function DrillPeek({
           <Play aria-hidden />
           {editor.staff ? "Time drill" : "Start drill"}
         </Button>
-        <Button disabled={actions.busy} onClick={() => actions.toggle(choice)}>
+        <Button
+          disabled={actions.busy || !!actions.full?.(i)}
+          onClick={() => actions.toggle(choice)}
+        >
           {inPlan ? <Check aria-hidden /> : <Plus aria-hidden />}
           {inPlan ? "In plan" : "Add to plan"}
         </Button>

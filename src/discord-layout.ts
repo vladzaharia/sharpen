@@ -225,7 +225,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("request", ["train-ice-run", "group-ice-run"]),
   ...anyOf("next", ["train-ice-ask", "group-ice-ask"]),
   ...anyOf("back", ["train-ice-back", "group-ice-back"]),
-  ...anyOf("undo", ["all-undo"]),
+  ...anyOf("undo", ["all-undo", "sub-undo"]),
   ...anyOf("note", ["note"]),
   ...anyOf("positions", ["ranks"]),
   ...anyOf("pos_s", ["ranks-skater"]),
@@ -256,7 +256,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ["stop-asking", () => undefined],
   // Clear is not Cancel, and no other emoji means clearing a number: the button keeps its words alone.
   ["phone-clear", () => undefined],
-  ["sub-block", () => undefined],
+  ["sub-block", () => "dm_blocked"],
   ["sub-unblock", () => undefined],
   ["phone-change", () => undefined],
   ...anyOf("answer_in", ["move-in", "in-anyway"]),

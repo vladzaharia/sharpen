@@ -238,7 +238,7 @@ const screens = [
   {
     name: "people",
     path: "/profiles",
-    ready: (p) => text(p, "13 members").waitFor(),
+    ready: (p) => p.getByRole("table", { name: "People" }).waitFor(),
     photo: { full: true },
   },
   {

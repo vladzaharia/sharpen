@@ -1,17 +1,13 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { CA_ONLY, SPOT_TAKEN, WRITE_REFUSAL } from "../src/copy";
+import { CA_ONLY, WRITE_REFUSAL } from "../src/copy";
 import type { Core } from "../src/core/module";
 import type { Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { setSubWindow } from "../src/team/player-prefs";
 import { recordSubAskSent, replyAskFor } from "../src/team/sub-asks";
-import {
-  askMessage,
-  localWhen,
-  subNoticeReady,
-} from "../src/team/subs-discord";
+import { subNoticeReady } from "../src/team/subs-discord";
 import { expectRich } from "./discord-expect";
 import {
   channelId,
@@ -291,12 +287,11 @@ describe("Find sub", () => {
     const dmMessage = await dmFor(SUBS[0].discord);
     expect(dmMessage?.ready).toBe("send");
     const shown = dmMessage?.message ?? "";
-    expect(shown).toMatch(/Wing for Blue Team, \w{3} \d{1,2}:\d{2} [AP]M\?/);
+    expect(shown).toMatch(/Blue Team: skate \w{3} \d{1,2}:\d{2} [AP]M\?/);
     expect(shown).toContain("I'm in");
     expect(shown).toContain("Can't");
     expect(shown).toContain(`tm:dm:${guildId}:${askId}:sub-accept`);
     expect(shown).toContain(`tm:dm:${guildId}:${askId}:sub-decline`);
-    expect(shown).toContain(`tm:dm:${guildId}:${askId}:sub-block`);
     expectRich(JSON.parse(shown));
   });
 
@@ -323,7 +318,7 @@ describe("Find sub", () => {
       await inServer((_, core) => subNoticeReady(core, before?.id ?? "")),
     ).toBe("drop");
     expect(text(await dm("sub-accept", askId, first))).not.toContain(
-      "You're in",
+      "you are playing",
     );
     expect(text(await dm("sub-unblock", id, second))).not.toContain(
       "Sender unblocked",
@@ -332,9 +327,11 @@ describe("Find sub", () => {
       "Sender unblocked",
     );
     expect(text(await dm("sub-accept", askId, first))).not.toContain(
-      "You're in",
+      "you are playing",
     );
-    expect(text(await dm("sub-accept", askId, second))).toContain("You're in");
+    expect(text(await dm("sub-accept", askId, second))).toContain(
+      "you are playing",
+    );
     expect(await seats()).toMatchObject([{ person_id: "s2" }]);
   });
 
@@ -355,7 +352,9 @@ describe("Find sub", () => {
       result: { players: [], blocked: [{ name: "Sub request sender" }] },
     });
     expect(await seats()).toMatchObject([{ person_id: "s1" }]);
-    expect(text(await dm("sub-accept", askId, sub.id))).toContain("You're in");
+    expect(text(await dm("sub-accept", askId, sub.id))).toContain(
+      "you are playing",
+    );
   });
 
   it("two taps of Ask all with the same delivery start one ask", async () => {
@@ -417,27 +416,6 @@ describe("one name for how an ask ended", () => {
 });
 
 describe("the sub-ask DM", () => {
-  it("reads the spot, the team and the game's local day and time", () => {
-    // 2030-01-12 05:00 UTC is Fri 9:00 PM in Los Angeles.
-    const startsAt = Date.UTC(2030, 0, 12, 5) / 1000;
-    expect(localWhen(startsAt, "America/Los_Angeles")).toBe("Fri 9:00 PM");
-    const message = askMessage(guildId, "a1", {
-      starts_at: startsAt,
-      zone: "America/Los_Angeles",
-      state: "asking",
-      team: "Ice Owls",
-      kind: "skater",
-      position: "W",
-    });
-    expect(JSON.stringify(message)).toContain(
-      "Wing for Ice Owls, Fri 9:00 PM?",
-    );
-    expect(
-      localWhen(Date.UTC(2030, 0, 12, 20, 5) / 1000, "America/Los_Angeles"),
-    ).toBe("Sat 12:05 PM");
-    expectRich(message);
-  });
-
   it("a tap after the ask expired edits the DM to its outcome, with no buttons", async () => {
     const askId = await started();
     await inServer((sql) =>
@@ -445,7 +423,7 @@ describe("the sub-ask DM", () => {
     );
     const late = await dm("sub-accept", askId, SUBS[0].discord);
     expect((late as unknown as { type: number }).type).toBe(7);
-    expect(text(late)).toContain("Ask expired");
+    expect(text(late)).toContain("never mind");
     expect(text(late)).not.toContain("sub-accept");
     expect(await seats()).toEqual([]);
   });
@@ -456,13 +434,13 @@ describe("the sub-ask DM", () => {
       type: number;
     };
     expect(one.type).toBe(7);
-    expect(text(one)).toContain("You're in");
+    expect(text(one)).toContain("you are playing");
     await dm("sub-accept", askId, SUBS[0].discord);
     expect(await seats()).toEqual([
       { person_id: "s1", guest: 1, version: expect.any(Number) },
     ]);
     const late = await dm("sub-accept", askId, SUBS[1].discord);
-    expect(text(late)).toContain(SPOT_TAKEN);
+    expect(text(late)).toContain("the spot is filled");
     expect(text(late)).not.toContain("sub-accept");
     expect((await seats()).map((row) => row.person_id)).toEqual(["s1"]);
   });
@@ -474,8 +452,10 @@ describe("the sub-ask DM", () => {
       dm("sub-accept", askId, SUBS[1].discord),
     ]);
     const shown = [text(a), text(b)];
-    expect(shown.filter((t) => t.includes("You're in"))).toHaveLength(1);
-    expect(shown.filter((t) => t.includes(SPOT_TAKEN))).toHaveLength(1);
+    expect(shown.filter((t) => t.includes("you are playing"))).toHaveLength(1);
+    expect(shown.filter((t) => t.includes("the spot is filled"))).toHaveLength(
+      1,
+    );
     expect(await seats()).toHaveLength(1);
   });
 
@@ -496,14 +476,14 @@ describe("the sub-ask DM", () => {
       dm("sub-accept", ask, SUBS[0].discord),
       dm("sub-accept", ask, SUBS[0].discord),
     ]);
-    expect(text(first)).toContain("You're in");
+    expect(text(first)).toContain("you are playing");
     expect(await mine()).toEqual({
       status: "in",
       reconfirm: 0,
       version: before.version + 1,
     });
     expect(text(await dm("sub-decline", ask, SUBS[0].discord))).toContain(
-      "You're out",
+      "knows you can't play",
     );
     expect(await mine()).toMatchObject({ status: "out", reconfirm: 0 });
   });
@@ -520,10 +500,10 @@ describe("the sub-ask DM", () => {
   it("declined then tapped I'm in stays passed", async () => {
     const askId = await started();
     expect(text(await dm("sub-decline", askId, SUBS[0].discord))).toContain(
-      "Passed",
+      "knows you can't play",
     );
     const again = await dm("sub-accept", askId, SUBS[0].discord);
-    expect(text(again)).toContain("Passed");
+    expect(text(again)).toContain("knows you can't play");
     expect(await seats()).toEqual([]);
   });
 
@@ -680,13 +660,13 @@ it("lets a sub answer for themselves after a Captain answered for them", async (
   await noted(askId, "accept");
   expect(await asks()).toMatchObject([{ state: "filled" }]);
   expect(text(await dm("sub-decline", askId, SUBS[0].discord))).toContain(
-    "You're out",
+    "knows you can't play",
   );
   expect(await seats()).toEqual([]);
   expect(await asks()).toMatchObject([{ state: "asking" }]);
   // Their no is theirs now, and stands.
   expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
-    "Passed",
+    "knows you can't play",
   );
   expect(await seats()).toEqual([]);
 });
@@ -695,15 +675,15 @@ it("takes a sub's yes in the message after a no said for them", async () => {
   const askId = await started("ask-order");
   await noted(askId, "decline");
   expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
-    "You're in",
+    "you are playing",
   );
   expect(await seats()).toMatchObject([{ person_id: "s1", guest: 1 }]);
 });
 
 it.each([
-  ["filled", "The spot is filled"],
-  ["stopped", "Ask stopped"],
-  ["ended", "Ask expired"],
+  ["filled", "the spot is filled"],
+  ["stopped", "never mind"],
+  ["ended", "never mind"],
 ])(
   "says what became of an ask that %s when a sub taps I'm in after a no said for them",
   async (state, word) => {
@@ -712,7 +692,7 @@ it.each([
     await inServer((sql) => sql.exec("UPDATE sub_asks SET state = ?", state));
     const late = text(await dm("sub-accept", askId, SUBS[0].discord));
     expect(late).toContain(word);
-    expect(late).not.toContain("Passed");
+    expect(late).not.toContain("knows you can't play");
     expect(await seats()).toEqual([]);
   },
 );
@@ -722,7 +702,7 @@ it("says what became of a closed ask to a sub who had passed", async () => {
   await dm("sub-decline", askId, SUBS[0].discord);
   await dm("sub-accept", askId, SUBS[1].discord);
   expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
-    SPOT_TAKEN,
+    "the spot is filled",
   );
 });
 
@@ -737,13 +717,13 @@ it("sends a new request to a sub who tapped I'm in on a filled spot that opens a
   });
   await dm("sub-accept", askId, first.discord);
   expect(text(await dm("sub-accept", askId, second.discord))).toContain(
-    SPOT_TAKEN,
+    "the spot is filled",
   );
   await dm("sub-decline", askId, first.discord);
   const again = await dmFor(second.discord);
   expect(again).toMatchObject({ id: `${went}:2`, ready: "send" });
   expect(again?.message).toContain("sub-accept");
   expect(text(await dm("sub-accept", askId, second.discord))).toContain(
-    "You're in",
+    "you are playing",
   );
 });

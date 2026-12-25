@@ -8,7 +8,7 @@ import { parseLocalTime } from "../src/local-time";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Interaction, Message, ModalComponent } from "../src/protocol";
 import { keyOf } from "../src/team/coaching/discord-controls";
-import { practiceState } from "../src/team/coaching/practice";
+import { applyPractice, practiceState } from "../src/team/coaching/practice";
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { topics } from "../src/team/coaching/topics";
 import { parseTeamId } from "../src/team/discord";
@@ -95,18 +95,17 @@ async function seed() {
     }
   });
 }
+const reader = (member = me, staff = false) => ({
+  rankRoles: { captainRoleId: captainRole, alternateRoleId: alternateRole },
+  teamId: team,
+  userId: member.user.id,
+  personId: member === peer ? "p1" : "p0",
+  staff,
+  now: current(),
+  priorities: [],
+});
 const state = (member = me, staff = false) =>
-  db((sql) =>
-    practiceState(sql, {
-      rankRoles: { captainRoleId: captainRole, alternateRoleId: alternateRole },
-      teamId: team,
-      userId: member.user.id,
-      personId: member === peer ? "p1" : "p0",
-      staff,
-      now: current(),
-      priorities: [],
-    }),
-  );
+  db((sql) => practiceState(sql, reader(member, staff)));
 type Option = { label: string; value: string; description?: string };
 type Control = {
   label?: string;
@@ -259,21 +258,27 @@ function form(page: Page, fields: Record<string, string>, member = me) {
 const logForm = (page: Page, member = me) => {
   expect(page.type).toBe(9);
   const fields = page.data.components as unknown as {
-    component: { custom_id: string; options: { value: string }[] };
+    component: {
+      type: number;
+      custom_id: string;
+      options: { value: string }[];
+    };
   }[];
   return press(
     String(page.data.custom_id),
     member,
     undefined,
     64,
-    fields.map(({ component }) => ({
-      type: 18,
-      component: {
-        type: 22,
-        custom_id: component.custom_id,
-        values: component.options.map((o) => o.value),
-      },
-    })),
+    fields
+      .filter(({ component }) => component.type === 22)
+      .map(({ component }) => ({
+        type: 18,
+        component: {
+          type: 22,
+          custom_id: component.custom_id,
+          values: component.options.map((o) => o.value),
+        },
+      })),
   );
 };
 /** Submits "Share the plan" with these people picked. */
@@ -633,6 +638,27 @@ describe("Private training in Discord", () => {
     );
     expect((await state()).log).toHaveLength(0);
   });
+  it("starts five long notes in one list and shows a whole one on its own page", async () => {
+    await seed();
+    const note = "*".repeat(300);
+    await db((sql) => {
+      for (let n = 0; n < 6; n++)
+        applyPractice(sql, reader(), n, {
+          op: "complete",
+          people: 1,
+          goalie: false,
+          drills: [8],
+          feel: 1,
+          note,
+        });
+    });
+    // `handle` holds every message to what Discord takes.
+    const list = await click(`${personal}-log`);
+    expect(list.text.match(/Ask me again next week/g)).toHaveLength(5);
+    expect(list.text).toContain(`${"\\*".repeat(100)}…`);
+    const entry = await choose(list, "Open one");
+    expect(entry.text).toContain("\\*".repeat(300));
+  });
 });
 
 describe("Practice sessions in Discord", () => {
@@ -934,8 +960,18 @@ describe("Ice plans from Discord", () => {
     const session = await state();
     for (let i = 1; i < (session.plan?.drills.length ?? 0); i++)
       now = await click(now.id("Done, next drill"));
-    const result = await handle(logForm(await click(now.id("Log it"))));
+    const form = await click(now.id("Log it"));
+    expect(form.data.components).toHaveLength(3);
+    const sent = logForm(form);
+    (sent.data as { components: unknown[] }).components.push(
+      { type: 18, component: { type: 21, custom_id: "feel", value: "2" } },
+      { type: 18, component: { type: 4, custom_id: "note", value: "Head up" } },
+    );
+    const result = await handle(sent);
     expect(result.text).toContain("Tuesday is logged");
+    expect(result.text).toContain("Getting there");
+    expect(result.text).toContain("Head up");
+    expect((await state()).log[0]).toMatchObject({ feel: 2, note: "Head up" });
     expect((await state()).log[0]).toMatchObject({
       people: 3,
       goalie: true,
@@ -1201,9 +1237,11 @@ describe("Ice plans from Discord", () => {
   const ticked = (page: Page) =>
     (
       page.data.components as unknown as {
-        component: { options: { default?: boolean }[] };
+        component: { type: number; options: { default?: boolean }[] };
       }[]
-    ).flatMap(({ component }) => component.options.map((o) => !!o.default));
+    )
+      .filter(({ component }) => component.type === 22)
+      .flatMap(({ component }) => component.options.map((o) => !!o.default));
   const running = async () => {
     await build("2s", "40");
     return click((await click(`${personal}-plan`)).id("Start"));

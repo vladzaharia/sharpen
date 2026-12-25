@@ -38,6 +38,12 @@
     min-inline-size: 0;
     margin: 0;
   }
+  /* On a wide window the action stands right behind the words. */
+  @media (min-width: 48em) {
+    .shell-signal[data-where="head"] > p {
+      flex: 0 1 auto;
+    }
+  }
   .shell-signal b {
     font: inherit;
   }

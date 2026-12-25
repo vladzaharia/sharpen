@@ -677,6 +677,7 @@ import {
 } from "./team/message";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
+import { forgetKeptFor } from "./team/nudges";
 import {
   declineOffer,
   gameDayWithOffer,
@@ -1835,9 +1836,10 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Player not found.");
     const guildId = this.serverId();
     // The deletion runs first; the audit row records only one that happened, naming the person by id.
-    const forgotten = this.ctx.storage.transactionSync(() =>
-      forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000)),
-    );
+    const forgotten = this.ctx.storage.transactionSync(() => {
+      forgetKeptFor(this.leagueCore(), personId);
+      return forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000));
+    });
     if (!forgotten) throw new InputError("Nothing to forget here.");
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
       { operatorId, action: "forget", guildId, detail: personId },
@@ -6825,16 +6827,30 @@ export class Workshop extends DurableObject<Env> {
       };
       let cached = false;
       try {
+        // A request is queued empty: it is built first, so that its picture is drawn with it.
+        if (notice.message === "{}") {
+          notice.module.noticeReady?.({ storage: this.ctx.storage }, notice.id);
+          notice.message =
+            sql
+              .exec<{ message: string }>(
+                "SELECT message FROM notices WHERE id = ?",
+                notice.id,
+              )
+              .toArray()[0]?.message ?? notice.message;
+        }
         // The picture is made before anything is checked or sent; making it may have let other work in.
-        const spec = (JSON.parse(notice.message) as Message).pictures?.[0];
-        const drawn = await postPicture(
+        let spec = (JSON.parse(notice.message) as Message).pictures?.[0];
+        const first = await postPicture(
           core,
           NOTICES,
           spec,
           drawings,
           this.ctx.exports.Pictures as unknown as Painter,
         );
-        if (drawn === "later") continue;
+        if (first === "later") continue;
+        let drawn = first;
+        // Drawn after the check, so the check is made again before the send.
+        let drawnLate = false;
         if (spec) {
           const kept = sql
             .exec<{ message: string }>(
@@ -6898,6 +6914,22 @@ export class Workshop extends DurableObject<Env> {
                 notice.id,
               )
               .toArray()[0]?.message ?? notice.message;
+          // Queued without its message: the picture of the rebuilt one is drawn now.
+          if (!spec) {
+            spec = (JSON.parse(notice.message) as Message).pictures?.[0];
+            if (spec) {
+              const made = await postPicture(
+                core,
+                NOTICES,
+                spec,
+                drawings,
+                this.ctx.exports.Pictures as unknown as Painter,
+              );
+              if (made === "later") continue;
+              drawn = made;
+              drawnLate = true;
+            }
+          }
         }
         // A notice that edits a sent DM goes to that message, never as a new one.
         const target = notice.module.noticeEdit?.(
@@ -6975,11 +7007,13 @@ export class Workshop extends DurableObject<Env> {
                 : noticeSaid(this.ctx.storage, notice.id),
             )
           : notice.id.slice(-25);
-        // During channel creation a sender can be blocked, a player can leave
-        // the team, a game can move or the rink can post an official locker room.
+        // While the picture was drawn or the channel made, a player can answer,
+        // turn messages off or leave the team, a sender can be blocked, a game
+        // can move or the rink can post an official locker room.
         if (
           notice.team &&
-          (notice.id.startsWith("sub:") ||
+          (drawnLate ||
+            notice.id.startsWith("sub:") ||
             notice.id.startsWith("ca:") ||
             notice.id.includes(":answered:") ||
             notice.id.includes(":moved:") ||

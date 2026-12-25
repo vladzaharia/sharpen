@@ -59,8 +59,12 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   else await block("sessions");
   const pick = paired ? "Give and go" : basics.title;
   // A row of the list is named by its whole line; one on the home, by its title.
-  if (tier === "plus") await button(new RegExp(`^${pick} `)).click();
-  else await button(pick).click();
+  if (tier === "plus") {
+    // The session that leads the library stands over the list, not in it.
+    await button("See drills").waitFor();
+    const row = button(new RegExp(`^${pick} `));
+    await ((await row.count()) ? row : button("See drills")).click();
+  } else await button(pick).click();
   await heading(pick);
   await button("Back").click();
   if (tier !== "plus") {

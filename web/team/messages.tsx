@@ -35,7 +35,12 @@ function span(minutes: number) {
   return plural(minutes, "minute");
 }
 
-const GAMEDAY = { noon: "At noon", "3h": "3 hours before", off: "Off" };
+/** "3h" is a choice saved before; it sends what "noon" does. */
+const GAMEDAY = {
+  noon: "90 minutes before",
+  "3h": "90 minutes before",
+  off: "Off",
+};
 
 /** One word list for a setting, shared by the team panel and the defaults. */
 export const describe = {
@@ -182,10 +187,12 @@ export function MessageFields({
           label={MESSAGE_CHOICE.gameday}
           value={values.gameday}
           onValueChange={set("gameday")}
-          options={Object.entries(GAMEDAY).map(([value, label]) => ({
-            value,
-            label,
-          }))}
+          options={[values.gameday === "3h" ? "3h" : "noon", "off"].map(
+            (value) => ({
+              value,
+              label: GAMEDAY[value as keyof typeof GAMEDAY],
+            }),
+          )}
         />
         {lineupEnabled && (
           <SelectField

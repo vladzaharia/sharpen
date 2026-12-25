@@ -9,6 +9,7 @@ import {
   installPhone,
   onAccount,
   phoneAgenda,
+  task,
   userAgent,
   watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
@@ -271,10 +272,7 @@ export async function run(h, size) {
     // Below the desktop width it stands behind Details.
     if (size[1] < 1100) await button(page, "Details").click();
     await button(page, "Team schedule").click();
-    const sheet = page.getByRole("dialog", {
-      name: "Team schedule",
-      exact: true,
-    });
+    const sheet = task(page, "Team schedule");
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();
     await button(sheet, "Add to calendar").waitFor();
     await button(sheet, "Follow team").waitFor();
@@ -322,8 +320,10 @@ export async function run(h, size) {
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     }
-    const local = page.getByRole("dialog");
-    const named = (name) => page.getByRole("dialog", { name, exact: true });
+    const local = page
+      .getByRole("dialog")
+      .or(page.locator("section.shell-side--task"));
+    const named = (name) => task(page, name);
     // Below the desktop width the settings are a sheet again once a part is shut.
     await closeSettings(page);
     await (await openPhoneRows(await openAccount(page)))
@@ -346,6 +346,11 @@ export async function run(h, size) {
     for (const kind of ["Public ice", "Sharpening", "Confirmed plans only"])
       assert.equal(await local.getByText(kind, { exact: true }).count(), 0);
     await page.keyboard.press("Escape");
+    // From a tablet up the choices are a step, and one press goes one step back.
+    if (size[0] !== "phone") {
+      await button(local, "Calendar choices").waitFor();
+      await page.keyboard.press("Escape");
+    }
     await named("Calendar sync").waitFor({ state: "hidden" });
 
     if (size[0] === "phone") {

@@ -66,10 +66,8 @@ import {
   dmSubject,
   dutyDmAction,
   dutyMessage,
-  gameDayMessage,
   lineupChangedMessage,
   movedMessage,
-  nudgeMessage,
   queueTestDm,
 } from "./dm-messages";
 import {
@@ -92,7 +90,8 @@ import {
   skipGames,
   skipModal,
 } from "./my-games";
-import { cardUrl, isToday } from "./nudges";
+import { nightMessage } from "./night-dm";
+import { askedMessage, cardUrl, isToday, redrawAsked } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer, dropOutSpot, type ShownOffer } from "./offer-store";
 import { personOf } from "./positions";
@@ -1063,9 +1062,12 @@ function record(context: TeamContext, gameId: string, change: Change) {
           ),
         );
       gameOffer = result?.offer ?? null;
+      if (kind === "ga")
+        return { askedFor: i.message?.id ?? "", by: seat.personId };
       return {
         gameDayFor: JSON.stringify([guildId, gameId, seat.personId]),
-        nudge: kind !== "gd" && kind !== "lc",
+        asked: kind !== "gd" && kind !== "lc",
+        plain: !kind,
       };
     }
     // The ticket shows the answer. Only what it cannot say is said beside it, to this player alone.
@@ -1121,6 +1123,24 @@ function record(context: TeamContext, gameId: string, change: Change) {
     recordOnce,
   );
   if ("myGamesFor" in receipt) return myGamesView(context, receipt);
+  if ("askedFor" in receipt) {
+    const data =
+      context.dm && standing(context, context.actor)?.personId === receipt.by
+        ? redrawAsked(
+            core,
+            context.actor.id ?? "",
+            receipt.askedFor ?? "",
+            gameId,
+            Math.floor(Date.now() / 1000),
+          )
+        : undefined;
+    return data
+      ? {
+          type: 7,
+          data: withOffer(data, context, gameOffer, Date.now() / 1000),
+        }
+      : refuse("Game unavailable", refusalRows(context.dm));
+  }
   if ("ticketFor" in receipt) {
     const game = find(sql, gameId);
     const shown = game && gameTicket(core, game, Date.now() / 1000);
@@ -1153,17 +1173,18 @@ function record(context: TeamContext, gameId: string, change: Change) {
   const room = teamRoom(sql, gameId, now);
   if (!room) return refuse("Game unavailable", refusalRows(context.dm));
   const mine = answerAndPlace(sql, game.id, seat.personId);
-  const data = receipt.nudge
-    ? nudgeMessage(game, guildId, mine, room)
-    : gameDayMessage(
-        game,
-        guildId,
-        cardUrl(core, guildId, game.id),
-        mine,
-        publishedSpot(sql, game.id, seat.personId),
+  // A reminder from before games were asked about together is drawn as that ask. Whoever is In for its one game keeps
+  // that game's ticket, which has the buttons for being late and for dropping out.
+  const data =
+    (receipt.asked &&
+      !(receipt.plain && mine?.status === "in" && !mine.place) &&
+      askedMessage(
+        core,
+        context.actor.id ?? "",
+        [{ game_id: gameId, asked: "" }],
         now,
-        room,
-      );
+      )) ||
+    nightMessage(core, game, seat.personId, { mine, now, room });
   return { type: 7, data: withOffer(data, context, gameOffer, now) };
 }
 
@@ -1554,7 +1575,7 @@ const dutyDm =
           }
         return {
           type: 7,
-          data: dutyMessage(game, guildId, duty, undefined, outcome),
+          data: dutyMessage(game, guildId, duty, outcome),
         };
       },
     );

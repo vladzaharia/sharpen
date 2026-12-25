@@ -17,12 +17,12 @@ import {
   LINEUP_METHOD_LABEL,
   SUB_LIST,
 } from "../../../../src/copy";
-import { Task } from "../../../shell/side";
 import { LineupOptions } from "../../../team/lineup-options";
 import { scopedSearch } from "../../../workspace";
 import { RallyActions } from "../../device/phone";
 import { DraftCheck } from "../../hone/draft";
 import { SHARE_LINK, useSharePage } from "../../page-actions";
+import { SteppedTask } from "../../step";
 import type { ScreenProps } from "../frame";
 import { methodOp, moveOp } from "../lineup-model";
 import type { LineupState } from "./state";
@@ -55,7 +55,7 @@ export function LineupSetup({
       ? LINEUP_METHOD_HELD_SAVING
       : null;
   return (
-    <Task title="Lineup setup" paint="black" onClose={onClose}>
+    <SteppedTask title="Lineup setup" paint="black" onClose={onClose}>
       <div className="rally-board__setup">
         {method && (
           <LineupOptions
@@ -182,6 +182,6 @@ export function LineupSetup({
         )}
         {page?.dialog}
       </div>
-    </Task>
+    </SteppedTask>
   );
 }

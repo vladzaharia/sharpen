@@ -3,6 +3,20 @@
     display: grid;
     gap: 16px;
   }
+  /* On a phone the number and the button stand in the first window together. */
+  @media (max-width: 1099.98px) {
+    .stride-register__foot {
+      position: sticky;
+      z-index: 2;
+      inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+      padding: 12px var(--pad-r) 12px var(--pad);
+      background: var(--ground);
+    }
+  }
   .stride-register .field-hint {
     margin-block-start: 8px;
   }

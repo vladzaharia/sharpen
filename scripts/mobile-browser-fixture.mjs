@@ -34,6 +34,16 @@ export const userAgent = (product, platform) =>
 export const button = (where, name) =>
   where.getByRole("button", { name, exact: true });
 
+/** A task by its name: the side pane from 1100 px, a sheet below. */
+export const task = (page, name) =>
+  page
+    .getByRole("dialog", { name, exact: true })
+    .or(
+      page
+        .locator("section.shell-side--task")
+        .and(page.getByRole("region", { name, exact: true })),
+    );
+
 /** Where focus lands on the account page: its title in the side, inside it as a sheet. */
 export const onAccount = (page) => {
   const name = { name: "Account", exact: true };
@@ -171,7 +181,7 @@ export async function accountControls(page, shot) {
 /** The sheet of what this phone offers the app: search, and widgets on Android. */
 export async function phoneFeatures(page, shot) {
   await button(page, "Phone features").click();
-  const features = page.getByRole("dialog", { name: "Phone features" });
+  const features = task(page, "Phone features");
   const search = features.getByRole("switch", {
     name: "Find rinks and rules in phone search",
   });

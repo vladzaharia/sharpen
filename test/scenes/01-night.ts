@@ -123,6 +123,28 @@ const room =
       );
       refreshRoom(sql, gameId);
     });
+/** Pucks on Moreau, and the plan Hollander saved for Tuesday. */
+const planned: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    const now = Math.floor(Date.now() / 1000);
+    saveDutiesOn(sql, TEAM, ["pucks"], now);
+    setDuty(
+      sql,
+      { personId: "Hollander", rank: () => "captain" },
+      "practice",
+      "pucks",
+      "Moreau",
+      now,
+    );
+    sql.exec(
+      `INSERT INTO hone_skates (id,team_id,owner,owner_person,staff,plan,at)
+       SELECT 'tuesday', ?1, discord_id, person_id, 1, ?2, 0
+       FROM profiles WHERE person_id='Hollander'`,
+      TEAM,
+      JSON.stringify({ on: clock("2026-12-29T20:15"), drills: [0, 1, 2] }),
+    );
+    sql.exec("INSERT INTO hone_skaters VALUES ('tuesday','Moreau')");
+  });
 /** A sub goalie who was asked and said yes. */
 const cole: Add = (bench) =>
   bench.inServer((_, sql) => {
@@ -153,6 +175,9 @@ const posted = (bench: Bench) => [
 const both = async (bench: Bench) => posted(bench);
 const second = async (bench: Bench) => posted(bench).at(-1) as Out;
 const reply = async (bench: Bench) => bench.out.at(-1) as Out;
+/** The latest direct message Moreau has. */
+const direct = async (bench: Bench) =>
+  bench.out.findLast((out) => out.reader === "Moreau" && !out.private) as Out;
 const later =
   (local: string, ...adds: Add[]): Add =>
   async (bench) => {
@@ -318,5 +343,28 @@ export default [
     "02",
     "The room is known",
     practice(later("2026-12-29T19:20", room("3", "practice"))),
+  ),
+  scene(
+    "01",
+    "Your night",
+    lined(room("3"), later("2026-12-17T20:00")),
+    direct,
+  ),
+  scene(
+    "01",
+    "The room changes",
+    lined(
+      room("3"),
+      later("2026-12-17T20:00"),
+      later("2026-12-17T21:02", room("5")),
+      later("2026-12-17T21:05"),
+    ),
+    direct,
+  ),
+  scene(
+    "02",
+    "Your night",
+    practice(planned, later("2026-12-29T18:45", room("3", "practice"))),
+    direct,
   ),
 ] satisfies Scene[];

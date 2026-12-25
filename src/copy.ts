@@ -510,9 +510,6 @@ export const GAME_SAVED = "Game saved";
 export const GAME_CANCEL_TELLS =
   "The card shows Cancelled and players who are In or Maybe get a message";
 
-/** How a message names a manager who acted for a player. */
-export const A_MANAGER = "a manager";
-
 /** Refusals for answering a game. */
 export const PLAYER_NAME_MAX = 60;
 /** Players a team may add by hand. */
@@ -629,7 +626,7 @@ export const MESSAGE_CHOICE = {
   openDays: "Players get the Who's in card",
   pingRole: "Mention team roles in the game post",
   nudge: "Nudge players who haven't answered",
-  gameday: "Players get a game-day reminder",
+  gameday: "Players who are in get their ticket",
   lineup: "Players get the lineup",
   lineupByHand: "By Captain or Alternate",
   minimum: "Players needed to play",
@@ -2186,3 +2183,14 @@ export const couldntLoad = (what: string) => `Couldn’t load ${what}`;
 
 /** Front Office: many sessions at once, from pasted lines or a file. */
 export const ADD_SESSIONS_FROM_FILE = "Add sessions from a file";
+/** How a logged session went, by the number the log keeps. */
+export const HOW_IT_WENT = "How it went";
+export const FEELS = {
+  3: "Got it",
+  2: "Getting there",
+  1: "Ask me again next week",
+} as const;
+export const ONLY_YOU_SEE_IT = "Only you see it";
+/** The longest note a logged session keeps. */
+export const LOG_NOTE_MAX = 300;
+export const NOTE_OFFLINE = "No signal. Try again.";
