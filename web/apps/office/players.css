@@ -301,7 +301,7 @@
   }
 
   /* The word is a press of its own, as large as a finger where one points. */
-  .office-person__word {
+  .office-players .office-person__word {
     position: relative;
     min-block-size: 0;
     padding: 0;
@@ -313,7 +313,7 @@
     text-underline-offset: 3px;
     cursor: pointer;
   }
-  .office-person__word::after {
+  .office-players .office-person__word::after {
     content: "";
     position: absolute;
     inset: -8px -4px;
