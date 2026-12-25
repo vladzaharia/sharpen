@@ -16,7 +16,7 @@ from typing import NamedTuple
 from .form import MAX_ID, RATE, Fill, Shift, Side
 from .judge import GameRecord, Shown, Spot
 
-ENOUGH = 4  # Readings of one number in a shift before it is carried.
+ENOUGH = 84  # How sure the readings of a shift must be together before its number is carried.
 HIM = 90  # From here on a seen moment is right 95 times out of 100.
 
 
@@ -45,6 +45,19 @@ class Said(NamedTuple):
     read: bool  # Read around this very moment, not carried here.
     # The numbers it lies between: it is nobody's, and both are to be protected.
     between: tuple[int, ...]
+
+
+def together(sures: Iterable[float]) -> float:
+    """How sure several looks at one number are, 0 to 1: all of them would have to be wrong."""
+    doubt = 1.0
+    for sure in sures:
+        doubt *= 1 - sure
+    return 1 - doubt
+
+
+def enough(sures: Iterable[float]) -> bool:
+    """Whether a number read so surely is carried over the whole shift."""
+    return together(sures) >= ENOUGH / 100
 
 
 class _Worn(NamedTuple):
@@ -78,7 +91,7 @@ def _worn(rows: list[NumberRow]) -> _Worn:
     if any(r.number is None for r in rows):
         return _Worn([], None)
     rows = sorted(rows, key=lambda r: (r.first, r.path))
-    if len({r.number for r in rows}) != 1 or sum(r.reads for r in rows) < ENOUGH:
+    if len({r.number for r in rows}) != 1 or not enough([r.sure / 100 for r in rows]):
         return _Worn(rows, None)
     return _Worn(rows, max(rows, key=lambda r: r.reads))
 

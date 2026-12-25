@@ -310,10 +310,10 @@ class FormTests(unittest.TestCase):
                     for at, spots in looks[100 * n : 100 * n + 100]
                 ]
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
-            reads = {1: [(12.345 + 0.2 * n, 97) for n in range(9)]}
+            reads = {1: [(12.345 + 0.2 * n, 97, 0.96) for n in range(9)]}
             head, numbers = build(index, folder, _rink(), of, {}, reads)
             out = folder / "record"
-            self.assertEqual(numbers, [(1, 97, 1, 9, 92, 123, 139)])
+            self.assertEqual(numbers, [(1, 97, 1, 5, 99, 123, 139)])
             # The single readings are for the shifts and stay out of the files.
             for file in out.rglob("*.gz"):
                 self.assertNotIn(b"12.345", gzip.decompress(file.read_bytes()))

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 import random
-from bisect import bisect_right
+from bisect import bisect_right, insort
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -25,12 +25,13 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from .carry import ENOUGH, NumberRow
+from .carry import NumberRow, enough, together
 from .form import MINUTE, RATE, Fill, Kind, Look, PathMinute, PathRow, Shift, Side
 
 type Floats = NDArray[np.float64]
-# Path to its readings: film seconds and the number, believed or not.
-type Reads = Mapping[int, Iterable[tuple[float, int]]]
+# Path to its readings: film seconds, the number, and how sure the reader is, 0 to 1.
+type Reads = Mapping[int, Iterable[tuple[float, int, float]]]
+type Read = tuple[int, int, float]  # The same by moments of the game.
 type Name = tuple[Side, int | None]
 
 STEP = 3.2  # Feet in a tenth of a second. Nobody skates faster.
@@ -51,10 +52,13 @@ _ALONE, _APART = 0.6, 100.0  # How much a number seen elsewhere at that moment c
 _BARE = 0.01  # A player whose side nobody could tell for long.
 _STRANGER, _ODD = 0.01, 0.002  # An unknown player reads as a new number, or as a known one.
 _ROSTER = 0.7
-# How often so many agreeing readings are right.
-_RIGHT = ((1, 0.35), (2, 0.55), (3, 0.72), (5, 0.86), (9, 0.92), (20, 0.94))
+_OLD = 0.6  # Six such readings are as sure as the number a path of an old replay carries.
+_EACH = 1.0  # What a further reading in the same look counts.
+_SLIP = 0.04  # A whole look at somebody that shows another one, however sure the reader.
+_LISTED = 2.5  # So many sure readings bring a number onto the list of this film.
 _ALIKE = {frozenset(p) for p in "08 17 27 38 39 49 56 58 59 68 89 69 35 23 14 47".split()}
-_SECOND = 20  # Agreeing readings that make another number somebody else.
+_SECOND = 0.97  # A look this sure of another number is somebody else.
+_PART = 0.9  # Two looks this sure of different numbers: the path may have changed hands.
 _MET = 0.2  # Two boxes that share this much have met.
 
 
@@ -78,7 +82,7 @@ class Walk:
     kind: Kind = "unknown"
     side: Side = None
     sure: float = 0.0
-    reads: list[tuple[int, int]] = field(default_factory=list)
+    reads: list[Read] = field(default_factory=list)
     closed: bool = False
 
 
@@ -92,7 +96,7 @@ class Piece:
     x: Floats
     y: Floats
     how: str
-    reads: list[tuple[int, int]]
+    reads: list[Read]
 
 
 class Meeting(NamedTuple):
@@ -103,15 +107,18 @@ class Meeting(NamedTuple):
 
 
 class Burst(NamedTuple):
+    """One look at a back: its readings, no two within 0.3 seconds, and what they say together."""
+
     first: int
     last: int
     number: int
-    reads: int
+    sure: float
+    reads: list[Read]
 
 
-def _looks_at(reads: Iterable[tuple[int, int]]) -> list[list[tuple[int, int]]]:
-    """Readings close in time are one look at a back: they are right or wrong together."""
-    out: list[list[tuple[int, int]]] = []
+def _looks_at(reads: Iterable[Read]) -> list[list[Read]]:
+    """Readings close in time are one look at a back."""
+    out: list[list[Read]] = []
     for read in sorted(reads):
         if out and read[0] - out[-1][-1][0] <= 3 * RATE:
             out[-1].append(read)
@@ -120,15 +127,41 @@ def _looks_at(reads: Iterable[tuple[int, int]]) -> list[list[tuple[int, int]]]:
     return out
 
 
-def bursts(reads: Iterable[tuple[int, int]]) -> list[Burst]:
-    return [
-        Burst(b[0][0], b[-1][0], *Counter(n for _, n in b).most_common(1)[0])
-        for b in _looks_at(reads)
-    ]
+def _single(look: list[Read]) -> list[Read]:
+    """The surest reading of any 0.3 seconds: closer ones see the same picture."""
+    kept: dict[int, Read] = {}
+    for read in sorted(look, key=lambda r: (-r[2], r[0])):
+        if not any(read[0] + k in kept for k in range(-2, 3)):
+            kept[read[0]] = read
+    return [kept[m] for m in sorted(kept)]
 
 
-def right(reads: int) -> float:
-    return next(p for n, p in reversed(_RIGHT) if reads >= n)
+def _worth(look: list[Read]) -> dict[int, float]:
+    """For each number how much its readings weigh, in log odds."""
+    out: dict[int, float] = defaultdict(float)
+    for _, n, sure in look:
+        out[n] += math.log1p(sure / (1 - min(sure, 0.995)))
+    return out
+
+
+def said_of(look: list[Read], number: int) -> float:
+    """How sure a look is of this number, 0 to 1: the reader's own scale on public film."""
+    worth = _worth(look)
+    best, rest = worth.get(number, 0.0), max((v for n, v in worth.items() if n != number), default=0.0)
+    if best <= rest:
+        return 0.0
+    score = 0.727 + 2.025 * math.log(best + 0.05) - 1.775 * rest / (best + 0.05)
+    return 1 / (1 + math.exp(-(score - 0.291 * (number < 10))))
+
+
+def bursts(reads: Iterable[Read]) -> list[Burst]:
+    out = []
+    for look in _looks_at(reads):
+        kept, worth = _single(look), _worth(look)
+        kept_worth = _worth(kept)
+        number = max(sorted(kept_worth), key=lambda n: (kept_worth[n], worth[n]))
+        out.append(Burst(look[0][0], look[-1][0], number, said_of(kept, number), kept))
+    return out
 
 
 def _taken(wrong: int, true: int) -> float:
@@ -145,13 +178,13 @@ def _roster(walks: list[Walk]) -> Row:
     worth: dict[Name, float] = defaultdict(float)
     for w in sorted(walks, key=lambda w: w.side is None):
         for b in bursts(w.reads) if not w.closed else ():
-            if b.reads >= 3:
+            if b.sure >= 0.5:
                 # Nobody knows the side: that of a player of this number, or either.
                 both: tuple[Side, ...] = ("a", "b")
                 sides = (w.side,) if w.side else [s for s in both if (s, b.number) in worth] or both
                 for s in sides:
-                    worth[s, b.number] += right(b.reads) * min(b.reads, 20)
-    least = max(5.0, 0.03 * max(worth.values(), default=0))
+                    worth[s, b.number] += b.sure * min(sum(r[1] == b.number for r in b.reads), 10)
+    least = max(_LISTED, 0.03 * max(worth.values(), default=0))
     ids: list[Name] = sorted(
         (i for i, v in worth.items() if v >= least), key=lambda i: (i[0] or "", i[1] or 0)
     )
@@ -173,23 +206,39 @@ def _of_side(w: Walk, row: Row) -> Floats:
     return np.array([math.log(p if s == w.side else 1 - p if s else 0.03) for s, _ in row.ids])
 
 
-def _of_reads(reads: list[tuple[int, int]], closed: bool, row: Row) -> Floats:
+def _of_reads(reads: list[Read], closed: bool, row: Row) -> Floats:
+    """What the readings of a piece say of every name.
+
+    Each reading counts with the reader's own certainty. A whole look may still
+    show somebody else, so a look alone never says more than _SLIP allows.
+    """
     if closed:  # Somebody who was forgotten: no number may ever reach them.
         return np.array([0.0 if n is None else -60.0 for _, n in row.ids])
     out = np.zeros(len(row.ids))
     for b in bursts(reads):
-        r = right(b.reads)
-        out += np.log(
-            [
-                (r if n == b.number else (1 - r) * _taken(b.number, n))
-                if n is not None
-                else max(_ODD, (1 - r) * 0.03)
-                if b.number in row.known[s]
-                else _STRANGER
-                for s, n in row.ids
-            ]
-        )
+        some = {n for _, n, _ in b.reads}
+        fit = {n: _fits(b.reads, n) for n in some | {n for _, n in row.ids if n is not None}}
+        top = max(fit[n] for n in some)
+        bare = sum(math.log((1 - sure) * 0.03) for _, _, sure in b.reads)
+        for k, (side, number) in enumerate(row.ids):
+            if number is None:
+                known = row.known[side]
+                strange = (fit[n] + math.log(_ODD if n in known else _STRANGER) for n in some)
+                says = max(bare, *strange)
+            else:
+                says = fit[number]
+            slip = math.log(_SLIP) + math.log(
+                0.03 if number is None else 1 if number == b.number else _taken(b.number, number)
+            )
+            out[k] += np.logaddexp(says - top, slip)
     return out
+
+
+def _fits(look: list[Read], number: int) -> float:
+    """How likely these readings are of somebody who wears this number, as a log."""
+    return _EACH * sum(
+        math.log(sure if n == number else (1 - sure) * _taken(n, number)) for _, n, sure in look
+    )
 
 
 class Doors:
@@ -308,6 +357,11 @@ def _pieces(walks: list[Walk], meetings: Iterable[Meeting]) -> list[Piece]:
             for m in sorted(at[k]):
                 if m - cuts[-1] >= 6 and end - m >= 6:
                     cuts.append(m)
+            for one, two in pairwise(b for b in bursts(w.reads) if b.sure >= _PART):
+                middle = (one.last + two.first) // 2
+                if one.number != two.number and cuts[0] + 6 <= middle < end - 5:
+                    if not any(one.last <= c <= two.first or abs(c - middle) < 6 for c in cuts):
+                        insort(cuts, middle)
             for a, b in pairwise([*cuts, end]):
                 s = slice(a - w.on, b - w.on)
                 reads = [r for r in w.reads if a <= r[0] < b]
@@ -729,24 +783,25 @@ def _logit(p: Floats | float) -> Floats:
     return np.asarray(np.log(q / (1 - q)))
 
 
-# Of 1, the solver's chance, seconds, meetings, the place and the readings.
-_SURE_NUMBER = (0.374, 0.388, -0.897, 0.132, 0.529, 0.549)
-_SURE_NONE = (0.53, 0.236, 0.307, -0.077, 0.532, 0.0)
+# Of 1, the solver's chance, seconds, meetings, the place, the look and all looks.
+_SURE_NUMBER = (0.374, 0.388, -0.897, 0.132, 0.529, 0.2, 0.3)
+_SURE_NONE = (0.53, 0.236, 0.307, -0.077, 0.532, 0.0, 0.0)
 
 
 def honest(
-    numbered: bool, chance: Floats, away: Floats, met: Floats, near: Floats, reads: int
+    numbered: bool, chance: Floats, away: Floats, met: Floats, near: Floats, own: Floats
 ) -> Floats:
     """How often such a moment is right: the same person, within ten feet of the place.
 
     From the solver's chance, the seconds to the nearest reading of the number,
-    the meetings since, how sure the place is, and how often the number was read.
-    Fitted on drawn skaters. It is never 1: a reading may be wrong.
+    the meetings since, how sure the place is, and how sure that reading and all
+    readings of the shift are. Fitted on drawn skaters. It is never 1: a reading
+    may be wrong.
     """
     w = _SURE_NUMBER if numbered else _SURE_NONE
     score = w[0] + w[1] * _logit(chance) + w[2] * np.log1p(away) + w[3] * np.log1p(met)
     score += w[4] * (np.log(near / (1 - near)) - math.log(0.995 / 0.005))
-    score += w[5] * math.log(min(reads, 60))
+    score += w[5] * own[:, 0] + w[6] * own[:, 1]
     return np.asarray(1 / (1 + np.exp(-score)))
 
 
@@ -811,17 +866,30 @@ class _Drawn:
                 place = (x + (door[1] - x) * f, y + (door[2] - y) * f)
                 self.way[k] = (*place, _near(i / RATE), self.chance[at] * 0.9)
 
+    def proof(self) -> tuple[NDArray[np.int64], Floats]:
+        """The moments of this number's readings, and what stands behind each, in log odds:
+        the look they belong to and all looks of the shift."""
+        looks = [b for p in self.some for b in bursts(p.reads)]
+        said = [(b, said_of(b.reads, self.number or 0)) for b in looks]
+        at = [(r[0], v) for b, v in said for r in b.reads if r[1] == self.number and v > 0]
+        if any(v >= 0.5 for _, v in at):
+            at = [(m, v) for m, v in at if v >= 0.5]
+        whole = float(_logit(together([v for _, v in said])))
+        return np.array([m for m, _ in at]), np.array([[_logit(v), whole] for _, v in at])
+
     def sure(self) -> list[int]:
         on, off = min(self.way), max(self.way)
         moments = np.arange(on, off + 1)
         if self.number is None:
             most = max(self.some, key=lambda p: len(p.x))
-            good = np.array([(most.on + most.off) // 2])
+            good, own = np.array([(most.on + most.off) // 2]), np.zeros((1, 2))
         else:
-            good = np.array([m for p in self.some for m, n in p.reads if n == self.number])
+            good, own = self.proof()
         k = np.searchsorted(good, moments)
         before, after = good[np.maximum(k - 1, 0)], good[np.minimum(k, len(good) - 1)]
-        read = np.where(np.abs(moments - before) <= np.abs(after - moments), before, after)
+        first = np.abs(moments - before) <= np.abs(after - moments)
+        read = np.where(first, before, after)
+        read_at = np.where(first, np.maximum(k - 1, 0), np.minimum(k, len(good) - 1))
         cuts = np.array([p.on for p in self.some[1:]])
         met = np.abs(np.searchsorted(cuts, moments, "right") - np.searchsorted(cuts, read, "right"))
         way = np.array([self.way[m][2:] for m in moments.tolist()])
@@ -831,7 +899,7 @@ class _Drawn:
             np.abs(moments - read) / RATE,
             met.astype(float),
             way[:, 0],
-            len(good),
+            own[read_at],
         )
         return [min(99, round(100 * v)) for v in said.tolist()]
 
@@ -887,8 +955,8 @@ def _names(
             side = None  # A guess is not a side.
         if number is not None:
             on, off = pieces[chains[k][0]].on, pieces[chains[k][-1]].off
-            reads = sum(n == number for p in chains[k] for _, n in pieces[p].reads)
-            if reads < ENOUGH or not _free(busy, (side, number), on, off):
+            read = [said_of(b.reads, number) for p in chains[k] for b in bursts(pieces[p].reads)]
+            if not enough(read) or not _free(busy, (side, number), on, off):
                 number = None
             else:
                 busy[number].append((side, on, off))
@@ -924,7 +992,9 @@ def solve(
         if deep < 7 or (number is None and len(some) == 1 and len(some[0].x) < 15):
             continue  # Somebody standing at the boards, or a flicker.
         some, c = _trim(some, c, doors, side)
-        if number is not None and not any(n == number for p in some for _, n in p.reads):
+        if number is not None and not enough(
+            [said_of(b.reads, number) for p in some for b in bursts(p.reads)]
+        ):
             number = None
         chance = [float(same[k] if number is None else who[k, me]) for k in c]
         one = _Drawn(side, number, some, chance)
@@ -963,6 +1033,10 @@ def solve(
 # ---- From the record's parts ---------------------------------------------------
 
 
+def _moments(reads: Iterable[tuple[float, int, float]]) -> list[Read]:
+    return [(math.floor(at * RATE + 0.5), n, sure) for at, n, sure in reads]
+
+
 def _walks(
     places: list[list[PathMinute]], paths: list[PathRow], reads: Reads, closed: Collection[int]
 ) -> list[Walk]:
@@ -986,7 +1060,7 @@ def _walks(
         if lack.any():
             x[lack], y[lack] = (np.interp(t[lack], t[~lack], line[~lack]) for line in (x, y))
         shut = id in closed
-        read = [] if shut else [(math.floor(at * RATE + 0.5), n) for at, n in reads.get(id, ())]
+        read = [] if shut else _moments(reads.get(id, ()))
         walks.append(Walk(id, on, x, y, "".join(how), kind, side, sure / 100, read, shut))
     return walks
 
@@ -1016,17 +1090,17 @@ def meetings(looks: list[Look], alive: Collection[int]) -> list[Meeting]:
     return out
 
 
-def _of_maps(looks: list[Look]) -> dict[int, list[tuple[float, int]]]:
+def _of_maps(looks: list[Look]) -> dict[int, list[tuple[float, int, float]]]:
     """An old replay tells only the number a path carries: one look at the middle of it."""
     shown: dict[tuple[int, int], list[float]] = defaultdict(list)
     for at, spots in looks:
         for s in spots or ():
             if s[0] is not None and len(s) > 7 and s[7] is not None and s[7] >= 0:
                 shown[s[0], s[7]].append(at)
-    out: dict[int, list[tuple[float, int]]] = defaultdict(list)
+    out: dict[int, list[tuple[float, int, float]]] = defaultdict(list)
     for (id, number), times in shown.items():
         half = len(times) // 2
-        out[id] += [(t, number) for t in times[max(0, half - 3) : half + 3]]
+        out[id] += [(t, number, _OLD) for t in times[max(0, half - 3) : half + 3]]
     return out
 
 
@@ -1048,31 +1122,29 @@ def _rows(
         if number is None:
             continue
         for path, first, last in shift["parts"]:
-            some = [(math.floor(at * RATE + 0.5), n) for at, n in reads.get(path, ())]
+            some = [r for r in _moments(reads.get(path, ())) if first <= r[0] <= last]
             color = colors[path].most_common(1)[0][0] if colors[path] else None
-            row: list[int] = []  # Number, first, last, readings.
-            for b in _looks_at([r for r in some if first <= r[0] <= last]):
-                own = [m for m, n in b if n == number]
-                top, times = Counter(n for _, n in b).most_common(1)[0]
-                other = top != number and times >= max(_SECOND, 2 * len(own))
-                at_ = [m for m, n in b if n == top] if other else own
-                if not at_:
+            row: list[NumberRow] = []  # The stretch that is still growing.
+            for b in bursts(some):
+                other = b.number != number and b.sure >= _SECOND
+                wear = b.number if other else number
+                at = [m for m, n, _ in b.reads if n == wear]
+                sure = said_of(b.reads, wear)
+                if not at or sure <= 0:
                     continue
-                wear = top if other else number
-                if row and row[0] == wear:
-                    row[2], row[3] = at_[-1], row[3] + len(at_)
+                if row and row[0].number == wear:
+                    r = row[0]
+                    sure = together([r.sure / 100, sure])
+                    row = [r._replace(last=at[-1], reads=r.reads + len(at), sure=_percent(sure))]
                     continue
-                if row:
-                    out.append(_row(path, color, row))
-                row = [wear, at_[0], at_[-1], len(at_)]
-            if row:
-                out.append(_row(path, color, row))
+                out += row
+                row = [NumberRow(path, wear, color, len(at), _percent(sure), at[0], at[-1])]
+            out += row
     return sorted(out, key=lambda r: (r.path, r.first))
 
 
-def _row(path: int, color: int | None, row: list[int]) -> NumberRow:
-    number, first, last, reads = row
-    return NumberRow(path, number, color, reads, round(100 * right(reads)), first, last)
+def _percent(sure: float) -> int:
+    return min(99, round(100 * sure))
 
 
 def shifts(

@@ -11,6 +11,7 @@ from vision.record.carry import carry
 from vision.record.form import MINUTE, check_parts
 
 LENGTH, WIDTH = 200, 85
+SURE = 0.9
 
 
 class Drawn:
@@ -20,9 +21,11 @@ class Drawn:
         self.minutes, self.ways, self.reads = minutes, {}, {}
 
     def path(self, id, side, first, places, reads=(), kind="skater"):
-        """reads: moments and the number."""
+        """reads: moments, the number, and how sure the reader is where it is not SURE."""
         self.ways[id] = (side, first, list(places), kind)
-        self.reads[id] = [(m / 10, n) for moments, n in reads for m in moments]
+        self.reads[id] = [
+            (m / 10, n, *(sure or (SURE,))) for moments, n, *sure in reads for m in moments
+        ]
 
     def record(self):
         places = [[] for _ in range(self.minutes)]
@@ -149,7 +152,7 @@ class ShiftsTest(unittest.TestCase):
         shift = made[0]
         self.assertEqual((shift["on"], shift["off"]), (30, 309))
         self.assertEqual([p[0] for p in shift["parts"]], [1, 2, 3])
-        self.assertEqual([(r.path, r.number, r.reads) for r in rows], [(3, 17, 15)])
+        self.assertEqual([(r.path, r.number, r.reads) for r in rows], [(3, 17, 8)])
         said = carry(None, made, rows)
         for at in (3, 8, 11.5, 15, 20.3, 25, 30.9):
             self.assertEqual(said.of(1, at).number, 17)
@@ -244,6 +247,44 @@ class ShiftsTest(unittest.TestCase):
                         long[truth[path]] = long.get(truth[path], 0) + b - a + 1
                     whole, right = whole + sum(long.values()), right + max(long.values())
                 self.assertGreater(right / whole, 0.9)
+
+    def test_a_number_is_carried_from_one_sure_look_and_not_from_a_poor_one(self):
+        """How sure the readings must be is ENOUGH, for one look or for several together."""
+        way = line((60, 0), (150, 60), 200)
+        for reads, carried in (
+            ([(range(50, 51), 17, 0.97)], True),
+            ([(range(50, 51), 17, 0.7)], False),
+            ([(range(50, 51), 17, 0.7), (range(120, 121), 17, 0.7)], True),
+            ([(range(50, 51), 17, 0.7), (range(52, 53), 17, 0.7)], False),  # One picture.
+        ):
+            with self.subTest(reads):
+                drawn = Drawn()
+                # Seen well elsewhere, so the number is known on this side.
+                drawn.path(1, "a", 300, line((60, 0), (150, 60), 200), [(range(350, 400, 2), 17)])
+                drawn.path(2, "a", 0, way, reads)
+                made, rows = drawn.solve()
+                said = carry(None, made, rows)
+                self.assertEqual(said.whole(1), 17 if carried else None)
+                near = said.of(1, 5)
+                self.assertTrue(near.sure is None or near.sure < 100)
+
+    def test_a_sure_reading_outweighs_many_poor_ones(self):
+        """Twelve poor readings of 77 and a few sure ones of 17, as the reader mixes them up."""
+        drawn = Drawn()
+        way = line((60, 0), (150, 60), 250)
+        poor = [(range(20, 44, 2), 77, 0.2), (range(150, 160, 4), 17, 0.98)]
+        drawn.path(1, "a", 0, way, [*poor, (range(200, 210, 4), 17, 0.98)])
+        drawn.path(2, "a", 0, line((60, 80), (20, 30), 250), [(range(40, 90, 4), 77, 0.98)])
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        self.assertEqual({said.at(1, m / 10).number for m in range(250)}, {17})
+        self.assertEqual({said.at(2, m / 10).number for m in range(250)}, {77})
+
+    def test_a_number_on_an_unknown_side_is_read(self):
+        drawn = Drawn()
+        drawn.path(1, None, 0, line((60, 0), (150, 60), 250), [(range(20, 80, 4), 17, 0.97)])
+        made, rows = drawn.solve()
+        self.assertEqual(carry(None, made, rows).whole(1), 17)
 
     def test_nobody_on_the_ice(self):
         self.assertEqual(Drawn().solve(), ([], []))

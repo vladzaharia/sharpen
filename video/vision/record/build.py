@@ -19,7 +19,8 @@ from .movement import move_rows
 from .shifts import shifts
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
-Reads = dict[int, list[tuple[float, int]]]  # Path to (film seconds, number read).
+# Path to (film seconds, number read, how sure the reader is, 0 to 1).
+Reads = dict[int, list[tuple[float, int, float]]]
 
 
 def _rink(rink: Rink) -> RinkForm:
