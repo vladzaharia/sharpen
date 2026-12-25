@@ -1,7 +1,7 @@
 /* Referee signals: the empty sweater, its figure on a rule's page, and the list of all of them. */
 @layer screens {
   .parts-signal {
-    --sig-accent: var(--blue);
+    --sig-accent: var(--rink-zone);
     overflow: visible;
   }
   .parts-signal :is(.sg-case, .sg-line) {
@@ -157,6 +157,10 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 16px;
+  }
+  .parts-signal__head > .ui-poster {
+    flex: 1 1 260px;
+    min-inline-size: 0;
   }
   .parts-signal__head button {
     flex: none;
