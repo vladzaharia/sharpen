@@ -193,6 +193,7 @@ import {
   markRemoved,
   openGeneration,
   type PlatformSummary,
+  pausedAt,
   recordDeletion,
   recordGone,
   recordOperatorAction,
@@ -1068,6 +1069,7 @@ export class Workshop extends DurableObject<Env> {
       for (const module of this.modules)
         runMigrations(ctx.storage, module.migrations, module.id);
       keepAlreadyGone(ctx.storage.kv, Date.now());
+      await this.learnPause();
       if (!teamBroken({ storage: ctx.storage }))
         finishHoneRefresh(ctx.storage, Math.floor(Date.now() / 1000));
       seedOnStart(ctx.storage.sql);
@@ -1089,6 +1091,25 @@ export class Workshop extends DurableObject<Env> {
         await this.schedule();
       await this.afterMigrations();
     });
+  }
+
+  /** The pause outlives a deleted store: a new one asks the directory for it before it answers anything. */
+  private async learnPause() {
+    const { kv } = this.ctx.storage;
+    const guildId = this.ctx.id.name;
+    if (
+      this.review ||
+      !guildId ||
+      !isSnowflake(guildId) ||
+      isReviewGuild(guildId) ||
+      kv.get("guild-id") !== undefined
+    )
+      return;
+    const paused =
+      await this.env.WORKSHOPS.getByName("member-directory").platformPaused(
+        guildId,
+      );
+    if (paused !== null) kv.put("suspended", paused);
   }
 
   private get profiles() {
@@ -1665,6 +1686,11 @@ export class Workshop extends DurableObject<Env> {
   platformServer(guildId: string) {
     this.directoryOnly();
     return isSnowflake(guildId) ? findServer(this.ctx.storage, guildId) : null;
+  }
+  /** Directory side: when a server was paused, for its new store; null when it is not. */
+  platformPaused(guildId: string) {
+    this.directoryOnly();
+    return isSnowflake(guildId) ? pausedAt(this.ctx.storage, guildId) : null;
   }
   /** Directory side: the latest operator writes. */
   platformAudit() {

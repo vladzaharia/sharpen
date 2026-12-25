@@ -249,6 +249,15 @@ export function recordSummary(
   );
 }
 
+/** When this server was paused, for a server whose own store is new; null when it is not. */
+export const pausedAt = (storage: DurableObjectStorage, guildId: string) =>
+  storage.sql
+    .exec<{ suspended_at: number | null }>(
+      "SELECT suspended_at FROM platform_servers WHERE guild_id = ?",
+      guildId,
+    )
+    .toArray()[0]?.suspended_at ?? null;
+
 /** An operator's write: the audit row, and for a pause or resume the server's mark, in one transaction. False, with nothing written, for a server the directory does not know. */
 export function recordOperatorAction(
   storage: DurableObjectStorage,

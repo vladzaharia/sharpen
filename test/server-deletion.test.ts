@@ -5,6 +5,7 @@ import {
 } from "cloudflare:test";
 import { env as bindings } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SERVER_PAUSED } from "../src/copy";
 import type { Env } from "../src/env";
 import {
   deletable,
@@ -136,6 +137,18 @@ const put = (key: string, value: unknown, id = left) =>
 const rows = (query: string, name = "member-directory") =>
   runInDurableObject(namespace().getByName(name), (_, { storage }) =>
     storage.sql.exec(query).toArray(),
+  );
+/** One whole pass of the directory over the servers Discord lists. */
+async function pass() {
+  await directory().bootstrapGuildDirectory();
+  await runInDurableObject(directory(), (_, { storage: { kv } }) => {
+    kv.put("guild-sync", { ...kv.get<object>("guild-sync"), next: 0 });
+  });
+  await runDurableObjectAlarm(directory());
+}
+const entry = async (id = left) =>
+  (await directory().platformServers(null)).servers.find(
+    (one) => one.id === id,
   );
 /** Left on day 0, asked on day 89. */
 async function asked(id = left) {
@@ -479,18 +492,7 @@ describe("the deletion", () => {
     await server();
     await due();
     await alarm();
-    const pass = async () => {
-      await directory().bootstrapGuildDirectory();
-      await runInDurableObject(directory(), (_, { storage: { kv } }) => {
-        kv.put("guild-sync", { ...kv.get<object>("guild-sync"), next: 0 });
-      });
-      await runDurableObjectAlarm(directory());
-    };
     await pass();
-    const entry = async () =>
-      (await directory().platformServers(null)).servers.find(
-        ({ id }) => id === left,
-      );
     expect(await entry()).toMatchObject({
       name: null,
       deletedAt: start + 90 * DAY,
@@ -653,6 +655,55 @@ describe("the deletion", () => {
   it("never lists film without a server and a team", () => {
     expect(() => filmPrefix("clips", "", "team")).toThrow();
     expect(() => filmPrefix("clips", left, "")).toThrow();
+  });
+});
+
+describe("a pause", () => {
+  const press = () =>
+    namespace()
+      .getByName(left)
+      .handle(interaction({ guild_id: left, data: { name: "sharpen" } }));
+  const paused = () =>
+    runInDurableObject(namespace().getByName(left), (_, { storage }) =>
+      storage.kv.get("suspended"),
+    );
+  beforeEach(async () => {
+    await server();
+    await passed([left]);
+    await rows("UPDATE platform_servers SET removed_at = NULL");
+  });
+
+  it("is there again when a pass brings the server back", async () => {
+    await namespace().getByName(left).platformSuspend(true, operator);
+    await due();
+    await alarm();
+    expect(await gone()).toBe(true);
+    listed = [present, left];
+    await pass();
+    expect((await read()).guild).toBe(left);
+    expect(await paused()).toBe(start);
+    expect(await entry()).toMatchObject({ deletedAt: null });
+    await namespace().getByName(left).platformSuspend(false, operator);
+    await evictDurableObject(namespace().getByName(left));
+    expect(await paused()).toBeUndefined();
+  });
+
+  it("answers the first press before any pass", async () => {
+    await namespace().getByName(left).platformLeave(operator);
+    await namespace().getByName(left).platformLeaveEnded();
+    await due();
+    await alarm();
+    expect(await gone()).toBe(true);
+    expect(JSON.stringify(await press())).toContain(SERVER_PAUSED);
+    expect(await paused()).toBe(start);
+  });
+
+  it("is not made up for a server that had none", async () => {
+    await due();
+    await alarm();
+    expect(await gone()).toBe(true);
+    expect(await paused()).toBeUndefined();
+    expect(JSON.stringify(await press())).not.toContain(SERVER_PAUSED);
   });
 });
 

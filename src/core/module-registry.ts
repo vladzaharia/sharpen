@@ -523,6 +523,8 @@ const CALLS: Record<string, Owner> = {
     "platformAppVersions",
     "platformLeave",
     "platformLeaveEnded",
+    // A new store asks the directory whether its server is paused.
+    "platformPaused",
     // The directory's and the label object's part in deleting a departed server.
     "platformDeletionAsk",
     "platformDeleted",
