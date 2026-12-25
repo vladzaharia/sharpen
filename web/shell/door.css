@@ -100,9 +100,11 @@
     margin-inline-end: auto;
     min-inline-size: 0;
   }
+  /* The bar keeps its height at any text size, so the name stops growing before it breaks. */
   .shell-door__name > b {
-    font: 850 1.25rem / 1 var(--heading);
+    font: 850 min(1.25rem, 26px) / 1 var(--heading);
     font-stretch: 84%;
+    white-space: nowrap;
   }
   /* One line high whatever it holds, so a crest does not move the name off centre. */
   .shell-door__server {

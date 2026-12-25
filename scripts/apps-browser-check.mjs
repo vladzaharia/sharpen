@@ -1641,6 +1641,17 @@ async function checkLargeText(page, selector, name) {
         .map((node) => node.textContent),
     );
     assert.deepEqual(clipped, [], `${name} fits at ${percent}% text`);
+    // The bar keeps its height, so its name stays on one line.
+    if (selector === ".home-apps")
+      assert.equal(
+        await page.locator(".shell-door__name > b").evaluate((node) => {
+          const text = document.createRange();
+          text.selectNodeContents(node);
+          return text.getClientRects().length;
+        }),
+        1,
+        `${name} keeps the name whole at ${percent}% text`,
+      );
     await page.screenshot({ path: `${output}/${name}-${percent}.png` });
   }
   await setTextScale(page, null);
