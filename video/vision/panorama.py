@@ -141,10 +141,13 @@ def players(
     ice = _sheet(view)
     if ice is None:
         return []
-    # A picture on its own answers for itself.
-    top = film.settle(ice) if film else _far_edge(ice)
     h, w = image.shape[:2]
-    width, y0, lefts = tiles((w, h), round(top * h / ice.shape[0]))
+    if detector.whole:
+        width, y0, lefts = w, 0, (0,)
+    else:
+        # A picture on its own answers for itself.
+        top = film.settle(ice) if film else _far_edge(ice)
+        width, y0, lefts = tiles((w, h), round(top * h / ice.shape[0]))
     margin = max(1, round(width / 480))
     candidates = []
     for left in lefts:

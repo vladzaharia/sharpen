@@ -24,6 +24,13 @@ _REVIEW_SCORE_F32 = float(np.float32(_REVIEW_SCORE))
 # OpenCV Zoo object_detection_yolox, 640px COCO, class 0 only. Never request
 # a model from the network or use a network specified by an upload.
 _MODEL_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+# HockeyMON small, a finder for hockey that takes the whole rink in one look. Its
+# file is private: it comes from the folder in HONE_MODELS, never with the code.
+_WHOLE_FILE = "finder-hockeymon-s.onnx"
+_WHOLE_SHA256 = "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0"
+_WHOLE_BYTES = 44_607_151
+_WHOLE_INPUT = 1984, 736
+_WHOLE_OUTPUT = 1, 29_946, 6
 
 
 class Found(NamedTuple):
@@ -51,8 +58,14 @@ class Player:
 
 
 class Detector:
+    # One look takes in the whole picture. The other finder needs closer views.
+    whole = False
+
     def __init__(self) -> None:
-        self.net = None
+        self.net = _whole_rink()
+        if self.net is not None:
+            self.whole = True
+            return
         model = os.environ.get("HONE_YOLOX_PATH")
         if not model:
             return
@@ -80,6 +93,8 @@ class Detector:
     def find(self, image: Image, floor: float) -> list[Found]:
         """Everybody in one picture, surest first. A new finder replaces only this and its model."""
         assert self.net is not None
+        if self.whole:
+            return _find_whole(self.net, image, floor)
         h, w = image.shape[:2]
         scale = 640 / max(h, w)
         dh, dw = int(h * scale), int(w * scale)
@@ -133,6 +148,54 @@ class Detector:
             if len(out) >= 24:
                 break
         return out
+
+
+def _whole_rink() -> cv.dnn.Net | None:
+    folder = os.environ.get("HONE_MODELS")
+    if not folder:
+        return None
+    try:
+        with (Path(folder) / _WHOLE_FILE).open("rb") as file:
+            # One byte more than it may have is enough to refuse a larger file.
+            data = file.read(_WHOLE_BYTES + 1)
+        if len(data) != _WHOLE_BYTES or hashlib.sha256(data).hexdigest() != _WHOLE_SHA256:
+            return None
+        # Open the very bytes that were checked, not the file again.
+        net = cv.dnn.readNetFromONNX(np.frombuffer(data, np.uint8), cv.dnn.ENGINE_CLASSIC)
+        net.enableWinograd(True)
+        return net
+    except (OSError, cv.error):
+        return None
+
+
+def _find_whole(net: cv.dnn.Net, image: Image, floor: float) -> list[Found]:
+    h, w = image.shape[:2]
+    width, height = _WHOLE_INPUT
+    scale = min(width / w, height / h)
+    dw, dh = round(w * scale), round(h * scale)
+    left, top = (width - dw) // 2, (height - dh) // 2
+    padded = np.zeros((height, width, 3), np.uint8)
+    padded[top : top + dh, left : left + dw] = cv.resize(image, (dw, dh))
+    net.setInput(cv.dnn.blobFromImage(padded, 1 / 255, swapRB=True))
+    raw = net.forward()
+    if raw.shape != _WHOLE_OUTPUT or not np.isfinite(raw).all():
+        raise VisionError("invalid_model")
+    rows = raw[0]
+    # Its sureties run higher than the other finder's. On public pictures this
+    # line gives as many extra boxes at 0.30 and 0.032 as that one does there.
+    sure = np.exp(0.8817 * np.log(np.clip(rows[:, 4], 1e-9, 1)) - 0.7237)
+    keep = sure >= floor
+    # Corners in its own picture. Bring them back and cut them at the edge.
+    ends = (rows[keep, :4] - (left, top, left, top)) * (w / dw, h / dh, w / dw, h / dh)
+    ends = np.clip(ends.round(), 0, (w, h, w, h)).astype(int)
+    boxes = np.column_stack((ends[:, :2], ends[:, 2:] - ends[:, :2]))
+    solid = (boxes[:, 2:] > 0).all(axis=1)
+    found, scores = boxes[solid].tolist(), sure[keep][solid].tolist()
+    if not found:
+        return []
+    # It also tells goalies and officials, but not yet well enough on our film.
+    indices = cv.dnn.NMSBoxes(found, scores, floor, 0.45)
+    return [Found(tuple(found[i]), scores[i], "person") for i in indices]
 
 
 def describe(image: Image, box: Box, colors: Palette | None) -> Player:
