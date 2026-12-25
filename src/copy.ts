@@ -2260,8 +2260,8 @@ export const captainWords = {
   late: "Late",
   takeAbout: (who: string) => `${who} gets a line that you did this`,
   subs: (day: string) => `Subs for ${day}`,
-  head: (count: number, day: string, silent: number) =>
-    `${count} in for ${day}${silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
+  head: (count: number, day: string, silent: number, waiting = 0) =>
+    `${count} in for ${day}${waiting ? `, ${waiting} on the waitlist` : ""}${silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
   cancelled: (day: string) => `${day} is cancelled`,
   silent: "Not answered",
   unreachable: (who: string) => `${who} cannot be reached here`,

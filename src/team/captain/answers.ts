@@ -5,6 +5,7 @@ import {
   ANSWERS_CLOSED,
   captainWords,
   PLAYER_REMOVE,
+  WAITLIST,
 } from "../../copy";
 import { answerWord } from "../../core/answers";
 import { clock, gameDateTime, weekdayOf } from "../../core/game-clock";
@@ -71,6 +72,8 @@ function read(context: TeamContext, game: CardGame) {
   ]);
   const status = (id: string) =>
     rows.find((r) => r.person_id === id)?.status ?? "none";
+  const waits = (id: string) =>
+    rows.some((r) => r.person_id === id && r.wait_seq !== null);
   const of = (answer: Answer) =>
     rows
       .filter((r) => r.status === answer && !suspended.has(r.person_id))
@@ -81,7 +84,8 @@ function read(context: TeamContext, game: CardGame) {
     who,
     suspended,
     status,
-    in: of("in"),
+    in: of("in").filter((id) => !waits(id)),
+    waiting: of("in").filter(waits),
     maybe: of("maybe"),
     out: of("out"),
     silent: noReply(sql, game.id, members).filter((id) => !suspended.has(id)),
@@ -178,7 +182,12 @@ export function rollView(
   const head =
     game.status === "cancelled"
       ? captainWords.cancelled(when(game))
-      : captainWords.head(roll.in.length, when(game), roll.silent.length);
+      : captainWords.head(
+          roll.in.length,
+          when(game),
+          roll.silent.length,
+          roll.waiting.length,
+        );
   const seat = standing(context, context.actor)?.personId;
   const call =
     open && !ready.length && seat
@@ -199,6 +208,7 @@ export function rollView(
     others.length &&
       fact("dm_blocked", "", captainWords.unreachable(named(others))),
     roll.in.length && fact("answer_in", "In", named(roll.in)),
+    roll.waiting.length && fact("waitlist", WAITLIST, named(roll.waiting)),
     roll.maybe.length && fact("answer_maybe", "Maybe", named(roll.maybe)),
     roll.out.length && fact("answer_out", "Out", named(roll.out)),
     fact("goalie_start", "", captainWords.goalies(goalies)),
