@@ -35,6 +35,11 @@ import { dayAndTime, length, shortDay } from "../../../../src/core/game-clock";
 import { gameSheet } from "../../../../src/core/rink-guides";
 import { features } from "../../../../src/credits/catalog";
 import {
+  likelyRinkFilmMinutes,
+  longFilm,
+  tightFilm,
+} from "../../../../src/team/coaching/budget-pricing";
+import {
   type IcePrint,
   type IceSession,
   iceHighlights,
@@ -277,6 +282,7 @@ export function Session(props: Details) {
   const lines = already ? ["Already", "requested"] : stands.lines;
   const trouble = state === "held" || state === "failed";
   const requestable = !already && canStart(event);
+  const priced = requestable && !event.long;
   const prints = already ? [] : jerseys(event);
   const mine = prints.find((p) => p.mine);
   const [choice, choose] = useState("");
@@ -352,6 +358,9 @@ export function Session(props: Details) {
             </span>
           )}
         </p>
+        {!already && event.partial && lines[0] !== "Partly" && (
+          <p className="hone-ice__none">Partly reviewed</p>
+        )}
         {!already && !!event.reviewed && (
           <Figures event={event} staff={staff} />
         )}
@@ -467,12 +476,12 @@ export function Session(props: Details) {
             <p className="hone-ice__none">No clear jersey matches</p>
           )}
       </div>
-      <Foot
-        className="hone-ice__foot"
-        data-priced={requestable ? "" : undefined}
-      >
+      <Foot className="hone-ice__foot" data-priced={priced ? "" : undefined}>
         {news}
-        {requestable && (
+        {requestable && event.long && (
+          <p className="hone-ice__none">{longFilm}</p>
+        )}
+        {priced && (
           <ul className="hone-ice__seen">
             <li>
               <Users aria-hidden />
@@ -493,7 +502,7 @@ export function Session(props: Details) {
             </li>
           </ul>
         )}
-        {requestable && (
+        {priced && (
           <div className="hone-ice__fare">
             <Cost
               price={
@@ -545,7 +554,7 @@ export function Session(props: Details) {
               variant="primary"
               aria-haspopup="dialog"
               aria-label="Analyze session"
-              disabled={busy}
+              disabled={busy || event.long}
               onClick={props.analyze}
             >
               {event.status ? "Analyze session again" : ANALYZE}
@@ -654,6 +663,7 @@ export function Confirm({
         refusal={
           stale || expired ? "Session changed. Open it again." : undefined
         }
+        note={preview.minutes > likelyRinkFilmMinutes ? tightFilm : undefined}
         onConfirm={submit}
         onClose={close}
       />

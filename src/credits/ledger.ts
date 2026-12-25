@@ -196,12 +196,17 @@ export function settleCredits(
   reference: string,
   completed: boolean,
   now: number,
+  // The part of the work that was delivered, out of what was ordered.
+  { done, of } = { done: 1, of: 1 },
 ) {
   // Legacy work predating credits has no reservation and is never back-billed.
   sql.exec(
-    `UPDATE credit_entries SET state=?,settled_at=? WHERE team_id=? AND reference=? AND state='reserved'`,
+    `UPDATE credit_entries SET state=?,settled_at=?,
+      amount=max(1,CAST(amount*?/? AS INTEGER)) WHERE team_id=? AND reference=? AND state='reserved'`,
     completed ? "used" : "released",
     now,
+    completed ? done : 1,
+    completed ? of : 1,
     teamId,
     reference,
   );

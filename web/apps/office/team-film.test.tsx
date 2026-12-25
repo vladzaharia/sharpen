@@ -158,6 +158,14 @@ describe("Front Office team analysis", () => {
     expect(html).not.toMatch(/12:00\sAM PT/);
     expect(html).toContain("Needs review");
     expect(html).toContain("Reviewed");
+    const [first] = jobs;
+    if (!first) throw new Error("Missing job");
+    expect(renderUsage(usage, [{ ...first, partial: true }])).toContain(
+      "Partly reviewed",
+    );
+    expect(
+      renderUsage(usage, [{ ...first, state: "running", waiting: true }]),
+    ).toContain("Waiting");
     expect(html.indexOf("Basic scouting")).toBeLessThan(
       html.indexOf("Team film"),
     );

@@ -56,7 +56,10 @@ function coverageSummary({
     <>
       <span>{frames > 0 ? `${duration} screened` : "No video screened"}</span>
       <span>
-        {plural(reviewed, "clip")} reviewed
+        {coverage.offered === undefined
+          ? plural(reviewed, "clip")
+          : `${reviewed} of ${plural(coverage.offered, "clip")}`}{" "}
+        reviewed
         {reviewed > 0 && ` (${sampleTime(reviewedSeconds * 1000)})`} ·{" "}
         {observations}
       </span>
@@ -208,9 +211,10 @@ export function History({ desk }: { desk: Desk }) {
                 meta={<Summary job={j} />}
                 badge={
                   j.state === "complete" &&
+                  !j.partial &&
                   (j.coverage?.screening || j.additionalReviews !== undefined)
                     ? undefined
-                    : outcome(j.state, <Relay />)
+                    : outcome(j, <Relay />)
                 }
                 action={
                   j.state === "complete" || j.replayOnly
