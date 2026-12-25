@@ -48,7 +48,8 @@ beforeAll(() => {
 afterAll(() => restore());
 
 const HOUR = 3600;
-const NOW = Math.floor(Date.now() / 1000);
+// The same moment as the clock above: the real hour would decide what "the next morning" is.
+const NOW = Date.parse("2030-01-01T20:00:00Z") / 1000;
 const role = "100000000000000031";
 const captain: GamedayCaller = {
   discordId: "100000000000000001",

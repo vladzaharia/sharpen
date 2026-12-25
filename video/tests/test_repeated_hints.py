@@ -20,6 +20,7 @@ from vision.media import Record, Source
 from vision.sweater import Color
 from vision.tracking import Sample
 from vision.windows import Proposal, propose
+from vision.shape import Shape
 
 
 class Sequence:
@@ -36,7 +37,7 @@ class Sequence:
             30,
             0,
             origin=9000,
-            panorama=(3840, 1920),
+            panorama=Shape((3840, 1920)),
             replay_tracking=True,
             review_sweaters=True,
             review_prints=True,

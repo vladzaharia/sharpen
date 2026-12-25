@@ -2986,7 +2986,12 @@ describe("Team film lifecycle", () => {
       "This film can’t be read. Export it as MP4 and upload it again.",
     ],
     ["a recording", "Check the recording and its duration."],
-  ])("says when %s cannot be read", (film, says) =>
+    [
+      "a recording",
+      "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
+      "too_long",
+    ],
+  ])("says when %s cannot be read", (film, says, error = "invalid_video") =>
     run(({ sql, reserve, begin, update }) => {
       const q = reserve(
         film === "a recording"
@@ -2998,7 +3003,7 @@ describe("Team film lifecycle", () => {
         action: "failed",
         uncertain: false,
         usage: emptyUsage(),
-        error: "invalid_video",
+        error,
       });
       expect(videoJobs(sql, "t")[0]?.error).toBe(says);
     }),

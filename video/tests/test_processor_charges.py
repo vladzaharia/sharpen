@@ -195,7 +195,7 @@ class ChargeTests(Offline):
 
         adapter.download.side_effect = download
 
-        def scan(inputs: list[Record], root: Path, options: Record) -> Record:
+        def scan(inputs: list[Record], root: Path, options: Record, **_: object) -> Record:
             self.assertEqual(options["coverage"], "full")
             self.assertEqual(
                 [(f["angle"], f["offset"]) for f in inputs],

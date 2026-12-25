@@ -21,6 +21,7 @@ from numpy.typing import NDArray
 from reviewer.contract import Record
 from vision.confine import confined
 from vision.media import media_env
+from vision.shape import Shape
 
 from .director import HEIGHT, HZ, WIDTH, _basis
 from .media import _LOCAL, _local
@@ -267,7 +268,7 @@ def _clip_wants(
     if upgrade:
         # A saved packet carries neither poses nor the camera of its sources.
         shape = _probe(movie, "stream=width,height", 20)["streams"][0]
-        panorama = shape["width"] == 2 * shape["height"]
+        panorama = Shape((shape["width"], shape["height"])).projected
     moments: dict[float, tuple[int, str]] = {}
     for read in clip["reads"]:
         moments[read["at"]] = (0, "sl")

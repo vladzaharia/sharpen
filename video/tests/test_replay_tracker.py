@@ -20,6 +20,7 @@ from vision.panorama import PANO_SIZE
 from vision.paths import ContactPoint, Path
 from vision.replay_tracker import ReplayTracker, Segment
 from vision.shirt import Vote
+from vision.shape import Shape
 
 
 def point(
@@ -267,7 +268,7 @@ class TrackerTests(ReplayTests):
             Fraction(1, 30),
             30,
             0,
-            panorama=(640, 320),
+            panorama=Shape((640, 320)),
         )
         self.native: Image = np.zeros((320, 640, 3), np.uint8)
         self.gray: Image = np.zeros((160, 320), np.uint8)

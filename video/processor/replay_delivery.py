@@ -14,20 +14,26 @@ from .media import RecordingGate
 from .replay import build_replay
 
 
-def cameras(job: Record, inputs: list[Record]) -> set[int]:
+def cameras(job: Record, inputs: list[Record]) -> tuple[set[int], set[int]]:
+    """Inputs that show the whole rink, and those of them the replay lens fits."""
     # A 2:1 frame alone does not prove a particular projection. A goalie
     # camera or a cropped upload must never inherit another feed's lens.
+    # Any other shape needs values for its own camera: its replay stays flat.
     first = len(job["feeds"])
     provider = (job.get("recording") or {}).get("view") == "pano"
-    return {
-        i
-        for i, raw in enumerate(inputs)
-        if raw["angle"] == "rink"
-        and (
-            (i >= first and provider) or (i < first and job["feeds"][i].get("panorama") is True)
-        )
-        and probe(i, raw, panorama=True).panorama
-    }
+    whole, lens = set(), set()
+    for i, raw in enumerate(inputs):
+        ordered = i >= first and provider
+        if raw["angle"] != "rink" or not (
+            ordered or (i < first and job["feeds"][i].get("panorama") is True)
+        ):
+            continue
+        shape = probe(i, raw, panorama=True, ordered=ordered).panorama
+        if shape:
+            whole.add(i)
+            if shape.projected:
+                lens.add(i)
+    return whole, lens
 
 
 def _retained(
