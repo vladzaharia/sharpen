@@ -16,6 +16,7 @@ import cv2 as cv
 import numpy as np
 import vision
 from livebarn import Block, Quote, plan_blocks
+from livebarn.transport import Session
 from processor import media
 from processor.contract import JobError
 from processor.director import direct_replay
@@ -31,9 +32,18 @@ from vision import contacts
 from vision.detection import Detector
 from vision.media import MAX_BYTES, Source, VisionError, _run, decode, probe
 from vision.panorama import players
-from vision.shape import CANVAS, MAX_ORDERED_PIXELS, MAX_PIXELS, Shape, tiles, whole_rink
+from vision.shape import (
+    CANVAS,
+    MAX_ORDERED_PIXELS,
+    MAX_PIXELS,
+    Shape,
+    tiles,
+    whole_rink,
+)
 
 LARGEST = 7552, 3776
+# What is left of six hours when a job is sent: staging the film takes the rest.
+WINDOW = 21_300
 # Recorded from a drawn rink with the code that knew 3840x1920 only.
 HOME_VIEWS = [
     ((1440, 1440, 3), "cca8986f9080"),
@@ -399,7 +409,7 @@ class ShapeTests(unittest.TestCase):
             _trim(recording(path, Block(0, 3000, 0, 3000)), self.root / "no.mp4", 0, MAX_BYTES)
 
     def order(
-        self, seconds: int, size: tuple[int, int] | None, window: int = 21_600, view: str = "pano"
+        self, seconds: int, size: tuple[int, int] | None, window: int = WINDOW, view: str = "pano"
     ) -> None:
         """Acquire a recording from a rink that the directory lists with this size."""
         start = 1_800_000_000
@@ -440,8 +450,8 @@ class ShapeTests(unittest.TestCase):
             media.acquire(job, raw, self.usage, self.gate)
 
     def test_large_film_too_long_for_its_window_is_refused_before_it_is_ordered(self) -> None:
-        for seconds, window in ((75 * 60, 21_600), (40 * 60 + 1, 21_600), (600, 5399)):
-            with self.subTest(seconds=seconds), self.assertRaisesRegex(JobError, "^duration$"):
+        for seconds, window in ((75 * 60, WINDOW), (40 * 60, WINDOW), (600, 5399)):
+            with self.subTest(seconds=seconds), self.assertRaisesRegex(JobError, "^too_long$"):
                 self.order(seconds, LARGEST, window)
             self.gate.request_recording.assert_not_called()
             self.client.download.assert_not_called()
@@ -453,7 +463,7 @@ class ShapeTests(unittest.TestCase):
             (75 * 60, (4080, 1360), "pano", 1),
             (75 * 60, None, "pano", 1),
             (75 * 60, LARGEST, "auto", 0),
-            (40 * 60, LARGEST, "pano", 0),
+            (35 * 60, LARGEST, "pano", 0),
         ):
             with (
                 self.subTest(size=size, view=view),
@@ -463,10 +473,37 @@ class ShapeTests(unittest.TestCase):
                 self.order(seconds, size, view=view)
             self.assertEqual(self.directory.call_count, reads)
 
+    def test_only_a_plain_size_of_this_rink_counts_as_large(self) -> None:
+        big = {"width": LARGEST[0], "height": LARGEST[1]}
+        rink = {"id": 2, "renditions": [big]}
+        bad = [7, None, {"id": 1, "renditions": 5}, {"id": 3, "renditions": [{"width": "x"}]}]
+        for answer, large in (
+            ([{"surfaces": [rink]}], True),
+            ([None, {"surfaces": "no"}, {"surfaces": [*bad, rink]}], True),
+            ([{"surfaces": [{"id": 2, "renditions": [{}, None, "7552x3776"]}]}], False),
+            ([{"surfaces": [{"id": 2, "renditions": big}]}], False),
+            ([{"surfaces": [{"id": 2, "renditions": [{"width": "7", "height": 10**12}]}]}], False),
+            ([{"surfaces": [{"id": 2, "renditions": [{"width": 1e9, "height": 3776}]}]}], False),
+            ({"surfaces": [rink]}, False),
+            (None, False),
+        ):
+            with self.subTest(answer=answer), patch.object(media, "Transport") as directory:
+                directory.return_value.api.return_value = answer
+                self.assertIs(media._listed_large(Mock(), 2), large)
+
+    def test_a_directory_that_fails_or_stalls_does_not_refuse_the_film(self) -> None:
+        session = Mock(spec=Session, signed_in=True)
+        session.reveals.return_value = False
+        for error in (OSError("down"), TimeoutError("slow")):
+            with self.subTest(error=error), patch("http.client.HTTPSConnection") as https:
+                https.return_value.getresponse.side_effect = error
+                self.assertIs(media._listed_large(session, 2), False)
+                https.assert_called_once()
+
     def test_large_film_from_a_rink_listed_smaller_stops_before_the_work(self) -> None:
         with (
             patch.object(media, "_video", side_effect=AssertionError("work")),
-            self.assertRaisesRegex(JobError, "^duration$"),
+            self.assertRaisesRegex(JobError, "^too_long$"),
         ):
             self.order(3, CANVAS, window=20)
         self.gate.downloaded.assert_called_once_with(1)

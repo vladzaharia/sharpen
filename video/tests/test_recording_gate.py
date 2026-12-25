@@ -57,9 +57,16 @@ class RecordingGateTests(Offline):
             return tuple(files)
 
         def trim(
-            item: Recording, path: Path, start_ms: int, available: int, *, pano: bool
+            item: Recording,
+            path: Path,
+            start_ms: int,
+            available: int,
+            *,
+            pano: bool,
+            shrink: bool,
         ) -> Record:
             self.assertIs(pano, True)
+            self.assertIs(shrink, True)
             statuses.append(api.status())
             item.path.rename(path)
             return {

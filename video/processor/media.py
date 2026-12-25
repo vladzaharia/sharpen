@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from math import ceil, floor
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
 from livebarn.client import MAX_SHORTFALL_MS
@@ -27,7 +27,8 @@ from .contract import JobError, require
 CLIP_BYTES = 64 * 1024**2
 # Seconds of the job's window for each second of film that must be shrunk: 2.9 to
 # cut, read and archive it and up to 4.2 to find skaters, both measured on two
-# processors, and room to spare. Six hours hold 40 minutes of such film.
+# processors, and room to spare. The window is what is left of six hours once the
+# job has started. 35 minutes of film, which the refusal offers, need 5 1/4 of them.
 _SHRINK_SECONDS = 9
 _LOCAL = [
     "-protocol_whitelist",
@@ -536,7 +537,7 @@ def _trim(
     require(available > 0, "input_limit")
     source = probe(0, {"path": str(item.path), "angle": "rink", "offset": 0}, ordered=pano)
     # The directory can be wrong about a rink. Stop before hours of work and the review.
-    require(shrink or not _shrinks(source), "duration")
+    require(shrink or not _shrinks(source), "too_long")
     video = _video(source)
     # The quote is relative to the first video exposure. Audio may precede
     # that exposure. Neither the container epoch nor average FPS defines a cut.
@@ -612,19 +613,27 @@ def _time_to_shrink(job: Record) -> bool:
     return "windowSeconds" not in job or length * _SHRINK_SECONDS <= job["windowSeconds"]
 
 
+def _rows(value: object) -> list[Record]:
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
 def _listed_large(session: Session, surface_id: int) -> bool:
-    """Whether the public directory lists this rink with film that must be shrunk."""
-    venues: Any = Transport(session, ()).api("/staticdata/venues")
+    """Whether the public directory lists this rink with film that must be shrunk.
+
+    An answer that fails or makes no sense says no. The film itself is checked again.
+    """
     try:
-        return any(
-            size["width"] * size["height"] > MAX_PIXELS
-            for venue in venues
-            for surface in venue.get("surfaces") or ()
-            if surface.get("id") == surface_id
-            for size in surface.get("renditions") or ()
-        )
-    except (AttributeError, KeyError, TypeError):
-        raise LiveBarnError("invalid_response") from None
+        venues = Transport(session, ()).api("/staticdata/venues")
+    except LiveBarnError:
+        return False
+    sizes = [
+        (size.get("width"), size.get("height"))
+        for venue in _rows(venues)
+        for surface in _rows(venue.get("surfaces"))
+        if surface.get("id") == surface_id
+        for size in _rows(surface.get("renditions"))
+    ]
+    return any(type(w) is int and type(h) is int and w * h > MAX_PIXELS for w, h in sizes)
 
 
 def _download(
@@ -653,7 +662,7 @@ def _download(
         if error.step:
             print(f"livebarn_refused_{error.step}", file=sys.stderr)
         raise
-    require(not large, "duration")
+    require(not large, "too_long")
     require(
         quote.affordable and quote.required_minutes <= limit * 30,
         "insufficient_allowance",
