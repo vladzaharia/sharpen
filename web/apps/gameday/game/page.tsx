@@ -335,7 +335,7 @@ export function GameDetails(props: ScreenProps) {
         }
       >
         <Styles href={styles} />
-        <div className="rally-day__save">
+        <div className="rally-day__save" data-head="ground">
           <GameNoticeFor props={props} />
         </div>
         <div className="rally-game" style={ON_ICE}>
