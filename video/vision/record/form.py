@@ -1,0 +1,579 @@
+"""The form of a game's record, and the checks every file of it passes.
+
+form.ts holds the same types, limits and checks. A change goes into both, and
+into the made-up record both are tested on.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import math
+import re
+import zlib
+from collections.abc import Callable, Mapping
+from itertools import accumulate, pairwise
+from pathlib import Path
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, TypeGuard
+
+type Side = Literal["a", "b"] | None
+type Kind = Literal["skater", "goalie", "official", "other", "unknown"]
+type PartName = str  # A name in PARTS.
+type XY = list[float]
+# Seconds, and the spots of the map. No spots where the film has no map.
+type Look = tuple[float, list[list[int | None]] | None]
+# A part's files by minute. A part with one file has it at 0.
+type Loaded = Mapping[PartName, Mapping[int, object]]
+
+Made = TypedDict("Made", {"make": str, "of": dict[str, str], "from": dict[str, str], "files": int})
+
+
+class RinkOff(TypedDict):
+    middle: float
+    ends: float
+
+
+class RinkForm(TypedDict):
+    id: str
+    version: int
+    length: float
+    width: float
+    goals: list[XY]
+    blue: list[float]
+    dots: list[XY]
+    off: RinkOff
+
+
+class Cam(TypedDict):
+    at: list[float]
+    yaw: float
+    pitch: float
+    roll: float
+    off: float
+
+
+class Sides(TypedDict):
+    a: int | None
+    b: int | None
+
+
+class Head(TypedDict):
+    v: Literal[1]
+    seconds: float
+    rate: Literal[10]
+    looks: Literal[5]
+    rink: RinkForm
+    cam: Cam
+    sides: Sides
+    parts: dict[str, Made]
+    prior: NotRequired[dict[str, Made]]
+
+
+PathMinute = TypedDict(
+    "PathMinute",
+    {"id": int, "from": int, "x": list[int], "y": list[int], "how": str, "off": list[int]},
+)
+MoveMinute = TypedDict(
+    "MoveMinute",
+    {
+        "id": int,
+        "from": int,
+        "speed": list[int | None],
+        "speedOff": list[int | None],
+        "accel": list[int | None],
+        "accelOff": list[int | None],
+    },
+)
+# id, kind, how sure, side, how sure, first and last moment of the game.
+type PathRow = tuple[int, Kind, int, Side, int, int, int]
+Period = TypedDict("Period", {"from": int, "to": int, "left": Side})
+Stop = TypedDict(
+    "Stop", {"from": int, "to": int, "dot": int | None, "why": str | None, "sure": int}
+)
+
+
+class Clock(TypedDict):
+    periods: list[Period]
+    stops: list[Stop]
+
+
+Play = TypedDict(
+    "Play",
+    {
+        "kind": str,
+        "from": int,
+        "to": int,
+        "side": Side,
+        "about": int | None,
+        "who": dict[str, int],
+        "values": dict[str, int],
+        "seen": int,
+    },
+)
+
+RATE = 10
+MINUTE = 60 * RATE
+HEAD_BYTES = 16 * 1024
+RECORD_BYTES = 16 * 1024 * 1024  # Packed, everything together.
+MAX_PARTS = 16
+MAX_MINUTES = 240
+MAX_IN_MINUTE = 400
+MAX_AT_ONCE = 40
+MAX_VALUES = 30_000  # Moments, over all paths of a minute.
+MAX_PATHS = 20_000
+MAX_PLAYS = 2_000
+MAX_STOPS = 400
+MAX_PERIODS = 8
+MAX_ID = 2**31 - 1
+
+KINDS = ("skater", "goalie", "official", "other", "unknown")
+WHY = ("goal", "offside", "icing", "frozen", "period", "other")
+YES_NO = ("open", "net_side", "attacked")
+
+
+class Names(NamedTuple):
+    about: str | None  # The role a play judges. None: the team.
+    who: tuple[str, ...]
+    values: tuple[str, ...]
+
+
+PLAYS: Mapping[str, Names] = {
+    "entry": Names(None, ("lead", "defender"), ("attackers", "defenders", "gap_ft", "zone_s")),
+    "support": Names(None, ("lead", "mate"), ("apart_ft", "angle", "open")),
+    "forecheck": Names(
+        None,
+        ("turns", "first", "second", "high"),
+        ("in_zone", "first_ft", "second_ft", "high_ft"),
+    ),
+    "backcheck": Names("back", ("late", "back"), ("behind_ft", "net_side", "took_s")),
+    "change": Names(
+        None,
+        (*(f"off{n}" for n in range(1, 7)), *(f"on{n}" for n in range(1, 7))),
+        ("off", "on", "cover", "attacked"),
+    ),
+}
+
+_REFUSED = "Not a game record"
+_MAKE = re.compile(r"[0-9a-f]{12}")
+_PART = re.compile(r"[a-z]{1,16}")
+_WORD = re.compile(r"[A-Za-z0-9._:+-]{1,64}")
+_NAME = re.compile(r"[A-Za-z0-9._-]{1,128}")
+
+
+# ---- Small checks --------------------------------------------------------------
+
+
+def _int(v: object, low: int, high: int) -> TypeGuard[int]:
+    return type(v) is int and low <= v <= high
+
+
+def _number(v: object, low: float, high: float) -> bool:
+    # Refuses what is not finite too.
+    return type(v) in (int, float) and low <= v <= high  # type: ignore[operator]
+
+
+def _fields(v: object, *names: str) -> TypeGuard[dict[str, Any]]:
+    return type(v) is dict and v.keys() == set(names)
+
+
+def _text(v: object, form: re.Pattern[str]) -> TypeGuard[str]:
+    return type(v) is str and form.fullmatch(v) is not None
+
+
+def _rows(v: object, most: int) -> TypeGuard[list[Any]]:
+    return type(v) is list and len(v) <= most
+
+
+def _side(v: object) -> bool:
+    return v is None or (type(v) is str and v in ("a", "b"))
+
+
+def _one_of(v: object, words: tuple[str, ...]) -> bool:
+    return type(v) is str and v in words
+
+
+def _once(ids: list[int]) -> bool:
+    return len(set(ids)) == len(ids)
+
+
+def _moments(head: Head) -> int:
+    return head["parts"]["places"]["files"] * MINUTE
+
+
+# ---- The head ------------------------------------------------------------------
+
+
+def _made(v: object) -> bool:
+    return (
+        _fields(v, "make", "of", "from", "files")
+        and _text(v["make"], _MAKE)
+        and type(v["of"]) is dict
+        and len(v["of"]) <= 8
+        and all(_text(k, _WORD) and _text(w, _WORD) for k, w in v["of"].items())
+        and type(v["from"]) is dict
+        and len(v["from"]) <= MAX_PARTS
+        and all(_text(k, _PART) and _text(m, _MAKE) for k, m in v["from"].items())
+        and _int(v["files"], 1, MAX_MINUTES)
+    )
+
+
+def _parts(v: object, seconds: float) -> bool:
+    if type(v) is not dict or len(v) > MAX_PARTS or not {"places", "movement", "paths"} <= v.keys():
+        return False
+    if not all(_text(name, _PART) and _made(one) for name, one in v.items()):
+        return False
+    for name, rule in PARTS.items():
+        if name not in v:
+            continue
+        if v[name]["files"] != (math.ceil(seconds / 60) if rule.minutes else 1):
+            return False
+        if any(k not in v or v[k]["make"] != make for k, make in v[name]["from"].items()):
+            return False
+    return True
+
+
+def _point(v: object, length: float, width: float) -> bool:
+    return _rows(v, 2) and len(v) == 2 and _number(v[0], 0, length) and _number(v[1], 0, width)
+
+
+def _rink(v: object) -> bool:
+    if (
+        not _fields(v, "id", "version", "length", "width", "goals", "blue", "dots", "off")
+        or not _text(v["id"], _NAME)
+        or not _int(v["version"], 1, 1_000_000)
+        or not _number(v["length"], 170, 215)
+        or not _number(v["width"], 75, 105)
+    ):
+        return False
+    length, width = v["length"], v["width"]
+    goals, blue, dots, off = v["goals"], v["blue"], v["dots"], v["off"]
+    return (
+        _rows(goals, 2)
+        and len(goals) == 2
+        and all(_point(p, length, width) for p in goals)
+        and goals[0][0] < goals[1][0]
+        and _rows(blue, 2)
+        and len(blue) == 2
+        and all(_number(x, 0, length) for x in blue)
+        and blue[0] < blue[1]
+        and _rows(dots, 9)
+        and len(dots) == 9
+        and all(_point(p, length, width) for p in dots)
+        and all(a < b for a, b in pairwise(dots))
+        and _fields(off, "middle", "ends")
+        and _number(off["middle"], 0, 100)
+        and _number(off["ends"], 0, 100)
+    )
+
+
+def _cam(v: object) -> bool:
+    return (
+        _fields(v, "at", "yaw", "pitch", "roll", "off")
+        and _rows(v["at"], 3)
+        and len(v["at"]) == 3
+        and all(_number(n, -1000, 1000) for n in v["at"])
+        and all(_number(v[k], -6.3, 6.3) for k in ("yaw", "pitch", "roll"))
+        and _number(v["off"], 0, 100)
+    )
+
+
+def check_head(raw: object) -> Head:
+    """The head as given, or a ValueError. A part of a later version is left alone."""
+    known = ("v", "seconds", "rate", "looks", "rink", "cam", "sides", "parts")
+    if (
+        type(raw) is not dict
+        or not _fields(raw, *known, *(["prior"] if "prior" in raw else []))
+        or not all(_int(raw[k], n, n) for k, n in (("v", 1), ("rate", RATE), ("looks", 5)))
+        or not _number(raw["seconds"], 0.001, MAX_MINUTES * 60)
+        or not _rink(raw["rink"])
+        or not _cam(raw["cam"])
+        or not _fields(raw["sides"], "a", "b")
+        or not all(c is None or _int(c, 1, 16) for c in raw["sides"].values())
+        or not _parts(raw["parts"], raw["seconds"])
+        or ("prior" in raw and not _parts(raw["prior"], raw["seconds"]))
+        or len(json.dumps(raw, separators=(",", ":"))) > HEAD_BYTES
+    ):
+        raise ValueError(_REFUSED)
+    return raw  # type: ignore[return-value]
+
+
+# ---- The parts -----------------------------------------------------------------
+
+
+def _paths_of_minute(v: object, first: str) -> TypeGuard[list[dict[str, Any]]]:
+    """Counts before content: how many paths, how many moments, how many at once."""
+    if not _rows(v, MAX_IN_MINUTE):
+        return False
+    total, change = 0, [0] * (MINUTE + 1)
+    for row in v:
+        if (
+            type(row) is not dict
+            or not _int(row.get("id"), 1, MAX_ID)
+            or not _int(row.get("from"), 0, MINUTE - 1)
+            or not _rows(row.get(first), MINUTE - row["from"])
+            or not row[first]
+        ):
+            return False
+        total += len(row[first])
+        change[row["from"]] += 1
+        change[row["from"] + len(row[first])] -= 1
+    return (
+        total <= MAX_VALUES
+        and max(accumulate(change)) <= MAX_AT_ONCE
+        and _once([row["id"] for row in v])
+    )
+
+
+def _line(v: object, size: int, low: int, high: int) -> bool:
+    return (
+        type(v) is list
+        and len(v) == size
+        and set(map(type, v)) == {int}
+        and min(v) >= low
+        and max(v) <= high
+    )
+
+
+def _steps(v: object, size: int, feet: float) -> bool:
+    if type(v) is not list or len(v) != size or set(map(type, v)) != {int}:
+        return False
+    at = list(accumulate(v))
+    return min(at) >= -500 and max(at) <= (feet + 50) * 10
+
+
+def _places(v: object, head: Head) -> bool:
+    if not _paths_of_minute(v, "x"):
+        return False
+    rink = head["rink"]
+    for row in v:
+        size = len(row["x"])
+        if not (
+            _fields(row, "id", "from", "x", "y", "how", "off")
+            and _steps(row["x"], size, rink["length"])
+            and _steps(row["y"], size, rink["width"])
+            and type(row["how"]) is str
+            and len(row["how"]) == size
+            and set(row["how"]) <= set("swf")
+            and _line(row["off"], size, 1, 999)
+        ):
+            return False
+    return True
+
+
+def _pair(values: object, off: object, size: int, low: int, high: int) -> bool:
+    """A value and how far off it may be are known together or not at all."""
+    if not (_rows(values, size) and _rows(off, size) and len(values) == len(off) == size):
+        return False
+    if any((a is None) != (b is None) for a, b in zip(values, off, strict=True)):
+        return False
+    a, b = ([n for n in line if n is not None] for line in (values, off))
+    return not a or (_line(a, len(a), low, high) and _line(b, len(b), 0, 999))
+
+
+def _movement(v: object, head: Head) -> bool:
+    return _paths_of_minute(v, "speed") and all(
+        _fields(row, "id", "from", "speed", "speedOff", "accel", "accelOff")
+        and _pair(row["speed"], row["speedOff"], len(row["speed"]), 0, 400)
+        and _pair(row["accel"], row["accelOff"], len(row["speed"]), -600, 600)
+        for row in v
+    )
+
+
+def _paths(v: object, head: Head) -> bool:
+    last = _moments(head) - 1
+    return (
+        _rows(v, MAX_PATHS)
+        and all(
+            _rows(row, 7)
+            and len(row) == 7
+            and _int(row[0], 1, MAX_ID)
+            and _one_of(row[1], KINDS)
+            and _int(row[2], 0, 100)
+            and _side(row[3])
+            and _int(row[4], 0, 100)
+            and _int(row[6], 0, last)
+            and _int(row[5], 0, row[6])
+            for row in v
+        )
+        and _once([row[0] for row in v])
+    )
+
+
+def _span(row: dict[str, Any], head: Head) -> bool:
+    return _int(row["to"], 0, _moments(head)) and _int(row["from"], 0, row["to"])
+
+
+def _clock(v: object, head: Head) -> bool:
+    return (
+        _fields(v, "periods", "stops")
+        and _rows(v["periods"], MAX_PERIODS)
+        and _rows(v["stops"], MAX_STOPS)
+        and all(
+            _fields(row, "from", "to", "left") and _span(row, head) and _side(row["left"])
+            for row in v["periods"]
+        )
+        and all(
+            _fields(row, "from", "to", "dot", "why", "sure")
+            and _span(row, head)
+            and (row["dot"] is None or _int(row["dot"], 0, 8))
+            and (row["why"] is None or _one_of(row["why"], WHY))
+            and _int(row["sure"], 0, 100)
+            for row in v["stops"]
+        )
+    )
+
+
+def _play(v: object, head: Head) -> bool:
+    if (
+        not _fields(v, "kind", "from", "to", "side", "about", "who", "values", "seen")
+        or type(v["kind"]) is not str
+        or v["kind"] not in PLAYS
+        or not _span(v, head)
+        or not _side(v["side"])
+        or type(v["who"]) is not dict
+        or type(v["values"]) is not dict
+        or not _int(v["seen"], 0, 100)
+    ):
+        return False
+    names = PLAYS[v["kind"]]
+    return (
+        all(k in names.who and _int(n, 1, MAX_ID) for k, n in v["who"].items())
+        and all(
+            k in names.values and (_int(n, 0, 1) if k in YES_NO else _int(n, -10_000, 10_000))
+            for k, n in v["values"].items()
+        )
+        and (
+            v["about"] is None
+            if names.about is None
+            else _int(v["about"], 1, MAX_ID) and v["who"].get(names.about) == v["about"]
+        )
+    )
+
+
+def _plays(v: object, head: Head) -> bool:
+    return _rows(v, MAX_PLAYS) and all(_play(row, head) for row in v)
+
+
+class Part(NamedTuple):
+    minutes: bool  # One file a minute, or one for the game.
+    good: Callable[[object, Head], bool]
+
+    @property
+    def packed(self) -> int:
+        return (128 if self.minutes else 512) * 1024
+
+    @property
+    def unpacked(self) -> int:
+        return (512 if self.minutes else 2048) * 1024
+
+
+# A new part is a line here and in form.ts.
+PARTS: Mapping[PartName, Part] = {
+    "places": Part(True, _places),
+    "movement": Part(True, _movement),
+    "paths": Part(False, _paths),
+    "clock": Part(False, _clock),
+    "plays": Part(False, _plays),
+}
+
+
+def check_part(name: PartName, value: object, head: Head) -> object:
+    """One unpacked file as given, or a ValueError."""
+    if name not in PARTS or not PARTS[name].good(value, head):
+        raise ValueError(_REFUSED)
+    return value
+
+
+# ---- Files ---------------------------------------------------------------------
+
+
+def _float(text: str) -> float | int:
+    """1.0 is 1, as it is in a browser."""
+    value = float(text)
+    return int(value) if value.is_integer() else value
+
+
+def _never(_: str) -> object:
+    raise ValueError(_REFUSED)
+
+
+def _json(data: bytes) -> object:
+    try:
+        return json.loads(data.decode(), parse_float=_float, parse_constant=_never)
+    except (ValueError, RecursionError):
+        raise ValueError(_REFUSED) from None
+
+
+def read_head(data: bytes) -> Head:
+    """head.json as it lies: its size first."""
+    if len(data) > HEAD_BYTES:
+        raise ValueError(_REFUSED)
+    return check_head(_json(data))
+
+
+def pack(rows: object) -> bytes:
+    text = json.dumps(rows, separators=(",", ":"), allow_nan=False)
+    return gzip.compress(text.encode(), 6, mtime=0)
+
+
+def unpack(name: PartName, data: bytes, head: Head) -> object:
+    """One checked file. Unpacking stops at the limit, however much is in it."""
+    if name not in PARTS or len(data) > PARTS[name].packed:
+        raise ValueError(_REFUSED)
+    most = PARTS[name].unpacked
+    stream = zlib.decompressobj(31)
+    try:
+        plain = stream.decompress(data, most + 1)
+    except zlib.error:
+        raise ValueError(_REFUSED) from None
+    if len(plain) > most or not stream.eof or stream.unused_data:
+        raise ValueError(_REFUSED)
+    return check_part(name, _json(plain), head)
+
+
+def record_file(part: PartName, make: str, n: int, files: int) -> str:
+    """A file's place in the record's folder, from checked words only."""
+    if (
+        part not in PARTS
+        or not _text(make, _MAKE)
+        or not _int(files, 1, MAX_MINUTES)
+        or not _int(n, 0, (files if PARTS[part].minutes else 1) - 1)
+    ):
+        raise ValueError("Not a file of a record")
+    return f"{part}-{make}/{n}.gz"
+
+
+def made(of: dict[str, str], from_: dict[str, str], files: int) -> Made:
+    text = json.dumps({"from": from_, "of": of}, sort_keys=True, separators=(",", ":"))
+    make = hashlib.sha256(text.encode()).hexdigest()[:12]
+    one: Made = {"make": make, "of": dict(of), "from": dict(from_), "files": files}
+    if not _made(one):
+        raise ValueError(_REFUSED)
+    return one
+
+
+def read_maps(index: dict[str, Any], folder: Path) -> list[Look]:
+    """Every look of a replay's maps, in seconds from the start of the fixture."""
+    looks: list[Look] = []
+    for n, part in enumerate(index["parts"]):
+        path = folder / f"{n}.json"
+        # A flat backup may stand without a map.
+        if part.get("plain") and not path.exists():
+            continue
+        with path.open("rb") as file:
+            data = file.read(512 * 1024 + 1)
+        ticks = _json(data) if len(data) <= 512 * 1024 else None
+        if type(ticks) is not list:
+            raise ValueError("Not a replay map")
+        for i, tick in enumerate(ticks):
+            if (
+                type(tick) is not list
+                or len(tick) not in (5, 6)
+                or not (tick[4] is None or type(tick[4]) is list)
+            ):
+                raise ValueError("Not a replay map")
+            # A sixth value is the look's own time in microseconds.
+            local = tick[5] / 1e6 if len(tick) == 6 else i / 5
+            looks.append((part["start"] + local, tick[4]))
+    return looks
