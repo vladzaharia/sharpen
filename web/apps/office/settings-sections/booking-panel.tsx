@@ -27,7 +27,8 @@ export function BookingPanel({ data }: { data: PageData }) {
     name: `#${channel.name}`,
   }));
   // Chosen on Channels, where it follows the session posts until set.
-  const selected = channels.find((item) => item.id === data.panelChannelId);
+  const saved = data.scope === "manager" ? data.panelChannelId : null;
+  const selected = channels.find((item) => item.id === saved);
   const busy = panel.isPending;
   if (!visible && !data.panels.length) return null;
   return (
@@ -121,7 +122,7 @@ export function BookingPanel({ data }: { data: PageData }) {
               <strong>Channel</strong>
               <span>
                 {selected?.name ??
-                  (data.panelChannelId ? UNKNOWN_CHANNEL : "Choose channel")}
+                  (saved ? UNKNOWN_CHANNEL : "Choose channel")}
               </span>
               <ChevronRight aria-hidden />
             </Link>
