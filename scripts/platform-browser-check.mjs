@@ -1112,12 +1112,12 @@ try {
         directory = [];
         await closeSide();
         await resume();
-        await page.getByText("No servers yet.").waitFor();
+        await page.getByText("No servers yet").waitFor();
         assert.equal(await button("Load more").count(), 0);
         assert.equal(await rows.count(), 0);
         entries = [];
         await goTo("Audit");
-        await page.getByText("No actions yet.").waitFor();
+        await page.getByText("No actions yet").waitFor();
         assert.equal(await auditRows.count(), 0);
         const international = {
           ...servers[0],
@@ -1160,7 +1160,7 @@ try {
       const shot = (label) =>
         page.screenshot({ path: `${output}/accounts-${label}-${name}.png` });
       for (const [state, says] of [
-        ["none", "No accounts yet."],
+        ["none", "No accounts yet"],
         ["down", "Try again"],
       ]) {
         accountList = state;
@@ -1417,7 +1417,7 @@ try {
       emailRemoved.delete(skater.discordId);
       // No account has this Discord ID.
       await page.goto(`${origin}/platform/accounts/100000000000000099`);
-      await page.getByText("No account with this Discord ID.").waitFor();
+      await page.getByText("No account with this Discord ID").waitFor();
       assert.equal(
         await page
           .getByRole("link", { name: "Accounts", exact: true })

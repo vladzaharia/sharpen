@@ -1091,7 +1091,7 @@ export default function Promotions() {
         // Another country or other links: what was chosen stays in view.
         <Studio stage={<Pending />} actions={null} controls={all} busy />
       ) : (
-        <PrivateRead query={query}>
+        <PrivateRead query={query} what="promotions">
           {() =>
             !piece ? (
               <Shelf open={show} />

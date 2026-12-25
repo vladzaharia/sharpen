@@ -4,6 +4,7 @@ import { Copy } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Button, Empty, IconButton, toast } from "../../../../packages/ui/src";
 import { Place } from "../../../shell/place";
+import { EmptyPage } from "../states";
 
 /** A page of the operator's: its name low under the header, then what it holds. */
 export function Screen({
@@ -43,23 +44,30 @@ export function useGo() {
 }
 
 /** Nothing was reported: the fact, and another read. */
-export function Refreshable({ children }: { children: string }) {
+export function Refreshable({
+  sign,
+  children,
+}: {
+  /** The sign of a page. A side has none. */ sign?: ReactElement;
+  children: string;
+}) {
   const client = useQueryClient();
   const current = { queryKey: ["platform"] };
   const fetching = useIsFetching(current);
-  return (
-    <Empty
-      action={
-        <Button
-          disabled={fetching > 0}
-          onClick={() => void client.invalidateQueries(current)}
-        >
-          Refresh
-        </Button>
-      }
+  const refresh = (
+    <Button
+      disabled={fetching > 0}
+      onClick={() => void client.invalidateQueries(current)}
     >
+      Refresh
+    </Button>
+  );
+  return sign ? (
+    <EmptyPage sign={sign} action={refresh}>
       {children}
-    </Empty>
+    </EmptyPage>
+  ) : (
+    <Empty action={refresh}>{children}</Empty>
   );
 }
 

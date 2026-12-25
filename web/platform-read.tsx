@@ -1,8 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { FailedRead, LoadingRows } from "./apps/office/states";
 import { ApiError, appHref } from "./client";
-import { QueryFailure } from "./dashboard";
-import { Pending } from "./ui";
 import { ExternalLink } from "./workspace";
 
 /** Platform pages are private even to the sign-in router. Keep the tab and
@@ -29,15 +28,19 @@ function accessAction(error: Error | null) {
 /** Directory data and typed searches are retired on any failed read. */
 export function PrivateRead<T>({
   query,
+  what,
   children,
 }: {
+  /** What is read, within a sentence, such as "servers". */
+  what: string;
   query: UseQueryResult<T, Error>;
   children: (data: T) => ReactNode;
 }) {
-  if (query.isPending) return <Pending />;
+  if (query.isPending) return <LoadingRows what={what} />;
   if (query.isError)
     return (
-      <QueryFailure
+      <FailedRead
+        what={what}
         error={query.error}
         retry={() => void query.refetch()}
         accessAction={accessAction(query.error)}

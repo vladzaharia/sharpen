@@ -18,6 +18,9 @@ vi.hoisted(() => {
 });
 
 const ID = "100000000000000061";
+vi.mock("../web/apps/office/states.css?url", () => ({
+  default: "/states.css",
+}));
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ navigate: () => undefined }),
 }));
@@ -84,7 +87,7 @@ describe("Accounts list", () => {
   });
 
   it("says there are no accounts yet when the directory is empty", () => {
-    expect(table([])).toContain("No accounts yet.");
+    expect(table([]).replace(/<[^>]+>/g, "")).toContain("No accounts yet");
   });
 });
 
@@ -127,7 +130,7 @@ describe("Account detail", () => {
 
   it("says so when no account has this Discord ID", () => {
     const out = renderToStaticMarkup(<NoAccount close={() => undefined} />);
-    expect(out).toContain("No account with this Discord ID.");
+    expect(out).toContain("No account with this Discord ID");
     expect(out).toContain('/platform/accounts"');
   });
 });
