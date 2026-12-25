@@ -3,11 +3,12 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { CalendarDays, CalendarOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Poster } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
+import { Button, buttonClass } from "../../../packages/ui/src/buttons";
 import { DOWNLOAD_CALENDAR } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
 import { ApiError, embedded, endpoint } from "../../client";
 import { NextPane, SeasonGames, seasonBare } from "../../parts/season/games";
+import { Stall } from "../../parts/season/pictures";
 import { teamField } from "../../parts/season/results";
 import { SeasonPick } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
@@ -22,11 +23,13 @@ import { gamesParams, gamesSearch, keptResults } from "./game-search";
 import { LeadGame, leadOf } from "./games-lead";
 import { Upcoming } from "./games-upcoming";
 import { firstRead } from "./next/opening";
-import { NoGames } from "./no-games";
+import { NoTeam } from "./no-team";
 import { ALL_TEAMS } from "./preferred-team";
+import { RegisterDialog } from "./register-sheet";
 import { useOpenView, VIEWS } from "./season-frame";
 import { clubSearch, GameClock, PlayerLoading, plural, useNow } from "./shared";
 import { SkipGames } from "./skip-games";
+import { profileTeams } from "./teams";
 
 const ALL = ALL_TEAMS.id;
 
@@ -39,6 +42,7 @@ export function GamesPage() {
   const { segment, team, season } = params;
   const open = useOpenView(team);
   const [skipping, setSkipping] = useState(false);
+  const [registering, setRegistering] = useState(false);
   const select = (selection: GamesParams, replace = false) => {
     if (
       selection.segment === segment &&
@@ -71,7 +75,18 @@ export function GamesPage() {
   if (data && !ahead) known.current = data;
   const teams = (data ?? known.current)?.teams ?? [];
   const leaders = segment === "leaders";
-  const me = useQuery({ ...meQuery(guild), enabled: leaders });
+  // Without a team or a game the page is about the person, whose teams may wait for a role.
+  const alone =
+    !!data &&
+    !games.isError &&
+    !teams.length &&
+    !data.games.length &&
+    !data.leaders;
+  const me = useQuery({ ...meQuery(guild), enabled: leaders || alone });
+  const asking = alone && firstRead(me);
+  const person = alone && !asking ? me.data : undefined;
+  const teamless =
+    alone && !asking && !(person && profileTeams(person).length > 0);
   const seasons = segment === "upcoming" ? [] : (known.current?.seasons ?? []);
   const pickedSeason =
     season ?? (leaders ? (data?.season ?? seasons[0]?.id) : undefined);
@@ -104,20 +119,22 @@ export function GamesPage() {
     (leaders
       ? (teams.find((entry) => entry.id === data?.leaders?.teamId) ?? teams[0])
       : undefined);
-  const shown = results
-    ? keptResults(
-        ahead ? undefined : data,
-        known.current,
-        ahead || games.isPending,
-      )
-    : null;
+  const shown =
+    results && !asking
+      ? keptResults(
+          ahead ? undefined : data,
+          known.current,
+          ahead || games.isPending,
+        )
+      : null;
   const club =
     picked === ALL
       ? teams.length === 1
         ? teams[0]?.name
         : "All teams"
       : selected?.name;
-  const waiting = games.isPending || ahead || !!missingTeam || !!missingSeason;
+  const waiting =
+    games.isPending || ahead || asking || !!missingTeam || !!missingSeason;
   const failed = games.isError;
   const bare =
     results || !waiting
@@ -154,21 +171,11 @@ export function GamesPage() {
   // the page has none.
   const field =
     failed || (results ? shown : !waiting && !(leaders && firstRead(me)))
-      ? teamField(bare ? undefined : color)
+      ? teamless
+        ? "accent"
+        : teamField(bare ? undefined : color)
       : undefined;
   useTop(field ?? null);
-  if (
-    data &&
-    !games.isError &&
-    !teams.length &&
-    !data.games.length &&
-    !data.leaders
-  )
-    return (
-      <PlayerPage title="Games" sign="games">
-        <NoGames teams={teams} />
-      </PlayerPage>
-    );
   // With no game played and none ahead the page has said it: no second panel repeats it.
   const beside =
     results &&
@@ -240,7 +247,14 @@ export function GamesPage() {
         shown={shown}
         waiting={waiting}
         bare={bare}
-        team={club === "All teams" ? undefined : club}
+        team={
+          teamless
+            ? (person?.name ?? "")
+            : club === "All teams"
+              ? undefined
+              : club
+        }
+        {...(teamless && { nothing: ["No team", "yet"], art: <Stall /> })}
         colors={mine?.jerseyColors?.home}
         lead={
           segment === "upcoming" &&
@@ -261,13 +275,19 @@ export function GamesPage() {
           ))
         }
         empty={
-          <Link
-            className={buttonClass({ variant: "primary" })}
-            to={playerPaths.schedule}
-            search={clubSearch(guild)}
-          >
-            Calendar
-          </Link>
+          person && !person.registered ? (
+            <Button variant="primary" onClick={() => setRegistering(true)}>
+              Register
+            </Button>
+          ) : (
+            <Link
+              className={buttonClass({ variant: "primary" })}
+              to={playerPaths.schedule}
+              search={clubSearch(guild)}
+            >
+              Calendar
+            </Link>
+          )
         }
       >
         {segment === "upcoming" && !bare && !failed && (
@@ -292,6 +312,7 @@ export function GamesPage() {
             )}
           </div>
         )}
+        {person && <NoTeam me={person} />}
         <DetailsPlace />
       </SeasonGames>
       {beside && (
@@ -312,6 +333,9 @@ export function GamesPage() {
             </Link>
           }
         />
+      )}
+      {registering && person && (
+        <RegisterDialog me={person} onClose={() => setRegistering(false)} />
       )}
       {skipping && skip.length > 0 && !leaders ? (
         <SkipGames

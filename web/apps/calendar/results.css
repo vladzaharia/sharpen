@@ -34,6 +34,13 @@
     align-content: start;
     min-block-size: calc(100dvh - var(--nav) - var(--safe-bottom));
   }
+  .calendar-results__hero[data-none]:has(+ .player-no-team:not(:empty)) {
+    flex: none;
+    min-block-size: 0;
+  }
+  .player-no-team:empty {
+    display: none;
+  }
   /* The record's right end stands higher than its left: the room it climbs into is its own, so
      it never lies over the views above it. */
   .calendar-results__kept > .ui-poster:first-child {

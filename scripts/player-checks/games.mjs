@@ -74,9 +74,12 @@ export default async function ({ browser, origin, output }) {
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else if (name === "no-team") {
-        await page.getByText("No team on this server.").waitFor();
-        await page.getByRole("link", { name: "Open my profile" }).waitFor();
-        assert.equal(await segments(page).count(), 0);
+        await page.getByRole("heading", { name: "No team yet" }).waitFor();
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "Calendar" })
+          .waitFor();
+        await segments(page).waitFor();
       } else {
         await segments(page).waitFor();
         if (segment !== "Upcoming") await show(page, segment);
@@ -300,12 +303,9 @@ export default async function ({ browser, origin, output }) {
   );
   await pickTeam(page, "All teams");
   await upcoming(page, "Wolves").waitFor();
-  // The page shows both crests: a logo is plain, the opponent without one is lettered.
-  const crests = ":is(.player-lead, .player-game)";
-  assert.ok((await page.locator(`${crests} img.crest--logo`).count()) > 0);
-  assert.ok(
-    (await page.locator(`${crests} .crest:not(.crest--logo)`).count()) > 0,
-  );
+  // An opponent without a logo is lettered, on the lead and in the rows.
+  for (const at of [".player-lead", ".player-game"])
+    await page.locator(`${at} .crest:not(.crest--logo)`).first().waitFor();
   await page.getByText("Iceplex, Rink 2").first().waitFor();
   // The rink guide returns to the same list, with focus on the rink it left from.
   await page.getByRole("button", { name: "Skip games" }).waitFor();
