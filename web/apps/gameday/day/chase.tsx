@@ -449,7 +449,7 @@ export function WatchBody({ job, turn }: { job: Watch; turn: Turn }) {
           }
         >
           <Megaphone aria-hidden />
-          Tell the team
+          Announce
         </Button>
         <Actions>
           <TabAction game={game} tab="lineup" words="Our lines" />
