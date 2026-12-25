@@ -709,6 +709,8 @@ describe("a paused server", () => {
     platformReconcileFilm:
       "platform: closes a failed charge without starting work",
     platformRetry: "platform: an operator's action",
+    platformFindPeople: "platform: an operator's recorded search",
+    platformForgetLook: "platform: read of what leaving out would clear",
     platformForget: "platform: an operator's deletion on request",
     platformLeave: "platform: Remove pauses the server itself",
     platformLeaveEnded: "platform: Remove ends",

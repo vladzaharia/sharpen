@@ -35,6 +35,7 @@ import {
   fakeRinks,
   seattleStatuses,
 } from "./stick-puck-fixtures";
+import { fakeDrawing } from "./support/drawing";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -105,6 +106,7 @@ const pick = (
   });
 
 beforeEach(async () => {
+  fakeDrawing();
   // One arena: every session fed is drawn, and only this one is pressed.
   feed.sessions = [
     ...arenaWeek("kraken", 0).sessions,

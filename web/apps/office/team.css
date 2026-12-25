@@ -1,14 +1,16 @@
 @layer screens {
   .office-team__card {
-    /* Held while the games and the record are read: nothing below moves. */
-    min-block-size: 124px;
     margin-block-end: 16px;
   }
   .office-team__sweaters {
     --sweater: 104px;
     display: flex;
     flex: none;
+    align-items: center;
     gap: 8px;
+    /* Held while the games and the record are read: nothing below moves. Here and not on the
+       card, or a short sheet gives the card this height with large text too. */
+    min-block-size: 124px;
   }
   /* The next game, across the row under the other two facts. */
   .office-team__card > dl > .office-team__next {

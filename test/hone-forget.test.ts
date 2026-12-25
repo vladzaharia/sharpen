@@ -41,7 +41,12 @@ const db = <T>(fn: (sql: SqlStorage, ctx: DurableObjectState) => T) =>
   runInDurableObject(workshop(), (_, ctx) => fn(ctx.storage.sql, ctx));
 const all = (query: string, ...values: string[]) =>
   db((sql) => sql.exec(query, ...values).toArray());
-const forget = (id = "t-a") => workshop().platformForget(id, admin.id);
+const forget = async (id = "t-a") =>
+  workshop().platformForget(
+    id,
+    admin.id,
+    await workshop().platformForgetLook(id),
+  );
 const drain = (bucket: Pick<R2Bucket, "list" | "delete"> = film()) =>
   db((_, ctx) => drainReplayCleanup(ctx.storage, bucket, guildId));
 const merging = (payload: Record<string, unknown>) =>
@@ -336,7 +341,7 @@ it("takes a player out of the film and leaves the team's clips and everybody els
   expect(before).toHaveLength(3);
   expect(await mentions("t-a", userId)).toContain("hone_numbers");
 
-  expect(await forget()).toEqual({ forgotten: true });
+  expect(await forget()).toMatchObject({ forgotten: true });
   expect(
     (await mentions("t-a", userId)).filter((name) => !roster.includes(name)),
   ).toEqual([]);
@@ -378,7 +383,7 @@ it("changes nothing the second time", async () => {
         .map(({ name }) => [name, sql.exec(`SELECT * FROM ${name}`).toArray()]),
     );
   const before = await film();
-  expect(await forget()).toEqual({ forgotten: true });
+  expect(await forget()).toMatchObject({ forgotten: true });
   expect(await film()).toEqual(before);
 });
 
