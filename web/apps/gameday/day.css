@@ -298,6 +298,25 @@
       opacity: 0.32;
     }
   }
+  /* The opponent's name has one line beside the clock. */
+  .rally-day .ui-strip[data-form="open"] .ui-strip__name {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rally-day .ui-strip[data-form="open"] .ui-strip__words {
+    flex-wrap: nowrap;
+  }
+  /* The games of the week end at the foot of the window: the open field takes the rest. */
+  .rally-day .shell-next__jobs:has(> .shell-next__under) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: var(--screen, 100dvh);
+  }
+  .rally-day .shell-next__jobs:has(> .shell-next__under) > .ui-stack {
+    flex: 1 0 auto;
+  }
   .rally-day__pane .list-rows[data-beside] .list-row__end {
     justify-content: flex-end;
   }
