@@ -389,7 +389,9 @@ function Answers({
           data-up={up(who) || undefined}
           lead={<Lead number={who.numeral || numeral.get(who.personId)} />}
           name={who.name}
-          meta={[positionName(who.positions[0]), meta].filter(Boolean).join(" · ")}
+          meta={[positionName(who.positions[0]), meta]
+            .filter(Boolean)
+            .join(" · ")}
           fact={fact}
           action={
             reply && (

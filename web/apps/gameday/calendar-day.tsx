@@ -2,12 +2,13 @@ import { Link } from "@tanstack/react-router";
 import {
   CalendarX,
   CircleQuestionMark,
+  ClipboardCheck,
   Clock3,
   Disc3,
+  Ellipsis,
   LayoutList,
   MapPin,
   Map as MapSign,
-  Megaphone,
   ShieldAlert,
   SquarePen,
   Trophy,
@@ -21,6 +22,9 @@ import {
   Crest,
   Group,
   ListRow,
+  Menu,
+  MenuItem,
+  MenuLink,
   RowList,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -241,6 +245,7 @@ function GameDay({
         <>
           {off && game.restorable && (
             <RestoreButton
+              main
               context={name}
               guild={guild}
               online={online}
@@ -254,6 +259,7 @@ function GameDay({
           )}
           {active && !!standing.nudgeCount && (
             <ListNudge
+              main
               context={name}
               guild={guild}
               gameId={id}
@@ -279,16 +285,6 @@ function GameDay({
       }
       actions={
         <>
-          {standing && !off && (
-            <Action
-              sign={<SquarePen aria-hidden />}
-              disabled={!online}
-              aria-label={`Change ${name}`}
-              onClick={actions.change}
-            >
-              Change
-            </Action>
-          )}
           {active && (
             <Link className={ACTION} {...link("lineup")}>
               {inAction(
@@ -297,22 +293,53 @@ function GameDay({
               )}
             </Link>
           )}
-          {standing && !off && (
-            <Action
-              sign={<CalendarX aria-hidden />}
-              disabled={!online}
-              aria-label={`Cancel ${name}`}
-              onClick={actions.cancel}
-            >
-              Cancel
-            </Action>
-          )}
           {active && (
             <Link className={ACTION} {...link("roll")}>
-              {inAction(<Megaphone aria-hidden />, "Roll call")}
+              {inAction(<ClipboardCheck aria-hidden />, "Roll call")}
             </Link>
           )}
-          {guide ? (
+          {standing && !off ? (
+            <>
+              <Action
+                sign={<SquarePen aria-hidden />}
+                disabled={!online}
+                aria-label={`Edit ${name}`}
+                onClick={actions.change}
+              >
+                Edit
+              </Action>
+              <Menu
+                label="More"
+                trigger={<Action sign={<Ellipsis aria-hidden />}>More</Action>}
+              >
+                {guide ? (
+                  <MenuLink render={<SideLink side={guide} />}>
+                    <MapSign aria-hidden />
+                    Rink guide
+                  </MenuLink>
+                ) : (
+                  game.rink && (
+                    <MenuLink
+                      href={findInMaps(game.rink)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <MapSign aria-hidden />
+                      Find in Maps
+                    </MenuLink>
+                  )
+                )}
+                <MenuItem
+                  destructive
+                  disabled={!online}
+                  onClick={actions.cancel}
+                >
+                  <CalendarX aria-hidden />
+                  {practice ? "Cancel practice" : "Cancel game"}
+                </MenuItem>
+              </Menu>
+            </>
+          ) : guide ? (
             <SideLink className={ACTION} side={guide}>
               {inAction(<MapSign aria-hidden />, "Rink guide")}
             </SideLink>
@@ -399,6 +426,8 @@ export function eventItem(
   const game = event.game?.id === event.gameId ? event.game : null;
   const answers = counts && `${plural(counts.in, "player")} in`;
   const day = dayWord(startsAt, now, zone);
+  const linked = (id: string) =>
+    gameLink(search, guild, { id, teamId: team.id }, "game", true);
   const look = eventLook({ ...event, teamName: team.name }, now);
   return {
     key: `event-${event.id}`,
@@ -442,20 +471,10 @@ export function eventItem(
               <Action
                 sign={<SquarePen aria-hidden />}
                 disabled={pending}
-                aria-label={`Change ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
+                aria-label={`Edit ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
                 onClick={actions.edit}
               >
-                Change
-              </Action>
-            )}
-            {!cancelled && (
-              <Action
-                sign={<CalendarX aria-hidden />}
-                disabled={pending}
-                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, Date.now() / 1000, zone)}`}
-                onClick={actions.cancel}
-              >
-                Cancel
+                Edit
               </Action>
             )}
             {!cancelled && !pending && (
@@ -467,21 +486,40 @@ export function eventItem(
                 Replies
               </Action>
             )}
-            {game && (
-              <Link
-                className={`${ACTION} calendar-related`}
-                {...gameLink(
-                  search,
-                  guild,
-                  { id: game.id, teamId: team.id },
-                  "game",
-                  true,
-                )}
-              >
-                {inAction(<Disc3 aria-hidden />, linkedGameWords(event, game))}
-              </Link>
-            )}
             {!cancelled && <DirectionsAction rink={event.place || undefined} />}
+            {cancelled ? (
+              game && (
+                <Link
+                  className={`${ACTION} calendar-related`}
+                  {...linked(game.id)}
+                >
+                  {inAction(
+                    <Disc3 aria-hidden />,
+                    linkedGameWords(event, game),
+                  )}
+                </Link>
+              )
+            ) : (
+              <Menu
+                label="More"
+                trigger={<Action sign={<Ellipsis aria-hidden />}>More</Action>}
+              >
+                {game && (
+                  <MenuLink render={<Link {...linked(game.id)} />}>
+                    <Disc3 aria-hidden />
+                    {linkedGameWords(event, game)}
+                  </MenuLink>
+                )}
+                <MenuItem
+                  destructive
+                  disabled={pending}
+                  onClick={actions.cancel}
+                >
+                  <CalendarX aria-hidden />
+                  Cancel event
+                </MenuItem>
+              </Menu>
+            )}
           </>
         }
       />

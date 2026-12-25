@@ -540,6 +540,7 @@ export function useGameActions({
 export function ListNudge({
   context,
   replies,
+  main,
   gameId,
   count,
   guild,
@@ -548,6 +549,8 @@ export function ListNudge({
 }: {
   context?: string;
   replies?: boolean;
+  /** The one main thing of its page: filled, and as wide as the page. */
+  main?: boolean;
   gameId: string;
   count: number;
   guild: string;
@@ -558,6 +561,7 @@ export function ListNudge({
   const [busy, setBusy] = useState(false);
   return (
     <Button
+      {...(main ? MAIN : {})}
       data-tour={replies ? "gd-no-reply" : undefined}
       aria-label={`Nudge ${plural(count, "player")}${context ? ` for ${context}` : ""}`}
       disabled={!online || busy}
@@ -574,19 +578,23 @@ export function ListNudge({
           .finally(() => setBusy(false));
       }}
     >
-      Nudge {count}
+      Nudge {plural(count, "player")}
     </Button>
   );
 }
 
+const MAIN = { variant: "primary", size: "big", wide: true } as const;
+
 /** Bring a called-off game back from Home's list. */
 export function RestoreButton({
   context,
+  main,
   gameId,
   guild,
   online,
 }: {
   context?: string;
+  main?: boolean;
   gameId: string;
   guild: string;
   online: boolean;
@@ -595,6 +603,7 @@ export function RestoreButton({
   const [busy, setBusy] = useState(false);
   return (
     <Button
+      {...(main ? MAIN : {})}
       aria-label={context ? `Restore ${context}` : undefined}
       disabled={!online || busy}
       onClick={() => {
