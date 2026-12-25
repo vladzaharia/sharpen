@@ -16,16 +16,11 @@ struct DayView: View {
         grid {
             VStack(spacing: 0) {
                 Group {
-                    if entry.kind == .next {
-                        GameBoardView(
-                            game: game, date: date, wide: !layout.square, color: color, example: entry.isExample)
-                    } else {
-                        #if STRIDE
-                            KitHero(entry: entry, game: game, layout: layout, color: color)
-                        #else
-                            RollHero(entry: entry, game: game, layout: layout, color: color)
-                        #endif
-                    }
+                    #if STRIDE
+                        KitHero(entry: entry, game: game, layout: layout, color: color)
+                    #else
+                        RollHero(entry: entry, game: game, layout: layout, color: color)
+                    #endif
                 }
                 .frame(width: layout.heroWidth, height: layout.heroHeight)
                 if layout.expanded { detail }
@@ -159,3 +154,65 @@ struct DayView: View {
         }
     }
 #endif
+
+private struct ScheduleRows: View {
+    let entry: NextGameEntry
+    let games: [GlanceGame]
+    let color: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let row = proxy.size.height / CGFloat(max(1, games.count))
+            let tall = row > 88
+            VStack(spacing: 0) {
+                ForEach(Array(games.enumerated()), id: \.offset) { index, game in
+                    let state = game.state
+                    let sameDate: (GlanceGame) -> Bool = {
+                        $0.state.zone == state.zone && state.sameDay($0.state.start, state.start)
+                    }
+                    let continued = index > 0 && sameDate(games[index - 1])
+                    let together = games.dropFirst(index).prefix(while: sameDate).count
+                    let first = entry.schedule.first?.state.start == state.start
+                    BoardLink(url: entry.url(.game, game: game)) {
+                        HStack(spacing: 10) {
+                            VStack(spacing: 0) {
+                                Text(state.localized(.dateTime.month(.abbreviated)))
+                                    .font(tall ? .headline.bold() : .caption.bold())
+                                Text(state.localized(.dateTime.day()))
+                                    .font(.system(size: tall ? 40 : 29, weight: .black).width(.condensed))
+                            }
+                            .frame(width: tall ? 59 : 46, height: min(row - 7, tall ? 77 : 59))
+                            .foregroundStyle(color && first ? BoardStyle.ink : color ? BoardStyle.action : .primary)
+                            .background {
+                                if color {
+                                    RoundedRectangle(cornerRadius: 11)
+                                        .fill(BoardStyle.accent.opacity(first ? 1 : 0.14))
+                                }
+                            }
+                            .widgetAccentable()
+                            .allowsHitTesting(false)
+                            .opacity(continued ? 0 : 1)
+                            .offset(y: CGFloat(together - 1) * row / 2)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(game.opponent.map { "vs \($0)" } ?? state.event)
+                                    .font(tall ? .title3.bold() : .headline.bold())
+                                let day = state.localized(.dateTime.weekday(.abbreviated))
+                                Text([day, game.team].compactMap { $0 }.joined(separator: " · "))
+                                    .font(tall ? .subheadline : .footnote).opacity(0.85)
+                            }
+                            Spacer(minLength: 0)
+                            ScoreTime(state: state, time: state.start, size: tall ? 35 : 29)
+                                .frame(maxWidth: proxy.size.width * 0.36, alignment: .trailing)
+                                .layoutPriority(1)
+                        }
+                        .frame(height: row)
+                        .contentShape(Rectangle())
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel([game.team, game.opponent.map { "vs \($0)" } ?? state.event, state.widgetDate(state.start), state.time(state.start)]
+                            .compactMap { $0 }.joined(separator: ", "))
+                    }
+                }
+            }
+        }
+    }
+}
