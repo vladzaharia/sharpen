@@ -31,7 +31,7 @@ _ACCEPTED = 0.908  # the widest link `crossings.link` makes
 # Lead over the best other explanation of the same moment, in log odds. On
 # simulated skaters 99 of 100 joins above this are right. A number needs more:
 # a path that changed skaters on the way still carries the first one's.
-_SURE = {"movement": 3.0, "number": 4.5}
+_SURE = {"movement": 3.25, "number": 4.5}
 # How often of 100 two paths that far ahead, or behind, were one skater there.
 # The second best is often right too: a skater's path after the next is theirs.
 _CHANCE = {
