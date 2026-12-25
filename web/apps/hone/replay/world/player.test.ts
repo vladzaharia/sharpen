@@ -80,8 +80,20 @@ describe("player", () => {
     for (const solid of ["shirt", "shadow", "wedge"])
       expect(hollow).not.toContain(solid);
     written.length = 0;
-    drawn({ as: "hollow", moved: true });
+    const left = drawn({
+      as: "hollow",
+      moved: true,
+      ghost: true,
+      chosen: true,
+    });
     expect(written).toEqual([]);
+    expect(left.names).not.toContain("ring");
+    // Moved and not seen: the number and the ring go with him.
+    expect(drawn({ as: "hollow", moved: true, chosen: true }).names).toContain(
+      "ring",
+    );
+    expect(written).not.toEqual([]);
+    written.length = 0;
     drawn({ as: "hollow", number: null });
     expect(written).toEqual([]);
   });

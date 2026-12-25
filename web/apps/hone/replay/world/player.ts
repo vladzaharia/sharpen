@@ -36,6 +36,8 @@ export type PlayerLook = {
   kind: Kind;
   chosen: boolean;
   moved: boolean;
+  /** The mark left where a moved player was: no number, no ring. */
+  ghost?: boolean;
   /** The number was not read surely. */
   faint?: boolean;
   facing?: { deg: number; off: number; as: Known };
@@ -340,9 +342,7 @@ export function playerFigure(): PlayerFigure {
       } else edge(0.055, worked ? "#8b959b" : "#3c4a53", "edge", 0);
     }
 
-    // The number; a hollow one that was moved has none.
-    const ghost = look.as === "hollow" && look.moved;
-    if (look.number !== null && !striped && !ghost) {
+    if (look.number !== null && !striped && !look.ghost) {
       const number = print({
         color: look.as === "hollow" ? 1 : (color ?? 0),
         number: look.number,
@@ -371,7 +371,7 @@ export function playerFigure(): PlayerFigure {
       shadow.position.z = 0.15;
     }
 
-    if (look.chosen && !(look.moved && look.as === "hollow")) {
+    if (look.chosen && !look.ghost) {
       onIce(new RingGeometry(1.96, 2.5, 48), flat("#000000"), "ring", 0.05, -2);
       onIce(new RingGeometry(2.1, 2.36, 48), flat(TEAL), "ring", 0.06, -1);
       onIce(new CircleGeometry(1.96, 48), flat(TEAL, 0.16), "ring", 0.04, -2);
@@ -406,6 +406,7 @@ export function playerFigure(): PlayerFigure {
       const { as, heading, side, color, number, kind, chosen, moved, faint } =
         look;
       const next = JSON.stringify([
+        look.ghost,
         as,
         heading === null,
         side,
