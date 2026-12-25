@@ -23,6 +23,22 @@
     content: "";
     transform: skewY(var(--cut));
   }
+  /* Nobody to play: the word stands where the other crest would. */
+  .ui-face-off__crest > .stride-game-before__practice {
+    inline-size: auto;
+    block-size: auto;
+    font: 900 min(11.5cqi, 9rem) / 1 var(--heading);
+    font-stretch: 65%;
+    letter-spacing: -0.01em;
+    transform: skewY(var(--cut));
+  }
+  @media (min-width: 68.75em) {
+    @container (min-width: 900px) {
+      .ui-face-off__crest > .stride-game-before__practice {
+        translate: 3.5cqi calc(100cqi * var(--tan) * -0.2);
+      }
+    }
+  }
   .stride-game-before__plus {
     display: inline-flex;
     gap: 8px;
@@ -260,8 +276,8 @@
     align-items: center;
     gap: 10px;
   }
-  .stride-game-before__room p {
-    margin: 0 0 14px;
+  .stride-game-before__room > p {
+    margin: 14px 0;
     font: 850 var(--t-lead) / 1.1 var(--heading);
   }
   .stride-game-before__more {
