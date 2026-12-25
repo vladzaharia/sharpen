@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from . import garment, joins, panorama, sweater
+from . import garment, joins, numbers, panorama, sweater
 from .contacts import Contact
 from .crossings import link
 from .detection import Box, Player
@@ -281,6 +281,7 @@ class Segment:
     ends: list[joins.End] = field(default_factory=list)
     names: dict[ContactPoint, tuple[int, float, _Return]] = field(default_factory=dict)
     reads: dict[int, list[tuple[float, int]]] = field(default_factory=dict)
+    numbers: dict[int, list[tuple[float, int, float]]] = field(default_factory=dict)
 
     def _shades(self) -> None:
         # A five-second local ice baseline with no state across cuts.
@@ -413,6 +414,8 @@ class Segment:
                 self.names[p] = path, frame.at, shown
                 if p.vote:
                     self.reads.setdefault(path, []).append((frame.at, p.vote.key[0]))
+                if p.number:
+                    self.numbers.setdefault(path, []).append((frame.at, *p.number))
                 box = panorama.project(p.box, self.size)
                 row.append(
                     [
@@ -475,6 +478,7 @@ class Segment:
                     why,
                     tuple(links),
                     tuple(self.reads.pop(path, ())),
+                    tuple(self.numbers.pop(path, ())),
                 )
             )
         self.names = {p: n for p, n in self.names.items() if latest - p.tick < MAX_STEPS}
@@ -515,6 +519,8 @@ class ReplayTracker:
         self.last: list[ContactPoint] = []
         self.at = 0.0
         self.reader: Reader | None = None
+        self.numbers = numbers.reader()
+        self.pace = numbers.Pace()
         try:
             self.reader = Reader(MODEL_SHA256)
         except ValueError:
@@ -548,6 +554,10 @@ class ReplayTracker:
                 guesses = self.reader.predict(native, boxes)
             except ValueError:
                 self.reader = None
+        said = {}
+        if self.numbers:
+            clear = [c.box for c in contacts if c.primary and c.ice and not c.shared]
+            said = self.pace.look(self.numbers, native, at, clear, boxes, cut)
         points = []
         for i, (c, (shirt, gear)) in enumerate(zip(contacts, colors, strict=True)):
             evidence = None
@@ -556,7 +566,9 @@ class ReplayTracker:
                 evidence = vote(native, c.box, mark, guesses[i] if guesses else None)
             if self.direct and c.primary and c.ice and c.score > 0.30 and evidence:
                 immediate[c.box] = evidence
-            points.append(ContactPoint(self.tick, c.box, c.score, c.ice, shirt, gear, evidence))
+            point = ContactPoint(self.tick, c.box, c.score, c.ice, shirt, gear, evidence)
+            point.number = said.get(c.box) if c.primary and c.ice and not c.shared else None
+            points.append(point)
         if self.gray is not None and not cut and self.last and points:
             forward = garment.flow(self.gray, gray, [p.box for p in self.last], self.size)
             backward = garment.flow(gray, self.gray, boxes, self.size)

@@ -418,6 +418,20 @@ class TrackerTests(ReplayTests):
             tracker.finish()
         self.assertEqual([[p[7] for p in row] for row in self.rows], [[37, -1]] * 8)
 
+    def test_the_stores_reads_go_with_their_path_and_shared_boxes_are_not_asked(self) -> None:
+        shared = Contact((420, 120, 40, 80), 0.99, True, True, shared=True)
+        both = Mock()
+        both.look.side_effect = lambda _picture, boxes, _others: {b: (37, 0.6) for b in boxes}
+        with patch.object(replay.numbers, "reader", return_value=both):
+            tracker = ReplayTracker(self.source, self.observe)
+            for i in range(8):
+                tracker.add(self.native, self.gray, [self.contact, shared], [], i / 5, False)
+            ends = tracker.finish()
+        self.assertEqual([c.args[1] for c in both.look.call_args_list], [[self.contact.box]] * 8)
+        self.assertEqual(
+            sorted(e.numbers for e in ends), [(), tuple((i / 5, 37, 0.6) for i in range(8))]
+        )
+
     def test_a_box_that_may_hold_two_bodies_is_no_evidence_anywhere(self) -> None:
         shared = Contact((420, 120, 40, 80), 0.99, True, True, shared=True)
         sure = Vote((37, True), 1.2, True, 0.99, 0.5, 0.3, 5)

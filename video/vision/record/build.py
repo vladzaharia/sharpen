@@ -18,7 +18,7 @@ from .movement import move_rows
 # path, number, color, reads, how sure, first and last moment.
 NumberRow = tuple[int, int, int, int, int, int, int]
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
-Reads = dict[int, list[tuple[float, int]]]  # Path to (film seconds, number read).
+Reads = dict[int, list[tuple[float, int, float]]]  # Path to (film seconds, number, certainty).
 
 
 def _rink(rink: Rink) -> RinkForm:

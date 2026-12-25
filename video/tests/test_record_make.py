@@ -309,7 +309,7 @@ class FormTests(unittest.TestCase):
                     for at, spots in looks[100 * n : 100 * n + 100]
                 ]
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
-            reads = {1: [(12.345, 97)]}
+            reads = {1: [(12.345, 97, 0.9)]}
             head, numbers = build(index, folder, _rink(), of, {}, reads)
             out = folder / "record"
             self.assertEqual(numbers, [])

@@ -137,6 +137,8 @@ class End(NamedTuple):
     why: str
     on: tuple[Link, ...]
     reads: tuple[tuple[float, int], ...]  # each look a number was read in, believed or not
+    # The store's reader: (film seconds, number, certainty) of each look it read.
+    numbers: tuple[tuple[float, int, float], ...] = ()
 
 
 def _speed(path: Path, leaving: bool) -> Point | None:

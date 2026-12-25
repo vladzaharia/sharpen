@@ -30,6 +30,7 @@ class ContactPoint:
     crowded: bool = False
     color: int = 0
     covered: bool = False
+    number: tuple[int, float] | None = None  # What the store's reader said here, and how sure.
     x: float = field(init=False)
     y: float = field(init=False)
 

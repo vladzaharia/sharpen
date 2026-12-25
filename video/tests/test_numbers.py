@@ -33,7 +33,7 @@ def chance(number: int, p: float) -> NDArray[np.float32]:
 def net(*looks: NDArray[np.float32]) -> Mock:
     """Says the same of every cut, or each of `looks` in turn."""
     made = Mock()
-    made.forward.side_effect = [np.tile(one, (8, 1)) for one in looks] * 20
+    made.forward.side_effect = [np.tile(one, (8, 1)) for one in looks] * 100
     return made
 
 
@@ -159,6 +159,29 @@ class NumberTests(unittest.TestCase):
             impressions.attach(PICTURE, [p], {}, [BOX])
         self.assertEqual(p.number, "12")
 
+    def paced(self, looks: list[list[Box]], p: float = 0.999, cut: int = -1) -> list[list[Box]]:
+        """The boxes read in each of these looks, 0.2 s apart."""
+        both = numbers.Numbers(net(chance(37, p)), net(chance(37, p)))
+        pace = numbers.Pace()
+        return [
+            list(pace.look(both, PICTURE.copy(), i / 5, boxes, boxes, i == cut))
+            for i, boxes in enumerate(looks)
+        ]
+
+    def test_a_sure_skater_is_looked_at_again_only_every_two_seconds(self) -> None:
+        walk = [[(100 + 2 * i, 100, 60, 120)] for i in range(25)]
+        self.assertEqual([i for i, read in enumerate(self.paced(walk)) if read], [0, 10, 20])
+        # Unsure reads never rest, and a cut starts over.
+        self.assertTrue(all(self.paced(walk, p=0.6)))
+        self.assertTrue(self.paced(walk, cut=3)[3])
+
+    def test_whoever_meets_somebody_is_read_again_at_once(self) -> None:
+        near = (115, 95, 60, 120)
+        for other in (near, (100, 130, 60, 120)):
+            read = self.paced([[BOX], [BOX], [BOX, other], [BOX]])
+            self.assertEqual([BOX in r for r in read], [True, False, other == near, True])
+        self.assertIn(BOX, self.paced([[BOX], [BOX], [], [BOX]])[3])
+
     def files(self, **models: bytes | None) -> tuple[numbers.Numbers | None, Mock]:
         numbers._open.cache_clear()
 
@@ -184,6 +207,12 @@ class NumberTests(unittest.TestCase):
         found = both.look(PICTURE, [BOX], [BOX])
         assert found is not None
         self.assertEqual(found[BOX][0], 37)
+
+    def test_chances_that_are_not_numbers_are_refused(self) -> None:
+        for value in (np.nan, np.inf, -0.5, 2.0):
+            bad = np.full(101, value, np.float32)
+            both = numbers.Numbers(net(chance(37, 0.99)), net(bad))
+            self.assertIsNone(both.look(PICTURE, [BOX], [BOX]))
 
     def test_a_missing_or_wrong_file_is_no_reader(self) -> None:
         good = tiny(chance(37, 0.999))

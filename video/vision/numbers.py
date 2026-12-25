@@ -10,7 +10,9 @@ from __future__ import annotations
 import math
 import os
 import weakref
+from collections import Counter
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
@@ -28,6 +30,11 @@ _SEEN, _INK = 0.2, 0.5
 # Closer reads of one skater are not two independent ones.
 _APART = 0.3
 _BATCH = 8
+# Rest after a sure number: 99 to 1 ahead of the next one, then a look every 2 s.
+_LEAD = math.log(99)
+_REST = 2.0
+# The same skater from one look to the next: the boxes overlap this much.
+_SAME = 0.3
 
 Said = tuple[int, float]  # Number, and the chance that it is right.
 
@@ -52,8 +59,7 @@ class Numbers:
         """
         if self._failed:
             return None
-        if self._picture is None or self._picture() is not picture:
-            self._picture, self._said = weakref.ref(picture), {}
+        self._turn(picture)
         everybody = list(others)
         clear = [box for box in boxes if not hidden(box, everybody)]
         new = list(dict.fromkeys(box for box in clear if box not in self._said))
@@ -66,15 +72,22 @@ class Numbers:
                 return None
         return {box: said for box in clear if (said := self._said[box]) is not None}
 
+    def rest(self, picture: Image, boxes: Iterable[Box]) -> None:
+        """Nobody reads these boxes of this picture."""
+        self._turn(picture)
+        self._said.update(dict.fromkeys(boxes))
+
+    def _turn(self, picture: Image) -> None:
+        if self._picture is None or self._picture() is not picture:
+            self._picture, self._said = weakref.ref(picture), {}
+
     def _read(self, picture: Image, boxes: list[Box]) -> None:
         cuts = [_cut(picture, box) for box in boxes]
         ink = 1 - _chances(self._first, cuts)[:, 100]
         ask = [i for i, value in enumerate(ink) if value >= _INK]
         said: list[Said | None] = [None] * len(boxes)
         if ask:
-            for i, chance in zip(
-                ask, _chances(self._second, [cuts[i] for i in ask]), strict=True
-            ):
+            for i, chance in zip(ask, _chances(self._second, [cuts[i] for i in ask]), strict=True):
                 number = int(chance[:100].argmax())
                 p = min(float(chance[number]), 0.999)
                 if p >= _SEEN:
@@ -84,6 +97,71 @@ class Numbers:
                         1 / (1 + math.exp(0.481 - 0.808 * odds + 1.056 * (number < 10))),
                     )
         self._said.update(zip(boxes, said, strict=True))
+
+
+@dataclass(slots=True)
+class _Seen:
+    """One skater from look to look, as far as the boxes alone tell."""
+
+    sums: dict[int, float] = field(default_factory=dict)
+    due: float = 0.0
+
+    def sure(self) -> bool:
+        first, second = sorted([0.0, 0.0, *self.sums.values()], reverse=True)[:2]
+        return first - second > _LEAD
+
+
+class Pace:
+    """Who is looked at again. One for each film, fed every look in order.
+
+    A path's name is known only long after the look, so the boxes of one look are
+    tied to the last one's here. Whoever overlaps two, is hidden or is left out of
+    a look starts over, so a change of skater is read at once.
+    """
+
+    def __init__(self) -> None:
+        self._last: dict[Box, _Seen] = {}
+        self._at = -math.inf
+
+    def look(
+        self,
+        reader: Numbers,
+        picture: Image,
+        at: float,
+        boxes: Sequence[Box],
+        others: Sequence[Box],
+        cut: bool,
+    ) -> dict[Box, Said]:
+        """What is read in this look's clear boxes, leaving out whoever rests."""
+        if cut or not 0 < at - self._at <= 0.300001:
+            self._last = {}
+        near = {box: [old for old in self._last if _overlap(box, old) >= _SAME] for box in boxes}
+        claims = Counter(old for olds in near.values() for old in olds)
+        seen: dict[Box, _Seen] = {}
+        for box, olds in near.items():
+            same = len(olds) == 1 and claims[olds[0]] == 1 and not hidden(box, others)
+            seen[box] = self._last[olds[0]] if same else _Seen()
+        self._last, self._at = seen, at
+        resting = [box for box in boxes if at < seen[box].due - 1e-6]
+        reader.rest(picture, resting)
+        said = reader.look(picture, [b for b in boxes if b not in resting], others) or {}
+        for box, skater in seen.items():
+            if box in resting or hidden(box, others):
+                continue
+            if box in said:
+                number, sure = said[box]
+                odds = math.log(sure / (1 - min(sure, 0.999)))
+                skater.sums[number] = skater.sums.get(number, 0.0) + odds
+            if skater.sure():
+                skater.due = at + _REST
+        return said
+
+
+def _overlap(one: Box, other: Box) -> float:
+    x, y, w, h = one
+    a, b, c, d = other
+    both = max(0, min(x + w, a + c) - max(x, a)) * max(0, min(y + h, b + d) - max(y, b))
+    return both / (w * h + c * d - both) if both else 0.0
 
 
 def together(reads: Iterable[tuple[float, int, float]]) -> Said | None:
@@ -122,9 +200,7 @@ def hidden(box: Box, others: Iterable[Box]) -> bool:
 def _cut(picture: Image, box: Box) -> Image:
     x, y, w, h = box
     a, b = 128 / (0.56 * h), 112 / (0.479 * h)
-    move = np.array(
-        [[a, 0, 64 - (x + w / 2) * a], [0, b, -(y + 0.066 * h) * b]], np.float32
-    )
+    move = np.array([[a, 0, 64 - (x + w / 2) * a], [0, b, -(y + 0.066 * h) * b]], np.float32)
     cut = cv.warpAffine(
         picture, move, (128, 112), flags=cv.INTER_LINEAR, borderMode=cv.BORDER_REPLICATE
     )
