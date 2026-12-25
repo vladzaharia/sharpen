@@ -503,6 +503,36 @@ describe("the deletion", () => {
     expect(await entry()).toMatchObject({ deletedAt: null, removedAt: null });
   });
 
+  it("stays deleted when somebody only opens it, and starts anew at a press", async () => {
+    await server();
+    await due();
+    await alarm();
+    const deleted = await entry();
+    expect(deleted).toMatchObject({
+      deletedAt: start + 90 * DAY,
+      removedAt: expect.any(Number),
+    });
+    const stub = namespace().getByName(left);
+    const sent = async () => {
+      vi.setSystemTime(Date.now() + 16 * 60_000);
+      await runInDurableObject(stub, (_, { storage }) =>
+        storage.setAlarm(Date.now()),
+      );
+      await alarm();
+      return runInDurableObject(stub, (_, { storage }) =>
+        storage.kv.get("summary-sent"),
+      );
+    };
+    await stub.ensureBootstrapped(left);
+    expect(await sent()).toBe(Date.now());
+    expect(await entry()).toEqual(deleted);
+    await stub.handle(
+      interaction({ guild_id: left, data: { name: "sharpen" } }),
+    );
+    expect(await sent()).toBe(Date.now());
+    expect(await entry()).toMatchObject({ deletedAt: null, removedAt: null });
+  });
+
   it.each([
     "jobs",
     "film",
