@@ -1181,7 +1181,7 @@ export function updatePage(
     acts:
       sceneLink(href, escapeHtml(words.action)) +
       moreActs(
-        (account ? `<a href="${escapeHtml(account)}">Sign out</a>` : "") +
+        (account ? `<a href="${escapeHtml(account)}">Sign out</a> ` : "") +
           '<a href="mailto:support@sharpen.here">support@sharpen.here</a>',
       ),
   });
