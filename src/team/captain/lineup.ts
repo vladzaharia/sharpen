@@ -317,8 +317,12 @@ export function linesView(
   const rebuild = press("rebuild", gid(game.id, `rebuild:${rev}`), {
     look: "plain",
   });
-  // Rebuild throws away moves made by hand; with none there is nothing for it to do.
-  const moved = roster.slots.some((slot) => slot.locked && slot.personId);
+  // Rebuild throws away moves made by hand. Sent lines also wait for it: answers do not rebuild them.
+  const rebuildable = roster.slots.some((slot) =>
+    slot.personId
+      ? slot.locked || (out && slotKind(slot.slot) === "unplaced")
+      : out && onIce(slot.slot),
+  );
   // Three to a row, so that each keeps its emoji on a phone: with Send first, Rebuild moves down.
   const first = [
     ...(send
@@ -333,10 +337,10 @@ export function linesView(
         ]
       : []),
     { ...press("swaptwo", gid(game.id, `swap:${rev}`)), disabled: !placed },
-    ...(send || !moved ? [] : [rebuild]),
+    ...(send || !rebuildable ? [] : [rebuild]),
     press("moveplayers", webUrl(`/apps/gameday/${game.id}`)),
   ];
-  const second = send && moved ? [{ ...rebuild, disabled: !placed }] : [];
+  const second = send && rebuildable ? [{ ...rebuild, disabled: !placed }] : [];
   const sitting = over
     ? [
         pick(
