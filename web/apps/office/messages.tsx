@@ -556,9 +556,7 @@ function useServerChoices(data: ServerData, pick: (teamId: string) => void) {
             key={team?.id}
             onClick={() => pick(team?.id ?? "")}
           >
-            {team && (
-              <Crest team={emojiCrest(team)} size={16} decorative />
-            )}
+            {team && <Crest team={emojiCrest(team)} size={16} decorative />}
             {team?.name}: {word(key, own)}
           </button>
         ))}
@@ -685,9 +683,7 @@ export function MessagesPage({
               ...teams.map((item) => ({
                 value: item.id,
                 label: item.name,
-                sign: (
-                  <Crest team={emojiCrest(item)} size={20} decorative />
-                ),
+                sign: <Crest team={emojiCrest(item)} size={20} decorative />,
               })),
             ]}
           />
