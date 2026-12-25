@@ -262,7 +262,7 @@ it("keeps Going private and optional across both recent session kinds and both a
     );
     expect(page.type).toBe(7);
     expect(page.text).toContain(
-      `<t:${iceNow - 17100}:f> to <t:${iceNow - 12600}:t>`,
+      `<t:${iceNow - 17100}:f> to <t:${iceNow - 13200}:t>`,
     );
     expect(page.text.includes("Going")).toBe(staff);
     expect(page.has("Review request")).toBe(true);
@@ -387,7 +387,7 @@ const ask = async (actor = me, scope = train) =>
 
 it.each([
   { actor: me, scope: train, kind: KIND_NAMES["stick-puck"], minutes: 60 },
-  { actor: alternate, scope: group, kind: KIND_NAMES["drop-in"], minutes: 75 },
+  { actor: alternate, scope: group, kind: KIND_NAMES["drop-in"], minutes: 65 },
 ])(
   "reserves $kind once after consent and eviction",
   async ({ actor, scope, kind, minutes }) => {
@@ -400,6 +400,7 @@ it.each([
     );
     expect(first.text).toContain("Captains and Alternates");
     expect(first.text).toContain(`${minutes} min of video`);
+    expect(first.text).toContain("Film this long may not finish.");
     expect(first.text).toContain(
       minutes === 60 ? "6 credits · Your credits" : "15 credits",
     );
@@ -671,21 +672,31 @@ it("says when a session waits and when only some of its plays were reviewed", as
   ).toContain("Waiting");
 });
 
-it("gives the limit and a disabled request for a session that is too long", async () => {
-  const label = "Review request";
-  expect((await session()).control(label)).not.toMatchObject({
-    disabled: true,
-  });
-  await runInDurableObject(workshop(), (_, { storage }) => {
+const length = (minutes: number) =>
+  runInDurableObject(workshop(), (_, { storage }) => {
     iceSchedule({ storage }, (items) =>
-      items.map((s) => ({ ...s, startsAt: s.endsAt - 141 * 60 })),
+      items.map((s) => ({ ...s, startsAt: s.endsAt - minutes * 60 })),
     );
     storage.sql.exec(
       "UPDATE sp_weeks SET version='long',snapshot=json_set(snapshot,'$.version','long')",
     );
   });
+
+it("says nothing about the length of film that probably finishes", async () => {
+  await length(40);
+  const page = await ask();
+  expect(page.text).toContain("40 min of video");
+  expect(page.text).not.toContain("may not finish");
+});
+
+it("gives the limit and a disabled request for a session that is too long", async () => {
+  const label = "Review request";
+  expect((await session()).control(label)).not.toMatchObject({
+    disabled: true,
+  });
+  await length(66);
   const page = await session();
-  expect(page.text).toContain("The limit is 140 minutes.");
+  expect(page.text).toContain("The limit is 65 minutes.");
   expect(page.control(label)).toMatchObject({ disabled: true });
   await noHold();
 });

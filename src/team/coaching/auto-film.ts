@@ -2,7 +2,7 @@
  * first. `admitGame` decides and writes; this only picks and delivers. */
 import type { Core } from "../../core/module";
 import { admitGame, FILM_DELAY, FILM_KEPT, FILM_RETRY } from "./admission";
-import { rinkFilmMinutes } from "./budget-pricing";
+import { likelyRinkFilmMinutes } from "./budget-pricing";
 import { unbought } from "./film-standing";
 import { lifecycle, runner } from "./jobs";
 
@@ -42,7 +42,7 @@ const open = (sql: Sql, now: number) =>
       FILM_RETRY,
       FILM_KEPT,
       now,
-      rinkFilmMinutes * 60,
+      likelyRinkFilmMinutes * 60,
     )
     .toArray()
     .filter((g) => g.due <= g.ends + FILM_KEPT);

@@ -729,7 +729,7 @@ describe("Hone+ video admission", () => {
       expect(reservedWake(sql)).toEqual([(now + 60) * 1000]);
     }));
 
-  it("accepts 140 minutes of the whole rink and refuses 141 before anything is held", () =>
+  it("accepts 65 minutes of the whole rink and refuses 66 before anything is held", () =>
     run(({ storage }) => {
       const wide = { footageMinutes: 600, downloads: 10, downloadMinutes: 300 };
       const { sql, estimate, commit, budget } = harness(storage, {
@@ -741,20 +741,30 @@ describe("Hone+ video admission", () => {
           "UPDATE games SET starts_at=ends_at-? WHERE id='game'",
           minutes * 60,
         );
-      last(140);
-      expect(estimate(own()).quote.footageMinutes).toBe(140);
-      last(141);
+      // A person is told where the film may not finish.
+      for (const [minutes, tight] of [
+        [40, false],
+        [41, true],
+        [65, true],
+      ] as const) {
+        last(minutes);
+        expect(estimate(own())).toMatchObject({
+          quote: { footageMinutes: minutes },
+          tight,
+        });
+      }
+      last(66);
       for (const ask of [
         () => estimate(own()),
         () => commit(own(), 100_000_000),
       ])
         expect(ask).toThrow(
-          "This film is too long to review. The limit is 140 minutes. Upload a shorter part.",
+          "This film is too long to review. The limit is 65 minutes. Upload a shorter part.",
         );
       const manual = scout();
       expect(() =>
-        estimate({ ...manual, fixture: { ...fixture, minutes: 141 } }),
-      ).toThrow("Choose 140 minutes or less.");
+        estimate({ ...manual, fixture: { ...fixture, minutes: 66 } }),
+      ).toThrow("Choose 65 minutes or less.");
       expect(budget().heldMicros).toBe(0);
       for (const table of ["hone_jobs", "hone_budget_jobs", "credit_entries"])
         expect(sql.exec(`SELECT * FROM ${table}`).toArray()).toEqual([]);
@@ -972,15 +982,15 @@ describe("Length of an upload", () => {
   // Only an upload marked as the whole rink is searched in parts.
   it("holds the whole rink to its limit and leaves every other view as it was", () =>
     run(({ sql, estimate, reserve, budget }) => {
-      const long = { ...upload(sql), offset: 0, seconds: 141 * 60 };
+      const long = { ...upload(sql), offset: 0, seconds: 66 * 60 };
       const request = { ...own(), recording: undefined };
-      sql.exec("UPDATE games SET starts_at=ends_at-? WHERE id='game'", 8460);
+      sql.exec("UPDATE games SET starts_at=ends_at-? WHERE id='game'", 3960);
       expect(() =>
         estimate({ ...request, feeds: [{ ...long, panorama: true }] }),
-      ).toThrow("The limit is 140 minutes. Upload a shorter part.");
+      ).toThrow("The limit is 65 minutes. Upload a shorter part.");
       expect(budget().heldMicros).toBe(0);
       expect(reserve({ ...request, feeds: [long] }).quote.footageMinutes).toBe(
-        141,
+        66,
       );
     }));
 });

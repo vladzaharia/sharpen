@@ -5960,7 +5960,7 @@ describe("Open ice runner", () => {
       venue: "Kraken Community Iceplex",
       surface: "Rink 2",
       startsAt: iceNow - (practice ? 6300 : 17100),
-      endsAt: iceNow - (practice ? 2700 : 12600),
+      endsAt: iceNow - (practice ? 2700 : 13200),
     });
     const id = crypto.randomUUID();
     const order = { id, sessionId: event.id };

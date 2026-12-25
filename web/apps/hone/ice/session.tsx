@@ -34,7 +34,11 @@ import { ANALYZE, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
 import { dayAndTime, length, shortDay } from "../../../../src/core/game-clock";
 import { gameSheet } from "../../../../src/core/rink-guides";
 import { features } from "../../../../src/credits/catalog";
-import { longFilm } from "../../../../src/team/coaching/budget-pricing";
+import {
+  likelyRinkFilmMinutes,
+  longFilm,
+  tightFilm,
+} from "../../../../src/team/coaching/budget-pricing";
 import {
   type IcePrint,
   type IceSession,
@@ -659,6 +663,7 @@ export function Confirm({
         refusal={
           stale || expired ? "Session changed. Open it again." : undefined
         }
+        note={preview.minutes > likelyRinkFilmMinutes ? tightFilm : undefined}
         onConfirm={submit}
         onClose={close}
       />

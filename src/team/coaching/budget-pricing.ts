@@ -128,10 +128,21 @@ export function processingWindow(q: BudgetQuote) {
   return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
 }
 
-/** Film of the whole rink that surely cannot be finished in six hours, in
- * minutes: the fastest measured run took 151 seconds for each minute, and 345
- * for one review and delivery. Shorter film may still run out of time. */
-export const rinkFilmMinutes = 140;
+/** The most film of the whole rink that can finish in six hours, in minutes.
+ * Each minute takes at least 325 seconds, one review and delivery 345:
+ * (21,600 - 345) / 325 = 65. Source: the estimate of December 25, 2026
+ * (job-times.md), 406 to 475 minutes for 75 minutes of film with four
+ * processors. The two of the container are not faster. */
+export const rinkFilmMinutes = 65;
+
+/** Above this it may not finish. From the same estimate: two processors take
+ * 406 to 811 minutes for 75, in the middle 608, so about 44 minutes fit, less
+ * a margin. Nothing longer is ordered automatically, and a person is told. */
+export const likelyRinkFilmMinutes = 40;
+
+/** Said before a person orders film between the two limits. */
+export const tightFilm =
+  "Film this long may not finish. Credits are used only for a review.";
 
 /** Said where nothing shorter can be chosen. */
 export const longFilm = `This film is too long to review. The limit is ${rinkFilmMinutes} minutes.`;

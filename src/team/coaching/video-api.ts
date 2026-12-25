@@ -178,6 +178,8 @@ export type VideoCheck = VideoMeters & {
   duplicate: boolean;
   upgrade: boolean;
   clips: number;
+  /** The film may not finish. */
+  tight?: true;
 };
 export type VideoReview = {
   teamId: string;

@@ -459,9 +459,19 @@ describe("Open ice film", () => {
     expect(markup(replay)).not.toContain("Partly");
   });
 
+  it("says before the order that long film may not finish", () => {
+    const at = (minutes: number) =>
+      dialog({
+        event: { ...ice, endsAt: ice.startsAt + minutes * 60 },
+        preview: { ...preview, minutes },
+      });
+    expect(at(41)).toContain("Film this long may not finish.");
+    expect(at(40)).not.toContain("may not finish");
+  });
+
   it("gives the limit in place of a price when a session is too long", () => {
     const html = markup({ ...ice, long: true });
-    expect(html.match(/The limit is 140 minutes\./g)).toHaveLength(1);
+    expect(html.match(/The limit is 65 minutes\./g)).toHaveLength(1);
     expect(html).toMatch(/aria-label="Analyze session" disabled/);
     expect(html).not.toMatch(/data-priced|Your credits/);
     expect(markup(ice)).not.toContain("The limit is");

@@ -7,7 +7,7 @@ import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
 import { filmClock } from "../film-facts";
-import { longFilm } from "./budget-pricing";
+import { likelyRinkFilmMinutes, longFilm, tightFilm } from "./budget-pricing";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import {
   type IceCatalog,
@@ -376,6 +376,7 @@ function preview(c: Training, s: IceSession, payer?: Payer) {
         ? creditWords(request.credits)
         : `${creditWords(request.credits)} · ${payerName(request.payer)}`,
       `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
+      ...(request.minutes > likelyRinkFilmMinutes ? [tightFilm] : []),
       "The whole team can watch the recording and see the shared review.",
       "Only you, Captains and Alternates can see your personal coaching.",
     ],

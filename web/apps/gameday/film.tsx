@@ -10,6 +10,7 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
 import type { FilmSkip } from "../../../src/team/coaching/admission";
+import { rinkFilmMinutes } from "../../../src/team/coaching/budget-pricing";
 import { filmClock, filmFacts } from "../../../src/team/film-facts";
 import { GameFigures, goalieLine, skaterLine } from "../../brand/game-figures";
 import { Task } from "../../shell/side";
@@ -41,7 +42,7 @@ const missingFilm: Record<FilmSkip, [fact: string, action: string]> = {
   credits: ["Not enough monthly team credits.", "Order film"],
   rink: ["No LiveBarn at this rink.", "Upload video"],
   reviewed: ["Film for this ice time is already ordered.", "Open review"],
-  long: ["The game is too long to review in one piece.", "Upload video"],
+  long: ["The game is too long for an automatic review.", "Upload video"],
   unavailable: ["Film could not be ordered.", "Order film"],
 };
 /** One player's notes: the cue of the phase, then what stands behind it. */
@@ -279,7 +280,10 @@ export function GameFilm({
                   section="video"
                   game={film.reviewed ?? game.id}
                 >
-                  {missingFilm[film.missing][1]}
+                  {film.missing === "long" &&
+                  game.endsAt - game.startsAt <= rinkFilmMinutes * 60
+                    ? "Order film"
+                    : missingFilm[film.missing][1]}
                 </HoneLink>
               )
             }

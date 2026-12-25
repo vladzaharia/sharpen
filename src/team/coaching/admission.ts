@@ -20,7 +20,11 @@ import {
   priorAlias,
   quoteBudget,
 } from "./budget";
-import { LongFilmError, rinkFilmMinutes } from "./budget-pricing";
+import {
+  LongFilmError,
+  likelyRinkFilmMinutes,
+  rinkFilmMinutes,
+} from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
 import { filmPlans } from "./film-limits";
@@ -365,6 +369,8 @@ type Decision = {
   charge?: CreditCharge;
   dispatch?: VideoDispatch;
   game?: Fixture;
+  /** The film may not finish. */
+  tight?: boolean;
 };
 /** The caller pairs admission and the hold in a single transaction. */
 export function admit(
@@ -876,7 +882,8 @@ function consider(
     (total, f) => total + (f.panorama ? f.seconds : 0),
     recording ? seconds : 0,
   );
-  if (rinkFilm > rinkFilmMinutes * 60)
+  const tight = rinkFilm > likelyRinkFilmMinutes * 60;
+  if (rinkFilm > rinkFilmMinutes * 60 || (auto && tight))
     throw new LongFilmError(
       ice ? "none" : recording && !game.id && !game.key ? "choose" : "upload",
     );
@@ -887,7 +894,7 @@ function consider(
     sessionKind: ice?.kind,
     payer,
   });
-  if (!commit) return { quote, game, charge };
+  if (!commit) return { quote, game, charge, tight };
   expectVideo(quote.state === "held");
   expectVideo(
     camera ||
