@@ -204,7 +204,7 @@ function Bookings({ values }: { values: Values }) {
                 <span aria-hidden />
                 {next
                   ? clock(next.startsAt + slot * length * 60, zone).replace(
-                      / [AP]M$/,
+                      /\s?[AP]M$/,
                       "",
                     )
                   : slot
