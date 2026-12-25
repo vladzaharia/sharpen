@@ -1,24 +1,40 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarClock, ClipboardList, Clock3 } from "lucide-react";
+import {
+  CalendarClock,
+  Check,
+  ClipboardList,
+  Clock3,
+  Keyboard,
+  ScanLine,
+  Ticket,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import { Empty, Plate } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { cycles, pairs, passes, WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
+import { OFFERS_LIVE } from "../../../src/core/offers";
 import { reservationArrival } from "../../../src/session-state";
 import { bookedWork, bookingOutcome } from "../../../src/sharpening/work";
-import { ApiError, type EventRoster } from "../../client";
+import { ApiError, appHref, type EventRoster, embedded } from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
 import { type SessionParts, SessionWork } from "../../event-view";
 import { Ring as Drawn, Ring } from "../../hollows/ring";
-import { grindPaths } from "../../routes";
+import { PageActions } from "../../list";
+import { grindPaths, routePaths } from "../../routes";
+import { RowMenuItem } from "../../row-menu";
 import { sessionWhen } from "../../session-clock";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { Button, SearchField } from "../../ui";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { Button, Failure, SearchField, toast } from "../../ui";
+import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
+import { PairWork } from "./pair";
+import pair from "./pair.css?url";
+import receipt from "./receipt.css?url";
 import rings from "./rings-page.css?url";
+import { RowsWaiting } from "./rows-waiting";
 import css from "./session-page.css?url";
 import { Rack } from "./session-parts";
 import sessions from "./sessions.css?url";
@@ -26,8 +42,17 @@ import { cutWords, StockPlace, Unread } from "./stock-parts";
 
 const SIGN = <Sign of="sessions" />;
 
-/** One session: who is booked, in their order, and what their skates took. */
-export function SessionPage({ eventId }: { eventId: string }) {
+/**
+ * One session: who is booked, in their order, and what their skates took.
+ * `quiet` is Front Office's volume of the same page.
+ */
+export function SessionPage({
+  eventId,
+  quiet = false,
+}: {
+  eventId: string;
+  quiet?: boolean;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const query = useEventRoster(guild, eventId);
@@ -36,6 +61,12 @@ export function SessionPage({ eventId }: { eventId: string }) {
       <Styles href={rings} />
       <Styles href={sessions} />
       <Styles href={css} />
+      {quiet && (
+        <>
+          <Styles href={pair} />
+          <Styles href={receipt} />
+        </>
+      )}
     </>
   );
   if (query.data && canRetainWork(query.error))
@@ -47,12 +78,24 @@ export function SessionPage({ eventId }: { eventId: string }) {
           event={query.data}
           error={query.error}
           retry={() => void query.refetch()}
-          page={PARTS}
+          page={quiet ? QUIET : PARTS}
         />
       </>
     );
   const missing =
     query.error instanceof ApiError && [400, 404].includes(query.error.status);
+  // Front Office waits for the name: a bone in the heading's place, never "Session" first.
+  if (quiet && query.isPending)
+    return (
+      <>
+        {styles}
+        <div className="grind-session-page__waiting" aria-busy="true">
+          <StockPlace id="session" title="Session" sign={SIGN}>
+            <RowsWaiting said="Loading session" />
+          </StockPlace>
+        </div>
+      </>
+    );
   return (
     <>
       {styles}
@@ -64,6 +107,26 @@ export function SessionPage({ eventId }: { eventId: string }) {
             <i />
             <i />
           </div>
+        ) : quiet ? (
+          <Failure
+            error={
+              missing
+                ? (query.error as Error)
+                : new Error("Couldn’t load this session")
+            }
+            retry={() => void query.refetch()}
+            action={
+              missing ? (
+                <Link
+                  className="button"
+                  to="/sessions"
+                  search={scopedSearch(search, guild)}
+                >
+                  Sessions
+                </Link>
+              ) : undefined
+            }
+          />
         ) : missing ? (
           <Empty
             poster
@@ -90,38 +153,145 @@ export function SessionPage({ eventId }: { eventId: string }) {
   );
 }
 
-const PARTS: SessionParts = {
-  Head: ({ event, now, open }) => (
+const headOf =
+  (quiet: boolean): SessionParts["Head"] =>
+  ({ event, now, open }) => (
     <div className="grind-session-page__head">
       <StockPlace
         id={event.id}
         title={event.description}
         sign={SIGN}
-        fact={[
-          event.status === "cancelled" && "Cancelled",
-          sessionWhen(event, now),
-        ]
-          .filter(Boolean)
-          .join(", ")}
+        fact={
+          quiet
+            ? event.status === "cancelled" &&
+              `Cancelled, ${sessionWhen(event, now)}`
+            : [
+                event.status === "cancelled" && "Cancelled",
+                sessionWhen(event, now),
+              ]
+                .filter(Boolean)
+                .join(", ")
+        }
         action={
-          open ? (
+          quiet ? (
+            <Menu event={event} scan={!!open} />
+          ) : open ? (
             <div className="grind-session-page__open">{open}</div>
           ) : undefined
         }
       >
-        <Booked event={event} />
+        <Booked event={event} now={now} quiet={quiet} scan={!!open} />
       </StockPlace>
     </div>
+  );
+
+const PARTS: SessionParts = { Head: headOf(false), Roster, Side };
+const QUIET: SessionParts = {
+  Head: headOf(true),
+  Roster: (props) => <Roster {...props} quiet />,
+  Side: (props) => <Side {...props} quiet />,
+  Player: ({ event, player, name, close, error, retry, leaving }) => (
+    <PairWork
+      quiet
+      leaving={leaving}
+      player={player}
+      name={name}
+      event={event}
+      stop={
+        error
+          ? { said: "Not loaded", fix: { label: "Retry", run: retry } }
+          : undefined
+      }
+      onClose={close}
+      onDone={(outcome) =>
+        toast(
+          outcome === "corrected"
+            ? "Correction saved."
+            : outcome === "skipped"
+              ? "Not sharpened."
+              : "Sharpening saved.",
+          outcome === "skipped" ? "neutral" : "success",
+        )
+      }
+    />
   ),
-  Roster,
-  Side,
 };
 
-function Booked({ event }: { event: EventRoster }) {
+/** The hand-off to Grind's scanner. The Activity cannot use a camera, so it opens outside. */
+function scanner(
+  guild: string,
+  event: string,
+  search: Parameters<typeof scopedSearch>[0],
+  children: ReactNode,
+  className?: string,
+) {
+  return embedded ? (
+    <ExternalLink
+      className={className}
+      href={appHref(
+        `/apps/sharpening?guild=${encodeURIComponent(guild)}&event=${encodeURIComponent(event)}`,
+      )}
+    >
+      {children}
+    </ExternalLink>
+  ) : (
+    <Link
+      className={className}
+      to={routePaths.scan}
+      search={scopedSearch(search, guild, { event })}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** What else Front Office's session page offers. */
+function Menu({ event, scan }: { event: EventRoster; scan: boolean }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  return (
+    <PageActions>
+      <RowMenuItem
+        render={
+          <Link
+            to="/sessions"
+            search={scopedSearch(search, guild, {
+              session: event.id,
+              range: search.range,
+            })}
+          />
+        }
+      >
+        Sessions
+      </RowMenuItem>
+      {scan && (
+        <RowMenuItem render={scanner(guild, event.id, search, "Open in Grind")}>
+          Open in Grind
+        </RowMenuItem>
+      )}
+    </PageActions>
+  );
+}
+
+function Booked({
+  event,
+  now,
+  quiet,
+  scan,
+}: {
+  event: EventRoster;
+  now: number;
+  quiet: boolean;
+  scan: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const done = event.reservations.filter((item) => bookingOutcome(item)).length;
   return (
     <>
       {!!event.capacity && (
         <Rack
+          history={quiet ? null : grindPaths.history}
           session={
             {
               ...event,
@@ -135,11 +305,25 @@ function Booked({ event }: { event: EventRoster }) {
           zone={event.timeZone}
         />
       )}
-      <ul className="grind-session-page__facts">
+      <ul
+        className={`grind-session-page__facts${quiet ? " grind-session-page__facts--quiet" : ""}`}
+      >
+        {quiet && event.status !== "cancelled" && (
+          <li>
+            <CalendarClock size={18} aria-hidden />
+            {sessionWhen(event, now)}
+          </li>
+        )}
         {!!event.capacity && (
           <li>
             <ClipboardList size={18} aria-hidden />
             {event.reservations.length} of {event.capacity} booked
+          </li>
+        )}
+        {quiet && !!event.reservations.length && (
+          <li>
+            <Check size={18} aria-hidden />
+            {done} of {event.reservations.length} done
           </li>
         )}
         {!!event.slotMinutes && (
@@ -148,7 +332,36 @@ function Booked({ event }: { event: EventRoster }) {
             {event.slotMinutes} min slots
           </li>
         )}
+        {quiet && OFFERS_LIVE && event.offers.sent > 0 && (
+          <li>
+            <Ticket size={18} aria-hidden />
+            Offers: {event.offers.sent} sent, {event.offers.reserved} reserved,{" "}
+            {event.offers.open} open
+          </li>
+        )}
       </ul>
+      {quiet && scan && (
+        <div className="grind-session-page__scan">
+          {scanner(
+            guild,
+            event.id,
+            search,
+            <>
+              <ScanLine size={18} aria-hidden />
+              Scan label
+            </>,
+            buttonClass({ variant: "secondary" }),
+          )}
+          <Link
+            className={buttonClass({ variant: "secondary" })}
+            to={grindPaths.walkIn}
+            search={scopedSearch(search, guild, { event: event.id })}
+          >
+            <Keyboard size={18} aria-hidden />
+            Code
+          </Link>
+        </div>
+      )}
     </>
   );
 }
@@ -160,7 +373,8 @@ function Roster({
   busy,
   canScan,
   onSelect,
-}: Parameters<SessionParts["Roster"]>[0]) {
+  quiet = false,
+}: Parameters<SessionParts["Roster"]>[0] & { quiet?: boolean }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const { term, setTerm, review, setReview } = filter;
@@ -239,6 +453,9 @@ function Roster({
       act: "Receipt",
     })),
   ];
+  // Front Office has one thing to do: the next pair, while none is open.
+  const next =
+    quiet && !selected ? rows.find((row) => row.act === "Complete") : undefined;
   return (
     <>
       <search className="grind-session-page__bar" aria-label="Reservations">
@@ -266,6 +483,7 @@ function Roster({
             <li
               key={row.id}
               data-wear={wearOf(row.id)}
+              data-next={next?.id === row.id || undefined}
               data-chosen={selected === row.id || undefined}
             >
               <time>{row.time}</time>
@@ -282,6 +500,7 @@ function Roster({
                 )}
               </b>
               <Button
+                variant={next?.id === row.id ? "primary" : undefined}
                 data-player={row.id}
                 aria-label={`${row.act}, ${row.name}`}
                 aria-current={selected === row.id || undefined}
@@ -320,7 +539,10 @@ function Roster({
   );
 }
 
-function Side({ review }: Parameters<SessionParts["Side"]>[0]) {
+function Side({
+  review,
+  quiet = false,
+}: Parameters<SessionParts["Side"]>[0] & { quiet?: boolean }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   if (!review.rings.length) return null;
@@ -330,13 +552,15 @@ function Side({ review }: Parameters<SessionParts["Side"]>[0]) {
       data-tour="grind-usage"
       aria-label="Rings"
     >
-      <h2>Rings</h2>
-      <p>
-        {[
-          review.pairs === null ? "Pairs unknown" : pairs(review.pairs),
-          review.cycles === null ? "cycles unknown" : cycles(review.cycles),
-        ].join(", ")}
-      </p>
+      <header>
+        <h2>Rings</h2>
+        <p>
+          {[
+            review.pairs === null ? "Pairs unknown" : pairs(review.pairs),
+            review.cycles === null ? "cycles unknown" : cycles(review.cycles),
+          ].join(", ")}
+        </p>
+      </header>
       <ul>
         {review.rings.map((ring) => (
           <li key={ring.hollow}>
@@ -344,7 +568,8 @@ function Side({ review }: Parameters<SessionParts["Side"]>[0]) {
             <strong>
               {ring.hollow ? (
                 <>
-                  <Drawn id={ring.hollow} small /> {cutWords(ring.hollow)}
+                  {!quiet && <Drawn id={ring.hollow} small />}{" "}
+                  {cutWords(ring.hollow)}
                 </>
               ) : (
                 "Unknown hollow"
@@ -365,7 +590,7 @@ function Side({ review }: Parameters<SessionParts["Side"]>[0]) {
       </ul>
       <Link
         className={buttonClass({ variant: "secondary" })}
-        to={grindPaths.hollows}
+        to={quiet ? "/hollows" : grindPaths.hollows}
         search={scopedSearch(search, guild)}
       >
         All rings

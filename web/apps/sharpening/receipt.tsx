@@ -39,10 +39,20 @@ type Shown = {
 };
 
 /** What was recorded, as it was recorded. */
-function ReceiptBody({ receipt, number, letter, session, zone }: Shown) {
+function ReceiptBody({
+  receipt,
+  number,
+  letter,
+  session,
+  zone,
+  fresh,
+}: Shown & { fresh?: boolean }) {
   const cut = receipt.outcome === "sharpened";
   const rows: [string, ReactNode][] = [
-    ["Already recorded at", clock(receipt.completedAt / 1000, zone)],
+    [
+      fresh ? "Recorded at" : "Already recorded at",
+      clock(receipt.completedAt / 1000, zone),
+    ],
     [
       "Booked",
       receipt.booked
@@ -89,6 +99,8 @@ export function ReceiptTask({
   onCorrect,
   onAgain,
   onNext,
+  quiet,
+  fresh,
   ...shown
 }: Shown & {
   name: string;
@@ -101,6 +113,9 @@ export function ReceiptTask({
   onAgain?: () => void;
   /** Back to the camera, for the next pair. */
   onNext?: () => void;
+  quiet?: boolean;
+  /** Recorded just now. */
+  fresh?: boolean;
 }) {
   const { receipt } = shown;
   const noSignal = useNeedsSignal("Correcting a record needs a signal");
@@ -113,7 +128,7 @@ export function ReceiptTask({
       fact={<WorkTours />}
       onClose={onClose}
       footer={
-        (onCorrect || onAgain || onNext) && (
+        (onCorrect || onAgain || onNext || quiet) && (
           <>
             {onCorrect && (
               <Button
@@ -143,6 +158,11 @@ export function ReceiptTask({
                 Scan next
               </Button>
             )}
+            {quiet && (
+              <Button variant="primary" size="big" wide onClick={onClose}>
+                Done
+              </Button>
+            )}
           </>
         )
       }
@@ -158,7 +178,7 @@ export function ReceiptTask({
               : "cancelled"
         }
       />
-      <ReceiptBody {...shown} />
+      <ReceiptBody {...shown} fresh={fresh} />
       {note && <Jot>{note}</Jot>}
     </Task>
   );
@@ -176,8 +196,10 @@ export function CorrectTask({
   stop,
   onBack,
   onDone,
+  quiet,
   ...shown
 }: Shown & {
+  quiet?: boolean;
   work: WorkRead;
   context: ProfileContext;
   player: string;
@@ -242,6 +264,7 @@ export function CorrectTask({
     >
       {asking && (
         <HollowConfirmation
+          quiet={quiet}
           name={name}
           number={number}
           booked={fix.booking?.hollow_id ?? fix.holes.current}

@@ -414,12 +414,11 @@ export function ProfileTask({
         ) : task === "edit" && person.operator ? (
           <EditProfile
             {...editor}
-            self={false}
             teamOn={person.teamOn}
             sharpening={person.sharpening}
           />
         ) : task === "hollow" && person.sharpening ? (
-          <Preference {...editor} self={false} />
+          <Preference {...editor} />
         ) : null}
       </TitleContext.Provider>
     </FormLayer.Provider>

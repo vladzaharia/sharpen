@@ -59,6 +59,26 @@
   --th-num-rim: #f7d190;
   --th-cloth-ink: #000;
 }
+/* The answer: pie gold on the checked tablecloth. */
+[data-worn="thanksgiving"] {
+  --th-answer: #2f1102;
+  --th-answer-ink: #fff0cf;
+  --th-answer-rim: #f3b750;
+  --th-answer-yes: #f3b750;
+  --th-answer-yes-ink: #220b00;
+  --th-answer-maybe: #fff0cf;
+  --th-answer-maybe-ink: #220b00;
+  --th-answer-no: #a6947f;
+  --th-answer-no-ink: #220b00;
+  --th-answer-touch:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='%23fff0cf' d='M0 0h10v10H0z'/%3E%3Cpath fill='%23d08a4a' d='M0 0h10v5H0zM0 5h5v5H0z'/%3E%3Cpath fill='%23a04c10' d='M0 0h5v5H0z'/%3E%3C/svg%3E")
+    0 100% / 10px 10px repeat-x;
+}
+[data-worn="thanksgiving"][data-worn-scheme="light"] {
+  --th-answer: #54280a;
+  --th-answer-rim: #54280a;
+  --th-answer-seam: #f3b750;
+}
 
 /* The pie stands beside the number: the number gives it room, and the right
    edge cuts it. Rally's Next is painted in no accent, so it asks by itself. */
@@ -72,13 +92,6 @@
       )
   ):not([data-quiet])
   .ui-poster__text:not([data-measure]) {
-  --fits: min(
-    var(--by-width),
-    var(--most),
-    (99.6cqi - 90px) /
-    var(--run, var(--sum))
-  );
-
   &::before {
     content: "";
     position: absolute;

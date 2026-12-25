@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { accountPanel, openAccount } from "./account-controls.mjs";
 import { fixtureMedia } from "./browser-media.mjs";
 import { chromium, webkit } from "./browsers.mjs";
@@ -27,7 +29,8 @@ const kraken = Date.parse("2027-02-20T20:00:00Z");
 const patrick = Date.parse("2027-03-10T20:00:00Z");
 const cup = Date.parse("2027-05-10T20:00:00Z");
 
-// One browser at a time, Safari's engine first.
+// Each engine runs in a process of its own, both at once: one by one they took half the
+// group's time.
 let browser;
 const parts = tally();
 
@@ -376,15 +379,24 @@ async function checks(name) {
   }
 }
 
-for (const [name, engine] of [
-  ["WebKit", webkit],
-  ["Chromium", chromium],
-]) {
-  browser = await engine.launch();
+const engines = { WebKit: webkit, Chromium: chromium };
+const name = process.argv[2];
+if (name) {
+  browser = await engines[name].launch();
   try {
     await checks(name);
   } finally {
     await browser.close();
   }
+  parts.end();
+} else {
+  const codes = await Promise.all(
+    Object.keys(engines).map(async (engine) => {
+      const run = spawn(process.execPath, [process.argv[1], engine], {
+        stdio: "inherit",
+      });
+      return (await once(run, "exit"))[0];
+    }),
+  );
+  if (codes.some((code) => code !== 0)) process.exitCode = 1;
 }
-parts.end();

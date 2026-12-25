@@ -61,6 +61,26 @@
   --th-num-rim: #fff3f3;
   --th-cloth-ink: #000;
 }
+/* The answer: pink with lace along its foot. */
+[data-worn="valentine"] {
+  --th-answer: #4a0520;
+  --th-answer-ink: #fff1ee;
+  --th-answer-rim: #ff9ab4;
+  --th-answer-yes: #ff86a8;
+  --th-answer-yes-ink: #22010e;
+  --th-answer-maybe: #ffdfe5;
+  --th-answer-maybe-ink: #22010e;
+  --th-answer-no: #ab8d95;
+  --th-answer-no-ink: #22010e;
+  --th-answer-touch:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='%23fff1ee' d='M0 8V6a6 6 0 0 1 12 0v2z'/%3E%3Ccircle cx='6' cy='4.6' r='1.7' fill='%23c22a5c'/%3E%3C/svg%3E")
+    0 100% / 12px 8px repeat-x;
+}
+[data-worn="valentine"][data-worn-scheme="light"] {
+  --th-answer: #7a0c38;
+  --th-answer-rim: #7a0c38;
+  --th-answer-seam: #ff9ab4;
+}
 
 /* Each waiting strip is held by a lace, by turns blush and snow, and the lace leaves
  * something hanging from it. */

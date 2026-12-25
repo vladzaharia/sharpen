@@ -34,10 +34,12 @@ import {
   linkEmailTitle,
   linkProviderTitle,
   OPEN_WHERE_ASKED,
+  PAGE_OUT_OF_DATE,
   PASSWORD_LABEL,
   PASSWORD_WRONG,
   PROVIDER_TAKEN,
   providerNotLinked,
+  RELOAD,
   SCAN_STICKER,
   SEND_AGAIN,
   SIGN_IN,
@@ -58,9 +60,19 @@ import {
   type Product,
 } from "./core/app-names.ts";
 import { markPaths } from "./core/clean-mark.ts";
+import {
+  DOWNLOADS_URL,
+  FDROID_URL,
+  PLAY_STORE,
+  TESTFLIGHT,
+} from "./core/downloads.ts";
 import { availableEditions, EDITIONS, editionNames } from "./core/editions.ts";
 import { type JerseyHint, jerseyColors } from "./core/jerseys.ts";
-import { canOpenSignIn } from "./core/native-client.ts";
+import {
+  canOpenSignIn,
+  nativeClient,
+  nativeUpdateHref,
+} from "./core/native-client.ts";
 import {
   chooseJersey,
   entryApp,
@@ -72,6 +84,7 @@ import {
 } from "./core/sweater.ts";
 import {
   type Appearance,
+  readWorn,
   type Shown,
   standardThemes,
   THEMES,
@@ -633,7 +646,15 @@ export type EmailLinkPage =
   | { kind: "in-app" }
   | { kind: "elsewhere"; next: string }
   | { kind: "expired" }
-  | { kind: "not-linked" };
+  | { kind: "not-linked" }
+  /** A step the server no longer takes. An app's sheet has nowhere to go on to. */
+  | {
+      kind: "out-of-date";
+      status: 400 | 403;
+      next?: string;
+      email?: string;
+      sheet?: boolean;
+    };
 export function emailLinkPage(
   page: EmailLinkPage,
   origin: string,
@@ -669,6 +690,11 @@ export function emailLinkPage(
       lines: UNKNOWN_EMAIL_LINES,
       emblem: { sign: "mail" },
     },
+    "out-of-date": {
+      heading: PAGE_OUT_OF_DATE,
+      lines: ["This page is", "out of date"],
+      emblem: { sign: "clock" },
+    },
   }[page.kind] as { heading: string; lines: string[]; emblem: Emblem };
   const signIn = publicUrl("/signin", origin);
   const linkAction =
@@ -684,11 +710,21 @@ export function emailLinkPage(
             ? again(SIGN_IN_HERE)
             : page.kind === "not-linked"
               ? `<p class="auth-why">${OPEN_WHERE_ASKED}</p>`
-              : "";
+              : page.kind === "out-of-date" && !page.sheet
+                ? page.email
+                  ? // The typed address goes along, so one press asks for its code.
+                    `${addressLine(page.email)}<form class="stack sign-in-form" method="post" action="${escapeHtml(signIn)}"><input type="hidden" name="next" value="${escapeHtml(page.next ?? DEFAULT_RETURN)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(page.email)}"><button type="submit" class="button button--primary">${CONTINUE}</button></form>`
+                  : again(RELOAD, page.next)
+                : "";
   return shell({
     title: heading,
     ...appearance,
-    status: page.kind === "expired" ? 400 : 200,
+    status:
+      page.kind === "out-of-date"
+        ? page.status
+        : page.kind === "expired"
+          ? 400
+          : 200,
     themeAction: signIn,
     app: app ?? undefined,
     stage: { step: "say", lines, emblem },
@@ -1007,6 +1043,41 @@ const BARE = {
   string,
   { lines: string[]; emblem: Emblem; way: string; icon: string; href: string }
 >;
+
+/** Where this copy of an app gets its newer one. */
+export function updateHref(request: Request, app: "player" | "gameday") {
+  const userAgent = request.headers.get("User-Agent") ?? "";
+  const client = nativeClient(userAgent);
+  const { origin } = new URL(request.url);
+  // TestFlight hands out the iOS builds until the apps are in the App Store.
+  return client?.platform === "iOS"
+    ? TESTFLIGHT[app]
+    : client?.channel === "play"
+      ? PLAY_STORE[app]
+      : client?.channel === "fdroid"
+        ? FDROID_URL
+        : (nativeUpdateHref(app, { origin }, userAgent) ?? DOWNLOADS_URL);
+}
+
+/** The page an app that is too old gets on its own address. It works without a script. */
+export function updatePage(
+  request: Request,
+  app: "player" | "gameday",
+  account?: string,
+) {
+  const name = APP_NAMES[app];
+  const { origin } = new URL(request.url);
+  const href = updateHref(request, app);
+  return shell({
+    title: `Update ${name}`,
+    status: 426,
+    stage: { step: "say", lines: ["Update", name], emblem: { app } },
+    actions: `<a class="button button--primary" href="${escapeHtml(href)}">${sign("smartphone", "")}Update</a>${account ? `<div class="auth-acts"><a href="${escapeHtml(account)}">${sign("logout")}<span>Sign out</span></a></div>` : ""}`,
+    theme: readWorn(request),
+    app,
+    origin,
+  });
+}
 
 /** A refusal that answers a form or an app's sheet: a whole page with one way on.
  * `token` is the sign-out's own, so that trying again posts it once more. */

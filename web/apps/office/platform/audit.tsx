@@ -13,12 +13,14 @@ import {
   counted,
   FIND_ACTION,
 } from "../../../../src/copy";
+import { dateLabel } from "../../../../src/core/game-clock";
 import type { PlatformAudit } from "../../../../src/core/platform";
 import { appHref, get } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { Sign } from "../../../shell/sign";
 import { clock, day } from "./days";
 import { Refreshable, Screen, useGo } from "./parts";
+import { systemName } from "./versions";
 
 const ACTIONS: Record<string, string> = {
   "hone-on": "Turned on Hone",
@@ -35,13 +37,25 @@ const ACTIONS: Record<string, string> = {
   admin: "Used administrator access",
   "sign-out-everywhere": "Signed out everywhere",
   "remove-method": AUDIT_REMOVED_METHOD,
+  "app-minimum": "Set the oldest version",
+  "app-newest": "Corrected the newest build",
 };
 
 const actionLabel = (action: string) => ACTIONS[action] ?? "Unknown action";
 const normalize = (text: string) => text.trim().normalize("NFKC").toLowerCase();
 
-type Kind = "all" | "servers" | "accounts";
+type Kind = "all" | "servers" | "accounts" | "apps";
+const kindOf = (entry: PlatformAudit): Kind =>
+  entry.app ? "apps" : entry.accountId ? "accounts" : "servers";
 type Read = { csrf: string; audit: PlatformAudit[] };
+const value = (minimum: NonNullable<PlatformAudit["app"]>["to"]) =>
+  !minimum
+    ? "any"
+    : minimum.day
+      ? `${minimum.held ? `${minimum.held}, ` : ""}${minimum.build} from ${dateLabel(minimum.day, null)}`
+      : String(minimum.build);
+const changed = ({ from, to }: NonNullable<PlatformAudit["app"]>) =>
+  `${value(from)} to ${value(to)}`;
 
 export function AuditPage() {
   const query = useQuery({
@@ -66,13 +80,14 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
   const term = normalize(search);
   const matches = audit.filter(
     (entry) =>
-      (kind === "all" || (kind === "accounts") === Boolean(entry.accountId)) &&
+      (kind === "all" || kind === kindOf(entry)) &&
       [
         entry.name,
         entry.operatorName,
         entry.guildId,
         entry.accountId,
         entry.operatorId,
+        entry.app?.app,
         actionLabel(entry.action),
       ].some((field) => normalize(field ?? "").includes(term)),
   );
@@ -101,12 +116,18 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
             {
               value: "servers",
               label: "Servers",
-              count: audit.filter((entry) => !entry.accountId).length,
+              count: audit.filter((entry) => kindOf(entry) === "servers")
+                .length,
             },
             {
               value: "accounts",
               label: ACCOUNTS_HEADING,
               count: audit.filter((entry) => entry.accountId).length,
+            },
+            {
+              value: "apps",
+              label: "Apps",
+              count: audit.filter((entry) => entry.app).length,
             },
           ]}
           value={[kind]}
@@ -134,12 +155,16 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
           <h2>{name}</h2>
           <ul className="platform-log">
             {entries.map((entry) => {
-              const on =
-                entry.name ??
-                (entry.accountId ? "Unknown account" : "Unknown server");
-              const to = entry.accountId
-                ? `/platform/accounts/${entry.accountId}`
-                : `/platform/servers/${entry.guildId ?? ""}`;
+              const { app } = entry;
+              const on = app
+                ? `${app.app} on ${systemName(app.system)}: ${changed(app)}`
+                : (entry.name ??
+                  (entry.accountId ? "Unknown account" : "Unknown server"));
+              const to = app
+                ? "/platform/apps"
+                : entry.accountId
+                  ? `/platform/accounts/${entry.accountId}`
+                  : `/platform/servers/${entry.guildId ?? ""}`;
               return (
                 <li key={entry.id}>
                   <a
@@ -161,10 +186,16 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
                           : "platform-did"
                       }
                     >
-                      {actionLabel(entry.action)}
+                      {app && !app.to
+                        ? "Removed the oldest version"
+                        : actionLabel(entry.action)}
                     </span>
                     <span className="platform-on">
-                      <Avatar name={on} size={24} />
+                      {app ? (
+                        <Sign of="appVersions" />
+                      ) : (
+                        <Avatar name={on} size={24} />
+                      )}
                       <span>{on}</span>
                     </span>
                     <span className="platform-by">

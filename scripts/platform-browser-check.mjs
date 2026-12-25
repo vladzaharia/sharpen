@@ -11,6 +11,7 @@ import { chromium, webkit } from "./browsers.mjs";
 import { checkGrants } from "./credit-checks.mjs";
 import { checkInboxes } from "./inbox-checks.mjs";
 import { targetSize } from "./office-navigation.mjs";
+import { checkUpdateStrip } from "./update-strip-checks.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -174,6 +175,8 @@ const detail = (server, patch = {}) => ({
 for (const [platform, unknown] of [
   ["/platform", "/nothing-here"],
   ["/platform/audit", "/nothing-here"],
+  ["/platform/apps", "/nothing-here"],
+  ["/api/platform/apps", "/api/nothing-here"],
   ["/platform/promotion", "/nothing-here"],
   ["/api/platform/promotion?country=US", "/api/nothing-here"],
   ["/platform/accounts", "/nothing-here"],
@@ -200,13 +203,19 @@ for (const [platform, unknown] of [
   );
 }
 
-// `node scripts/platform-browser-check.mjs [servers|accounts|inboxes|promotions] [width name]`
+// `node scripts/platform-browser-check.mjs [servers|accounts|inboxes|promotions|update] [width name]`
 // runs one page's part alone; with nothing named, all of them at every width.
 const [only, atWidth] = process.argv.slice(2);
 assert.ok(
-  [undefined, "all", "servers", "accounts", "inboxes", "promotions"].includes(
-    only,
-  ),
+  [
+    undefined,
+    "all",
+    "servers",
+    "accounts",
+    "inboxes",
+    "promotions",
+    "update",
+  ].includes(only),
   `No part is named ${only}`,
 );
 const runs = (part) => !only || only === "all" || only === part;
@@ -1429,6 +1438,7 @@ try {
           ["/platform/accounts", "Accounts"],
           ["/platform/reports", "Complaints"],
           ["/platform/deletions", "Deletion requests"],
+          ["/platform/apps", "App versions"],
           ["/platform/audit", "Audit"],
           ["/platform/promotion", "Promotions"],
         ]) {
@@ -1453,6 +1463,7 @@ try {
               "Accounts",
               "Complaints",
               "Deletion requests",
+              "App versions",
               "Audit",
               "Promotions",
             ].map((label) => [label, 1, label === here ? "page" : null]),
@@ -1788,6 +1799,13 @@ try {
     await page.waitForURL(`${origin}/`);
     await context.close();
   }
+  if (runs("update") && !atWidth)
+    await checkUpdateStrip({
+      browser,
+      origin,
+      output,
+      engine: engine.name(),
+    });
 } finally {
   await browser.close();
 }

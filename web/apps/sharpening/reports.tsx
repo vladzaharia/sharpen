@@ -26,7 +26,7 @@ const cell = (value: string | number) => {
   const text = String(value);
   return `"${(/^\s*[=+\-@\t\r\n]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
 };
-function save(name: string, rows: (string | number)[][]) {
+function saveCsv(name: string, rows: (string | number)[][]) {
   download(
     new Blob([rows.map((row) => row.map(cell).join(",")).join("\r\n")], {
       type: "text/csv;charset=utf-8",
@@ -55,23 +55,53 @@ export function Reports() {
 }
 
 function Report({ data, failed }: { data: Dashboard; failed: boolean }) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  const people = search.by === "people";
-  const hollows = data.hollows
-    .filter(
-      (item) => item.enabled || item.uses || item.reserved || item.completed,
-    )
-    .sort((a, b) => b.completed - a.completed);
+  const report = useReport(data);
+  return (
+    <StockPlace
+      id={TITLE}
+      title={TITLE}
+      sign={<Sign of="numbers" />}
+      action={
+        <div className="grind-reports__export">
+          <ExportCsv onClick={report.save} disabled={report.empty || failed} />
+        </div>
+      }
+    >
+      <ReportBody data={data} />
+    </StockPlace>
+  );
+}
+
+export function ExportCsv({
+  onClick,
+  disabled,
+}: {
+  onClick?: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Button onClick={onClick} disabled={disabled}>
+      <Download size={18} aria-hidden />
+      Export CSV
+    </Button>
+  );
+}
+
+/** What a report counts, for Grind and, `quiet`, for Front Office. */
+export function useReport(data: Dashboard, quiet = false) {
+  const people = useSearch({ strict: false }).by === "people";
+  const used = data.hollows.filter(
+    (item) => item.enabled || item.uses || item.reserved || item.completed,
+  );
+  const hollows = [...used].sort((a, b) => b.completed - a.completed);
   const persons = [...data.people].sort((a, b) => b.completed - a.completed);
-  const done = data.stats.completed;
-  const served = persons.filter((person) => person.completed > 0).length;
-  const most = Math.max(1, ...persons.map((person) => person.completed));
-  const empty = people ? !persons.length : !hollows.length;
-  const exportCsv = () =>
+  const nothing = !data.stats.completed && !persons.length;
+  const empty =
+    (quiet && nothing) || (people ? !persons.length : !hollows.length);
+  // Each app's file keeps its own order of rows and its own names of hollows.
+  const save = () =>
     people
-      ? save("sharpen-people.csv", [
+      ? saveCsv("sharpen-people.csv", [
           [
             "Person",
             "Discord ID",
@@ -87,86 +117,116 @@ function Report({ data, failed }: { data: Dashboard; failed: boolean }) {
             person.completed,
           ]),
         ])
-      : save("sharpen-hollows.csv", [
+      : saveCsv("sharpen-hollows.csv", [
           ["Hollow", "Reserved", "Sharpened", CYCLES_LEFT, "Cycle capacity"],
-          ...hollows.map((item) => [
-            hollowLabel(item.id),
+          ...(quiet ? used : hollows).map((item) => [
+            quiet ? item.label : hollowLabel(item.id),
             item.reserved,
             item.completed,
             cyclesLeft(item),
             item.cycle_capacity ?? 0,
           ]),
         ]);
-  return (
-    <StockPlace
-      id={TITLE}
-      title={TITLE}
-      sign={<Sign of="numbers" />}
-      action={
-        <div className="grind-reports__export">
-          <Button onClick={exportCsv} disabled={empty || failed}>
-            <Download size={18} aria-hidden />
-            Export CSV
-          </Button>
-        </div>
-      }
-    >
-      <div className="grind-reports">
-        <div className="grind-reports__by">
-          <Slab
-            label="Reports"
-            options={[
-              { value: "hollow", label: "By hollow" },
-              { value: "people", label: "By person" },
-            ]}
-            value={people ? "people" : "hollow"}
-            onChange={(by) =>
-              void navigate({
-                to: ".",
-                search: (old) => ({ ...old, by }) as never,
-                resetScroll: false,
-              })
-            }
-          />
-        </div>
-        {!done && !persons.length ? (
-          <Empty
-            poster
-            action={
-              <Link
-                className={buttonClass({ variant: "primary" })}
-                to="/apps/sharpening"
-                search={scopedSearch(search, guild)}
-              >
-                Open the bench
-              </Link>
-            }
+  return { people, hollows, persons, nothing, empty, save };
+}
+
+/** By hollow or by person: the count, each hollow's share and the table. */
+export function ReportBody({
+  data,
+  quiet = false,
+}: {
+  data: Dashboard;
+  quiet?: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const { people, hollows, persons, nothing } = useReport(data, quiet);
+  const done = data.stats.completed;
+  const served = persons.filter((person) => person.completed > 0).length;
+  const most = Math.max(1, ...persons.map((person) => person.completed));
+  const link = scopedSearch(search, guild);
+  // Front Office with nothing to count offers no views of nothing.
+  if (quiet && nothing)
+    return (
+      <Empty
+        action={
+          <Link
+            className={buttonClass({ variant: "secondary" })}
+            to="/sessions"
+            search={link}
           >
-            No sharpenings yet
-          </Empty>
-        ) : (
-          <>
-            <p className="grind-reports__sum">
-              <b>{people ? served : done}</b>{" "}
-              {people
-                ? served === 1
-                  ? "person sharpened"
-                  : "people sharpened"
-                : "sharpened"}
-            </p>
-            {people ? (
-              <People persons={persons} most={most} />
-            ) : (
-              <Hollows hollows={hollows} />
-            )}
-          </>
-        )}
+            Sessions
+          </Link>
+        }
+      >
+        No sharpenings yet
+      </Empty>
+    );
+  return (
+    <div className="grind-reports" data-quiet={quiet || undefined}>
+      <div className="grind-reports__by">
+        <Slab
+          label={quiet ? "Group by" : "Reports"}
+          options={[
+            { value: "hollow", label: "By hollow" },
+            { value: "people", label: "By person" },
+          ]}
+          value={people ? "people" : "hollow"}
+          onChange={(by) =>
+            void navigate({
+              to: ".",
+              search: (old) => ({ ...old, by }) as never,
+              resetScroll: false,
+            })
+          }
+        />
       </div>
-    </StockPlace>
+      {nothing ? (
+        <Empty
+          poster
+          action={
+            <Link
+              className={buttonClass({ variant: "primary" })}
+              to="/apps/sharpening"
+              search={link}
+            >
+              Open the bench
+            </Link>
+          }
+        >
+          No sharpenings yet
+        </Empty>
+      ) : (
+        <>
+          <p className="grind-reports__sum" aria-live="polite">
+            <b>{people ? served : done}</b>{" "}
+            {people
+              ? served === 1
+                ? "person sharpened"
+                : "people sharpened"
+              : "sharpened"}
+          </p>
+          {!people ? (
+            <Hollows hollows={hollows} cycles={quiet} />
+          ) : quiet && !persons.length ? (
+            <Empty>No reservations or sharpenings</Empty>
+          ) : (
+            <People persons={persons} most={most} />
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
-function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
+function Hollows({
+  hollows,
+  cycles,
+}: {
+  hollows: Dashboard["hollows"];
+  cycles: boolean;
+}) {
   const shared = hollows.filter((item) => item.completed > 0);
   const total = shared.reduce((sum, item) => sum + item.completed, 0);
   return (
@@ -190,37 +250,59 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
         </ul>
       )}
       <section aria-label="Usage by hollow">
-        <table className="grind-reports__table">
-          <thead>
-            <tr>
-              <th scope="col">Hollow</th>
-              <th scope="col">Reserved</th>
-              <th scope="col">Sharpened</th>
-            </tr>
-          </thead>
-          <tbody>
-            {hollows.map((item) => {
-              return (
-                <tr key={item.id} data-wear={wearOf(item.id)}>
-                  <th scope="row">
-                    <span>
-                      <Ring id={item.id} />
-                      {cutWords(item.id)}
-                    </span>
-                  </th>
-                  <td data-none={!item.reserved || undefined}>
-                    {item.reserved}
-                  </td>
-                  <td data-none={!item.completed || undefined}>
-                    {item.completed}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="grind-reports__scroll">
+          <table className="grind-reports__table">
+            <thead>
+              <tr>
+                <th scope="col">Hollow</th>
+                <th scope="col">Reserved</th>
+                <th scope="col">Sharpened</th>
+                {cycles && <th scope="col">{CYCLES_LEFT}</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {hollows.map((item) => {
+                return (
+                  <tr key={item.id} data-wear={wearOf(item.id)}>
+                    <th scope="row">
+                      <span>
+                        <Ring id={item.id} />
+                        {cutWords(item.id)}
+                      </span>
+                    </th>
+                    <td data-none={!item.reserved || undefined}>
+                      {item.reserved}
+                    </td>
+                    <td data-none={!item.completed || undefined}>
+                      {item.completed}
+                    </td>
+                    {cycles && <Left hollow={item} />}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </section>
     </>
+  );
+}
+
+/** What the ring has left, with its bar where there is room. */
+function Left({ hollow }: { hollow: Dashboard["hollows"][number] }) {
+  const left = cyclesLeft(hollow);
+  const capacity = hollow.cycle_capacity ?? 0;
+  return (
+    <td>
+      <span>
+        <i
+          aria-hidden="true"
+          style={{ ["--part" as string]: capacity ? left / capacity : 0 }}
+        />
+        {left}
+        <small> of {capacity}</small>
+      </span>
+    </td>
   );
 }
 
@@ -235,46 +317,51 @@ function People({
   const search = useSearch({ strict: false });
   return (
     <section aria-label="Sharpenings by person">
-      <table className="grind-reports__table">
-        <thead>
-          <tr>
-            <th scope="col">Person</th>
-            <th scope="col">Reserved</th>
-            <th scope="col">Cancelled</th>
-            <th scope="col">Sharpened</th>
-          </tr>
-        </thead>
-        <tbody>
-          {persons.map((person) => (
-            <tr key={person.id} data-wear={wearOf(person.id)}>
-              <th scope="row">
-                <Link
-                  to="/people"
-                  search={{ ...scopedSearch(search, guild), player: person.id }}
-                >
-                  {person.name}
-                </Link>
-              </th>
-              <td data-none={!person.reservations || undefined}>
-                {person.reservations}
-              </td>
-              <td data-none={!person.cancellations || undefined}>
-                {person.cancellations}
-              </td>
-              <td data-none={!person.completed || undefined}>
-                <span>
-                  <i
-                    aria-hidden="true"
-                    data-tape
-                    style={{ ["--part" as string]: person.completed / most }}
-                  />
-                  {person.completed}
-                </span>
-              </td>
+      <div className="grind-reports__scroll">
+        <table className="grind-reports__table">
+          <thead>
+            <tr>
+              <th scope="col">Person</th>
+              <th scope="col">Reserved</th>
+              <th scope="col">Cancelled</th>
+              <th scope="col">Sharpened</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {persons.map((person) => (
+              <tr key={person.id} data-wear={wearOf(person.id)}>
+                <th scope="row">
+                  <Link
+                    to="/people"
+                    search={{
+                      ...scopedSearch(search, guild),
+                      player: person.id,
+                    }}
+                  >
+                    {person.name}
+                  </Link>
+                </th>
+                <td data-none={!person.reservations || undefined}>
+                  {person.reservations}
+                </td>
+                <td data-none={!person.cancellations || undefined}>
+                  {person.cancellations}
+                </td>
+                <td data-none={!person.completed || undefined}>
+                  <span>
+                    <i
+                      aria-hidden="true"
+                      data-tape
+                      style={{ ["--part" as string]: person.completed / most }}
+                    />
+                    {person.completed}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

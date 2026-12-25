@@ -50,6 +50,7 @@ export const counted = (count: number, noun: string, many = `${noun}s`) =>
   `${count} ${count === 1 ? noun : many}`;
 export const passes = (count: number) => counted(count, "pass", PASSES);
 export const confirmPasses = (count: number) => `Confirm ${passes(count)}`;
+export const confirmHollow = (size: string) => `Confirm ${size}`;
 
 /** Ring life is counted in cycles: one pass of one blade is one cycle. */
 export const CYCLES = "cycles";
@@ -1923,6 +1924,8 @@ export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
 export const LINK_EXPIRED = "This link has expired";
 export const SIGN_IN = "Sign in";
 export const SIGN_IN_AGAIN = "Sign in again";
+export const PAGE_OUT_OF_DATE = "This page is out of date";
+export const RELOAD = "Reload";
 export const SIGN_IN_HERE = "Sign in here";
 export const CONTINUE = "Continue";
 export const EMAIL_TAKEN = "This email is on another account";

@@ -59,11 +59,11 @@
       .shell-header__side:where(
         :not(:root:has(.ui-band[data-paint="accent"]) *)
       )[data-paint="accent"],
-      [data-dress]:not([data-form="shut"]),
+      [data-dress]:not([data-form="shut"], [data-dress="trim"]),
       /* The header lies over a dressed surface at the head of the page. */
       .shell-header__side:where(
         :root:has(
-            [data-dress]:not([data-form="shut"]):is(
+            [data-dress]:not([data-form="shut"], [data-dress="trim"]):is(
               [data-first],
               :not(.ui-stack__block)
             )

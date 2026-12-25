@@ -74,6 +74,14 @@
     position: static;
     padding: 0;
   }
+  /* A page with its own head stands where every other head stands. */
+  .office
+    .old-page.old-page--own:is(.app-content, .office-wide):has(
+      .shell-place[data-low]
+    ) {
+    gap: 0;
+    padding: 0;
+  }
   .office .page-heading :where(.actions:empty) {
     display: none;
   }

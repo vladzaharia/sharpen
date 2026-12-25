@@ -1,8 +1,8 @@
 @layer screens {
-  /* The answers stay black on snow and frost in every theme. */
+  /* The answers stay black on snow and frost, or in the cloth of a holiday. */
   .calendar-ice-beside__answer .ui-slab[data-answer] {
-    --slab: var(--black);
-    --slab-ink: var(--white);
+    --slab: var(--th-answer, var(--black));
+    --slab-ink: var(--th-answer-ink, var(--white));
   }
   .calendar-ice-beside__times {
     display: flex;

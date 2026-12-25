@@ -3,7 +3,14 @@ import { nativeClient } from "../../../src/core/native-client";
 import type { DeviceApp, Snapshot } from "../../../src/mobile/model";
 import type { CheckRange } from "../../../src/mobile/planner";
 import type { HealthWorkout } from "../../../src/training/timing";
-import { forgetCalendarChecks, forgetStrideTeams, HOME_CLOTH } from "./privacy";
+import {
+  forgetCalendarChecks,
+  forgetStrideTeams,
+  forgetTripNames,
+  forgetWasOn,
+  HOME_CLOTH,
+  markTurnedOff,
+} from "./privacy";
 
 export const features = [
   "calendar",
@@ -366,6 +373,11 @@ export async function clearDevice(options: ClearOptions = {}) {
         localStorage,
         options.signedOut ? undefined : options.scope,
       );
+      // A revocation that names no account takes every account's.
+      forgetTripNames(
+        localStorage,
+        options.signedOut ? undefined : options.scope,
+      );
       if (options.signedOut) {
         forgetStrideTeams(localStorage);
         localStorage.removeItem(HOME_CLOTH);
@@ -375,6 +387,13 @@ export async function clearDevice(options: ClearOptions = {}) {
     }
   }
   if (!channel()) return;
+  try {
+    // Lost access takes the record; every other clear keeps it to offer again.
+    if (options.revoked) forgetWasOn(localStorage, options.scope);
+    markTurnedOff(localStorage);
+  } catch {
+    // As above.
+  }
   if (options.signedOut || options.otherPerson) await clearSite(options);
   else await send({ action: "clear", ...options });
 }
@@ -385,6 +404,11 @@ export async function clearDevice(options: ClearOptions = {}) {
  */
 export async function clearForOther(kept: boolean) {
   if (!channel()) return;
+  try {
+    markTurnedOff(localStorage);
+  } catch {
+    // Unavailable web storage must never block the clear.
+  }
   if (!kept) return clearSite({ otherPerson: true });
   owed.set(true);
   if ((await send({ action: "clear" })).ok) owed.set(false);

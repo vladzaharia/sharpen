@@ -135,7 +135,10 @@ export function SessionTask({
                         <DayBlock weekday={stamp.weekday} date={stamp.date} />
                         <span>
                           <strong>{item.description}</strong>
-                          {stamp.time}, {bookedOf(item.booked, item.capacity)}
+                          {stamp.time}
+                          {Number.isFinite(item.booked) &&
+                            Number.isFinite(item.capacity) &&
+                            `, ${bookedOf(item.booked, item.capacity)}`}
                         </span>
                       </button>
                     </li>

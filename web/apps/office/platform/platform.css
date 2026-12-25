@@ -437,6 +437,42 @@
   .office-platform .platform-balance meter::-webkit-meter-optimum-value {
     background: currentcolor;
   }
+  .office-platform .platform-versions {
+    margin: 0;
+    padding: 0 16px;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-panel, 12px);
+    list-style: none;
+  }
+  .office-platform .platform-versions li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-platform .platform-versions button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 4px 16px;
+    align-items: center;
+    width: 100%;
+    min-height: 56px;
+    padding: 10px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .office-platform .platform-versions-newest {
+    color: var(--muted);
+  }
+  @container platform (max-width: 36rem) {
+    .office-platform .platform-versions button {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .office-platform .platform-versions-newest {
+      grid-column: 1 / -1;
+    }
+  }
   @container platform (max-width: 720px) {
     .office-platform .platform-log .platform-on {
       grid-column: 1;

@@ -90,6 +90,8 @@ export const INITIAL_HOLLOWS = [
 export function hollowLabel(id: string): string {
   return HOLLOW_CATALOG.find((hollow) => hollow.id === id)?.label ?? id;
 }
+/** The size as people read it: `5/8″`. */
+export const hollowSize = (id: string) => hollowLabel(id).replace('"', "″");
 export function playerHollow(profile: {
   preferred_hollow: string | null;
   current_hollow: string | null;

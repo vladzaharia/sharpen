@@ -507,6 +507,8 @@ export async function checkGrindTools(browser, origin, fixture) {
     });
     await openClubs(page, "North Shore");
     await by("button", "Blue Ice", by("region", "Switch club")).click();
+    // A schedule that was begun is asked about before the club changes.
+    await by("button", "Discard").click();
     await page.waitForURL(
       (target) => target.searchParams.get("guild") === other,
     );
@@ -673,28 +675,31 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
   ];
   for (const [path, handler] of routes) await page.route(path, handler);
   await page.goto(publicUrl(`/events/${session.id}?guild=${guild}`, origin));
-  const usage = by("region", "Ring usage");
-  await usage.getByText("12 cycles", { exact: true }).first().waitFor();
-  const list = by("list", "Reservations");
-  const row = (name) => list.getByRole("button", { name: new RegExp(name) });
-  await by("button", "Reviewed").click();
-  await row("Morgan Li").waitFor({ state: "hidden" });
-  await row("Alex Skater").click();
+  const rings = by("region", "Rings");
+  await rings.getByText("1 pair, 12 cycles", { exact: true }).waitFor();
+  const show = (name) => by("radio", name).check({ force: true });
+  const complete = by("button", "Complete, Morgan Li");
+  await show("Done");
+  await complete.waitFor({ state: "hidden" });
+  await by("button", "Correct, Alex Skater").click();
+  const receipt = by("dialog", "Alex Skater’s receipt");
   const before = writes.length;
-  await by("button", "Correct outcome").click();
-  await by("button", "Not sharpened").click();
-  await page
-    .getByRole("dialog")
-    .getByText("Not sharpened", { exact: true })
-    .waitFor();
+  await by("button", "Correct", receipt).click();
+  await by(
+    "button",
+    "Not sharpened",
+    by("dialog", "Correct Alex Skater"),
+  ).click();
+  await receipt.getByText("Not sharpened", { exact: true }).waitFor();
   assert.equal(writes.length, before + 1);
   assert.equal(writes.at(-1).cyclesPerBlade, 0);
-  await by("button", "Done", page.getByRole("dialog")).click();
-  await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await usage.getByText("0 cycles", { exact: true }).first().waitFor();
-  await by("button", "All").click();
-  await row("Morgan Li").click();
-  const editor = page.getByRole("dialog");
+  await by("button", "Done", receipt).click();
+  await receipt.waitFor({ state: "hidden" });
+  // Nothing was ground after all: no ring has turned.
+  await rings.waitFor({ state: "hidden" });
+  await show("All");
+  await complete.click();
+  const editor = by("dialog", "Morgan Li");
   await editor.waitFor();
   reservations = [done];
   await page.evaluate(() =>

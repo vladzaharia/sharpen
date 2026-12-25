@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useSearch } from "@tanstack/react-router";
 import {
   CalendarClock,
+  CircleAlert,
   Clock3,
   ExternalLink,
   History,
@@ -12,24 +13,27 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { type Ref, useState } from "react";
 import {
   Action,
   Actions,
+  Button,
   ConfirmDialog,
   Crest,
   Facts,
   ListRow,
   RowList,
 } from "../../../packages/ui/src";
+import { Slab } from "../../../packages/ui/src/slab";
 import { passes as passesWord, WALK_IN } from "../../../src/copy";
 import { awayZone, clock } from "../../../src/core/game-clock";
 import { clubCrest } from "../../brand";
 import type { EventRoster, ProfileContext } from "../../client";
 import { Ring as Drawn } from "../../hollows/ring";
 import { HollowConfirmation } from "../../sharpening";
-import { Task } from "../../shell/side";
+import { type Leaving, Task } from "../../shell/side";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { Alert } from "./alert";
 import { inches } from "./bench/art";
 import { useNeedsSignal } from "./bench/context";
 import { Jot } from "./bench/jot";
@@ -61,6 +65,8 @@ export type Ways = {
   onNext?: () => void;
   /** Takes a waiting Walk-in off the list. */
   onRemove?: () => Promise<unknown>;
+  /** Front Office's volume: the outcome is chosen first, then Complete. */
+  quiet?: boolean;
 };
 
 export const saidOf = (outcome: "sharpened" | "skipped") =>
@@ -83,9 +89,11 @@ export function PairPage({
   tries,
   keep,
   held,
+  leaving,
   onClose,
   onDone,
   onRemove,
+  quiet,
 }: Ways & {
   work: WorkRead;
   context: ProfileContext;
@@ -103,6 +111,8 @@ export function PairPage({
   keep: (draft: PairSet) => void;
   /** What is set stays on the bench when this closes. */
   held: boolean;
+  /** Filled with the way out for another pair that would take this one's place. */
+  leaving?: Ref<Leaving>;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -143,33 +153,71 @@ export function PairPage({
       ? ` ${awayZone(seconds, zone, Temporal.Now.timeZoneId())}`
       : "");
   const asked = !work.edited && known && !trouble;
+  const [outcome, setOutcome] = useState<"sharpened" | "skipped">("sharpened");
+  const skipping = outcome === "skipped";
+  /* In Front Office what changed under the hand is said over the pane, beside
+     the one thing that takes it up; the button waits below. */
+  const stale =
+    quiet &&
+    trouble?.fix &&
+    trouble.fix !== "sign-in" &&
+    trouble.said !== "Not saved."
+      ? trouble.fix
+      : undefined;
   const finish = () =>
-    work.changed ? setLayer("changed") : work.record(false);
+    skipping
+      ? work.record(true)
+      : work.changed
+        ? setLayer("changed")
+        : work.record(false);
   return (
     <Task
       title={name}
-      className={`grind-pair${behind && asked ? " grind-pair--behind" : ""}${trouble ? " grind-pair--said" : ""}`}
+      className={`grind-pair${quiet ? " grind-pair--quiet" : ""}${behind && asked ? " grind-pair--behind" : ""}${trouble && !stale ? " grind-pair--said" : ""}`}
       fact={<WorkTours />}
       busy={busy}
-      unsaved={held ? false : undefined}
+      unsaved={
+        !held &&
+        !work.saved &&
+        (skipping ||
+          work.moved ||
+          (draft.note !== undefined && draft.note !== note))
+      }
+      links={quiet}
+      leaving={leaving}
       onClose={onClose}
       footer={
         <>
-          {trouble && <Said>{trouble.said}</Said>}
+          {trouble && !stale && <Said>{trouble.said}</Said>}
           <MainButton
-            trouble={trouble}
+            trouble={stale ? undefined : trouble}
             busy={busy}
             blocked={noSignal}
             onBack={onClose}
-            label="Sharpened"
+            label={quiet ? "Complete" : "Sharpened"}
             wide
             tour="grind-complete"
-            disabled={locked || !work.valid || !ready || !work.hollow}
+            disabled={
+              !!stale ||
+              locked ||
+              (!skipping && (!work.valid || !ready || !work.hollow))
+            }
             onPress={finish}
           />
         </>
       }
     >
+      {stale && trouble && (
+        <Alert className="grind-pair__stale">
+          <CircleAlert aria-hidden />
+          <strong>{trouble.said}</strong>
+          <Button onClick={stale.run}>
+            {trouble.said === "This reservation changed"
+              ? "Use latest"
+              : stale.label}
+          </Button>
+        </Alert>
+      )}
       <SelectedTours
         player={player}
         event={event?.id}
@@ -220,14 +268,33 @@ export function PairPage({
         />
         {lastNote && <Jot>{lastNote}</Jot>}
       </div>
-      <section className="grind-pair__group" data-tour="grind-requested">
+      {quiet && booking && (
+        <Slab
+          label="Outcome"
+          options={[
+            { value: "sharpened", label: "Sharpened" },
+            { value: "skipped", label: "Not sharpened" },
+          ]}
+          value={outcome}
+          onChange={setOutcome}
+        />
+      )}
+      <section
+        className="grind-pair__group"
+        data-tour="grind-requested"
+        hidden={skipping}
+      >
+        {quiet && <h3>Hollow</h3>}
         <HollowTiles
           catalog={hollows}
           rings={context.equipment?.rings}
           work={work}
         />
       </section>
-      <section className="grind-pair__group grind-pair__group--passes">
+      <section
+        className="grind-pair__group grind-pair__group--passes"
+        hidden={skipping}
+      >
         <PassStep work={work} />
       </section>
       <Holes work={work} context={context} name={name} zone={zone} />
@@ -250,9 +317,9 @@ export function PairPage({
           search={scopedSearch(search, guild, { player })}
           sign={ExternalLink}
         >
-          Front Office
+          {quiet ? profile.person.name : "Front Office"}
         </Way>
-        {booking && (
+        {booking && !quiet && (
           <Action
             sign={<X aria-hidden />}
             data-tour="grind-outcome"
@@ -329,6 +396,7 @@ export function PairPage({
       )}
       {layer === "changed" && (
         <HollowConfirmation
+          quiet={quiet}
           name={name}
           number={number}
           booked={booking?.hollow_id ?? work.holes.current}
