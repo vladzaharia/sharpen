@@ -377,10 +377,10 @@ const checks = {
     await t.more("Sam Chen’s pair");
     const page = t.task("Sam Chen");
     await t.by("button", "Sharpened", page).click();
-    await page.getByText("Not saved.").waitFor();
+    await page.getByText("Couldn’t save.").waitFor();
     await t.click("Close", page);
     await page.waitFor({ state: "hidden" });
-    await t.front.getByText("Not saved").waitFor({ timeout: 5000 });
+    await t.front.getByText("Couldn’t save").waitFor({ timeout: 5000 });
     await t.by("button", "Try again", t.front).click();
     await t.page.waitForTimeout(300);
     assert.equal(t.state.sent.length, 2);
@@ -394,14 +394,14 @@ const checks = {
     t.state.act = () => null;
     await t.more("Take off the bench");
     await t.click("Take off the bench", t.page.getByRole("dialog"));
-    await t.front.getByText("Not saved").waitFor();
+    await t.front.getByText("Couldn’t save").waitFor();
     const gone = t.state.walkIns.pop();
     await t.refresh();
     await t.page.getByText("All pairs done", { exact: true }).waitFor();
     t.state.walkIns.push(gone);
     await t.refresh();
     await t.front.getByText("Jordan Lee").first().waitFor();
-    assert.equal(await t.front.getByText("Not saved").count(), 0);
+    assert.equal(await t.front.getByText("Couldn’t save").count(), 0);
   },
   async "a finished pair is listed at its time"(t) {
     t.state.finish(t.state.skaters[1].user_id);

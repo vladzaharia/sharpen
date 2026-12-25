@@ -197,7 +197,10 @@ export function Scanner() {
   );
 }
 
-const MAIN = buttonClass({ variant: "primary", size: "big", wide: true });
+const MAIN = buttonClass(
+  { variant: "primary", size: "big", wide: true },
+  "grind-bench__done",
+);
 
 function LoadingBench({ name = "Session" }: { name?: string }) {
   return (

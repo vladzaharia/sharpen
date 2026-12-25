@@ -239,8 +239,8 @@
     gap: 4px 12px;
     align-items: center;
     justify-content: space-between;
-    min-block-size: var(--control-height);
-    margin-block-end: 0;
+    min-block-size: 40px;
+    margin-block: 0 4px;
     padding-inline-start: 12px;
     border-radius: var(--radius);
     background: var(--warning);
@@ -255,6 +255,7 @@
     margin: 0;
   }
   .grind-bench__short button {
+    min-block-size: 40px;
     border: 2px solid var(--ground);
     background: transparent;
     color: var(--ground);
@@ -584,6 +585,10 @@
       margin-block-start: 0;
       min-block-size: 108px;
     }
+    /* A long size is set smaller, and the ring still needs its height. */
+    .grind-bench__hollow[data-long] {
+      min-block-size: 128px;
+    }
     .grind-bench__hollow figure {
       --ring: 82px;
     }
@@ -703,6 +708,10 @@
   }
 
   @media (min-width: 68.75em) {
+    /* The ring and the words under it, clear of the board's edge. */
+    .grind-bench__hollow {
+      min-block-size: 216px;
+    }
     .grind-bench__hollow figure {
       --ring: 184px;
     }
@@ -857,8 +866,10 @@
     .grind-bench__work > .grind-bench__fault {
       margin-block: -28px 56px;
     }
+    /* The hollow keeps clear of the time above it. */
     .grind-bench__hollow {
-      margin-block-start: -12px;
+      min-block-size: 190px;
+      margin-block-start: 8px;
     }
     .grind-bench__steel {
       --d: 8.5;
@@ -871,8 +882,13 @@
       --ring: 160px;
       inset: -8px 45% auto auto;
     }
+    /* A long size is set narrower, so the ring stands after its inch mark
+       and before the pair's earlier hollows. */
+    .grind-bench__hollow[data-long] > .ui-poster {
+      inline-size: 74%;
+    }
     .grind-bench__hollow[data-long] figure {
-      inset-inline-end: 37%;
+      inset-inline: 50% auto;
     }
     .grind-bench__last {
       display: block;

@@ -283,7 +283,7 @@ export function PairBody({
     void work.profile.refetch();
   };
   const trouble: Trouble | undefined = unconfirmed
-    ? { said: "Not saved" }
+    ? { said: "Couldn’t save" }
     : denied
       ? {
           said: "Sharpening access required",
@@ -487,7 +487,7 @@ export function PairBody({
       <div
         className="grind-bench__hollow"
         data-changed={was ? "" : undefined}
-        data-long={inches(hollow).length > 5 ? "" : undefined}
+        data-long={inches(hollow).length > 4 ? "" : undefined}
         data-tour="grind-requested"
       >
         <Poster
