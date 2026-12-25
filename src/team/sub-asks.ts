@@ -1,7 +1,6 @@
-import { alreadyAsking, CA_ONLY, SPOT_TAKEN, SUB } from "../copy";
+import { alreadyAsking, CA_ONLY, SPOT_TAKEN } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { quietSpan } from "../core/quiet-hours";
-import { richMessage } from "../discord-layout";
 import { InputError } from "../errors";
 import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
@@ -394,7 +393,7 @@ function askPerson(
     ask.id,
     personId,
   );
-  const team =
+  const _team =
     sql
       .exec<{ name: string }>(
         "SELECT name FROM teams WHERE id = ?",
@@ -402,7 +401,7 @@ function askPerson(
       )
       .toArray()[0]?.name ?? "";
   const id = requestId(sql, ask.id, discordId);
-  // Without the message the request still stands where the player and the Captain look.
+  // Written when it goes out, by what the ask is then.
   if (levelSends(reminderLevel(sql, personId), "sub"))
     enqueueNotice(
       { sql },
@@ -413,7 +412,7 @@ function askPerson(
         startsAt: game.starts_at,
         module: "team",
         at: at * 1000,
-        message: richMessage(`${SUB} for ${team}`, [`<t:${game.starts_at}:F>`]),
+        message: {} as Message,
       },
     );
   sql.exec("DELETE FROM sub_ask_sends WHERE at <= ?", now - 86_400);
