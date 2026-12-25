@@ -10,7 +10,8 @@ const LINE = 75;
 const text = (value: string) =>
   value
     .replace(/[\\;,]/g, "\\$&")
-    .replace(/\r\n|\r|\n/g, "\\n")
+    // Every kind of line break a person can type is written as one.
+    .replace(/\r\n|[\r\n\u0085\u2028\u2029]/g, "\\n")
     // No other control character may stand in a value.
     .replace(/\p{Cc}/gu, "");
 

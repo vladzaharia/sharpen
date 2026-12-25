@@ -117,6 +117,45 @@ describe("The games file", () => {
     expect(event?.SUMMARY).toContain("\ud83c\udfd2");
   });
 
+  it.each([
+    ["CRLF", "\r\n"],
+    ["CR", "\r"],
+    ["LF", "\n"],
+    ["NEL", "\u0085"],
+    ["line separator", "\u2028"],
+    ["paragraph separator", "\u2029"],
+  ])("writes a typed %s as an escaped break, never a new line", (_, typed) => {
+    const sneaky = `A${typed}STATUS:CANCELLED`;
+    const out = file([row({ opponent: sneaky, place: sneaky })]);
+    expect(out).not.toMatch(/[\u0085\u2028\u2029]/);
+    const [event] = parse(out);
+    expect(event?.SUMMARY).toBe("Blue Team vs A\\nSTATUS:CANCELLED");
+    expect(event?.LOCATION).toBe("A\\nSTATUS:CANCELLED");
+    expect(event).not.toHaveProperty("STATUS");
+  });
+
+  it("drops every other control character", () => {
+    const controls = Array.from({ length: 160 }, (_, code) => code)
+      .filter((code) => code < 32 || code >= 127)
+      .filter((code) => ![10, 13, 133].includes(code));
+    const [event] = parse(
+      file([row({ place: `A${String.fromCharCode(...controls)}B` })]),
+    );
+    expect(event?.LOCATION).toBe("AB");
+  });
+
+  it("folds at 75 octets between characters, never inside one", () => {
+    for (const char of ["\u00e9", "\u20ac", "\ud83c\udfd2"])
+      for (let lead = 0; lead < 4; lead++) {
+        const place = "a".repeat(lead) + char.repeat(100);
+        const out = file([row({ place })]);
+        // A line cut inside a character would not survive being sent as UTF-8.
+        for (const line of out.split("\r\n"))
+          expect(line.isWellFormed()).toBe(true);
+        expect(parse(out)[0]?.LOCATION).toBe(place);
+      }
+  });
+
   it("keeps the moment across midnight and across the March clock change", () => {
     const events = parse(
       file([
