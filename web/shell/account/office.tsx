@@ -56,7 +56,7 @@ export function OfficeAccount({
               <Link className={door} to="/settings" replace search={kept}>
                 <DoorFace
                   sign={<Sign of="settings" />}
-                  name="Server settings"
+                  name="Settings"
                 />
               </Link>
             )}

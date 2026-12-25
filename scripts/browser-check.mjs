@@ -555,7 +555,7 @@ try {
     const panel = await openAccount(page);
     const account = panel.getByRole("link", { name: "Account", exact: true });
     await panel
-      .getByRole("link", { name: "Server settings", exact: true })
+      .getByRole("link", { name: "Settings", exact: true })
       .waitFor();
     await panel
       .getByRole("link", { name: "My profile", exact: true })
