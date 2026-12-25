@@ -16,6 +16,7 @@ from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
 from vision import numbers
+from vision.joins import End
 
 from . import cache, evidence, game_record, stills, weights
 from .citations import annotate
@@ -73,7 +74,9 @@ def _record(job: Record, archive: OwnArchive, replay: Record) -> None:
         of = {**evidence.versions(True), **weights.ran()}
     except Exception:  # noqa: BLE001 - the replay and review stand without them
         of = {}
-    archive.record = game_record.write(replay, archive.dest, archive.rink, of, archive.hints)
+    archive.record = game_record.write(
+        replay, archive.dest, archive.rink, of, archive.hints, archive.reads
+    )
 
 
 def _candidates(
@@ -125,7 +128,12 @@ def _candidates(
         if index in pano and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
 
-    hooks: Record = {"observe": observe} if whole else {}
+    def ended(index: int, ends: list[End]) -> None:
+        for end in ends if index in pano else ():
+            for at, number, sure in end.numbers:
+                archive.heard.setdefault((index, end.path), {})[at] = number, sure
+
+    hooks: Record = {"observe": observe, "ended": ended} if whole else {}
     receipt = None
     if "screenWindows" in job:
         until = _review_until(job, deadline, archive, job["maxClips"])
@@ -213,7 +221,15 @@ def _run(
         replay, sources = archive.index, archive.sources
     else:
         replay, sources = deliver(
-            inputs, job, clips, out / "replay", pano, observations, archive.hints
+            inputs,
+            job,
+            clips,
+            out / "replay",
+            pano,
+            observations,
+            archive.hints,
+            archive.heard,
+            archive.reads,
         )
         if replay is not None:
             _record(job, archive, replay)

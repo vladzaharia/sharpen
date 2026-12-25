@@ -82,7 +82,10 @@ class WholeFinderTests(unittest.TestCase):
                 (700, 330, 60, 120),
             ],
         )
-        self.assertEqual({one.kind for one in found}, {"person"})
+        self.assertEqual(
+            [one.kind for one in found],
+            ["official", "person", "person", "person", "goalie", "goalie", "person"],
+        )
         self.assertAlmostEqual(found[-1].score, 0.032, 3)
         self.assertEqual(detection.strong(found), [one.box for one in found[:5]])
         self.assertFalse(any(one.shared for one in found))
@@ -95,7 +98,7 @@ class WholeFinderTests(unittest.TestCase):
     def test_a_picture_that_fills_every_place_keeps_the_surest_thousand(self) -> None:
         at = np.arange(5000)
         boxes = np.column_stack((at % 100 * 30, at // 100 * 30, at * 0 + 20, at * 0 + 20))
-        found = detection._apart(boxes, 0.1 + at / 10_000)
+        found = detection._apart(boxes, 0.1 + at / 10_000, at * 0)
         self.assertEqual(len(found), 1000)
         self.assertAlmostEqual(min(one.score for one in found), 0.5)
 

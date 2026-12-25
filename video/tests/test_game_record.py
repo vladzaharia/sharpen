@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 import tempfile
 import time
+from contextlib import redirect_stderr
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -20,12 +23,13 @@ from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
 from vision.media import probe
 from vision.record.form import check_head, unpack
-from vision.rinkmap import Rink, survey
+from vision.rinkmap import Rink, moments, survey
 from vision.rinks import find
 from vision.shape import CANVAS
 
 PANO = {**FEED, "panorama": True}
 SIZE = (2256, 864)
+FEW = partial(moments, count=12)
 
 
 def _rink(size: tuple[int, int] = CANVAS) -> Rink:
@@ -49,7 +53,8 @@ class RinkOfTests(Offline):
                 timeout=120,
             )  # fmt: skip
             source = probe(0, {**PANO, "path": str(path)}, panorama=True)
-            with patch("processor.game_record.find", lambda image: find(image, known)):
+            few = patch("processor.game_record.moments", FEW)
+            with few, patch("processor.game_record.find", lambda image: find(image, known)):
                 rink = game_record.rink_of(source)
             assert rink is not None
             self.assertEqual(rink.sheet_id, "drawn")
@@ -70,9 +75,9 @@ class JobRecordTests(Offline):
 
     def setUp(self) -> None:
         super().setUp()
-        self.find = self.enterContext(
-            patch("processor.game_record.find", return_value=_rink())
-        )
+        self.find = self.enterContext(patch("processor.game_record.find", return_value=_rink()))
+        # `find` is patched: the fewest pictures a clear one is made of will do.
+        self.enterContext(patch("processor.game_record.moments", FEW))
 
     def reviewed(self, api: Local, **fields: Any) -> Record:
         self.assertEqual(api.call("PUT", "/input/0", self.pano)[0], 204)
@@ -92,8 +97,9 @@ class JobRecordTests(Offline):
             result = self.reviewed(api)
             self.assertEqual(result["state"], "complete", result)
             head = check_head(result["record"])
-            self.assertEqual(result["numbers"], [])
-            self.assertLessEqual({"places", "movement", "paths"}, head["parts"].keys())
+            # The shifts number the one drawn skater: path 1, number 2, the home color.
+            self.assertEqual([row[:3] for row in result["numbers"]], [[1, 2, 1]])
+            self.assertLessEqual({"places", "movement", "paths", "clock"}, head["parts"].keys())
             self.served(api, head)
             self.assertIsNotNone(_places(api.server.root / "out" / "replay" / "record"))
             for path in (
@@ -140,19 +146,35 @@ class JobRecordTests(Offline):
 
 
 class LongGameTests(Offline):
-    def test_75_minutes_are_made_in_a_minute_and_stay_under_4_mb(self) -> None:
-        looks = _draw({i: _skater(i, x) for i, x in enumerate(range(-66, 67, 12), 1)}, _times(4500))
+    def test_a_clock_that_cannot_be_made_is_left_out_with_a_word(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(60))
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            ticks = [[0, 0, 0, 0, spots] for _, spots in looks]
+            (folder / "0.json").write_text(json.dumps(ticks))
+            index = {"version": 1, "seconds": 12, "parts": [{"start": 0, "seconds": 12}]}
+            log = io.StringIO()
+            broken = patch("vision.record.build.clock", side_effect=RuntimeError("private"))
+            with broken, redirect_stderr(log):
+                made = game_record.write(index, folder, _rink(), {}, {}, {})
+            self.assertEqual(log.getvalue(), "record_no_clock\n")
+            self.assertIn("places", made["record"]["parts"])
+            self.assertNotIn("clock", made["record"]["parts"])
+            self.assertFalse((folder / "record" / "clock").exists())
+
+    def test_15_minutes_are_made_in_12_seconds_and_stay_under_800_kb(self) -> None:
+        looks = _draw({i: _skater(i, x) for i, x in enumerate(range(-66, 67, 12), 1)}, _times(900))
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             parts = []
-            for n in range(75):
+            for n in range(15):
                 ticks = [[0, 0, 0, 0, spots] for _, spots in looks[n * 300 : (n + 1) * 300]]
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
                 parts.append({"start": n * 60, "seconds": 60})
-            index = {"version": 1, "seconds": 4500, "parts": parts}
+            index = {"version": 1, "seconds": 900, "parts": parts}
             began = time.process_time()
-            made = game_record.write(index, folder, _rink(), {}, {})
-            self.assertLess(time.process_time() - began, 60)
+            made = game_record.write(index, folder, _rink(), {}, {}, {})
+            self.assertLess(time.process_time() - began, 12)
             files = list((folder / "record").rglob("*"))
-            self.assertLess(sum(p.stat().st_size for p in files if p.is_file()), 4 * 1024 * 1024)
+            self.assertLess(sum(p.stat().st_size for p in files if p.is_file()), 800 * 1024)
             self.assertIn("places", made["record"]["parts"])

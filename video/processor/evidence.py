@@ -195,7 +195,8 @@ def _tracks(observations: list[Observation]) -> list[list[object]]:
     """One row for each path the replay map follows, over all its sightings."""
     paths: dict[tuple[int, int], list[Any]] = {}
     for index, at, rows, _ in observations:
-        for serial, *_, number, quality, color in rows:
+        for row in rows:
+            serial, number, quality, color = row[0], *row[7:10]
             path = paths.setdefault(
                 (index, serial), [index, serial, round(at, 3), 0, 0, 0, None, 0]
             )

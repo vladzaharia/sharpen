@@ -13,6 +13,7 @@ from typing import Any
 from ..media import Record
 from ..rinkmap import Rink
 from .carry import NumberRow
+from .clock import clock
 from .form import (
     RATE,
     Head,
@@ -25,6 +26,7 @@ from .form import (
     record_file,
     unpack,
 )
+from .judge import open_record
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
 from .paths import paths
@@ -95,7 +97,6 @@ def build(
     asked = json.dumps([sorted(reads.items()), sorted(closed)])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
     add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told)
-    # clock: write "clock" here, from the places.
     # puck: write "puck" here, after the clock.
     camera = rink.camera
     head: Head = {
@@ -119,9 +120,16 @@ def build(
         "parts": parts,
     }
     # Nothing is written that a reader would refuse.
-    check_parts(
-        {k: {n: unpack(k, data, head) for n, data in enumerate(v)} for k, v in packed.items()}, head
-    )
+    written = {k: {n: unpack(k, data, head) for n, data in enumerate(v)} for k, v in packed.items()}
+    check_parts(written, head)
+    try:
+        record = open_record(head, {"places": written["places"]})
+        add("clock", [clock(record, head, rows)], after | {"paths": parts["paths"]["make"]})
+        unpack("clock", packed["clock"][0], head)
+    except Exception:  # noqa: BLE001 - the record stands without it, and so does the review
+        parts.pop("clock", None)
+        packed.pop("clock", None)
+        print("record_no_clock", file=sys.stderr)
     for name, blobs in packed.items():
         for n, data in enumerate(blobs):
             file = out / record_file(name, parts[name]["make"], n, len(blobs))

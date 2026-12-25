@@ -31,6 +31,7 @@ class ContactPoint:
     color: int = 0
     covered: bool = False
     number: tuple[int, float] | None = None  # What the store's reader said here, and how sure.
+    hint: int = 0  # What this one look says about who it is, one of `roles`.
     x: float = field(init=False)
     y: float = field(init=False)
 

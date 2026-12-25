@@ -325,7 +325,7 @@ class FormTests(unittest.TestCase):
                 (head["v"], head["seconds"], head["rate"], head["looks"]), (1, 120, 10, 5)
             )
             self.assertIn([100, 42.5], head["rink"]["dots"])
-            self.assertEqual(set(head["parts"]), {"places", "movement", "paths", "shifts"})
+            self.assertEqual(set(head["parts"]), {"places", "movement", "paths", "shifts", "clock"})
             self.assertEqual(head["parts"]["places"]["files"], 2)
             # The form takes every file, and reads them together.
             read: dict[str, dict[int, Any]] = {}

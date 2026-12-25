@@ -83,7 +83,7 @@ class SegmentTests(ReplayTests):
         for i, row in enumerate(self.rows):
             self.assertEqual(
                 row,
-                [[serial, 500 + i, 820, 60, 120, int(i > 0), int(i < 35), -1, 2, 0]],
+                [[serial, 500 + i, 820, 60, 120, int(i > 0), int(i < 35), -1, 2, 0, 0]],
             )
 
     def test_every_path_ends_once_and_names_who_may_go_on(self) -> None:
@@ -328,7 +328,7 @@ class SegmentTests(ReplayTests):
         for i, row in enumerate(self.rows):
             self.assertCountEqual([p[1] for p in row], [500, 2500])
             marks = {p[1]: p for p in row}
-            self.assertEqual(marks[500][7:], [-1, 1, 0] if i == 6 else [37, 2, 0])
+            self.assertEqual(marks[500][7:], [-1, 1, 0, 0] if i == 6 else [37, 2, 0, 0])
             self.assertEqual(marks[2500][7], -1)
 
     def test_label_support_expires_on_a_long_uninterrupted_path(self) -> None:
@@ -381,7 +381,7 @@ class TrackerTests(ReplayTests):
         for row in self.rows:
             self.assertEqual(len(row), 1)
             self.assertEqual(row[0][1:5], [600, 720, 240, 480])
-            self.assertEqual(row[0][7:], [-1, 2, 0])
+            self.assertEqual(row[0][7:], [-1, 2, 0, 3])
 
     def test_failed_prediction_disables_network_but_keeps_primary_template_reads(
         self,

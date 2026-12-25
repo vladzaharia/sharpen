@@ -8,7 +8,9 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from . import garment, joins, numbers, panorama, sweater
+import numpy as np
+
+from . import garment, joins, numbers, panorama, roles, sweater
 from .contacts import Contact
 from .crossings import link
 from .detection import Box, Player
@@ -429,6 +431,7 @@ class Segment:
                         m.shirt[0] if m.shirt else -1,
                         m.quality,
                         m.color,
+                        p.hint,
                     ]
                 )
             # Only the next measured return can consume an outstanding link.
@@ -560,6 +563,12 @@ class ReplayTracker:
                 guesses = self.reader.predict(native, boxes)
             except ValueError:
                 self.reader = None
+        kinds = [c.kind for c in contacts if c.kind is not None]
+        hints = roles.hint(
+            native,
+            np.array(boxes, np.int64).reshape(-1, 4),
+            kinds if len(kinds) == len(contacts) else None,
+        )
         points = []
         for i, (c, (shirt, gear)) in enumerate(zip(contacts, colors, strict=True)):
             evidence = None
@@ -569,6 +578,7 @@ class ReplayTracker:
             if self.direct and c.primary and c.ice and c.score > 0.30 and evidence:
                 immediate[c.box] = evidence
             point = ContactPoint(self.tick, c.box, c.score, c.ice, shirt, gear, evidence)
+            point.hint = hints[i]
             points.append(point)
         if self.numbers:
             clear = {

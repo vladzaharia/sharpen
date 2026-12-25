@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from reviewer.contract import Record
 from vision.media import _FFMPEG, Source, _run, probe
-from vision.record.build import build
+from vision.record.build import Reads, build
 from vision.record.form import check_head, record_file
 from vision.rinkmap import Rink, clear_picture, moments
 from vision.rinks import find
@@ -60,7 +60,12 @@ def find_rink(job: Record, inputs: list[Record], pano: set[int]) -> Rink | None:
 
 
 def write(
-    index: Record, dest: Path, rink: Rink | None, of: dict[str, str], hints: Hints
+    index: Record,
+    dest: Path,
+    rink: Rink | None,
+    of: dict[str, str],
+    hints: Hints,
+    reads: Reads,
 ) -> Record:
     """Status fields for the record of the replay in dest; {} after a fault.
 
@@ -69,7 +74,7 @@ def write(
     if rink is None:
         return {"numbers": []}
     try:
-        head, numbers = build(index, dest, rink, of, hints, {})
+        head, numbers = build(index, dest, rink, of, hints, reads)
         check_head(head)
         return {"record": head, "numbers": [list(row) for row in numbers]}
     except Exception:  # noqa: BLE001 - the review is paid for, the replay stands

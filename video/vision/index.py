@@ -21,7 +21,7 @@ from .media import (
 )
 from .screen import Capture, Frames
 from .selection import similar
-from .tracking import Observer, Sample, scan
+from .tracking import Ended, Observer, Sample, scan
 from .windows import WINDOW_MS, Proposal, propose
 
 
@@ -33,6 +33,7 @@ def _index(
     spans: list[tuple[int, int]],
     observe: Observer | None,
     *,
+    ended: Ended | None = None,
     screen: Capture | None = None,
 ) -> tuple[int, bytes]:
     window: list[Sample] = []
@@ -48,6 +49,8 @@ def _index(
             proposals.append(candidate)
 
     hook = {"screen": screen} if screen is not None else {}
+    if ended is not None:
+        hook["ended"] = ended
     with closing(scan(src, detector, colors, observe, **hook)) as samples:
         for sample in samples:
             if count == 0:
@@ -146,6 +149,7 @@ def collect(
     limits: list[str],
     observe: Observer | None = None,
     *,
+    ended: Ended | None = None,
     provider_start: int | None = None,
     screen: Frames | None = None,
 ) -> tuple[Record, list[Proposal]]:
@@ -190,6 +194,8 @@ def collect(
         ranges: list[tuple[int, int]] = []
         observer = record if observe and src.check_prints and src.replay_tracking else observe
         hook = {}
+        if ended is not None:
+            hook["ended"] = ended
         if screen is not None and src.window is not None and src.angle in ("rink", "goalie"):
             provider = screen.provider_start if provider_start is None else provider_start
             hook["screen"] = Capture(screen, src, master_priority(src, provider))
@@ -203,11 +209,11 @@ def collect(
             abs(src.duration_ms - duration) <= 200 and similar(marks, prior)
             for duration, prior in sequences
         ):
-            if hook:
+            if "screen" in hook:
                 hook["screen"].discard()
             limits.append("A duplicate source was excluded.")
             continue
-        if hook:
+        if "screen" in hook:
             hook["screen"].accept()
         sequences.append((src.duration_ms, marks))
         included.append(src)

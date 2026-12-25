@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from . import panorama
-from .detection import Box, Detector, Player
+from .detection import KINDS, Box, Detector, Player
 from .jersey import Palette
 from .media import Image
 from .uprights import Uprights
@@ -18,6 +18,7 @@ class Contact:
     ice: bool
     primary: bool
     shared: bool = False  # It may hold two bodies. No number is read in it.
+    kind: int | None = None  # The place of the finder's word in KINDS, where it gives one.
 
 
 def _near_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:
@@ -95,5 +96,8 @@ def collect(
             elif bare and bare(box):
                 continue
             shared = one.shared or (selected is not None and selected.shared)
-            candidates.append(Contact(box, one.score, strong, selected is not None, shared))
+            kind = KINDS.index(one.kind) if proposals.named else None
+            candidates.append(
+                Contact(box, one.score, strong, selected is not None, shared, kind)
+            )
     return players, filtered, _union(candidates)
