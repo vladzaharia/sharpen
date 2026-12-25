@@ -1643,9 +1643,11 @@ export const askedOf = (
   kind: "skater" | "goalie",
   position: string | null,
 ) => `Asked ${asked} of ${of} ${subNoun(kind, position)[of === 1 ? 0 : 1]}`;
-/** "Find goalie", "Find center", "Find skater": the seat a sub is wanted for. */
-export const findWho = (kind: "skater" | "goalie", position: string | null) =>
-  `Find ${subNoun(kind, position)[0]}`;
+/** "Find sub" or "Find goalie": asking somebody in, whatever the position. "Find player" searches. */
+export const findWho = (
+  kind: "skater" | "goalie",
+  _position?: string | null,
+) => (kind === "goalie" ? "Find goalie" : FIND_SUB);
 /** Game Day: a game's duties and a player's record. */
 export const DUTIES_HEADING = "Duties";
 export const dutyHeading = (count: number) =>

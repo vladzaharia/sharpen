@@ -125,7 +125,7 @@ export async function run(h, size) {
       /^Room 4$/,
       /^Away$/,
       /^Dark jersey$/,
-      /^Confirmed by Sam$/,
+      /^Roll call by Sam$/,
     ])
       assert.ok(
         said.some((line) => fact.test(line)),
@@ -295,7 +295,7 @@ export async function run(h, size) {
       ),
     );
     const marks = await openBlock(p, /^Attendance/);
-    await heading(p, /Confirmed by Sam/).waitFor();
+    await heading(p, /Roll call by Sam/).waitFor();
     assert.deepEqual(await counts(marks), [
       "Here 0",
       "Late 1",

@@ -975,7 +975,7 @@ export async function run(h, size) {
     await t.page.goto(
       `${url("/team/find-sub")}&game=g1&kind=skater&position=C`,
     );
-    await t.page.getByRole("heading", { name: "Find center" }).waitFor();
+    await t.page.getByRole("heading", { name: "Find sub" }).waitFor();
     await t.page.locator(".gd-ask").getByText(/^Dana/).waitFor();
     await t.page.locator(".gd-ask").getByText(/^Pia/).waitFor();
     await t.page.getByText("Clash").waitFor();

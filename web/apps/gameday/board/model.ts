@@ -141,6 +141,42 @@ export function swapsOf(
   });
 }
 
+export type Quiet = { personId: string; place: string };
+const QUIET: Partial<Record<ReturnType<typeof slotKind>, string>> = {
+  spare: "Spare",
+  scratch: "Scratch",
+};
+/** Who changed places without a place on the ice changing hands: each has a line of its own. */
+export function quietOf(
+  board: Board,
+  published: { slot: string; personId: string | null }[],
+  swaps: Swap[],
+): Quiet[] {
+  const told = new Set(swaps.flatMap((swap) => [swap.out, swap.in]));
+  const now = new Map(
+    [
+      ...board.goalies,
+      ...board.lines.flatMap(({ spots }) => spots),
+      ...board.spares,
+      ...board.scratched,
+    ].flatMap(({ slot, personId }) =>
+      personId ? [[personId, slotKind(slot)] as const] : [],
+    ),
+  );
+  const was = new Map(
+    published.flatMap(({ slot, personId }) =>
+      personId ? [[personId, slotKind(slot)] as const] : [],
+    ),
+  );
+  return [...new Set([...was.keys(), ...now.keys()])].flatMap((personId) => {
+    const kind = now.get(personId);
+    if (told.has(personId) || kind === was.get(personId)) return [];
+    // From one place on the ice to another is a swap, or no news.
+    if (kind && !QUIET[kind]) return [];
+    return [{ personId, place: (kind && QUIET[kind]) ?? "Not in the lineup" }];
+  });
+}
+
 /** The line along the benches: what the team sees now. */
 export function statusOf({
   roster,
