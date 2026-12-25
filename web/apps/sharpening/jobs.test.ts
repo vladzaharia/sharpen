@@ -8,6 +8,7 @@ import {
   dropAttempts,
   finishedWork,
   leftPasses,
+  movedUnder,
   passRule,
   recordInput,
   requestOf,
@@ -50,6 +51,22 @@ const other = {
   booked: 3,
 };
 const ids = (jobs: { id: string }[]) => jobs.map(({ id }) => id);
+
+describe("what moved on under a pair", () => {
+  const all = { gone: true, reservation: true, ring: true, hollows: true };
+  it("is said before the press, the reservation first", () => {
+    expect(movedUnder({ sent: false, ...all })).toBe("gone");
+    expect(movedUnder({ sent: false, ...all, gone: false })).toBe(
+      "reservation",
+    );
+    expect(movedUnder({ sent: false, ring: true, hollows: true })).toBe("ring");
+    expect(movedUnder({ sent: false, hollows: true })).toBe("hollows");
+    expect(movedUnder({ sent: false })).toBeUndefined();
+  });
+  it("is never said of a pair that is recorded, or on its way", () => {
+    expect(movedUnder({ sent: true, ...all })).toBeUndefined();
+  });
+});
 
 describe("the bench", () => {
   it("keeps the server's order and puts finished work last", () => {
