@@ -60,7 +60,7 @@
     --thumb-ink: var(--hone-ink);
     border: 3px solid var(--film);
   }
-  .hone-workouts__place .ui-band__sign {
+  :is(.hone-workouts__place, .hone-workouts__head) .ui-band__sign {
     display: grid;
     place-items: center;
     align-self: end;
@@ -1215,6 +1215,19 @@
     --band-top: calc(var(--head) + var(--safe-top));
     --band-min: calc(var(--head) + var(--safe-top) + 64px);
   }
+  .hone-workouts__head,
+  .hone-workouts__head ~ .hone-workouts__page {
+    --on: var(--hone);
+    --on-ink: var(--hone-ink);
+  }
+  .hone-workouts__head .ui-band__sign {
+    align-self: center;
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hone-workouts__head .ui-band__sign svg * {
+    fill: currentColor;
+  }
   .hone-workouts__cards {
     display: grid;
     gap: 10px;
@@ -1223,6 +1236,7 @@
     list-style: none;
   }
   .hone-workouts__card {
+    --bleed: 0px;
     container-type: inline-size;
   }
   .hone-workouts__poster {
@@ -1233,7 +1247,7 @@
     inline-size: 100%;
     padding: 0;
     border: 0;
-    background: var(--film-ice);
+    background: color-mix(in srgb, var(--film-ice), var(--film-empty));
     color: var(--film-ink);
     text-align: start;
     cursor: pointer;
@@ -1302,6 +1316,9 @@
   .hone-workouts__does > .hone-workouts__go {
     --button-ink: var(--hone);
   }
+  .hone-workouts__go > svg {
+    fill: currentColor;
+  }
   @media (hover: hover) {
     .hone-workouts__poster:hover > .hone-workouts__words {
       background: color-mix(in srgb, var(--film-ink) 12%, var(--film-key));
@@ -1315,6 +1332,11 @@
   @media (max-width: 380px) {
     .hone-workouts__count {
       display: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .hone-workouts__poster {
+      grid-template-rows: 276px auto;
     }
   }
   @media (min-width: 68.75em) {
