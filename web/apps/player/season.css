@@ -39,6 +39,28 @@
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     overflow: clip;
   }
+  /* The suspension: a strip on the card's cut, its sign inside the page's edge. */
+  .stride-season__trouble {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    margin-block-start: calc(var(--rise) * 0.9);
+    padding-inline: var(--pad) var(--pad-r);
+    background: var(--black);
+    color: var(--white);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .stride-season__trouble > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--danger);
+  }
+
   /* A theme's edge runs along the cut, as under the results. */
   .stride-season__hero[data-dress] {
     overflow: visible;

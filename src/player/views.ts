@@ -738,6 +738,8 @@ export type SharpeningGame = {
   opponentLogo: string | null;
   /** "Blue Team vs Wolves". */
   name: string;
+  /** The rink of the game, when it is known. */
+  rink?: string;
 };
 export type SharpeningSession = {
   id: string;
@@ -769,6 +771,8 @@ export type SharpeningReservation = {
   hollow: string;
   /** A hollow change: sharpened after the others. */
   change: boolean;
+  /** Where to drop the skates off: the rink of the game it is for, when known. */
+  rink?: string;
   canChange: boolean;
   canCancel: boolean;
 };
@@ -803,6 +807,8 @@ export type PlayerSharpening = {
   requests: SharpeningRequest[];
   history: SharpeningHistoryRow[];
   historyTruncated?: boolean;
+  /** The names of my own skate stickers that still scan. */
+  stickers?: string[];
   /** Only confirmed attendance, offered as suggestions for a private log. */
   appearances?: { gameId: string; at: number; practice: boolean }[];
   timeZone: string;

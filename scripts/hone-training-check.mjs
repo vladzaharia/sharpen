@@ -2,12 +2,19 @@
 
 import assert from "node:assert/strict";
 import {
+  addExercise,
   counted,
   drillRow,
+  focusOn,
   hubHeading,
+  inMore,
   libraryRow,
+  mainPlace,
   openDoor,
+  reached,
+  setDone,
   setGoalie,
+  setTile,
   visitHone,
   workoutsPlace,
 } from "./hone-menu.mjs";
@@ -117,12 +124,12 @@ export function checkPlan(capture) {
     await wallSit.waitFor();
     await button("Start workout").click();
     await heading("My workout");
-    await button("Complete set 1 · Standing calf raise").click();
+    await setDone(page, 1, "Standing calf raise");
     await button("Undo set 1 · Standing calf raise").waitFor();
     await capture(t, "away-custom");
-    await button("Discard").click();
+    await inMore(page, "Discard workout");
     await page
-      .getByRole("dialog")
+      .getByRole("dialog", { name: "Discard workout?" })
       .getByRole("button", { name: "Discard workout" })
       .click();
     await workoutsPlace(page);
@@ -932,8 +939,7 @@ export function checkAway(capture) {
     await search.fill("squat");
     await tile("Bodyweight squat").click();
     await button("Start exercise").click();
-    await button("Complete set 1 · Bodyweight squat").waitFor();
-    await button("Complete set 1 · Bodyweight squat").click();
+    await setDone(page, 1, "Bodyweight squat");
     await button("Undo set 1 · Bodyweight squat").waitFor();
     await capture(t, `${name}-workout`);
     await button("Back").click();
@@ -957,12 +963,15 @@ export function checkAway(capture) {
     await button("Resume workout").click();
     await button("Undo set 1 · Bodyweight squat").waitFor();
     await button("Undo set 1 · Bodyweight squat").click();
-    await button("Complete set 1 · Bodyweight squat").waitFor();
-    await button("Complete set 1 · Bodyweight squat").click();
+    await setDone(page, 1, "Bodyweight squat");
     await button("Undo set 1 · Bodyweight squat").waitFor();
-    await button("Complete set 2 · Bodyweight squat").click();
+    // The rest runs out by itself, and the next set takes the main action.
+    await t.context.clock.fastForward("02:00");
+    await setDone(page, 2, "Bodyweight squat");
     await button("Undo set 2 · Bodyweight squat").waitFor();
-    await button("Finish workout").click();
+    await inMore(page, "Finish workout");
+    await heading("All two sets");
+    await button("Done").click();
     const logged = page.getByRole("list", { name: "Workouts", exact: true });
     await logged.getByRole("button", { name: /Bodyweight squat/ }).click();
     await button("Remove").click();
@@ -1005,7 +1014,7 @@ export function checkAway(capture) {
       .click();
     await named(page, "Workout", "First strides");
     await button("Start workout").click();
-    await button("Discard").click();
+    await inMore(page, "Discard workout");
     await page
       .getByRole("dialog", { name: "Discard workout?" })
       .getByRole("button", { name: "Discard workout" })
@@ -1043,58 +1052,58 @@ export function checkWorkout(capture) {
     const { button, heading, back } = controls(t);
     await visitHone(page, "TrainAway Training");
     await button("Start empty").click();
-    await button("Add exercise").click();
-    const picker = page.getByRole("dialog", {
-      name: "Add exercise",
-      exact: true,
-    });
-    await picker.getByRole("searchbox").fill("Bodyweight squat");
-    await picker
-      .getByRole("button", { name: "Bodyweight squat", exact: true })
-      .click();
+    await addExercise(page, "Bodyweight squat");
     const field = (/** @type {string} */ name) =>
       page.getByRole("textbox", { name, exact: true });
     const row = "Set 1 · Bodyweight squat · ";
     await field(`${row}lb`).fill("14.5");
     await field(`${row}reps`).fill("9");
-    await button("Complete set 1 · Bodyweight squat").click();
+    await reached(page, "running");
+    const place = await mainPlace(page);
+    // From the keyboard, the focus stays on the main action while each press is saved.
+    await button("Set done").press("Enter");
     await button("Undo set 1 · Bodyweight squat").waitFor();
-    await button("+15s").click();
-    await button("Skip rest").click();
-    await button("Pause").click();
+    await focusOn(page, "Go now");
+    assert.deepEqual(await mainPlace(page), place, "nothing jumps into a rest");
+    await reached(page, "resting");
+    await button("15 s rest").click();
+    // A press does not wait for a disabled button: the rest is saved first.
+    await button("Go now").and(page.locator(":enabled")).press("Enter");
+    await focusOn(page, "Set done");
+    assert.deepEqual(await mainPlace(page), place, "nor out of it");
+    await inMore(page, "Pause workout");
     await button("Resume").waitFor();
-    assert.equal(
-      await button("Complete set 2 · Bodyweight squat").isDisabled(),
-      true,
-    );
+    assert.equal(await button("Set done").count(), 0);
+    await reached(page, "paused");
+    const first = setTile(page, 1, "Bodyweight squat");
+    const kept = "Set 1 · Bodyweight squat · 9 reps · 14.5 lb · Working · done";
     await page.reload();
     await button("Resume").waitFor();
-    assert.equal(await field(`${row}lb`).inputValue(), "14.5");
+    assert.equal(await first.getAttribute("aria-label"), kept);
     await button("Back").click();
     await workoutsPlace(page);
     await button("Workout guide").click();
     await heading("Workout guide");
     await button("Resume My workout").click();
     await button("Resume").click();
-    await button("Pause").waitFor();
-    assert.equal(await field(`${row}lb`).inputValue(), "14.5");
-    assert.equal(await field(`${row}reps`).inputValue(), "9");
-    await button("Add set").click();
-    await button("Complete set 3 · Bodyweight squat").waitFor();
-    await button("Options · Bodyweight squat").click();
-    await page
-      .getByRole("menuitem", { name: "Rest, notes and supersets" })
-      .click();
+    await button("Set done").waitFor();
+    assert.equal(await first.getAttribute("aria-label"), kept);
+    await inMore(page, "Add set");
+    await setTile(page, 3, "Bodyweight squat").waitFor();
+    await inMore(page, "Rest, notes and supersets");
     await field("Exercise note").fill("Feet planted");
     await field("Rest (seconds)").fill("20");
     await button("Save").click();
     await button("Rest 20s").waitFor();
     await capture(t, "workout-edited");
-    await button("Finish workout").click();
+    await inMore(page, "Finish workout");
     await page
       .getByRole("dialog", { name: "Finish early?" })
       .getByRole("button", { name: "Finish workout" })
-      .click();
+      .press("Enter");
+    await heading("1 of 3 sets");
+    await focusOn(page, "Done");
+    await button("Done").click();
     await page
       .getByRole("list", { name: "Workouts", exact: true })
       .getByRole("button", { name: /My workout/ })
@@ -1109,11 +1118,11 @@ export function checkWorkout(capture) {
     );
     await page.getByText(/14.5 lb × 9 reps · Feet planted/).waitFor();
     await button("Repeat workout").click();
-    await button("Complete set 1 · Bodyweight squat").waitFor();
+    await button("Set done").waitFor();
     assert.equal(await field(`${row}lb`).inputValue(), "14.5");
     assert.equal(await field(`${row}reps`).inputValue(), "9");
-    assert.equal(await button("Complete set 2 · Bodyweight squat").count(), 0);
-    await button("Discard").click();
+    assert.equal(await setTile(page, 2, "Bodyweight squat").count(), 0);
+    await inMore(page, "Discard workout");
     await button("Discard workout").click();
     await button("Build one").click();
     await page
@@ -1133,8 +1142,10 @@ export function checkWorkout(capture) {
     await button("Goalie warm-up").click();
     await button("Start workout").click();
     await heading("Goalie warm-up");
-    await button("Pause").waitFor();
-    assert.equal((await page.locator(".ha-lift").count()) > 0, true);
+    await button("Set done")
+      .or(button(/^Start \d+ s$/))
+      .waitFor();
+    await page.locator(".hone-workout__stage svg").first().waitFor();
     const moves = traffic.writes.map((w) =>
       w.action === "practice" && "move" in w.change ? w.change.move : null,
     );

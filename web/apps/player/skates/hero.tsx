@@ -63,7 +63,12 @@ function Holder({ cut }: { cut: string }) {
 /** The steel without a hollow, when there is none to show. */
 export function Bare() {
   return (
-    <div {...paintProps("accent")} className="stride-skates__hero" aria-hidden>
+    <div
+      {...paintProps("accent")}
+      data-dress="flush"
+      className="stride-skates__hero"
+      aria-hidden
+    >
       <div className="stride-skates__slope">
         <div {...paintProps("black")} className="stride-skates__holder">
           <span>
@@ -161,7 +166,11 @@ export function Hero({ asking }: { asking: string }) {
 
   const atHome = deck.is === "home";
   return (
-    <div {...paintProps("accent")} className="stride-skates__hero">
+    <div
+      {...paintProps("accent")}
+      data-dress="flush"
+      className="stride-skates__hero"
+    >
       <div className="stride-skates__slope">
         <Holder
           cut={
