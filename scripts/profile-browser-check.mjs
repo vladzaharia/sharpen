@@ -3939,12 +3939,12 @@ try {
                 ".shell-bar__place > span:not(.shell-bar__sign, .sr-only)",
               )
               .allTextContents(),
-            ["Next", "People", "Everything"],
+            ["This week", "People", "Everything"],
           );
         assert.equal(await currentDestination(page), "Games");
         assert.deepEqual(await listed(), [
           ["Games", ["This week", "Games", "League", "Rulebook"]],
-          ["Team", ["People", "Teams", "Roles", "Suspensions"]],
+          ["Team", ["People", "Teams", "Suspensions"]],
           [
             "Sharpening",
             [
@@ -3963,13 +3963,14 @@ try {
           [
             "Settings",
             [
-              "Messages",
+              "Settings",
+              "Roles",
               "Channels",
-              "Team defaults",
+              "Time zone and quiet hours",
               "League and rinks",
               "Rulebooks",
-              "Settings",
-              "Time zone",
+              "Team defaults",
+              "Messages",
             ],
           ],
         ]);
@@ -3985,14 +3986,13 @@ try {
             "People",
             "Teams",
             ...playersFixture.teams.map(({ name }) => name),
-            "Roles",
             "Suspensions",
           ],
         ]);
         // The settings links also stand inside their own page, under its headings.
         await page.goto(`${origin}/settings?guild=${guildId}`);
         for (const [heading, links] of [
-          ["Server", ["Roles", "Channels", "Time zone"]],
+          ["Server", ["Roles", "Channels", "Time zone and quiet hours"]],
           [
             "Teams",
             ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
