@@ -55,6 +55,8 @@ const WRITES = [
   "retry/posts",
   "retry/notices",
   "forget",
+  "hold",
+  "release",
 ];
 
 /**
@@ -568,6 +570,32 @@ export async function platformRoute(
     if (found.removedAt !== null) return notFound();
     if (typeof body?.enabled !== "boolean") return refused("Choose on or off.");
     return json(await workshop.platformHone(body.enabled, session.id));
+  }
+  // Keep a departed server's records, with a reason, or let go of them again.
+  if (action === "hold" || action === "release") {
+    const reason =
+      action === "hold" && typeof body?.reason === "string"
+        ? body.reason.trim()
+        : null;
+    if (action === "hold") {
+      if (found.removedAt === null) return notFound();
+      if (!reason || reason.length > 500)
+        return refused("Give a reason of at most 500 characters.");
+    }
+    await directory.platformHoldDeletion({
+      guildId,
+      operatorId: session.id,
+      reason,
+    });
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: session.id,
+        action: `deletion-${action}`,
+        guild: guildId,
+      }),
+    );
+    return json({ ok: true });
   }
   if (action === "forget")
     return json(
