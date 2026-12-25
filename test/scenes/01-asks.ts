@@ -58,7 +58,11 @@ const two = asked("Gaffney", "goalie", "Belchior");
 
 export default [
   scene("Gaffney is asked", asked("Gaffney", "goalie")),
-  scene("Belchior says yes", two, (bench) => bench.press("I'm in", "Belchior")),
+  scene("Belchior says yes", two, async (bench) => {
+    await bench.press("I'm in", "Belchior");
+    // The ticket's picture follows the answer.
+    await bench.alarm();
+  }),
   scene("Gaffney says yes a minute later", two, async (bench) => {
     await bench.press("I'm in", "Belchior");
     await bench.press("I'm in", "Gaffney");

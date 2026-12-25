@@ -170,11 +170,13 @@ describe("asks, at the same moment", () => {
       Object.values(SUBS).map((discord) => press("sub-accept", id, discord)),
     );
     expect(await inGame("g1")).toHaveLength(1);
-    expect(said.filter((one) => one.includes("You are in goal"))).toHaveLength(
+    // Discord refuses an answer that names a picture it was not sent.
+    expect(said.join()).not.toContain("attachment://");
+    expect(said.filter((one) => one.includes("you are in goal"))).toHaveLength(
       1,
     );
     const [winner] = await inGame("g1");
-    expect(said.join()).toContain(`The spot is taken. ${winner} is in goal`);
+    expect(said.join()).toContain(`the spot is taken. ${winner} is in goal`);
     expect(Object.keys(await edits())).toHaveLength(2);
   });
 
@@ -190,10 +192,10 @@ describe("asks, at the same moment", () => {
     ]);
     const seated = (await inGame("g1")).length === 1;
     expect(said).toContain(
-      seated ? "You are in goal" : "Never mind, cap has it",
+      seated ? "you are in goal" : "never mind, cap has it",
     );
     expect((await edits())[SUBS.s1]).toContain(
-      seated ? "You are in goal" : "Never mind",
+      seated ? "you are in goal" : "never mind",
     );
   });
 
@@ -214,7 +216,7 @@ describe("asks, at the same moment", () => {
       }),
       press("sub-accept", id, SUBS.s1),
     ]);
-    expect(said).toContain("The spot is taken");
+    expect(said).toContain("the spot is taken");
     expect(await inGame("g1")).toEqual(["g"]);
   });
 
@@ -231,7 +233,7 @@ describe("asks, at the same moment", () => {
         messageId: `m${SUBS.s1}`,
       });
     });
-    expect((await edits())[SUBS.s1]).toContain("Never mind, cap has it");
+    expect((await edits())[SUBS.s1]).toContain("never mind, cap has it");
   });
 
   it("asks one person three times a day over every club and game", async () => {
@@ -298,7 +300,7 @@ describe("asks, at the same moment", () => {
       advanceAsks(sql, starts - 1800, QUIET);
     });
     const shown = await edits();
-    expect(shown[SUBS.s1]).toContain("Never mind");
-    expect(shown[SUBS.s2]).toContain("Never mind");
+    expect(shown[SUBS.s1]).toContain("never mind");
+    expect(shown[SUBS.s2]).toContain("never mind");
   });
 });

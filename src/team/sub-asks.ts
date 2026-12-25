@@ -123,7 +123,7 @@ const DMS_PER_PERSON_DAY = 3;
 export const askEditPrefix = "sub-edit:";
 
 /** Rewrites what people already hold, to what now stands (`sub-messages.ts`). An edit never rings. */
-function queueAskEdits(sql: Sql, askId: string, personId?: string) {
+export function queueAskEdits(sql: Sql, askId: string, personId?: string) {
   for (const row of sql
     .exec<{ discord_id: string }>(
       `SELECT r.discord_id FROM sub_ask_people p JOIN profiles r ON r.person_id = p.person_id

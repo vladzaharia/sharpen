@@ -1884,7 +1884,12 @@ describe("the sub list and who was asked", () => {
     const deliver = async (to = "100000000000000880") => {
       const sent: string[] = [];
       outbound.mockImplementation(async (url, init) => {
-        if (String(url).endsWith("/messages")) sent.push(String(init?.body));
+        // A request with its ticket goes as a form.
+        const body = init?.body;
+        if (String(url).endsWith("/messages"))
+          sent.push(
+            String(body instanceof FormData ? body.get("payload_json") : body),
+          );
         return Response.json({ id: "900000000000000001" });
       });
       await inServer((sql) =>
@@ -2499,7 +2504,8 @@ describe("the sub list and who was asked", () => {
         inServer((sql) =>
           sql
             .exec<{ id: string; next_attempt: number }>(
-              "SELECT id, next_attempt FROM notices WHERE user_id = ?",
+              // The request, not the edit of one already held.
+              "SELECT id, next_attempt FROM notices WHERE user_id = ? AND id LIKE 'sub:%'",
               to,
             )
             .toArray(),

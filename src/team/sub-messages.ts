@@ -125,8 +125,8 @@ export function askView(
   if (seated)
     return ticket({
       face: picture("yours", goalie ? "In goal" : "In"),
-      say: `You are ${goalie ? "in goal" : "playing"} ${when}`,
-      note: `For ${name(team)}. Ask for ${captain}`,
+      say: `${name(team)}: you are ${goalie ? "in goal" : "playing"} ${when}`,
+      note: `Ask for ${captain}`,
       facts: facts.filter((fact) => fact !== false),
       buttons: guide
         ? [button("drop", "sub-decline"), guide]
@@ -139,11 +139,13 @@ export function askView(
       (ask.state === "asking" || (ask.state !== "filled" && !ask.answered_by)))
   )
     return sentence({
-      say: `${captain} knows you can't play ${when}`,
-      buttons:
-        ask.state === "asking" && !ask.answered_by
-          ? [button("undo", "sub-undo"), button("block", "sub-block")]
-          : [subs],
+      say: `${name(team)}: ${captain} knows you can't play ${when}`,
+      buttons: ask.answered_by
+        ? [subs]
+        : [
+            ask.state === "asking" ? button("undo", "sub-undo") : subs,
+            button("block", "sub-block"),
+          ],
     });
   if (ask.state === "filled" || ask.mine === "taken") {
     const who = sql
@@ -154,14 +156,14 @@ export function askView(
       .toArray()[0]?.person_id;
     return sentence({
       say: who
-        ? `The spot is taken. ${first(core, who)} is ${goalie ? "in goal" : "playing"} ${when}`
-        : `The spot is taken, ${when}`,
+        ? `${name(team)}: the spot is taken. ${first(core, who)} is ${goalie ? "in goal" : "playing"} ${when}`
+        : `${name(team)}: the spot is taken, ${when}`,
       buttons: [subs],
     });
   }
   if (ask.state !== "asking")
     return sentence({
-      say: `Never mind, ${captain} has it`,
+      say: `${name(team)}: never mind, ${captain} has it`,
       note: `${when}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
       buttons: [subs],
     });

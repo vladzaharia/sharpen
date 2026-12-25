@@ -2247,8 +2247,16 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0087-asks",
     run(sql) {
       // Where each request landed, so that it can say what became of it.
-      sql.exec("ALTER TABLE sub_ask_people ADD COLUMN channel_id TEXT");
-      sql.exec("ALTER TABLE sub_ask_people ADD COLUMN message_id TEXT");
+      for (const column of ["channel_id", "message_id"])
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM pragma_table_info('sub_ask_people') WHERE name = ?",
+              column,
+            )
+            .toArray().length
+        )
+          sql.exec(`ALTER TABLE sub_ask_people ADD COLUMN ${column} TEXT`);
     },
   },
 ];

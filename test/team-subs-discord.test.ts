@@ -318,7 +318,7 @@ describe("Find sub", () => {
       await inServer((_, core) => subNoticeReady(core, before?.id ?? "")),
     ).toBe("drop");
     expect(text(await dm("sub-accept", askId, first))).not.toContain(
-      "You are playing",
+      "you are playing",
     );
     expect(text(await dm("sub-unblock", id, second))).not.toContain(
       "Sender unblocked",
@@ -327,10 +327,10 @@ describe("Find sub", () => {
       "Sender unblocked",
     );
     expect(text(await dm("sub-accept", askId, first))).not.toContain(
-      "You are playing",
+      "you are playing",
     );
     expect(text(await dm("sub-accept", askId, second))).toContain(
-      "You are playing",
+      "you are playing",
     );
     expect(await seats()).toMatchObject([{ person_id: "s2" }]);
   });
@@ -353,7 +353,7 @@ describe("Find sub", () => {
     });
     expect(await seats()).toMatchObject([{ person_id: "s1" }]);
     expect(text(await dm("sub-accept", askId, sub.id))).toContain(
-      "You are playing",
+      "you are playing",
     );
   });
 
@@ -423,7 +423,7 @@ describe("the sub-ask DM", () => {
     );
     const late = await dm("sub-accept", askId, SUBS[0].discord);
     expect((late as unknown as { type: number }).type).toBe(7);
-    expect(text(late)).toContain("Never mind");
+    expect(text(late)).toContain("never mind");
     expect(text(late)).not.toContain("sub-accept");
     expect(await seats()).toEqual([]);
   });
@@ -434,13 +434,13 @@ describe("the sub-ask DM", () => {
       type: number;
     };
     expect(one.type).toBe(7);
-    expect(text(one)).toContain("You are playing");
+    expect(text(one)).toContain("you are playing");
     await dm("sub-accept", askId, SUBS[0].discord);
     expect(await seats()).toEqual([
       { person_id: "s1", guest: 1, version: expect.any(Number) },
     ]);
     const late = await dm("sub-accept", askId, SUBS[1].discord);
-    expect(text(late)).toContain("The spot is taken");
+    expect(text(late)).toContain("the spot is taken");
     expect(text(late)).not.toContain("sub-accept");
     expect((await seats()).map((row) => row.person_id)).toEqual(["s1"]);
   });
@@ -452,8 +452,8 @@ describe("the sub-ask DM", () => {
       dm("sub-accept", askId, SUBS[1].discord),
     ]);
     const shown = [text(a), text(b)];
-    expect(shown.filter((t) => t.includes("You are playing"))).toHaveLength(1);
-    expect(shown.filter((t) => t.includes("The spot is taken"))).toHaveLength(
+    expect(shown.filter((t) => t.includes("you are playing"))).toHaveLength(1);
+    expect(shown.filter((t) => t.includes("the spot is taken"))).toHaveLength(
       1,
     );
     expect(await seats()).toHaveLength(1);
@@ -476,7 +476,7 @@ describe("the sub-ask DM", () => {
       dm("sub-accept", ask, SUBS[0].discord),
       dm("sub-accept", ask, SUBS[0].discord),
     ]);
-    expect(text(first)).toContain("You are playing");
+    expect(text(first)).toContain("you are playing");
     expect(await mine()).toEqual({
       status: "in",
       reconfirm: 0,
@@ -675,15 +675,15 @@ it("takes a sub's yes in the message after a no said for them", async () => {
   const askId = await started("ask-order");
   await noted(askId, "decline");
   expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
-    "You are playing",
+    "you are playing",
   );
   expect(await seats()).toMatchObject([{ person_id: "s1", guest: 1 }]);
 });
 
 it.each([
-  ["filled", "The spot is taken"],
-  ["stopped", "Never mind"],
-  ["ended", "Never mind"],
+  ["filled", "the spot is taken"],
+  ["stopped", "never mind"],
+  ["ended", "never mind"],
 ])(
   "says what became of an ask that %s when a sub taps I'm in after a no said for them",
   async (state, word) => {
@@ -702,7 +702,7 @@ it("says what became of a closed ask to a sub who had passed", async () => {
   await dm("sub-decline", askId, SUBS[0].discord);
   await dm("sub-accept", askId, SUBS[1].discord);
   expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
-    "The spot is taken",
+    "the spot is taken",
   );
 });
 
@@ -717,13 +717,13 @@ it("sends a new request to a sub who tapped I'm in on a filled spot that opens a
   });
   await dm("sub-accept", askId, first.discord);
   expect(text(await dm("sub-accept", askId, second.discord))).toContain(
-    "The spot is taken",
+    "the spot is taken",
   );
   await dm("sub-decline", askId, first.discord);
   const again = await dmFor(second.discord);
   expect(again).toMatchObject({ id: `${went}:2`, ready: "send" });
   expect(again?.message).toContain("sub-accept");
   expect(text(await dm("sub-accept", askId, second.discord))).toContain(
-    "You are playing",
+    "you are playing",
   );
 });

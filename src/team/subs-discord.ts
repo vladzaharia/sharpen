@@ -39,6 +39,7 @@ import { usesPositions } from "./smartmatch/method";
 import {
   type AskMode,
   askStatus,
+  queueAskEdits,
   replyAsk,
   startAsk,
   stopAsk,
@@ -52,6 +53,7 @@ import {
   withoutSub,
   withSub,
 } from "./subs";
+import { redrawn } from "./ticket/answers";
 
 type Sql = SqlStorage;
 type Entry = { personId: string; position: string };
@@ -583,10 +585,14 @@ const reply =
       const seat = standing(context, context.actor);
       const shown = () => {
         const message = seat && askView(core, askId, seat.personId);
-        return {
-          type: 7,
-          data: message ?? richMessage(SUB_ASK_GONE, [], dmRows()),
-        } as const;
+        if (!message)
+          return {
+            type: 7,
+            data: richMessage(SUB_ASK_GONE, [], dmRows()),
+          } as const;
+        // No file goes with an answer to a press: a new picture follows as an edit.
+        if (message.pictures) queueAskEdits(sql, askId, seat.personId);
+        return { type: 7, data: redrawn(message, i.message) } as const;
       };
       const quiet = quietTimes(core);
       if (!seat || !quiet) return shown();

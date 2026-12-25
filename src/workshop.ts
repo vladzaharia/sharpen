@@ -6723,6 +6723,17 @@ export class Workshop extends DurableObject<Env> {
       };
       let cached = false;
       try {
+        // A request is queued empty: it is built first, so that its picture is drawn with it.
+        if (notice.message === "{}") {
+          notice.module.noticeReady?.({ storage: this.ctx.storage }, notice.id);
+          notice.message =
+            sql
+              .exec<{ message: string }>(
+                "SELECT message FROM notices WHERE id = ?",
+                notice.id,
+              )
+              .toArray()[0]?.message ?? notice.message;
+        }
         // The picture is made before anything is checked or sent; making it may have let other work in.
         const spec = (JSON.parse(notice.message) as Message).pictures?.[0];
         const drawn = await postPicture(
