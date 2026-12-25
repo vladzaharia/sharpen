@@ -32,6 +32,15 @@
   .office-team__fact > .field {
     inline-size: 100%;
   }
+  .office-team__count {
+    flex: none;
+    inline-size: 168px;
+    margin-inline-start: auto;
+  }
+  .office-team__most {
+    display: grid;
+    justify-items: start;
+  }
   .office-team__sweaters:has(> :nth-child(2)) {
     --sweater: 80px;
   }
@@ -90,6 +99,7 @@
     justify-content: space-between;
     gap: 16px;
     min-block-size: 44px;
+    padding-block: 4px;
   }
   .office-team__name small,
   .office-team__end {
