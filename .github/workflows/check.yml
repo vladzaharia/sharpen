@@ -1,6 +1,8 @@
 name: Check
 on:
   pull_request:
+  # By hand, every job runs, also those that passed before on the same files.
+  workflow_dispatch:
   workflow_call:
     outputs:
       worker-artifact-id:
@@ -17,39 +19,28 @@ concurrency:
 env:
   CF_SEND_TELEMETRY: "false"
 jobs:
+  # Names the jobs whose files changed since they last passed, on a pull request and on main alike.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
     outputs:
-      code: ${{ steps.filter.outputs.code }}
+      run: ${{ steps.needed.outputs.run }}
+      browser: ${{ steps.needed.outputs.browser }}
     steps:
-      - id: filter
-        name: Skip heavy jobs for docs-only pull requests
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: needed
+        run: node scripts/ci/needed.mjs check
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          code=true
-          if [ "$EVENT" = pull_request ]; then
-            # A rename also removes its old path. An incomplete or unavailable comparison runs every job.
-            if gh api "repos/$REPO/compare/$BASE...$HEAD" | jq -e '
-              def docs:
-                type == "string" and (. == "LICENSE" or endswith(".md")) and
-                (test("^(src|web|public|test|scripts|packages)/") | not);
-              .files | length > 0 and length < 300 and all(.[];
-                (.filename | docs) and (.status != "renamed" or (.previous_filename | docs))
-              )
-            ' >/dev/null; then code=false; fi
-          fi
-          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
   static:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.run).static
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -60,13 +51,24 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm run check:static
-      # Here and not only in mobile.yml, whose paths miss most of the files this reads.
-      - name: Check how CI installs tools and verifies dependencies
-        run: python3 -m unittest discover -s scripts/mobile -p 'test_supply_chain.py'
+      - name: Check release metadata, how CI installs tools and how it verifies dependencies
+        run: |
+          python3 -m unittest discover -s scripts/mobile -p 'test_*.py'
+          node --test --test-reporter=dot scripts/mobile/test-testflight.mjs
+      # The phone apps are built only when their own files change, so the files that the shared
+      # code generates for them are compared here.
+      - name: Compare the generated files of the phone apps
+        run: |
+          node scripts/mobile/products.mjs
+          git diff --exit-code -- ios/ android/
+          test -z "$(git ls-files --others --exclude-standard ios android)"
+      - uses: ./.github/actions/passed
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run).static }}
 
   build:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: fromJSON(needs.changes.outputs.run).build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -104,10 +106,13 @@ jobs:
           path: .cloudflare/output/v1
           include-hidden-files: true
           if-no-files-found: error
+      - uses: ./.github/actions/passed
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run).build }}
 
   video:
     needs: [changes, build]
-    if: needs.changes.outputs.code == 'true'
+    if: fromJSON(needs.changes.outputs.run).video
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -122,11 +127,14 @@ jobs:
           path: ${{ runner.temp }}/sharpen-film
       - name: Exercise the exact processor with no external network or provider credentials
         run: bash scripts/ci/film-image.sh test
+      - uses: ./.github/actions/passed
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run).video }}
 
   test:
     name: test (${{ matrix.mode }}, ${{ matrix.shard }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: fromJSON(needs.changes.outputs.run).tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -135,7 +143,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [test]
-        shard: [1/5, 2/5, 3/5, 4/5, 5/5]
+        shard: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
         include:
           # The focused replay with both optional modules failing runs on one runner.
           - mode: broken
@@ -180,7 +188,8 @@ jobs:
           retention-days: 1
 
   tests:
-    needs: test
+    needs: [changes, test]
+    if: fromJSON(needs.changes.outputs.run).tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -198,18 +207,22 @@ jobs:
       - name: Merge shards and check message rules over the whole suite
         run: |
           # A rerun can find only some artifacts if the successful shards' reports have expired.
-          for shard in 1 2 3 4 5; do
+          for shard in 1 2 3 4 5 6 7 8; do
             if [ ! -s "reports/blob-$shard.json" ]; then
-              echo "::error::Missing Vitest report for shard $shard of 5. Rerun the full Check workflow if the reports expired."
+              echo "::error::Missing Vitest report for shard $shard of 8. Rerun the full Check workflow if the reports expired."
               exit 1
             fi
           done
           npx vitest run --merge-reports=reports
+      # Every shard and the run with broken modules passed before this job.
+      - uses: ./.github/actions/passed
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run).tests }}
 
   browser:
     name: browser (${{ matrix.group }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.browser != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -217,26 +230,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The shared runner assigns suites and Game Day, player and Hone shards to these groups.
-        group:
-          [
-            profile,
-            gameday-1,
-            gameday-2,
-            gameday-3,
-            hone-1,
-            hone-2,
-            identity,
-            guides,
-            components,
-            parts,
-            players-1,
-            players-2,
-            players-3,
-            settings,
-            reach,
-            rest,
-          ]
+        # The groups and their suites are in scripts/ci/browser-groups.mjs.
+        group: ${{ fromJSON(needs.changes.outputs.browser) }}
     env:
       BROWSER_GROUP: ${{ matrix.group }}
       SHARPEN_PREVIEW_URL: http://127.0.0.1:8794
@@ -248,7 +243,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           playwright: "true"
-          firefox: ${{ matrix.group == 'components' }}
+          firefox: ${{ matrix.group == 'firefox' }}
           webkit: ${{ matrix.group == 'reach' || matrix.group == 'hone-1' }}
       - run: node scripts/build-client.mjs
       - name: Browser checks against the local preview
@@ -264,20 +259,17 @@ jobs:
             sleep 1
           done
           node scripts/run-browser-checks.mjs "$BROWSER_GROUP"
-          if [ "$BROWSER_GROUP" = components ]; then
-            export SHARPEN_BROWSER=firefox SHARPEN_SCREENSHOTS="$SHARPEN_SCREENSHOTS/firefox"
-            node scripts/sharpen-ui-browser-check.mjs
-            node scripts/tours-browser-check.mjs filters
-            node scripts/motion-parts-check.mjs
-          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: browser-${{ matrix.group }}
           path: browser-output
           retention-days: 7
+      - uses: ./.github/actions/passed
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run)[format('browser {0}', matrix.group)] }}
 
-  # The required check verifies the exact job outcomes expected for the classified change.
+  # The required check: every job that had to run passed, and only the others were skipped.
   check:
     needs: [changes, static, build, video, test, tests, browser]
     if: always()
@@ -290,10 +282,14 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e '
-            .changes.outputs.code as $code
-            | ($code == "true" or $code == "false")
-              and .changes.result == "success"
-              and .static.result == "success"
-              and all(.build, .video, .test, .tests, .browser;
-                .result == (if $code == "true" then "success" else "skipped" end))
+            def was($job; $asked):
+              .[$job].result == (if $asked then "success" else "skipped" end);
+            (.changes.outputs.run | fromjson) as $run
+            | .changes.result == "success"
+              and was("static"; $run | has("static"))
+              and was("build"; $run | has("build"))
+              and was("video"; $run | has("video"))
+              and was("test"; $run | has("tests"))
+              and was("tests"; $run | has("tests"))
+              and was("browser"; any($run | keys[]; startswith("browser ")))
           ' <<<"$NEEDS" >/dev/null

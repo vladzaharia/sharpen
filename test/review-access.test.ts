@@ -273,7 +273,7 @@ describe("The isolated mobile demo", () => {
     const limited = await submit();
     expect(limited.status).toBe(429);
     expect(limited.headers.has("Set-Cookie")).toBe(false);
-    expect(await limited.text()).toContain("Wait a few minutes");
+    expect(await limited.text()).toContain('data-scene="limited"');
     expect(await count("session")).toBe(0);
     vi.setSystemTime(Date.now() + 301_000);
     expect((await submit()).status).toBe(303);

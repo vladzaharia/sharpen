@@ -27,6 +27,10 @@
   .hone-video .hv-fixtures {
     container: hv-fixtures / inline-size;
   }
+  .hone-video .hv-stay {
+    font-weight: 650;
+    text-align: center;
+  }
   .hone-video .hv-fixtures .hv-stack {
     gap: calc(var(--space-sm) + var(--space-xs));
   }

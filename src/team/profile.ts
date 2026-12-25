@@ -24,6 +24,7 @@ import { phoneChangeRow, phoneClearRow } from "./phone-controls";
 import { leagueButton, linkSection, rosterRow } from "./players-card";
 import { playerKind, rankedPositions, skaterPositions } from "./positions";
 import { settingsOf } from "./posts";
+import { lineupSettings } from "./smartmatch/method";
 import {
   leadersButton,
   myStatsButton,
@@ -69,11 +70,13 @@ export const dmBlocked = (sql: SqlStorage, personId: string) =>
     )
     .toArray().length > 0;
 
-const onATeam = (sql: SqlStorage, personId: string) =>
+const teamsOf = (sql: SqlStorage, personId: string) =>
   sql
     .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
     .toArray()
-    .some((team) => teamMemberIds(sql, team.id).includes(personId));
+    .filter((team) => teamMemberIds(sql, team.id).includes(personId));
+const onATeam = (sql: SqlStorage, personId: string) =>
+  teamsOf(sql, personId).length > 0;
 
 /** The member's own suspension lines: what is left and the next game it covers. The web profile reads the same `ownDiscipline`. */
 export function disciplineLines(core: Core, personId: string): string[] {
@@ -199,7 +202,15 @@ export function teamProfileSection(
               ? myStatsButton()
               : playerStatsButton(personId),
             ...(personId === viewerId
-              ? [leadersButton(), trainingButton()]
+              ? [
+                  leadersButton(),
+                  trainingButton(
+                    "-",
+                    teamsOf(sql, personId).some(
+                      (t) => lineupSettings(sql, t.id).honePlusEnabled,
+                    ),
+                  ),
+                ]
               : []),
           ]
         : []),

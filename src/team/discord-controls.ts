@@ -37,7 +37,13 @@ export type TeamHandler = (context: TeamContext) => object;
 
 export function parseTeamId(customId: string): TeamTarget | null {
   const dm = DM_ID.exec(customId);
-  if (dm) return { scope: "dm", subject: dm[2] ?? "", action: dm[3] };
+  if (dm)
+    return {
+      scope: "dm",
+      subject: dm[2] ?? "",
+      action: dm[3],
+      ...(dm[4] && { arg: dm[4] }),
+    };
   const match = TEAM_ID.exec(customId);
   if (!match || !TEAM_SCOPES.includes(match[1] as TeamScope)) return null;
   return {

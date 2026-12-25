@@ -51,7 +51,7 @@ const reasonWords = (stored: string | null) => {
  * known ones reads as POST_FAILED, never a status code) and whether it can still be sent. `key` is what `post-retry`
  * takes. A failed post that can no longer be sent (the game is called off) is still reported, with `retryable` false and
  * no Try again to show. It clears when a newer post of the game has been sent, when the game has ended (its card and
- * reminders have no more use; the result post stays until sent), or when a retry sends it.
+ * reminders have no more use), or when a retry sends it.
  */
 export function postView(
   sql: Sql,
@@ -83,7 +83,7 @@ export function postView(
         (other) =>
           other.message_id !== null && other.publish_at > row.publish_at,
       ) &&
-      (row.id.endsWith(":result") || game.ends_at > now),
+      game.ends_at > now,
   );
   if (!failed)
     return {
@@ -97,7 +97,7 @@ export function postView(
     failed: true,
     reason: reasonWords(failed.last_error),
     key,
-    retryable: postRetryable(game, key, now),
+    retryable: postRetryable(game, now),
   };
 }
 

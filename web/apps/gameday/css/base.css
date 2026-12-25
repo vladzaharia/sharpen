@@ -96,6 +96,26 @@
     display: grid;
     gap: var(--space-sm);
   }
+  /* The marks side by side; what is done less often shares the row under them. */
+  .more-actions--row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    > .button {
+      padding-inline: 4px;
+    }
+  }
+  .more-actions__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: var(--space-sm);
+    margin-block-start: var(--space-sm);
+    > * {
+      flex: 1;
+    }
+    .rally-contact__approval-actions > .button {
+      flex: 1;
+    }
+  }
   .work-choice--list {
     flex-direction: column;
   }
@@ -233,7 +253,7 @@
     padding-block-start: 0;
   }
   /* Leave space beside a replay for cues or a rink plan for walking directions. */
-  .gd-home:not(:has(.rule-lookup, .replay-room, .hr-film)) {
+  .gd-home:not(:has(.rule-lookup, .replay-room, .hone-finding)) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);
   }
   .gd-title {

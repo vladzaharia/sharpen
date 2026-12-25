@@ -514,17 +514,12 @@
     ]
   },
   "result": {
-    "accent": 2662524,
     "sent": "Dec 17, 10:45 PM",
-    "lines": ["## Ice Owls vs Northshore", "{{e:result_otw}} Won **3–2** OT"],
+    "lines": ["### Won 3–2 in overtime against Northshore"],
     "rows": [
       [
         {
-          "label": "{{e:stats}} My stats",
-          "style": 2
-        },
-        {
-          "label": "{{e:game}} My games",
+          "label": "{{e:activity}} My stats",
           "style": 2
         }
       ]

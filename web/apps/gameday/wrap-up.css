@@ -290,4 +290,41 @@
   .rally-wrap-up .rally-ways .ui-actions-row__item > span {
     white-space: nowrap;
   }
+
+  /* A warning's two answers stand under the person, side by side. */
+  .rally-wrap-up .gd-after-suspensions {
+    .player-row {
+      flex-wrap: wrap;
+    }
+    .gd-after-suspensions__answers {
+      display: flex;
+      gap: 8px;
+      inline-size: 100%;
+      .button {
+        flex: 1;
+      }
+    }
+  }
+  /* The heading is the way to the list, in the field's own ink. */
+  .rally-wrap-up .gd-after-suspensions .player-group {
+    padding-block: 0;
+    color: inherit;
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-block-size: 44px;
+      color: inherit;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    svg {
+      inline-size: 16px;
+      block-size: 16px;
+    }
+  }
+  /* With a warning under them, the penalties end where their words do. */
+  .rally-wrap-up__penalties:has(> .gd-after-suspensions) > .penalty-section {
+    flex: none;
+  }
 }

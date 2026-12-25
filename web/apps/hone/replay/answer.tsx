@@ -84,6 +84,8 @@ type AnswerProps = {
   numbers?: Record<string, string>;
   /** The words run under the picture at every width, never beside it. */
   under?: boolean;
+  /** The words take two lines at every width: something stands beside them. */
+  stacked?: boolean;
   /** Stands large over the film: the play's own word, on both sides. What the
    * film shows then leads its line. */
   lead?: string;
@@ -113,6 +115,7 @@ export function Answer(props: AnswerProps) {
       title={lead ?? words.film}
       hidden={!!drawn && props.side !== "film"}
       under={props.under}
+      stacked={props.stacked}
     >
       {words.good && <Check aria-hidden />}
       {lead && lead !== words.film ? (
@@ -171,7 +174,12 @@ export function TaughtAnswer({
     <>
       <FilmStyles href={href} />
       <Both {...props} play={controls} moment={moment} drawn={drawn}>
-        <Says title={play.focus} hidden={props.side !== "film"} />
+        <Says
+          title={play.focus}
+          hidden={props.side !== "film"}
+          under={props.under}
+          stacked={props.stacked}
+        />
       </Both>
     </>
   );
@@ -209,11 +217,13 @@ function Says({
   title,
   hidden,
   under,
+  stacked,
   children,
 }: {
   title: string;
   hidden: boolean;
   under?: boolean;
+  stacked?: boolean;
   children?: ReactNode;
 }) {
   const beside = useSyncExternalStore(
@@ -221,7 +231,7 @@ function Says({
     () => matchMedia(wide).matches,
     () => false,
   );
-  const column = beside && !under;
+  const column = stacked || (beside && !under);
   return (
     <div data-hidden={hidden || undefined}>
       <Poster
@@ -247,6 +257,7 @@ function Both({
   onPlaying,
   clubs,
   under,
+  stacked,
   steady,
   drawn,
   children,
@@ -408,7 +419,12 @@ function Both({
     <div className="hone-answer" ref={root}>
       <div className="hone-answer__says">
         {children}
-        <Says title={drawn.title} hidden={!shows} under={under}>
+        <Says
+          title={drawn.title}
+          hidden={!shows}
+          under={under}
+          stacked={stacked}
+        >
           {(own || drawn.action) && (
             <>
               {own && /^\d+$/.test(own) && <Plate number={own} size={44} />}

@@ -830,9 +830,7 @@ describe("Findings and coaching from team film", () => {
           for (const control of controls) expect(control).toContain("disabled");
           continue;
         }
-        expect(screen).toContain(
-          `<h1 class="sr-only">${team ? "Team findings" : "Reviews"}</h1>`,
-        );
+        expect(screen).toContain(`<h1 class="sr-only">Reviews</h1>`);
         const [before = "", inside = ""] = screen.split(
           '<fieldset class="hr-content" disabled="">',
         );

@@ -36,6 +36,31 @@ export const AWAY = "Away";
 export const CHOOSE_GAME = "Choose a game.";
 export const PUCK_UNSEEN = "Puck not seen";
 export const ANALYZE = "Analyze";
+/** What a team plays for in a season. */
+export const SEASON_GOALS = "Season goals";
+export const SEASON_GOAL = "Season goal";
+export const SEASON_GOAL_ADD = "Add season goal";
+export const SEASON_GOAL_SAVED = "Season goal saved";
+export const SEASON_GOAL_REMOVE = "Remove goal";
+export const SEASON_GOAL_WHO = "The team sees it.";
+export const SEASON_GOAL_NAMES = {
+  wins: "Wins",
+  points: "Points",
+  gf: "Goals a game",
+  ga: "Goals against a game",
+  pp: "Power play goals",
+  pk: "Power play goals against",
+  pen: "Penalties a game",
+  in: "In the evening before",
+} as const;
+/** Over the ice, by what the season has made of the goals. */
+export const SEASON_GOAL_HEADS = {
+  going: ["Pucks deep"],
+  none: ["Nothing to", "shoot at"],
+  reached: ["Top shelf"],
+  out: ["Net’s off"],
+  missed: ["Shot wide"],
+} as const;
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -589,6 +614,10 @@ export const FORWARD_LINES = "Forward lines";
 export const DEFENSE_PAIRS = "Defense pairs";
 
 /** Team page: what each game message choice gives people, said where it is chosen. */
+/** The button that opens a teammate's Discord direct message. */
+export const MESSAGE_TEAMMATE = "Message";
+export const DISCORD_MESSAGES = "Discord messages";
+export const DISCORD_MESSAGES_SEEN = "Teammates see a Message button.";
 export const MESSAGE_CHOICE = {
   openDays: "Players get the Who's in card",
   pingRole: "Mention team roles in the game post",
@@ -1057,7 +1086,11 @@ export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
 export const SUB_LIST = "Sub list";
 export const NO_PUBLISHED_SPOT = "No published spot";
-export const SPOT_TAKEN = "Spot taken";
+/** A second goalie, asked while the first has not answered. */
+export const askToo = (name: string) => `Ask ${name} too`;
+export const askedToo = (name: string) => `Asked ${name} too`;
+export const ASKING_TWO = "Asking 2 goalies";
+export const SPOT_TAKEN = "The spot is filled";
 /** What a sub-ask DM edits to once its ask is over. */
 export const SUB_ASK_ENDED = {
   filled: SPOT_TAKEN,
@@ -1155,7 +1188,6 @@ export const LEADERS_SKATERS = "Skaters";
 export const LEADERS_GOALIES = "Goalies";
 export const LEADERS_EMPTY = "No stats yet";
 export const LEADERS_SHOWN = 5;
-export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
@@ -1499,7 +1531,7 @@ export const subReplyStood = (
   ({
     subbing: `${name} already said yes`,
     passed: `${name} already said no`,
-    taken: "The spot is taken",
+    taken: SPOT_TAKEN,
     closed: "This ask has closed",
   })[stands];
 const SUB_CHANGE_WORDS = {
@@ -1995,3 +2027,94 @@ export const cancelReservationLines = (name: string, day: string) => [
 ];
 export const reservationCancelled = (name: string, day: string) =>
   `${day} cancelled. Told ${name}`;
+
+// The error pages: one scene, one set of words, on every host. The title stands on two lines.
+export type SceneName =
+  | "missing"
+  | "broke"
+  | "down"
+  | "limited"
+  | "update"
+  | "offline"
+  | "denied"
+  | "label"
+  | "expired"
+  | "old";
+export type SceneWords = {
+  title: readonly [string, string];
+  line: string;
+  action: string;
+  press: string; // what a press on the picture does
+};
+export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
+  missing: {
+    title: ["Page not", "found"],
+    line: "Wide of the net.",
+    action: "My apps",
+    press: "Shoot again",
+  },
+  broke: {
+    title: ["This page", "broke"],
+    line: "The stick went with it.",
+    action: "Try again",
+    press: "Tape the stick",
+  },
+  down: {
+    title: ["Sharpen", "is down"],
+    line: "Stalled halfway up the ice.",
+    action: "Try again",
+    press: "Kick the machine",
+  },
+  limited: {
+    title: ["Too many", "tries"],
+    line: "Next try in 0:24",
+    action: "Try again",
+    press: "Knock the tower",
+  },
+  update: {
+    title: ["Just", "updated"],
+    line: "A fresh sheet. One moment.",
+    action: "Reload",
+    press: "Flood it again",
+  },
+  offline: {
+    title: ["No", "signal"],
+    line: "Nothing saved for this page.",
+    action: "Try again",
+    press: "Thump the scoreboard",
+  },
+  denied: {
+    title: ["No", "access"],
+    line: "This door opens for another role.",
+    action: "My apps",
+    press: "Try the door",
+  },
+  label: {
+    title: ["Unknown", "label"],
+    line: "This one didn’t stick.",
+    action: "Scan again",
+    press: "Slap it back on",
+  },
+  expired: {
+    title: ["This link", "expired"],
+    line: "The horn has gone.",
+    action: "Sign in",
+    press: "Sound the horn",
+  },
+};
+// A part of a page that the server did not answer, on its card.
+export const PART_DOWN: SceneWords = {
+  ...SCENES.broke,
+  title: ["Didn’t", "load"],
+};
+export const oldScene = (app: string): SceneWords => ({
+  title: [`${app} is`, "out of date"],
+  line: "Old-time hockey.",
+  action: `Update ${app}`,
+  press: "Blow the dust off",
+});
+// public/scenes.js writes the same two lines as the time runs out.
+export const nextTry = (seconds: number) =>
+  seconds > 0
+    ? `Next try in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+    : "Go ahead.";

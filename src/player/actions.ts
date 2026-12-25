@@ -190,6 +190,8 @@ export type PlayerAction =
       /** The roster shown when this form was opened. Older clients omit it. */
       expectedMemberships?: { id: string; numeral: string }[];
       hollow: string | null;
+      /** "Discord messages"; left out keeps what is saved. */
+      discordMessages?: boolean;
     };
 
 const text = (value: unknown, field: string, max = 200): string => {
@@ -560,6 +562,9 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
         expectedMemberships: observedMemberships(body.expectedMemberships),
         hollow:
           typeof body.hollow === "string" && body.hollow ? body.hollow : null,
+        ...(typeof body.discordMessages === "boolean"
+          ? { discordMessages: body.discordMessages }
+          : {}),
       };
     }
   }

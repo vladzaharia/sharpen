@@ -123,8 +123,32 @@ async function handle(request: Interaction) {
   expect(new Set(ids).size).toBe(ids.length);
   for (const id of ids)
     if (id.startsWith("tm:me:")) expect(parseTeamId(id)).not.toBeNull();
-  const find = (name: string) =>
-    controls.find((b) => b.label === name || b.placeholder === name);
+  // The same choice under the name the Hone+ home gives it.
+  const now = (name: string) =>
+    ({
+      Coaching: "Team review",
+      TrainAway: "Off the ice",
+      Training: "Hone+",
+    })[name];
+  const named = (name?: string) =>
+    controls.find((b) => b.label === name || b.placeholder === name) ??
+    controls
+      .filter((b) => b.options)
+      .flatMap((b) =>
+        (b.options as { label: string; value: string }[])
+          .filter(
+            (o) =>
+              o.label === name && String(b.custom_id).endsWith(":train-more"),
+          )
+          .map(
+            (o) =>
+              ({ ...b, custom_id: `${b.custom_id}=${o.value}` }) as typeof b,
+          ),
+      )[0];
+  const find = (name: string) => {
+    const other = now(name);
+    return named(name) ?? (other ? named(other) : undefined);
+  };
   const get = (name: string) => {
     const control = find(name);
     if (!control) throw Error(`Missing ${name} in ${lines.join(" ")}`);
@@ -139,6 +163,7 @@ async function handle(request: Interaction) {
   };
 }
 function click(custom_id: string, id = userId, value?: string) {
+  [custom_id = "", value = value] = custom_id.split("=");
   return handle(
     interaction({
       type: 3,
@@ -148,6 +173,13 @@ function click(custom_id: string, id = userId, value?: string) {
     }),
   );
 }
+/** The two lists under "More from Hone+", or the page itself without them. */
+const under =
+  (label: string) =>
+  (page: Awaited<ReturnType<typeof handle>>, who = userId) =>
+    page.has("More from Hone+") ? click(page.id(label), who) : page;
+const filmList = under("Open ice and scrimmages");
+const drillsOf = under("Drills and my plan");
 async function training(id = userId) {
   const profile = await handle(
     interaction({ member: member(id), data: { name: "profile" } }),
@@ -184,7 +216,7 @@ describe("Private scrimmage jerseys in Discord", () => {
   });
 
   async function archive() {
-    return click((await training()).id("Scrimmages"));
+    return click((await filmList(await training())).id("Scrimmages"));
   }
 
   it("offers the player's existing league picker and leaves assignment to the confirmed link", async () => {
@@ -194,11 +226,17 @@ describe("Private scrimmage jerseys in Discord", () => {
         VALUES ('player-league','t-a','p:l:ref-t-a',0.85,'{}','system',1)`);
     });
     const hub = await training();
-    const picker = await click(hub.id("Review my roster match"));
+    const picker = await click(
+      (await filmList(hub)).id("Review my roster match"),
+    );
     expect(picker.options("Pick yourself").map((item) => item.value)).toEqual([
       "p:l:ref-t-a",
     ]);
-    expect((await training(peer)).has("Review my roster match")).toBe(false);
+    expect(
+      (await filmList(await training(peer), peer)).has(
+        "Review my roster match",
+      ),
+    ).toBe(false);
     expect(
       await db((sql) =>
         sql
@@ -257,7 +295,7 @@ describe("Private scrimmage jerseys in Discord", () => {
     await evictDurableObject(workshop());
     const done = await click(ask.id(submit));
     expect(done.text).toContain("Mismatch reported");
-    expect(done.has("My review")).toBe(true);
+    expect(done.has("Reviews")).toBe(true);
     const team = await click(done.id("Back to scrimmage"));
     expect(team.text).toContain("Video score");
     expect(team.has("Choose a team resource")).toBe(true);
@@ -293,9 +331,9 @@ describe("Private scrimmage jerseys in Discord", () => {
     });
     const hub = await training();
     expect(
-      (await click(hub.id("My review"))).options("Choose a game"),
+      (await click(hub.id("Reviews"))).options("Choose a game"),
     ).toHaveLength(10);
-    const page = await click(hub.id("Scrimmages"));
+    const page = await click((await filmList(hub)).id("Scrimmages"));
     const zero = await click(page.id(jerseys), userId, "0");
     const old = await click(zero.id("Older dates"));
     expect(old.url("Full review").searchParams.get("game")).toBe(oldest);
@@ -342,7 +380,9 @@ describe("Private scrimmage jerseys in Discord", () => {
     );
     const ask = await click(old.id(mismatch));
     expect(ask.text).toContain("#8 · Blue");
-    const reviews = await click((await training()).id("My review"));
+    // Home opens the newest game; the games together are one press past it.
+    const newest = await click((await training()).id("Reviews"));
+    const reviews = await click(newest.id("Overall"));
     expect(reviews.text).toContain("Next shift");
     expect(reviews.url("Full review").searchParams.has("game")).toBe(false);
     expect(reviews.has("Wrong player?")).toBe(false);
@@ -430,11 +470,11 @@ describe("Player training from scrimmage reports in Discord", () => {
     expect(coaching.text).toContain("Shoot low from the catch");
     expect(coaching.text).toContain("1:21");
     expect(coaching.text).not.toMatch(
-      /No observations|My review|Official|Wolves|on ice|scored|shift|Goalie/i,
+      /No observations|Reviews|Official|Wolves|on ice|scored|shift|Goalie/i,
     );
-    expect(hub.has("My review")).toBe(false);
-    expect(hub.has("Game prep")).toBe(true);
-    expect(hub.has("Game replays")).toBe(false);
+    expect(hub.has("Reviews")).toBe(false);
+    expect((await drillsOf(hub)).has("Game prep")).toBe(true);
+    expect((await filmList(hub)).has("Game replays")).toBe(false);
     expect(hub.has("Group ice")).toBe(false);
     expect((await click(hub.id("My focus"))).text).toContain("1:21");
     const drill = await click(coaching.id("OnIce"));
@@ -446,7 +486,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     expect(exercise.url("Movement demo").href).toBe(
       coaching.url("Movement demo").href,
     );
-    const archive = await click(coaching.id("Scrimmages"));
+    const archive = await click((await filmList(coaching)).id("Scrimmages"));
     expect(archive.text).toContain("Video score");
     expect(archive.text).toContain("1 for · 0 against");
     expect(archive.url("Watch replay").searchParams.get("game")).toBe(latest);
@@ -461,7 +501,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     );
     expect(previous.text).toContain(play.cue);
     expect(
-      (await click(previous.id("Scrimmages")))
+      (await click((await filmList(previous)).id("Scrimmages")))
         .url("Watch replay")
         .searchParams.get("game"),
     ).toBe(earlier);
@@ -487,12 +527,12 @@ describe("Player training from scrimmage reports in Discord", () => {
     expect(page.text).not.toContain("Past the end");
     expect(page.has("Choose a focus")).toBe(false);
     expect(
-      (await click(page.id("Scrimmages")))
+      (await click((await filmList(page)).id("Scrimmages")))
         .url("Watch replay")
         .searchParams.get("game"),
     ).toBe(earlier);
     expect(
-      (await click(hub.id("Scrimmages")))
+      (await click((await filmList(hub)).id("Scrimmages")))
         .url("Watch replay")
         .searchParams.get("game"),
     ).toBe(latest);
@@ -516,7 +556,7 @@ describe("Player training from scrimmage reports in Discord", () => {
       );
     });
     const mine = await training();
-    expect(mine.has("My review")).toBe(false);
+    expect(mine.has("Reviews")).toBe(false);
     const lesson = await click(mine.id("Coaching"));
     expect(lesson.text).toContain(play.cue);
     expect(lesson.text).not.toMatch(
@@ -524,16 +564,16 @@ describe("Player training from scrimmage reports in Discord", () => {
     );
     expect(lesson.has("Wrong player?")).toBe(false);
     expect(lesson.has("Set game focus")).toBe(false);
-    const net = await click(mine.id("Goalies"));
+    const net = await click((await drillsOf(mine)).id("Goalies"));
     const goalie = await click(net.id("Goalie coaching"));
     expect(goalie.text).toContain("No goalie footage reviewed");
     expect(goalie.text).not.toContain(play.cue);
-    expect(goalie.has("Scrimmages")).toBe(false);
+    expect((await filmList(goalie, peer)).has("Scrimmages")).toBe(false);
     const linked = await training(peer);
     const personal = await click(linked.id("Coaching"), peer);
     expect(personal.text).toContain("My game");
     expect(personal.text).not.toContain(play.cue);
-    const review = await click(linked.id("My review"), peer);
+    const review = await click(linked.id("Reviews"), peer);
     expect(review.text).toContain("Skater #0");
     expect(review.text).not.toContain("Official");
     expect(review.has("Wrong player?")).toBe(true);
@@ -541,7 +581,7 @@ describe("Player training from scrimmage reports in Discord", () => {
       (await training(captain)).id("Group ice"),
       captain,
     );
-    expect(group.has("My review")).toBe(false);
+    expect(group.has("Reviews")).toBe(true);
     const staff = await click(group.id("Coaching"), captain);
     expect(staff.has("Choose a report")).toBe(true);
     expect(staff.has("Set my focus")).toBe(false);
@@ -556,9 +596,9 @@ describe("Player training from scrimmage reports in Discord", () => {
     const confirm = await click(review.id("Wrong player?"), peer);
     const removed = await click(confirm.id("Report mismatch"), peer);
     expect(removed.text).toContain("Mismatch reported");
-    expect(removed.has("My review")).toBe(false);
+    expect(removed.has("Reviews")).toBe(false);
     const refreshed = await training(peer);
-    expect(refreshed.has("My review")).toBe(false);
+    expect(refreshed.has("Reviews")).toBe(false);
     const shared = await click(refreshed.id("Coaching"), peer);
     expect(shared.text).toContain(play.cue);
     expect(shared.text).not.toMatch(/#0|shift|My game/i);
@@ -581,9 +621,9 @@ describe("Player training from scrimmage reports in Discord", () => {
         VALUES('example','home','support',0,0.95,15)`);
     });
     const hub = await training();
-    expect(hub.has("My review")).toBe(false);
-    expect(hub.has("Reviewed clips")).toBe(true);
-    expect(hub.has("Scrimmages")).toBe(true);
+    expect(hub.has("Reviews")).toBe(false);
+    expect((await filmList(hub)).has("Reviewed clips")).toBe(true);
+    expect((await filmList(hub)).has("Scrimmages")).toBe(true);
     const team = await click(hub.id("Coaching"));
     expect(team.text).toContain("Outlet support");
     expect(team.text).toContain("0 of 1");
@@ -593,8 +633,8 @@ describe("Player training from scrimmage reports in Discord", () => {
 
   it("keeps a report useful while indexing and does not invent an example without a report", async () => {
     const empty = await training();
-    expect(empty.has("My review")).toBe(false);
-    expect(empty.has("Scrimmages")).toBe(false);
+    expect(empty.has("Reviews")).toBe(false);
+    expect((await filmList(empty)).has("Scrimmages")).toBe(false);
     expect(empty.has("My focus")).toBe(false);
     const noReport = await click(empty.id("Coaching"));
     expect(noReport.text).toContain("No observations yet");
@@ -603,11 +643,11 @@ describe("Player training from scrimmage reports in Discord", () => {
     const home = await training();
     const pending = await click(home.id("Coaching"));
     expect(pending.text).toContain("Video score");
-    expect(pending.text).not.toMatch(/No observations|My review|Official/);
+    expect(pending.text).not.toMatch(/No observations|Reviews|Official/);
     expect(pending.has("Choose a team resource")).toBe(false);
     expect(pending.has("Choose a jersey")).toBe(true);
     expect(pending.has("Watch replay")).toBe(true);
-    expect(home.has("My review")).toBe(false);
+    expect(home.has("Reviews")).toBe(false);
     expect(home.has("My focus")).toBe(false);
   });
 
@@ -616,7 +656,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     const hub = await training();
     const page = await click(hub.id("Coaching"));
     const save = page.id("Set my focus");
-    const date = page.id("Scrimmages");
+    const date = (await filmList(hub)).id("Scrimmages");
     await db((sql) =>
       sql.exec("UPDATE team_hone SET plus_granted=0").toArray(),
     );
@@ -629,7 +669,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     }
     const ordinary = await training();
     expect(ordinary.has("Coaching")).toBe(false);
-    expect(ordinary.has("Scrimmages")).toBe(false);
+    expect((await filmList(ordinary)).has("Scrimmages")).toBe(false);
     expect(ordinary.has("More training")).toBe(true);
     expect(
       await db((sql) => sql.exec("SELECT * FROM hone_focus").toArray()),

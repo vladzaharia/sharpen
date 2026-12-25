@@ -8,6 +8,7 @@ import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
 import type { RuleFacts } from "../team/rules/facts";
 import type { RuleTopic } from "../team/rules/seed/types";
 import type { GoalAgainst, GoalRow } from "../team/scoring";
+import type { goalsView } from "../team/season-goals-store";
 import type { WhosIn } from "../team/whos-in";
 import type { Membership } from "./registration";
 
@@ -319,7 +320,8 @@ export type SkipGame = Pick<
 
 export type PlayerGames = GameDayFlag & {
   now: number;
-  segment: GamesSegment;
+  /** "goals" carries no games: the season's goals alone. */
+  segment: GamesSegment | "goals";
   teams: PlayerTeam[];
   timeZone: string;
   /** Every team game the player can skip, including those beyond the compact list. */
@@ -329,6 +331,8 @@ export type PlayerGames = GameDayFlag & {
   /** Player app fields: the seasons stats are kept for, newest first (Results and Leaders); `season` is the one read. */
   seasons?: { id: string; name: string }[];
   season?: string | null;
+  /** The goals segment: the named or first team's, in the season read or else the one it is in. */
+  goals?: ReturnType<typeof goalsView>;
   /** Upcoming: rows from this instant on are one line. */
   divider: number | null;
   leaders: {
@@ -504,6 +508,8 @@ export type PlayerProfile = GameDayFlag & {
   } | null;
   /** A direct message can reach them. */
   canMessage: boolean;
+  /** Discord's direct message may be opened; absent when it may not. */
+  messageable?: true;
   /** Profile fields: the time zone dates are read in. */
   timeZone?: string;
 };
@@ -597,6 +603,7 @@ export type PlayerMe = GameDayFlag & {
     subVersion?: number;
     subAvailableUntil?: number;
     reminders: string;
+    discordMessages?: boolean;
   };
   /** My own discipline; null when there is nothing to show or the Team module is off. Never anyone else's. */
   discipline?: OwnDiscipline | null;

@@ -26,7 +26,7 @@ import {
   withoutIds,
   words,
 } from "../../offline/policy";
-import type { MyTeam, PlayerMe, Read } from "./api";
+import type { MyTeam, PlayerMe, Read, TeamGoals } from "./api";
 import { headerOf, type PlayerHeader } from "./header";
 
 /*
@@ -455,6 +455,56 @@ export const keepSchedule: Keep<
   names: false,
   version: 1,
   fields: scheduleFields,
+  restore: (kept) => ({ ...kept, ...token }),
+  until: (_, confirmed) => untilOwn(confirmed),
+};
+
+const goalsFields = (data: Read<TeamGoals>) => ({
+  ...envelope(data),
+  ...pick(data, ["gameDay", "now", "timeZone"]),
+  seasons: each(data.seasons ?? [], (row) => pick(row, ["id", "name"])),
+  goals: data.goals && {
+    ...pick(data.goals, [
+      "teamId",
+      "season",
+      "over",
+      "most",
+      "offered",
+      "canEdit",
+    ]),
+    ...(data.goals.counts && {
+      counts: each(data.goals.counts, (row) =>
+        pick(row, ["kind", "now", "played", "left", "rate"]),
+      ),
+    }),
+    goals: each(data.goals.goals, (row) => ({
+      ...pick(row, [
+        "kind",
+        "number",
+        "version",
+        "now",
+        "played",
+        "left",
+        "rate",
+        "state",
+        "reachedGame",
+      ]),
+      games: each(row.games, (game) =>
+        pick(game, ["id", "startsAt", "opponent", "value"]),
+      ),
+    })),
+  },
+});
+/** What the team plays for and where it stands. Who set a goal does not stay. */
+export const keepGoals: Keep<
+  Read<TeamGoals>,
+  ReturnType<typeof goalsFields>
+> = {
+  of: "person",
+  teams: ({ goals }) => (goals ? [goals.teamId] : []),
+  names: false,
+  version: 1,
+  fields: goalsFields,
   restore: (kept) => ({ ...kept, ...token }),
   until: (_, confirmed) => untilOwn(confirmed),
 };

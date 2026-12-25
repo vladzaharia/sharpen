@@ -468,6 +468,7 @@ import {
   queueEquipmentChange,
 } from "./sharpening/equipment-outbox";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
+import { periodRange, type ReportPeriod } from "./sharpening/report-period";
 import {
   dropSettledNotices,
   SETTLED_NOTICE_DELAY_MS,
@@ -665,6 +666,12 @@ import {
   joinCandidates,
   joinPreview,
 } from "./team/merge";
+import {
+  forgetOldMessages,
+  oldMessagesWake,
+  pressMessage,
+  setMessages,
+} from "./team/message";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
 import {
@@ -734,6 +741,7 @@ import {
   seasonAction,
   seasonView,
 } from "./team/season";
+import { goalAction } from "./team/season-goals-store";
 import { isSeasonChange, seasonRequest } from "./team/season-removal";
 import {
   clearGameSettings,
@@ -3192,6 +3200,7 @@ export class Workshop extends DurableObject<Env> {
         actorName: actor.name,
         personId: teamOn ? personOf(sql, actor.id) : undefined,
         rank: who?.rank ?? (() => null),
+        manager: who?.access.manager,
         ranks: this.settings(),
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
@@ -3201,6 +3210,7 @@ export class Workshop extends DurableObject<Env> {
         sharpeningOn: this.sharpeningOn(),
         teamOn,
         iceOn: enabled.has("stick-puck"),
+        review: !!this.review,
       },
       view,
       params,
@@ -3546,6 +3556,9 @@ export class Workshop extends DurableObject<Env> {
       },
       memberships,
     );
+    const saved = personOf(this.ctx.storage.sql, actor.id);
+    if (saved && action.discordMessages !== undefined)
+      setMessages(this.ctx.storage.sql, saved, action.discordMessages);
     return { saved: true };
   }
   /** The appeal sent for the session's own suspension: the same own-only write Discord's Record appeal button makes. */
@@ -3998,6 +4011,24 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
+  /** A press of Message on a teammate's page: their Discord id, or the same null for every refusal. */
+  async messageTeammate(actor: Actor, input: { person: unknown }) {
+    if (this.suspended() || this.teamOff() !== null || this.review)
+      return { discordId: null };
+    const { address, first } = this.ctx.storage.transactionSync(() => {
+      this.profiles.ensure(actor);
+      return pressMessage(this.ctx.storage.sql, {
+        actorId: actor.id,
+        me: personOf(this.ctx.storage.sql, actor.id) ?? "",
+        them: typeof input.person === "string" ? input.person : "",
+        now: Date.now(),
+        zone: this.settings().timeZone,
+      });
+    });
+    // The day's first press sets the alarm that forgets it.
+    if (first) await this.schedule();
+    return { discordId: address };
+  }
   async playerReliability(
     actor: Actor,
     input: { team: unknown; person: unknown },
@@ -4116,6 +4147,12 @@ export class Workshop extends DurableObject<Env> {
   async gamedayBenchAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "bench", input, (caller, now) =>
       bench.benchAction(this.ctx.storage.sql, caller, now, input),
+    );
+  }
+  /** A team's season goals: goal-set, goal-change and goal-remove. */
+  async gamedayGoalAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "goals", input, (caller, now) =>
+      goalAction(this.ctx.storage.sql, caller, now, input),
     );
   }
   /** The sub list and the asks: sub-list-save, ask-start, ask-stop, ask-reply. */
@@ -6944,7 +6981,7 @@ export class Workshop extends DurableObject<Env> {
         if (
           error instanceof DiscordError &&
           error.status === 403 &&
-          !/:gdedit:|^undone:/.test(notice.id)
+          !/:gdedit:|^undone:|^final:edit:/.test(notice.id)
         )
           sql.exec(
             "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",
@@ -10855,31 +10892,7 @@ export class Workshop extends DurableObject<Env> {
         letter: plates.get(r.user_id)?.letter,
       })),
     }));
-    const eventCounts = this.ctx.storage.sql
-      .exec<{ kind: string; hollow_id: string | null; n: number }>(
-        "SELECT kind, hollow_id, COUNT(*) AS n FROM events GROUP BY kind, hollow_id",
-      )
-      .toArray();
-    const eventTotal = (kind: string, hollow?: string) =>
-      eventCounts
-        .filter(
-          (e) =>
-            e.kind === kind && (hollow === undefined || e.hollow_id === hollow),
-        )
-        .reduce((sum, e) => sum + e.n, 0);
-    const people = this.called(
-      this.ctx.storage.sql
-        .exec<{
-          id: string;
-          name: string;
-          reservations: number;
-          cancellations: number;
-          completed: number;
-        }>(
-          "SELECT members.id, members.name, SUM(CASE WHEN events.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN events.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN events.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN events ON events.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC",
-        )
-        .toArray(),
-    );
+    const { people, total: eventTotal } = this.totals();
     return {
       ...this.settingsFields(actor, settings, assignable),
       hollows: HOLLOW_CATALOG.map((h) => ({
@@ -10911,6 +10924,70 @@ export class Workshop extends DurableObject<Env> {
           .one().total,
         lowRings: this.lowRingCount(settings),
       },
+    };
+  }
+
+  /**
+   * What was reserved, cancelled and sharpened, by hollow and by person, over
+   * all time or from `from` up to `to`. A sharpening counts when its work was
+   * done, also after it was corrected.
+   */
+  private totals(range = { from: 0, to: Number.MAX_SAFE_INTEGER }) {
+    const counted = `WITH timed AS (
+      SELECT e.kind, e.user_id, e.hollow_id,
+        CASE WHEN e.kind='completed'
+          THEN COALESCE(w.first_completed_at, w.completed_at, r.first_completed_at, r.completed_at, e.created_at)
+          ELSE e.created_at END AS at
+      FROM events e
+      LEFT JOIN walkins w ON w.session_id=e.session_id AND w.user_id=e.user_id
+      LEFT JOIN reservations r ON r.session_id=e.session_id AND r.user_id=e.user_id
+    ), counted AS (SELECT * FROM timed WHERE at >= ?1 AND at < ?2)`;
+    const eventCounts = this.ctx.storage.sql
+      .exec<{ kind: string; hollow_id: string | null; n: number }>(
+        `${counted} SELECT kind, hollow_id, COUNT(*) AS n FROM counted GROUP BY kind, hollow_id`,
+        range.from,
+        range.to,
+      )
+      .toArray();
+    const total = (kind: string, hollow?: string) =>
+      eventCounts
+        .filter(
+          (e) =>
+            e.kind === kind && (hollow === undefined || e.hollow_id === hollow),
+        )
+        .reduce((sum, e) => sum + e.n, 0);
+    const people = this.called(
+      this.ctx.storage.sql
+        .exec<{
+          id: string;
+          name: string;
+          reservations: number;
+          cancellations: number;
+          completed: number;
+        }>(
+          `${counted} SELECT members.id, members.name, SUM(CASE WHEN counted.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN counted.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN counted.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN counted ON counted.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC`,
+          range.from,
+          range.to,
+        )
+        .toArray(),
+    );
+    return { total, people };
+  }
+
+  /** The report of the month or the season that holds `at`, in the server's zone. */
+  async sharpeningReport(actor: Actor, period: ReportPeriod, at = Date.now()) {
+    this.operator(actor);
+    const { total, people } = this.totals(
+      periodRange(period, at, this.settings().timeZone),
+    );
+    return {
+      hollows: HOLLOW_CATALOG.map(({ id }) => ({
+        id,
+        reserved: total("reserved", id),
+        completed: total("completed", id),
+      })),
+      people,
+      completed: total("completed"),
     };
   }
 
@@ -11685,6 +11762,8 @@ export class Workshop extends DurableObject<Env> {
     if (!teamBroken({ storage: this.ctx.storage }))
       forgetOldTrips(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
     forgetOldMarks(this.ctx.storage.kv, Date.now());
+    if (!teamBroken({ storage: this.ctx.storage }))
+      forgetOldMessages(this.ctx.storage.sql, Date.now());
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -12636,6 +12715,7 @@ export class Workshop extends DurableObject<Env> {
         message.pictures[0],
         drawings,
         this.ctx.exports.Pictures as unknown as Painter,
+        !/^(final|sheet)/.test(post.published_phase),
       );
       if (made === "later") return;
       drawn = made;
@@ -12765,7 +12845,7 @@ export class Workshop extends DurableObject<Env> {
         const send = (file: Drawn["file"] | undefined) => {
           const method = post.message_id || original ? "PATCH" : "POST";
           const words = {
-            ...outgoing(message, !!file),
+            ...outgoing(message, !!file, file?.name),
             // An edit in words drops the file the message had.
             ...(!file &&
             post.message_id &&
@@ -12803,7 +12883,7 @@ export class Workshop extends DurableObject<Env> {
         let sentHash: string | null = sha256Hex(
           new TextEncoder().encode(
             JSON.stringify([
-              outgoing(message, !!drawn),
+              outgoing(message, !!drawn, drawn?.file.name),
               drawn?.key ?? drawn?.file.name ?? null,
             ]),
           ),
@@ -13142,6 +13222,11 @@ export class Workshop extends DurableObject<Env> {
     const next = oldMarksWake(this.ctx.storage.kv);
     return next === null ? [] : [Math.max(now + 100, next)];
   }
+  private oldMessagesDue(now: number): number[] {
+    if (teamBroken({ storage: this.ctx.storage })) return [];
+    const next = oldMessagesWake(this.ctx.storage.sql);
+    return next === null ? [] : [Math.max(now + 100, next)];
+  }
   private async schedule(): Promise<void> {
     if (this.review) return;
     const cleanup = this.serverIdOrNull()
@@ -13157,6 +13242,7 @@ export class Workshop extends DurableObject<Env> {
         ...this.heldWake(Date.now()),
         ...this.oldTripsDue(Date.now()),
         ...this.oldMarksDue(Date.now()),
+        ...this.oldMessagesDue(Date.now()),
       );
       if (wake.length)
         return this.ctx.storage.setAlarm(
@@ -13170,6 +13256,7 @@ export class Workshop extends DurableObject<Env> {
       ...this.heldWake(now),
       ...this.oldTripsDue(now),
       ...this.oldMarksDue(now),
+      ...this.oldMessagesDue(now),
     ];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {

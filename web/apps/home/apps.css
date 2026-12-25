@@ -15,6 +15,11 @@
     position: relative;
     display: grid;
   }
+  /* A receipt stands at the foot: the page ends above it, and scrolls if it must. */
+  .home-apps .shell-door {
+    box-sizing: border-box;
+    padding-block-end: var(--toast, 0px);
+  }
   .home-apps:has(.shell-door[data-strip]) {
     --room: 54px;
   }

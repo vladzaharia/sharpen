@@ -192,7 +192,9 @@ function SettingsPage({
   useSettingsTours(data, id, search.part);
   const sheet = (body: ReactNode, entry?: Entry) => (
     <Sheet entry={entry}>
-      <QueryContent query={query}>{() => body}</QueryContent>
+      <QueryContent part query={query}>
+        {() => body}
+      </QueryContent>
     </Sheet>
   );
   if (
@@ -249,7 +251,7 @@ function SettingsPage({
         off.entry,
       )
     ) : (
-      <Missing calm action={<Onward staff />} />
+      <Missing action={<Onward staff className="er__btn" />} />
     );
   }
   if (

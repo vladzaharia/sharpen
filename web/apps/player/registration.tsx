@@ -6,8 +6,10 @@ import {
   Form,
   Notice,
   SelectField,
+  Switch,
   TextField,
 } from "../../../packages/ui/src";
+import { DISCORD_MESSAGES, DISCORD_MESSAGES_SEEN } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { clubCrest } from "../../brand";
@@ -64,6 +66,10 @@ export function useRegistration(
   const selected = gone ? "" : !teamOn && missing ? CUSTOM : team;
   const [custom, setCustom] = useState(saved.customTeam);
   const [hollow, setHollow] = useState(saved.hollow ?? NONE);
+  const savedMessages = me.prefs?.discordMessages !== false;
+  const [messages, setMessages] = useState(savedMessages);
+  /* Teammates are the Team module's; only Edit profile asks. */
+  const asksMessages = part === "identity" && teamOn;
   const [failure, setFailure] = useState<string>();
   const nameField = useRef<HTMLInputElement>(null);
   const numberField = useRef<HTMLInputElement>(null);
@@ -98,6 +104,7 @@ export function useRegistration(
         ...(needsTeam && selected === CUSTOM
           ? { customTeam: custom.trim() }
           : {}),
+        ...(asksMessages ? { discordMessages: messages } : {}),
         ...(sharpening
           ? {
               hollow:
@@ -272,7 +279,19 @@ export function useRegistration(
       number !== saved.number ||
       team !== (saved.teamId ?? CUSTOM) ||
       custom !== saved.customTeam ||
-      hollow !== (saved.hollow ?? NONE),
+      hollow !== (saved.hollow ?? NONE) ||
+      (asksMessages && messages !== savedMessages),
+    discordMessages: asksMessages && (
+      <div>
+        <Switch
+          label={DISCORD_MESSAGES}
+          checked={messages}
+          disabled={working}
+          onCheckedChange={setMessages}
+        />
+        <p className="field-hint">{DISCORD_MESSAGES_SEEN}</p>
+      </div>
+    ),
     working,
     stale,
     noSignal,

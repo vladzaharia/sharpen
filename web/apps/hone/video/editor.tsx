@@ -24,6 +24,7 @@ import { Manual } from "./manual";
 import type { Edit, Target } from "./model";
 import { useOrder } from "./order";
 import { Sources } from "./sources";
+import { StayUntilUp } from "./stay";
 import { PlayerLinks, Uniforms } from "./uniforms";
 
 export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
@@ -161,6 +162,7 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
             ) : (
               <InFlight>Checking video</InFlight>
             )}
+            {progress !== undefined && <StayUntilUp />}
             <Button variant="quiet" onClick={cancel}>
               Cancel
             </Button>

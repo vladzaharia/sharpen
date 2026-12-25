@@ -610,6 +610,151 @@ describe("sub asks", () => {
     });
   });
 
+  describe("a second goalie", () => {
+    const goalies = (personIds: string[], too?: boolean) => ({
+      kind: "goalie" as const,
+      mode: "order" as const,
+      personIds,
+      too,
+    });
+    const told = (sql: SqlStorage) =>
+      sql
+        .exec<{ user_id: string; message: string }>(
+          "SELECT user_id, message FROM notices WHERE id LIKE 'sub-filled:%'",
+        )
+        .toArray();
+    const inGoal = (sql: SqlStorage, gameId: string) =>
+      sql
+        .exec<{ person_id: string }>(
+          "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' AND person_id IN ('g1','s3')",
+          gameId,
+        )
+        .toArray()
+        .map((row) => row.person_id);
+    /** g1 asked first, his request delivered, then s3 beside him. */
+    const two = (
+      { sql, gameId }: Ctx,
+      now: number,
+      { delivered = true } = {},
+    ) => {
+      const ask = startAsk(sql, as("cap"), gameId, goalies(["g1"]), now, QUIET);
+      if (delivered) sql.exec("DELETE FROM notices");
+      startAsk(sql, as("alt"), gameId, goalies(["s3"], true), now + 60, QUIET);
+      return ask.id;
+    };
+
+    it("is asked beside the first, and the first yes takes the net and tells the other", async () => {
+      const { inside } = await server();
+      await inside((ctx) => {
+        const { sql, gameId, startsAt } = ctx;
+        const now = startsAt - 86400;
+        const id = two(ctx, now);
+        expect(sql.exec("SELECT id FROM sub_asks").toArray()).toHaveLength(1);
+        expect(people(sql, id)).toMatchObject({
+          g1: { state: "asked" },
+          s3: { state: "asked" },
+        });
+        expect(askStatus(sql, gameId)[0]?.current?.personId).toBe("g1");
+        const yes = () => replyAsk(sql, id, "s3", "accept", now + 120, QUIET);
+        expect(yes()).toEqual({ state: "subbing" });
+        // The second yes of the same moment.
+        expect(replyAsk(sql, id, "g1", "accept", now + 120, QUIET)).toEqual({
+          state: "taken",
+        });
+        expect(yes()).toEqual({ state: "subbing" });
+        expect(inGoal(sql, gameId)).toEqual(["s3"]);
+        expect(told(sql)).toEqual([
+          {
+            user_id: "d-g1",
+            message: expect.stringContaining("The spot is filled"),
+          },
+        ]);
+      });
+    });
+
+    it("takes the net after the first said no, with nobody left to tell", async () => {
+      const { inside } = await server();
+      await inside((ctx) => {
+        const { sql, gameId, startsAt } = ctx;
+        const now = startsAt - 86400;
+        const id = two(ctx, now);
+        replyAsk(sql, id, "g1", "decline", now + 90, QUIET);
+        replyAsk(sql, id, "s3", "accept", now + 120, QUIET);
+        expect(inGoal(sql, gameId)).toEqual(["s3"]);
+        expect(told(sql)).toEqual([]);
+      });
+    });
+
+    it("asks the first again when the yes is taken back, and seats only one", async () => {
+      const { inside } = await server();
+      await inside((ctx) => {
+        const { sql, gameId, startsAt } = ctx;
+        const now = startsAt - 86400;
+        const id = two(ctx, now);
+        replyAsk(sql, id, "s3", "accept", now + 120, QUIET);
+        replyAsk(sql, id, "s3", "decline", now + 130, QUIET);
+        expect(people(sql, id)).toMatchObject({
+          g1: { state: "asked" },
+          s3: { state: "declined" },
+        });
+        expect(replyAsk(sql, id, "g1", "accept", now + 140, QUIET)).toEqual({
+          state: "subbing",
+        });
+        expect(inGoal(sql, gameId)).toEqual(["g1"]);
+      });
+    });
+
+    it("says nothing about a request that never went out", async () => {
+      const { inside } = await server();
+      await inside((ctx) => {
+        const { sql, startsAt } = ctx;
+        const now = startsAt - 86400;
+        const id = two(ctx, now, { delivered: false });
+        replyAsk(sql, id, "s3", "accept", now + 120, QUIET);
+        expect(told(sql)).toEqual([]);
+        expect(notices(sql)).toEqual([]);
+      });
+    });
+
+    it("is refused to a player, twice over, to a blocked sender, once the net is filled and too close to the game", async () => {
+      const { inside } = await server();
+      await inside(({ sql, gameId, startsAt }) => {
+        const now = startsAt - 86400;
+        const too = (who: string, ids: string[], at = now) =>
+          fails(() =>
+            startAsk(sql, as(who), gameId, goalies(ids, true), at, QUIET),
+          );
+        expect(too("cap", ["s3"])).toBe("This request is out of date.");
+        const id = startAsk(
+          sql,
+          as("cap"),
+          gameId,
+          goalies(["g1"]),
+          now,
+          QUIET,
+        ).id;
+        expect(too("p1", ["s3"])).toBe(CA_ONLY);
+        expect(too("cap", ["g1"])).toBe("Already asking them.");
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('d-alt', 'alt', '[]')",
+        );
+        sql.exec(
+          "INSERT INTO person_blocks (id, owner, target, source, blocked_at) VALUES ('b1', 'd-s2', 'd-alt', 'player', 1)",
+        );
+        expect(too("alt", ["s2"])).toBe("Nobody available for this game.");
+        expect(too("alt", ["s3"])).toBe("");
+        expect(too("alt", ["s3"])).toBe("Already asking them.");
+        expect(too("alt", ["s1"])).toBe("This request is out of date.");
+        expect(notices(sql)).toHaveLength(2);
+        expect(too("cap", ["s1"], startsAt - 60)).toBe(
+          "Too close to the game to ask.",
+        );
+        replyAsk(sql, id, "s3", "accept", now + 60, QUIET);
+        expect(too("cap", ["s1"], now + 90)).toBe("The spot is filled");
+      });
+    });
+  });
+
   it("refuses a second goalie ask while one is open, naming who asked", async () => {
     const { inside } = await server();
     await inside(({ sql, gameId, startsAt }) => {

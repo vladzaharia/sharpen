@@ -1020,6 +1020,7 @@ export function subAction(
       mode: input.mode as AskMode,
       personIds,
       availableOnly: input.availableOnly === true,
+      too: input.too === true,
     },
     now,
     quiet,

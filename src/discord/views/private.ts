@@ -19,6 +19,7 @@ import {
   upcomingGames,
 } from "../../team/my-games";
 import { personOf } from "../../team/positions";
+import { lineupSettings } from "../../team/smartmatch/method";
 import { type Buttons, press, tabs } from "../parts";
 
 const ZONE = "America/Los_Angeles";
@@ -38,12 +39,28 @@ const ACTION: Record<string, string> = {
   next: "next",
   calendar: "calendar",
   training: "train",
+  hone: "train",
   all: "everything",
 };
-/** Next, Calendar, Training, Everything; the shown one is lit. */
+/** The presser's teams that have Hone+. */
+export function plusTeams({ core, access, actor }: TeamContext) {
+  const sql = core.storage.sql;
+  const { rank } = gameWho(sql, rankRoles(core), access, actor);
+  return new Set(
+    sql
+      .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+      .toArray()
+      .map((team) => team.id)
+      .filter((id) => rank(id) && lineupSettings(sql, id).honePlusEnabled),
+  );
+}
+
+/** Next, Calendar, Training or Hone+, Everything; the shown one is lit. */
 export const four = (context: TeamContext, on: Tab): Buttons =>
-  tabs(on === "everything" ? "all" : on, (tab) =>
-    idOf(context, ACTION[tab] ?? tab),
+  tabs(
+    on === "everything" ? "all" : on,
+    (tab) => idOf(context, ACTION[tab] ?? tab),
+    plusTeams(context).size > 0,
   );
 /** The row of a view one level down. */
 export const under = (context: TeamContext, back: Tab): Buttons => {

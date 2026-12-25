@@ -35,10 +35,10 @@ import { sheetAlertText } from "../src/team/league/sheet";
 import { offerMessage } from "../src/team/offer-store";
 import { placeLine } from "../src/team/place";
 import { savePositions } from "../src/team/positions";
-import { resultMessage } from "../src/team/result";
 import { syncScheduleAlerts } from "../src/team/schedule-alerts";
 import { seasonAlertMessage } from "../src/team/season";
 import { askMessage } from "../src/team/subs-discord";
+import { finalTicket } from "../src/team/ticket/final";
 import examples from "../web/docs/discord-examples.json" with { type: "json" };
 import { channelId, guildId, userId, workshop } from "./helpers";
 import { guideMessage } from "./helpers/guide-message";
@@ -367,12 +367,11 @@ const team = () =>
       names,
     );
     sql.exec(
-      "UPDATE games SET status='final', goals_for=3,goals_against=2,decided_in='OT',result='W',result_source='league',final_at=? WHERE id=?",
-      game.ends_at,
+      "UPDATE games SET status='final', goals_for=3,goals_against=2,decided_in='OT',result='W',result_source='league' WHERE id=?",
       id,
     );
     const result = guideMessage(
-      resultMessage(core, id)?.message ?? null,
+      finalTicket(core, { ...game, status: "final" }),
       game.ends_at,
       names,
     );

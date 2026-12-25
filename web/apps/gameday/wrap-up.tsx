@@ -792,7 +792,13 @@ export function WrapUp(props: ScreenProps) {
           adding={adding}
           onAdd={setAdding}
         />
-        <GameSuspensions guild={guild} game={game} />
+        <GameSuspensions
+          guild={guild}
+          game={game}
+          online={online}
+          ops={ops}
+          send={send}
+        />
         <div className="rally-roll__foot rally-roll__foot--beside rally-roll__foot--choose">
           <div className="rally-roll__row rally-wrap-up__choose">
             {canAddPenalty(game, ops) && (

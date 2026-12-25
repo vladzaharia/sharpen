@@ -3,10 +3,14 @@ import { deviceKey } from "../../../src/mobile/model";
 import type { CalendarItem } from "./model";
 import {
   boardDays,
+  eventPlan,
+  gamePlan,
   markLabel,
+  onDay,
   planId,
   planMark,
   tripBoard,
+  weekAhead,
 } from "./week-marks";
 
 const zone = "America/Los_Angeles";
@@ -117,5 +121,70 @@ describe("the week board", () => {
     expect(
       planMark(item("2026-12-11T23:30:00"), "2026-12-11", zone),
     ).toMatchObject({ from: 23.5, to: 24.5 });
+  });
+});
+
+describe("the week above a list", () => {
+  const now = at("2026-12-10T09:00") / 1000;
+  const event = (id: string, start: string, cancelled = false) =>
+    eventPlan(
+      {
+        id,
+        title: "Skate sharpening social",
+        place: "",
+        teamName: "Mighty Ducks",
+        startsAt: at(start) / 1000,
+        endsAt: at(start) / 1000 + 3600,
+        cancelled,
+      },
+      now,
+    );
+  const marks = (plans: ReturnType<typeof event>[]) =>
+    weekAhead(plans, now, zone)?.days.map(({ marks }) => marks.length);
+
+  it("runs seven days from today", () => {
+    const plans = [
+      event("a", "2026-12-12T18:00"),
+      event("b", "2026-12-12T21:00", true),
+      event("c", "2026-12-25T18:00"),
+    ];
+    expect(weekAhead(plans, now, zone)?.first).toBe("2026-12-10");
+    expect(marks(plans)).toEqual([0, 0, 2, 0, 0, 0, 0]);
+  });
+
+  it("starts on the next thing when seven days are free", () => {
+    const plans = [event("c", "2026-12-25T18:00")];
+    expect(weekAhead(plans, now, zone)?.first).toBe("2026-12-25");
+    expect(marks(plans)).toEqual([1, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it("is not there with nothing ahead", () => {
+    expect(weekAhead([], now, zone)).toBeNull();
+    expect(weekAhead([event("z", "2026-12-09T18:00")], now, zone)).toBeNull();
+  });
+
+  it("keeps last night on the first row while it is on", () => {
+    const late = event("late", "2026-12-09T23:30");
+    late.endsAt = at("2026-12-10T10:00") / 1000;
+    expect(marks([late])).toEqual([1, 0, 0, 0, 0, 0, 0]);
+    expect(onDay(late, "2026-12-10", "2026-12-10", zone)).toBe(true);
+  });
+
+  it("plates a game in the Calendar's paint", () => {
+    const game = {
+      id: "g",
+      state: "scheduled",
+      kind: "game",
+      startsAt: at("2026-12-10T20:30") / 1000,
+      endsAt: at("2026-12-10T21:45") / 1000,
+      timeZone: zone,
+      opponent: "Kraken",
+      teamName: "Mighty Ducks",
+      duties: [],
+    } as unknown as Parameters<typeof gamePlan>[0];
+    expect(gamePlan(game, now)).toMatchObject({
+      key: "game-g",
+      look: { paint: "accent" },
+    });
   });
 });

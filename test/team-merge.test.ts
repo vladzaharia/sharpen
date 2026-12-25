@@ -505,6 +505,19 @@ describe("merging an account into a player", () => {
 });
 
 describe("Unlink", () => {
+  it("names the person who stays as a season goal's setter, and puts it back", () =>
+    inServer((sql) => {
+      seed(sql);
+      sql.exec(
+        "INSERT INTO season_goals (team_id, season, kind, number, set_by, set_at, version) VALUES ('blue', 's', 'wins', 10, 'pa', 1, 1)",
+      );
+      const setter = () => rows(sql, "SELECT set_by FROM season_goals");
+      act(sql, manager, merge());
+      expect(setter()).toEqual([{ set_by: "px" }]);
+      act(sql, manager, unlink);
+      expect(setter()).toEqual([{ set_by: "pa" }]);
+    }));
+
   it("restores exactly the state before the merge", () =>
     inServer((sql) => {
       seed(sql);
@@ -1768,6 +1781,41 @@ describe("Player app rows on a merge", () => {
       act(sql, manager, unlink);
       expect(snapshot(sql)).toEqual(before);
     }));
+
+  it.each([
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 0],
+    [1, 1, 1],
+  ])(
+    "keeps Discord messages off when either record had them off (%i, %i)",
+    (mine, theirs, kept) =>
+      inServer((sql) => {
+        seed(sql);
+        pref(sql, "px", "off");
+        pref(sql, "pa", "any");
+        const set = (who: string, on: number) =>
+          sql.exec(
+            "UPDATE player_prefs SET discord_messages = ? WHERE person_id = ?",
+            on,
+            who,
+          );
+        set("px", mine);
+        set("pa", theirs);
+        const before = snapshot(sql);
+        act(sql, manager, merge());
+        expect(
+          rows(
+            sql,
+            "SELECT person_id, sub_requests, discord_messages FROM player_prefs",
+          ),
+        ).toEqual([
+          { person_id: "px", sub_requests: "off", discord_messages: kept },
+        ]);
+        act(sql, manager, unlink);
+        expect(snapshot(sql)).toEqual(before);
+      }),
+  );
 
   it("leaves a duty held by both people in one game with the survivor holding both", () =>
     inServer((sql) => {
