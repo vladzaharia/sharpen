@@ -362,9 +362,15 @@ function save(data, body, staff) {
   const change = body.change;
   if (staff)
     assert.ok(
-      ["build", "edit", "favorite", "copy", "note", "share", "unshare"].includes(
-        change.op,
-      ),
+      [
+        "build",
+        "edit",
+        "favorite",
+        "copy",
+        "note",
+        "share",
+        "unshare",
+      ].includes(change.op),
     );
   switch (change.op) {
     case "position":

@@ -1,3 +1,4 @@
+import { gameDateTime, weekdayOf } from "../../../src/core/game-clock";
 import { isRisk, type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 import type { Read } from "./prep-words";
@@ -7,11 +8,7 @@ import { drillFor } from "./training-choice";
 /** "Work on it Tuesday": the day of the practice that is next, if one is. */
 export function workWords({ next, timeZone }: HoneData) {
   if (next?.kind !== "practice") return "Work on it";
-  const day = new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    timeZone: timeZone ?? "America/Los_Angeles",
-  }).format(next.startsAt * 1000);
-  return `Work on it ${day}`;
+  return `Work on it ${weekdayOf(gameDateTime(next.startsAt, timeZone), true)}`;
 }
 
 /** A cue of ours that did not come off every time. A risk is one that happened. */
