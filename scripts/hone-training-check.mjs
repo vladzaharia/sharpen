@@ -865,7 +865,7 @@ export function checkAway(capture) {
     await heading("Build one");
     await back("Workout guide");
     await button("My routines").click();
-    await heading("My routines");
+    await heading("TrainAway Training");
     await back("Workout guide");
     await button("Back").click();
     await workoutsPlace(page);

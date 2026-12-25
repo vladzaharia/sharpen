@@ -124,8 +124,9 @@ describe("The plan", () => {
   });
   it("shows the drills in order, their minutes and what is left for warm-up", () => {
     const html = render(editor(group));
-    expect(html).toContain("14 min");
-    expect(html).toContain("4 min for warm-up");
+    const text = html.replace(/<[^>]*>/g, "");
+    expect(text).toContain("14 of 18 min");
+    expect(text).toContain("Keep 4 min for warm-up");
     expect(html).toMatch(/Across and set.*Post to angle/);
     expect(html).not.toContain("Add to plan");
     expect(html.match(/aria-label="Actions for /g)).toHaveLength(2);
@@ -364,7 +365,10 @@ describe("Session history", () => {
         replace
       />,
     );
-    expect(html).toContain("Wu · #0 (G)");
+    // The goalie's plate stands beside the name, on both plans.
+    const people = html.match(/<ul class="hone-plan__people">[\s\S]*?<\/ul>/g);
+    expect(people).toHaveLength(2);
+    expect(people?.[0]).toMatch(/>G<[\s\S]*<b>[^<]*Wu<\/b>/);
     expect(html).toContain("14 min of drills · 4 min for warm-up");
     expect(html.match(/Stop sharing/g)).toHaveLength(1);
     expect(html.match(/Copy to plan/g)).toHaveLength(2);
