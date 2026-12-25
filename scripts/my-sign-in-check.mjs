@@ -339,12 +339,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     state.hold = pending();
     const sent = state.writes.length;
     await submit.click();
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll("[role=dialog] button")].some(
-        (button) => button.textContent === "Add" && button.disabled,
-      ),
-    );
-    assert.ok(await submit.isDisabled());
+    await submit.and(page.locator(":disabled")).waitFor();
     assert.ok(
       await dialog.getByRole("button", { name: "Cancel" }).isDisabled(),
     );
