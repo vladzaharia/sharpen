@@ -5,6 +5,10 @@
     gap: 1rem;
     container: games / inline-size;
   }
+  /* The week stands off its head and its list by the Calendar's step. */
+  .player-games:has(> .calendar-week-above) {
+    gap: var(--space-sm);
+  }
   .player-games__bar {
     display: flex;
     flex-wrap: wrap;
