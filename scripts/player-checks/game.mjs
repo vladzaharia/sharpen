@@ -947,7 +947,7 @@ async function assertReports(browser, origin, output) {
   );
   const guide = new URL(
     await main
-      .getByRole("link", { name: "Iceplex Rink 2" })
+      .getByRole("link", { name: "Iceplex, Rink 2" })
       .getAttribute("href"),
     origin,
   );
@@ -1443,7 +1443,7 @@ async function assertOthers(browser, origin) {
     .getByText(/Line 2, left wing/)
     .first()
     .waitFor();
-  await lineup.page.getByText("Iceplex Rink 2").first().waitFor();
+  await lineup.page.getByText("Iceplex, Rink 2").first().waitFor();
   assert.equal(await lineup.page.getByText("<:rink:").count(), 0);
   await lineup.context.close();
 }

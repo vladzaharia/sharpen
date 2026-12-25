@@ -18,6 +18,7 @@ import {
 } from "../../../../src/copy";
 import { dutySign } from "../../../duty-sign";
 import { sideOfRink } from "../../../rinks/browse";
+import { placeWords } from "../../../rinks/short";
 import { SideLink } from "../../../shell/area";
 import { usePageDetail } from "../../../use-page-search";
 import { untilWords } from "../../calendar/dates";
@@ -49,7 +50,8 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   const { game } = data;
   const detail = usePageDetail("detail");
   const room = roomOf(data);
-  const rink = data.rink || game.place;
+  const raw = data.rink || game.place;
+  const rink = raw && placeWords(raw);
   const jersey = data.jersey ?? game.jersey;
   const press = (words: string, sheet: string) => (
     <button
@@ -63,7 +65,7 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   );
   const mayCount = view.team || game.guest?.state === "accepted";
   const bench = who && mayCount && benchWords(data.hero.counts);
-  const guide = sideOfRink(rink);
+  const guide = sideOfRink(raw);
   // How long the ice is ours says nothing of a night that is over, or off.
   const past = !["scheduled", "started"].includes(view.state);
   const items: Fact[] = [
