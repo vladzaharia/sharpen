@@ -1,11 +1,61 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type Head,
   sentHead,
 } from "../../../../../src/team/coaching/record/form";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
-import { loadGame, loadMinutes, looks, type Minutes, open } from "./load";
+import {
+  loadGame,
+  loadMinutes,
+  looks,
+  type Minutes,
+  open,
+  useRecord,
+} from "./load";
 import { trail } from "./seen";
+
+// No DOM here: just enough of React's hooks to run `useRecord`.
+const hooks = vi.hoisted(() => ({
+  slots: [] as { value?: unknown; deps?: unknown[]; stop?: () => void }[],
+  next: 0,
+  read: undefined as unknown,
+}));
+vi.mock("react", async (original) => {
+  const slot = () => {
+    const at = hooks.next++;
+    hooks.slots[at] ??= {};
+    return hooks.slots[at] as (typeof hooks.slots)[number];
+  };
+  const same = (a?: unknown[], b?: unknown[]) =>
+    !!a && !!b && a.every((v, i) => Object.is(v, b[i]));
+  return {
+    ...(await original<typeof import("react")>()),
+    useContext: () => hooks.read,
+    useState: (first: unknown) => {
+      const one = slot();
+      one.value ??= first;
+      return [
+        one.value,
+        (next: unknown) => {
+          one.value = next;
+        },
+      ];
+    },
+    useRef: (current: unknown) => {
+      const one = slot();
+      one.value ??= { current };
+      return one.value;
+    },
+    useMemo: (make: () => unknown) => make(),
+    useEffect: (run: () => (() => void) | undefined, deps: unknown[]) => {
+      const one = slot();
+      if (same(one.deps, deps)) return;
+      one.stop?.();
+      one.deps = deps;
+      one.stop = run();
+    },
+  };
+});
 
 const head = sentHead(madeUp.head as unknown as Head);
 const bytes = (text: string) =>
@@ -95,11 +145,12 @@ describe("the record in the page", () => {
     const held: Minutes = new Map(
       [0, 1, 2].map((m) => [m, { places: m, movement: m }]),
     );
-    const next = await loadMinutes(read, "r", long, 2, held, signal).catch(
-      () => null,
-    );
-    // The fourth minute is not in the made-up file.
-    expect(next).toBeNull();
+    // The fourth minute is not in the made-up file: left out, the rest stay.
+    const next = await loadMinutes(read, "r", long, 2, held, signal);
+    expect([...next.keys()]).toEqual([1, 2]);
+    await expect(
+      loadMinutes(read, "r", long, 3, held, signal),
+    ).rejects.toThrow();
     held.set(3, { places: 3, movement: 3 });
     expect([
       ...(await loadMinutes(read, "r", long, 2, held, signal)).keys(),
@@ -168,5 +219,85 @@ describe("the record in the page", () => {
     expect(look(1, 31)).toMatchObject({ number: 81, sure: 60 });
     expect(look(7, 1)).toMatchObject({ kind: "official", color: null });
     expect(look(999, 1)).toMatchObject({ kind: "unknown", side: null });
+  });
+});
+
+describe("a minute that fails", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const one of hooks.slots) one.stop?.();
+    hooks.slots = [];
+  });
+
+  /** Runs the hook as renders would, keeping each wait before a new try. */
+  function mount(bad: string, spoil: () => Response) {
+    const made = route();
+    const state = { broken: true };
+    hooks.read = async (id: string, asset: unknown) => {
+      const { record, minute = 0 } = asset as Query;
+      if (state.broken && `${record}${minute}` === bad) return spoil();
+      return made.read(id, asset);
+    };
+    const waits: { run: () => void; wait: number }[] = [];
+    const later = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      run: (...args: unknown[]) => void,
+      wait = 0,
+      ...args: unknown[]
+    ) => {
+      if (wait < 2_000 || wait > 30_000) return later(run, wait, ...args);
+      waits.push({ run: () => run(...args), wait });
+      return 0;
+    }) as typeof setTimeout);
+    const render = (at: number) => {
+      hooks.next = 0;
+      return useRecord("r", at);
+    };
+    return { render, waits, state };
+  }
+
+  it.each([
+    ["is refused", () => new Response(null, { status: 500 })],
+    ["is out of form", () => new Response("not a part")],
+  ])(
+    "leaves the minute at hand working when its neighbour %s",
+    async (_, spoil) => {
+      const { render, waits, state } = mount("places1", spoil);
+      await vi.waitFor(() => {
+        expect(render(0).record?.present(10).ids).toContain(1);
+      });
+      expect(waits.map((one) => one.wait)).toEqual([2_000]);
+      waits[0]?.run();
+      await vi.waitFor(() => expect(waits).toHaveLength(2));
+      expect(waits[1]?.wait).toBe(8_000);
+      expect(render(0).record).toBeDefined();
+      state.broken = false;
+      waits[1]?.run();
+      await vi.waitFor(() => {
+        expect(render(0).record?.present(65).ids.length).toBeGreaterThan(0);
+      });
+      expect(waits).toHaveLength(2);
+    },
+  );
+
+  it("does not keep a minute whose parts do not fit, and recovers", async () => {
+    // Movement of the other minute: in form by itself, wrong for these places.
+    const other = (
+      madeUp.files as unknown as Record<string, Record<string, string>>
+    ).movement?.["1"];
+    const { render, waits, state } = mount(
+      "movement0",
+      () => new Response(bytes(other ?? "")),
+    );
+    await vi.waitFor(() => {
+      render(0);
+      expect(waits).toHaveLength(1);
+    });
+    expect(render(0).record).toBeUndefined();
+    state.broken = false;
+    waits[0]?.run();
+    await vi.waitFor(() => {
+      expect(render(0).record?.present(10).ids).toContain(1);
+    });
   });
 });

@@ -33,7 +33,8 @@ export type Game = {
   figures: Whose;
   today: Whose;
 };
-export type Minutes = Map<number, { places: unknown; movement?: unknown }>;
+type Minute = { places: unknown; movement?: unknown };
+export type Minutes = Map<number, Minute>;
 
 type Answer = { [key: string]: unknown };
 
@@ -106,9 +107,20 @@ export async function loadGame(
   };
 }
 
+/** The minute at hand, then the one before and the next one. */
+function around(game: Game, at: number): number[] {
+  const count = game.head.parts.places.files;
+  const hand = Math.min(Math.max(0, at), count - 1);
+  return [hand, hand - 1, hand + 1].filter(
+    (minute) => minute >= 0 && minute < count,
+  );
+}
+
 /** The minute at hand, the one before and the next one; the rest is let go.
  * The one before stays for what still shows of it: the trail, a player lost
- * over the edge, going back a few seconds. Movement only for a reader who may have somebody's figures. */
+ * over the edge, going back a few seconds. A neighbour that fails is left out;
+ * the minute at hand failing throws. Movement only for a reader who may have
+ * somebody's figures. */
 export async function loadMinutes(
   read: ReadReplay,
   id: string,
@@ -118,11 +130,7 @@ export async function loadMinutes(
   signal: AbortSignal,
 ): Promise<Minutes> {
   const { head, figures } = game;
-  const count = head.parts.places.files;
-  const first = Math.min(Math.max(0, at), count - 1);
-  const wanted = [first - 1, first, first + 1].filter(
-    (minute) => minute >= 0 && minute < count,
-  );
+  const wanted = around(game, at);
   const moving =
     head.parts.movement && (figures === "all" || figures.length > 0);
   const part = async (name: "places" | "movement", minute: number) =>
@@ -133,18 +141,25 @@ export async function loadMinutes(
       ).arrayBuffer(),
       head,
     );
+  const found = await Promise.allSettled(
+    wanted.map(async (minute) => {
+      const kept = held.get(minute);
+      if (kept) return kept;
+      const [places, movement] = await Promise.all([
+        part("places", minute),
+        moving ? part("movement", minute) : undefined,
+      ]);
+      return { places, movement };
+    }),
+  );
+  if (found[0]?.status !== "fulfilled") throw new Error("No record");
   return new Map(
-    await Promise.all(
-      wanted.map(async (minute) => {
-        const kept = held.get(minute);
-        if (kept) return [minute, kept] as const;
-        const [places, movement] = await Promise.all([
-          part("places", minute),
-          moving ? part("movement", minute) : undefined,
-        ]);
-        return [minute, { places, movement }] as const;
-      }),
-    ),
+    wanted
+      .flatMap((minute, i): [number, Minute][] => {
+        const one = found[i];
+        return one?.status === "fulfilled" ? [[minute, one.value]] : [];
+      })
+      .sort((a, b) => a[0] - b[0]),
   );
 }
 
@@ -161,6 +176,31 @@ export function open(game: Game, held: Minutes): GameRecord {
     paths: { 0: game.paths },
   });
 }
+
+/** The record of what fits together. A minute that does not is not held, so it
+ * is asked for again; without the minute at hand there is no record. */
+function fitting(game: Game, at: number, found: Minutes) {
+  try {
+    return { held: found, record: open(game, found) };
+  } catch {
+    let held: Minutes = new Map();
+    let record: GameRecord | undefined;
+    for (const minute of around(game, at)) {
+      const one = found.get(minute);
+      if (one)
+        try {
+          const next = new Map(held).set(minute, one);
+          record = open(game, next);
+          held = next;
+        } catch {}
+      if (!record) break;
+    }
+    return { held, record };
+  }
+}
+
+/** Milliseconds before a minute that failed is asked for again. */
+const waits = [2_000, 8_000, 30_000];
 
 type PathList = [
   id: number,
@@ -234,15 +274,31 @@ export function useRecord(id: string, now: number) {
   useEffect(() => {
     if (!read || !mine) return;
     const stop = new AbortController();
-    loadMinutes(read, id, mine, minute, kept.current, stop.signal).then(
-      (next) => {
-        if (stop.signal.aborted) return;
-        kept.current = next;
-        setLoaded({ id, record: open(mine, next) });
-      },
-      () => stop.signal.aborted || setLoaded(undefined),
-    );
-    return () => stop.abort();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const get = (tried: number) => {
+      const again = () => {
+        const wait = waits.at(tried);
+        if (wait) timer = setTimeout(get, wait, tried + 1);
+      };
+      loadMinutes(read, id, mine, minute, kept.current, stop.signal)
+        .then((found) => {
+          if (stop.signal.aborted) return;
+          const { held, record } = fitting(mine, minute, found);
+          kept.current = held;
+          setLoaded(record && { id, record });
+          if (held.size < around(mine, minute).length) again();
+        })
+        .catch(() => {
+          if (stop.signal.aborted) return;
+          setLoaded(undefined);
+          again();
+        });
+    };
+    get(0);
+    return () => {
+      stop.abort();
+      clearTimeout(timer);
+    };
   }, [read, id, mine, minute]);
 
   const look = useMemo(() => (mine ? looks(mine) : nothing), [mine]);
