@@ -15,14 +15,14 @@ from test_uprights import _posts, _skater
 
 from vision import panorama
 from vision.contacts import Contact, collect
-from vision.detection import Box, Detector, Player, Scored, describe
+from vision.detection import Box, Detector, Found, Player, describe
 from vision.goal_frame import END_CROPS
 from vision.jersey import palette
 from vision.media import Image
 from vision.uprights import Uprights
 
 
-def _output(height: int, *items: Scored) -> NDArray[np.float32]:
+def _output(height: int, *items: tuple[Box, float]) -> NDArray[np.float32]:
     # Zero grid and unit stride isolate the native box decode from model weights.
     raw = np.zeros((1, 110, 6), np.float32)
     scale = 640 / height
@@ -121,7 +121,10 @@ class ContactsTests(unittest.TestCase):
         native: Image = np.full((1440, 1440, 3), 225, np.uint8)
         self.assertEqual(
             self.detector.find(native, 0.125),
-            [((300, 330, 60, 120), 0.5, "person"), ((100, 330, 60, 120), 0.25, "person")],
+            [
+                ((300, 330, 60, 120), 0.5, "person", False),
+                ((100, 330, 60, 120), 0.25, "person", False),
+            ],
         )
         self.assertEqual([one.score for one in self.detector.find(native, 0.375)], [0.5])
 
@@ -232,7 +235,7 @@ class ContactsTests(unittest.TestCase):
         boxes = [(80 + i % 10 * 120, 470 + i // 10 * 100, 36, 80) for i in range(100)]
         raw = _output(1920, *((box, 0.5) for box in reversed(boxes)))
         self.net.forward.return_value = raw
-        proposals: list[Scored] = []
+        proposals: list[Found] = []
         self.assertEqual(
             self.detector.boxes(native[:, :1440], proposals=proposals), boxes[::-1]
         )

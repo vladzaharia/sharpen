@@ -73,7 +73,8 @@ def collect(
     scale = width / panorama.PANO_SIZE[0]
     candidates: list[Contact] = []
     for tile in proposals.tiles:
-        for (x, y, w, h), score in tile.scored:
+        for one in tile.scored:
+            x, y, w, h = one.box
             if (
                 min(x, tile.width - x - w) <= 2 * scale
                 or min(y, height - tile.top - y - h) <= scale
@@ -92,6 +93,6 @@ def collect(
                     continue
             elif bare and bare(box):
                 continue
-            shared = selected is not None and selected.shared
-            candidates.append(Contact(box, score, strong, selected is not None, shared))
+            shared = one.shared or (selected is not None and selected.shared)
+            candidates.append(Contact(box, one.score, strong, selected is not None, shared))
     return players, filtered, _union(candidates)

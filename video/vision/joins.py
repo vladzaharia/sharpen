@@ -34,7 +34,8 @@ _ACCEPTED = 0.908  # the widest link `crossings.link` makes
 _SURE = {"movement": 2.5, "number": 2.5}
 # How often of 100 two paths that far ahead, or behind, were one skater there.
 # The second best is often right too: a skater's path after the next is theirs.
-# Further behind than the first entry the lead says nothing, and nobody is named.
+# With the same number on both it nearly always is: up to one unit behind, 155 of
+# 166 on fresh games. Further behind the lead says nothing, and nobody is named.
 _CHANCE = {
     "movement": ((-1.0, 0.0, 1.0, 2.0, 3.0), (52.0, 61.0, 82.0, 94.0, 98.0)),
     "number": ((-1.0, 1.0, 2.0), (89.0, 89.0, 95.0)),

@@ -9,7 +9,7 @@ from typing import NamedTuple
 import cv2 as cv
 import numpy as np
 
-from .detection import Box, Detector, Player, Scored, describe
+from .detection import ONE_BODY, Box, Detector, Found, Player, describe, strong
 from .jersey import Palette
 from .media import Image
 from .shape import CANVAS as PANO_SIZE
@@ -21,7 +21,7 @@ class _Tile(NamedTuple):
     top: int
     width: int
     ice: Image
-    scored: list[Scored]
+    scored: list[Found]
 
 
 @dataclass(slots=True)
@@ -109,15 +109,16 @@ def _both(box: Box, other: Box) -> int:
 def one_body(box: Box, other: Box) -> bool:
     """Nearly the same box, as two looks at one skater give it."""
     both = _both(box, other)
-    return both >= 0.75 * (box[2] * box[3] + other[2] * other[3] - both)
+    return both >= ONE_BODY * (box[2] * box[3] + other[2] * other[3] - both)
 
 
-def _distinct(candidates: list[tuple[float, int, Box]]) -> list[tuple[Box, bool]]:
+def _distinct(candidates: list[tuple[float, int, Box, bool]]) -> list[tuple[Box, bool]]:
     # Two boxes on one body are one player, whether a seam or a second guess
     # made them: keep the surer. Two bodies that touch stay two players. A box
-    # that takes in one unlike it may hold two bodies: say so with the box.
+    # that takes in one unlike it may hold two bodies: say so with the box, as the
+    # finder already does of one that it dropped itself.
     kept: dict[Box, bool] = {}
-    for _, _, box in sorted(candidates, reverse=True):
+    for _, _, box, shared in sorted(candidates, reverse=True):
         area = box[2] * box[3]
         for other in kept:
             both, size = _both(box, other), other[2] * other[3]
@@ -125,7 +126,7 @@ def _distinct(candidates: list[tuple[float, int, Box]]) -> list[tuple[Box, bool]
                 kept[other] |= not one_body(box, other)
                 break
         else:
-            kept[box] = False
+            kept[box] = shared
     return list(kept.items())[:24]
 
 
@@ -142,7 +143,8 @@ def players(
     if ice is None:
         return []
     h, w = image.shape[:2]
-    if detector.whole:
+    found = detector.rink(image)
+    if found is not None:
         width, y0, lefts = w, 0, (0,)
     else:
         # A picture on its own answers for itself.
@@ -152,14 +154,17 @@ def players(
     candidates = []
     for left in lefts:
         patch = image[y0:, left : left + width]
-        scored: list[Scored] = []
+        scored: list[Found] = []
         if detector.net is None:
             boxes = detector.boxes(patch)
         else:
-            boxes = detector.boxes(patch, proposals=scored)
+            if found is None:
+                boxes = detector.boxes(patch, proposals=scored)
+            else:
+                boxes, scored = strong(found), found[:96]
             if proposals is not None:
                 proposals.tiles.append(_Tile(left, y0, width, ice, scored))
-        scores = dict(scored)
+        said = {one.box: one for one in scored}
         for a, b, bw, bh in boxes[:64]:
             room = min(a, width - a - bw)
             if (
@@ -173,7 +178,9 @@ def players(
                 continue
             box = left + a, y0 + b, bw, bh
             if _on_ice(box, (w, h), ice):
-                candidates.append((scores.get((a, b, bw, bh), 0.0), room, box))
+                one = said.get((a, b, bw, bh))
+                score, shared = (one.score, one.shared) if one else (0.0, False)
+                candidates.append((score, room, box, shared))
 
     out = []
     for box, shared in _distinct(candidates):
