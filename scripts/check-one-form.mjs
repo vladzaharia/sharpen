@@ -290,7 +290,6 @@ export const WAITING = {
     "web/apps/calendar/training.tsx": 1,
     "web/apps/device/phone.tsx": 2,
     "web/apps/gameday/film.tsx": 1,
-    "web/apps/gameday/game-actions.tsx": 1,
     "web/apps/gameday/game-changes.tsx": 1,
     "web/apps/gameday/review.tsx": 1,
     "web/apps/header-menu.tsx": 1,
