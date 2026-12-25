@@ -912,7 +912,7 @@ describe("Discord game cues", () => {
     const teammate = await click(`${personal}-prep`, peer);
     expect(teammate.text).not.toContain(topics.touch.action);
     expect(teammate.has("My focus")).toBe(false);
-    expect((await click(`${personal}-review`)).has("Game recap")).toBe(false);
+    expect((await click(`${personal}-report`)).has("Game recap")).toBe(false);
     await db((sql) => {
       sql.exec("UPDATE games SET starts_at=starts_at+60 WHERE id='next'");
     });
@@ -978,7 +978,7 @@ describe("Discord game cues", () => {
       seedGame(sql, "t", "later", -3, {});
       sql.exec("UPDATE games SET status='scheduled' WHERE id='later'");
     });
-    const review = await click(`${personal}-review`);
+    const review = await click(`${personal}-report`);
     expect(review.text).toContain("My progress");
     expect(review.text).toContain(topicLesson("touch")?.check);
     const history = await click(review.id("My focus"));
@@ -989,7 +989,7 @@ describe("Discord game cues", () => {
       [me, personal],
       [captain, group],
     ] as const) {
-      const report = await click(`${scope}-review`, id);
+      const report = await click(`${scope}-report`, id);
       expect(report.text.split(topics.support.action)).toHaveLength(2);
       const recap = await click(report.id("Game recap"), id);
       expect(recap.text).toContain("0:55");
@@ -1001,7 +1001,11 @@ describe("Discord game cues", () => {
         expect(report.has("My focus")).toBe(false);
         expect(report.text).not.toContain(topics.touch.name);
       }
-      const old = await click(report.id("Choose a game"), id, keyOf("past"));
+      const old = await click(
+        report.id("Choose a game").replace("-review", "-report"),
+        id,
+        keyOf("past"),
+      );
       expect(old.has("Game recap")).toBe(false);
       expect(old.text).not.toContain("My progress");
       if (scope === personal) {
@@ -1046,7 +1050,7 @@ describe("Discord game cues", () => {
       read(sql, "next", 12, "support", 1, 0);
       read(sql, "next", 24, "touch", 0, 0);
     });
-    const review = await click(`${personal}-review`);
+    const review = await click(`${personal}-report`);
     expect(review.text).toContain("My progress");
     expect(
       review.options("Choose a finding").find((o) => o.default)?.value,
@@ -1072,7 +1076,7 @@ describe("Discord game cues", () => {
       record(sql, "next");
       read(sql, "next", 22, "support", 1);
     });
-    const review = await click(`${personal}-review`);
+    const review = await click(`${personal}-report`);
     expect(review.text).toContain("My progress");
     expect(review.has("Wrong player?")).toBe(false);
     expect(review.has("Game recap")).toBe(false);
@@ -1084,7 +1088,7 @@ describe("Discord game cues", () => {
     expect((await click(review.id("My focus"), peer)).text).toContain(
       "unavailable",
     );
-    expect((await click(`${group}-review`, captain)).text).not.toContain(
+    expect((await click(`${group}-report`, captain)).text).not.toContain(
       "My progress",
     );
     await click(saved.id("Clear my focus"));
@@ -1098,7 +1102,7 @@ describe("Discord game cues", () => {
       [me, personal],
       [alternate, group],
     ] as const) {
-      const report = await click(`${scope}-review`, id);
+      const report = await click(`${scope}-report`, id);
       expect(report.has("Game recap")).toBe(true);
       expect(report.has("Wrong player?")).toBe(false);
       expect(report.has("My focus")).toBe(false);
@@ -1128,7 +1132,7 @@ describe("The review's own picture", () => {
   };
 
   it("draws the clip from its still, and stands without a picture when there is none", async () => {
-    expect((await review()).text).toContain("Reviews");
+    expect((await review()).text).toContain("### ");
     expect(await stored()).not.toContain('"face":"clip"');
     await db((sql) => {
       sql.exec(
@@ -1405,7 +1409,7 @@ describe("Focus examples", () => {
     await click(initial.id("Use this plan"));
     const plan = () => db((sql) => honeView(sql, actor()).practice);
     const before = await plan();
-    const review = await click(`${personal}-review`);
+    const review = await click(`${personal}-report`);
     const choice = await click(review.id("My focus"));
     const session = await click(choice.id("OnIce session"));
     const preview = await click(session.id("Use this plan"));
@@ -1502,12 +1506,12 @@ describe("Focus examples", () => {
     const report = await click(`${personal}-coaching`);
     const page = await click(report.id("My focus"));
     expect(page.text).toContain(fact);
-    const review = await click(`${personal}-review`);
+    const review = await click(`${personal}-report`);
     const fromGame = await click(review.id("My focus"));
     expect(fromGame.text).toContain(fact);
     expect(fromGame.url("Open game").pathname).toMatch(/\/past$/);
     link(fromGame, "Animated lesson", "2", "2s");
-    expect((await click(`${group}-review`, captain)).text).not.toContain(fact);
+    expect((await click(`${group}-report`, captain)).text).not.toContain(fact);
     expect(page.text).toContain(card.lesson.cue);
     expect(page.text).not.toMatch(/Reviewed|unclear/);
     link(page, "All examples", "focus", card.id);

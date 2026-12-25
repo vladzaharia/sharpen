@@ -250,13 +250,14 @@ export function training(
       // The plan's own list also names its drills, "drill:4.2s".
       const [chosen = "", one] = (c.value ?? "").split(":");
       check(chosen === "drill" ? one : MORE.includes(chosen));
-      const to = chosen === "reviews" ? "review" : chosen;
-      // The review opens where its own button does.
-      const overall =
-        chosen === "review" &&
-        (reviewButton(c) as { custom_id?: string } | undefined)?.custom_id
-          ?.split(":")
-          .at(-1) === "overall";
+      const to =
+        chosen === "reviews"
+          ? "review"
+          : chosen === "practice"
+            ? "drill"
+            : chosen;
+      // These carry the argument the button of the same name would.
+      const whole = ["reviews", "report", "focus", "practice"].includes(chosen);
       return training(
         {
           ...context,
@@ -269,11 +270,11 @@ export function training(
             ...(["log", "shared", "library"].includes(chosen) && {
               arg: chosen !== "library" && c.arg ? "0_p" : undefined,
             }),
-            ...(one && { arg: chosen === "reviews" ? one : `${one}_p` }),
-            ...(overall && { arg: "overall" }),
-            ...(chosen === "focus" && {
-              arg: (suggestedFocus(c) || undefined)?.id,
-            }),
+            ...(one && { arg: whole ? one : `${one}_p` }),
+            ...(chosen === "focus" &&
+              !one && {
+                arg: (suggestedFocus(c) || undefined)?.id,
+              }),
             // These open on the side the player is on.
             ...((chosen === "away" || chosen === "develop") && {
               arg: trainingPosition(c.data, c.staff),

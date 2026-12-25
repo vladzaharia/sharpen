@@ -82,6 +82,7 @@ export const fact = (emoji: EmojiName, label: string, value: string) =>
 export const LINK: Partial<Record<Action, EmojiName | false>> = {
   week: false,
   howto: "drill",
+  watch: "hone_plus",
   site: "venue",
   guide: "rink",
   session: "blade",
@@ -138,7 +139,8 @@ export const ACTIONS = {
   calendar: ["Calendar", "plain"],
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
-  myreview: ["Reviews", "plain"],
+  myreview: ["My review", "plain"],
+  watch: ["Watch it", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
   anotherdrill: ["Another", "plain"],
@@ -281,6 +283,7 @@ export type Action = keyof typeof ACTIONS;
 
 /** Drawn with words alone, whatever the same id carries elsewhere. */
 const PLAIN: ReadonlySet<Action> = new Set([
+  "myreview",
   "in",
   "maybe",
   "out",

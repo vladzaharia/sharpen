@@ -457,7 +457,7 @@ describe("Private training in Discord", () => {
       "Barn Owls",
     );
     expect((await click(menu, me, "library")).text).toContain("70 drills");
-    expect((await click(`${personal}-review`)).text).toContain(
+    expect((await click(`${personal}-report`)).text).toContain(
       "Review unavailable",
     );
     await db((sql) => {
@@ -1803,7 +1803,7 @@ describe("Review and game prep", () => {
     expect((await filmList(await click(personal))).has("Game replays")).toBe(
       true,
     );
-    expect((await click(`${personal}-review`)).has("Watch replay")).toBe(false);
+    expect((await click(`${personal}-report`)).has("Watch replay")).toBe(false);
     await db((sql) => {
       sql.exec(
         `UPDATE hone_jobs SET ends_at=starts_at+3600, coverage='{"replay":{"parts":180,"mapped":true}}' WHERE id=?`,
@@ -1819,7 +1819,10 @@ describe("Review and game prep", () => {
       appLink(await filmList(home, member), "Game replays", path, {
         section: "replays",
       });
-      const review = await click(home.id(label), member);
+      const review = await click(
+        home.id(label).replace("-review", "-report"),
+        member,
+      );
       appLink(review, "Watch replay", path, {
         section: "replays",
         game: `game-${filmJob}`,
@@ -1857,7 +1860,7 @@ describe("Review and game prep", () => {
           "Game replays",
         ),
       ).toBe(false);
-      expect((await click(`${scope}-review`, member)).has("Watch replay")).toBe(
+      expect((await click(`${scope}-report`, member)).has("Watch replay")).toBe(
         false,
       );
     }
@@ -1891,7 +1894,12 @@ describe("Review and game prep", () => {
     });
     const training = `tm:me:${team}:film`;
     const stats = await click(training, me, undefined, 0);
-    const review = await click(stats.id("Reviews"), me, undefined, 0);
+    const review = await click(
+      stats.id("Reviews").replace("-review", "-report"),
+      me,
+      undefined,
+      0,
+    );
     for (const page of [
       stats,
       review,
@@ -1922,8 +1930,8 @@ describe("Review and game prep", () => {
     });
     for (const page of [
       await click(training, peer, undefined, 0),
-      await click(`${personal}-review`, peer),
-      await click(`${staff}-review`, captain),
+      await click(`${personal}-report`, peer),
+      await click(`${staff}-report`, captain),
     ]) {
       expect(page.has("Shift chart")).toBe(false);
       expect(page.text).not.toMatch(
@@ -1941,7 +1949,7 @@ describe("Review and game prep", () => {
         '$.offensive',0)
         WHERE person_id='p0'`);
     });
-    for (const id of [`${personal}-review`, `tm:me:${team}:film`]) {
+    for (const id of [`${personal}-report`, `tm:me:${team}:film`]) {
       const page = await click(id, me, undefined, 0);
       expect(page.text).toContain("1:40 on ice · 1 shift · 1:40 longest");
       expect(page.text).toContain("**Located time** · Offensive 0%");
@@ -1955,7 +1963,7 @@ describe("Review and game prep", () => {
       sql.exec(`UPDATE game_film SET report=json_set(report,
         '$.url','https://skyblue-hockey.pages.dev/2030-01-01/2/') WHERE person_id='p0'`);
     });
-    for (const id of [`${personal}-review`, `tm:me:${team}:film`]) {
+    for (const id of [`${personal}-report`, `tm:me:${team}:film`]) {
       const page = await click(id, me, undefined, 0);
       expect(page.has("Shift chart")).toBe(false);
       expect(page.text).not.toMatch(/1:40 on ice|Located time/);
@@ -1970,7 +1978,7 @@ describe("Review and game prep", () => {
       sql.exec("UPDATE hone_reads SET metric='press2' WHERE metric='touch'");
     });
     await build("1s");
-    const review = await click(`${personal}-review`);
+    const review = await click(`${personal}-report`);
     for (const key of ["support", "press2"]) {
       const finding = await choose(review, "Choose a finding", me, key);
       const drill = await choose(finding, "Practice a drill", me, "1.3s");
@@ -1994,7 +2002,7 @@ describe("Review and game prep", () => {
         UPDATE game_film SET report=json_set(report,'$.role','goalie') WHERE person_id='p0'`);
     });
     await build("1s");
-    const review = await click(`${personal}-review`);
+    const review = await click(`${personal}-report`);
     for (const page of [
       review,
       await click(`tm:me:${team}:film`, me, undefined, 0),
@@ -2092,7 +2100,12 @@ describe("Review and game prep", () => {
     await seed();
     await db(film);
     const home = await click(personal);
-    const review = await click(home.id("Reviews"), me, undefined, 0);
+    const review = await click(
+      home.id("Reviews").replace("-review", "-report"),
+      me,
+      undefined,
+      0,
+    );
     expect(review.type).toBe(4);
     expect(review.text).toContain("My cue");
     expect(review.text).toContain("Wall receptions");
@@ -2164,7 +2177,7 @@ describe("Review and game prep", () => {
     expect(latest.has("Shift chart")).toBe(false);
     const old = await click(latest.id("Older review"), me, undefined, 0);
     expect(old.has("Shift chart")).toBe(false);
-    const review = await click(old.id("Reviews"));
+    const review = await click(old.id("Reviews").replace("-review", "-report"));
     expect(review.text).toContain("Lakers");
     expect(review.has("Shift chart")).toBe(false);
     expect(review.has("Watch replay")).toBe(false);
@@ -2176,7 +2189,7 @@ describe("Review and game prep", () => {
   it("abstains on a stale review after evidence replacement, team or server switch and loss of rank", async () => {
     await seed();
     await db(film);
-    const review = await click(`${personal}-review`);
+    const review = await click(`${personal}-report`);
     const confirm = await click(review.id("Wrong player?"));
     const submit = confirm.id("Report mismatch");
     await db((sql) => {
@@ -2192,7 +2205,7 @@ describe("Review and game prep", () => {
       sql.exec("UPDATE team_hone SET enabled=1");
       sql.exec("INSERT INTO server_hone(id,enabled) VALUES (1,0)");
     });
-    expect((await click(`${personal}-review`)).text).toContain(
+    expect((await click(`${personal}-report`)).text).toContain(
       "Review unavailable",
     );
     await db((sql) => {
@@ -2405,7 +2418,7 @@ describe("Player review positions in Discord", () => {
       "Wall receptions",
     );
     expect(switcher).toContain("-review");
-    const review = await click(switcher);
+    const review = await click(switcher.replace("-review", "-report"));
     expect(review.type).toBe(7);
     expect(review.text).toContain("Wall receptions");
     expect(review.text).not.toMatch(/Goalie|Private partner cue/);
@@ -2441,7 +2454,7 @@ describe("Player review positions in Discord", () => {
     expect((await click(sample.id("Back to review"))).text).toContain("My cue");
     expect((await click(review.id("Training"))).text).toBe(hub.text);
     // The existing stats menu opens the same dated, attributed finding.
-    const dated = await click(`${personal}-review:${keyOf("past")}`);
+    const dated = await click(`${personal}-report:${keyOf("past")}`);
     expect(dated.text).toContain("My cue");
     expect(await state()).toEqual(before);
     expect((await click(staff, captain)).has("Skater reviews")).toBe(false);
@@ -2469,7 +2482,9 @@ describe("Player review positions in Discord", () => {
       "goalie",
     );
     const saved = await state();
-    const review = await click(home.id("Skater reviews"));
+    const review = await click(
+      home.id("Skater reviews").replace("-review", "-report"),
+    );
     const confirm = await click(review.id("Wrong player?"));
     expect((await click(confirm.id("Back"))).text).toBe(review.text);
     const stale = confirm.id("Report mismatch");
@@ -2478,7 +2493,9 @@ describe("Player review positions in Discord", () => {
       sql.exec("UPDATE hone_reads SET observed=1 WHERE metric='touch'"),
     );
     expect((await click(stale)).text).toContain("Review changed");
-    const updated = await click(home.id("Skater reviews"));
+    const updated = await click(
+      home.id("Skater reviews").replace("-review", "-report"),
+    );
     const submit = (await click(updated.id("Wrong player?"))).id(
       "Report mismatch",
     );
@@ -2570,7 +2587,9 @@ describe("Player review positions in Discord", () => {
       "skater",
     );
     const before = await state();
-    const overall = await click(hub.id("Reviews"));
+    const overall = await click(
+      hub.id("Reviews").replace("-review", "-report"),
+    );
     expect(overall.control("Choose a game").options).toHaveLength(2);
     const goalie = await click(overall.id("Goalie reviews"));
     expect(goalie.text).toContain("Net cue");
@@ -2593,7 +2612,9 @@ describe("Player review positions in Discord", () => {
       "goalie",
     );
     expect((await click(netFocus.id("Back to review"))).text).toBe(goalie.text);
-    const back = await click(goalie.id("Skater reviews"));
+    const back = await click(
+      goalie.id("Skater reviews").replace("-review", "-report"),
+    );
     expect(back.text).toBe(overall.text);
     expect(await state()).toEqual(before);
     const goalieHome = await choose(
@@ -2790,7 +2811,7 @@ describe("Private scrimmages in Discord", () => {
     );
     const own = await choose(mine, jerseys, peer, "1");
     expect(own.text).toContain("Your jersey");
-    const recap = await click(`${personal}-review`, peer);
+    const recap = await click(`${personal}-report`, peer);
     const date = recap
       .control("Choose a game")
       .options?.find((o) => o.label === "Scrimmage");

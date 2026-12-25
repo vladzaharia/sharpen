@@ -28,7 +28,7 @@ import { button, check, type Training } from "./discord-controls";
 import { focusOptions } from "./discord-focus";
 import { drawn, drillValue } from "./discord-library";
 import { sessionMenu } from "./discord-plan";
-import { reviewButton } from "./discord-review";
+import { latestClips, reviewButton } from "./discord-review";
 import { currentFocus } from "./focus-cues";
 import { clipSources } from "./practice-reads";
 
@@ -57,6 +57,8 @@ export const MORE = [
   "focus",
   "review",
   "reviews",
+  "report",
+  "practice",
   "film",
   "drills",
   "scrimmages",
@@ -174,10 +176,21 @@ function plusMore(c: Training) {
     !c.actor.review &&
     (focusOptions(c).cards.length || learning?.recap);
   const current = currentFocus(c.data, false);
+  const film = latestClips(c);
   const plan = practice.plan;
   const on = plan?.on || c.data.next?.startsAt;
   return [
-    ...(reviewButton(c) ? [{ label: "Reviews", value: "review" }] : []),
+    ...(reviewButton(c)
+      ? [
+          {
+            label: "My review",
+            value: "review",
+            ...(film && {
+              note: `${counted(film.count, "clip")} from ${film.day}`,
+            }),
+          },
+        ]
+      : []),
     ...(focus
       ? [{ label: "My focus", value: "focus", note: current?.card.title }]
       : []),
@@ -229,14 +242,15 @@ export function home(
   const hasPlus = !!c.data.plus && !c.staff;
   // The first screen of a player with Hone+.
   const plusHome = hasPlus && !drillsView;
+  // The newest game; the games taken together are under its "More".
   const review =
     plusHome && reviewButton(c)
-      ? press(
-          "myreview",
-          (reviewButton(c) as { custom_id: string }).custom_id,
-          { look: "main" },
-        )
+      ? press("myreview", c.id("review"), { look: "main" })
       : undefined;
+  const film = plusHome ? latestClips(c) : undefined;
+  const fromFilm = film
+    ? `\n${fact("hone_plus", `From ${film.day}`, counted(film.count, "clip"))}`
+    : "";
   const drillList = [
     {
       label: "My plan",
@@ -333,10 +347,11 @@ export function home(
     return answerTo(
       c.context,
       view({
+        ...(film?.picture && { picture: film.picture }),
         body: [
           ...choose,
           ...whose,
-          text(`### ${focus ?? "No ice on your calendar"}`),
+          text(`### ${focus ?? "No ice on your calendar"}${fromFilm}`),
           row(buttons as unknown as Buttons),
           ...(rest as never[]),
         ],
@@ -389,7 +404,7 @@ export function home(
       body: [
         ...choose,
         ...whose,
-        text(words),
+        text(`${words}${fromFilm}`),
         ...(focus
           ? []
           : [text(`${textEmoji("game")} ${escapeMarkdown(next.title)}`)]),
