@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import io
+import itertools
 import json
 import tempfile
 import traceback
@@ -14,8 +15,8 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from livebarn import LiveBarn, LiveBarnError, Quote, plan_blocks
-from livebarn.transport import API_BASE, API_HOST, Session
+from livebarn import Limits, LiveBarn, LiveBarnError, Quote, plan_blocks
+from livebarn.transport import API_BASE, API_HOST, Session, _chunks
 from watch_stub import BEARER, Verifier, signed_in
 
 FILE = b"\x00\x00\x00\x18ftypisom" + bytes(64)
@@ -71,7 +72,7 @@ class LiveBarnTests(unittest.TestCase):
         self.verifier = Verifier()
         self.usage: dict[str, object] = {"used": 210}
         self.plan: dict[str, object] = {"name": "Premium Monthly", "minutes": 300}
-        self.sheets = [{"name": SURFACE, "id": 12, "venueId": 1}]
+        self.sheets: list[dict[str, object]] = [{"name": SURFACE, "id": 12, "venueId": 1}]
         self.venues: list[dict[str, object]] = [
             {
                 "name": VENUE,
@@ -144,6 +145,10 @@ class LiveBarnTests(unittest.TestCase):
 
     def quote(self) -> Quote:
         return self.client.quote(VENUE, SURFACE, START, END)
+
+    def limited(self, limits: Limits) -> LiveBarn:
+        self.verifier = Verifier()
+        return LiveBarn(signed_in(), limits=limits)
 
     def download_error(
         self, quote: Quote, code: str, *, limit: int = 90, max_bytes: int = 4096
@@ -384,6 +389,74 @@ class LiveBarnTests(unittest.TestCase):
             b'{"streams":[{"duration":"1800","nb_read_packets":"3000","nb_frames":"54000"}]}'
         )
         self.assertEqual(self.download_error(self.quote(), "incomplete").charged_minutes, 30)
+
+    def test_a_listed_picture_gives_the_size_before_any_charge(self) -> None:
+        self.assertIsNone(self.quote().listed_bytes)
+        for listed, rate in [
+            ([{"bitrate": 2_560_000}, {"bitrate": 12_144_000}], 12_144_000),
+            ([{"bitrate": "12144000"}, {"bitrate": True}, {"bitrate": 10**12}, None], None),
+            ({"bitrate": 1}, None),
+        ]:
+            self.sheets[0]["renditions"] = listed
+            self.assertEqual(self.quote().bit_rate, rate)
+        self.sheets[0]["renditions"] = [{"bitrate": 12_144_000}]
+        self.assertEqual(self.quote().listed_bytes, (2_732_400_000,) * 3)
+
+    def test_another_caller_states_its_own_limits(self) -> None:
+        self.assertEqual(Limits(), Limits(2 * 1024**3, 8 * 1024**3, 600, ()))
+        big = 3 * 1024**3
+        self.file_response = response(FILE, mime="video/mp4", length=big)
+        error = self.download_error(self.quote(), "too_large", max_bytes=8 * 1024**3)
+        self.assertEqual(error.charged_minutes, 30)
+        self.usage["used"] = 210
+        self.file_count = 0
+        self.file_response = response(FILE, mime="video/mp4", length=big)
+        self.client = self.limited(Limits(4 * 1024**3, 16 * 1024**3, None))
+        # Its length is accepted now. The stub then ends early.
+        self.download_error(self.quote(), "incomplete", max_bytes=16 * 1024**3)
+        self.usage["used"] = 210
+        self.download_error(self.quote(), "too_large", max_bytes=16 * 1024**3 + 1)
+
+    def test_a_slow_file_ends_only_for_a_caller_with_a_whole_time(self) -> None:
+        def read(seconds: int | None) -> bytes:
+            with patch("livebarn.transport.time.monotonic", side_effect=itertools.count(0, 601)):
+                return b"".join(_chunks(response(FILE), 4096, seconds))
+
+        self.assertEqual(read(None), FILE)
+        with self.assertRaisesRegex(LiveBarnError, "unavailable"):
+            read(600)
+
+    def test_a_paid_file_is_read_again_and_never_charged_again(self) -> None:
+        self.client = self.limited(Limits(waits=(5, 15)))
+        for broken in (
+            response(FILE, mime="video/mp4", length=len(FILE) + 1),
+            response(b"", status=503),
+        ):
+            self.usage["used"] = 210
+            self.log.clear()
+            self.file_count = 0
+            self.file_response = broken
+            with patch("livebarn.client.sleep") as wait:
+                files = self.client.download(self.quote(), self.folder, max_minutes=90)
+            wait.assert_called_once_with(5)
+            self.assertEqual(files[0].path.read_bytes(), FILE[:-1] + bytes([2]))
+            self.assertEqual(sum(method == "PUT" for method, _ in self.log), 3)
+            self.assertEqual(self.client.charged_minutes, 90)
+
+    def test_an_uncertain_charge_is_never_repeated(self) -> None:
+        self.client = self.limited(Limits(waits=(5, 15)))
+        self.put_error = OSError()
+        with patch("livebarn.client.sleep") as wait:
+            self.assertTrue(self.download_error(self.quote(), "unavailable").uncertain)
+        wait.assert_not_called()
+        self.assertEqual(sum(method == "PUT" for method, _ in self.log), 1)
+
+    def test_the_debit_is_known_after_the_owner_stops_it(self) -> None:
+        self.probe.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.client.download(self.quote(), self.folder, max_minutes=90)
+        self.assertEqual((self.client.charged_minutes, self.client.uncertain), (30, False))
+        self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_cannot_run_without_local_probe_or_signed_in_session(self) -> None:
         for value in [Session(), BEARER]:
