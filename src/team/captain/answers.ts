@@ -7,9 +7,12 @@ import {
   PLAYER_REMOVE,
 } from "../../copy";
 import { answerWord } from "../../core/answers";
+import { clock, gameDateTime, weekdayOf } from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import {
+  F,
   fact,
+  form,
   list,
   name,
   type Part,
@@ -18,14 +21,20 @@ import {
   row,
   text,
 } from "../../discord/parts";
-import { webUrl } from "../../discord-layout";
+import { escapeMarkdown, webUrl } from "../../discord-layout";
 import { privateReply } from "../../discord-ui";
 import { InputError } from "../../errors";
 import { ruleKey } from "../../mobile/model";
 import type { Message } from "../../protocol";
 import { answerForPlayer } from "../answer-for";
-import { type Answer, answersFor, noReply } from "../availability";
-import { type CardGame, people, rankRoles, teamMemberIds } from "../card";
+import { ANSWERS, type Answer, answersFor, noReply } from "../availability";
+import {
+  type CardGame,
+  GAME_SQL,
+  people,
+  rankRoles,
+  teamMemberIds,
+} from "../card";
 import { contactLimits } from "../contact";
 import type { TeamContext, TeamHandler } from "../discord";
 import { AnswerAnywayError, eligibility, suspendedAmong } from "../eligibility";
@@ -33,6 +42,7 @@ import { captainSeat, standing } from "../game-discord";
 import { removable } from "../manual-player";
 import { lastNudges, nudgeable, queueNudge } from "../nudges";
 import { phoneFor } from "../phone";
+import { personOf } from "../positions";
 import { gameSeasonStarted } from "../posts";
 import { rulebooksOn } from "../rules/books/team";
 import { seasonKey } from "../rules/resolve";
@@ -42,7 +52,10 @@ import { allowed, gid, isOpen, nowSeconds, partView, show, when } from "./part";
 
 /** A row of the list under the roll that only the waitlist and the maximum need. */
 export type Seats = (context: TeamContext, game: CardGame) => Part | undefined;
-type Roll = { done?: string; seats?: Seats };
+type Roll = { done?: string; seats?: Seats; from?: number };
+
+/** What Discord takes in one list. */
+const NAMES = 25;
 
 const RANK = { none: 0, maybe: 1, out: 2, in: 3 } as const;
 
@@ -104,6 +117,7 @@ function answerForPick(
   context: TeamContext,
   game: CardGame,
   roll: ReturnType<typeof read>,
+  from = 0,
 ): Part[] {
   const pickable = roll.members
     .filter((id) =>
@@ -114,12 +128,28 @@ function answerForPick(
         RANK[roll.status(a)] - RANK[roll.status(b)] ||
         roll.who(a).localeCompare(roll.who(b)),
     );
+  const start = from < pickable.length ? from : 0;
+  const next = start + NAMES < pickable.length ? start + NAMES : 0;
+  const more =
+    pickable.length > NAMES
+      ? [
+          text(captainWords.namesFit(NAMES)),
+          row([
+            press("more", gid(game.id, `names:${next}`), {
+              label: next
+                ? captainWords.otherNames(pickable.length - next)
+                : captainWords.firstNames(NAMES),
+              look: "plain",
+            }),
+          ]),
+        ]
+      : [];
   return pickable.length
     ? [
         pick(
           gid(game.id, "for"),
           captainWords.answerFor,
-          pickable.map((id) => ({
+          pickable.slice(start, start + NAMES).map((id) => ({
             label: roll.who(id),
             value: id,
             note:
@@ -128,6 +158,7 @@ function answerForPick(
                 : ANSWER_WORDS[roll.status(id) as Answer],
           })),
         ),
+        ...more,
       ]
     : [];
 }
@@ -136,7 +167,7 @@ function answerForPick(
 export function rollView(
   context: TeamContext,
   game: CardGame,
-  { done, seats }: Roll = {},
+  { done, seats, from }: Roll = {},
 ): Message {
   const { core } = context;
   const sql = core.storage.sql;
@@ -195,7 +226,7 @@ export function rollView(
             ]),
           ]
         : []),
-      ...(open ? answerForPick(context, game, roll) : []),
+      ...(open ? answerForPick(context, game, roll, from) : []),
       ...(extra ? [extra] : []),
     ],
   });
@@ -322,7 +353,7 @@ function askAnyway(
 
 /** An answer for somebody; one the league may not like is asked about first. */
 export const answerFor =
-  (status: Answer, seats: Seats, anyway = false): TeamHandler =>
+  (status: Answer, seats: Seats, anyway = false, late = false): TeamHandler =>
   (context) => {
     const { core, i, target } = context;
     // A redelivered interaction replays its first reply and writes nothing more.
@@ -356,6 +387,7 @@ export const answerFor =
         const result = answerForPlayer(core, seat.who, game, nowSeconds(), {
           personId: target.arg,
           status,
+          ...(late && { late }),
           ...(typeof shown === "string" ? { anyway: true, hash: shown } : {}),
         });
         core.storage.kv.delete(key);
@@ -418,3 +450,57 @@ export const remindAll =
       return show(context, rollView(context, game, { done, seats }));
     });
   };
+
+/** A player's message read as their answer: the next game of theirs the Captain writes for, or nothing. */
+export function takeAnswer(context: TeamContext, teamIds: string[]) {
+  const sql = context.core.storage.sql;
+  const data = context.i.data;
+  const message = data?.resolved?.messages?.[data.target_id ?? ""];
+  const person = personOf(sql, message?.author?.id ?? "");
+  const seat = standing(context, context.actor);
+  if (!message || !person || !seat) return;
+  const now = nowSeconds();
+  const game = sql
+    .exec<{ id: string }>(
+      "SELECT id FROM games WHERE status = 'scheduled' AND starts_at > ? ORDER BY starts_at",
+      now,
+    )
+    .toArray()
+    .map((row) =>
+      sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, row.id).one(),
+    )
+    .find(
+      (one) =>
+        teamIds.includes(one.team_id) &&
+        isOpen(one, now) &&
+        seat.who.onTeam(one.team_id, person),
+    );
+  if (!game) return;
+  const who =
+    people(sql, game.team_id).get(person)?.name.split(" ")[0] ?? "Player";
+  const sent = message.timestamp
+    ? `, ${clock(Math.floor(Date.parse(message.timestamp) / 1000), game.time_zone)}`
+    : "";
+  const day = weekdayOf(gameDateTime(game.starts_at, game.time_zone));
+  return form(
+    gid(game.id, `take-submit:${person}`),
+    captainWords.takeTitle(
+      who,
+      `${day} ${clock(game.starts_at, game.time_zone)}`,
+    ),
+    [
+      F.say(
+        `**${name(who)}${sent}**\n${escapeMarkdown(message.content?.slice(0, 1000) ?? "")}`,
+      ),
+      F.choose(
+        "a",
+        captainWords.takeAnswer,
+        [
+          ...ANSWERS.map((one) => ({ label: ANSWER_WORDS[one], value: one })),
+          { label: "Late", value: "late" },
+        ],
+        captainWords.takeAbout(who),
+      ),
+    ],
+  );
+}

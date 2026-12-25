@@ -67,6 +67,7 @@ import {
   teamMemberIds,
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
+import { unknownControl } from "./discord-controls";
 import { refusalRows } from "./dm";
 import { DUTIES, type Duty } from "./duties";
 import type { IssuesError } from "./eligibility";
@@ -1791,7 +1792,29 @@ const confirmCancel: TeamHandler = (context) => {
 };
 
 /** `tm:game:<gameId>:<action>` of Manage Game, by action. */
+/** The roll with the next names in the list to answer for somebody. */
+const moreNames: TeamHandler = (context) => {
+  const checked = allowed(context, context.target.subject);
+  if ("error" in checked) return checked.error;
+  return update(
+    rollView(context, checked.game, {
+      seats: seatSelect,
+      from: Number(context.target.arg) || 0,
+    }),
+  );
+};
+
+/** The answer a Captain read from a player's message; Late is In and arriving late. */
+const takeSubmit: TeamHandler = (context) => {
+  const picked = modalValue(context.i, "a")?.values?.[0];
+  const status = picked === "late" ? "in" : ANSWERS.find((a) => a === picked);
+  if (!status) throw unknownControl();
+  return answerFor(status, seatSelect, false, picked === "late")(context);
+};
+
 export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  names: moreNames,
+  "take-submit": takeSubmit,
   manage: tabHandler("answers"),
   restore: askRestore,
   "restore-confirm": confirmRestore,

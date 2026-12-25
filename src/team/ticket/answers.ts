@@ -1,5 +1,5 @@
 /** What one player sees after a press on the ticket, when the ticket itself cannot say it. */
-import { NOTE_TIMING_CHOICES, ordinal } from "../../copy";
+import { captainWords, NOTE_TIMING_CHOICES, ordinal } from "../../copy";
 import {
   alert,
   type Buttons,
@@ -27,12 +27,24 @@ const nth = (place: number) => NTH.split(" ")[place - 1] ?? ordinal(place);
 
 type Day = Pick<CardGame, "starts_at" | "time_zone">;
 
-export const waitlisted = (game: Day, place: number, leave: string) =>
+export const waitlisted = (
+  game: Day,
+  place: number,
+  leave: string,
+  /** Said to a goalie: who is in net. */
+  nets?: { max: number; names: string[] },
+) =>
   only(
     sentence({
       mark: "waitlist",
-      say: `You are ${nth(place)} on the waitlist for ${gameDay(game)}`,
-      note: "If a spot opens it is yours, and you get a message",
+      say: `${nets ? `${captainWords.netsFull(nets.max)}. ` : ""}You are ${nth(place)} on the waitlist for ${gameDay(game)}`,
+      note: nets
+        ? captainWords.haveNets(
+            list(nets.names),
+            nets.names.length,
+            gameDay(game),
+          )
+        : "If a spot opens it is yours, and you get a message",
       buttons: [press("leavelist", leave)],
     }),
   );

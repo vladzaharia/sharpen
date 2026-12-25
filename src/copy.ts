@@ -2244,6 +2244,20 @@ export const NOTE_OFFLINE = "No signal. Try again.";
 
 /** A Captain's game in Discord. */
 export const captainWords = {
+  namesFit: (count: number) => `${count} names fit in one list`,
+  otherNames: (count: number) => `The other ${count}`,
+  firstNames: (count: number) => `The first ${count}`,
+  netsFull: (max: number) =>
+    max === 1
+      ? "The net is taken"
+      : max === 2
+        ? "Both goalies are set"
+        : `All ${max} goalie spots are taken`,
+  haveNets: (names: string, count: number, day: string) =>
+    `${names} ${count === 1 ? "has the net" : "have the nets"} on ${day}`,
+  takeTitle: (who: string, when: string) => `${who}'s answer for ${when}`,
+  takeAnswer: "Answer",
+  takeAbout: (who: string) => `${who} gets a line that you did this`,
   subs: (day: string) => `Subs for ${day}`,
   head: (count: number, day: string, silent: number) =>
     `${count} in for ${day}${silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
