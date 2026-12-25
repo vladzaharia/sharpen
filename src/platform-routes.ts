@@ -176,7 +176,7 @@ async function appVersions(env: Env): Promise<AppVersion[]> {
               : null
             : (released[index] ?? null),
         seenAt: last ? last.seen_at : null,
-        typed: Boolean(last?.typed),
+        typed: last ? Boolean(last.typed) : false,
       };
     }),
   );
