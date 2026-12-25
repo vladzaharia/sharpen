@@ -116,13 +116,9 @@
     height: 100%;
     overflow: visible;
   }
-  .stride-skates__line,
-  .stride-skates__oldline {
+  .stride-skates__line {
     stroke-width: 4;
     stroke-linejoin: round;
-  }
-  .stride-skates__oldline {
-    opacity: 0.55;
   }
   .stride-skates__gone {
     stroke-width: 2;
