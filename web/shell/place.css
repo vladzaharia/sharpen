@@ -59,6 +59,20 @@
         var(--bell, 0px)
       );
     }
+    /* On the bench a low band has its action on the same line. */
+    .shell-place[data-low]:is(
+        [data-app="sharpening"]
+          .shell-shell:is(:not([data-wing]), [data-wing="none"])
+          *
+      )
+      .ui-band__action {
+      margin-inline-end: calc(
+        max(var(--header-edge, 8px), env(safe-area-inset-right)) +
+        min(2rem, 38px) +
+        16px +
+        var(--bell, 0px)
+      );
+    }
   }
   /* On Front Office's phone a name stands at one height, with a fact under it or without. */
   @media (max-width: 47.99em) {

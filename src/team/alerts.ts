@@ -81,7 +81,7 @@ import { captainSeat, type Standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { ISSUE_EMOJI } from "./issues-view";
 import { JOIN_POST } from "./join-post";
-import { JOIN_DAYS, type JoinRow, joinHeld, joinPostId } from "./join-requests";
+import { JOIN_DAYS, joinHeld, joinPostId, joinsToPost } from "./join-requests";
 import { onGameMerged } from "./league/game-merged";
 import { chooseSheet } from "./league/sheet";
 import { onIce } from "./lineup-slots";
@@ -2311,11 +2311,7 @@ function pending(core: Core, now: number): Map<string, Work> {
     .toArray())
     if (core.storage.kv.get(dmKey(alert.id)) === undefined)
       of(alert.team_id).alerts.push(alert);
-  for (const row of sql
-    .exec<JoinRow>(
-      "SELECT * FROM join_requests WHERE state = 'asked' AND NOT EXISTS (SELECT 1 FROM posts WHERE posts.id = 'join:' || join_requests.id)",
-    )
-    .toArray())
+  for (const row of joinsToPost(sql))
     if (
       core.storage.kv.get(dmKey(joinPostId(row.id))) === undefined &&
       !joinHeld(core, row)
