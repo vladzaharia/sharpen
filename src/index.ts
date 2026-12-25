@@ -149,6 +149,7 @@ import { PUBLIC_FILM, publicFilm } from "./public-film";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { rinkCrawlFile, rinkPage } from "./rink-page";
 import { ownAccount, signedServer } from "./server-brand";
+import { reportPeriod } from "./sharpening/report-period";
 
 export { brandKey, signedServer } from "./server-brand";
 
@@ -1080,6 +1081,12 @@ async function route(
       )
     )
       return operatorRequired();
+    if (request.method === "GET" && url.pathname === "/api/report") {
+      const period = reportPeriod(url.searchParams.get("period"));
+      if (!period)
+        return Response.json({ error: "Choose a period." }, { status: 400 });
+      return Response.json(await workshop.sharpeningReport(auth.actor, period));
+    }
     if (request.method === "GET" && url.pathname === "/api/dashboard") {
       const manager = (await workshop.accessTiers(auth.actor)).manager;
       const dashboard = !operator

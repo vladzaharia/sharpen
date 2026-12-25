@@ -468,6 +468,7 @@ import {
   queueEquipmentChange,
 } from "./sharpening/equipment-outbox";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
+import { periodRange, type ReportPeriod } from "./sharpening/report-period";
 import {
   dropSettledNotices,
   SETTLED_NOTICE_DELAY_MS,
@@ -10863,31 +10864,7 @@ export class Workshop extends DurableObject<Env> {
         letter: plates.get(r.user_id)?.letter,
       })),
     }));
-    const eventCounts = this.ctx.storage.sql
-      .exec<{ kind: string; hollow_id: string | null; n: number }>(
-        "SELECT kind, hollow_id, COUNT(*) AS n FROM events GROUP BY kind, hollow_id",
-      )
-      .toArray();
-    const eventTotal = (kind: string, hollow?: string) =>
-      eventCounts
-        .filter(
-          (e) =>
-            e.kind === kind && (hollow === undefined || e.hollow_id === hollow),
-        )
-        .reduce((sum, e) => sum + e.n, 0);
-    const people = this.called(
-      this.ctx.storage.sql
-        .exec<{
-          id: string;
-          name: string;
-          reservations: number;
-          cancellations: number;
-          completed: number;
-        }>(
-          "SELECT members.id, members.name, SUM(CASE WHEN events.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN events.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN events.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN events ON events.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC",
-        )
-        .toArray(),
-    );
+    const { people, total: eventTotal } = this.totals();
     return {
       ...this.settingsFields(actor, settings, assignable),
       hollows: HOLLOW_CATALOG.map((h) => ({
@@ -10919,6 +10896,70 @@ export class Workshop extends DurableObject<Env> {
           .one().total,
         lowRings: this.lowRingCount(settings),
       },
+    };
+  }
+
+  /**
+   * What was reserved, cancelled and sharpened, by hollow and by person, over
+   * all time or from `from` up to `to`. A sharpening counts when its work was
+   * done, also after it was corrected.
+   */
+  private totals(range = { from: 0, to: Number.MAX_SAFE_INTEGER }) {
+    const counted = `WITH timed AS (
+      SELECT e.kind, e.user_id, e.hollow_id,
+        CASE WHEN e.kind='completed'
+          THEN COALESCE(w.first_completed_at, w.completed_at, r.first_completed_at, r.completed_at, e.created_at)
+          ELSE e.created_at END AS at
+      FROM events e
+      LEFT JOIN walkins w ON w.session_id=e.session_id AND w.user_id=e.user_id
+      LEFT JOIN reservations r ON r.session_id=e.session_id AND r.user_id=e.user_id
+    ), counted AS (SELECT * FROM timed WHERE at >= ?1 AND at < ?2)`;
+    const eventCounts = this.ctx.storage.sql
+      .exec<{ kind: string; hollow_id: string | null; n: number }>(
+        `${counted} SELECT kind, hollow_id, COUNT(*) AS n FROM counted GROUP BY kind, hollow_id`,
+        range.from,
+        range.to,
+      )
+      .toArray();
+    const total = (kind: string, hollow?: string) =>
+      eventCounts
+        .filter(
+          (e) =>
+            e.kind === kind && (hollow === undefined || e.hollow_id === hollow),
+        )
+        .reduce((sum, e) => sum + e.n, 0);
+    const people = this.called(
+      this.ctx.storage.sql
+        .exec<{
+          id: string;
+          name: string;
+          reservations: number;
+          cancellations: number;
+          completed: number;
+        }>(
+          `${counted} SELECT members.id, members.name, SUM(CASE WHEN counted.kind = 'reserved' THEN 1 ELSE 0 END) AS reservations, SUM(CASE WHEN counted.kind = 'cancelled' THEN 1 ELSE 0 END) AS cancellations, SUM(CASE WHEN counted.kind = 'completed' THEN 1 ELSE 0 END) AS completed FROM members JOIN counted ON counted.user_id = members.id GROUP BY members.id ORDER BY completed DESC, reservations DESC`,
+          range.from,
+          range.to,
+        )
+        .toArray(),
+    );
+    return { total, people };
+  }
+
+  /** The report of the month or the season that holds `at`, in the server's zone. */
+  async sharpeningReport(actor: Actor, period: ReportPeriod, at = Date.now()) {
+    this.operator(actor);
+    const { total, people } = this.totals(
+      periodRange(period, at, this.settings().timeZone),
+    );
+    return {
+      hollows: HOLLOW_CATALOG.map(({ id }) => ({
+        id,
+        reserved: total("reserved", id),
+        completed: total("completed", id),
+      })),
+      people,
+      completed: total("completed"),
     };
   }
 
