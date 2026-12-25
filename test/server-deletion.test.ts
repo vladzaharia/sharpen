@@ -5,6 +5,7 @@ import {
 } from "cloudflare:test";
 import { env as bindings } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SERVER_PAUSED } from "../src/copy";
 import type { Env } from "../src/env";
 import {
   deletable,
@@ -136,6 +137,18 @@ const put = (key: string, value: unknown, id = left) =>
 const rows = (query: string, name = "member-directory") =>
   runInDurableObject(namespace().getByName(name), (_, { storage }) =>
     storage.sql.exec(query).toArray(),
+  );
+/** One whole pass of the directory over the servers Discord lists. */
+async function pass() {
+  await directory().bootstrapGuildDirectory();
+  await runInDurableObject(directory(), (_, { storage: { kv } }) => {
+    kv.put("guild-sync", { ...kv.get<object>("guild-sync"), next: 0 });
+  });
+  await runDurableObjectAlarm(directory());
+}
+const entry = async (id = left) =>
+  (await directory().platformServers(null)).servers.find(
+    (one) => one.id === id,
   );
 /** Left on day 0, asked on day 89. */
 async function asked(id = left) {
@@ -479,18 +492,7 @@ describe("the deletion", () => {
     await server();
     await due();
     await alarm();
-    const pass = async () => {
-      await directory().bootstrapGuildDirectory();
-      await runInDurableObject(directory(), (_, { storage: { kv } }) => {
-        kv.put("guild-sync", { ...kv.get<object>("guild-sync"), next: 0 });
-      });
-      await runDurableObjectAlarm(directory());
-    };
     await pass();
-    const entry = async () =>
-      (await directory().platformServers(null)).servers.find(
-        ({ id }) => id === left,
-      );
     expect(await entry()).toMatchObject({
       name: null,
       deletedAt: start + 90 * DAY,
@@ -498,6 +500,36 @@ describe("the deletion", () => {
     expect(await read()).toMatchObject({ guild: undefined, since: undefined });
     listed = [present, left];
     await pass();
+    expect(await entry()).toMatchObject({ deletedAt: null, removedAt: null });
+  });
+
+  it("stays deleted when somebody only opens it, and starts anew at a press", async () => {
+    await server();
+    await due();
+    await alarm();
+    const deleted = await entry();
+    expect(deleted).toMatchObject({
+      deletedAt: start + 90 * DAY,
+      removedAt: expect.any(Number),
+    });
+    const stub = namespace().getByName(left);
+    const sent = async () => {
+      vi.setSystemTime(Date.now() + 16 * 60_000);
+      await runInDurableObject(stub, (_, { storage }) =>
+        storage.setAlarm(Date.now()),
+      );
+      await alarm();
+      return runInDurableObject(stub, (_, { storage }) =>
+        storage.kv.get("summary-sent"),
+      );
+    };
+    await stub.ensureBootstrapped(left);
+    expect(await sent()).toBe(Date.now());
+    expect(await entry()).toEqual(deleted);
+    await stub.handle(
+      interaction({ guild_id: left, data: { name: "sharpen" } }),
+    );
+    expect(await sent()).toBe(Date.now());
     expect(await entry()).toMatchObject({ deletedAt: null, removedAt: null });
   });
 
@@ -614,6 +646,65 @@ describe("the deletion", () => {
     expect(may({})).toBe(false);
   });
 
+  const hold = (reason: string | null) =>
+    directory().platformHoldDeletion({
+      guildId: left,
+      operatorId: operator,
+      reason,
+    });
+
+  it("stops at the next step when an operator holds it, and goes on when let go", async () => {
+    await server();
+    const pool = env.EQUIPMENT_POOLS.getByName(`private:${left}`);
+    const rings = () =>
+      runInDurableObject(
+        pool,
+        (_, { storage: { sql } }) =>
+          sql.exec("SELECT id FROM rings").toArray().length,
+      );
+    await runInDurableObject(pool, (_, { storage: { sql } }) => {
+      sql.exec(
+        "INSERT OR REPLACE INTO pool (id, owner, revision) VALUES (1, ?, 1)",
+        left,
+      );
+      sql.exec("INSERT OR IGNORE INTO members VALUES (?)", left);
+      sql.exec("INSERT INTO rings (id, enabled) VALUES ('half', 1)");
+    });
+    TEACHING_STORES.push(async () => {
+      await hold("A question");
+    });
+    await due();
+    await alarm();
+    expect((await read()).state?.step).toBe("logos");
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await alarm();
+    expect((await read()).state?.step).toBe("logos");
+    expect(await rings()).toBe(1);
+    await hold(null);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await alarm();
+    expect(await gone()).toBe(true);
+    expect(await rings()).toBe(0);
+  });
+
+  it("stops at the next page of film when an operator holds it", async () => {
+    await server();
+    await due();
+    const remove = env.HONE_FILM.delete.bind(env.HONE_FILM);
+    const spy = vi
+      .spyOn(env.HONE_FILM, "delete")
+      .mockImplementationOnce(async (keys) => {
+        await remove(keys);
+        await hold("A question");
+      });
+    await alarm();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect((await read()).state?.step).toBe("film");
+    expect(
+      await kept([...film(left, removedTeam), ...film(left, "team-now")]),
+    ).toBe(2 * FILM_FOLDERS.length - 1);
+  });
+
   it("stops the film jobs still at work", async () => {
     await server();
     await runInDurableObject(
@@ -656,6 +747,55 @@ describe("the deletion", () => {
   });
 });
 
+describe("a pause", () => {
+  const press = () =>
+    namespace()
+      .getByName(left)
+      .handle(interaction({ guild_id: left, data: { name: "sharpen" } }));
+  const paused = () =>
+    runInDurableObject(namespace().getByName(left), (_, { storage }) =>
+      storage.kv.get("suspended"),
+    );
+  beforeEach(async () => {
+    await server();
+    await passed([left]);
+    await rows("UPDATE platform_servers SET removed_at = NULL");
+  });
+
+  it("is there again when a pass brings the server back", async () => {
+    await namespace().getByName(left).platformSuspend(true, operator);
+    await due();
+    await alarm();
+    expect(await gone()).toBe(true);
+    listed = [present, left];
+    await pass();
+    expect((await read()).guild).toBe(left);
+    expect(await paused()).toBe(start);
+    expect(await entry()).toMatchObject({ deletedAt: null });
+    await namespace().getByName(left).platformSuspend(false, operator);
+    await evictDurableObject(namespace().getByName(left));
+    expect(await paused()).toBeUndefined();
+  });
+
+  it("answers the first press before any pass", async () => {
+    await namespace().getByName(left).platformLeave(operator);
+    await namespace().getByName(left).platformLeaveEnded();
+    await due();
+    await alarm();
+    expect(await gone()).toBe(true);
+    expect(JSON.stringify(await press())).toContain(SERVER_PAUSED);
+    expect(await paused()).toBe(start);
+  });
+
+  it("is not made up for a server that had none", async () => {
+    await due();
+    await alarm();
+    expect(await gone()).toBe(true);
+    expect(await paused()).toBeUndefined();
+    expect(JSON.stringify(await press())).not.toContain(SERVER_PAUSED);
+  });
+});
+
 describe("shared equipment", () => {
   const pool = () => env.EQUIPMENT_POOLS.getByName("shared");
   const counts = () =>
@@ -693,6 +833,22 @@ describe("shared equipment", () => {
     });
     await pool().leaveForGood(second, [other]);
     expect(await counts()).toEqual({ members: 0, rings: 0, actors: [] });
+  });
+
+  it("goes when the last living server leaves by itself after its owner went", async () => {
+    await pool().leaveForGood(left, [person]);
+    await pool().detach(second);
+    expect(await counts()).toEqual({ members: 0, rings: 0, actors: [] });
+  });
+
+  it("stays when everybody leaves while its owner is there", async () => {
+    await pool().detach(second);
+    await pool().detach(left);
+    expect(await counts()).toEqual({
+      members: 0,
+      rings: 1,
+      actors: [person, other],
+    });
   });
 
   it("stays with its owner when another server goes", async () => {

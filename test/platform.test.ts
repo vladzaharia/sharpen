@@ -680,6 +680,7 @@ describe("a paused server", () => {
     ensureBootstrapped: "platform: records the server's own id",
     forgetServer: "platform: the bot left",
     platformGone: "platform: the directory's write",
+    platformPaused: "platform: the directory's answer to a server",
     platformDeletionAsk: "platform: the directory's answer to a server",
     platformDeleted: "platform: the directory's write",
     platformDeletionStopped: "platform: the directory's write",

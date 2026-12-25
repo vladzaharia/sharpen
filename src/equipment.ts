@@ -278,6 +278,29 @@ export class EquipmentPool extends DurableObject<Env> {
         this.changed();
     });
     await this.arm();
+    if (this.abandoned())
+      await this.ctx.blockConcurrencyWhile(async () => {
+        if (this.abandoned()) await this.empty();
+      });
+  }
+  /** Nobody uses this equipment and the records of its owner were deleted. */
+  private abandoned() {
+    const owner = this.owner();
+    return (
+      owner !== undefined &&
+      this.ctx.storage.kv.get("owner-deleted") === owner &&
+      !this.used()
+    );
+  }
+  private used() {
+    return (
+      this.ctx.storage.sql.exec("SELECT 1 FROM members LIMIT 1").toArray()
+        .length > 0
+    );
+  }
+  private async empty() {
+    await this.ctx.storage.deleteAll();
+    this.prepare();
   }
   /**
    * A server whose records are deleted leaves this equipment. Others keep it as it is, without the names of that
@@ -290,10 +313,8 @@ export class EquipmentPool extends DurableObject<Env> {
       const { sql, kv } = this.ctx.storage;
       const owner = this.owner();
       if (owner === guildId) kv.put("owner-deleted", owner);
-      const used = sql.exec("SELECT 1 FROM members LIMIT 1").toArray().length;
-      if (!used && (!owner || kv.get("owner-deleted") === owner)) {
-        await this.ctx.storage.deleteAll();
-        this.prepare();
+      if (this.abandoned() || (!owner && !this.used())) {
+        await this.empty();
         return;
       }
       this.ctx.storage.transactionSync(() => {

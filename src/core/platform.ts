@@ -227,7 +227,7 @@ export function finishGeneration(
   });
 }
 
-/** A server's heartbeat. The row is made if the passes have not listed the server yet; the removal mark is only the passes' to change. A server whose records were deleted and that reports again starts anew. */
+/** A server's heartbeat. The row is made if the passes have not listed the server yet; the removal mark is only the passes' to change. The row of a server whose records were deleted stays as it is until a pass lists the server or somebody has pressed there since; then it starts anew. */
 export function recordSummary(
   storage: DurableObjectStorage,
   guildId: string,
@@ -240,7 +240,8 @@ export function recordSummary(
      ON CONFLICT(guild_id) DO UPDATE SET
        last_activity_at = excluded.last_activity_at, summary = excluded.summary, updated_at = excluded.updated_at,
        installed_at = CASE WHEN deleted_at IS NULL THEN installed_at ELSE excluded.installed_at END,
-       removed_at = CASE WHEN deleted_at IS NULL THEN removed_at END, deleted_at = NULL`,
+       removed_at = CASE WHEN deleted_at IS NULL THEN removed_at END, deleted_at = NULL
+     WHERE deleted_at IS NULL OR excluded.last_activity_at > deleted_at`,
     guildId,
     now,
     summary.lastInteractionAt,
@@ -248,6 +249,15 @@ export function recordSummary(
     now,
   );
 }
+
+/** When this server was paused, for a server whose own store is new; null when it is not. */
+export const pausedAt = (storage: DurableObjectStorage, guildId: string) =>
+  storage.sql
+    .exec<{ suspended_at: number | null }>(
+      "SELECT suspended_at FROM platform_servers WHERE guild_id = ?",
+      guildId,
+    )
+    .toArray()[0]?.suspended_at ?? null;
 
 /** An operator's write: the audit row, and for a pause or resume the server's mark, in one transaction. False, with nothing written, for a server the directory does not know. */
 export function recordOperatorAction(

@@ -501,7 +501,7 @@ export const CORE_MIGRATIONS: Migration[] = [
   },
   {
     // Directory side: which servers' records are deleted, held or waiting, and what is kept of them.
-    name: "core-0095-server-deletion",
+    name: "core-0096-server-deletion",
     run: (sql) => {
       addColumns(sql, "platform_servers", [
         ["deleted_at", "INTEGER"],
