@@ -208,6 +208,21 @@ test("the hands of a split check hold each scenario once", () => {
   assert.deepEqual(deal(names, [1, 1]), names.sort());
 });
 
+test("the hands of the settings check are together its whole list", () => {
+  const list = (...args) =>
+    execFileSync(
+      process.execPath,
+      ["scripts/settings-browser-check.mjs", "--list", ...args],
+      { encoding: "utf8", env: { PATH: process.env.PATH } },
+    )
+      .trim()
+      .split("\n");
+  const whole = list();
+  const hands = [list("--shard=1/2"), list("--shard=2/2")];
+  assert.deepEqual(hands.flat().sort(), [...whole].sort());
+  for (const hand of hands) assert.ok(hand.length > whole.length / 3);
+});
+
 test("every test file is in one share, and the slow ones lie apart", () => {
   const seconds = JSON.parse(
     readFileSync(new URL("./test-seconds.json", import.meta.url), "utf8"),
