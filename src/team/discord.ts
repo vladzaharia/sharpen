@@ -162,6 +162,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
         "dismiss",
         "dismiss-submit",
         "appeal-sent",
+        "pull",
       ].includes(context.target.action ?? "")
     )
       return disciplineAlert(context);

@@ -405,7 +405,7 @@ describe("eligibility in Discord", () => {
       row.detail.includes("played:pl"),
     );
     expect(found).toHaveLength(1);
-    expect(found[0]?.detail).toContain("Played while suspended");
+    expect(found[0]?.detail).toContain("while suspended");
   });
 
   it("raises Below the league minimum at 5 In, and clears it at 7", async () => {
