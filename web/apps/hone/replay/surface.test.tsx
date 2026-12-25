@@ -1449,7 +1449,11 @@ describe("jersey selection on a paused picture", () => {
       panel.show();
       const list = panel.latest();
       Object.assign(panel.video, change);
+      panel.ctx.clearRect.mockClear();
       expect(panel.surface.selectJersey(list, 22)).toBe(false);
+      // A moved clock alone withdraws the choices and keeps the picture.
+      if ("currentTime" in change)
+        expect(panel.ctx.clearRect).not.toHaveBeenCalled();
       expect(panel.onJerseys).toHaveBeenLastCalledWith(undefined);
       expect(panel.onViewChange).not.toHaveBeenCalled();
       expect(panel.onFollowChange).not.toHaveBeenCalled();
