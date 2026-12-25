@@ -1,5 +1,5 @@
 import { Car } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -12,13 +12,13 @@ import {
   RowList,
 } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
-import { Task } from "../../shell/side";
 import {
   customPeriod,
   type Interval,
   localMinute,
   nextDate,
 } from "../device/ice-window";
+import { SteppedTask } from "../step";
 import {
   anyHours,
   FIRST,
@@ -46,6 +46,7 @@ export function IceHoursTask({
   onTrip,
   travel,
   close,
+  children,
 }: {
   hours: IceHours;
   trip?: Interval;
@@ -56,6 +57,8 @@ export function IceHoursTask({
   onTrip(trip: Interval): void;
   travel(): void;
   close(): void;
+  /** A step over the hours: the phone's travel times. */
+  children?: ReactNode;
 }) {
   const [now] = localMinute(at, zone).split("T") as [string];
   const [last] = localMinute(to, zone).split("T") as [string];
@@ -92,7 +95,7 @@ export function IceHoursTask({
     }
   }
   return (
-    <Task
+    <SteppedTask
       title="When you can skate"
       paint="snow"
       onClose={close}
@@ -181,6 +184,7 @@ export function IceHoursTask({
           />
         </RowList>
       </Group>
-    </Task>
+      {children}
+    </SteppedTask>
   );
 }
