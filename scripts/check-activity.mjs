@@ -501,7 +501,7 @@ window.addEventListener('message', (event) => {
 
     const openInGrind = () =>
       frame.getByRole("link", { name: "Scan label", exact: true }).click();
-    await frame.getByRole("button", { name: "Close", exact: true }).click();
+    // A pair that is done closes by itself.
     await eventEditor.waitFor({ state: "hidden" });
     await openInGrind();
     await page.waitForFunction(

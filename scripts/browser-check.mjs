@@ -1021,8 +1021,7 @@ try {
     await chip("Past");
     const closed = sessionRows.filter({ hasText: "Tuesday game" });
     await openSession(closed, "Tuesday game");
-    // Its work is over: the way on is what was done, not the bench.
-    await detail.getByRole("link", { name: "Results", exact: true }).waitFor();
+    await detail.getByRole("link", { name: "Open session" }).waitFor();
     assert.equal(await closed.getByText("Ended", { exact: true }).count(), 0);
     await detail.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(
@@ -1042,7 +1041,7 @@ try {
     await screenshot("roster");
     // The session's own page does the work; grind-pair-check proves the pair form
     // it opens, with its hollow change, passes and ring.
-    await detail.getByRole("link", { name: "Go to bench" }).click();
+    await detail.getByRole("link", { name: "Open session" }).click();
     for (const booking of fixture.sessions[0].reservations)
       await page
         .getByRole("button", { name: `Sharpen, ${booking.name}` })
@@ -1769,6 +1768,8 @@ try {
       .waitFor();
     assert.deepEqual(await page.locator("main a").allInnerTexts(), [
       "Try again",
+      "Use another way",
+      "Cancel",
     ]);
     await page.screenshot({ path: `${output}/phone-auth-cancelled.png` });
     for (const width of [820, 1440]) {

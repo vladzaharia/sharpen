@@ -251,6 +251,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
       .filter({ hasText: "Sunday practice" })
       .waitFor();
     await button("Add sessions", importing).tap();
+    await lines.waitFor({ state: "hidden" });
     await by("heading", "Sessions").waitFor();
     assert.deepEqual(
       writes[4].sessions.map((item) => item.slots),

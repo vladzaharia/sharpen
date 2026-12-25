@@ -22,6 +22,9 @@ export async function checkProfileEditors({
   target.current_hollow = "radius-1_2";
   target.preferred_hollow = "radius-5_8";
   target.history = profile.history;
+  // The roster of the session is read from the shared player: both know of one booking.
+  const booked = jordan.reservations;
+  jordan.reservations = profile.reservations;
   target.reservations = profile.reservations;
   // The session's list has to hold the same booking, or the pair asks for the latest one.
   const booked = jordan.reservations;
@@ -178,6 +181,7 @@ export async function checkProfileEditors({
     await page.keyboard.press("Escape");
     // The person stands where the pair stood and has the same name.
     await pair.getByText("Walk-in, no session").waitFor({ state: "hidden" });
+    await work.waitFor();
     assert.equal(writes.length, 2);
 
     await editPhone.click();

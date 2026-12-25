@@ -627,7 +627,11 @@ try {
         const footer = page.locator(".entry-footer");
         await footer.scrollIntoViewIfNeeded();
         const end = await footer.boundingBox();
-        assert.ok(end.y + end.height <= height, `${size} account footer`);
+        // A page scrolls by whole pixels, its last line may end on a part of one.
+        assert.ok(
+          Math.floor(end.y + end.height) <= height,
+          `${size} account footer`,
+        );
         const last = await page
           .getByRole("link", { name: "Delete account" })
           .boundingBox();
