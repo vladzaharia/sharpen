@@ -439,11 +439,12 @@ const TEAR = [
 ];
 /** The ticket after it was used: torn beside the perforation, its stub fallen to the side. */
 export function torn(body: string, stubbed: string, at = 1) {
+  // Before it is all the way off, the paper goes on under the stub: a whole ticket at the start.
   const edge = TEAR.map(
     (j, i): Point => [520 + j * 0.9, Math.min(HEIGHT, i * 17)],
   );
   const off = edge.map(([x, y]): Point => [x + 28 * at, y]);
-  return `<clipPath id="kept"><path d="${polygon([0, 0], ...edge, [0, HEIGHT])}"/></clipPath><g clip-path="url(#kept)">${body}</g><clipPath id="off"><path d="${polygon(...off, [WIDTH, HEIGHT], [WIDTH, 0])}"/></clipPath><g transform="translate(${66 * at} ${26 * at}) rotate(${7 * at} 614 204) scale(${1 - 0.12 * at})"><g clip-path="url(#off)">${stubbed}</g></g>`;
+  return `<clipPath id="kept"><path d="${polygon([0, 0], ...edge, [0, HEIGHT])}"/></clipPath><g clip-path="url(#kept)">${body}</g><clipPath id="off"><path d="${polygon(...off, [WIDTH, HEIGHT], [WIDTH, 0])}"/></clipPath><g transform="translate(${66 * at} ${26 * at}) rotate(${7 * at} 614 204) scale(${1 - 0.12 * at})"><g clip-path="url(#off)">${at < 1 ? body : ""}${stubbed}</g></g>`;
 }
 
 export type When = {
