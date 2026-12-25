@@ -626,6 +626,15 @@ export function checkCoaching(capture) {
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "hidden" });
       await back(home);
+      // A game that has gone: the one way on stands in the first screen.
+      const gone = new URL(page.url());
+      gone.searchParams.set("section", "coaching");
+      gone.searchParams.set("game", "gone");
+      await page.goto(gone.href);
+      await page.getByText("unavailable").waitFor();
+      const on = await button("All dates").last().boundingBox();
+      const tall = page.viewportSize()?.height ?? 0;
+      assert.ok(on && on.y + on.height <= tall, `All dates ends below ${tall}`);
     }
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(t.errors, []);

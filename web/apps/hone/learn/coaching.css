@@ -84,6 +84,10 @@
       --reel: clamp(188px, 100dvh - 560px, 380px);
       --reel-least: 0px;
     }
+    /* The empty rink gives way, so the action under it stays in sight */
+    .hone-coach .hone-frame__ice svg {
+      max-block-size: clamp(120px, 100dvh - 740px, 240px);
+    }
   }
   @container (inline-size >= 36rem) {
     .hl-stand {
