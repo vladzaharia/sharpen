@@ -63,6 +63,7 @@ public class MainActivity extends ComponentActivity {
     final Routes routes = new Routes(BuildConfig.PRODUCT);
     private final ActivityResultLauncher<Intent> authTab = AuthTabIntent.registerActivityResultLauncher(
             this, result -> authResult(result.resultCode, result.resultUri));
+    private final FileChooser files = new FileChooser(this);
     private String tabAttempt;
     private String linkPage;
     private boolean signingOut;
@@ -204,6 +205,7 @@ public class MainActivity extends ComponentActivity {
         settings.setDisplayZoomControls(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(client());
+        web.setWebChromeClient(files);
         device.bind(web);
         bindTopEdge();
         WebClient.guardServiceWorkers(routes);
@@ -602,6 +604,7 @@ public class MainActivity extends ComponentActivity {
     private void discardWebView() {
         if (web == null) return;
         device.retire();
+        files.abandon();
         frame.removeView(web);
         web.destroy();
         web = null;
