@@ -1554,6 +1554,8 @@ export async function operatorReads(page) {
             id: "q1",
             requestedAt: now - day,
             accountId: "acc-1",
+            name: "Reggie Dunlop",
+            avatar: null,
             discordId: account.discordId,
             removed: null,
           },
