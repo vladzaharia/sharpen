@@ -1,4 +1,4 @@
-import { Link2, Plus, QrCode } from "lucide-react";
+import { History, Link2, Plus, QrCode } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Group } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
@@ -12,7 +12,7 @@ import { dayInWords } from "../next/words";
 import { clock, dayNumber, monthName, plural, useWrite } from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
-import { bookable, nextOpening, sessionName, useSkates } from "./context";
+import { bookable, sessionName, useSkates } from "./context";
 import { steelOf, usedOf } from "./cycle";
 import { Elsewhere } from "./deck-parts";
 import { Day } from "./marks";
@@ -216,6 +216,11 @@ function Pairs() {
           <Button onClick={() => open({ is: "skate" })}>
             <Plus aria-hidden /> Log a skate
           </Button>
+          {!data.history.length && own.entries.length > 0 && (
+            <Button onClick={() => open({ is: "log" })}>
+              <History aria-hidden /> Skate log
+            </Button>
+          )}
           {linkable && (
             <Button onClick={() => open({ is: "link" })}>
               <Link2 aria-hidden /> Link sharpening
@@ -233,9 +238,7 @@ function Requested() {
   const noSignal = useNeedsSignal("Requesting needs a signal");
   const { write, isBusy } = useWrite();
   const more = requestable(skates).length > 0;
-  // The deck above asks for a hollow itself unless it reserves a slot.
-  const asks = more && !skates.booked.length && nextOpening(skates);
-  if (!data.requests.length && !asks) return null;
+  if (!data.requests.length && !more) return null;
   return (
     <Group
       name="Requested"
