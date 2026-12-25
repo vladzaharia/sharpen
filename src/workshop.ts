@@ -4301,6 +4301,7 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
       this.settings().timeZone,
       this.gamedayLinks(),
+      (teamId) => !!teamPostChannel({ storage: this.ctx.storage }, teamId),
     );
   }
   async teamGames(actor: Actor, filter: GameFilter) {

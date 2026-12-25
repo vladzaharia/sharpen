@@ -10,6 +10,7 @@ import {
   ShieldHalf,
   Target,
   Trash2,
+  Trophy,
   Users,
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -23,6 +24,7 @@ import {
 import {
   LEAGUE_CHECK_AGAIN,
   LEAGUE_CHECKING_AGAIN,
+  LEAGUE_SCORE,
   NO_REPLY,
   resultAction,
 } from "../../../src/copy";
@@ -40,6 +42,7 @@ import { useWorkspace } from "../../workspace";
 import css from "./game.css?url";
 import { GameFace } from "./game-face";
 import { EditGame, ScorePane } from "./game-forms";
+import { GameGoals } from "./game-goals";
 import { LineupView, PeopleByAnswer, Ticks } from "./game-people";
 import { GamePosts } from "./game-posts";
 import { GameLine } from "./game-row";
@@ -200,7 +203,9 @@ function Game({
     offer: false,
   });
   const write = useScheduleWrite(guild, data.csrf, "team-game");
-  const [dialog, setDialog] = useState<Dialog>();
+  const [dialog, setDialog] = useState<Dialog | undefined>(
+    search.action === "result" ? "result" : undefined,
+  );
   const off = calledOffKey(data.status);
   const practice = data.kind === "practice";
   const what = noun(data.kind);
@@ -214,7 +219,8 @@ function Game({
     (data.goals_for !== null || started(data.starts_at, now));
   const checkable = !data.seasonDeleted && data.checkable;
   // A called-off game and a practice have no result to show.
-  const goals = !off && !practice ? (data.resultInfo.goals ?? []) : [];
+  const goals = !off && !practice ? (data.resultInfo.goalRows ?? []) : [];
+  const fromLeague = data.result_source === "league" && !!data.resultInfo.score;
   const hasLineup =
     Boolean(data.lineup) ||
     (data.counts.lineupEnabled !== false && !off && data.status !== "final");
@@ -274,6 +280,15 @@ function Game({
       ),
     );
   }, [part]);
+  // The list beside a past game turns to Played, once: its switch stays the reader's.
+  const turned = useRef<string>(undefined);
+  const past = now > data.ends_at;
+  useEffect(() => {
+    if (turned.current === data.id) return;
+    turned.current = data.id;
+    if (past && search.range !== "past")
+      change({ range: "past", page: undefined }, true);
+  }, [data.id, past, search.range, change]);
   const back = () => change({ part: undefined, line: undefined }, true);
   // Called off or played while its form is open: the form stays and says why.
   if (dialog === "edit")
@@ -285,12 +300,20 @@ function Game({
       />
     );
   if (dialog === "result" && mayEnter)
-    return <ScorePane data={data} onClose={() => setDialog(undefined)} />;
-  const inner = (name: string, children: React.ReactNode) => (
+    return (
+      <ScorePane
+        data={data}
+        onClose={() => {
+          setDialog(undefined);
+          if (search.action) change({ action: undefined }, true);
+        }}
+      />
+    );
+  const inner = (name: string, children: React.ReactNode, fact = team) => (
     <OfficePane
       key={name}
       title={name}
-      fact={team}
+      fact={fact}
       onClose={back}
       className="office-game"
     >
@@ -315,12 +338,8 @@ function Game({
   if (search.part === "goals" && goals.length)
     return inner(
       "Goals",
-      <ol className="office-game__goals">
-        {goals.map((line, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: goal lines repeat and keep the sheet's order
-          <li key={index}>{line}</li>
-        ))}
-      </ol>,
+      <GameGoals data={data} now={now} />,
+      `${title}, ${day}`,
     );
   const { counts, roster } = data;
   const heads = headcountOf(roster, counts);
@@ -461,6 +480,7 @@ function Game({
       ) : (
         (live ||
           checkable ||
+          fromLeague ||
           data.deletable ||
           (mayEnter && data.goals_for !== null)) && (
           <Group
@@ -488,6 +508,7 @@ function Game({
                   onClick={() => ask("result")}
                 />
               )}
+              {fromLeague && <GameLine icon={Trophy} name={LEAGUE_SCORE} />}
               {checkable && (
                 <GameLine
                   icon={RefreshCw}

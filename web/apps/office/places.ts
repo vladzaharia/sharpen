@@ -200,7 +200,8 @@ export function officePlaces(
   };
   return {
     entries,
-    bar: { next: (front ?? own).to, main: main ?? own },
+    // Its foot says the page's own name: "This week", never "Next".
+    bar: { first: front ?? own, next: (front ?? own).to, main: main ?? own },
   };
 }
 
