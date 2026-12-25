@@ -620,6 +620,7 @@
     }
     .grind-bench__hollow figure {
       --ring: 82px;
+      inset-block-start: -10px;
     }
     .grind-bench__hollow[data-changed] figure {
       --ring: 72px;
@@ -627,7 +628,6 @@
     /* A little wider than the ring, so only the FIRE words take two lines. */
     .grind-bench__hollow figcaption {
       margin-inline: -8px;
-      /* Clear of the curved edge below it. */
       margin-block-end: 12px;
     }
     /* The keypad gives way, so the strips below it stand above the bar. */
