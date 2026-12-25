@@ -1136,6 +1136,21 @@
   }
 }
 
+/* A low tablet has no cloth to spare: the strip that says a code was wrong has its room from the start. */
+@media (768px <= width < 1100px) and (560px < height <= 1000px) {
+  [data-step="code"] .auth-big {
+    --share: 0.135;
+  }
+  .auth-poster > .auth-code {
+    inline-size: 84%;
+  }
+  [data-step="code"] .auth-poster:not(:has(> .field-error))::after {
+    block-size: 46px;
+    margin-block: 14px;
+    content: "";
+  }
+}
+
 /* ---------- Desktop, and a phone on its side: one long cut, the way in on the right of it ---------- */
 /* The narrowest and lowest phones on their side join them, or the first way in stands below the fold. */
 @media (width >= 1100px), (width >= 768px) and (height <= 560px),
