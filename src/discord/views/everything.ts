@@ -21,6 +21,7 @@ const VIEWS = [
   { value: "duties", label: "Duties", emoji: "duty_beer", team: true },
   { value: "rules", label: "Rulebook", emoji: "rules", team: true },
   // Listed only for a Captain or an Alternate: nobody else is given these actions.
+  { value: "players", label: "Players", emoji: "team", team: true },
   {
     value: "own-game",
     label: "Add a game or practice",

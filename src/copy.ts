@@ -2362,3 +2362,32 @@ export const lineWords = {
   sit: "Pick who sits",
   sub: "Sub",
 };
+
+/** The players of a team in Discord. */
+export const PLAYERS_WORDS = {
+  onTeam: (count: number) => `${count} on the team`,
+  pick: "Pick a player",
+  addAnyway: ADD_ANYWAY,
+  name: PLAYER_NAME_LABEL,
+  number: "Number",
+  plays: "Plays",
+  positions: [
+    ["C", POSITION_NAMES.C],
+    ["W", POSITION_NAMES.W],
+    ["D", POSITION_NAMES.D],
+    ["G", "Goalie"],
+  ] as const,
+  forward: "forward",
+  defense: "defense",
+  goalie: "goalie",
+  suspended: "suspended",
+  new: "new",
+  all: "All players",
+  added: (name: string, number: string) =>
+    number ? `${name}, ${number}, is on the team` : `${name} is on the team`,
+  takeOff: "Take off the team",
+  keep: (name: string) => `Keep ${name}`,
+  askOff: (name: string, games: number) =>
+    `Take ${name} off the team?${games ? ` ${games} ${games === 1 ? "game stays" : "games stay"} in the stats` : ""}`,
+  spotOpens: (when: string) => `In on ${when}. That spot opens`,
+};
