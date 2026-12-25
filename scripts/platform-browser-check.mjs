@@ -570,9 +570,8 @@ try {
     ];
     if (narrow) await everything.click();
     for (const label of pages)
-      await (narrow
-        ? page.getByRole("navigation", { name: "Everything" })
-        : nav
+      await (
+        narrow ? page.getByRole("navigation", { name: "Everything" }) : nav
       )
         .getByRole("link", { name: label, exact: true })
         .waitFor();
@@ -591,7 +590,12 @@ try {
         "Removed shows once",
       );
       assert.equal(await rows.getByText(/^Paused since/).count(), 2);
-      await rows.getByText("2 failed posts +3", { exact: true }).waitFor();
+      await rows
+        .getByText(
+          "2 failed posts. 3 notices retrying. Can’t post in 1 channel. 4 missing channels or roles",
+          { exact: true },
+        )
+        .waitFor();
       await noOverflow("servers");
       // A badge keeps its line and a name is not broken word from word.
       for (const badge of await rows.locator(".badge").all())
@@ -945,7 +949,7 @@ try {
         await noOverflow(shot);
         await page.screenshot({ path: `${output}/${shot}-${name}.png` });
         if (!calmServer) {
-          await pane.getByText("Broken modules").waitFor();
+          await pane.getByText(/ (?:is|are) broken$/).waitFor();
           assert.ok(
             await posts.isEnabled(),
             "Paused servers keep available recoveries",
@@ -1039,7 +1043,7 @@ try {
         await page.reload();
         await page.getByText("Nothing reported yet").waitFor();
         unavailable = false;
-        await pane.getByRole("button", { name: "Refresh" }).click();
+        await page.reload();
         await pane.getByText("Last active").waitFor();
         unavailable = true;
         await page.goto(firstUrl);

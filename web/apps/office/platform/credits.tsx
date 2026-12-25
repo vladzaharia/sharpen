@@ -3,7 +3,6 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Badge,
@@ -54,8 +53,13 @@ const money = (digits: number) =>
   });
 const rounded = money(2);
 const exact = money(6);
-const amount = (format: Intl.NumberFormat, micros: number) =>
-  format.format(micros / 1_000_000);
+/** To the cent, or exactly. A cost under a cent is not nothing. */
+const amount = (precise: boolean, micros: number) =>
+  precise
+    ? exact.format(micros / 1_000_000)
+    : micros > 0 && micros < 5_000
+      ? "Under $0.01"
+      : rounded.format(micros / 1_000_000);
 const playerName = (player: Player) =>
   player.number ? `${player.name} #${player.number}` : player.name;
 const endpoint = (guild: string) => `/api/platform/servers/${guild}/credits`;
@@ -185,9 +189,13 @@ function Costs({
   costs,
   summary,
   balance,
-}: Pick<Report, "costs" | "summary" | "balance">) {
-  const [precise, setPrecise] = useState(false);
-  const usd = (micros: number) => amount(precise ? exact : rounded, micros);
+  precise,
+  setPrecise,
+}: Pick<Report, "costs" | "summary" | "balance"> & {
+  precise: boolean;
+  setPrecise: (precise: boolean) => void;
+}) {
+  const usd = (micros: number) => amount(precise, micros);
   const rows: [string, string][] = [
     [costs.priced ? "Total" : "Recorded total", usd(costs.total)],
     ["OpenAI", usd(costs.openai)],
@@ -237,6 +245,8 @@ export function CreditsPage({ guild }: { guild: string }) {
   const [team, setTeam] = useState<string>();
   const [month, setMonth] = useState<string>();
   const [recipient, select] = useState<Recipient>();
+  // One choice for the costs and for each entry of the activity.
+  const [precise, setPrecise] = useState(false);
   const scope = `platform:${guild}`;
   const choose = (selection: Recipient) => {
     clearToasts(scope);
@@ -286,11 +296,7 @@ export function CreditsPage({ guild }: { guild: string }) {
       title={CREDITS_NAME}
       sign={<Sign of="credits" />}
       fact={server ?? undefined}
-      action={
-        <Button variant="quiet" onClick={back}>
-          <ChevronLeft size={18} aria-hidden /> Back to the server
-        </Button>
-      }
+      back={{ label: "Back to the server", go: back }}
     >
       <Styles href={creditStyles} />
       <PrivateRead query={query} what="credits">
@@ -326,7 +332,7 @@ export function CreditsPage({ guild }: { guild: string }) {
           const nameOf = (id: string | null) => {
             if (!id) return club.name;
             const player = report.players.find((p) => p.userId === id);
-            return player ? playerName(player) : id;
+            return player ? playerName(player) : "Former player";
           };
           const { balance } = report;
           const grant = (userId: string | null, name: string) =>
@@ -459,7 +465,11 @@ export function CreditsPage({ guild }: { guild: string }) {
                         }}
                       />
                     </div>
-                    <Costs {...report} />
+                    <Costs
+                      {...report}
+                      precise={precise}
+                      setPrecise={setPrecise}
+                    />
                   </section>
                   <section
                     className="platform-section"
@@ -479,13 +489,13 @@ export function CreditsPage({ guild }: { guild: string }) {
                       details={(entry) =>
                         [
                           nameOf(entry.userId),
-                          entry.operatorId && `By ${entry.operatorId}`,
-                          entry.cost !== null && amount(exact, entry.cost),
+                          entry.operatorId && "By an operator",
+                          entry.cost !== null && amount(precise, entry.cost),
                           entry.held !== null &&
-                            `${amount(exact, entry.held)} on hold`,
+                            `${amount(precise, entry.held)} on hold`,
                         ]
                           .filter(Boolean)
-                          .join(" · ")
+                          .join(", ")
                       }
                     />
                   </section>

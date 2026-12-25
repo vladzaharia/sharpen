@@ -24,13 +24,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* The modules stand in the server's own side too. */
-  @container platform (max-width: 56rem) {
-    .office-platform .platform-servers col:nth-child(3),
-    .office-platform .platform-servers tr > :nth-child(3) {
-      display: none;
-    }
-  }
   .office-platform .platform-name {
     display: flex;
     flex-wrap: wrap;
@@ -101,12 +94,24 @@
   .office-platform .platform-named--large > :last-child {
     flex: 1;
   }
+  /* The way back stands before the name of the page. */
+  .ui-band__field > .ui-band__action:has(> .platform-back) {
+    order: -1;
+    margin: 0;
+  }
+  .office-platform .platform-who small {
+    display: block;
+    margin-block-start: 2px;
+  }
+  .office-platform .platform-fix > button {
+    flex: none;
+    min-inline-size: 8.5rem;
+  }
   .office-platform .platform-fix {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 8px 16px;
     text-align: start;
   }
   .office-platform .platform-problem {
@@ -437,40 +442,10 @@
   .office-platform .platform-balance meter::-webkit-meter-optimum-value {
     background: currentcolor;
   }
-  .office-platform .platform-versions {
-    margin: 0;
-    padding: 0 16px;
-    border: 1px solid var(--rule);
-    border-radius: var(--radius-panel, 12px);
-    list-style: none;
-  }
-  .office-platform .platform-versions li + li {
-    border-block-start: 1px solid var(--rule);
-  }
-  .office-platform .platform-versions button {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr);
-    gap: 4px 16px;
-    align-items: center;
-    width: 100%;
-    min-height: 56px;
-    padding: 10px 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-  .office-platform .platform-versions-newest {
-    color: var(--muted);
-  }
-  @container platform (max-width: 36rem) {
-    .office-platform .platform-versions button {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .office-platform .platform-versions-newest {
-      grid-column: 1 / -1;
+  /* No picture stands before an app, so its lines start where its name does. */
+  @media (width < 48em) {
+    .office-platform .platform-versions tbody td {
+      padding-inline-start: 0;
     }
   }
   @container platform (max-width: 720px) {

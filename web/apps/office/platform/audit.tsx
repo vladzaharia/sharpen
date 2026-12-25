@@ -19,7 +19,8 @@ import { appHref, get } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { Sign } from "../../../shell/sign";
 import { clock, day } from "./days";
-import { Refreshable, Screen, useGo } from "./parts";
+import { EmptyPage } from "../states";
+import { Screen, useGo } from "./parts";
 import { systemName } from "./versions";
 
 const ACTIONS: Record<string, string> = {
@@ -77,7 +78,7 @@ export function Log({ audit }: { audit: PlatformAudit[] }) {
   const [kind, setKind] = useState<Kind>("all");
   const go = useGo();
   if (!audit.length)
-    return <Refreshable sign={<Sign of="audit" />}>No actions yet</Refreshable>;
+    return <EmptyPage sign={<Sign of="audit" />}>No actions yet</EmptyPage>;
   const term = normalize(search);
   const matches = audit.filter(
     (entry) =>
