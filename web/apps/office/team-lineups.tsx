@@ -3,11 +3,11 @@ import { Choice } from "../../../packages/ui/src";
 import {
   ALLOW_HONE,
   DEFENSE_PAIRS,
+  FIELD_LABELS,
   FORWARD_LINES,
   LINEUP_METHOD_LABEL,
   LINEUP_METHODS,
   MESSAGE_CHOICE,
-  FIELD_LABELS,
   SKATER_LINES,
 } from "../../../src/copy";
 import { LineupOptions } from "../../team/lineup-options";

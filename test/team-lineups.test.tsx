@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import { TeamLineups } from "../web/apps/office/team-lineups";
 import type { TeamData } from "../web/apps/office/team-data";
+import { TeamLineups } from "../web/apps/office/team-lineups";
 
 /** Each select, as its label and what choosing a value does. */
 const selects = new Map<string, (value: string) => void>();
