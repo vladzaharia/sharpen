@@ -80,8 +80,8 @@ it("links both apps to public deletion information, requires sign-in and never s
   );
   const html = await guest.text();
   expect(html).toContain("Stride and Rally");
-  expect(html).toContain("45 days");
-  expect(html).toContain('/privacy">Privacy</a>');
+  expect(html).toContain("within 45 days, or one month where the GDPR applies");
+  expect(html).toContain('/privacy#deletion">Privacy</a>');
   expect(html).toContain("Your Discord account and messages stay.");
   expect(html).toContain("Sign in to request deletion");
   expect(html).toContain("Check a request");
@@ -134,6 +134,7 @@ it("stores exactly one request for the current account across devices and retrie
   expect(pending).toContain("Request received");
   expect(kept(pending, "code")).toBe(code);
   expect(pending).toContain("Requested on ");
+  expect(pending).toContain("within 45 days, or one month where the GDPR applies");
   expect(pending).toContain('aria-label="Back to account"');
   expect(pending).not.toContain('name="confirm"');
   const other = await signedIn({ id: "100000000000000043" });
@@ -146,6 +147,7 @@ it("stores exactly one request for the current account across devices and retrie
   const status = await read.text();
   expect(status).toContain("Request received");
   expect(status).toContain("Requested on ");
+  expect(status).toContain("within 45 days, or one month where the GDPR applies");
   for (const value of [player, a.accountId, code])
     expect(status).not.toContain(value);
   expect((await post(direct, null, "receipt=invalid")).status).toBe(404);

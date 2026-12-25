@@ -157,7 +157,8 @@ function methodRow(
       id === "email"
         ? `<button class="button button--secondary" type="button" ${named(ADD)} data-turn="add"${off}>${ADD}</button>`
         : `<form method="post" action="/auth/link/${id}">${csrfField(person.csrf)}<input type="hidden" name="next" value="${escapeHtml(withGuild("/apps?from=app&side=account", person.account?.guild))}"><button class="button button--secondary" type="submit" ${named(LINK_CHOICE)}${off}>${LINK_CHOICE}</button></form>`;
-  return `<li class="me-row" data-method="${id}"><span class="me-sign" data-provider="${id}" aria-hidden="true">${mark}</span><div><b>${escapeHtml(label)}</b>${identity ? `<small><bdi title="${escapeHtml(identity)}">${escapeHtml(identity)}</bdi></small>` : ""}</div>${change}</li>`;
+  const landing = id === "discord" ? "" : ` id="method-${id}" tabindex="-1"`;
+  return `<li class="me-row" data-method="${id}"${landing}><span class="me-sign" data-provider="${id}" aria-hidden="true">${mark}</span><div><b>${escapeHtml(label)}</b>${identity ? `<small><bdi title="${escapeHtml(identity)}">${escapeHtml(identity)}</bdi></small>` : ""}</div>${change}</li>`;
 }
 
 function methodGroup(person: Person, methods: Methods, account: string) {
@@ -260,7 +261,7 @@ export function deletePage(
   /** A code that belongs to no request, as it was typed. */
   wrong?: string,
 ) {
-  const words = `<div class="me-words"><p>We’ll delete your Sharpen account for Stride and Rally within 45 days. Your Discord account and messages stay.</p>${SERVER_RECORDS}<p>What stays behind, and for how long, is in <a href="${escapeHtml(publicUrl("/privacy", origin))}">Privacy</a>.</p></div>`;
+  const words = `<div class="me-words"><p>We’ll delete your Sharpen account for Stride and Rally within 45 days, or one month where the GDPR applies. Your Discord account and messages stay.</p>${SERVER_RECORDS}<p>What stays behind, and for how long, is in <a href="${escapeHtml(publicUrl("/privacy#deletion", origin))}">Privacy</a>.</p></div>`;
   const check = CHECK_REQUEST(wrong !== undefined, wrong);
   const status = wrong === undefined ? 200 : 404;
   const heading = "Delete account";
@@ -287,7 +288,7 @@ export function deletePage(
 
 /** One pending request, told the same to its owner and to whoever holds its code. */
 const pendingWords = (requested: string) =>
-  `<div class="me-words"><p>Requested on ${requested}. We’ll delete the account within 45 days.</p></div>`;
+  `<div class="me-words"><p>Requested on ${requested}. We’ll delete the account within 45 days, or one month where the GDPR applies.</p></div>`;
 /** Asked for by the person themselves. */
 export const receivedPage = (
   origin: string,
