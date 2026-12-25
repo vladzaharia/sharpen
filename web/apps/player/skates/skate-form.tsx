@@ -238,7 +238,7 @@ export function SkateForm({
         <ConfirmDialog
           title={cut ? "Unlink this sharpening?" : "Remove this skate?"}
           confirm={cut ? "Unlink" : "Remove skate"}
-          cancel="Keep"
+          cancel={cut ? "Keep sharpening" : "Keep skate"}
           tone="danger"
           busy={busy}
           error={error}

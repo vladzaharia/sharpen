@@ -36,12 +36,10 @@ import { usePlayerIdentity } from "./app";
 import {
   clock,
   clubSearch,
-  dayNumber,
+  dateShort,
   GameClock,
-  monthName,
   useNow,
   useWrite,
-  weekday,
 } from "./shared";
 import { SkateLogView } from "./skate-log-view";
 import { ChangeDeck } from "./skates/change";
@@ -151,14 +149,14 @@ function CancelSlot({
   const { write, isBusy } = useWrite();
   const [error, setError] = useState<Error>();
   const at = slot.at ?? slot.startsAt;
-  const day = `${weekday(at, zone)} ${monthName(at, zone)} ${dayNumber(at, zone)}`;
+  const day = dateShort(at, zone);
   const time = slot.at === null ? "" : `, ${clock(slot.at, zone)}`;
   return (
     <ConfirmDialog
       title="Cancel your slot?"
       confirm="Cancel slot"
       cancel="Keep slot"
-      paint="snow"
+      tone="danger"
       busy={isBusy("cancel")}
       disabled={!open}
       onClose={onClose}

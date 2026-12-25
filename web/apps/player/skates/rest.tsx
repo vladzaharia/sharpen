@@ -1,6 +1,7 @@
 import { History, Link2, Plus, QrCode } from "lucide-react";
 import { useState } from "react";
 import {
+  AddButton,
   Badge,
   Button,
   ConfirmDialog,
@@ -14,7 +15,7 @@ import { usePlayerIdentity } from "../app";
 import { GameDetailsLink } from "../game-link";
 import { useNeedsSignal } from "../next/signal";
 import { dayInWords } from "../next/words";
-import { clock, dayNumber, monthName, plural, useWrite } from "../shared";
+import { clock, dateShort, plural, useWrite } from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
 import { bookable, sessionName, useSkates } from "./context";
@@ -162,7 +163,9 @@ function Pairs() {
     <Group
       name="Pairs"
       className="stride-skates__pairs"
-      action={<Button onClick={() => open({ is: "pair" })}>Add pair</Button>}
+      action={
+        <AddButton onClick={() => open({ is: "pair" })}>Add pair</AddButton>
+      }
     >
       {!!data.stickers?.length && (
         <p className="stride-skates-rest__stickers">
@@ -201,7 +204,7 @@ function Pairs() {
                 <small>
                   {used} of {plural(pair.interval, "skate")}
                   {steel.hollow && steel.cutAt !== null
-                    ? `, ${hollowWords(steel.hollow)} on ${monthName(steel.cutAt, zone)} ${dayNumber(steel.cutAt, zone)}`
+                    ? `, ${hollowWords(steel.hollow)} on ${dateShort(steel.cutAt, zone)}`
                     : ""}
                 </small>
               </div>
@@ -330,7 +333,7 @@ function Sharpened() {
   if (!data.history.length) return null;
   return (
     <Group
-      name="Sharpened"
+      name="Sharpenings"
       action={
         !!log.log?.pairs.length && (
           <Button onClick={() => open({ is: "log" })}>Skate log</Button>

@@ -2,7 +2,7 @@ import { ArrowLeft, Check, ChevronDown, IceSkate, Plus } from "lucide-react";
 import { Menu, MenuItem } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
-import { dayNumber, monthName, plural } from "../shared";
+import { dateShort, plural } from "../shared";
 import { FLAT, hollowWords, sense } from "./blade";
 import type { BladeView } from "./blade-stage";
 import { useSkates } from "./context";
@@ -15,7 +15,7 @@ const TASKS = {
   request: "Request a hollow",
 };
 
-/** The pair in the holder: which one, and when it was cut. */
+/** The pair in the holder: which one, and when it was sharpened. */
 function Holder({ cut }: { cut: string }) {
   const { data, log, pairId, hold, open, deck, go, busy } = useSkates();
   const pairs = log.log?.pairs ?? [];
@@ -113,10 +113,7 @@ export function Hero({ asking }: { asking: string }) {
   const now: BladeView = shown
     ? { hollow: shown, worn }
     : { hollow: FLAT, word: "?" };
-  const cutDay =
-    steel.cutAt === null
-      ? ""
-      : `${monthName(steel.cutAt, zone)} ${dayNumber(steel.cutAt, zone)}`;
+  const cutDay = steel.cutAt === null ? "" : dateShort(steel.cutAt, zone);
   const noPair = log.status === "ready" && !pair;
   const due = pair && used !== null && used >= pair.interval;
 
@@ -165,8 +162,8 @@ export function Hero({ asking }: { asking: string }) {
       say: dueWords(used, pair.interval),
       by: `${used} of ${plural(pair.interval, "skate")}`,
     };
-  else if (cutDay) ice = { say: "Your last cut", by: cutDay };
-  else ice = { say: "Never cut here" };
+  else if (cutDay) ice = { say: "Last sharpened", by: cutDay };
+  else ice = { say: "Never sharpened here" };
 
   const atHome = deck.is === "home";
   return (
@@ -185,9 +182,9 @@ export function Hero({ asking }: { asking: string }) {
                 : !pair
                   ? ""
                   : cutDay
-                    ? `Cut ${cutDay}`
+                    ? `Sharpened ${cutDay}`
                     : steel.never
-                      ? "Never cut here"
+                      ? "Never sharpened here"
                       : ""
           }
         />

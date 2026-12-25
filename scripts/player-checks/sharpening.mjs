@@ -148,10 +148,8 @@ export async function skateLog({ browser, origin, output }) {
     const url = playerUrl(origin, "/sharpening");
     const form = task("Log a skate");
     const picked = (root) =>
-      root
-        .getByRole("radiogroup", { name: "Pair" })
-        .getByRole("radio", { name: "Home ice" })
-        .isChecked();
+      // The only pair is named, not offered.
+      root.locator("b", { hasText: /^Home ice$/ }).isVisible();
     const rows = () => task("Skate log").getByRole("listitem");
     await page.goto(`${url}&skates=log`);
     await task("Add pair").waitFor();
@@ -265,7 +263,7 @@ export async function skateLog({ browser, origin, output }) {
     await rows().first().getByRole("button").click();
     await button("Remove skate", edit).click();
     const confirm = page.getByRole("dialog", { name: "Remove this skate?" });
-    await button("Keep", confirm).click();
+    await button("Keep skate", confirm).click();
     await confirm.waitFor({ state: "hidden" });
     assert.equal((await pageLog()).entries.length, 3);
     await button("Remove skate", edit).click();
@@ -297,7 +295,7 @@ export async function skateLog({ browser, origin, output }) {
     const pair = task("Edit pair");
     await button("Remove pair", pair).click();
     const removal = page.getByRole("dialog", { name: "Remove this pair?" });
-    await button("Keep", removal).click();
+    await button("Keep pair", removal).click();
     await removal.waitFor({ state: "hidden" });
     assert.equal((await pageLog()).pairs.length, 2);
     await button("Remove pair", pair).click();
@@ -482,12 +480,17 @@ export default async function ({ browser, origin, output }) {
         ])
           await shown(page, words).first().waitFor();
         await page.getByRole("img", { name: "12:10 PM" }).waitFor();
-        for (const control of ["Change", "Cancel slot", "Request hollow"])
+        for (const control of [
+          "Change hollow",
+          "Cancel slot",
+          "Request hollow",
+        ])
           await page
             .getByRole("button", { name: control, exact: true })
             .first()
             .waitFor();
         await page.getByRole("button", { name: /^Withdraw / }).waitFor();
+        await page.getByRole("heading", { name: "Sharpenings" }).waitFor();
         await shown(page, "Sharpened", { exact: true }).first().waitFor();
         await shown(page, "Not sharpened").waitFor();
         // At home there is one clock.
@@ -541,7 +544,10 @@ export default async function ({ browser, origin, output }) {
       assert.doesNotMatch(text, /\dPT|leftPT/);
     };
     const main = page.getByRole("main");
-    const change = page.getByRole("button", { name: "Change", exact: true });
+    const change = page.getByRole("button", {
+      name: "Change hollow",
+      exact: true,
+    });
     await change.waitFor();
     await checkSlot(main);
     await page
@@ -557,7 +563,7 @@ export default async function ({ browser, origin, output }) {
     assert.equal(await focused(), "Change hollow");
     await page.getByRole("button", { name: "Go back" }).press("Enter");
     await change.waitFor();
-    assert.equal(await focused(), "Change");
+    assert.equal(await focused(), "Change hollow");
     await change.press("Enter");
     await page
       .getByRole("group", { name: "Hollow, deepest first" })
@@ -592,7 +598,7 @@ export default async function ({ browser, origin, output }) {
     const button = (name) => page.getByRole("button", { name, exact: true });
     const reserveGame = () => button(/^Reserve, .*Wolves/).click();
     const confirm = page.getByRole("button", { name: /^Reserve( \d.*)?$/ });
-    const change = button("Change");
+    const change = button("Change hollow");
     await change.waitFor();
     const shot = async (name) => {
       await settled(page);
