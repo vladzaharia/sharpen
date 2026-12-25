@@ -824,6 +824,21 @@ describe("Behind-net reviews", () => {
     return { ...fixture, core, me, staff, other, list, open, input, begin };
   }
 
+  it("takes no clip of a goalie who asked to be left out, except their own", () =>
+    run(async (storage) => {
+      const { submit } = setup(storage);
+      const { sql } = storage;
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)");
+      const send = (who: CoachingActor) => submit(who, { ...start(), camera });
+      await expect(send(actor)).rejects.toThrow(/asked to be left out/);
+      expect(sql.exec("SELECT * FROM hone_uploads").toArray()).toEqual([]);
+      sql.exec(
+        "INSERT OR REPLACE INTO profiles(discord_id,person_id) VALUES(?,'t-a')",
+        goalie.userId,
+      );
+      expect(await send(goalie)).toMatchObject({ chunk: PART_SIZE });
+    }));
+
   it.each(["stick-puck", "drop-in"] as const)(
     "binds a private %s net feed to its real sheet, independently of the rink recording",
     (kind) =>

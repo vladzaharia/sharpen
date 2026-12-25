@@ -260,6 +260,18 @@ describe("Dated links and analyzed scrimmages", () => {
       expect(mine(sql, "t-b")).toBe(8);
     }));
 
+  it("imports no film of a player who asked to be left out, except by themself", () =>
+    run((sql) => {
+      sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)");
+      expect(() => save(sql, reports)).toThrow(/asked to be left out/);
+      expect(sql.exec("SELECT * FROM game_film").toArray()).toEqual([]);
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id) VALUES('captain','t-a')",
+      );
+      save(sql, reports);
+      expect(sql.exec("SELECT * FROM game_film").toArray()).toHaveLength(2);
+    }));
+
   it("checks both the player and the dated number before a reservation", async () => {
     const id = crypto.randomUUID();
     await expect(order(id, [{ ...red, personId: "t-b" }])).rejects.toThrow(

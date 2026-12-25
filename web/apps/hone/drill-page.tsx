@@ -24,6 +24,7 @@ import { Touches } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import css from "./drill-page.css?url";
+import { DrillWhy } from "./drill-why";
 import { DrillReel, DrillRuler } from "./film";
 import { Lesson, References, stopPlayback, VideoShortcut } from "./lesson";
 import { rinkCue, useJerseys } from "./lesson/jersey";
@@ -302,6 +303,7 @@ export function DrillNotes({ i, x }: DrillChoice) {
     whole ? rinkCue(text, whole.pair.show, kit) : text;
   return (
     <div className="hone-drill-page__more">
+      <DrillWhy i={i} />
       <section>
         <h2>{x.skill}</h2>
         <p>{say(x.fix)}</p>

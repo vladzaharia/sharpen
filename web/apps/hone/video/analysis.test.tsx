@@ -10,7 +10,10 @@ vi.mock("../cost-sheet.css?url", () => ({ default: "/cost-sheet.css" }));
 vi.mock("../../../../packages/ui/src", async (load) => ({
   ...(await load<typeof import("../../../../packages/ui/src")>()),
   ConfirmDialog: (p: ComponentProps<typeof ConfirmDialog>) => (
-    <div>{p.children}</div>
+    <div>
+      {p.title}
+      {p.children}
+    </div>
   ),
 }));
 
@@ -44,33 +47,33 @@ it("names the chosen level beside one game", () => {
   );
 });
 
-it("says a second run only adds clips", () => {
-  const html = ask([item("Puffins at Otters")], [game({ upgrade: true })]);
-  expect(html).toContain("3 more clips");
-  expect(html).not.toContain("Up to");
-});
-
-it("names the recording, the uploads and the clips of a first run", () => {
+it("says only the credits, never what is made from what", () => {
   const recording = { venue: "Harbor Ice", surface: "Rink 2" };
-  expect(
-    ask(
-      [item("Puffins at Otters", { recording, feeds: [{}, {}] })],
-      [game({ clips: 12 })],
-    ),
-  ).toContain("Harbor Ice · Rink 2 · 2 uploads · Up to 12 clips");
+  const html = ask(
+    [item("Puffins at Otters", { recording, feeds: [{}, {}] })],
+    [game({ clips: 12 })],
+  );
+  expect(html).toContain(">6<");
+  expect(html).not.toMatch(/Harbor Ice|upload|clip/);
 });
 
-it("says it for each of several games, and not for one asked for before", () => {
+it("asks for more clips only where every game was looked at before", () => {
+  const own = (more = {}) => game({ level: "own", ...more });
+  const games = [item("Puffins at Otters"), item("Herons at Otters")];
+  const again = own({ upgrade: true });
+  expect(ask(games, [again, again])).toContain("Review more clips?");
+  expect(ask(games, [again, own()])).toContain("Start analysis?");
+});
+
+it("says for each of several games what it takes, or that it was asked for", () => {
   const html = ask(
     [item("Puffins at Otters"), item("Herons at Otters"), item("Owls")],
     [
-      game({ upgrade: true, clips: 1 }),
+      game({ upgrade: true, clips: 1, credits: 4 }),
       game({ clips: 8 }),
-      game({ duplicate: true, clips: 0 }),
+      game({ duplicate: true, clips: 0, credits: 0 }),
     ],
   );
-  expect(html).toContain("1 more clip<");
-  expect(html).toContain("Up to 8 clips");
   expect(html).toContain("Already requested");
-  expect(html).not.toContain("0 clips");
+  expect(html).not.toMatch(/clip/);
 });
