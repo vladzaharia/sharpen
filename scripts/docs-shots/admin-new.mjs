@@ -101,7 +101,7 @@ const screens = [
     role: "sharpener",
     act: async (p) => {
       await text(p, shift.description).click();
-      await button(p, "Complete").first().click();
+      await button(p, "Sharpen").first().click();
       const sheet = dialog(p, "Complete sharpening");
       await sheet.getByText("Hollander", { exact: true }).waitFor();
       await choose(p, "Actual hollow", "5/8″");

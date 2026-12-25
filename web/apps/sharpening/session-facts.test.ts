@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gameDay } from "../../../src/core/game-clock";
+import { sessionsAhead } from "../../../src/session-state";
 import {
   byMonth,
   cancels,
@@ -134,5 +135,16 @@ describe("sessions", () => {
         facts,
       ),
     ).toBe(false);
+  });
+});
+
+describe("sessionsAhead", () => {
+  it("counts what is running or still to come, not what is over or cancelled", () => {
+    const running = session("running", "2026-12-18T04:20:00Z");
+    const later = session("later", "2026-12-20T04:00:00Z");
+    const over = session("over", "2026-12-16T04:00:00Z");
+    const off = session("off", "2026-12-21T04:00:00Z", { cancelled: true });
+    expect(sessionsAhead([running, later, over, off], now)).toBe(2);
+    expect(sessionsAhead([over, off], now)).toBe(0);
   });
 });

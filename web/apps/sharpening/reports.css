@@ -78,7 +78,7 @@
     text-align: start;
     overflow-wrap: anywhere;
   }
-  .grind-reports__table th :is(span, a) {
+  .grind-reports__table th > :is(span, a) {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -113,7 +113,7 @@
       flex-wrap: wrap;
       justify-content: space-between;
     }
-    .grind-reports__by > * {
+    .grind-reports__by > :first-child {
       inline-size: 300px;
     }
     .grind-reports__sum b {

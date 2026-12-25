@@ -51,7 +51,7 @@ export function Fault({ said, fix }: { said: string; fix?: ReactNode }) {
   );
 }
 export const Retry = ({ onClick }: { onClick: () => void }) => (
-  <Button onClick={onClick}>Retry</Button>
+  <Button onClick={onClick}>Try again</Button>
 );
 
 type StateJob =

@@ -140,7 +140,7 @@ export async function checkGrindReports({
   await hollow.waitFor();
   dashboard.people = [];
   await page.goto(office("people"));
-  await page.getByText("No reservations or sharpenings").waitFor();
+  await page.getByText("No bookings or sharpenings").waitFor();
   assert.ok(await exportButton.isDisabled());
 
   // Somebody who only schedules gets the schedule, without any operator-only report read.

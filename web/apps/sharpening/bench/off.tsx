@@ -6,7 +6,7 @@ import { playerPaths } from "../../../routes";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { Bare, BenchState } from "./state";
 
-/** Grind while sharpening is off. A manager can turn it on from here. */
+/** Grind while sharpening is off. A manager can turn it on from here; anybody else goes to their profile. */
 export function SharpeningOff() {
   const { guild, manager, server } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -18,20 +18,7 @@ export function SharpeningOff() {
     >
       <Bare lines={["Sharpening", "is off"]} skate="off">
         <div className="grind-bench__pairof">
-          <a
-            className={buttonClass({
-              variant: "secondary",
-              size: "big",
-              wide: true,
-            })}
-            href={personalHref(
-              guild,
-              `${playerPaths.me}?${new URLSearchParams({ guild })}`,
-            )}
-          >
-            My profile
-          </a>
-          {manager && (
+          {manager ? (
             <Link
               className={buttonClass({
                 variant: "primary",
@@ -43,6 +30,20 @@ export function SharpeningOff() {
             >
               Open settings
             </Link>
+          ) : (
+            <a
+              className={buttonClass({
+                variant: "primary",
+                size: "big",
+                wide: true,
+              })}
+              href={personalHref(
+                guild,
+                `${playerPaths.me}?${new URLSearchParams({ guild })}`,
+              )}
+            >
+              My profile
+            </a>
           )}
         </div>
       </Bare>

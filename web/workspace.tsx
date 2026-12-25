@@ -20,6 +20,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { buttonClass } from "../packages/ui/src/buttons";
 import { ACCESS_ERRORS, MY_PROFILE, SCENES, TEAMS_OFF } from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
 import type { AppTeam } from "../src/core/apps";
@@ -673,51 +674,38 @@ function LabelAccess({
   retry: () => void;
 }) {
   const account = useSignOut();
-  const failure = labelFailure(status, message);
-  const failed = status !== 403 && status !== 404;
-  if (status === 404)
-    return (
-      <Scene
-        scene="label"
-        words={SCENES.label}
-        more={
-          <>
-            <Link to="/apps" search={search}>
-              Open my apps
-            </Link>
-            <StopWays account={account} />
-          </>
-        }
-      >
-        <Link className="er__btn" to="/apps/sharpening" search={search}>
-          {SCENES.label.action}
-        </Link>
-      </Scene>
-    );
-  const [first = "", ...rest] = failure.title.split(" ");
-  return (
-    <Stop
-      title={[first, rest.join(" ")]}
-      art={{ sign: status === 403 ? "lock" : failed ? "scan" : "code" }}
-      message={failure.text}
-      alert
-      account={account}
+  const { title, line, again } = labelFailure(status, message);
+  const scan = (
+    <Link
+      className={again ? undefined : "er__btn"}
+      to="/apps/sharpening"
+      search={search}
     >
-      <Link
-        className="button button--primary"
-        to="/apps/sharpening"
-        search={search}
-      >
-        <ScanLine aria-hidden /> Open scanner
-      </Link>
-      {failed ? (
-        <TryAgain quiet onClick={retry} />
+      {SCENES.label.action}
+    </Link>
+  );
+  return (
+    <Scene
+      scene="label"
+      words={{ ...SCENES.label, title, line }}
+      more={
+        <>
+          {again && scan}
+          <Link to="/apps" search={search}>
+            Open my apps
+          </Link>
+          <StopWays account={account} />
+        </>
+      }
+    >
+      {again ? (
+        <button type="button" className="er__btn" onClick={retry}>
+          Try again
+        </button>
       ) : (
-        <Link className="button button--secondary" to="/apps" search={search}>
-          <LayoutGrid aria-hidden /> Open my apps
-        </Link>
+        scan
       )}
-    </Stop>
+    </Scene>
   );
 }
 
@@ -1093,10 +1081,26 @@ function WorkspaceScope() {
       <WorkspaceContext.Provider key={key} value={scope}>
         <OfficeFrame servers={available} viewer={own.data}>
           <SharpeningOff
-            actions={
-              <>
+            action={
+              settingsOpen ? (
                 <Link
-                  className="button"
+                  className={buttonClass({
+                    variant: "primary",
+                    size: "big",
+                    wide: true,
+                  })}
+                  to="/settings"
+                  search={scopedSearch(search, guild)}
+                >
+                  Open settings
+                </Link>
+              ) : (
+                <Link
+                  className={buttonClass({
+                    variant: "primary",
+                    size: "big",
+                    wide: true,
+                  })}
                   {...ownProfileDoor(
                     own.data?.player,
                     guild,
@@ -1106,16 +1110,7 @@ function WorkspaceScope() {
                 >
                   {MY_PROFILE}
                 </Link>
-                {settingsOpen && (
-                  <Link
-                    className="button"
-                    to="/settings"
-                    search={scopedSearch(search, guild)}
-                  >
-                    Open settings
-                  </Link>
-                )}
-              </>
+              )
             }
           />
         </OfficeFrame>

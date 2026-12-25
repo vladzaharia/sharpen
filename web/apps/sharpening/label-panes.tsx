@@ -592,7 +592,7 @@ function Picker({
           ))}
         </ul>
       ) : (
-        q && <p className="grind-labels-page__left">No matching players</p>
+        q && <p className="grind-labels-page__left">No players match</p>
       )}
     </search>
   );

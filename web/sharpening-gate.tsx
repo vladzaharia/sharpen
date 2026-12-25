@@ -14,7 +14,8 @@ export function SharpeningGate({ children }: { children: ReactNode }) {
   if (moduleOn(scope, "sharpening")) return <>{children}</>;
   return (
     <SharpeningOff
-      actions={
+      calm
+      action={
         scope.manager ? (
           <Link
             className="button"

@@ -36,9 +36,6 @@
   }
 }
 @layer features {
-  .grind-walk .session-work__heading .button--quiet {
-    margin-inline-end: 0;
-  }
   @media (height <= 38rem) {
     .old-page .grind-walk {
       gap: 14px;
@@ -76,27 +73,6 @@
   @media (height < 38rem) {
     .old-page .session-work {
       padding-block-start: 12px;
-    }
-  }
-  .old-page .ring-usage__group h3 {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    overflow-wrap: anywhere;
-  }
-  .old-page .ring-usage__group dl div {
-    min-block-size: 36px;
-    font-size: var(--text-sm);
-  }
-  .old-page .ring-usage__group:has(img) dl {
-    padding-inline-start: 42px;
-  }
-  .old-page .ring-usage footer .button {
-    margin-inline-end: 0;
-  }
-  @container session-work (width < 24rem) {
-    .old-page .ring-usage__group:has(img) dl {
-      padding-inline-start: 0;
     }
   }
 }

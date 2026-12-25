@@ -20,13 +20,11 @@ import { moduleOn } from "../../../../src/core/module-registry";
 import { officeAccess } from "../../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { type ProfileContext, profileQuery } from "../../../client";
-import { SharpenForm } from "../../../player";
 import {
   FormLayer,
   type FormLayerProps,
   ProfileFormStyles,
 } from "../../../profile-form";
-import { WorkStyles } from "../../../sharpening";
 import { Styles } from "../../../shell/styles";
 import {
   History as PastSharpenings,
@@ -47,6 +45,7 @@ import {
 } from "../../../ui";
 import { useWrite } from "../../../use-write";
 import { scopedSearch, useWorkspace } from "../../../workspace";
+import { PairFor } from "../../sharpening/pair-for";
 import { Loses } from "../links";
 import { OfficePane, type PaneRow } from "./office-pane";
 import css from "./person-pane.css?url";
@@ -352,6 +351,10 @@ export function ProfileTask({
 }) {
   const { data } = person;
   if (!data) return null;
+  if (task === "sharpen")
+    return (
+      <PairFor context={data as ProfileContext} name={name} onClose={onClose} />
+    );
   const done = (message: string) => {
     toast(message);
     onClose();
@@ -361,33 +364,9 @@ export function ProfileTask({
     edit: data.profile.registered_at ? `Edit ${name}` : `Set up ${name}`,
     phone: `${name}'s phone`,
     hollow: `${name}'s hollow`,
-    sharpen: `Sharpen for ${name}`,
     reservations: `${name}'s reservations`,
     history: `${name}'s sharpening`,
   }[task];
-  if (task === "sharpen")
-    return (
-      <>
-        <WorkStyles />
-        <SharpenForm
-          context={data as ProfileContext}
-          onSaved={done}
-          startWalkIn
-          layout={(form, actions, busy) => (
-            <OfficePane
-              title={title}
-              onClose={onClose}
-              busy={busy}
-              footer={actions}
-              className="office-person-pane office-person--task"
-            >
-              <PersonStyles />
-              {form}
-            </OfficePane>
-          )}
-        />
-      </>
-    );
   if (task === "reservations" || task === "history")
     return (
       <OfficePane

@@ -1,10 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import {
-  CalendarClock,
-  CalendarDays,
-  CalendarPlus,
-  ChartColumn,
-} from "lucide-react";
+import { CalendarClock, CalendarDays } from "lucide-react";
 import {
   Actions,
   Button,
@@ -13,6 +8,7 @@ import {
   Empty,
 } from "../../../../packages/ui/src";
 import { wearOf } from "../../../../packages/ui/src/wear";
+import { GO_TO_BENCH } from "../../../../src/copy";
 import { dayLabel } from "../../../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { grindPaths } from "../../../routes";
@@ -72,7 +68,7 @@ export function SessionBody({
         wide
         onClick={() => onChoose(session.id)}
       >
-        Open session
+        {GO_TO_BENCH}
       </Button>
     </div>
   );
@@ -167,14 +163,6 @@ export function SessionTask({
           <Way to={grindPaths.sessions} search={kept} sign={CalendarDays}>
             Sessions
           </Way>
-          <Way to={grindPaths.reports} search={kept} sign={ChartColumn}>
-            Reports
-          </Way>
-          {scheduler && (
-            <Way to={grindPaths.schedule} search={kept} sign={CalendarPlus}>
-              Schedule
-            </Way>
-          )}
         </Actions>
       </div>
     </Task>

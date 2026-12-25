@@ -38,6 +38,7 @@ import {
   wishes,
 } from "./stock";
 import { Cut, cutWords, Refusal, StockPlace, wornWords } from "./stock-parts";
+import { StockScene } from "./stock-scene";
 
 const SIGN = <Sign of="requests" />;
 const TITLE = "Hollow requests";
@@ -111,21 +112,20 @@ function Asked({ data }: { data: Dashboard }) {
       <Styles href={css} />
       <Styles href={asks} />
       {!wants.length && (
-        <Empty
-          poster
-          action={
-            <Link
-              className={buttonClass({ variant: "secondary" })}
-              to={grind ? grindPaths.hollows : "/hollows"}
-              search={scopedSearch(search, guild)}
-              data-tour="grind-request-stock"
-            >
-              Hollows
-            </Link>
-          }
-        >
-          No requests
-        </Empty>
+        <StockScene lines={["No", "requests"]} art="requests">
+          <Link
+            className={buttonClass({
+              variant: "secondary",
+              size: "big",
+              wide: true,
+            })}
+            to={grind ? grindPaths.hollows : "/hollows"}
+            search={scopedSearch(search, guild)}
+            data-tour="grind-request-stock"
+          >
+            Hollows
+          </Link>
+        </StockScene>
       )}
       {rest.length > 0 && (
         <ul className="grind-requests-page__lanes" data-plain="">
@@ -328,8 +328,8 @@ function List({
           }))}
         />
       ) : (
-        <Empty action={<Button onClick={clear}>Clear filter</Button>}>
-          No matching requests
+        <Empty action={<Button onClick={clear}>Clear filters</Button>}>
+          No requests match
         </Empty>
       )}
       {shown.length > count && (
@@ -341,7 +341,7 @@ function List({
   );
 }
 
-/** The number the player wears, beside their name. A guest has none. */
+/** The number the player wears, beside their name. A guest has an empty box, so names keep one edge. */
 function Worn({ request }: { request: HollowRequest }) {
   return request.number ? (
     <Plate
@@ -350,7 +350,9 @@ function Worn({ request }: { request: HollowRequest }) {
       size={28}
       label={wornWords(request.number, request.letter)}
     />
-  ) : null;
+  ) : (
+    <i className="grind-requests-page__bare" aria-hidden="true" />
+  );
 }
 
 /** The request was answered or changed somewhere else first. */
@@ -422,6 +424,7 @@ function Decide({
   }
   return (
     <ConfirmDialog
+      tone={dismiss ? "danger" : "primary"}
       title={
         many
           ? `Tell ${asked.length} players?`

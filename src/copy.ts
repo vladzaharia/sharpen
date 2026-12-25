@@ -82,6 +82,7 @@ export const CYCLES = "cycles";
 export const CYCLES_LEFT = "Cycles left";
 export const cycles = (count: number) => counted(count, "cycle", CYCLES);
 export const cyclesLeft = (count: number) => `${cycles(count)} left`;
+export const RING_EMPTY = "Ring empty";
 export const passesPerBlade = (count: number) => `${passes(count)} per blade`;
 export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · ${HOLLOW_CHANGE_ORDER}`;
 
@@ -142,6 +143,8 @@ export const SAVE = "Save";
 export const MANAGERS_ONLY = "Managers only";
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
+/** Every way to the bench of an open session. */
+export const GO_TO_BENCH = "Go to bench";
 /** What a sharpener writes on a pair, and who reads it. */
 export const SHARPENER_NOTE = "Note for sharpeners";
 /** A rostered player taken out of tonight's lineup, on Discord and the web. */

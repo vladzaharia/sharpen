@@ -14,15 +14,8 @@ import {
   ScanLine,
   SquareArrowOutUpRight,
   Upload,
-  UserPlus,
 } from "lucide-react";
-import {
-  type CSSProperties,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import {
   Chips,
   ConfirmDialog,
@@ -45,6 +38,7 @@ import {
   cancellable,
   sessionEditBase,
   sessionStatus,
+  sessionsAhead,
   WORK_GRACE_SECONDS,
   workEndsAt,
 } from "../../../src/session-state";
@@ -86,14 +80,14 @@ import {
   OpenSession,
   split12,
 } from "./session-panes";
-import { Rack, SessionRow } from "./session-parts";
+import { Rack, SessionRow, Shelf } from "./session-parts";
 import {
   pendingPost,
   type Session,
   type SessionChange,
 } from "./session-status";
 import css from "./sessions.css?url";
-import { Stale, StockPlace } from "./stock-parts";
+import { StockPlace } from "./stock-parts";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -240,7 +234,7 @@ function Directory({ data }: { data: Dashboard }) {
         : "upcoming";
   const behind = range === "past";
   const { ahead } = split(data.sessions, now);
-  const next = behind ? undefined : nextSession(ahead);
+  const next = nextSession(ahead);
   const found = matching(data.sessions, term, zone, data.channels);
   const listed = split(found, now);
   const coming = behind
@@ -280,32 +274,33 @@ function Directory({ data }: { data: Dashboard }) {
       ? postFailedIn("Sharpen", `#${channel.name}`)
       : "Posting channel unavailable.";
   };
+  /** What can be done to a session, the same beside its row and on the paint. */
   const items = (session: Session) => {
     const free = sessionStatus(session, now) === "scheduled";
+    const off = cancellable(session, now);
     return (
-      <>
-        <MenuItem onClick={() => open(session)}>Details</MenuItem>
-        {free && (
-          <>
+      (free || off) && (
+        <>
+          {free && (
             <MenuItem onClick={() => show({ kind: "edit", session })}>
               Edit session
             </MenuItem>
-            {movable(session) && (
-              <MenuItem onClick={() => show({ kind: "channel", session })}>
-                Change channel
-              </MenuItem>
-            )}
-          </>
-        )}
-        {cancellable(session, now) && (
-          <MenuItem
-            destructive
-            onClick={() => show({ kind: "cancel", session })}
-          >
-            Cancel session
-          </MenuItem>
-        )}
-      </>
+          )}
+          {movable(session) && (
+            <MenuItem onClick={() => show({ kind: "channel", session })}>
+              Change channel
+            </MenuItem>
+          )}
+          {off && (
+            <MenuItem
+              destructive
+              onClick={() => show({ kind: "cancel", session })}
+            >
+              Cancel session
+            </MenuItem>
+          )}
+        </>
+      )
     );
   };
   const row = (session: Session, isPast: boolean) => (
@@ -332,6 +327,7 @@ function Directory({ data }: { data: Dashboard }) {
               </IconButton>
             }
           >
+            <MenuItem onClick={() => open(session)}>Details</MenuItem>
             {items(session)}
           </Menu>
         )
@@ -339,42 +335,32 @@ function Directory({ data }: { data: Dashboard }) {
     />
   );
   const whole = data.sessions.length === 0;
-  const to = (path: string, words: string) => (
+  const schedule = scheduler && (
     <Link
       className={buttonClass({ variant: "primary" })}
-      to={path}
+      to={grindPaths.schedule}
       search={kept}
-      data-tour={path === grindPaths.schedule ? "sessions-schedule" : undefined}
+      data-tour="sessions-schedule"
     >
-      {path === grindPaths.schedule && <Plus size={18} aria-hidden />}
-      {words}
+      <Plus size={18} aria-hidden />
+      Schedule
     </Link>
   );
-  const schedule = scheduler ? to(grindPaths.schedule, "Schedule") : undefined;
-  const tools = (
-    <Menu
-      label="Session tools"
-      align="end"
-      trigger={
-        <IconButton label="Session tools">
-          <Ellipsis size={20} aria-hidden />
-        </IconButton>
-      }
-    >
-      <MenuLink render={<Link to={grindPaths.walkIn} search={kept} />}>
-        {WALK_IN}
-      </MenuLink>
-      {scheduler && (
-        <MenuLink render={<Link to={grindPaths.import} search={kept} />}>
-          Import schedule
-        </MenuLink>
-      )}
-      <MenuLink render={<Link to={grindPaths.reports} search={kept} />}>
-        Reports
-      </MenuLink>
-    </Menu>
+  const tools = schedule && (
+    <div className="grind-sessions__tools">
+      <Link
+        className={buttonClass({ variant: "secondary" })}
+        to={grindPaths.import}
+        search={kept}
+      >
+        <Upload size={18} aria-hidden />
+        <span>Import</span>
+      </Link>
+      {schedule}
+    </div>
   );
-  const ready = ahead.filter((session) => !session.cancelled).length;
+  const ready = sessionsAhead(data.sessions, now);
+  const foundAhead = sessionsAhead(found, now);
   const troubled = ahead.filter(
     (session) => pendingPost(session, now) === "failed",
   );
@@ -393,7 +379,7 @@ function Directory({ data }: { data: Dashboard }) {
       {search.session && !selected && (
         <Notice tone="warning">This session is no longer available.</Notice>
       )}
-      {!behind && troubled.length > 0 && (
+      {troubled.length > 0 && (
         <ul className="grind-sessions__faults">
           {troubled.map((session) => (
             <Fault
@@ -425,6 +411,14 @@ function Directory({ data }: { data: Dashboard }) {
           ))}
         </ul>
       )}
+      {next && (
+        <div className="grind-sessions__head">
+          <h2>
+            Sessions <small>{ready} ahead</small>
+          </h2>
+          {tools}
+        </div>
+      )}
       <div className="grind-sessions__bar">
         <SearchField
           label="Search sessions"
@@ -452,16 +446,19 @@ function Directory({ data }: { data: Dashboard }) {
             {
               value: "upcoming",
               label: "Upcoming",
-              count: listed.ahead.length,
+              count: foundAhead,
             },
             { value: "past", label: "Past", count: listed.past.length },
-            { value: "all", label: "All", count: found.length },
+            {
+              value: "all",
+              label: "All",
+              count: foundAhead + listed.past.length,
+            },
           ]}
         />
-        {tools}
       </div>
       {coming.length + gone.length === 0 &&
-        (term.trim() || !next || range !== "all") && (
+        (term.trim() || behind || (next && range === "upcoming")) && (
           <Empty
             action={
               term.trim() ? (
@@ -470,12 +467,10 @@ function Directory({ data }: { data: Dashboard }) {
             }
           >
             {term.trim()
-              ? "No session like that"
+              ? "No sessions match"
               : behind
                 ? "No past sessions"
-                : next
-                  ? "Nothing after that"
-                  : "No upcoming sessions"}
+                : "Nothing after that"}
           </Empty>
         )}
       <div
@@ -492,33 +487,29 @@ function Directory({ data }: { data: Dashboard }) {
       <Styles href={css} />
       <StockPlace
         id="Sessions"
-        title="Sessions"
+        title={next ? next.description : "Sessions"}
         sign={<Sign of="sessions" />}
-        fact={range === "upcoming" && ready > 0 && `${ready} ahead`}
-        action={whole ? tools : schedule}
+        fact={next && gameDay(next.startsAt, now, zone)}
         poster={
-          next && (
+          next ? (
             <NextUp
               next={next}
               now={now}
               zone={zone}
-              beside={Boolean(selected || change)}
               link={messageLink(next)}
               menu={items(next)}
               onDetails={() => open(next)}
             />
+          ) : (
+            <NoneAhead
+              first={whole}
+              slots={Math.min(8, data.settings.maxSlots)}
+              action={schedule}
+            />
           )
         }
       >
-        <div className="grind-sessions__under">
-          {whole ? (
-            <Empty poster action={schedule ?? to(grindPaths.walkIn, WALK_IN)}>
-              No sessions
-            </Empty>
-          ) : (
-            body
-          )}
-        </div>
+        {!whole && <div className="grind-sessions__under">{body}</div>}
       </StockPlace>
       {selected && !requested && (
         <DetailsPane
@@ -584,11 +575,51 @@ function Directory({ data }: { data: Dashboard }) {
   );
 }
 
+/** With none ahead: a shelf with every slot free, and the way to the next session. */
+function NoneAhead({
+  first,
+  slots,
+  action,
+}: {
+  /** Nothing was ever scheduled. */
+  first: boolean;
+  slots: number;
+  action: React.ReactNode;
+}) {
+  const { guild } = useWorkspace();
+  const search = scopedSearch(useSearch({ strict: false }), guild);
+  return (
+    <div className="grind-sessions__next" data-empty>
+      <p className="grind-sessions__none" data-long={!first || undefined}>
+        {first ? "None yet" : "None ahead"}
+      </p>
+      <Shelf slots={slots} />
+      <div className="grind-sessions__do">
+        {action || (
+          <Link
+            className={buttonClass({ variant: "primary" })}
+            to={grindPaths.walkIn}
+            search={search}
+          >
+            {WALK_IN}
+          </Link>
+        )}
+        {action && (
+          <div className="grind-sessions__acts">
+            <Link to={grindPaths.import} search={search}>
+              <Upload aria-hidden /> Import
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function NextUp({
   next,
   now,
   zone,
-  beside,
   link,
   menu,
   onDetails,
@@ -596,7 +627,6 @@ function NextUp({
   next: Session;
   now: number;
   zone: string;
-  beside: boolean;
   link?: string;
   menu: React.ReactNode;
   onDetails: () => void;
@@ -606,11 +636,7 @@ function NextUp({
   const time = split12(clock(next.startsAt, zone));
   const left = toGo(next);
   return (
-    <div className="grind-sessions__next" data-beside={beside || undefined}>
-      <p className="grind-sessions__what">
-        <b>{next.description}</b>
-        <span>{gameDay(next.startsAt, now, zone)}</span>
-      </p>
+    <div className="grind-sessions__next">
       <p
         className="grind-sessions__time"
         style={
@@ -658,9 +684,7 @@ function NextUp({
         <Rack session={next} zone={zone} />
       </div>
       <div className="grind-sessions__do">
-        <OpenSession session={next} now={now}>
-          {beside ? `Open ${time.hour12}` : "Open session"}
-        </OpenSession>
+        <OpenSession session={next} now={now} />
         <div className="grind-sessions__acts">
           <button
             type="button"
@@ -672,7 +696,7 @@ function NextUp({
           </button>
           <Link
             to={routePaths.scan}
-            search={scopedSearch(search, guild, { event: next.id })}
+            search={scopedSearch(search, guild, { event: next.id, scan: "1" })}
           >
             <ScanLine aria-hidden /> Scan
           </Link>
@@ -681,17 +705,19 @@ function NextUp({
               <SquareArrowOutUpRight aria-hidden /> Discord
             </ExternalLink>
           )}
-          <Menu
-            label={next.description}
-            align="end"
-            trigger={
-              <button type="button">
-                <Ellipsis aria-hidden /> More
-              </button>
-            }
-          >
-            {menu}
-          </Menu>
+          {menu && (
+            <Menu
+              label={next.description}
+              align="end"
+              trigger={
+                <button type="button">
+                  <Ellipsis aria-hidden /> More
+                </button>
+              }
+            >
+              {menu}
+            </Menu>
+          )}
         </div>
       </div>
     </div>

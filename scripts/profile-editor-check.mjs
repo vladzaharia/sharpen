@@ -161,30 +161,19 @@ export async function checkProfileEditors({
     );
     await screenshot("profile-operator");
     await work.click();
-    const sharpening = panel(`Sharpen for ${target.person.name}`);
-    // The step's title names whose skates these are.
-    await sharpening.waitFor();
-    const walkIn = sharpening.getByRole("radio", {
-      name: "Walk-in",
-      exact: true,
-    });
-    assert.ok(await walkIn.isChecked());
+    // The one session leads straight to the pair; a Walk-in without one stays a press away.
+    const pair = panel(target.person.name);
+    await button(pair, "Sharpened").waitFor();
     await assertStyleOrder(page, "work");
-    await assertLayerFits(sharpening, "Profile sharpening");
+    await assertLayerFits(pair, "Profile sharpening");
+    await screenshot("profile-session-pair");
+    await button(pair, "Change session").click();
+    const question = panel(`Sharpen for ${target.person.name}`);
+    await question.getByRole("button", { name: /^Walk-in/ }).click();
+    await pair.getByText("Walk-in, no session").waitFor();
     await screenshot("profile-walk-in");
-    const event = sharpening.getByRole("radio", { name: "Event", exact: true });
-    await event.check();
-    assert.ok(await event.isChecked());
-    await button(sharpening, "Complete reservation").click();
-    const changed = page.getByRole("dialog", { name: "Hollow changed" });
-    await button(changed, "Back").click();
-    await changed.waitFor({ state: "hidden" });
-    assert.equal(writes.length, 2);
-    assert.ok(await event.isChecked());
-    await walkIn.check();
-    await button(sharpening, "Record sharpening").waitFor();
     await page.keyboard.press("Escape");
-    await sharpening.waitFor({ state: "hidden" });
+    await pair.waitFor({ state: "hidden" });
     assert.equal(writes.length, 2);
 
     await editPhone.click();
