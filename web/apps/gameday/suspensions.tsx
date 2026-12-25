@@ -42,7 +42,7 @@ import {
   gamesLeft,
   NO_GAMES_TO_MARK,
 } from "../../../src/copy";
-import { today as clubToday, nightWord } from "../../../src/core/game-clock";
+import { nightWord } from "../../../src/core/game-clock";
 import { ruleKey } from "../../../src/mobile/model";
 import type { rulesView } from "../../../src/team/rules/api";
 import { Crest, clubCrest } from "../../brand";
@@ -51,8 +51,8 @@ import { useRinkDay } from "../../session-clock";
 import { useFrame } from "../../shell/frame";
 import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { dateLabel, dayLabel } from "../../team/format";
-import { Button, ConfirmDialog, Failure, Pending, toast } from "../../ui";
+import { dayLabel } from "../../team/format";
+import { Button, ConfirmDialog, Pending, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { scopedSearch } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
@@ -200,33 +200,37 @@ export function Suspensions({ team, guild }: ViewProps) {
       );
     return page(
       <>
-        <p className="rally-suspensions__lede">Suspensions</p>
-        <div
-          className="rally-suspensions__seats"
-          style={{ "--n": 2 } as CSSProperties}
-          aria-hidden
-        >
-          {[0, 1].map((at) => (
-            <div
-              key={at}
-              className="rally-suspensions__seat"
-              style={{ "--i": at } as CSSProperties}
-            >
-              <span>
-                <Sweater />
-              </span>
-            </div>
-          ))}
+        <div className="rally-suspensions__zero" aria-hidden>
+          <Clock time={null} />
         </div>
-        <div {...snow} className="rally-suspensions__boards">
+        <div
+          {...snow}
+          className="rally-suspensions__boards rally-suspensions__boards--none"
+          role="alert"
+        >
           <i
             className="rally-suspensions__kick"
             data-paint="warning"
             aria-hidden
           />
-          <div className="rally-suspensions__fault">
-            <Failure error={error} retry={() => void read.refetch()} />
-          </div>
+          <Poster
+            as="h2"
+            lines={
+              /load suspensions/.test(error.message)
+                ? ["Couldn’t load", "suspensions"]
+                : [error.message.replace(/\.$/, "")]
+            }
+            cap={0.2}
+          />
+          <Button
+            variant="primary"
+            size="big"
+            wide
+            className="rally-suspensions__main"
+            onClick={() => void read.refetch()}
+          >
+            Try again
+          </Button>
         </div>
       </>,
     );
@@ -324,7 +328,7 @@ export function Suspensions({ team, guild }: ViewProps) {
           <p className="rally-suspensions__line">No open suspensions</p>
           <Link
             {...view("players")}
-            className={`${buttonClass({ variant: "primary", wide: true })} rally-suspensions__main`}
+            className={`${buttonClass({ variant: "primary", size: "big", wide: true })} rally-suspensions__main`}
           >
             <Users aria-hidden /> Players
           </Link>
@@ -384,7 +388,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                     <span className="rally-suspensions__against">
                       <strong>{match.opponent || "TBD"}</strong>
                       <small>
-                        {dateLabel(match.date, clubToday())}
+                        {weekDate(match.date)}
                         {held
                           ? ` · ${EVENT_TO_SEND}`
                           : match.state === "league-decides"
@@ -393,7 +397,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                       </small>
                     </span>
                     <Slab
-                      label={`${dateLabel(match.date, clubToday())} against ${match.opponent || "TBD"}`}
+                      label={`${weekDate(match.date)} against ${match.opponent || "TBD"}`}
                       options={MARKS}
                       value={
                         match.state === "served" || match.state === "not-served"
@@ -515,7 +519,9 @@ export function Suspensions({ team, guild }: ViewProps) {
       </p>
       <fieldset
         className="rally-suspensions__seats"
-        data-many={seated.length > 2 || undefined}
+        data-many={
+          seated.length > 4 ? "crowd" : seated.length > 2 ? "" : undefined
+        }
         style={{ "--n": Math.max(2, seated.length) } as CSSProperties}
       >
         <legend className="sr-only">Suspended players</legend>
