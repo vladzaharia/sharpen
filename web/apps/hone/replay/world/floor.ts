@@ -17,46 +17,53 @@ import {
   PerspectiveCamera,
   Quaternion,
   Raycaster,
-  Scene,
+  ShaderMaterial,
   Shape,
   ShapeGeometry,
+  Scene as Stage3,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from "three";
+import { ICE } from "../../../../../packages/ui/src/ice.js";
 import type {
   SentHead,
   XY,
 } from "../../../../../src/team/coaching/record/form";
 import type { Camera as Lens } from "../lens";
 import {
+  camPlace,
   filmView,
+  framed,
   HOME,
-  homeView,
   type Orbit,
   ofRink,
   onIce,
   orbit,
   topView,
   toRink,
+  toward,
   type V3,
   type View,
 } from "./camera";
+import { playing as plays } from "./move";
 import { type PlayerFigure, playerFigure, TEAL } from "./player";
+import { type Scene, scene as sceneOf, sureEnough } from "./seen";
 import type { ViewProps } from "./view";
 
-export type Around = {
-  net: number;
-  near: { id: number; feet: number }[];
-  lanes: { to: number; feet: number; open: boolean }[];
-};
 export type SpaceProps = ViewProps & {
-  /** The film's own picture, for lying exactly on it. */
+  /** The film's own picture, to start from exactly. */
   film?: Lens;
   /** Seen from straight above, the sweaters flat. */
   high?: boolean;
-  /** What lies around the player moved last. */
-  around?: Around;
+  /** The reader's own side: speed tags are kept to it. */
+  ours?: "a" | "b" | null;
+  /** The reader's own path: his speed is in teal. */
+  mine?: number;
+  /** "Hollow: not seen" or "Only film until 0:37", for the switch row. */
+  say?(line: string | undefined, gap: boolean): void;
+  /** A tap on empty ice. */
+  toggle?(): void;
   /** The first picture is drawn. */
   ready?(): void;
   /** There is no 3D here: no graphics, or they were lost. Said once. */
@@ -70,10 +77,12 @@ export type Tag = {
   x: number;
   y: number;
   text: string;
-  kind: "speed" | "feet" | "net";
+  kind: "speed" | "feet" | "net" | "team";
 };
 export type Out = {
   tags(tags: Tag[]): void;
+  /** Where each player is in the picture, for the keyboard's buttons. */
+  places?(at: { id: number; x: number; y: number }[]): void;
   turned(turned: boolean): void;
   settled?(high: boolean): void;
   fail(): void;
@@ -108,12 +117,11 @@ const browser = (): Env => ({
 
 const RISE = 620;
 const BACK = 420;
-/** Feet a second from which the way somebody goes is drawn. */
-const GOING = 4;
-const MPH = 0.681818;
+/** How long the aim takes to come most of the way. */
+const CALM = 600;
 const CORNER = 28;
-const RED = "#c9495c";
-const BLUE = "#3f78b8";
+/** For the finger that rests on a sweater of no known team. */
+const NO_TEAM = "Team not known";
 const clamp = (n: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, n));
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
@@ -151,17 +159,6 @@ export function placeAt(
     at: [from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part],
     as: near.as,
   };
-}
-
-function heading(record: ViewProps["record"], id: number, at: number) {
-  const a = placeAt(record, id, Math.max(0, at - 0.3)) ?? null;
-  const b = placeAt(record, id, at + 0.3) ?? placeAt(record, id, at);
-  const from = a ?? placeAt(record, id, at);
-  if (!from || !b) return null;
-  const [dx, dy] = [b.at[0] - from.at[0], b.at[1] - from.at[1]];
-  return Math.hypot(dx, dy) / 0.6 < GOING
-    ? null
-    : (Math.atan2(dy, dx) * 180) / Math.PI;
 }
 
 /** The rink's edge, walked once round. */
@@ -243,9 +240,9 @@ function paint(rink: SentHead["rink"]) {
       else tri(color, [x, y], at(outside, i), at(outside, i + 1));
   };
   const [red, blue, pale] = [
-    new Color(RED),
-    new Color(BLUE),
-    new Color("#a6d5ef"),
+    new Color(ICE.red),
+    new Color(ICE.blue),
+    new Color(ICE.crease),
   ];
   for (const [i, goal] of rink.goals.entries()) {
     const [x, y] = goal;
@@ -289,7 +286,7 @@ function paint(rink: SentHead["rink"]) {
   }
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(position, 3));
-  g.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  g.setAttribute("tint", new Float32BufferAttribute(colors, 3));
   return g;
 }
 
@@ -354,6 +351,88 @@ function goals(rink: SentHead["rink"]) {
   return { posts: of(posts), cords: of(cords) };
 }
 
+// The hall's light on the ice: it falls off toward the ends, and six lamps
+// shine back softly. No picture is loaded.
+const LIT = `
+attribute vec3 tint;
+varying vec3 vTint;
+varying vec3 vWorld;
+void main() {
+  vTint = tint;
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vWorld = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+const SHINE = `
+varying vec3 vTint;
+varying vec3 vWorld;
+void main() {
+  float far = length(vWorld.xz * vec2(0.75, 1.5));
+  vec3 color = vTint * (1.0 - 0.22 * smoothstep(15.0, 120.0, far));
+  vec3 back = reflect(normalize(vWorld - cameraPosition), vec3(0.0, 1.0, 0.0));
+  float glint = 0.0;
+  for (int i = 0; i < 6; i++) {
+    vec3 lamp = vec3(float(i / 2 - 1) * 62.0, 34.0, mod(float(i), 2.0) * 56.0 - 28.0);
+    glint += pow(max(dot(back, normalize(lamp - vWorld)), 0.0), 90.0);
+  }
+  gl_FragColor = vec4(color + glint * 0.16, 1.0);
+  #include <colorspace_fragment>
+}`;
+// The boards in the ice, fading with the depth.
+const GLASS = `
+attribute vec3 tint;
+varying vec3 vTint;
+varying float vDeep;
+void main() {
+  vTint = tint;
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vDeep = -world.y;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+const FADE = `
+varying vec3 vTint;
+varying float vDeep;
+void main() {
+  gl_FragColor = vec4(vTint, 0.3 * (1.0 - clamp(vDeep / 6.0, 0.0, 1.0)));
+  #include <colorspace_fragment>
+}`;
+
+const BOARDS = [
+  [0, 0.45, "#e0a800", 1],
+  [0.45, 3.5, "#d9e4ea", 1],
+  [3.5, 4, "#263f54", 1],
+  [4, 8, "#bcd6e6", 0.1],
+] as const;
+
+function tinted(g: BufferGeometry, color: string) {
+  const c = new Color(color);
+  const count = g.getAttribute("position").count;
+  g.setAttribute(
+    "tint",
+    new Float32BufferAttribute(
+      Array.from({ length: count }, () => [c.r, c.g, c.b]).flat(),
+      3,
+    ),
+  );
+  return g;
+}
+
+/** Everything under four feet of the boards, as one piece, for the ice. */
+function reflected(points: XY[]) {
+  const position: number[] = [];
+  const tint: number[] = [];
+  for (const [low, high, color] of BOARDS.slice(0, 3)) {
+    const g = tinted(wall(points, low, high), color);
+    position.push(...(g.getAttribute("position").array as Float32Array));
+    tint.push(...(g.getAttribute("tint").array as Float32Array));
+    g.dispose();
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(position, 3));
+  g.setAttribute("tint", new Float32BufferAttribute(tint, 3));
+  return g;
+}
+
 /** The ice, the boards and the nets, in the rink's own feet. */
 function sheet(rink: SentHead["rink"]) {
   const group = new Group();
@@ -369,29 +448,34 @@ function sheet(rink: SentHead["rink"]) {
   };
   const points = edge(rink.length, rink.width);
   const shape = new Shape(points.map(([x, y]) => new Vector2(x, y)));
-  const ice = add(
-    new ShapeGeometry(shape),
-    new MeshBasicMaterial({ color: "#e6f2f7" }),
-  );
-  ice.rotation.x = -Math.PI / 2;
-  ice.renderOrder = -6;
-  // Painted straight over the ice, in order, so that nothing flickers.
-  const lines = add(
-    paint(rink),
-    new MeshBasicMaterial({
-      vertexColors: true,
+  // Depth is not written, so that what stands mirrored below shows.
+  const lit = () =>
+    new ShaderMaterial({
+      vertexShader: LIT,
+      fragmentShader: SHINE,
       side: DoubleSide,
-      depthTest: false,
+      depthWrite: false,
+    });
+  const flat = new ShapeGeometry(shape);
+  flat.rotateX(-Math.PI / 2);
+  add(tinted(flat, ICE.sheet), lit()).renderOrder = -6;
+  // Painted straight over the ice, in order, so that nothing flickers.
+  const paintOver = lit();
+  paintOver.depthTest = false;
+  const painted = paint(rink);
+  add(painted, paintOver).renderOrder = -5;
+  const image = add(
+    reflected(points),
+    new ShaderMaterial({
+      vertexShader: GLASS,
+      fragmentShader: FADE,
+      transparent: true,
       depthWrite: false,
     }),
   );
-  lines.renderOrder = -5;
-  for (const [low, high, color, opacity] of [
-    [0, 0.45, "#e0a800", 1],
-    [0.45, 3.5, "#d9e4ea", 1],
-    [3.5, 4, "#263f54", 1],
-    [4, 8, "#bcd6e6", 0.1],
-  ] as const)
+  image.name = "reflection";
+  image.scale.y = -1;
+  for (const [low, high, color, opacity] of BOARDS)
     add(
       wall(points, low, high),
       new MeshBasicMaterial({
@@ -473,38 +557,38 @@ const empty = (group: Group) => {
 };
 
 /**
- * The lanes from a moved player to the other's feet: open ones whole, closed
- * ones dashed and barred short of the opponent in the way. `px` is how many
- * feet one pixel of the picture is at the moved player.
+ * The lanes the record's rules give: open ones whole, closed ones dashed and
+ * barred where the opponent stands. `px` is how many feet one pixel of the
+ * picture is at the moved player. The trail lies under them.
  */
 export function lanes(
   into: Group,
-  from: XY,
-  around: Around,
-  where: (id: number) => XY | undefined,
-  others: XY[],
+  found: Pick<Scene, "lanes" | "trail">,
+  width: number,
   px = 0.1,
 ) {
   const { strip, into: done } = strips();
-  for (const lane of around.lanes) {
-    const to = where(lane.to);
-    if (!to) continue;
+  const onRink = ([x, y]: XY): XY => [x, width - y];
+  for (const piece of found.trail) {
+    const color = `#${new Color(ICE.sheet)
+      .lerp(new Color(ICE.blue), [0.15, 0.3, 0.55, 0.85][piece.age - 1] ?? 1)
+      .getHexString()}`;
+    piece.points.slice(1).forEach((p, i) => {
+      strip(onRink(piece.points[i] as XY), onRink(p), px * 1.2, color, 0);
+    });
+  }
+  for (const lane of found.lanes) {
+    const [from, to] = [onRink(lane.from), onRink(lane.end)];
     const long = distance(from, to);
-    if (long < 4) continue;
+    if (long < 2.2) continue;
     const u: XY = [(to[0] - from[0]) / long, (to[1] - from[1]) / long];
     const at = (d: number): XY => [from[0] + u[0] * d, from[1] + u[1] * d];
     const start = 1.6;
-    let stop = long - 1.6;
+    const stop = Math.max(start + 0.6, long - 1.6);
     if (lane.open) {
       strip(at(start), at(stop), px * 4, "#05080a", 1);
       strip(at(start), at(stop), px * 2.3, TEAL, 2);
       continue;
-    }
-    for (const p of others) {
-      const [dx, dy] = [p[0] - from[0], p[1] - from[1]];
-      const along = dx * u[0] + dy * u[1];
-      if (along > start && Math.abs(dx * u[1] - dy * u[0]) <= 4)
-        stop = Math.min(stop, Math.max(start + 1, along - 1.6));
     }
     for (let d = start; d < stop; d += px * 13)
       strip(at(d), at(Math.min(stop, d + px * 7)), px * 1.5, "#333f46", 1);
@@ -535,7 +619,7 @@ export function open3d(
     return null;
   }
   const { rink } = first.head;
-  const scene = new Scene();
+  const scene = new Stage3();
   scene.background = new Color("#0d1011");
   const camera = new PerspectiveCamera(40, 1, 0.5, 2000);
   const ground = sheet(rink);
@@ -567,38 +651,101 @@ export function open3d(
     if (!gone && !queued) queued = env.frame(draw);
   };
 
-  const chosenPlace = () =>
-    props.chosen === undefined ? undefined : places.get(props.chosen);
-
-  function view(): View {
-    const aspect = size.w / size.h;
-    const base = props.film
-      ? filmView(props.head, props.film, aspect)
-      : homeView(
-          props.head,
-          // Without the film's picture it looks toward the chosen player as
-          // they were when it opened, then holds still.
-          looked,
-          aspect,
-        );
-    const pivot = chosenPlace() ?? onIce(base, rink);
-    return orbit(base, ofRink(pivot, rink, 2), turned);
+  // The players as the record has them, never as moved: the view turns about
+  // these and aims at these, so nothing walks away under a finger.
+  const recorded = (id: number) => placeAt(props.record, id, props.now)?.at;
+  const rim = edge(rink.length, rink.width).flatMap((a, i, all) => {
+    const b = all[(i + 1) % all.length] as XY;
+    return [0, 0.25, 0.5, 0.75].map((t) =>
+      ofRink([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], rink, 4),
+    );
+  });
+  function wanted(aspect: number): View {
+    const ids = props.record.present(props.now).ids;
+    const playing = ids.filter((id) => plays(props.look(id, props.now).kind));
+    const spots = (playing.length ? playing : ids)
+      .map(recorded)
+      .filter((p): p is XY => !!p);
+    if (!spots.length) spots.push([rink.length / 2, rink.width / 2]);
+    return framed(
+      camPlace(props.head),
+      spots.map((p) => ofRink(p, rink)),
+      rim,
+      aspect,
+    );
   }
 
-  const looked: XY = (() => {
-    const ids =
-      first.chosen === undefined
-        ? first.record.present(first.now).ids
-        : [first.chosen];
-    const spots = ids
-      .map((id) => placeAt(first.record, id, first.now)?.at)
-      .filter((p): p is XY => !!p);
-    if (!spots.length) return [rink.length / 2, rink.width / 2];
-    return [
-      spots.reduce((n, p) => n + p[0], 0) / spots.length,
-      spots.reduce((n, p) => n + p[1], 0) / spots.length,
-    ];
-  })();
+  let goal: View | null = null;
+  let held: View | null = null;
+  let aimedAt = Number.NaN;
+  let clock: number | null = null;
+  // From the film's own picture to the framed one.
+  let lifting: { from: View; start: number | null } | null = null;
+  let fitted = 0;
+
+  /** The camera's own view this frame: it follows calmly, or stays. */
+  function base(at: number, aspect: number): View {
+    const calm = env.reduced();
+    const resized = aspect !== fitted;
+    if (!goal || resized || (!calm && props.now !== aimedAt)) {
+      goal = wanted(aspect);
+      aimedAt = props.now;
+      fitted = aspect;
+    }
+    const dt = clock === null ? 16 : clamp(at - clock, 16, 100);
+    clock = at;
+    if (!held) {
+      held = goal;
+      if (props.film && !calm)
+        lifting = {
+          from: filmView(props.head, props.film, aspect),
+          start: null,
+        };
+    } else if (resized || calm) held = goal;
+    else {
+      const next = toward(held, goal, 1 - Math.exp(-dt / CALM));
+      const near =
+        Math.abs(next.fov - goal.fov) < 0.1 &&
+        Math.hypot(
+          next.back[0] - goal.back[0],
+          next.back[1] - goal.back[1],
+          next.back[2] - goal.back[2],
+        ) < 0.002;
+      held = near ? goal : next;
+    }
+    return held;
+  }
+
+  /** Straight from one view to another, both given whole. */
+  function between(from: View, to: View, part: number): View {
+    const q = (v: View) =>
+      new Quaternion().setFromRotationMatrix(
+        new Matrix4().makeBasis(
+          new Vector3(...v.right),
+          new Vector3(...v.up),
+          new Vector3(...v.back),
+        ),
+      );
+    const way = q(from).slerp(q(to), part);
+    const axis = (x: number, y: number, z: number) =>
+      new Vector3(x, y, z).applyQuaternion(way).toArray() as V3;
+    return {
+      pos: new Vector3(...from.pos)
+        .lerp(new Vector3(...to.pos), part)
+        .toArray() as V3,
+      right: axis(1, 0, 0),
+      up: axis(0, 1, 0),
+      back: axis(0, 0, 1),
+      fov: from.fov + (to.fov - from.fov) * part,
+    };
+  }
+
+  const turnedAbout = (from: View): View => {
+    const pivot =
+      (props.chosen === undefined ? undefined : recorded(props.chosen)) ??
+      onIce(from, rink);
+    return orbit(from, ofRink(pivot, rink, 2), turned);
+  };
 
   // Lying, a sweater grows until its number reads from the whole rink's height.
   function grown() {
@@ -610,11 +757,10 @@ export function open3d(
     return 1 + (clamp(across / (perFoot * 4.8), 1, 4) - 1) * lie;
   }
 
-  function stand() {
+  function stand(found: Scene) {
     const { record, now } = props;
     const grow = grown();
     const moving = new Map(props.moved.map((m) => [m.id, m.at]));
-    const shown = new Set([...record.present(now).ids, ...moving.keys()]);
     places.clear();
     const figure = (map: Map<number, PlayerFigure>, id: number) => {
       let f = map.get(id);
@@ -625,50 +771,50 @@ export function open3d(
       }
       return f;
     };
-    const ghosted = new Set<number>();
-    for (const id of shown) {
-      const spot = placeAt(record, id, now);
-      const at = moving.get(id);
-      if (!spot && !at) {
-        shown.delete(id);
-        continue;
-      }
-      const who = props.look(id, now);
-      const base = {
-        heading: at ? null : heading(record, id, now),
-        side: who.side,
-        color: who.color,
-        number: who.number,
-        kind: who.kind,
-        faint: who.sure < 95,
-      };
-      const place = (at ?? spot?.at) as XY;
-      places.set(id, place);
-      const f = figure(figures, id);
+    // Who is drawn, how he is known and where he goes: the view from above's
+    // own answer. Only the place between two moments is added here.
+    for (const one of found.skaters) {
+      const at = moving.get(one.id) ?? recorded(one.id);
+      if (!at) continue;
+      places.set(one.id, at);
+      const f = figure(figures, one.id);
       f.set({
-        ...base,
-        at: place,
-        as: at ? "seen" : (spot?.as ?? "seen"),
-        mark: at ? "moved" : props.chosen === id ? "chosen" : "none",
+        at,
+        as: one.known,
+        heading: one.heading === undefined ? null : -one.heading,
+        side: one.look.side,
+        color: one.look.color,
+        number: one.look.number,
+        kind: one.look.kind,
+        faint: one.look.sure < sureEnough,
+        chosen: one.chosen,
+        moved: one.moved,
       });
       f.lie(lie);
       f.root.scale.setScalar(grow);
-      if (at && spot) {
-        ghosted.add(id);
-        const ghost = figure(ghosts, id);
-        ghost.set({
-          ...base,
-          heading: null,
-          at: spot.at,
-          as: "hollow",
-          mark: "moved",
-        });
-        ghost.lie(lie);
-        ghost.root.scale.setScalar(grow);
-      }
+    }
+    const ghosted = new Set<number>();
+    for (const one of found.ghosts) {
+      const at = placeAt(record, one.id, now)?.at;
+      if (!at) continue;
+      ghosted.add(one.id);
+      const ghost = figure(ghosts, one.id);
+      ghost.set({
+        at,
+        as: "hollow",
+        heading: null,
+        side: one.look.side,
+        color: one.look.color,
+        number: one.look.number,
+        kind: one.look.kind,
+        chosen: false,
+        moved: true,
+      });
+      ghost.lie(lie);
+      ghost.root.scale.setScalar(grow);
     }
     for (const [map, keep] of [
-      [figures, shown],
+      [figures, places],
       [ghosts, ghosted],
     ] as const)
       for (const [id, f] of map)
@@ -680,42 +826,37 @@ export function open3d(
 
   // The lanes are as wide in the picture as the drawing's, so they are laid
   // once the camera stands.
-  function lay() {
-    const { now } = props;
+  function lay(found: Scene) {
     empty(marks);
+    if (lie) return;
     const last = props.moved.at(-1);
-    if (last && props.around && !lie) {
-      const me = props.look(last.id, now).side;
-      lanes(
-        marks,
-        last.at,
-        props.around,
-        (id) => places.get(id),
-        [...places]
-          .filter(([id]) => {
-            const side = props.look(id, now).side;
-            return side !== null && side !== me;
-          })
-          .map(([, p]) => p),
-        (2 *
-          camera.position.distanceTo(new Vector3(...ofRink(last.at, rink, 0))) *
-          Math.tan((camera.fov * Math.PI) / 360)) /
-          size.h,
-      );
-    }
+    const chosen =
+      props.chosen === undefined ? undefined : recorded(props.chosen);
+    const near = last?.at ?? chosen ?? onIce(held as View, rink);
+    lanes(
+      marks,
+      found,
+      rink.width,
+      (2 *
+        camera.position.distanceTo(new Vector3(...ofRink(near, rink))) *
+        Math.tan((camera.fov * Math.PI) / 360)) /
+        size.h,
+    );
   }
 
+  const screen = (p: XY, up: number) => {
+    const v = new Vector3(...ofRink(p, rink, up)).project(camera);
+    return v.z > 1
+      ? null
+      : { x: ((v.x + 1) / 2) * size.w, y: ((1 - v.y) / 2) * size.h };
+  };
+
   // A tag stands below, beside or above its place, clear of players and tags.
-  function tags(): Tag[] {
+  function tags(found: Scene): Tag[] {
     if (lie || rising) return [];
     const taken: [number, number, number, number][] = [];
-    const screen = (p: XY, up: number) => {
-      const v = new Vector3(...ofRink(p, rink, up)).project(camera);
-      return v.z > 1
-        ? null
-        : { x: ((v.x + 1) / 2) * size.w, y: ((1 - v.y) / 2) * size.h };
-    };
-    for (const p of places.values()) {
+    const ghostPlaces = found.ghosts.map((g): XY => [g.x, rink.width - g.y]);
+    for (const p of [...places.values(), ...ghostPlaces]) {
       const low = screen(p, 0.6);
       const high = screen(p, 4.5);
       if (low && high) {
@@ -723,6 +864,8 @@ export function open3d(
         taken.push([low.x - h * 0.62, high.y, low.x + h * 0.62, low.y]);
       }
     }
+    // The corner of the hidden count.
+    if (found.hidden) taken.push([size.w - 110, 0, size.w, 44]);
     // The corner of the button that goes back, once it is there.
     if (turned.yaw || turned.tilt || turned.zoom !== 1)
       taken.push([0, size.h - 60, 150, size.h]);
@@ -738,7 +881,7 @@ export function open3d(
       if (!at || !low || !high) return;
       const tall = Math.max(12, low.y - high.y);
       const c = { ...at, tall, half: tall * 0.62 };
-      const w = text.length * 8 + (kind === "net" ? 34 : 16);
+      const w = text.length * 7.5 + (kind === "net" ? 34 : 16);
       const h = 22;
       const tries: [number, number][] = [];
       // Beside the sweater first, so that a tag stands over nobody.
@@ -777,26 +920,18 @@ export function open3d(
       taken.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
       list.push({ key, x, y, text, kind });
     };
-    const mine = chosenPlace();
-    if (!props.playing && props.chosen !== undefined && mine) {
-      const going = props.record.movement(props.chosen, props.now);
-      if (going && !props.moved.some((m) => m.id === props.chosen))
-        put("speed", mine, "speed", `${Math.round(going.speed * MPH)} mph`);
+    for (const tag of found.tags) {
+      const p = places.get(tag.id);
+      if (p)
+        put(
+          `${tag.id}${tag.net ? "n" : ""}`,
+          p,
+          tag.net ? "net" : tag.mine ? "speed" : "feet",
+          `${tag.text} ${tag.unit}`,
+        );
     }
-    const last = props.moved.at(-1);
-    if (last && props.around) {
-      for (const near of props.around.near) {
-        const p = places.get(near.id);
-        if (p) put(`near${near.id}`, p, "feet", `${Math.round(near.feet)} ft`);
-      }
-      const want = props.around.net;
-      const goal = [...rink.goals].sort(
-        (a, b) =>
-          Math.abs(distance(last.at, a) - want) -
-          Math.abs(distance(last.at, b) - want),
-      )[0] as XY;
-      put("net", goal, "net", `${Math.round(want)} ft`, 4);
-    }
+    const asked = told === null ? undefined : places.get(told);
+    if (asked) put("team", asked, "team", NO_TEAM, 3.4);
     return list;
   }
 
@@ -805,14 +940,14 @@ export function open3d(
   function draw(at: number) {
     queued = 0;
     if (gone) return;
-    const goal = props.high ? 1 : 0;
+    const up = props.high ? 1 : 0;
     if (rising) {
       rising.start ??= at;
       const t = clamp((at - rising.start) / RISE, 0, 1);
-      lie = rising.from + (goal - rising.from) * ease(t);
+      lie = rising.from + (up - rising.from) * ease(t);
       if (t === 1) {
         rising = null;
-        lie = goal;
+        lie = up;
         out.settled?.(!!props.high);
       }
     }
@@ -830,31 +965,45 @@ export function open3d(
         turned = { ...HOME };
       }
     }
-    stand();
+    const { record, head, now, playing, chosen, look, figures: may } = props;
+    const found = sceneOf({
+      record,
+      head,
+      now,
+      playing,
+      chosen,
+      look,
+      figures: may,
+      moved: props.moved,
+      ours: props.ours,
+      mine: props.mine,
+    });
+    stand(found);
     const aspect = size.w / size.h;
-    if (lie <= 0) aim(camera, view(), aspect);
-    else if (lie >= 1) aim(camera, top(), aspect);
-    else {
-      const [from, to] = [view(), top()];
-      const q = (v: View) => {
-        aim(camera, v, aspect);
-        return camera.quaternion.clone();
-      };
-      const way = new Quaternion().slerpQuaternions(q(from), q(to), lie);
-      camera.position.lerpVectors(
-        new Vector3(...from.pos),
-        new Vector3(...to.pos),
-        lie,
-      );
-      camera.quaternion.copy(way);
-      camera.fov = from.fov + (to.fov - from.fov) * lie;
-      camera.updateProjectionMatrix();
-      camera.updateMatrixWorld(true);
+    let view = base(at, aspect);
+    if (lifting) {
+      lifting.start ??= at;
+      const t = clamp((at - lifting.start) / RISE, 0, 1);
+      view = between(lifting.from, view, ease(t));
+      if (t === 1) lifting = null;
     }
-    lay();
+    if (lie >= 1) aim(camera, top(), aspect);
+    else {
+      const low = turnedAbout(view);
+      aim(camera, lie > 0 ? between(low, top(), lie) : low, aspect);
+    }
+    const eye = camera.position.clone().sub(world.position);
+    for (const f of [...figures.values(), ...ghosts.values()]) f.face(eye);
+    lay(found);
     renderer.render(scene, camera);
-    out.tags(tags());
-    if (rising || back) invalidate();
+    out.tags(tags(found));
+    out.places?.(
+      [...places].flatMap(([id, p]) => {
+        const spot = screen(p, 2.4);
+        return spot ? [{ id, ...spot }] : [];
+      }),
+    );
+    if (rising || back || lifting || held !== goal) invalidate();
   }
 
   const resize = () => {
@@ -921,6 +1070,21 @@ export function open3d(
     invalidate();
   };
 
+  let told: number | null = null;
+  /** The sweater under this point, if no team is known for it. */
+  const tell = (id: number | undefined) => {
+    const who = id === undefined ? undefined : props.look(id, props.now);
+    const next =
+      who && who.side === null && who.kind !== "official"
+        ? (id as number)
+        : null;
+    if (next === told) return;
+    told = next;
+    invalidate();
+  };
+  const pick = (id: number) =>
+    props.choose(id === props.chosen ? undefined : id);
+
   const listen = <K extends keyof HTMLElementEventMap>(
     type: K,
     run: (e: HTMLElementEventMap[K]) => void,
@@ -932,6 +1096,7 @@ export function open3d(
     });
 
   listen("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     const p = local(e);
     fingers.set(e.pointerId, p);
     canvas.setPointerCapture(e.pointerId);
@@ -941,14 +1106,18 @@ export function open3d(
       return;
     }
     moved = false;
-    const id = !props.playing && !lie ? hit(p, 10) : undefined;
+    const under = hit(p, 10);
+    tell(under);
+    const id = !props.playing && !lie ? under : undefined;
     drag = id === undefined ? { as: "turn", ...p } : { as: "player", id };
   });
   listen("pointermove", (e) => {
     const p = local(e);
     const was = fingers.get(e.pointerId);
     if (!was) {
-      canvas.style.cursor = hit(p) === undefined ? "grab" : "pointer";
+      const under = hit(p);
+      canvas.style.cursor = under === undefined ? "grab" : "pointer";
+      tell(under);
       return;
     }
     if (fingers.size === 2) {
@@ -965,6 +1134,7 @@ export function open3d(
       // Until it has gone a little way it may still be a tap.
       if (Math.hypot(p.x - from.x, p.y - from.y) < 6) return;
       moved = true;
+      tell(undefined);
     }
     fingers.set(e.pointerId, p);
     if (drag.as === "player") {
@@ -977,12 +1147,18 @@ export function open3d(
   const lift = (e: PointerEvent, cancelled: boolean) => {
     const p = local(e);
     if (!fingers.delete(e.pointerId)) return;
-    if (!cancelled && !moved && !fingers.size && drag)
-      props.choose(drag.as === "player" ? drag.id : hit(p, 10));
+    if (!cancelled && !moved && !fingers.size && drag) {
+      const id = drag.as === "player" ? drag.id : hit(p, 10);
+      if (id === undefined) props.toggle?.();
+      else pick(id);
+    }
     drag = null;
   };
   listen("pointerup", (e) => lift(e, false));
   listen("pointercancel", (e) => lift(e, true));
+  listen("pointerleave", (e) => {
+    if (e.pointerType === "mouse") tell(undefined);
+  });
   // Up and down scrolls the page, except from a player who can be moved.
   listen(
     "touchstart",
@@ -1005,47 +1181,6 @@ export function open3d(
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       turnBy(0, 0, Math.exp(-e.deltaY * 0.01));
-    },
-    false,
-  );
-  listen(
-    "keydown",
-    (e) => {
-      const way = (
-        {
-          ArrowLeft: [-1, 0],
-          ArrowRight: [1, 0],
-          ArrowUp: [0, 1],
-          ArrowDown: [0, -1],
-        } as const
-      )[e.key as "ArrowUp"];
-      if (!way || props.playing || props.chosen === undefined) return;
-      const at = chosenPlace();
-      if (!at) return;
-      e.preventDefault();
-      // The arrows follow the picture, snapped to the rink's own axes.
-      const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-      const along: XY =
-        Math.abs(right.x) >= Math.abs(right.z)
-          ? [Math.sign(right.x), 0]
-          : [0, -Math.sign(right.z)];
-      const away: XY = [-along[1], along[0]];
-      const step = e.shiftKey ? 5 : 1;
-      props.move({
-        id: props.chosen,
-        at: [
-          clamp(
-            at[0] + step * (way[0] * along[0] + way[1] * away[0]),
-            0,
-            rink.length,
-          ),
-          clamp(
-            at[1] + step * (way[0] * along[1] + way[1] * away[1]),
-            0,
-            rink.width,
-          ),
-        ],
-      });
     },
     false,
   );
@@ -1094,6 +1229,25 @@ export function open3d(
         } else rising = { from: lie, start: null };
       }
       invalidate();
+    },
+    /** An arrow key's step, in feet as the picture lies, for one player. */
+    nudge(id: number, [dx, dy]: XY) {
+      const at = places.get(id);
+      if (!at || props.playing || lie) return;
+      // The arrows follow the picture, snapped to the rink's own axes.
+      const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const along: XY =
+        Math.abs(right.x) >= Math.abs(right.z)
+          ? [Math.sign(right.x), 0]
+          : [0, -Math.sign(right.z)];
+      const away: XY = [-along[1], along[0]];
+      props.move({
+        id,
+        at: [
+          clamp(at[0] + dx * along[0] - dy * away[0], 0, rink.length),
+          clamp(at[1] + dx * along[1] - dy * away[1], 0, rink.width),
+        ],
+      });
     },
     /** Back to the camera's own place. */
     home() {

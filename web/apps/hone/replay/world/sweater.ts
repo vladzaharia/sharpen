@@ -6,6 +6,7 @@ import {
   MeshBasicMaterial,
   SRGBColorSpace,
 } from "three";
+import { cloth, inkOn } from "./seen";
 
 // The sweater itself: its cloth and what is printed on it. It is the redesign
 // drawing's: rounded shoulders, long bent sleeves, a neck and a hem, built of
@@ -14,33 +15,9 @@ export const SIZE = 1.16;
 export type Shape = "skater" | "goalie";
 
 /** The team colors by number, 1 to 16. */
-export const CLOTH = [
-  "#7d878c",
-  "#ffffff",
-  "#17181a",
-  "#9ba2ac",
-  "#ed3741",
-  "#ff851e",
-  "#ffe243",
-  "#259553",
-  "#1db7b0",
-  "#276cea",
-  "#1f345c",
-  "#9b6ad7",
-  "#ff8bad",
-  "#8d243b",
-  "#80d9ff",
-  "#d8a335",
-  "#b8ed39",
-] as const;
-const PALE = new Set([1, 3, 6, 12, 14, 15, 16]);
-export const inkOn = (color: number) =>
-  PALE.has(color) ? "#101820" : "#ffffff";
-export const clothOf = (color: number | null) => CLOTH[color ?? 0] ?? CLOTH[0];
-
-/** The second color, of the bands. The record has one color for a side. */
+/** The second color: the record has one for each side. */
 export const trimOf = (color: number | null) =>
-  color === 11 ? "#8fd8f4" : color === 1 ? "#1c2127" : inkOn(color ?? 0);
+  color === 11 ? "#8fd8f4" : color === 1 ? "#1c2127" : inkOn(cloth(color));
 
 type P = [number, number, number];
 type Limb = { a: P; b: P; ra: number; rb: number; part: number; from: number };
@@ -232,7 +209,7 @@ function art(p: Print): HTMLCanvasElement | null {
   c.height = 256;
   const g = c.getContext("2d");
   if (!g) return null;
-  g.fillStyle = inkOn(p.color);
+  g.fillStyle = inkOn(cloth(p.color));
   g.globalAlpha = p.faint ? 0.45 : 1;
   g.translate(128, 132);
   g.scale(0.82, 1);

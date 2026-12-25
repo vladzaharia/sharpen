@@ -8,6 +8,7 @@ import type {
   GameRecord,
   Known,
 } from "../../../../../src/team/coaching/record/judge";
+import { replayClock } from "../clock";
 import { type Around, around, playing } from "./move";
 import type { Look, ViewProps } from "./view";
 
@@ -281,4 +282,54 @@ export function place(
     if (!cost) break;
   }
   return best as Box;
+}
+
+/** Below this a number is drawn faint and said to be unsure. */
+export const sureEnough = 95;
+
+/** A player in words: whose he is, and his number as sure as it was read. */
+export function who(one: Skater, ours?: "a" | "b" | null) {
+  const { kind, side, number, sure } = one.look;
+  if (kind === "official") return "Official";
+  const name = number === null ? "Player" : String(number);
+  const whose = !side
+    ? ""
+    : ours
+      ? side === ours
+        ? ", ours"
+        : ", theirs"
+      : `, side ${side === "a" ? 1 : 2}`;
+  const doubt = number !== null && sure < sureEnough ? ", number not sure" : "";
+  return `${name}${whose}${doubt}`;
+}
+
+/** What the last move changed, said once for a screen reader. */
+export function said(found: Scene, ours?: "a" | "b" | null, last?: Skater) {
+  if (!last) return "";
+  const name = (id: number) =>
+    who(found.skaters.find((one) => one.id === id) ?? last, ours);
+  return [
+    ...found.tags.map((tag) =>
+      tag.net ? `Net ${tag.text} ft.` : `${name(tag.id)}: ${tag.text} ft away.`,
+    ),
+    ...found.lanes.map(
+      (lane) => `Line to ${name(lane.to)}: ${lane.open ? "open" : "closed"}.`,
+    ),
+  ].join(" ");
+}
+
+/** The next moment with somebody, looked for ninety seconds ahead. */
+export function nextSeen(record: GameRecord, now: number) {
+  for (let t = 1; t <= 180; t++)
+    if (record.present(now + t / 2).ids.length) return now + t / 2;
+}
+
+/** The line for the switch row: what an empty rink or an outline means. */
+export function note(found: Scene, until?: number) {
+  if (!found.skaters.length)
+    return until === undefined
+      ? undefined
+      : `Only film until ${replayClock(until)}`;
+  if (found.skaters.some((one) => one.known === "hollow"))
+    return "Hollow: not seen";
 }

@@ -29,7 +29,8 @@ const look: PlayerLook = {
   color: 10,
   number: 18,
   kind: "skater",
-  mark: "none",
+  chosen: false,
+  moved: false,
 };
 const drawn = (of: Partial<PlayerLook> = {}) => {
   const figure = playerFigure();
@@ -79,7 +80,7 @@ describe("player", () => {
     for (const solid of ["shirt", "shadow", "wedge"])
       expect(hollow).not.toContain(solid);
     written.length = 0;
-    drawn({ as: "hollow", mark: "moved" });
+    drawn({ as: "hollow", moved: true });
     expect(written).toEqual([]);
     drawn({ as: "hollow", number: null });
     expect(written).toEqual([]);
@@ -105,6 +106,54 @@ describe("player", () => {
     figure.root.updateMatrixWorld(true);
     const out = figure.hull.getWorldDirection(figure.root.position.clone());
     expect(out.y).toBeCloseTo(1);
+  });
+
+  it("wears the shirt's color on somebody who does not play", () => {
+    paper();
+    const cloth = (of: Partial<PlayerLook>) => {
+      let value = "";
+      drawn(of).figure.root.traverse((o) => {
+        if (o instanceof Mesh && o.name === "shirt")
+          value = (
+            o.material as unknown as {
+              uniforms: { cloth: { value: { getHexString(): string } } };
+            }
+          ).uniforms.cloth.value.getHexString();
+      });
+      return value;
+    };
+    expect(cloth({ kind: "other" })).toBe(cloth({ kind: "skater" }));
+    expect(cloth({ kind: "unknown", color: null })).toBe(
+      cloth({ color: null }),
+    );
+  });
+
+  it("keeps the chosen ring on a moved player", () => {
+    const { names } = drawn({ chosen: true, moved: true });
+    expect(names).toContain("ring");
+    expect(names).toContain("moved");
+  });
+
+  it("never turns more than 55 degrees from whoever looks", () => {
+    // The eye is south of the player; `deg` off the line to it, each way round.
+    const off = (heading: number, as: PlayerLook["as"] = "seen") => {
+      const { figure } = drawn({ heading, as, at: [0, 0] });
+      figure.face({ x: 0, y: 20, z: 60 });
+      figure.root.updateMatrixWorld(true);
+      const front = figure.hull.getWorldDirection(figure.root.position.clone());
+      const angle = (Math.atan2(front.x, front.z) * 180) / Math.PI;
+      // Front and back both carry the number.
+      return Math.min(Math.abs(angle), 180 - Math.abs(angle));
+    };
+    let last = off(-180);
+    for (let heading = -180; heading <= 180; heading += 2) {
+      const now = off(heading);
+      expect(now).toBeLessThanOrEqual(55.01);
+      expect(Math.abs(now - last)).toBeLessThan(8);
+      last = now;
+    }
+    expect(off(0, "hollow")).toBeCloseTo(0);
+    expect(off(137, "hollow")).toBeCloseTo(0);
   });
 
   it("keeps everything of the sweater inside the hull", () => {
@@ -135,7 +184,7 @@ describe("player", () => {
         real.call(this);
       });
     }
-    const { figure } = drawn({ mark: "chosen" });
+    const { figure } = drawn({ chosen: true });
     const held = new Set<unknown>();
     figure.root.traverse((o) => {
       if (!(o instanceof Mesh)) return;

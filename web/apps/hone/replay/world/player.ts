@@ -19,7 +19,8 @@ import type {
   Side,
   XY,
 } from "../../../../../src/team/coaching/record/form";
-import { body, clothOf, print, SIZE, trimOf } from "./sweater";
+import { cloth as clothOf } from "./seen";
+import { body, print, SIZE, trimOf } from "./sweater";
 
 // The only place that knows how a player looks. A later form reads `body`,
 // `stick` and `facing`; everything that touches a player uses `hull`.
@@ -33,7 +34,8 @@ export type PlayerLook = {
   color: number | null;
   number: number | null;
   kind: Kind;
-  mark: "none" | "chosen" | "moved";
+  chosen: boolean;
+  moved: boolean;
   /** The number was not read surely. */
   faint?: boolean;
   facing?: { deg: number; off: number; as: Known };
@@ -47,6 +49,8 @@ export interface PlayerFigure {
   set(look: PlayerLook): void;
   /** 0 upright, 1 flat on the ice with the number up. */
   lie(amount: number): void;
+  /** Turns toward an eye, in the axes `root` stands in. */
+  face(eye: { x: number; y: number; z: number }): void;
   dispose(): void;
 }
 
@@ -56,6 +60,31 @@ const EDGE = "#14191d";
 /** How high the middle of the sweater stands, and lies. */
 const STANDING = { skater: 2.45, goalie: 3 };
 const FLAT = 0.66;
+/** The furthest a sweater turns from whoever looks. */
+const MOST = (55 * Math.PI) / 180;
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+// Past side on, front and back look alike, so it passes through square there
+// and never jumps.
+const limit = (a: number) => {
+  const deg = (Math.abs(a) * 180) / Math.PI;
+  const most = deg <= 70 ? 55 : (55 * (90 - deg)) / 20;
+  return Math.sign(a) * Math.min(Math.abs(a), (most * Math.PI) / 180);
+};
+// The sweater in the ice: its cloth alone, fading with the depth.
+const MIRRORED = `
+uniform vec3 cloth;
+varying float vDeep;
+void main() {
+  gl_FragColor = vec4(cloth, 0.2 * (1.0 - clamp(vDeep / 6.0, 0.0, 1.0)));
+  #include <colorspace_fragment>
+}`;
+const MIRROR = `
+varying float vDeep;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vDeep = -world.y;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
 
 // Soft light that follows the eye, so that white stays white.
 const SKIN = `
@@ -143,16 +172,43 @@ export function playerFigure(): PlayerFigure {
   hull.name = "hull";
   let shape: "skater" | "goalie" = "skater";
 
+  let eye: { x: number; y: number; z: number } | null = null;
+  let hollow = false;
+  const flip = new Group();
+  const mirror = new Group();
+  flip.scale.y = -1;
+  flip.add(mirror);
+  root.add(flip);
+
   const pose = () => {
     stand.position.y = STANDING[shape] + (FLAT - STANDING[shape]) * lying;
+    let yaw = turn;
+    let lean = 0;
+    if (eye) {
+      const [dx, dz] = [eye.x - root.position.x, eye.z - root.position.z];
+      const toward = Math.atan2(dx, dz);
+      const full = hollow ? 0 : wrap(turn - toward);
+      const side = Math.abs(full) <= Math.PI / 2 ? 0 : Math.PI;
+      yaw = toward + side + limit(wrap(full - side));
+      const above = Math.atan2(eye.y - STANDING[shape], Math.hypot(dx, dz));
+      lean = Math.max(0, above - MOST) * (side ? 1 : -1);
+    }
     // Lying, everybody turns the same way, so that numbers read upright.
-    const short = Math.atan2(Math.sin(-turn), Math.cos(-turn));
-    stand.rotation.set((-Math.PI / 2) * lying, turn + short * lying, 0, "YXZ");
+    stand.rotation.set(
+      lean + (-Math.PI / 2 - lean) * lying,
+      yaw + wrap(-yaw) * lying,
+      0,
+      "YXZ",
+    );
+    mirror.position.copy(stand.position);
+    mirror.rotation.copy(stand.rotation);
+    mirror.scale.copy(stand.scale);
   };
 
   const clear = () => {
     stand.clear();
     ground.clear();
+    mirror.clear();
     for (const thing of owned) thing.dispose();
     owned = [];
     wedge = null;
@@ -218,8 +274,7 @@ export function playerFigure(): PlayerFigure {
     clear();
     const goalie = look.kind === "goalie";
     const striped = look.kind === "official";
-    const other = look.kind === "other" || look.kind === "unknown";
-    const color = striped ? 1 : other ? null : look.color;
+    const color = striped ? 1 : look.color;
     const worked = look.as === "worked";
     const tint = (c: string) =>
       worked ? new Color(c).lerp(new Color(ICE), 0.3) : new Color(c);
@@ -230,6 +285,7 @@ export function playerFigure(): PlayerFigure {
       hull.geometry = body(shape);
     }
     stand.scale.setScalar(striped ? 0.88 : 1);
+    hollow = look.as === "hollow";
     stand.add(hull);
 
     if (look.as === "hollow") {
@@ -241,10 +297,10 @@ export function playerFigure(): PlayerFigure {
         "gap",
         1,
       );
-      const moved = look.mark === "moved";
+      const moved = look.moved;
       edge(0.1, moved ? TEAL : "#5c6a72", "hollow", 2, moved ? 16 : 12);
     } else {
-      mesh(
+      const shirt = mesh(
         stand,
         body(shape),
         new ShaderMaterial({
@@ -262,14 +318,30 @@ export function playerFigure(): PlayerFigure {
         "shirt",
         1,
       );
-      if (look.mark === "moved") {
+      const image = new Mesh(
+        shirt.geometry,
+        own(
+          new ShaderMaterial({
+            vertexShader: MIRROR,
+            fragmentShader: MIRRORED,
+            uniforms: {
+              cloth: { value: tint(striped ? "#8a9096" : clothOf(color)) },
+            },
+            transparent: true,
+            depthWrite: false,
+          }),
+        ),
+      );
+      image.name = "mirror";
+      mirror.add(image);
+      if (look.moved) {
         edge(0.13, TEAL, "moved", 0);
         edge(0.18, EDGE, "edge", 0);
       } else edge(0.055, worked ? "#8b959b" : "#3c4a53", "edge", 0);
     }
 
     // The number; a hollow one that was moved has none.
-    const ghost = look.as === "hollow" && look.mark === "moved";
+    const ghost = look.as === "hollow" && look.moved;
     if (look.number !== null && !striped && !ghost) {
       const number = print({
         color: look.as === "hollow" ? 1 : (color ?? 0),
@@ -299,7 +371,7 @@ export function playerFigure(): PlayerFigure {
       shadow.position.z = 0.15;
     }
 
-    if (look.mark === "chosen") {
+    if (look.chosen && !(look.moved && look.as === "hollow")) {
       onIce(new RingGeometry(1.96, 2.5, 48), flat("#000000"), "ring", 0.05, -2);
       onIce(new RingGeometry(2.1, 2.36, 48), flat(TEAL), "ring", 0.06, -1);
       onIce(new CircleGeometry(1.96, 48), flat(TEAL, 0.16), "ring", 0.04, -2);
@@ -331,7 +403,8 @@ export function playerFigure(): PlayerFigure {
       turn =
         ((look.facing?.deg ?? look.heading ?? 90) * Math.PI) / 180 +
         Math.PI / 2;
-      const { as, heading, side, color, number, kind, mark, faint } = look;
+      const { as, heading, side, color, number, kind, chosen, moved, faint } =
+        look;
       const next = JSON.stringify([
         as,
         heading === null,
@@ -339,7 +412,8 @@ export function playerFigure(): PlayerFigure {
         color,
         number,
         kind,
-        mark,
+        chosen,
+        moved,
         faint,
       ]);
       if (next !== key) {
@@ -351,6 +425,10 @@ export function playerFigure(): PlayerFigure {
     },
     lie(amount) {
       lying = amount;
+      pose();
+    },
+    face(from) {
+      eye = from;
       pose();
     },
     dispose() {
