@@ -609,7 +609,12 @@ try {
           route.fulfill({ contentType: "text/html", body }),
         );
         await page.goto(target);
-        await page.getByRole("heading", { name: "Morgan Lee" }).waitFor();
+        await page
+          .getByRole("heading", { name: "Account", exact: true })
+          .waitFor();
+        await page
+          .getByText(/^Signed in as Morgan Lee/)
+          .waitFor({ state: "attached" });
         const auth = await entryHeader(page, "Sharpen");
         // Nothing on the account page hides behind its last line.
         const footer = page.locator(".entry-footer");
