@@ -405,12 +405,16 @@ function TeamList({
       </Link>
     ) : missing ? (
       <Button
+        aria-label={missing === "roles" ? "Link roles" : "Link channel"}
         data-tour={
           missing === "roles" ? "office-link-team-roles" : "office-team-channel"
         }
         onClick={() => setDialog({ kind: missing, team })}
       >
-        {missing === "roles" ? "Link roles" : "Link channel"}
+        Link
+        <span className="office-teams__what">
+          {missing === "roles" ? " roles" : " channel"}
+        </span>
       </Button>
     ) : null;
     const menu = data.manager && (
