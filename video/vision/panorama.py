@@ -11,8 +11,8 @@ import numpy as np
 from .detection import Box, Detector, Player, Scored, describe
 from .jersey import Palette
 from .media import Image
-
-PANO_SIZE = (3840, 1920)
+from .shape import CANVAS as PANO_SIZE
+from .shape import tiles
 
 
 class _Tile(NamedTuple):
@@ -111,13 +111,10 @@ def players(
         return []
     ice, top = sheet
     h, w = image.shape[:2]
-    # 1440-wide windows at 3840, with 240 pixels shared at each seam.
-    # Keep headroom above the far boards even when the camera is tilted.
-    width = round(3 * w / 8)
-    y0 = max(0, min(h - width, round(top * h / ice.shape[0]) - h // 8))
+    width, y0, lefts = tiles((w, h), round(top * h / ice.shape[0]))
     margin = max(1, round(width / 480))
     candidates = []
-    for left in (0, (w - width) // 2, w - width):
+    for left in lefts:
         patch = image[y0:, left : left + width]
         if proposals is None or detector.net is None:
             boxes = detector.boxes(patch)

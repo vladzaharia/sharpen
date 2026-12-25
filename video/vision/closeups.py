@@ -25,8 +25,8 @@ def layouts(proposal: Proposal) -> Layout:
         or not src.window
         or src.angle != "rink"
         or not src.panorama
-        or src.panorama[0] <= 1280
-        or src.panorama[1] % 2 != 0
+        or src.panorama.size[0] <= 1280
+        or src.panorama.size[1] % 2 != 0
         or (src.width, src.height) != (1280, 640)
     ):
         return {}

@@ -17,7 +17,7 @@ from livebarn.client import MAX_SHORTFALL_MS
 from livebarn.signin import sign_in
 from reviewer.contract import Record, integer
 from vision.confine import CODECS, confined
-from vision.media import MAX_BYTES, MAX_PIXELS, Source, VisionError, media_env, probe
+from vision.media import MAX_BYTES, Source, VisionError, media_env, probe
 
 from .contract import JobError, require
 
@@ -37,12 +37,13 @@ _LOCAL = [
 _LIMITS = [
     "-max_alloc",
     str(128 * 1024**2),
-    "-max_pixels",
-    str(MAX_PIXELS),
     "-threads",
     "2",
 ]
-_MASTER_INPUT = [*_LOCAL, *_LIMITS]
+
+
+def _limits(source: Source) -> list[str]:
+    return [*_LIMITS, "-max_pixels", str(source.max_pixels)]
 
 
 class RecordingGate(Protocol):
@@ -171,7 +172,8 @@ def _video(source: Source) -> _Video:
             "ffprobe",
             "-v",
             "error",
-            *_MASTER_INPUT,
+            *_LOCAL,
+            *_limits(source),
             "-select_streams",
             "v:0",
             "-read_intervals",
@@ -225,7 +227,7 @@ def _video(source: Source) -> _Video:
     packets = pts
     pts = sorted(packets)
     require(
-        0 < pixels <= MAX_PIXELS
+        0 < pixels <= source.max_pixels
         and len(set(pts)) == len(pts)
         and pts[-1] - pts[0] < duration
         and source.time_base.numerator == 1,
@@ -249,6 +251,13 @@ def _encode_cut(
     *,
     edge: bool = False,
 ) -> list[str]:
+    # Encoding a panorama above the common limit would outlast the job. It is
+    # shrunk at decode anyway, so shrink this cut now. A join keeps its size.
+    scale = ""
+    if source.panorama and source.panorama.size != source.panorama.native and not edge:
+        w, h = source.panorama.size
+        pixels = w * h
+        scale = f",scale={w}:{h}"
     # A short cut can fit even as lossless H.264. For long Pano cuts constrain
     # CRF by this block's byte budget, including a VBV burst and mux space.
     if edge:
@@ -289,7 +298,8 @@ def _encode_cut(
         ]
     return [
         "-vf",
-        f"settb={source.time_base},trim=start_pts={pts[0]}:end_pts={stop},setpts=PTS-STARTPTS",
+        f"settb={source.time_base},trim=start_pts={pts[0]}:end_pts={stop},"
+        f"setpts=PTS-STARTPTS{scale}",
         "-fps_mode",
         "passthrough",
         "-enc_time_base",
@@ -314,7 +324,7 @@ def _steady(pts: list[int], stop: int, step: int) -> bool:
 def _input(source: Source, first: int | None = None) -> list[str]:
     seek = float(first * source.time_base) - source.container_start - 1 if first else 0
     seek_args = ["-ss", f"{seek:.6f}"] if seek > 0 else []
-    return [*_MASTER_INPUT, *seek_args, "-i", str(source.path)]
+    return [*_LOCAL, *_limits(source), *seek_args, "-i", str(source.path)]
 
 
 def _mux(
@@ -364,7 +374,9 @@ def _mux(
         60 + ceil(2 * (stop - pts[0]) * source.time_base),
     )
     require(0 < path.stat().st_size <= available, "input_limit")
-    actual = probe(0, {"path": str(path), "angle": "rink", "offset": 0})
+    actual = probe(
+        0, {"path": str(path), "angle": "rink", "offset": 0}, ordered=source.ordered
+    )
     output = _video(actual)
     require(
         output.clean
@@ -463,7 +475,7 @@ def _join_edge(
                 encoding="ascii",
             )
             inputs = [
-                *_LIMITS,
+                *_limits(source),
                 "-protocol_whitelist",
                 "file",
                 "-format_whitelist",
@@ -495,10 +507,12 @@ def _join_edge(
         return False
 
 
-def _trim(item: Recording, path: Path, start_ms: int, available: int) -> Record:
+def _trim(
+    item: Recording, path: Path, start_ms: int, available: int, *, pano: bool = False
+) -> Record:
     block = item.block
     require(available > 0, "input_limit")
-    source = probe(0, {"path": str(item.path), "angle": "rink", "offset": 0})
+    source = probe(0, {"path": str(item.path), "angle": "rink", "offset": 0}, ordered=pano)
     video = _video(source)
     # The quote is relative to the first video exposure. Audio may precede
     # that exposure. Neither the container epoch nor average FPS defines a cut.
@@ -631,6 +645,7 @@ def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) ->
         inputs.append(source)
     require(available >= 0 and duration <= job["footageMinutes"] * 60_000, "input_limit")
     if job.get("recording"):
+        pano = job["recording"]["view"] == "pano"
         files = _download(job, raw, available, usage, gate)
         # Reserve the later originals before sizing each output. Share spare
         # bytes between partial cuts so the first cannot starve the last.
@@ -643,7 +658,9 @@ def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) ->
             if length := _partial_ms(item.block):
                 spare = spare * length // partial
                 partial -= length
-            inputs.append(_trim(item, target, job["startsAt"] * 1000, size + spare))
+            inputs.append(
+                _trim(item, target, job["startsAt"] * 1000, size + spare, pano=pano)
+            )
             pending -= size
             available -= target.stat().st_size
     usage.committed = True

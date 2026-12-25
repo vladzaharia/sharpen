@@ -17,6 +17,7 @@ from vision.media import US, Image, Source
 from vision.screen import Capture, Frames, Window
 from vision.screen_view import action_views
 from vision.tracking import Sample
+from vision.shape import Shape
 
 _SCAN = range(0, 8 * US, 200_000)
 
@@ -64,7 +65,7 @@ class ScreenViewTests(TestCase):
             5,
             0,
             origin=90_000,
-            panorama=(3840, 1920) if pano else None,
+            panorama=Shape((3840, 1920)) if pano else None,
         )
         src.restrict(0.123456, frames.seconds)
         capture = Capture(frames, src, (False, False))

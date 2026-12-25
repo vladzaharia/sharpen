@@ -17,6 +17,7 @@ from test_processor import FEED, START, request, synthetic
 from test_replay_encoder import feed
 from vision.media import Record, Source
 from vision.tracking import scan
+from vision.shape import Shape
 
 PANO = {**FEED, "panorama": True}
 
@@ -80,7 +81,7 @@ class MasterPriorityTests(unittest.TestCase):
                     work["archiveFirst"] = True
                 result, scanned = self.run_job(work, *[self.pano] * len(feeds))
                 self.assertEqual([s.index for s in scanned], [winner])
-                self.assertEqual(scanned[0].panorama, (640, 320))
+                self.assertEqual(scanned[0].panorama, Shape((640, 320)))
                 (clip,) = self.review.call_args.args[0]
                 self.assertEqual((clip["inputIndex"], clip["angle"]), (winner, "rink"))
                 self.assertEqual(result["coverage"]["sampledFrames"], 20)
@@ -121,7 +122,9 @@ class MasterPriorityTests(unittest.TestCase):
     def test_unrelated_two_to_one_upload_stays_flat_in_its_original_slot(self) -> None:
         work = request(feeds=[FEED, {**PANO, "offset": 4}], endsAt=START + 8, archiveFirst=True)
         result, scanned = self.run_job(work, self.pano, self.blank)
-        self.assertEqual([(s.index, s.panorama) for s in scanned], [(0, None), (1, (640, 320))])
+        self.assertEqual(
+            [(s.index, s.panorama) for s in scanned], [(0, None), (1, Shape((640, 320)))]
+        )
         self.assertEqual(result["coverage"]["sampledFrames"], 40)
         first, second = result["replay"]["parts"]
         self.assertIs(first["plain"], True)
@@ -166,7 +169,7 @@ class MasterPriorityTests(unittest.TestCase):
         result, scanned = self.run_job(work, self.pano, self.blank, self.pano)
         self.assertEqual(
             [(s.index, s.angle, s.panorama) for s in scanned],
-            [(2, "rink", (640, 320)), (1, "goalie", None)],
+            [(2, "rink", Shape((640, 320))), (1, "goalie", None)],
         )
         self.assertEqual(result["coverage"]["sampledFrames"], 40)
         self.assertEqual(result["coverage"]["seconds"], 4)
@@ -180,7 +183,7 @@ class MasterPriorityTests(unittest.TestCase):
                 {"maxClips": 1, "gameSeconds": 4, "panorama": True},
             )
         self.assertEqual([c.args[0].index for c in scanned.call_args_list], [1])
-        self.assertEqual(scanned.call_args.args[0].panorama, (640, 320))
+        self.assertEqual(scanned.call_args.args[0].panorama, Shape((640, 320)))
         self.assertEqual(result["coverage"]["sampledFrames"], 20)
 
     def test_invalid_camera_metadata_fails_before_decoding(self) -> None:

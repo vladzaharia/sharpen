@@ -29,6 +29,7 @@ from . import closeups
 from .confine import CODECS, confined
 from .end_motion import CROP_SHAPE, EndScan
 from .goal_frame import END_CROPS
+from .shape import MAX_ORDERED_PIXELS, MAX_PIXELS, Shape, whole_rink
 
 if TYPE_CHECKING:
     from .transits import Transit
@@ -39,7 +40,6 @@ SCAN_HZ = 5
 US = 1_000_000
 MAX_FEED_MS = 4 * 3600 * 1000
 MAX_BYTES = 8 * 1024**3
-MAX_PIXELS = 4096 * 2160
 
 
 def media_env() -> dict[str, str]:
@@ -52,7 +52,7 @@ def media_env() -> dict[str, str]:
 
 
 # Deny manifests, external tracks, and network protocols even on content with a .mp4 name.
-_LOCAL = [
+_GUARDS = [
     "-protocol_whitelist",
     "file",
     "-format_whitelist",
@@ -61,11 +61,10 @@ _LOCAL = [
     CODECS,
     "-max_alloc",
     str(128 * 1024**2),
-    "-max_pixels",
-    str(MAX_PIXELS),
     "-threads",
     "2",
 ]
+_LOCAL = [*_GUARDS, "-max_pixels", str(MAX_PIXELS)]
 _FFMPEG = [
     "ffmpeg",
     "-nostdin",
@@ -77,7 +76,6 @@ _FFMPEG = [
     "1",
     "-filter_complex_threads",
     "1",
-    *_LOCAL,
 ]
 
 
@@ -122,8 +120,10 @@ class Source:
     gaps: dict[int, int] = field(default_factory=dict)
     end_pts: int | None = None
     skip_opening_frame: bool = False
-    # Native scan dimensions only. Review media and tracking retain width/height.
-    panorama: tuple[int, int] | None = None
+    # Whole-rink film only. Review media and tracking retain width/height.
+    panorama: Shape | None = None
+    # A panorama ordered from the provider. Never set for an upload.
+    ordered: bool = False
     offset_us: int | None = None
     duration_pts: int | None = None
     window: GameWindow | None = None
@@ -135,6 +135,15 @@ class Source:
     review_prints: bool = False
     check_prints: bool = False
     disputed: set[tuple[str, int]] = field(default_factory=set)
+
+    @property
+    def max_pixels(self) -> int:
+        return MAX_ORDERED_PIXELS if self.ordered else MAX_PIXELS
+
+    @property
+    def local(self) -> list[str]:
+        """Input options for this film, with the pixel limit it was probed under."""
+        return [*_GUARDS, "-max_pixels", str(self.max_pixels)]
 
     def restrict(self, offset: float, seconds: int) -> None:
         # A native NTSC timestamp can precede a cut even when its rounded
@@ -220,7 +229,10 @@ def _local_file(index: int, path: str) -> Path:
     return file
 
 
-def probe(index: int, raw: Record, *, panorama: bool = False) -> Source:
+def probe(
+    index: int, raw: Record, *, panorama: bool = False, ordered: bool = False
+) -> Source:
+    """Read a film's size and clock. Only the provider's own panorama is `ordered`."""
     path, angle, offset = raw.get("path"), raw.get("angle"), raw.get("offset")
     if (
         not isinstance(path, str)
@@ -238,7 +250,9 @@ def probe(index: int, raw: Record, *, panorama: bool = False) -> Source:
             "ffprobe",
             "-v",
             "error",
-            *_LOCAL,
+            *_GUARDS,
+            "-max_pixels",
+            str(MAX_ORDERED_PIXELS if ordered else MAX_PIXELS),
             "-select_streams",
             "v:0",
             "-show_entries",
@@ -276,16 +290,21 @@ def probe(index: int, raw: Record, *, panorama: bool = False) -> Source:
             and math.isfinite(start)
         ):
             raise VisionError("invalid_video", index)
+        for side in stream.get("side_data_list", []):
+            if int(side.get("rotation", 0)) % 180 == 90:
+                w, h = h, w
+        shape = (
+            whole_rink((w, h), ordered=ordered)
+            if (panorama or ordered) and angle == "rink"
+            else None
+        )
         if (
-            w * h > MAX_PIXELS
+            w * h > (MAX_ORDERED_PIXELS if ordered and shape else MAX_PIXELS)
             or max(w, h) > 8192
             or duration > MAX_FEED_MS
             or round(offset * 1000) + duration > MAX_FEED_MS + 1800000
         ):
             raise VisionError("input_limit", index)
-        for side in stream.get("side_data_list", []):
-            if int(side.get("rotation", 0)) % 180 == 90:
-                w, h = h, w
         scale = min(1.0, 1280 / max(w, h), 720 / min(w, h))
         if scale * min(w, h) < 32:
             raise VisionError("invalid_video", index)
@@ -300,7 +319,8 @@ def probe(index: int, raw: Record, *, panorama: bool = False) -> Source:
             tb,
             fps,
             start,
-            panorama=(w, h) if panorama and angle == "rink" and w == 2 * h else None,
+            panorama=shape,
+            ordered=ordered,
             offset_us=round(offset * 1_000_000),
             duration_pts=int(stream["duration_ts"]) if "duration_ts" in stream else None,
         )
@@ -316,6 +336,7 @@ def repeated_opening(src: Source) -> bool:
     pixels = _run(
         [
             *_FFMPEG,
+            *src.local,
             "-i",
             str(src.path),
             "-map",
@@ -345,6 +366,7 @@ def repeated_opening(src: Source) -> bool:
 
 _PTS = re.compile(rb"\[showinfo@(scan|clock|ends)\s+@[^\]]+\]\s+n:\s*(\d+)\s+pts:\s*(-?\d+)")
 _DURATION = re.compile(rb"\bduration:\s*(\d+)")
+_SIZE = re.compile(rb"\bs:(\d+)x(\d+)\b")
 
 
 class _Clock:
@@ -358,6 +380,7 @@ class _Clock:
         self.scans = 0
         self.crops = 0
         self.last: int | None = None
+        self.size = source.panorama.native if source.panorama else None
         self.step = source.frame_ticks
         self.gap_ticks = max(0.375, 1.8 / source.fps) / float(source.time_base)
 
@@ -414,6 +437,13 @@ class _Clock:
             # A filter restart (e.g. a resolution change) cannot silently
             # rebase STARTPTS and authorize another interval.
             raise VisionError("invalid_timestamps", src.index)
+        # The probe reads what the file claims. Hold each decoded picture to
+        # it, or to the first one: a film can change size inside.
+        if seen := _SIZE.search(line):
+            size = int(seen[1]), int(seen[2])
+            if size != (self.size or size) or math.prod(size) > src.max_pixels:
+                raise VisionError("invalid_video", src.index)
+            self.size = size
         self.native += 1
         if n == 0:
             # The native clock includes any padding skipped by the sampler.
@@ -492,7 +522,7 @@ def _frames(
 ) -> Iterator[tuple[int, Image]]:
     # Drain each pipe. Pair pixels only with their own checked clock.
     assert proc.stdout and proc.stderr
-    w, h = src.panorama or (src.width, src.height)
+    w, h = src.panorama.size if src.panorama else (src.width, src.height)
     # A selected 3840x1920 exposure is 10.55 MiB in 4:2:0. Even for a long
     # feed the pipe and consumer hold only a bounded number of exposures.
     planar = src.panorama is not None and h % 2 == 0
@@ -570,7 +600,7 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
     # Decode from the first displayed video PTS, never from a seek rounded
     # to time or a keyframe. Select the scan cadence *after* the native cut.
     trim = src.window.trim() if src.window else ""
-    w, h = src.panorama or (src.width, src.height)
+    w, h = src.panorama.size if src.panorama else (src.width, src.height)
     # OpenCV's I420 conversion expects limited-range BT.601. Keep BGR for
     # odd-height sources and for the unchanged ordinary scan.
     output = (
@@ -601,6 +631,7 @@ def decode(src: Source) -> Generator[tuple[int, Image], None, None]:
     )
     args = [
         *_FFMPEG,
+        *src.local,
         "-i",
         str(src.path),
         "-filter_complex",
@@ -748,7 +779,7 @@ def render(
         or not src.panorama
         or not src.window
         or src.angle != "rink"
-        or src.panorama[1] % 2
+        or src.panorama.size[1] % 2
         or len(pts) > 8
         or not set(layout).issubset(pts)
     ):
@@ -758,7 +789,7 @@ def render(
     raw = folder / "detail.yuv"
     try:
         _render(src, folder, start_pts, end_pts, pts, raw)
-        return closeups.stills(raw, src.panorama, pts, layout)
+        return closeups.stills(raw, src.panorama.size, pts, layout)
     except (cv.error, OSError, ValueError):
         raise VisionError("render_failed", src.index) from None
     finally:
@@ -817,7 +848,7 @@ def _render(
     )
     still_args = ["-c:v", "mjpeg", "-q:v", "3", "-threads:v", "1", str(folder / "frame-%d.jpg")]
     if raw is not None and src.panorama:
-        w, h = src.panorama
+        w, h = src.panorama.size
         # Split before downscaling. Decode once, preserving exact timestamps
         # and the same limited-range conversion used by the jersey reader.
         graph = (
@@ -841,6 +872,7 @@ def _render(
     _run(
         [
             *_FFMPEG,
+            *src.local,
             "-v",
             "error",
             *seek_args,

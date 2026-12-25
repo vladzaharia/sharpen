@@ -18,11 +18,12 @@ from vision.end_motion import EndScan
 from vision.media import Record, Source
 from vision.tracking import scan
 from vision.windows import propose
+from vision.shape import Shape
 
 
 def _source() -> Source:
     src = Source(2, Path("unused"), "rink", 123, 2600, 160, 80, Fraction(1, 1000), 30, 0)
-    src.panorama = (160, 80)
+    src.panorama = Shape((160, 80))
     src.restrict(0.123456, 3)
     src.replay_tracking = True
     return src
@@ -33,7 +34,7 @@ class SkaterScopeTests(unittest.TestCase):
         self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
 
     def test_process_grants_only_marked_scheduled_own_rink_panoramas(self) -> None:
-        # Exercise the real probe. 321x160 rounds to 320x160 for review only.
+        # Exercise the real probe. 284x160 is marked, but no wider than a phone film.
         def metadata(width: int) -> bytes:
             stream = {
                 "width": width,
@@ -46,7 +47,7 @@ class SkaterScopeTests(unittest.TestCase):
         raw: Record = {"path": "unused", "angle": "rink", "offset": 0}
         pano = dict(raw, panorama=True)
         inputs = [raw, pano, dict(raw, panorama=False), pano, dict(pano, angle="goalie")]
-        streams = [metadata(w) for w in (320, 320, 320, 321, 320)]
+        streams = [metadata(w) for w in (320, 320, 320, 284, 320)]
         self.enterContext(patch("vision.media._local_file", return_value=Path("unused")))
         own: Record = {"level": "own", "kind": "game", "gameSeconds": 3}
         roles = [{"number": 37, "goalie": False}, {"number": 0, "goalie": True}]
@@ -123,7 +124,7 @@ class SkaterScopeTests(unittest.TestCase):
 
     def test_replay_only_contacts_and_numbers_leave_review_and_pucks_unchanged(self) -> None:
         src = _source()
-        src.panorama = (320, 160)
+        src.panorama = Shape((320, 160))
         src.end_scan = EndScan()
         src.gaps[2400] = 2300
         detector = Mock(spec=Detector, net=object())

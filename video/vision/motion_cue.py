@@ -40,7 +40,8 @@ def movement(p: Proposal) -> Cue | None:
         or not source.window
         or not source.measured_plane
         or source.angle != "rink"
-        or source.panorama != (3840, 1920)
+        or not source.panorama
+        or not source.panorama.measured
     ):
         return None
     # Only existing review pictures, with a real exposure strictly before

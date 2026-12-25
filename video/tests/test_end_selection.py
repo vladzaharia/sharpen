@@ -13,12 +13,13 @@ from vision import media
 from vision.end_motion import EndScan
 from vision.selection import _end_focus, select
 from vision.windows import Proposal
+from vision.shape import Shape
 
 
 def _window(i: int) -> Proposal:
     c = proposal(i, quality=85)
     c.source.time_base = Fraction(1, 1_000_000)
-    c.source.panorama = (3840, 1920)
+    c.source.panorama = Shape((3840, 1920))
     c.source.end_scan = EndScan()
     for s, t in zip(c.frames, (0, 3000, 5200, 7000, 7800), strict=True):
         s.ms = i * 8000 + t
@@ -52,7 +53,7 @@ class EndSelectionTests(unittest.TestCase):
         ):
             c = proposal(0)
             c.source.fps = hz
-            c.source.panorama = canvas
+            c.source.panorama = Shape(canvas) if canvas else None
             c.source.angle = angle
             options: media.Record = {"kind": kind, "level": level, "maxClips": limit}
             if seconds:
