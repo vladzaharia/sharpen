@@ -41,6 +41,7 @@ import { archivePrefix } from "./replays";
 import { cachePath, clipPath, type Runtime, stillsPath } from "./resources";
 import {
   copyEvidence,
+  evidencePrefix,
   settingsHash,
   validEvidenceList,
   validVersions,
@@ -99,6 +100,8 @@ type Run = {
   master?: Transfer;
   deliveryRetries?: number;
   resultVersion?: string;
+  // The evidence list first seen. A later one leaves the review as it was.
+  evidenceVersion?: string;
   expires?: number;
   receipt?: Update;
   admitted?: boolean;
@@ -653,9 +656,6 @@ export class HoneRunner extends DurableObject<Env> {
     // Bind even clip-only and cache-only deliveries across alarms. Neither
     // the retained set nor its ordering can change after partial transfer.
     const versions = validVersions(result.versions) ? result.versions : null;
-    const listed = validEvidenceList(result.evidence)
-      ? result.evidence
-      : undefined;
     const version = sha256Hex(
       new TextEncoder().encode(
         JSON.stringify([
@@ -679,14 +679,22 @@ export class HoneRunner extends DurableObject<Env> {
             ? []
             : ["puckPaths", result.puckPaths]),
           ...(result.cachedClips === undefined ? [] : [result.cachedClips]),
-          ...(versions ? ["versions", versions] : []),
-          ...(listed ? ["evidence", listed] : []),
         ]),
       ),
     );
     if (run.resultVersion) expectVideo(run.resultVersion === version);
     else {
       run.resultVersion = version;
+      this.ctx.storage.kv.put("run", run);
+    }
+    const listed = validEvidenceList(result.evidence)
+      ? result.evidence
+      : undefined;
+    const evidenceVersion = sha256Hex(
+      new TextEncoder().encode(JSON.stringify(listed ?? null)),
+    );
+    if (!run.evidenceVersion) {
+      run.evidenceVersion = evidenceVersion;
       this.ctx.storage.kv.put("run", run);
     }
     const keep = forStorage(job, result);
@@ -833,13 +841,26 @@ export class HoneRunner extends DurableObject<Env> {
       this.env.HONE_FILM,
       fetch,
       job,
-      listed,
+      run.evidenceVersion === evidenceVersion ? listed : undefined,
       (key) => {
         if (run.stored.includes(key)) return;
         run.stored.push(key);
         this.ctx.storage.kv.put("run", run);
       },
     );
+    if (evidence.evidence !== "stored") {
+      const prefix = evidencePrefix(
+        job.guildId,
+        job.teamId,
+        job.id,
+        job.level === "own",
+      );
+      // Also what an earlier try wrote. What cannot be cleared now goes with the film.
+      await clearFilm(
+        this.env.HONE_FILM,
+        run.stored.filter((key) => key.startsWith(prefix)),
+      ).catch(() => {});
+    }
     return this.finish(run, {
       action: "complete",
       receipt: {

@@ -558,12 +558,20 @@ function playPlaces(sql: Sql, job: string) {
       job,
     )
     .one();
-  const roster = game_id ? readRoster(sql, game_id) : null;
-  const slots = new Map(
-    roster?.state === "published"
-      ? roster.publishedSlots?.map((p) => [p.personId, p.slot])
-      : [],
-  );
+  const places = new Map<string, "defense" | "forward">();
+  try {
+    const roster = game_id ? readRoster(sql, game_id) : null;
+    if (roster?.state === "published")
+      for (const { personId, slot } of roster.publishedSlots ?? []) {
+        const place = slotKind(slot);
+        if (place === "pair") places.set(personId, "defense");
+        else if (place === "line" && !isSkaterSlot(slot))
+          places.set(personId, "forward");
+      }
+  } catch {
+    // A lineup that cannot be read names no place, and the review stands.
+    places.clear();
+  }
   const roles = new Map(
     sql
       .exec<{ number: number; person_id: string; goalie: number }>(
@@ -571,20 +579,10 @@ function playPlaces(sql: Sql, job: string) {
         job,
       )
       .toArray()
-      .map(({ number, person_id, goalie }) => {
-        const slot = slots.get(person_id) ?? "";
-        const place = slotKind(slot);
-        return [
-          number,
-          goalie
-            ? "goalie"
-            : place === "pair"
-              ? "defense"
-              : place === "line" && !isSkaterSlot(slot)
-                ? "forward"
-                : "unknown",
-        ];
-      }),
+      .map(({ number, person_id, goalie }) => [
+        number,
+        goalie ? "goalie" : (places.get(person_id) ?? "unknown"),
+      ]),
   );
   // No place is kept of a person who asked to be forgotten.
   for (const { number } of sql.exec<{ number: number }>(

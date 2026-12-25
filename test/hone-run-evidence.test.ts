@@ -15,6 +15,7 @@ import { archivePrefix } from "../src/team/coaching/replays";
 import { saveRun } from "../src/team/coaching/run-evidence";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
+import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -197,4 +198,132 @@ it("tries a refused delete again, also when the audit fails", async () => {
   });
   expect(await film.head(key("mine"))).toBeNull();
   expect(await film.head(key("scouted"))).toBeNull();
+});
+
+/** One more review with evidence, and who it named. */
+const review = (
+  id: string,
+  game: string | null,
+  person?: string,
+  kind = "game",
+) =>
+  runInDurableObject(workshop(), (_, { storage: { sql } }) => {
+    sql.exec(
+      `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
+       VALUES(?1,'t',?2,?1,'own',?3,'a','complete',1,1,1,'t','x','Us','Them','home','{}','{}',1)`,
+      id,
+      game,
+      kind,
+    );
+    if (person)
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES(?,30,?,1)",
+        id,
+        person,
+      );
+    saveRun(sql, { id, kind, team_id: "t", level: "own" }, "film", receipt, 1);
+  });
+const evidenceOf = async (...jobs: string[]) => {
+  const all = await runs();
+  return jobs.map((id) => all.find(({ job }) => job === id)?.evidence);
+};
+
+it("forgets every camera's review of the game, and nothing of another game", async () => {
+  await review("net", "mine", "t-b");
+  await review("alone", null, "t-b");
+  await film.put(key("net"), "{}");
+  await workshop().platformForget("t-a", userId);
+  expect(await evidenceOf("net", "alone", "theirs")).toEqual([
+    "none",
+    "stored",
+    "stored",
+  ]);
+  await runInDurableObject(workshop(), async (_, { storage }) => {
+    storage.sql.exec("UPDATE hone_replay_cleanup SET next_attempt=0,leased=0");
+    for (let n = 0; n < 4; n++)
+      await drainReplayCleanup(storage, film, guildId);
+  });
+  expect(await film.head(key("net"))).toBeNull();
+});
+
+it("keeps nothing of a new review of the game after a person was forgotten", async () => {
+  await workshop().platformForget("t-a", userId);
+  await review("again", "mine");
+  await review("other", "theirs");
+  await review("alone", null);
+  expect(await evidenceOf("again", "other", "alone")).toEqual([
+    "none",
+    "stored",
+    "stored",
+  ]);
+});
+
+it("keeps nothing of a game while another review of it names a left-out person", async () => {
+  await runInDurableObject(workshop(), (_, { storage: { sql } }) =>
+    sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)"),
+  );
+  await review("net", "mine", "t-b");
+  await review("other", "theirs");
+  expect(await evidenceOf("net", "other")).toEqual(["none", "stored"]);
+});
+
+it("forgets the reviews of a scrimmage a person was only tied to by its date", async () => {
+  const days = ["2030-01-08", "2030-01-15"] as const;
+  await runInDurableObject(workshop(), (_, { storage: { sql } }) => {
+    for (const day of days) {
+      const report = scrimmageFixture(day);
+      seedGame(sql, "t", day, 2, {});
+      sql.exec(
+        "UPDATE games SET kind='scrimmage',starts_at=?,ends_at=?,local_date=? WHERE id=?",
+        report.startsAt,
+        report.endsAt,
+        day,
+        day,
+      );
+      sql.exec(
+        "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES('t',?,?)",
+        day,
+        JSON.stringify(report),
+      );
+      sql.exec(
+        "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES('t',?,8,?)",
+        day,
+        day === days[0] ? "t-a" : "t-b",
+      );
+    }
+  });
+  await review("skate", days[0], undefined, "scrimmage");
+  await review("next", days[1], undefined, "scrimmage");
+  await workshop().platformForget("t-a", userId);
+  await review("skate-again", days[0], undefined, "scrimmage");
+  await review("next-again", days[1], undefined, "scrimmage");
+  expect(
+    await evidenceOf("skate", "skate-again", "next", "next-again"),
+  ).toEqual(["none", "none", "stored", "stored"]);
+});
+
+it("forgets the files of a review that has no row", async () => {
+  await runInDurableObject(workshop(), (_, { storage: { sql } }) =>
+    sql.exec("DELETE FROM hone_runs WHERE job='mine'"),
+  );
+  await workshop().platformForget("t-a", userId);
+  await runInDurableObject(workshop(), async (_, { storage }) => {
+    storage.sql.exec("UPDATE hone_replay_cleanup SET next_attempt=0,leased=0");
+    for (let n = 0; n < 3; n++)
+      await drainReplayCleanup(storage, film, guildId);
+  });
+  expect(await film.head(key("mine"))).toBeNull();
+  expect(await film.head(key("mine", "index.json"))).not.toBeNull();
+  expect(await film.head(key("theirs"))).not.toBeNull();
+});
+
+it("saves a review without its evidence when it cannot tell who was left out", async () => {
+  const rename = (from: string, to: string) =>
+    runInDurableObject(workshop(), (_, { storage }) =>
+      storage.sql.exec(`ALTER TABLE ${from} RENAME TO ${to}`),
+    );
+  await rename("hone_scrimmages", "elsewhere");
+  await review("again", "theirs");
+  await rename("elsewhere", "hone_scrimmages");
+  expect(await evidenceOf("again")).toEqual(["none"]);
 });

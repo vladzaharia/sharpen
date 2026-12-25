@@ -65,6 +65,7 @@ import {
   type Runtime,
   uploadPath,
 } from "../src/team/coaching/resources";
+import { evidencePrefix } from "../src/team/coaching/run-evidence";
 import { processingWindow } from "../src/team/coaching/runner";
 import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
@@ -5707,18 +5708,34 @@ describe("What made a review", () => {
   it.each(["before the review", "while it runs"])(
     "keeps no evidence with a player forgotten %s",
     async (when) => {
-      const h = await setup();
       // Forgetting writes its audit row in the directory, and the alarm clears the files.
       const { WORKSHOPS, HONE_FILM } = env as Env;
       await runInDurableObject(workshop(), (instance, { storage }) => {
-        Object.assign(instance, {
-          env: { ...h.host.runtime, WORKSHOPS, HONE_FILM },
-        });
+        Object.assign(instance, { env: { ...runtime, WORKSHOPS, HONE_FILM } });
         storage.kv.delete("member-sync");
       });
       const forget = () =>
         workshop().platformForget(skater.personId ?? "", userId);
-      if (when === "before the review") await forget();
+      const req = request();
+      if (when === "before the review") {
+        // Only an earlier try at the game named them.
+        await db((sql) => {
+          sql.exec(
+            `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
+             VALUES('earlier',?,'private-game','["earlier"]','own','game',?,'failed',1,1,?,'t','x','Us','Them','away','{}','{}',0)`,
+            teamId,
+            userId,
+            startsAt,
+          );
+          sql.exec(
+            "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES('earlier',18,?,0)",
+            skater.personId,
+          );
+        });
+        await forget();
+        if (req.assignment) req.assignment.numbers = [];
+      }
+      const h = await setup(req);
       await launch(h);
       if (when === "while it runs") await forget();
       const body = table();
@@ -5738,6 +5755,51 @@ describe("What made a review", () => {
       await closed(h);
     },
   );
+
+  it.each([
+    ["another list", { evidence: [entry(table(), "clip-tracks-1")] }],
+    ["a list it does not take", { evidence: [{ name: "Shoresy" }] }],
+    ["neither list nor versions", { evidence: undefined, versions: undefined }],
+  ])("publishes a review whose restart finds %s", async (_, later) => {
+    const h = await setup(request("medium"));
+    await launch(h);
+    const result = { ...complete(10), versions, evidence: [entry(table())] };
+    h.host.status = result;
+    await h.step();
+    // What a try leaves that was cut off after it wrote a file.
+    const key = `${evidencePrefix(guildId, teamId, h.ticket.id, false)}clip-tracks-0.json`;
+    await film.put(key, table());
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<{ stored: string[] }>("run");
+      run?.stored.push(key);
+      storage.kv.put("run", run);
+    });
+    await evictDurableObject(h.stub);
+    h.host.status = { ...result, ...later };
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 10 });
+    expect(asked(h)).toEqual([]);
+    expect(await run(h)).toMatchObject({ evidence: "missing", files: 0 });
+    expect(await film.head(key)).toBeNull();
+    await closed(h);
+  });
+
+  it("publishes a review of a game whose lineup cannot be read", async () => {
+    const h = await setup();
+    await launch(h);
+    await db((sql) => {
+      sql.exec(
+        `INSERT INTO rosters(game_id,state,published_slots,updated_at) VALUES('private-game','published','[',1)
+         ON CONFLICT(game_id) DO UPDATE SET state='published',published_slots='['`,
+      );
+    });
+    const body = table();
+    offer(h, [entry(body)], body);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(await run(h)).toMatchObject({ evidence: "stored" });
+    await closed(h);
+  });
 
   it("publishes a review that kept no evidence or sent unknown versions", async () => {
     const h = await setup();
