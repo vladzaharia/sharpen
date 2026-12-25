@@ -30,6 +30,7 @@ const ACTIONS: Record<string, string> = {
   suspend: "Paused",
   forget: "Cleared lineup data",
   resume: "Resumed",
+  gone: "Counted as gone",
   remove: "Removed",
   "remove-failed": "Remove failed",
   "retry-posts": "Retried posts",

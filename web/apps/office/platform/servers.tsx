@@ -409,9 +409,7 @@ function Missing({
         name={`${counted(held.missing, "server")} missing from Discord`}
         action={
           <Button disabled={confirm.isPending} onClick={() => confirm.mutate()}>
-            {held.missing === 1
-              ? "This server is really gone"
-              : "These servers are really gone"}
+            Count as gone
           </Button>
         }
       />

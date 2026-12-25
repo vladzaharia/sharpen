@@ -190,6 +190,7 @@ import {
   markRemoved,
   openGeneration,
   type PlatformSummary,
+  recordGone,
   recordOperatorAction,
   recordOperatorAdmin,
   recordPage,
@@ -1471,7 +1472,10 @@ export class Workshop extends DurableObject<Env> {
     const { kv } = this.ctx.storage;
     const hold = kv.get<DepartureHold>(DEPARTURE_HOLD);
     if (!hold || hold.yes || hold.gen !== gen) return false;
-    kv.put(DEPARTURE_HOLD, { ...hold, yes: true });
+    this.ctx.storage.transactionSync(() => {
+      kv.put(DEPARTURE_HOLD, { ...hold, yes: true });
+      recordGone(this.ctx.storage, operatorId, hold.ids, Date.now());
+    });
     console.log(
       JSON.stringify({
         event: "platform_action",

@@ -282,6 +282,20 @@ export function recordOperatorAction(
   });
 }
 
+/** An operator said that these servers are gone: one row for each. */
+export const recordGone = (
+  storage: DurableObjectStorage,
+  operatorId: string,
+  ids: readonly string[],
+  now: number,
+) =>
+  storage.sql.exec(
+    "INSERT INTO platform_audit (at, operator_id, action, guild_id, detail) SELECT ?, ?, 'gone', value, NULL FROM json_each(?)",
+    now,
+    operatorId,
+    JSON.stringify(ids),
+  );
+
 /** An operator's first use of administrator access on a server: one row per operator and server, however often it is called. */
 export function recordOperatorAdmin(
   storage: DurableObjectStorage,

@@ -1185,5 +1185,11 @@ describe("saying that missing servers are really gone", () => {
     expect(stale.status).toBe(400);
     const taken = await post("/api/platform/gone", headers, { gen: 4 });
     expect(await taken.json()).toEqual({ ok: true });
+    const { audit } = await (await get("/api/platform/audit", headers)).json<{
+      audit: { action: string; guildId: string }[];
+    }>();
+    expect(
+      audit.filter(({ action }) => action === "gone").map((row) => row.guildId),
+    ).toEqual(expect.arrayContaining([A, B]));
   });
 });
