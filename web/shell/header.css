@@ -82,10 +82,10 @@
     display: none;
   }
   /* A page with its own arrow before its name has no second one in the bar. */
-  :root:has(.ui-band__way) .shell-header__back {
+  .shell-header__back:is(:root:has(.ui-band__way) *) {
     display: none;
   }
-  :root:has(.ui-band__way) .shell-header__back ~ * > .shell-header__more {
+  .shell-header__back:is(:root:has(.ui-band__way) *) ~ * > .shell-header__more {
     display: block;
   }
   /* On a field the mark has one color, the ink's. */
