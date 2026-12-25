@@ -173,7 +173,7 @@ function Stock({ data }: { data: Dashboard }) {
       id={TITLE}
       title={TITLE}
       sign={SIGN}
-      fact={empty ? undefined : `${rings.length} on offer`}
+      fact={empty ? undefined : rings.length}
       action={
         <div
           className="grind-rings-page__acts"

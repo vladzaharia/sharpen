@@ -92,23 +92,36 @@ export function TravelTimes({
         </dl>
       )}
       <h2 className="device-trip-settings__head">Travel times</h2>
-      <div className="device-trip-settings__times">
-        {NAMES.map(([name, label]) => (
-          <Minutes
-            key={name}
-            name={name}
-            label={label}
-            value={draft[name]}
-            max={limits[name]}
-            change={(n) => update((prev) => ({ ...prev, [name]: n }))}
-          />
-        ))}
-      </div>
+      <UsualTimes draft={draft} update={update} />
       {problem}
       <Button type="submit" disabled={!changed && !invalid}>
         Save times
       </Button>
     </form>
+  );
+}
+
+/** The eight usual times, one stepper each. */
+export function UsualTimes({
+  draft,
+  update,
+}: {
+  draft: Trip;
+  update: (change: (was: Trip) => Trip) => void;
+}) {
+  return (
+    <div className="device-trip-settings__times">
+      {NAMES.map(([name, label]) => (
+        <Minutes
+          key={name}
+          name={name}
+          label={label}
+          value={draft[name]}
+          max={limits[name]}
+          change={(n) => update((was) => ({ ...was, [name]: n }))}
+        />
+      ))}
+    </div>
   );
 }
 

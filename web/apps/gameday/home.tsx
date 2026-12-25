@@ -1,6 +1,5 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ComponentProps, type ComponentType, Suspense } from "react";
-import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
@@ -37,11 +36,7 @@ export function ToHome({ team, big }: { team?: string; big?: boolean }) {
   const search = useSearch({ strict: false });
   return (
     <Link
-      className={
-        big
-          ? buttonClass({ variant: "primary", size: "big" })
-          : "button button--secondary"
-      }
+      className={big ? "er__btn" : "button button--secondary"}
       to="/apps/gameday"
       search={scopedSearch(search, guild, { team })}
     >

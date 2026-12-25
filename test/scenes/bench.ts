@@ -156,6 +156,11 @@ export class Bench {
     throw new Error(`Nothing to press is called "${name}"`);
   }
 
+  /** A press on a control that a direct message the bench did not send carried. */
+  pressDirect(custom_id: string, who: Person = "Moreau") {
+    return this.handle(who, "", { type: 3, data: { custom_id } });
+  }
+
   /** Sends the open form as it stands, with these fields changed, by their custom ids. */
   submit(
     fields: Record<string, string | string[]> = {},

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { openAccount } from "../account-controls.mjs";
 import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
 import {
   mockPlayer,
@@ -564,21 +563,6 @@ export default async function ({ browser, origin, output }) {
       .getByRole("group", { name: "Hollow, deepest first" })
       .getByRole("button", { name: /1\/2/ })
       .click();
-    state.onReserve = () => {
-      state.profileExtra = {
-        reservations: [
-          {
-            session_id: mine.sessionId,
-            slot: 2,
-            description: "Late skate",
-            starts_at: startsAt + 600,
-            session_starts_at: startsAt,
-            hollow_change: 1,
-            hollow_id: "radius-1_2",
-          },
-        ],
-      };
-    };
     await page.getByRole("button", { name: /^Save / }).click();
     await toast(page, /^Changed /);
     const saved = state.actions.filter(({ action }) => action === "reserve");
@@ -588,16 +572,6 @@ export default async function ({ browser, origin, output }) {
     assert.equal(saved[0].changeConfirmed, true);
     assert.equal(state.sharpening.reservations.length, 1);
     await shown(main, /1\/2/).first().waitFor();
-    await (await openAccount(page))
-      .getByRole("link", { name: "My profile" })
-      .click();
-    const booking = page
-      .getByRole("list", { name: "Reservations", exact: true })
-      .getByRole("listitem")
-      .filter({ hasText: "Late skate" });
-    await booking.getByText("Slot 3", { exact: true }).waitFor();
-    await booking.getByText("Fri Dec 11 · 11:58 PM PT").waitFor();
-    await booking.getByText("Sat 2:58 AM EST").waitFor();
   } finally {
     await traveller.context.close();
   }

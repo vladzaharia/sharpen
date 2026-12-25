@@ -438,12 +438,13 @@ const TEAR = [
   1, -3,
 ];
 /** The ticket after it was used: torn beside the perforation, its stub fallen to the side. */
-export function torn(body: string, stubbed: string) {
+export function torn(body: string, stubbed: string, at = 1) {
+  // Before it is all the way off, the paper goes on under the stub: a whole ticket at the start.
   const edge = TEAR.map(
     (j, i): Point => [520 + j * 0.9, Math.min(HEIGHT, i * 17)],
   );
-  const off = edge.map(([x, y]): Point => [x + 28, y]);
-  return `<clipPath id="kept"><path d="${polygon([0, 0], ...edge, [0, HEIGHT])}"/></clipPath><g clip-path="url(#kept)">${body}</g><clipPath id="off"><path d="${polygon(...off, [WIDTH, HEIGHT], [WIDTH, 0])}"/></clipPath><g transform="translate(66 26) rotate(7 614 204) scale(.88)"><g clip-path="url(#off)">${stubbed}</g></g>`;
+  const off = edge.map(([x, y]): Point => [x + 28 * at, y]);
+  return `<clipPath id="kept"><path d="${polygon([0, 0], ...edge, [0, HEIGHT])}"/></clipPath><g clip-path="url(#kept)">${body}</g><clipPath id="off"><path d="${polygon(...off, [WIDTH, HEIGHT], [WIDTH, 0])}"/></clipPath><g transform="translate(${66 * at} ${26 * at}) rotate(${7 * at} 614 204) scale(${1 - 0.12 * at})"><g clip-path="url(#off)">${at < 1 ? body : ""}${stubbed}</g></g>`;
 }
 
 export type When = {
@@ -546,10 +547,10 @@ export function split(
   text: string,
   up: string,
   down: string,
-  { high = 254, y = 200, w = 496, max = 62 } = {},
+  { high = 254, y = 200, w = 496, max = 62, cut = 0.528 } = {},
 ) {
   const figures = giant(text, high, w, 11, max);
-  const top = y - figures.h * 0.528;
+  const top = y - figures.h * cut;
   const half = (id: string, from: number, height: number, color: string) =>
     `<clipPath id="${id}"><path d="M-20 ${from}H${WIDTH + 40}V${height}H-20Z"/></clipPath><g clip-path="url(#${id})"><path fill="${color}" d="${figures.d}" transform="translate(26 ${f1(top)})"/></g>`;
   return `<g ${CLIMB}>${half("up", -200, y + 0.4, up)}<g transform="translate(0 ${STRIP})">${half("down", y - 0.4, 900, down)}</g></g>${band(y, y + STRIP, WHITE)}`;

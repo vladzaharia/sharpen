@@ -1,14 +1,94 @@
-// A hashed file that 404s means the page and the files came from different builds; one reload loads a matching page.
+// A hashed file that 404s means the page and the files came from different builds; a reload loads a
+// matching page. Three tries, after 0, 4 and 12 seconds, counted in the session store for two minutes.
 (() => {
-  const reload = () => {
+  const waits = [0, 4000, 12000];
+  const typed = new Set();
+  let going = false;
+  let shown = false;
+  // Typing that a reload would throw away without the browser saying a word.
+  addEventListener(
+    "input",
+    (event) => {
+      if (event.target && event.target.type !== "search")
+        typed.add(event.target);
+    },
+    true,
+  );
+  addEventListener(
+    "submit",
+    (event) => {
+      for (const field of typed)
+        if (field.form === event.target) typed.delete(field);
+    },
+    true,
+  );
+  const unsaved = () =>
+    [...typed].some((field) => field.isConnected && field.value !== "");
+  // How many reloads this tab had lately, counting this one in; null where nothing can be kept.
+  const count = () => {
     try {
-      const last = Number(sessionStorage.getItem("asset-reload"));
-      if (last && Date.now() - last < 60000) return false;
-      sessionStorage.setItem("asset-reload", String(Date.now()));
+      const [n, at] = String(sessionStorage.getItem("asset-reload")).split(" ");
+      const had = Date.now() - Number(at) < 120000 ? Number(n) : 0;
+      if (had < waits.length)
+        sessionStorage.setItem("asset-reload", `${had + 1} ${Date.now()}`);
+      return had;
     } catch {
+      return null;
+    }
+  };
+  // The scene stands over the page. Its files have fixed addresses, so every build has them.
+  const show = (name) => {
+    if (shown) return;
+    if (!document.body) {
+      addEventListener("DOMContentLoaded", () => show(name));
+      return;
+    }
+    shown = true;
+    let left = 3;
+    const ready = () => {
+      if (--left) return;
+      const cover = document.createElement("div");
+      cover.className = "er-cover er-cover--guard";
+      cover.innerHTML = globalThis.GuardScenes[name];
+      cover.addEventListener("click", (event) => {
+        if (event.target.closest("[data-reload]")) location.reload();
+      });
+      const app = document.getElementById("root");
+      if (app) app.inert = true;
+      document.body.appendChild(cover);
+      globalThis.ErrorPages.mount(cover.firstElementChild);
+    };
+    const sheet = document.createElement("link");
+    sheet.rel = "stylesheet";
+    sheet.href = "/scenes.css";
+    sheet.onload = ready;
+    document.head.appendChild(sheet);
+    for (const src of ["/scenes.js", "/asset-scenes.js"]) {
+      const script = document.createElement("script");
+      script.src = src;
+      script.onload = ready;
+      document.head.appendChild(script);
+    }
+  };
+  // True when a reload is on its way.
+  const heal = () => {
+    if (going) return true;
+    const had = unsaved() ? null : count();
+    if (had === waits.length) {
+      show("broke");
       return false;
     }
-    location.reload();
+    if (had === null) {
+      show("update");
+      return false;
+    }
+    going = true;
+    if (!waits[had]) location.reload();
+    else {
+      show("update");
+      // Typing that began during the wait is kept: the scene waits for the press.
+      setTimeout(() => unsaved() || location.reload(), waits[had]);
+    }
     return true;
   };
   addEventListener(
@@ -22,13 +102,13 @@
         return;
       const url = new URL(element.src || element.href, location.href);
       if (url.origin === location.origin && url.pathname.startsWith("/assets/"))
-        reload();
+        heal();
     },
     true,
   );
   // Only a reload takes the import's place; otherwise the router's own recovery runs.
   addEventListener("vite:preloadError", (event) => {
-    if (reload()) event.preventDefault();
+    if (heal()) event.preventDefault();
   });
 })();
 // My apps stands in its reader's colours from the first picture on. Colours only, kept by web/apps/home/apps.tsx.

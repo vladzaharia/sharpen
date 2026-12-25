@@ -25,6 +25,7 @@ import { usePreference } from "./preference";
 import { Filters, TravelForm } from "./preferences";
 import { PlanPicker } from "./timeline";
 import { useChangedWords } from "./trip-changed";
+import { keptName } from "./trip-names";
 import { changedLine } from "./trip-words";
 import { Trips } from "./trips";
 
@@ -90,6 +91,7 @@ export default function PhoneSettings({
     snapshot?.at ?? 0,
   );
   const changed = lost ? said : undefined;
+  const was = lost ? keptName(agenda?.scope ?? "", selected) : undefined;
   usePageDefaults({
     trip:
       !detail.beside &&
@@ -223,7 +225,7 @@ export default function PhoneSettings({
                       ? changedLine(changed)
                       : missed
                         ? "No drive left to time for this trip."
-                        : "That plan changed. Choose another."}
+                        : `${was ? `${was} changed` : "That plan changed"}. Choose another.`}
                   </Empty>
                 )}
                 {options.length > 0 ? (

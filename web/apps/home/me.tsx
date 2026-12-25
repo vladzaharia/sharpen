@@ -1,21 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { Failure, toast } from "../../../packages/ui/src";
+import { useState } from "react";
+import { Failure } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { MY_APPS, MY_PROFILE } from "../../../src/copy";
-import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, profileQuery } from "../../client";
-import { type OwnLayer, ProfileFormStyles } from "../../profile-form";
 import { useArrival } from "../../shell/place";
 import { useTop } from "../../shell/stage";
-import { Styles } from "../../shell/styles";
-import staffCss from "../../staff-profile.css?url";
-import { EditProfile } from "../../staff-profile-edit";
 import { scopedSearch, ViewerScope } from "../../workspace";
 import { MeField } from "../player/me-field";
-import { Leaving } from "../player/me-groups";
 import { MyProfile } from "../player/profile-sheet";
 
 /** My profile in Home's frame, for the server Home has chosen. */
@@ -67,7 +61,6 @@ function ServerProfile({
   saved(): void;
   onPaint(paint?: Paint): void;
 }) {
-  const navigate = useNavigate();
   const own = useQuery({
     ...profileQuery(guild),
     staleTime: 0,
@@ -78,7 +71,6 @@ function ServerProfile({
       ? own.error
       : undefined;
   const viewer = refused ? undefined : own.data;
-  const alone = !!viewer && !moduleOn(viewer, "team");
   // Who is asking is checked before anything kept is shown.
   if (!viewer || (own.isFetching && !own.isFetchedAfterMount)) {
     const failed = own.isError || own.isPaused;
@@ -97,54 +89,9 @@ function ServerProfile({
       </div>
     );
   }
-  const home = () =>
-    void navigate({
-      to: "/apps",
-      search: (now) => scopedSearch(now, guild, { from: "app" }),
-    });
   return (
     <ViewerScope guild={guild} viewer={viewer}>
-      {!alone ? (
-        <MyProfile saved={saved} onPaint={onPaint} />
-      ) : (
-        <>
-          <ProfileFormStyles />
-          <Styles href={staffCss} />
-          <EditProfile
-            data={viewer}
-            self
-            sheet={false}
-            layer={InPage}
-            teamOn={false}
-            sharpening={moduleOn(viewer, "sharpening")}
-            onClose={home}
-            onSaved={(message) => {
-              toast(message);
-              saved();
-            }}
-          />
-        </>
-      )}
+      <MyProfile saved={saved} onPaint={onPaint} />
     </ViewerScope>
   );
 }
-
-/** Without the team module, the existing editor stands in the page itself, and asks before what
- * was entered is left behind, as the groups do. */
-const InPage: OwnLayer = ({
-  children,
-  footer,
-  unsaved,
-  busy,
-}: {
-  children: ReactNode;
-  footer: ReactNode;
-  unsaved?: boolean;
-  busy: boolean;
-}) => (
-  <div className="home-me__form">
-    {children}
-    {footer}
-    <Leaving unsaved={!!unsaved && !busy} />
-  </div>
-);

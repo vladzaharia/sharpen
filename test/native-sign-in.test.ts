@@ -19,6 +19,7 @@ import {
   signIns,
 } from "../src/auth";
 import { canOpenSignIn } from "../src/core/native-client";
+import { forgetMinimums } from "../src/core/oldest-build";
 import type { Env } from "../src/env";
 import type { NativeApp } from "../src/native-apps";
 import { nativeKey, nativeStart, pkce } from "../src/native-auth";
@@ -1188,5 +1189,33 @@ describe("sign-in from the installed apps", () => {
       expect(cookie).not.toContain(SESSION_COOKIE);
       expect(cookie).not.toContain("sharpen_native");
     }
+  });
+});
+
+describe("an app that must be updated first", () => {
+  it("leaves its sign-in code unused and sets no cookie", async () => {
+    const { fields } = await approve();
+    const directory = env.WORKSHOPS.getByName("member-directory");
+    await runInDurableObject(directory, (_, { storage }) => {
+      storage.sql.exec(
+        "INSERT INTO app_minimums (app,system,build,day) VALUES ('Stride','Android',2,NULL)",
+      );
+    });
+    forgetMinimums();
+    const refused = await exchange(fields, {
+      "User-Agent":
+        "Mozilla/5.0 SharpenBuild/1 SharpenNative/1 Android Stride direct",
+    });
+    expect(refused.headers.get("Refresh")).toBe(
+      "0;url=https://stride.sharpen.here/",
+    );
+    expect(refused.headers.getSetCookie()).toEqual([]);
+    await runInDurableObject(directory, (_, { storage }) => {
+      storage.sql.exec("DELETE FROM app_minimums");
+    });
+    forgetMinimums();
+    const later = await exchange(fields);
+    expect(later.status).toBe(303);
+    expect(await readSessionFrom(later)).toMatchObject({ id: userId });
   });
 });

@@ -1,5 +1,6 @@
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { accountNames } from "../people/facts";
 import { sha256Hex } from "../sha256";
 import { forgetDivisionSeason } from "./league/division-rows";
 import { requestReplan, stopSeasonJobs } from "./league/jobs";
@@ -120,6 +121,8 @@ export function seasonImpact(
     teams,
     preview: {
       ...impact,
+      // Outside the token: a new sweater name changes nothing that was reviewed.
+      deletedBy: row.removed_at === null ? null : deletedBy(sql, row),
       token: hash([
         viewer.guild,
         viewer.actor,
@@ -132,6 +135,19 @@ export function seasonImpact(
       ]),
     },
   };
+}
+
+/** The name of who deleted it, from the season's own record; null when that account is not known. */
+function deletedBy(sql: Sql, row: SeasonRow): string | null {
+  const last = sql
+    .exec<{ actor_id: string }>(
+      "SELECT actor_id FROM team_audit WHERE subject = ? AND json_extract(after, '$.deleted') = 1 ORDER BY at DESC, rowid DESC LIMIT 1",
+      `season:${row.provider}:${row.league_ref}:${row.season_ref}`,
+    )
+    .toArray()[0];
+  return last
+    ? (accountNames(sql, [last.actor_id]).get(last.actor_id) ?? null)
+    : null;
 }
 
 type Payload = Record<string, unknown>;
@@ -191,6 +207,8 @@ export function changeSeason(
   kv.put(`season-decided:${seasonKey(row)}`, now);
   if (!restoring) {
     stopSeasonJobs(core, row, games, teams);
+    // A restored season starts with no goals: they are set again.
+    sql.exec("DELETE FROM season_goals WHERE season = ?", seasonKey(row));
     forgetDivisionSeason(sql, row);
     for (const review of reviews)
       closeRow({ sql, now }, review, "season-deleted");

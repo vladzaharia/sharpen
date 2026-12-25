@@ -7,7 +7,7 @@ import {
 } from "../src/copy";
 import { COMMON_HOLLOWS } from "../src/hollows";
 import { ApiError, type ProfileContext, personPhoneQuery } from "./client";
-import { FormLayer, type OwnLayer, ProfileForm } from "./profile-form";
+import { FormLayer, ProfileForm } from "./profile-form";
 import { PhoneEditor } from "./profile-phone";
 import {
   Button,
@@ -27,14 +27,19 @@ import { WriteError } from "./write-error";
 export const CHANGE_RULE = `Next sharpening requires ${passesPerBlade(HOLLOW_CHANGE_PASSES)}.`;
 type Editor = {
   data: ProfileContext;
-  self: boolean;
   sheet: boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
 };
 
 /** No number on a profile read. Opening the contact editor starts a fresh, short-lived read. */
-export function ManagerPhone({ data, self, sheet, onClose, onSaved }: Editor) {
+export function ManagerPhone({
+  data,
+  self,
+  sheet,
+  onClose,
+  onSaved,
+}: Editor & { self: boolean }) {
   const { guildId, profile, csrf } = data;
   const personId = profile.person.id;
   const read = useQuery({
@@ -112,13 +117,11 @@ const OTHER = "other";
 export function EditProfile({
   data,
   sheet,
-  self,
   sharpening,
   teamOn,
   onClose,
   onSaved,
-  layer,
-}: Editor & { sharpening: boolean; teamOn: boolean; layer?: OwnLayer }) {
+}: Editor & { sharpening: boolean; teamOn: boolean }) {
   const { profile, guildId, teams, hollows } = data;
   const registered = !!profile.registered_at;
   const write = useWrite(guildId, data.csrf, true);
@@ -134,12 +137,6 @@ export function EditProfile({
   const [custom, setCustom] = useState(initial === OTHER ? savedTeam : "");
   const picked = profile.preferred_hollow ?? profile.current_hollow ?? "";
   const [preferred, setPreferred] = useState(picked);
-  const unsaved =
-    name !== savedName ||
-    number !== savedJersey ||
-    team !== initial ||
-    custom !== (initial === OTHER ? savedTeam : "") ||
-    preferred !== picked;
   const selected =
     team === OTHER
       ? custom.trim()
@@ -159,10 +156,8 @@ export function EditProfile({
     <ProfileForm
       title={registered ? "Edit profile" : "Set up profile"}
       sheet={sheet}
-      layer={layer}
       busy={busy}
       disabled={unchanged || !valid}
-      unsaved={unsaved}
       onClose={onClose}
       onSave={() =>
         write.mutate(
@@ -248,9 +243,7 @@ export function EditProfile({
             ? "Teammates see these details."
             : sharpening
               ? "Sharpeners see these details."
-              : self
-                ? "Managers see these details."
-                : "The player sees these details."}
+              : "The player sees these details."}
       </p>
       {write.error && (
         <WriteError error={write.error} guild={guildId} reset={write.reset} />
@@ -259,7 +252,7 @@ export function EditProfile({
   );
 }
 
-export function Preference({ data, self, sheet, onClose, onSaved }: Editor) {
+export function Preference({ data, sheet, onClose, onSaved }: Editor) {
   const { profile, guildId, hollows } = data;
   const firstQuick = useRef<HTMLInputElement>(null);
   const saved = profile.preferred_hollow;
@@ -333,9 +326,7 @@ export function Preference({ data, self, sheet, onClose, onSaved }: Editor) {
           <Notice tone="warning">{CHANGE_RULE}</Notice>
         )}
       <p className="staff-audience">
-        {self
-          ? "Sharpeners see this preference."
-          : "The player and sharpeners see this preference."}
+        The player and sharpeners see this preference.
       </p>
       {write.error && (
         <WriteError error={write.error} guild={guildId} reset={write.reset} />

@@ -5,13 +5,7 @@ import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
 import { recountGame, recountOnce } from "../discipline";
 import { touchGame } from "../gameday";
-import {
-  finalAt,
-  type GameRow,
-  isFinalStatus,
-  onChanged,
-  type Who,
-} from "../games";
+import { type GameRow, isFinalStatus, onChanged, type Who } from "../games";
 import { withdrawGameOffers } from "../offer-store";
 import {
   evaluateGame,
@@ -1150,8 +1144,6 @@ function addLeagueGame(
     created_at: run.now,
     updated_at: run.now,
   };
-  if (isFinalStatus(league.status))
-    row.final_at = finalAt(run.now, row.ends_at as number);
   const keys = Object.keys(row);
   run.sql.exec(
     `INSERT INTO games (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`,
@@ -1921,6 +1913,14 @@ function merge(sql: Sql, leagueGame: GameRow, manual: GameRow, now: number) {
   onChanged(sql, manual.id, manual, now);
 }
 
+const scoresOf = ({ league, yours }: Detail) => {
+  const [theirs, ours] = [league, yours] as {
+    for?: number;
+    against?: number;
+  }[];
+  return `${theirs?.for}-${theirs?.against}-${ours?.for}-${ours?.against}`;
+};
+
 /**
  * Decides a held row: "apply" is Use league (Merge, Remove), "keep" is Keep
  * mine (Keep both, Keep). Keep records the league value it was kept against,
@@ -1937,6 +1937,8 @@ export function decideReview(
   core?: Core,
   /** The `seenAt` of the question the person answered: an answer to one that has since changed does nothing. */
   seenAt?: number,
+  /** The two scores a button named, theirs then ours: a row rewritten since is not decided by it. */
+  shown?: string,
 ): ReviewRow {
   const row = sql
     .exec<ReviewRow>("SELECT * FROM league_review WHERE id = ?", id)
@@ -1952,7 +1954,8 @@ export function decideReview(
   if (
     ((detail.source !== undefined || seenAt !== undefined) &&
       detail.seenAt !== seenAt) ||
-    staleRoom(sql, row, detail)
+    staleRoom(sql, row, detail) ||
+    (shown !== undefined && shown !== scoresOf(detail))
   )
     throw new InputError("That changed. Look again.");
   if (decision === "apply") {

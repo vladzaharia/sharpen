@@ -24,6 +24,7 @@
   "core-0022-member-left": "e3b0c44298fc",
   "core-0023-member-gone": "01d254609781",
   "core-0024-walk-in-first-completed": "23b237efbd42",
+  "core-0025-app-versions": "eaba41df201d",
   "sp-0001-tables": "65b47e906298",
   "sp-0002-cleanup": "156598fcb5bc",
   "sp-0003-drop-in": "9f7558519462",
@@ -107,5 +108,8 @@
   "team-0076-sub-tapped-at": "d78824e1e2fc",
   "team-0077-clip-stills": "2707f84eb8dd",
   "team-0078-link-source-v1:khl+ical": "a210877fac1e",
-  "team-0081-film-auto": "5d7d4de6723d"
+  "team-0081-film-auto": "5d7d4de6723d",
+  "team-0082-season-goals": "a03af88e7188",
+  "team-0083-one-final-post": "e3b0c44298fc",
+  "team-0084-message-teammate": "a7c597ac865a"
 }

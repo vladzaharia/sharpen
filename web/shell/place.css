@@ -60,6 +60,22 @@
       );
     }
   }
+  /* On Front Office's phone a name stands at one height, with a fact under it or without. */
+  @media (max-width: 47.99em) {
+    .shell-place[data-low]:is(.shell-shell__page[data-volume="calm"] *)
+      .ui-band--low
+      > .ui-band__field {
+      align-content: flex-start;
+      align-items: flex-start;
+      padding-block-start: calc(var(--band-top) + 10px);
+    }
+    .shell-place[data-low]:is(.shell-shell__page[data-volume="calm"] *)
+      .ui-band--low
+      > .ui-band__field
+      > :is(.ui-band__sign, .ui-climb) {
+      padding-block-start: 8px;
+    }
+  }
   /* Front Office has its name, count and actions on the header's own line, and they end before the
      header's buttons where those stand over the page. */
   @media (min-width: 48em) {

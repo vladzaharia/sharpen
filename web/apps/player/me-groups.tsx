@@ -1,4 +1,4 @@
-import { useBlocker } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { KeyRound, Route, X } from "lucide-react";
 import {
   type ReactNode,
@@ -25,6 +25,7 @@ import { keptOf } from "../../parts/season/log";
 import { positionWords } from "../../parts/season/person";
 import { showPhone } from "../../profile-phone";
 import { SideLink } from "../../shell/area";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -39,6 +40,7 @@ import { FORM, RegistrationFoot, useRegistration } from "./registration";
 import { RecordFacts } from "./season-tasks";
 import settingsCss from "./settings.css?url";
 import { usePhone } from "./settings-phone";
+import { clubSearch } from "./shared";
 import { useSuspension } from "./suspension";
 
 /** What is typed into the name form, for the sweater beside it. */
@@ -74,7 +76,7 @@ function Discard({
 }
 
 /** Leaving the page, or changing server, with something typed is asked about first. */
-export function Leaving({ unsaved }: { unsaved: boolean }) {
+function Leaving({ unsaved }: { unsaved: boolean }) {
   const question = useBlocker({
     shouldBlockFn: ({ current, next }) =>
       unsaved &&
@@ -139,10 +141,7 @@ export function Register({
           {form.identity}
           <div>
             {form.hollow}
-            <p className="field-hint">
-              Teammates see your name and number.
-              {form.sharpening ? " Sharpeners see your hollow." : null}
-            </p>
+            <p className="field-hint">{form.seen}</p>
           </div>
           {form.failure}
           <RegistrationFoot form={form} label="Register" />
@@ -186,7 +185,7 @@ function Identity({
       {form.asksIdentity && (
         <div className="stride-register__form">
           {form.identity}
-          <p className="field-hint">Teammates see your name and number.</p>
+          <p className="field-hint">{form.readers} see your name and number.</p>
         </div>
       )}
       {part === "hollow" && (
@@ -195,6 +194,7 @@ function Identity({
           <p className="field-hint">Sharpeners see your hollow.</p>
         </div>
       )}
+      {form.discordMessages}
       {form.failure}
       <RegistrationFoot form={form} label="Save" />
     </Form>
@@ -358,6 +358,8 @@ export function Groups({
     ring?.label ??
     registration.hollows.find(({ id }) => id === registration.hollow)?.label;
   const own = !registration.memberships?.length && registration.number;
+  // What a roster holds is shown only where there is one.
+  const roster = moduleOn(scope, "team") && me.personId;
   const parts: {
     id: Named;
     name: string;
@@ -376,14 +378,14 @@ export function Groups({
       id: "positions",
       name: "Positions",
       value: positionWords(me),
-      show: me.personId,
+      show: roster,
       body: () => <Plays {...tool} />,
     },
     {
       id: "phone",
       name: "Phone",
       value: showPhone(me.phone ?? null),
-      show: me.personId,
+      show: roster,
       body: (id) => <Phone {...tool} labelled={id} />,
     },
     {
@@ -401,13 +403,19 @@ export function Groups({
   ];
   const kept = keptOf(me.stats);
   const record =
-    suspension.rows.length > 0 ||
-    !!kept?.pim ||
-    !!kept?.of ||
-    !!kept?.played ||
-    !!me.discipline?.threePenalty ||
-    !!me.discipline?.majors;
+    moduleOn(scope, "team") &&
+    (suspension.rows.length > 0 ||
+      !!kept?.pim ||
+      !!kept?.of ||
+      !!kept?.played ||
+      !!me.discipline?.threePenalty ||
+      !!me.discipline?.majors);
   const account = season ? embedded || !framed : !framed;
+  // Without the team module no menu of Stride's need be in reach: the skates are led to.
+  const skates =
+    moduleOn(scope, "sharpening") && !moduleOn(scope, "team")
+      ? playerPaths.sharpening
+      : undefined;
   return (
     <>
       <Styles href={registerCss} />
@@ -431,9 +439,27 @@ export function Groups({
             ),
         )}
       </div>
-      {(me.teams.length > 0 || account) && (
+      {(skates || me.teams.length > 0 || account) && (
         <Group name="More">
           <RowList label="More" cells={LINKS}>
+            {skates && (
+              <ListRow
+                lead={<Sign of="skates" />}
+                open={
+                  season ? (
+                    <Link to={skates} search={clubSearch(scope.guild)} />
+                  ) : (
+                    // biome-ignore lint/a11y/useAnchorContent: the row puts its name in it
+                    <a
+                      href={appHref(
+                        `${skates}?${new URLSearchParams({ guild: scope.guild })}`,
+                      )}
+                    />
+                  )
+                }
+                name="My skates"
+              />
+            )}
             {me.teams.map((team) => (
               <ListRow
                 key={team.id}

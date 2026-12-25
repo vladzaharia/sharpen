@@ -14,6 +14,7 @@ import { readAppearance } from "./core/theme";
 import { DiscordError, discordRead } from "./discord";
 import type { Env } from "./env";
 import { ADMINISTRATOR } from "./install-permissions";
+import { noteOperatorBuild } from "./operator-build";
 import {
   avatarHash,
   canInteract,
@@ -674,6 +675,7 @@ export const accessUnavailable = (
 export async function apiSession(request: Request, env: Env) {
   try {
     const session = await loginSession(request, env);
+    if (session) noteOperatorBuild(request, env, session);
     // A link-only session is for finishing its link, never for an API.
     return session && session.audience !== "link"
       ? session

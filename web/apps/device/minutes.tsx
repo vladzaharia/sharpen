@@ -1,3 +1,4 @@
+import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { InputGroup } from "../../../packages/ui/src";
 import { Button } from "../../ui";
@@ -41,8 +42,7 @@ export function MinuteField({
         disabled={valid && (less ? number <= min : number >= max)}
         onClick={() => set(String(next))}
       >
-        {less ? "−" : "+"}
-        {amount || 5}
+        {less ? <Minus aria-hidden /> : <Plus aria-hidden />}
       </Button>
     );
   };

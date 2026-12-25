@@ -483,6 +483,22 @@ export const CORE_MIGRATIONS: Migration[] = [
     run: (sql) =>
       addColumns(sql, "walkins", [["first_completed_at", "INTEGER"]]),
   },
+  {
+    // The oldest app builds allowed, and the newest iOS build seen.
+    name: "core-0025-app-versions",
+    run: (sql) =>
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS app_minimums (
+          app TEXT NOT NULL, system TEXT NOT NULL, build INTEGER NOT NULL, day TEXT,
+          held INTEGER,
+          PRIMARY KEY (app, system)
+        );
+        CREATE TABLE IF NOT EXISTS app_seen_builds (
+          app TEXT PRIMARY KEY, build INTEGER NOT NULL, seen_at INTEGER NOT NULL,
+          typed INTEGER NOT NULL DEFAULT 0
+        );
+      `),
+  },
 ];
 
 /**

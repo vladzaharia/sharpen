@@ -100,7 +100,7 @@ import { gameTicket, postAgain } from "./posts";
 import { effectiveRank, isOnTeam } from "./ranks";
 import { teamRoom } from "./rink/room";
 import { publishedSpot, readRoster, slotKind, slotLine } from "./roster";
-import { gameStatsHandler } from "./stats-discord";
+import { gameStatsHandler, myGameStatsHandler } from "./stats-discord";
 import {
   answered,
   clashView,
@@ -1522,6 +1522,7 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "note-submit": submitNote,
   sync: gameSync,
   "game-stats": gameStatsHandler,
+  "my-stats": myGameStatsHandler,
 };
 
 /** Can't do it in the duty handover DM: `tm:dm:<guildId>:du:<gameId>:cant-<duty>`. The DM edits to what became of the duty; a repeat or a late press shows the current state and writes nothing. */

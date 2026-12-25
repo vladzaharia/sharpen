@@ -249,7 +249,7 @@ async function codeStep(
   const code = plainCode(params.get("code") ?? "");
   const address = normalEmail(params.get("email"));
   if (!id || !REQUEST_ID.test(id) || !address)
-    return new Response(null, { status: 400 });
+    return outOfDate(request, 400, { next, email: address ?? undefined });
   const { sheet, held } = await heldSession(request, env);
   const url = new URL(request.url);
   if (held || (!sheet && url.searchParams.has("sheet")))
@@ -303,10 +303,17 @@ export async function emailStep(
 ): Promise<Response> {
   const step = params.get("step");
   const next = checkedReturn(params.get("next"));
-  const invalid = () => new Response(null, { status: 400 });
+  const sheet = new URL(request.url).searchParams.has("sheet");
+  // A page left open too long posts what is no longer taken. The address is kept.
+  const invalid = () =>
+    outOfDate(request, 400, {
+      next: next ?? undefined,
+      email:
+        normalEmail(params.get("email") ?? params.get("username")) ?? undefined,
+    });
   if (!next) return invalid();
   // Do not strip a stale or swapped attempt and turn it into a new web login.
-  if (new URL(request.url).searchParams.has("sheet")) {
+  if (sheet) {
     const pending = await nativePending(request, env);
     if (!pending || pending.approved || pending.next !== next) return invalid();
   }
@@ -337,6 +344,18 @@ const linkPage = (request: Request, view: EmailLinkPage) => {
   const url = new URL(request.url);
   return noStore(emailLinkPage(view, url.origin, readAppearance(request)));
 };
+
+const outOfDate = (
+  request: Request,
+  status: 400 | 403,
+  kept: { next?: string; email?: string } = {},
+) =>
+  linkPage(request, {
+    kind: "out-of-date",
+    status,
+    sheet: new URL(request.url).searchParams.has("sheet"),
+    ...kept,
+  });
 
 /** The page a mailed link opens, and the one tap that spends it. A GET never signs anyone in. */
 export async function emailLinkRoute(
@@ -372,20 +391,20 @@ export async function emailLinkRoute(
     !validOrigin(request, env) ||
     request.headers.get("Origin") !== url.origin
   )
-    return new Response(null, { status: 403 });
+    return outOfDate(request, 403);
   if (
     request.headers.get("Content-Type")?.split(";")[0]?.trim() !==
     "application/x-www-form-urlencoded"
   )
-    return new Response(null, { status: 400 });
+    return outOfDate(request, 400);
   let params: URLSearchParams;
   try {
     params = new URLSearchParams(await bodyText(request, 256));
   } catch {
-    return new Response(null, { status: 400 });
+    return outOfDate(request, 400);
   }
   const token = params.get("token");
-  if (params.size !== 1 || !token) return new Response(null, { status: 400 });
+  if (params.size !== 1 || !token) return outOfDate(request, 400);
   const { sheet, held } = await heldSession(request, env);
   const asked = await peekLink(env, token);
   const browser = nonceOf(request);

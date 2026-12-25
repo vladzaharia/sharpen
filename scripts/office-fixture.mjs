@@ -1196,6 +1196,25 @@ export async function officeReads(page) {
     "/api/setup": () => ({ offered: false }),
     "/api/tours": () => ({ available: [], progress: {} }),
     "/api/dashboard": () => fixture,
+    "/api/event-roster": (query) => {
+      const session = fixture.sessions.find((s) => s.id === query.get("event"));
+      return {
+        ...session,
+        timeZone: fixture.settings.timeZone,
+        slotMinutes: session?.slotMinutes ?? 5,
+        status: "scheduled",
+        workOpen: true,
+        offers: { sent: 0, reserved: 0, open: 0 },
+        reservations: (session?.reservations ?? []).map((item) => ({
+          number: "",
+          last_note: "",
+          note: "",
+          ...item,
+        })),
+        walkups: [],
+        walkIns: [],
+      };
+    },
     "/api/settings": (query) =>
       (query.has("example")
         ? { ...postExamples[query.get("example")], guildId }
@@ -1360,6 +1379,23 @@ export async function operatorReads(page) {
     avatar: null,
   };
   const answers = [
+    [
+      /\/apps$/,
+      {
+        apps: [
+          ["Stride", "iOS", { build: 1031, day: null }, 1048],
+          ["Stride", "Android", { build: 1040, day: "2031-01-12" }, 1050],
+          ["Rally", "iOS", null, null],
+          ["Rally", "Android", null, 1050],
+        ].map(([app, system, minimum, newest]) => ({
+          app,
+          system,
+          minimum,
+          newest,
+          seenAt: system === "iOS" && newest ? now - day : null,
+        })),
+      },
+    ],
     [/\/servers$/, { servers, next: "second" }],
     [
       /\/servers\/\d+$/,
@@ -1399,6 +1435,20 @@ export async function operatorReads(page) {
             action: "suspend",
             guildId: servers[1].id,
             name: servers[1].name,
+          },
+          {
+            id: 2,
+            at: now - 2 * day,
+            operatorId: "100000000000000900",
+            action: "app-minimum",
+            guildId: null,
+            name: null,
+            app: {
+              app: "Stride",
+              system: "Android",
+              from: null,
+              to: { build: 1040, day: "2031-01-12" },
+            },
           },
         ],
       },

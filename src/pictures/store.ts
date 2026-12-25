@@ -24,11 +24,19 @@ const UNFINISHED_MS = 86_400_000;
 /** A drawing whose end was not seen: when it began, and how many in a row. */
 type Mark = { at: number; count: number };
 
-export type Painter = Pick<Pictures, "draw">;
+export type Painter = Pick<Pictures, "draw" | "move">;
 
-export const hasPicture = async (core: Core, spec: PictureSpec) =>
+/** The moving picture of a spec is kept beside its still one. */
+const keyOf = async (spec: PictureSpec, moving: boolean) =>
+  `${await pictureKey(spec)}${moving ? ":move" : ""}`;
+
+export const hasPicture = async (
+  core: Core,
+  spec: PictureSpec,
+  moving = false,
+) =>
   core.storage.sql
-    .exec("SELECT 1 FROM pictures WHERE key = ?", await pictureKey(spec))
+    .exec("SELECT 1 FROM pictures WHERE key = ?", await keyOf(spec, moving))
     .toArray().length > 0;
 
 /** A logo ready to draw, or nothing for one that cannot be read now: its club shows letters. */
@@ -57,6 +65,20 @@ async function readyLogo(
     w: size.width,
     h: size.height,
   };
+}
+
+/** A still of the film ready to draw. Without it there is no picture at all. */
+async function readyStill(
+  core: Core,
+  { key, offset, bytes }: { key: string; offset: number; bytes: number },
+) {
+  const file = await core.env?.HONE_FILM?.get(key, {
+    range: { offset, length: bytes },
+  });
+  const data = file && new Uint8Array(await file.arrayBuffer());
+  if (data?.byteLength !== bytes || data[0] !== 0xff || !imageSize(data))
+    throw new Error("The still could not be read");
+  return dataUrl(data.buffer, "image/jpeg");
 }
 
 /** Each kept refusal and unfinished drawing, with the time it is too old to keep. */
@@ -93,6 +115,13 @@ function forget(sql: SqlStorage, now: number) {
 /** The spec as it can be drawn now, with the logos of its clubs that can be read. */
 async function ready(core: Core, spec: PictureSpec) {
   const logos = new Map<string, LogoImage>();
+  if (spec.face === "clip") {
+    const href = await readyStill(core, spec.data.still);
+    return {
+      drawing: { ...spec, data: { ...spec.data, href } } as PictureSpec,
+      logos,
+    };
+  }
   if (!("us" in spec.data)) return { drawing: spec, logos };
   const data: { us: PictureClub; them?: PictureClub } = { ...spec.data };
   for (const side of ["us", "them"] as const) {
@@ -163,11 +192,16 @@ export async function previewPicture(
 }
 
 /**
- * The picture of a spec: from the table by its key, else drawn and kept. A club
- * whose logo cannot be read is drawn without one, under the key of that picture,
- * so the logo appears once it can be read.
+ * The picture of a spec: from the table by its key, else drawn and kept, except a clip's.
+ * A club whose logo cannot be read is drawn without one, under the key of that
+ * picture, so the logo appears once it can be read.
  */
-export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
+export async function picture(
+  core: Core,
+  spec: PictureSpec,
+  painter: Painter,
+  moving = false,
+) {
   const sql = core.storage.sql;
   const now = Date.now();
   const kept = (key: string) => {
@@ -180,21 +214,23 @@ export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
       .toArray()[0];
     return row && { key, bytes: new Uint8Array(row.bytes), cached: true };
   };
-  const whole = kept(await pictureKey(spec));
+  const whole = kept(await keyOf(spec, moving));
   if (whole) return whole;
   const { drawing, logos } = await ready(core, spec);
-  const key = await pictureKey(drawing);
+  const key = await keyOf(drawing, moving);
   const plain = kept(key);
   if (plain) return plain;
   const bytes = await guarded(core, key, now, () =>
-    painter.draw(drawing, logos),
+    moving ? painter.move(drawing, logos) : painter.draw(drawing, logos),
   );
-  sql.exec(
-    "INSERT OR REPLACE INTO pictures (key, bytes, used_at) VALUES (?, ?, ?)",
-    key,
-    bytes,
-    now,
-  );
+  // A clip shows people on film: nothing of it outlives the film.
+  if (drawing.face !== "clip")
+    sql.exec(
+      "INSERT OR REPLACE INTO pictures (key, bytes, used_at) VALUES (?, ?, ?)",
+      key,
+      bytes,
+      now,
+    );
   forget(sql, now);
   return { key, bytes, cached: false };
 }

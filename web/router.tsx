@@ -130,7 +130,9 @@ const historyPage = createRoute({
 const sessions = createRoute({
   getParentRoute: () => root,
   path: "/sessions",
-  component: gated(nested(async () => (await import("./operations")).Sessions)),
+  component: gated(
+    nested(async () => (await import("./apps/office/sessions/page")).Sessions),
+  ),
 });
 const hollows = createRoute({
   getParentRoute: () => root,
@@ -211,10 +213,6 @@ const profile = createRoute({
   getParentRoute: () => root,
   path: "/profile",
   beforeLoad: moved,
-  component: lazyRouteComponent(
-    () => import("./staff-profile"),
-    "PlayerProfile",
-  ),
 });
 // The list stays in place while one team stands beside it.
 const teamsFrame = createRoute({

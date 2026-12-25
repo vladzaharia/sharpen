@@ -2208,4 +2208,57 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       )`);
     },
   },
+  {
+    // What a team is going for in a season, and how many were In at 6 PM the
+    // evening before each game. A removed goal keeps its row so its version
+    // never starts again.
+    name: "team-0082-season-goals",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS season_goals (
+        team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        season TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        number REAL NOT NULL,
+        set_by TEXT NOT NULL,
+        set_at INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        reached_game TEXT,
+        removed_at INTEGER,
+        PRIMARY KEY (team_id, season, kind)
+      )`);
+      sql.exec(`CREATE TABLE IF NOT EXISTS game_evening_counts (
+        game_id TEXT NOT NULL PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+        team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        local_date TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        at INTEGER NOT NULL
+      )`);
+    },
+  },
+  {
+    // A final is one post, the game's ticket. Separate result posts already in a channel stay there; nothing edits
+    // them or sends one still waiting.
+    name: "team-0083-one-final-post",
+    run(sql) {
+      sql.exec("DELETE FROM posts WHERE kind = 'game-result'");
+    },
+  },
+  {
+    name: "team-0084-message-teammate",
+    run(sql) {
+      const has = sql
+        .exec(
+          "SELECT 1 FROM pragma_table_info('player_prefs') WHERE name = 'discord_messages'",
+        )
+        .toArray().length;
+      if (!has)
+        sql.exec(
+          "ALTER TABLE player_prefs ADD COLUMN discord_messages INTEGER NOT NULL DEFAULT 1 CHECK (discord_messages IN (0,1))",
+        );
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS message_days (day TEXT PRIMARY KEY, salt TEXT NOT NULL, ends_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS message_marks (day TEXT NOT NULL, asker TEXT NOT NULL, person TEXT NOT NULL, PRIMARY KEY (day, asker, person));
+      `);
+    },
+  },
 ];

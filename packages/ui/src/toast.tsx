@@ -170,20 +170,70 @@ function away(node: HTMLElement) {
   return rise ? `-104% ${1.04 * node.offsetWidth * rise}px` : "0 160%";
 }
 
-function room(height: number) {
-  const root = document.documentElement.style;
-  if (height) root.setProperty("--toast", `${height}px`);
-  else root.removeProperty("--toast");
+const typing =
+  "input, textarea, select, [contenteditable]:not([contenteditable=false])";
+
+/** Calls `again` once nobody is pressing, scrolling or typing. */
+function whenStill(again: () => void) {
+  let timer = 0;
+  let held = false;
+  const stop = new AbortController();
+  const soon = () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (held || document.activeElement?.matches(typing)) return;
+      stop.abort();
+      again();
+    }, 250);
+  };
+  const on = (names: string[], listener: () => void) => {
+    for (const name of names)
+      window.addEventListener(name, listener, {
+        capture: true,
+        passive: true,
+        signal: stop.signal,
+      });
+  };
+  on(["pointerdown", "touchstart"], () => {
+    held = true;
+  });
+  on(["pointerup", "pointercancel", "touchend", "touchcancel"], () => {
+    held = false;
+    soon();
+  });
+  on(["scroll", "focusout"], soon);
+  soon();
+  return () => {
+    clearTimeout(timer);
+    stop.abort();
+  };
 }
 
-let reservedIn: HTMLElement | undefined;
-/** Only the layer under the receipt gives it room. */
-function reserve(layer?: HTMLElement, height = 0) {
-  if (reservedIn !== layer || !height)
-    reservedIn?.style.removeProperty("--receipt");
-  reservedIn = height ? layer : undefined;
-  if (height) layer?.style.setProperty("--receipt", `${height}px`);
+/** Room for a receipt, as a length on one element. More is given at once. Less
+ * pulls in the end of what scrolls, so it waits until the reader is still. */
+function room(name: string) {
+  let at: HTMLElement | undefined;
+  let given = 0;
+  let cancel: (() => void) | undefined;
+  const write = (node: HTMLElement | undefined, height: number) => {
+    if (at !== node) at?.style.removeProperty(name);
+    at = height ? node : undefined;
+    given = height;
+    if (height) node?.style.setProperty(name, `${height}px`);
+    else node?.style.removeProperty(name);
+  };
+  return (node: HTMLElement | undefined, height = 0) => {
+    cancel?.();
+    cancel = undefined;
+    if (height >= given || (node && node !== at)) write(node, height);
+    else cancel = whenStill(() => write(at, height));
+  };
 }
+
+/** `--toast`: what whatever scrolls adds at its end. */
+const give = room("--toast");
+/** `--receipt`: the same for the sheet or dialog the receipt lies over. */
+const reserve = room("--receipt");
 
 const MAIN = "main .button--primary";
 
@@ -241,9 +291,13 @@ function seat(viewport: HTMLElement) {
   if (!rest.height) return;
   let { bottom } = rest;
   const layer = topLayer();
-  // On a phone the strip lies over the page, which gets that much more room
-  // at its end so anything under it can be scrolled clear.
-  room(layer || !phone() ? 0 : rest.height);
+  // What lies under it, the page or the foot of the menu, gets that much more
+  // room at its end so it can be scrolled clear. The receipt stands off the
+  // foot by its margin on a phone and by 20px wider.
+  const gap = phone()
+    ? Number.parseFloat(getComputedStyle(viewport).marginBlockEnd) || 0
+    : 20;
+  give(document.documentElement, layer ? 0 : rest.height + gap);
   const screen = layer?.parentElement?.getBoundingClientRect();
   if (layer && screen) {
     // offset* leave out the motion of a layer that is still coming.
@@ -301,9 +355,6 @@ function seat(viewport: HTMLElement) {
     under?.closest("[data-paint]")?.getAttribute("data-paint") === "snow",
   );
 }
-
-const typing =
-  "input, textarea, select, [contenteditable]:not([contenteditable=false])";
 
 function ToastRegion() {
   const { toasts } = Toast.useToastManager<Receipt>();
@@ -420,9 +471,13 @@ function ToastRegion() {
       unwatch();
       unsee();
       window.removeEventListener("resize", place);
-      if (!viewport.querySelector(".toast")) {
-        room(0);
-        reserve();
+      // The one that goes is still in the page here.
+      const next = [...viewport.querySelectorAll(".toast")].some(
+        (other) => other !== node,
+      );
+      if (!next) {
+        give(undefined);
+        reserve(undefined);
       }
       leave(
         [node],

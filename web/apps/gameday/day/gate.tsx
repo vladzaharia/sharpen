@@ -83,6 +83,7 @@ export function RallyGate({
             id={id}
             pinned
             paint="steel"
+            dress
             shut={{ sign: <CalendarX aria-hidden />, name: word }}
             opened={{
               sign: sign ?? <CalendarDays aria-hidden />,

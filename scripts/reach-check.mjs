@@ -16,7 +16,13 @@ import { planRead } from "./hone-plan-read.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
-import { guildId, mePayload } from "./player-checks/fixture.mjs";
+import {
+  gamesPayload,
+  guildId,
+  mePayload,
+  seasons,
+} from "./player-checks/fixture.mjs";
+import { goalsPayload } from "./season-goals-fixture.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
@@ -103,6 +109,17 @@ const sessions = (app) => ({
         `${app === "rally" ? "/apps/gameday/team" : "/apps/player"}/hone?section=ice&detail=${id}`,
     )
     .filter((path) => !only || path.includes(only)),
+});
+// A team's season goals: three on the ice, and none yet.
+const seasonGoals = (app, goals) => ({
+  app,
+  ahead: false,
+  goals,
+  places: [
+    app === "rally"
+      ? "/apps/gameday/team/goals"
+      : `/apps/player/profile?view=goals&team=${honeRead.team}`,
+  ].filter((path) => !only || path.includes(only)),
 });
 const aheadOnly = [
   { app: "stride", path: "/apps/player/games/u1" },
@@ -275,7 +292,7 @@ async function quiet(page, pending) {
 async function visit(
   browser,
   engine,
-  { places, app, ahead, failed, plan, ice },
+  { places, app, ahead, failed, plan, ice, goals },
 ) {
   const context = await browser.newContext({
     viewport: shots[0],
@@ -311,6 +328,27 @@ async function visit(
             plan,
             PINNED_NOW,
           ),
+        }),
+    );
+  if (goals)
+    await page.route(
+      (url) =>
+        url.origin === origin &&
+        url.pathname === "/api/player/games" &&
+        ["goals", "results"].includes(url.searchParams.get("segment")),
+      (route) =>
+        route.fulfill({
+          json: {
+            csrf: "csrf",
+            ...(route.request().url().includes("segment=results")
+              ? gamesPayload("results", PINNED_NOW, honeRead.team)
+              : goalsPayload(goals, PINNED_NOW, {
+                  team: honeRead.team,
+                  canEdit: app === "rally",
+                  season: seasons[0].id,
+                  seasons,
+                })),
+          },
         }),
     );
   if (ice) {
@@ -508,6 +546,11 @@ for (const [engine, type] of engines) {
   for (const app of ["stride", "rally"])
     for (const state of ["empty", "full"]) jobs.push(training(app, state));
   jobs.push(sessions("stride"), sessions("rally"));
+  jobs.push(
+    seasonGoals("stride", "three"),
+    seasonGoals("rally", "three"),
+    seasonGoals("rally", "none"),
+  );
   // The failure a page draws has controls of its own.
   jobs.push({
     app: "operator",

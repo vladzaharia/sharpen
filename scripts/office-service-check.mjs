@@ -5,19 +5,6 @@ import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const north = "100000000000000002";
 
-/** The review, receipt and confirmation may all be mounted. Only the top one is usable. */
-async function checkKeyboard(page, dialog) {
-  await dialog.waitFor();
-  await dialog.locator(":focus").waitFor();
-  for (const key of ["Tab", "Shift+Tab"]) {
-    for (let n = 0; n < 5; n++) {
-      await page.keyboard.press(key);
-      // Base UI's focus guards transfer focus on the following frame.
-      await dialog.locator(":focus").waitFor();
-    }
-  }
-}
-
 export async function checkOfficeService(browser, origin, fixture, output) {
   const page = await browser.newPage({
     viewport: { width: 320, height: 568 },
@@ -97,8 +84,18 @@ export async function checkOfficeService(browser, origin, fixture, output) {
   const photo = (name) =>
     page.screenshot({ path: `${output}/office-${name}.png` });
   const sessions = `${origin}/sessions?guild=${north}`;
-  const detail = page.locator(".office-session");
-  const open = (session) => page.locator(`[data-session="${session.id}"]`);
+  // The chosen session stands beside the list, or in a sheet where it is narrow.
+  let detail;
+  const side = (session) =>
+    by("complementary", session.description)
+      .or(by("region", session.description))
+      .or(by("dialog", session.description))
+      // A sheet holds the region of the same name; either is the session.
+      .first();
+  const open = (session) => {
+    detail = side(session);
+    return by("link", session.description, page.getByRole("main"));
+  };
   const refresh = async () => {
     const next = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/dashboard",
@@ -111,23 +108,19 @@ export async function checkOfficeService(browser, origin, fixture, output) {
   const closeTask = () =>
     page.waitForFunction(() => !window.history.state?.workDialog);
   const menu = async (name) => {
-    const trigger = detail.getByRole("button", { name: /^More for / });
-    await trigger.press("Enter");
-    await page
-      .getByRole("menuitem")
-      .first()
-      .and(page.locator(":focus"))
-      .waitFor();
-    await by("menuitem", name).press("Enter");
-    const dialog = by("dialog", name);
+    await button(name === "Edit session" ? "Edit" : name, detail).press(
+      "Enter",
+    );
+    const dialog = by(
+      "dialog",
+      name === "Cancel session" ? "Cancel session?" : name,
+    );
     await dialog.waitFor();
     return dialog;
   };
   try {
     await page.goto(sessions);
     await open(game).press("Enter");
-    const row = detail.getByRole("listitem").filter({ hasText: long });
-    const correct = button("Correct", row);
     for (const [width, height, scale] of [
       [1440, 900, 1],
       [320, 568, 2],
@@ -138,48 +131,14 @@ export async function checkOfficeService(browser, origin, fixture, output) {
           (document.documentElement.style.fontSize = `${value * 100}%`),
         scale,
       );
-      await page
-        .locator(
-          width === 320
-            ? ".sheet .office-session"
-            : ".session-directory__detail .office-session",
-        )
-        .waitFor();
-      await correct.scrollIntoViewIfNeeded();
-      const badge = await row.locator(".badge").boundingBox();
-      const action = await correct.boundingBox();
-      assert.ok(
-        Math.max(
-          action.x - badge.x - badge.width,
-          action.y - badge.y - badge.height,
-          badge.y - action.y - action.height,
-        ) >= 8,
-        "Outcome and Correct need room",
+      await detail.waitFor();
+      await assertLayerFits(
+        width === 320 ? by("dialog", game.description) : detail,
+        `Session side at ${width}`,
       );
-      await photo(`correction-${width}`);
+      await photo(`session-${width}`);
     }
-    await correct.press("Enter");
-    const editor = by("dialog", "Correct sharpening");
-    await by("combobox", "Actual hollow", editor).click();
-    await by("option", "5/8″").click();
-    const save = button("Save", editor);
-    await save.press("Enter");
-    const change = by("dialog", "Hollow changed");
-    await checkKeyboard(page, change);
-    await assertLayerFits(change, "Correction at 200%");
-    await photo("correction-confirm");
-    await page.keyboard.press("Escape");
-    await save.and(page.locator(":focus")).waitFor();
-    assert.equal(writes.length, 0);
-    await save.press("Enter");
-    await change.getByRole("button", { name: /^Confirm / }).press("Enter");
-    await closeTask();
-    assert.equal(writes.length, 1);
-    assert.equal(writes[0].correct, true);
-    assert.equal(writes[0].expectedCompletedAt, booked.completed_at);
-    assert.equal(writes[0].expectedBookedHollow, booked.hollow_id);
-    assert.equal(writes[0].actualHollow, "radius-5_8");
-    await correct.and(page.locator(":focus")).waitFor();
+    // Back and the close button leave the pane, and focus returns to the row.
     await page.goBack();
     await open(game).and(page.locator(":focus")).waitFor();
 
@@ -202,76 +161,87 @@ export async function checkOfficeService(browser, origin, fixture, output) {
       String(series.capacity),
     );
     await page.goBack();
+    // Leaving a changed draft asks first.
+    await button("Discard", by("dialog", "Discard changes?")).tap();
     await edit.waitFor({ state: "hidden" });
     await detail.waitFor();
     const channel = await menu("Change channel");
     await by("combobox", "Channel", channel).selectOption(spare.id);
     refusal = { error: "Channel unavailable." };
-    await button("Change channel", channel).tap();
+    await button("Post there", channel).tap();
     await channel.getByText(refusal.error).waitFor();
     refusal = undefined;
-    await button("Change channel", channel).tap();
+    await button("Post there", channel).tap();
     await channel.waitFor({ state: "hidden" });
     await closeTask();
-    assert.equal(writes.length, 3);
-    assert.equal(writes[2].channelId, spare.id);
-    assert.equal(writes[2].expectedSession.channelId, series.channelId);
+    assert.equal(writes.length, 2);
+    assert.equal(writes[1].channelId, spare.id);
+    assert.equal(writes[1].expectedSession.channelId, series.channelId);
     const keep = await menu("Cancel session");
     await button("Keep session", keep).tap();
     await closeTask();
-    assert.equal(writes.length, 3);
+    assert.equal(writes.length, 2);
     const cancel = await menu("Cancel session");
-    await by("combobox", "Cancel", cancel).selectOption("following");
-    await button("Cancel this and following", cancel).tap();
+    await by("radio", "This and following", cancel).check();
+    await cancel
+      .getByRole("button", { name: /^Cancel (\d+ )?sessions?$/ })
+      .tap();
     await closeTask();
     await detail.getByText("Cancelled", { exact: true }).waitFor();
-    assert.equal(writes[3].scope, "following");
-    assert.equal(writes[3].expectedSession.capacity, series.capacity);
+    assert.equal(writes[2].scope, "following");
+    assert.equal(writes[2].expectedSession.capacity, series.capacity);
     assert.equal(
-      await detail.getByRole("button", { name: /^More for / }).count(),
+      await detail
+        .getByRole("button", { name: /^(Edit|Cancel session|Change channel)$/ })
+        .count(),
       0,
     );
 
     await page.goBack();
     await detail.waitFor({ state: "hidden" });
-    await button("Schedule").tap();
-    const scheduling = by("dialog", "Schedule session");
+    await by("link", "Schedule").tap();
+    const scheduling = page.getByRole("main");
     await scheduling.locator('[name="description"]').fill("Sunday practice");
     await scheduling.locator('[name="date"]').fill("2030-02-03");
     await scheduling.locator('[name="time"]').fill("18:30");
-    await by("combobox", "Repeat", scheduling).selectOption("monthly");
+    await by("radio", "Monthly", scheduling).check();
     await by("combobox", "On", scheduling).selectOption("weekday");
     await by("combobox", "Ends", scheduling).selectOption("date");
-    await scheduling.getByLabel("Until").fill("2030-04-29");
-    await scheduling.getByText("Review dates").tap();
-    await scheduling.getByText("Following dates").waitFor();
-    assert.equal(await scheduling.getByRole("listitem").count(), 2);
+    await scheduling.locator('[name="until"]').fill("2030-04-29");
+    await scheduling.locator('[name="until"]').blur();
+    // The first Sunday of February, March and April, each listed.
+    const dates = scheduling
+      .getByRole("list")
+      .filter({ hasText: /Mar/ })
+      .getByRole("listitem");
+    await dates.nth(2).waitFor();
+    assert.equal(await dates.count(), 3);
     await button("Schedule", scheduling).tap();
-    await closeTask();
-    assert.equal(writes[4].repeat.monthly, "weekday");
-    assert.deepEqual(writes[4].repeat.end, {
+    await by("heading", "Sessions").waitFor();
+    assert.equal(writes[3].repeat.monthly, "weekday");
+    assert.deepEqual(writes[3].repeat.end, {
       kind: "date",
       date: "2030-04-29",
     });
 
     assert.equal(await button("More actions").count(), 0);
-    await button("Import").tap();
-    const importing = by("dialog", "Import schedule");
-    const dates = importing.locator("textarea");
+    await button("Session tools").tap();
+    await by("menuitem", "Import").tap();
+    const importing = page.getByRole("main");
+    const lines = importing.locator("textarea");
     const event = "2030-02-08 | 18:30 | Friday skate | 4";
-    await dates.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 999`);
+    await lines.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 999`);
+    // A line that cannot be read is listed, and nothing can be sent until it is fixed.
+    await button("Fix line 2", importing).waitFor();
+    await by("heading", "To fix 1", importing).waitFor();
+    assert.ok(await button("Import", importing).isDisabled());
+    assert.equal(writes.length, 4);
+    await lines.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 6`);
+    await by("heading", "Sessions 2", importing).waitFor();
     await button("Import", importing).tap();
-    await importing
-      .getByText(/^Line 2:/)
-      .first()
-      .waitFor();
-    assert.equal(writes.length, 5);
-    await dates.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 6`);
-    await by("heading", "2 sessions", importing).waitFor();
-    await button("Import", importing).tap();
-    await closeTask();
+    await by("heading", "Sessions").waitFor();
     assert.deepEqual(
-      writes[5].sessions.map((item) => item.slots),
+      writes[4].sessions.map((item) => item.slots),
       [4, 6],
     );
 
@@ -282,14 +252,14 @@ export async function checkOfficeService(browser, origin, fixture, output) {
 
     // The previous export disappears during a rejected refresh or a loss of access.
     await page.goto(`${sessions}&view=reports&by=people`);
-    await by("region", "Reservations by person").waitFor();
+    await by("region", "Sharpenings by person").waitFor();
     unavailable = true;
     await refresh();
-    await page.getByText("Report unavailable.").waitFor();
-    assert.equal(await button("Export CSV").count(), 0);
+    await page.getByText("Couldn’t load reports").waitFor();
+    assert.ok(await button("Export CSV").isDisabled());
     unavailable = false;
     await refresh();
-    await by("region", "Reservations by person").waitFor();
+    await by("region", "Sharpenings by person").waitFor();
     dashboard.enabledModules = [];
     await refresh();
     await page.getByText("Sharpening access required.").waitFor();
@@ -382,6 +352,10 @@ async function checkStock({
     user_id: String(100000000000000000n + BigInt(index)),
     name: `Player ${index + 1}`,
   }));
+  // Closing a pane is a step back in history: let it land before leaving.
+  await page.waitForFunction(
+    () => !history.state?.layers && !history.state?.workDialog,
+  );
   await page.goto(`${origin}/requests?guild=${north}`);
   await page.getByText("Latest 200 requests").waitFor();
   const search = by("searchbox", "Search requests");

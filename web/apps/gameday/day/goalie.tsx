@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Repeat,
   Rows3,
+  Send,
   UserRoundX,
   Users,
   X,
@@ -28,6 +29,8 @@ import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { Clock } from "../../../../packages/ui/src/segment";
 import {
   ASK_STOP,
+  ASKING_TWO,
+  askToo,
   findWho,
   NO_GOALIE,
   SAID_NO,
@@ -136,6 +139,14 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   const [sure, setSure] = useState(false);
   const { live } = ask;
   const up = live?.up;
+  const calls = !!useContact(guild, home.team.id, up?.personId ?? "").contact
+    ?.phone;
+  const too = live?.too;
+  const also = live?.also;
+  const adding = subs.ops.some(({ payload }) => {
+    const sent = payload as { action: string; too?: true };
+    return sent.action === "ask-start" && sent.too;
+  });
   const waiting = subs.ops.some(({ payload }) => {
     const sent = payload as { action: string; askId?: string };
     return (
@@ -211,7 +222,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
           lines={
             ask.winner
               ? [`${firstName(ask.winner.name)} is in`]
-              : [up ? `${firstName(up.name)}?` : NO_GOALIE]
+              : [too ? "Who’s in?" : up ? `${firstName(up.name)}?` : NO_GOALIE]
           }
         />
       </div>
@@ -232,6 +243,11 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
             <span className="rally-day__asked">
               <Sweater side="back" number={up.number} name={up.name} />
             </span>
+            {too && (
+              <span className="rally-day__asked">
+                <Sweater side="back" number={too.number} name={too.name} />
+              </span>
+            )}
             <p>
               <b>
                 {wait < 3600 ? (
@@ -264,14 +280,10 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
             ? [{ icon: Rows3, text: "Not placed" }]
             : ask.closed
               ? [{ icon: Clock3, text: SUB_ASK_GONE }]
-              : ask.asking
+              : too
                 ? [
                     {
-                      ...(live?.next
-                        ? {
-                            sign: <Plate number={live.next.number} size={30} />,
-                          }
-                        : { icon: RefreshCw }),
+                      icon: RefreshCw,
                       text: (
                         <button
                           type="button"
@@ -280,24 +292,76 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
                           aria-haspopup="dialog"
                           onClick={findGoalie}
                         >
-                          {live?.next
-                            ? `Then ${firstName(live.next.name)}`
-                            : ask.asking}
+                          {ASKING_TWO}
                         </button>
                       ),
                     },
                   ]
-                : [
-                    {
-                      sign: MASK,
-                      // The words hold their place while the list loads, so the actions stay put.
-                      text: ask.can ? (
-                        `${can} can play`
-                      ) : (
-                        <span style={{ visibility: "hidden" }}>0 can play</span>
-                      ),
-                    },
-                  ]),
+                : also
+                  ? [
+                      {
+                        ...(also.number
+                          ? { sign: <Plate number={also.number} size={30} /> }
+                          : { icon: Send }),
+                        text: (
+                          <button
+                            type="button"
+                            className="rally-day__ask"
+                            disabled={!online || waiting || adding}
+                            onClick={() =>
+                              void subs.run({
+                                action: "ask-start",
+                                game: game.id,
+                                kind: "goalie",
+                                mode: "order",
+                                personIds: [also.personId],
+                                too: true,
+                              })
+                            }
+                          >
+                            {askToo(firstName(also.name))}
+                          </button>
+                        ),
+                      },
+                    ]
+                  : ask.asking
+                    ? [
+                        {
+                          ...(live?.next
+                            ? {
+                                sign: (
+                                  <Plate number={live.next.number} size={30} />
+                                ),
+                              }
+                            : { icon: RefreshCw }),
+                          text: (
+                            <button
+                              type="button"
+                              className="rally-day__ask"
+                              disabled={!online}
+                              aria-haspopup="dialog"
+                              onClick={findGoalie}
+                            >
+                              {live?.next
+                                ? `Then ${firstName(live.next.name)}`
+                                : ask.asking}
+                            </button>
+                          ),
+                        },
+                      ]
+                    : [
+                        {
+                          sign: MASK,
+                          // The words hold their place while the list loads, so the actions stay put.
+                          text: ask.can ? (
+                            `${can} can play`
+                          ) : (
+                            <span style={{ visibility: "hidden" }}>
+                              0 can play
+                            </span>
+                          ),
+                        },
+                      ]),
         ]}
       />
       <Foot className="rally-day__foot">
@@ -331,6 +395,16 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
                 {SAID_NO}
               </Action>
             </>
+          )}
+          {/* The main button calls, so the ask needs its own way in. */}
+          {also && calls && (
+            <Action
+              sign={<Rows3 aria-hidden />}
+              disabled={!online}
+              onClick={findGoalie}
+            >
+              View ask
+            </Action>
           )}
           {live && (
             <Action
@@ -374,7 +448,13 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
       </Foot>
       {sure && live && (
         <ConfirmDialog
-          title={up ? `Stop asking ${firstName(up.name)}?` : `${ASK_STOP}?`}
+          title={
+            too
+              ? "Stop asking both?"
+              : up
+                ? `Stop asking ${firstName(up.name)}?`
+                : `${ASK_STOP}?`
+          }
           confirm={ASK_STOP}
           onConfirm={() => {
             setSure(false);

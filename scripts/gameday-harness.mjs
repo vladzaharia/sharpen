@@ -6,6 +6,8 @@ import { chromium, webkit } from "./browsers.mjs";
 import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
+import { gamesPayload, seasons } from "./player-checks/fixture.mjs";
+import { goalsPayload, withLoss, writeGoal } from "./season-goals-fixture.mjs";
 
 export { toPlace } from "./account-controls.mjs";
 export { game, logo, now, people, slots } from "./gameday-fixture.mjs";
@@ -911,6 +913,34 @@ export async function open(
           guildId,
         },
       });
+    if (
+      path === "/api/player/games" &&
+      ["goals", "results"].includes(url.searchParams.get("segment"))
+    ) {
+      const team = url.searchParams.get("team");
+      if (url.searchParams.get("segment") === "results")
+        return route.fulfill({
+          json: {
+            csrf: server.csrf,
+            ...withLoss(gamesPayload("results", server.now, team), server.now),
+          },
+        });
+      // `goals` names the set the team starts with.
+      server.goalsHeld ??= goalsPayload(server.goals ?? "none", server.now, {
+        team,
+        canEdit: server.goalsEdit ?? true,
+        season: seasons[0].id,
+        seasons,
+      });
+      return route.fulfill({
+        json: { csrf: server.csrf, ...server.goalsHeld },
+      });
+    }
+    if (path === "/api/gameday/bench/goals") {
+      const payload = route.request().postDataJSON();
+      benchWrites.push(payload);
+      return route.fulfill({ json: writeGoal(server.goalsHeld, payload) });
+    }
     if (path === "/api/gameday/bench/waitlist") {
       return route.fulfill({
         json: {

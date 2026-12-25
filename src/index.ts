@@ -8,7 +8,6 @@ import botPage from "../web/generated/bot.html?raw";
 import emojiPage from "../web/generated/emojis.html?raw";
 import gameSheet from "../web/generated/game-sheet.html?raw";
 import gameSheetHashes from "../web/generated/game-sheet-csp.json";
-import missingPage from "../web/generated/missing.html?raw";
 import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
 import napkinPage from "../web/generated/napkin-review.html?raw";
@@ -39,6 +38,7 @@ import {
   renewedCookies,
   type SignedIn,
 } from "./accounts/session";
+import { appGate } from "./app-gate";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
 import { landing, listApps } from "./apps";
 import {
@@ -148,6 +148,7 @@ import { PUBLIC_FILM, publicFilm } from "./public-film";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { rinkCrawlFile, rinkPage } from "./rink-page";
 import { ownAccount, signedServer } from "./server-brand";
+import { reportPeriod } from "./sharpening/report-period";
 
 export { brandKey, signedServer } from "./server-brand";
 
@@ -479,6 +480,8 @@ async function route(
       : incoming;
   // Cookie renewals the read records for the copy go out with the response to the HEAD.
   if (request !== incoming) carryRenewals(request, incoming);
+  const gated = await appGate(request, env, url);
+  if (gated) return gated;
   // The go root, the home root and /go all run the one routing rule; ?from=app always shows My apps.
   if (
     request.method === "GET" &&
@@ -562,7 +565,7 @@ async function route(
         }
       }
       if (/^\/docs\//.test(path) && browserNavigation(request))
-        return supportPage(env, "missing", missingPage, url.origin, 404);
+        return accessPage(request, env, "missing", 404);
     }
   }
   // The rinks host answers every path but the shared ones and files with a rink page.
@@ -1077,6 +1080,12 @@ async function route(
       )
     )
       return operatorRequired();
+    if (request.method === "GET" && url.pathname === "/api/report") {
+      const period = reportPeriod(url.searchParams.get("period"));
+      if (!period)
+        return Response.json({ error: "Choose a period." }, { status: 400 });
+      return Response.json(await workshop.sharpeningReport(auth.actor, period));
+    }
     if (request.method === "GET" && url.pathname === "/api/dashboard") {
       const manager = (await workshop.accessTiers(auth.actor)).manager;
       const dashboard = !operator

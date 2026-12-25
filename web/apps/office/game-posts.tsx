@@ -47,7 +47,7 @@ export function GamePosts({
     post.retryable &&
     !off &&
     !data.seasonDeleted &&
-    (post.key === "result" || data.ends_at > now);
+    data.ends_at > now;
   const words = (post: Post) => {
     const at =
       post.at === null

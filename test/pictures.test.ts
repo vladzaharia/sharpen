@@ -4,6 +4,7 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import {
   afterAll,
   beforeAll,
@@ -19,6 +20,7 @@ import { recordVerified } from "../src/core/slots";
 import { TeamLogos } from "../src/core/team-logos";
 import { press, text, view } from "../src/discord/parts";
 import { privateMessage } from "../src/discord-ui";
+import type { Env } from "../src/env";
 import { SEND_MESSAGES, VIEW_CHANNEL } from "../src/install-permissions";
 import {
   contrast,
@@ -366,6 +368,25 @@ describe("drawing a picture", () => {
       );
   });
 
+  it("keeps no drawing of a clip, and keeps the others", async () => {
+    const still = decode(LOGOS.jpeg);
+    await (env as unknown as Env).HONE_FILM.put("still", still);
+    const clip = await runInDurableObject(workshop(), (_, state) =>
+      picture(
+        { storage: state.storage, env } as unknown as Core,
+        {
+          face: "clip",
+          alt: "A clip",
+          data: { still: { key: "still", offset: 0, bytes: still.length } },
+        },
+        state.exports.Pictures as unknown as Painter,
+      ),
+    );
+    expect(clip.bytes.length).toBeGreaterThan(0);
+    expect(await kept()).toEqual([]);
+    const { key } = await drawn(spec());
+    expect((await kept()).map((row) => row.key)).toEqual([key]);
+  });
   it("forgets a picture unused for three days and the oldest beyond the limit", {
     timeout: 60_000,
   }, async () => {
@@ -687,13 +708,15 @@ describe("the card's picture", () => {
       /** A drawing whose end nobody sees. */
       const lost = async () => {
         const before = draw.mock.calls.length;
-        const failure = expect(run({ draw })).rejects.toThrow("Took too long");
+        const failure = expect(run({ draw, move: draw })).rejects.toThrow(
+          "Took too long",
+        );
         await vi.waitFor(() => expect(draw.mock.calls.length).toBe(before + 1));
         await vi.advanceTimersByTimeAsync(5000);
         await failure;
       };
       const left = () =>
-        expect(run({ draw })).rejects.toThrow("did not finish");
+        expect(run({ draw, move: draw })).rejects.toThrow("did not finish");
       const wait = (minutes: number) =>
         vi.advanceTimersByTime(minutes * 60_000);
 
@@ -710,7 +733,7 @@ describe("the card's picture", () => {
       await left();
       wait(1440);
       await expect(
-        run({ draw: () => Promise.reject(new Error("Seen")) }),
+        run({ draw: () => Promise.reject(new Error("Seen")), move: draw }),
       ).rejects.toThrow("Seen");
       await lost();
       wait(10);
@@ -725,11 +748,12 @@ describe("the card's picture", () => {
     await runInDurableObject(workshop(), async (_, state) => {
       const core = { storage: state.storage } as Core;
       const failure = expect(
-        previewPicture(core, spec(), { draw }),
+        previewPicture(core, spec(), { draw, move: draw }),
       ).rejects.toThrow("Took too long");
       await vi.waitFor(() => expect(draw).toHaveBeenCalledOnce());
       const sent = await picture(core, spec(), {
         draw: () => Promise.resolve(new Uint8Array([1])),
+        move: draw,
       });
       expect(sent.bytes).toEqual(new Uint8Array([1]));
       await vi.advanceTimersByTimeAsync(5000);
@@ -743,7 +767,10 @@ describe("the card's picture", () => {
     const draw = vi.fn(never);
     await runInDurableObject(workshop(), async (_, state) => {
       const look = () =>
-        previewPicture({ storage: state.storage } as Core, spec(), { draw });
+        previewPicture({ storage: state.storage } as Core, spec(), {
+          draw,
+          move: draw,
+        });
       const failure = expect(look()).rejects.toThrow("Took too long");
       await vi.waitFor(() => expect(draw).toHaveBeenCalledOnce());
       await vi.advanceTimersByTimeAsync(5000);
@@ -1183,5 +1210,136 @@ describe("a private view's picture", () => {
     expect(sent).toHaveLength(2);
     expect(sent[1]).toContain("In for Thursday");
     expect(sent[1]).not.toContain(file);
+  });
+});
+
+describe("the moving win", () => {
+  /** The card out, then the game over with this score, sent in the card's place. */
+  const card = async () => {
+    await seed();
+    answered();
+    await pass();
+  };
+  const over = (ours: number | null, theirs: number | null) =>
+    inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET status = ?, goals_for = ?, goals_against = ?, result_source = 'ca', revision = revision + 1",
+        ours === null ? "forfeit" : "final",
+        ours,
+        theirs,
+      );
+      sql.exec("UPDATE posts SET revision = revision + 1");
+    });
+  /** The file of the last message write, and whether the words name it. */
+  const sent = async () => {
+    const call = calls().at(-1) as Call;
+    const file = (call[1].body as FormData).get("files[0]") as File;
+    expect(JSON.stringify(payload(call))).toContain(
+      `attachment://${file.name}`,
+    );
+    return {
+      name: file.name,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+    };
+  };
+  const moving = () => vi.spyOn(Pictures.prototype, "move");
+
+  it("goes once with a win's first final, and the next edit is still", {
+    timeout: 60_000,
+  }, async () => {
+    const move = moving();
+    await card();
+    await over(4, 2);
+    await pass();
+    const first = await sent();
+    expect(first.name).toBe("ticket.gif");
+    expect(new TextDecoder().decode(first.bytes.slice(0, 6))).toBe("GIF89a");
+    expect(new DataView(first.bytes.buffer).getUint16(6, true)).toBe(680);
+    expect(first.bytes.length).toBeLessThan(1_000_000);
+    expect(calls().at(-1)?.[1].method).toBe("PATCH");
+    await over(5, 2);
+    await pass();
+    expect((await sent()).name).toBe("ticket.png");
+    expect(move).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["a loss", 2, 4],
+    ["a tie", 3, 3],
+    ["a game without a score", null, null],
+  ])(
+    "never goes for %s",
+    {
+      timeout: 60_000,
+    },
+    async (_, ours, theirs) => {
+      const move = moving();
+      await card();
+      await over(ours, theirs);
+      await pass();
+      expect((await sent()).name).toBe("ticket.png");
+      expect(move).not.toHaveBeenCalled();
+    },
+  );
+
+  it("never goes on an edit of a final already posted", {
+    timeout: 60_000,
+  }, async () => {
+    const move = moving();
+    await card();
+    await over(null, null);
+    await pass();
+    await over(4, 2);
+    await pass();
+    expect((await sent()).name).toBe("ticket.png");
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  it.each(["made", "kept"])(
+    "is the still one when it cannot be %s",
+    {
+      timeout: 60_000,
+    },
+    async (what) => {
+      expectLogs("picture_failed");
+      await card();
+      if (what === "made")
+        moving().mockRejectedValue(new Error("No room for the frames"));
+      else
+        await inServer((_, sql) => {
+          sql.exec(
+            "CREATE TRIGGER no_moving BEFORE INSERT ON pictures WHEN NEW.key LIKE '%:move' BEGIN SELECT RAISE(ABORT, 'full'); END",
+          );
+        });
+      await over(4, 2);
+      await pass();
+      expect((await sent()).name).toBe("ticket.png");
+      const [post] = await posts();
+      expect(post?.published_revision).toBe(post?.revision);
+    },
+  );
+
+  it("is made once when its delivery is tried twice", {
+    timeout: 60_000,
+  }, async () => {
+    expectLogs("discord_delivery_retry");
+    const move = moving();
+    await card();
+    await over(4, 2);
+    const usual = outbound.getMockImplementation() as typeof fetch;
+    let lost = false;
+    outbound.mockImplementation(async (url, init) => {
+      if (lost || init?.method !== "PATCH") return usual(url, init);
+      lost = true;
+      throw new Error("Connection lost");
+    });
+    await pass();
+    await evictDurableObject(workshop());
+    await pass();
+    expect((await sent()).name).toBe("ticket.gif");
+    expect(calls().filter(([, init]) => init.method === "PATCH")).toHaveLength(
+      2,
+    );
+    expect(move).toHaveBeenCalledOnce();
   });
 });

@@ -6,8 +6,10 @@ import {
   Form,
   Notice,
   SelectField,
+  Switch,
   TextField,
 } from "../../../packages/ui/src";
+import { DISCORD_MESSAGES, DISCORD_MESSAGES_SEEN } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { clubCrest } from "../../brand";
@@ -33,7 +35,9 @@ export function useRegistration(
   part: "all" | "identity" | "hollow" = "all",
 ) {
   const { busy, write, reload } = useProfileWrite();
-  const sharpening = moduleOn(useWorkspace(), "sharpening");
+  const scope = useWorkspace();
+  const sharpening = moduleOn(scope, "sharpening");
+  const teamOn = moduleOn(scope, "team");
   const noSignal = useNeedsSignal(
     me.registered ? "Saving needs a signal" : "Registering needs a signal",
   );
@@ -54,12 +58,18 @@ export function useRegistration(
   const [name, setName] = useState(saved.name);
   const [number, setNumber] = useState(saved.number);
   const [team, setTeam] = useState(saved.teamId ?? CUSTOM);
-  // A team that is gone leaves the choice empty rather than turning into Other.
-  const gone =
-    needsTeam && team !== CUSTOM && !saved.teams.some((row) => row.id === team);
-  const selected = gone ? "" : team;
+  const missing =
+    team !== CUSTOM && !saved.teams.some((row) => row.id === team);
+  // A team that is gone leaves the choice empty rather than turning into Other. Without the
+  // team module nothing is chosen: what is saved goes along, and a team that is gone is dropped.
+  const gone = needsTeam && teamOn && missing;
+  const selected = gone ? "" : !teamOn && missing ? CUSTOM : team;
   const [custom, setCustom] = useState(saved.customTeam);
   const [hollow, setHollow] = useState(saved.hollow ?? NONE);
+  const savedMessages = me.prefs?.discordMessages !== false;
+  const [messages, setMessages] = useState(savedMessages);
+  /* Teammates are the Team module's; only Edit profile asks. */
+  const asksMessages = part === "identity" && teamOn;
   const [failure, setFailure] = useState<string>();
   const nameField = useRef<HTMLInputElement>(null);
   const numberField = useRef<HTMLInputElement>(null);
@@ -94,6 +104,7 @@ export function useRegistration(
         ...(needsTeam && selected === CUSTOM
           ? { customTeam: custom.trim() }
           : {}),
+        ...(asksMessages ? { discordMessages: messages } : {}),
         ...(sharpening
           ? {
               hollow:
@@ -122,6 +133,7 @@ export function useRegistration(
     } else setFailure(outcome.message);
   };
 
+  const readers = teamOn ? "Teammates" : sharpening ? "Sharpeners" : "Managers";
   const numberInput = (
     <div data-tour="player-jersey">
       <TextField
@@ -158,7 +170,9 @@ export function useRegistration(
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
-      {needsTeam ? (
+      {needsTeam && !teamOn ? (
+        numberInput
+      ) : needsTeam ? (
         <div className="stride-register__two">
           {numberInput}
           <div data-tour="player-team">
@@ -208,7 +222,7 @@ export function useRegistration(
           Choose a team again.
         </p>
       )}
-      {needsTeam && selected === CUSTOM && (
+      {needsTeam && teamOn && selected === CUSTOM && (
         <TextField
           label="Custom team"
           name="customTeam"
@@ -251,13 +265,33 @@ export function useRegistration(
       />
     ),
     sharpening,
+    /** Who reads the name and number: the club's teams, else the people who run the club. */
+    readers,
+    /** The same for a form that asks for the hollow too. */
+    seen: !sharpening
+      ? `${readers} see your name and number.`
+      : teamOn
+        ? "Teammates see your name and number. Sharpeners see your hollow."
+        : "Sharpeners see your name, number and hollow.",
     failure: failure && <Notice tone="error">{failure}</Notice>,
     unsaved:
       name !== saved.name ||
       number !== saved.number ||
       team !== (saved.teamId ?? CUSTOM) ||
       custom !== saved.customTeam ||
-      hollow !== (saved.hollow ?? NONE),
+      hollow !== (saved.hollow ?? NONE) ||
+      (asksMessages && messages !== savedMessages),
+    discordMessages: asksMessages && (
+      <div>
+        <Switch
+          label={DISCORD_MESSAGES}
+          checked={messages}
+          disabled={working}
+          onCheckedChange={setMessages}
+        />
+        <p className="field-hint">{DISCORD_MESSAGES_SEEN}</p>
+      </div>
+    ),
     working,
     stale,
     noSignal,
@@ -344,10 +378,7 @@ export function RegisterTask({
         {form.identity}
         <div>
           {form.hollow}
-          <p className="field-hint">
-            Teammates see your name and number.
-            {form.sharpening ? " Sharpeners see your hollow." : null}
-          </p>
+          <p className="field-hint">{form.seen}</p>
         </div>
         {form.failure}
       </Form>

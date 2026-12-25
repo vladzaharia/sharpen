@@ -5,6 +5,10 @@
     gap: 1rem;
     container: games / inline-size;
   }
+  /* The week stands off its head and its list by the Calendar's step. */
+  .player-games:has(> .calendar-week-above) {
+    gap: var(--space-sm);
+  }
   .player-games__bar {
     display: flex;
     flex-wrap: wrap;
@@ -228,7 +232,7 @@
           .player-game__line
         )
     ) {
-      grid-template-columns: minmax(0, 1fr) clamp(15rem, 31%, 22rem);
+      grid-template-columns: minmax(0, 1fr) clamp(20rem, 31%, 22rem);
       row-gap: 6px;
     }
     .player-game__notes {
@@ -289,5 +293,10 @@
     .player-game[data-bar]::after {
       inline-size: 8px;
     }
+  }
+  /* A row that a plate leads to stops under the header. */
+  .player-games__list > li {
+    scroll-margin-block: calc(var(--head, 0px) + var(--safe-top, 0px) + 8px)
+      24px;
   }
 }

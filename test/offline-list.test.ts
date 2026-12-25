@@ -63,6 +63,9 @@ beforeAll(async () => {
   publicDir = await mkdtemp(path.join(tmpdir(), "offline-"));
   for (const file of [
     "asset-guard.js",
+    "scenes.css",
+    "scenes.js",
+    "asset-scenes.js",
     "assets/shared-1.css",
     "fonts/inter.woff2",
     "app-icons/player/mark.svg",

@@ -211,12 +211,16 @@
   }
   .grind-pair__holes {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
     margin-block-start: 16px;
   }
-  .grind-pair__holes > .button {
+  /* A legend stands inside a grid only when floated: WebKit gives it a tile. */
+  .grind-pair__holes legend {
+    float: inline-start;
     grid-column: 1 / -1;
+    inline-size: 100%;
+    padding: 0;
   }
   .grind-pair__acts {
     margin: 14px -8px 0;
@@ -303,6 +307,29 @@
       block-size: 38px;
     }
   }
+  /* Front Office records at a desk: the tiles are one row, so passes, the
+     ring's bar and the note stay in view under them. */
+  .grind-pair--quiet .grind-pair__rings {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+  .grind-pair--quiet.shell-side--task .grind-pair__rings button {
+    flex: 1 0 68px;
+    scroll-snap-align: center;
+    min-block-size: 88px;
+  }
+  .grind-pair--quiet.shell-side--task .grind-pair__rings .hollows-ring {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+  .grind-pair--quiet .grind-pair__group {
+    padding-block-start: 14px;
+  }
+  .grind-pair--quiet .grind-pair__facts + .grind-pair__group {
+    padding-block-start: 0;
+  }
   @media (prefers-reduced-motion: reduce) {
     .grind-pair__rings button,
     .grind-pair__meter i {
@@ -313,5 +340,26 @@
   .grind-pair--fix .grind-pair__step,
   .grind-pair__life + .field {
     margin-block-start: 18px;
+  }
+
+  /* Front Office: what changed under the hand, over the pane, beside its remedy. */
+  .grind-pair__stale {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 0;
+    padding-block: 12px;
+    border-block-start: 3px solid var(--danger);
+    border-block-end: 1px solid var(--line);
+  }
+  .grind-pair__stale svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--danger);
+  }
+  .grind-pair__stale strong {
+    flex: 1 1 12ch;
   }
 }

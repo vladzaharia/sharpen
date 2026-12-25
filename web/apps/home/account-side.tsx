@@ -10,6 +10,7 @@ import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import staffCss from "../../staff-profile.css?url";
 import { useSignOut } from "../../workspace";
+import { forgetForDeletion } from "../device/privacy";
 import { accountMethods, MySignInMethods } from "./sign-in";
 import signInCss from "./sign-in.css?url";
 
@@ -60,7 +61,10 @@ export function AccountSide({ onClose }: SideProps) {
                 // biome-ignore lint/a11y/useAnchorContent: the row names the link.
                 <a
                   href={appHref(DELETE_ACCOUNT)}
-                  onClick={needsSignal("Deleting your account needs a signal")}
+                  onClick={(event) => {
+                    needsSignal("Deleting your account needs a signal")(event);
+                    if (!event.defaultPrevented) forgetForDeletion();
+                  }}
                 />
               }
             />

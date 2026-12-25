@@ -20,10 +20,10 @@ export async function checkGrindReports({
       origin,
     );
   // Front Office keeps its page of tables; Grind has a page of its own.
-  const officePeople = by("region", "Reservations by person");
+  const officePeople = by("region", "Sharpenings by person");
   const grindPeople = by("region", "Sharpenings by person");
   const hollow = by("region", "Usage by hollow");
-  const distribution = by("figure", "Sharpenings by hollow");
+  const distribution = by("list", "Sharpened by hollow");
   const exportButton = by("button", "Export CSV");
   const person = dashboard.people[0];
   person.name = '  =2+3,"test"';
@@ -75,15 +75,9 @@ export async function checkGrindReports({
   }));
   await page.goto(office());
   await hollow.waitFor();
-  assert.deepEqual(await distribution.locator("dd").allTextContents(), [
-    "28.6%",
-    "23.8%",
-    "19%",
-    "28.6%",
-  ]);
-  assert.equal(
-    await distribution.locator("dt").last().textContent(),
-    "Other hollows",
+  assert.deepEqual(
+    (await distribution.locator("small").allTextContents()).sort(),
+    ["10%", "14%", "19%", "24%", "29%", "5%"],
   );
   dashboard.hollows = previous.map((h) => ({
     ...h,
@@ -121,16 +115,35 @@ export async function checkGrindReports({
   dashboard.hollows = previous;
   await page.reload();
   await hollow.waitFor();
+  // A period stands in the address; one with nothing in it says so.
+  await page.route("**/api/report?*", (route) =>
+    route.fulfill({
+      json: {
+        hollows: previous.map(({ id }) => ({ id, reserved: 0, completed: 0 })),
+        people: [],
+        completed: 0,
+      },
+    }),
+  );
+  await by("radio", "Season").click();
+  await page.getByText("No sharpenings this season").waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("period"), "season");
+  await page.reload();
+  await page.getByText("No sharpenings this season").waitFor();
+  await page.goBack();
+  await page.goto(url("reports"));
+  await hollow.waitFor();
+  await page.unroute("**/api/report?*");
   await checkUnreadRefresh(page, "Couldn’t load reports", hollow);
   assert.ok(await exportButton.isEnabled());
   await page.goto(office("unknown"));
   await hollow.waitFor();
   dashboard.people = [];
   await page.goto(office("people"));
-  await page.getByText("No reservations or sharpenings.").waitFor();
+  await page.getByText("No reservations or sharpenings").waitFor();
   assert.ok(await exportButton.isDisabled());
 
-  // A scheduler has normal Sessions without any operator-only report read.
+  // Somebody who only schedules gets the schedule, without any operator-only report read.
   permissions({ operator: false, scheduler: true });
   const before = reads();
   await page.goto(office("people"));
@@ -141,7 +154,7 @@ export async function checkGrindReports({
   dashboard.schedulingOnly = true;
   dashboard.sessions = [];
   await by("link", "Sessions", page.locator("main")).click();
-  await by("heading", "Sessions").waitFor();
+  await by("heading", "Schedule").waitFor();
   assert.equal(new URL(page.url()).searchParams.has("view"), false);
   assert.equal(await exportButton.count(), 0);
 }

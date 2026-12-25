@@ -4,10 +4,36 @@
     display: contents;
   }
   /* One place needs no bar, and what is fixed to its edge comes down. */
-  /* The way through stands where the menu does; only the server's name stays. */
-  .office-frame[data-setup] {
+  /* The way through stands where the menu does; only the server's name stays.
+     Once setup is saved the places are back. */
+  .office-frame[data-setup]:not(:has(.office-setup__sheet:not([data-bare]))) {
     .shell-everything[data-view="pane"] > :not(:first-child) {
       visibility: hidden;
+    }
+  }
+  /* Stopped, there is no way through either: no column, only the name over the page. */
+  @media (width >= 48em) {
+    .office-frame[data-setup]:has(
+      .office-setup__gate,
+      .office-setup[data-stopped]
+    ) {
+      .shell-shell {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .shell-shell__main {
+        grid-area: 1 / 1;
+      }
+      .shell-shell__places {
+        grid-area: 1 / 1;
+        align-self: start;
+        justify-self: start;
+        inline-size: var(--aisle);
+        block-size: calc(var(--safe-top) + var(--head));
+        z-index: 4;
+      }
+      .shell-everything[data-view="pane"] {
+        border-inline-end-width: 0;
+      }
     }
   }
   @media (width < 48em) {
@@ -34,12 +60,6 @@
   }
 }
 @layer features {
-  /* A toast stands at the foot of a phone: the last rows scroll clear of it. */
-  @media (width < 768px) {
-    .office-frame .old-page:is(html[data-toast] *) {
-      margin-block-end: var(--toast-size);
-    }
-  }
   /* The number and the bell stand over the page at every width. */
   .office .office-wide {
     padding-block-start: calc(var(--head) + var(--safe-top));
@@ -72,6 +92,14 @@
   /* What the router shows for a page that broke stands in the page's place. */
   .office .old-page > .app-page {
     position: static;
+    padding: 0;
+  }
+  /* A page with its own head stands where every other head stands. */
+  .office
+    .old-page.old-page--own:is(.app-content, .office-wide):has(
+      .shell-place[data-low]
+    ) {
+    gap: 0;
     padding: 0;
   }
   .office .page-heading :where(.actions:empty) {

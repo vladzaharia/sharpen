@@ -1,11 +1,18 @@
-import { Minus, Plus, X } from "lucide-react";
+import { ArrowRight, Minus, Plus, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { confirmPasses, cycles, PASSES_PER_BLADE } from "../src/copy";
-import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
+import {
+  confirmHollow,
+  confirmPasses,
+  cycles,
+  PASSES_PER_BLADE,
+  passes as passesWord,
+} from "../src/copy";
+import { HOLLOW_CATALOG, hollowSize } from "../src/hollows";
 import { ringCycles } from "../src/sharpening/work";
 import { WorkTours } from "./apps/sharpening/work-tours";
 import { JerseyDisc, useChangeMotion } from "./brand";
 import type { Choice, Hollow } from "./client";
+import { Ring } from "./hollows/ring";
 import styles from "./session-work.css?url";
 import {
   Button,
@@ -217,7 +224,7 @@ export function WorkFacts({
       {booked && (
         <div>
           <dt>Booked</dt>
-          <dd>{hollowLabel(booked).replace('"', "″")}</dd>
+          <dd>{hollowSize(booked)}</dd>
         </div>
       )}
       {actual && (
@@ -225,7 +232,7 @@ export function WorkFacts({
           <dt>Actual hollow</dt>
           <dd className="work-facts__actual">
             {ring && <RingImage ring={ring} size={24} />}
-            {hollowLabel(actual).replace('"', "″")}
+            {hollowSize(actual)}
           </dd>
         </div>
       )}
@@ -450,20 +457,43 @@ export function HollowConfirmation({
   return (
     <ConfirmDialog
       title="Hollow changed"
-      confirm={confirmPasses(passes)}
+      confirm={
+        booked ? confirmHollow(hollowSize(actual)) : confirmPasses(passes)
+      }
       cancel="Back"
       busy={busy}
       error={error}
       onClose={onClose}
       onConfirm={onConfirm}
     >
-      <WorkPlayer name={name} number={number} detail={detail} />
-      <WorkFacts
-        booked={booked}
-        actual={actual}
-        passes={passes}
-        usage={ringCycles(passes)}
-      />
+      {booked ? (
+        <>
+          <WorkStyles />
+          <p
+            className="hollow-change"
+            role="img"
+            aria-label={`${hollowSize(booked)} to ${hollowSize(actual)}`}
+          >
+            <Ring id={booked} figures />
+            <ArrowRight aria-hidden />
+            <Ring id={actual} figures />
+          </p>
+          <p className="hollow-change__facts">
+            {name} booked {hollowSize(booked)}. {passesWord(passes)},{" "}
+            {cycles(ringCycles(passes))}.
+          </p>
+        </>
+      ) : (
+        <>
+          <WorkPlayer name={name} number={number} detail={detail} />
+          <WorkFacts
+            booked={booked}
+            actual={actual}
+            passes={passes}
+            usage={ringCycles(passes)}
+          />
+        </>
+      )}
     </ConfirmDialog>
   );
 }

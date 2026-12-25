@@ -14,7 +14,7 @@ export function PlanSign({ plan }: { plan: Plan }) {
   const Sign = SIGN[plan.kind] ?? CalendarDays;
   return <Sign aria-hidden />;
 }
-export const planName = (plan: Plan) =>
+export const planName = (plan: Pick<Plan, "kind" | "title" | "opponent">) =>
   plan.kind === "practice"
     ? "Practice"
     : plan.kind === "game" && plan.opponent

@@ -1,0 +1,644 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Ellipsis, Megaphone, Plus, Repeat2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  ConfirmDialog,
+  Empty,
+  Fault,
+  Menu,
+  MenuLink,
+  Segmented,
+} from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { postFailedIn } from "../../../../src/copy";
+import {
+  clock,
+  gameDateTime,
+  gameDay,
+  monthOf,
+  weekdayOf,
+} from "../../../../src/core/game-clock";
+import { moduleOn } from "../../../../src/core/module-registry";
+import {
+  sessionEditBase,
+  sessionStatus,
+  WORK_GRACE_SECONDS,
+  workEndsAt,
+} from "../../../../src/session-state";
+import { DEFAULT_TIMEZONE } from "../../../../src/zones";
+import { type Dashboard, dashboardQuery } from "../../../client";
+import { QueryContent } from "../../../dashboard";
+import { useSessionClock } from "../../../session-clock";
+import { Place } from "../../../shell/place";
+import { Sign } from "../../../shell/sign";
+import { Styles } from "../../../shell/styles";
+import { useTourPlan } from "../../../tour/context";
+import { Button, IconButton, Notice, SearchField, toast } from "../../../ui";
+import { useCurrentPage } from "../../../use-current-page";
+import { usePageQuery } from "../../../use-page-search";
+import { useWrite } from "../../../use-write";
+import { scopedSearch, useWorkspace } from "../../../workspace";
+import { RowsWaiting } from "../../sharpening/rows-waiting";
+import {
+  changedSession,
+  matching,
+  sharpened,
+  split,
+} from "../../sharpening/session-facts";
+import {
+  CancelDialog,
+  ChannelPane,
+  EditPane,
+} from "../../sharpening/session-panes";
+import {
+  pendingPost,
+  type Session,
+  type SessionChange,
+} from "../../sharpening/session-status";
+import paneCss from "../../sharpening/sessions.css?url";
+import css from "./sessions.css?url";
+import { SessionSide } from "./side";
+
+/** The date as the list reads it: weekday and day, the month small beside them. */
+function Day({
+  seconds,
+  now,
+  zone,
+}: {
+  seconds: number;
+  now: number;
+  zone: string;
+}) {
+  const at = gameDateTime(seconds, zone);
+  return (
+    <>
+      <span>{weekdayOf(at)}</span> <b>{at.day}</b>{" "}
+      <small>
+        {monthOf(at)}
+        {at.year !== gameDateTime(now, zone).year && ` ${at.year}`}
+      </small>
+    </>
+  );
+}
+
+function Ticks({ places, on }: { places: number; on: number }) {
+  return (
+    <span className="office-sessions__ticks" aria-hidden="true">
+      {Array.from({ length: places }, (_, slot) => (
+        <i
+          // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its place in the session
+          key={slot}
+          data-on={slot < on || undefined}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** Front Office's sessions: what is ahead as a table, and what was sharpened under it. */
+export function SessionList({ data }: { data: Dashboard }) {
+  const { guild, scheduler, serverClock } = useWorkspace();
+  const isCurrent = useCurrentPage();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
+  const write = useWrite(guild, data.csrf, false, "always");
+  const sending = useRef(false);
+  const [requested, setRequested] = useState<SessionChange>();
+  const [repost, setRepost] = useState<{ session?: Session; error: unknown }>();
+  const { text: term, change: setTerm } = usePageQuery();
+  const now = useSessionClock(
+    data.sessions.flatMap((session) => [
+      {
+        startsAt: session.startsAt,
+        endsAt: workEndsAt(session),
+        cancelled: session.cancelled,
+      },
+      {
+        startsAt: workEndsAt(session) - WORK_GRACE_SECONDS,
+        endsAt: session.publishAt,
+        cancelled: session.cancelled,
+      },
+    ]),
+    data.settings.timeZone,
+    serverClock,
+  );
+
+  const latest =
+    requested &&
+    data.sessions.find((session) => session.id === requested.session.id);
+  const changed = changedSession(requested, latest, {
+    channels: data.channels,
+    zone,
+    now,
+  });
+  const change = changed ? undefined : requested;
+  // Another session taken up, after whatever was typed was asked about: its form is left.
+  const [beside, setBeside] = useState(search.session);
+  if (beside !== search.session) {
+    setBeside(search.session);
+    setRequested(undefined);
+  }
+  const show = (next?: SessionChange) => {
+    write.reset();
+    setRequested(next);
+  };
+  const close = () => show();
+  const save = async (payload: object, message: string) => {
+    if (sending.current) return;
+    sending.current = true;
+    const { queryKey } = dashboardQuery(guild);
+    try {
+      await write.mutateAsync(payload);
+      toast(message);
+      if (isCurrent()) close();
+    } catch (error) {
+      await client.invalidateQueries({ queryKey });
+      if ("action" in payload && payload.action === "post-repost") {
+        // A refusal describes this delivery attempt only. A later authoritative read
+        // replaces the row when its delivery state changes.
+        const session = client
+          .getQueryData(queryKey)
+          ?.sessions.find(
+            (row) => "sessionId" in payload && row.id === payload.sessionId,
+          );
+        setRepost({ session, error });
+      }
+    } finally {
+      sending.current = false;
+    }
+  };
+  const repostSession = (session: Session) =>
+    void save(
+      {
+        action: "post-repost",
+        sessionId: session.id,
+        expectedSession: sessionEditBase(session, zone),
+      },
+      "Reposting.",
+    );
+  const refused =
+    write.isError &&
+    write.error === repost?.error &&
+    "action" in write.variables &&
+    write.variables.action === "post-repost" &&
+    "sessionId" in write.variables
+      ? { id: write.variables.sessionId, message: write.error.message }
+      : undefined;
+  const refusal = (session: Session) =>
+    repost?.session === session ? refused?.message : undefined;
+
+  const range =
+    search.range === "past" || search.range === "upcoming"
+      ? search.range
+      : "all";
+  const listed = split(matching(data.sessions, term, zone, data.channels), now);
+  const coming = range === "past" ? [] : listed.ahead;
+  const gone = range === "upcoming" ? [] : listed.past;
+  const whole = data.sessions.length === 0;
+  useTourPlan(
+    "officeSessions",
+    !scheduler || changed
+      ? { steps: [] }
+      : {
+          subject: `${zone}:true:0`,
+          steps: [
+            "sessions-schedule",
+            "office-schedule-date",
+            "office-schedule-slots",
+            "office-schedule-post",
+            ...(data.channels.length ? ["office-schedule-channel"] : []),
+          ],
+        },
+  );
+  const ready = split(data.sessions, now).ahead.filter(
+    (session) => !session.cancelled,
+  ).length;
+  const troubled = split(data.sessions, now).ahead.filter(
+    (session) => pendingPost(session, now) === "failed",
+  );
+  const channel = (session: Session) =>
+    data.channels.find((item) => item.id === session.channelId);
+  const movable = (session: Session) =>
+    !session.messageId &&
+    sessionStatus(session, now) === "scheduled" &&
+    data.channels.some((item) => item.id !== session.channelId);
+  const kept = scopedSearch(search, guild, {
+    range: range === "all" ? undefined : range,
+    q: term || undefined,
+  });
+
+  const chosen = data.sessions.find((item) => item.id === search.session);
+  const post = (session: Session) => {
+    if (session.cancelled)
+      return <span className="office-sessions__note">Cancelled</span>;
+    const delivery = pendingPost(session, now);
+    if (delivery === "failed")
+      return <span className="office-sessions__bad">Post failed</span>;
+    if (delivery === "retrying")
+      return <span className="office-sessions__warn">Retrying</span>;
+    if (delivery && session.publishAt && session.publishAt > now)
+      return (
+        <span className="office-sessions__note">
+          Posts{" "}
+          {gameDay(session.publishAt, now, zone).replace(
+            /^(Today|Tonight|Tomorrow)/,
+            (word) => word.toLowerCase(),
+          )}
+          <span className="office-sessions__hour">
+            {" "}
+            {clock(session.publishAt, zone)}
+          </span>
+        </span>
+      );
+    const name = channel(session)?.name;
+    return name ? <span>#{name}</span> : null;
+  };
+
+  const table = (name: string, rows: Session[], past: boolean) => (
+    <table
+      className="office-sessions__table"
+      data-past={past || undefined}
+      aria-label={name}
+    >
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col">Time</th>
+          <th scope="col">Name</th>
+          {past ? (
+            <th scope="col">Sharpened</th>
+          ) : (
+            <>
+              <th scope="col">Post</th>
+              <th scope="col">Booked</th>
+            </>
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((session) => (
+          <tr
+            key={session.id}
+            data-session={session.id}
+            data-tour={session.id === rows[0]?.id ? "session-first" : undefined}
+            data-cancelled={session.cancelled || undefined}
+            aria-current={search.session === session.id || undefined}
+          >
+            <td className="office-sessions__day">
+              <Day seconds={session.startsAt} now={now} zone={zone} />
+            </td>
+            <td className="office-sessions__time">
+              {clock(session.startsAt, zone)}
+            </td>
+            <td className="office-sessions__name">
+              <Link
+                to="/sessions"
+                search={{ ...kept, session: session.id }}
+                resetScroll={false}
+                data-session={session.id}
+              >
+                {session.description}
+              </Link>
+              {session.seriesId && (
+                <Repeat2 size={15} role="img" aria-label="Repeats" />
+              )}
+            </td>
+            {past ? (
+              <td className="office-sessions__done">
+                {session.cancelled && (
+                  <span className="office-sessions__note">Cancelled</span>
+                )}
+                {(!session.cancelled || sharpened(session) > 0) && (
+                  <>
+                    <Ticks
+                      places={session.reservations.length}
+                      on={sharpened(session)}
+                    />
+                    <span>
+                      {sharpened(session)} of {session.reservations.length}
+                      <span className="sr-only"> sharpened</span>
+                    </span>
+                  </>
+                )}
+              </td>
+            ) : (
+              <>
+                <td className="office-sessions__post">{post(session)}</td>
+                <td className="office-sessions__booked">
+                  {!session.cancelled && (
+                    <>
+                      <Ticks
+                        places={session.capacity}
+                        on={session.reservations.length}
+                      />
+                      <span>
+                        {session.reservations.length} of {session.capacity}
+                        <span className="sr-only"> booked</span>
+                      </span>
+                    </>
+                  )}
+                </td>
+              </>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
+  const schedule = (primary: boolean) =>
+    scheduler && (
+      <Link
+        className={buttonClass({ variant: primary ? "primary" : "secondary" })}
+        to="/sessions"
+        search={scopedSearch(search, guild, { view: "schedule" })}
+        data-tour={primary || !whole ? "sessions-schedule" : undefined}
+      >
+        <Plus size={18} aria-hidden /> Schedule
+      </Link>
+    );
+  const tools = (
+    <Menu
+      label="Session tools"
+      align="end"
+      trigger={
+        <IconButton label="Session tools">
+          <Ellipsis size={20} aria-hidden />
+        </IconButton>
+      }
+    >
+      {scheduler && (
+        <MenuLink
+          render={
+            <Link
+              to="/sessions"
+              search={scopedSearch(search, guild, { view: "import" })}
+            />
+          }
+        >
+          <Upload size={16} aria-hidden /> Import
+        </MenuLink>
+      )}
+      <MenuLink
+        render={
+          <Link
+            to="/sessions"
+            search={scopedSearch(search, guild, { view: "reports" })}
+          />
+        }
+      >
+        Reports
+      </MenuLink>
+    </Menu>
+  );
+  const on = moduleOn(data, "sharpening");
+  return (
+    <Place
+      id="office-sessions"
+      title="Sessions"
+      paint="snow"
+      low
+      wide
+      sign={<Sign of="sessions" />}
+      fact={on && ready > 0 && `${ready} ahead`}
+      action={
+        on && (
+          <div className="office-sessions__head">
+            {tools}
+            {schedule(!whole)}
+          </div>
+        )
+      }
+    >
+      <Styles href={paneCss} />
+      <Styles href={css} />
+      {!on ? (
+        <Empty>Sharpening access required.</Empty>
+      ) : (
+        <div className="office-sessions">
+          {refused && !data.sessions.some((item) => item.id === refused.id) && (
+            <Notice tone="error">{refused.message}</Notice>
+          )}
+          {search.session &&
+            !data.sessions.some((item) => item.id === search.session) && (
+              <Notice tone="warning">That session is no longer here.</Notice>
+            )}
+          {range !== "past" && troubled.length > 0 && (
+            <ul className="office-sessions__faults">
+              {troubled.map((session) => (
+                <Fault
+                  key={session.id}
+                  tone="error"
+                  sign={<Megaphone size={20} />}
+                  name={`${gameDay(session.startsAt, now, zone)} isn’t posted`}
+                  since={
+                    refusal(session) ||
+                    (channel(session)
+                      ? postFailedIn("Sharpen", `#${channel(session)?.name}`)
+                      : "Posting channel unavailable.")
+                  }
+                  action={
+                    <>
+                      <Button
+                        disabled={write.isPending}
+                        onClick={() => repostSession(session)}
+                      >
+                        Repost
+                      </Button>
+                      {movable(session) && (
+                        <Button
+                          disabled={write.isPending}
+                          onClick={() => show({ kind: "channel", session })}
+                        >
+                          Change channel
+                        </Button>
+                      )}
+                    </>
+                  }
+                />
+              ))}
+            </ul>
+          )}
+          {whole ? (
+            <Empty action={schedule(true) || undefined}>No sessions yet</Empty>
+          ) : (
+            <>
+              <div className="office-sessions__bar">
+                <SearchField
+                  label="Search sessions"
+                  hideLabel
+                  placeholder="Search sessions"
+                  value={term}
+                  onChange={(event) => setTerm(event.currentTarget.value)}
+                />
+                <Segmented
+                  className="office-sessions__range"
+                  label="Session dates"
+                  hideLabel
+                  value={range}
+                  onValueChange={(value) =>
+                    void navigate({
+                      to: "/sessions",
+                      search: scopedSearch(search, guild, {
+                        range: value === "all" ? undefined : value,
+                        q: term || undefined,
+                        session: search.session,
+                      }),
+                      resetScroll: false,
+                    })
+                  }
+                  options={[
+                    { value: "all", label: "All" },
+                    { value: "upcoming", label: "Upcoming" },
+                    { value: "past", label: "Past" },
+                  ]}
+                />
+              </div>
+              {coming.length + gone.length === 0 && (
+                <Empty
+                  action={
+                    term.trim() ? (
+                      <Button onClick={() => setTerm("")}>Clear search</Button>
+                    ) : undefined
+                  }
+                >
+                  {term.trim()
+                    ? "No matching sessions"
+                    : range === "past"
+                      ? "No past sessions"
+                      : "No upcoming sessions"}
+                </Empty>
+              )}
+              {coming.length > 0 && (
+                <>
+                  <h2 className="office-sessions__phone">Coming up</h2>
+                  {table("Upcoming sessions", coming, false)}
+                </>
+              )}
+              {gone.length > 0 && (
+                <>
+                  <h2>Past</h2>
+                  {table("Past sessions", gone, true)}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {changed && !write.isPending && (
+        <ConfirmDialog title="Session changed" cancel="Close" onClose={close}>
+          <Notice tone="warning">
+            {latest?.messageId && requested?.kind === "channel"
+              ? "This announcement is already posted."
+              : "Review the latest details."}
+          </Notice>
+        </ConfirmDialog>
+      )}
+      {on && chosen && !change && !changed && (
+        <SessionSide
+          data={data}
+          session={chosen}
+          zone={zone}
+          now={now}
+          busy={write.isPending}
+          refusal={refusal(chosen)}
+          movable={movable(chosen)}
+          onChange={show}
+          onRepost={() => repostSession(chosen)}
+          onClose={() =>
+            void navigate({
+              to: "/sessions",
+              search: { ...kept, session: undefined },
+              resetScroll: false,
+            })
+          }
+        />
+      )}
+      {change?.kind === "edit" && latest && (
+        <EditPane
+          data={data}
+          session={change.session}
+          latest={latest}
+          zone={zone}
+          now={now}
+          busy={write.isPending}
+          error={write.error}
+          onClose={close}
+          save={(payload) => save(payload, "Session saved.")}
+        />
+      )}
+      {change?.kind === "channel" && (
+        <ChannelPane
+          data={data}
+          session={change.session}
+          zone={zone}
+          now={now}
+          busy={write.isPending}
+          error={write.error}
+          onClose={close}
+          save={(payload) => save(payload, "Channel changed.")}
+        />
+      )}
+      {change?.kind === "cancel" && (
+        <CancelDialog
+          data={data}
+          session={change.session}
+          zone={zone}
+          now={now}
+          busy={write.isPending}
+          error={write.error}
+          onClose={close}
+          save={(payload) => save(payload, "Session cancelled.")}
+        />
+      )}
+    </Place>
+  );
+}
+
+/** The page at /sessions for whoever may see the list. */
+export function ListPage() {
+  const { guild, scheduler, enabledModules } = useWorkspace();
+  const query = useQuery({
+    ...dashboardQuery(guild),
+    refetchOnWindowFocus: "always",
+  });
+  const content = (
+    <QueryContent query={query}>
+      {(data) => <SessionList key={guild} data={data} />}
+    </QueryContent>
+  );
+  if (query.data) return content;
+  // Nothing to list yet: the page keeps its head above the rows to come, or what went wrong.
+  return (
+    <Place
+      id="office-sessions"
+      title="Sessions"
+      paint="snow"
+      low
+      wide
+      sign={<Sign of="sessions" />}
+      // The head's buttons stand where they will, so nothing jumps when the list arrives.
+      action={
+        query.isPending &&
+        enabledModules.includes("sharpening") && (
+          <div className="office-sessions__head">
+            <IconButton label="Session tools" disabled>
+              <Ellipsis size={20} aria-hidden />
+            </IconButton>
+            {scheduler && (
+              <Button variant="primary" disabled>
+                <Plus size={18} aria-hidden /> Schedule
+              </Button>
+            )}
+          </div>
+        )
+      }
+    >
+      <Styles href={css} />
+      {query.isPending ? <RowsWaiting said="Loading sessions" /> : content}
+    </Place>
+  );
+}

@@ -12,7 +12,14 @@ const HOMES = [
 ] as const;
 
 /** The one button on a page that is not there, or not this person's to open. */
-export function Onward({ staff, big }: { staff?: boolean; big?: boolean }) {
+export function Onward({
+  staff,
+  className,
+}: {
+  staff?: boolean;
+  /** In place of the button's own look. */
+  className?: string;
+}) {
   const router = useRouter({ warn: false });
   if (!router) return null;
   const { pathname, search } = router.state.location;
@@ -26,10 +33,7 @@ export function Onward({ staff, big }: { staff?: boolean; big?: boolean }) {
         : (["/apps", "My apps"] as const);
   return (
     <Link
-      className={buttonClass({
-        variant: "primary",
-        size: big ? "big" : undefined,
-      })}
+      className={className ?? buttonClass({ variant: "primary" })}
       to={to}
       search={scopedSearch(search as Search, (search as Search).guild ?? "")}
     >

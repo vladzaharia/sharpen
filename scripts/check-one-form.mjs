@@ -305,11 +305,9 @@ export const WAITING = {
     "web/apps/hone/video/replay-colors.tsx": 1,
     "web/apps/page-actions.tsx": 1,
     "web/apps/shell.tsx": 1,
-    "web/operations.tsx": 1,
     "web/sharpening.tsx": 1,
     "web/shell/account/center.tsx": 1,
     "web/staff-profile-edit.tsx": 2,
-    "web/staff-profile.tsx": 2,
   },
   words: {
     "web/apps/hone/away/editor.tsx": 1,
@@ -318,7 +316,6 @@ export const WAITING = {
     "web/apps/hone/away/editor.tsx": 1,
     "web/apps/hone/lesson/lesson.tsx": 1,
     "web/list.tsx": 1,
-    "web/positions.tsx": 1,
   },
 };
 

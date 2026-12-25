@@ -204,3 +204,37 @@ describe("what a refused plan takes from the phone", () => {
     expect(clearFor(error, "s")).toBeUndefined();
   });
 });
+
+describe("what was on, when the app is cleared", () => {
+  const key = "sharpen-was-on:a-scope";
+  beforeEach(() => {
+    install();
+    notes.set(key, '{"alerts":true}');
+    vi.stubGlobal("localStorage", {
+      get length() {
+        return notes.size;
+      },
+      key: (i: number) => [...notes.keys()][i] ?? null,
+      getItem: (name: string) => notes.get(name) ?? null,
+      setItem: (name: string, value: string) => void notes.set(name, value),
+      removeItem: (name: string) => void notes.delete(name),
+    });
+  });
+
+  it.each([{ signedOut: true }, { otherPerson: true }, {}])(
+    "is kept to offer again (%o)",
+    async (options) => {
+      const work = clearDevice(options);
+      await vi.runAllTimersAsync();
+      await work;
+      expect(notes.get(key)).toBe('{"alerts":true,"off":true}');
+    },
+  );
+
+  it("goes with the access of the account that made it", async () => {
+    const work = clearDevice({ revoked: true, scope: "a-scope" });
+    await vi.runAllTimersAsync();
+    await work;
+    expect(notes.has(key)).toBe(false);
+  });
+});

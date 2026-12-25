@@ -11,6 +11,8 @@ import type { Agenda, Plan } from "../../../src/mobile/model";
 import {
   type BagItem,
   bagItems,
+  inNet,
+  otherBag,
   type Packed,
   packedKey,
   readPacked,
@@ -25,7 +27,9 @@ const FLIGHT = 440;
 export function useBag(plan: Plan, agenda: Agenda) {
   const key = packedKey(agenda.scope);
   const [packed, update] = useState(() => readPacked(key, agenda.at));
-  const items = bagItems(plan, agenda);
+  const other = otherBag(plan);
+  const goalie = inNet(plan, agenda) !== !!packed[other];
+  const items = bagItems(plan, agenda, goalie);
   const change = (ids: string[], on: boolean) => {
     const current: Packed = readPacked(key, agenda.at);
     for (const id of ids)
@@ -43,6 +47,8 @@ export function useBag(plan: Plan, agenda: Agenda) {
   };
   return {
     items,
+    goalie,
+    swap: () => change([other], !packed[other]),
     change,
     has: (id: string) => !!packed[id],
     left: items.filter(({ id }) => !packed[id]),

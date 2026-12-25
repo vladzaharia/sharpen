@@ -50,8 +50,10 @@ export type BlockProps = {
   quiet?: boolean;
   /** Something in it waits: the person's answer, or the end of what is on. */
   bar?: "answer" | "underway";
-  /** Dressed by a special theme like an accent field, whatever it is painted. */
-  dress?: boolean;
+  /** Dressed by a special theme like an accent field, whatever it is painted.
+   * `trim` keeps the paint, as a signal does, and wears only the theme's band
+   * and picture. */
+  dress?: boolean | "trim";
   /** Its one line while it waits: the job. */
   shut: Line;
   /** Its one line while it is open: the event. */
@@ -117,7 +119,7 @@ export function Block({
       data-wear={wearOf(id)}
       data-form={form}
       data-bar={bar}
-      data-dress={dress ? "" : undefined}
+      data-dress={dress === "trim" ? "trim" : dress ? "" : undefined}
       data-first={first ? "" : undefined}
       data-last={last ? "" : undefined}
       data-alone={alone ? "" : undefined}

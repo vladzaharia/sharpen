@@ -337,6 +337,8 @@ export function EditPane({
     <Pane
       title="Edit session"
       onClose={onClose}
+      links
+      unsaved={touched}
       busy={busy}
       footer={
         <Button
@@ -580,6 +582,8 @@ export function ChannelPane({
     <Pane
       title="Change channel"
       onClose={onClose}
+      links
+      unsaved={channelId !== ""}
       busy={busy}
       footer={
         <Button

@@ -99,10 +99,20 @@ function stride(name, path, options) {
 }
 
 function at(viewport, name, path, options = {}) {
-  const { scenario = "day", mock, edit = {}, side, wear, plan, run } = options;
+  const {
+    scenario = "day",
+    mock,
+    edit = {},
+    side,
+    wear,
+    plan,
+    run,
+    refuses,
+  } = options;
   const [route, query] = path.split("?");
   return {
     name: `stride ${name}`,
+    refuses,
     width: viewport.width,
     side,
     url: playerUrl(origin, route) + (query ? `&${query}` : ""),
@@ -189,6 +199,9 @@ const stridePages = [
   stride("results", "/games?segment=results"),
   stride("upcoming games", "/games"),
   stride("leaders", "/games?segment=leaders"),
+  stride("missing game", "/games/nope", {
+    refuses: ["404 /api/player/games/nope"],
+  }),
   stride("team", "/games?segment=team"),
   stride("game before", "/games/g1", {
     edit: { "/api/player/games/g1": (now) => gamePayload("day", now) },
@@ -236,6 +249,9 @@ const stridePages = [
   stride("rules", "/rules"),
   stride("blocked people", "/blocked", { edit: blocks }),
   stride("next, worn Holidays", "", { wear: "holidays" }),
+  stride("season goals", "/profile?team=t1&view=goals", {
+    mock: { goals: "three", meFields: {} },
+  }),
   stride("my season, worn Holidays", "/profile", {
     wear: "holidays",
     mock: { meFields: {} },
@@ -347,6 +363,11 @@ const rallyPages = [
     "settings",
     "subs",
   ].map((view) => rally(view, `/team/${view}`)),
+  rally("season goals", "/team/goals", {
+    setup: (server) => {
+      server.goals = "three";
+    },
+  }),
   rally("open ice", "/team/hone?section=ice"),
   rally("team findings", "/team/hone?team=t1&section=team", {
     film: { tier: "plus", drawn: true },

@@ -33,6 +33,7 @@ import { CreditsPage } from "./credits";
 import { DeletionsPage, inboxSides, ReportsPage } from "./inboxes";
 import styles from "./platform.css?url";
 import { ServersPage } from "./servers";
+import { VersionsPage } from "./versions";
 
 const Promotions = lazy(() => import("../../../promotion/page"));
 
@@ -52,6 +53,7 @@ const ENTRIES: Entry[] = [
     "Deletion requests",
     DELETION_REQUESTS,
   ),
+  entry("apps", signFor("appVersions"), "App versions", "/platform/apps"),
   entry("audit", signFor("audit"), "Audit", "/platform/audit"),
   entry(
     "promotions",
@@ -71,6 +73,7 @@ function Screen({ path }: { path: string }) {
   if (account || path === "/platform/accounts")
     return <AccountPage open={account} />;
   if (path === "/platform/audit") return <AuditPage />;
+  if (path === "/platform/apps") return <VersionsPage />;
   if (path === USER_REPORTS) return <ReportsPage />;
   if (path === DELETION_REQUESTS) return <DeletionsPage />;
   if (path === "/platform/promotion")

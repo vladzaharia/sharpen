@@ -16,6 +16,7 @@ import { currentMarker, sameSession } from "./offline/marker";
 import { read } from "./offline/read";
 import { replaceStalePage } from "./offline/register";
 import { type ServerClock, workspaceClock } from "./server-clock";
+import { showUpdatePage } from "./update-page";
 
 export type Hollow = (typeof HOLLOW_CATALOG)[number];
 export type Choice = { id: string; name: string };
@@ -141,6 +142,7 @@ export type LabelInventory = Rpc<"labelInventory"> & {
   csrf: string;
   timeZone?: string;
 };
+export type PeriodReport = Rpc<"sharpeningReport">;
 export type LabelDetails = Rpc<"labelDetails"> & {
   csrf: string;
   guildId: string;
@@ -368,6 +370,7 @@ export async function request(
         ineligible?: boolean;
       }>()
       .catch(() => null);
+    if (body?.code === "update-app") void showUpdatePage();
     throw new ApiError(
       body?.error || "Request failed.",
       response.status,

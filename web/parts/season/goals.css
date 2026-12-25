@@ -1,0 +1,501 @@
+@layer screens {
+  .parts-goals__ice,
+  .parts-goals__strip {
+    --sheet: var(--rink-floor);
+    --cold: color-mix(in srgb, var(--rink-blue) 32%, var(--black));
+    --puck: color-mix(in srgb, var(--steel) 12%, var(--black));
+    --edge: color-mix(in srgb, var(--rink-boards) 60%, var(--black));
+    --faint: color-mix(in srgb, var(--cold) 25%, transparent);
+    --shade: color-mix(in srgb, var(--cold) 7%, transparent);
+    --lit: color-mix(in srgb, var(--ice-red) 78%, var(--white));
+    --focus: var(--cold);
+    color: var(--cold);
+  }
+
+  .parts-goals__head {
+    flex: none;
+    padding-inline: var(--pad) var(--pad-r);
+  }
+
+  /* ---------- the sheet, from the start of the season at the bottom to the nets ---------- */
+  .parts-goals__ice {
+    --z: 168px;
+    --b0: 34px;
+    --r: calc(100cqi * var(--tan));
+    --run: calc(100cqb - var(--r) - var(--z) - var(--b0));
+    position: relative;
+    container-type: size;
+    flex: 1 0 400px;
+    margin-block-start: 4px;
+    background: var(--sheet);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    overflow: clip;
+  }
+  .parts-goals__ice[data-empty] {
+    --z: 72px;
+    --b0: 112px;
+  }
+  .parts-goals__ice > i,
+  .parts-goals__count {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: calc(var(--b0) + var(--p) * var(--run));
+  }
+  .parts-goals__line {
+    inset-inline-end: 0;
+    block-size: 14px;
+    margin-block-end: -7px;
+    background: var(--rink-blue);
+    opacity: 0.3;
+    transform: skewY(var(--cut));
+    transform-origin: 0 50%;
+  }
+  .parts-goals__line[data-red] {
+    background: var(--ice-red);
+  }
+  .parts-goals__line[data-goal] {
+    block-size: 5px;
+    margin-block-end: -2.5px;
+    background: var(--ice-red);
+    opacity: 1;
+  }
+  .parts-goals__ice > :is(.parts-goals__today, .parts-goals__count) {
+    inset-block-end: var(--b0);
+    translate: 0 calc(var(--p) * var(--run) * -1);
+  }
+  .parts-goals__today {
+    inset-inline-end: 0;
+    block-size: 3px;
+    margin-block-end: -1.5px;
+    background: repeating-linear-gradient(
+      to right,
+      var(--cold) 0 9px,
+      transparent 9px 16px
+    );
+    transform: skewY(var(--cut));
+    transform-origin: 0 50%;
+  }
+  .parts-goals__game {
+    inline-size: 9px;
+    block-size: 4px;
+    margin-block-end: -2px;
+    background: var(--faint);
+  }
+  .parts-goals__game[data-played] {
+    inline-size: 15px;
+    background: var(--cold);
+  }
+  .parts-goals__count {
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    min-inline-size: 30px;
+    block-size: 28px;
+    margin-block-end: -14px;
+    padding-inline: 7px 9px;
+    background: var(--cold);
+    color: var(--white);
+    font: 850 1.0625rem / 1 var(--heading);
+    font-stretch: 78%;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+  }
+
+  /* ---------- one goal: its net, the puck and the way behind it ---------- */
+  .parts-goals__lanes {
+    position: absolute;
+    inset: 0 0 0 8cqi;
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  }
+  .parts-goals__lane {
+    --f: calc(0.08 + 0.92 * (var(--i) + 0.5) / var(--n));
+    --up: calc(var(--b0) + var(--f) * var(--r));
+    position: relative;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: center;
+    outline-offset: -4px;
+  }
+  .parts-goals__lane[data-dim] {
+    opacity: 0.4;
+  }
+  .parts-goals__lane > * {
+    position: absolute;
+    inset-inline-start: 50%;
+    translate: -50% 0;
+  }
+  @media (min-width: 1100px) {
+    .parts-goals__lane[aria-pressed="true"]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--shade);
+    }
+  }
+  @media (hover: hover) {
+    .parts-goals__lane[data-goal]:hover::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--shade);
+    }
+  }
+  .parts-goals__aim {
+    inset-block-end: calc(var(--up) + var(--run) + 62px);
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    inline-size: max-content;
+    max-inline-size: calc(100% - 10px);
+    font: 750 1rem / 1 var(--heading);
+    font-stretch: 80%;
+  }
+  .parts-goals__aim b {
+    font: 900 2.5rem / 0.86 var(--heading);
+    font-stretch: 66%;
+    letter-spacing: -0.01em;
+  }
+  .parts-goals__aim small {
+    margin-inline-start: 4px;
+    font: 800 1rem / 1 var(--heading);
+    font-stretch: 80%;
+    letter-spacing: 0;
+  }
+  .parts-goals__net {
+    inset-block-end: calc(var(--up) + var(--run) - 2px);
+    inline-size: 88px;
+    block-size: 52px;
+    overflow: visible;
+  }
+  .parts-goals__net path,
+  .parts-goals__wake path,
+  .parts-goals__strip-net path {
+    fill: none;
+  }
+  .parts-goals__net [data-sheet],
+  .parts-goals__strip-net [data-frame] {
+    fill: var(--white);
+  }
+  .parts-goals__net [data-mesh],
+  .parts-goals__strip-net [data-mesh] {
+    stroke: var(--rink-post);
+    stroke-width: 1.4;
+  }
+  .parts-goals__net [data-frame],
+  .parts-goals__strip-net [data-frame] {
+    stroke: var(--ice-red);
+    stroke-width: 5;
+    stroke-linecap: round;
+  }
+  .parts-goals__crease {
+    inset-block-end: calc(var(--up) + var(--run) - 24px);
+    inline-size: 78px;
+    block-size: 24px;
+    border-radius: 0 0 39px 39px;
+    background: var(--rink-crease);
+  }
+  .parts-goals__wake {
+    inset-block-end: var(--up);
+    inline-size: 46px;
+    block-size: calc(var(--p) * var(--run));
+    overflow: visible;
+  }
+  .parts-goals__wake path {
+    stroke: var(--rink-post);
+    stroke-width: 2.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .parts-goals__puck {
+    z-index: 2;
+    inset-block-end: var(--up);
+    translate: -50% calc(var(--p) * var(--run) * -1);
+    display: grid;
+    place-items: center;
+    inline-size: 62px;
+    block-size: 62px;
+    margin-block-end: -31px;
+    --side: 5px;
+    isolation: isolate;
+    color: var(--white);
+    font: 900 1.75rem / 1 var(--heading);
+    font-stretch: 70%;
+    letter-spacing: -0.01em;
+  }
+  .parts-goals__lane[data-state="reached"] {
+    .parts-goals__puck {
+      margin-block-end: -12px;
+    }
+    .parts-goals__aim {
+      inset-block-end: calc(var(--up) + var(--run) + 92px);
+    }
+    .parts-goals__crease {
+      background: var(--lit);
+    }
+  }
+  .parts-goals__lamp {
+    z-index: 3;
+    inset-block-end: calc(var(--up) + var(--run) + 52px);
+    inline-size: 34px;
+    block-size: 22px;
+    overflow: visible;
+    fill: none;
+    stroke-width: 3;
+  }
+  .parts-goals__lamp [data-light] {
+    fill: var(--ice-red);
+  }
+  .parts-goals__lamp [data-foot] {
+    stroke: var(--cold);
+  }
+  .parts-goals__lamp [data-rays] {
+    stroke: var(--ice-red);
+    stroke-linecap: round;
+  }
+  .parts-goals__lane:is([data-state="out"], [data-state="settled"])
+    .parts-goals__puck {
+    --puck: var(--rink-boards);
+    --edge: var(--rink-post);
+  }
+  /* A puck's side under its face. */
+  .parts-goals__puck::before,
+  .parts-goals__puck::after,
+  .parts-goals__strip-puck::before,
+  .parts-goals__strip-puck::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--puck);
+  }
+  .parts-goals__puck::before,
+  .parts-goals__strip-puck::before {
+    background: var(--edge);
+    translate: 0 var(--side);
+  }
+  .parts-goals__lane[data-state="out"] {
+    .parts-goals__crease {
+      opacity: 0.45;
+    }
+    .parts-goals__aim b {
+      text-decoration: line-through 4px var(--ice-red);
+    }
+  }
+  .parts-goals__stand {
+    position: absolute;
+    z-index: 3;
+    inset-inline: var(--pad) var(--pad-r);
+    inset-block-end: 20px;
+    display: grid;
+  }
+  /* The page's foot is cut below the pane's width: the button stands clear of it. */
+  @media (max-width: 1099px) {
+    .parts-goals__ice[data-empty] {
+      --b0: calc(112px + var(--rise));
+    }
+    .parts-goals__stand {
+      inset-block-end: calc(20px + var(--rise));
+    }
+  }
+  @media (min-width: 1100px) {
+    .parts-goals__stand {
+      max-inline-size: 380px;
+    }
+  }
+  @media (max-width: 379px) {
+    .parts-goals__aim {
+      font-size: 0.9375rem;
+    }
+    .parts-goals__puck {
+      inline-size: 56px;
+      block-size: 56px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .parts-goals__today,
+    .parts-goals__count,
+    .parts-goals__puck {
+      transition: translate 420ms var(--ease);
+    }
+  }
+
+  /* ---------- the same ice across a page of the season ---------- */
+  .parts-goals__strip {
+    --h: 74px;
+    position: relative;
+    z-index: 2;
+    display: block;
+    flex: none;
+    container-type: inline-size;
+    block-size: calc(var(--h) + var(--rise));
+    margin-block-end: calc(var(--rise) * -1);
+    text-decoration: none;
+  }
+  .parts-goals__strip > span {
+    position: absolute;
+    inset-inline-start: var(--x);
+    inset-block-start: calc(var(--rise) * (1 - var(--xf)) + var(--y));
+  }
+  .parts-goals__strip > .parts-goals__strip-ice {
+    inset: 0;
+    background: var(--sheet);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% var(--h), 0 100%);
+  }
+  .parts-goals__strip-ice > i {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--x);
+    inline-size: 9px;
+    background: var(--rink-blue);
+    opacity: 0.32;
+    transform: skewX(var(--slant));
+  }
+  .parts-goals__strip-ice > [data-red] {
+    background: var(--ice-red);
+  }
+  .parts-goals__strip-ice > [data-goal] {
+    inline-size: 4px;
+    background: var(--ice-red);
+    opacity: 1;
+  }
+  .parts-goals__strip-net {
+    inline-size: 30px;
+    block-size: 50px;
+  }
+  .parts-goals__strip-net > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+  .parts-goals__strip-net [data-frame] {
+    stroke-width: 4;
+  }
+  .parts-goals__strip-name {
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 78%;
+    white-space: nowrap;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .parts-goals__strip-puck {
+    display: grid;
+    place-items: center;
+    inline-size: 38px;
+    block-size: 38px;
+    margin-inline-start: -19px;
+    --side: 3px;
+    border-radius: 50%;
+    isolation: isolate;
+    color: var(--white);
+    font: 900 1.125rem / 1 var(--heading);
+    font-stretch: 72%;
+  }
+  .parts-goals__strip-puck[data-state="reached"] {
+    --side: 0px;
+    outline: 4px solid var(--ice-red);
+  }
+  .parts-goals__strip-puck:is([data-state="out"], [data-state="settled"]) {
+    --puck: var(--rink-boards);
+    --edge: var(--rink-post);
+  }
+  .parts-goals__strip[data-over="team"] {
+    margin-block-start: 8px;
+  }
+  /* A line of words under it stands clear of the cut. */
+  .parts-goals__strip:has(+ p) {
+    margin-block-end: calc(10px - var(--rise));
+  }
+  @media (min-width: 1100px) {
+    .parts-goals__strip[data-over="team"] {
+      margin-block-start: calc(var(--rise) * -0.35);
+    }
+    .parts-goals__strip:has(+ p) {
+      margin-block-end: calc(var(--rise) * -0.5);
+    }
+  }
+  @media (hover: hover) {
+    .parts-goals__strip:hover .parts-goals__strip-name {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+  }
+
+  /* ---------- one goal, told ---------- */
+  .parts-goals__told {
+    --grey: color-mix(in srgb, currentColor 45%, transparent);
+  }
+  .parts-goals__told > h2 {
+    margin: 0 0 14px;
+  }
+  .parts-goals__tally {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    margin: 0 0 14px;
+    font: 900 5.5rem / 0.76 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+  }
+  .parts-goals__tally small {
+    font: 800 var(--t-title) / 1 var(--heading);
+    font-stretch: 76%;
+    letter-spacing: 0;
+  }
+  .parts-goals__nights {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 8px 6px;
+    margin-block-end: 18px;
+  }
+  .parts-goals__nights > i {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    max-inline-size: 32px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px var(--grey);
+    font: 850 1rem / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .parts-goals__nights > [data-good] {
+    background: var(--ink);
+    color: var(--block);
+    box-shadow: none;
+  }
+  .parts-goals__nights > [data-left] {
+    box-shadow: none;
+  }
+  .parts-goals__nights > [data-left]::before {
+    content: "";
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+    background: var(--grey);
+  }
+  .parts-goals__do {
+    margin-block-start: 18px;
+  }
+
+  /* ---------- choosing a goal and its number ---------- */
+  .parts-goals__form {
+    display: grid;
+    gap: 16px;
+  }
+  .parts-goals__form p {
+    margin: 0;
+  }
+  .parts-goals__form .parts-goals__who {
+    margin-block-start: -8px;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .parts-goals__do-now {
+    display: grid;
+    gap: 10px;
+  }
+}

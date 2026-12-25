@@ -65,6 +65,7 @@ import {
   type Buttons,
   cut,
   fact,
+  type Part,
   press,
   row,
   text,
@@ -239,6 +240,7 @@ function ask(
         ...own.clash,
         ...whoLines(context, game, mine),
       ]),
+      ...lastGame(context, mine),
       answersRow(context, game),
     ],
     ways: four(context, "next"),
@@ -312,6 +314,7 @@ function settled(
         ...own.locker,
         ...own.rest,
       ]),
+      ...lastGame(context, mine),
       row([
         press("note", idOf(context, "note", game.id)),
         ...guide(context, game),
@@ -341,6 +344,35 @@ function started(context: TeamContext, mine: Seat, game: CardGame) {
     ],
     ways: four(context, "next"),
   });
+}
+
+/** Their newest game that is over, in one line with the score. */
+function lastGame(context: TeamContext, mine: Seat): Part[] {
+  const sql = context.core.storage.sql;
+  const last = sql
+    .exec<{ id: string }>(
+      `SELECT games.id FROM games JOIN teams ON teams.id = games.team_id JOIN availability ON availability.game_id = games.id AND availability.person_id = ? AND availability.status = 'in' WHERE games.status IN ('final', 'forfeit') AND games.goals_for IS NOT NULL AND games.goals_against IS NOT NULL AND games.archived_at IS NULL AND teams.archived_at IS NULL ORDER BY games.starts_at DESC, games.id LIMIT 1`,
+      mine.personId,
+    )
+    .toArray()[0];
+  const game = last && resultGame(sql, last.id);
+  const score = game && scoreWords(game);
+  if (!score) return [];
+  const against = game.opponent
+    ? ` against ${escapeMarkdown(game.opponent)}`
+    : "";
+  return [
+    {
+      type: 9,
+      components: [
+        {
+          type: 10,
+          content: fact("stats", "Your last game", `${score.text}${against}`),
+        },
+      ],
+      accessory: press("mine", idOf(context, "stats")),
+    } as Part,
+  ];
 }
 
 /** Just played: the score, their part, the room and what comes next. */
@@ -648,6 +680,7 @@ export function nextView(context: TeamContext, shown: Shown = {}) {
     done,
     body: [
       text("### No games yet"),
+      ...lastGame(context, mine),
       row([
         press("subs", idOf(context, "sub-prefs"), {
           label: "Get asked to sub",
