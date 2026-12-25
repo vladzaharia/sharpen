@@ -25,6 +25,13 @@ import {
 import { payload as gamePayload } from "./player-checks/game.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
+/** Stops a new context's clock a second after `now`. The clock runs from install until it
+ * pauses and cannot go back, so it starts a minute early: a slow machine never overshoots. */
+async function pinClock(context, now) {
+  await context.clock.install({ time: now * 1000 - 60_000 });
+  await context.clock.pauseAt(now * 1000 + 1000);
+}
+
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const dashboard = JSON.parse(
@@ -126,8 +133,7 @@ function at(viewport, name, path, options = {}) {
         await context.addCookies([
           { name: "sharpen_theme", value: wear, url: origin },
         ]);
-      await context.clock.install({ time: PINNED_NOW * 1000 });
-      await context.clock.pauseAt(PINNED_NOW * 1000 + 1000);
+      await pinClock(context, PINNED_NOW);
       const page = await context.newPage();
       await fixtureMedia(page);
       const state = await mockPlayer(page, origin, { scenario, ...mock });
@@ -350,8 +356,7 @@ function rally(
         setup,
       );
       const { page, context, server } = opened;
-      await context.clock.install({ time: server.now * 1000 });
-      await context.clock.pauseAt(server.now * 1000 + 1000);
+      await pinClock(context, server.now);
       // What the harness does not serve, as a team with nothing to list answers it.
       await emptyRally(page, origin, {
         only: [
@@ -457,8 +462,7 @@ function own(name, url, now, routes, viewport = DESKTOP) {
         viewport,
         serviceWorkers: "block",
       });
-      await context.clock.install({ time: now * 1000 });
-      await context.clock.pauseAt(now * 1000 + 1000);
+      await pinClock(context, now);
       const page = await context.newPage();
       await fixtureMedia(page);
       await routes(page);
