@@ -298,23 +298,22 @@ export function PairPage({
       </Actions>
       {layer === "history" && (
         <Task title={`${name}’s hollows`} onClose={() => setLayer(undefined)}>
-          <RowList label={`${name}’s hollows`} cells={{ lead: true }}>
+          <RowList
+            label={`${name}’s hollows`}
+            cells={{ lead: true, fact: true }}
+          >
             {recent(profile.history).map((item) => (
               <ListRow
                 key={item.id}
                 item={item.id}
-                lead={<CalendarClock aria-hidden />}
-                name={dayOf(item.created_at, zone)}
+                lead={<Drawn id={item.hollow_id} small />}
+                name={inches(item.hollow_id)}
                 meta={
                   item.passes_per_blade
                     ? passesWord(item.passes_per_blade)
                     : undefined
                 }
-                fact={
-                  <>
-                    <Drawn id={item.hollow_id} small /> {inches(item.hollow_id)}
-                  </>
-                }
+                fact={dayOf(item.created_at, zone)}
               />
             ))}
           </RowList>
