@@ -1856,6 +1856,7 @@ describe("Review and game prep", () => {
       [staff, alternate, "/apps/gameday/team/hone", "Reviews"],
     ] as const) {
       const home = await click(scope, member);
+      expect(home.url("Privacy").searchParams.get("section")).toBe("privacy");
       appLink(await filmList(home, member), "Game replays", path, {
         section: "replays",
       });
@@ -2233,6 +2234,7 @@ describe("Review and game prep", () => {
     });
     expect((await click(submit)).text).toContain("Review unavailable");
     expect((await click(personal)).has("Reviews")).toBe(false);
+    expect((await click(personal)).has("Privacy")).toBe(false);
     await db((sql) => {
       sql.exec("UPDATE team_hone SET enabled=1");
       sql.exec("INSERT INTO server_hone(id,enabled) VALUES (1,0)");
