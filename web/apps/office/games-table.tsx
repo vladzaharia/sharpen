@@ -10,7 +10,7 @@ import {
 import type { Search } from "../../router";
 import { calledOffKey, clock, dayLabel } from "../../team/format";
 import { gameSearch } from "../../team/schedule";
-import { useWorkspace } from "../../workspace";
+import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   crestOf,
   dayOf,
@@ -112,7 +112,18 @@ function Opponent({
           )}
           {marksOf(game).map((mark) => (
             <b key={mark.word} data-tone={mark.tone}>
-              {mark.word}
+              {game.problem === "held" && mark.tone === "warning" ? (
+                <Link
+                  className="office-games__change"
+                  to="/league"
+                  search={scopedSearch({}, guild, { part: "review" })}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  {mark.word}
+                </Link>
+              ) : (
+                mark.word
+              )}
             </b>
           ))}
           {lacksGoalie(game) && (
@@ -156,11 +167,14 @@ export function GamesTable({
   onOpen: (gameId: string) => void;
 }) {
   const teams = new Map(data.teams.map((item) => [item.id, item]));
+  // Who is coming has its columns only when the read knows it.
+  const seats = upcoming && games.some((game) => game.seats);
   return (
     <div
       className="office-games__table"
       data-teams={!oneTeam || undefined}
       data-played={!upcoming || undefined}
+      data-seats={seats || undefined}
     >
       <DataTable
         label="Games"
@@ -170,12 +184,14 @@ export function GamesTable({
           ...(oneTeam ? [] : [{ key: "team", label: "Team" }]),
           { key: "opponent", label: "Opponent" },
           { key: "rink", label: "Rink" },
-          ...(upcoming
+          ...(seats
             ? [
                 { key: "skaters", label: "Skaters" },
                 { key: "goalie", label: "Goalie" },
               ]
-            : [{ key: "score", label: "Score", num: true }]),
+            : upcoming
+              ? []
+              : [{ key: "score", label: "Score", num: true }]),
         ]}
         onOpen={(id) => onOpen(String(id))}
         rows={games.map((game) => {
@@ -235,7 +251,7 @@ export function GamesTable({
                   .filter(Boolean)
                   .join(", ")}
               </span>,
-              ...(upcoming
+              ...(seats
                 ? [
                     <span key="skaters" className="office-games__seats">
                       {!game.seats ? null : game.seats.skaters === null ? (
@@ -253,13 +269,15 @@ export function GamesTable({
                         ) : null)}
                     </span>,
                   ]
-                : [
-                    <span key="score" className="office-games__score">
-                      {off || game.kind === "practice"
-                        ? null
-                        : (score ?? <b data-tone="warning">No score</b>)}
-                    </span>,
-                  ]),
+                : upcoming
+                  ? []
+                  : [
+                      <span key="score" className="office-games__score">
+                        {off || game.kind === "practice"
+                          ? null
+                          : (score ?? <b data-tone="warning">No score</b>)}
+                      </span>,
+                    ]),
             ],
           };
         })}

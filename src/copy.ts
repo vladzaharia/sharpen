@@ -891,6 +891,7 @@ export const LEAGUE_UPDATE_ALL = "Update all";
 export const LEAGUE_UPDATE_NOW = "Update now";
 export const LEAGUE_UPDATED = "Updated";
 export const LEAGUE_CHECK_AGAIN = "Check again";
+export const LEAGUE_SCORE = "Score from the league";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
 export const STICK_PUCK_UNAVAILABLE = "Ice Times are unavailable";
 export const GOING_NO_SESSIONS = "No sessions left";

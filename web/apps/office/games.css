@@ -15,19 +15,24 @@
   .office-games__do > button {
     white-space: nowrap;
   }
+  .office-games__change {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .office-games__list:focus {
     outline: none;
   }
 
+  /* One line high at every width, so that the rows stay when a side opens. */
   .office-games__filters {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin-block-end: 10px;
   }
   .office-games__filters > :has(> input, input[type="search"]) {
-    flex: 1 1 200px;
+    flex: 1 1 140px;
     min-inline-size: 0;
     margin: 0;
   }
@@ -44,12 +49,15 @@
   }
   .office-games__filters > fieldset {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
     gap: 6px;
     min-inline-size: 0;
-    margin: 0;
-    padding: 0;
+    overflow-x: auto;
+    /* Room for the focus ring inside the part that scrolls. */
+    margin: -4px;
+    padding: 4px;
     border: 0;
+    scrollbar-width: none;
   }
   .office-games__filters .ui-chips__chip {
     flex: none;
@@ -263,7 +271,7 @@
     }
   }
   @container office-games (inline-size <= 43.75em) {
-    .office-games__table:not([data-played]) :is(th, td):nth-last-child(-n + 2) {
+    .office-games__table[data-seats] :is(th, td):nth-last-child(-n + 2) {
       display: none;
     }
     .office-games__who small > b.office-games__short {

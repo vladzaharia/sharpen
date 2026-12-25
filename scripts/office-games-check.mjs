@@ -85,7 +85,12 @@ const parts = {
     await page.goto(at("/games"));
     await rows(page).first().waitFor();
     const list = page.locator(".office-games__list");
-    for (const mark of ["Postponed", "Post failed", "Held", "No channel"])
+    for (const mark of [
+      "Postponed",
+      "Post failed",
+      "League change",
+      "No channel",
+    ])
       assert.equal(
         await list.getByText(mark, { exact: true }).count(),
         1,
@@ -94,7 +99,7 @@ const parts = {
     const tone = (word) =>
       list.getByText(word, { exact: true }).getAttribute("data-tone");
     assert.equal(await tone("Post failed"), "danger");
-    assert.equal(await tone("Held"), "warning");
+    assert.equal(await tone("League change"), "warning");
     assert.equal(await tone("Cancelled"), "quiet");
     // A team without a logo shows its initial on a plate.
     assert.ok((await list.locator(".crest").count()) > 0);
@@ -233,7 +238,16 @@ const parts = {
     assert.equal(await page.title(), "Fog Hawks vs Ice Owls · Front Office");
     await screenshot("game-result");
     await old.getByRole("button", { name: /^Goals/ }).click();
-    await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
+    const first = page.getByRole("list", { name: "1st period", exact: true });
+    await first.getByText("Jane Doe", { exact: true }).waitFor();
+    assert.match(
+      await first.innerText(),
+      /5:12\s+9?\s*Jane Doe\s+from Sam Roe/,
+    );
+    await page
+      .getByRole("list", { name: "Overtime", exact: true })
+      .getByText("Sam Roe", { exact: true })
+      .waitFor();
 
     await page.goto(at("/games/g-next"));
     const next = pane(page, "Fog Hawks");
