@@ -229,6 +229,7 @@ async function grindReads(page) {
       ],
     },
     "/api/profiles": { profiles: [], total: 0 },
+    "/api/sharpening-counts": { toGo: 1, requests: dashboard.requests.length },
     "/api/report": {
       hollows: dashboard.hollows.map(({ id, reserved, completed }) => ({
         id,
@@ -320,6 +321,18 @@ function blocked() {
       !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
     )
       continue;
+    // The label's picture input is hidden on purpose: Scan opens the scanner whose Photo opens it.
+    if (
+      el.matches('input.sr-only[type="file"][aria-label="Scan label image"]') &&
+      [...document.querySelectorAll("a[href], button")].some(
+        (way) =>
+          way.checkVisibility() &&
+          /^Scan\b/.test(
+            (way.getAttribute("aria-label") || way.textContent).trim(),
+          ),
+      )
+    )
+      continue;
     el.scrollIntoView({
       block: "center",
       inline: "center",
@@ -379,7 +392,9 @@ function blocked() {
         hit &&
         (el === hit ||
           el.contains(hit) ||
-          [...(el.labels ?? [])].some((label) => label.contains(hit)));
+          [...(el.labels ?? [])].some((label) => label.contains(hit)) ||
+          // The keypad's keys lie over its field by design: a tap on them types into it.
+          (el.matches(".ui-keypad__field") && el.parentElement.contains(hit)));
       if (own) continue;
       // A corner a cut shape leaves out: the ground shows there, or whatever lies beside it, and
       // the control is not under the point at all. One that is only covered still is.
