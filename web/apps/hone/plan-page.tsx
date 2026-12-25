@@ -38,6 +38,7 @@ import { DimRink, PlanBar, useSide } from "./library-side";
 import { AddDrill, Cut } from "./library-strip";
 import { PlusMark } from "./mark";
 import planCss from "./plan.css?url";
+import { PlanNoteField, usePlanNote } from "./plan-note";
 import { PlanRows } from "./plan-rows";
 import { SetupSide, SetupTask } from "./plan-setup";
 import { mayShare, ShareTask } from "./plan-share";
@@ -126,6 +127,16 @@ export function PlanPage({
   const tight = timed && !empty && free < 0;
   const valid = canSave(plan);
   const choices = empty ? [] : fitting(plan, editor.state);
+  const note = usePlanNote(editor);
+  // A note hangs on the saved plan.
+  const noted = editor.state.plan && (
+    <div className="hone-plan__note">
+      <PlanNoteField of={note} />
+      <Button disabled={busy || !note.dirty} onClick={() => void note.save()}>
+        Save note
+      </Button>
+    </div>
+  );
   const [task, open] = useState<"setup" | "share" | "sound" | "steps">();
   const showing = task;
   const ask = (at: NonNullable<typeof task>) => open(at);
@@ -221,6 +232,7 @@ export function PlanPage({
                 {changed}
               </div>
             )}
+            {note.note && noted}
           </>
         ) : (
           <>
@@ -324,6 +336,7 @@ export function PlanPage({
                 </Button>
               )}
             </div>
+            {noted}
             <Actions>
               {!wide && (
                 <Action

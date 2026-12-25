@@ -6,6 +6,7 @@ import type { Runtime } from "../src/team/coaching/resources";
 import { reviewOrder } from "../src/team/coaching/review-order";
 import type { RunRequest } from "../src/team/coaching/video-api";
 import { teamModule } from "../src/team/module";
+import { forget } from "../src/team/smartmatch/store";
 import { guildId, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
@@ -220,6 +221,13 @@ it("excludes disconnected, departed and blocked profiles, including a block by t
       expect(players(sql)).toBeUndefined();
       sql.exec("DELETE FROM person_blocks");
     }
+  }));
+
+it("no longer offers a player who asked to be forgotten", () =>
+  run((sql) => {
+    expect(players(sql)).toStrictEqual([zero, goalie]);
+    forget(sql, "t-a", now);
+    expect(players(sql)).toStrictEqual([goalie]);
   }));
 
 it("never assigns a competitive role from a draft, attendance or preference", () =>

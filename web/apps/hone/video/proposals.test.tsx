@@ -54,6 +54,8 @@ function numbers(g: Game) {
   );
 }
 
+vi.mock("./kits.css?url", () => ({ default: "/kits.css" }));
+
 describe("Game jersey proposals", () => {
   it.each(["game", "playoff"])(
     "shows only this %s and only current roster members, without confirming",
@@ -86,11 +88,8 @@ describe("Game jersey proposals", () => {
         { personId: "b", number: 18, goalie: true },
       ]);
       const html = numbers(fixture);
-      expect(html).toContain("#0 First skater");
-      expect(html).toContain("#18 Second player");
-      expect(html).toContain("Goalie");
-      expect(html).toContain("Edit player 1");
-      expect(html).toContain("Remove player 2");
+      expect(html).toContain("Edit player 1: First skater, 0");
+      expect(html).toContain("Edit player 2: Second player, 18, Goalie");
       expect(html).toContain("Clear all players");
       expect(html).not.toMatch(/former|Third player|Sweater color|checked=""/);
     },
@@ -150,9 +149,9 @@ describe("Game jersey proposals", () => {
     expect(draft.players).toStrictEqual([zero, second]);
     expect(draft.side).toBeUndefined();
     const html = numbers(session);
-    expect(
-      html.match(/<option value="" selected="">Choose color/g),
-    ).toHaveLength(2);
+    expect(html.match(/Edit player \d: /g)).toHaveLength(2);
+    // Neither has a sweater yet, so there is nothing to confirm.
+    expect(html).toMatch(/<input[^>]*disabled=""/);
     expect(html).not.toMatch(/Goalie|Second player|checked=""/);
     const confirmed = { ...draft, playersConfirmed: true };
     expect(() => assignment(confirmed, session, roster)).toThrow(

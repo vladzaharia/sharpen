@@ -1,0 +1,112 @@
+@layer screens {
+  .hone-scout {
+    /* How far to look: the three stand joined, with one line for the chosen. */
+    .hone-scout__depth {
+      display: grid;
+      gap: 10px;
+      min-inline-size: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .hone-scout__says {
+      display: grid;
+    }
+    /* All three lie in one place, so the longest keeps the room. */
+    .hone-scout__says > p {
+      grid-area: 1 / 1;
+      margin: 0;
+      color: var(--dim);
+      text-wrap: pretty;
+    }
+    .hone-scout__says > p[data-off] {
+      visibility: hidden;
+    }
+
+    .hone-scout__head {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      min-block-size: var(--control-height);
+    }
+    .hone-scout__head > h2 {
+      margin: 0;
+      font: 800 1.25rem / 1.1 var(--heading);
+      font-stretch: 86%;
+    }
+    .hone-scout__head > .button {
+      margin-inline-end: -17px;
+    }
+
+    /* One game: its other team, what it was, and the check at the end, whose room to press stays inside. */
+    .hone-scout__games {
+      margin-inline-end: -9px;
+      padding-inline-end: 9px;
+    }
+    .hone-scout__games .ui-options {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    .hone-scout__games .ui-choice {
+      min-block-size: 60px;
+      padding-block: 9px;
+      cursor: pointer;
+    }
+    .hone-scout__games .ui-choice + .ui-choice {
+      border-block-start: 1px solid var(--line-strong);
+    }
+    .hone-scout__games .ui-choice > input {
+      order: 1;
+    }
+    .hone-scout__games .ui-choice > span {
+      flex: 1;
+      min-inline-size: 0;
+    }
+    .hone-scout__games .ui-choice:has(:disabled) {
+      cursor: not-allowed;
+    }
+    .hone-scout__game {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr);
+      gap: 0 12px;
+      align-items: center;
+    }
+    .hone-scout__game b,
+    .hone-scout__game small {
+      display: block;
+    }
+    .hone-scout__game small {
+      color: var(--dim);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      line-height: 1.35;
+    }
+
+    .hone-scout__wait {
+      display: grid;
+      gap: 2px;
+    }
+    .hone-scout__wait > .hv-ghost {
+      min-block-size: 60px;
+    }
+    .hone-scout__other {
+      justify-self: stretch;
+    }
+  }
+  /* The shared states are read on the paint, so they take its inks. */
+  .hone-scout :is(.empty, .in-flight, .hv-meta) {
+    --muted: var(--dim);
+    color: var(--ink);
+  }
+  .hone-scout .failure__line {
+    background: var(--ink);
+    color: var(--paint);
+  }
+  .hone-scout__count {
+    margin: 0;
+    font-weight: 650;
+    text-align: center;
+  }
+}

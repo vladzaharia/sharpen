@@ -189,6 +189,7 @@ export function checkGoalie(capture) {
       await page
         .getByRole("option", { name: person.name, exact: true })
         .click();
+      await page.getByRole("button", { name: /^Away.*Change colors$/ }).click();
       const colors = page.getByRole("group", { name: /^Away/ });
       await colors
         .getByRole("textbox", { name: "Primary", exact: true })
@@ -196,6 +197,8 @@ export function checkGoalie(capture) {
       await colors
         .getByRole("textbox", { name: "Secondary", exact: true })
         .fill("#ffffff");
+      await button("Save").click();
+      await colors.waitFor({ state: "hidden" });
       await page.getByRole("checkbox", { name: /Confirm sides/ }).check();
     } else {
       assert.equal(await target.count(), 0);
