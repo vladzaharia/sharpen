@@ -353,7 +353,7 @@ export default async function ({ browser, origin, output }) {
           ])
             await page.getByText(words).waitFor();
         if (path === "/games") {
-          const puck = page.locator(".player-tv__when");
+          const puck = page.locator(".player-lead");
           await puck.getByText("9:33 PM PT", { exact: true }).waitFor();
           await puck.getByText("Fri 12:33 AM EST", { exact: true }).waitFor();
         }

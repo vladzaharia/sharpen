@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { CalendarDays, CalendarOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Failure } from "../../../packages/ui/src";
+import { Poster } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { DOWNLOAD_CALENDAR } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
@@ -19,12 +19,13 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { type GamesParams, gamesQuery, meQuery } from "./api";
 import { PlayerPage } from "./app";
 import { gamesParams, gamesSearch, keptResults } from "./game-search";
+import { LeadGame, leadOf } from "./games-lead";
 import { Upcoming } from "./games-upcoming";
 import { firstRead } from "./next/opening";
 import { NoGames } from "./no-games";
 import { ALL_TEAMS } from "./preferred-team";
 import { useOpenView, VIEWS } from "./season-frame";
-import { clubSearch, GameClock, PlayerLoading, plural } from "./shared";
+import { clubSearch, GameClock, PlayerLoading, plural, useNow } from "./shared";
 import { SkipGames } from "./skip-games";
 
 const ALL = ALL_TEAMS.id;
@@ -123,11 +124,19 @@ export function GamesPage() {
       ? !(failed && !results) && seasonBare(segment, results ? shown : data)
       : false;
   const mine = me.data?.teams.find(({ id }) => id === data?.leaders?.teamId);
+  // The next game leads the games to come, on the color of its own team.
+  const now = useNow(data?.serverClock);
+  const next =
+    segment === "upcoming" && !waiting && !failed && data
+      ? leadOf(data.games, now)
+      : undefined;
   const color = leaders
     ? mine?.color
-    : teams.length === 1 || picked !== ALL
-      ? shown?.games.find((game) => !game.guest)?.teamColor
-      : undefined;
+    : segment === "upcoming"
+      ? next?.teamColor
+      : teams.length === 1 || picked !== ALL
+        ? shown?.games.find((game) => !game.guest)?.teamColor
+        : undefined;
   const skip = (segment === "upcoming" ? data : coming.data)?.skip ?? [];
   // The phone apps keep the calendar themselves, and Discord's window takes no file.
   const download =
@@ -142,12 +151,10 @@ export function GamesPage() {
           teams.some((entry) => entry.id === game.teamId)),
     );
   // Every view stands on its team's color, and one without games on steel. Before it is in,
-  // the page has none. The games to come are a list on black.
+  // the page has none.
   const field =
     failed || (results ? shown : !waiting && !(leaders && firstRead(me)))
-      ? segment === "upcoming" && !bare
-        ? "black"
-        : teamField(bare ? undefined : color)
+      ? teamField(bare ? undefined : color)
       : undefined;
   useTop(field ?? null);
   if (
@@ -218,23 +225,11 @@ export function GamesPage() {
           </>
         }
         action={
-          segment === "upcoming" &&
-          (skip.length > 0 || download) && (
-            <>
-              {download && (
-                <a
-                  href={endpoint("/api/player/calendar.ics", guild).href}
-                  onClick={needsSignal("Downloads need a signal")}
-                >
-                  <CalendarDays aria-hidden /> {DOWNLOAD_CALENDAR}
-                </a>
-              )}
-              {skip.length > 0 && (
-                <button type="button" onClick={() => setSkipping(true)}>
-                  <CalendarOff aria-hidden /> Skip games
-                </button>
-              )}
-            </>
+          skip.length > 0 &&
+          segment === "upcoming" && (
+            <button type="button" onClick={() => setSkipping(true)}>
+              <CalendarOff aria-hidden /> Skip games
+            </button>
           )
         }
         read={{
@@ -247,6 +242,24 @@ export function GamesPage() {
         bare={bare}
         team={club === "All teams" ? undefined : club}
         colors={mine?.jerseyColors?.home}
+        lead={
+          segment === "upcoming" &&
+          !failed &&
+          (next && data ? (
+            <GameClock value={data.serverClock}>
+              <LeadGame
+                key={next.id}
+                game={next}
+                now={now}
+                teams={teams.length > 1 && picked === ALL}
+              />
+            </GameClock>
+          ) : waiting ? (
+            <div className="player-lead" data-waiting />
+          ) : (
+            <Poster lines={["No games", "coming up"]} />
+          ))
+        }
         empty={
           <Link
             className={buttonClass({ variant: "primary" })}
@@ -257,16 +270,25 @@ export function GamesPage() {
           </Link>
         }
       >
-        {segment === "upcoming" && !bare && (
+        {segment === "upcoming" && !bare && !failed && (
           <div className="calendar-results__list player-games">
             {waiting ? (
               <PlayerLoading hero={false} />
-            ) : games.isError ? (
-              <Failure error={games.error} retry={() => void games.refetch()} />
             ) : (
-              <GameClock value={games.data.serverClock}>
-                <Upcoming data={games.data} />
-              </GameClock>
+              data && (
+                <GameClock value={data.serverClock}>
+                  <Upcoming data={data} now={now} lead={next} />
+                  {download && (
+                    <a
+                      className={`${buttonClass({ variant: "quiet" })} player-games__download`}
+                      href={endpoint("/api/player/calendar.ics", guild).href}
+                      onClick={needsSignal("Downloads need a signal")}
+                    >
+                      <CalendarDays aria-hidden /> {DOWNLOAD_CALENDAR}
+                    </a>
+                  )}
+                </GameClock>
+              )
             )}
           </div>
         )}

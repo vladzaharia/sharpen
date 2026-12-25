@@ -325,7 +325,7 @@ export async function run(browser, kinds) {
       await button(page, "Skip games").waitFor();
       await shot(
         "games",
-        await through(page, ".player-games__list > li:nth-child(3)", 1),
+        await through(page, ".player-games__list > li:nth-child(2)", 1),
       );
       const selector = '.player-games__list > li:has-text("Wolves")';
       await focus(page, selector);

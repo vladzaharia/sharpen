@@ -23,7 +23,7 @@
     transform-origin: 0 100%;
   }
 
-  .calendar-results__hero:is([data-record], [data-none]) {
+  .calendar-results__hero:is([data-record], [data-none], [data-lead]) {
     --cut-rise: calc(100cqi * var(--tan));
     padding-block-end: calc(var(--cut-rise) + 12px);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut-rise)), 0 100%);

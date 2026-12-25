@@ -40,6 +40,9 @@ const listed = (page, list, hasText) =>
     .getByRole("listitem")
     .filter({ hasText });
 const upcoming = (page, hasText) => listed(page, "Upcoming games", hasText);
+/** The next game: it leads the page on its own field, before the rows. */
+const lead = (page, name) =>
+  page.getByRole("region", { name: new RegExp(`^vs ${name}, `) });
 const result = (page, hasText) => listed(page, "Results", hasText);
 const season = (page) => page.getByRole("button", { name: /^Season, / });
 
@@ -214,19 +217,21 @@ export default async function ({ browser, origin, output }) {
   await settle(page);
   const waiting = upcoming(page, "Waitlist, 2nd");
   assert.equal(
-    await waiting.getByRole("radio", { name: "In", exact: true }).isChecked(),
-    true,
+    await waiting
+      .getByRole("button", { name: "In", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
   );
   assert.equal(
-    await waiting.getByRole("radio", { name: "Out", exact: true }).isEnabled(),
+    await waiting.getByRole("button", { name: "Out", exact: true }).isEnabled(),
     true,
   );
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
-  // The rail at the left, or the bar at the right, marks exactly what waits on
-  // my answer: Bears and the moved Hawks, not Owls.
-  const marked = ".player-game--rail, .player-game[data-bar]";
+  // The bar at the right marks exactly what waits on my answer: Bears and the
+  // moved Hawks, not Owls.
+  const marked = ".player-game[data-bar]";
   const bears = upcoming(page, "Bears");
   const marks = (row) => row.evaluate((el, at) => el.matches(at), marked);
   assert.equal(await marks(bears), true);
@@ -295,17 +300,18 @@ export default async function ({ browser, origin, output }) {
   );
   await pickTeam(page, "All teams");
   await upcoming(page, "Wolves").waitFor();
-  // The listing shows both crests: a logo is plain, the opponent without one is lettered.
-  assert.ok((await page.locator(".player-tv img.crest--logo").count()) > 0);
+  // The page shows both crests: a logo is plain, the opponent without one is lettered.
+  const crests = ":is(.player-lead, .player-game)";
+  assert.ok((await page.locator(`${crests} img.crest--logo`).count()) > 0);
   assert.ok(
-    (await page.locator(".player-tv .crest:not(.crest--logo)").count()) > 0,
+    (await page.locator(`${crests} .crest:not(.crest--logo)`).count()) > 0,
   );
-  await page.getByText("Iceplex Rink 2").first().waitFor();
+  await page.getByText("Iceplex, Rink 2").first().waitFor();
   // The rink guide returns to the same list, with focus on the rink it left from.
   await page.getByRole("button", { name: "Skip games" }).waitFor();
   const teamList = page.url();
-  const venue = upcoming(page, "Ice Hogs").getByRole("link", {
-    name: "Rink guide, Iceplex Rink 2",
+  const venue = lead(page, "Ice Hogs").getByRole("link", {
+    name: "Rink guide, Iceplex, Rink 2",
   });
   const ahead = `${origin}/api/player/games/u1?*`;
   await page.route(ahead, (route) => {
@@ -438,7 +444,7 @@ export default async function ({ browser, origin, output }) {
   }
   all.searchParams.delete("segment");
   await page.goto(all.href);
-  await upcoming(page, "Ice Hogs")
+  await lead(page, "Ice Hogs")
     .getByRole("link", { name: /Ice Hogs/ })
     .click();
   await page.waitForURL(/\/apps\/player\/games\/u1/);

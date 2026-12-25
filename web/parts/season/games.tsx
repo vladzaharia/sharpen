@@ -65,6 +65,7 @@ export function SeasonGames<V extends string>({
   bare = false,
   nothing = NOTHING[segment],
   empty,
+  lead,
   children,
 }: {
   segment: Segment;
@@ -92,6 +93,8 @@ export function SeasonGames<V extends string>({
   nothing?: string[];
   /** The way on from there. */
   empty?: ReactNode;
+  /** What leads the games to come, on the field under the views. */
+  lead?: ReactNode;
   children?: ReactNode;
 }) {
   const results = segment === "results";
@@ -112,17 +115,19 @@ export function SeasonGames<V extends string>({
           data-record={results || undefined}
           data-leaders={leaders || undefined}
           data-none={bare || undefined}
+          data-lead={(!!lead && !bare) || undefined}
           {...(field && paintProps(field))}
           data-dress={
-            bare || (results && shown && !recordOf(shown.games))
+            bare || lead || (results && shown && !recordOf(shown.games))
               ? ""
               : undefined
           }
         >
           <SeasonSwitch {...tabs} paint={field} line={line} action={action} />
-          {results && failure && (
+          {!leaders && failure && (
             <div className="calendar-results__failed">{failure}</div>
           )}
+          {!bare && lead}
           {(bare || (results && shown)) && (
             <div
               className="calendar-results__kept"
