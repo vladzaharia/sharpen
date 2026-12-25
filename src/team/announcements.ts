@@ -188,7 +188,25 @@ function message(input: string) {
   return input.trim();
 }
 
-/** Game Day has authorized this one team and game. Writes never touch a post, notification or game note. */
+/** The word's messages in the team channel follow it: edited, or taken down when it is removed. */
+function wordMessages(sql: Sql, id: string, removed: boolean) {
+  const mine = "module = 'team' AND substr(id, 1, length(?1)) = ?1";
+  const prefix = `word:${id}:`;
+  sql.exec(`UPDATE posts SET revision = revision + 1 WHERE ${mine}`, prefix);
+  if (!removed) return;
+  sql.exec(
+    `INSERT OR IGNORE INTO post_strays (message_id, channel_id, post_id)
+     SELECT message_id, channel_id, id FROM posts WHERE ${mine} AND message_id IS NOT NULL`,
+    prefix,
+  );
+  // One on its way out stays, and is edited to say it was taken down once it has arrived.
+  sql.exec(
+    `UPDATE posts SET active = 0 WHERE ${mine} AND (message_id IS NOT NULL OR send_channel IS NULL)`,
+    prefix,
+  );
+}
+
+/** Game Day has authorized this one team and game. Writes never touch a notification or game note, and no post but the word's own. */
 export function changeAnnouncement(
   sql: Sql,
   actor: {
@@ -266,6 +284,7 @@ export function changeAnnouncement(
       teamId,
       gameId,
     );
+    wordMessages(sql, id, text === null);
   }
   return { saved: true, changed: true, current: read() ?? null } as const;
 }

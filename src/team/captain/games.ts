@@ -241,7 +241,7 @@ function panel(context: TeamContext, game: CardGame, done?: string): Message {
 }
 
 /** A refusal that keeps what was typed, with the way back to the form. */
-function kept(
+export function kept(
   context: TeamContext,
   words: string,
   customId: string,

@@ -26,6 +26,7 @@ import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
 import { takeAnswer } from "./captain/answers";
 import { openAdd } from "./captain/games";
+import { teamWords, WORD_HANDLERS } from "./captain/words";
 import { DM_DAY_HANDLERS } from "./captain-day";
 import {
   type CardGame,
@@ -128,7 +129,8 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
       ROOM_HANDLERS[action] ??
       GAME_EXTRAS_HANDLERS[action] ??
       MANAGE_HANDLERS[action] ??
-      SUB_HANDLERS[action];
+      SUB_HANDLERS[action] ??
+      WORD_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
   },
@@ -343,6 +345,11 @@ const ownViews = (
     ...(written(context.core, context.actor).length && {
       manage,
       "own-game": ownGame,
+      "team-words": (own: TeamContext) =>
+        teamWords(
+          own,
+          written(own.core, own.actor).map((team) => team.id),
+        ),
     }),
   };
 };

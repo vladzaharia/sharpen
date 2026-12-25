@@ -27,6 +27,12 @@ const VIEWS = [
     emoji: "game",
     team: true,
   },
+  {
+    value: "team-words",
+    label: "Write to the team",
+    emoji: "game",
+    team: true,
+  },
   { value: "manage", label: "Manage", emoji: "settings", team: true },
 ] as const;
 const lastKey = (context: TeamContext) => `views:${context.actor.id}`;

@@ -8,6 +8,7 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { autoPublish, autoPublishWakes } from "./auto-publish";
+import { WORD_POST, wordPost } from "./captain/words";
 import {
   captainDayEdit,
   captainDayPrefix,
@@ -130,6 +131,7 @@ export const teamModule: Module = {
     ...ALERT_POSTS,
     [BENCH_POST]: benchPost,
     [JOIN_POST]: joinPost,
+    [WORD_POST]: wordPost,
   },
   wake: (core) => {
     // One failing source must not hide the other's wake; retry the failed one in a minute.
