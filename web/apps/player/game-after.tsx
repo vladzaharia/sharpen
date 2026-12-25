@@ -34,7 +34,7 @@ import { StoryButton } from "./game/story";
 import { DetailsAction, PlaceFacts } from "./game/tonight";
 import { useView } from "./game/view";
 import styles from "./game-after.css?url";
-import { ToResults } from "./game-before";
+import { ToCalendar, ToResults } from "./game-before";
 import before from "./game-before.css?url";
 import { scoreOf, teamPaint } from "./next/words";
 import {
@@ -69,7 +69,11 @@ export function After() {
       <section className="stride-game-after__more" aria-label="The rink">
         <PlaceFacts who={false} />
         <Foot>
-          <ToResults />
+          {scoreOf(game) || game.result?.forfeit ? (
+            <ToResults />
+          ) : (
+            <ToCalendar main />
+          )}
           <Actions>
             <DetailsAction />
           </Actions>

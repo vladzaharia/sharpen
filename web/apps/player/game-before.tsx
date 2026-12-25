@@ -441,7 +441,7 @@ function calledOff(view: GameView): Part {
         </Climb>
         <PlaceFacts who={false} />
         <Foot className="stride-game-before__foot">
-          <ToResults />
+          {forfeit ? <ToResults /> : <ToCalendar main />}
           <Actions>
             <DirectionsAction rink={data.rink} />
             <DetailsAction />
