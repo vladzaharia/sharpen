@@ -10,6 +10,222 @@
     gap: 14px;
   }
 
+  /* Nothing to pack for: the line, and under it a picture on the block's cut. */
+  .device-night {
+    display: grid;
+    flex: 1;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    gap: 22px;
+    min-block-size: 0;
+    padding-block-end: 22px;
+  }
+  .device-night__field {
+    display: grid;
+    min-block-size: 240px;
+    block-size: clamp(240px, 44svh, 560px);
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    overflow: clip;
+    background: var(--accent);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .device-night__field > svg {
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 0;
+  }
+  .device-night__field[data-kind="bag"] > svg {
+    padding: 8px 20px;
+  }
+  /* Low enough for the button under it to be in sight. */
+  @media (min-width: 1100px) {
+    .device-night {
+      gap: 14px;
+    }
+    .device-night__field {
+      block-size: clamp(240px, 38svh, 560px);
+    }
+    .device-night__field[data-kind="bag"] > svg {
+      padding-block: 30px;
+    }
+  }
+  .device-night__field .dn-black {
+    fill: var(--black);
+  }
+  .device-night__field .dn-side {
+    fill: color-mix(in srgb, var(--black) 80%, var(--white));
+  }
+  .device-night__field .dn-white {
+    fill: var(--white);
+  }
+  .device-night__field .dn-dim {
+    fill: var(--black);
+    opacity: 0.22;
+  }
+  .device-night__field
+    :is(
+      .dn-seam,
+      .dn-teeth,
+      .dn-strap,
+      .dn-grip,
+      .dn-shaft,
+      .dn-post,
+      .dn-blueline
+    ) {
+    fill: none;
+  }
+  .device-night__field .dn-seam {
+    stroke: color-mix(in srgb, var(--black) 45%, var(--white));
+    stroke-width: 2;
+  }
+  .device-night__field .dn-teeth {
+    stroke: var(--white);
+    stroke-width: 5;
+    stroke-dasharray: 4 4;
+  }
+  .device-night__field .dn-pull {
+    fill: var(--accent);
+  }
+  .device-night__field .dn-strap {
+    stroke: var(--white);
+    stroke-width: 11;
+    stroke-linejoin: round;
+  }
+  .device-night__field .dn-grip {
+    stroke: var(--black);
+    stroke-width: 15;
+  }
+  .device-night__field .dn-shaft {
+    stroke: var(--white);
+    stroke-width: 11;
+  }
+  .device-night__field .dn-glass {
+    fill: var(--rink-glass);
+  }
+  .device-night__field .dn-far {
+    fill: color-mix(in srgb, var(--white) 72%, var(--black));
+  }
+  .device-night__field :is(.dn-kick, .dn-farkick) {
+    fill: var(--rink-kick);
+  }
+  .device-night__field .dn-red {
+    fill: var(--ice-red);
+  }
+  .device-night__field .dn-blueline {
+    stroke: var(--rink-blue);
+    stroke-width: 5;
+  }
+  .device-night__field .dn-post {
+    stroke: color-mix(in srgb, var(--white) 70%, var(--black));
+    stroke-width: 4;
+  }
+  .device-night__field .dn-rail {
+    fill: var(--rink-blue);
+  }
+  .device-night__field .dn-door {
+    fill: color-mix(in srgb, var(--white) 88%, var(--black));
+  }
+  .device-night__field :is(.dn-floor, .dn-sill) {
+    fill: var(--black);
+  }
+
+  /* The games to choose from, a slat each. */
+  .device-games {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    container: device-games / inline-size;
+  }
+  .device-games button {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 14px;
+    inline-size: 100%;
+    min-block-size: 84px;
+    padding: 12px 22px;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    text-align: start;
+    isolation: isolate;
+    touch-action: manipulation;
+    transition: scale 140ms var(--spring-settle, ease-out);
+  }
+  .device-games button::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 6px;
+    background: currentColor;
+    content: "";
+    opacity: 0.1;
+    transform: skewX(var(--slant));
+    transition: opacity 140ms ease-out;
+  }
+  @media (hover: hover) {
+    .device-games button:hover::before {
+      opacity: 0.18;
+    }
+  }
+  .device-games button:active {
+    scale: 0.98;
+  }
+  .device-games button:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: -4px;
+  }
+  .device-games svg {
+    inline-size: 30px;
+    block-size: 30px;
+    stroke-width: 2.2;
+  }
+  .device-games b {
+    display: block;
+    font: 850 1.5rem / 1.05 var(--heading);
+    font-stretch: 76%;
+    overflow-wrap: anywhere;
+  }
+  .device-games small {
+    display: block;
+    margin-block-start: 4px;
+    font: 600 var(--t-small) / 1.3 var(--body);
+  }
+  .device-games em {
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 72%;
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .device-games button[aria-pressed="true"] {
+    --focus: var(--on-accent);
+    color: var(--on-accent);
+  }
+  .device-games button[aria-pressed="true"]::before {
+    background: var(--accent);
+    opacity: 1;
+  }
+  /* A narrow list, or enlarged text: the time stands under the name. */
+  @container device-games (width < 19rem) {
+    .device-games button {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .device-games em {
+      grid-column: 2;
+    }
+  }
+
   /* Slats of the boards, three beside one another. A short last row is filled. */
   .device-bag__slats {
     display: grid;
@@ -301,6 +517,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .device-bag *,
+    .device-games button,
+    .device-games button::before,
     .device-bag__slats > button,
     .device-bag__slats > button::before,
     .device-bag__zip[data-just],

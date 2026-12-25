@@ -1,11 +1,11 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  Armchair,
   Beer,
   Car,
   ClipboardList,
   Clock3,
   DoorOpen,
-  Hand,
   MapPin,
   Navigation,
   Package,
@@ -21,7 +21,6 @@ import {
   Foot,
   Notice,
   Poster,
-  RowList,
   Stack,
   toast,
 } from "../../../packages/ui/src";
@@ -37,27 +36,21 @@ import { Failure, Pending } from "../../ui";
 import { usePageChange, usePageDefaults } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { GoalieMask, Skate } from "../calendar/signs";
-import { ROW } from "../player/rows";
 import styles from "./bag.css?url";
+import { Games } from "./bag-games";
+import { BagNight } from "./bag-night";
 import { Slats, useBag, usePack } from "./bag-pack";
 import { type Phone, usePhone } from "./context";
 import { useCommand } from "./phone";
 import roadStyles from "./road.css?url";
+import { clock } from "./timeline";
 import tripStyles from "./trip.css?url";
-import { Alone, CalendarAction } from "./trip-alone";
+import { Alone } from "./trip-alone";
 import { tripLine, usePaints, useTripGame } from "./trip-game";
 import { Changed } from "./trip-gone";
-import { TripRow } from "./trip-list";
 import { TripPane } from "./trip-night";
 import { OpenGame, OtherTrips } from "./trip-tools";
-import {
-  jerseyWords,
-  partsOf,
-  roomOf,
-  short,
-  stopsOf,
-  waiting,
-} from "./trip-words";
+import { jerseyWords, partsOf, roomOf, stopsOf, waiting } from "./trip-words";
 
 /** The bag before the drive, or what to know at the rink. Both open without a signal. */
 export default function BagPage({ kind }: { kind: KitKind }) {
@@ -87,23 +80,14 @@ export default function BagPage({ kind }: { kind: KitKind }) {
       </Alone>
     </Place>
   );
-  const calendar = (
-    <Foot>
-      <Actions>
-        <CalendarAction />
-      </Actions>
-    </Foot>
-  );
   if (!phone)
     return alone(
-      <>
-        <Poster
-          lede="Open your team"
-          lines={["Your next game", "shows here"]}
-          cap={0.12}
-        />
-        {calendar}
-      </>,
+      <BagNight
+        kind={kind}
+        lede="Open your team"
+        lines={["Your next game", "shows here"]}
+        cap={0.12}
+      />,
     );
   const { agenda, snapshot, failed, unavailable } = phone;
   if (unavailable)
@@ -128,10 +112,12 @@ export default function BagPage({ kind }: { kind: KitKind }) {
   const plan = trip === undefined ? next : games.find((p) => p.id === trip);
   if (!games.length)
     return alone(
-      <>
-        <Poster lede="No games or practices" lines={["Night off"]} cap={0.2} />
-        {calendar}
-      </>,
+      <BagNight
+        kind={kind}
+        lede="No games or practices"
+        lines={["Night off"]}
+        cap={0.2}
+      />,
     );
   const choose = (id: string) => change({ trip: id });
   if (!plan)
@@ -170,21 +156,6 @@ const Styles = () => (
     <link rel="stylesheet" href={tripStyles} precedence="trip" />
     <link rel="stylesheet" href={styles} precedence="trip" />
   </>
-);
-const Games = ({
-  games,
-  now,
-  choose,
-}: {
-  games: Plan[];
-  now: number;
-  choose: (id: string) => void;
-}) => (
-  <RowList label="Game or practice" cells={ROW}>
-    {games.map((plan) => (
-      <TripRow key={plan.id} plan={plan} now={now} choose={choose} />
-    ))}
-  </RowList>
 );
 
 type Shown = {
@@ -310,7 +281,7 @@ function BagStage(props: Shown) {
                     shut={{
                       sign: after === "drive" ? <Car /> : <Shirt />,
                       name: next.name,
-                      fact: short(plan, next.at),
+                      fact: clock(plan, next.at),
                     }}
                   >
                     {null}
@@ -337,7 +308,7 @@ function BagStage(props: Shown) {
       />
       {choosing && (
         <Task title="Game or practice" onClose={() => setChoosing(false)}>
-          <Games games={games} now={now} choose={choose} />
+          <Games games={games} now={now} chosen={plan.id} choose={choose} />
         </Task>
       )}
     </Place>
@@ -361,7 +332,7 @@ function Packing({
   const { left } = bag;
   const leave =
     plan.leave !== undefined && plan.leave > now
-      ? short(plan, plan.leave)
+      ? clock(plan, plan.leave)
       : undefined;
   return (
     <>
@@ -403,14 +374,14 @@ function AtTheRink({
 }: Shown & { actions: ReactNode; children: ReactNode }) {
   const room = roomOf(plan);
   const wear = jerseyWords(plan);
-  const dressed = plan.dress !== undefined && short(plan, plan.dress);
+  const dressed = plan.dress !== undefined && clock(plan, plan.dress);
   const facts: Fact[] = [
     ...(plan.place ? [{ icon: MapPin, text: plan.place }] : []),
     ...(room && dressed
       ? [{ icon: Clock3, text: `Dressed by ${dressed}` }]
       : []),
     ...(wear ? [{ icon: Shirt, text: wear }] : []),
-    ...(plan.spot ? [{ icon: Hand, text: plan.spot }] : []),
+    ...(plan.spot ? [{ icon: Armchair, text: plan.spot }] : []),
     ...(plan.duties ?? []).map((text) =>
       /^beer$/i.test(text)
         ? { icon: Beer, text: "Beer is on you" }
@@ -421,7 +392,7 @@ function AtTheRink({
     ? ["Locker room", room]
     : dressed
       ? ["Dressed by", dressed]
-      : [kitLabels.rink, short(plan, plan.start)];
+      : [kitLabels.rink, clock(plan, plan.start)];
   return (
     <>
       <div className="device-bag" data-kind="rink">

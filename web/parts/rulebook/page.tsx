@@ -20,13 +20,12 @@ import { ruleKey } from "../../../src/mobile/model";
 import { searchRules } from "../../../src/team/rules/search";
 import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
 import { ApiError } from "../../client";
-import { useFrame } from "../../shell/frame";
 import { Task } from "../../shell/side";
 import { useLinkedEntries, type useRuleLink } from "../../team/rule-link";
 import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { frontFacts } from "./facts";
-import { BookFrame, Nothing } from "./frame";
+import { BookFrame, Nothing, useBeside } from "./frame";
 import { FactPage, FactStrip } from "./front";
 import {
   Books,
@@ -37,6 +36,7 @@ import {
   useRuleTo,
 } from "./lists";
 import { RulePage } from "./rule";
+import { RefSignal } from "./signal";
 import {
   SignalList,
   SignalsHead,
@@ -66,7 +66,7 @@ export function RulebookPage({
   /** The page of the app it stands in. The same one at every render, or the search loses the keys. */
   Frame: ComponentType<{ paint: Paint; children: ReactNode }>;
 }) {
-  const { pane } = useFrame();
+  const pane = useBeside();
   const { target, clear, select, text, topic, signals, asked } = link;
   const field = useRef<HTMLInputElement>(null);
   const picker = usePageDetail("detail");
@@ -144,11 +144,7 @@ export function RulebookPage({
     if (error instanceof ApiError && error.status === 403)
       return (
         <BookFrame {...stand} view="none" paint="steel">
-          <Nothing
-            lines={["Members", "only"]}
-            says={error.message}
-            action={{ name: "Try again", act: () => void read.refetch() }}
-          />
+          <Nothing lines={["Members", "only"]} says={error.message} />
         </BookFrame>
       );
     return (
@@ -214,8 +210,9 @@ export function RulebookPage({
       <Books data={data} />
     </>
   );
-  const picking = picker.value === "topics" && (
-    <Task title="Topics" paint="steel" onClose={picker.close}>
+  // Not over a page that has the topics beside it.
+  const picking = picker.value === "topics" && (target || !pane) && (
+    <Task title="Topics" paint="accent" onClose={picker.close}>
       {list}
     </Task>
   );
@@ -298,6 +295,7 @@ export function RulebookPage({
           ) : (
             <div className="parts-rulebook__name">
               <Poster as="h2" lines={[RULEBOOK]} cap={0.14} />
+              <RefSignal name="goal" decorative />
             </div>
           )}
         </BookFrame>
@@ -310,7 +308,7 @@ export function RulebookPage({
       <BookFrame
         {...shared}
         view="list"
-        paint={typed ? "black" : "accent"}
+        paint="accent"
         here={clear}
         of="book"
         beside={pane ? { title: "Topics", body: index } : undefined}
@@ -332,7 +330,6 @@ export function RulebookPage({
           ) : (
             <Nothing
               plain
-              lines={["No rules", "found"]}
               action={{
                 name: "Clear search",
                 act: () => {
@@ -353,7 +350,20 @@ export function RulebookPage({
             cap={0.1}
             width={0.94}
           />
-        ) : null}
+        ) : (
+          <Poster
+            as="h2"
+            lines={
+              found.length
+                ? [found.length === 1 ? "1 rule" : `${found.length} rules`]
+                : named.length
+                  ? [SIGNALS_TITLE]
+                  : ["No rules", "found"]
+            }
+            cap={0.1}
+            width={0.94}
+          />
+        )}
       </BookFrame>
       <p className="sr-only" role="status">
         {!typed && signalling
