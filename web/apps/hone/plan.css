@@ -182,7 +182,7 @@
   .hone-plan__begin[data-waits] {
     visibility: hidden;
   }
-  ul.hone-plan__begin {
+  .hone-plan__begin:is(ul) {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     padding: 0;
     list-style: none;

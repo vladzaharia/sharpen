@@ -191,7 +191,7 @@
   .office-platform .platform-hold > :first-child {
     flex: 1 1 14rem;
   }
-  .platform-missing {
+  .office-platform__missing {
     max-height: 40vh;
     overflow-y: auto;
     overflow-wrap: anywhere;

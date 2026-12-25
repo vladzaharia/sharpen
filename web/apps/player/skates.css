@@ -309,7 +309,7 @@
     stroke-dasharray: 5 3.4;
   }
   .stride-skates__lost-blade {
-    transform: translate(6px, 38px) rotate(3.4deg);
+    transform: translate(6px, 38px) rotate(calc(var(--cut) * -0.68));
     transform-origin: 120px 178px;
   }
   .stride-skates__lost-blade > path:first-child {
@@ -679,7 +679,7 @@
     stroke-width: 3.4;
     transform: skewX(calc(-1 * var(--slant)));
   }
-  [aria-pressed="true"] > .stride-skates__mark {
+  .stride-skates__mark:is([aria-pressed="true"] > *) {
     background: var(--on-accent);
     box-shadow: none;
     color: var(--accent);

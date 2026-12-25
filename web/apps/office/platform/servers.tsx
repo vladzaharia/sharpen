@@ -457,7 +457,7 @@ function Missing({
           onConfirm={() => confirm.mutate()}
           onClose={() => setAsked(false)}
         >
-          <ul className="platform-missing">
+          <ul className="office-platform__missing">
             {held.missing.map((name, index) => (
               // Two servers may share a name, and the list does not change while asked.
               // biome-ignore lint/suspicious/noArrayIndexKey: the order is the key
