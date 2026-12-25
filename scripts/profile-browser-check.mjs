@@ -3647,7 +3647,7 @@ try {
       await screenshot("season-running");
       seasonState = seasonStates.archived;
       await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
-      await page.getByText("Ended", { exact: true }).waitFor();
+      await page.getByText(/^Ended · /).waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Start season" }).count(),
         0,
@@ -3759,7 +3759,9 @@ try {
       });
       await typeDialog.getByText("Who counts as short will change.").waitFor();
       await screenshot("season-playoff-type");
-      await typeDialog.getByRole("button", { name: "Keep it" }).click();
+      await typeDialog
+        .getByRole("button", { name: "Keep Fall and winter" })
+        .click();
       await typeDialog.waitFor({ state: "hidden" });
       seasonState = playoffSeason([
         { ...mia, exempt: "", short: null },

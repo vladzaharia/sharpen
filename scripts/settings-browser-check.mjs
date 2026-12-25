@@ -2187,7 +2187,9 @@ try {
           .getByRole("button", { name: "Change the books of Blue Liners" })
           .click();
         const edit = task(page, "Blue Liners");
-        await edit.getByRole("checkbox", { name: "USA Hockey" }).check();
+        await edit
+          .getByRole("radio", { name: "USA Hockey", exact: true })
+          .check();
         await edit.getByRole("button", { name: "Save" }).click();
         const confirm = page.getByRole("dialog", {
           name: "Change the books of Blue Liners?",
@@ -2197,7 +2199,9 @@ try {
         await page.keyboard.press("Escape");
         await confirm.waitFor({ state: "hidden" });
         assert.equal(
-          await edit.getByRole("checkbox", { name: "USA Hockey" }).isChecked(),
+          await edit
+            .getByRole("radio", { name: "USA Hockey", exact: true })
+            .isChecked(),
           true,
         );
         assert.equal(writes.length, 0);
