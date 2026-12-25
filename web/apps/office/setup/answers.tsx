@@ -1,7 +1,9 @@
 import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { Styles } from "../../../shell/styles";
 import { Button, Empty, SearchField } from "../../../ui";
 import { OfficePane } from "../parts/office-pane";
+import picksCss from "./picks.css?url";
 
 /** One question of a page: what it is called, what it says now, and how it is answered. */
 export type Ask = {
@@ -38,6 +40,7 @@ export function Picks({
   limit,
   search,
   none,
+  onPress,
 }: {
   name: string;
   options: Option[];
@@ -47,6 +50,8 @@ export function Picks({
   limit?: number;
   search?: string;
   none?: string;
+  /** An answer was pressed, not passed over with the arrows. */
+  onPress?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const id = useId();
@@ -59,6 +64,7 @@ export function Picks({
   );
   return (
     <>
+      <Styles href={picksCss} />
       {search && (
         <SearchField
           label={search}
@@ -69,7 +75,7 @@ export function Picks({
         />
       )}
       {shown.length ? (
-        <fieldset className="office-setup__picks">
+        <fieldset className="office-picks">
           <legend className="sr-only">{name}</legend>
           {shown.map((option) => {
             const checked = value.includes(option.value);
@@ -79,6 +85,9 @@ export function Picks({
                   type={multi ? "checkbox" : "radio"}
                   name={id}
                   checked={checked}
+                  // Arrow keys also click a radio, with no detail.
+                  onClick={(event) => event.detail && onPress?.()}
+                  onKeyDown={(event) => event.key === "Enter" && onPress?.()}
                   disabled={
                     !checked &&
                     (option.closed || (multi && value.length >= limit))

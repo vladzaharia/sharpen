@@ -3,7 +3,11 @@
     display: grid;
     gap: var(--space-4, 1rem);
     min-width: 0;
+    inline-size: 100%;
     max-width: 44rem;
+  }
+  .office-messages--defaults {
+    margin-block-start: 24px;
   }
   .office-messages__panel {
     min-width: 0;
@@ -58,8 +62,13 @@
     gap: 0.5rem;
   }
   .office-messages__step output {
-    min-width: 2.5ch;
-    text-align: center;
+    display: grid;
+    place-content: center;
+    min-width: 88px;
+    min-block-size: var(--control-height);
+    border: 1px solid var(--edge, var(--rule));
+    border-radius: var(--radius);
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
   .office-messages__times {

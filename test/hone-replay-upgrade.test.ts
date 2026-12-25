@@ -74,9 +74,8 @@ const runtime: Runtime = {
   ]),
   HONE_PROCESSING: "on",
   HONE_OPENAI_API_KEY: "test-only",
-  HONE_LIVEBARN_TOKEN: "test-only",
-  HONE_LIVEBARN_EMAIL: "",
-  HONE_LIVEBARN_PASSWORD: "",
+  HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
+  HONE_LIVEBARN_PASSWORD: "test-only-password",
 };
 const db = <T>(fn: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_, state) =>

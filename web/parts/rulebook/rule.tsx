@@ -6,27 +6,49 @@ import {
   Info,
   Share2,
 } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import { Fragment, type ReactNode, type Ref, useEffect, useRef } from "react";
 import { Poster } from "../../../packages/ui/src";
-import { GAME_LEAGUE_DECIDES, RULES_EDITED } from "../../../src/copy";
+import {
+  GAME_LEAGUE_DECIDES,
+  NEEDS_SIGNAL,
+  RULES_EDITED,
+} from "../../../src/copy";
 import { useSharePage } from "../../apps/page-actions";
+import { needsSignal } from "../../shell/account/phone";
 import { useFrame } from "../../shell/frame";
 import { RuleChart } from "./charts";
 import { numberOf } from "./facts";
 import { type Rule, type RuleBook, useRuleTo } from "./lists";
 import { PlayCases, PlayRuler, RuleIce, usePlay } from "./play";
 import { type PlayName, RULE_PLAYS } from "./plays";
+import { RuleSignals } from "./signal";
+import { RULE_SIGNALS, type SignalName } from "./signals";
 import { PLAY_TITLES, titleLines } from "./words";
 
 /** One rule: its play, its name or its number across the paint, its words large, and where it stands in the book. */
 export function RulePage({ rule, data }: { rule: Rule; data: RuleBook }) {
   const play =
     rule.group === "usah" && !rule.edited ? RULE_PLAYS[rule.key] : undefined;
-  return play ? (
-    <Played rule={rule} data={data} name={play[0]} first={play[1]} />
-  ) : (
-    <Words rule={rule} data={data} />
-  );
+  const signals =
+    rule.group === "usah" && !rule.edited ? RULE_SIGNALS[rule.key] : undefined;
+  if (play)
+    return (
+      <Played
+        rule={rule}
+        data={data}
+        name={play[0]}
+        first={play[1]}
+        signals={signals}
+      />
+    );
+  if (signals)
+    return (
+      <Fragment key={rule.key}>
+        <RuleSignals names={signals} />
+        <Words rule={rule} data={data} signalled />
+      </Fragment>
+    );
+  return <Words rule={rule} data={data} />;
 }
 
 function Played({
@@ -34,11 +56,13 @@ function Played({
   data,
   name,
   first,
+  signals,
 }: {
   rule: Rule;
   data: RuleBook;
   name: PlayName;
   first: number;
+  signals?: SignalName[];
 }) {
   const drill = usePlay(name, first);
   return (
@@ -48,7 +72,12 @@ function Played({
       <Words
         rule={rule}
         data={data}
-        cases={<PlayCases drill={drill} />}
+        cases={
+          <>
+            <PlayCases drill={drill} />
+            {signals && <RuleSignals key={rule.key} names={signals} small />}
+          </>
+        }
         played
       />
     </>
@@ -60,11 +89,13 @@ function Words({
   data,
   cases,
   played,
+  signalled,
 }: {
   rule: Rule;
   data: RuleBook;
   cases?: ReactNode;
   played?: boolean;
+  signalled?: boolean;
 }) {
   const { pane } = useFrame();
   const sharing = useSharePage();
@@ -78,7 +109,11 @@ function Words({
   const book = data.groups.find((one) => one.id === rule.rule_set_id);
   const number = numberOf(rule, data.facts?.claims);
   return (
-    <div className="parts-rulebook__rule" data-played={played || undefined}>
+    <div
+      className="parts-rulebook__rule"
+      data-played={played || undefined}
+      data-signalled={signalled || undefined}
+    >
       <div ref={heading as Ref<HTMLDivElement>} tabIndex={-1}>
         <Poster
           as="h2"
@@ -110,7 +145,12 @@ function Words({
           {rule.edited && ` (${RULES_EDITED.toLowerCase()})`}
         </p>
         <div>
-          <a href={rule.url} target="_blank" rel="noreferrer">
+          <a
+            href={rule.url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={needsSignal(NEEDS_SIGNAL)}
+          >
             <ExternalLink aria-hidden />
             {rule.page ? `Page ${rule.page}` : "Rulebook"}
           </a>

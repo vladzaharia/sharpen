@@ -52,7 +52,7 @@ describe("What waits in Front Office", () => {
       "rings-unknown",
       "unavailable",
       "sync",
-      "session-posts",
+      "booking-panel",
       "change",
       "requests",
       "rings",
@@ -110,7 +110,7 @@ describe("What waits in Front Office", () => {
   it("says setup is unfinished, after what waits for an answer", () => {
     const unfinished = [{ module: "sharpening" as const, steps: 2 }];
     const jobs = officeJobs({ ...nothing, unfinished, requests: 1 });
-    expect(jobs.map(jobId)).toEqual(["requests rest", "setup sharpening"]);
+    expect(jobs.map(jobId)).toEqual(["requests", "setup sharpening"]);
     expect(weekFact(officeJobs({ ...nothing, unfinished }), "read")).toBe(
       "1 to set up",
     );
@@ -139,38 +139,52 @@ describe("What waits in Front Office", () => {
     expect(officeJobs({ ...nothing, review: [] })).toEqual([]);
   });
 
-  it("says who asked for which hollow, longest waiting first", () => {
-    const ask = (hollow_id: string, name: string, created_at: number) => ({
-      hollow_id,
-      name,
-      created_at,
-    });
+  it("keeps every hollow request in one row, longest waiting first", () => {
     const jobs = officeJobs({
       ...nothing,
-      requests: 6,
+      requests: 4,
       asked: [
-        ask("d", "Di", 6000),
-        ask("a", "Moe", 3000),
-        ask("b", "Lu", 2000),
-        ask("a", "Sam", 1000),
-        ask("c", "Kit", 4000),
-        ask("e", "Ada", 5000),
+        { name: "Di", created_at: 6000 },
+        { name: "Moe", created_at: 3000 },
+        { name: "Sam", created_at: 1000 },
+        { name: "Moe", created_at: 4000 },
       ],
     });
     expect(jobs).toEqual([
       {
         kind: "requests",
-        count: 2,
-        hollow: "a",
-        names: ["Sam", "Moe"],
+        count: 4,
+        names: ["Sam", "Moe", "Di"],
         since: 1000,
       },
-      { kind: "requests", count: 1, hollow: "b", names: ["Lu"], since: 2000 },
-      { kind: "requests", count: 1, hollow: "c", names: ["Kit"], since: 4000 },
-      { kind: "requests", count: 2, more: true },
     ]);
-    expect(new Set(jobs.map(jobId)).size).toBe(jobs.length);
     expect(officeJobs({ ...nothing, asked: [] })).toEqual([]);
+  });
+
+  it("gives the booking panel and each failed session a row of their own", () => {
+    const session = (id: string) => ({ id, startsAt: 1, description: "" });
+    const jobs = officeJobs({
+      ...nothing,
+      failedPanels: 1,
+      sessions: [session("a"), session("b")],
+    });
+    expect(jobs.map(jobId)).toEqual([
+      "booking-panel",
+      "session a",
+      "session b",
+    ]);
+    expect(jobs.map(jobTone)).toEqual(["error", "error", "error"]);
+  });
+
+  it("asks for missing scores in one row and for each team's channel in its own", () => {
+    const game = { id: "g", teamId: "t", opponent: "Wolves", startsAt: 1 };
+    const jobs = officeJobs({
+      ...nothing,
+      unscored: [game, { ...game, id: "h" }],
+      noChannel: [{ id: "t", name: "Ice Owls" }],
+    });
+    expect(jobs.map(jobId)).toEqual(["result", "channel t"]);
+    expect(jobs.map(jobTone)).toEqual(["warning", "warning"]);
   });
 
   it("only counts requests when the read may have left some out", () => {

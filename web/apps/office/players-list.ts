@@ -285,3 +285,12 @@ export const movedRows = (moved: {
   ).flatMap(([name, count]) =>
     count ? [{ key: name, name, end: String(count) }] : [],
   );
+
+/**
+ * Who a team's players are: by role, by hand and on the league's roster, as the
+ * team's own side lists them. Every count of a team's players comes from here.
+ */
+export const playsFor = (player: {
+  teams: readonly string[];
+  leagueTeams?: readonly string[];
+}) => new Set([...player.teams, ...(player.leagueTeams ?? [])]);

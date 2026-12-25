@@ -175,6 +175,10 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+  .grind-session-page__lines {
+    margin-block-start: 14px;
+    max-inline-size: 34rem;
+  }
   /* What waits is on the rows already: only beside the list it saves a look. */
   @container session-work (width < 48rem) {
     .grind-session-page__rings[data-ahead] {

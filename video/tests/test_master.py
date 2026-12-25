@@ -210,11 +210,13 @@ class MasterTests(unittest.TestCase):
             "endsAt": quote.game_end_ms // 1000,
             "downloads": 2,
             "footageMinutes": 1,
-            "livebarnToken": "fixture",
+            "livebarnEmail": "fixture",
+            "livebarnPassword": "fixture",
         }
         usage, gate = media.Usage(), Mock()
         gate.request_recording.return_value = True
         with (
+            patch.object(media, "sign_in"),
             patch.object(media, "LiveBarn") as adapter,
             patch.object(media, "MAX_BYTES", limit),
             patch.object(media, "_trim", wraps=media._trim) as trim,
@@ -250,13 +252,14 @@ class MasterTests(unittest.TestCase):
             "endsAt": start // 1000 + 5,
             "downloads": 1,
             "footageMinutes": 1,
-            "livebarnToken": "fixture",
+            "livebarnEmail": "fixture",
+            "livebarnPassword": "fixture",
         }
         raw = self.root / "raw"
         raw.mkdir()
         usage, gate = media.Usage(), Mock()
         gate.request_recording.return_value = True
-        with patch.object(media, "LiveBarn") as adapter:
+        with patch.object(media, "sign_in"), patch.object(media, "LiveBarn") as adapter:
             client = adapter.return_value
             client.quote.return_value = quote
             client.download.return_value = (recording(sample(self.source), block),)

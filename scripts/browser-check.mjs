@@ -393,7 +393,10 @@ try {
     await failedSync.getByRole("link", { name: "Details" }).waitFor();
     // The held league changes and the low rings are read after the first answer.
     await page.getByText("2 league changes", { exact: true }).waitFor();
-    await page.getByRole("link", { name: "All games", exact: true }).waitFor();
+    // Just after midnight the week of this fixture is empty and offers no list.
+    await page
+      .getByRole("heading", { name: "Upcoming", exact: true })
+      .waitFor();
     await assertOfficeHeader(page, { name: "North Shore" });
     // The list at the side names each team, so a wide screen reads them once.
     // A phone does not until its list is opened.
@@ -554,9 +557,7 @@ try {
     );
     const panel = await openAccount(page);
     const account = panel.getByRole("link", { name: "Account", exact: true });
-    await panel
-      .getByRole("link", { name: "Server settings", exact: true })
-      .waitFor();
+    await panel.getByRole("link", { name: "Settings", exact: true }).waitFor();
     await panel
       .getByRole("link", { name: "My profile", exact: true })
       .waitFor();
@@ -579,7 +580,7 @@ try {
     await chooser.waitFor({ state: "hidden" });
     const everywhere = await openOffice(page);
     for (const [group, labels] of [
-      ["settings", ["Time zone", "Channels"]],
+      ["settings", ["Time zone and quiet hours", "Channels"]],
       ["team", ["People", "Teams"]],
       ["sharpening", ["Sessions", "Offers"]],
       ["ice", ["Area and rinks", "Weekly posts"]],
@@ -941,12 +942,8 @@ try {
     await upcomingRows.first().waitFor();
     for (const row of await upcomingRows.all()) {
       const cells = await row.getByRole("cell").allTextContents();
-      assert.match(
-        cells[3].trim(),
-        /^(#\S.*|Posts .+|Post failed|Retrying|Cancelled)$/,
-      );
-      if (cells[3].trim() !== "Cancelled")
-        assert.match(cells[4].trim(), /^\d+ of \d+ booked$/);
+      assert.match(cells[3].trim(), /^(#\S.*|Posts .+|Post failed|Retrying)$/);
+      assert.match(cells[4].trim(), /^\d+ of \d+ booked$/);
     }
     // The chosen session stands beside the list, or in a sheet where it is narrow.
     const side = (title) =>
@@ -1021,6 +1018,10 @@ try {
       0,
     );
     await dismissSession();
+    // What was sharpened stands under its own chip.
+    const chip = (name) =>
+      page.getByRole("button", { name: new RegExp(`^${name} \\d+$`) }).click();
+    await chip("Past");
     const closed = sessionRows.filter({ hasText: "Tuesday game" });
     await openSession(closed, "Tuesday game");
     await detail.getByRole("link", { name: "Open session" }).waitFor();
@@ -1035,6 +1036,7 @@ try {
     await screenshot("session-complete");
     await dismissSession();
     await screenshot("sessions");
+    await chip("Coming up");
     await openSession(
       sessionRows.filter({ hasText: "Sunday team game" }),
       "Sunday team game",
@@ -1055,7 +1057,8 @@ try {
     await page
       .getByRole("heading", { name: "Schedule", exact: true })
       .waitFor();
-    const form = page.getByRole("main");
+    // Scheduling stands beside the list, on a phone as a sheet over it.
+    const form = page.locator(".grind-plan__side");
     const count = writes.length;
     await form.getByRole("button", { name: "Schedule", exact: true }).click();
     assert.equal(writes.length, count);
@@ -1368,9 +1371,9 @@ try {
     assert.equal(slotsSaved.section, "sharpening");
     assert.equal(slotsSaved.values.slotMinutes, 6);
     await page.goto(`${origin}/settings/time`);
-    await page
-      .getByLabel("Time zone", { exact: true })
-      .selectOption("America/Toronto");
+    await page.getByRole("button", { name: "Time zone", exact: true }).click();
+    await page.getByLabel("Find a time zone").fill("Toronto");
+    await page.getByRole("radio", { name: /Toronto/ }).click();
     await screenshot("booking-time-zone");
     const zoneSaved = await written(() => save.click());
     assert.equal(zoneSaved.section, "time");

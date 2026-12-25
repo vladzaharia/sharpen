@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import {
   Button,
   ConfirmDialog,
+  DataTable,
   DateField,
   Field,
   Form,
@@ -60,21 +61,30 @@ export function Versions({ csrf, apps }: Read) {
   const row = apps.find((item) => id(item) === open);
   return (
     <>
-      <ul className="platform-versions">
-        {apps.map((item) => (
-          <li key={id(item)}>
-            <button type="button" onClick={() => setOpen(id(item))}>
-              <span>
+      <div className="platform-accounts platform-versions">
+        <DataTable
+          label="App versions"
+          size={10000}
+          columns={[
+            { key: "app", label: "App" },
+            { key: "allowed", label: "Allowed", width: "34%" },
+            { key: "newest", label: "Newest", width: "34%" },
+          ]}
+          rows={apps.map((item) => ({
+            id: id(item),
+            name: `${item.app} ${systemLabel(item.system)}`,
+            current: id(item) === open,
+            cells: [
+              <span key="app">
                 <b>{item.app}</b> {systemLabel(item.system)}
-              </span>
-              <span>{minimumWords(item.minimum)}</span>
-              <span className="platform-versions-newest">
-                {newestWords(item)}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+              </span>,
+              minimumWords(item.minimum),
+              newestWords(item),
+            ],
+          }))}
+          onOpen={(chosen) => setOpen(String(chosen))}
+        />
+      </div>
       {row && (
         <Versioned
           key={open}

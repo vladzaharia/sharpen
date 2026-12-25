@@ -233,6 +233,7 @@ export const season = {
   rules: {
     options: [{ id: "rs1", name: "League rules 2026–27" }],
     value: "rs1",
+    server: null,
   },
   timeZone,
   csrf,

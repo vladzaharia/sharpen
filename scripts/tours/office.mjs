@@ -494,7 +494,9 @@ export async function office({
       await cue(`office-schedule-${key}`, `${i + 2} of 5`);
     }
     await done();
-    await page.getByRole("heading", { name: "Schedule", level: 1 }).waitFor();
+    await page
+      .getByRole("heading", { name: "Schedule", exact: true })
+      .waitFor();
 
     await open("/sessions", scheduler, ["sharpening"]);
     await chooseTour(page, "Schedule sharpening");

@@ -17,12 +17,16 @@ export const day = (at: number) =>
 /** "Today 3:45 PM", "Mon 3:45 PM", then the date. */
 export const lately = (at: number) => moment(at / 1000, now());
 
+/** The same day inside a sentence: "Paused since today 3:45 PM". */
+export const inside = (words: string) =>
+  words.replace(/^(?:Today|Yesterday)\b/, (word) => word.toLowerCase());
+
 export const newestWords = ({ system, newest, seenAt, typed }: AppVersion) => {
   if (newest === null)
     return system === "iOS"
       ? `Open the newest one on your iPhone while signed in`
-      : "Newest build unavailable";
+      : "Unavailable";
   return seenAt
-    ? `Newest build ${newest}, ${typed ? "entered" : "seen"} ${day(seenAt)}`
-    : `Newest build ${newest}`;
+    ? `Build ${newest}, ${typed ? "entered" : "seen"} ${inside(day(seenAt))}`
+    : `Build ${newest}`;
 };

@@ -162,7 +162,7 @@ describe("operator flows", () => {
     });
     expect((await workshop().dashboard(admin)).requests).toHaveLength(0);
   });
-  it("refuses the service panel without Send and Pin permissions", async () => {
+  it("refuses the booking panel without Send and Pin permissions", async () => {
     const channel = "100000000000000050";
     const reply = (perms: string) =>
       outbound.mockImplementation(async (input) => {

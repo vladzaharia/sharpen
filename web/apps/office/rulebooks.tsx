@@ -4,19 +4,19 @@ import { Building2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Button,
-  Checkbox,
   ConfirmDialog,
   Crest,
   Empty,
   Failure,
   Group,
   ListRow,
+  RadioGroup,
   RowList,
   Switch,
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { ROLE_UNSET } from "../../../src/copy";
+import { NO_RULEBOOK, ROLE_UNSET } from "../../../src/copy";
 import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
@@ -27,8 +27,8 @@ import { scopedSearch, teamOverviewQuery, useWorkspace } from "../../workspace";
 import {
   type BookId,
   type BookTeam,
-  goTogether,
-  governing,
+  choices,
+  namesOf,
   sameBooks,
   settles,
   teamLine,
@@ -206,21 +206,24 @@ function Matrix({
                   label={book.name}
                   hideLabel
                   checked={!!book.enabled}
-                  disabled={
-                    !administrator ||
-                    paused ||
-                    write.isPending ||
-                    columns.some((team) => team.selected.includes(book.id))
-                  }
-                  onCheckedChange={() =>
+                  disabled={!administrator || paused || write.isPending}
+                  onCheckedChange={() => {
+                    const by = columns
+                      .filter((team) => team.selected.includes(book.id))
+                      .map((team) => (team.id ? team.name : "the server"));
+                    if (book.enabled && by.length)
+                      return toast(
+                        `${book.name} is used by ${new Intl.ListFormat("en-US").format(by)}`,
+                        "error",
+                      );
                     setBook(book.id, !book.enabled, () =>
                       toast(
                         `${book.name} turned ${book.enabled ? "off" : "on"}`,
                         "success",
                         { undo: () => setBook(book.id, !!book.enabled) },
                       ),
-                    )
-                  }
+                    );
+                  }}
                 />
               }
             />
@@ -310,11 +313,17 @@ function Chooser({
   const [reading, setReading] = useState(false);
   const shared = data.serverDefault.selected;
   const chosen = inherit ? shared : selected;
-  const enabled = data.books.filter((book) => book.enabled);
-  const nameOf = (id: BookId) =>
-    data.books.find((book) => book.id === id)?.name ?? "None";
-  const clash = !goTogether(data.books, chosen);
-  const governs = governing(data.books, chosen);
+  const offered = choices(data.books);
+  // A choice of before that is no longer offered still shows as the one held.
+  if (
+    from.selected.length &&
+    !from.inherited &&
+    !offered.some((one) => sameBooks(one, from.selected))
+  )
+    offered.unshift(from.selected);
+  const names = (ids: readonly BookId[]) =>
+    namesOf(data.books, ids).join(", then ") || NO_RULEBOOK;
+  const held = offered.findIndex((one) => sameBooks(one, selected));
   const changed = !sameBooks(from.selected, chosen);
   const stale = /changed\. Reload/.test(write.error?.message ?? "");
   const busy = write.isPending || reading;
@@ -372,12 +381,6 @@ function Chooser({
       busy={write.isPending}
       footer={
         <div className="office-rulebooks__foot">
-          {clash && (
-            <p role="alert">
-              {new Intl.ListFormat("en-US").format(chosen.map(nameOf))} don’t go
-              together
-            </p>
-          )}
           {stale && (
             <p role="alert">
               <span>The books of {whose} changed while you chose.</span>
@@ -386,12 +389,9 @@ function Chooser({
               </Button>
             </p>
           )}
-          <Button disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
           <Button
             variant="primary"
-            disabled={busy || clash || stale || !unsettled}
+            disabled={busy || stale || !unsettled}
             onClick={() =>
               from.suspensions && changed ? setConfirming(true) : save()
             }
@@ -401,58 +401,53 @@ function Chooser({
         </div>
       }
     >
-      <fieldset className="office-rulebooks__choices" disabled={busy}>
-        <legend className="sr-only">Books</legend>
-        {from.id && (
-          <Checkbox
-            name="as-server"
-            checked={inherit}
-            onCheckedChange={(on) => choose(chosen, on)}
-            label={
+      <RadioGroup
+        label="Rulebook"
+        hideLabel
+        className="office-rulebooks__choices"
+        disabled={busy}
+        value={inherit ? "server" : held < 0 ? "none" : String(held)}
+        onValueChange={(value) =>
+          value === "server"
+            ? choose(chosen, true)
+            : choose(offered[Number(value)] ?? [])
+        }
+        options={[
+          ...(from.id
+            ? [
+                {
+                  value: "server",
+                  label: `As the server: ${names(shared)}`,
+                  content: (
+                    <span>
+                      <b>As the server</b>
+                      <small>{names(shared)}</small>
+                    </span>
+                  ),
+                },
+              ]
+            : []),
+          ...offered.map((ids, index) => ({
+            value: String(index),
+            label: names(ids),
+            content: (
               <span>
-                <b>As the server</b>
+                <b>{names(ids)}</b>
                 <small>
-                  {shared.length ? shared.map(nameOf).join(", ") : "None"}
+                  {data.books.find((book) => book.id === ids[0])?.edition}
                 </small>
               </span>
-            }
-          />
-        )}
-        {enabled.map((book) => (
-          <Checkbox
-            key={book.id}
-            name="book"
-            value={book.id}
-            checked={chosen.includes(book.id)}
-            onCheckedChange={(on) =>
-              choose(
-                on
-                  ? [...chosen, book.id]
-                  : chosen.filter((id) => id !== book.id),
-              )
-            }
-            label={
-              <span>
-                <b>{book.name}</b>
-                <small>{book.edition}</small>
-                {governs === book.id && !clash && <em>Comes first</em>}
-              </span>
-            }
-          />
-        ))}
-        <Checkbox
-          name="none"
-          checked={!chosen.length && !inherit}
-          onCheckedChange={() => choose([])}
-          label={<b>None</b>}
-        />
-      </fieldset>
+            ),
+          })),
+          { value: "none", label: NO_RULEBOOK, content: <b>{NO_RULEBOOK}</b> },
+        ]}
+      />
       {write.error && !stale && <Failure error={write.error} />}
       {confirming && (
         <ConfirmDialog
           title={`Change the books of ${whose}?`}
           confirm="Change"
-          cancel="Keep them"
+          cancel="Keep the books"
           busy={write.isPending}
           onClose={() => setConfirming(false)}
           onConfirm={save}

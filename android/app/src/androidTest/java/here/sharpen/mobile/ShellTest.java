@@ -3,14 +3,21 @@ package here.sharpen.mobile;
 import static org.junit.Assert.*;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.view.MotionEvent;
 import android.view.View;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.browser.auth.AuthTabIntent;
@@ -18,11 +25,17 @@ import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.test.filters.SdkSuppress;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import here.sharpen.mobile.OfflineRunner.Shell;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -504,5 +517,236 @@ public class ShellTest {
         scenario.onActivity(MainActivity::verifiedSession);
         assertFalse(shell.switchingAccount());
         assertNull(new SignInStore(shell).read());
+    }
+
+    /** Stands in for the phone's chooser and answers at once with what a test picked. */
+    private static final class Chooser extends Instrumentation.ActivityMonitor {
+        final List<Intent> asked = new ArrayList<>();
+        volatile Intent picked;
+
+        @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+            if (!Intent.ACTION_GET_CONTENT.equals(intent.getAction())) return null;
+            asked.add(intent);
+            return new Instrumentation.ActivityResult(
+                    picked == null ? Activity.RESULT_CANCELED : Activity.RESULT_OK, picked);
+        }
+    }
+
+    private Uri saved(String name, String type, String text) throws IOException {
+        ContentResolver resolver = shell.getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, type);
+        Uri file = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        assertNotNull(file);
+        try (OutputStream out = resolver.openOutputStream(file)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+        return file;
+    }
+
+    private static Intent picked(Uri... files) {
+        if (files.length == 1) return new Intent().setData(files[0]);
+        ClipData several = ClipData.newRawUri(null, files[0]);
+        for (int i = 1; i < files.length; i++) several.addItem(new ClipData.Item(files[i]));
+        Intent result = new Intent();
+        result.setClipData(several);
+        return result;
+    }
+
+    /** A file field over the whole page that reports, as its title, what reached it. */
+    private void field(String attributes) throws InterruptedException {
+        CountDownLatch painted = new CountDownLatch(1);
+        scenario.onActivity(activity -> {
+            WebView web = activity.findViewById(R.id.web);
+            // A block of its own, so that a second field can declare the same names.
+            web.evaluateJavascript("{ document.body.innerHTML = '<input type=file " + attributes
+                    + " style=\"position:fixed;inset:0;width:100%;height:100%\">';"
+                    + "const f = document.querySelector('input'); let n = 0;"
+                    + "const tell = o => document.title = JSON.stringify({n: ++n, ...o});"
+                    + "f.addEventListener('cancel', () => tell({cancel: true}));"
+                    + "f.addEventListener('change', async () => tell({files:"
+                    + " await Promise.all([...f.files].map(async x => x.name + '=' + await x.text()))})) }",
+                    ignored -> web.postVisualStateCallback(0, new WebView.VisualStateCallback() {
+                        @Override public void onComplete(long requestId) { painted.countDown(); }
+                    }));
+        });
+        assertTrue(painted.await(15, TimeUnit.SECONDS));
+    }
+
+    private void press() {
+        scenario.onActivity(activity -> {
+            WebView web = activity.findViewById(R.id.web);
+            long down = SystemClock.uptimeMillis();
+            for (int action : new int[] { MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP }) {
+                MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                        web.getWidth() / 2f, web.getHeight() / 2f, 0);
+                web.dispatchTouchEvent(event);
+                event.recycle();
+            }
+        });
+    }
+
+    private String told() throws InterruptedException {
+        return shell.answers.poll(15, TimeUnit.SECONDS);
+    }
+
+    @SdkSuppress(minSdkVersion = 29)
+    @Test public void aFileFieldOpensTheChooserAndGetsOneSeveralOrNothing() throws Exception {
+        Instrumentation runner = InstrumentationRegistry.getInstrumentation();
+        Chooser chooser = new Chooser();
+        runner.addMonitor(chooser);
+        Uri list = saved("roster.csv", "text/csv", "a,b");
+        Uri film = saved("clip.mp4", "video/mp4", "film");
+        try {
+            field("accept=\".csv\"");
+            press();
+            assertEquals("{\"n\":1,\"cancel\":true}", told());
+            Intent csv = chooser.asked.get(0);
+            assertEquals("*/*", csv.getType());
+            assertTrue(Arrays.asList(csv.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)).contains("text/csv"));
+            assertFalse(csv.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
+
+            chooser.picked = picked(list);
+            press();
+            assertTrue(told().matches("\\{\"n\":2,\"files\":\\[\"roster[^\"]*\\.csv=a,b\"\\]\\}"));
+
+            field("multiple accept=\".mp4,.mov\"");
+            chooser.picked = picked(film, list);
+            press();
+            String both = told();
+            assertTrue(both, both.contains("=film\"") && both.contains("=a,b\""));
+            Intent films = chooser.asked.get(2);
+            assertArrayEquals(new String[]{"video/mp4", "video/quicktime"},
+                    films.getStringArrayExtra(Intent.EXTRA_MIME_TYPES));
+            assertTrue(films.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
+
+            // Another app answers the chooser: it may not hand the page one of this app's own files.
+            field("accept=\"image/*\"");
+            chooser.picked = picked(Uri.parse("file:///data/data/" + shell.getPackageName() + "/x"));
+            press();
+            assertEquals("{\"n\":1,\"cancel\":true}", told());
+            assertEquals("image/*", chooser.asked.get(3).getType());
+        } finally {
+            runner.removeMonitor(chooser);
+            shell.getContentResolver().delete(list, null, null);
+            shell.getContentResolver().delete(film, null, null);
+        }
+    }
+
+    private static final class Fields extends WebChromeClient.FileChooserParams {
+        @Override public int getMode() { return MODE_OPEN; }
+        @Override public String[] getAcceptTypes() { return new String[0]; }
+        @Override public boolean isCaptureEnabled() { return false; }
+        @Override public CharSequence getTitle() { return null; }
+        @Override public String getFilenameHint() { return null; }
+        @Override public Intent createIntent() {
+            return new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        }
+    }
+
+    @Test public void oneRefusedAddressRefusesTheWholeChoice() {
+        Instrumentation runner = InstrumentationRegistry.getInstrumentation();
+        Chooser chooser = new Chooser();
+        runner.addMonitor(chooser);
+        Uri fine = Uri.parse("content://media/external/downloads/1");
+        Uri file = Uri.parse("file:///data/data/" + shell.getPackageName() + "/x");
+        Uri own = Uri.parse("content://" + shell.getPackageName() + ".androidx-startup/x");
+        try {
+            for (Intent choice : new Intent[] {picked(file), picked(own), picked(fine, file), picked(own, fine)}) {
+                List<Uri[]> answered = new ArrayList<>();
+                chooser.picked = choice;
+                scenario.onActivity(activity -> {
+                    WebView web = activity.findViewById(R.id.web);
+                    assertTrue(web.getWebChromeClient().onShowFileChooser(web, answered::add, new Fields()));
+                });
+                runner.waitForIdleSync();
+                assertEquals(1, answered.size());
+                assertNull(answered.get(0));
+            }
+        } finally {
+            runner.removeMonitor(chooser);
+        }
+    }
+
+    @Test public void aPageThatMovedOnWhileChoosingGetsNothing() {
+        Instrumentation runner = InstrumentationRegistry.getInstrumentation();
+        Chooser chooser = new Chooser();
+        chooser.picked = picked(Uri.parse("content://media/external/downloads/1"));
+        runner.addMonitor(chooser);
+        List<Uri[]> stayed = new ArrayList<>();
+        List<Uri[]> moved = new ArrayList<>();
+        AtomicReference<String> url = new AtomicReference<>(routes.home);
+        AtomicReference<WebView> view = new AtomicReference<>();
+        AtomicReference<WebChromeClient> client = new AtomicReference<>();
+        try {
+            scenario.onActivity(activity -> {
+                view.set(new WebView(activity) {
+                    @Override public String getUrl() { return url.get(); }
+                });
+                client.set(activity.<WebView>findViewById(R.id.web).getWebChromeClient());
+                assertTrue(client.get().onShowFileChooser(view.get(), stayed::add, new Fields()));
+            });
+            runner.waitForIdleSync();
+            assertEquals(1, stayed.size());
+            assertEquals(1, stayed.get(0).length);
+            runner.runOnMainSync(() -> {
+                assertTrue(client.get().onShowFileChooser(view.get(), moved::add, new Fields()));
+                url.set("https://unrelated.example/");
+            });
+            runner.waitForIdleSync();
+            assertEquals(1, moved.size());
+            assertNull(moved.get(0));
+        } finally {
+            runner.removeMonitor(chooser);
+            runner.runOnMainSync(() -> view.get().destroy());
+        }
+    }
+
+    @Test public void theChooserAnswersOnceAndOnlyTheProductsOwnPages() throws Exception {
+        Instrumentation runner = InstrumentationRegistry.getInstrumentation();
+        Chooser chooser = new Chooser();
+        chooser.picked = picked(Uri.parse("content://media/external/downloads/1"));
+        runner.addMonitor(chooser);
+        List<Uri[]> first = new ArrayList<>();
+        List<Uri[]> second = new ArrayList<>();
+        try {
+            scenario.onActivity(activity -> {
+                WebView web = activity.findViewById(R.id.web);
+                WebChromeClient client = web.getWebChromeClient();
+                assertTrue(client.onShowFileChooser(web, first::add, new Fields()));
+                assertTrue(client.onShowFileChooser(web, second::add, new Fields()));
+                assertEquals(1, second.size());
+                assertNull(second.get(0));
+                assertTrue(first.isEmpty());
+                // The view goes while the chooser is open. Its late result answers nobody.
+                activity.rendererGone(web);
+                assertEquals(1, first.size());
+                assertNull(first.get(0));
+                activity.findViewById(R.id.retry).performClick();
+            });
+            received(routes.home);
+            runner.waitForIdleSync();
+            assertEquals(1, first.size());
+            assertEquals(1, chooser.asked.size());
+
+            // A view made again opens the chooser again.
+            field("");
+            chooser.picked = null;
+            press();
+            assertEquals("{\"n\":1,\"cancel\":true}", told());
+            assertEquals(2, chooser.asked.size());
+
+            String foreign = "https://unrelated.example/";
+            scenario.onActivity(activity -> activity.<WebView>findViewById(R.id.web)
+                    .loadDataWithBaseURL(foreign, "<!doctype html>", "text/html", "utf-8", foreign));
+            received(foreign);
+            field("");
+            press();
+            assertEquals("{\"n\":1,\"cancel\":true}", told());
+            assertEquals(2, chooser.asked.size());
+        } finally {
+            runner.removeMonitor(chooser);
+        }
     }
 }

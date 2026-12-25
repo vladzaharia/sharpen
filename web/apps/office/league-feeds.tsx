@@ -9,7 +9,14 @@ import type { Upload } from "./league-place";
 import type { LeagueRead, LeagueSync } from "./league-sync";
 import { OfficePane } from "./parts/office-pane";
 import { Trace } from "./parts/trace";
-import { FEEDS, type FeedState, feedOf, feedState, worst } from "./sync-words";
+import {
+  FEEDS,
+  type FeedState,
+  feedOf,
+  feedState,
+  inside,
+  worst,
+} from "./sync-words";
 
 /** Every team and what its league last sent, one column for each kind. */
 export function FeedTable({
@@ -216,7 +223,7 @@ function Worst({
   time: (seconds: number) => string;
 }) {
   if (!state.word)
-    return state.at ? `Updated ${time(state.at)}` : "No sync yet";
+    return state.at ? `Updated ${inside(time(state.at))}` : "No sync yet";
   return (
     <>
       <b data-tone={state.tone}>

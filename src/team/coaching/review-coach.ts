@@ -90,35 +90,6 @@ function sum(games: EvidenceGame[]) {
   );
 }
 
-// Compare two equally long runs of reviewed games. Pool opportunities,
-// not game percentages. Either run must still point the same way if any
-// single date is removed or all unclear plays went against the comparison.
-function band(games: EvidenceGame[]) {
-  const total = sum(games);
-  if (total.seen < 6 || games.some((g) => g.seen < 2)) return;
-  let low = total.hits / (total.seen + total.unclear);
-  let high = (total.hits + total.unclear) / (total.seen + total.unclear);
-  for (const g of games) {
-    const rest = (total.hits - g.hits) / (total.seen - g.seen);
-    low = Math.min(low, rest);
-    high = Math.max(high, rest);
-  }
-  return { low, high, ...total };
-}
-
-function movement(games: EvidenceGame[]) {
-  const n = Math.floor(games.length / 2);
-  if (n < 2) return;
-  const recent = band(games.slice(0, n)),
-    earlier = band(games.slice(n, n * 2));
-  if (!recent || !earlier) return;
-  // Compare the rates as fractions so an exact 15-point gap counts.
-  const change = recent.hits * earlier.seen - earlier.hits * recent.seen;
-  if (Math.abs(change) * 100 < 15 * recent.seen * earlier.seen) return;
-  if (recent.low > earlier.high || recent.high < earlier.low)
-    return { n, recent, earlier, up: change > 0 };
-}
-
 type Read = {
   key: Metric;
   goalie: boolean;
@@ -126,7 +97,6 @@ type Read = {
   good: boolean;
   priority: number;
   note: Note;
-  comparison?: { dates: string; short: string };
 };
 function read(f: Finding): Read | undefined {
   const describe = observation[f.key];
@@ -145,29 +115,8 @@ function read(f: Finding): Read | undefined {
   const session = latest.session ?? "game";
   const goalie = roleOf(f) === "goalie";
   const risk = isRisk(f.key);
-  const compare = movement(games);
   const base = { key: f.key, goalie, session };
   const question = check[f.key];
-  if (compare) {
-    const { n, recent, earlier, up } = compare;
-    const good = up !== risk;
-    const outcome = describe(count(recent));
-    const change = `${up ? "up" : "down"} from ${count(earlier)}`;
-    const watch = !good && question ? ` ${question}` : "";
-    return {
-      ...base,
-      priority: 2,
-      good,
-      comparison: {
-        dates: JSON.stringify(games.slice(0, 2 * n).map((g) => g.id)),
-        short: `${outcome}, ${change}.${watch}`,
-      },
-      note: {
-        heading: good ? "Progress" : "What to watch",
-        text: `${outcome} in your last ${n} reviewed ${session}s, ${change} in the previous ${n}.${watch}`,
-      },
-    };
-  }
   const total = sum(games);
   if (total.seen === 1 && question)
     return {
@@ -224,11 +173,7 @@ function decisions(findings: Finding[]): Advice | undefined {
   const focus = pair.at(-1) ?? lead;
   const { action, drill } = topics[focus.key];
   return {
-    notes: pair.map((r, i) =>
-      i > 0 && r.comparison && r.comparison.dates === pair[0]?.comparison?.dates
-        ? { ...r.note, text: r.comparison.short }
-        : r.note,
-    ),
+    notes: pair.map((r) => r.note),
     next: action,
     drill,
     topic: focus.key,
@@ -280,16 +225,6 @@ function fromFilm({
 
   const notes: Note[] = [];
   const timed = rows.filter(timedShifts);
-  const size = Math.floor(timed.length / 2);
-  if (size >= 2 && timed.length === rows.length) {
-    const early = pace(timed.slice(size, size * 2)),
-      recent = pace(timed.slice(0, size));
-    if (early !== recent)
-      notes.push({
-        heading: "Shift length",
-        text: `Your shifts averaged ${recent} over the last ${size} ${unit}s, compared with ${early} over the previous ${size}.`,
-      });
-  }
   const side = zoneLean(latest);
   const same = side && rows.filter((r) => zoneLean(r) === side).length;
   if (same && same >= 2 && same * 2 > games) {
@@ -305,7 +240,7 @@ function fromFilm({
       heading: side === "defensive" ? "Breaking out" : "After the pass",
       text: `In ${inWhat}, you spent more tracked time in ${where}. ${plan.after}`,
     });
-  } else if (!notes.length) {
+  } else {
     const context =
       timed.length === games
         ? `Your shifts averaged ${pace(timed)} across ${scope}.`

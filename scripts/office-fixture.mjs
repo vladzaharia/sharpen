@@ -119,6 +119,70 @@ export const peopleRows = [
   })),
 ];
 
+const setupChannels = [
+  { id: "100000000000000011", name: "announcements", postable: true },
+  { id: "100000000000000012", name: "sharpening", postable: true },
+];
+const setupRoles = [
+  { id: "100000000000000021", name: "Manager", color: "#5b8def" },
+];
+const setupSteps = [
+  ["core", "modules", []],
+  ["core", "basics", ["timeZone", "managerRoleIds", "announcementsChannelId"]],
+  ["team", "roles", ["captainRoleId", "alternateRoleId"]],
+  ["team", "teams", []],
+  ["team", "channels", ["captainsChannelId"]],
+  ["team", "league", ["fetchScope"]],
+  ["sharpening", "roles", ["sharpenerRoleId"]],
+  ["sharpening", "channels", ["panelChannelId"]],
+  ["sharpening", "rings", ["cyclesPerBlade", "lowRingPercent"]],
+  ["sharpening", "pool", []],
+  ["stick-puck", "channels", []],
+  ["stick-puck", "schedule", ["groups", "postDay", "postHour"]],
+];
+/** A server whose setup is under way: every step, with what is filled so far. */
+export const setupRead = (csrf, guildId) => {
+  const values = {
+    timeZone: "America/Los_Angeles",
+    managerRoleIds: [setupRoles[0].id],
+    announcementsChannelId: setupChannels[0].id,
+    panelChannelId: setupChannels[1].id,
+    fetchScope: "schedule",
+    cyclesPerBlade: 10,
+    lowRingPercent: 20,
+    groups: [],
+    postDay: 7,
+    postHour: 18,
+  };
+  return {
+    csrf,
+    paused: false,
+    panelChannelId: setupChannels[1].id,
+    equipment: { id: guildId, members: [], exclusive: false, shared: false },
+    // The other pages do not send anybody here.
+    offered: false,
+    finishedAt: null,
+    modules: ["team", "sharpening", "stick-puck"].map((id) => ({
+      id,
+      on: true,
+      offered: false,
+      finishedAt: null,
+    })),
+    steps: setupSteps.map(([module, id, fields]) => ({
+      module,
+      id,
+      status: "todo",
+      values: Object.fromEntries(
+        fields.map((field) => [field, values[field] ?? null]),
+      ),
+      ...(id === "teams" ? { progress: { done: 1, total: 2 } } : {}),
+    })),
+    init: [],
+    channels: setupChannels,
+    roles: setupRoles,
+  };
+};
+
 /** `GET /api/people` for those rows: searched, narrowed and cut into pages of 100. */
 export function peopleList(query, rows = peopleRows) {
   const asked = (key) => query.get(key) ?? "";
@@ -500,7 +564,11 @@ export const seasonBase = {
     channels: 2,
     previousLeft: { name: "Winter 2030", games: 7 },
   },
-  rules: { options: [{ id: "rs1", name: "League rules 2030" }], value: null },
+  rules: {
+    options: [{ id: "rs1", name: "League rules 2030" }],
+    value: null,
+    server: null,
+  },
   timeZone: "America/Los_Angeles",
   csrf: "fixture-csrf",
 };
@@ -1039,8 +1107,25 @@ export const gameDetail = (id) => {
               "1st period 5:12 Jane Doe (Sam Roe)",
               "Overtime 2:01 Sam Roe",
             ],
+            goalRows: [
+              {
+                period: 1,
+                time: "05:12",
+                scorer: "Jane Doe",
+                numeral: "9",
+                assists: ["Sam Roe"],
+              },
+              {
+                period: null,
+                overtime: true,
+                time: "02:01",
+                scorer: "Sam Roe",
+                numeral: "31",
+                assists: [],
+              },
+            ],
           }
-        : { mvp: null, goals: [] }),
+        : { mvp: null, goals: [], goalRows: [] }),
     },
     changes: [],
     posts: [
@@ -1193,7 +1278,7 @@ export async function officeReads(page) {
     "/api/servers": () => ({ servers }),
     "/api/profile-servers": () => ({ servers }),
     "/api/apps": () => ({ apps: [] }),
-    "/api/setup": () => ({ offered: false }),
+    "/api/setup": () => setupRead(common.csrf, guildId),
     "/api/tours": () => ({ available: [], progress: {} }),
     "/api/dashboard": () => fixture,
     "/api/event-roster": (query) => {
@@ -1239,6 +1324,26 @@ export async function officeReads(page) {
     "/api/team/players": () => ({
       ...playersFixture,
       ...times,
+      // The same teams as everywhere else, so a team's row counts what its side lists.
+      teams: [
+        ...teams.map(({ id, name }) => ({ id, name, logo_emoji_id: null })),
+        ...playersFixture.teams,
+      ],
+      players: [
+        ...teamMembers
+          .filter((member) => !member.inactive)
+          .map((member) => ({
+            ...playersFixture.players[1],
+            key: member.personId,
+            personId: member.personId,
+            name: member.name,
+            number: member.number,
+            // The team read answers these members for either team.
+            teams: teams.map(({ id }) => id),
+            leagueTeams: teams.map(({ id }) => id),
+          })),
+        ...playersFixture.players,
+      ],
       league: { roster: true },
       matchReview: { matches: reviewMatches, revision: "r1" },
     }),
@@ -1257,10 +1362,53 @@ export async function officeReads(page) {
           number: "17",
           teamId: team.id,
           team: team.name,
+          teamIds: [team.id],
+          logoEmojiId: null,
+          kind: "Fighting",
           openEnded: false,
           remaining: 2,
+          served: 1,
+          games: 3,
+          back: { opponent: "Night Herons", localDate: "2026-12-30" },
+          appealBy: null,
+          appealSentOn: null,
         },
       ],
+      likely: disciplineFixture.warnings.map((row) => ({
+        ...row,
+        name:
+          disciplineFixture.record.find((one) => one.personId === row.personId)
+            ?.name ?? "Player",
+        number: "",
+        teamId: team.id,
+        team: team.name,
+        teamIds: [team.id],
+        logoEmojiId: null,
+      })),
+      changes: disciplineFixture.reviews.map((row) => ({
+        id: row.id,
+        personId: row.personId,
+        name:
+          disciplineFixture.suspensions.find(
+            (one) => one.personId === row.personId,
+          )?.name ?? null,
+        teamId: team.id,
+        team: team.name,
+        teamIds: [team.id],
+      })),
+      record: disciplineFixture.record
+        .filter((row) => row.personId !== "p4")
+        .map((row) => ({
+          ...row,
+          number: "",
+          teamId: team.id,
+          team: team.name,
+          teamIds: [team.id],
+          logoEmojiId: null,
+          appealBy: null,
+          appealSentOn: null,
+          lifted: false,
+        })),
     }),
     "/api/team/discipline": () => ({
       ...disciplineFixture,
@@ -1490,6 +1638,8 @@ export async function operatorReads(page) {
             id: "q1",
             requestedAt: now - day,
             accountId: "acc-1",
+            name: "Reggie Dunlop",
+            avatar: null,
             discordId: account.discordId,
             removed: null,
           },

@@ -1,3 +1,4 @@
+import { BOOKING_PANEL } from "../../../../src/copy";
 import { clockOfDay } from "../../../../src/core/game-clock";
 /** What the pictures beside a settings form say, worked out from the form's own values. */
 
@@ -50,7 +51,7 @@ export function destinations(values: Values) {
   const outputs: [string, string, string][] = [
     ["announcementsChannelId", "Announcements", main],
     ["announcementChannelId", "Session posts", sessions],
-    ["panelChannelId", "Service panel", set("panelChannelId") || sessions],
+    ["panelChannelId", BOOKING_PANEL, set("panelChannelId") || sessions],
     ["gamesChannelId", "Game posts", set("gamesChannelId") || main],
     [
       "captainsChannelId",

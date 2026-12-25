@@ -92,10 +92,86 @@ describe("overview games", () => {
     vi.setSystemTime(at("2030-01-01T20:00:00Z") * 1000);
     expect(await workshop().teamOverviewGames(manager)).toEqual({
       today: "2030-01-01",
-      teams: [{ id: "t1", name: "Blue Team", logo: null, color: "#C3E8DE" }],
+      teams: [
+        {
+          id: "t1",
+          name: "Blue Team",
+          logo: null,
+          color: "#C3E8DE",
+          noChannel: false,
+        },
+      ],
+      unscored: [],
       games: [],
       likely: [],
     });
+  });
+
+  it("tells a manager alone which played games lack a score and which team has no channel", async () => {
+    await seed([
+      ["t1", "Blue Team", teamRole],
+      ["t2", "Red Team", otherRole],
+    ]);
+    vi.setSystemTime(at("2030-01-20T20:00:00Z") * 1000);
+    await game("played", "t1", at("2030-01-19T05:30:00Z"), "2030-01-18");
+    await game("scored", "t1", at("2030-01-18T05:30:00Z"), "2030-01-17");
+    await game("off", "t1", at("2030-01-17T05:30:00Z"), "2030-01-16");
+    await game("old", "t1", at("2030-01-02T05:30:00Z"), "2030-01-01");
+    await game("league", "t1", at("2030-01-20T05:30:00Z"), "2030-01-19");
+    await game(SOON, "t1", at("2030-01-21T05:30:00Z"), "2030-01-20");
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET goals_for = 3, goals_against = 1, result_source = 'ca' WHERE id = 'scored'",
+      );
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'off'");
+      sql.exec("UPDATE games SET source = 'league' WHERE id = 'league'");
+    });
+    const view = await workshop().teamOverviewGames(manager);
+    expect(view.unscored).toEqual([
+      {
+        id: "played",
+        teamId: "t1",
+        opponent: "Wolves",
+        startsAt: at("2030-01-19T05:30:00Z"),
+      },
+    ]);
+    // Only a team with a game coming up needs somewhere to post it.
+    expect(view.teams.map((team) => [team.id, team.noChannel])).toEqual([
+      ["t1", true],
+      ["t2", false],
+    ]);
+    // The league had its day.
+    vi.setSystemTime(at("2030-01-21T20:00:00Z") * 1000);
+    const later = await workshop().teamOverviewGames(manager);
+    expect(later.unscored.map((row) => row.id)).toEqual([
+      SOON,
+      "league",
+      "played",
+    ]);
+    const captain = actor("d-cap", "Cap", [teamRole]);
+    await person("cap", teamRole);
+    const seen = await workshop()
+      .teamOverviewGames(captain)
+      .catch(() => null);
+    expect(seen?.unscored ?? []).toEqual([]);
+    expect(seen?.teams.some((team) => team.noChannel) ?? false).toBe(false);
+  });
+
+  it("answers a server with more teams than a query takes values", async () => {
+    await seed(
+      Array.from({ length: 120 }, (_, n) => [
+        `t${n}`,
+        `Team ${n}`,
+        `2${String(n).padStart(17, "0")}`,
+      ]),
+    );
+    vi.setSystemTime(at("2030-01-20T20:00:00Z") * 1000);
+    await game("played", "t119", at("2030-01-19T05:30:00Z"), "2030-01-18");
+    await game(SOON, "t119", at("2030-01-21T05:30:00Z"), "2030-01-20");
+    const view = await workshop().teamOverviewGames(manager);
+    expect(view.teams).toHaveLength(120);
+    expect(view.unscored.map((row) => row.id)).toEqual(["played"]);
+    expect(view.games.map((row) => row.id)).toEqual([SOON]);
   });
 
   it("reads two teams: counts, lineup and failed posts, soonest first", async () => {

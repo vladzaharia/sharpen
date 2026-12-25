@@ -2,8 +2,10 @@ package here.sharpen.mobile;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Looper;
 import android.provider.AlarmClock;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -107,7 +109,14 @@ public final class OfflineRunner extends AndroidJUnitRunner {
 
                 @Override public void onPageFinished(WebView web, String url) {
                     super.onPageFinished(web, url);
+                    // Titles are listened for here; file fields still go to the shell's own client.
+                    WebChromeClient own = web.getWebChromeClient();
                     web.setWebChromeClient(new WebChromeClient() {
+                        @Override public boolean onShowFileChooser(
+                                WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                            return own != null && own.onShowFileChooser(view, callback, params);
+                        }
+
                         @Override public void onReceivedTitle(WebView ignored, String title) {
                             if ("Dismissed".equals(title)) loaded.add(title);
                             if (title != null && title.startsWith("{")) answers.add(title);

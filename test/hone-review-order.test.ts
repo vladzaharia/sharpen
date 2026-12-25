@@ -81,9 +81,8 @@ function runtime(
   return {
     HONE_VIDEO_POLICY: JSON.stringify(rules),
     HONE_PROCESSING: "on",
-    HONE_LIVEBARN_TOKEN: "test-only",
-    HONE_LIVEBARN_EMAIL: "",
-    HONE_LIVEBARN_PASSWORD: "",
+    HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
+    HONE_LIVEBARN_PASSWORD: "test-only-password",
     HONE_OPENAI_API_KEY: "test-only",
   };
 }
@@ -589,7 +588,8 @@ it("rechecks staff access, team opt-in and recording availability at confirmatio
     expect(() =>
       submit(requests, confirmation, captain, {
         ...runtime(),
-        HONE_LIVEBARN_TOKEN: "",
+        HONE_LIVEBARN_EMAIL: "",
+        HONE_LIVEBARN_PASSWORD: "",
       }),
     ).toThrow(InputError);
     expect(() =>

@@ -82,7 +82,6 @@ export default defineConfig({
       HONE_OPENAI_API_KEY: bindings.secret(),
       HONE_LIVEBARN_EMAIL: bindings.secret(),
       HONE_LIVEBARN_PASSWORD: bindings.secret(),
-      HONE_LIVEBARN_TOKEN: bindings.secret(),
 
       WORKSHOPS: bindings.durableObject({
         worker: "sharpen",

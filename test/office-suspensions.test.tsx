@@ -14,9 +14,10 @@ vi.mock("../web/use-page-search", () => ({
 vi.mock("../web/workspace", async (original) => ({
   ...(await original<object>()),
   useWorkspace: () => ({ guild: "g", manager: false }),
+  useTeamOverview: () => ({ data: undefined }),
 }));
 vi.mock("../web/apps/office/suspended-data", () => ({
-  useSuspended: () => ({ data: undefined, isError: false }),
+  useSuspensions: () => ({ data: undefined, isError: false }),
 }));
 vi.mock("../web/shell/place", () => ({
   Place: ({ children }: { children?: ReactNode }) =>
@@ -27,10 +28,11 @@ vi.mock("../web/office-roster", () => ({ RosterStyles: () => null }));
 vi.mock("../web/apps/office/parts/person-cells", () => ({
   NameCell: () => null,
   TeamCell: () => null,
+  orNone: () => null,
   PersonCellStyles: () => null,
 }));
 
-describe("the Suspended page", () => {
+describe("the Suspensions page", () => {
   it("says who it is for instead of waiting", () => {
     const said = renderToStaticMarkup(createElement(SuspensionsPage))
       .replace(/<[^>]*>/g, " ")
