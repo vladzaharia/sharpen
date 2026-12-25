@@ -86,6 +86,9 @@
   .stride-season__card:has(.stride-person__message) .stride-season__card-art {
     flex-basis: clamp(190px, 22dvh, 460px);
   }
+  .stride-season__card .stride-person__message {
+    margin-block-start: 10px;
+  }
   .stride-season__card-figure {
     margin: 0;
   }
