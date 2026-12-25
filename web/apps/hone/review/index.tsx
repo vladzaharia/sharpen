@@ -1,5 +1,5 @@
 import { ChevronLeft } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import { REVIEWS } from "../../../../src/copy";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
@@ -189,6 +189,11 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     props;
   const root = useRef<HTMLDivElement>(null);
   const pages = useHonePages();
+  // Safari gives a pressed button no focus, so the way back keeps it here.
+  const pressed = useRef<HTMLButtonElement>(null);
+  const press = (event: MouseEvent) => {
+    pressed.current = (event.target as Element).closest("button");
+  };
   const arrive = (): ReviewVisit =>
     resume?.current ?? { page: first(props), top: 0, choice: props.choice };
   const [start, restart] = useState(() => ({
@@ -238,7 +243,9 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     const focus =
       buttons && document.activeElement instanceof HTMLButtonElement
         ? buttons.indexOf(document.activeElement)
-        : undefined;
+        : pressed.current
+          ? buttons?.indexOf(pressed.current)
+          : undefined;
     return {
       page: returnPage(page),
       choice: view.choice,
@@ -420,7 +427,12 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
       page.name === "match");
   if (whole)
     return (
-      <div className="hone-prep" ref={root} tabIndex={-1}>
+      <div
+        className="hone-prep"
+        ref={root}
+        tabIndex={-1}
+        onClickCapture={press}
+      >
         <Styles href={prep} />
         <fieldset className="hone-prep__field" disabled={props.busy}>
           <PageBack
@@ -448,6 +460,7 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
       }
       ref={root}
       tabIndex={-1}
+      onClickCapture={press}
     >
       <link rel="stylesheet" href={styles} precedence="hone-review" />
       <fieldset className="hr-content" disabled={props.busy}>
