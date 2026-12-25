@@ -998,10 +998,12 @@ export function handoffPage(
     stage: {
       step: "handoff",
       lines: [],
-      emblem: {
-        name: plateName(identity.name),
-        number: identity.number ?? "",
-      },
+      emblem: identity.number
+        ? { name: plateName(identity.name), number: identity.number }
+        : {
+            guest: identity.name.toLocaleUpperCase("en-US"),
+            opens: app ?? "auth",
+          },
     },
     actions: `<h1 class="auth-opening"><span class="sr-only">Signed in as <bdi>${escapeHtml(identity.name)}</bdi>${identity.number ? `, #${escapeHtml(identity.number)}` : ""}. </span>Opening ${app ? APP_NAMES[app] : "my apps"}</h1><a class="button button--primary" id="continue" href="${onward}" rel="noreferrer">Continue</a>`,
   });

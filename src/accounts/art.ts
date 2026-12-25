@@ -32,15 +32,14 @@ const back = (box: string, inner: string) =>
   `<svg class="auth-back" viewBox="${box}">${inner}</svg>`;
 
 /** An app's mark, as tall as a number. */
-const markBack = (app: Product, state?: "loose" | "bare") =>
-  back(
-    "0 42 166 166",
-    twill(
-      paths[app].map(({ d }) => d).join(""),
-      "translate(10 52) scale(9.125)",
-      ` twill-mark${state ? ` is-${state}` : ""}`,
-    ),
+const markTwill = (app: Product, state?: "loose" | "bare") =>
+  twill(
+    paths[app].map(({ d }) => d).join(""),
+    "translate(10 52) scale(9.125)",
+    ` twill-mark${state ? ` is-${state}` : ""}`,
   );
+const markBack = (app: Product, state?: "loose" | "bare") =>
+  back("0 42 166 166", markTwill(app, state));
 
 /** The signs cut whole from twill, on the grid of the marks. */
 const SIGNS = {
@@ -69,9 +68,12 @@ function plate(label: string, w: number) {
   return `<g class="plate"><path class="plate-patch" d="M${w / 2 - half} 6H${w / 2 + half}V38H${w / 2 - half}Z"/><path class="plate-thread" d="M${w / 2 - half + 3} 9H${w / 2 + half - 3}V35H${w / 2 - half + 3}Z"/><text x="${w / 2}" y="31.6" text-anchor="middle" textLength="${words.toFixed(1)}" lengthAdjust="spacingAndGlyphs">${escapeText(label)}</text></g>`;
 }
 
-/** Somebody no club has given a number: their name over the patch of what they signed in with. */
-function guestBack(label: string) {
+/** Somebody no club has given a number: their name over the mark of the app that
+ * opens, or over Discord's patch on their own pages. */
+function guestBack(label: string, opens?: Product) {
   const w = 166;
+  if (opens)
+    return back(`0 0 ${w} 208`, `${plate(label, w)}${markTwill(opens)}`);
   const mark = SIGN_IN_METHODS.find(({ id }) => id === "discord")?.button.mark;
   return back(
     `0 0 ${w} 208`,
@@ -123,7 +125,7 @@ const THREAD = `d="M0 10H200" vector-effect="non-scaling-stroke"`;
 export type Emblem =
   | { app: Product; state?: "loose" | "bare" }
   | { sign: keyof typeof SIGNS }
-  | { guest: string }
+  | { guest: string; opens?: Product }
   | { name: string; number: string }
   | { from: Piece; to: Piece; seam: "open" | "torn" | "sewn" }
   | "clock";
@@ -133,7 +135,7 @@ export function emblem(what: Emblem) {
   if (what === "clock") return CLOCK;
   if ("app" in what) return markBack(what.app, what.state);
   if ("sign" in what) return signBack(what.sign);
-  if ("guest" in what) return guestBack(what.guest);
+  if ("guest" in what) return guestBack(what.guest, what.opens);
   if ("number" in what) return numberBack(what.name, what.number);
   return `<div class="auth-seam" data-seam="${what.seam}">${piece(what.from)}<svg viewBox="0 0 200 20" preserveAspectRatio="none"><path class="seam-holes" ${THREAD}/><path class="seam-thread" ${THREAD}/></svg>${piece(what.to)}</div>`;
 }
