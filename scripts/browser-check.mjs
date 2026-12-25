@@ -1804,9 +1804,7 @@ try {
     }),
   );
   await page.reload();
-  await page
-    .getByRole("heading", { name: "Couldn’t open this page" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Sharpen is down" }).waitFor();
   await page.screenshot({ path: `${output}/phone-unavailable.png` });
   await context.close();
   await checkOfficeHome(browser, origin, fixture, output);
