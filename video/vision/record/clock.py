@@ -5,6 +5,10 @@ So every stop is found from its faceoff, and one the camera missed is not there.
 A stop is from when they wait, not from the whistle. The whistle comes earlier,
 and skaters' pace alone does not place it well enough, nor does it tell why play
 stopped. So the only reason given is a period's end.
+
+A new period is said when the sides changed ends, or when the ice was empty for
+long and the first faceoff after it is at center. A hole in the film alone says
+nothing: then one period runs on, and may hold more than one.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from typing import Literal, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from .form import RATE, Clock, Head, PathRow, Period, RinkForm, Stop
+from .form import MAX_STOPS, RATE, Clock, Head, PathRow, Period, RinkForm, Stop
 from .judge import GameRecord
 
 Floats = NDArray[np.float64]
@@ -36,19 +40,20 @@ SLOW = 4.0  # They hardly move,
 WAITING = 6.0  # nor does the usual skater.
 IN_VIEW = 6
 HELD = 1.0
-LIVE = 7.0  # Play is faster than this, on average.
-PLAYED = 3.0  # Less play than this between two faceoffs is one stop.
-SURE = 90
+AGAIN = 10.0  # Waits this close are one: no whistle and new line-up fits between.
+SURE = 90  # Of 100 stops, so many were real and at the right dot.
 # Periods.
 CREASE = 10.0
 WARMUP = 18  # Skaters in view, or seven of each side. In play there are ten, and officials.
 SIDE_WARMUP = 7
 WINDOW = 30.0
 PAUSE = 240.0  # Hardly anybody on the ice for this long: between periods.
-OPENING = 300.0  # The first faceoff comes this soon after the ice filled.
+OPENING = 60.0  # The first faceoff comes this soon after the ice filled.
 LEAN = 5.0  # The side that defends an end sits deeper by this much.
 BLOCK = 120.0
 SEEN = 60.0
+GAME = 5  # Three periods and two overtimes. More are read from noise.
+SURE_PERIOD = 70  # Reasoned: no break of a real game was ever counted.
 
 
 class Drop(NamedTuple):
@@ -90,7 +95,6 @@ class Ice:
         self.count = np.diff(self.first).astype(float)
         self.lean = self.mean(x[order] - rink["length"] / 2, side[order] == 0, 3)
         self.lean -= self.mean(x[order] - rink["length"] / 2, side[order] == 1, 3)
-        self.usual = self.mean(self.pace, np.isfinite(self.pace), 4)
 
     def mean(self, values: Floats, some: Bools, least: int) -> Floats:
         """At each look. Not a number where fewer are known."""
@@ -162,41 +166,19 @@ def _waits(ice: Ice, look: int) -> int:
 
 
 def _drops(ice: Ice) -> list[Drop]:
+    """Every wait. One that breaks up and forms again at once is one."""
     at = np.array([_waits(ice, look) for look in range(ice.looks)], np.int64)
-    return sorted(
+    out: list[Drop] = []
+    for drop in sorted(
         Drop(start, end, dot)
         for dot in range(len(ice.dots))
         for start, end in _spans(at == dot, HZ // 2)
         if end - start >= HELD * HZ
-    )
-
-
-# ---- Stops ---------------------------------------------------------------------
-
-
-def _played(ice: Ice, start: int, end: int) -> float:
-    """Seconds at the pace of play."""
-    return int((ice.usual[start:end] > LIVE).sum()) / HZ
-
-
-def _stops(ice: Ice, found: Sequence[Drop], opening: int) -> list[Stop]:
-    """Between the faceoffs of one period, after its opening."""
-    out: list[Stop] = []
-    before = opening
-    for drop in found:
-        start = drop.start * EVERY
-        if out and _played(ice, before, drop.start) < PLAYED:  # They lined up again.
-            start = out.pop()["from"]
-        out.append(
-            {
-                "from": start,
-                "to": (drop.end - 1) * EVERY,
-                "dot": drop.dot,
-                "why": None,
-                "sure": SURE,
-            }
-        )
-        before = drop.end
+    ):
+        if out and drop.start - out[-1].end <= AGAIN * HZ:
+            before = out.pop()
+            drop = Drop(before.start, max(before.end, drop.end), drop.dot)
+        out.append(drop)
     return out
 
 
@@ -214,7 +196,7 @@ def _blocks(lean: Floats) -> list[float]:
 def _turns(lean: Floats) -> list[int]:
     """Where the sides change ends and stay so."""
     size = round(BLOCK * HZ)
-    known = [(i, b > 0) for i, b in enumerate(_blocks(lean)) if np.isfinite(b)]
+    known = [(i, b > 0) for i, b in enumerate(_blocks(lean)) if abs(b) >= LEAN]
     out = []
     for k in range(1, len(known) - 1):
         (i, was), (j, now) = known[k - 1], known[k]
@@ -243,50 +225,93 @@ def _left(ice: Ice, start: int, end: int) -> Literal["a", "b"] | None:
     return "b" if left else "a"
 
 
-def _hockey(ice: Ice, found: Sequence[Drop]) -> list[tuple[int, int, bool]]:
-    """Where a game is on the ice: from, to, and whether it opens with a faceoff."""
+def _hockey(ice: Ice, found: Sequence[Drop]) -> list[tuple[int, int]]:
+    """Where skaters are on the ice, without the warm-up."""
     seen = _smooth(ice.count, WINDOW)
     sides = np.minimum(*(_smooth(ice.each(side), WINDOW) for side in (0, 1)))
     warm = _spans((seen >= WARMUP) | (sides >= SIDE_WARMUP), round(WINDOW * HZ))
     out = []
-    for start, end in _spans(seen >= IN_VIEW, round(PAUSE * HZ)):
-        opens = start > WINDOW * HZ
+    for start, end in _spans(seen >= IN_VIEW, round(WINDOW * HZ)):
         for since, until in warm:
             # A crowd after a faceoff is no warm-up.
             if since >= start and until <= end and until - since >= WINDOW * HZ:
                 if not any(start <= drop.start < since for drop in found):
-                    start, opens = until, True
-        turns = [start + turn for turn in _turns(ice.lean[start:end])]
-        for a, b in pairwise([start, *turns, end]):
-            if b - a >= WINDOW * HZ:
-                out.append((a, b, opens or a > start))
+                    start = until
+        if end - start >= WINDOW * HZ:
+            out.append((start, end))
     return out
 
 
+def _opening(found: Sequence[Drop], start: int, within: float) -> Drop | None:
+    """The first faceoff from here, if it is at center and this soon."""
+    first = next((drop for drop in found if drop.end > start), None)
+    if first and first.dot == CENTER and first.start - start <= within * HZ:
+        return first
+    return None
+
+
+def _breaks(
+    ice: Ice, found: Sequence[Drop], hockey: Sequence[tuple[int, int]]
+) -> list[tuple[int, int]]:
+    """From the end of one period to the start of the next."""
+    holes = [(a, b) for (_, a), (b, _) in pairwise(hockey)]
+    near, side = OPENING * HZ, round(4 * BLOCK * HZ)
+    out = set()
+    for turn in _turns(ice.lean):
+        beside = [(a, b) for a, b in holes if a - near <= turn <= b + near]
+        opened = [d.start for d in found if d.dot == CENTER and abs(turn - d.end) <= near]
+        at = min([turn, *opened])
+        out.add(min(beside, key=lambda hole: abs(sum(hole) / 2 - turn), default=(at, at)))
+    for a, b in holes:
+        if b - a >= PAUSE * HZ and _opening(found, b, OPENING):
+            before, after = _left(ice, max(0, a - side), a), _left(ice, b, b + side)
+            if before is None or before != after:
+                out.add((a, b))
+    return sorted(out) if len(out) < GAME else []
+
+
 def _clock(ice: Ice) -> Clock:
-    if not ice.looks:
-        return {"periods": [], "stops": []}
-    found = _drops(ice)
     periods: list[Period] = []
     stops: list[Stop] = []
-    for start, end, opens in _hockey(ice, found):
-        here = [drop for drop in found if start < drop.end <= end]
-        first = here[0] if here and here[0].dot == CENTER else None
-        if first and not (opens and first.start - start <= OPENING * HZ):
-            # Film that starts at the faceoff, not in the middle of play.
-            first = first if _played(ice, start, first.start) < PLAYED else None
-        if first:
-            start, here = first.end, here[1:]
+    found = _drops(ice)
+    hockey = _hockey(ice, found) if ice.looks else []
+    if not hockey:
+        return {"periods": periods, "stops": stops}
+    breaks = _breaks(ice, found, hockey)
+    starts = [hockey[0][0], *(b for _, b in breaks)]
+    ends = [*(a for a, _ in breaks), hockey[-1][1]]
+    for start, end in zip(starts, ends, strict=True):
+        # Film may also start at the faceoff itself.
+        opens = periods or start > WINDOW * HZ
+        if first := _opening(found, start, OPENING if opens else AGAIN):
+            start = first.end
+        if start >= end:  # Nothing was played.
+            continue
         if periods:
-            dot = CENTER if first else None
-            since = periods[-1]["to"]
             stops.append(
-                {"from": since, "to": start * EVERY, "dot": dot, "why": "period", "sure": SURE}
+                {
+                    "from": periods[-1]["to"],
+                    "to": start * EVERY,
+                    "dot": CENTER if first else None,
+                    "why": "period",
+                    "sure": SURE_PERIOD,
+                }
             )
-        stops += _stops(ice, here, start)
+        stops += [
+            {
+                "from": drop.start * EVERY,
+                "to": (drop.end - 1) * EVERY,
+                "dot": drop.dot,
+                "why": None,
+                "sure": SURE,
+            }
+            for drop in found
+            if start < drop.end <= end
+        ]
         last = (end - 1) * EVERY
         periods.append({"from": start * EVERY, "to": last, "left": _left(ice, start, end)})
-    return {"periods": periods, "stops": stops}
+    # No game has more than the form holds, so more are noise.
+    return {"periods": periods, "stops": stops if len(stops) <= MAX_STOPS else []}
 
 
 def clock(record: GameRecord, head: Head, paths: Sequence[PathRow]) -> Clock:
