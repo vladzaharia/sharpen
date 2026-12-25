@@ -115,6 +115,7 @@ export function RinkPanel({ props }: { props: ScreenProps }) {
       {place &&
         (person ? (
           <PlayerSheet
+            addressed
             game={game}
             ops={ops}
             lineup={lineup}

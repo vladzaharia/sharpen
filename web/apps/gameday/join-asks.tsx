@@ -4,6 +4,7 @@ import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Button } from "../../ui";
 import { askedWhen, type useJoinAsks } from "../join-requests";
+import { SHARED } from "../page-actions";
 import { useNeedsSignal } from "../player/next/signal";
 import css from "./join-asks.css?url";
 
@@ -19,7 +20,7 @@ export function JoinAsks({
 }) {
   const noSignal = useNeedsSignal("Your answer needs a signal");
   return (
-    <Task title={JOIN_HEADING} paint="accent" onClose={onClose}>
+    <Task {...SHARED} title={JOIN_HEADING} paint="accent" onClose={onClose}>
       <Styles href={css} />
       <ul className="rally-join-asks">
         {asks.rows.map((ask) => (

@@ -15,6 +15,7 @@ import { useRinkDay } from "../../session-clock";
 import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
 import { usePageDetail } from "../../use-page-search";
+import { SHARED } from "../page-actions";
 import css from "./discipline.css?url";
 import { LeagueChanges } from "./discipline-changes";
 import {
@@ -128,7 +129,11 @@ export function TeamDiscipline({
 
   if (!data)
     return (
-      <OfficePane title={`${teamName} discipline`} onClose={onClose}>
+      <OfficePane
+        {...SHARED}
+        title={`${teamName} discipline`}
+        onClose={onClose}
+      >
         {styles}
         {query.isError ? (
           <Failure error={query.error} retry={() => void query.refetch()} />
@@ -174,6 +179,7 @@ export function TeamDiscipline({
 
   return (
     <OfficePane
+      {...SHARED}
       title={`${teamName} discipline`}
       onClose={onClose}
       busy={action.busy}

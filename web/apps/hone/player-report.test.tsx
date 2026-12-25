@@ -33,6 +33,7 @@ vi.mock("../gameday/duties", () => ({ ReliabilityRows: () => null }));
 vi.mock("../gameday/player-discipline", () => ({
   PlayerDiscipline: () => null,
 }));
+vi.mock("../join-requests", () => ({ useJoinAsks: () => ({ waiting: 0 }) }));
 vi.mock("../gameday/add-player", () => ({ AddPlayer: () => "Adding" }));
 vi.mock("../../use-page-search", () => ({ usePageDetail: vi.fn() }));
 vi.mock("@tanstack/react-query", async (load) => ({

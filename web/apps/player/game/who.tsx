@@ -16,6 +16,7 @@ import type { WhosIn } from "../../../../src/team/whos-in";
 import { playerPaths } from "../../../routes";
 import { Task } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
+import { SHARED } from "../../page-actions";
 import { ROW } from "../rows";
 import { clubSearch, ordinal, plural } from "../shared";
 import { Named } from "./named";
@@ -61,6 +62,7 @@ export function Who({ onClose }: { onClose(): void }) {
   ];
   return (
     <Task
+      {...SHARED}
       title="Who’s in"
       paint="accent"
       fact={skaters.max ? `${skaters.in} of ${skaters.max}` : `${skaters.in}`}

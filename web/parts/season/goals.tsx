@@ -18,6 +18,7 @@ import {
 import { SEASON_GOAL_NAMES, SEASON_GOALS } from "../../../src/copy";
 import { GOAL_KINDS, type GoalKind } from "../../../src/team/season-goals";
 import { recordOf } from "../../apps/calendar/record";
+import { SHARED } from "../../apps/page-actions";
 import {
   gamesQuery,
   type PlayerGameRow,
@@ -478,10 +479,15 @@ export function GoalTold({
 /** On a phone a goal is told in a sheet over the ice. */
 export function GoalSheet({
   onClose,
+  addressed,
   ...told
-}: Parameters<typeof GoalTold>[0] & { onClose: () => void }) {
+}: Parameters<typeof GoalTold>[0] & {
+  onClose: () => void;
+  addressed?: boolean;
+}) {
   return (
     <Task
+      {...(addressed && SHARED)}
       title={SEASON_GOAL_NAMES[told.goal.kind]}
       paint="snow"
       onClose={onClose}

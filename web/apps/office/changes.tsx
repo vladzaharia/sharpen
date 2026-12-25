@@ -17,6 +17,7 @@ import { Styles } from "../../shell/styles";
 import { stamp } from "../../team/format";
 import { useScheduleWrite } from "../../team/schedule";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { SHARED } from "../page-actions";
 import css from "./changes.css?url";
 import {
   type Change,
@@ -344,6 +345,7 @@ function ChangePane({
   );
   return (
     <OfficePane
+      {...SHARED}
       title={words.name}
       fact={words.merge || row.startsAt === null ? undefined : words.gameTime}
       onClose={onClose}
