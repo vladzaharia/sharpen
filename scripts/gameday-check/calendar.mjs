@@ -299,7 +299,10 @@ export async function run(h, size) {
 
   assert.equal(await filter.getAttribute("aria-label"), "Filter, My plans");
   await filter.click();
-  await page.getByRole("dialog", { name: "Filter" }).waitFor();
+  await page
+    .getByRole("dialog", { name: "Filter" })
+    .or(page.getByRole("region", { name: "Filter" }))
+    .waitFor();
   await sheet.getByText("My plans", { exact: true }).first().waitFor();
   await shot(t, "calendar-filter");
   const what = sheet.getByRole("group", { name: "What" });
