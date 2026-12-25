@@ -10,8 +10,7 @@
   :is(.hone-video, .hv-form, .hv-side) :is(h1, h2, h3, p) {
     margin: 0;
   }
-  :is(.hone-video, .hv-form, .hv-side)
-    :is(.hv-grid, .hv-stack, .hv-pair, .hv-player) {
+  :is(.hone-video, .hv-form, .hv-side) :is(.hv-grid, .hv-stack, .hv-pair) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -161,70 +160,8 @@
       grid-column: 1 / -1;
     }
   }
-  :is(.hone-video, .hv-form, .hv-side) .hv-kits {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-    gap: var(--space) calc(1.5 * var(--space));
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-kit legend {
-    padding-inline: 0;
-    margin-block-end: var(--space-xs);
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-entry + .hv-entry {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-fixtures .hv-links,
-  :is(.hone-video, .hv-form, .hv-side) .hv-assignment {
-    gap: var(--space-xs) var(--space-sm);
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-assignment {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: center;
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-entry + .hv-assignment {
-    padding-block-start: var(--space-xs);
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-name {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    column-gap: var(--space-sm);
-  }
-  @container hv-fixtures (width < 10rem) {
-    :is(.hone-video, .hv-form, .hv-side) .hv-sweater select {
-      padding-inline: var(--space-sm) 2rem;
-    }
-  }
-  @container hv-fixtures (min-width: 17rem) {
-    :is(.hone-video, .hv-form, .hv-side) .hv-assignment {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-  }
-  @container hv-fixtures (17rem <= width < 21rem) {
-    :is(.hone-video, .hv-form, .hv-side) .hv-assignment > .hv-sweater {
-      grid-column: 1 / -1;
-      grid-row: 2;
-    }
-  }
-  @container hv-fixtures (21rem <= width < 30rem) {
-    :is(.hone-video, .hv-form, .hv-side)
-      .hv-assignment:has(.hv-sweater)
-      > span {
-      grid-column: 1 / -1;
-    }
-  }
-  @container hv-fixtures (min-width: 30rem) {
-    :is(.hone-video, .hv-form, .hv-side) .hv-assignment:has(.hv-sweater) {
-      grid-template-columns: minmax(0, 1fr) 10rem auto;
-    }
-  }
   :is(.hone-video, .hv-form, .hv-side) .hv-pair {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.75rem), 1fr));
-    gap: var(--space-sm);
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-player {
     gap: var(--space-sm);
   }
   :is(.hone-video, .hv-form, .hv-side) .hv-line {
@@ -241,11 +178,6 @@
   :is(.hone-video, .hv-form, .hv-side) .hv-line > .button--quiet {
     margin-inline-start: -17px;
   }
-  :is(.hone-video, .hv-form, .hv-side) .hv-actions {
-    gap: 0;
-    margin-inline-start: auto;
-    justify-content: end;
-  }
   :is(.hone-video, .hv-form, .hv-side) > header.hv-line {
     flex-wrap: nowrap;
   }
@@ -254,37 +186,6 @@
   }
   :is(.hone-video, .hv-form, .hv-side) .ui-file-input .hv-line {
     align-items: end;
-  }
-  @container hv-fixtures (min-width: 16rem) {
-    :is(.hone-video, .hv-form, .hv-side) .hv-player {
-      grid-template-columns: minmax(0, 1fr) minmax(5em, 25%);
-    }
-  }
-  @container hv-fixtures (16rem <= width < 26rem) {
-    :is(.hone-video, .hv-form, .hv-side) .hv-player:has(.hv-sweater) {
-      grid-template-columns: 5em minmax(0, 1fr);
-    }
-    :is(.hone-video, .hv-form, .hv-side)
-      .hv-player:has(.hv-sweater)
-      > :first-child {
-      grid-column: 1 / -1;
-    }
-  }
-  @container hv-fixtures (min-width: 26rem) {
-    :is(.hone-video, .hv-form, .hv-side) .hv-stack.hv-entry:has(.hv-sweater) {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: end;
-    }
-    :is(.hone-video, .hv-form, .hv-side) .hv-player:has(.hv-sweater) {
-      flex: 1 1 26rem;
-      grid-template-columns: minmax(0, 1fr) 5em 10em;
-    }
-    :is(.hone-video, .hv-form, .hv-side)
-      .hv-stack.hv-entry:has(.hv-sweater)
-      > .hv-line {
-      flex: 1 0 auto;
-    }
   }
   @container hv-fixtures (min-width: 18rem) {
     :is(.hone-video, .hv-form, .hv-side) .ui-file-input > .field {
@@ -299,29 +200,6 @@
       grid-column: 1 / -1;
     }
   }
-  @container hv-fixtures (21rem <= width < 33rem) {
-    :is(.hone-video, .hv-form, .hv-side) .hv-entry.hv-skaters {
-      display: grid;
-      align-items: end;
-      grid-template-columns: 5em minmax(0, 1fr) auto;
-      gap: var(--space-sm);
-    }
-    :is(.hone-video, .hv-form, .hv-side) .hv-skaters .hv-player {
-      display: contents;
-    }
-    :is(.hone-video, .hv-form, .hv-side) .hv-skaters .hv-player > :first-child {
-      grid-column: 1 / -1;
-    }
-  }
-  @container hv-fixtures (min-width: 38rem) {
-    :is(.hone-video, .hv-form, .hv-side) .hv-stack.hv-entry {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
-    }
-    :is(.hone-video, .hv-form, .hv-side) .hv-entry:has(.ui-slab) .hv-player {
-      padding-block-end: var(--space-xs);
-    }
-  }
   :is(.hone-video, .hv-form, .hv-side) .hv-line > h1 {
     flex: 1 1 4em;
   }
@@ -331,16 +209,7 @@
   :is(.hone-video, .hv-form, .hv-side) .hv-history > section {
     gap: var(--space-sm);
   }
-  :is(.hone-video, .hv-form, .hv-side) .hv-rule {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: calc(var(--space-sm) + var(--space-xs));
-  }
-  :is(.hone-video, .hv-form, .hv-side)
-    .hv-rule:has(> :is(.hv-line, .ui-binary):first-child) {
-    padding-block-start: var(--space-xs);
-  }
-  :is(.hone-video, .hv-form, .hv-side) .hv-meta,
-  :is(.hone-video, .hv-form, .hv-side) .hv-kit legend {
+  :is(.hone-video, .hv-form, .hv-side) .hv-meta {
     color: var(--muted);
     font-size: var(--text-sm);
   }

@@ -1,0 +1,406 @@
+@layer screens {
+  .hv-versus {
+    .hone-kits + & {
+      margin-block-start: 28px;
+    }
+    time {
+      margin-inline-start: 10px;
+      font-stretch: 88%;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+  }
+  .hone-kits {
+    &.kt-sides {
+      container-type: inline-size;
+      display: grid;
+      gap: 16px;
+      min-inline-size: 0;
+    }
+    /* The slant of the pair runs up under the slant of the strip above it. */
+    &.kt-sides[data-field] {
+      margin-block-start: calc(100cqi * var(--tan) * -0.6);
+    }
+    &.kt-sides[data-many] {
+      gap: 14px;
+      margin-block-start: 0;
+    }
+    &.kt-sides[data-field] > .kt-ask {
+      padding-inline: var(--pad) var(--pad-r);
+    }
+    .kt-ask {
+      display: grid;
+      gap: 14px;
+      min-inline-size: 0;
+    }
+    .kt-pair {
+      --kt-rise: calc(100cqi * var(--tan));
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      min-block-size: clamp(300px, 96cqi, 380px);
+      background: var(--black);
+      clip-path: polygon(
+        0 var(--kt-rise),
+        100% 0,
+        100% calc(100% - var(--kt-rise)),
+        0 100%
+      );
+    }
+    .hv-kit {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 4px;
+      place-items: center;
+      min-inline-size: 0;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      background: var(--block);
+      color: var(--ink);
+      font-family: var(--heading);
+      text-align: start;
+      outline-offset: -8px;
+      cursor: pointer;
+    }
+    .hv-kit:disabled {
+      opacity: 1;
+      cursor: default;
+    }
+    .hv-kit[data-side="home"] {
+      margin-inline-end: -14px;
+      padding: calc(var(--kt-rise) + 14px) 30px
+        calc(var(--kt-rise) * 0.5 + 20px) 10px;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 30px) 100%, 0 100%);
+    }
+    .hv-kit[data-side="away"] {
+      margin-inline-start: -11px;
+      padding: calc(var(--kt-rise) * 0.5 + 24px) max(10px, var(--pad-r) - 6px)
+        calc(var(--kt-rise) + 20px) 26px;
+      clip-path: polygon(30px 0, 100% 0, 100% 100%, 0 100%);
+    }
+    .kt-name {
+      justify-self: start;
+      max-inline-size: 100%;
+      padding-inline-start: calc(var(--pad) - 10px);
+      transform: skewY(var(--cut));
+      transform-origin: 0 0;
+      overflow-wrap: anywhere;
+    }
+    .hv-kit[data-side="away"] .kt-name {
+      padding-inline-start: 14px;
+    }
+    .kt-name b {
+      display: block;
+      white-space: nowrap;
+      font-size: clamp(2.5rem, 14cqi, 5.5rem);
+      font-stretch: 62%;
+      font-weight: 900;
+      letter-spacing: -0.014em;
+      line-height: 0.84;
+      padding-block-end: 0.1em;
+    }
+    .kt-name span {
+      display: block;
+      margin-block-start: 2px;
+      font-size: var(--text-base, 1rem);
+      font-stretch: 88%;
+      font-weight: 750;
+      line-height: 1.2;
+    }
+    .hv-kit > .ui-sweater {
+      --ink: var(--black);
+      --sweater: min(38cqi, 300px);
+      transition: scale 200ms var(--ease);
+    }
+    .hv-kit:active:not(:disabled) > .ui-sweater {
+      scale: 0.97;
+    }
+    @media (hover: hover) {
+      .hv-kit:hover:not(:disabled, :active) > .ui-sweater {
+        scale: 1.04;
+      }
+    }
+    .kt-dyes {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      min-block-size: 28px;
+    }
+    .kt-dyes i {
+      inline-size: 34px;
+      block-size: 24px;
+      background: var(--kt-dye);
+      box-shadow: 0 0 0 2px var(--ink);
+      transform: skewX(var(--slant));
+    }
+    .kt-dyes i[data-empty] {
+      background: repeating-linear-gradient(
+        to right,
+        var(--ink) 0 2px,
+        transparent 2px 7px
+      );
+    }
+    .kt-dyes svg {
+      inline-size: 20px;
+      block-size: 20px;
+      margin-inline-start: 8px;
+    }
+    /* Several games: each pair is one low row. */
+    .kt-pair[data-many] {
+      min-block-size: 0;
+    }
+    [data-many] > .hv-kit {
+      grid-template-rows: auto auto;
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    [data-many] > .hv-kit > .ui-sweater {
+      --sweater: min(92px, 24cqi);
+      grid-area: 1 / 2 / 3 / 3;
+    }
+    [data-many] .kt-name b {
+      font-size: 1.75rem;
+    }
+    [data-many] .kt-dyes {
+      justify-self: start;
+      padding-inline-start: calc(var(--pad) - 6px);
+    }
+    [data-many] > [data-side="away"] .kt-dyes {
+      padding-inline-start: 18px;
+    }
+    [data-many] .kt-dyes i {
+      inline-size: 24px;
+    }
+    [data-many] .kt-dyes svg {
+      display: none;
+    }
+    @container (min-width: 44rem) {
+      .kt-pair {
+        min-block-size: 480px;
+      }
+      .kt-pair[data-many] {
+        min-block-size: 0;
+      }
+      [data-many] > .hv-kit > .ui-sweater {
+        --sweater: 148px;
+      }
+      [data-many] .kt-name b {
+        font-size: 3rem;
+      }
+    }
+
+    &.kt-players {
+      container-type: inline-size;
+      display: grid;
+      gap: 14px;
+      min-inline-size: 0;
+    }
+    .kt-none {
+      margin: 0;
+      font-family: var(--heading);
+      font-size: clamp(2.5rem, 14cqi, 5.5rem);
+      font-stretch: 62%;
+      font-weight: 900;
+      line-height: 0.9;
+    }
+    .kt-wall {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr));
+      gap: 10px 6px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .kt-wall button {
+      display: grid;
+      gap: 3px;
+      align-content: start;
+      justify-items: center;
+      inline-size: 100%;
+      min-block-size: 96px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius);
+      background: none;
+      color: var(--ink);
+      font-family: var(--heading);
+      font-size: 1rem;
+      font-stretch: 86%;
+      font-weight: 750;
+      line-height: 1.1;
+      cursor: pointer;
+      transition: scale 120ms var(--ease);
+    }
+    .kt-wall button:active:not(:disabled) {
+      scale: 0.95;
+    }
+    .kt-wall button:disabled {
+      cursor: default;
+    }
+    @media (hover: hover) {
+      .kt-wall button:hover:not(:disabled, :active) {
+        scale: 1.04;
+      }
+    }
+    .kt-wall .ui-sweater {
+      --sweater: min(100%, 84px);
+    }
+    .kt-wall b {
+      font: inherit;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .kt-wall b svg {
+      inline-size: 17px;
+      block-size: 17px;
+      margin-inline-start: 4px;
+      vertical-align: -3px;
+    }
+    @container (min-width: 40rem) {
+      .kt-wall {
+        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+        gap: 16px 10px;
+      }
+      .kt-wall .ui-sweater {
+        --sweater: 118px;
+      }
+    }
+    @container (min-width: 60rem) {
+      .kt-wall {
+        grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+      }
+      .kt-wall .ui-sweater {
+        --sweater: 136px;
+      }
+    }
+
+    &.kt-task,
+    &.kt-foot {
+      --accent: var(--hone);
+      --on-accent: var(--hone-ink);
+      --on: var(--hone);
+      --on-ink: var(--hone-ink);
+      display: grid;
+      gap: 16px;
+      min-inline-size: 0;
+    }
+    &.kt-foot {
+      gap: 10px;
+      inline-size: 100%;
+    }
+    /* The band the sweater hangs on, from edge to edge. */
+    .kt-band {
+      container-type: inline-size;
+      margin-block-start: -16px;
+      margin-inline: calc(var(--pad) * -1);
+    }
+    /* On a phone the task is a sheet, and its body starts a slant lower. */
+    @media (width < 48rem) {
+      .kt-band {
+        margin-block-start: calc(100vw * var(--tan) * -1 - 13px);
+      }
+    }
+    .kt-band > div {
+      --ink: var(--black);
+      --sweater: 168px;
+      display: grid;
+      place-items: center;
+      padding-block: calc(100cqi * var(--tan) + 10px);
+      background: var(--snow);
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan)),
+        100% 0,
+        100% calc(100% - 100cqi * var(--tan)),
+        0 100%
+      );
+    }
+    .kt-band[data-low] > div {
+      --sweater: 136px;
+    }
+    .kt-dye {
+      display: grid;
+      gap: 10px;
+      min-inline-size: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .kt-swatches {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      min-inline-size: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .kt-swatches button {
+      block-size: 44px;
+      margin: 0;
+      padding: 7px 4px;
+      border: 0;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+    }
+    .kt-swatches button::before {
+      content: "";
+      display: block;
+      block-size: 100%;
+      background: var(--kt-dye);
+      box-shadow: 0 0 0 1px var(--line-strong);
+      transform: skewX(var(--slant));
+    }
+    .kt-swatches button[aria-pressed="true"]::before {
+      outline: 3px solid currentcolor;
+      outline-offset: 2px;
+    }
+    .kt-who {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: start;
+    }
+    .kt-who > * {
+      flex: 1 1 5.5rem;
+      min-inline-size: 0;
+    }
+    .kt-who > :first-child {
+      flex: 2 1 10rem;
+    }
+
+    &.kt-byhand {
+      container-type: inline-size;
+      display: grid;
+      gap: 16px;
+      min-inline-size: 0;
+    }
+    .kt-teams,
+    .kt-when {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+      gap: 12px;
+    }
+    .kt-when {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    :is(.kt-teams, .kt-when) > * {
+      min-inline-size: 0;
+    }
+    @container (width < 17rem) {
+      .kt-when {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @container (min-width: 34rem) {
+      .kt-when {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .hv-kit > .ui-sweater,
+      .kt-wall button {
+        transition: none;
+      }
+    }
+  }
+}
