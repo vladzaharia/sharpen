@@ -1,13 +1,17 @@
 import SwiftUI
 import WidgetKit
 
-/// The entry contains only the information allowed on a locked device.
+/// The Lock Screen's three slots. The system draws them in one color, so each
+/// one has to read by its shape. An entry holds only what a locked phone may show.
 struct HockeyAccessory: View {
     let entry: NextGameEntry
     let family: WidgetFamily
+    @Environment(\.dynamicTypeSize) private var type
 
+    private static let pin = "mappin.and.ellipse"
     private var inline: Bool { family == .accessoryInline }
     private var circle: Bool { family == .accessoryCircular }
+    private var scale: FaceScale { FaceScale(unit: 1, type: type) }
 
     var body: some View {
         Group {
@@ -20,70 +24,109 @@ struct HockeyAccessory: View {
                     task(game)
                 }
             } else {
-                shortcut(entry.kind.title, entry.kind.symbol)
+                page
             }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.68)
     }
 
-    private var mark: some View {
-        Image(.mark).renderingMode(.template).resizable().scaledToFit()
-            .frame(width: 19, height: 19).accessibilityHidden(true)
+    /// The page a slot opens when there is nothing to say about a game.
+    @ViewBuilder private var page: some View {
+        switch entry.kind {
+        case .next: shortcut("Next game", short: "Games", entry.kind.symbol)
+        case .schedule: shortcut("Schedule", short: "Games", entry.kind.symbol)
+        #if STRIDE
+            case .training: shortcut("My plan", short: "Plan", entry.kind.symbol)
+            case .kit: shortcut("My kit", short: "Kit", entry.kind.symbol)
+        #else
+            case .training: shortcut("Practice", short: "Practice", entry.kind.symbol)
+            case .roll: shortcut("Roll call", short: "Roll call", entry.kind.symbol)
+        #endif
+        }
+    }
+
+    // MARK: The three slots
+
+    private func round<Top: View, Bottom: View>(
+        _ spoken: String, @ViewBuilder top: () -> Top, @ViewBuilder bottom: () -> Bottom
+    ) -> some View {
+        ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 4) {
+                top()
+                bottom()
+            }
+            .padding(.horizontal, 7)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    private func small(_ text: String) -> some View {
+        Text(text).font(.system(size: 12.5 * scale.text, weight: .semibold).width(.condensed))
+    }
+
+    /// One heavy line between the two small ones that explain it.
+    private func box<Top: View, Word: View>(
+        detail: String?, @ViewBuilder top: () -> Top, @ViewBuilder word: () -> Word
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            top()
+            word().sloped()
+            if let detail { Text(detail).font(scale.body(13)) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
-    private func shortcut(_ text: String, _ symbol: String, detail: String? = nil) -> some View {
+    private func shortcut(_ text: String, short: String, _ symbol: String, detail: String? = nil) -> some View {
         if circle {
-            ZStack {
-                AccessoryWidgetBackground()
-                if entry.kind == .training {
-                    VStack(spacing: 0) {
-                        mark
-                        #if STRIDE
-                            Text("Train").font(.caption2.bold())
-                        #else
-                            Text(text).font(.caption2.bold().width(.condensed))
-                        #endif
-                    }
-                } else {
-                    Image(systemName: symbol).font(.title3.bold())
-                }
-            }.accessibilityLabel(text)
+            round(text) { sign(symbol, 24) } bottom: { small(short) }
         } else if inline {
             Label(text, systemImage: symbol)
         } else {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    if entry.kind == .training { mark } else { Image(systemName: symbol).accessibilityHidden(true) }
-                    Text(text)
-                }.font(.headline.weight(.heavy))
-                if let detail { Text(detail).font(.caption) }
+            HStack(spacing: 8) {
+                sign(symbol, 26)
+                box(detail: detail) { EmptyView() } word: { Lettering(text, size: 27) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
         }
     }
+
+    @ViewBuilder
+    private func sign(_ symbol: String, _ side: CGFloat) -> some View {
+        Group {
+            if symbol == HockeyWidgetKind.training.symbol {
+                Image(.mark).renderingMode(.template).resizable().scaledToFit()
+            } else if symbol == Self.pin {
+                SignView(sign: .place, side: side)
+            } else {
+                Image(systemName: symbol).font(.system(size: side * 0.84, weight: .semibold))
+            }
+        }
+        .frame(width: side * 1.1, height: side)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: What they say
 
     @ViewBuilder
     private func deadline(_ clock: LockDeadline, state: GameActivity.Trip) -> some View {
         if inline {
             Text(clock.inline)
         } else if circle {
-            VStack(spacing: -1) {
-                Text(clock.compact).font(.caption2.bold())
-                Text(state.time(clock.time)).font(.headline.weight(.black).width(.condensed))
+            round(clock.inline) {
+                small(clock.compact)
+            } bottom: {
+                Lettering(Phrase(state, clock.time, period: false), size: 27)
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(clock.inline)
         } else {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(clock.title).font(.caption.bold())
-                ScoreTime(state: state, time: clock.time, size: clock.detail == nil ? 30 : 26)
-                if let detail = clock.detail { Text(detail).font(.caption2) }
+            box(detail: clock.detail) {
+                Text(clock.title).font(scale.body(12.5))
+            } word: {
+                Lettering(Phrase(state, clock.time), size: clock.detail == nil ? 38 : 30)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
         }
     }
 
@@ -91,63 +134,93 @@ struct HockeyAccessory: View {
     private func task(_ game: GlanceGame) -> some View {
         #if STRIDE
             if entry.kind == .kit {
-                let bag = entry.kitTarget == .bag
-                let state = game.state
-                let next = GameDay.remaining(state, at: entry.displayDate).first(where: { $0.target != .pack })
-                let detail = next.map {
-                    "\($0.target.label(practice: state.practice)) \(state.widgetTime($0.time, relativeTo: entry.displayDate))"
-                }
-                shortcut(bag ? "Pack my bag" : "Rink details", bag ? "bag.fill" : "mappin.and.ellipse",
-                         detail: entry.displayDate < state.countdown ? nil : detail)
+                kit(game.state)
             } else {
-                shortcut(entry.kind.title, entry.kind.symbol)
+                page
             }
         #else
             let board = WidgetBoard(game, at: entry.displayDate, accessory: true)
+            let day = TeamDay(game.state, at: entry.displayDate)
             switch board.focus {
             case .tally(let count):
-                // The smaller slots cannot fit an observation time with a count.
-                let replies = entry.displayDate < game.state.rollCall
                 if inline || circle || board.stamp == nil {
-                    let action = replies ? "Check replies" : "Check arrivals"
-                    let symbol = entry.kind == .next ? "flag.fill" : "person.3.fill"
-                    shortcut(action, symbol)
+                    // These have no room for the time of a count, so they ask for a look.
+                    check(day?.phase ?? (entry.displayDate < game.state.rollCall ? .replies : .roll))
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(verbatim: String(count.value)).font(.system(size: 25, weight: .black))
-                            Text(count.label).font(.caption.bold())
-                        }.accessibilityElement(children: .ignore).accessibilityLabel(count.headline)
-                        if let alert = board.caption { Text(alert).font(.caption2.bold()) }
-                        if let stamp = board.stamp { Text(stamp).font(.caption2) }
+                    let goalies = day?.counts?.coverage(practice: game.state.practice, atRink: day?.phase == .roll) ?? ""
+                    box(detail: board.caption ?? (goalies.isEmpty ? board.schedule : goalies)) {
+                        Text(board.stamp ?? "").font(scale.body(12.5))
+                    } word: {
+                        Lettering("\(count.value) \(count.label)", size: 24)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(count.headline)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
                 }
             case .task(let task):
-                let phase = TeamDay(game.state, at: entry.displayDate)?.phase
-                let verb = phase == .replies ? "Check replies" : phase == .roll ? "Check arrivals" : "Check team"
-                let symbol = phase == .bench ? "list.bullet" : phase == .after ? "checklist" : entry.kind.symbol
                 // A one-line prompt must not leave a stale goalie or lineup claim behind.
-                let title = (inline || circle) && board.stamp != nil ? verb : task
-                shortcut(title, symbol, detail: board.stamp ?? board.schedule)
+                if inline || circle, board.stamp != nil {
+                    check(day?.phase)
+                } else {
+                    shortcut(task, short: Self.short(day?.phase), symbol(day?.phase), detail: board.stamp ?? board.schedule)
+                }
             case .time:
-                shortcut(entry.kind.title, entry.kind.symbol)
+                page
             }
         #endif
     }
 
+    #if STRIDE
+        @ViewBuilder private func kit(_ state: GameActivity.Trip) -> some View {
+            let bag = entry.kitTarget == .bag
+            let title = bag ? "Pack my bag" : "Rink details"
+            let steps = entry.displayDate < state.countdown ? [] : GameDay.remaining(state, at: entry.displayDate)
+            let detail = steps.first { $0.target != .pack }.map {
+                "\($0.target.label(practice: state.practice)) \(state.widgetTime($0.time, relativeTo: entry.displayDate))"
+            }
+            if !inline, !circle, bag, let pack = steps.first(where: { $0.target == .pack }) {
+                box(detail: detail) {
+                    Text(title).font(scale.body(12.5))
+                } word: {
+                    Lettering(Phrase(state, pack.time), size: 30)
+                }
+            } else {
+                shortcut(title, short: bag ? "Bag" : "Rink", bag ? entry.kind.symbol : Self.pin, detail: detail)
+            }
+        }
+    #else
+        private static func short(_ phase: TeamDay.Phase?) -> String {
+            switch phase {
+            case .replies: "Replies"
+            case .roll: "Arrivals"
+            default: "Team"
+            }
+        }
+
+        private func symbol(_ phase: TeamDay.Phase?) -> String {
+            switch phase {
+            case .replies: "bell"
+            case .bench: "list.bullet"
+            default: "checklist"
+            }
+        }
+
+        private func check(_ phase: TeamDay.Phase?) -> some View {
+            shortcut("Check \(Self.short(phase).lowercased())", short: Self.short(phase), symbol(phase))
+        }
+    #endif
+
     @ViewBuilder
     private func calendar(_ state: GameActivity.Trip) -> some View {
         if circle {
-            VStack(spacing: -2) {
-                Text(state.localized(.dateTime.month(.abbreviated))).font(.caption2.bold())
-                Text(state.localized(.dateTime.day())).font(.title2.weight(.black))
-            }.accessibilityElement(children: .ignore).accessibilityLabel(state.widgetDate(state.start))
+            round(state.widgetDate(state.start)) {
+                small(state.localized(.dateTime.month(.abbreviated)))
+            } bottom: {
+                Lettering(state.localized(.dateTime.day()), size: 34)
+            }
         } else if inline {
-            Text("\(state.widgetDate(state.start)) · \(state.time(state.start))")
+            Text("\(state.widgetDate(state.start)), \(state.time(state.start))")
         } else {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(entry.schedule.enumerated()), id: \.offset) { index, game in
                     let event = game.state
                     HStack(spacing: 4) {
@@ -155,11 +228,12 @@ struct HockeyAccessory: View {
                         Spacer(minLength: 0)
                         Text(event.time(event.start)).monospacedDigit()
                     }
-                    .font(index == 0 ? .headline.weight(.heavy) : .subheadline.weight(.medium))
+                    .font(scale.body(15, index == 0 ? .heavy : .semibold))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(event.widgetDate(event.start)), \(event.time(event.start))")
                 }
             }
+            .frame(maxHeight: .infinity)
         }
     }
 }
