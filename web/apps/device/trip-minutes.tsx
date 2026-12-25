@@ -87,6 +87,7 @@ export function TravelTimes({
     >
       <div
         className="device-trip-settings__lead"
+        data-angled=""
         {...paintProps("accent")}
         data-dress=""
         data-alone={hours.length ? undefined : ""}

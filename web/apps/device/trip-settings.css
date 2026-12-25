@@ -63,8 +63,6 @@
 
   /* The field of the page. Its hours stay in sight while the minutes change. */
   .device-trip-settings__lead {
-    --cut: -5deg;
-    --tan: 0.0875;
     --rise: calc(100cqi * var(--tan));
     position: sticky;
     z-index: 2;
