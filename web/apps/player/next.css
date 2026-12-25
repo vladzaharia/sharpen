@@ -125,6 +125,17 @@
   .stride-next__leave > .button {
     padding-inline: 8px;
   }
+  .stride-next__leave > :only-child {
+    grid-column: 1 / -1;
+  }
+  /* A line's space above and below the words over the big digits: a long name
+     runs four lines deep, and a struck time is no part of the new one. */
+  .stride-next__time .ui-poster__lede {
+    margin-block: 14px;
+  }
+  .stride-next__time .ui-poster__lede:has(.stride-next__was) {
+    margin-block-end: 22px;
+  }
   /* The old time, struck out above the new one. */
   .stride-next__was {
     font: 800 2.5rem / 0.9 var(--heading);
@@ -377,7 +388,7 @@
     align-items: center;
     gap: 12px;
     min-block-size: 76px;
-    padding: 0 var(--pad-r) 0 var(--pad);
+    padding: 10px var(--pad-r) 10px var(--pad);
     background: var(--block);
     color: var(--ink);
     transform: skewY(var(--cut));
