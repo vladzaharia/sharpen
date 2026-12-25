@@ -48,7 +48,6 @@ import { fetchLeague } from "./league-changes";
 import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
 import { FailedRead, LoadingRows } from "./states";
-import { useSuspensions } from "./suspended-data";
 import { SuspensionsFact } from "./suspension-side";
 import { leagueState } from "./sync-words";
 import css from "./team.css?url";
@@ -81,16 +80,13 @@ export function TeamPane({
   const teams = useTeams();
   const query = useQuery(teamQuery(guild, teamId));
   const known = teams.data?.teams.find((team) => team.id === teamId);
-  // What waits for a ruling is part of its row, so the pane waits for it too.
-  const ruling = useSuspensions(guild, manager);
   // Its League line stands above the others, so the pane waits for that too.
   const league = useQuery({ ...fetchLeague(guild), enabled: manager });
   // Only the first answer is waited for: a refused read asks again when the pane
   // mounts, and waiting on that would unmount it and ask for ever.
   const waiting =
     manager &&
-    ((ruling.isLoading && !ruling.isFetched) ||
-      (league.isLoading && !league.isFetched) ||
+    ((league.isLoading && !league.isFetched) ||
       (teams.isLoading && !teams.isFetched));
   if (query.data && !query.isError && !waiting)
     return (

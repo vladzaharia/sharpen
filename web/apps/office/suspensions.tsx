@@ -46,13 +46,17 @@ function Who({ row, onOpen }: { row: Row; onOpen: () => void }) {
       <NameCell
         name={row.name}
         under={
-          row.appealBy ? (
-            <span className="office-discipline__warn">
-              <AppealDeadline deadline={row.appealBy} today={today} />
-            </span>
-          ) : row.appealSentOn ? (
-            `Appeal sent ${dayOfDate(row.appealSentOn, clubToday())}`
-          ) : undefined
+          <>
+            {/* The team stands here where its column has no room. */}
+            <span className="office-discipline__under-team">{row.team}</span>
+            {row.appealBy ? (
+              <span className="office-discipline__warn">
+                <AppealDeadline deadline={row.appealBy} today={today} />
+              </span>
+            ) : row.appealSentOn ? (
+              <span>{`Appeal sent ${dayOfDate(row.appealSentOn, clubToday())}`}</span>
+            ) : null}
+          </>
         }
         onOpen={onOpen}
       />

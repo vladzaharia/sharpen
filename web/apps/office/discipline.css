@@ -238,6 +238,14 @@
     font: inherit;
     font-weight: 700;
   }
+  .office-discipline__under-team {
+    display: block;
+  }
+  @container data-table (width > 40rem) {
+    .office-discipline__under-team {
+      display: none;
+    }
+  }
   /* The title keeps its line on a phone; the button's whole name is still read out. */
   @media (width < 30rem) {
     .office-discipline__more {

@@ -79,6 +79,14 @@
     overflow-wrap: anywhere;
   }
 
+  /* The end of a row that is still being read. */
+  .office-team__coming {
+    display: inline-block;
+    inline-size: 2ch;
+    block-size: 1lh;
+    vertical-align: top;
+  }
+
   .office-team__film .notice {
     display: flex;
     align-items: center;

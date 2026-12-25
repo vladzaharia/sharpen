@@ -23,9 +23,13 @@ type TeamChoice = { id: string; name: string };
 /** What stands at the end of a team's Suspensions row: a league change to decide, else who sits out. */
 export function SuspensionsFact({ teamId }: { teamId: string }) {
   const { guild, manager } = useWorkspace();
-  const { data } = useSuspensions(guild, manager);
+  const { data, isLoading } = useSuspensions(guild, manager);
   const today = useRinkDay(undefined, undefined);
-  if (!data) return null;
+  // Still being read: its place is kept, so nothing in the row moves.
+  if (!data)
+    return isLoading ? (
+      <span className="office-team__coming" aria-hidden="true" />
+    ) : null;
   const changes = (data.changes ?? []).filter((row) =>
     row.teamIds.includes(teamId),
   );
