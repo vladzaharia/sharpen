@@ -19,6 +19,7 @@ import { officePaths, operatorPaths } from "./office-pages.mjs";
 import {
   gamesPayload,
   guildId,
+  homePayload,
   mePayload,
   seasons,
 } from "./player-checks/fixture.mjs";
@@ -294,7 +295,7 @@ async function quiet(page, pending) {
 async function visit(
   browser,
   engine,
-  { places, app, ahead, failed, plan, ice, goals },
+  { places, app, ahead, failed, plan, ice, goals, unteamed },
 ) {
   const context = await browser.newContext({
     viewport: shots[0],
@@ -332,6 +333,34 @@ async function visit(
           ),
         }),
     );
+  // A player with no team has the teams to ask under the heading of Next.
+  if (unteamed) {
+    const answer = (path, json) =>
+      page.route(
+        (url) => url.origin === origin && url.pathname === path,
+        (route) =>
+          route.fulfill({
+            json: { csrf: "csrf", guildId: "100000000000000002", ...json },
+          }),
+      );
+    await answer("/api/player", {
+      ...homePayload("quiet", PINNED_NOW),
+      hero: null,
+      stream: [],
+      sharpening: [],
+      teams: [],
+    });
+    await answer("/api/player/me", { ...mePayload(), teams: [] });
+    await answer("/api/player/join", {
+      teams: mePayload().teams.map(({ id, name }) => ({
+        id,
+        name,
+        logo: null,
+        canAsk: true,
+      })),
+      request: null,
+    });
+  }
   if (goals)
     await page.route(
       (url) =>
@@ -568,6 +597,12 @@ for (const [engine, type] of engines) {
     places: ["/apps/gameday/team/blocked"].filter(
       (path) => !only || path.includes(only),
     ),
+  });
+  jobs.push({
+    app: "stride",
+    ahead: false,
+    unteamed: true,
+    places: ["/apps/player"].filter((path) => !only || path.includes(only)),
   });
   // A filter that names no page would pass without having tested anything.
   assert.ok(

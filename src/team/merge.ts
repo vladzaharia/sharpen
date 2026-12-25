@@ -140,6 +140,8 @@ const ROWS: Spec[] = [
   // review_flags (Ignore, Keep) are not moved: they describe the account's old person, who stays as the
   // tombstone, and they would hide the league player.
   { table: "suspensions", column: "person_id", key: ["id"] },
+  { table: "join_requests", column: "person_id", key: ["id"] },
+  { table: "join_requests", column: "answered_by", key: ["id"], remap: true },
   { table: "suspension_games", column: "person_id", key: ["game_id"] },
   // Entered or uploaded penalties follow the person; a league penalty names its player and moves with the link. The
   // early warnings (`discipline_events`) are not in this list: `recountMoved` re-keys them to follow the penalties, then evaluates both people. An event the player already had in the same game stays theirs; the moved one is kept in `dropped` for Unlink.
@@ -275,6 +277,7 @@ const KINDS = [
   ["subs", "sub", "subs"],
   ["subRequests", "sub request", "sub requests"],
   ["goals", "season goal", "season goals"],
+  ["joins", "join request", "join requests"],
   ["phones", "phone number", "phone numbers"],
   ["prefs", "preference", "preferences"],
 ] as const;
@@ -309,6 +312,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   sub_ask_people: "subRequests",
   sub_ask_sends: "subRequests",
   season_goals: "goals",
+  join_requests: "joins",
   person_phones: "phones",
   player_prefs: "prefs",
 };

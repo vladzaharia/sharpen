@@ -142,8 +142,17 @@ export function pressMessage(
   return { address, first };
 }
 
+/** The alarm runs on servers without the team part too: they have no such table. */
+const installed = (sql: Sql) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'message_days'",
+    )
+    .toArray().length > 0;
+
 /** Run by the alarm: nothing about a day outlives it. */
 export function forgetOldMessages(sql: Sql, now: number) {
+  if (!installed(sql)) return;
   sql.exec(
     "DELETE FROM message_marks WHERE day IN (SELECT day FROM message_days WHERE ends_at <= ?)",
     now,
@@ -151,9 +160,11 @@ export function forgetOldMessages(sql: Sql, now: number) {
   sql.exec("DELETE FROM message_days WHERE ends_at <= ?", now);
 }
 
-export const oldMessagesWake = (sql: Sql) =>
-  sql
+export function oldMessagesWake(sql: Sql) {
+  if (!installed(sql)) return null;
+  return sql
     .exec<{ next: number | null }>(
       "SELECT MIN(ends_at) AS next FROM message_days",
     )
     .one().next;
+}

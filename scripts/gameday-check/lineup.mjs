@@ -531,7 +531,7 @@ export async function run(h, size) {
     ]);
     await own.getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: "Add game" }).click();
-    await page.getByRole("dialog", { name: "Add game" }).waitFor();
+    await layer(t, "Add game").waitFor();
     await noOverflow(t, "game's own buttons");
     await t.context.close();
   }

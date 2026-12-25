@@ -12,7 +12,7 @@
  * Kinds: ticket, stubs, sentence, sheet, view, form, refusal, alert, jobs. A refusal is made with `refuse`
  * (`refusals.ts`), which knows the next step. A button's emoji comes from the action map, by its custom id.
  */
-import { REVIEWS } from "../copy";
+import { JOIN_ACCEPT, JOIN_DECLINE, REVIEWS } from "../copy";
 import {
   actionEmoji,
   built,
@@ -281,6 +281,8 @@ export const ACTIONS = {
   bymember: ["By member", "plain"],
   askdone: ["Done", "yes"],
   askno: ["Dismiss", "plain"],
+  accept: [JOIN_ACCEPT, "yes"],
+  decline: [JOIN_DECLINE, "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

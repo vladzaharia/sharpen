@@ -1,0 +1,29 @@
+@layer screens {
+  .office-asked {
+    container-type: inline-size;
+    margin-block-end: 24px;
+  }
+  .office-asked ul {
+    margin: 0;
+    padding: 0;
+  }
+  .office-asked .ui-fault__do {
+    align-items: center;
+  }
+  .office-asked .field {
+    margin: 0;
+    inline-size: 11rem;
+  }
+  /* Narrow: the name of the roster takes its own line, the answers share one. */
+  @container (max-width: 640px) {
+    .office-asked .ui-fault__do {
+      inline-size: 100%;
+    }
+    .office-asked .field {
+      inline-size: 100%;
+    }
+    .office-asked .ui-fault__do > .button {
+      flex: 1;
+    }
+  }
+}
