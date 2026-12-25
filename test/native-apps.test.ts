@@ -287,3 +287,20 @@ describe("verified app domains", () => {
     }
   });
 });
+
+describe("a link shared from a pane", () => {
+  it.each([
+    "/apps/player/games/0b6f8a3e-7c1d-4a2b-9f4e-1a2b3c4d5e6f?detail=replies",
+    "/apps/gameday/team/calendar?replies=event-1",
+    "/apps/gameday/team/players?detail=asks",
+    "/apps/gameday/team/subs?player=person-1",
+    "/games/game-1?detail=result",
+    "/league?part=review&change=change-1",
+  ])("opens the same pane: %s", (path) => {
+    const page = devicePage(new URL(path, CANONICAL_ORIGIN));
+    const next = new URL(page?.next ?? "/", CANONICAL_ORIGIN);
+    const asked = new URL(path, CANONICAL_ORIGIN);
+    expect(next.pathname).toBe(asked.pathname);
+    expect([...next.searchParams]).toEqual([...asked.searchParams]);
+  });
+});

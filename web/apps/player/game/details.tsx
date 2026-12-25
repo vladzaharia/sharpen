@@ -10,6 +10,7 @@ import { useWorkspace } from "../../../workspace";
 import { calendarTime } from "../../calendar/dates";
 import { PhoneButton } from "../../device/phone";
 import { PlayerCoach } from "../../hone/entry";
+import { SHARED } from "../../page-actions";
 import { RulebookLink } from "../../rulebook-link";
 import { AfterEvent } from "../after";
 import { meQuery } from "../api";
@@ -58,6 +59,7 @@ export function Details({
       : null;
   return (
     <Task
+      {...SHARED}
       title="Details"
       paint="accent"
       fact={dateShort(game.startsAt, game.timeZone)}

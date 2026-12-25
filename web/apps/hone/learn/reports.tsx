@@ -1,5 +1,5 @@
 import { ArrowRight, Play } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import {
   Button,
   Empty,
@@ -14,7 +14,6 @@ import {
 import { MANAGE_FILM } from "../../../../src/copy";
 import {
   exampleFor,
-  lessons,
   type PracticeSubject,
   profileKey,
   profiles,
@@ -33,11 +32,13 @@ import { plural } from "../../../team/format";
 import { sampleScope } from "../card";
 import { clubDates, clubDay } from "../club-zone";
 import { iceTime } from "../data";
-import { Development } from "../development";
 import { personalIce } from "../ice/model";
 import { opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import { coachingSetup } from "../training-choice";
+import { Bare, Coaching, NoFilm } from "./coaching";
+import { FilmCoaching } from "./film-coaching";
+import { Choose } from "./frame";
 import { SkillLinks } from "./ice";
 import { Recordings } from "./recordings";
 import type { Props } from "./types";
@@ -246,44 +247,37 @@ function Lesson({
   caption,
   measure,
   selection,
-  f,
 }: {
   i: number;
   detail: string;
-  title: ReactNode;
+  title: string;
   cue: string;
   caption: string;
   measure?: string;
   selection: Selection;
-  f?: Finding;
 }) {
   const {
     subject,
-    date,
-    props: { go, examples, data },
+    props: { go, data },
   } = selection;
   const net = detail.endsWith("g");
   const x = previewDrill(i, { count: Number(detail[0]), net });
   const path = relatedSkill(i, net);
-  const moment = f && exampleFor(f);
-  const card = f
-    ? opportunityFor(data, subject, f.key, date?.id)
-    : subject.kind === "personal" &&
-      data.learning?.cards.find(
-        (c) =>
-          c.source === "report" &&
-          c.samples[0]?.game === selection.recap?.gameId,
-      );
+  const card =
+    subject.kind === "personal" &&
+    data.learning?.cards.find(
+      (c) =>
+        c.source === "report" && c.samples[0]?.game === selection.recap?.gameId,
+    );
   if (!x) return null;
   return (
     <div className="hp-columns">
       <Panel className="hl-session">
         <div className="hl-heading">
           <div>
-            {typeof title === "string" ? <h2>{title}</h2> : title}
+            <h2>{title}</h2>
             {caption && <span className="hone-meta">{caption}</span>}
           </div>
-          {f && <strong>{count(f)}</strong>}
         </div>
         <p>{cue}</p>
         <div className="hone-exercise">
@@ -305,21 +299,6 @@ function Lesson({
           {card && (
             <Button onClick={() => go("focus", card.id)}>
               {selection.props.staff ? "Game focus" : "My focus"}
-            </Button>
-          )}
-          {f && (
-            <Button
-              onClick={() =>
-                examples({
-                  name: "film",
-                  subject,
-                  key: f.key,
-                  game: date?.id,
-                  ...moment,
-                })
-              }
-            >
-              {moment ? "Watch clip" : "History"}
             </Button>
           )}
         </div>
@@ -361,65 +340,6 @@ function RecapFocus({
     />
   );
 }
-function Coaching({ selection }: { selection: Selection }) {
-  const {
-    findings,
-    recap,
-    date,
-    props: { change, filters },
-  } = selection;
-  const picks = lessons(findings);
-  const pick = picks.find(({ f }) => f.key === filters.topic) ?? picks[0];
-  if (!pick)
-    return (
-      recap && (
-        <>
-          <div className="hp-line">
-            <h2>From game film</h2>
-            <ReviewLink {...selection} />
-          </div>
-          <RecapFocus selection={selection} recap={recap} />
-        </>
-      )
-    );
-  const { f, setup, missed } = pick;
-  const topic = topics[f.key];
-  return (
-    <>
-      <div className="hp-line">
-        <h2>{missed > 0 ? "Next adjustment" : "Repeat"}</h2>
-        <ReviewLink {...selection} />
-      </div>
-      <Lesson
-        i={setup.i}
-        detail={setup.detail}
-        selection={selection}
-        title={
-          picks.length > 1 ? (
-            <Field label="Focus">
-              <Options
-                options={picks.map((item) => ({
-                  id: item.f.key,
-                  name: topics[item.f.key].name,
-                }))}
-                value={f.key}
-                onChange={(e) =>
-                  change({ ...filters, topic: e.currentTarget.value })
-                }
-              />
-            </Field>
-          ) : (
-            topic.name
-          )
-        }
-        cue={topic.action}
-        caption={sampleScope(f, !date)}
-        f={f}
-      />
-    </>
-  );
-}
-
 export function reportScope(props: Props) {
   const { data, staff, filters, change, page, detail, busy } = props;
   const goalies =
@@ -472,7 +392,7 @@ export function reportScope(props: Props) {
   const picker =
     !personal &&
     options.length > 1 &&
-    (staff && page !== "coaching" ? (
+    (staff ? (
       <SelectField
         label="Team or player"
         disabled={busy}
@@ -481,7 +401,7 @@ export function reportScope(props: Props) {
         onValueChange={(subject) => change({ subject })}
       />
     ) : (
-      <Field label={staff ? "Team or player" : "Review"}>
+      <Field label="Review">
         <Options
           options={options}
           disabled={busy}
@@ -490,7 +410,7 @@ export function reportScope(props: Props) {
         />
       </Field>
     ));
-  return { key, archive, subject, goalies, picker, team };
+  return { key, archive, subject, goalies, options, picker, team };
 }
 
 // Don't truncate the date picker with the same opponent on every row.
@@ -504,6 +424,144 @@ function footageOptions(dates: { id: string; at: number; title: string }[]) {
   }));
 }
 
+/** What to practice: the habit that film shows, or a drill to start with. */
+export function CoachingPage({
+  scope,
+  positions,
+  root,
+  ...props
+}: Props & {
+  scope: ReturnType<typeof reportScope>;
+  positions?: ReactNode;
+  root?: RefObject<HTMLDivElement | null>;
+}) {
+  const { data, staff, filters, change, busy } = props;
+  const { key, archive, subject, goalies, options } = scope;
+  const sessions = data.scrimmages?.sessions ?? [];
+  const footage = (
+    none: string,
+    list: { id: string; at: number; title: string }[],
+    subject = key,
+  ) => (
+    <Choose
+      label="Footage"
+      busy={busy}
+      options={[{ id: "", name: none }, ...footageOptions(list)]}
+      value={filters.game ?? ""}
+      onPick={(game) => change({ subject, game: game || undefined })}
+    />
+  );
+  const choices = (dates?: ReactNode) =>
+    (positions || options.length > 1 || dates) && (
+      <fieldset className="hl-choices" disabled={busy}>
+        {positions}
+        {options.length > 1 && (
+          <Choose
+            label={staff ? "Team or player" : "Review"}
+            busy={busy}
+            options={options}
+            value={key ?? ""}
+            onPick={(subject) => change({ subject })}
+          />
+        )}
+        {dates}
+      </fieldset>
+    );
+  const dated = sessions.find((s) => scrimmageKey(s.date) === filters.game);
+  if (
+    archive &&
+    key === "recordings" &&
+    (!filters.game || dated) &&
+    !filters.topic
+  )
+    return (
+      <FilmCoaching
+        root={root}
+        props={props}
+        session={dated}
+        choices={choices(
+          sessions.length > 1 &&
+            footage(
+              "Suggested",
+              sessions.map((s) => ({
+                id: scrimmageKey(s.date),
+                at: s.startsAt,
+                title: s.opponent,
+              })),
+            ),
+        )}
+      />
+    );
+  if (!subject)
+    return (
+      <NoFilm
+        root={root}
+        props={props}
+        choices={choices()}
+        goalies={goalies}
+        stale={!!(filters.subject || filters.game || filters.topic)}
+      />
+    );
+  const result = sample(subject, filters.game);
+  const { dates, date, findings, recap } = result;
+  const selection = {
+    ...result,
+    subject:
+      subject.subject.kind === "team"
+        ? { kind: "team" as const, group: true as const }
+        : subject.subject,
+    props,
+  };
+  const page = {
+    root,
+    choices: choices(
+      dates.length > 0 && footage("All dates", dates, profileKey(subject)),
+    ),
+  };
+  if ((filters.game && !date) || (filters.topic && !findings.length))
+    return (
+      <Bare
+        {...page}
+        props={props}
+        says="Recording unavailable"
+        action={
+          <Button
+            variant="primary"
+            size="big"
+            wide
+            disabled={busy}
+            onClick={() => change({ subject: profileKey(subject) })}
+          >
+            All dates
+          </Button>
+        }
+      />
+    );
+  const session =
+    !findings.length && !goalies && recap
+      ? linkedSession(props, recap)
+      : undefined;
+  if (session && recap)
+    return (
+      <FilmCoaching
+        {...page}
+        props={props}
+        session={session}
+        recap={{ recap, selection }}
+        reviews={date ? [recap] : subject.reviews}
+        history={
+          date
+            ? undefined
+            : subject.reviews
+                .flatMap((r) => linkedSession(props, r) ?? [])
+                .sort((a, b) => b.startsAt - a.startsAt)
+        }
+        review={<ReviewLink {...selection} date={date} />}
+      />
+    );
+  return <Coaching {...page} selection={selection} />;
+}
+
 export function Reports({
   heading,
   scope,
@@ -515,91 +573,19 @@ export function Reports({
   const { data, staff, go, filters, change, page, busy } = props;
   const { key, archive, subject, goalies, picker } = scope;
   if (!data.hone || !data.plus) return heading;
-  const sessions = data.scrimmages?.sessions ?? [];
-  const coaching = page === "coaching";
-  const dated =
-    coaching && sessions.find((s) => scrimmageKey(s.date) === filters.game);
-  if (
-    archive &&
-    key === "recordings" &&
-    (!filters.game || dated) &&
-    !filters.topic
-  ) {
+  if (archive && key === "recordings" && !filters.game && !filters.topic) {
     return (
       <>
         <div className="hl-report-head">
           {heading}
-          <div className="hp-fields hl-filters">
-            {picker}
-            {coaching && sessions.length > 1 && (
-              <Field label="Footage">
-                <Options
-                  disabled={busy}
-                  value={filters.game ?? ""}
-                  empty="Suggested"
-                  options={footageOptions(
-                    sessions.map((s) => ({
-                      id: scrimmageKey(s.date),
-                      at: s.startsAt,
-                      title: s.opponent,
-                    })),
-                  )}
-                  onChange={(e) =>
-                    change({
-                      subject: key,
-                      game: e.currentTarget.value || undefined,
-                    })
-                  }
-                />
-              </Field>
-            )}
-          </div>
+          <div className="hp-fields hl-filters">{picker}</div>
         </div>
-        <Recordings props={props} session={dated || undefined} />
+        <Recordings props={props} />
       </>
     );
   }
   if (!subject) {
     const stale = filters.subject || filters.game || filters.topic;
-    if (!stale && !staff) {
-      const training = (
-        <div className="hone-column">
-          <Development {...props} />
-        </div>
-      );
-      return (
-        <>
-          {heading}
-          <div className="hp-columns">
-            {coaching && training}
-            <section className="hone-stack">
-              <Empty
-                action={
-                  goalies ? (
-                    <Button onClick={() => go("ice")}>Open ice</Button>
-                  ) : (
-                    <Button onClick={() => go("onice")}>OnIce sessions</Button>
-                  )
-                }
-              >
-                {goalies
-                  ? "No goalie footage reviewed."
-                  : "No observations yet."}
-              </Empty>
-              {coaching && (
-                <Button onClick={() => go("onice", "skills")}>
-                  All skills
-                </Button>
-              )}
-              {data.replays?.length ? (
-                <Button onClick={() => go("replays")}>Game replays</Button>
-              ) : null}
-            </section>
-            {!coaching && training}
-          </div>
-        </>
-      );
-    }
     return (
       <>
         {heading}
@@ -694,7 +680,7 @@ export function Reports({
           session={session}
           reviews={date ? [recap] : subject.reviews}
           history={
-            !date && (archive || page === "coaching")
+            !date && archive
               ? subject.reviews
                   .flatMap((r) => linkedSession(props, r) ?? [])
                   .sort((a, b) => b.startsAt - a.startsAt)
@@ -705,8 +691,6 @@ export function Reports({
         />
       ) : !findings.length && !recap ? (
         <Empty>No clear observations.</Empty>
-      ) : page === "coaching" ? (
-        <Coaching selection={selection} />
       ) : (
         <Readings selection={selection} />
       )}

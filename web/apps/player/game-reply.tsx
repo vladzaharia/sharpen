@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TIMING_CHOICES } from "../../../src/copy";
 import { Task } from "../../shell/side";
 import { Button, Form, SelectField, TextArea } from "../../ui";
+import { SHARED } from "../page-actions";
 import { useTeamText } from "../team-text";
 import type { PlayerGameRow, Timing } from "./api";
 import { useWrite } from "./shared";
@@ -12,9 +13,12 @@ export const timingOf = (late: boolean, early: boolean): Timing =>
 export function NoteModal({
   row,
   onClose,
+  addressed,
 }: {
   row: PlayerGameRow;
   onClose: () => void;
+  /** The note stands in the address. */
+  addressed?: boolean;
 }) {
   const { busy, write } = useWrite();
   const sharing = useTeamText();
@@ -33,6 +37,7 @@ export function NoteModal({
   const removing = !!row.mine?.note && !note.trim();
   return (
     <Task
+      {...(addressed && SHARED)}
       title={row.mine?.note ? "Edit note" : "Add note"}
       onClose={onClose}
       busy={busy !== null}
