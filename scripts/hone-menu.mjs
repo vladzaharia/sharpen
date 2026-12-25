@@ -199,3 +199,41 @@ export async function addExercise(page, title) {
     .click();
   await picker.waitFor({ state: "detached" });
 }
+
+/** Where the main action sits in the page, so that a saved press can be shown not to move it.
+ * @param {import("playwright-core").Page} page */
+export const mainPlace = (page) =>
+  page.locator(".hone-workout__main .button").evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    return [box.x + scrollX, box.y + scrollY, box.width, box.height].map(
+      Math.round,
+    );
+  });
+
+/** At 360 by 640 the main action can be brought into view, and nothing lies over a control of the
+ * workout. The window is put back as it was.
+ * @param {import("playwright-core").Page} page @param {string} state */
+export async function reached(page, state) {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 640 });
+  const covered = await page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        ".hone-workout__main button, .hone-workout__small button, .hone-workout__tiles button",
+      ),
+    ]
+      .filter((button) => {
+        button.scrollIntoView({ block: "center", inline: "nearest" });
+        const box = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
+        return !button.contains(hit);
+      })
+      .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+  );
+  assert.deepEqual(covered, [], `${state}: a control is covered`);
+  assert.equal(await page.locator(".hone-workout__main .button").count(), 1);
+  if (size) await page.setViewportSize(size);
+}

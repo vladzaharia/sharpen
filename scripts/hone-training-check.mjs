@@ -9,7 +9,9 @@ import {
   hubHeading,
   inMore,
   libraryRow,
+  mainPlace,
   openDoor,
+  reached,
   setDone,
   setGoalie,
   setTile,
@@ -1034,17 +1036,23 @@ export function checkWorkout(capture) {
     const row = "Set 1 · Bodyweight squat · ";
     await field(`${row}lb`).fill("14.5");
     await field(`${row}reps`).fill("9");
+    await reached(page, "running");
+    const place = await mainPlace(page);
     // From the keyboard, the focus stays on the main action while each press is saved.
     await button("Set done").press("Enter");
     await button("Undo set 1 · Bodyweight squat").waitFor();
     await focusOn(page, "Go now");
+    assert.deepEqual(await mainPlace(page), place, "nothing jumps into a rest");
+    await reached(page, "resting");
     await button("15 s rest").click();
     // A press does not wait for a disabled button: the rest is saved first.
     await button("Go now").and(page.locator(":enabled")).press("Enter");
     await focusOn(page, "Set done");
+    assert.deepEqual(await mainPlace(page), place, "nor out of it");
     await inMore(page, "Pause workout");
     await button("Resume").waitFor();
     assert.equal(await button("Set done").count(), 0);
+    await reached(page, "paused");
     const first = setTile(page, 1, "Bodyweight squat");
     const kept = "Set 1 · Bodyweight squat · 9 reps · 14.5 lb · Working · done";
     await page.reload();
