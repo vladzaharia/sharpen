@@ -11,7 +11,6 @@ import {
   PHONE_SAVED_YOURS,
   PHONE_SET_TITLE,
   PHONE_WHO,
-  runningLateWords,
   TEST_DM,
   testDmWait,
   yesWords,
@@ -29,7 +28,6 @@ import {
 } from "../discord/parts";
 import {
   escapeMarkdown,
-  escapeText,
   keepOrder,
   richMessage,
   webUrl,
@@ -45,15 +43,13 @@ import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import { capital, dayAndTime } from "../sharpening/words";
 import type { Answer, AnswerRow } from "./availability";
-import { isLate, leavesEarly } from "./availability";
 import { type CardGame, gameName, versus } from "./card";
 import type { Duty } from "./duties";
 import { meId, myGamesId } from "./my-games";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
-import { gameKitLine } from "./place";
 import { reminderIds } from "./reminders";
 import type { TeamRoom } from "./rink/room";
-import { privatePlaceLine, roomButtons, roomEntry } from "./rink/room-controls";
+import { roomEntry } from "./rink/room-controls";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
 import { movedTo, movedWords, offWords } from "./ticket/changed";
 import {
@@ -73,8 +69,8 @@ const STATES: Record<Answer, [EmojiName, string]> = {
   out: ["answer_out", "You're out"],
 };
 
-const GREY = 0x747f8d;
-const AMBER = 0xdb8e3c;
+const _GREY = 0x747f8d;
+const _AMBER = 0xdb8e3c;
 
 export const dmId = (guildId: string, subject: string, action: string) =>
   `tm:dm:${guildId}:${subject}:${action}`;

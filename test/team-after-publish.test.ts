@@ -6,7 +6,6 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { moduleWake } from "../src/core/delivery";
 import type { Core, Module, Post } from "../src/core/module";
-import { jerseyEmoji } from "../src/emojis";
 import {
   ALERT_POSTS,
   alertRef,
@@ -553,7 +552,7 @@ describe("over the maximum", () => {
       saveGameSettings(sql, "t1", { min_dressed: 4, max_skaters: 8 }),
     );
     const g = await game();
-    const ids = await players(g, ...tenth);
+    const _ids = await players(g, ...tenth);
     await open(g);
     await send(
       click(`tm:game:${g}:scratch:${(await roster(g))?.revision}`, captain),

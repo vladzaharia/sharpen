@@ -975,7 +975,7 @@ const dmGame = {
   rink: "",
   locker_room: "",
 } as Parameters<typeof movedMessage>[0];
-const waiting = {
+const _waiting = {
   status: "in",
   timing: "on_time",
   note: "",

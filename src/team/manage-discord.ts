@@ -28,8 +28,6 @@ import {
   PLAYER_NAME_MAX,
   PLAYER_REMOVE,
   PLAYER_REMOVED,
-  PUBLISH_ANYWAY,
-  PUBLISH_ANYWAY_ASK,
   removePlayerTitle,
   resultAction,
   SYNC_NOW,
@@ -62,7 +60,6 @@ import {
   GAME_SQL,
   gameExtrasRows,
   gameName,
-  lineupLines,
   lineupState,
   people,
   rankRoles,
@@ -79,12 +76,7 @@ import {
   skippedDuties,
 } from "./duties";
 import { applyDutyPick, dutyVersion, dutyWord } from "./duties-discord";
-import {
-  type IssuesError,
-  type PublishGate,
-  PublishIssuesError,
-  publishIssues,
-} from "./eligibility";
+import { type IssuesError } from "./eligibility";
 import { captainSeat, standing } from "./game-discord";
 import {
   applyGamedayOp,
@@ -108,36 +100,17 @@ import { ISSUE_EMOJI, issueLines, issuesLine } from "./issues-view";
 import { effectiveScope } from "./league/jobs";
 import { leagueFeatures } from "./league/offer";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
-import { onIce, sameSpot } from "./lineup-slots";
 import {
   addManualPlayer,
   removable,
   removeManualPlayer,
 } from "./manual-player";
-import { queueLineupChanged } from "./nudges";
-import { cardPostId, quietTimes, settingsOf } from "./posts";
+import { settingsOf } from "./posts";
 import { enterResult, mayEnterResult, resultLineOf } from "./result";
-import {
-  ensureRoster,
-  isPositionsNote,
-  moveSlot,
-  overMaximum,
-  publishFill,
-  publishRoster,
-  type Roster,
-  readRoster,
-  rebuildRoster,
-  SCRATCH,
-  SPARE,
-  scratchSlots,
-  slotKind,
-  slotWords,
-  stagedChanges,
-} from "./roster";
+import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions } from "./smartmatch/method";
 import { subsRow } from "./subs-discord";
-import { quietAdjust } from "./timing";
 import {
   benchCount,
   moveIn,
