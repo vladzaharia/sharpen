@@ -15,6 +15,7 @@ import vision
 from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
+from vision import numbers
 
 from . import cache, evidence, stills, weights
 from .citations import annotate
@@ -244,6 +245,7 @@ def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Recor
     usage = Usage()
     archive = OwnArchive(root / "out" / "replay")
     weights.forget()
+    numbers.forget()
     os.environ["HONE_MODELS"] = str(root / "weights")
     try:
         return _run(root, job, usage, gate, archive)

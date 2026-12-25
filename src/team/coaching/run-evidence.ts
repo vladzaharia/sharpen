@@ -54,6 +54,8 @@ const model = /^[a-z0-9][a-z0-9.-]{0,39}$/;
 const versionParts: Record<string, RegExp> = {
   // Every part the store may hand a model to, as weights.json names them.
   ...Object.fromEntries(Object.keys(weights).map((part) => [part, sha])),
+  // The number reader that reached its time and read no further.
+  "numbers-stopped": sha,
   prompts: sha,
   topics: sha,
   rules: sha,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from . import numbers
 from .detection import Box, Player
@@ -38,6 +38,7 @@ def attach(
     readings: dict[Box, Vote],
     proposals: list[Box],
     due: bool = True,
+    clipped: Sequence[Box] = (),
 ) -> None:
     """Add only legible raw impressions on primary skaters. Never propagate through a gap.
 
@@ -47,11 +48,12 @@ def attach(
 
     With the store's two readers, their one sure read says the number in place of
     all that, and whoever is shared or hidden behind another has none. They are
-    asked only when a look is `due`; the others have no number.
+    asked only when a look is `due`; the others have no number. `clipped` skaters
+    hide whoever is behind them, for those readers only.
     """
     reader = numbers.reader()
     said = None
-    if reader is not None and reader.working:
+    if reader is not None and not reader.failed:
         if not due:
             for player in players:
                 player.number = None
@@ -61,7 +63,7 @@ def attach(
             for p in players
             if p.native_box is not None and not p.shared and _complete(frame, p.native_box)
         ]
-        said = reader.look(frame, clear, proposals)
+        said = reader.look(frame, clear, [*proposals, *clipped])
     for player in players:
         box = player.native_box
         if box is None:

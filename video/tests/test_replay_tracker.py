@@ -470,6 +470,27 @@ class TrackerTests(ReplayTests):
                 numbers = [p.number for p in sample.players.values()]
                 self.assertEqual(numbers, [None if mixed else "37"])
 
+    def test_a_review_asks_once_a_second_and_the_old_reader_only_without_the_new(self) -> None:
+        self.source.restrict(0, 60)
+        self.source.review_prints = True
+        for reading, old in ((Mock(failed=False), 0), (Mock(failed=True), 8), (None, 8)):
+            player = Player((50, 60, 20, 40), (30, 50, 60), None, None, 1.0)
+            player.native_box = self.contact.box
+            film = iter([(i * 6, self.native) for i in range(8)])
+            with (
+                self.subTest(old=old, new=reading is not None),
+                patch.object(tracking.numbers, "reader", return_value=reading),
+                patch.object(tracking, "Reader"),
+                patch.object(impressions, "inspect", return_value={}) as inspect,
+                patch.object(impressions, "attach") as attach,
+                patch.object(tracking, "decode", return_value=(frame for frame in film)),
+                patch.object(panorama, "players", return_value=[player]),
+            ):
+                list(tracking.scan(self.source, Mock(), None))
+                due = [c.args[4] for c in attach.call_args_list]
+                self.assertEqual(due, [True, False, False, False, False, True, False, False])
+                self.assertEqual(inspect.call_count, old)
+
     def test_a_scan_hands_out_the_ends_of_its_paths_when_the_film_is_over(self) -> None:
         self.source.replay_tracking = True
         self.source.restrict(0, 60)

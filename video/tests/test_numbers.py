@@ -216,19 +216,43 @@ class NumberTests(unittest.TestCase):
         with patch.object(numbers, "reader", return_value=both):
             impressions.attach(PICTURE, [p], {}, [BOX])
             impressions.attach(PICTURE.copy(), [p], {}, [BOX])
-        self.assertEqual((p.number, both.working, first.forward.call_count), ("12", False, 1))
+        self.assertEqual((p.number, both.failed, first.forward.call_count), ("12", True, 1))
         both.named()
         self.assertEqual(weights.ran(), {})
 
-    def test_past_the_time_for_reading_no_more_is_read(self) -> None:
-        first = net(chance(37, 0.99))
-        both = numbers.Numbers(first, net(chance(37, 0.99)), [("numbers", "a" * 64)])
+    def test_past_the_time_what_waits_is_read_and_reading_stops(self) -> None:
+        first, second = net(chance(37, 0.99)), net(chance(37, 0.99))
+        both = numbers.Numbers(first, second, [("numbers", "a" * 64)])
+        told: list[object] = []
+        both.ask(PICTURE, [BOX], [BOX], lambda box, said: told.append(box))
         with patch.object(numbers, "LIMIT", -1.0):
-            self.assertIsNone(both.look(PICTURE, [BOX], [BOX]))
-        self.assertIsNone(both.look(PICTURE.copy(), [BOX], [BOX]))
-        self.assertEqual(first.forward.call_count, 1)
+            both.ask(PICTURE.copy(), [BOX], [BOX], lambda box, said: told.append(box))
+            p = player()
+            with patch.object(numbers, "reader", return_value=both):
+                impressions.attach(PICTURE.copy(), [p], {}, [BOX])
+        self.assertEqual((told, second.forward.call_count, p.number), ([BOX], 1, None))
+        self.assertEqual((both.stopped, both.failed, first.forward.call_count), (True, False, 1))
         both.named()
-        self.assertEqual(weights.ran(), {})
+        self.assertEqual(weights.ran(), {"numbers": "a" * 64, "numbers-stopped": "a" * 64})
+
+    def test_a_rested_skater_is_still_read_for_the_review(self) -> None:
+        both = numbers.Numbers(net(chance(37, 0.999)), net(chance(37, 0.999)))
+        pace = numbers.Pace()
+        for at, picture in ((0.0, PICTURE.copy()), (0.2, PICTURE)):
+            pace.look(both, picture, at, [BOX], [BOX], False, lambda *_: None)
+            both.flush()
+        self.assertEqual(list(both.look(PICTURE, [BOX], [BOX]) or {}), [BOX])
+
+    def test_of_reads_within_three_tenths_only_the_surest_counts(self) -> None:
+        seen = numbers._Seen()
+        for at, odds in ((0.0, 1.0), (0.2, 2.0), (0.4, 1.5), (0.5, 1.0)):
+            seen.add(at, 37, odds)
+        self.assertEqual(seen.sums, {37: 3.0})
+
+    def test_without_the_files_a_cut_off_box_changes_nothing(self) -> None:
+        p = player()
+        impressions.attach(PICTURE, [p], {}, [BOX], True, [(100, 130, 60, 100), BOX])
+        self.assertEqual(p.number, "12")
 
     def paced(self, looks: list[list[Box]], p: float = 0.999, cut: int = -1) -> list[list[Box]]:
         """The boxes read in each of these looks, 0.2 s apart."""

@@ -179,7 +179,8 @@ def ready(root: Path, name: str) -> Model | None:
 
 def opened(name: str, sha: str | None) -> None:
     """Said by the one that opened a model, after its first good look. None: the image's."""
-    if name in PARTS and sha:
+    # "numbers-stopped": the number reader reached its time and read no further.
+    if name in (*PARTS, "numbers-stopped") and sha:
         _ran[name] = sha
 
 

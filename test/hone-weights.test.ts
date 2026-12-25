@@ -67,6 +67,9 @@ describe("handing model files to the container", () => {
     expect(validVersions(versions)).toBe(true);
     for (const part of Object.keys(manifest))
       expect(validVersions({ ...versions, [part]: "1".repeat(64) })).toBe(true);
+    expect(
+      validVersions({ ...versions, "numbers-stopped": "1".repeat(64) }),
+    ).toBe(true);
     expect(validVersions({ ...versions, other: "1".repeat(64) })).toBe(false);
   });
 

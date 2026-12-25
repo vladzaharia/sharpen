@@ -288,8 +288,7 @@ def scan(
                     single = [p for p in candidates if not p.shared]
                     boxes = {p.native_box for p in candidates if p.native_box is not None}
                     boxes.update(c.box for c in marks)
-                    boxes.update(seen.clipped)
-                    impressions.attach(native, single, raw, list(boxes), due)
+                    impressions.attach(native, single, raw, list(boxes), due, seen.clipped)
             else:
                 players = (
                     panorama.players(detector, native, image, colors, top, proposals=seen)
@@ -301,7 +300,7 @@ def scan(
                     single = [p for p in candidates if not p.shared]
                     raw = {}
                     # The old reader only where the new one does not work.
-                    if extra is not None and not (reading and reading.working):
+                    if extra is not None and (reading is None or reading.failed):
                         try:
                             raw = impressions.inspect(native, single, extra)
                         except ValueError:
@@ -310,9 +309,9 @@ def scan(
                         native,
                         single,
                         raw,
-                        [p.native_box for p in candidates if p.native_box is not None]
-                        + seen.clipped,
+                        [p.native_box for p in candidates if p.native_box is not None],
                         due,
+                        seen.clipped,
                     )
             if source.review_sweaters:
                 _session_colors(native, candidates)

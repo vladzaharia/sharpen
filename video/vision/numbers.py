@@ -32,6 +32,8 @@ _BATCH = 8
 # Rest after a sure number: 99 to 1 ahead of the next one, then a look every 2 s.
 _LEAD = math.log(99)
 _REST = 2.0
+# Of the reads of one skater within 0.3 s only the surest counts.
+_APART = 0.3
 # The same skater from one look to the next: the boxes overlap this much.
 _SAME = 0.3
 # A review looks up numbers this often. In between, crops wait for a full batch.
@@ -61,7 +63,8 @@ class Numbers:
         self._queue: list[_Waiting] = []
         self._spent = 0.0
         self._ran = False
-        self.working = True  # False after a failure, or past the time for reading.
+        self.failed = False  # A file could not say: today's reader goes on.
+        self.stopped = False  # Past the time for reading: no more numbers are read.
 
     def ask(self, picture: Image, boxes: Sequence[Box], others: Iterable[Box], tell: Tell) -> None:
         """Say what is in the clear boxes of one look, now or when eight crops wait.
@@ -70,7 +73,8 @@ class Numbers:
         everybody in the look: a skater hidden behind one of them is not read. A box
         asked about again for the same picture is not read again.
         """
-        if not self.working:
+        self._limit()
+        if self.failed or self.stopped:
             return
         self._turn(picture)
         everybody = list(others)
@@ -94,10 +98,12 @@ class Numbers:
                     self._said[box] = None
                     tell(box, None)
         self._drain(_BATCH)
+        self._limit()
 
     def flush(self) -> None:
         """Read whatever waits."""
         self._drain(1)
+        self._limit()
 
     def look(
         self, picture: Image, boxes: Sequence[Box], others: Iterable[Box]
@@ -106,27 +112,30 @@ class Numbers:
         found: dict[Box, Said | None] = {}
         self.ask(picture, boxes, others, found.__setitem__)
         self.flush()
-        if not self.working:
+        if self.failed:
             return None
         return {box: said for box, said in found.items() if said is not None}
 
-    def rest(self, picture: Image, boxes: Iterable[Box]) -> None:
-        """Nobody reads these boxes of this picture."""
-        self._turn(picture)
-        self._said.update(dict.fromkeys(boxes))
-
     def named(self) -> None:
-        """At the end of a film: for the review's versions, if the files read all of it."""
-        if self.working and self._ran:
+        """At the end of a film: for the review's versions, if the files read it."""
+        if not self.failed and self._ran:
             for name, sha in self._shas:
                 weights.opened(name, sha)
+                if self.stopped and name == "numbers":
+                    weights.opened("numbers-stopped", sha)
+
+    def _limit(self) -> None:
+        """Past the time for all reading, what waits is read out and reading stops."""
+        if self._spent > LIMIT and not (self.failed or self.stopped):
+            self._drain(1)
+            self.stopped = True
 
     def _turn(self, picture: Image) -> None:
         if self._picture is None or self._picture() is not picture:
             self._picture, self._said, self._asked = weakref.ref(picture), {}, {}
 
     def _drain(self, least: int) -> None:
-        while self.working and len(self._queue) >= least:
+        while not (self.failed or self.stopped) and len(self._queue) >= least:
             part, self._queue = self._queue[:_BATCH], self._queue[_BATCH:]
             chances = self._chances(self._second, [cut for cut, _, _ in part])
             if chances is None:
@@ -137,19 +146,17 @@ class Numbers:
                     tell(box, said)
 
     def _chances(self, net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32] | None:
-        if not self.working:
+        if self.failed:
             return None
         began = time.monotonic()
         try:
             out = _chances(net, cuts)
         except (cv.error, ValueError):
             # A model's file never ends a review. Today's reader goes on.
-            self.working, self._queue = False, []
+            self.failed, self._queue = True, []
             return None
         self._spent += time.monotonic() - began
         self._ran = True
-        if self._spent > LIMIT:
-            self.working, self._queue = False, []
         return out
 
 
@@ -168,6 +175,15 @@ class _Seen:
 
     sums: dict[int, float] = field(default_factory=dict)
     due: float = 0.0
+    last: tuple[float, int, float] | None = None  # The latest read that counts.
+
+    def add(self, at: float, number: int, odds: float) -> None:
+        if self.last and at - self.last[0] < _APART - 1e-6:
+            if odds <= self.last[2]:
+                return
+            self.sums[self.last[1]] -= self.last[2]
+        self.sums[number] = self.sums.get(number, 0.0) + odds
+        self.last = at, number, odds
 
     def sure(self) -> bool:
         first, second = sorted([0.0, 0.0, *self.sums.values()], reverse=True)[:2]
@@ -207,14 +223,12 @@ class Pace:
             seen[box] = self._last[olds[0]] if same else _Seen()
         self._last, self._at = seen, at
         resting = [box for box in boxes if at < seen[box].due - 1e-6]
-        reader.rest(picture, resting)
 
         def heard(box: Box, said: Said | None) -> None:
             skater = seen[box]
             if said is not None:
                 number, sure = said
-                odds = math.log(sure / (1 - sure))
-                skater.sums[number] = skater.sums.get(number, 0.0) + odds
+                skater.add(at, number, math.log(sure / (1 - sure)))
                 tell(box, said)
             if skater.sure():
                 skater.due = max(skater.due, at + _REST)
@@ -263,6 +277,11 @@ def _chances(net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32]:
             raise ValueError("Invalid number model")
         out.append(chance[: len(part)].copy())
     return np.concatenate(out)
+
+
+def forget() -> None:
+    """Before each job: its own time for reading."""
+    _open.cache_clear()
 
 
 def reader() -> Numbers | None:
