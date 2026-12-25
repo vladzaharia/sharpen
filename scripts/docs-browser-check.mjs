@@ -413,7 +413,8 @@ try {
             return [...document.querySelectorAll(".rail38 .tree :is(h3, a)")]
               .filter((line) => {
                 const box = line.getBoundingClientRect();
-                return box.top < edge - 1 && box.bottom > edge + 1;
+                // The last 8px of a line are its padding.
+                return box.top < edge - 1 && box.bottom > edge + 9;
               })
               .map((line) => line.textContent.trim());
           });
