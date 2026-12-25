@@ -1,4 +1,15 @@
 @layer screens {
+  .hv-versus {
+    .hone-kits + & {
+      margin-block-start: 28px;
+    }
+    time {
+      margin-inline-start: 10px;
+      font-stretch: 88%;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+  }
   .hone-kits {
     &.kt-sides {
       container-type: inline-size;
@@ -63,7 +74,7 @@
     }
     .hv-kit[data-side="away"] {
       margin-inline-start: -11px;
-      padding: calc(var(--kt-rise) * 0.5 + 24px) 10px
+      padding: calc(var(--kt-rise) * 0.5 + 24px) max(10px, var(--pad-r) - 6px)
         calc(var(--kt-rise) + 20px) 26px;
       clip-path: polygon(30px 0, 100% 0, 100% 100%, 0 100%);
     }
@@ -80,15 +91,17 @@
     }
     .kt-name b {
       display: block;
+      white-space: nowrap;
       font-size: clamp(2.5rem, 14cqi, 5.5rem);
       font-stretch: 62%;
       font-weight: 900;
       letter-spacing: -0.014em;
       line-height: 0.84;
+      padding-block-end: 0.1em;
     }
     .kt-name span {
       display: block;
-      margin-block-start: 5px;
+      margin-block-start: 2px;
       font-size: var(--text-base, 1rem);
       font-stretch: 88%;
       font-weight: 750;

@@ -33,6 +33,7 @@ import {
   Segmented,
 } from "../../../../packages/ui/src";
 import { fileSize } from "../../../../packages/ui/src/upload-list";
+import { dayLabel } from "../../../../src/core/game-clock";
 import { features } from "../../../../src/credits/catalog";
 import type { Side } from "../../../../src/team/coaching/topics";
 import { useSignal } from "../../../offline/signal";
@@ -664,6 +665,8 @@ export function Editor({
             .filter((s) => s.trim())
             .join(", "),
         },
+        // Open, the names stand in its own fields.
+        opened: { sign: <Pencil />, name: "Game" },
         children: wrap(
           "game",
           <>
@@ -695,7 +698,9 @@ export function Editor({
         shut: {
           sign: <Shirt />,
           name: "Jerseys",
-          fact: side && (side === "home" ? "Home" : "Away"),
+          fact: single
+            ? side && (side === "home" ? "Home" : "Away")
+            : plural(reviews.length, "game"),
         },
         children: wrap(
           "jerseys",
@@ -704,9 +709,12 @@ export function Editor({
               <Fragment
                 key={r.target.recent?.key ?? r.target.game?.id ?? "manual"}
               >
-                {!single && (
+                {r.target.recent && !single && (
                   <h2 className="hv-versus">
-                    {r.target.recent?.homeName} vs {r.target.recent?.awayName}
+                    {r.target.recent.homeName} vs {r.target.recent.awayName}
+                    <time>
+                      {dayLabel(r.target.recent.startsAt, Date.now() / 1000)}
+                    </time>
                   </h2>
                 )}
                 <Uniforms

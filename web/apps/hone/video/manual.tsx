@@ -59,13 +59,13 @@ export function Manual({
       </datalist>
       <div className="kt-when">
         <DateField
-          label="Game date"
+          label="Date"
           value={draft.date}
           onValueChange={(date) => change({ date })}
           required
         />
         <DateField
-          label="Start · Pacific"
+          label="Start, Pacific"
           type="time"
           date={draft.date}
           value={draft.time}
