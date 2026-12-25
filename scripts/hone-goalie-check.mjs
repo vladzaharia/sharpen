@@ -141,7 +141,7 @@ export function checkGoalie(capture) {
     assert.equal(await add.count(), 0);
     if (staff) {
       await openDoor(page, "Manage film");
-      await page.getByRole("combobox", { name: "Game", exact: true }).waitFor();
+      await page.locator(".hv-fixtures .ui-strip").first().waitFor();
     } else {
       await visitHone(page, "Open ice");
       await heading("Stick and Puck");
