@@ -565,12 +565,8 @@ const checks = {
     await t.page.locator('[data-job^="pair-"]').first().waitFor();
     // It is off until somebody asks for it.
     assert.equal(await t.page.evaluate(() => !!window.testCamera), false);
-    // In the bar on a phone, in the bench's own menu beside the wide one.
-    if (t.width === PHONE) await t.by("link", "Scan").click();
-    else {
-      await t.click("More");
-      await t.by("menuitem", "Scan").click();
-    }
+    // In the bar on a phone, among the bench's tools beside the wide one.
+    await t.by(t.width === PHONE ? "link" : "button", "Scan").click();
     const video = t.page.locator(".grind-scan__cam[data-ready] video");
     await video.waitFor();
     // The picture fills the frame it is in.
@@ -803,10 +799,10 @@ const checks = {
     await t.passes(pair).fill("13");
     t.state.unread = true;
     await t.refresh();
-    await pair.getByText("Couldn’t load this pair").waitFor();
+    await pair.getByText("Not loaded").waitFor();
     assert.equal(await t.by("button", "Sharpened", pair).count(), 0);
     t.state.unread = false;
-    await t.click("Try again", pair);
+    await t.click("Retry", pair);
     await t.by("button", "Sharpened", pair).waitFor();
     assert.equal(await t.passes(pair).inputValue(), "13");
   },

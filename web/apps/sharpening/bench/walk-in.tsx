@@ -179,7 +179,7 @@ export function WalkInBody({
     >
       {event ? `Add ${player.name}` : `Open ${player.name}`}
     </Button>
-  ) : found.length ? (
+  ) : found.length || !number ? (
     <Button variant="primary" size="big" wide disabled>
       Add
     </Button>

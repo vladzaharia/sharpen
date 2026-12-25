@@ -196,21 +196,29 @@ async function bench(browser, width) {
     await click("More", front);
     await by("menuitem", item).click();
   };
+  // The scanner: a tool beside the sidebar, in the bar on a phone.
+  const scan = () =>
+    by("button", "Scan").or(by("link", "Scan")).first().click();
   const enterCode = async () => {
     const typed = task("Enter code");
     await typed.getByRole("textbox").fill(code);
     await click("Look up", typed);
   };
-  const pickHollow = async () => {
+  const pickHollow = async (name = /^5\/8/) => {
+    // A desktop has the tiles open beside the pair.
+    if (!(await by("button", "Hollow", front).isVisible()))
+      return front.getByRole("button", { name }).first().click();
     await click("Hollow", front);
     const hollows = task("Hollow");
     // The sheet takes no press in the first moment it opens.
     await page.waitForTimeout(400);
-    await hollows.getByRole("button", { name: /^5\/8/ }).first().click();
+    await hollows.getByRole("button", { name }).first().click();
     await hollows.waitFor({ state: "hidden" });
   };
   const find = async () => {
-    await more("Find player");
+    const listed = by("link", "Find player").or(by("button", "Find player"));
+    if (!(await listed.first().isVisible())) await click("Everything");
+    await listed.first().click();
     return task("Find player");
   };
   await page.goto(publicUrl(`/apps/sharpening?guild=${guild}`, preview.origin));
@@ -226,6 +234,7 @@ async function bench(browser, width) {
     passes,
     refresh,
     more,
+    scan,
     enterCode,
     pickHollow,
     task,
@@ -258,7 +267,11 @@ const checks = {
     await sheet.waitFor({ state: "hidden" });
     assert.equal(await t.passes(t.front).inputValue(), "14");
     await (await t.find()).getByRole("button", { name: /Sam Chen/ }).click();
+    // The sheet takes no press in the first moment it opens.
+    await sheet.getByRole("button", { name: /^Sharpened/ }).waitFor();
+    await t.page.waitForTimeout(400);
     await sheet.getByRole("button", { name: /^Sharpened/ }).click();
+    // The pair sheet still asks about another hollow.
     await t.by("button", /^Confirm .+″$/).click();
     await t.page.waitForTimeout(500);
     assert.equal(t.state.sent[0].hollow, "radius-5_8");
@@ -283,7 +296,7 @@ const checks = {
   async "Code pressed as soon as a pair is saved opens at once"(t) {
     await walkInBetween(t);
     t.state.label = t.state.skaters[0].user_id;
-    await t.more("Scan");
+    await t.scan();
     await t.click("Code");
     await t.enterCode();
     await t.click("Sharpened", t.task("Sam Chen"));
@@ -294,7 +307,7 @@ const checks = {
   async "a waiting Walk-in is next after a label"(t) {
     await walkInBetween(t);
     t.state.label = t.state.skaters[0].user_id;
-    await t.more("Scan");
+    await t.scan();
     await t.click("Code");
     await t.enterCode();
     await t.click("Sharpened", t.task("Sam Chen"));
@@ -305,7 +318,7 @@ const checks = {
   async "a Walk-in recorded from its label is counted"(t) {
     await walkInBetween(t);
     t.state.label = t.state.walkIns[0].user_id;
-    await t.more("Scan");
+    await t.scan();
     await t.click("Code");
     await t.enterCode();
     await t.click("Sharpened", t.task("Jordan Lee"));
@@ -337,7 +350,7 @@ const checks = {
     await t.click("Sharpened", t.front);
     await undone();
     t.state.label = t.state.skaters[1].user_id;
-    await t.more("Scan");
+    await t.scan();
     await t.click("Code");
     await t.enterCode();
     await t.click("Sharpened", t.task("Priya Shah"));
@@ -348,12 +361,7 @@ const checks = {
     t.state.walkIn({ hollow_change: 1, current: "radius-1_2" });
     await t.refresh();
     await t.front.getByText("Jordan Lee").first().waitFor();
-    await t.click("Hollow", t.front);
-    const hollows = t.task("Hollow");
-    // The sheet takes no press in the first moment it opens.
-    await t.page.waitForTimeout(400);
-    await hollows.getByRole("button", { name: /^1\/2/ }).first().click();
-    await hollows.waitFor({ state: "hidden" });
+    await t.pickHollow(/^1\/2/);
     // A pair just finished is still leaving the bench, its form switched off.
     const passes = t.passes(t.front).and(t.page.locator(":enabled"));
     assert.equal(await passes.inputValue(), "6");
@@ -406,7 +414,8 @@ const checks = {
   },
   async "assigning a label without a signal says so"(t) {
     t.state.act = () => null;
-    await t.more("Enter code");
+    await t.scan();
+    await t.click("Code");
     await t.enterCode();
     await t.click("Assign label");
     const task = t.task("Assign label");
@@ -432,7 +441,7 @@ const checks = {
       await t.click("Sharpened", t.task(name));
       await t.click("Undo");
     };
-    await t.more("Scan");
+    await t.scan();
     await record("Sam Chen");
     await t.click("Open");
     const receipt = t.task("Sam Chen’s receipt");

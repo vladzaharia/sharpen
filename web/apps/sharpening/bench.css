@@ -248,6 +248,12 @@
   .grind-bench__picks {
     display: none;
   }
+  /* A phone has Scan in the bar under the thumb. */
+  @media (max-width: 47.99em) {
+    .grind-bench__glove > .grind-bench__scan {
+      display: none;
+    }
+  }
 
   /* Rings to choose from */
   .grind-bench__tiles {
@@ -467,9 +473,11 @@
   .grind-bench__rows b[data-plain] {
     font: 650 var(--t-small) / 1.1 var(--body);
   }
-  .grind-bench__switch [aria-current] strong {
-    text-decoration: underline 3px;
-    text-underline-offset: 4px;
+  /* The session on the bench is the chosen one. */
+  .grind-bench__switch button[aria-current] {
+    border-radius: var(--radius);
+    background: var(--snow);
+    color: var(--ground);
   }
   .grind-bench__switch {
     display: grid;
@@ -558,6 +566,8 @@
     /* A little wider than the ring, so only the FIRE words take two lines. */
     .grind-bench__hollow figcaption {
       margin-inline: -8px;
+      /* Clear of the curved edge below it. */
+      margin-block-end: 12px;
     }
     /* The keypad gives way, so the strips below it stand above the bar. */
     .grind-bench__walkin {

@@ -4,6 +4,8 @@ import type { Entry } from "./directory";
  * read that decides it is still on its way, and no place may change under a thumb. */
 export type Bar = {
   next: string;
+  /** A desktop already lists the next place. */
+  once?: boolean;
   /** The page at `next`, where it is one with a name of its own and not Next. */
   first?: Entry;
   main?: Entry;

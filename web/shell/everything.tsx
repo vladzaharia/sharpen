@@ -536,7 +536,10 @@ export function Everything({
       <div ref={list} className="shell-everything__list">
         {/* In Front Office the front page is one of the entries. */}
         {!finding && app !== "dashboard" && (
-          <ul className="shell-everything__first">
+          <ul
+            className="shell-everything__first"
+            data-once={bar.once || undefined}
+          >
             <li>
               <a
                 className="shell-everything__row shell-everything__next"
