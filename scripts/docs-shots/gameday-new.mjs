@@ -328,12 +328,27 @@ async function contacts(kinds, phone) {
     await shot("rules");
   });
 }
+async function seasonGoals(kinds) {
+  await scene(
+    kinds,
+    ["season-goals"],
+    (s) => {
+      s.goals = "three";
+    },
+    async ({ go, shot, page }) => {
+      await go("/team/goals");
+      await page.getByText("Pucks deep").waitFor();
+      await shot("season-goals");
+    },
+  );
+}
 export async function run(kinds) {
   const phone = kinds.filter((kind) => kind === "phone");
   try {
     await lineups(kinds, phone);
     await contacts(kinds, phone);
     await gameTools(phone);
+    await seasonGoals(kinds);
   } finally {
     await shared.h.browser.close();
   }
