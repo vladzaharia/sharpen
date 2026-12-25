@@ -573,6 +573,9 @@ export const joinBody = (
 export const joinReplaced = (keep: string, replaced: number) =>
   `${counted(replaced, "record")} for a game both have: ${keep}'s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
+/** A goal whose scorer was not said. */
+export const NOBODY_NAMED = "Nobody named";
+
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
 export const REMOVE_PLAYER_NOTE =
@@ -1827,6 +1830,9 @@ export const matchupName = (
 export const DOWNLOAD_CALENDAR = "Download calendar copy";
 export const resultChanged = (by: string | null, words: string | null) =>
   `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
+
+export const goalsChanged = (by: string | null) =>
+  `${by ?? "Someone"} changed the goals`;
 
 /** Sync now: the button, what it says while the league is asked, and the answer. */
 export const SYNC_NOW = "Sync now";

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NOBODY_NAMED } from "../../../src/copy";
 import { goalsOf, recapText, sheetLine } from "./recap-words";
 
 const goalRows = [
@@ -91,5 +92,34 @@ describe("a player's line on the sheet", () => {
     expect(sheetLine(rows, "other-kim")).toEqual(["1 assist"]);
     expect(sheetLine(rows, "moe")).toEqual([]);
     expect(sheetLine(goalRows, "kim")).toEqual([]);
+  });
+  describe("with the goals entered on the night", () => {
+    const night = {
+      nightGoals: { from: "night" } as never,
+      goalRows: [
+        {
+          period: null,
+          time: null,
+          scorer: "Kim Lee",
+          numeral: "9",
+          assists: ["Sam Fox"],
+        },
+        { period: null, time: null, scorer: NOBODY_NAMED, assists: [] },
+      ],
+    };
+    const said = (home: number, away: number) =>
+      recapText({
+        us: "Owls",
+        them: "Rink Rats",
+        score: { home, away },
+        steps: goalsOf(night, { home, away }),
+      });
+    it("says no running score while the other team's goals are not in it", () => {
+      expect(said(2, 1)).toBe("Owls 2–1 Rink Rats\nKim from Sam");
+      expect(said(4, 0)).toBe("Owls 4–0 Rink Rats\nKim from Sam");
+    });
+    it("says it when only we scored and all of ours are named", () => {
+      expect(said(2, 0)).toBe("Owls 2–0 Rink Rats\n1–0 Kim from Sam\n2–0 Owls");
+    });
   });
 });

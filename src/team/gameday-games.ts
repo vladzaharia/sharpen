@@ -9,8 +9,11 @@ import {
   GamedayRefusal,
   gamedayAccess,
   gamedayTeam,
+  gamePeople,
   missingGame,
+  nightGoalsView,
   type OpResult,
+  opGame,
   refusing,
   resolveGame,
   revisionOf,
@@ -26,6 +29,13 @@ import {
   type Who,
 } from "./games";
 import { decideReview } from "./league/sync";
+import {
+  goalsOf,
+  type NightGoal,
+  playedIn,
+  replaceNightGoals,
+  storedGoals,
+} from "./night-goals";
 import { nudgeReach, queueNudge } from "./nudges";
 import { enterResult } from "./result";
 
@@ -42,6 +52,7 @@ export const GAME_ACTIONS = [
   "game-restore",
   "game-nudge",
   "result-enter",
+  "goals-set",
 ] as const;
 export type GameAction = (typeof GAME_ACTIONS)[number];
 export const isGameAction = (action: unknown): action is GameAction =>
@@ -335,6 +346,110 @@ function result(
   } satisfies OpResult;
 }
 
+const outOfDate = () =>
+  new GamedayRefusal("This request is out of date.", "bad-input");
+
+/** The list as sent: each goal a scorer or nobody, and up to two helpers, no one twice. */
+function goalList(value: unknown[]): NightGoal[] {
+  return value.map((goal) => {
+    const { scorerId, assistIds } = (goal ?? {}) as Partial<NightGoal>;
+    if (
+      (scorerId !== null && typeof scorerId !== "string") ||
+      !Array.isArray(assistIds) ||
+      assistIds.length > 2 ||
+      assistIds.some((id) => typeof id !== "string")
+    )
+      throw outOfDate();
+    const named = [...assistIds, ...(scorerId === null ? [] : [scorerId])];
+    if (new Set(named).size !== named.length)
+      throw new GamedayRefusal(
+        "The same player is on one goal twice.",
+        "bad-input",
+      );
+    return { scorerId, assistIds: [...assistIds] };
+  });
+}
+
+/**
+ * Who scored and who helped, the whole list in order. Open while the score may be
+ * entered and the league has no goals. `version` is that of the list the device
+ * read: a list written since is a conflict, never overwritten.
+ */
+function goals(
+  caller: GameCaller,
+  now: number,
+  payload: Record<string, unknown>,
+) {
+  const sql = caller.core.storage.sql;
+  const game = opGame(sql, caller, now, payload.gameId);
+  const closed = (message: string) =>
+    new GamedayRefusal(message, "game-closed");
+  if (game.starts_at > now) throw closed("The game hasn't started.");
+  const score = sql
+    .exec<{
+      status: string;
+      goals_for: number | null;
+      result_source: string | null;
+    }>(
+      "SELECT status, goals_for, result_source FROM games WHERE id = ?",
+      game.id,
+    )
+    .one();
+  if (score.result_source === "league")
+    throw closed("The league's result is in.");
+  if (goalsOf(sql, game.id).league) throw closed("The league's goals are in.");
+  if (
+    score.goals_for === null ||
+    (score.status !== "final" && score.status !== "forfeit")
+  )
+    throw closed("Enter the score first.");
+  if (!Array.isArray(payload.goals)) throw outOfDate();
+  if (payload.goals.length > score.goals_for)
+    throw new GamedayRefusal("More goals than the score.", "bad-input");
+  const list = goalList(payload.goals);
+  if (typeof payload.version !== "string") throw outOfDate();
+  const held = storedGoals(sql, game.id);
+  const played = playedIn(sql, game.id);
+  const may = new Set(played.length ? played : gamePeople(sql, game));
+  if (
+    list.some((goal) =>
+      [goal.scorerId, ...goal.assistIds].some(
+        (id) => id !== null && !may.has(id),
+      ),
+    )
+  )
+    throw new GamedayRefusal("That player did not play.", "not-on-roster");
+  const same = JSON.stringify(list) === JSON.stringify(held.goals);
+  if (!same && payload.version !== held.version) {
+    const by = held.by ? accountNames(sql, [held.by]).get(held.by) : undefined;
+    return {
+      conflict: {
+        current: nightGoalsView(sql, game),
+        by: by ?? null,
+        at: held.at ?? now,
+      },
+      revision: revisionOf(sql, game.id),
+    } satisfies OpResult;
+  }
+  if (!same) {
+    replaceNightGoals(sql, game.id, list, caller.discordId, now);
+    sql.exec(
+      "INSERT INTO game_changes (game_id, at, source, field, before, after, actor_id) VALUES (?, ?, 'person', 'goals', ?, ?, ?)",
+      game.id,
+      now,
+      String(held.goals.length),
+      String(list.length),
+      caller.discordId,
+    );
+  }
+  return {
+    saved: true,
+    changed: !same,
+    current: nightGoalsView(sql, game),
+    revision: revisionOf(sql, game.id),
+  } satisfies OpResult;
+}
+
 /** Messages the players who have not answered, or the one named by `personId`, as Discord's Send Nudge does; a player is nudged once per start time, whoever sends it. */
 function nudge(
   caller: GameCaller,
@@ -405,6 +520,8 @@ export function applyGameOp(
       return nudge(caller, now, payload);
     case "result-enter":
       return result(caller, now, payload);
+    case "goals-set":
+      return goals(caller, now, payload);
     default:
       throw new GamedayRefusal("Unknown action.", "unknown-action");
   }

@@ -790,6 +790,7 @@ const GAME_DEPENDENTS = [
   "ca_alerts",
   "attendance",
   "game_awards",
+  "night_goals",
   "suspension_games",
   "discipline_events",
   "penalties",

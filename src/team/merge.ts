@@ -230,6 +230,12 @@ const ROWS: Spec[] = [
     remap: true,
   },
   { table: "player_prefs", column: "person_id", key: [] },
+  ...["scorer_id", "assist1_id", "assist2_id"].map((column) => ({
+    table: "night_goals",
+    column,
+    key: ["game_id", "seq"],
+    remap: true,
+  })),
   {
     table: "attendance",
     column: "person_id",
@@ -268,6 +274,7 @@ const KINDS = [
   ["penalties", "penalty", "penalties"],
   ["sheetLines", "game sheet line", "game sheet lines"],
   ["approvals", "approval", "approvals"],
+  ["goals", "goal", "goals"],
   ["exemptions", "exemption", "exemptions"],
   ["alerts", "alert", "alerts"],
   ["film", "film review", "film reviews"],
@@ -305,6 +312,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   hone_numbers: "film",
   attendance: "attendance",
   game_awards: "awards",
+  night_goals: "goals",
   duty_optins: "duties",
   game_duties: "duties",
   team_subs: "subs",

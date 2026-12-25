@@ -1,5 +1,6 @@
 import {
   FORFEIT_MARK,
+  NOBODY_NAMED,
   OUTCOME_WORDS,
   RESULT_SCORE_RANGE,
   UNOFFICIAL,
@@ -18,6 +19,7 @@ import {
 } from "./gameday";
 import { type GameRow, onChanged } from "./games";
 import { sheetKeyOf } from "./league/sheet-key";
+import { withNightGoals } from "./night-goals";
 import {
   type GoalAgainst,
   type GoalRow,
@@ -49,6 +51,8 @@ type Goal = {
   clock: string;
   scorer: string | null;
   assists: string[];
+  /** A goal of the night's list with no scorer: what to call it. */
+  nobody?: string;
 };
 type Player = {
   personId: string | null;
@@ -64,8 +68,12 @@ type Player = {
 };
 export type Sheet = { goals: Goal[]; players: Map<string, Player> };
 
+/** The game's sheet as it is read: the stored one, with the night's goals while the league has none. */
+export const sheetOf = (sql: Sql, game: ResultGame): Sheet | null =>
+  withNightGoals(sql, game.id, storedSheet(sql, game), NOBODY_NAMED);
+
 /** The game's stored sheet (league or upload), or null while none is in. */
-export function sheetOf(sql: Sql, game: ResultGame): Sheet | null {
+export function storedSheet(sql: Sql, game: ResultGame): Sheet | null {
   const [provider, leagueRef, gameRef] = sheetKeyOf(game);
   const ours = game.provider
     ? sql

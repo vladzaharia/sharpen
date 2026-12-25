@@ -7,6 +7,7 @@ import type { Who } from "./games";
 import { joinedByRequest } from "./join-requests";
 import { teamMembership } from "./league/matching";
 import { normalizeName } from "./league/util";
+import { forgetScorer } from "./night-goals";
 import { PLAYER_KINDS, type PlayerKind, saveTeamKind } from "./positions";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -206,5 +207,6 @@ export function removeManualPlayer(
     teamId,
     personId,
   );
+  forgetScorer(sql, teamId, personId);
   return { name };
 }
