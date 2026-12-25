@@ -2920,14 +2920,7 @@ export const alertRetry: TeamHandler = (context) => {
         sentence({
           mark: "sync",
           say: "Posting the Who's in card again",
-          // Only links work in a direct message.
-          buttons: context.dm
-            ? [
-                press("rally", webUrl(`/apps/gameday/${gameId}`), {
-                  label: GAME_DAY,
-                }),
-              ]
-            : [press("manage", `tm:game:${gameId}:manage`)],
+          buttons: [press("manage", `tm:game:${gameId}:manage`)],
         }),
       );
     },

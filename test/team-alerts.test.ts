@@ -683,12 +683,7 @@ describe("claim", () => {
     const answer = (
       handler: typeof alertSheet,
       action: string,
-      {
-        who = kim,
-        roles = [role, captainRole],
-        interactionId = nextId(),
-        dm = false,
-      } = {},
+      { who = kim, roles = [role, captainRole], interactionId = nextId() } = {},
     ) =>
       inServer((core) =>
         text(
@@ -697,7 +692,7 @@ describe("claim", () => {
             i: interaction({ id: interactionId }),
             actor: { id: who, name: who, roles, permissions: "0" },
             access: {} as never,
-            dm,
+            dm: false,
             target: { scope: "alert", subject: alertRef(id), action },
           } as TeamContext),
         ),
@@ -719,16 +714,6 @@ describe("claim", () => {
         first,
       );
     }
-    await inServer((_, sql) =>
-      sql.exec(
-        "UPDATE posts SET active = 0, attempts = 5, last_error = 'Discord 403' WHERE id = ?",
-        `game:${g}:card`,
-      ),
-    );
-    const direct = await answer(alertRetry, "retry", { dm: true });
-    expect(direct).toContain(`/apps/gameday/${g}`);
-    expect(direct).toContain('"style":5');
-    expect(direct).not.toContain("custom_id");
   });
 });
 
