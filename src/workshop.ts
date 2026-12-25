@@ -7057,7 +7057,6 @@ export class Workshop extends DurableObject<Env> {
           enforce_nonce: true,
         });
         dropSentNotice(this.ctx.storage, notice.id, queued);
-        done();
         if (sent?.id && channelId)
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
@@ -7065,6 +7064,8 @@ export class Workshop extends DurableObject<Env> {
             notice.user_id,
             { channelId, messageId: sent.id },
           );
+        // After, so that what was sent is still known when it is recorded.
+        done();
         // Discord accepted a DM: the person can be reached, whatever was marked before.
         if (notice.team)
           sql.exec(

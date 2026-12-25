@@ -16,6 +16,7 @@ import {
 import { GAME_SQL, lineupRowFor, opponentImage, teamMemberIds } from "./card";
 import {
   changeEditTarget,
+  forgetManyGames,
   gamesOfMessage,
   keepManyGames,
   recordChange,
@@ -170,7 +171,7 @@ const guestOf = (sql: Sql, gameId: string, personId: string) =>
     .toArray()[0];
 
 /** Everyone a change to the game can reach: the team's people, and the subs who took a spot, each with the ask that brought them. */
-function players(
+export function players(
   sql: Sql,
   game: Pick<Game, "id" | "team_id">,
 ): (Recipient & { askId?: string })[] {
@@ -966,8 +967,10 @@ export type MovedMany = {
 }[];
 
 /** The Moved DM is sent or given up: its list of games goes with it. */
-export const movedManyDone = (core: Core, noticeId: string) =>
+export const movedManyDone = (core: Core, noticeId: string) => {
   core.storage.kv.delete(movedManyKey(noticeId));
+  forgetManyGames(core, noticeId);
+};
 
 /** The one Moved DM of a person whose several answered games an upload moved: only the moves that still hold are listed. */
 function movedMany(

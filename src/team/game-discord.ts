@@ -1224,7 +1224,14 @@ const answerHandler =
     const to = (action: string) => `tm:game:${late.game.id}:${action}`;
     const private_ = (answered?: Answer) =>
       privateMessage(
-        movedUnderThumb(sql, late.game, late.dated, answered, to),
+        movedUnderThumb(
+          sql,
+          late.game,
+          late.dated,
+          answered,
+          to,
+          context.i.guild_id ?? guildOf(context),
+        ),
         context.i,
       );
     // Another date is another question: nothing is counted.

@@ -7,14 +7,16 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clock } from "../core/game-clock";
 import type { Core } from "../core/module";
+import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import { DiscordError, discordRequest } from "../discord";
 import { press, sentence } from "../discord/parts";
 import { rung } from "../discord/rings";
+import { webUrl } from "../discord-layout";
 import type { Message } from "../protocol";
 import { type Answer, answerOf } from "./availability";
 import { type CardGame, opponentImage } from "./card";
 import { type MovedLine, movedManyMessage } from "./dm-messages";
-import { findGame, messagesInstalled } from "./nudges";
+import { findGame, messagesInstalled, players } from "./nudges";
 import { changeLine, movedWords, offWords } from "./ticket/changed";
 import { gameWords } from "./ticket/week";
 
@@ -26,7 +28,7 @@ const guildOf = (core: Core) => core.storage.kv.get<string>("guild-id");
 export const EDIT_WITHIN_MS = 30 * 60_000;
 
 const CHANGE_ID = /^game:([^:]+):(?:moved|cancelled):/;
-const LINE = "changeline:";
+/** When an old message was first to be pointed at its new date, in ms. */
 const OLD = "changeold:";
 /** The games a queued several-games message names. */
 const MANY = "change-games:";
@@ -59,6 +61,9 @@ export const gamesOfMessage = (sql: Sql, userId: string, messageId: string) =>
   rows(sql, userId)
     .filter((row) => row.message_id === messageId)
     .map((row) => row.game_id);
+
+export const forgetManyGames = (core: Core, noticeId: string) =>
+  core.storage.kv.delete(MANY + noticeId);
 
 export const keepManyGames = (
   core: Core,
@@ -121,7 +126,7 @@ export function recordChange(
       game.starts_at,
     );
   }
-  core.storage.kv.delete(MANY + noticeId);
+  forgetManyGames(core, noticeId);
 }
 
 const previousStart = (sql: Sql, gameId: string) =>
@@ -158,7 +163,15 @@ export function severalChanged(
   const lines: MovedLine[] = [];
   for (const id of new Set(gameIds)) {
     const game = findGame(sql, id);
-    if (!game || game.archived_at) continue;
+    // A sub for one of them, or a player who left one team, reads only his own.
+    if (
+      !game ||
+      game.archived_at ||
+      !players(sql, game).some(
+        (who) => who.discordId === discordId && who.personId === personId,
+      )
+    )
+      continue;
     const mine = answerOf(sql, id, personId);
     const was = previousStart(sql, id) ?? game.starts_at;
     lines.push({
@@ -170,7 +183,7 @@ export function severalChanged(
       dated: !!mine?.reconfirm,
     });
   }
-  if (lines.length < 2 || !discordId) return;
+  if (lines.length < 2) return;
   lines.sort((a, b) => a.game.starts_at - b.game.starts_at);
   return movedManyMessage(guildId, lines);
 }
@@ -222,6 +235,7 @@ export function movedUnderThumb(
   dated: boolean,
   answered: Answer | undefined,
   to: (action: string) => string,
+  guildId: string,
 ): Message {
   const was = previousStart(sql, game.id);
   if (dated || !answered)
@@ -239,18 +253,18 @@ export function movedUnderThumb(
     });
   const word = { in: "in", maybe: "maybe", out: "out" }[answered];
   const day = gameWords(game).split(" ")[0];
+  const change = press(
+    answered === "out" ? "in" : "drop",
+    to(answered === "out" ? "in" : "out"),
+  );
   return sentence({
     mark: `answer_${answered}`,
     say: `You are ${word} for ${clock(game.starts_at, game.time_zone)}. ${day} was ${clock(was ?? game.starts_at, game.time_zone)} until now`,
     note: `You are ${word} until you say otherwise`,
     buttons: [
-      [
-        press(
-          answered === "out" ? "in" : "drop",
-          to(answered === "out" ? "in" : "out"),
-        ),
-        press("guide", `tm:game:${game.id}:guide`),
-      ],
+      rinkGuideFor(game.rink)
+        ? [change, press("guide", webUrl(gameRinkPath(game.id), guildId))]
+        : [change],
     ],
   });
 }
@@ -258,6 +272,11 @@ export function movedUnderThumb(
 /* ==== the channel ==== */
 
 const DUE = "due";
+/**
+ * The line is on its way to Discord. A change that lands meanwhile writes over
+ * this, and is kept: only a row still saying it is closed.
+ */
+const SENDING = "sending";
 /** The game is back on: a line saying otherwise goes. */
 const TAKEN_BACK = "back";
 
@@ -281,11 +300,18 @@ const lines = (sql: Sql, kind: "line" | "old") =>
         .toArray()
     : [];
 
-const forget = (sql: Sql, kind: "line" | "old", gameId: string) =>
+/** With `place`, only a row that still says it: a newer change stays. */
+const forget = (
+  sql: Sql,
+  kind: "line" | "old",
+  gameId: string,
+  place?: string,
+) =>
   sql.exec(
-    "DELETE FROM person_messages WHERE kind = ? AND game_id = ? AND user_id = ''",
+    "DELETE FROM person_messages WHERE kind = ?1 AND game_id = ?2 AND user_id = '' AND (?3 IS NULL OR place = ?3)",
     kind,
     gameId,
+    place ?? null,
   );
 
 const keep = (
@@ -379,7 +405,7 @@ export function changeWake(sql: Sql, nowMs = Date.now()): number | null {
     const game = findGame(sql, line.game_id);
     if (line.asked) times.push(Number(line.asked));
     else if (!game || line.place === TAKEN_BACK) times.push(nowMs);
-    else if (line.place === DUE)
+    else if (line.place === DUE || line.place === SENDING)
       times.push(queued(sql, line.game_id) ? nowMs + 60_000 : nowMs);
     else times.push(lineGone(game));
   }
@@ -394,21 +420,41 @@ export function changeWake(sql: Sql, nowMs = Date.now()): number | null {
   return times.length ? Math.min(...times) : null;
 }
 
+/** How long an old message is tried before it is left as it is. */
+const OLD_FOR_MS = 24 * 60 * 60_000;
+
 /** Says, edits and removes the lines, and points an old message at the new date. */
 export async function changeTick(
   core: Core,
   unreached: (sql: Sql, gameId: string) => string[],
   nowMs = Date.now(),
 ) {
-  const { sql } = core.storage;
+  const { sql, kv } = core.storage;
   const token = core.env?.DISCORD_BOT_TOKEN;
   const guildId = guildOf(core);
-  const gone = (error: unknown) =>
-    error instanceof DiscordError && [403, 404].includes(error.status);
+  // Refused for good: the message or the right to it is gone, or its words are not taken.
+  const refused = (error: unknown) =>
+    error instanceof DiscordError && [400, 403, 404].includes(error.status);
   const later = String(nowMs + 60_000);
   const at = (row: { channel_id: string; message_id: string }) =>
     `/channels/${row.channel_id}/messages/${row.message_id}`;
   for (const old of lines(sql, "old")) {
+    const key = OLD + old.message_id;
+    const since = kv.get<number>(key) ?? nowMs;
+    kv.put(key, since);
+    const done = () => {
+      // A game postponed again meanwhile has a newer old message: it stays.
+      sql.exec(
+        "DELETE FROM person_messages WHERE kind = 'old' AND game_id = ? AND user_id = '' AND message_id = ?",
+        old.game_id,
+        old.message_id,
+      );
+      kv.delete(key);
+    };
+    if (nowMs - since >= OLD_FOR_MS) {
+      done();
+      continue;
+    }
     if (Number(old.asked) > nowMs) continue;
     const next = card(sql, old.game_id);
     // The new message goes first, so that the old one has somewhere to point.
@@ -427,9 +473,9 @@ export async function changeTick(
         },
         token,
       );
-      forget(sql, "old", old.game_id);
+      done();
     } catch (error) {
-      if (gone(error)) forget(sql, "old", old.game_id);
+      if (refused(error)) done();
       else keep(sql, "old", old.game_id, { asked: later });
     }
   }
@@ -437,31 +483,44 @@ export async function changeTick(
     const id = line.game_id;
     if (Number(line.asked) > nowMs) continue;
     const game = findGame(sql, id);
-    try {
-      if (!game || line.place === TAKEN_BACK || nowMs >= lineGone(game)) {
+    if (!game || line.place === TAKEN_BACK || nowMs >= lineGone(game)) {
+      try {
         if (line.message_id)
           await discordRequest("DELETE", at(line), undefined, token);
-        forget(sql, "line", id);
-        continue;
+      } catch (error) {
+        if (!refused(error)) {
+          keep(sql, "line", id, { asked: later });
+          continue;
+        }
       }
-      if (line.place !== DUE || queued(sql, id)) continue;
-      const ids = unreached(sql, id);
-      const post = card(sql, id);
-      if (!ids.length || !post?.message_id) {
-        // A line already there is left to the end of the evening.
-        if (line.message_id) keep(sql, "line", id, { place: "", asked: "" });
-        else forget(sql, "line", id);
-        continue;
-      }
-      const said = changeLine(
-        game.status === "scheduled"
-          ? movedWords(game, previousStart(sql, id), rinkJustChanged(sql, game))
-          : offWords(game, Math.floor(nowMs / 1000)),
-        ids,
-      );
+      // A change while it was deleted is said in a new line.
+      keep(sql, "line", id, { message_id: "" });
+      forget(sql, "line", id, line.place);
+      continue;
+    }
+    // Sending after a restart is sent again; the nonce keeps it one line.
+    if ((line.place !== DUE && line.place !== SENDING) || queued(sql, id))
+      continue;
+    const ids = unreached(sql, id);
+    const post = card(sql, id);
+    if (!ids.length || !post?.message_id) {
+      // A line already there is left to the end of the evening.
+      if (line.message_id) keep(sql, "line", id, { place: "", asked: "" });
+      else forget(sql, "line", id);
+      continue;
+    }
+    const said = changeLine(
+      game.status === "scheduled"
+        ? movedWords(game, previousStart(sql, id), rinkJustChanged(sql, game))
+        : offWords(game, Math.floor(nowMs / 1000)),
+      ids,
+    );
+    keep(sql, "line", id, { place: SENDING, asked: "" });
+    const still = () =>
+      lines(sql, "line").some((x) => x.game_id === id && x.place === SENDING);
+    try {
       if (line.message_id) {
         await discordRequest("PATCH", at(line), said, token);
-        keep(sql, "line", id, { place: "", asked: "" });
       } else {
         const sent = await discordRequest<{ id: string }>(
           "POST",
@@ -484,13 +543,15 @@ export async function changeTick(
         keep(sql, "line", id, {
           channel_id: post.channel_id,
           message_id: sent?.id ?? "",
-          place: "",
-          asked: "",
         });
       }
+      if (still()) keep(sql, "line", id, { place: "" });
     } catch (error) {
-      if (gone(error)) forget(sql, "line", id);
-      else keep(sql, "line", id, { asked: later });
+      if (refused(error)) {
+        // A message that is gone is said anew if a change is waiting.
+        keep(sql, "line", id, { message_id: "" });
+        forget(sql, "line", id, SENDING);
+      } else if (still()) keep(sql, "line", id, { place: DUE, asked: later });
     }
   }
 }
