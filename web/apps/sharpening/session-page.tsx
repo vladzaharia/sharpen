@@ -211,7 +211,6 @@ const headOf =
         }
       >
         <Booked event={event} now={now} quiet={quiet} scan={!!open} />
-        {quiet && <SessionActions id={event.id} />}
         {quiet && <Way event={event} />}
         {!quiet && open && (
           <div className="grind-session-page__bench">{open}</div>
@@ -228,7 +227,13 @@ const PARTS: SessionParts = {
 };
 const QUIET: SessionParts = {
   Head: headOf(true),
-  Roster: (props) => <Roster {...props} quiet />,
+  // Front Office changes or cancels a session after its list, cancelling last.
+  Roster: (props) => (
+    <>
+      <Roster {...props} quiet />
+      <SessionActions id={props.event.id} />
+    </>
+  ),
   Side: (props) => <Side {...props} quiet />,
   Player: (props) => <SessionPair {...props} quiet />,
 };
