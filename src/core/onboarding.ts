@@ -48,6 +48,8 @@ export type InitState = {
   roles?: Record<string, string>;
   /** The actual posting destination, including a channel inherited from another setting. */
   destinations?: Record<string, string>;
+  /** What Discord does not let the bot do in a destination, by the names that Discord uses. */
+  lacking?: Record<string, string[]>;
 };
 
 const KEY = "onboarding";
@@ -206,7 +208,7 @@ export type StepView = {
 };
 export type SetupView = {
   paused: boolean;
-  /** The actual service panel destination, including a fallback chosen earlier. */
+  /** The actual booking panel destination, including a fallback chosen earlier. */
   panelChannelId: string | null;
   /** Send the person to setup: nothing was saved yet, or setup is under way. */
   offered: boolean;

@@ -279,7 +279,10 @@ export function checkDraft(capture) {
       .locator('.hone-home [data-job="games"]')
       .getByRole("button", { name: /^Why these lines/ })
       .click();
-    const sheet = page.getByRole("dialog", { name: "Why these lines" });
+    // At the side from 1100 px, a sheet below it.
+    const sheet = page
+      .getByRole("dialog", { name: "Why these lines" })
+      .or(page.getByRole("region", { name: "Why these lines" }));
     await sheet.getByText(/shared ice in multiple sessions/).waitFor();
     assert.doesNotMatch(
       (await sheet.textContent()) ?? "",
@@ -328,14 +331,20 @@ export function checkProgress(capture) {
     };
     await overall();
     const notes = (await advice.textContent()) ?? "";
-    assert.match(notes, /Progress[\s\S]*13 of 15[\s\S]*up from 5 of 15/);
-    assert.match(notes, /What to watch[\s\S]*8 of 15[\s\S]*down from 13 of 15/);
+    // Every game is counted together, and no run of games is set against another.
+    assert.match(
+      notes,
+      goalie
+        ? /What to watch[\s\S]*18 of 30 shots across 6 games/
+        : /What to watch[\s\S]*18 of 30 entries across 6 games/,
+    );
+    assert.doesNotMatch(notes, /Progress|up from|down from|previous/);
     assert.match(notes, goalie ? /Next shot/ : /Next shift/);
     const dates = summary.getByRole("list", { name: "By game" });
     assert.equal(await dates.getByRole("button").count(), 6);
     assert.match(
       (await dates.getByRole("listitem").first().textContent()) ?? "",
-      goalie ? /Pucks held · 3 of 5/ : /Wall receptions · 3 of 5/,
+      goalie ? /Set at release · 4 of 5/ : /On-time entries · 4 of 5/,
     );
     const timed = summary.locator(".game-figures div").first();
     assert.equal(
@@ -1053,6 +1062,14 @@ export function checkAway(capture) {
   };
 }
 
+/** The same place: half a pixel rounds up once and down the next time.
+ * @param {number[]} now @param {number[]} before @param {string} message */
+const stays = (now, before, message) =>
+  assert.ok(
+    now.every((side, at) => Math.abs(side - before[at]) <= 1),
+    `${message}: ${before} became ${now}`,
+  );
+
 /** @param {Shot} capture */
 export function checkWorkout(capture) {
   /** @param {Harness} t @param {Traffic} traffic */
@@ -1073,13 +1090,13 @@ export function checkWorkout(capture) {
     await button("Set done").press("Enter");
     await button("Undo set 1 · Bodyweight squat").waitFor();
     await focusOn(page, "Go now");
-    assert.deepEqual(await mainPlace(page), place, "nothing jumps into a rest");
+    stays(await mainPlace(page), place, "nothing jumps into a rest");
     await reached(page, "resting");
     await button("15 s rest").click();
     // A press does not wait for a disabled button: the rest is saved first.
     await button("Go now").and(page.locator(":enabled")).press("Enter");
     await focusOn(page, "Set done");
-    assert.deepEqual(await mainPlace(page), place, "nor out of it");
+    stays(await mainPlace(page), place, "nor out of it");
     await inMore(page, "Pause workout");
     await button("Resume").waitFor();
     assert.equal(await button("Set done").count(), 0);

@@ -100,9 +100,9 @@ export const suspensionFrom = (
 ) =>
   `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date, today)}`;
 
-/** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
+/** What a suspension still owes: "2 games left", or "Until the league decides" when its length is open. */
 export const gamesLeft = (left: number | null) =>
-  left === null ? "Until the league rules" : `${counted(left, "game")} left`;
+  left === null ? "Until the league decides" : `${counted(left, "game")} left`;
 
 /** The offer settings, named once for the web form and the validation errors. */
 export const OFFER_SETTING_LABELS = {
@@ -159,7 +159,7 @@ export const SECTION_NAMES = {
   switches: "Modules",
   roles: "Roles",
   channels: "Channels",
-  time: "Time",
+  time: "Time zone and quiet hours",
   teams: "League and messages",
   sharpening: "Sharpening",
   offers: "Offers",
@@ -296,6 +296,8 @@ export const PLACE_GROUP_NAMES = {
   platform: "Platform",
 } as const;
 export const TRAINING = "Training";
+/** The pinned Discord message players book from. */
+export const BOOKING_PANEL = "Booking panel";
 /** Channel slots: the label and what the slot receives (`src/core/module-registry.ts`, settings design 3.2). */
 export const SLOT_COPY = {
   "core.announcements": {
@@ -303,7 +305,10 @@ export const SLOT_COPY = {
     receives: "Posts without their own channel",
   },
   "sharpening.sessions": { label: "Sessions", receives: SESSION_POSTS },
-  "sharpening.panel": { label: "Service panel", receives: "The booking panel" },
+  "sharpening.panel": {
+    label: BOOKING_PANEL,
+    receives: "Pinned, to book a sharpening",
+  },
   "team.channel": { label: "Team channel", receives: "Game cards and results" },
   "team.games": {
     label: "Game posts",
@@ -626,8 +631,12 @@ export const MESSAGE_CHOICE = {
   lineupByHand: "By Captain or Alternate",
   minimum: "Players needed to play",
   lineupGroup: "Lineup",
+  timedGroup: "Before a game",
   messagesGroup: "Messages",
 } as const;
+
+/** By a choice for all teams: the teams it does not reach. */
+export const OWN_VALUE = "Keep their own";
 
 /** Team page: the one rank menu on a member. */
 export const CHANGE_RANK = "Change rank";
@@ -825,7 +834,6 @@ export const LEAGUE_FIELD = "League";
 export const LEAGUE_TEAM_LINK = "Team link";
 export const LEAGUE_STOP = "Stop syncing";
 export const LEAGUE_SAVE = "Save";
-export const LEAGUE_EDIT = "Edit";
 export const LEAGUE_NO_TEAMS = "No teams";
 export const LEAGUE_STOPPED = "Syncing stopped.";
 export const LEAGUE_SAVED = "League saved.";
@@ -886,10 +894,10 @@ export const OPEN_IN_DISCORD = "Open in Discord";
 /** Status labels shared by every screen that shows the state. */
 export const POST_FAILED_LABEL = "Post failed";
 
-export const LEAGUE_UPDATE_ALL = "Update all";
-export const LEAGUE_UPDATE_NOW = "Update now";
+export const LEAGUE_UPDATE_ALL = "Sync all";
 export const LEAGUE_UPDATED = "Updated";
 export const LEAGUE_CHECK_AGAIN = "Check again";
+export const LEAGUE_SCORE = "Score from the league";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
 export const STICK_PUCK_UNAVAILABLE = "Ice Times are unavailable";
 export const GOING_NO_SESSIONS = "No sessions left";
@@ -1291,6 +1299,8 @@ export const CLAIM_TAKEN = "Linked to someone else";
 export const NO_THANKS = "No thanks";
 /** The rules lookup, as the Player app names it in its menus. */
 export const RULEBOOK = "Rulebook";
+/** A team, a season or the server that plays by none. */
+export const NO_RULEBOOK = "No rulebook";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
 /** The button that sends it, on Discord and on the web. */
@@ -1325,7 +1335,7 @@ export function issueWords(
   if (issue.kind === "suspended")
     return `${name} is suspended · ${
       issue.of == null
-        ? "until the league rules"
+        ? "until the league decides"
         : `game ${issue.game ?? 1} of ${issue.of}`
     }`;
   if (issue.kind === "below-start")
@@ -1646,6 +1656,10 @@ export const RULES_FILE_CHANGED = "League rules file changed";
 export const RULES_OPEN_FILE = "Open file";
 export const RULES_NONE_FOUND = "No rules found.";
 export const RULES_EDITED = "Edited";
+export const NEEDS_SIGNAL = "Needs a signal";
+export const SIGNALS_TITLE = "Signals";
+export const HIDE_NAMES = "Hide names";
+export const SHOW_NAME = "Show name";
 export const RULES_ALL_TOPICS = "All";
 export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
 /** A rule topic as a heading or chip. */
@@ -1778,8 +1792,8 @@ export const DISC_LEAGUE_POSTED = "League posted";
 export const DISC_ADDED_BY = "Added by a Captain";
 export const DISC_ADDED_ON = "Added";
 export const DISC_LEAGUE_DECIDES = "League decides";
-export const DISC_UNTIL_LEAGUE = "until the league rules";
-export const DISC_UNTIL_LEAGUE_UP = "Until the league rules";
+export const DISC_UNTIL_LEAGUE = "until the league decides";
+export const DISC_UNTIL_LEAGUE_UP = "Until the league decides";
 export const DISC_LENGTH = "Length";
 export const DISC_GAMES = "Games";
 export const DISC_DATE = "Date";
@@ -1819,6 +1833,8 @@ export const matchupName = (
   game.kind === "practice"
     ? `${team} practice`
     : `${team} vs ${game.opponent.trim() || OPPONENT_FALLBACK}`;
+/** The person's games as a file for their calendar. A copy: it does not follow a later move. */
+export const DOWNLOAD_CALENDAR = "Download calendar copy";
 export const resultChanged = (by: string | null, words: string | null) =>
   `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
 
@@ -2170,3 +2186,17 @@ export const SCAN_STICKER = "Sharpeners scan this sticker.";
 
 /** A read that failed, by what it was to bring. */
 export const couldntLoad = (what: string) => `Couldn’t load ${what}`;
+
+/** Front Office: many sessions at once, from pasted lines or a file. */
+export const ADD_SESSIONS_FROM_FILE = "Add sessions from a file";
+/** How a logged session went, by the number the log keeps. */
+export const HOW_IT_WENT = "How it went";
+export const FEELS = {
+  3: "Got it",
+  2: "Getting there",
+  1: "Ask me again next week",
+} as const;
+export const ONLY_YOU_SEE_IT = "Only you see it";
+/** The longest note a logged session keeps. */
+export const LOG_NOTE_MAX = 300;
+export const NOTE_OFFLINE = "No signal. Try again.";

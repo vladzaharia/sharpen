@@ -31,7 +31,6 @@ import {
   UNKNOWN_ROLE,
   WEEKDAY_NAMES,
 } from "../../../../src/copy";
-import { clock } from "../../../../src/core/game-clock";
 import type { RoleSlotId, SlotId } from "../../../../src/core/module-registry";
 import { ROLE_REGISTRY } from "../../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
@@ -40,9 +39,9 @@ import {
   type ControlProps,
   fieldSummary,
   type Renderer,
-  ZONES,
 } from "../../../settings/fields";
 import { problemOf } from "../form-fields";
+import { ZonePicks } from "../zones";
 import { type Ask, type Option, Picks, Stepper } from "./answers";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -96,17 +95,14 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
     options: Option[],
     value: string,
     change: (value: string) => void,
-    search?: string,
   ) => (
     <Picks
       name={label}
       options={options}
       value={[value]}
       onChange={([next = ""]) => change(next)}
-      search={search}
     />
   );
-
   if (field.slot) {
     const channel = field.kind === "channel";
     const slot = channel ? undefined : ROLE_REGISTRY[field.slot as RoleSlotId];
@@ -170,22 +166,13 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
     return {
       ...base,
       muted: !text || text === DEFAULT_TIMEZONE,
-      body: (held, change) =>
-        picks(
-          ZONES.map((zone) => {
-            const [city = zone.name, ...rest] = zone.name.split(" · ");
-            const title = rest.join(" · ");
-            return {
-              value: zone.id,
-              label: title || city,
-              under: title ? city : undefined,
-              end: clock(Date.now() / 1000, zone.id),
-            };
-          }),
-          String(held || DEFAULT_TIMEZONE),
-          change,
-          "Find a time zone",
-        ),
+      body: (held, change) => (
+        <ZonePicks
+          name={label}
+          value={String(held || DEFAULT_TIMEZONE)}
+          onChange={change}
+        />
+      ),
     };
   if (field.kind === "integer" && field.id !== "postHour") {
     const unit = field.id === "cyclesPerBlade" ? "per blade" : undefined;

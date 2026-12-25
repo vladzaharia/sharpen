@@ -87,7 +87,7 @@ const OFFICE: Record<string, string> = {
   "/settings": "Settings",
   "/settings/roles": "Roles",
   "/settings/channels": "Channels",
-  "/settings/time": "Time zone",
+  "/settings/time": "Time zone and quiet hours",
   "/settings/teams": "League and messages",
   "/settings/teams/league": "League and rinks",
   "/settings/teams/rulebooks": "Rulebooks",

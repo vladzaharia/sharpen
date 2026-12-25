@@ -4,6 +4,7 @@ import { Actions, Button } from "../../../packages/ui/src";
 import { DetailsPlace } from "../../shell/place";
 import { Failure } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
+import { tabletMedia } from "../../use-tablet-up";
 import { useWorkspace } from "../../workspace";
 import {
   calendarIce,
@@ -299,6 +300,13 @@ export function useIceFinder({
     </Actions>
   );
 
+  const times = detail.value === "ice.times" && phone && (
+    <PreferenceSheet
+      phone={phone}
+      page="times"
+      close={() => detail.back("ice")}
+    />
+  );
   return {
     can,
     on,
@@ -437,19 +445,16 @@ export function useIceFinder({
                 if (month || board !== first) choose(board);
               }}
               travel={() => {
-                setAsking(false);
+                // On a phone its sheet takes this one's place; else it is a step here.
+                if (!tabletMedia().matches) setAsking(false);
                 detail.open("ice.times");
               }}
               close={() => setAsking(false)}
-            />
+            >
+              {times}
+            </IceHoursTask>
           )}
-          {detail.value === "ice.times" && phone && (
-            <PreferenceSheet
-              phone={phone}
-              page="times"
-              close={() => detail.back("ice")}
-            />
-          )}
+          {!(asking && source) && times}
         </>
       ),
   };

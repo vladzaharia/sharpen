@@ -4,6 +4,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { LEAGUE_SOURCE_NAMES, RULEBOOK_NAMES } from "../../src/copy.ts";
 import { sessionStatus, workEndsAt } from "../../src/session-state.ts";
 import { fixtureMedia, serverIcon } from "../browser-media.mjs";
+import { peopleOf } from "../office-fixture.mjs";
 import { officeRead } from "../office-home-fixture.mjs";
 import { administrator } from "../staff-fixture.mjs";
 import { server as club, roster, slots } from "./cast.mjs";
@@ -232,6 +233,7 @@ export const season = {
   rules: {
     options: [{ id: "rs1", name: "League rules 2026–27" }],
     value: "rs1",
+    server: null,
   },
   timeZone,
   csrf,
@@ -1137,6 +1139,83 @@ const playerDirectory = {
   csrf,
   guildId,
 };
+/** `GET /api/people`: one row for each member, then the league players nobody holds. */
+const listed = peopleOf(players).map((row, index) => {
+  const { letters, next, stats } = players[index];
+  const linked = row.known.league && { ...row.known.league, name: league.name };
+  return {
+    ...row,
+    known: { ...row.known, league: linked },
+    letters,
+    next,
+    stats,
+  };
+});
+const peopleRows = [
+  ...profiles.map(
+    (profile) =>
+      listed.find((row) => row.discord?.id === profile.discord_id) ?? {
+        ref: profile.person.id,
+        personId: profile.person.id,
+        name: profile.name,
+        number: profile.person.number,
+        discord: {
+          id: profile.discord_id,
+          name: profile.discord_name,
+          avatar: null,
+        },
+        teams: [team.id],
+        team: "",
+        state: null,
+        registeredAt: profile.registered_at,
+        known: {
+          discord: profile.discord_name.toLowerCase(),
+          league: null,
+          missing: "league",
+        },
+        letters: {},
+        positions: "",
+        next: null,
+        stats: null,
+      },
+  ),
+  ...listed.filter((row) => !row.discord),
+];
+function peopleList(query) {
+  const term = (query.get("q") ?? "").toLowerCase();
+  const found = peopleRows.filter((row) =>
+    [row.name, row.number].join(" ").toLowerCase().includes(term),
+  );
+  const shown = (is) => peopleRows.filter(is).length;
+  return {
+    people: found,
+    total: found.length,
+    all: peopleRows.length,
+    everybody: peopleRows.length,
+    noTeam: shown((row) => !row.teams.length),
+    offset: 0,
+    counts: {
+      players: shown((row) => row.teams.length),
+      decide: shown((row) =>
+        ["review", "waiting", "conflict"].includes(row.state),
+      ),
+      unlinked: shown((row) => row.known.missing),
+      registered: shown((row) => row.registeredAt),
+      suspended: shown((row) => row.state === "suspended"),
+    },
+    teams: teams.map(({ id, name }) => ({
+      id,
+      name,
+      count: shown((row) => row.teams.includes(id)),
+    })),
+    matches: playerDirectory.strong.count,
+    halves: { discord: true, league: true },
+    sync: null,
+    timeZone,
+    csrf,
+    guildId,
+  };
+}
 const teamView = {
   teams,
   roles: settingsRoles.map((r) => ({
@@ -1512,6 +1591,7 @@ export async function installAdmin(
             guildId,
           },
           "/api/person-phone": { phone: null, edit: true },
+          "/api/people/join-requests": { requests: [], csrf },
         }
       : {}),
     ...(operator
@@ -1572,6 +1652,15 @@ export async function installAdmin(
             hollows,
             ...(operator && { equipment, events }),
           });
+      }
+      if (pathname === "/api/people" && (operator || manager))
+        return send(peopleList(searchParams));
+      if (pathname === "/api/people/person" && (operator || manager)) {
+        const ref = searchParams.get("ref");
+        const person = peopleRows.find(
+          (row) => row.ref === ref || row.discord?.id === ref,
+        );
+        if (person) return send({ ref: person.ref, person });
       }
       if (pathname === "/api/profiles" && operator) {
         const term = (searchParams.get("q") ?? "").toLowerCase();

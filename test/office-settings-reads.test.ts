@@ -38,7 +38,7 @@ describe("the pictures beside the office settings", () => {
         alertsChannelId: "",
       }),
     ).toEqual([
-      ["1", ["Announcements", "Session posts", "Service panel"]],
+      ["1", ["Announcements", "Session posts", "Booking panel"]],
       ["teams", ["Captain alerts"]],
       ["", ["League alerts"]],
     ]);

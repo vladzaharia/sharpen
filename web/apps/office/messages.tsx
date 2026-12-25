@@ -1,5 +1,5 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Segmented, Switch } from "../../../packages/ui/src";
@@ -9,6 +9,7 @@ import {
   FORWARD_LINES,
   MESSAGE_CHOICE,
   OPEN_IN_DISCORD,
+  OWN_VALUE,
   SKATER_LINES,
 } from "../../../src/copy";
 import type { ExampleKind } from "../../../src/post-example";
@@ -25,6 +26,7 @@ import { patchOf, reversal, toValues, type Values } from "../../team/messages";
 import { Button, ConfirmDialog, Notice, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import type { FormPart } from "./form";
 import { GoesOut, Lanes } from "./message-lanes";
 import css from "./messages.css?url";
 import { GameName } from "./parts/game-name";
@@ -155,19 +157,31 @@ function Choices({
   note,
   save,
   onTouch,
+  part,
+  saved = "Messages saved.",
+  held,
 }: {
   settings: GameSettings;
+  /** What is sent stands on Messages; who plays on Team defaults and a team's Lineups. */
+  part?: "posts" | "lineup";
+  saved?: string;
   flags?: Flags;
   editable: boolean;
   note: (key: Key) => ReactNode;
   save: Save;
   onTouch?: (key: Key) => void;
+  /** Picks wait here for the page's bar instead of saving themselves. */
+  held?: {
+    draft: Partial<Values>;
+    change: (draft: Partial<Values>) => void;
+  };
 }) {
   // Only what was picked, so that another try never puts back what a colleague changed.
   const [draft, setDraft] = useState<Partial<Values>>();
   const [refusal, setRefusal] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const shown: Values = { ...toValues(settings), ...draft };
+  const picks = held ? held.draft : draft;
+  const shown: Values = { ...toValues(settings), ...picks };
   const all = {
     lineupEnabled: flags?.lineupEnabled ?? true,
     matchPositions: flags?.matchPositions ?? true,
@@ -177,6 +191,7 @@ function Choices({
   const put = async (picked: Partial<Values>) => {
     const touched = (Object.keys(picked) as Key[]).at(-1);
     if (touched) onTouch?.(touched);
+    if (held) return held.change(picked);
     const patch = patchOf(settings, { ...toValues(settings), ...picked });
     if (!Object.keys(patch).length) {
       setDraft(undefined);
@@ -190,7 +205,7 @@ function Choices({
     try {
       await save(patch, settings);
       setDraft(undefined);
-      toast("Messages saved.", "success", {
+      toast(saved, "success", {
         undo: () => {
           void save(undo.patch, undo.base).catch((error: Error) =>
             toast(error.message, "error"),
@@ -204,7 +219,7 @@ function Choices({
     }
   };
   const pick = (key: Key) => (value: string) =>
-    void put({ ...draft, [key]: value });
+    void put({ ...picks, [key]: value });
   const row = ({ key, label, options }: (typeof posts)[number]) => (
     <div className="office-messages__row" key={key}>
       <Segmented
@@ -219,7 +234,7 @@ function Choices({
   );
   const needed = Number(shown.min_dressed);
   const step = (by: number) => () =>
-    void put({ ...draft, min_dressed: String(needed + by) });
+    void put({ ...picks, min_dressed: String(needed + by) });
 
   return (
     <>
@@ -242,53 +257,66 @@ function Choices({
           </div>
         </div>
       )}
-      <section
-        className="office-messages__panel"
-        aria-label={MESSAGE_CHOICE.messagesGroup}
-      >
-        {posts.map(row)}
-        <div className="office-messages__row">
-          <Switch
-            label={MESSAGE_CHOICE.pingRole}
-            checked={shown.ping_role === "yes"}
-            disabled={!editable || busy}
-            onCheckedChange={(on) => pick("ping_role")(on ? "yes" : "no")}
-          />
-          {note("ping_role")}
-        </div>
-      </section>
-      <section className="office-messages__panel">
-        <h2>{all.lineupEnabled ? MESSAGE_CHOICE.lineupGroup : "Attendance"}</h2>
-        {lineup.map(row)}
-        <div className="office-messages__row">
-          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset cannot lay its legend beside the control. */}
-          <div
-            className="office-messages__step"
-            role="group"
-            aria-label={MESSAGE_CHOICE.minimum}
+      {part !== "lineup" && (
+        <>
+          {/* The three that go out on a clock, in the order they go. */}
+          <section className="office-messages__panel">
+            <h2>{MESSAGE_CHOICE.timedGroup}</h2>
+            {posts.filter(({ key }) => key !== "roster").map(row)}
+          </section>
+          <section
+            className="office-messages__panel"
+            aria-label={MESSAGE_CHOICE.messagesGroup}
           >
-            <span aria-hidden="true">{MESSAGE_CHOICE.minimum}</span>
-            <div>
-              <Button
-                aria-label="One fewer"
-                disabled={!editable || busy || needed <= 1}
-                onClick={step(-1)}
-              >
-                <Minus aria-hidden="true" />
-              </Button>
-              <output>{needed}</output>
-              <Button
-                aria-label="One more"
-                disabled={!editable || busy || needed >= 40}
-                onClick={step(1)}
-              >
-                <Plus aria-hidden="true" />
-              </Button>
+            {posts.filter(({ key }) => key === "roster").map(row)}
+            <div className="office-messages__row">
+              <Switch
+                label={MESSAGE_CHOICE.pingRole}
+                checked={shown.ping_role === "yes"}
+                disabled={!editable || busy}
+                onCheckedChange={(on) => pick("ping_role")(on ? "yes" : "no")}
+              />
+              {note("ping_role")}
             </div>
+          </section>
+        </>
+      )}
+      {part !== "posts" && (
+        <section className="office-messages__panel">
+          <h2>
+            {all.lineupEnabled ? MESSAGE_CHOICE.lineupGroup : "Attendance"}
+          </h2>
+          {lineup.map(row)}
+          <div className="office-messages__row">
+            {/* biome-ignore lint/a11y/useSemanticElements: a fieldset cannot lay its legend beside the control. */}
+            <div
+              className="office-messages__step"
+              role="group"
+              aria-label={MESSAGE_CHOICE.minimum}
+            >
+              <span aria-hidden="true">{MESSAGE_CHOICE.minimum}</span>
+              <div>
+                <Button
+                  aria-label="One fewer"
+                  disabled={!editable || busy || needed <= 1}
+                  onClick={step(-1)}
+                >
+                  <Minus aria-hidden="true" />
+                </Button>
+                <output>{needed}</output>
+                <Button
+                  aria-label="One more"
+                  disabled={!editable || busy || needed >= 40}
+                  onClick={step(1)}
+                >
+                  <Plus aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+            {note("min_dressed")}
           </div>
-          {note("min_dressed")}
-        </div>
-      </section>
+        </section>
+      )}
     </>
   );
 }
@@ -412,6 +440,7 @@ export function TeamMessages({
         key={teamId}
         settings={settings}
         flags={data}
+        part="posts"
         editable={editable}
         note={note}
         save={save}
@@ -471,14 +500,10 @@ const teamQuery = (guild: string, teamId: string) => ({
   },
 });
 
-/** The server's defaults and each team's own messages. */
-export function MessagesPage({
-  data,
-  notice,
-}: {
-  data: PageData & { messageDefaults: GameSettings };
-  notice?: ReactNode;
-}) {
+type ServerData = PageData & { messageDefaults: GameSettings };
+
+/** The server's choices: how they are written, and which teams keep their own. */
+function useServerChoices(data: ServerData, pick: (teamId: string) => void) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
   const write = useWrite(guild, data.csrf, "settings");
@@ -487,15 +512,7 @@ export function MessagesPage({
   const pages = useQueries({
     queries: teams.map((team) => teamQuery(guild, team.id)),
   });
-  const [chosen, setChosen] = useState("");
-  const [kind, setKind] = useState<ExampleKind | undefined>("card");
-  const touch = (key: Key) => {
-    const next = KIND_OF[key] ?? "card";
-    setKind(next === "none" ? undefined : next);
-  };
   const current = data.messageDefaults;
-  const at = teams.findIndex((team) => team.id === chosen);
-  const team = pages[at];
   const save: Save = async (patch, base) => {
     const refetch = () =>
       client.invalidateQueries({ queryKey: settingsQuery(guild).queryKey });
@@ -515,9 +532,6 @@ export function MessagesPage({
       queryKey: [...workspaceKey(guild), "team"],
     });
   };
-  const loaded = pages.flatMap((page) =>
-    page.data?.messages ? [page.data] : [],
-  );
   const note = (key: Key) => {
     const column = columnOf(key);
     const differing = pages.flatMap((page) => {
@@ -530,11 +544,12 @@ export function MessagesPage({
     });
     return differing.length ? (
       <p className="office-messages__note">
+        <span>{OWN_VALUE}</span>
         {differing.map(({ team, own }) => (
           <button
             type="button"
             key={team?.id}
-            onClick={() => setChosen(team?.id ?? "")}
+            onClick={() => pick(team?.id ?? "")}
           >
             <TeamLogo id={team?.logo_emoji_id} size={16} />
             {team?.name}: {word(key, own)}
@@ -543,6 +558,103 @@ export function MessagesPage({
       </p>
     ) : null;
   };
+  const { error, reset } = write;
+  return { list, teams, pages, save, note, error, reset };
+}
+
+/** Lines, pairs and players needed, held for the bar the other team defaults wait for. */
+export function LineupDefaults({
+  data,
+  children,
+}: {
+  data: ServerData;
+  children: (lineup: FormPart) => ReactNode;
+}) {
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
+  const { guild } = useWorkspace();
+  const { pages, save, note, error, reset } = useServerChoices(
+    data,
+    (teamId) => {
+      void navigate({
+        to: "/teams/$teamId",
+        params: { teamId },
+        search: scopedSearch(search, guild, {}),
+      });
+    },
+  );
+  const [draft, setDraft] = useState<Partial<Values>>({});
+  const settings = data.messageDefaults;
+  const saved = toValues(settings);
+  const diffs = (
+    [
+      ["max_lines", FORWARD_LINES],
+      ["max_pairs", DEFENSE_PAIRS],
+      ["min_dressed", MESSAGE_CHOICE.minimum],
+    ] as const
+  ).flatMap(([key, label]) => {
+    const now = draft[key];
+    return now === undefined || now === saved[key]
+      ? []
+      : [{ id: key, field: key, label, was: saved[key], now }];
+  });
+  return children({
+    diffs,
+    error,
+    reset,
+    editable: data.access.manager,
+    save: async () => {
+      await save(patchOf(settings, { ...saved, ...draft }), settings);
+      setDraft({});
+    },
+    discard: () => {
+      setDraft({});
+      return () => setDraft(draft);
+    },
+    body: (busy) => (
+      <div className="office-messages office-messages--defaults">
+        <Styles href={css} />
+        {/* What teams keep is read with them; the choices stand without it. */}
+        <Choices
+          settings={settings}
+          editable={data.access.manager && !busy}
+          part="lineup"
+          note={pages.some((page) => page.isPending) ? () => null : note}
+          save={save}
+          held={{
+            draft,
+            change: (next) => {
+              reset();
+              setDraft(next);
+            },
+          }}
+        />
+      </div>
+    ),
+  });
+}
+
+/** The server's defaults and each team's own messages. */
+export function MessagesPage({
+  data,
+  notice,
+}: {
+  data: PageData & { messageDefaults: GameSettings };
+  notice?: ReactNode;
+}) {
+  const [chosen, setChosen] = useState("");
+  const [kind, setKind] = useState<ExampleKind | undefined>("card");
+  const touch = (key: Key) => {
+    const next = KIND_OF[key] ?? "card";
+    setKind(next === "none" ? undefined : next);
+  };
+  const current = data.messageDefaults;
+  const { list, teams, pages, save, note } = useServerChoices(data, setChosen);
+  const at = teams.findIndex((team) => team.id === chosen);
+  const team = pages[at];
+  const loaded = pages.flatMap((page) =>
+    page.data?.messages ? [page.data] : [],
+  );
   return (
     <Place
       id="office-messages"
@@ -586,6 +698,7 @@ export function MessagesPage({
                 key="server"
                 settings={current}
                 editable={data.access.manager}
+                part="posts"
                 note={note}
                 save={save}
                 onTouch={touch}

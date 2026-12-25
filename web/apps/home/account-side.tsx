@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { LogOut, Trash2 } from "lucide-react";
+import { Flag, LogOut, UserMinus } from "lucide-react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
-import { SIGN_IN_METHODS_HEADING } from "../../../src/copy";
+import { REPORT_LABEL, SIGN_IN_METHODS_HEADING } from "../../../src/copy";
 import { DELETE_ACCOUNT, REPORT_ABUSE } from "../../../src/core/app-head";
 import { appHref } from "../../client";
 import { needsSignal } from "../../shell/account/phone";
 import type { SideProps } from "../../shell/area";
 import { Task } from "../../shell/side";
-import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import staffCss from "../../staff-profile.css?url";
 import { useSignOut } from "../../workspace";
@@ -31,17 +30,13 @@ export function AccountSide({ onClose }: SideProps) {
       <Styles href={signInCss} />
       {read.isPending && !lost ? (
         <HeldMethods />
+      ) : lost ? (
+        <section className="staff-section">
+          <h2>{SIGN_IN_METHODS_HEADING}</h2>
+          <Failure error={METHODS_LOST} retry={() => void read.refetch()} />
+        </section>
       ) : (
-        <>
-          {lost ? (
-            <section className="staff-section">
-              <h2>{SIGN_IN_METHODS_HEADING}</h2>
-              <Failure error={METHODS_LOST} retry={() => void read.refetch()} />
-            </section>
-          ) : (
-            <MySignInMethods />
-          )}
-        </>
+        <MySignInMethods />
       )}
       <RowList
         className="my-account"
@@ -49,8 +44,8 @@ export function AccountSide({ onClose }: SideProps) {
         cells={{ lead: true, last: true }}
       >
         <ListRow
-          name="Report"
-          lead={<Sign of="complaints" />}
+          name={REPORT_LABEL}
+          lead={<Flag size={21} aria-hidden />}
           // biome-ignore lint/a11y/useAnchorContent: the row names the link.
           open={<a href={appHref(REPORT_ABUSE)} />}
         />
@@ -68,7 +63,7 @@ export function AccountSide({ onClose }: SideProps) {
         />
         <ListRow
           name="Delete account"
-          lead={<Trash2 size={21} aria-hidden />}
+          lead={<UserMinus size={21} aria-hidden />}
           open={
             // biome-ignore lint/a11y/useAnchorContent: the row names the link.
             <a

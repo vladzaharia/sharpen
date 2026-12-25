@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
+  Navigate,
   useLocation,
   useNavigate,
   useRouter,
@@ -9,13 +10,11 @@ import {
 import {
   ArrowLeft,
   BadgeCheck,
-  CalendarClock,
   ExternalLink,
   Hash,
   History,
   Pencil,
   RefreshCw,
-  Trophy,
   Upload,
 } from "lucide-react";
 import {
@@ -46,12 +45,11 @@ import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import mark from "../hone/mark.css?url";
 import { SHARED } from "../page-actions";
-import { DisciplineFact, TeamDiscipline } from "./discipline";
-import { useDiscipline } from "./discipline-data";
 import { fetchLeague } from "./league-changes";
 import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
 import { FailedRead, LoadingRows } from "./states";
+import { SuspensionsFact } from "./suspension-side";
 import { leagueState } from "./sync-words";
 import css from "./team.css?url";
 import {
@@ -83,16 +81,13 @@ export function TeamPane({
   const teams = useTeams();
   const query = useQuery(teamQuery(guild, teamId));
   const known = teams.data?.teams.find((team) => team.id === teamId);
-  // What waits for a ruling is part of its row, so the pane waits for it too.
-  const ruling = useDiscipline(teamId, manager);
   // Its League line stands above the others, so the pane waits for that too.
   const league = useQuery({ ...fetchLeague(guild), enabled: manager });
   // Only the first answer is waited for: a refused read asks again when the pane
   // mounts, and waiting on that would unmount it and ask for ever.
   const waiting =
     manager &&
-    ((ruling.isLoading && !ruling.isFetched) ||
-      (league.isLoading && !league.isFetched) ||
+    ((league.isLoading && !league.isFetched) ||
       (teams.isLoading && !teams.isFetched));
   if (query.data && !query.isError && !waiting)
     return (
@@ -109,13 +104,7 @@ export function TeamPane({
     <OfficePane
       {...SHARED}
       // Blank until the team is known, so that no other title stands there first.
-      title={
-        !known
-          ? "\u00a0"
-          : search.part === "discipline"
-            ? `${known.name} discipline`
-            : known.name
-      }
+      title={!known ? "\u00a0" : known.name}
       onClose={onClose}
     >
       {query.isError ? (
@@ -140,7 +129,13 @@ export function TeamPane({
           }
         />
       ) : (
-        <LoadingRows what="the team" />
+        <>
+          {/* The sweaters' place, so that nothing below moves when they come. */}
+          <div className="office-team__sweaters">
+            <Sweater side="front" />
+          </div>
+          <LoadingRows what="the team" />
+        </>
       )}
     </OfficePane>
   );
@@ -289,19 +284,36 @@ function Team({
   const shown: Tab =
     TABS.find((tab) => tab === wanted && (tab !== "film" || plus)) ?? "team";
 
+  // The old address of a team's suspensions leads to their page.
   if (part === "discipline")
     return (
-      <TeamDiscipline
-        key={id}
-        teamId={id}
-        teamName={name}
-        members={active}
-        onClose={() => go(undefined)}
+      <Navigate
+        replace
+        to="/suspensions"
+        search={scopedSearch(search, guild, {
+          part: undefined,
+          team: id,
+          player: search.player,
+        })}
       />
     );
 
   const link = teams && team && linkOf(teams, team);
   const dialog = (kind: "roles" | "channel") => team && setOpen({ kind, team });
+  // This week asks for a team's channel by its address.
+  const asked = search.action === "channel" && link;
+  const opened: Open | "upload" | undefined =
+    open ?? (asked && team ? { kind: "channel", team } : undefined);
+  const shut = () => {
+    close();
+    if (asked)
+      void navigate({
+        to: "/teams/$teamId",
+        params: { teamId: id },
+        search: scopedSearch(search, guild, { action: undefined }),
+        replace: true,
+      });
+  };
   const channelId = link?.channelId ?? link?.effective?.channelId;
   const channel = teams && channelName(teams, channelId ?? "");
   const kit = team && jerseySettings(team)?.jerseyColors;
@@ -355,14 +367,6 @@ function Team({
             end={active.length}
             onClick={() => go("members")}
           />
-          {teams?.records?.[id] && (
-            <Line
-              sign={<Trophy aria-hidden />}
-              name="Record"
-              end={teams.records[id]}
-              render={(body) => <div>{body}</div>}
-            />
-          )}
           {feed && (
             <Line
               sign={<RefreshCw aria-hidden />}
@@ -376,7 +380,19 @@ function Team({
                   feed.words
                 )
               }
-              render={(body) => <div>{body}</div>}
+              render={(body) =>
+                manager ? (
+                  <Link
+                    to="/settings/$section"
+                    params={{ section: "teams" }}
+                    search={{ ...scopedSearch(search, guild), part: "league" }}
+                  >
+                    {body}
+                  </Link>
+                ) : (
+                  <div>{body}</div>
+                )
+              }
             />
           )}
           {game && (
@@ -396,18 +412,22 @@ function Team({
               )}
             />
           )}
-          <Line
-            sign={<Sign of="suspensions" />}
-            name={SUSPENSIONS}
-            end={manager && <DisciplineFact teamId={id} />}
-            onClick={() => go("discipline")}
-          />
-          {messages && (
+          {manager && (
             <Line
-              sign={<Sign of="messages" />}
-              name="Messages"
-              end={describe.open_days(messages.settings)}
-              onClick={() => go("messages")}
+              sign={<Sign of="suspensions" />}
+              name={SUSPENSIONS}
+              end={<SuspensionsFact teamId={id} />}
+              render={(body) => (
+                <Link
+                  to="/suspensions"
+                  search={scopedSearch(search, guild, {
+                    part: undefined,
+                    team: id,
+                  })}
+                >
+                  {body}
+                </Link>
+              )}
             />
           )}
           {team && (
@@ -501,48 +521,16 @@ function Team({
               }
               onClick={() => dialog("channel")}
             />
-            {manager && (
-              <Line
-                sign={<BadgeCheck aria-hidden />}
-                name="Captains and alternates"
-                end={
-                  [teams.setup?.captainRoleId, teams.setup?.alternateRoleId]
-                    .flatMap((role) => (role && roleName(teams, role)) || [])
-                    .map((role) => `@${role}`)
-                    .join(" ") || "None"
-                }
-                render={(body) => (
-                  <Link
-                    to="/settings/$section"
-                    params={{ section: "roles" }}
-                    search={scopedSearch(search, guild)}
-                  >
-                    {body}
-                  </Link>
-                )}
-              />
-            )}
           </>
         )}
-        {messages &&
-          [
-            { name: "Who’s in", end: describe.open_days(messages.settings) },
-            { name: "Game day", end: describe.gameday(messages.settings) },
-            data.lineupEnabled !== false && {
-              name: "Lineup",
-              end: describe.roster_publish_minutes(messages.settings),
-            },
-          ].map(
-            (post) =>
-              post && (
-                <Line
-                  key={post.name}
-                  sign={<CalendarClock aria-hidden />}
-                  {...post}
-                  onClick={() => go("messages")}
-                />
-              ),
-          )}
+        {messages && (
+          <Line
+            sign={<Sign of="messages" />}
+            name="Messages"
+            end={describe.open_days(messages.settings)}
+            onClick={() => go("messages")}
+          />
+        )}
       </ul>
     ),
     film: () => (
@@ -570,6 +558,7 @@ function Team({
     <OfficePane
       {...SHARED}
       title={name}
+      fact={teams?.records?.[id]}
       onClose={leave}
       className="office-team"
     >
@@ -630,12 +619,12 @@ function Team({
           {parts[shown]()}
         </>
       )}
-      {open && open !== "upload" && teams && (
+      {opened && opened !== "upload" && teams && (
         <TeamDialog
           data={teams}
-          dialog={open}
+          dialog={opened}
           retry={retry}
-          onClose={close}
+          onClose={shut}
           onDeleted={() =>
             void navigate({
               to: "/teams",

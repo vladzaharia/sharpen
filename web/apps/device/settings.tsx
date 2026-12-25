@@ -1,6 +1,13 @@
 import { ArrowLeft } from "lucide-react";
-import { useId, useLayoutEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  type ComponentType,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { Preferences } from "../../../src/mobile/planner";
+import type { TaskProps } from "../../shell/side";
 import {
   Button,
   Empty,
@@ -34,7 +41,8 @@ export default function PhoneSettings({
   initial,
   close,
 }: {
-  Layer: typeof Sheet;
+  /** A sheet on a phone, else the side, which draws the way back itself. */
+  Layer: ComponentType<ComponentProps<typeof Sheet> & Pick<TaskProps, "back">>;
   phone: Phone;
   chosen?: string;
   initial: PreferencePage;
@@ -119,7 +127,10 @@ export default function PhoneSettings({
         : undefined;
   return (
     <PageSheet
-      as={Layer}
+      as={Layer as typeof Sheet}
+      {...(page !== initial && {
+        back: { to: menu[initial], onClick: () => move(initial) },
+      })}
       title={menu[page]}
       titleContent={
         page !== initial && (

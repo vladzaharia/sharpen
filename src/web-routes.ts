@@ -441,7 +441,7 @@ const methodAction = (
 ) =>
   `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}${sheet ? `&amp;sheet=${encodeURIComponent(sheet)}` : ""}">${method.button.mark}${label ?? method.button.text}</a>`;
 /** One address on one line: it shortens with an ellipsis and its full value is the title. */
-const addressLine = (address: string, before = "") =>
+export const addressLine = (address: string, before = "") =>
   `<p class="auth-said" role="status">${sign("mail")}<span class="address-line">${before ? `<span>${before}</span> ` : ""}<bdi title="${escapeHtml(address)}">${escapeHtml(address)}</bdi></span></p>`;
 /** Google on the left, Apple on the right, whatever the registry's order. */
 const PROVIDER_ROW = ["google", "apple"];
@@ -878,8 +878,8 @@ export function unknownProviderPage(
 /** After Discord: the signed-in person decides whether this joins their account. */
 function confirmPage(
   title: string,
-  stage: Pick<Stage, "lines" | "emblem">,
-  choice: { label: string; about?: string },
+  stage: Pick<Stage, "lines" | "emblem" | "below">,
+  label: string,
   csrf: string,
   next: string,
   origin: string,
@@ -890,7 +890,7 @@ function confirmPage(
     ...appearance,
     app: entryApp(next) ?? undefined,
     stage: { step: "say", ...stage },
-    actions: `${choice.about ? `<p class="auth-about"><bdi title="${escapeHtml(choice.about)}">${escapeHtml(choice.about)}</bdi></p>` : ""}<form class="stack" method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${choice.label}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
+    actions: `<form class="stack" method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${label}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
     themeAction: publicUrl("/signin", origin),
     origin,
   });
@@ -910,8 +910,9 @@ export function linkConfirmPage(
     {
       lines: ["Add this email", ...breakLines(`to ${name}?`)],
       emblem: joined("mail", "auth"),
+      below: addressLine(address),
     },
-    { label: ADD, about: address },
+    ADD,
     csrf,
     next,
     origin,
@@ -937,7 +938,7 @@ export function linkProviderPage(
         "auth",
       ),
     },
-    { label: LINK_CHOICE },
+    LINK_CHOICE,
     csrf,
     next,
     origin,

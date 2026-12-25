@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Copy, Download, RefreshCw } from "lucide-react";
+import { Copy, Download, RefreshCw } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -8,18 +8,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { IconButton, Segmented } from "../../packages/ui/src";
+import { Segmented } from "../../packages/ui/src";
 import { MOBILE_TEST_GROUP } from "../../src/copy";
 import { APP_NAMES } from "../../src/core/app-names";
 import { CANONICAL_ORIGIN } from "../../src/origin";
 import type { Market, Promotion } from "../../src/promotion";
+import { Screen } from "../apps/office/platform/parts";
 import { get } from "../client";
 import { QueryFailure } from "../dashboard";
 import { PrivateRead } from "../platform-read";
+import { Sign } from "../shell/sign";
 import { Styles } from "../shell/styles";
 import {
   Button,
-  PageHeading,
   Pending,
   SelectField,
   Switch,
@@ -895,7 +896,7 @@ function usePiece() {
     if (!before && piece) {
       window.scrollTo(0, 0);
       document
-        .querySelector<HTMLElement>(".promotion-page__head button")
+        .querySelector<HTMLElement>(".platform-back")
         ?.focus({ preventScroll: true });
     }
   }, [piece]);
@@ -1077,42 +1078,44 @@ export default function Promotions() {
     controls: all,
   };
   return (
-    <div className="promotion-page">
+    <Screen
+      title={piece ? materials[piece] : "Promotions"}
+      sign={piece ? undefined : <Sign of="announcement" />}
+      back={piece ? { label: "All promotions", go: leave } : undefined}
+    >
       <Styles href={styles} />
-      <div className="promotion-page__head">
-        {piece && (
-          <IconButton label="All promotions" onClick={leave}>
-            <ArrowLeft size={20} aria-hidden />
-          </IconButton>
+      <div className="promotion-page">
+        {piece && query.isPending && market ? (
+          // Another country or other links: what was chosen stays in view.
+          <Studio stage={<Pending />} actions={null} controls={all} busy />
+        ) : (
+          <PrivateRead query={query} what="promotions">
+            {() =>
+              !piece ? (
+                <Shelf open={show} />
+              ) : piece === "discord" ? (
+                <DiscordPosts
+                  {...output}
+                  choice={choice}
+                  onChange={setChoice}
+                />
+              ) : piece === "video" ? (
+                <WidgetVideo {...output} phone={singlePhone} />
+              ) : (
+                <PrintAndShare
+                  {...output}
+                  app={product}
+                  edition={edition}
+                  phone={singlePhone}
+                  paper={paper}
+                  material={piece}
+                  layout={piece === "card" ? cards : paper}
+                />
+              )
+            }
+          </PrivateRead>
         )}
-        <PageHeading title={piece ? materials[piece] : "Promotions"} />
       </div>
-      {piece && query.isPending && market ? (
-        // Another country or other links: what was chosen stays in view.
-        <Studio stage={<Pending />} actions={null} controls={all} busy />
-      ) : (
-        <PrivateRead query={query} what="promotions">
-          {() =>
-            !piece ? (
-              <Shelf open={show} />
-            ) : piece === "discord" ? (
-              <DiscordPosts {...output} choice={choice} onChange={setChoice} />
-            ) : piece === "video" ? (
-              <WidgetVideo {...output} phone={singlePhone} />
-            ) : (
-              <PrintAndShare
-                {...output}
-                app={product}
-                edition={edition}
-                phone={singlePhone}
-                paper={paper}
-                material={piece}
-                layout={piece === "card" ? cards : paper}
-              />
-            )
-          }
-        </PrivateRead>
-      )}
-    </div>
+    </Screen>
   );
 }

@@ -175,7 +175,7 @@ try {
   for (const name of [/^Hollows/, /^Labels$/])
     assert.equal(await controls.getByRole("link", { name }).count(), 0);
   assert.equal(
-    await controls.getByRole("link", { name: "Server settings" }).count(),
+    await controls.getByRole("link", { name: "Settings", exact: true }).count(),
     0,
   );
   await page.keyboard.press("Escape");
@@ -190,7 +190,7 @@ try {
   // The foot of the menu.
   for (const [name, path] of [
     ["Session posts", "/settings/sharpening?part=posts"],
-    ["Account", "/account"],
+    ["Account", "/apps?from=app&side=account"],
     ["Help", "/docs/player/sharpeners"],
   ]) {
     const href = await by("link", name, everything).getAttribute("href");

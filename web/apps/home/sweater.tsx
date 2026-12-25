@@ -45,8 +45,16 @@ function fitPlate(svg: SVGSVGElement) {
   const long = measure();
   if (long > room) {
     size = Math.max(SMALLEST, Math.floor(((27 * room) / long) * 10) / 10);
+    const shrink = () => {
+      for (const line of lines) line.style.fontSize = `${size}px`;
+    };
+    shrink();
+    // Some systems round every letter to a whole pixel, so the line can still be a little over.
+    while (size > SMALLEST && measure() > room) {
+      size = Math.max(SMALLEST, size - 0.5);
+      shrink();
+    }
     for (const line of lines) {
-      line.style.fontSize = `${size}px`;
       let words = line.dataset.words ?? "";
       while (words.length > 1 && line.getComputedTextLength() > room) {
         words = words.slice(0, -1);

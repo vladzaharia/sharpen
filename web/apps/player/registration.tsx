@@ -157,19 +157,6 @@ export function useRegistration(
   );
   const identity = (
     <>
-      <TextField
-        label="Name"
-        ref={nameField}
-        name="name"
-        autoComplete="name"
-        maxLength={80}
-        required
-        pattern=".*\S.*"
-        data-invalid="Enter your name."
-        disabled={working}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-      />
       {needsTeam && !teamOn ? (
         numberInput
       ) : needsTeam ? (
@@ -216,6 +203,19 @@ export function useRegistration(
           {needsNumber && numberInput}
         </div>
       )}
+      <TextField
+        label="Name"
+        ref={nameField}
+        name="name"
+        autoComplete="name"
+        maxLength={80}
+        required
+        pattern=".*\S.*"
+        data-invalid="Enter your name."
+        disabled={working}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
       {gone && (
         <p className="field-error" role="alert">
           <CircleAlert size={15} aria-hidden />

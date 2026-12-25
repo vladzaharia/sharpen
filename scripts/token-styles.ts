@@ -121,6 +121,19 @@ const solid: Declarations = {
   "--solid-danger": colors.danger,
 };
 
+/** A chip on paint. The ground's ink says how light the field is, a theme's
+ * and a team's too. Light ink: a black body, the chosen one filled with snow.
+ * Dark ink: open and outlined, the chosen one filled with the ink. */
+const lightInk = "clamp(0, (l - 0.6) * 1000, 1)";
+const darkInk = "clamp(0, (0.6 - l) * 1000, 1)";
+const chips: Declarations = {
+  "--chip-open": `oklch(from var(--ink) 0 0 0 / ${lightInk})`,
+  "--chip-ring": `oklch(\n    from var(--solid-edge) l c h /\n    ${lightInk}\n  )`,
+  "--chip-line": `oklch(from var(--ink) l c h / ${darkInk})`,
+  "--chip-picked-ink":
+    "oklch(\n    from var(--ink) clamp(0, (0.6 - l) * 1000, 0.975) 0 0\n  )",
+};
+
 function volumeTokens(volume: Volume): Declarations {
   const tokens = volumes[volume];
   return {
@@ -236,6 +249,7 @@ function paintRules() {
         Object.fromEntries(names(field).map((name) => [name, `var(${name})`])),
       ),
       ...solid,
+      ...chips,
       "--edge": "var(--paint-ink)",
       "--paint-sign": "var(--paint-edge)",
     }),

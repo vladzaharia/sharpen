@@ -23,7 +23,12 @@ export type PracticeProps = {
   state: PracticeState;
   staff: boolean;
   /** A change sent again under the same id is taken once. */
-  send: (change: PracticeChange, id?: string) => Promise<boolean>;
+  send: (
+    change: PracticeChange,
+    id?: string,
+    /** Takes a refusal's words, for a page that shows them itself. */
+    says?: { failed?: (message: string) => void },
+  ) => Promise<boolean>;
   busy: boolean;
   start:
     | "onice"
@@ -53,6 +58,8 @@ export type PlanActions = {
   toggle: (choice: DrillChoice) => void;
   open: OpenDrill;
   busy: boolean;
+  /** No plan, however long, can take this drill as well. */
+  full?: (drill: number) => boolean;
 };
 
 export function draftOf(
@@ -124,6 +131,12 @@ export function canBuild(setup: IceSetup) {
       (d, i) => d.minutes <= setup.minutes - 4 && fitsSession(i, setup),
     )
   );
+}
+
+/** The minutes a plan needs to take this drill too, when it has too few. */
+export function longer({ setup, drills: ids }: Draft, i: number) {
+  const needs = duration([...ids, i]) + 4;
+  return !ids.includes(i) && needs > setup.minutes ? needs : undefined;
 }
 
 // Keep earlier drills intact. If a new drill needs a different group or more time,

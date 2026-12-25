@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
@@ -571,22 +572,18 @@ def _download(
     limit = job["downloads"]
     require(available > 0, "input_limit")
     require(len(plan_blocks(start, end)) <= limit, "insufficient_allowance")
-    token = job.get("livebarnToken")
-    if not token:
-        email, password = job.get("livebarnEmail"), job.get("livebarnPassword")
-        if (
-            not isinstance(email, str)
-            or not isinstance(password, str)
-            or not email
-            or not password
-        ):
-            raise JobError("unauthorized")
-        token = sign_in(email, password)
-    require(isinstance(token, str) and token, "unauthorized")
-    client = LiveBarn(token)
-    quote = client.quote(
-        recording["venue"], recording["surface"], start, end, view=recording["view"]
-    )
+    email, password = job.get("livebarnEmail"), job.get("livebarnPassword")
+    if not isinstance(email, str) or not isinstance(password, str) or not email or not password:
+        raise JobError("unauthorized")
+    try:
+        client = LiveBarn(sign_in(email, password))
+        quote = client.quote(
+            recording["venue"], recording["surface"], start, end, view=recording["view"]
+        )
+    except LiveBarnError as error:
+        if error.step:
+            print(f"livebarn_refused_{error.step}", file=sys.stderr)
+        raise
     require(
         quote.affordable and quote.required_minutes <= limit * 30,
         "insufficient_allowance",

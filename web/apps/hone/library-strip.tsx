@@ -1,5 +1,5 @@
 import { Check, Plus } from "lucide-react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { InFlight } from "../../../packages/ui/src";
 import type { Activity } from "../../../src/training/practice";
 import { DrillStill } from "./film";
@@ -10,13 +10,17 @@ import type { DrillChoice } from "./practice/session";
 export function Strip({
   drills,
   open,
+  film,
 }: {
   drills: DrillChoice[];
   open?: (drill: DrillChoice) => void;
+  /** A piece of film, ahead of the drills. */
+  film?: ReactNode;
 }) {
   return (
     <span className="hone-library__ice" aria-hidden={open ? undefined : true}>
       <span className="hone-library__ice-in">
+        {film}
         {drills.map((drill, at) => {
           const style = { "--m": drill.x.minutes } as CSSProperties;
           const key = `${drill.i} ${at}`;

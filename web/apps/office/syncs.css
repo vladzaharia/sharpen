@@ -10,10 +10,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px 24px;
-    & > :first-child {
-      flex: none;
-      inline-size: 210px;
-    }
   }
   .office-syncs__rows {
     margin: 0;
@@ -148,9 +144,6 @@
     .office-syncs__line {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      & > :first-child {
-        inline-size: 100%;
-      }
     }
     .office-syncs__rows > li {
       grid-template:

@@ -945,7 +945,7 @@ function follow(run: Run, row: LeagueSuspensionRow, known: SuspensionRow) {
 // Served games (design 18.6).
 
 export type RecountInput = {
-  /** One person, one origin team. `games` null: until the league rules. */
+  /** One person, one origin team. `games` null: until the league decides. */
   suspensions: {
     id: string;
     teamId: string;
@@ -2211,27 +2211,87 @@ export const suspensionShownTo = (
   teamId: string,
 ) => row.team_id === teamId || onTeam(sql, row.person_id, teamId);
 
-export type Sitting = {
+/** A person and the team their row is read on. `teamIds` holds every team that shows them. */
+type Shown = {
   personId: string;
   name: string;
   number: string;
   teamId: string;
   team: string;
   logoEmojiId: string | null;
-  /** What the suspension they are sitting is for. */
-  kind: string | null;
-  openEnded: boolean;
-  remaining: number;
+  teamIds: string[];
 };
 
-/** Everyone sitting out now, across the teams: a manager's list, by the same rule as a team's record. */
+/** What may still be appealed, or the day it was. */
+type Appeal = { appealBy: string | null; appealSentOn: string | null };
+
+export type Sitting = Shown &
+  Appeal & {
+    /** What the suspension they are sitting is for. */
+    kind: string | null;
+    openEnded: boolean;
+    remaining: number;
+    /** Of the suspensions still owing: the games served, and all of them. */
+    served: number;
+    games: number;
+    /** The first game after the ones they miss, where it is on the schedule. */
+    back: { opponent: string; localDate: string } | null;
+  };
+
+export type Suspensions = {
+  suspended: Sitting[];
+  /** Games whose penalties usually bring a suspension. */
+  likely: (Shown & {
+    id: string;
+    opponent: string;
+    localDate: string;
+    games: number | null;
+  })[];
+  /** Differences with the league, for a manager to decide. */
+  changes: {
+    id: string;
+    personId: string | null;
+    name: string | null;
+    teamId: string;
+    team: string;
+    teamIds: string[];
+  }[];
+  /** Everyone else on the record of the last 12 months. */
+  record: (Shown &
+    Appeal & { threePenalty: number; majors: number; lifted: boolean })[];
+};
+
+/** Suspensions across the teams: a manager's page, by the same rules as a team's record. */
 export function sittingOut(
   sql: Sql,
   who: Who,
   clock: { now: number; zone: string },
-): Sitting[] | null {
+): Suspensions | null {
   if (!who.access.manager) return null;
-  const rows = new Map<string, Sitting>();
+  const suspended = new Map<string, Sitting>();
+  const likely = new Map<string, Suspensions["likely"][number]>();
+  const changes = new Map<string, Suspensions["changes"][number]>();
+  const record = new Map<string, Suspensions["record"][number]>();
+  const today = todayIn(clock.now, clock.zone).toString();
+  const numberOf = (personId: string) =>
+    sql
+      .exec<{ number: string }>(
+        "SELECT number FROM people WHERE id = ?",
+        personId,
+      )
+      .toArray()[0]?.number ?? "";
+  // The second team a person is on is named beside the first.
+  const again = (
+    seen: { team: string; teamIds: string[] } | undefined,
+    team: { id: string; name: string },
+  ) => {
+    if (!seen) return false;
+    if (!seen.teamIds.includes(team.id)) {
+      seen.teamIds.push(team.id);
+      seen.team += `, ${team.name}`;
+    }
+    return true;
+  };
   const teams = sql
     .exec<{ id: string; name: string; logo_emoji_id: string | null }>(
       "SELECT id, name, logo_emoji_id FROM teams ORDER BY name, id",
@@ -2239,40 +2299,114 @@ export function sittingOut(
     .toArray();
   for (const team of teams) {
     const view = disciplineView(sql, who, team.id, clock);
-    // One entry for a person with several suspensions, so each team is named once.
-    const here = new Map(
-      view?.suspensions.map((row) => [row.personId, row.name]),
-    );
-    for (const [personId, name] of here) {
-      const owed = view?.standing[personId];
-      if (!owed || !(owed.openEnded || owed.remaining > 0)) continue;
-      const seen = rows.get(personId);
-      // The oldest one still owing is the one being sat.
-      const sitting = owed.items.find((item) => item.left !== 0);
-      if (!seen)
-        rows.set(personId, {
-          personId,
-          name,
-          number:
-            sql
-              .exec<{ number: string }>(
-                "SELECT number FROM people WHERE id = ?",
-                personId,
+    if (!view) continue;
+    const shown = (personId: string, name: string): Shown => ({
+      personId,
+      name,
+      number: numberOf(personId),
+      teamId: team.id,
+      team: team.name,
+      logoEmojiId: team.logo_emoji_id,
+      teamIds: [team.id],
+    });
+    const names = new Map([
+      ...view.record.map((row) => [row.personId, row.name] as const),
+      ...view.suspensions.map((row) => [row.personId, row.name] as const),
+    ]);
+    for (const [personId, name] of names) {
+      const own = view.suspensions.filter((row) => row.personId === personId);
+      const active = own.filter((row) => row.state === "active");
+      const dates = active
+        .filter((row) => row.appealable && !row.appealSentOn)
+        .flatMap((row) => row.appealDeadline ?? [])
+        .sort();
+      const appeal = {
+        appealBy: dates.find((date) => date >= today) ?? dates.at(-1) ?? null,
+        appealSentOn:
+          active
+            .flatMap((row) => row.appealSentOn ?? [])
+            .sort()
+            .at(-1) ?? null,
+      };
+      const owed = view.standing[personId];
+      if (!owed || !(owed.openEnded || owed.remaining > 0)) {
+        if (again(record.get(personId), team)) continue;
+        const counts = view.record.find((row) => row.personId === personId);
+        record.set(personId, {
+          ...shown(personId, name),
+          ...appeal,
+          threePenalty: counts?.threePenalty ?? 0,
+          majors: counts?.majors ?? 0,
+          lifted: !active.length && own.some((row) => row.state === "lifted"),
+        });
+        continue;
+      }
+      // One entry for a person with several suspensions, so each team is named once.
+      if (again(suspended.get(personId), team)) continue;
+      const owing = owed.items.filter((item) => item.left !== 0);
+      const counted = owing.filter((item) => !item.openEnded);
+      const missed = new Set(owed.covered);
+      const since = own.find((row) => row.id === owing[0]?.id)?.onDate ?? today;
+      const next =
+        owed.openEnded || missed.size < owed.remaining
+          ? undefined
+          : upcomingGames(sql, team.id, since, personId).find(
+              (id) => !missed.has(id),
+            );
+      suspended.set(personId, {
+        ...shown(personId, name),
+        ...appeal,
+        // The oldest one still owing is the one being sat.
+        kind: own.find((row) => row.id === owing[0]?.id)?.kind ?? null,
+        openEnded: owed.openEnded,
+        remaining: owed.remaining,
+        served: counted.reduce((sum, item) => sum + item.served, 0),
+        games: counted.reduce((sum, item) => sum + item.owed, 0),
+        back: next
+          ? (sql
+              .exec<{ opponent: string; localDate: string }>(
+                "SELECT opponent, local_date AS localDate FROM games WHERE id = ?",
+                next,
               )
-              .toArray()[0]?.number ?? "",
+              .toArray()[0] ?? null)
+          : null,
+      });
+    }
+    for (const row of view.warnings)
+      if (!again(likely.get(row.id), team))
+        likely.set(row.id, {
+          ...shown(row.personId, names.get(row.personId) ?? "Player"),
+          id: row.id,
+          opponent: row.opponent,
+          localDate: row.localDate,
+          games: row.games,
+        });
+    for (const row of view.reviews)
+      if (!again(changes.get(row.id), team))
+        changes.set(row.id, {
+          id: row.id,
+          personId: row.personId,
+          name:
+            (row.personId &&
+              (names.get(row.personId) ??
+                namesOf(sql, [row.personId]).get(row.personId))) ||
+            null,
           teamId: team.id,
           team: team.name,
-          logoEmojiId: team.logo_emoji_id,
-          kind:
-            view?.suspensions.find((row) => row.id === sitting?.id)?.kind ??
-            null,
-          openEnded: owed.openEnded,
-          remaining: owed.remaining,
+          teamIds: [team.id],
         });
-      else seen.team += `, ${team.name}`;
-    }
   }
-  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const byName = (a: { name: string }, b: { name: string }) =>
+    a.name.localeCompare(b.name);
+  return {
+    suspended: [...suspended.values()].sort(byName),
+    likely: [...likely.values()].sort(byName),
+    changes: [...changes.values()],
+    record: [...record.values()].sort(
+      (a, b) =>
+        b.threePenalty - a.threePenalty || b.majors - a.majors || byName(a, b),
+    ),
+  };
 }
 /**
  * One team's suspensions for its Captains, Alternates and managers: those of

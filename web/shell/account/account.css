@@ -41,6 +41,12 @@
     background: var(--paint);
     color: inherit;
   }
+  /* The sweater stays whole in a tall window, so its neckline needs no patch. */
+  @media (min-height: 40em) {
+    .shell-account > .layer-heading button {
+      background: none;
+    }
+  }
   .shell-account > .layer-heading svg {
     width: 25px;
     height: 25px;
@@ -217,6 +223,10 @@
     min-width: 0;
     padding-top: 48px;
   }
+  /* One name stands on the line of the number. */
+  .shell-account__where:where(:not(:has(> :nth-child(2)))) {
+    translate: 0 -42px;
+  }
   .shell-account__patch {
     display: flex;
     align-items: center;
@@ -336,6 +346,7 @@
     }
     .shell-account__where {
       padding-top: 0;
+      translate: none;
     }
   }
 

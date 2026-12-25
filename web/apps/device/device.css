@@ -55,7 +55,8 @@
     margin: 0;
   }
 
-  .phone-sheet .layer-body {
+  .phone-sheet .layer-body,
+  .phone-step {
     container: trip / inline-size;
   }
   .trip-stack,

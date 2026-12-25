@@ -1,7 +1,7 @@
 import { InputError } from "../errors";
 
 type Kind = "league" | "rulebook";
-export function serverDefault(sql: SqlStorage, kind: Kind) {
+export function serverDefault(sql: Pick<SqlStorage, "exec">, kind: Kind) {
   return (
     sql
       .exec<{ choice: string; version: number }>(

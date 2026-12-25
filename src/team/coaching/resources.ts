@@ -12,7 +12,6 @@ export type Runtime = Pick<
   Env,
   | "HONE_VIDEO_POLICY"
   | "HONE_PROCESSING"
-  | "HONE_LIVEBARN_TOKEN"
   | "HONE_LIVEBARN_EMAIL"
   | "HONE_LIVEBARN_PASSWORD"
   | "HONE_OPENAI_API_KEY"
@@ -55,10 +54,7 @@ export function filmRates(
 }
 
 export const liveBarnAccess = (env: Runtime) =>
-  !!(
-    env.HONE_LIVEBARN_TOKEN?.trim() ||
-    (env.HONE_LIVEBARN_EMAIL?.trim() && env.HONE_LIVEBARN_PASSWORD)
-  );
+  !!(env.HONE_LIVEBARN_EMAIL?.trim() && env.HONE_LIVEBARN_PASSWORD);
 
 export function allowances(sql: Sql, a: CoachingActor, env: Runtime) {
   const active = !a.review && lineupSettings(sql, a.teamId).honePlusEnabled;

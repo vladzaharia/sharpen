@@ -11,8 +11,9 @@ import {
 } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { SideLink, useSide } from "../../shell/area";
-import { Task } from "../../shell/side";
+import type { TaskProps } from "../../shell/side";
 import { Sign } from "../../shell/sign";
+import { SteppedTask } from "../step";
 import styles from "./settings.css?url";
 import { PANELS, type PanelName } from "./settings-names";
 import { useReturnFocus } from "./side-return";
@@ -46,11 +47,11 @@ export function SettingsPanel({
   /** Its content fills a phone: the sheet has its full height before it is read. */
   tall?: boolean;
   children: ReactNode;
-} & Pick<ComponentProps<typeof Task>, "onClose" | "fact" | "sheet">) {
+} & Pick<TaskProps, "onClose" | "fact" | "sheet">) {
   const { title, sign } = PANELS[name];
   useReturnFocus();
   return (
-    <Task
+    <SteppedTask
       {...task}
       title={title}
       paint="steel"
@@ -68,7 +69,7 @@ export function SettingsPanel({
     >
       <link rel="stylesheet" href={styles} precedence="player" />
       {children}
-    </Task>
+    </SteppedTask>
   );
 }
 

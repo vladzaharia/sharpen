@@ -13,6 +13,8 @@ import {
 } from "./fixture.mjs";
 
 const widths = [390, 820, 1440];
+export const RESULT_MESSAGE =
+  "https://discord.com/channels/100000000000000002/200/300";
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 const HOUR = 3600;
 const DAY = 86400;
@@ -552,6 +554,7 @@ export function payload(name, now) {
         lockerRoom: null,
         jersey: null,
         statsFor: "g1",
+        resultUrl: RESULT_MESSAGE,
         played: {
           goalies: [
             {

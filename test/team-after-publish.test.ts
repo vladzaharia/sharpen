@@ -33,6 +33,7 @@ import {
   workshop,
 } from "./helpers";
 import { expectLogs, outbound } from "./setup";
+import { fakeDrawing } from "./support/drawing";
 import { useTeamModule } from "./team-stub";
 
 // The real team module in both modes; broken mode's stub steps aside for this file.
@@ -1445,6 +1446,8 @@ describe("with the Game day API", () => {
   });
 
   it("runs the alarm through a simulated day with both wake sources active, without looping", async () => {
+    // Every player's ticket carries a picture; drawing them all says nothing about the wakes.
+    fakeDrawing();
     await seed();
     await setMinutes(60);
     const soon = await game(nowSeconds() + 2 * 3600);

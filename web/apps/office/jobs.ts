@@ -17,26 +17,40 @@ export type Likely = {
   date: string;
 };
 
+/** A played game nobody gave a score. */
+export type Unscored = {
+  id: string;
+  teamId: string;
+  opponent: string;
+  startsAt: number;
+};
+/** A session whose own post did not go out. */
+export type FailedSession = {
+  id: string;
+  startsAt: number;
+  description: string;
+};
+
 /** One thing on this page that waits for a person. */
 export type Job<C extends Change = Change, P extends FailedPost = FailedPost> =
   | { kind: "rings-unknown" }
   | { kind: "unavailable"; module: ModuleId }
   | { kind: "sync"; source: SyncStatus; team?: string }
   | { kind: "game-post"; game: P }
-  | { kind: "session-posts"; count: number }
+  | { kind: "booking-panel" }
+  | { kind: "session-post"; session: FailedSession }
   | { kind: "change"; change: C }
   | { kind: "changes"; count: number; more: boolean }
+  | { kind: "result"; games: readonly Unscored[] }
+  | { kind: "no-channel"; team: { id: string; name: string } }
   | { kind: "likely"; warning: Likely }
   | { kind: "review"; names: readonly string[] }
   | {
       kind: "requests";
       count: number;
-      hollow?: string;
       names?: readonly string[];
       /** When the longest waiting of them asked, in milliseconds. */
       since?: number;
-      /** The hollows past those that have their own row. */
-      more?: boolean;
     }
   | { kind: "rings"; count: number }
   | { kind: "setup"; module: ModuleId; steps: number }
@@ -50,9 +64,12 @@ const RANKS: Job["kind"][] = [
   "unavailable",
   "sync",
   "game-post",
-  "session-posts",
+  "booking-panel",
+  "session-post",
   "change",
   "changes",
+  "result",
+  "no-channel",
   "likely",
   "review",
   "requests",
@@ -79,11 +96,13 @@ export const jobId = (job: Job) =>
           ? `setup ${job.module}`
           : job.kind === "change"
             ? `change ${job.change.id}`
-            : job.kind === "requests"
-              ? `requests ${job.hollow ?? "rest"}`
-              : job.kind === "likely"
-                ? `likely ${job.warning.id}`
-                : job.kind;
+            : job.kind === "session-post"
+              ? `session ${job.session.id}`
+              : job.kind === "no-channel"
+                ? `channel ${job.team.id}`
+                : job.kind === "likely"
+                  ? `likely ${job.warning.id}`
+                  : job.kind;
 
 export const jobTone = (job: Job): "warning" | "error" =>
   BROKEN.includes(job.kind) ? "error" : "warning";
@@ -104,45 +123,23 @@ export function sourceTeam(id: string): string | undefined {
 export const answeredHere = (change: Change) =>
   change.kind === "edited" || change.kind === "result";
 
-type Asked = { hollow_id: string; name: string; created_at: number };
+type Asked = { name: string; created_at: number };
 
-/** How many hollows are named before the rest share one row. */
-const HOLLOWS_SHOWN = 3;
 /** The most the dashboard reads: a full page may have left some out. */
 const ASKED_MOST = 200;
 
-/** A row for each hollow asked for, or only the number when who asked is not all here. */
+/** One row for all of them. Who asked is only said when all of them are here. */
 function requestJobs(count: number, asked?: readonly Asked[]) {
   if (!asked?.length || asked.length >= ASKED_MOST)
     return count ? [{ kind: "requests", count } as const] : [];
-  const hollows = new Map<string, { names: string[]; since: number }>();
-  for (const request of [...asked].sort(
-    (a, b) => a.created_at - b.created_at,
-  )) {
-    const group = hollows.get(request.hollow_id);
-    if (group) group.names.push(request.name);
-    else
-      hollows.set(request.hollow_id, {
-        names: [request.name],
-        since: request.created_at,
-      });
-  }
-  const groups = [...hollows];
-  const rest = groups
-    .slice(HOLLOWS_SHOWN)
-    .reduce((sum, [, group]) => sum + group.names.length, 0);
+  const waiting = [...asked].sort((a, b) => a.created_at - b.created_at);
   return [
-    ...groups.slice(0, HOLLOWS_SHOWN).map(
-      ([hollow, { names, since }]) =>
-        ({
-          kind: "requests",
-          count: names.length,
-          hollow,
-          names,
-          since,
-        }) as const,
-    ),
-    ...(rest ? [{ kind: "requests", count: rest, more: true } as const] : []),
+    {
+      kind: "requests",
+      count: waiting.length,
+      names: [...new Set(waiting.map((request) => request.name))],
+      since: waiting[0]?.created_at,
+    } as const,
   ];
 }
 
@@ -152,6 +149,11 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
   syncs: readonly SyncStatus[];
   games: readonly P[];
   failedPanels: number;
+  /** The sessions whose own post failed. */
+  sessions?: readonly FailedSession[];
+  unscored?: readonly Unscored[];
+  /** Teams with a game coming up and nowhere to post it. */
+  noChannel?: readonly { id: string; name: string }[];
   held: number;
   /** The changes themselves, once they are read. */
   changes?: readonly C[];
@@ -182,13 +184,20 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
           ({ kind: "sync", source, team: sourceTeam(source.id) }) as const,
       ),
     ...from.games.map((game) => ({ kind: "game-post", game }) as const),
-    ...(from.failedPanels
-      ? [{ kind: "session-posts", count: from.failedPanels } as const]
-      : []),
+    ...(from.failedPanels ? [{ kind: "booking-panel" } as const] : []),
+    ...(from.sessions ?? []).map(
+      (session) => ({ kind: "session-post", session }) as const,
+    ),
     ...shown.map((change) => ({ kind: "change", change }) as const),
     ...(rest
       ? [{ kind: "changes", count: rest, more: shown.length > 0 } as const]
       : []),
+    ...(from.unscored?.length
+      ? [{ kind: "result", games: from.unscored } as const]
+      : []),
+    ...(from.noChannel ?? []).map(
+      (team) => ({ kind: "no-channel", team }) as const,
+    ),
     ...(from.likely ?? []).map(
       (warning) => ({ kind: "likely", warning }) as const,
     ),

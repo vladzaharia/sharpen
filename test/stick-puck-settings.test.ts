@@ -658,7 +658,7 @@ describe("what the settings read says about Ice times", () => {
     expect(await ice(admin)).toMatchObject({
       area: "seattle",
       channelId: CHANNEL,
-      postTimeLabel: "Post time (Pacific)",
+      postTimeLabel: "Post time (Pacific time)",
     });
     for (const who of [
       person("100000000000000401", [roles.manager]),
@@ -699,7 +699,7 @@ describe("what the settings read says about Ice times", () => {
         `Stick and Puck posts Sunday at 6:00 PM in <#${CHANNEL}>`,
         "Drop-in · No channel",
       ],
-      postTimeLabel: "Post time (Pacific)",
+      postTimeLabel: "Post time (Pacific time)",
     });
     expect(
       await read(person("100000000000000402", [roles.sharpener])),

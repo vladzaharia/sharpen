@@ -2,13 +2,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { signIn } from "./signin.mjs";
 
 // Both sides are private pipes in this single-job container. Never emit
-// an account, credential or provider error to the container log.
+// an account, credential or provider error to the container log: the only
+// word that leaves on a failure is the step it happened at.
 if (!process.stdin.isTTY && !process.stdout.isTTY) {
   try {
-    const [email, password] = JSON.parse(readFileSync(0, "utf8"));
-    const token = await signIn(email, password);
-    writeFileSync(1, token);
-  } catch {
+    const [email, password, cookies] = JSON.parse(readFileSync(0, "utf8"));
+    writeFileSync(1, await signIn(email, password, cookies));
+  } catch (error) {
+    if (error?.message === "password") process.stderr.write("password\n");
     process.exitCode = 1;
   }
 } else process.exitCode = 1;
