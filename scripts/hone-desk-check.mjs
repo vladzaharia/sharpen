@@ -148,7 +148,7 @@ async function capture({ page, output }, name) {
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page
     .locator(
-      "html,.app-page,.hone-video,.hv-fixtures,.hv-kit,.hv-compare,.hv-games,[role=dialog]",
+      "html,.app-page,.hone-video,.hv-fixtures,.hv-kit,.hv-games,[role=dialog]",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -183,17 +183,23 @@ async function depth(ctx, desk) {
   assert.ok(await quick.isEnabled());
   assert.equal(await medium.isEnabled(), desk.enabled);
   assert.equal(await deep.isEnabled(), desk.enabled);
-  await levels.getByText("Saved reports · Free", { exact: true }).waitFor();
-  await levels
-    .getByText(`Up to ${filmPlans.medium.clips} clips · 3 credits per game`, {
-      exact: true,
-    })
-    .waitFor();
-  await levels
-    .getByText(`Up to ${filmPlans.deep.clips} clips · 7 credits per game`, {
-      exact: true,
-    })
-    .waitFor();
+  const says = [
+    [quick, "Free. Reports you already have."],
+    [
+      medium,
+      `3 credits per game. Breakouts, zone entries and forechecks, up to ${filmPlans.medium.clips} clips.`,
+    ],
+    [
+      deep,
+      `7 credits per game. Movement away from the puck too, up to ${filmPlans.deep.clips} clips.`,
+    ],
+  ];
+  const chosen = desk.enabled ? medium : quick;
+  for (const [radio, line] of desk.enabled ? says : says.slice(0, 1)) {
+    await radio.check();
+    await levels.getByText(line, { exact: true }).waitFor();
+  }
+  await chosen.check();
   if (desk.enabled) {
     assert.ok(await medium.isChecked());
     await levels.scrollIntoViewIfNeeded();
@@ -251,21 +257,34 @@ async function depth(ctx, desk) {
 
 const cranes = { primary: "#de324f", secondary: "#18b9ee" };
 const kites = { primary: "#253541", secondary: "#ffd841" };
-/** @param {Page} page @param {string} name @param {typeof cranes} [expected] */
+/** A team's colors, opened from its side of the pair and closed again.
+ * @param {Page} page @param {string} name @param {typeof cranes} [expected] */
 async function kit(page, name, expected) {
   const group = page.getByRole("group", { name, exact: true });
   const main = group.getByRole("textbox", { name: "Primary", exact: true });
   const trim = group.getByRole("textbox", { name: "Secondary", exact: true });
+  const task = page
+    .locator('[role="dialog"], .shell-side--task')
+    .filter({ has: group });
+  const press = button(
+    page.getByRole("region", { name: "Game jerseys" }),
+    `${name.replace(" · ", ", ")}. Change colors`,
+  );
+  await press.click();
   assert.deepEqual(
     [await main.inputValue(), await trim.inputValue()],
     [expected?.primary ?? "", expected?.secondary ?? ""],
     name,
   );
+  await button(task, "Close").click();
+  await group.waitFor({ state: "hidden" });
   return {
-    trim,
     async fill(colors = cranes) {
+      await press.click();
       await main.fill(colors.primary);
       await trim.fill(colors.secondary);
+      await button(task, "Save").click();
+      await group.waitFor({ state: "hidden" });
     },
   };
 }
@@ -477,26 +496,34 @@ async function session(ctx, desk) {
   await page.getByRole("textbox", { name: "Number", exact: true }).fill("0");
   const color = page.getByRole("combobox", { name: "Sweater color" });
   assert.equal(await color.inputValue(), "");
-  const confirm = page.getByRole("checkbox", { name: /Confirm these skaters/ });
-  await confirm.check();
-  await go(page).click();
+  const save = async () => {
+    await button(page, "Save").click();
+    await color.waitFor({ state: "hidden" });
+  };
+  await button(page, "Save").click();
   await page.getByText("Required.", { exact: true }).waitFor();
   assert.equal(desk.previews.length, before);
   await color.selectOption("11");
-  assert.ok(!(await confirm.isChecked()));
+  await save();
+  /** @param {number} place @param {string} value */
+  const recolor = async (place, value) => {
+    await page
+      .getByRole("button", { name: new RegExp(`^Edit player ${place}: `) })
+      .click();
+    await color.selectOption(value);
+    await save();
+  };
+  const confirm = page.getByRole("checkbox", { name: /Confirm these skaters/ });
   await confirm.check();
-  await color.selectOption("14");
+  await recolor(1, "14");
   assert.ok(!(await confirm.isChecked()));
   await confirm.check();
   await button(page, "Link player").click();
   await select(page, "Player 2", "Jo Park");
-  await page
-    .getByRole("textbox", { name: "Number", exact: true })
-    .nth(1)
-    .fill("0");
-  const second = color.nth(1);
-  assert.equal(await second.inputValue(), "");
-  await second.selectOption("14");
+  await page.getByRole("textbox", { name: "Number", exact: true }).fill("0");
+  assert.equal(await color.inputValue(), "");
+  await color.selectOption("14");
+  await save();
   await confirm.check();
   await go(page).click();
   await page
@@ -504,7 +531,7 @@ async function session(ctx, desk) {
     .waitFor();
   assert.equal(desk.previews.length, before);
   await step(page, "numbers");
-  await second.selectOption("11");
+  await recolor(2, "11");
   assert.ok(!(await confirm.isChecked()));
   await confirm.check();
   await capture(ctx, "sweater");
@@ -539,7 +566,7 @@ async function own(ctx, desk) {
   await opponent.fill();
   const confirm = page.getByRole("checkbox", { name: /Confirm sides/ });
   await confirm.check();
-  await opponent.trim.fill("ff941a");
+  await opponent.fill({ ...cranes, secondary: "ff941a" });
   assert.ok(
     !(await confirm.isChecked()),
     "Editing a kit invalidates confirmation",
@@ -552,6 +579,7 @@ async function own(ctx, desk) {
   await button(page, "Link player").click();
   await select(page, "Player 1", person.name);
   await page.getByRole("radio", { name: "Skater" }).check();
+  await button(page, "Save").click();
   await page.getByRole("checkbox", { name: /Confirm these players/ }).check();
   await capture(ctx, "jerseys");
   const dialog = page.getByRole("dialog", { name: "Start analysis?" });

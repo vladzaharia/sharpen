@@ -26,6 +26,8 @@ export type IcePlan = IceSetup & {
   shareId?: string;
   /** How many drills the last run went past; none while it has not run. */
   ran?: number;
+  /** For next time. Read by its writer alone, never part of a shared plan. */
+  note?: string;
 };
 export type SharedSkate = IcePlan & {
   id: string;
@@ -85,6 +87,8 @@ export type PracticeChange =
     }
   | { op: "edit"; setup: IceSetup; participants: string[]; drills: number[] }
   | { op: "share"; participants?: string[]; note?: string }
+  /** Empty clears it. */
+  | { op: "note"; note: string }
   | { op: "unshare"; id: string }
   | { op: "copy"; id: string }
   | (Remark & {

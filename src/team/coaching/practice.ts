@@ -46,6 +46,7 @@ type StoredPlan = IceSetup & {
   drills: number[];
   shareId?: string;
   ran?: number;
+  note?: string;
 };
 type Stored = {
   position?: PracticeState["position"];
@@ -666,7 +667,8 @@ function share(
     a.teamId,
     a.now - 30 * 86400,
   );
-  const { shareId: before, ...kept } = plan;
+  // The writer's own note is left out: nobody else reads it.
+  const { shareId: before, note: _own, ...kept } = plan;
   const saved = JSON.stringify({
     ...kept,
     ran: undefined,
@@ -758,6 +760,7 @@ const groupActions = new Set<PracticeChange["op"]>([
   "share",
   "unshare",
   "copy",
+  "note",
 ]);
 
 /** What the person said about a session, checked and without empty values. */
@@ -941,11 +944,14 @@ export function applyPractice(
     }
     case "build":
     case "edit": {
-      // A changed plan keeps its share; a newly built one has none.
+      // A changed plan keeps its share; a newly built one has none. The
+      // writer's note stays with either.
+      const note = state.plan?.note;
       const shareId = change.op === "edit" ? state.plan?.shareId : undefined;
       state.plan = {
         ...session(sql, a, change, state.favorites),
         ...(shareId && { shareId }),
+        ...(note && { note }),
       };
       break;
     }
@@ -956,7 +962,7 @@ export function applyPractice(
       );
       // Naming the players and sharing are one change.
       if (participants && state.plan) {
-        const { shareId } = state.plan;
+        const { shareId, note: kept } = state.plan;
         state.plan = {
           ...session(
             sql,
@@ -970,10 +976,20 @@ export function applyPractice(
             state.favorites,
           ),
           ...(shareId && { shareId }),
+          ...(kept && { note: kept }),
         };
       }
       const shareId = share(sql, a, state.plan, note);
       if (state.plan) state.plan.shareId = shareId;
+      break;
+    }
+    case "note": {
+      const { note } = change;
+      check(typeof note === "string" && note.length <= LOG_NOTE_MAX);
+      check(state.plan, "Plan unavailable.");
+      const text = note.trim();
+      if (text) state.plan.note = text;
+      else delete state.plan.note;
       break;
     }
     case "unshare": {
@@ -996,6 +1012,7 @@ export function applyPractice(
       check(typeof change.id === "string", "Plan unavailable.");
       const source = shared(sql, a, available(sql, a), change.id)[0];
       check(source, "Plan unavailable.");
+      const own = state.plan?.note;
       state.plan = session(
         sql,
         a,
@@ -1011,6 +1028,7 @@ export function applyPractice(
         },
         [],
       );
+      if (own) state.plan.note = own;
       break;
     }
     case "complete": {
