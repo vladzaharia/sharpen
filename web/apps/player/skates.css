@@ -93,6 +93,36 @@
     height: 16px;
     stroke-width: 3;
   }
+  .stride-skates__holder.is-task {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .stride-skates__holder.is-task > button {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 48px;
+    margin-left: -12px;
+  }
+  .stride-skates__holder.is-task > button:disabled {
+    opacity: 0.4;
+  }
+  .stride-skates__holder.is-task > h2 {
+    margin: 0;
+    font: inherit;
+    font-stretch: inherit;
+    letter-spacing: inherit;
+    white-space: nowrap;
+    outline: none;
+  }
+  .stride-skates__holder.is-task > em {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+  }
   .stride-skates__holder em {
     flex: none;
     font-style: normal;
@@ -276,6 +306,10 @@
     display: grid;
     gap: 14px;
     padding: 14px var(--pad-r) 0 var(--pad);
+  }
+  /* These have no page under them: the last button stands clear of the bar. */
+  .stride-skates__deck:is(.is-reserve, .is-change, .is-request) {
+    padding-bottom: 28px;
   }
   .stride-skates__deck > .ui-climb {
     margin-top: 0;
@@ -758,6 +792,36 @@
     .stride-skates__holder {
       min-height: 60px;
       font-size: 1.5rem;
+    }
+    .stride-skates__holder.is-task {
+      justify-content: flex-start;
+      gap: 4px;
+    }
+    .stride-skates__holder.is-task > button {
+      flex: none;
+      display: grid;
+      place-items: center;
+      inline-size: 48px;
+      margin-left: -12px;
+    }
+    .stride-skates__holder.is-task > button:disabled {
+      opacity: 0.4;
+    }
+    .stride-skates__holder.is-task > h2 {
+      margin: 0;
+      font: inherit;
+      font-stretch: inherit;
+      letter-spacing: inherit;
+      white-space: nowrap;
+      outline: none;
+    }
+    .stride-skates__holder.is-task > em {
+      flex: 0 1 auto;
+      min-width: 0;
+      margin-left: auto;
+      overflow: hidden;
+      line-height: 1.2;
+      text-overflow: ellipsis;
     }
     .stride-skates__holder em {
       font-size: var(--t-lead);

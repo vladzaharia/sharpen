@@ -1,4 +1,4 @@
-import { Check, ChevronDown, IceSkate, Plus } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, IceSkate, Plus } from "lucide-react";
 import { Menu, MenuItem } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
@@ -9,16 +9,44 @@ import { useSkates } from "./context";
 import { dueWords, steelOf, usedOf } from "./cycle";
 import { Blade } from "./steel";
 
+const TASKS = {
+  reserve: "Reserve a slot",
+  change: "Change hollow",
+  request: "Request a hollow",
+};
+
 /** The pair in the holder: which one, and when it was cut. */
 function Holder({ cut }: { cut: string }) {
-  const { data, log, pairId, hold, open, deck } = useSkates();
+  const { data, log, pairId, hold, open, deck, go, busy } = useSkates();
   const pairs = log.log?.pairs ?? [];
   const pair = pairs.find(({ id }) => id === pairId);
-  const still = deck.is !== "home" || !pairs.length;
   const name = <span>{pair?.name ?? "My skates"}</span>;
+  if (deck.is !== "home") {
+    const from = deck.is === "change" ? deck.from : undefined;
+    return (
+      <div {...paintProps("black")} className="stride-skates__holder is-task">
+        <button
+          type="button"
+          aria-label="Go back"
+          disabled={busy}
+          onClick={() =>
+            go(
+              from && deck.is === "change"
+                ? { is: from, sessionId: deck.sessionId }
+                : { is: "home" },
+            )
+          }
+        >
+          <ArrowLeft aria-hidden />
+        </button>
+        <h2>{TASKS[deck.is]}</h2>
+        {pair && <em>{pair.name}</em>}
+      </div>
+    );
+  }
   return (
     <div {...paintProps("black")} className="stride-skates__holder">
-      {still ? (
+      {!pairs.length ? (
         <button type="button" disabled>
           <IceSkate aria-hidden />
           {name}
@@ -97,10 +125,9 @@ export function Hero({ asking }: { asking: string }) {
   let ice: { say: string; by?: string } = { say: "" };
   let aria = `${pair?.name ?? "My skates"}: ${other ? `${other.is} ${hollowWords(other.hollow)}` : steel.hollow ? `${hollowWords(steel.hollow)} hollow` : "hollow not known"}${pair ? `, ${used} of ${plural(pair.interval, "skate")}` : ""}`;
 
-  if (deck.is === "reserve") {
-    mode = "is-reserve";
-    ice = { say: "Reserve a slot" };
-  } else if (deck.is === "change") {
+  const reserving = deck.is === "reserve";
+  if (reserving) mode = "is-reserve";
+  if (deck.is === "change") {
     mode = "is-change";
     const from = label(onSkates) ?? label(told) ?? steel.hollow ?? undefined;
     const to = label(want) ?? available[0]?.label ?? FLAT;
@@ -123,7 +150,7 @@ export function Hero({ asking }: { asking: string }) {
     mode = "is-empty";
     blades = [{ hollow: FLAT, word: "New here", kind: "ask" }];
     ice = { say: "Register to reserve a slot" };
-  } else if (noPair && !shown) {
+  } else if (noPair && !shown && !reserving) {
     mode = "is-empty";
     blades = [{ hollow: FLAT, word: "No pair", kind: "ask" }];
     ice = {
@@ -170,7 +197,7 @@ export function Hero({ asking }: { asking: string }) {
           blades={blades}
         />
         <p
-          {...paintProps(due && atHome ? "warning" : "snow")}
+          {...paintProps(due && (atHome || reserving) ? "warning" : "snow")}
           className={`stride-skates__ice${deck.is === "change" ? " is-two" : ""}${deck.is === "change" ? " is-chosen" : ""}`}
         >
           <span>{ice.say}</span>

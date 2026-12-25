@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
 import type { Hollow } from "../../../client";
 import type {
   PlayerGameRow,
@@ -64,6 +64,9 @@ export type Skates = {
   games: Map<string, PlayerGameRow>;
   deck: Deck;
   go: (deck: Deck) => void;
+  /** What a deck sends is still on its way: nothing leaves it. */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
   /** Stands over the buttons until something else is chosen. */
   refusal: Refusal | null;
   setRefusal: (refusal: Refusal | null) => void;
@@ -119,4 +122,13 @@ export function entryName(entry: SkateEntry, games: Skates["games"]) {
   if (entry.kind === "cut") return "Sharpening";
   const game = games.get(entry.ref);
   return game?.opponent ? opponentOf(game) : "Game";
+}
+
+/** Holds the way back while a deck sends what it asks. */
+export function useHeld(busy: boolean) {
+  const { setBusy } = useSkates();
+  useEffect(() => {
+    setBusy(busy);
+    return () => setBusy(false);
+  }, [busy, setBusy]);
 }

@@ -316,6 +316,8 @@ function Unread({ retry }: { retry: () => void }) {
     games: new Map(),
     deck: { is: "home" },
     go: nothing,
+    busy: false,
+    setBusy: nothing,
     refusal: null,
     setRefusal: nothing,
     open: layer.open,
@@ -372,6 +374,7 @@ function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
   }).data;
   const [held, hold] = useState<string>();
   const [deck, setDeck] = useState<Deck>({ is: "home" });
+  const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [cancelling, setCancelling] = useState<SharpeningReservation | null>(
     null,
@@ -455,6 +458,8 @@ function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
       setRefusal(null);
       go(next);
     },
+    busy,
+    setBusy,
     refusal,
     setRefusal: (next) => {
       const why = next && ENDED[next.words];
