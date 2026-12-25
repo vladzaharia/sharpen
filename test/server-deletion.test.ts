@@ -805,6 +805,22 @@ describe("shared equipment", () => {
     expect(await counts()).toEqual({ members: 0, rings: 0, actors: [] });
   });
 
+  it("goes when the last living server leaves by itself after its owner went", async () => {
+    await pool().leaveForGood(left, [person]);
+    await pool().detach(second);
+    expect(await counts()).toEqual({ members: 0, rings: 0, actors: [] });
+  });
+
+  it("stays when everybody leaves while its owner is there", async () => {
+    await pool().detach(second);
+    await pool().detach(left);
+    expect(await counts()).toEqual({
+      members: 0,
+      rings: 1,
+      actors: [person, other],
+    });
+  });
+
   it("stays with its owner when another server goes", async () => {
     await pool().leaveForGood(second, [other]);
     expect(await counts()).toEqual({
