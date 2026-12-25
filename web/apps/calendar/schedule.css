@@ -775,6 +775,9 @@
     padding: 0;
     border: 0;
   }
+  .calendar-schedule__filter-list .ui-binary > label {
+    gap: var(--space-sm);
+  }
   .calendar-schedule__filter-list label > small {
     margin-inline-start: auto;
     color: var(--muted);

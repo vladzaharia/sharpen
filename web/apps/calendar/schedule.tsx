@@ -272,6 +272,10 @@ export function Calendar({
   // What the opened row touches stands under the month, which stays.
   const [under, setUnder] = useState<HTMLElement | null>(null);
   const openedDay = visible.find(({ item }) => item.key === open)?.day;
+  // One side at a time: what is opened takes the filter's place.
+  useEffect(() => {
+    if (open) setFiltering(false);
+  }, [open]);
   const board = days.map((on) =>
     boardDay(
       on,
