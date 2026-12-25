@@ -11,7 +11,7 @@ from pathlib import Path
 HOST = "api.daysmartrecreation.com"
 LIST = Path(__file__).parents[3] / "lab" / "leagues.json"
 MAX_BODY = 1_000_000
-ROLES = ("training", "test")
+USES = {"train": "training", "held out": "test"}
 
 
 class NotAllowed(Exception):
@@ -65,17 +65,26 @@ class Allowed:
 
 
 def read_list(path: Path) -> list[tuple[int, str]]:
-    """Lines of `<game number> training` or `<game number> test`; # starts a comment."""
+    """The rows of every table with the columns Game and Use, in their order. Other columns are for people."""
     wanted: dict[int, str] = {}
+    columns: list[str] = []
     for line in path.read_text().splitlines():
-        words = line.split("#")[0].split()
-        if not words:
+        if not line.startswith("|"):
+            columns = []
             continue
-        if len(words) != 2 or not re.fullmatch(r"[1-9]\d{0,8}", words[0]) or words[1] not in ROLES:
-            raise ValueError(f"Not a game and its use: {line.strip()}")
-        if int(words[0]) in wanted:
-            raise ValueError(f"Listed twice: {words[0]}")
-        wanted[int(words[0])] = words[1]
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not columns:
+            columns = cells
+            continue
+        if "Game" not in columns or "Use" not in columns or not line.strip("|-: "):
+            continue
+        row = dict(zip(columns, cells, strict=False))
+        game, use = row.get("Game", ""), row.get("Use", "")
+        if not re.fullmatch(r"[1-9]\d{0,8}", game) or use not in USES:
+            raise ValueError(f"Not a game and its use: {line}")
+        if int(game) in wanted:
+            raise ValueError(f"Listed twice: {game}")
+        wanted[int(game)] = USES[use]
     return list(wanted.items())
 
 

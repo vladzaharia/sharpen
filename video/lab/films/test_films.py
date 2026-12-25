@@ -245,11 +245,13 @@ class ChoosingTest(Films):
         self.assertEqual(self.said, ["2 stays out."])
 
     def test_a_list_says_what_each_game_is_for(self):
-        path = self.root / "games.txt"
-        path.write_text("# December\n\n1 training\n2 test # final\n")
-        self.assertEqual(games.read_list(path), [(1, "training"), (2, "test")])
-        for bad in ("1", "1 both", "x test", "1 test\n1 training"):
-            path.write_text(bad)
+        path = self.root / "games.md"
+        head = "| # | Leaves | Game | Use |\n|---|---|--:|---|\n"
+        path.write_text(f"# First\n\n{head}| 1 | Dec 29 | 12 | train |\n\nLater:\n\n{head}| 2 | Jan 1 | 3 | held out |\n"
+                        "\n| Rink | Games |\n|---|---|\n| A | 2 |\n")  # fmt: skip
+        self.assertEqual(games.read_list(path), [(12, "training"), (3, "test")])
+        for bad in ("| 1 | x | | train |", "| 1 | x | 5 | both |", "| 1 | x | 5 |", "| 1 | x | 5 | train |\n" * 2):
+            path.write_text(head + bad)
             with self.subTest(bad), self.assertRaises(ValueError):
                 games.read_list(path)
 
@@ -271,6 +273,20 @@ class SavingTest(Films):
                 self.save(barn, typed)
             self.assertEqual(barn.spent, [])
         self.assertEqual(self.server.asked, [])
+
+    def test_a_game_that_is_gone_from_livebarn_is_passed_over(self):
+        barn = Barn()
+        real = barn.quote
+        gone = iter([LiveBarnError("incomplete")])
+
+        def quote(*place, view):
+            for error in gone:
+                raise error
+            return real(*place, view=view)
+
+        barn.quote = quote
+        self.save(barn, typed="60", numbers=(1, 2))
+        self.assertEqual([film["game"] for film in self.server.films.values()], ["kraken:2"])
 
     def test_a_game_left_out_since_the_check_is_not_downloaded(self):
         barn = Barn()

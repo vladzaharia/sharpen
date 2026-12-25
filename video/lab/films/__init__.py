@@ -1,6 +1,6 @@
 """Saves league games for teaching and testing, on the owner's Mac.
 
-    cd video && python3 -m lab.films save games.txt
+    cd video && python3 -m lab.films save games.md
 
 The owner starts it and types the LiveBarn login; it is never stored. Every
 film and every copy is listed in the lab's index (lab/ at the top of the

@@ -59,22 +59,27 @@ def _quote(barn, allowed: Allowed, game: Game) -> Quote:
 def save(lab: Lab, folder: Folder, allowed: Allowed, games: list[Game], barn, say, ask) -> None:
     agreed = []
     left = 0
-    try:
-        for game in games:
+    for game in games:
+        try:
             quote = _quote(barn, allowed, game)
-            agreed.append(quote.required_minutes)
-            left = quote.remaining_minutes
-            say(f"{quote.required_minutes:4} min  {line(game)}")
-    except LiveBarnError as error:
-        raise Stopped(f"LiveBarn could not price {game.game}: {error.code}. Nothing was taken.") from None
-    total = sum(agreed)
+        except LiveBarnError as error:
+            if error.code == "incomplete":
+                say(f"   -      {line(game)}  no longer whole at LiveBarn")
+                continue
+            raise Stopped(f"LiveBarn could not price {game.game}: {error.code}. Nothing was taken.") from None
+        agreed.append((game, quote.required_minutes))
+        left = quote.remaining_minutes
+        say(f"{quote.required_minutes:4} min  {line(game)}")
+    if not agreed:
+        raise Stopped("No game to save.")
+    total = sum(minutes for _, minutes in agreed)
     say(f"{total:4} min in all, {left} left.")
     if total > left:
         raise Stopped("Not enough minutes are left. Nothing was taken.")
     if ask("Type the total to start: ").strip() != str(total):
         raise Stopped("Nothing was taken.")
     charged = 0
-    for game, minutes in zip(games, agreed, strict=True):
+    for game, minutes in agreed:
         charged += _save_one(lab, folder, allowed, game, minutes, barn, charged)
         say(f"Saved {game.game}.")
     say(f"{charged} min charged.")
@@ -119,7 +124,7 @@ def _save_one(lab: Lab, folder: Folder, allowed: Allowed, game: Game, minutes: i
         if not done:
             _drop(lab, film)
     sure = " LiveBarn may have charged more; check the account." if uncertain else ""
-    raise Stopped(f"{reason} It was not saved. {before + charged} min charged.{sure}")
+    raise Stopped(f"{reason} It was not saved. {before + charged} min charged.{sure} Take it off the list to go on without it.")
 
 
 def _drop(lab: Lab, film: str) -> None:
