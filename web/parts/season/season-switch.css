@@ -53,6 +53,24 @@
     flex: none;
     margin-inline-start: auto;
   }
+  /* Two actions stand in the line themselves, so a narrow one can take one of them under it and keep the count whole. */
+  .parts-season-switch__row:has(.parts-season-switch__action > :nth-child(2)) {
+    flex-wrap: wrap;
+
+    > p {
+      flex: none;
+      margin-inline-end: auto;
+    }
+    > .parts-season-switch__action {
+      display: contents;
+    }
+  }
+  @container (max-width: 30rem) {
+    .parts-season-switch__action > a:not(:only-child) {
+      order: 1;
+      margin-inline-start: auto;
+    }
+  }
   .parts-season-switch__row :is(button, a, p) {
     display: inline-flex;
     align-items: center;

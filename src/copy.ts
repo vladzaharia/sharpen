@@ -1819,6 +1819,8 @@ export const matchupName = (
   game.kind === "practice"
     ? `${team} practice`
     : `${team} vs ${game.opponent.trim() || OPPONENT_FALLBACK}`;
+/** The person's games as a file for their calendar. A copy: it does not follow a later move. */
+export const DOWNLOAD_CALENDAR = "Download calendar copy";
 export const resultChanged = (by: string | null, words: string | null) =>
   `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
 
