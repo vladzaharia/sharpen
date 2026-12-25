@@ -9,7 +9,6 @@ import { confirm } from "../core/links";
 import type { Core } from "../core/module";
 import { teamLogoPath } from "../core/team-logos";
 import { InputError } from "../errors";
-import { avatarUrl } from "../protocol";
 import { currentCa } from "./alerts";
 import { currentRoster, teamMembership } from "./league/matching";
 import { personOf } from "./positions";
@@ -323,7 +322,10 @@ export function askerFace(sql: Sql, personId: string) {
     : undefined;
   return {
     name: member?.name ?? "",
-    avatar: account ? avatarUrl(account, member?.avatar) : null,
+    avatar:
+      account && member?.avatar
+        ? `/avatars/${account}/${member.avatar}.png`
+        : null,
   };
 }
 
@@ -442,7 +444,7 @@ export function answerJoin(
   };
 }
 
-/** A wrongly accepted person can be removed again while no team role makes them a member. */
+/** A wrongly accepted person can be removed again while no team role or league entry keeps them on the team. */
 export const joinedByRequest = (
   sql: Pick<SqlStorage, "exec">,
   teamId: string,
@@ -456,7 +458,7 @@ export const joinedByRequest = (
     )
     .toArray().length > 0 &&
   !teamMembership(sql as Sql, teamId).some(
-    (m) => m.personId === personId && m.discord,
+    (m) => m.personId === personId && (m.discord || m.league),
   );
 
 /** When the alarm comes for open requests: at their end, and hourly for a left or deleted account. */

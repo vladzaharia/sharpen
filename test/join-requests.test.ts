@@ -21,7 +21,7 @@ import {
   JOIN_ROSTER_REFUSAL,
 } from "../src/copy";
 import type { Actor } from "../src/settings";
-import { removeManualPlayer } from "../src/team/manual-player";
+import { removable, removeManualPlayer } from "../src/team/manual-player";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
@@ -333,6 +333,54 @@ describe("answering", () => {
       );
     });
     expect(await members()).toEqual([]);
+  });
+
+  it("keeps a person with a league entry, and offers no removal", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', '1', '9', '5', 'test', 1)",
+      );
+      sql.exec(
+        "INSERT INTO league_players (provider, league_ref, player_ref, name, seen_at) VALUES ('khl', '1', '10', 'Sam Hall', 0)",
+      );
+      sql.exec(
+        "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '1', '9', '5', '10', 0, 0)",
+      );
+    });
+    await ask();
+    await answer(manager, await requestId(), true, "khl:1:10");
+    await inServer((sql) => {
+      expect(removable(sql, "t1", "ann")).toBe(false);
+      expect(() =>
+        removeManualPlayer(
+          sql,
+          {
+            actorId: captain.id,
+            access: { manager: false },
+            rank: () => "captain",
+          },
+          0,
+          { teamId: "t1", personId: "ann" },
+        ),
+      ).toThrow();
+    });
+    expect(await members()).toEqual([{ team_id: "t1", person_id: "ann" }]);
+  });
+
+  it("sends the site's own picture of the asker, or none", async () => {
+    await seed();
+    await ask();
+    expect(await list(captain)).toMatchObject({
+      result: { requests: [{ avatar: null }] },
+    });
+    const hash = "0123456789abcdef0123456789abcdef";
+    await inServer((sql) => {
+      sql.exec("UPDATE members SET avatar = ? WHERE id = ?", hash, asker.id);
+    });
+    expect(await list(captain)).toMatchObject({
+      result: { requests: [{ avatar: `/avatars/${asker.id}/${hash}.png` }] },
+    });
   });
 
   it("gives a free roster entry only through a manager, never a taken one and never a second", async () => {
