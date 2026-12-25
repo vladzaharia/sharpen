@@ -35,7 +35,7 @@ export function checkTeaching(capture) {
     const datesBox = await scrimmages.boundingBox();
     assert.ok(drillBox && datesBox && datesBox.y > drillBox.y);
     await capture(t, staff ? "rally-teaching" : "stride-teaching");
-    const review = staff ? "Team findings" : "Reviews";
+    const review = "Reviews";
     await openDoor(page, review);
     await page.getByRole("heading", { name: review, exact: true }).waitFor();
     // From a tablet up the open menu holds the way back to Hone+.
@@ -47,7 +47,7 @@ export function checkTeaching(capture) {
       : page.getByRole("button", { name: "Back", exact: true })
     ).click();
     await hubHeading(page, "Hone+");
-    // Team findings opens on its film. What follows must not add to that.
+    // The team's reviews open on its film. What follows must not add to that.
     const seen = traffic.replays.length;
     await scrimmages.locator("button.ui-strip__press").click();
     await scrimmages

@@ -297,7 +297,7 @@ export type Also = {
   fact?: ReactNode;
 } & ({ go: () => void } | { body: ReactNode });
 
-function AlsoRows({
+export function AlsoRows({
   rows,
   own,
   busy,

@@ -55,6 +55,7 @@ const stride = [
   "/hone",
   "/hone?section=findings",
   "/hone?section=scrimmages",
+  "/hone?section=watch",
   "/hone?section=ice",
   "/players/p1",
   "/me",
@@ -76,6 +77,7 @@ const rally = [
   "/team/hone?section=findings",
   "/team/hone?section=team",
   "/team/hone?section=scrimmages",
+  "/team/hone?section=watch",
   "/team/hone?section=ice",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
 const home = ["/apps", "/apps/me", "/apps?side=account"].map((path) => ({

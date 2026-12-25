@@ -20,7 +20,7 @@ import { Meeting, Opponent } from "../prep-scout";
 import { Match } from "../prep-versus";
 import { shownOf } from "../prep-words";
 import { drillFor } from "../training-choice";
-import { Film } from "./findings";
+import { Film } from "./finding";
 import { ReviewSurface } from "./index";
 import { counterFindings, directGames, resolve, type Surface } from "./model";
 import { reportLink, retained, tendencies } from "./report-model";
@@ -52,6 +52,8 @@ vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
 vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("./review.css?url", () => ({ default: "/review.css" }));
 vi.mock("./frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("./finding.css?url", () => ({ default: "/finding.css" }));
+vi.mock("./bench.css?url", () => ({ default: "/bench.css" }));
 
 const render = (page: ReactElement) =>
   renderToStaticMarkup(
@@ -231,7 +233,7 @@ describe("Scouting and team adjustments", () => {
       );
     const zero = show("one");
     expect(zero).toContain("0 of 3");
-    expect(zero).toContain("No matching plays in this game.");
+    expect(zero).toContain("No matching plays in this game");
     expect(zero).not.toContain(topics.scout4.action);
     expect(zero).not.toContain(topics.scout4.observed);
     expect(words(show("unclear"))).toContain("No clear observations");
@@ -254,7 +256,7 @@ describe("Scouting and team adjustments", () => {
         clip={vi.fn()}
       />,
     );
-    expect(html).toContain("No matching plays in this game.");
+    expect(html).toContain("No matching plays in this game");
     expect(html).not.toContain("How to counter");
     expect(html).toContain("Recent games");
   });

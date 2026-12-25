@@ -226,7 +226,7 @@ export function HoneFooter({
   const section = next ? "prep" : (review?.section ?? "review");
   const label = {
     prep: staff ? "Opponent brief" : "Game prep",
-    team: "Team findings",
+    team: "Reviews",
     players: "Player coaching",
     scouting: "Game review",
     review: "Your game",
@@ -282,7 +282,7 @@ export function HoneFooter({
           <span className="hone-footer-title">
             <span className="hone-footer-label">
               <HoneMark plus size={26} />
-              Team findings
+              Reviews
             </span>
             <ArrowUpRight size={18} aria-hidden />
           </span>

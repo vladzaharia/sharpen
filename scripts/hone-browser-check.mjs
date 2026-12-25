@@ -434,7 +434,6 @@ async function enter(t, options, traffic) {
       .waitFor();
     for (const label of [
       "Reviews",
-      "Team findings",
       "Player coaching",
       "Scouting",
       "Manage film",
@@ -798,12 +797,17 @@ async function player(t, traffic) {
   await button(page, "Film room").click();
   await heading(page, "Film room");
   await clips(t, traffic);
-  await button(page, "Staggered entry").click();
+  await page
+    .getByRole("button", { name: /^Staggered entry/ })
+    .first()
+    .click();
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
-  // The drill page writes its steps out; no track stands over them.
   await heading(page, "Steps");
+  // The full play beside the drill has the replay track over its step buttons.
+  await button(page, "Compare the full play").click();
+  await checkStepPaint(page);
 }
 
 /** The range can cover part of Setup even when hit testing and the boxes
@@ -860,22 +864,23 @@ async function staffReview(t, traffic) {
   await page
     .getByRole("button", { name: "Examples · Inside pressure" })
     .click();
-  await heading(page, "How to counter");
-  const choice = button(page, "Counter");
-  const board = page.locator(".hone-board");
-  const original = await board.getAttribute("aria-label");
-  await button(page, "Avoid").click();
-  assert.notEqual(await board.getAttribute("aria-label"), original);
+  await page.getByText("How to counter", { exact: true }).waitFor();
+  const choice = radio(page, "What to do");
+  assert.equal(await choice.isChecked(), true);
+  // The film and the drawn play stand in one place, one of them at a time.
+  const film = page.locator('.hone-finding[data-side="film"]');
+  await radio(page, "What happened").click();
+  await film.waitFor();
   await choice.click();
-  assert.equal(await choice.getAttribute("aria-pressed"), "true");
-  await checkStepPaint(page);
-  await button(page, "Finish").click();
-  assert.equal(
-    await page.getByRole("slider", { name: "Rink replay" }).inputValue(),
-    "100",
-  );
+  await film.waitFor({ state: "detached" });
+  assert.equal(await choice.isChecked(), true);
+  const last = page.locator(".hone-finding__strip button").last();
+  await last.click();
+  await page
+    .locator('.hone-finding__strip button:last-child[aria-current="step"]')
+    .waitFor();
   if (t.size[0] === "desktop") await capture(t, "counter");
-  await button(page, "Catch in stride").click();
+  await page.getByRole("button", { name: /^Catch in stride/ }).click();
   await heading(page, "Catch in stride");
   assert.deepEqual(traffic.clips, []);
   await page.goto(home);
@@ -1315,9 +1320,19 @@ async function replayControls(t) {
     assert.ok(await gear.evaluate((e) => e === document.activeElement));
   }
 
+  // Nobody has a jersey read in the film's first moment, so it is taken five
+  // seconds on, and stepped to a still picture: Safari's clock can move on
+  // after a plain pause, and a choice made before it moved is refused.
+  await page.keyboard.press("l");
+  await page.keyboard.press(".");
   await gear.click();
   await knobs.getByRole("button", { name: "Pick a jersey" }).click();
-  await knobs.getByLabel("Follow a jersey").selectOption({ index: 1 });
+  // A jersey on this picture: those seen elsewhere in the film move the film
+  // first.
+  const picker = knobs.getByLabel("Follow a jersey");
+  const here = picker.locator('option[value^="frame-"]').first();
+  await here.waitFor({ state: "attached" });
+  await picker.selectOption((await here.getAttribute("value")) ?? "");
   const stop = knobs.getByRole("button", { name: "Stop", exact: true });
   await stop.waitFor();
   const size = page.viewportSize();
@@ -2218,7 +2233,7 @@ async function skatingReview(t, traffic) {
   await heading(page, "Shifts");
   const teamNotes = page.getByRole("region", { name: "Team observations" });
   await positioning.getByText("2 examples").waitFor();
-  // The team's notes are read behind "Team findings", not on a player's own.
+  // The team's notes are read behind "Team reviews", not on a player's own.
   assert.equal(await teamNotes.count(), 0);
   await chooseExample.click();
   await page.getByRole("option", { name: /0:15 · Inside support/ }).click();
@@ -2256,8 +2271,8 @@ async function skatingReview(t, traffic) {
   await heading(page, "Low outlet");
   await back.click();
   await watch.waitFor();
-  await button(page, "Team findings").click();
-  await heading(page, "Team findings");
+  await button(page, "Team reviews").click();
+  await heading(page, "Reviews");
   await page.getByText("The defender closes on the wall.").waitFor();
   await unfold(page, "Team observations");
   await teamNotes.getByText("3 examples").waitFor();
@@ -2273,7 +2288,7 @@ async function skatingReview(t, traffic) {
   await scrim.date.waitFor();
   assert.equal(await scrim.jersey(), "");
   await back.click();
-  await heading(page, "Team findings");
+  await heading(page, "Reviews");
   await back.click();
   await unfold(page, "Skating");
   await heading(page, "Shifts");

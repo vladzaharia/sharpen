@@ -403,7 +403,6 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page === "goalies" ||
       ((page === "library" || page === "onice") && detail === "goalie");
     const netReview = plus && profiles(data, staff, true).length > 0;
-    if (page === "watch" && !clipSources(data, staff).length) return home;
     if (
       (page === "goalies" && detail === "findings" && plus) ||
       page === "development" ||
@@ -622,7 +621,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       page !== "video" &&
       page !== "replays" &&
       page !== "scrimmages" &&
-      (staff || page === "prep" || page === "review" || page === "team")
+      (staff ||
+        page === "prep" ||
+        page === "review" ||
+        page === "team" ||
+        (page === "players" && !player))
     ) {
       const selected =
         visit.film !== undefined
