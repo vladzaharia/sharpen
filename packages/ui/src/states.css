@@ -38,6 +38,46 @@
   .empty--poster > .actions {
     justify-self: start;
   }
+  /* A page that could not be read: words, one way on, one drawing. */
+  .failure-poster {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 20px;
+    min-inline-size: 0;
+    min-block-size: min(66svh, 560px);
+    padding-block: 12px 20px;
+  }
+  .failure-poster > svg {
+    flex: 1 1 0;
+    align-self: end;
+    inline-size: auto;
+    max-inline-size: 100%;
+    min-block-size: 132px;
+    max-block-size: 360px;
+    transform: rotate(var(--cut, 0deg));
+  }
+  .failure-poster__way {
+    display: grid;
+    order: 1;
+  }
+  @media (min-width: 68.75em) {
+    .failure-poster {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      grid-template-rows: auto 1fr;
+      gap: 32px 40px;
+    }
+    .failure-poster > svg {
+      grid-area: 1 / 2 / span 2;
+      align-self: center;
+      inline-size: 100%;
+      max-block-size: 420px;
+    }
+    .failure-poster__way {
+      align-self: start;
+    }
+  }
   /* The line follows the cut, and makes its own room for the climb. */
   .failure {
     display: grid;

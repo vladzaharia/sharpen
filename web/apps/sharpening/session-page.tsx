@@ -161,6 +161,7 @@ export function SessionPage({
           </StockScene>
         ) : (
           <Unread
+            page
             said="Couldn’t load this session"
             retry={() => void query.refetch()}
           />

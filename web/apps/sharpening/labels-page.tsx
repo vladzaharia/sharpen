@@ -370,6 +370,7 @@ function Inventory({ guild }: { guild: string }) {
     </div>
   ) : inventory.error && !data ? (
     <Unread
+      page
       said="Couldn’t load labels"
       retry={() => void inventory.refetch()}
     />
@@ -377,6 +378,7 @@ function Inventory({ guild }: { guild: string }) {
     !(target.error instanceof ApiError && target.error.status < 500) &&
     target.error ? (
     <Unread
+      page
       said="Couldn’t load this player"
       retry={() => void target.refetch()}
     />
