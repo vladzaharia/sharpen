@@ -269,6 +269,28 @@ describe("sign-in by email", () => {
     expect(signedInResponse.headers.get("Location")).toContain(HANDOFF_PATH);
   });
 
+  it("shows the same page whichever limit refused, so it tells nothing about an address", async () => {
+    fakeMail();
+    const refused = async (email: (n: number) => string, ip: string) => {
+      for (let n = 0; n < 30; n++) {
+        const response = await post(
+          { step: "email", email: email(n), next: NEXT },
+          "",
+          {},
+          ip,
+        );
+        if (response.status === 429)
+          return (await response.text()).replaceAll(email(n), "");
+      }
+      throw new Error("never refused");
+    };
+    // Three of one address in a quarter of an hour, then twenty from one visitor.
+    const address = await refused(() => "same@example.com", "203.0.113.81");
+    const visitor = await refused((n) => `v${n}@example.com`, "203.0.113.82");
+    expect(address).toContain('data-wait="900"');
+    expect(visitor).toBe(address);
+  });
+
   it("asking whether an address is a demo address is limited per visitor", async () => {
     await demo();
     const ip = "203.0.113.77";
@@ -277,7 +299,7 @@ describe("sign-in by email", () => {
     let last: Response | undefined;
     for (let tried = 0; tried < 25; tried++)
       last = await ask(`probe${tried}@sharpen.here`);
-    expect(await last?.text()).toContain(EMAIL_LIMITED);
+    expect(await last?.text()).toContain('data-scene="limited"');
     const other = await post(
       { step: "email", email: demoName, next: "/apps/player" },
       "",
@@ -717,7 +739,7 @@ describe("sign-in by email", () => {
       if (last.status === 429) break;
     }
     expect(last?.status).toBe(429);
-    expect(await last?.text()).toContain(EMAIL_LIMITED);
+    expect(await last?.text()).toContain('data-scene="limited"');
     await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThan(0));
     const count = mail.sent.length;
     await post({ step: "email", email: address, next: NEXT });

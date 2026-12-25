@@ -161,7 +161,7 @@ export function offlineList(app, bundle, publicDir, pages) {
     ...(app === "docs"
       ? // The style sheets that guides share.
         new Set(Object.values(pages ?? {}).flatMap(({ sheet }) => sheet ?? []))
-      : ["/asset-guard.js"]),
+      : ["/asset-guard.js", "/scenes.css", "/scenes.js", "/asset-scenes.js"]),
     ...["ring-icons", "entry"]
       .filter((folder) => built.code.includes(`/${folder}/`))
       .flatMap((folder) => publicFiles(publicDir, folder)),

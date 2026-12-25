@@ -1,27 +1,31 @@
 // Pictures of web/parts, or with --check the rules every part has to keep.
-// Usage: node scripts/parts-shots.mjs [part] [--check]
+// Usage: node scripts/parts-shots.mjs [part] [--check] [--shard=1/2]
 // SHARPEN_SCREENSHOTS picks the folder. A part that answers to the keyboard has
 // scripts/parts/<part>.mjs with `check({ page })`, which --check runs as well.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { createServer } from "vite";
 import { volumes } from "../packages/ui/src/tokens.ts";
 import { chromium } from "./browsers.mjs";
 import { buildTokens } from "./build-tokens.mjs";
+import { deal, takeShard } from "./ci/deal.mjs";
 
+const shard = takeShard();
 const args = process.argv.slice(2);
 const check = args.includes("--check");
 const wanted = args.find((arg) => !arg.startsWith("--"));
 const folder = resolve(import.meta.dirname, "../web/parts");
 // A .tsx with a page of its own is a harness, not a part.
-const parts = readdirSync(folder)
-  .filter((file) => file.endsWith(".tsx") && file !== "main.tsx")
-  .map((file) => file.slice(0, -4))
-  .filter((name) => !existsSync(join(folder, `${name}.html`)))
-  .filter((name) => !wanted || name === wanted);
+const parts = deal(
+  readdirSync(folder)
+    .filter((file) => file.endsWith(".tsx") && file !== "main.tsx")
+    .map((file) => file.slice(0, -4))
+    .filter((name) => !existsSync(join(folder, `${name}.html`)))
+    .filter((name) => !wanted || name === wanted),
+  shard,
+);
 assert(parts.length, `No web/parts/${wanted}.tsx`);
 const output =
   process.env.SHARPEN_SCREENSHOTS || join(tmpdir(), "sharpen-parts");
@@ -175,9 +179,8 @@ try {
         ...(await unnamed(page)),
         ...(await checkFocus(page)),
       );
-      const drive = join(import.meta.dirname, "parts", `${part}.mjs`);
-      if (existsSync(drive))
-        await (await import(pathToFileURL(drive).href)).check({ page });
+      const drive = new URL(`./parts/${part}.mjs`, import.meta.url);
+      if (existsSync(drive)) await (await import(drive.href)).check({ page });
     } else
       await page.screenshot({
         path: join(output, `${part}-${name}.png`),

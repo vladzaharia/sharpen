@@ -6,6 +6,7 @@ import { themeVariables } from "../src/core/theme.ts";
 import { openAccount } from "./account-controls.mjs";
 import { assertReadable, assertTouchLink } from "./browser-media.mjs";
 import { webkit } from "./browsers.mjs";
+import { takeShard } from "./ci/deal.mjs";
 import {
   browser,
   open,
@@ -99,7 +100,15 @@ const heading = (page, name) =>
 const places = (page) => page.getByRole("navigation", { name: "Places" });
 /** Next is the app's front, on the bar and atop the side. @param {Page} page */
 const home = (page) => places(page).getByRole("link", { name: /^Next/ });
-const parts = tally();
+// `--shard=2/3` runs every third check, beginning with the second.
+const [hand, hands] = takeShard();
+const all = tally();
+let turn = 0;
+const parts = {
+  ...all,
+  run: async (name, part) =>
+    turn++ % hands === hand - 1 ? all.run(name, part) : undefined,
+};
 const mint = "#12e8ca";
 /** @param {string} hex */
 const rgb = (hex) => `rgb(${Buffer.from(hex.slice(1), "hex").join(", ")})`;
@@ -2503,13 +2512,7 @@ async function checkSafari() {
   }
 }
 
-// `HONE_SHARD=1/2` runs film, reviews and the games; `2/2` runs training and who may open what.
-const shard = process.env.HONE_SHARD;
-if (shard !== undefined && shard !== "1/2" && shard !== "2/2")
-  throw new Error("HONE_SHARD must be 1/2 or 2/2.");
-
 async function runChecks() {
-  if (shard === "2/2") return checkTraining();
   if (process.argv.length === 2 || process.argv.includes("--safari")) {
     await parts.run("Hone film in Safari", checkSafari);
     if (process.argv.includes("--safari")) return;
@@ -2649,7 +2652,7 @@ async function runChecks() {
     );
   }
   if (replayOnly) return checkAccess();
-  if (shard !== "1/2") return checkTraining();
+  return checkTraining();
 }
 
 async function checkTraining() {
