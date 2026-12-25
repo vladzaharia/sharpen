@@ -12,6 +12,7 @@ const asked = async (bench: Bench) => {
       PEOPLE.Reed.id,
     );
     sql.exec("DELETE FROM team_players WHERE person_id = 'Reed'");
+    sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = 'Reed'");
     sql.exec(
       "INSERT INTO join_requests (id, person_id, team_id, asked_at) VALUES ('j1', 'Reed', 'ice-owls', ?)",
       clock("2026-12-16T12:14"),
@@ -38,6 +39,12 @@ export default [
     page: "06",
     title: "Or: Not one of us",
     ...stored(club("2026-12-16T12:31", asked), async (bench) => {
+      await bench.inServer((_, sql) => {
+        sql.exec(
+          "INSERT OR IGNORE INTO members (id, name) VALUES (?, 'Hollander')",
+          PEOPLE.Hollander.id,
+        );
+      });
       await bench.inServer((core) =>
         answerJoin(
           core,
