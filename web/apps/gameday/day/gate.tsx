@@ -187,7 +187,7 @@ export function ByeWeek() {
       </RallyGate>
       {games && (
         <Task title="Games" paint="steel" onClose={() => setGames(false)}>
-          <GamesPane />
+          <GamesPane step />
         </Task>
       )}
       {adding && (

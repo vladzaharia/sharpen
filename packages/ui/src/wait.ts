@@ -18,6 +18,10 @@ const movesOf = (banner: Element) =>
 /** The words of the wait that is under way. */
 export const waitSays = () => wait?.said;
 
+/** How long the banner of the wait that is under way still goes unseen. */
+export const unseenFor = () =>
+  Math.max(0, UNSEEN_MS - (wait ? now() - wait.since : 0));
+
 /** Takes over from the banner that the document arrived with. Call it before the page is drawn. */
 export function adoptWait(root: Element) {
   const banner = root.querySelector(".pending--page");

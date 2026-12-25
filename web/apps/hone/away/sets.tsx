@@ -1,19 +1,10 @@
-import { Check, Ellipsis, Plus, Timer } from "lucide-react";
+import { Check, Minus, Plus, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
-import {
-  Button,
-  IconButton,
-  Menu,
-  MenuItem,
-  Modal,
-  Sheet,
-  TextField,
-} from "../../../../packages/ui/src";
+import { Button, Segmented, TextField } from "../../../../packages/ui/src";
 import type {
   Exercise,
   ExerciseId,
 } from "../../../../src/training/away/catalog";
-import { equipmentLabel } from "../../../../src/training/away/session";
 import {
   type Action,
   type Attempt,
@@ -31,8 +22,7 @@ import {
   type WorkoutLog,
   weightText,
 } from "../../../../src/training/away/workout";
-import { Choice } from "../practice/catalog";
-import { Countdown } from "../practice/countdown";
+import { Task } from "../../../shell/side";
 
 type Fields = { load: string; value: string; kind: SetKind };
 export type Changes = Record<
@@ -74,9 +64,6 @@ export function updates(lines: Movement[], edits: Changes, unit: LoadUnit) {
   }
   return result;
 }
-function editId(x: Exercise, set: number) {
-  return `${x.id}-${set}`;
-}
 function display(set: Attempt, unit: LoadUnit): Fields {
   return {
     load: weightText(set.grams, unit),
@@ -84,44 +71,30 @@ function display(set: Attempt, unit: LoadUnit): Fields {
     kind: set.kind ?? "Working",
   };
 }
-type Options = {
-  line: Movement;
-  unit: LoadUnit;
-  busy: boolean;
-  applying: boolean;
-  live: boolean;
-  edits: Changes;
-  write: (next: Changes) => void;
-  apply: Apply;
-  log: WorkoutLog[];
-};
-function AttemptRow({
-  line,
-  unit,
-  busy,
-  applying,
-  live,
-  edits,
-  write,
-  apply,
-  log,
-  attempt,
-  set,
-}: Options & { attempt: Attempt; set: number }) {
-  const [dialog, show] = useState(false);
+
+/** What a set says now, what is wrong with it, and how to change it. */
+export function setState(
+  line: Movement,
+  set: number,
+  unit: LoadUnit,
+  edits: Changes,
+  write: (next: Changes) => void,
+) {
   const x = movementFor(line.id);
-  const { timed, label, max } = measure(x);
-  const id = editId(x, set);
+  const { label, max } = measure(x);
+  const attempt = line.sets[set] as Attempt;
+  const id = `${x.id}-${set}`;
   const original = display(attempt, unit);
   const fields = edits[id]?.fields ?? original;
-  const previous = previousSet(log, x.id, set);
   const dose = parse(fields, x, attempt, unit);
-  const number = set + 1,
-    done = !!attempt.order;
-  const name = `Set ${number} · ${x.title}`;
-  const changed = !!edits[id];
-  const mark = done ? (changed ? "Save" : "Undo") : "Complete";
-  const patch = (changes: Partial<Fields>) => {
+  const invalid = dose
+    ? undefined
+    : !/^\d+$/.test(fields.value) ||
+        Number(fields.value) < 1 ||
+        Number(fields.value) > max
+      ? `Enter 1–${max} ${label}.`
+      : `Enter a load up to ${weightText(1_000_000, unit)} ${unit}.`;
+  function patch(changes: Partial<Fields>) {
     const next = { ...edits };
     const value = { ...fields, ...changes };
     if (
@@ -132,250 +105,300 @@ function AttemptRow({
       delete next[id];
     else next[id] = { exercise: x.id, set, fields: value };
     write(next);
-  };
-  function submit() {
-    if (!dose || busy) return;
-    if (done && !changed) void apply({ move: "uncheck", exercise: x.id, set });
-    else
-      void apply({ move: done ? "edit" : "check", exercise: x.id, set, dose });
   }
+  return {
+    attempt,
+    fields,
+    dose,
+    invalid,
+    patch,
+    changed: !!edits[id],
+    done: !!attempt.order,
+    id,
+  };
+}
+
+/** One number, to type or to step. */
+export function Dial({
+  label,
+  says,
+  value,
+  step,
+  unit,
+  disabled,
+  change,
+}: {
+  label: string;
+  says: string;
+  value: string;
+  step: number;
+  unit: string;
+  disabled: boolean;
+  change: (value: string) => void;
+}) {
+  const number = Number(value.replace(",", ".")) || 0;
+  const to = (by: number) =>
+    change(String(Math.max(0, Math.round((number + by) * 100) / 100)));
   return (
-    <div className="ha-set-entry" data-complete={done || undefined}>
-      <div className="ha-set-grid">
-        <Button
-          className="ha-set-type"
-          aria-label={`${name} · ${fields.kind}`}
-          variant="quiet"
-          disabled={busy}
-          onClick={() => show(true)}
-        >
-          {fields.kind === "Working"
-            ? number
-            : fields.kind === "Warm-up"
-              ? "W"
-              : "D"}
-        </Button>
-        <span className="ha-previous">
-          {previous
-            ? [weightText(previous.grams, unit), previous.value]
-                .filter(Boolean)
-                .join(" × ")
-            : "—"}
-        </span>
-        <TextField
-          label={`${name} · ${unit}`}
-          hideLabel
-          disabled={applying}
-          readOnly={busy}
-          inputMode="decimal"
+    <div className="hone-workout__dial">
+      <button
+        type="button"
+        aria-label={`Less ${says}`}
+        disabled={disabled || number <= 0}
+        onClick={() => to(-step)}
+      >
+        <Minus aria-hidden />
+      </button>
+      <label>
+        <input
+          aria-label={label}
+          inputMode={step < 5 && unit === "reps" ? "numeric" : "decimal"}
           autoComplete="off"
           placeholder="—"
-          value={fields.load}
+          size={4}
+          disabled={disabled}
+          value={value}
           onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => patch({ load: e.currentTarget.value })}
+          onChange={(e) => change(e.currentTarget.value)}
         />
-        <TextField
-          label={`${name} · ${label}`}
-          hideLabel
-          disabled={applying}
-          readOnly={busy}
-          inputMode="numeric"
-          autoComplete="off"
-          value={fields.value}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => patch({ value: e.currentTarget.value })}
-        />
-        {live && (
-          <IconButton
-            label={`${mark} set ${number} · ${x.title}`}
-            aria-pressed={done}
-            variant={done && !changed ? "primary" : "secondary"}
-            disabled={!dose || busy}
-            onClick={submit}
-          >
-            <Check size={19} aria-hidden />
-          </IconButton>
-        )}
-      </div>
-      {!dose && (
-        <div role="alert" className="ha-invalid">
-          {!/^\d+$/.test(fields.value) ||
-          Number(fields.value) < 1 ||
-          Number(fields.value) > max
-            ? `Enter 1–${max} ${label}.`
-            : `Enter a load up to ${weightText(1_000_000, unit)} ${unit}.`}
-        </div>
-      )}
-      {dialog && (
-        <Sheet title={name} busy={applying} onClose={() => show(false)}>
-          <div className="ha-form">
-            <Choice
-              label="Set type"
-              options={kinds}
-              value={fields.kind}
-              set={(kind) => {
-                patch({ kind: kind as SetKind });
-                show(false);
-              }}
-            />
-            {timed && (
-              <span>
-                {fields.value} {label}
-              </span>
-            )}
-            <Button
-              disabled={line.sets.length === 1 || busy || done}
-              onClick={async () => {
-                if (await apply({ move: "remove-set", exercise: x.id, set }))
-                  show(false);
-              }}
-            >
-              Remove set
-            </Button>
-          </div>
-        </Sheet>
-      )}
+        <span aria-hidden>{unit}</span>
+      </label>
+      <button
+        type="button"
+        aria-label={`More ${says}`}
+        disabled={disabled}
+        onClick={() => to(step)}
+      >
+        <Plus aria-hidden />
+      </button>
     </div>
   );
 }
-export function Sets(
-  props: Options & {
-    first: boolean;
-    last: boolean;
-    guide: () => void;
-    configure: () => void;
-    replace: () => void;
-    remove: () => void;
-    paired: boolean;
-  },
-) {
-  const {
-    line,
-    busy,
-    unit,
-    apply,
-    guide,
-    configure,
-    replace,
-    remove,
-    first,
-    last,
-    live,
-    paired,
-  } = props;
-  const [timer, showTimer] = useState<number>();
+
+/** The sets of one exercise: done, next and still to come. A press opens the set. */
+export function Tiles({
+  line,
+  unit,
+  edits,
+  current,
+  half,
+  busy,
+  pick,
+  add,
+}: {
+  line: Movement;
+  unit: LoadUnit;
+  edits: Changes;
+  current?: number;
+  /** How far a hold with two sides has come. */
+  half?: "one" | "change" | "two";
+  busy: boolean;
+  pick: (set: number) => void;
+  add?: () => void;
+}) {
   const x = movementFor(line.id);
   const { timed, sides } = measure(x);
-  const current = line.sets.findIndex((s) => !s.order);
-  const next = Math.max(current, 0);
-  const exercise = x.id;
-  const options = `Options · ${x.title}`;
-  const target = Number(
-    props.edits[editId(x, next)]?.fields.value ?? line.sets[next]?.value,
-  );
   return (
-    <section
-      className="ha-lift"
-      aria-label={x.title}
-      data-live={live || undefined}
-    >
-      <div className="ha-movement">
-        <h2>
-          <button type="button" disabled={busy} onClick={guide}>
-            {x.title}
+    <ol className="hone-workout__tiles" aria-label={`Sets, ${x.title}`}>
+      {line.sets.map((attempt, set) => {
+        const fields =
+          edits[`${x.id}-${set}`]?.fields ?? display(attempt, unit);
+        const done = !!attempt.order;
+        const said = `${fields.value}${timed ? " s" : ""}`;
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a set is its place
+          <li key={set}>
+            <button
+              type="button"
+              disabled={busy}
+              aria-current={set === current ? "step" : undefined}
+              data-done={done || undefined}
+              data-half={set === current ? half : undefined}
+              aria-label={[
+                `Set ${set + 1} · ${x.title}`,
+                timed ? said : `${said} reps`,
+                fields.load && `${fields.load} ${unit}`,
+                fields.kind,
+                done && "done",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              onClick={() => pick(set)}
+            >
+              {done ? (
+                <Check aria-hidden />
+              ) : (
+                <>
+                  <b>
+                    {fields.value}
+                    {timed && <span> s</span>}
+                  </b>
+                  <small>
+                    {fields.kind !== "Working"
+                      ? fields.kind
+                      : sides
+                        ? "each side"
+                        : fields.load && `${fields.load} ${unit}`}
+                  </small>
+                </>
+              )}
+            </button>
+          </li>
+        );
+      })}
+      {add && (
+        <li>
+          <button
+            type="button"
+            className="hone-workout__tile-add"
+            aria-label={`Add set, ${x.title}`}
+            disabled={busy || line.sets.length >= limits.sets}
+            onClick={add}
+          >
+            <Plus aria-hidden />
           </button>
-        </h2>
-        <Menu
-          label={options}
-          disabled={busy}
-          trigger={
-            <IconButton label={options} variant="quiet" disabled={busy}>
-              <Ellipsis aria-hidden size={20} />
-            </IconButton>
-          }
-        >
-          <MenuItem onClick={configure}>Rest, notes and supersets</MenuItem>
-          <MenuItem onClick={guide}>View exercise</MenuItem>
-          <MenuItem
-            disabled={first}
-            onClick={() => void apply({ move: "earlier", exercise })}
-          >
-            Move up
-          </MenuItem>
-          <MenuItem
-            disabled={last}
-            onClick={() => void apply({ move: "later", exercise })}
-          >
-            Move down
-          </MenuItem>
-          <MenuItem
-            disabled={line.sets.some((s) => !!s.order)}
-            onClick={replace}
-          >
-            Replace exercise
-          </MenuItem>
-          <MenuItem onClick={remove}>Remove exercise</MenuItem>
-        </Menu>
-      </div>
-      <div className="ha-details">
-        <span>
-          {[
-            equipmentLabel(x.equipment),
-            sides && "Each side",
-            paired && "Superset",
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-        <Button variant="quiet" disabled={busy} onClick={configure}>
-          Rest {line.rest}s
-        </Button>
-      </div>
-      {line.note && <p className="ha-note">{line.note}</p>}
-      <div className="ha-set-grid ha-set-labels" aria-hidden>
-        <span>Set</span>
-        <span>Previous</span>
-        <span>{unit}</span>
-        <span>{timed ? "Sec" : "Reps"}</span>
-        {live && <span>Done</span>}
-      </div>
-      {line.sets.map((s, set) => (
-        <AttemptRow key={editId(x, set)} {...props} set={set} attempt={s} />
-      ))}
-      <div className="hp-actions ha-add-set">
+        </li>
+      )}
+    </ol>
+  );
+}
+
+/** One set in full: its numbers, its kind, and taking it back or away. */
+export function SetTask({
+  line,
+  set,
+  unit,
+  edits,
+  write,
+  apply,
+  busy,
+  live,
+  log,
+  close,
+}: {
+  line: Movement;
+  set: number;
+  unit: LoadUnit;
+  edits: Changes;
+  write: (next: Changes) => void;
+  apply: Apply;
+  busy: boolean;
+  live: boolean;
+  log: WorkoutLog[];
+  close: () => void;
+}) {
+  const x = movementFor(line.id);
+  const { timed, sides } = measure(x);
+  // Closed without saving, the set reads as it did before.
+  const [before] = useState(edits);
+  const { fields, dose, invalid, patch, done, changed, id } = setState(
+    line,
+    set,
+    unit,
+    edits,
+    write,
+  );
+  const name = `Set ${set + 1} · ${x.title}`;
+  const previous = previousSet(log, x.id, set);
+  const dirty = edits[id] !== before[id];
+  function drop() {
+    const next = { ...edits };
+    if (before[id]) next[id] = before[id];
+    else delete next[id];
+    write(next);
+    close();
+  }
+  return (
+    <Task
+      title={`${x.title}, set ${set + 1}`}
+      paint="plus"
+      busy={busy}
+      unsaved={dirty}
+      onClose={drop}
+      footer={
         <Button
-          variant="quiet"
-          disabled={busy || line.sets.length >= limits.sets}
-          onClick={() => void apply({ move: "add-set", exercise })}
+          variant="primary"
+          disabled={busy || !dose}
+          onClick={async () => {
+            if (
+              !changed ||
+              (await apply(
+                live && done && dose
+                  ? { move: "edit", exercise: x.id, set, dose }
+                  : { move: "update" },
+              ))
+            )
+              close();
+          }}
         >
-          <Plus size={16} aria-hidden />
-          Add set
+          Save
         </Button>
-        {live && timed && (
+      }
+    >
+      <div className="hone-workout__form">
+        <TextField
+          label={timed ? "Seconds" : "Reps"}
+          aria-label={`${name} · ${timed ? "seconds" : "reps"}`}
+          inputMode="numeric"
+          autoComplete="off"
+          value={fields.value}
+          disabled={busy}
+          onChange={(e) => patch({ value: e.currentTarget.value })}
+        />
+        <TextField
+          label={`Load, ${unit}`}
+          aria-label={`${name} · ${unit}`}
+          inputMode="decimal"
+          autoComplete="off"
+          value={fields.load}
+          disabled={busy}
+          error={invalid ?? null}
+          onChange={(e) => patch({ load: e.currentTarget.value })}
+        />
+        {sides && <strong>Each side</strong>}
+        <Segmented
+          label="Set type"
+          hideLabel
+          options={kinds.map((kind) => ({ value: kind, label: kind }))}
+          value={fields.kind}
+          disabled={busy}
+          onValueChange={(kind) => patch({ kind: kind as typeof fields.kind })}
+        />
+        {previous && (
+          <p className="hone-workout__last">
+            Last time{" "}
+            <b>
+              {[weightText(previous.grams, unit), previous.value]
+                .filter(Boolean)
+                .join(" × ")}
+            </b>
+          </p>
+        )}
+        {live && done && (
           <Button
-            variant="quiet"
-            disabled={
-              busy || !Number.isInteger(target) || target <= 0 || target > 3600
-            }
-            onClick={() => showTimer(target)}
+            variant="secondary"
+            disabled={busy}
+            onClick={async () => {
+              if (await apply({ move: "uncheck", exercise: x.id, set }))
+                close();
+            }}
           >
-            <Timer size={16} aria-hidden />
-            Timer
+            <Undo2 aria-hidden />
+            Not done
           </Button>
         )}
+        <Button
+          variant="quiet"
+          disabled={line.sets.length === 1 || busy || done}
+          onClick={async () => {
+            if (await apply({ move: "remove-set", exercise: x.id, set }))
+              close();
+          }}
+        >
+          <Trash2 aria-hidden />
+          Remove set
+        </Button>
       </div>
-      {timer !== undefined && (
-        <Modal title={x.title} onClose={() => showTimer(undefined)}>
-          <div className="ha-form">
-            <Countdown
-              total={timer}
-              label={sides ? "Time per side" : "Hold time"}
-              paused={busy}
-            />
-            {sides && <strong>Each side</strong>}
-          </div>
-        </Modal>
-      )}
-    </section>
+    </Task>
   );
 }

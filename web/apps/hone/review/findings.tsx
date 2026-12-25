@@ -1,37 +1,11 @@
 import { ArrowRight, Play } from "lucide-react";
-import { useRef } from "react";
-import {
-  Button,
-  Empty,
-  ListRow,
-  Panel,
-  RowList,
-} from "../../../../packages/ui/src";
-import {
-  comparisonGames,
-  sampleLabel,
-  unitOf,
-} from "../../../../src/team/coaching/reads";
+import { Button, ListRow, RowList } from "../../../../packages/ui/src";
+import { unitOf } from "../../../../src/team/coaching/reads";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
-import { motion } from "../../../../src/training/motion";
-import { relatedSkill } from "../../../../src/training/skills";
 import { summaries } from "../../../../src/training/summary";
-import { clubDay } from "../club-zone";
-
-import { opportunityFor } from "../learning";
-import { Lesson, References, stopPlayback } from "../lesson";
-import { coachingSetup, drillFor } from "../training-choice";
-import { History } from "./clips";
-import {
-  count,
-  counter,
-  forGame,
-  type Page,
-  type ReviewProps,
-  resolve,
-  type Subject,
-  type Surface,
-} from "./model";
+import { stopPlayback } from "../lesson";
+import { coachingSetup, type drillFor } from "../training-choice";
+import { count, counter, type Subject, type Surface } from "./model";
 
 type Read = { finding: Finding; subject: Subject; game?: string };
 type Open = Surface["open"];
@@ -183,134 +157,5 @@ export function Findings({
         mode={observed ? "observed" : "action"}
       />
     </section>
-  );
-}
-
-export function Film({
-  page,
-  surface,
-  clip,
-}: {
-  page: Extract<Page, { name: "film" }>;
-  surface: Surface;
-  clip: ReviewProps["clip"];
-}) {
-  const root = useRef<HTMLDivElement>(null);
-  const { data, staff, report, practice } = surface;
-  const { key, subject, game } = page;
-  const { title, findings } = resolve(data, subject);
-  const card = opportunityFor(data, subject, key, game);
-  const history = findings?.find((f) => f.key === key);
-  const finding = history && forGame([history], game)[0];
-  if (!title || !history || !finding)
-    return <Empty>Observation unavailable</Empty>;
-  const topic = topics[key];
-  const pair = motion[topic.scheme];
-  const scouting = subject.kind === "scout";
-  const absent = scouting && !finding.hits;
-  const goalie = counter(key, subject);
-  const { action, drill } = goalie ?? topic;
-  const setup = drillFor(key, !!goalie);
-  const skill =
-    (subject.kind === "personal" || subject.kind === "player") &&
-    relatedSkill(drill, topic.kind === "goalie");
-  const response = goalie
-    ? "In net"
-    : scouting
-      ? "How to counter"
-      : subject.kind === "matchup"
-        ? "Next matchup"
-        : subject.kind === "team"
-          ? "Team adjustment"
-          : "Next shift";
-  const first = finding.games[0];
-  const scope = game && first ? clubDay(first.at) : sampleLabel(finding);
-  const pauseFilm = () => root.current?.querySelector("video")?.pause();
-
-  return (
-    <div className="hr-film" ref={root}>
-      <Panel className="hr-finding">
-        <div className="hr-tight">
-          <FindingTitle finding={finding} />
-          <p className="hr-meta">
-            {title} · {scope}
-          </p>
-          <p className="hr-meta">{unitOf(finding.key, finding.seen)}</p>
-        </div>
-        <div className="hr-tight">
-          <h3>What counts</h3>
-          <p>{topic.observed}</p>
-        </div>
-        {absent ? (
-          <p className="hr-rule">
-            {game
-              ? "No matching plays in this game."
-              : "No matching plays in these games."}
-          </p>
-        ) : (
-          <div className="hr-tight hr-rule">
-            <h3>{response}</h3>
-            <p>{action}</p>
-          </div>
-        )}
-      </Panel>
-      <section
-        className="hr-tight hr-teaching"
-        onFocusCapture={pauseFilm}
-        onPointerDownCapture={pauseFilm}
-      >
-        <h2>Teaching example</h2>
-        <Panel>
-          {goalie && (
-            <div className="hr-tight">
-              <h3>Skater response</h3>
-              <p>{topic.action}</p>
-            </div>
-          )}
-          {pair ? (
-            <Lesson
-              pair={pair}
-              labels={[scouting ? "Counter" : "Repeat", "Avoid"]}
-            />
-          ) : (
-            <Empty>Teaching example unavailable</Empty>
-          )}
-          <div className="hr-tight hr-transfer">
-            {topic.more && <p className="hr-meta">{topic.more}</p>}
-            {pair?.drill === drill && pair.transfer && <p>{pair.transfer}</p>}
-          </div>
-          <Drill practice={practice} drill={drill} setup={setup} />
-          {skill && surface.visit && (
-            <Button
-              onClick={() =>
-                surface.visit?.({ page: "path", detail: skill.id })
-              }
-            >
-              {skill.title}
-              <ArrowRight size={16} aria-hidden />
-            </Button>
-          )}
-          {!absent && card && surface.learn && (
-            <Button onClick={() => surface.learn?.(card.id)}>
-              Practice from film
-            </Button>
-          )}
-          <details className="hr-references" onToggle={stopPlayback}>
-            <summary>Videos and guides</summary>
-            <References i={drill} x={setup?.x} />
-          </details>
-        </Panel>
-      </section>
-      <History
-        finding={{ ...history, games: comparisonGames(history, game) }}
-        clip={clip}
-        jump={
-          game && page.watch && first?.clips.some((c) => c.id === page.watch)
-            ? { game, clip: page.watch }
-            : undefined
-        }
-        report={!staff && subject.kind === "personal" ? report : undefined}
-      />
-    </div>
   );
 }

@@ -137,11 +137,16 @@ async function shot(page, output, name) {
   await page.screenshot({ path: `${output}/calendar-${name}-${width}.png` });
 }
 
+/** A sheet on a phone, a pane beside the calendar where there is room. */
+const filterPane = (page) =>
+  page
+    .getByRole("dialog", { name: "Filter", exact: true })
+    .or(page.getByRole("region", { name: "Filter", exact: true }));
 async function filters(page) {
   // The button says what is set, and so does the head of its sheet.
   const name = await filterButton(page).getAttribute("aria-label");
   await filterButton(page).click();
-  const dialog = page.getByRole("dialog", { name: "Filter", exact: true });
+  const dialog = filterPane(page);
   await dialog
     .getByText(name.replace("Filter, ", ""), { exact: true })
     .first()
@@ -167,7 +172,7 @@ async function only(dialog, ...names) {
       await chip(dialog, name).click();
 }
 async function apply(page) {
-  const dialog = page.getByRole("dialog", { name: "Filter", exact: true });
+  const dialog = filterPane(page);
   await dialog
     .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
     .click();

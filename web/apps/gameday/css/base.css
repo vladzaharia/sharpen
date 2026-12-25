@@ -42,6 +42,10 @@
     margin: 0;
     padding: 0;
   }
+  /* Straight on the side, no panel under them. */
+  .player-rows--flush .player-row {
+    padding-inline: 0;
+  }
   .player-row {
     display: flex;
     flex-wrap: wrap;
@@ -253,7 +257,7 @@
     padding-block-start: 0;
   }
   /* Leave space beside a replay for cues or a rink plan for walking directions. */
-  .gd-home:not(:has(.rule-lookup, .replay-room, .hr-film)) {
+  .gd-home:not(:has(.rule-lookup, .replay-room, .hone-finding)) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);
   }
   .gd-title {

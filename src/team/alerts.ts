@@ -80,6 +80,8 @@ import {
 import { captainSeat, type Standing } from "./game-discord";
 import { CALLED_OFF, retryGamePost } from "./games";
 import { ISSUE_EMOJI } from "./issues-view";
+import { JOIN_POST } from "./join-post";
+import { JOIN_DAYS, type JoinRow, joinHeld, joinPostId } from "./join-requests";
 import { onGameMerged } from "./league/game-merged";
 import { chooseSheet } from "./league/sheet";
 import { onIce } from "./lineup-slots";
@@ -2277,6 +2279,7 @@ function retireThread(core: Core, teamId: string, thread: string, now: number) {
 // ---- Dispatch ----
 
 type Work = {
+  joins: string[];
   alerts: AlertRow[];
   statuses: CardGame[];
   failed: string[];
@@ -2290,7 +2293,13 @@ function pending(core: Core, now: number): Map<string, Work> {
   const of = (teamId: string) => {
     let work = teams.get(teamId);
     if (!work) {
-      work = { alerts: [], statuses: [], failed: [], members: false };
+      work = {
+        joins: [],
+        alerts: [],
+        statuses: [],
+        failed: [],
+        members: false,
+      };
       teams.set(teamId, work);
     }
     return work;
@@ -2302,6 +2311,16 @@ function pending(core: Core, now: number): Map<string, Work> {
     .toArray())
     if (core.storage.kv.get(dmKey(alert.id)) === undefined)
       of(alert.team_id).alerts.push(alert);
+  for (const row of sql
+    .exec<JoinRow>(
+      "SELECT * FROM join_requests WHERE state = 'asked' AND NOT EXISTS (SELECT 1 FROM posts WHERE posts.id = 'join:' || join_requests.id)",
+    )
+    .toArray())
+    if (
+      core.storage.kv.get(dmKey(joinPostId(row.id))) === undefined &&
+      !joinHeld(core, row)
+    )
+      of(row.team_id).joins.push(row.id);
   for (const game of upcoming(core, now))
     if (
       game.status === "scheduled" &&
@@ -2658,6 +2677,19 @@ export async function dispatchAlerts(core: Core, now: number) {
           (game?.starts_at ?? now + 7 * DAY) + DAY,
         );
       if (needsDms) sendAlertDms(core, alert, recipients, at);
+    }
+    for (const id of work.joins) {
+      // One message in the thread; a team without one reads the request in Rally.
+      if (thread)
+        addPost(
+          core,
+          joinPostId(id),
+          JOIN_POST,
+          thread,
+          dueAt(core, now),
+          now + JOIN_DAYS + DAY,
+        );
+      else core.storage.kv.put(dmKey(joinPostId(id)), []);
     }
     for (const game of work.statuses) {
       const at = dueAt(core, now);

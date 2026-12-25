@@ -184,7 +184,7 @@ function Sheet({
               open({ name: "team", game: after ? game.id : undefined })
             }
           >
-            Team findings
+            Reviews
           </Action>
           {surface.visit && (
             <Action

@@ -34,6 +34,7 @@ import {
   resolveAlert,
 } from "../src/team/alerts";
 import type { TeamContext } from "../src/team/discord";
+import { joinPress } from "../src/team/join-press";
 import { teamModule } from "../src/team/module";
 import { guildId, interaction, nextId, sentJson, workshop } from "./helpers";
 import { chooseBook } from "./helpers/team-rulebook";
@@ -1598,3 +1599,75 @@ describe("with Teams off", () => {
 });
 
 const evictDurableObjectSafe = () => evictDurableObject(workshop());
+
+describe("the message of a request to join", () => {
+  const joins = () =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ id: string; channel_id: string; revision: number }>(
+          "SELECT id, channel_id, revision FROM posts WHERE kind = 'join-ask'",
+        )
+        .toArray(),
+    );
+  const asked = async () => {
+    await seed();
+    await inServer((_, sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('ann', 'Ann')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000064', 'ann', '[]')",
+      );
+      sql.exec(
+        "INSERT INTO members (id, name) VALUES ('100000000000000064', '<@1> *Ann*')",
+      );
+      sql.exec(
+        "INSERT INTO join_requests (id, person_id, team_id, asked_at) VALUES ('j1', 'ann', 't1', ?)",
+        nowSeconds(),
+      );
+    });
+    discord();
+  };
+
+  it("is one message in the thread, also after a restart, and is edited by the answer", async () => {
+    await asked();
+    await evictDurableObject(workshop());
+    await dispatch();
+    await dispatch();
+    expect(await joins()).toEqual([
+      { id: "join:j1", channel_id: thread, revision: expect.any(Number) },
+    ]);
+    await alarm();
+    const sent = text(path(`/channels/${thread}/messages`, "POST"));
+    expect(sent).toContain("asks to join");
+    expect(sent).toContain("tm:join:j1:accept");
+    expect(sent).not.toContain("<@1> *Ann*");
+    const reply = await inServer((core) =>
+      joinPress({
+        core,
+        actor: { id: kim, name: "Kim", roles: [role, captainRole] },
+        access: { manager: false },
+        target: { scope: "join", subject: "j1", action: "accept" },
+      } as unknown as TeamContext),
+    );
+    expect(text(reply)).toContain("Accepted");
+    expect(text(reply)).not.toContain("tm:join:");
+    calls.length = 0;
+    await evictDurableObject(workshop());
+    await alarm();
+    expect(text(path("/messages", "PATCH"))).toContain("Accepted");
+    expect(path(`/channels/${thread}/messages`, "POST")).toEqual([]);
+  });
+
+  it("reaches nobody while a block stands", async () => {
+    await asked();
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT INTO person_blocks (id, owner, target, source, blocked_at) VALUES ('b', ?, '100000000000000064', 'player', 0)",
+        raj,
+      ),
+    );
+    await dispatch();
+    await alarm();
+    expect(await joins()).toEqual([]);
+    expect(text(calls)).not.toContain("asks to join");
+  });
+});

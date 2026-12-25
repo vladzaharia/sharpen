@@ -58,6 +58,8 @@ async function open(
       await route.fallback();
     });
   }
+  if (more.join)
+    await page.route((url) => url.pathname === "/api/player/join", more.join);
   if (edit)
     await page.route(
       (url) => url.pathname === "/api/player",
@@ -342,6 +344,89 @@ async function teamless(browser, origin) {
   await page.getByText("Ice Owls managers add players").waitFor();
   await context.close();
   await unasked(browser, origin);
+  await asking(browser, origin);
+  await notAccepted(browser, origin);
+}
+
+/** A join view: two teams, and the person's own latest request at the first. */
+const joinView = (state) => ({
+  teams: teams.map(({ id, name }, i) => ({
+    id,
+    name,
+    logo: null,
+    canAsk: state !== "asked" && !(state === "not-accepted" && i === 0),
+  })),
+  request: state
+    ? { id: "j1", team: teams[0].id, state, askedAt: PINNED_NOW }
+    : null,
+  csrf: "csrf",
+  guildId,
+});
+
+const unteamed = {
+  mock: { meFields: { teams: [] } },
+  edit: (home) => {
+    Object.assign(home, { hero: null, stream: [], sharpening: [] });
+  },
+};
+
+/** The big words on the field. */
+const posterSays = (main, words) =>
+  main.locator(".ui-poster__text").filter({ hasText: words }).first().waitFor();
+
+/** Ask, take it back, and each way an ask can fail: the page stays and says why. */
+async function asking(browser, origin) {
+  let state = null;
+  let refusal;
+  const sent = [];
+  const { page, context, errors, main } = await open(browser, origin, 390, {
+    ...unteamed,
+    join: (route) => {
+      if (route.request().method() === "GET")
+        return route.fulfill({ json: joinView(state) });
+      const body = route.request().postDataJSON();
+      sent.push(body);
+      if (refusal) return route.fulfill(refusal);
+      state = body.action === "ask" ? "asked" : "taken-back";
+      return route.fulfill({ json: joinView(state) });
+    },
+  });
+  const poster = (words) => posterSays(main, words);
+  const list = main.getByRole("list", { name: "Teams", exact: true });
+  const ask = list.getByRole("button", { name: "Ask to join" });
+  await poster(/No team\s*yet/);
+  await ask.first().click();
+  await poster(/Asked/);
+  assert.deepEqual(sent.at(-1), { action: "ask", team: teams[0].id });
+  assert.equal(await ask.isDisabled(), true, "one open request at a time");
+  await list.getByRole("button", { name: "Take it back" }).click();
+  await poster(/No team\s*yet/);
+  assert.deepEqual(sent.at(-1), { action: "take-back", id: "j1" });
+
+  for (const [status, error] of [
+    [403, "Try again tomorrow."],
+    [500, "Couldn’t save that."],
+  ]) {
+    refusal = { status, json: { error } };
+    await ask.first().click();
+    await page.getByText(error).first().waitFor();
+    await poster(/No team\s*yet/);
+    assert.equal(await ask.first().isEnabled(), true, `${error} can retry`);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+}
+
+async function notAccepted(browser, origin) {
+  const { context, main } = await open(browser, origin, 390, {
+    ...unteamed,
+    join: (route) => route.fulfill({ json: joinView("not-accepted") }),
+  });
+  await posterSays(main, /Not\s*accepted/);
+  const ask = main.getByRole("button", { name: "Ask to join" });
+  assert.equal(await ask.first().isDisabled(), true, "the team that said no");
+  assert.equal(await ask.last().isEnabled(), true);
+  await context.close();
 }
 
 /** A team that takes no request still says who does the adding. */

@@ -22,7 +22,18 @@ import { previewDrill } from "../../../../src/training/practice";
 import { FilmFocus } from "./index";
 import { confirmed, examples, focusView, rows } from "./model";
 
+vi.mock("../../../offline/signal", () => ({
+  useSignal: () => ({ on: true }),
+}));
+// The pictures and the player are the film's own.
+vi.mock("./moments", () => ({
+  ChosenPlay: () => null,
+  Still: () => null,
+  moments: () => [],
+}));
 vi.mock("./focus.css?url", () => ({ default: "/focus.css" }));
+vi.mock("../review/frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../practice/practice.css?url", () => ({ default: "/practice.css" }));
 
 const at = Date.parse("2030-01-06T17:00:00-08:00") / 1000;
@@ -360,7 +371,7 @@ describe("Film focus", () => {
     expect(html).toContain("During reported shift 4");
     expect(html).toContain("Highlight · Goalie");
     expect(html).toContain("Watch 0:00");
-    expect(html).toContain(`OnIce · ${drill.title}`);
+    expect(html).toContain(`Start ${drill.title}`);
     expect(html).toContain(`TrainAway · ${move.title}`);
     expect(html).not.toMatch(/Reviewed |unclear|Follow-up|Private practice/);
     expect(render(data(), true)).not.toContain("reported shift");
@@ -386,7 +397,7 @@ describe("Film focus", () => {
     expect(view.change).toBeUndefined();
     expect(confirmed(pending, view.change)).toBeUndefined();
     const html = render(input, true, highlight.id);
-    expect(html).toContain("OnIce");
+    expect(html).toContain("Start ");
     expect(html).not.toMatch(/TrainAway|Practice solo|Workout ·/);
     expect(html).not.toMatch(/Team focus|Set game focus|Clear focus|Scrimmage/);
     for (const staff of [true, false]) {
@@ -457,7 +468,7 @@ describe("Film focus", () => {
       expect(render(input, true)).not.toContain("Set game focus");
     expect(render(data({ version: undefined }))).not.toContain("Set my focus");
     expect(render(base, true, undefined, true)).toMatch(
-      /<button[^>]*disabled[^>]*>Set game focus/,
+      /<button[^>]*disabled[^>]*>(<svg.*?<\/svg>)? ?(<!-- -->)?Set game focus/,
     );
     expect(
       focusView(data({ cards: [{ ...report, samples: [] }, team] }), false)

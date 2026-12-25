@@ -1,12 +1,13 @@
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
+  Chips,
   Empty,
+  Group,
   ListRow,
-  Modal,
   RowList,
   SearchField,
-  Sheet,
   Switch,
   TextField,
 } from "../../../../packages/ui/src";
@@ -23,10 +24,12 @@ import {
   movementFor,
   type Workout,
 } from "../../../../src/training/away/workout";
-import { Demo } from "./demo";
-import { Figure } from "./figure";
+import { Task } from "../../../shell/side";
+import { Demo, usePlayer } from "../workouts/demo";
+import { MUSCLES, PRESSED } from "../workouts/model";
+import { Pic } from "../workouts/parts";
+import { BodyMap } from "./moving";
 import type { Apply } from "./sets";
-import { Guide } from "./training";
 
 type Form = { sheet: Workout; busy: boolean; apply: Apply; close: () => void };
 export function PickExercise({
@@ -36,10 +39,17 @@ export function PickExercise({
   close,
   replace,
 }: { replace?: ExerciseId } & Form) {
-  const [query, filter] = useState("");
-  const moves = selectExercises({ query }).filter((x) =>
+  const [query, search] = useState("");
+  const [muscle, choose] = useState<string>();
+  const free = selectExercises({ query }).filter((x) =>
     sheet.lines.every((line) => line.id !== x.id),
   );
+  const moves = muscle
+    ? selectExercises({ query, muscle }).filter((x) =>
+        free.some((y) => y.id === x.id),
+      )
+    : free;
+  const full = !replace && sheet.lines.length >= limits.exercises;
   async function add(id: ExerciseId) {
     if (
       await apply(
@@ -50,51 +60,91 @@ export function PickExercise({
     )
       close();
   }
-  const title = replace
-    ? `Replace ${movementFor(replace).title}`
-    : "Add exercise";
+  const chosen = new Set(
+    Object.keys(PRESSED).filter((part) => muscle && PRESSED[part] === muscle),
+  );
   return (
-    <Modal title={title} busy={busy} onClose={close}>
-      <div className="ha-form">
+    <Task
+      title={replace ? `Replace ${movementFor(replace).title}` : "Add exercise"}
+      paint="plus"
+      busy={busy}
+      unsaved={false}
+      fact={`${sheet.lines.length} of ${limits.exercises}`}
+      onClose={close}
+    >
+      <div className="hone-workout__form">
         <SearchField
           label="Search exercises"
           hideLabel
           placeholder="Search exercises"
           value={query}
-          onChange={(e) => filter(e.currentTarget.value)}
+          onChange={(e) => search(e.currentTarget.value)}
+        />
+        <div className="hone-workout__map">
+          <BodyMap
+            chosen={chosen}
+            press={(part) =>
+              choose(PRESSED[part] === muscle ? undefined : PRESSED[part])
+            }
+          />
+        </div>
+        <Chips
+          label="Muscle"
+          single
+          options={[
+            { value: "Any", label: "Any" },
+            ...MUSCLES.map((value) => ({ value, label: value })),
+          ]}
+          value={[muscle ?? "Any"]}
+          onChange={([to]) => choose(to === "Any" ? undefined : to)}
         />
         {moves.length ? (
-          <RowList label="Available exercises">
+          <RowList
+            label="Available exercises"
+            cells={{ lead: true, action: true }}
+          >
             {moves.map((x) => (
               <ListRow
                 key={x.id}
                 item={x.id}
                 name={x.title}
-                lead={<Figure id={x.id} time={50} />}
+                lead={<Pic id={x.id} />}
                 meta={[
                   exerciseLabel(x),
                   workload(x),
                   equipmentLabel(x.equipment),
                 ].join(" · ")}
-                open={
-                  <button
-                    type="button"
-                    disabled={busy}
+                action={
+                  <Button
+                    aria-label={`Add ${x.title}`}
+                    disabled={busy || full}
                     onClick={() => void add(x.id)}
-                  />
+                  >
+                    <Plus aria-hidden />
+                    Add
+                  </Button>
                 }
               />
             ))}
           </RowList>
         ) : (
           <Empty
-            action={<Button onClick={() => filter("")}>Clear search</Button>}
+            action={
+              <Button
+                onClick={() => {
+                  search("");
+                  choose(undefined);
+                }}
+              >
+                Clear search
+              </Button>
+            }
           >
-            No exercises match.
+            No exercises match
           </Empty>
         )}
       </div>
-    </Modal>
+    </Task>
   );
 }
 
@@ -116,9 +166,25 @@ export function SetupLine({
       : undefined;
   const valid = /^\d+$/.test(rest) && Number(rest) <= limits.rest;
   return (
-    <Sheet title={movementFor(line.id).title} busy={busy} onClose={close}>
+    <Task
+      title={movementFor(line.id).title}
+      paint="plus"
+      busy={busy}
+      onClose={close}
+      footer={
+        <Button
+          variant="primary"
+          type="submit"
+          form="hone-workout-setup"
+          disabled={!valid || busy}
+        >
+          Save
+        </Button>
+      }
+    >
       <form
-        className="ha-form"
+        id="hone-workout-setup"
+        className="hone-workout__form"
         onSubmit={async (e) => {
           e.preventDefault();
           if (
@@ -156,11 +222,8 @@ export function SetupLine({
             onCheckedChange={pairNext}
           />
         )}
-        <Button variant="primary" type="submit" disabled={!valid || busy}>
-          Save
-        </Button>
       </form>
-    </Sheet>
+    </Task>
   );
 }
 
@@ -168,9 +231,25 @@ export function WorkoutName({ sheet, busy, apply, close }: Form) {
   const [name, rename] = useState(sheet.name);
   const [note, write] = useState(sheet.note ?? "");
   return (
-    <Sheet title="Workout details" busy={busy} onClose={close}>
+    <Task
+      title="Workout details"
+      paint="plus"
+      busy={busy}
+      onClose={close}
+      footer={
+        <Button
+          type="submit"
+          form="hone-workout-name"
+          variant="primary"
+          disabled={!name.trim() || busy}
+        >
+          Save
+        </Button>
+      }
+    >
       <form
-        className="ha-form"
+        id="hone-workout-name"
+        className="hone-workout__form"
         onSubmit={async (e) => {
           e.preventDefault();
           if (await apply({ move: "name", name, note })) close();
@@ -189,11 +268,8 @@ export function WorkoutName({ sheet, busy, apply, close }: Form) {
           value={note}
           onChange={(e) => write(e.currentTarget.value)}
         />
-        <Button type="submit" variant="primary" disabled={!name.trim() || busy}>
-          Save
-        </Button>
       </form>
-    </Sheet>
+    </Task>
   );
 }
 
@@ -205,16 +281,32 @@ export function ViewExercise({
   close: () => void;
 }) {
   const x = movementFor(id);
+  const player = usePlayer();
   return (
-    <Modal title={x.title} onClose={close} wide>
-      <div className="hone-practice hone-away">
-        <div className="hp-columns hp-movement">
-          <div className="hp-stage">
-            <Demo exercise={x} />
-          </div>
-          <Guide x={x} />
-        </div>
+    <Task title={x.title} paint="plus" onClose={close} unsaved={false}>
+      <div className="hone-workout__form">
+        <Demo x={x} player={player} />
+        <Group name="Steps">
+          <p>{x.setup}</p>
+          <ol className="hone-workout__steps">
+            {x.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </Group>
+        <Group name="Form check">
+          <p>{x.target}</p>
+          <p>{x.fix}</p>
+          <p>Easier: {x.easier}</p>
+          <p>Harder: {x.harder}</p>
+        </Group>
+        <Group name="On the ice">
+          <p>{x.why}</p>
+        </Group>
+        <a href={x.source} target="_blank" rel="noreferrer">
+          Exercise guide
+        </a>
       </div>
-    </Modal>
+    </Task>
   );
 }

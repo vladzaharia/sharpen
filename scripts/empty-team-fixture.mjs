@@ -316,6 +316,7 @@ export async function emptyRally(page, origin, { ahead = false, only } = {}) {
       ],
     },
     "/api/gameday/discipline": { ...list, now, teamId: team.id, open: [] },
+    "/api/gameday/bench/joins": { csrf: base.csrf, requests: [] },
     "/api/gameday/bench/subs": {
       ...list,
       now,

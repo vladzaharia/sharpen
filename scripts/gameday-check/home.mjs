@@ -44,7 +44,7 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.getByRole("heading", { name: "No upcoming games" }).waitFor();
     await t.page.getByRole("button", { name: "Add game" }).click();
-    const dialog = t.page.getByRole("dialog", { name: "Add game" });
+    const dialog = h.layer(t, "Add game");
     await dialog.getByLabel("Team name").waitFor();
     assert.equal(
       await dialog.getByLabel("Team", { exact: true }).count(),
@@ -100,7 +100,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url());
     await t.page.getByRole("button", { name: "Add game" }).click();
-    const dialog = t.page.getByRole("dialog", { name: "Add game" });
+    const dialog = h.layer(t, "Add game");
     await dialog
       .getByRole("radio", { name: "Scrimmage" })
       .check({ force: true });
@@ -123,7 +123,7 @@ export async function run(h, size) {
     if (size[0] !== "desktop")
       await t.page.getByRole("button", { name: "Details" }).click();
     await t.page.getByRole("button", { name: "Edit game" }).click();
-    const edit = t.page.getByRole("dialog", { name: "Edit game" });
+    const edit = h.layer(t, "Edit game");
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game");
     const edited = await t.written(() =>
@@ -276,7 +276,7 @@ export async function run(h, size) {
     await change.or(details).first().waitFor();
     if (!(await change.isVisible())) await details.click();
     await change.click();
-    const edit = t.page.getByRole("dialog", { name: "Edit game" });
+    const edit = h.layer(t, "Edit game");
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game-row");
     const edited = await t.written(() =>

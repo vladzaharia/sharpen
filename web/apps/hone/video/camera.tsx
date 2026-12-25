@@ -53,6 +53,7 @@ import {
 } from "./model";
 import { Files } from "./sources";
 import { outcome } from "./status";
+import { StayUntilUp } from "./stay";
 import { sweaters, Uniforms } from "./uniforms";
 import { useAlignment } from "./use-alignment";
 import { FixtureVenue } from "./venue";
@@ -422,6 +423,7 @@ function Upload({
       {busy && (
         <>
           <Progress label="Uploading" value={progress} />
+          <StayUntilUp />
           {!sending && (
             <Button variant="quiet" onClick={() => pending.current?.abort()}>
               Cancel

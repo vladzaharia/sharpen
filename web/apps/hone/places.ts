@@ -54,8 +54,8 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
       plus
         ? [
             staff
-              ? { name: "Team findings", sign: "findings", go: ["team"] }
-              : { name: REVIEWS, sign: "findings", go: ["findings"] },
+              ? { name: REVIEWS, sign: "film", go: ["team"] }
+              : { name: REVIEWS, sign: "film", go: ["findings"] },
             !!data.replays?.length && {
               name: "Game replays",
               sign: "replays",
@@ -79,7 +79,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
             },
             clipSources(data, staff).length > 0 && {
               name: "Reviewed clips",
-              sign: "film",
+              sign: "start",
               go: ["watch"],
             },
             !!scrimmages?.sessions.length && {
@@ -115,7 +115,7 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
             (staff || goalie) &&
               profiles(data, staff, true).length > 0 && {
                 name: REVIEWS,
-                sign: "findings",
+                sign: "film",
                 go: ["goalies", "findings"],
               },
             {

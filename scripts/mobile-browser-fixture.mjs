@@ -489,7 +489,9 @@ export async function signInControls(page, shot) {
     }
   }
   await add.click();
-  const dialog = page.getByRole("dialog", { name: "Add email" });
+  const dialog = page
+    .getByRole("dialog", { name: "Add email" })
+    .or(page.getByRole("region", { name: "Add email" }));
   await dialog
     .locator('input[type="email"][autocomplete="email"]')
     .fill(address);

@@ -5,7 +5,8 @@ import { findWho, NO_GOALIE } from "../../../src/copy";
 import { slotTitle } from "../../../src/team/lineup-slots";
 import { useChangeMotion } from "../../brand";
 import { serverNowMs } from "../../session-clock";
-import { Button, Pending, Sheet } from "../../ui";
+import { Task } from "../../shell/side";
+import { Button, Pending } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import type { ScreenProps } from "./frame";
 import { gameLink } from "./game-links";
@@ -244,13 +245,13 @@ export function GameChanges({ props }: { props: ScreenProps }) {
       {asking && (
         <Suspense
           fallback={
-            <Sheet
+            <Task
               title={findWho("goalie", null)}
               paint="trouble"
               onClose={() => setAsking(false)}
             >
               <Pending />
-            </Sheet>
+            </Task>
           }
         >
           <FindSubPanel
