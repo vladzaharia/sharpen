@@ -12,6 +12,7 @@ import { calendarDay, calendarRange } from "../../calendar/dates";
 import { useCalendarIce } from "../../calendar/ice";
 import type { CalendarItem } from "../../calendar/model";
 import { Calendar } from "../../calendar/schedule";
+import { Staff } from "../../calendar/staff-switch";
 import { PracticeTeam } from "../../calendar/training";
 import { rememberRun, runKey } from "../../run";
 import { AddSheet } from "../add-sheet";
@@ -104,55 +105,59 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
 
   return (
     <>
-      <PracticeTeam
-        value={
-          data && !gameError && data.team.coaching !== false ? data.team : null
-        }
-      >
-        <Calendar
-          guild={guild}
-          search={search}
-          range={range}
-          timeZone={zone}
-          now={now}
-          teamId={team.id}
-          teams={today.teams}
-          items={items}
-          ice={ice}
-          onChange={change}
-          busy={waiting || events.busy}
-          unavailable={!!gameError || !!events.failure}
-          notice={
-            <>
-              {gameError && (
-                <Failure
-                  error={
-                    denied && games.error
-                      ? games.error
-                      : new Error(
-                          online
-                            ? "Couldn’t load games."
-                            : "Games unavailable offline.",
-                        )
-                  }
-                  retry={() => void games.refetch()}
-                />
-              )}
-              {events.failure}
-            </>
+      <Staff value>
+        <PracticeTeam
+          value={
+            data && !gameError && data.team.coaching !== false
+              ? data.team
+              : null
           }
-          actions={
-            <Button
-              variant="primary"
-              disabled={denied}
-              onClick={() => setLayer("add")}
-            >
-              <Plus size={20} aria-hidden />
-              <span className="calendar-schedule__add-word">Add</span>
-            </Button>
-          }
-        />
-      </PracticeTeam>
+        >
+          <Calendar
+            guild={guild}
+            search={search}
+            range={range}
+            timeZone={zone}
+            now={now}
+            teamId={team.id}
+            teams={today.teams}
+            items={items}
+            ice={ice}
+            onChange={change}
+            busy={waiting || events.busy}
+            unavailable={!!gameError || !!events.failure}
+            notice={
+              <>
+                {gameError && (
+                  <Failure
+                    error={
+                      denied && games.error
+                        ? games.error
+                        : new Error(
+                            online
+                              ? "Couldn’t load games."
+                              : "Games unavailable offline.",
+                          )
+                    }
+                    retry={() => void games.refetch()}
+                  />
+                )}
+                {events.failure}
+              </>
+            }
+            actions={
+              <Button
+                variant="primary"
+                disabled={denied}
+                onClick={() => setLayer("add")}
+              >
+                <Plus size={20} aria-hidden />
+                <span className="calendar-schedule__add-word">Add</span>
+              </Button>
+            }
+          />
+        </PracticeTeam>
+      </Staff>
       {!denied && (
         <>
           {events.layers}

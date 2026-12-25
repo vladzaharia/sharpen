@@ -1,5 +1,5 @@
 import { PartyPopper } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useContext, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -30,6 +30,7 @@ import {
   visibleRinks,
 } from "./selection";
 import { Cone, GoalNet, Puck, Stick, Stone } from "./signs";
+import { Staff, StaffSwitch } from "./staff-switch";
 import { countWords } from "./words";
 
 export { filterCount } from "./kinds";
@@ -110,6 +111,7 @@ export function CalendarFilter({
   const [teamId, setTeamId] = useState(choices.teamId);
   const [query, setQuery] = useState("");
   const { ice, teams } = choices;
+  const staff = useContext(Staff);
   const possible = categoriesFor(choices).flatMap((type): What[] =>
     type === "team" ? ["game", "practice", "event"] : [type],
   );
@@ -171,13 +173,20 @@ export function CalendarFilter({
       }
     >
       <div className="calendar-schedule__filter">
-        {!finder && (
-          <ModeSlab
-            value={filters.mode}
-            all={ice.types.length > 0}
-            onChange={(mode) => update({ ...filters, mode })}
-          />
-        )}
+        {!finder &&
+          (staff ? (
+            <StaffSwitch
+              inFilter={{ ice: ice.types.length > 0 }}
+              filters={filters}
+              apply={update}
+            />
+          ) : (
+            <ModeSlab
+              value={filters.mode}
+              all={ice.types.length > 0}
+              onChange={(mode) => update({ ...filters, mode })}
+            />
+          ))}
         {possible.length > 0 && (
           <Group name="What">
             <Chips
