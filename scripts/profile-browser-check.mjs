@@ -3266,7 +3266,7 @@ try {
       const leagueText = await page.locator("main").textContent();
       assert.doesNotMatch(
         leagueText,
-        /Fetch|Runs|Last sync|Sync now|requests today/,
+        /Fetch|Runs|Last sync|requests today/,
       );
       assert.equal((await page.getByText(/(^|· )Updated /).count()) > 0, true);
       // Sync now shows the cooldown refusal as it is.
