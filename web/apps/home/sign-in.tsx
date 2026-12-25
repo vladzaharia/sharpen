@@ -331,7 +331,7 @@ function LinkProvider({
     return (
       <a
         className={buttonClass({})}
-        href={`${accountHref(here.searchParams.get("guild") ?? "")}#methods`}
+        href={`${accountHref(here.searchParams.get("guild") ?? "")}#method-${method.id}`}
         aria-label={label}
         onClick={needsSignal("Linking needs a signal")}
       >

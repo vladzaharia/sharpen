@@ -545,14 +545,14 @@ async function ownMethods(page, origin) {
           canChange: true,
           methods: [
             { id: "discord", label: "Discord", identity: "Sam", action: null },
+            { id: "apple", label: "Apple", action: "add" },
+            { id: "google", label: "Google", action: "add" },
             {
               id: "email",
               label: "Email",
               identity: linked ? address : undefined,
               action: linked ? "remove" : "add",
             },
-            { id: "apple", label: "Apple", action: "add" },
-            { id: "google", label: "Google", action: "add" },
           ],
         },
       });

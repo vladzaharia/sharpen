@@ -46,6 +46,12 @@ export async function mockAccount(page, origin, initial = {}) {
                   removable: false,
                   action: null,
                 },
+                ...["apple", "google"].map((id) => ({
+                  id,
+                  label: id === "apple" ? "Apple" : "Google",
+                  removable: true,
+                  action: state.providers.includes(id) ? "remove" : "add",
+                })),
                 {
                   id: "email",
                   label: "Email",
@@ -53,12 +59,6 @@ export async function mockAccount(page, origin, initial = {}) {
                   removable: true,
                   action: state.email ? "remove" : "add",
                 },
-                ...["apple", "google"].map((id) => ({
-                  id,
-                  label: id === "apple" ? "Apple" : "Google",
-                  removable: true,
-                  action: state.providers.includes(id) ? "remove" : "add",
-                })),
               ],
         },
       });
