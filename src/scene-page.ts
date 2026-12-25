@@ -1,5 +1,5 @@
-import type { SceneName, SceneWords } from "./copy";
-import { SCENE_ART } from "./scene-art";
+import type { SceneName, SceneWords } from "./copy.ts";
+import { SCENE_ART } from "./scene-art.ts";
 
 // The markup public/scenes.css dresses and public/scenes.js moves. The web app builds the same tree in web/shell/scene.tsx.
 export const SCENE_MARK =

@@ -1,6 +1,6 @@
 // The still picture of each error scene, drawn in by the server and the web app so it shows without script.
 // public/scenes.js moves the parts it finds by their data-p, data-l, data-o and data-t names.
-import type { SceneName } from "./copy";
+import type { SceneName } from "./copy.ts";
 
 export const SCENE_ART: Record<SceneName, string> = {
   missing: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">

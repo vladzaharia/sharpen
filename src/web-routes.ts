@@ -1,5 +1,5 @@
 import { CODE_SLOTS, type Emblem, type Piece, sign } from "./accounts/art.ts";
-import { SIGN_IN_WAIT_S } from "./accounts/email.ts";
+import { SIGN_IN_WAIT_SECONDS } from "./accounts/lifetimes.ts";
 import {
   DISCORD_METHOD,
   SIGN_IN_METHODS,
@@ -680,8 +680,8 @@ export function signInPage(
       brand: "auth",
       scene: "limited",
       words: SCENES.limited,
-      line: nextTry(SIGN_IN_WAIT_S),
-      wait: SIGN_IN_WAIT_S,
+      line: nextTry(SIGN_IN_WAIT_SECONDS),
+      wait: SIGN_IN_WAIT_SECONDS,
       acts,
     });
   }

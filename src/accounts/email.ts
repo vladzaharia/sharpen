@@ -2,7 +2,11 @@ import { constantTimeEqual, generateRandomString } from "better-auth/crypto";
 import { base64url, hex } from "../bytes";
 import type { Env } from "../env";
 import { originOf, ownerOf } from "../hosts";
-import { EMAIL_REQUEST_SECONDS, OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
+import {
+  EMAIL_REQUEST_SECONDS,
+  OAUTH_PLACEHOLDER_SUFFIX,
+  SIGN_IN_WAIT_SECONDS,
+} from "./lifetimes";
 import { type Mail, sendMail } from "./mail";
 
 /** Holds the asking browser's nonce: 43 base64url characters, Max-Age 600. Only its SHA-256 is stored. */
@@ -31,7 +35,7 @@ export type Taken = { request: EmailRequest } | { error: "wrong" | "expired" };
 
 const MINUTE_MS = 60_000;
 const LIMITS = {
-  addressShort: { count: 3, ms: 15 * MINUTE_MS },
+  addressShort: { count: 3, ms: SIGN_IN_WAIT_SECONDS * 1000 },
   addressDay: { count: 10, ms: EMAIL_REQUEST_KEEP_MS },
   ip: { count: 20, ms: 10 * MINUTE_MS },
   networkDay: { count: 100, ms: EMAIL_REQUEST_KEEP_MS },
@@ -44,9 +48,6 @@ const LIMITS = {
   /** Mail to addresses no account uses. Kept small and apart, so it never uses the share above. */
   notLinkedDay: { count: 200, ms: EMAIL_REQUEST_KEEP_MS },
 } as const;
-
-/** The one wait every refused sign-in shows, whatever refused it: a wait worked out from the requests would tell a stranger when an address was last used. */
-export const SIGN_IN_WAIT_S = LIMITS.addressShort.ms / 1000;
 
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN = /^[A-Za-z0-9]{43}$/;
