@@ -28,8 +28,39 @@
     display: grid;
     gap: 16px;
   }
-  .my-method-add .code-field input {
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.2em;
+  /* Where the code went, right under the head. */
+  .my-code-to {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: 700;
+  }
+  .my-code-to > svg {
+    flex: none;
+  }
+  .my-code-to .address-line {
+    display: block;
+    flex: 1;
+    min-inline-size: 0;
+    contain: none;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .my-code-to .address-line > bdi {
+    display: inline;
+    overflow: visible;
+  }
+  .my-method-add .auth-code {
+    --ink: var(--snow);
+    --num: var(--th-num, #000);
+    --rim: var(--th-num-rim, #f3f7f8);
+    margin-block-start: 6px;
+  }
+  /* Beside the page the buttons follow what they belong to; a phone keeps them at its foot. */
+  @media (min-width: 68.75em) {
+    .my-email-side > .layer-body {
+      flex: 0 1 auto;
+    }
   }
 }

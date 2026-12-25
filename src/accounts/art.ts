@@ -1,4 +1,4 @@
-import { cuts } from "../../packages/ui/src/numerals.ts";
+import { cuts, PLACE } from "../../packages/ui/src/numerals.ts";
 import { runOf } from "../../packages/ui/src/poster-shape.ts";
 import type { Product } from "../core/app-names.ts";
 import { COLLAR } from "../core/collar.ts";
@@ -141,7 +141,6 @@ export function emblem(what: Emblem) {
   return `<div class="auth-seam" data-seam="${what.seam}">${piece(what.from)}<svg viewBox="0 0 200 20" preserveAspectRatio="none"><path class="seam-holes" ${THREAD}/><path class="seam-thread" ${THREAD}/></svg>${piece(what.to)}</div>`;
 }
 
-const GAP = "M13 0H77L90 13V133L77 146H13L0 133V13Z";
 /** The eight places of a mailed code, four and four. public/entry/sign-in.js shows and fills them;
  * without it the field under them is an ordinary one. */
-export const CODE_SLOTS = `<svg class="auth-cuts" aria-hidden="true"><defs>${cuts.map((d, digit) => `<path id="cut-${digit}" d="${d}" pathLength="100"/>`).join("")}</defs></svg><span class="auth-slots" aria-hidden="true">${`<svg viewBox="-9 -9 108 176"><path class="slot-cut" d="${GAP}"/><path class="slot-at" d="M2 172H88"/></svg>`.repeat(8)}</span>`;
+export const CODE_SLOTS = `<svg class="auth-cuts" aria-hidden="true"><defs>${cuts.map((d, digit) => `<path id="cut-${digit}" d="${d}" pathLength="100"/>`).join("")}</defs></svg><span class="auth-slots" aria-hidden="true">${`<svg viewBox="-9 -9 108 176"><path class="slot-cut" d="${PLACE}"/><path class="slot-at" d="M2 172H88"/></svg>`.repeat(8)}</span>`;
