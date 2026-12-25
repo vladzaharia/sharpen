@@ -64,9 +64,13 @@ export async function checkGameDates({
   await page.route(pattern, fixture);
   try {
     await page.goto(list);
-    await page.getByRole("main").locator(".pending").waitFor();
+    await page
+      .getByRole("main")
+      .locator("[aria-busy='true']")
+      .first()
+      .waitFor();
     resolve();
-    await page.getByText("No teams", { exact: true }).waitFor();
+    await page.getByText("No teams yet", { exact: true }).waitFor();
     assert.match(
       await page
         .getByRole("main")
@@ -78,12 +82,12 @@ export async function checkGameDates({
 
     data = { ...model, manager: false };
     await page.reload();
-    await page.getByText("Only a manager can view games.").waitFor();
+    await page.getByText("Only a manager can view games").waitFor();
     assert.equal(await button("Add game").count(), 0);
     assert.equal(await rows.count(), 0);
     data = { ...model, guildId: "other" };
     await page.reload();
-    await page.getByText("Server changed.").waitFor();
+    await page.getByText("Couldn’t load games").waitFor();
     assert.equal(await button("Add game").count(), 0);
     data = model;
     await button("Try again").click();
@@ -166,7 +170,7 @@ export async function checkGameDates({
       if (params.get("team") === "gone")
         return route.fulfill({
           status: 400,
-          json: { error: "Team unavailable." },
+          json: { error: "Couldn’t load the team" },
         });
       if (q === "denied")
         return route.fulfill({

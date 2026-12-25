@@ -13,10 +13,8 @@ import {
   ExternalLink,
   Hash,
   History,
-  MessageSquare,
   Pencil,
   RefreshCw,
-  Swords,
   Trophy,
   Upload,
 } from "lucide-react";
@@ -35,14 +33,13 @@ import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
 import { jerseySettings } from "../../../src/core/jerseys";
 import { appHref, embedded, openOutside, type Teams } from "../../client";
-import { QueryContent, QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { personalLink, useOwnProfilePath } from "../../own-profile";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { describe } from "../../team/messages";
 import { channelName, roleGone, roleName } from "../../team-links";
-import { IconButton, Pending, toast, when } from "../../ui";
+import { IconButton, toast, when } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -52,6 +49,7 @@ import { useDiscipline } from "./discipline-data";
 import { fetchLeague } from "./league-changes";
 import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
+import { FailedRead, LoadingRows } from "./states";
 import { leagueState } from "./sync-words";
 import css from "./team.css?url";
 import {
@@ -118,10 +116,11 @@ export function TeamPane({
       onClose={onClose}
     >
       {query.isError ? (
-        <QueryFailure
+        <FailedRead
+          what="the team"
           error={query.error}
           retry={() => void query.refetch()}
-          action={
+          accessAction={
             <Link
               className="button"
               {...(manager
@@ -135,10 +134,8 @@ export function TeamPane({
             </Link>
           }
         />
-      ) : query.data ? (
-        <Pending />
       ) : (
-        <QueryContent query={query}>{() => null}</QueryContent>
+        <LoadingRows what="the team" />
       )}
     </OfficePane>
   );
@@ -618,7 +615,7 @@ function Team({
             />
           </div>
           {failed && (shown === "team" || shown === "discord") && (
-            <QueryFailure error={failed} retry={retry} />
+            <FailedRead what="teams" error={failed} retry={retry} />
           )}
           {parts[shown]()}
         </>

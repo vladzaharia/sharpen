@@ -262,7 +262,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await by("region", "Sharpenings by person").waitFor();
     dashboard.enabledModules = [];
     await refresh();
-    await page.getByText("Sharpening access required.").waitFor();
+    await page.getByText("Sharpening access required").waitFor();
     assert.equal(await button("Export CSV").count(), 0);
     assert.equal(await page.locator("table").count(), 0);
     dashboard.enabledModules = fixture.enabledModules;

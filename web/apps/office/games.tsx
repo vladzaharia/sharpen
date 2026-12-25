@@ -14,16 +14,10 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  AddButton,
-  Button,
-  Empty,
-  Pagination,
-  Pending,
-} from "../../../packages/ui/src";
+import { AddButton, Button, Empty, Pagination } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
 import { ApiError, get, workspaceKey } from "../../client";
-import { QueryContent, QueryFailure } from "../../dashboard";
+import { QueryContent } from "../../dashboard";
 import { personalLink, useOwnProfilePath } from "../../own-profile";
 import type { Search } from "../../router";
 import {
@@ -45,6 +39,7 @@ import type { GamesView } from "./games-list";
 import { GamesTable } from "./games-table";
 import { useSwap } from "./parts/office-pane";
 import { lacksGoalie } from "./short";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 
 function Frame({
   fact,
@@ -95,11 +90,11 @@ function Refused({ guild }: { guild: string }) {
   const mine = useOwnProfilePath(guild);
   const { pathname } = useLocation();
   return (
-    <QueryFailure
-      error={new ApiError("Only a manager can view games.", 403)}
+    <EmptyPage
+      sign={<Sign of="games" />}
       action={
         <Link
-          className="button"
+          className="button button--primary"
           {...personalLink(guild, pathname, {
             to: mine,
             search: scopedSearch(search, guild),
@@ -108,7 +103,9 @@ function Refused({ guild }: { guild: string }) {
           My profile
         </Link>
       }
-    />
+    >
+      Only a manager can view games
+    </EmptyPage>
   );
 }
 
@@ -156,13 +153,14 @@ function Calendar({ guild, swap }: { guild: string; swap: Swap }) {
   if (query.isPending)
     return (
       <Frame>
-        <Pending />
+        <LoadingRows what="games" />
       </Frame>
     );
   if (query.isError && query.data === undefined)
     return (
       <Frame>
-        <QueryFailure
+        <FailedRead
+          what="games"
           error={query.error}
           retry={() => void query.refetch()}
           action={
@@ -191,10 +189,7 @@ function Calendar({ guild, swap }: { guild: string; swap: Swap }) {
           />
         ) : (
           <Frame>
-            <QueryFailure
-              error="Server changed."
-              retry={() => void query.refetch()}
-            />
+            <FailedRead what="games" retry={() => void query.refetch()} />
           </Frame>
         )
       }
@@ -371,11 +366,12 @@ function Games({
   if (data.teams.length === 0)
     return (
       <Frame>
-        <Empty
+        <EmptyPage
+          sign={<Sign of="games" />}
           action={
             data.manager && (
               <Link
-                className="button"
+                className="button button--primary"
                 to="/teams"
                 data-tour="office-no-team"
                 search={scopedSearch({}, guild)}
@@ -385,8 +381,8 @@ function Games({
             )
           }
         >
-          No teams
-        </Empty>
+          No teams yet
+        </EmptyPage>
       </Frame>
     );
   const total = upcoming ? dates.upcoming : dates.past;
@@ -397,18 +393,19 @@ function Games({
       setAdding(true);
     });
   };
+  const addGame = (
+    <AddButton
+      variant={adding || gameId ? "secondary" : "primary"}
+      data-tour="games-add"
+      onClick={add}
+    >
+      Add game
+    </AddButton>
+  );
   return (
     <Frame
       fact={pending || !total ? undefined : total.toLocaleString("en-US")}
-      action={
-        <AddButton
-          variant={adding || gameId ? "secondary" : "primary"}
-          data-tour="games-add"
-          onClick={add}
-        >
-          Add game
-        </AddButton>
-      }
+      action={pending || hasGames || adding || gameId ? addGame : undefined}
     >
       <span className="sr-only" aria-live="polite">
         {!pending && counted(total, "game")}
@@ -430,11 +427,18 @@ function Games({
         />
       )}
       {pending ? (
-        <Pending />
+        <LoadingRows what="games" />
+      ) : shown.length === 0 && !hasGames ? (
+        <EmptyPage
+          sign={<Sign of="games" />}
+          action={adding ? undefined : addGame}
+        >
+          No games yet
+        </EmptyPage>
       ) : shown.length === 0 ? (
         <Empty
           action={
-            (needle || team || season || goalie) && hasGames ? (
+            needle || team || season || goalie ? (
               <Button
                 onClick={() => {
                   setDraft({ q, text: "" });

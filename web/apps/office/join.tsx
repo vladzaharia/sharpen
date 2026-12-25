@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   Button,
   Failure,
-  Pending,
   SearchField,
   Segmented,
   toast,
@@ -19,11 +18,11 @@ import {
 } from "../../../src/copy";
 import type { PlayerRow } from "../../../src/team/players";
 import { ApiError, get, workspaceKey } from "../../client";
-import { QueryFailure } from "../../dashboard";
 import { useRosterDenial } from "../../office-roster";
 import { useWrite } from "../../use-write";
 import { OfficePane, type PaneRow, PaneRows } from "./parts/office-pane";
 import { movedRows } from "./players-list";
+import { FailedRead, LoadingRows } from "./states";
 
 type Moved = {
   teams: number;
@@ -190,9 +189,10 @@ export function JoinPane({
     );
     return (
       <OfficePane title={`Join ${label(here ?? row)} with`} onClose={onClose}>
-        {people.isPending && <Pending />}
+        {people.isPending && <LoadingRows what="people" />}
         {people.isError && (
-          <QueryFailure
+          <FailedRead
+            what="people"
             error={people.error}
             retry={() => void people.refetch()}
           />
@@ -305,7 +305,7 @@ export function JoinPane({
           rows={[side(keep, true), side(drop, false)]}
         />
       )}
-      {preview.isFetching && <Pending />}
+      {preview.isFetching && <LoadingRows what="both players" rows={3} />}
       {preview.isError && !preview.isFetching && (
         <Failure error={preview.error} retry={() => void preview.refetch()} />
       )}

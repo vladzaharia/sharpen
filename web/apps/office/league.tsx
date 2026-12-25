@@ -3,15 +3,12 @@ import { Ellipsis, Info, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Button,
-  Empty,
-  Failure,
   Group,
   IconButton,
   Menu,
   MenuItem,
   MenuLink,
   Notice,
-  Pending,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import {
@@ -22,6 +19,7 @@ import {
   LINK_A_TEAM,
 } from "../../../src/copy";
 import { ApiError } from "../../client";
+import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { InFlight } from "../../ui";
@@ -41,6 +39,7 @@ import { type LeagueRead, useLeagueSync } from "./league-sync";
 import seasonCss from "./season.css?url";
 import { Lanes, seasonDates, useSeason } from "./season-lanes";
 import { SeasonList } from "./season-list";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { sourceParts } from "./sync-words";
 
 function LeaveLeague({ guild }: { guild: string }) {
@@ -81,11 +80,15 @@ export function LeaguePage() {
       }
     >
       {failed ? (
-        <Failure error={failed.error} retry={() => void failed.refetch()} />
+        <FailedRead
+          what="the league"
+          error={failed.error}
+          retry={() => void failed.refetch()}
+        />
       ) : query.data ? (
-        <Failure error="Server changed." retry={() => void query.refetch()} />
+        <FailedRead what="the league" retry={() => void query.refetch()} />
       ) : (
-        <Pending />
+        <LoadingRows what="the league" />
       )}
     </LeaguePlace>
   );
@@ -128,10 +131,10 @@ function League({ data }: { data: LeagueRead }) {
       at={at}
       data={data}
       traced={at === "teams" && traced}
-      upload={upload.able && !only ? upload : undefined}
+      upload={upload.able && (!only || !data.teams.length) ? upload : undefined}
       leaving={upload.leaving}
       action={
-        only ? (
+        !data.teams.length ? undefined : only ? (
           <Button variant="primary" onClick={() => upload.open("")}>
             Add from a file
           </Button>
@@ -260,7 +263,8 @@ function Teams({
           upload={upload}
         />
       ) : (
-        <Empty
+        <EmptyPage
+          sign={<Sign of="league" />}
           action={
             <Link
               className={buttonClass({ variant: "primary" })}
@@ -273,7 +277,7 @@ function Teams({
           }
         >
           {LEAGUE_NO_TEAM_LINKED(data.features.sources[0]?.name ?? "")}
-        </Empty>
+        </EmptyPage>
       )}
       {data.seasons
         ?.filter((season) => season.status === "running")

@@ -474,7 +474,7 @@ export async function checkTeamEditors({
     assert.equal(await draft.inputValue(), "Orphaned draft");
     await close(edit);
     await page.goto(address);
-    await page.getByText("No teams").waitFor();
+    await page.getByText("No teams yet").waitFor();
     await screenshot("teams-empty");
   } finally {
     delay?.resolve();

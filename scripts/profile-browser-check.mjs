@@ -2394,7 +2394,7 @@ try {
           page.waitForRequest(/\/api\/team\/team\?/),
           page.reload(),
         ]);
-        await teamPane.locator(".pending").first().waitFor();
+        await teamPane.locator("[aria-busy='true']").first().waitFor();
         await screenshot("team-state-loading");
         teamRelease?.();
         teamState = "error";

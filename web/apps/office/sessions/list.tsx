@@ -28,7 +28,6 @@ import {
 } from "../../../../src/session-state";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { type Dashboard, dashboardQuery } from "../../../client";
-import { QueryContent } from "../../../dashboard";
 import { useSessionClock } from "../../../session-clock";
 import { Place } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
@@ -39,7 +38,6 @@ import { useCurrentPage } from "../../../use-current-page";
 import { usePageQuery } from "../../../use-page-search";
 import { useWrite } from "../../../use-write";
 import { scopedSearch, useWorkspace } from "../../../workspace";
-import { RowsWaiting } from "../../sharpening/rows-waiting";
 import {
   changedSession,
   matching,
@@ -57,6 +55,7 @@ import {
   type SessionChange,
 } from "../../sharpening/session-status";
 import paneCss from "../../sharpening/sessions.css?url";
+import { EmptyPage, LoadingRows, Read } from "../states";
 import css from "./sessions.css?url";
 import { SessionSide } from "./side";
 
@@ -408,7 +407,7 @@ export function SessionList({ data }: { data: Dashboard }) {
         on && (
           <div className="office-sessions__head">
             {tools}
-            {schedule(!whole)}
+            {!whole && schedule(true)}
           </div>
         )
       }
@@ -416,7 +415,9 @@ export function SessionList({ data }: { data: Dashboard }) {
       <Styles href={paneCss} />
       <Styles href={css} />
       {!on ? (
-        <Empty>Sharpening access required.</Empty>
+        <EmptyPage sign={<Sign of="sessions" />}>
+          Sharpening access required
+        </EmptyPage>
       ) : (
         <div className="office-sessions">
           {refused && !data.sessions.some((item) => item.id === refused.id) && (
@@ -463,7 +464,12 @@ export function SessionList({ data }: { data: Dashboard }) {
             </ul>
           )}
           {whole ? (
-            <Empty action={schedule(true) || undefined}>No sessions yet</Empty>
+            <EmptyPage
+              sign={<Sign of="sessions" />}
+              action={schedule(true) || undefined}
+            >
+              No sessions yet
+            </EmptyPage>
           ) : (
             <>
               <div className="office-sessions__bar">
@@ -606,9 +612,9 @@ export function ListPage() {
     refetchOnWindowFocus: "always",
   });
   const content = (
-    <QueryContent query={query}>
+    <Read what="sessions" query={query}>
       {(data) => <SessionList key={guild} data={data} />}
-    </QueryContent>
+    </Read>
   );
   if (query.data) return content;
   // Nothing to list yet: the page keeps its head above the rows to come, or what went wrong.
@@ -638,7 +644,7 @@ export function ListPage() {
       }
     >
       <Styles href={css} />
-      {query.isPending ? <RowsWaiting said="Loading sessions" /> : content}
+      {query.isPending ? <LoadingRows what="sessions" /> : content}
     </Place>
   );
 }

@@ -18,7 +18,6 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { ROLE_UNSET } from "../../../src/copy";
 import type { RulebookSettings } from "../../../src/team/rules/books/settings";
-import { QueryContent } from "../../dashboard";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Sign } from "../../shell/sign";
@@ -37,6 +36,7 @@ import {
 } from "./rulebook-choice";
 import css from "./rulebooks.css?url";
 import { leagueSourcesQuery } from "./settings-sections/league-data";
+import { EmptyPage, Read } from "./states";
 
 type Access = { administrator: boolean; paused: boolean };
 
@@ -61,7 +61,7 @@ export function RulebooksPage({
       <Styles href={css} />
       <div className="office-rulebooks">
         {notice}
-        <QueryContent headed query={query}>
+        <Read what="rulebooks" query={query}>
           {(items) =>
             items.rulebooks ? (
               <Matrix
@@ -72,10 +72,12 @@ export function RulebooksPage({
                 refresh={async () => (await query.refetch()).data?.rulebooks}
               />
             ) : (
-              <Empty>No rulebooks available</Empty>
+              <EmptyPage sign={<Sign of="rulebooks" />}>
+                No rulebooks available
+              </EmptyPage>
             )
           }
-        </QueryContent>
+        </Read>
       </div>
     </Place>
   );

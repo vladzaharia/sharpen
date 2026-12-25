@@ -50,6 +50,9 @@ vi.mock("../web/office-overview.css?url", () => ({
   default: "/office-overview.css",
 }));
 vi.mock("../web/apps/office/week.css?url", () => ({ default: "/week.css" }));
+vi.mock("../web/apps/office/states.css?url", () => ({
+  default: "/states.css",
+}));
 vi.mock("../web/shell/place", () => ({
   Place: ({
     title,
@@ -228,7 +231,7 @@ describe("Front Office home by grant", () => {
           <OfficeWeek />
         </QueryClientProvider>,
       ),
-    ).toContain("Staff access required");
+    ).toMatch(/Staff(<[^>]+>|\s)+access(<[^>]+>|\s)+required/);
     expect(view.reads).toEqual([]);
   });
 });
