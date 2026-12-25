@@ -46,6 +46,7 @@ type StoredPlan = IceSetup & {
   drills: number[];
   shareId?: string;
   ran?: number;
+  note?: string;
 };
 type Stored = {
   position?: PracticeState["position"];
@@ -296,7 +297,9 @@ function hydrate(
   plan: StoredPlan,
   roster: Map<string, PracticePerson>,
 ): IcePlan {
-  const players = plan.participants.map((id) => roster.get(id));
+  const players = plan.participants.map((id) =>
+    id ? roster.get(id) : { id, name: "Someone who left" },
+  );
   // Don't shift the goalie assignment if the first person has gone away.
   return {
     ...plan,
@@ -382,6 +385,66 @@ export function withdrawBlockedSkates(sql: Sql, first: string, second: string) {
     )
     .toArray();
   for (const row of affected) withdraw(sql, row);
+}
+
+/** The first place is the goalie's, so without that player nobody else may move into it. */
+const withoutPlayers = (
+  participants: string[],
+  ids: readonly string[],
+  goalie: boolean,
+) =>
+  goalie && ids.includes(participants[0] ?? "-")
+    ? []
+    : participants.filter((id) => !ids.includes(id));
+
+/** Takes forgotten players out of every plan. What they shared goes; in a teammate's share their place stays, unnamed. */
+export function leaveSkates(sql: Sql, ids: readonly string[]) {
+  const people = JSON.stringify(ids);
+  const theirs = "IN (SELECT value FROM json_each(?1))";
+  sql.exec(`DELETE FROM hone_skates WHERE owner_person ${theirs}`, people);
+  sql.exec(`DELETE FROM hone_skaters WHERE person_id ${theirs}`, people);
+  for (const { id, owner_person, plan } of sql
+    .exec<Skate>(
+      `SELECT * FROM hone_skates WHERE EXISTS (
+        SELECT 1 FROM json_each(plan,'$.participants') WHERE value ${theirs})`,
+      people,
+    )
+    .toArray()) {
+    const saved = JSON.parse(plan) as StoredPlan & { binding: string };
+    const participants = saved.participants.map((p) =>
+      ids.includes(p) ? "" : p,
+    );
+    // A share that no longer stood does not stand again.
+    const binding =
+      saved.binding === audience(sql, owner_person, saved.participants)
+        ? (audience(sql, owner_person, participants) ?? "")
+        : "";
+    sql.exec(
+      "UPDATE hone_skates SET plan=? WHERE id=?",
+      JSON.stringify({ ...saved, participants, binding }),
+      id,
+    );
+  }
+  for (const key of ["plan", "otherPlan"] as const)
+    for (const row of sql
+      .exec<{ team_id: string; owner: string; staff: number; data: string }>(
+        `SELECT team_id,owner,staff,data FROM hone_practice WHERE EXISTS (
+          SELECT 1 FROM json_each(data,'$.${key}.participants') WHERE value ${theirs})`,
+        people,
+      )
+      .toArray()) {
+      const { participants, goalie } = (JSON.parse(row.data) as Stored)[
+        key
+      ] as StoredPlan;
+      sql.exec(
+        `UPDATE hone_practice SET revision=revision+1,data=json_set(data,'$.${key}.participants',json(?4))
+          WHERE team_id=?1 AND owner=?2 AND staff=?3`,
+        row.team_id,
+        row.owner,
+        row.staff,
+        JSON.stringify(withoutPlayers(participants, ids, goalie)),
+      );
+    }
 }
 
 function shared(
@@ -604,7 +667,8 @@ function share(
     a.teamId,
     a.now - 30 * 86400,
   );
-  const { shareId: before, ...kept } = plan;
+  // The writer's own note is left out: nobody else reads it.
+  const { shareId: before, note: _own, ...kept } = plan;
   const saved = JSON.stringify({
     ...kept,
     ran: undefined,
@@ -696,6 +760,7 @@ const groupActions = new Set<PracticeChange["op"]>([
   "share",
   "unshare",
   "copy",
+  "note",
 ]);
 
 /** What the person said about a session, checked and without empty values. */
@@ -879,11 +944,14 @@ export function applyPractice(
     }
     case "build":
     case "edit": {
-      // A changed plan keeps its share; a newly built one has none.
+      // A changed plan keeps its share; a newly built one has none. The
+      // writer's note stays with either.
+      const note = state.plan?.note;
       const shareId = change.op === "edit" ? state.plan?.shareId : undefined;
       state.plan = {
         ...session(sql, a, change, state.favorites),
         ...(shareId && { shareId }),
+        ...(note && { note }),
       };
       break;
     }
@@ -894,7 +962,7 @@ export function applyPractice(
       );
       // Naming the players and sharing are one change.
       if (participants && state.plan) {
-        const { shareId } = state.plan;
+        const { shareId, note: kept } = state.plan;
         state.plan = {
           ...session(
             sql,
@@ -908,10 +976,20 @@ export function applyPractice(
             state.favorites,
           ),
           ...(shareId && { shareId }),
+          ...(kept && { note: kept }),
         };
       }
       const shareId = share(sql, a, state.plan, note);
       if (state.plan) state.plan.shareId = shareId;
+      break;
+    }
+    case "note": {
+      const { note } = change;
+      check(typeof note === "string" && note.length <= LOG_NOTE_MAX);
+      check(state.plan, "Plan unavailable.");
+      const text = note.trim();
+      if (text) state.plan.note = text;
+      else delete state.plan.note;
       break;
     }
     case "unshare": {
@@ -934,17 +1012,23 @@ export function applyPractice(
       check(typeof change.id === "string", "Plan unavailable.");
       const source = shared(sql, a, available(sql, a), change.id)[0];
       check(source, "Plan unavailable.");
+      const own = state.plan?.note;
       state.plan = session(
         sql,
         a,
         {
           op: "edit",
           setup: source,
-          participants: source.participants.map((p) => p.id),
+          participants: withoutPlayers(
+            source.participants.map((p) => p.id),
+            [""],
+            source.goalie,
+          ),
           drills: source.drills,
         },
         [],
       );
+      if (own) state.plan.note = own;
       break;
     }
     case "complete": {

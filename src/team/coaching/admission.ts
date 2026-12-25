@@ -30,6 +30,7 @@ import { expectVideo } from "./evidence";
 import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
 import { filmPlans } from "./film-limits";
 import { sheetReview, unbought } from "./film-standing";
+import { checkForgotten } from "./forgotten";
 import { visiblePlayers } from "./game-jerseys";
 import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
 import { atGameRink, iceRink } from "./ice-rinks";
@@ -708,6 +709,8 @@ function consider(
       fixture,
     )
     .toArray()[0];
+  // The same order again gets its receipt, whoever was forgotten since.
+  if (old?.id !== input.id) checkForgotten(sql, a.userId, scope.numbers);
   if (old) {
     expectVideo(
       old.fixture === fixture && (!game.id || old.level === "own"),

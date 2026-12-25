@@ -509,10 +509,15 @@ export function forget(sql: Sql, personId: string, now: number): boolean {
     personId,
     personId,
   );
+  // Two statements: an upsert would make the trigger that remembers their league players fail the second time.
   sql.exec(
-    "INSERT INTO lineup_excluded (person_id, at, inherited) VALUES (?, ?, 0) ON CONFLICT (person_id) DO UPDATE SET inherited = 0",
+    "INSERT OR IGNORE INTO lineup_excluded (person_id, at, inherited) VALUES (?, ?, 0)",
     personId,
     now,
+  );
+  sql.exec(
+    "UPDATE lineup_excluded SET inherited = 0 WHERE person_id = ? AND inherited <> 0",
+    personId,
   );
   for (const teamId of teams) {
     // The rows changed now, so the version moves now; the next tick bumps it again for the rebuilt rows.

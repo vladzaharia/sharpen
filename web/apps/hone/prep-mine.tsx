@@ -1,4 +1,12 @@
-import { Film, MapPin, Play, Target, Timer, Tv } from "lucide-react";
+import {
+  Film,
+  MapPin,
+  Play,
+  Target,
+  Timer,
+  TrafficCone,
+  Tv,
+} from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Action,
@@ -39,6 +47,7 @@ import { paintOf } from "./prep-paint";
 import { BareIce, HabitMap, Nothing } from "./prep-rink";
 import { Counted } from "./prep-verdict";
 import { type Read, result, type Verdict } from "./prep-words";
+import { toWorkOn, workOn } from "./prep-work";
 import { useWide } from "./replay/use-wide";
 import { GameCues } from "./review/focus";
 import { playerReplay, type Surface, scout } from "./review/model";
@@ -306,12 +315,26 @@ function MyHabit({
     </p>
   );
   const head = verdict && <Counted of={verdict} zone={surface.data.timeZone} />;
+  const target = props.game ? toWorkOn(items, props.selected) : undefined;
+  const job = target && workOn(surface, target);
   const under = (
     <>
-      {drill && (
+      {job && (
         <div className="hone-prep__duo">
           <Button
             variant="primary"
+            size="big"
+            disabled={job.disabled}
+            onClick={job.press}
+          >
+            <TrafficCone aria-hidden /> {job.words}
+          </Button>
+        </div>
+      )}
+      {drill && (
+        <div className="hone-prep__duo">
+          <Button
+            variant={job ? undefined : "primary"}
             size="big"
             onClick={() => surface.practice(drill.i, drill.detail)}
           >

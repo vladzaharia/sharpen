@@ -12,6 +12,7 @@ import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
 import type { Visit } from "../data";
 import { DrillPage, DrillPeek } from "../drill-page";
+import { DrillWhys, type WhyFilm } from "../drill-why";
 import { stopPlayback } from "../lesson";
 import { DrillJerseys } from "../lesson/jersey";
 import { TrainingLibrary } from "../library";
@@ -29,6 +30,7 @@ import { keptSession } from "../runner-keep";
 import { readOptions } from "../runner-options";
 import { wakeWhistle } from "../runner-whistle";
 import { setupCode } from "../training-choice";
+import { askedDrill } from "./asked";
 import type { Selection, TrainingPage } from "./catalog";
 import { allDrills } from "./library";
 import styles from "./practice.css?url";
@@ -81,6 +83,8 @@ function destination(page: Page, goalie: boolean, detail?: string): Visit {
 }
 
 type Props = PracticeProps & {
+  /** The clips behind a drill, with Hone+. */
+  film?: WhyFilm;
   learning?: Learning;
   /** Whether the plan offers steps to a Captain. */
   steps?: boolean;
@@ -322,6 +326,14 @@ function Workspace(props: Props) {
     else update(added(choice));
   }
   const full = (i: number) => (longer(plan, i) ?? 0) > 120;
+  // Another page's "Work on it": added as a drill page adds, never taken out.
+  const taking = useRef(() => {});
+  taking.current = () => {
+    const choice = askedDrill();
+    if (choice && !plan.drills.includes(choice.i) && !full(choice.i))
+      toggle(choice);
+  };
+  useEffect(() => taking.current(), []);
   const actions = { plan, open: go, toggle, busy, full };
   const planName = staff ? "Group plan" : "My plan";
   const side = (
@@ -551,7 +563,16 @@ function Workspace(props: Props) {
       <DrillJerseys.Provider
         value={{ self: staff ? undefined : props.state.self?.number }}
       >
-        {screen()}
+        <DrillWhys.Provider
+          value={{
+            film: props.film,
+            staff,
+            log: state.log,
+            openLog: () => go("log"),
+          }}
+        >
+          {screen()}
+        </DrillWhys.Provider>
       </DrillJerseys.Provider>
       {dirty && pages && <ProtectPlan block={pages.protectPlan} />}
       {long && (

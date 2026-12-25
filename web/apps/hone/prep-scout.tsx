@@ -1,4 +1,10 @@
-import { ChevronDown, Film, ListChecks, Swords } from "lucide-react";
+import {
+  ChevronDown,
+  Film,
+  ListChecks,
+  Swords,
+  TrafficCone,
+} from "lucide-react";
 import { useState } from "react";
 import {
   Action,
@@ -26,6 +32,7 @@ import { Board, Seen } from "./prep-board";
 import { Nothing } from "./prep-rink";
 import { Ticks } from "./prep-ticks";
 import { chosen, firstOpponent, type Read, result } from "./prep-words";
+import { workOn } from "./prep-work";
 import { Control } from "./review/control";
 import {
   matchup,
@@ -139,6 +146,7 @@ export function Opponent({
     (finding): Read => ({ finding, game, subject: { kind: "scout", id } }),
   );
   const read = chosen(items, selected);
+  const job = read && workOn(surface, read);
   const direct = matchup(data, id);
   const met = direct ? directGames(direct) : [];
   const now = met.filter((g) => !game || g.id === game);
@@ -216,6 +224,15 @@ export function Opponent({
         }
         actions={
           <>
+            {job && (
+              <Action
+                sign={<TrafficCone />}
+                disabled={job.disabled}
+                onClick={job.press}
+              >
+                {job.words}
+              </Action>
+            )}
             {id === data.next?.opponent && !game && (
               <Action
                 sign={<ListChecks />}

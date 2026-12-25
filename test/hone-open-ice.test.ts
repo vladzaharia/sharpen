@@ -708,6 +708,14 @@ it.each([0, 1])(
   },
 );
 
+it("lets a player who asked to be left out match their own sweater", () =>
+  inside(({ begin, finish, sql, change, link, report }) => {
+    finish(begin());
+    sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-b',1)");
+    change(guest, link(guest));
+    expect(report(guest).personal).toHaveLength(1);
+  }));
+
 it.each([0, 1])(
   "releases a wrong jersey without blocking a new match or accepting stale corrections, kind %i",
   (i) =>
