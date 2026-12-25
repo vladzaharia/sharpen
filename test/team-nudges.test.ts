@@ -700,7 +700,7 @@ describe("re-check before send", () => {
           )
           .one().message,
     );
-    expect(message).toContain("You said Maybe");
+    expect(message).toContain("1 game to answer");
   });
 
   it("drops it once the player answered, left the team, changed level or the game changed", async () => {
@@ -2443,7 +2443,7 @@ describe("game-day DM edits", () => {
     await setTime(g, nowSeconds() + 4 * 3600);
     expect(await waiting()).toEqual([]);
     await inServer((_, sql) =>
-      sql.exec("DELETE FROM gameday_dms WHERE game_id = ?", g),
+      sql.exec("DELETE FROM person_messages WHERE game_id = ?", g),
     );
     await inServer((_, sql) =>
       sql.exec("UPDATE games SET status = 'scheduled' WHERE id = ?", g),
@@ -2518,12 +2518,16 @@ describe("game-day DM edits", () => {
       const team = sql
         .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", g)
         .one().team_id;
-      const before = sql.exec("SELECT 1 FROM gameday_dms").toArray().length;
+      const before = sql
+        .exec("SELECT 1 FROM person_messages WHERE kind = 'night'")
+        .toArray().length;
       sql.exec("UPDATE games SET status = 'cancelled' WHERE team_id = ?", team);
       removeTeamGames(sql, team);
       return {
         before,
-        after: sql.exec("SELECT 1 FROM gameday_dms").toArray().length,
+        after: sql
+          .exec("SELECT 1 FROM person_messages WHERE kind = 'night'")
+          .toArray().length,
       };
     });
     expect(left).toEqual({ before: 1, after: 0 });
@@ -2556,5 +2560,109 @@ describe("game-day DM edits", () => {
     await inServer((core) => core.storage.kv.delete("suspended"));
     await alarm();
     expect(edits()).toHaveLength(1);
+  });
+});
+
+describe("games to answer, all in one message", () => {
+  const sent: { method: string; url: string; body: string }[] = [];
+  const discord = () => {
+    sent.length = 0;
+    outbound.mockImplementation(async (url, init) => {
+      sent.push({
+        method: init?.method ?? "GET",
+        url: String(url),
+        body: String(init?.body ?? ""),
+      });
+      return Response.json({ id: "900000000000000001" });
+    });
+  };
+  const posts = () => sent.filter((c) => c.url.endsWith("/messages"));
+  const edits = () => sent.filter((c) => c.method === "PATCH");
+  const tick = async () => {
+    await inServer((_, sql) => sql.exec("UPDATE notices SET next_attempt = 0"));
+    await runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+    await runDurableObjectAlarm(workshop());
+  };
+  /** Noon in Los Angeles, four games starting a day apart, only the player without an answer being asked. */
+  const fourGames = async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+    await seed();
+    for (const p of [pb, pc, pd]) await level(p.id, "essentials");
+    const ids: string[] = [];
+    for (let day = 1; day <= 4; day++)
+      ids.push(await game(nowSeconds() + day * 86_400));
+    discord();
+    return ids;
+  };
+
+  it("asks about four games in one message, once, through a restart", async () => {
+    await fourGames();
+    await plan();
+    expect(await notices()).toHaveLength(1);
+    await tick();
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]?.body).toContain("4 games to answer");
+    await evictDurableObject(workshop());
+    vi.setSystemTime(new Date(Date.now() + 86_400_000));
+    await tick();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("edits the message when a game is answered elsewhere, then says all answered", async () => {
+    const [first = "", ...rest] = await fourGames();
+    await plan();
+    await tick();
+    await answer(first, pa.id, "in");
+    await plan();
+    await tick();
+    expect(posts()).toHaveLength(1);
+    expect(edits()).toHaveLength(1);
+    expect(edits()[0]?.url).toContain("/messages/900000000000000001");
+    expect(edits()[0]?.body).toContain("3 games to answer");
+    for (const id of rest) await answer(id, pa.id, "out");
+    await plan();
+    await tick();
+    expect(edits()).toHaveLength(2);
+    expect(edits()[1]?.body).toContain("All answered");
+    await tick();
+    expect(edits()).toHaveLength(2);
+  });
+
+  it("leaves out what was answered while the message was waiting", async () => {
+    const [first = ""] = await fourGames();
+    await plan();
+    await answer(first, pa.id, "in");
+    await tick();
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]?.body).toContain("3 games to answer");
+  });
+
+  it("sends nothing to closed direct messages", async () => {
+    await fourGames();
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT OR REPLACE INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+        pa.discord,
+      ),
+    );
+    await plan();
+    await tick();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("waits out the night, except within 12 hours of the game", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 11 pm in Los Angeles.
+    vi.setSystemTime(new Date("2030-01-02T07:00:00Z"));
+    await seed();
+    for (const p of [pb, pc, pd]) await level(p.id, "essentials");
+    await game(nowSeconds() + 2 * 86_400);
+    discord();
+    await plan();
+    await tick();
+    expect(posts()).toHaveLength(0);
   });
 });

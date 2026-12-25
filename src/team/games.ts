@@ -792,7 +792,7 @@ const GAME_DEPENDENTS = [
   "suspension_games",
   "discipline_events",
   "penalties",
-  "gameday_dms",
+  "person_messages",
   "game_rink_events",
   "game_duties",
 ];

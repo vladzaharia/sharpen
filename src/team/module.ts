@@ -199,7 +199,7 @@ export const teamModule: Module = {
       pruneGamedayOps(core.storage.sql, Date.now());
       pruneInteractionReplies(core.storage.sql, Date.now());
       core.storage.sql.exec(
-        "DELETE FROM gameday_dms WHERE starts_at < ?",
+        "DELETE FROM person_messages WHERE starts_at < ?",
         Math.floor(Date.now() / 1000) - 86400,
       );
     });

@@ -47,7 +47,7 @@ import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName, versus } from "./card";
 import type { Duty } from "./duties";
 import { dutyWord } from "./duties-discord";
-import { myGamesId } from "./my-games";
+import { meId, myGamesId } from "./my-games";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
 import { gameKitLine } from "./place";
 import { reminderIds } from "./reminders";
@@ -105,9 +105,18 @@ export const offerGameMessage = (
   });
 
 /** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`), Lineup changed (`lc:`), the duty handover (`du:`); the id of the game follows. */
-export const DM_KINDS = ["gd", "af", "mv", "mr", "mg", "lc", "du"] as const;
+export const DM_KINDS = [
+  "gd",
+  "af",
+  "mv",
+  "mr",
+  "mg",
+  "lc",
+  "du",
+  "ga",
+] as const;
 export const dmSubject = (subject: string) => {
-  const [, kind, id] = /^(gd|af|mv|mr|mg|lc|du):(.+)$/.exec(subject) ?? [];
+  const [, kind, id] = /^(gd|af|mv|mr|mg|lc|du|ga):(.+)$/.exec(subject) ?? [];
   return {
     kind: kind as (typeof DM_KINDS)[number] | undefined,
     id: id ?? subject,
@@ -115,6 +124,71 @@ export const dmSubject = (subject: string) => {
 };
 const withKind = (kind: string | undefined, gameId: string) =>
   kind ? `${kind}:${gameId}` : gameId;
+
+/** A game still to be answered: its opponent's mark and how many are in. */
+export type ToAnswer = { game: CardGame; thumb?: Thumb; in: number };
+export type AnsweredLine = { game: CardGame; status: Answer };
+
+const gameWhen = (game: CardGame) =>
+  `${dayClock(game.starts_at, game.time_zone)} vs ${name(game.opponent)}`;
+
+/** Games to answer, all in one message: a stub less with each answer, then the calendar. */
+export function toAnswerMessage(
+  guildId: string,
+  team: string,
+  open: readonly ToAnswer[],
+  answered: readonly AnsweredLine[],
+): Message {
+  const note = answered
+    .map(
+      ({ game, status }) =>
+        `${textEmoji(`answer_${status}`)} ${capital(status)} on ${gameWhen(game)}`,
+    )
+    .join("\n");
+  const buttons = [
+    press("calendar", meId({ dm: true, guildId }, "-", "calendar")),
+    press("reminders", reminderIds(guildId).open),
+  ] as const;
+  const days = open.map(({ game }) =>
+    dayClock(game.starts_at, game.time_zone).split(" ", 1).join(""),
+  );
+  const items = open.map(({ game, thumb, in: coming }, index) => {
+    const weekday = days[index] ?? "";
+    // Two games on the same weekday are told apart by their dates.
+    const day =
+      days.indexOf(weekday) === days.lastIndexOf(weekday)
+        ? weekday
+        : `${weekday} ${dayNumber(game)}`;
+    const press1 = (answer: Answer) =>
+      press(answer, dmId(guildId, `ga:${game.id}`, answer), {
+        label: `${capital(answer)} ${day}`,
+      });
+    return {
+      say: gameWhen(game),
+      note: [game.rink && name(game.rink), `${coming} in`]
+        .filter(Boolean)
+        .join(", "),
+      thumb,
+      buttons: [press1("in"), press1("maybe"), press1("out")] as const,
+    };
+  });
+  const say = items.length
+    ? `${team}: ${items.length} ${items.length === 1 ? "game" : "games"} to answer`
+    : "All answered";
+  const [first, ...rest] = items;
+  if (!first) return sentence({ say, ...(note && { note }), buttons });
+  return stubs({
+    say,
+    ...(note && { note }),
+    items: [first, ...rest] as unknown as [typeof first],
+    buttons,
+  });
+}
+
+const dayNumber = (game: CardGame) =>
+  Temporal.Instant.fromEpochMilliseconds(
+    game.starts_at * 1000,
+  ).toZonedDateTimeISO(game.time_zone).day;
 
 /** In, Maybe, Out and Note in that order; the player's current answer is the primary button. */
 export function answerButtons(

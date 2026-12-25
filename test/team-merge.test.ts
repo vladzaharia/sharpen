@@ -1911,7 +1911,7 @@ describe("every table that names a person", () => {
       "a forgotten person merged in; the store sets and clears it itself",
     "ca_thread_members.user_id": "Discord id",
     "dm_channels.user_id": "Discord id",
-    "gameday_dms.user_id":
+    "person_messages.user_id":
       "Discord id: the game day message sent to that account",
     "events.user_id": "Discord id: sharpening",
     "notices.user_id": "Discord id: queued messages",

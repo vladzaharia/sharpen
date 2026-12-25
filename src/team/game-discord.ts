@@ -92,7 +92,7 @@ import {
   skipGames,
   skipModal,
 } from "./my-games";
-import { cardUrl, isToday } from "./nudges";
+import { cardUrl, isToday, redrawAsked } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer, dropOutSpot, type ShownOffer } from "./offer-store";
 import { personOf } from "./positions";
@@ -1063,6 +1063,8 @@ function record(context: TeamContext, gameId: string, change: Change) {
           ),
         );
       gameOffer = result?.offer ?? null;
+      if (kind === "ga")
+        return { askedFor: i.message?.id ?? "", by: seat.personId };
       return {
         gameDayFor: JSON.stringify([guildId, gameId, seat.personId]),
         nudge: kind !== "gd" && kind !== "lc",
@@ -1121,6 +1123,24 @@ function record(context: TeamContext, gameId: string, change: Change) {
     recordOnce,
   );
   if ("myGamesFor" in receipt) return myGamesView(context, receipt);
+  if ("askedFor" in receipt) {
+    const data =
+      context.dm && standing(context, context.actor)?.personId === receipt.by
+        ? redrawAsked(
+            core,
+            context.actor.id ?? "",
+            receipt.askedFor ?? "",
+            gameId,
+            Math.floor(Date.now() / 1000),
+          )
+        : undefined;
+    return data
+      ? {
+          type: 7,
+          data: withOffer(data, context, gameOffer, Date.now() / 1000),
+        }
+      : refuse("Game unavailable", refusalRows(context.dm));
+  }
   if ("ticketFor" in receipt) {
     const game = find(sql, gameId);
     const shown = game && gameTicket(core, game, Date.now() / 1000);
