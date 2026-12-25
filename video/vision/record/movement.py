@@ -6,25 +6,11 @@ where the curve says faster than anybody skates.
 
 from __future__ import annotations
 
-from typing import TypedDict
-
 import numpy as np
 
 from ..rinkmap import Floats, Rink
-from .make import TOP, Bools, Look, Moments, solve
-
-# The names of vision/record/form.py. Once it is merged, import them instead.
-MoveMinute = TypedDict(
-    "MoveMinute",
-    {
-        "id": int,
-        "from": int,
-        "speed": list[int | None],
-        "speedOff": list[int | None],
-        "accel": list[int | None],
-        "accelOff": list[int | None],
-    },
-)
+from .form import Look, MoveMinute
+from .make import TOP, Bools, Moments, solve
 
 _HARDEST = 60.0  # Feet a second each second: the most the form holds.
 

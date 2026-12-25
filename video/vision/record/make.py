@@ -9,27 +9,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import ceil
-from typing import TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
 
 from ..rinkmap import Floats, Rink
-
-# The names of vision/record/form.py. Once it is merged, import them instead.
-Look = tuple[float, "list[list[int | None]] | None"]  # seconds, spots of the map
-
-
-PathMinute = TypedDict(
-    "PathMinute",
-    {"id": int, "from": int, "x": list[int], "y": list[int], "how": str, "off": list[int]},
-)
-
+from .form import MAX_AT_ONCE, MAX_IN_MINUTE, MAX_PATHS, MINUTE, RATE, Look, PathMinute
 
 Ints = NDArray[np.int64]
 Bools = NDArray[np.bool_]
 
-RATE, MINUTE = 10, 600  # Moments a second and a file.
 LOOK = 0.2  # Seconds between two pictures looked at.
 WINDOW = 0.6  # The curve takes this much on each side of a moment.
 AROUND = 0.7  # What those looks cover, for "seen in 8 of 10".
@@ -50,8 +39,6 @@ _MIDDLE_FT = 30.0
 _SHAKE, _SHAKE_UNKNOWN, _SHAKE_SPAN = 0.15, 0.4, 2.0
 _SECONDS = 1e6  # Keys that sort by path or piece, then time.
 _EPS = 1e-6
-# The form's limits.
-_IN_MINUTE, _AT_ONCE, _PATHS = 400, 40, 20_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,9 +120,9 @@ def _within(owner: Ints, minute: Ints, lo: Ints, hi: Ints, seen: Ints, files: in
         mine = range(bounds[p], bounds[p + 1])
         if (
             mine
-            and taken < _PATHS
+            and taken < MAX_PATHS
             and all(
-                rows[minute[r]] < _IN_MINUTE and busy[lo[r] : hi[r] + 1].max() < _AT_ONCE
+                rows[minute[r]] < MAX_IN_MINUTE and busy[lo[r] : hi[r] + 1].max() < MAX_AT_ONCE
                 for r in mine
             )
         ):

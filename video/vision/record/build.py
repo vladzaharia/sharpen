@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
-import hashlib
 import json
 import sys
 from math import ceil
@@ -12,42 +10,16 @@ from typing import Any
 
 from ..media import Record
 from ..rinkmap import Rink
-from .make import LOOK, RATE, Look, PathMinute, place_rows, solve
+from .form import RATE, Head, Made, PathMinute, PathRow, RinkForm, made, pack, read_maps
+from .make import LOOK, place_rows, solve
 from .movement import move_rows
 
-# The names of vision/record/form.py. Once it is merged, import them instead,
-# with its read_maps, pack and made in place of the three below.
-Head = dict[str, Any]
-Made = dict[str, Any]
+# path, number, color, reads, how sure, first and last moment.
 NumberRow = tuple[int, int, int, int, int, int, int]
-Hints = dict[int, list[int]]
+Hints = dict[int, list[int]]  # Path to the counts of the four hints.
 
 
-def read_maps(index: Record, folder: Path) -> list[Look]:
-    looks: list[Look] = []
-    for n, part in enumerate(index["parts"]):
-        path = folder / f"{n}.json"
-        # A flat backup may stand without a map.
-        if part.get("plain") and not path.exists():
-            continue
-        for i, tick in enumerate(json.loads(path.read_bytes())):
-            within = tick[5] / 1e6 if len(tick) > 5 else i * LOOK
-            looks.append((part["start"] + within, tick[4]))
-    return looks
-
-
-def pack(rows: object) -> bytes:
-    data = json.dumps(rows, separators=(",", ":"), allow_nan=False).encode()
-    return gzip.compress(data, 6, mtime=0)
-
-
-def made(of: dict[str, str], from_: dict[str, str], files: int) -> Made:
-    data = json.dumps({"of": of, "from": from_}, sort_keys=True, separators=(",", ":"))
-    make = hashlib.sha256(data.encode()).hexdigest()[:12]
-    return {"make": make, "of": of, "from": from_, "files": files}
-
-
-def _rink(rink: Rink) -> Head:
+def _rink(rink: Rink) -> RinkForm:
     length, width, blue = rink.sheet.length, rink.sheet.width, rink.sheet.blue
     middle, across = length / 2, width / 2
     dots = [[middle, across]] + [
@@ -68,7 +40,7 @@ def _rink(rink: Rink) -> Head:
     }
 
 
-def _paths(places: list[list[PathMinute]]) -> list[list[object]]:
+def _paths(places: list[list[PathMinute]]) -> list[PathRow]:
     """Every path with what is told of it so far: when it is there."""
     spans: dict[int, list[int]] = {}
     for minute, rows in enumerate(places):
@@ -76,7 +48,7 @@ def _paths(places: list[list[PathMinute]]) -> list[list[object]]:
             first = minute * 60 * RATE + row["from"]
             span = spans.setdefault(row["id"], [first, first])
             span[1] = first + len(row["how"]) - 1
-    return [[ident, "unknown", 0, None, 0, *span] for ident, span in sorted(spans.items())]
+    return [(ident, "unknown", 0, None, 0, a, b) for ident, (a, b) in sorted(spans.items())]
 
 
 def build(
@@ -103,7 +75,7 @@ def build(
     write("movement", move_rows(moments), after)
     write("paths", [_paths(places)], after)
     camera = rink.camera
-    head = {
+    head: Head = {
         "v": 1,
         "seconds": seconds,
         "rate": RATE,

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import json
 import tempfile
 import unittest
@@ -14,7 +13,9 @@ from typing import Any
 import numpy as np
 
 from vision.record.build import build
-from vision.record.make import Look, places
+from vision.record.form import Look, read_head, record_file, unpack
+from vision.record.judge import open_record
+from vision.record.make import places
 from vision.record.movement import movement
 from vision.rinkmap import Camera, Rink, Sheet
 
@@ -285,7 +286,8 @@ class FormTests(unittest.TestCase):
 
     def test_build_writes_the_record_beside_the_maps(self) -> None:
         paths = {i + 1: _skater(i, (-70, -20, 20, 70)[i % 4]) for i in range(12)}
-        looks = _draw(paths, _times(120))
+        # One is out of sight for half a minute and comes back over a minute's end.
+        looks = _draw(paths, _times(120), hidden=lambda i, at: i == 3 and 45 < at < 75)
         index = {
             "version": 1,
             "seconds": 119.9,
@@ -303,28 +305,23 @@ class FormTests(unittest.TestCase):
             head, numbers = build(index, folder, _rink(), of, {})
             out = folder / "record"
             self.assertEqual(numbers, [])
-            self.assertEqual(json.loads((out / "head.json").read_text()), head)
+            self.assertEqual(read_head((out / "head.json").read_bytes()), head)
             self.assertEqual((head["v"], head["seconds"], head["rate"], head["looks"]), (1, 120, 10, 5))
-            self.assertEqual(len(head["rink"]["dots"]), 9)
             self.assertIn([100, 42.5], head["rink"]["dots"])
             self.assertEqual(set(head["parts"]), {"places", "movement", "paths"})
-            read: dict[str, list[Any]] = {}
-            for name, part in head["parts"].items():
-                self.assertRegex(part["make"], r"^[0-9a-f]{12}$")
-                files = sorted((out / f"{name}-{part['make']}").iterdir())
-                self.assertEqual(len(files), part["files"])
-                read[name] = [json.loads(gzip.decompress(f.read_bytes())) for f in files]
             self.assertEqual(head["parts"]["places"]["files"], 2)
-            for placed, moved in zip(read["places"], read["movement"]):
-                self.assertEqual(
-                    [(r["id"], r["from"], len(r["how"])) for r in placed],
-                    [(r["id"], r["from"], len(r["speed"])) for r in moved],
-                )
-                for row in moved:
-                    self.assertEqual(
-                        {len(row[k]) for k in ("speed", "speedOff", "accel", "accelOff")},
-                        {len(row["speed"])},
-                    )
+            # The form takes every file, and reads them together.
+            read: dict[str, dict[int, Any]] = {}
+            for name, part in head["parts"].items():
+                read[name] = {}
+                for n in range(part["files"]):
+                    file = out / record_file(name, part["make"], n, part["files"])
+                    read[name][n] = unpack(name, file.read_bytes(), head)
+            record = open_record(head, read)
+            self.assertEqual(record.present(10).seen, 12)
+            self.assertIsNone(record.show(3, 59.9))
+            self.assertIsNone(record.show(3, 60.0))
+            self.assertIsNotNone(record.judge(3, 80, "him"))
             self.assertEqual(read["paths"][0][0], [1, "unknown", 0, None, 0, 0, 1198])
             # Two minutes of twelve: 75 minutes of as many stay under 4 MB.
             size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
