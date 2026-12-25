@@ -1,0 +1,267 @@
+/** What one person asked to sub reads: the request, and what became of it. The same message throughout. */
+
+import type { Core } from "../core/module";
+import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
+import {
+  type Button,
+  type Fact,
+  name,
+  press,
+  sentence,
+  ticket,
+} from "../discord/parts";
+import { webUrl } from "../discord-layout";
+import { nameOf } from "../people/facts";
+import { gamePicture } from "../pictures/game";
+import type { GameSpec } from "../pictures/spec";
+import type { Message } from "../protocol";
+import { meId } from "./my-games";
+import { askEditPrefix, subbingThen } from "./sub-asks";
+import { dayClock } from "./ticket/times";
+import { benchCount } from "./waitlist";
+
+type Row = {
+  id: string;
+  game_id: string;
+  kind: "skater" | "goalie";
+  mode: "all" | "order";
+  state: "asking" | "filled" | "stopped" | "ended";
+  started_by: string;
+  mine: string;
+  until: number | null;
+  answered_by: string | null;
+};
+
+export const dmId = (guildId: string, askId: string, action: string) =>
+  `tm:dm:${guildId}:${askId}:${action}`;
+
+const first = (core: Core, personId: string) =>
+  name(nameOf(core.storage.sql, personId).split(" ")[0] ?? "");
+
+const skatersIn = (n: number) => (n === 1 ? "1 skater" : `${n} skaters`);
+
+/** Undefined once the ask or its game is gone, or the person was never in it. */
+export function askView(
+  core: Core,
+  askId: string,
+  personId: string,
+): Message | undefined {
+  const { sql, kv } = core.storage;
+  const guildId = kv.get<string>("guild-id");
+  const ask = sql
+    .exec<Row>(
+      `SELECT a.id, a.game_id, a.kind, a.mode, a.state, a.started_by, p.state AS mine, p.until, p.answered_by
+       FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id WHERE a.id = ? AND p.person_id = ?`,
+      askId,
+      personId,
+    )
+    .toArray()[0];
+  const game =
+    ask &&
+    (sql
+      .exec("SELECT * FROM games WHERE id = ?", ask.game_id)
+      .toArray()[0] as unknown as
+      | Parameters<typeof gamePicture>[1]
+      | undefined);
+  if (!guildId || !ask || !game) return;
+  const team =
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM teams WHERE id = ?",
+        game.team_id,
+      )
+      .toArray()[0]?.name ?? "";
+  const goalie = ask.kind === "goalie";
+  const when = dayClock(game.starts_at, game.time_zone);
+  const captain = first(core, ask.started_by);
+  const button = (action: "block" | "undo" | "drop", to: string) =>
+    press(action, dmId(guildId, ask.id, to));
+  const subs = press("subs", meId({ dm: true, guildId }, "-", "sub-prefs"));
+  const guide =
+    rinkGuideFor(game.rink) &&
+    press("guide", webUrl(gameRinkPath(game.id), guildId));
+  const picture = (
+    face: "hole" | "yours",
+    word: string,
+  ): GameSpec | undefined => {
+    const spec = gamePicture(core, game);
+    return (
+      spec && {
+        face,
+        alt: `${word}, ${spec.alt}`,
+        data: {
+          ...spec.data,
+          word,
+          seat: ask.kind,
+          ...((game.jersey === "dark" || game.jersey === "light") && {
+            kit: game.jersey,
+          }),
+        },
+      }
+    );
+  };
+  const facts: (Fact | false)[] = [
+    Boolean(game.rink) && ["rink", "", name(game.rink)],
+    Boolean(game.opponent) && [
+      "people",
+      "",
+      `vs ${name(game.opponent ?? "")}, ${skatersIn(benchCount(sql, game.id).skaters.in)} in`,
+    ],
+    (game.jersey === "dark" || game.jersey === "light") && [
+      game.jersey === "dark" ? "jersey_dark" : "jersey_light",
+      "",
+      `${game.jersey === "dark" ? "Dark" : "Light"} jersey`,
+    ],
+  ];
+  const seated =
+    ask.mine === "accepted" &&
+    sql
+      .exec(
+        "SELECT 1 FROM availability WHERE game_id = ? AND person_id = ? AND status = 'in'",
+        game.id,
+        personId,
+      )
+      .toArray().length > 0;
+  if (seated)
+    return ticket({
+      face: picture("yours", goalie ? "In goal" : "In"),
+      say: `You are ${goalie ? "in goal" : "playing"} ${when}`,
+      note: `For ${name(team)}. Ask for ${captain}`,
+      facts: facts.filter((fact) => fact !== false),
+      buttons: guide
+        ? [button("drop", "sub-decline"), guide]
+        : [button("drop", "sub-decline")],
+    });
+  // A no gives way to who took the spot, and one said for them to any outcome.
+  if (
+    ask.mine === "accepted" ||
+    (ask.mine === "declined" &&
+      (ask.state === "asking" || (ask.state !== "filled" && !ask.answered_by)))
+  )
+    return sentence({
+      say: `${captain} knows you can't play ${when}`,
+      buttons:
+        ask.state === "asking" && !ask.answered_by
+          ? [button("undo", "sub-undo"), button("block", "sub-block")]
+          : [subs],
+    });
+  if (ask.state === "filled" || ask.mine === "taken") {
+    const who = sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM sub_ask_people WHERE ask_id = ? AND state = 'accepted' LIMIT 1",
+        ask.id,
+      )
+      .toArray()[0]?.person_id;
+    return sentence({
+      say: who
+        ? `The spot is taken. ${first(core, who)} is ${goalie ? "in goal" : "playing"} ${when}`
+        : `The spot is taken, ${when}`,
+      buttons: [subs],
+    });
+  }
+  if (ask.state !== "asking")
+    return sentence({
+      say: `Never mind, ${captain} has it`,
+      note: `${when}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
+      buttons: [subs],
+    });
+  const elsewhere = subbingThen(sql, personId, game.id);
+  if (elsewhere)
+    return sentence({
+      say: `${name(team)}: you are ${elsewhere.kind === "goalie" ? "in goal" : "playing"} for the ${name(elsewhere.team)} then`,
+      note: `${when}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
+      buttons: [
+        press("cant", dmId(guildId, ask.id, "sub-decline"), {
+          label: `Can't ${team}`,
+        }),
+      ],
+    });
+  const others = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",
+      ask.id,
+    )
+    .one().n;
+  return askMessage(guildId, ask.id, {
+    team,
+    goalie,
+    when,
+    captain,
+    asked: others,
+    until: ask.mode === "order" ? ask.until : null,
+    face: picture("hole", goalie ? "Goalie wanted" : "Skater wanted"),
+    facts: facts.filter((fact) => fact !== false),
+    guide: guide || undefined,
+  });
+}
+
+/** The request itself: who asks, for which game, and I'm in or Can't. */
+export function askMessage(
+  guildId: string,
+  askId: string,
+  ask: {
+    team: string;
+    goalie: boolean;
+    when: string;
+    captain: string;
+    asked: number;
+    until: number | null;
+    face?: GameSpec;
+    facts?: readonly Fact[];
+    guide?: Button;
+  },
+): Message {
+  const mein = press("mein", dmId(guildId, askId, "sub-accept"));
+  const cant = press("cant", dmId(guildId, askId, "sub-decline"));
+  return ticket({
+    face: ask.face,
+    say: `${name(ask.team)}: ${ask.goalie ? "goal" : "skate"} ${ask.when}?`,
+    note: `${ask.captain} is asking. ${
+      ask.asked > 1
+        ? `${ask.asked} are asked, the first yes plays`
+        : ask.until
+          ? `Only you are asked, until <t:${ask.until}:t>`
+          : "The first yes plays"
+    }`,
+    facts: ask.facts,
+    buttons: ask.guide ? [mein, cant, ask.guide] : [mein, cant],
+  });
+}
+
+const EDIT_ID = new RegExp(`^${askEditPrefix}([0-9a-f-]{36}):(\\d{17,20})$`);
+
+const sentTo = (core: Core, askId: string, discordId: string) =>
+  core.storage.sql
+    .exec<{
+      person_id: string;
+      channel_id: string | null;
+      message_id: string | null;
+    }>(
+      "SELECT p.person_id, p.channel_id, p.message_id FROM sub_ask_people p JOIN profiles r ON r.person_id = p.person_id WHERE p.ask_id = ? AND r.discord_id = ?",
+      askId,
+      discordId,
+    )
+    .toArray()[0];
+
+/** Where an edit of a request goes; undefined for any other notice. */
+export function askEdit(core: Core, noticeId: string) {
+  const [, askId, discordId] = EDIT_ID.exec(noticeId) ?? [];
+  if (!askId || !discordId) return undefined;
+  const sent = sentTo(core, askId, discordId);
+  return sent?.channel_id && sent.message_id
+    ? { channelId: sent.channel_id, messageId: sent.message_id }
+    : ("drop" as const);
+}
+
+export function askEditReady(core: Core, noticeId: string): "send" | "drop" {
+  const [, askId = "", discordId = ""] = EDIT_ID.exec(noticeId) ?? [];
+  const sent = sentTo(core, askId, discordId);
+  const message = sent && askView(core, askId, sent.person_id);
+  if (!message) return "drop";
+  core.storage.sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(message),
+    noticeId,
+  );
+  return "send";
+}

@@ -1,12 +1,12 @@
 import { alreadyAsking, CA_ONLY, SPOT_TAKEN, SUB } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { quietSpan } from "../core/quiet-hours";
-import { escapeMarkdown, richMessage } from "../discord-layout";
+import { richMessage } from "../discord-layout";
 import { InputError } from "../errors";
 import { nameOf } from "../people/facts";
+import type { Message } from "../protocol";
 import { type Answerer, answer, answersOpen } from "./availability";
 import { cannotContact } from "./contact";
-import { dmRows } from "./dm";
 import { checkAnswerIn } from "./eligibility";
 import { tableExists } from "./games";
 import { onGameMerged } from "./league/game-merged";
@@ -118,8 +118,36 @@ function requestId(sql: Sql, askId: string, discordId: string) {
   return sent.length ? `${first}:${Math.max(...sent) + 1}` : first;
 }
 
-/** Requests one person may get for one game in a day: enough for a real second try, however often an ask restarts. */
-const DMS_PER_GAME_DAY = 3;
+/** Requests one person may get in a day, from all the server's clubs together. */
+const DMS_PER_PERSON_DAY = 3;
+
+export const askEditPrefix = "sub-edit:";
+
+/** Rewrites what people already hold, to what now stands (`sub-messages.ts`). An edit never rings. */
+function queueAskEdits(sql: Sql, askId: string, personId?: string) {
+  for (const row of sql
+    .exec<{ discord_id: string }>(
+      `SELECT r.discord_id FROM sub_ask_people p JOIN profiles r ON r.person_id = p.person_id
+       WHERE p.ask_id = ?1 AND p.message_id IS NOT NULL AND (?2 IS NULL OR p.person_id = ?2)`,
+      askId,
+      personId ?? null,
+    )
+    .toArray())
+    enqueueNotice(
+      { sql },
+      {
+        id: `${askEditPrefix}${askId}:${row.discord_id}`,
+        userId: row.discord_id,
+        ring: "dm.night",
+        startsAt: null,
+        module: "team",
+        replace: true,
+        at: Date.now(),
+        // Built from the stored ask just before the edit (`noticeReady`).
+        message: {} as Message,
+      },
+    );
+}
 
 /** Unsent DMs of an ask; a sent one has left the outbox. One withdrawn unsent does not count against the day. */
 const dropNotices = (sql: Pick<SqlStorage, "exec">, prefix: string) => {
@@ -150,6 +178,94 @@ export function recordSubAskSent(
   );
 }
 
+/** Where a request landed, so it can be rewritten. One that was closed on its way is rewritten at once. */
+export function keepSubAskMessage(
+  sql: Sql,
+  noticeId: string,
+  discordId: string,
+  sent: { channelId: string; messageId: string },
+) {
+  const askId = noticeId.slice(4, 40);
+  const person = sql
+    .exec<{ person_id: string; state: string; ask: string }>(
+      `UPDATE sub_ask_people SET channel_id = ?1, message_id = ?2
+       WHERE ask_id = ?3 AND person_id = (SELECT person_id FROM profiles WHERE discord_id = ?4)
+       RETURNING person_id, state, (SELECT state FROM sub_asks WHERE id = ask_id) AS ask`,
+      sent.channelId,
+      sent.messageId,
+      askId,
+      discordId,
+    )
+    .toArray()[0];
+  if (person && (person.ask !== "asking" || person.state !== "asked"))
+    queueAskEdits(sql, askId, person.person_id);
+}
+
+/** "Undo" under a sub's own no, while the ask goes on. */
+export function undoDecline(sql: Sql, askId: string, personId: string) {
+  sql.exec(
+    `UPDATE sub_ask_people SET state = 'asked', answered_at = NULL, until = NULL
+     WHERE ask_id = ?1 AND person_id = ?2 AND state = 'declined' AND answered_by IS NULL
+       AND (SELECT state FROM sub_asks WHERE id = ?1) = 'asking'`,
+    askId,
+    personId,
+  );
+}
+
+/** The game a person said yes to as a sub that runs at the same hours as this one. */
+export const subbingThen = (sql: Sql, personId: string, gameId: string) =>
+  sql
+    .exec<{ team: string; kind: "skater" | "goalie" }>(
+      `SELECT t.name AS team, a.kind FROM games mine
+       JOIN games g ON g.id != mine.id AND g.starts_at < mine.ends_at AND g.ends_at > mine.starts_at AND g.status = 'scheduled'
+       JOIN sub_asks a ON a.game_id = g.id
+       JOIN sub_ask_people p ON p.ask_id = a.id AND p.person_id = ?1 AND p.state = 'accepted'
+       JOIN availability v ON v.game_id = g.id AND v.person_id = ?1 AND v.status = 'in'
+       JOIN teams t ON t.id = g.team_id
+       WHERE mine.id = ?2 LIMIT 1`,
+      personId,
+      gameId,
+    )
+    .toArray()[0];
+
+/**
+ * A yes takes the evening. What else was asked of them for those hours and already reached them says so, and keeps
+ * Can't, which tells that club; what has not reached them moves on to the next.
+ */
+function settleEvening(
+  sql: Sql,
+  personId: string,
+  gameId: string,
+  now: number,
+  quiet: Quiet,
+) {
+  for (const { id, message_id, discord_id } of sql
+    .exec<{ id: string; message_id: string | null; discord_id: string }>(
+      `SELECT a.id, p.message_id, r.discord_id FROM games mine
+       JOIN games g ON g.id != mine.id AND g.starts_at < mine.ends_at AND g.ends_at > mine.starts_at
+       JOIN sub_asks a ON a.game_id = g.id AND a.state = 'asking'
+       JOIN sub_ask_people p ON p.ask_id = a.id AND p.person_id = ?1 AND p.state IN ('asked','waiting')
+       JOIN profiles r ON r.person_id = p.person_id
+       WHERE mine.id = ?2`,
+      personId,
+      gameId,
+    )
+    .toArray()) {
+    if (message_id) {
+      queueAskEdits(sql, id, personId);
+      continue;
+    }
+    sql.exec(
+      "UPDATE sub_ask_people SET state = 'expired' WHERE ask_id = ? AND person_id = ?",
+      id,
+      personId,
+    );
+    dropNotices(sql, `${noticePrefix(id)}${discord_id}`);
+    const ask = askRow(sql, id);
+    if (ask) advanceAsk(sql, ask, now, quiet);
+  }
+}
+
 /** A deleted game's asks go with it: their unsent DMs, their people, then the asks. Runs in the caller's transaction. */
 export function forgetGameAsks(sql: Pick<SqlStorage, "exec">, gameId: string) {
   const asks = sql
@@ -171,6 +287,7 @@ function endAsk(sql: Sql, askId: string, state: AskState, now: number) {
     askId,
   );
   dropNotices(sql, noticePrefix(askId));
+  queueAskEdits(sql, askId);
 }
 
 /**
@@ -215,13 +332,13 @@ function askable(
 ): string | null {
   const asked = sql
     .exec<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM sub_ask_sends WHERE game_id = ? AND person_id = ? AND at > ?",
-      game.id,
+      "SELECT COUNT(*) AS n FROM sub_ask_sends WHERE person_id = ? AND at > ?",
       personId,
       now - 86_400,
     )
     .one().n;
-  if (asked >= DMS_PER_GAME_DAY) return null;
+  if (asked >= DMS_PER_PERSON_DAY || subbingThen(sql, personId, game.id))
+    return null;
   const discord = sql
     .exec<{ discord_id: string }>(
       "SELECT discord_id FROM profiles WHERE person_id = ?",
@@ -577,55 +694,6 @@ function askToo(
   return toAsk(latest);
 }
 
-/**
- * The goalies still to answer when another's yes took the net are told so. A request still waiting to go out is
- * withdrawn with the ask instead, and they hear nothing of it.
- */
-function tellPassed(sql: Sql, ask: AskRow, winner: string, now: number) {
-  const game = gameRow(sql, ask.game_id);
-  if (!game) return;
-  const team =
-    sql
-      .exec<{ name: string }>(
-        "SELECT name FROM teams WHERE id = ?",
-        game.team_id,
-      )
-      .toArray()[0]?.name ?? "";
-  for (const { person_id, discord_id } of sql
-    .exec<{ person_id: string; discord_id: string }>(
-      `SELECT p.person_id, r.discord_id FROM sub_ask_people p JOIN profiles r ON r.person_id = p.person_id
-       WHERE p.ask_id = ? AND p.state = 'asked' AND p.person_id != ?`,
-      ask.id,
-      winner,
-    )
-    .toArray()) {
-    const request = `${noticePrefix(ask.id)}${discord_id}`;
-    const unsent = sql
-      .exec(
-        "SELECT 1 FROM notices WHERE substr(id || ':', 1, length(?1)) = ?1",
-        `${request}:`,
-      )
-      .toArray().length;
-    if (unsent || !levelSends(reminderLevel(sql, person_id), "sub")) continue;
-    enqueueNotice(
-      { sql },
-      {
-        id: `sub-filled:${ask.id}:${discord_id}`,
-        userId: discord_id,
-        ring: "dm.ask",
-        startsAt: game.starts_at,
-        module: "team",
-        at: now * 1000,
-        message: richMessage(
-          SPOT_TAKEN,
-          [`${escapeMarkdown(team)} · <t:${game.starts_at}:F>`],
-          dmRows(),
-        ),
-      },
-    );
-  }
-}
-
 /** Stops an ask: nobody else is asked and unsent DMs are withdrawn. Captains and Alternates only. */
 export function stopAsk(sql: Sql, who: Who, askId: string, now: number) {
   const ask = askRow(sql, askId);
@@ -879,9 +947,12 @@ export function replyAsk(
       askId,
       personId,
     );
+    if (by !== null) queueAskEdits(sql, askId, personId);
     advanceAsk(sql, ask, now, quiet);
     return { state: "passed" };
   }
+  // Already in net or on the ice somewhere else at those hours.
+  if (subbingThen(sql, personId, ask.game_id)) return { state: "closed" };
   // Members filled the seat while asking: the spot is taken.
   if (spotTaken(sql, ask)) {
     sql.exec(
@@ -894,9 +965,6 @@ export function replyAsk(
     return { state: "taken" };
   }
   seatSub(sql, ask.game_id, personId, now, by);
-  // Asked one at a time, a second goalie still out was asked beside them.
-  if (ask.kind === "goalie" && ask.mode === "order")
-    tellPassed(sql, ask, personId, now);
   sql.exec(
     "UPDATE sub_ask_people SET state = 'accepted', answered_at = ?, answered_by = ? WHERE ask_id = ? AND person_id = ?",
     now,
@@ -910,6 +978,7 @@ export function replyAsk(
     askId,
   );
   endAsk(sql, askId, "filled", now);
+  settleEvening(sql, personId, ask.game_id, now, quiet);
   // Two merged games can leave two goalie asks open: the net is filled, so the other one stops.
   if (ask.kind === "goalie")
     for (const { id } of sql

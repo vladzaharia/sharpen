@@ -575,42 +575,38 @@
     ]
   },
   "sub": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["## Wing for Ice Owls, Thu 9:30 PM?"],
+    "lines": [
+      "### Ice Owls: skate Fri 9:00 PM?",
+      "Sam is asking. The first yes plays"
+    ],
     "rows": [
       [
         {
           "label": "{{e:answer_in}} I'm in",
-          "style": 2
+          "style": 3
         },
         {
           "label": "{{e:answer_out}} Can't",
-          "style": 2
-        },
-        {
-          "label": "Block sender",
           "style": 2
         }
       ]
     ]
   },
   "goalie": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["## Goalie for Ice Owls, Thu 9:30 PM?"],
+    "lines": [
+      "### Ice Owls: goal Fri 9:00 PM?",
+      "Sam is asking. The first yes plays"
+    ],
     "rows": [
       [
         {
           "label": "{{e:answer_in}} I'm in",
-          "style": 2
+          "style": 3
         },
         {
           "label": "{{e:answer_out}} Can't",
-          "style": 2
-        },
-        {
-          "label": "Block sender",
           "style": 2
         }
       ]

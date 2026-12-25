@@ -1,6 +1,6 @@
 import { runModuleStep } from "../core/delivery";
 import { onLinkChanged } from "../core/links";
-import type { Module } from "../core/module";
+import type { Core, Module } from "../core/module";
 import {
   ALERT_POSTS,
   alertNoticeReady,
@@ -44,6 +44,7 @@ import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
 import { countEvenings, eveningWake } from "./season-goal-evenings";
 import { keepReachedGames } from "./season-goals-store";
+import { askEdit, askEditReady } from "./sub-messages";
 import {
   askCaptains,
   askWakes,
@@ -66,7 +67,7 @@ import {
   modelWake,
   refreshModels,
 } from "./smartmatch/store";
-import { recordSubAskSent } from "./sub-asks";
+import { askEditPrefix, keepSubAskMessage, recordSubAskSent } from "./sub-asks";
 import { subNoticeReady } from "./subs-discord";
 
 /** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
@@ -83,6 +84,18 @@ onLinkChanged(({ sql, kind, subjectId, now }) => {
 });
 
 /** Teams. On by default; a manager turns it off in Settings (settings design 2.2). */
+/** A request for a sub went out: it counts against the day, and where it landed is kept. */
+function subAskSent(
+  core: Core,
+  noticeId: string,
+  userId: string,
+  sent?: { channelId: string; messageId: string },
+) {
+  const { sql } = core.storage;
+  recordSubAskSent(sql, noticeId, userId, Math.floor(Date.now() / 1000));
+  if (sent) keepSubAskMessage(sql, noticeId, userId, sent);
+}
+
 export const teamModule: Module = {
   id: "team",
   migrations: TEAM_SCHEMA_MIGRATIONS,
@@ -211,9 +224,11 @@ export const teamModule: Module = {
         ? alertNoticeReady(core, noticeId)
         : noticeId.startsWith("sub:")
           ? subNoticeReady(core, noticeId)
-          : isDisciplineNotice(noticeId)
-            ? disciplineNoticeReady(core, noticeId)
-            : noticeReady(core, noticeId),
+          : noticeId.startsWith(askEditPrefix)
+            ? askEditReady(core, noticeId)
+            : isDisciplineNotice(noticeId)
+              ? disciplineNoticeReady(core, noticeId)
+              : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => {
     movedManyDone(core, noticeId);
     answeredForDone(core, noticeId);
@@ -222,15 +237,12 @@ export const teamModule: Module = {
     noticeId.startsWith("final:")
       ? finalSent(core, noticeId, sent)
       : noticeId.startsWith("sub:")
-        ? recordSubAskSent(
-            core.storage.sql,
-            noticeId,
-            userId,
-            Math.floor(Date.now() / 1000),
-          )
+        ? subAskSent(core, noticeId, userId, sent)
         : recordGameDayDm(core, noticeId, userId, sent),
   noticeEdit: (core, noticeId) =>
-    finalEdit(core, noticeId) ?? gameDayEditTarget(core, noticeId),
+    finalEdit(core, noticeId) ??
+    askEdit(core, noticeId) ??
+    gameDayEditTarget(core, noticeId),
   league: (core, jobId, response) => {
     scoutResponse(core, jobId, response);
     return leagueJobResponse(core, jobId, response);

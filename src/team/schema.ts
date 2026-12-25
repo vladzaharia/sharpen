@@ -2243,4 +2243,12 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       sql.exec("DELETE FROM posts WHERE kind = 'game-result'");
     },
   },
+  {
+    name: "team-0087-asks",
+    run(sql) {
+      // Where each request landed, so that it can say what became of it.
+      sql.exec("ALTER TABLE sub_ask_people ADD COLUMN channel_id TEXT");
+      sql.exec("ALTER TABLE sub_ask_people ADD COLUMN message_id TEXT");
+    },
+  },
 ];

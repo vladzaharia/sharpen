@@ -619,8 +619,8 @@ describe("sub asks", () => {
     });
     const told = (sql: SqlStorage) =>
       sql
-        .exec<{ user_id: string; message: string }>(
-          "SELECT user_id, message FROM notices WHERE id LIKE 'sub-filled:%'",
+        .exec<{ user_id: string }>(
+          "SELECT user_id FROM notices WHERE id LIKE 'sub-edit:%'",
         )
         .toArray();
     const inGoal = (sql: SqlStorage, gameId: string) =>
@@ -638,7 +638,14 @@ describe("sub asks", () => {
       { delivered = true } = {},
     ) => {
       const ask = startAsk(sql, as("cap"), gameId, goalies(["g1"]), now, QUIET);
-      if (delivered) sql.exec("DELETE FROM notices");
+      if (delivered) {
+        sql.exec(
+          "UPDATE sub_ask_people SET message_id = ?, channel_id = ?",
+          "m1",
+          "c1",
+        );
+        sql.exec("DELETE FROM notices");
+      }
       startAsk(sql, as("alt"), gameId, goalies(["s3"], true), now + 60, QUIET);
       return ask.id;
     };
@@ -663,12 +670,7 @@ describe("sub asks", () => {
         });
         expect(yes()).toEqual({ state: "subbing" });
         expect(inGoal(sql, gameId)).toEqual(["s3"]);
-        expect(told(sql)).toEqual([
-          {
-            user_id: "d-g1",
-            message: expect.stringContaining("The spot is filled"),
-          },
-        ]);
+        expect(told(sql)).toEqual([{ user_id: "d-g1" }]);
       });
     });
 
@@ -681,7 +683,8 @@ describe("sub asks", () => {
         replyAsk(sql, id, "g1", "decline", now + 90, QUIET);
         replyAsk(sql, id, "s3", "accept", now + 120, QUIET);
         expect(inGoal(sql, gameId)).toEqual(["s3"]);
-        expect(told(sql)).toEqual([]);
+        // The first one's message loses Undo: an edit, which never rings.
+        expect(told(sql)).toEqual([{ user_id: "d-g1" }]);
       });
     });
 

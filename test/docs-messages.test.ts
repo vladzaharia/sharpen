@@ -37,7 +37,7 @@ import { placeLine } from "../src/team/place";
 import { savePositions } from "../src/team/positions";
 import { syncScheduleAlerts } from "../src/team/schedule-alerts";
 import { seasonAlertMessage } from "../src/team/season";
-import { askMessage } from "../src/team/subs-discord";
+import { askMessage } from "../src/team/sub-messages";
 import { finalTicket } from "../src/team/ticket/final";
 import examples from "../web/docs/discord-examples.json" with { type: "json" };
 import { channelId, guildId, userId, workshop } from "./helpers";
@@ -412,23 +412,23 @@ function reminders() {
     testDm: guideMessage(testDmMessage(guildId), at),
     sub: guideMessage(
       askMessage(guildId, "wing", {
-        starts_at: starts,
-        zone: game.time_zone,
-        state: "open",
         team: game.team_name,
-        kind: "skater",
-        position: "W",
+        goalie: false,
+        when: "Fri 9:00 PM",
+        captain: "Sam",
+        asked: 1,
+        until: null,
       }),
       at,
     ),
     goalie: guideMessage(
       askMessage(guildId, "goal", {
-        starts_at: starts,
-        zone: game.time_zone,
-        state: "open",
         team: game.team_name,
-        kind: "goalie",
-        position: null,
+        goalie: true,
+        when: "Fri 9:00 PM",
+        captain: "Sam",
+        asked: 1,
+        until: null,
       }),
       at,
     ),
