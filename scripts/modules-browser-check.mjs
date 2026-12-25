@@ -665,9 +665,14 @@ try {
           const main = page.getByRole("main");
           const description = main.locator('[name="description"]');
           await description.waitFor();
-          await main.getByRole("link", { name: "Import", exact: true }).click();
+          await main
+            .getByRole("link", {
+              name: "Add sessions from a file",
+              exact: true,
+            })
+            .click();
           const importing = page.getByRole("heading", {
-            name: "Import schedule",
+            name: "Add sessions from a file",
           });
           await importing.waitFor();
           await page.goBack();
@@ -1252,10 +1257,9 @@ try {
               `${size} ${state}: ${side} crest`,
             );
           assert.equal(
-            await (
-              score
-                ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
-                : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
+            await (score
+              ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
+              : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
             ).count(),
             1,
             `${size} ${state}: time or score`,
