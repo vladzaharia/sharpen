@@ -187,6 +187,9 @@ const headOf =
         }
       >
         <Booked event={event} now={now} quiet={quiet} scan={!!open} />
+        {!quiet && open && (
+          <div className="grind-session-page__bench">{open}</div>
+        )}
       </StockPlace>
     </div>
   );
@@ -437,18 +440,6 @@ function Booked({
 }
 
 /** The half of the day steps back where the row is narrow. */
-const timeOf = (time: string) => {
-  const [hour, half] = time.split(/\s/u);
-  return half ? (
-    <>
-      {hour}
-      <span> {half}</span>
-    </>
-  ) : (
-    time
-  );
-};
-
 function Roster({
   event,
   filter,
@@ -564,16 +555,28 @@ function Roster({
               data-next={next?.id === row.id || undefined}
               data-chosen={selected === row.id || undefined}
             >
-              <time>{timeOf(row.time)}</time>
+              <time>{row.time}</time>
               <Plate number={row.number} />
               <div>
                 <strong>{row.name}</strong>
-                {row.small && <small>{row.small}</small>}
+                {row.small && <small data-wide>{row.small}</small>}
+                <small data-narrow>
+                  {[
+                    row.time,
+                    row.small &&
+                      row.small.charAt(0).toLowerCase() + row.small.slice(1),
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </small>
               </div>
               <b>
                 {row.hollow && (
                   <>
-                    <Drawn id={row.hollow} small /> {cutWords(row.hollow)}
+                    <span className="grind-session-page__ring">
+                      <Drawn id={row.hollow} small />
+                    </span>{" "}
+                    {cutWords(row.hollow)}
                   </>
                 )}
               </b>

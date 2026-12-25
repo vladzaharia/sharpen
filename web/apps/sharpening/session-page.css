@@ -14,7 +14,7 @@
     gap: 8px;
   }
   .grind-session-page__head {
-    display: contents;
+    container: session-head / inline-size;
   }
   .grind-session-page__head > * > :not(.shell-place) {
     min-block-size: 0;
@@ -125,8 +125,8 @@
       column-gap: 48px;
     }
   }
-  @media (min-width: 1100px) {
-    /* The header's corner stands over the end of the band. */
+  /* The header's corner stands over the end of the band, unless a side is open. */
+  @container session-head (width >= 44rem) {
     .grind-session-page__open {
       padding-inline-end: 120px;
     }
@@ -180,26 +180,52 @@
       display: none;
     }
   }
+  .grind-session-page__list small[data-narrow] {
+    display: none;
+  }
+  /* The name is what is read: the time gives up its column and stands under it. */
   @container session-work (width < 35rem) {
     .grind-session-page__list li {
-      grid-template-columns: 46px 40px minmax(0, 1fr) auto auto;
-      column-gap: 9px;
+      grid-template-columns: 40px minmax(0, 1fr) auto auto;
+      column-gap: 8px;
     }
-    .grind-session-page__list time {
-      color: var(--muted);
-      font-size: var(--t-small);
+    .grind-session-page__list strong {
+      font-size: 1rem;
+      font-stretch: 84%;
     }
-    .grind-session-page__list time span {
+    .grind-session-page__list :is(time, small[data-wide]) {
       display: none;
     }
-    .grind-session-page__list b svg,
-    .grind-session-page__list b img,
-    .grind-session-page__list b .hollows-ring {
+    .grind-session-page__list small[data-narrow] {
+      display: block;
+    }
+    /* The hollow in words is enough where the name needs the width. */
+    .grind-session-page__ring {
       display: none;
     }
     .grind-session-page__list .button {
-      min-inline-size: 88px;
+      grid-column: 4;
+      min-inline-size: 82px;
       padding-inline: 8px;
+    }
+  }
+  /* Where it is narrow the session's name has the line to itself: the way to the bench stands under the facts. */
+  .grind-session-page__bench {
+    display: none;
+  }
+  .grind-session-page .grind-bench__bare {
+    margin-block-start: 28px;
+  }
+  @container session-head (width < 30rem) {
+    .grind-session-page__open {
+      display: none;
+    }
+    .grind-session-page__bench {
+      display: block;
+      margin-block-start: 16px;
+    }
+    .grind-session-page__bench .button {
+      inline-size: 100%;
     }
   }
   /* The marks stand off the numbers. */
@@ -212,7 +238,7 @@
     inline-size: 18px;
     block-size: 18px;
   }
-  @media (max-width: 47.99em) {
+  @container session-head (width < 30rem) {
     .grind-session-page__head h1 {
       overflow: hidden;
       text-overflow: ellipsis;
