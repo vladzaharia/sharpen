@@ -1,31 +1,48 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import os
+import subprocess
 import sys
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from pathlib import Path
 
-from .folder import Folder
+from .folder import Folder, today
 from .games import Allowed, read_list
-from .index import Lab, LabError, Unreachable, digest, make_key, read_key
-from .saving import Stopped, choose, save
+from .index import Lab, LabError, Unreachable, digest, has_key, make_key, read_key
+from .saving import LIMITS, Stopped, choose, day, finish, last_day, save
 
 OPEN_REASONS = ("check", "label", "train", "test")
 REMOVE_REASONS = ("person_asked", "team_asked", "rink_asked", "wrong_game")
 
 
-def tidy(lab: Lab, folder: Folder, say) -> tuple[dict, list[dict]]:
-    """Ends what is due on this Mac, before anything else. The first part needs no index."""
-    ended = folder.expire(datetime.now(UTC).strftime("%Y%m%d"))
+def end(folder: Folder, say) -> None:
+    """Ends what is due on this Mac. It needs neither the credential nor the index."""
+    ended = folder.expire(today())
     if ended:
         say(f"Deleted {ended} ended or unfinished on this Mac.")
+
+
+def tidy(lab: Lab, folder: Folder, say) -> tuple[dict, list[dict]]:
+    """Brings this Mac and the index together, before anything else."""
+    end(folder, say)
     status = lab.call("status")
+    paid = folder.paid()
     for film in status["films"]:
-        if film["state"] == "saving":
-            lab.call("drop", film=film["id"])
-            say(f"Dropped the unfinished {number(film)}.")
+        if film["state"] != "saving":
+            if number(film) in paid:
+                folder.pay(number(film), 0)
+        elif folder.waiting(film):
+            say(f"{number(film)} is paid for and not saved yet. Save again before {last_day(film)}.")
+        else:
+            try:
+                lab.call("drop", film=film["id"])
+                say(f"Dropped the unfinished {number(film)}.")
+            except LabError:
+                # The bucket failed. The lab goes on with it by itself.
+                say(f"The unfinished {number(film)} is not dropped yet.")
     deleted, gone = folder.sweep(status)
     for start in range(0, len(gone), 1000):
         lab.call("gone", files=gone[start : start + 1000])
@@ -36,15 +53,19 @@ def number(film: dict) -> str:
     return film["game"].split(":")[1]
 
 
-def day(timestamp: int) -> str:
-    return datetime.fromtimestamp(timestamp / 1000).strftime("%Y-%m-%d")
-
-
-def saved(status: dict, game: int) -> dict:
+def found(status: dict, game: int, *states: str) -> dict:
+    """The game in one of these states, or in any."""
     for film in status["films"]:
-        if number(film) == str(game) and film["state"] == "saved":
+        if number(film) == str(game) and (not states or film["state"] in states):
             return film
     raise Stopped(f"{game} is not saved.")
+
+
+def left_out(answer: dict, team: str) -> str:
+    if answer["known"]:
+        return "Their games stay out from now on."
+    names = "".join(f"\n    {name}" for name in answer["teams"]) or " none"
+    return f"No saved game has a team named {team}, so none was removed. The saved teams:{names}"
 
 
 def show(status: dict, say) -> None:
@@ -70,12 +91,19 @@ def report(lab: Lab, folder: Folder, removed: list[dict], say) -> None:
             say(f"    {file['kind']}  {file['place']}  {file['bytes']} bytes  {file['file']}")
         for copy in here:
             say(f"    {copy['kind']}  mac  {copy['bytes']} bytes  {copy['id']}")
+        say(f"    The label tool has its own folder. Remove {film['game'].replace(':', '-')} there too.")
     if removed:
         say(f"Out of new training from {date.today()}. A model trained before that is not changed.")
+    left = [number(film) for film in removed if not film["done"]]
+    if left:
+        raise Stopped(
+            f"Not all is gone: the bucket failed for {', '.join(left)}. The lab goes on by itself. "
+            "Run this again to see the end."
+        )
 
 
 def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, say) -> None:
-    film = saved(status, game)
+    film = found(status, game, "saved")
     source = next(
         file
         for file in status["files"]
@@ -83,19 +111,24 @@ def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, say) ->
     )
     facts = {"bytes": source["bytes"], "sha256": source["sha256"]}
     # Listed before the first byte arrives, so no copy is ever unknown to the index.
-    file = lab.call("file", film=film["id"], kind="film", place="mac", **facts)["file"]
-    path = folder.copy(film["id"], file, film["expiresAt"])
+    listed = lab.call("file", film=film["id"], kind="film", place="mac", **facts)
+    file = listed["file"]
+    path = folder.copy(film["id"], file, listed["expiresAt"])
+    # It gets its name once it is whole. What a crash leaves has no listed name, so the next start deletes it.
+    part = path.with_name(f"{file}.part")
     good = False
     try:
-        lab.open(film["id"], source["id"], reason, path)
-        good = digest(path) == source["sha256"]
+        lab.open(film["id"], source["id"], reason, part)
+        good = digest(part) == source["sha256"]
+        if good:
+            part.rename(path)
     finally:
         if not good:
-            path.unlink(missing_ok=True)
+            part.unlink(missing_ok=True)
             lab.call("gone", files=[file])
     if not good:
         raise Stopped("The copy was not whole and is deleted.")
-    say(f"{path}\nIt is deleted on {day(film['expiresAt'])}.")
+    say(f"{path}\nIt is deleted by {day(listed['expiresAt'])}.")
 
 
 def arguments() -> argparse.Namespace:
@@ -120,7 +153,19 @@ def arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def take(lab: Lab, folder: Folder, path: Path) -> None:
+@contextlib.contextmanager
+def awake():
+    """An idle Mac would sleep in the middle of a game. A closed lid still puts it to sleep."""
+    program = subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())])
+    try:
+        yield
+    finally:
+        program.terminate()
+        program.wait()
+
+
+def take(lab: Lab, folder: Folder, status: dict, path: Path) -> None:
+    finish(lab, folder, status, print)
     allowed = Allowed()
     games = choose(lab, allowed, read_list(path), print)
     if not games:
@@ -129,7 +174,8 @@ def take(lab: Lab, folder: Folder, path: Path) -> None:
     from livebarn.signin import sign_in
 
     try:
-        barn = LiveBarn(sign_in(input("LiveBarn email: ").strip(), getpass.getpass("LiveBarn password: ")))
+        session = sign_in(input("LiveBarn email: ").strip(), getpass.getpass("LiveBarn password: "))
+        barn = LiveBarn(session, limits=LIMITS)
     except LiveBarnError as error:
         raise Stopped(f"LiveBarn did not let you in: {error.code}. Nothing was taken.") from None
     save(lab, folder, allowed, games, barn, print, input)
@@ -137,18 +183,22 @@ def take(lab: Lab, folder: Folder, path: Path) -> None:
 
 def run(options: argparse.Namespace) -> None:
     if options.command == "key":
-        if read_key() and not options.new:
+        if has_key() and not options.new:
             raise Stopped("There is a credential already. --new replaces it; deploy the lab after that.")
         make_key()
         print("The credential is in the keychain.")
         return
     folder = Folder()
     try:
-        # The day's deletions come first: they need neither the credential nor the index.
-        lab = Lab(read_key() or "")
+        end(folder, print)
+        key = read_key()
+        if not key:
+            raise Stopped("macOS gave no credential. Nothing more was done.")
+        lab = Lab(key)
         status, _ = tidy(lab, folder, print)
         if options.command == "save":
-            take(lab, folder, options.list)
+            with awake():
+                take(lab, folder, status, options.list)
         elif options.command == "list":
             show(status, print)
         elif options.command == "log":
@@ -158,7 +208,7 @@ def run(options: argparse.Namespace) -> None:
         elif options.command == "copy":
             copy(lab, folder, status, options.game, options.reason, print)
         elif options.command == "remove-game":
-            film = saved(status, options.game)
+            film = found(status, options.game)
             report(lab, folder, [lab.call("remove", film=film["id"], reason=options.reason)], print)
         else:
             answer = lab.call(
@@ -168,10 +218,8 @@ def run(options: argparse.Namespace) -> None:
                 **{"from": str(options.start), "to": str(options.end) if options.end else None},
                 reason=options.reason,
             )
-            if not answer["known"]:
-                print("No saved game has a team of this name. Check the spelling in the league's calendar.")
+            print(left_out(answer, options.team))
             report(lab, folder, answer["removed"], print)
-            print("Their games stay out from now on.")
     finally:
         folder.close()
 

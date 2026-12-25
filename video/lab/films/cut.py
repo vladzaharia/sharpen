@@ -14,6 +14,7 @@ from vision.confine import CODECS, confined
 MAX_WAIT_SECONDS = 20
 # Pictures are stored a little out of order, so a copy stops this much before the game's end.
 END_SECONDS = 0.25
+FILM = "film.mp4"
 _LOCAL = ["-protocol_whitelist", "file", "-codec_whitelist", CODECS, "-max_alloc", str(128 * 1024**2)]
 _FILM = [*_LOCAL, "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"]
 
@@ -60,7 +61,7 @@ def _first_picture(path: Path, start: float) -> tuple[float, float]:
 
 
 def cut(recordings: tuple[Recording, ...], folder: Path) -> Path:
-    """Copies pictures without changing them. Each half hour is deleted once it is cut."""
+    """Copies pictures without changing them. The half hours are deleted last, so it can be done again."""
     pieces: list[Path] = []
     expected = 0.0
     for number, recording in enumerate(recordings):
@@ -74,29 +75,30 @@ def cut(recordings: tuple[Recording, ...], folder: Path) -> Path:
         # steps back to an earlier picture, from before the game.
         _run(
             "ffmpeg",
-            [*_FILM, "-i", str(recording.path), "-ss", f"{place - 0.001:.6f}", "-t", f"{length:.6f}",
-             "-map", "0:v:0", "-c", "copy", "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", str(piece)],
+            ["-y", *_FILM, "-i", str(recording.path), "-ss", f"{place - 0.001:.6f}", "-t", f"{length:.6f}",
+             "-map", "0:v:0", "-c", "copy", "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
+             str(piece)],
             900,
         )
-        recording.path.unlink()
         pieces.append(piece)
         expected += length
     names = folder / "pieces.ffconcat"
     names.write_text("ffconcat version 1.0\n" + "".join(f"file {piece.name}\n" for piece in pieces))
-    film = folder / "film.mp4"
+    film = folder / "film.new.mp4"
     _run(
         "ffmpeg",
-        [*_LOCAL, "-format_whitelist", "concat,mov,mp4,m4a,3gp,3g2,mj2", "-f", "concat", "-safe", "1",
+        ["-y", *_LOCAL, "-format_whitelist", "concat,mov,mp4,m4a,3gp,3g2,mj2", "-f", "concat", "-safe", "1",
          "-i", str(names), "-map", "0:v:0", "-c", "copy", "-map_metadata", "-1",
          "-movflags", "+faststart", str(film)],
         900,
     )
-    for piece in pieces:
-        piece.unlink()
     facts = json.loads(
         _run("ffprobe", [*_FILM, "-show_entries", "stream=codec_type:format=duration", "-of", "json", str(film)], 120)
     )
     streams = [stream["codec_type"] for stream in facts["streams"]]
     if streams != ["video"] or abs(float(facts["format"]["duration"]) - expected) > 2:
         raise CutError("The cut film is not the game.")
-    return film
+    whole = film.replace(folder / FILM)
+    for path in (*pieces, *(recording.path for recording in recordings)):
+        path.unlink()
+    return whole

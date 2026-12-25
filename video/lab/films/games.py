@@ -60,7 +60,7 @@ class Allowed:
         ):
             raise NotAllowed
 
-    def rink(self, game: Game) -> tuple[str, str]:
+    def rink(self, game: Game) -> tuple[int, int]:
         return self._sheets[game.sheet]
 
 
