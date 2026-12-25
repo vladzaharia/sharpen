@@ -26,7 +26,7 @@ import type { SharpeningReservation, SharpeningSession } from "../api";
 import { ACTION, inAction, iso } from "../next/parts";
 import { useNeedsSignal } from "../next/signal";
 import { timeParts } from "../next/words";
-import { clock, clubSearch, dayNumber, weekday, weekdayLong } from "../shared";
+import { clock, clubSearch, dateShort, weekdayLong } from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
 import { firstSlot, nextOpening, sessionName, useSkates } from "./context";
@@ -87,19 +87,13 @@ function Ticket({ slot }: { slot: SharpeningReservation }) {
   const { zone } = useSkates();
   return (
     <div className="stride-skates__ticket">
-      {slot.at === null ? (
-        <p>
-          <b>{weekdayLong(slot.startsAt, zone)}</b>
-        </p>
-      ) : (
+      {slot.at !== null && (
         <Clock {...timeParts(slot.at, zone)} dateTime={iso(slot.at)} />
       )}
       <p>
-        <b>Slot {slot.slot}</b>
+        <b>{dateShort(slot.at ?? slot.startsAt, zone)}</b>
         <span>
-          {weekday(slot.at ?? slot.startsAt, zone)}{" "}
-          {dayNumber(slot.at ?? slot.startsAt, zone)},{" "}
-          {hollowWords(slot.hollow)}
+          Slot {slot.slot}, {hollowWords(slot.hollow)}
         </span>
         {slot.change && <span>Hollow change, sharpened last</span>}
         {slot.at !== null && <Elsewhere at={slot.at} zone={zone} />}
@@ -145,7 +139,7 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
           }
           onClick={() => go({ is: "change", sessionId: slot.sessionId, slot })}
         >
-          Change
+          Change hollow
         </Button>
       )}
       {slot.canCancel && (
@@ -280,7 +274,7 @@ export function HomeDeck() {
       {!noPair && (
         <Climb>
           {later?.opensAt
-            ? `More slots ${weekday(later.opensAt, zone)} ${clock(later.opensAt, zone)}`
+            ? `More slots ${dateShort(later.opensAt, zone)}, ${clock(later.opensAt, zone)}`
             : skates.available.length
               ? "No sessions open"
               : "No hollows available"}

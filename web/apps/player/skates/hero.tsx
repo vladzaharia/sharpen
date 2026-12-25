@@ -64,7 +64,7 @@ function Holder({ cut }: { cut: string }) {
 export function Hero({ asking }: { asking: string }) {
   const { data, zone, log, pairId, deck, want, told, onSkates, available } =
     useSkates();
-  const { refusal, sessions } = useSkates();
+  const { refusal, sessions, booked } = useSkates();
   const pair = log.log?.pairs.find(({ id }) => id === pairId);
   const used = log.log && pair ? usedOf(log.log, pair.id, data).length : null;
   const label = (id: string | null) =>
@@ -93,7 +93,7 @@ export function Hero({ asking }: { asking: string }) {
   const due = pair && used !== null && used >= pair.interval;
 
   let blades: BladeView[] = [now];
-  let mode = "";
+  let mode = deck.is === "home" && booked.length ? "is-booked" : "";
   let ice: { say: string; by?: string } = { say: "" };
   let aria = `${pair?.name ?? "My skates"}: ${other ? `${other.is} ${hollowWords(other.hollow)}` : steel.hollow ? `${hollowWords(steel.hollow)} hollow` : "hollow not known"}${pair ? `, ${used} of ${plural(pair.interval, "skate")}` : ""}`;
 

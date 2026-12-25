@@ -51,12 +51,12 @@ function AlsoBooked() {
                 {slot.canChange && (
                   <Button
                     blocked={changing}
-                    aria-label={`Change ${day}`}
+                    aria-label={`Change hollow, ${day}`}
                     onClick={() =>
                       go({ is: "change", sessionId: slot.sessionId, slot })
                     }
                   >
-                    Change
+                    Change hollow
                   </Button>
                 )}
                 {slot.canCancel && (
@@ -65,7 +65,7 @@ function AlsoBooked() {
                     aria-label={`Cancel slot, ${day}`}
                     onClick={() => cancel(slot)}
                   >
-                    Cancel
+                    Cancel slot
                   </Button>
                 )}
               </span>
