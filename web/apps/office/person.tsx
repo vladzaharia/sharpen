@@ -990,6 +990,7 @@ export function PersonPane({
               <>
                 {ranks.failed && (
                   <FailedRead
+                    strip
                     what="roles"
                     error={ranks.failed.error}
                     retry={() => void ranks.failed?.refetch()}
@@ -1017,6 +1018,7 @@ export function PersonPane({
         )}
         {person.read.isError && discord && (
           <FailedRead
+            strip
             what="the profile"
             error={person.read.error}
             retry={() => void person.read.refetch()}

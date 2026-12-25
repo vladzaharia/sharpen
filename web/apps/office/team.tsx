@@ -614,7 +614,7 @@ function Team({
             />
           </div>
           {failed && (shown === "team" || shown === "discord") && (
-            <FailedRead what="teams" error={failed} retry={retry} />
+            <FailedRead strip what="teams" error={failed} retry={retry} />
           )}
           {parts[shown]()}
         </>

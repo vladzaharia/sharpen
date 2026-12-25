@@ -310,6 +310,7 @@ export function OfficeWeek() {
       )}
       {access.server && history.isError && (
         <FailedRead
+          strip
           what="sync history"
           error={history.error}
           retry={() => void history.refetch()}
@@ -333,6 +334,7 @@ export function OfficeWeek() {
         >
           {lost && (
             <FailedRead
+              strip
               what="the week"
               error={lost.error}
               retry={() => void lost.refetch()}
@@ -376,6 +378,7 @@ export function OfficeWeek() {
       )}
       {adding && form.isError && (
         <FailedRead
+          strip
           what="teams"
           error={form.error}
           retry={() => void form.refetch()}
