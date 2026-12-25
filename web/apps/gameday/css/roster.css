@@ -107,6 +107,9 @@
     align-items: center;
     gap: 14px;
   }
+  .rally-roster__aims .list-row > :last-child {
+    margin-inline-start: auto;
+  }
   .rally-roster .parts-goals__head {
     padding-block-start: 10px;
   }
