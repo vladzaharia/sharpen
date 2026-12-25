@@ -393,7 +393,7 @@ export function RollMarks({
 
 /** Everybody by name, for whoever is easier found in a list. */
 export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
-  const { game } = props;
+  const { game, online } = props;
   const { lineup, others, ids, statusOf, marks, missing, confirmed } = roll;
   const search = useSearch({ strict: false });
   const update = usePageChange();
@@ -428,7 +428,9 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
         : state?.state === "held"
           ? "Couldn’t save"
           : state?.queued
-            ? "Waits for a signal"
+            ? online
+              ? "Sending"
+              : "Waits for a signal"
             : status && saved?.by && saved.byId !== game.viewer.discordId
               ? `Marked by ${saved.by}`
               : null;

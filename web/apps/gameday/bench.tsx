@@ -428,7 +428,7 @@ export const rollCallBy = (by?: string | null) =>
 export const Unsent = ({ count, online }: { count: number; online: boolean }) =>
   count > 0 && (
     <span className="rally-roll__unsent">
-      <CloudOff aria-hidden />{" "}
+      <CloudOff aria-hidden />
       {online
         ? `Sending ${plural(count, "mark")}`
         : `${plural(count, "mark")} ${count === 1 ? "waits" : "wait"} for a signal`}

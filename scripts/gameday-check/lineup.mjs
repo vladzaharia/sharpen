@@ -283,7 +283,7 @@ export async function run(h, size) {
     );
     assert.deepEqual(
       cells.map((c) => c.text),
-      ["All 6", "Not marked 6", "Here 0", "Late 0", "No-show 0", "Excused 0"],
+      ["All 6", "Not marked 6"],
     );
     cells.forEach((c, i) => {
       assert.ok(c.fits, `after ${size[0]}: summary cell ${i} overflows`);
@@ -520,7 +520,7 @@ export async function run(h, size) {
     await page.getByRole("link", { name: "Change game, Wolves" }).waitFor();
     if (size[0] !== "desktop")
       await page.getByRole("button", { name: "Details" }).click();
-    const own = page.locator(".rally-day__pane .more-actions--row");
+    const own = page.locator(".rally-day__pane .ui-actions-row");
     await own.getByRole("link", { name: "Game details" }).waitFor();
     assert.deepEqual(await own.locator("a, button").allInnerTexts(), [
       "Game details",

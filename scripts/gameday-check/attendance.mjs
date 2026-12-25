@@ -15,6 +15,11 @@ const filters = async (h, t, ...names) => {
   await h.openList(t);
   for (const name of names) await button(t.page, name).waitFor();
 };
+/** Nobody stands under it, so it is not offered. */
+const noFilter = async (h, t, name) => {
+  await h.openList(t);
+  await button(t.page, name).waitFor({ state: "detached" });
+};
 const allClosed = async (p) => {
   await p.keyboard.press("/");
   assert.equal(
@@ -184,12 +189,12 @@ export async function run(h, size) {
     const kim = await h.findPlayer(t, "Kim Lee");
     const result = t.answered((body) => body.action === "attendance-mark");
     await button(kim, "Here").click();
-    await p.getByText("1 mark waits for a signal").waitFor();
+    await p.getByText("Sending 1 mark").waitFor();
     assert.equal(await button(p, "Undo").count(), 0);
     release();
     assert.equal((await result).status(), 400);
     await p.locator(".toast", { hasText: "Eligibility changed" }).waitFor();
-    await filters(h, t, "Here 0");
+    await noFilter(h, t, /^Here \d/);
     await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
     assert.equal(await p.getByText("#19 Kim Lee · Here").count(), 0);
@@ -209,7 +214,7 @@ export async function run(h, size) {
     const undone = await undo;
     assert.equal(undone.request().postDataJSON().expectedVersion, 0);
     assert.equal((await undone.json()).saved, true);
-    await filters(h, t, "Here 0");
+    await noFilter(h, t, /^Here \d/);
     await h.closeList(t);
     assert.equal(await button(p, "Undo").count(), 0);
 
@@ -312,8 +317,8 @@ export async function run(h, size) {
     await p.getByText(award ? "6 of 6 played" : "0 of 6 played").waitFor();
     assert.equal(await button(p, "Save MVP").count(), 0);
     await next.click();
-    // The next game opens on its own step, which names the other side under its crest.
-    await p.getByRole("main").getByText("Hawks", { exact: true }).waitFor();
+    // The next game opens on its own step, whose crest names the other side.
+    await p.getByRole("link", { name: "Change game, Hawks" }).waitFor();
     const where = new URL(p.url());
     assert.equal(where.pathname, "/apps/gameday/g2");
     assert.equal(where.searchParams.get("team"), "t1");

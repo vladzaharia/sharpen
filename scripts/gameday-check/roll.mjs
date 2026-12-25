@@ -219,7 +219,7 @@ export async function run(h, size) {
     await h.openList(t);
     for (const name of ["Kim Lee", "Sam Ortiz"])
       await line(t.page, name)
-        .getByText(/To send/)
+        .getByText(/Waits for a signal/)
         .waitFor();
     await h.closeList(t);
     await shot(t, "rollcall-offline");

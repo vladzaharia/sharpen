@@ -306,10 +306,9 @@ export async function run(h, size) {
     );
     // The game's own page shows the new state, so no toast says it again.
     await confirm.waitFor({ state: "detached" });
-    await t.page
-      .getByRole("button", { name: "Restore game" })
-      .first()
-      .waitFor({ state: "attached" });
+    // Restore is the page's main button; below the desktop width it lies behind Details.
+    if (size[0] !== "desktop") await t.page.keyboard.press("Escape");
+    await t.page.getByRole("button", { name: "Restore game" }).waitFor();
     await t.context.close();
   }
 
