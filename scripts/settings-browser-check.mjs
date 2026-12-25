@@ -801,7 +801,7 @@ try {
         await change.click();
         const dialog = task(page, "Blue Liners");
         await dialog
-          .getByRole("checkbox", { name: "Kraken Hockey League" })
+          .getByRole("radio", { name: "Kraken Hockey League", exact: true })
           .check();
         await shot("choice");
         // Beside the table, another team's Change does not drop the choice.
@@ -816,7 +816,7 @@ try {
           await discard.waitFor({ state: "hidden" });
           assert.ok(
             await dialog
-              .getByRole("checkbox", { name: "Kraken Hockey League" })
+              .getByRole("radio", { name: "Kraken Hockey League", exact: true })
               .isChecked(),
           );
         }
@@ -828,7 +828,14 @@ try {
           .waitFor();
         await assertTapTargets(change);
         assert.ok(await book("Kraken Hockey League").isChecked());
-        assert.ok(await book("Kraken Hockey League").isDisabled());
+        // A book in use stays on, and says who uses it.
+        await book("Kraken Hockey League").click();
+        await page
+          .getByText("Kraken Hockey League is used by Blue Liners", {
+            exact: true,
+          })
+          .waitFor();
+        assert.ok(await book("Kraken Hockey League").isChecked());
         await change.scrollIntoViewIfNeeded();
         await shot("selected");
         await layout("selected");
@@ -853,11 +860,15 @@ try {
             .click();
           const modal = task(page, "Server default");
           if (type === "rulebook") {
-            await modal.getByRole("checkbox", { name: option }).check();
             await modal
-              .getByRole("checkbox", { name: "Kraken Hockey League" })
+              .getByRole("radio", { name: option, exact: true })
+              .waitFor();
+            await modal
+              .getByRole("radio", {
+                name: `Kraken Hockey League, then ${option}`,
+                exact: true,
+              })
               .check();
-            await modal.getByText("Comes first").waitFor();
             await shot("combined");
           } else await modal.getByRole("radio", { name: option }).check();
           await modal.getByRole("button", { name: "Save" }).click();
@@ -867,7 +878,6 @@ try {
           .getByRole("switch", {
             name: "USA Hockey",
             checked: true,
-            disabled: true,
           })
           .waitFor();
         await shot("defaults");
