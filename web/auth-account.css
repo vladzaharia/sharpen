@@ -18,10 +18,14 @@
 @media (width < 560px) {
   .auth .site-lockup small {
     max-inline-size: calc(var(--lock-words) - 16px);
-    font: 650 0.8125rem / 1.2 var(--heading);
-    font-stretch: 62%;
-    letter-spacing: -0.02em;
+    font: 650 0.8125rem / 1.1 var(--heading);
+    font-stretch: 78%;
     word-spacing: 0;
+    /* A long club name takes a second line before its letters are narrowed or cut. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
   }
 }
 .auth-me {
@@ -914,6 +918,9 @@ li.me-row {
   }
   .me[data-part="account"] {
     gap: 6px;
+  }
+  .me[data-part="account"] > h1:not(.sr-only) {
+    margin-block-end: 8px;
   }
   .me-group {
     padding-block-start: 18px;

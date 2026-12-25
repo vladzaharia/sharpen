@@ -192,6 +192,17 @@
       max-inline-size: 100px;
     }
   }
+  /* A wide bar is empty before the collar: the name runs on. Beside a pane the collar stands nearer. */
+  @media (min-width: 1280px) {
+    .home-apps .shell-door__name {
+      max-inline-size: 136px;
+    }
+    @container home-page (width < 1099.98px) {
+      .home-apps .shell-door__name {
+        max-inline-size: 108px;
+      }
+    }
+  }
   .home-apps:has(.home-apps__me) .shell-door__head {
     padding-inline-end: calc(
       max(8px, env(safe-area-inset-right)) +
@@ -498,6 +509,42 @@
   }
   .home-apps__hem[data-count="1"] .home-apps__fact > span:has(.ui-segment) {
     justify-content: flex-start;
+  }
+  @media (max-width: 767.98px) {
+    .home-apps__hem[data-count="1"] .home-apps__in > b {
+      font-size: min(calc(min(2.5rem, 14.5cqi) * var(--up, 1)), 26cqi);
+    }
+    .home-apps__hem[data-count="1"]
+      [data-app="dashboard"]
+      .home-apps__in
+      > b {
+      font-size: min(calc(min(2.5rem, 14.5cqi) * var(--up, 1)), 16cqi);
+    }
+  }
+  /* A narrow page gives the words beside a name the room of the margins, so none breaks. */
+  @container home-page (width <= 22em) {
+    .home-apps__hem:not([data-count="1"]) .home-apps__in {
+      gap: 0 8px;
+      padding-inline: 12px;
+    }
+  }
+  /* Large text on a phone: each app says its words under its name. */
+  @container home-page (width <= 15em) {
+    .home-apps__in {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .home-apps__mark {
+      grid-row: 1;
+    }
+    .home-apps__fact {
+      grid-column: 2;
+      justify-items: start;
+      justify-self: start;
+      text-align: start;
+    }
+    .home-apps__fact > span:has(.ui-segment) {
+      justify-content: flex-start;
+    }
   }
   .home-apps__stripe:active .home-apps__in {
     translate: 6px 0;
