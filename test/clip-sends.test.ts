@@ -18,7 +18,7 @@ import type { NumberLink, ReviewedClip } from "../src/team/coaching/video-api";
 import { removeTeamGames } from "../src/team/games";
 import { setMessages } from "../src/team/message";
 import { teamModule } from "../src/team/module";
-import { workshop } from "./helpers";
+import { interaction, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -290,6 +290,49 @@ describe("delivery of a sent clip", () => {
     vi.useRealTimers();
     expect(opened).toBe(1);
     expect(bodies).toEqual([]);
+  });
+
+  it("blocks the sender from the message, only for the player it was sent to", async () => {
+    await send(await clipOf("t-a"));
+    const [notice] = await notices();
+    const buttons = JSON.parse(notice?.message ?? "{}")
+      .components[0].components.flatMap(
+        (part: { components?: unknown[] }) => part.components ?? [],
+      )
+      .map((b: { label: string; custom_id?: string }) => [
+        b.label,
+        b.custom_id,
+      ]);
+    expect(buttons.map(([label]: string[]) => label).sort()).toEqual([
+      "Block sender",
+      "Open clip",
+      "Report",
+    ]);
+    const custom = buttons.find(
+      ([label]: string[]) => label === "Block sender",
+    )[1];
+    const press = (who: Person) => {
+      outbound.mockImplementation(async () => Response.json({ roles: [] }));
+      const {
+        guild_id: _g,
+        member: _m,
+        ...dm
+      } = interaction({
+        id: crypto.randomUUID(),
+        type: 3,
+        data: { custom_id: custom },
+      });
+      return workshop().handleDm({
+        ...dm,
+        user: { id: ids[who], username: who },
+      } as never);
+    };
+    await run((storage) =>
+      storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } }),
+    );
+    expect(JSON.stringify(await press("t-b"))).toContain("Clip changed");
+    expect(JSON.stringify(await press("t-a"))).toContain("Sender blocked");
+    expect(await read("t-a")).not.toHaveProperty("cues");
   });
 });
 

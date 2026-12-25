@@ -9,6 +9,7 @@ import { cannotContact, contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
 import { messagesOn, STILL_HERE } from "../message";
 import { lineupSettings } from "../smartmatch/method";
+import { dmId } from "../sub-messages";
 import type { Evidence } from "./evidence";
 import { reviewEvidence } from "./evidence";
 import { type Finding, isMetric, topics } from "./topics";
@@ -224,8 +225,9 @@ function queue(storage: DurableObjectStorage, id: string) {
         {
           type: 1,
           components: [
-            press("openplan", url.href, { label: "Open clip" }),
-            press("openplan", webUrl(REPORT_ABUSE, ""), { label: "Report" }),
+            press("openclip", url.href),
+            press("block", dmId(guildId, row.id, "clip-block")),
+            press("report", webUrl(REPORT_ABUSE, "")),
           ],
         },
       ],
@@ -234,6 +236,20 @@ function queue(storage: DurableObjectStorage, id: string) {
     startsAt: null,
     module: "team",
   });
+}
+
+/** Who a message's "Block sender" names: only for the player it was sent to. */
+export function clipSender(sql: Sql, discordId: string, id: string) {
+  const row = sql
+    .exec<{ person: string; team: string }>(
+      `SELECT c.sender_person person,c.team_id team FROM clip_sends c
+       JOIN profiles p ON p.person_id=c.person_id WHERE c.id=? AND p.discord_id=?`,
+      id,
+      discordId,
+    )
+    .toArray()[0];
+  if (!row) throw new InputError("Clip changed. Open it again.");
+  return { source: "player" as const, ...row };
 }
 
 /** Asked again as the message leaves: a later block, choice or correction drops it. */
