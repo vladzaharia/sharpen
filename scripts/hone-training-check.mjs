@@ -688,7 +688,9 @@ export function checkNet(capture) {
       .getByRole("radiogroup", { name: "Focus", exact: true })
       .locator('input[value="reset"]');
     await habit.check();
-    await page.locator(".hone-coach", { hasText: "Reset after the save" }).waitFor();
+    await page
+      .locator(".hone-coach", { hasText: "Reset after the save" })
+      .waitFor();
     await button(/^Start /).click();
     await heading("Reset after the save");
     await page.getByText(/full goalie gear$/).waitFor();
