@@ -95,13 +95,17 @@ public class WidgetIntegrationTest {
     }
 
     private static String text(View view, int id) {
-        return ((TextView) view.findViewById(id)).getText().toString();
+        View part = view.findViewById(id);
+        if (part instanceof TextView words) return words.getText().toString();
+        CharSequence words = part.getContentDescription();
+        return words == null ? "" : words.toString();
     }
 
     private static String all(View view) {
         StringBuilder words = new StringBuilder();
         if (view.getContentDescription() != null) words.append(view.getContentDescription());
         if (view instanceof TextView label) words.append(label.getText());
+        else if (view instanceof ImageView && view.getContentDescription() != null) words.append(view.getContentDescription());
         if (view instanceof ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); ++i) words.append(" ").append(all(group.getChildAt(i)));
         }
@@ -178,7 +182,7 @@ public class WidgetIntegrationTest {
             assertFalse(all(plan).contains("My private workout"));
 
             View drill = show(training(DRILL, full));
-            assertEquals("Catch and release", text(drill, R.id.widget_focus));
+            assertEquals("Catch and release 8 min", text(drill, R.id.widget_number));
             assertNotNull(((ImageView) drill.findViewById(R.id.widget_diagram)).getDrawable());
             widget(DRILL, WidgetKind.TRAINING, full, 56, 56, WIDGET_CATEGORY_HOME_SCREEN).reapply(context, drill);
             assertEquals("8 min", text(drill, R.id.widget_number));
@@ -348,11 +352,11 @@ public class WidgetIntegrationTest {
             int spec = View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY);
             card.measure(spec, spec);
             card.layout(0, 0, side, side);
-            TextView main = card.findViewById(R.id.widget_number);
-            assertEquals(stride ? "Midnight blue" : "4 / 12", main.getText().toString().replace('\n', ' '));
-            assertTrue(main.getLineCount() > 0);
-            assertEquals(main.length(), main.getLayout().getLineEnd(main.getLineCount() - 1));
-            assertTrue(main.getLayout().getHeight() <= main.getHeight() + 1);
+            ImageView main = card.findViewById(R.id.widget_number);
+            assertEquals(stride ? "Midnight blue" : "4 / 12", text(card, R.id.widget_number).replace('\n', ' '));
+            // The letters are cut to their own size, so the view must hold them whole.
+            assertTrue(main.getDrawable().getIntrinsicWidth() + main.getPaddingLeft() <= side);
+            assertTrue(main.getDrawable().getIntrinsicHeight() + main.getPaddingBottom() <= side);
             if (!stride) assertTrue(text(card, R.id.widget_note).startsWith("As of "));
         });
     }
@@ -398,8 +402,8 @@ public class WidgetIntegrationTest {
         Sample stale = new Sample(fresh.snapshot(), fresh.elapsed() - 5 * DeviceMessage.MINUTE, 0, 0);
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             View schedule = show(widget(PLAN, WidgetKind.SCHEDULE, fresh, 368, 310, WIDGET_CATEGORY_HOME_SCREEN));
-            assertEquals("Owls at 1", text(schedule, R.id.widget_name));
-            assertEquals("Owls at 2", text(schedule, R.id.widget_text));
+            assertEquals("Owls at 1", text(schedule, R.id.widget_text));
+            assertTrue(all(schedule).contains("Owls at 2"));
             assertTrue(schedule.findViewById(R.id.widget_row).hasOnClickListeners());
             assertEquals("Calendar", text(schedule, R.id.widget_primary));
             assertTrue(GameWidget.teams(context).getString(String.valueOf(PLAN), "").startsWith(SCOPE + ":"));
@@ -420,9 +424,8 @@ public class WidgetIntegrationTest {
                 assertFalse(all(role).contains("Short to start"));
                 assertTrue(all(role).replace('\n', ' ').contains("Check arrivals"));
                 View tiny = show(widget(WORKOUT, WidgetKind.NEXT, stale, 56, 56, WIDGET_CATEGORY_HOME_SCREEN));
-                TextView task = tiny.findViewById(R.id.widget_number);
-                assertEquals(2, task.getMaxLines());
-                assertEquals("Check arrivals", task.getText().toString().replace('\n', ' '));
+                assertEquals(2, text(tiny, R.id.widget_number).split("\n").length);
+                assertEquals("Check arrivals", text(tiny, R.id.widget_number).replace('\n', ' '));
             }
             for (WidgetKind kind : WidgetKind.values()) {
                 View hidden = show(widget(WORKOUT, kind, fresh, 368, 310, WIDGET_CATEGORY_KEYGUARD));

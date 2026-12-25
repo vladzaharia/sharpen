@@ -1,27 +1,40 @@
 package here.sharpen.mobile;
 
-import static here.sharpen.mobile.WidgetBoard.fitted;
+import static here.sharpen.mobile.WidgetBoard.SLOPE;
+import static here.sharpen.mobile.WidgetBoard.letters;
 import static here.sharpen.mobile.WidgetBoard.text;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.text.Spanned;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.RemoteViews;
+import here.sharpen.mobile.WidgetBoard.Lettering;
 import here.sharpen.mobile.WidgetSurface.Action;
+import here.sharpen.mobile.WidgetSurface.Bar;
 import here.sharpen.mobile.WidgetSurface.Figure;
+import here.sharpen.mobile.WidgetSurface.Look;
 import here.sharpen.mobile.WidgetSurface.Page;
 import here.sharpen.mobile.WidgetSurface.Row;
 import here.sharpen.mobile.WidgetSurface.Summary;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.StringJoiner;
 
-/** One native hierarchy per launcher size. All dimensions are dp unless marked sp. */
+/** Place one face on the board for one launcher size. All dimensions are dp unless marked sp. */
 final class WidgetLayout {
+    private static final int BUTTONS = 60;
+    private static final int[] SIGNS = {R.id.widget_name, R.id.widget_focus, R.id.widget_subline, R.id.widget_aside,
+            R.id.widget_note};
+    private static final int[] ICONS = {R.id.widget_name_sign, R.id.widget_focus_sign, R.id.widget_subline_sign,
+            R.id.widget_aside_sign, R.id.widget_note_sign};
+
     private final Context context;
     private final WidgetFeed feed;
-    private final boolean example, training, wide;
-    private final int width, height, accent;
-    private final float scale;
+    private final boolean example, training, wide, tiny;
+    private final int width, height, inset;
+    private final float scale, density;
 
     WidgetLayout(Context context, WidgetFeed feed, boolean example, int width, int height) {
         this.context = context;
@@ -30,326 +43,448 @@ final class WidgetLayout {
         this.width = Math.max(48, width);
         this.height = Math.max(48, height);
         scale = Math.max(1, context.getResources().getConfiguration().fontScale);
+        density = WidgetBoard.density(context);
         training = feed.kind() == WidgetKind.TRAINING;
-        wide = width >= 228 || width >= 166 && height < 82;
-        accent = context.getColor(training ? R.color.widget_lime : R.color.accent);
+        wide = width >= 228;
+        tiny = width < 100 || height < 78;
+        inset = tiny ? 8 : wide ? 18 : 14;
     }
 
-    private int px(int dp) { return Math.round(dp * context.getResources().getDisplayMetrics().density); }
+    private int px(float dp) { return Math.max(0, Math.round(dp * density)); }
+
+    private int color(int id) { return context.getColor(id); }
 
     private RemoteViews layout(int id) { return new RemoteViews(context.getPackageName(), id); }
 
     private static String spoken(CharSequence... lines) {
         StringJoiner words = new StringJoiner(". ");
-        for (CharSequence line : lines) if (line.length() > 0) words.add(line);
+        for (CharSequence line : lines) {
+            if (line.length() > 0) words.add(line.toString().replace('\n', ' '));
+        }
         return words.toString();
     }
 
-    RemoteViews fit(Page page, WidgetBoard next, Bitmap diagram) {
-        boolean standard = next != null && width >= 110 && height >= 78;
-        boolean schedule = feed.kind() == WidgetKind.SCHEDULE;
-        int room = Math.round(height / scale);
-        boolean controls = next == null && page.primary().label() != 0 && width >= 108
-                && room >= (wide ? schedule ? 220 : 148 : 194);
-        int usable = height - (controls ? 52 : 0);
-        int minimum = standard ? width >= 240 ? 150 : 182 : wide ? 94 : training ? 135 : 146;
-        int budget = Math.max(0, usable - Math.round(minimum * scale));
-        List<Row> rows = page.rows();
-        int line = room >= 440 && wide ? 62 : schedule ? 50 : room >= (training ? 332 : 280) && wide ? 44 : 36;
-        int strip = 0;
-        if (next != null && width >= 270 && budget >= 68 && (room < 390 || width >= 520)) {
-            // Allow room between a goalie count and two adjacent deadlines, including
-            // the strip's 8dp side padding. Additional facts continue on their own rows.
-            int columns = BuildConfig.PRODUCT.equals("stride") ? width / 91 : (width - 16) / 112;
-            while (strip < Math.min(columns, rows.size()) && rows.get(strip).key().isEmpty()) strip++;
-            if (strip < 2) strip = 0;
-        }
-        if (strip > 0) budget -= 68;
-        int count = width < 106 || standard && room < 218 ? 0 : Math.min(rows.size() - strip, budget / line);
-        if (standard && strip + count == 0) return next.fit(width, height);
-        int header = usable - count * line - (strip == 0 ? 0 : 68);
+    /** The size in sp at which plain words fit a width in dp. */
+    private float plain(String value, float size, float room) {
+        return value.isEmpty() ? size : Math.min(size, (room / scale - 2) * size / WidgetBoard.plain(value, size));
+    }
+
+    RemoteViews fit(Page page, Look asked, Bitmap diagram) {
+        Look look = asked != null ? asked
+                : new Look(R.color.accent, new int[5], null, null, false, false, page.primary().tap());
         RemoteViews root = layout(R.layout.widget_collection);
-        root.removeAllViews(R.id.widget_header);
-        root.removeAllViews(R.id.widget_lines);
-        if (standard) {
-            RemoteViews top = next.fit(width, header);
-            if (width >= 240) top.setInt(R.id.widget_score, "setBackgroundResource", R.drawable.widget_header_side);
-            root.addView(R.id.widget_header, top);
-            root.setContentDescription(R.id.widget_header, null);
-            if (!example) root.setOnClickPendingIntent(R.id.widget_header, null);
-        } else {
-            root.addView(R.id.widget_header, lead(page, header, controls || count > 0, count, diagram));
-            String description = spoken(page.figure().label(), page.figure().value(), page.figure().note(),
-                    page.summary().title(), page.summary().focus(), page.summary().detail(), page.summary().extra());
-            if (training && feed.training() != null && !feed.training().tier().equals("training")) {
-                description = spoken(context.getString(feed.training().plus()
-                        ? R.string.widget_hone_plus : R.string.widget_hone), description);
-            }
-            root.setContentDescription(example ? R.id.widget_collection : R.id.widget_header, description);
-            if (!example) root.setOnClickPendingIntent(R.id.widget_header, page.primary().tap());
+        clear(root);
+        boolean dates = feed.kind() == WidgetKind.SCHEDULE && !page.rows().isEmpty();
+        float room = height / scale;
+        boolean controls = page.primary().label() != 0 && width >= 108 && room >= (dates && wide ? 220 : wide ? 132 : feed.kind() == WidgetKind.NEXT ? 184 : 194);
+        if (dates && wide) agenda(root, page, controls);
+        else board(root, page, look, diagram, dates, controls);
+
+        Figure figure = page.figure();
+        Summary summary = page.summary();
+        String description = spoken(figure.label(), figure.value(), figure.note(), summary.title(), summary.focus(),
+                summary.detail(), summary.extra());
+        if (training && feed.training() != null && !feed.training().tier().equals("training")) {
+            description = spoken(context.getString(feed.training().plus()
+                    ? R.string.widget_hone_plus : R.string.widget_hone), description);
         }
-        if (!example) root.setOnClickPendingIntent(R.id.widget_lines, schedule ? null : page.primary().tap());
-        if (strip > 0) root.addView(R.id.widget_lines, strip(rows.subList(0, strip)));
-        for (int i = 0; i < count; i++) {
-            root.addView(R.id.widget_lines, row(rows.get(i + strip), line, i + strip == 0));
-        }
+        root.setContentDescription(example ? R.id.widget_collection : R.id.widget_header, description);
+        if (!example) root.setOnClickPendingIntent(R.id.widget_header, look.open());
+
         root.setViewVisibility(R.id.widget_controls, controls ? View.VISIBLE : View.GONE);
         // Reapply can reuse a launcher view after logout or a resize. Clear obsolete targets too.
-        Action primary = schedule && page.secondary() != null ? page.secondary() : page.primary();
-        Action secondary = controls && !schedule && width / scale >= 204 ? page.secondary() : null;
-        int buttonWidth = secondary == null ? width - 30 : (width - 40) / 2;
-        button(root, R.id.widget_primary, controls ? primary : null, buttonWidth);
-        button(root, R.id.widget_secondary, secondary, buttonWidth);
+        Action primary = dates && page.secondary() != null ? page.secondary() : page.primary();
+        Action secondary = controls && !dates && width / scale >= 204 ? page.secondary() : null;
+        boolean aside = beside(controls, secondary, room, look);
+        int start = aside ? Math.round(width * 0.51f) : 14;
+        root.setViewPadding(R.id.widget_controls, px(start), 0, px(14), px(10));
+        int button = (width - start - 14 - (secondary == null ? 0 : 8)) / (secondary == null ? 1 : 2);
+        button(root, R.id.widget_primary, controls ? primary : null, button);
+        button(root, R.id.widget_secondary, secondary, button);
         return root;
     }
 
-    private RemoteViews lead(Page page, int height, boolean below, int count, Bitmap diagram) {
-        boolean tiny = !wide && (height < 84 * scale || width < 85 || width < 100 && height < 158 * scale);
-        RemoteViews panel = layout(tiny ? R.layout.widget_figure : wide ? R.layout.widget_lead : R.layout.widget_stack);
+    /** On a middle size a lone button leaves its left half to the bar or the next times. */
+    private boolean beside(boolean controls, Action secondary, float room, Look look) {
+        return controls && secondary == null && wide && room < 215 && !look.mark();
+    }
+
+    // A launcher keeps the views of the last face, so put every part away first.
+    private void clear(RemoteViews root) {
+        root.removeAllViews(R.id.widget_lines);
+        root.setInt(R.id.widget_lines, "setGravity", Gravity.BOTTOM);
+        root.setViewPadding(R.id.widget_lines, 0, 0, 0, 0);
+        for (int id : new int[]{R.id.widget_paint, R.id.widget_slope, R.id.widget_edge, R.id.widget_diagram, R.id.widget_shirt,
+                R.id.widget_foot, R.id.widget_meter, R.id.widget_timeline}) root.setViewVisibility(id, View.GONE);
+        for (int id : new int[]{R.id.widget_diagram, R.id.widget_shirt, R.id.widget_foot, R.id.widget_meter,
+                R.id.widget_timeline}) root.setImageViewResource(id, 0);
+        root.setContentDescription(R.id.widget_foot, null);
+        letters(root, R.id.widget_label, "", null, 0);
+        letters(root, R.id.widget_number, "", null, 0);
+        for (int i = 0; i < SIGNS.length; ++i) {
+            text(root, SIGNS[i], "", 0);
+            root.setViewVisibility(ICONS[i], View.GONE);
+        }
+        root.setTextViewCompoundDrawablesRelative(R.id.widget_name, 0, 0, 0, 0);
+        root.setViewVisibility(R.id.widget_rail, View.GONE);
+        if (!example) root.setOnClickPendingIntent(R.id.widget_rail, null);
+    }
+
+    private void board(RemoteViews root, Page page, Look look, Bitmap diagram, boolean dates, boolean controls) {
+        Figure figure = page.figure();
+        float room = height / scale;
+        boolean full = tiny || height < 100;
+        int base = controls ? BUTTONS : 0;
+        List<Row> rows = dates ? page.rows().subList(1, page.rows().size()) : page.rows();
+        boolean board = look.board() && diagram != null && wide && !full;
+        Bar bar = full ? null : look.bar();
+
+        // What stands below the edge. The board takes all the height that is left.
+        int line = Math.round((dates ? 44 : 34) * Math.min(scale, 1.4f)), cells = 0, count = 0, strip = 0, thick = 0;
+        int margin = 14 + (controls ? 0 : 10), line0 = board ? Math.round(26 * Math.min(scale, 1.3f)) : 0;
+        boolean large = room >= (wide ? 215 : 170) && !look.mark();
+        if (large) {
+            int space = height - base - margin - line0 - Math.round((wide ? 150 : 104) * Math.min(scale, 1.2f));
+            int columns = Math.min(3, (int) (width / scale / 100));
+            while (wide && cells < Math.min(columns, rows.size()) && rows.get(cells).key().isEmpty()
+                    && !rows.get(cells).value().isEmpty()) cells++;
+            strip = Math.round(18 * scale + 36);
+            if (cells < 2 || space < strip) cells = strip = 0;
+            space -= strip;
+            if (bar != null && space >= 36) thick = wide ? 36 : 29;
+            space -= thick;
+            count = Math.min(rows.size() - cells, Math.max(0, space) / line);
+            large = cells + count + thick + line0 > 0;
+        }
+        int below = large ? margin + line0 + strip + thick + count * line : 0;
+        int field = full ? height : large || controls ? height - base - below
+                : height - (wide ? 34 : height >= 150 ? 50 : 36);
+
+        // The paint, its slope and the drill on the ice.
+        boolean trouble = look.paint() == R.color.widget_ground;
+        int paint = color(trouble && full ? R.color.widget_trouble : look.paint());
+        boolean dark = trouble && !full || look.paint() == R.color.widget_quiet;
+        int ink = color(dark ? R.color.widget_snow : R.color.widget_ink), lit = trouble ? color(R.color.widget_trouble) : paint;
+        root.setViewPadding(R.id.widget_figure, 0, 0, 0, px(height - field));
+        root.setViewVisibility(R.id.widget_paint, View.VISIBLE);
+        root.setImageViewResource(R.id.widget_paint, full ? R.drawable.widget_board_full : R.drawable.widget_board);
+        root.setInt(R.id.widget_paint, "setColorFilter", paint);
+        root.setInt(R.id.widget_slope, "setColorFilter", paint);
+        root.setViewVisibility(R.id.widget_slope, full ? View.GONE : View.VISIBLE);
+        if (trouble && !full) {
+            root.setViewVisibility(R.id.widget_edge, View.VISIBLE);
+            root.setViewPadding(R.id.widget_edge, 0, 0, 0, px(height - field - width * 0.021f));
+        }
+        if (board) {
+            box(root, R.id.widget_diagram, 0, 0, 0, height - field);
+            root.setImageViewBitmap(R.id.widget_diagram, WidgetBoard.diagram(context, diagram, width, field));
+            Lettering strap = WidgetBoard.strap(context, look.foot(), (field > 150 ? 17 : 15) * Math.min(scale, 1.3f), inset,
+                    width * 0.9f);
+            root.setViewVisibility(R.id.widget_number, View.VISIBLE);
+            root.setImageViewBitmap(R.id.widget_number, strap.image());
+            root.setContentDescription(R.id.widget_number, look.foot().title() + " " + look.foot().value());
+            root.setInt(R.id.widget_number, "setColorFilter", 0);
+            root.setViewPadding(R.id.widget_number, 0, 0, 0, px(height - field + 12));
+        } else words(root, page, look, diagram, field, count * line >= 60, large, controls, ink);
+
+        // The bar, the times and the rows.
+        boolean aside = beside(controls, width / scale >= 204 ? page.secondary() : null, room, look);
+        boolean sloped = !large && !controls && !full;
+        int wideBar = aside ? Math.round(width * 0.51f) - inset - 12 : width - 2 * inset;
+        if (bar != null && (large ? thick > 0 : sloped || aside)) {
+            int id = bar.progress() ? R.id.widget_meter : R.id.widget_timeline, high = wide && !sloped ? 22 : 15;
+            float under = large ? base + (controls ? 0 : 10) + strip + count * line + 14
+                    : aside ? 23 : (height - field - high) / 2f + inset * SLOPE;
+            root.setViewVisibility(id, View.VISIBLE);
+            root.setImageViewBitmap(id, WidgetBoard.bar(context, bar, wideBar, high, lit, sloped));
+            root.setViewPadding(id, px(inset), 0, 0, px(under));
+        } else if (sloped || aside || board && large) {
+            List<Row> pieces = pieces(page, look, board);
+            float size = 15 * Math.min(scale, 1.3f);
+            Lettering foot = WidgetBoard.foot(context, pieces, size, lit, color(R.color.widget_snow), wideBar, sloped);
+            float at = sloped ? (height - field - size * 0.96f) / 2 + inset * SLOPE
+                    : board && large ? base + (controls ? 0 : 10) + strip + count * line + line0 * 0.4f : 29;
+            root.setViewVisibility(R.id.widget_foot, View.VISIBLE);
+            root.setImageViewBitmap(R.id.widget_foot, foot.image());
+            StringJoiner said = new StringJoiner(". ");
+            for (Row piece : pieces) said.add((piece.title() + " " + piece.value()).trim());
+            root.setContentDescription(R.id.widget_foot, said.toString());
+            root.setViewPadding(R.id.widget_foot, px(inset), 0, 0, px(at - foot.below() / density));
+        }
+        int picture = 0;
+        if (diagram != null && !board && large && count * line >= 60) {
+            int high = Math.min(110, count * line - 12);
+            picture = Math.min(Math.round(width * 0.36f), high * diagram.getWidth() / diagram.getHeight());
+            box(root, R.id.widget_diagram, width - inset - picture, height - base - 6 - (controls ? 0 : 10) - high, inset,
+                    base + 6 + (controls ? 0 : 10));
+            root.setImageViewBitmap(R.id.widget_diagram, WidgetBoard.picture(context, diagram, picture, high));
+            picture += 10;
+        }
+        root.setViewPadding(R.id.widget_lines, 0, 0, px(picture), controls ? 0 : px(10));
+        if (cells > 0) root.addView(R.id.widget_lines, strip(rows.subList(0, cells), strip));
+        for (int i = cells; i < cells + count; i++) {
+            root.addView(R.id.widget_lines, dates ? appointment(rows.get(i), line, width) : row(rows.get(i), line, width - picture));
+        }
+    }
+
+    /** Lay a picture into the bottom right corner of a box measured from the sides. */
+    private void box(RemoteViews root, int id, float left, float top, float right, float bottom) {
+        root.setViewVisibility(id, View.VISIBLE);
+        root.setViewPadding(id, px(left), px(top), px(right), px(bottom));
+    }
+
+    private List<Row> pieces(Page page, Look look, boolean board) {
+        List<Row> pieces = new ArrayList<>();
+        Summary summary = page.summary();
+        if (board) {
+            pieces.add(new Row("", summary.title(), "", null, look.icons()[0]));
+            if (!summary.detail().isEmpty()) pieces.add(new Row("", summary.detail(), "", null, look.icons()[2]));
+            if (!summary.extra().isEmpty()) pieces.add(new Row("", summary.extra(), "", null, look.icons()[3]));
+            return pieces;
+        }
+        if (wide) {
+            for (Row row : page.rows()) {
+                if (row.key().isEmpty() && !row.value().isEmpty()) pieces.add(new Row(row.title(), row.value()));
+            }
+        }
+        if (pieces.isEmpty()) {
+            pieces.add(look.foot() != null ? look.foot() : new Row("", summary.title(), "", null, look.icons()[0]));
+        }
+        return pieces;
+    }
+
+    /** The big word with its line above, and as many signs as leave it large. */
+    private void words(RemoteViews root, Page page, Look look, Bitmap diagram, int field, boolean listed, boolean large,
+            boolean controls, int ink) {
         Figure figure = page.figure();
         Summary summary = page.summary();
-        int size = wide ? Math.round((width - 16) * 0.42f) : width;
-        int available = Math.round(height / scale);
-        if (!wide && feed.kind() == WidgetKind.SCHEDULE && feed.game() != null) {
-            figure = new Figure(GameTime.format(feed.game(), feed.game().start(), "EEE, MMM d"), summary.focus(), "");
-            summary = new Summary(summary.title(), summary.detail(), summary.extra(), "");
-        }
-        if (training && page.primary().label() == R.string.widget_drill_list && (!wide || available < 148)) {
-            summary = new Summary(summary.title(), "", "", "");
-        }
-        if (training && count == 0 && !page.rows().isEmpty() && feed.training() != null
-                && feed.training().ice() != null && page.primary().label() == R.string.widget_open_plan) {
-            String first = context.getString(R.string.widget_first, feed.training().ice().drills().get(0));
-            summary = new Summary(summary.title(), summary.focus(),
-                    summary.detail().isEmpty() ? first : summary.detail(), summary.detail().isEmpty() ? "" : first);
-        }
-        if (!wide && !tiny && available < 146) {
-            if (feed.kind() == WidgetKind.TEAM && feed.game() != null && feed.game().captain()
-                    && figure.total() > 0) {
-                String here = context.getResources().getQuantityString(R.plurals.team_here, figure.progress(),
-                        figure.progress(), figure.total());
-                figure = new Figure("", WidgetSurface.suffix(figure.progress(),
-                        here.substring(String.valueOf(figure.progress()).length())), figure.note());
-            } else if (figure.sweater() != 0 || training && figure.total() == 0) {
-                if (training && !figure.note().isEmpty()) {
-                    String group = summary.focus().isEmpty() ? figure.note() : figure.note() + " · " + summary.focus();
-                    if (!summary.focus().isEmpty() && fitted(group, 14, (width - 24) / scale, true) < 10) {
-                        group = summary.focus();
-                    }
-                    summary = new Summary(summary.title(), group, summary.detail(), summary.extra());
-                }
-                figure = new Figure(figure.label(), figure.value(), "", figure.sweater(), 0, 0);
-            }
-        }
-        // On the smallest face use the available height for the complete dose.
-        // The full summary and its observation time remain available to TalkBack.
-        if (tiny && training && figure.total() > 0) {
-            figure = new Figure(figure.label(), figure.value(), "", 0, figure.progress(), figure.total());
-        }
-        boolean jersey = feed.kind() == WidgetKind.TEAM && feed.game() != null
-                && !feed.game().captain() && !figure.label().isEmpty();
-        if (jersey && (tiny || available < 60)) {
-            figure = new Figure(figure.label(), figure.value(), "", tiny ? 0 : figure.sweater(), 0, 0);
-        }
-        int shape;
-        if (tiny) shape = training ? R.drawable.widget_lime_score_full : R.drawable.widget_score_full;
-        else if (!wide) shape = training ? R.drawable.widget_lime_score_top : R.drawable.widget_score_top;
-        else if (below) shape = training ? R.drawable.widget_lime_header_side : R.drawable.widget_header_side;
-        else shape = training ? R.drawable.widget_lime_score_side : R.drawable.widget_score_side;
-        panel.setInt(R.id.widget_figure, "setBackgroundResource", shape);
-        if (wide && training) panel.setImageViewResource(R.id.widget_slant, R.drawable.widget_lime_cut);
-        int inset = size < 94 ? 5 : size < 145 ? 9 : 14;
-        int end = wide ? 3 : inset;
-        // Keep text away from the rounded corners without squeezing the main number.
-        boolean cell = tiny && size < 94;
-        int edge = !wide ? (cell ? 6 : 4) : available >= 150 ? 12 : available >= 100 ? 7 : 4;
-        if (wide && available > 210) edge += Math.round((available - 210) * scale / 2);
-        int space = size - inset - end;
-        panel.setViewPadding(R.id.widget_figure, px(inset), px(edge), px(end), px(edge));
-        int label = available < 80 ? 12 : !wide && available < 185 ? 13
-                : size >= 210 && available >= 149 ? 21 : size >= 132 ? 17 : 14;
-        if (available < 53) label = Math.max(6, Math.min(label, (available - 8) / 3));
-        if (cell && height < 70 && !figure.note().isEmpty()) label = Math.min(label, 10);
-        boolean sweater = figure.sweater() != 0 && available >= (wide ? 152 : 256);
-        int badge = !sweater && !tiny && space > 77 ? figure.sweater() : 0;
-        panel.setTextViewCompoundDrawablesRelative(R.id.widget_label, badge, 0, 0, 0);
-        text(panel, R.id.widget_label, figure.label(), fitted(figure.label(), label,
-                (space - (badge == 0 ? 0 : 20)) / scale, true));
-        CharSequence value = figure.value();
-        if (jersey && figure.sweater() == 0) {
-            String color = jerseyName(value.toString(), space / scale);
-            if (color.isEmpty()) {
-                value = context.getString(R.string.widget_team);
-                panel.setViewVisibility(R.id.widget_label, View.GONE);
-            } else value = color;
-        }
-        if (training && figure.total() > 0 && value.toString().matches("[1-9][0-9]{0,3} .{1,11}")) {
-            // Keep the qualifier in the same TextView as its number.
-            int split = value.toString().indexOf(' ');
-            value = WidgetSurface.suffix(Integer.parseInt(value.toString().substring(0, split)),
-                    value.toString().substring(split));
-        }
-        boolean wrapped = value.toString().contains("\n");
-        boolean paragraph = figure.label().isEmpty() && value instanceof String && value.toString().contains(" ");
-        if (paragraph && !wrapped) {
-            String task = value.toString();
-            int split = task.lastIndexOf(' ');
-            value = task.substring(0, split) + "\n" + task.substring(split + 1);
-        }
-        int lines = wrapped || paragraph ? 2 : 1;
-        if (training && figure.total() > 0 && value.length() > 12) {
-            // Keep both sides of a repetition or hold together whenever a full dose fits.
-            lines = available >= 100 ? 3 : 2;
-            if (tiny && fitted(value.toString(), 14, space * lines / scale, true) < 7) {
-                value = figure.label();
-                panel.setViewVisibility(R.id.widget_label, View.GONE);
-            }
-        }
-        panel.setInt(R.id.widget_number, "setMaxLines", lines);
-        text(panel, R.id.widget_number, value, 0);
-        text(panel, R.id.widget_note, figure.note(), fitted(figure.note(), label - 1, space / scale, false));
-        panel.setViewVisibility(R.id.widget_shirt, sweater ? View.VISIBLE : View.GONE);
-        panel.setImageViewResource(R.id.widget_shirt, sweater ? figure.sweater() : 0);
-        boolean bar = figure.total() > 0 && space >= 74 && available >= (wide ? 104 : 210);
-        panel.setViewVisibility(R.id.widget_meter, bar ? View.VISIBLE : View.GONE);
-        if (bar) panel.setImageViewBitmap(R.id.widget_meter,
-                WidgetBoard.rail(context, figure.progress(), figure.total(), px(space), px(2)));
-        else panel.setImageViewResource(R.id.widget_meter, 0);
-        if (!tiny) summary(panel, summary, wide ? width - size - 16 : width, available);
-        if (wide && diagram != null && available >= (summary.extra().isEmpty() ? summary.detail().isEmpty() ? 121 : 148 : 180)
-                && (page.primary().label() != R.string.widget_drill_list || available >= 148)) {
-            panel.setViewPadding(R.id.widget_summary, px(5), px(10), px(12), px(6));
-            panel.setImageViewBitmap(R.id.widget_diagram, diagram);
-            panel.setViewVisibility(R.id.widget_diagram, View.VISIBLE);
-        }
-        return panel;
-    }
+        boolean sentence = look.paint() == R.color.widget_quiet;
+        float top = tiny ? 6 : field < 110 ? 10 : 14, size = tiny ? 10 : 15, gap = tiny ? 1 : 5;
+        float each = size * 1.17f * scale + gap;
 
-    // Never suggest a different sweater by showing just part of a custom name.
-    private String jerseyName(String name, float room) {
-        float best = fitted(name, 16, room, true);
-        if (best >= 16) return name;
-        String chosen = name;
-        for (int i = name.indexOf(' '); i > 0; i = name.indexOf(' ', i + 1)) {
-            String first = name.substring(0, i).trim();
-            String last = name.substring(i + 1).trim();
-            float fit = Math.min(fitted(first, 16, room, true), fitted(last, 16, room, true));
-            if (fit > best) {
-                best = fit;
-                chosen = first + "\n" + last;
-            }
+        // A jersey, or the app's mark where there is no plan.
+        int shirt = tiny || height < 100 ? 0 : look.mark() ? R.drawable.widget_mark : figure.sweater(), side = 0;
+        if (shirt != 0) {
+            side = look.mark() ? wide ? 44 : 30 : wide ? Math.min(100, Math.round(field - width * SLOPE - 18)) : 42;
+            float high = wide && !look.mark() ? (field - width * SLOPE - side) / 2 + 2 : top;
+            box(root, R.id.widget_shirt, width - inset - side, high, inset, height - high - side);
+            root.setImageViewResource(R.id.widget_shirt, shirt);
         }
-        return best >= 5 ? chosen : "";
-    }
 
-    private void summary(RemoteViews panel, Summary summary, int side, int height) {
-        int edge = wide ? 0 : 5;
-        panel.setViewPadding(R.id.widget_summary, px(wide ? 5 : 12), px(edge), px(12), px(edge));
-        int space = side - (wide ? 17 : 24);
-        float room = space / scale;
-        int font = !wide && height < 175 ? 14 : room > 218 && height >= 145 ? 24 : room > 192 ? 19 : room > 135 ? 16 : 14;
-        String title = summary.title();
-        float nameRoom = (space - 23) / scale;
-        if (training && feed.training() != null) {
-            var team = feed.training();
-            int mark = team.plus() ? R.drawable.widget_hone_plus
-                    : team.tier().equals("hone") ? R.drawable.widget_hone : 0;
-            float markSpace = (team.plus() ? 31 : 21) / scale;
-            if (mark != 0 && height >= 86 && fitted(title, font, nameRoom - markSpace, true) >= 11) {
-                nameRoom -= markSpace;
-            } else mark = 0;
-            panel.setTextViewCompoundDrawablesRelative(R.id.widget_name, R.drawable.widget_mark, 0, mark, 0);
+        String[] lines = {summary.title(), summary.focus(), summary.detail(), summary.extra(), figure.note()};
+        boolean footed = !large && !controls && !tiny && height >= 100 && !wide && look.bar() == null && look.foot() == null;
+        List<Integer> signs = new ArrayList<>();
+        boolean counted = look.bar() != null && look.bar().progress();
+        for (int i : tiny ? counted ? new int[]{4} : new int[0] : wide ? new int[]{0, 1, 4, 2, 3} : new int[]{4, 0, 1, 2, 3}) {
+            if (!lines[i].isEmpty() && !(footed && i == 0)) signs.add(i);
         }
+        float shirtRoom = shirt != 0 && !look.mark() && wide ? side + 12 : 0, signRoom = wide
+                ? Math.max(120, width * 0.5f - shirtRoom / 2) : width - 2 * inset - (tiny ? 0 : 24);
+        if (shirt != 0 && !wide) signs.clear();
+        var team = training ? feed.training() : null;
+        int mark = team == null || tiny ? 0 : team.plus() ? R.drawable.widget_hone_plus
+                : team.tier().equals("hone") ? R.drawable.widget_hone : 0;
         if (!training && feed.game() != null && !feed.game().team().isEmpty()
-                && fitted(title, font, nameRoom, true) < font - 2) title = feed.game().team();
-        text(panel, R.id.widget_name, title, Math.max(10, fitted(title, font, nameRoom, true)));
-        boolean focus = height >= (wide ? 46 : 109);
-        int emphasis = feed.kind() == WidgetKind.SCHEDULE && wide ? 26 : font + 1;
-        text(panel, R.id.widget_focus, focus ? summary.focus() : "",
-                Math.max(Math.min(8, 12 / scale), fitted(summary.focus(), emphasis, room, true)));
-        panel.setTextColor(R.id.widget_focus, accent);
-        boolean detail = height >= (wide ? 78 : 146);
-        String subline = fitDate(summary.detail(), room);
-        text(panel, R.id.widget_subline, detail ? subline : "",
-                Math.max(8, fitted(subline, font - 1, room, false)));
-        boolean extra = height >= (wide ? 105 : 188);
-        String aside = fitDate(summary.extra(), room);
-        text(panel, R.id.widget_aside, extra ? aside : "",
-                Math.max(8, fitted(aside, font - 1, room, false)));
+                && plain(lines[0], size, signRoom) < 11) lines[0] = feed.game().team();
+        float[] sizes = new float[5], wides = new float[5];
+        for (int i : signs) {
+            float marked = i == 0 && mark != 0 ? 36 : 0;
+            sizes[i] = Math.max(tiny ? 5 : 11, plain(lines[i], size, signRoom - marked));
+            wides[i] = Math.min(signRoom, WidgetBoard.plain(lines[i], sizes[i]) * scale + marked) + (tiny ? 0 : 24);
+        }
+
+        // A drill's diagram stands under the signs when there is no list for it to stand beside.
+        int picture = 0;
+        if (diagram != null && !listed && wide) {
+            int high = Math.min(120, Math.round(field - width * SLOPE - top - signs.size() * each - 18));
+            if (high >= 48) {
+                picture = Math.min(Math.round(width * 0.4f), high * diagram.getWidth() / diagram.getHeight());
+                box(root, R.id.widget_diagram, width - inset - picture, 0, inset, height - field + width * SLOPE + 6);
+                root.setImageViewBitmap(R.id.widget_diagram, WidgetBoard.picture(context, diagram, picture, high));
+                picture += 10;
+            }
+        }
+
+        CharSequence value = figure.value();
+        float room = width - 2 * inset - picture - shirtRoom;
+        float bottom = tiny ? 8 : !wide ? 14 : Math.max(15, Math.min(22, field * 0.11f));
+        float space = tiny ? 4 : !wide ? 7 : large ? 11 : 8, lede = 0, head = 0, ledeWide = 0;
+        if (!figure.label().isEmpty()) {
+            float widest = WidgetBoard.largest(context, figure.label(), room, false);
+            lede = Math.min((tiny ? 11 : !wide ? 16 : field > 150 ? 21 : 17) * Math.min(scale, 1.3f), widest);
+            ledeWide = lede * room / widest;
+            head = lede * 0.7f + space;
+        }
+        float most = sentence ? 25 * Math.min(scale, 1.2f) : Math.min(116, field * (tiny ? 0.8f : wide ? 0.66f : 0.56f));
+        List<CharSequence> ways = new ArrayList<>(List.of(value));
+        if (!(value instanceof Spanned) && value.toString().indexOf('\n') < 0) {
+            String all = value.toString();
+            for (int i = all.indexOf(' '); i > 0; i = all.indexOf(' ', i + 1)) {
+                ways.add(all.substring(0, i) + "\n" + all.substring(i + 1));
+            }
+        }
+        float[] limits = new float[ways.size()], spans = new float[ways.size()];
+        float free = 0;
+        for (int i = 0; i < limits.length; ++i) {
+            float widest = WidgetBoard.largest(context, ways.get(i), room, !sentence);
+            spans[i] = room / widest;
+            float high = field - bottom - head - (tiny ? 4 : 8) - inset * SLOPE;
+            limits[i] = Math.max(6, Math.min(Math.min(most, widest), high / (cap(ways.get(i)) + spans[i] * SLOPE)));
+            free = Math.max(free, limits[i]);
+        }
+        int kept = signs.size(), way = 0;
+        float chosen = 0;
+        for (; kept >= 0; --kept) {
+            // The signs stand on the paint, clear of the slope below them.
+            float edge = tiny || height < 100 ? field : field - (width - inset - shirtRoom) * SLOPE;
+            if (kept > 0 && !tiny && top + kept * each > edge - 3) continue;
+            float reach = shirt != 0 && !wide || look.mark() ? side : 0;
+            float down = top + (reach > 0 ? side : kept * each);
+            for (int i = 0; i < kept; ++i) reach = Math.max(reach, wides[signs.get(i)]);
+            float left = reach == 0 ? Float.MAX_VALUE : width - inset - shirtRoom - reach - 8;
+            for (int i = 0; i < limits.length; ++i) {
+                for (float part = 1; part > 0.3f; part -= 0.04f) {
+                    float now = limits[i] * part, end = inset + now * spans[i], cap = now * cap(ways.get(i));
+                    boolean clear = end < left || field - bottom - cap - end * SLOPE >= down + 2;
+                    float ledeEnd = inset + ledeWide;
+                    clear &= lede == 0 || ledeEnd < left || field - bottom - cap - head - ledeEnd * SLOPE >= down + 2;
+                    if (!clear) continue;
+                    if (now > chosen * 1.08f) {
+                        chosen = now;
+                        way = i;
+                    }
+                    break;
+                }
+            }
+            if (chosen >= free * (tiny ? 0.3f : 0.55f)) break;
+            if (kept > 0) chosen = 0;
+        }
+        kept = Math.max(0, kept);
+        if (chosen == 0) chosen = limits[0] * 0.6f;
+
+        float baseline = height - field + inset * SLOPE + bottom;
+        Lettering word = WidgetBoard.lettering(context, ways.get(way), chosen, !sentence, bottom, true);
+        letters(root, R.id.widget_number, ways.get(way), word, ink);
+        root.setViewPadding(R.id.widget_number, px(inset), 0, 0, px(baseline - word.below() / density));
+        if (lede > 0) {
+            Lettering over = WidgetBoard.lettering(context, figure.label(), lede, false, space, true);
+            letters(root, R.id.widget_label, figure.label(), over, ink);
+            root.setViewPadding(R.id.widget_label, px(inset), 0, 0,
+                    px(baseline + chosen * cap(ways.get(way)) + space - over.below() / density));
+        }
+        root.setViewPadding(R.id.widget_signs, px(width - inset - shirtRoom - signRoom - (tiny ? 0 : 24)), px(top),
+                px(inset + shirtRoom), 0);
+        for (int n = 0; n < kept; ++n) {
+            int i = signs.get(n);
+            text(root, SIGNS[i], lines[i], sizes[i]);
+            root.setTextColor(SIGNS[i], ink);
+            root.setViewPadding(SIGNS[i], 0, px(gap / 2), 0, px(gap / 2));
+            if (!tiny && look.icons()[i] != 0) {
+                root.setViewVisibility(ICONS[i], View.VISIBLE);
+                root.setImageViewResource(ICONS[i], look.icons()[i]);
+                root.setInt(ICONS[i], "setColorFilter", ink);
+            }
+            if (i == 0) root.setTextViewCompoundDrawablesRelative(R.id.widget_name, 0, 0, mark, 0);
+        }
     }
 
-    private String fitDate(String value, float room) {
-        if (feed.kind() != WidgetKind.TEAM || feed.game() == null || room >= 116) return value;
-        boolean use24 = android.text.format.DateFormat.is24HourFormat(context);
-        return value.equals(GameTime.widgetDate(feed.game(), true, false, use24))
-                ? GameTime.widgetDate(feed.game(), true, true, use24) : value;
+    private static float cap(CharSequence value) {
+        return WidgetBoard.CAP + (value.toString().indexOf('\n') < 0 ? 0 : 0.82f);
     }
 
-    private RemoteViews strip(List<Row> rows) {
+    /** The coming plans, one row each, with the calendar at the side or below. */
+    private void agenda(RemoteViews root, Page page, boolean controls) {
+        int base = controls ? BUTTONS : 0, space = height - base - 8;
+        int least = Math.round(49 * Math.min(scale, 1.35f));
+        int count = Math.max(1, Math.min(page.rows().size(), space / least));
+        int line = Math.max(Math.min(least, space), Math.min(Math.round(least * 1.2f), space / count));
+        int rail = controls ? 0 : 64;
+        root.setInt(R.id.widget_lines, "setGravity", Gravity.TOP);
+        root.setViewPadding(R.id.widget_lines, 0, px(4), px(rail), 0);
+        for (int i = 0; i < count; ++i) root.addView(R.id.widget_lines, appointment(page.rows().get(i), line, width - rail));
+        if (rail == 0) return;
+        String label = context.getString(R.string.calendar);
+        text(root, R.id.widget_rail, label, plain(label, 13, rail - 4));
+        root.setViewPadding(R.id.widget_rail, 0, px(height / 2f - 20), 0, 0);
+        if (!example) root.setOnClickPendingIntent(R.id.widget_rail, page.secondary().tap());
+    }
+
+    private RemoteViews strip(List<Row> rows, int height) {
         RemoteViews strip = layout(R.layout.widget_strip);
         strip.removeAllViews(R.id.widget_strip);
+        strip.setViewPadding(R.id.widget_strip, px(inset), 0, px(6), px(8));
+        float cell = (width - inset - 6f) / rows.size() - 10;
         for (Row row : rows) {
             RemoteViews fact = layout(R.layout.widget_fact);
-            fact.setTextViewText(R.id.widget_fact_label, row.title());
-            fact.setTextViewText(R.id.widget_fact_value, row.value());
+            text(fact, R.id.widget_fact_label, row.title(), plain(row.title(), 13, cell));
+            float size = Math.min(25, WidgetBoard.largest(context, row.value(), cell, true));
+            letters(fact, R.id.widget_fact_value, row.value(),
+                    WidgetBoard.lettering(context, row.value(), size, true, 6, false), color(R.color.widget_snow));
             fact.setContentDescription(R.id.widget_fact, spoken(row.title(), row.value()));
             strip.addView(R.id.widget_strip, fact);
         }
         return strip;
     }
 
-    private RemoteViews row(Row row, int height, boolean first) {
-        if (feed.kind() == WidgetKind.SCHEDULE && width / scale < 225) {
-            RemoteViews appointment = layout(R.layout.widget_appointment);
-            String title = row.title();
-            if (!feed.game().team().isEmpty() && title.startsWith(feed.game().team() + " ")) {
-                title = title.substring(feed.game().team().length() + 1);
-            }
-            text(appointment, R.id.widget_text, title, Math.min(16, 18 / scale));
-            text(appointment, R.id.widget_metric, row.key() + " · " + row.value(), 0);
-            appointment.setContentDescription(R.id.widget_row, spoken(row.key(), row.title(), row.value()));
-            if (!example) appointment.setOnClickPendingIntent(R.id.widget_row, row.tap());
-            return appointment;
+    private RemoteViews appointment(Row row, int height, int width) {
+        RemoteViews item = layout(R.layout.widget_appointment);
+        boolean narrow = width / scale < 200;
+        String[] date = row.key().split("\n", 2);
+        String title = row.title();
+        String team = feed.game().team();
+        if (narrow && !team.isEmpty() && title.startsWith(team + " ")) title = title.substring(team.length() + 1);
+        float edge = Math.max(0, (height - 36 * Math.min(scale, 1.35f)) / 2), size = 20 * Math.min(scale, 1.2f);
+        item.setViewPadding(R.id.widget_row, px(inset - 2), px(edge), px(inset - 2), px(edge));
+        item.setViewVisibility(R.id.widget_date, narrow ? View.GONE : View.VISIBLE);
+        item.setImageViewResource(R.id.widget_row_sign, row.icon());
+        item.setInt(R.id.widget_row_sign, "setColorFilter", color(R.color.widget_soft));
+        float room = width - 2 * inset - 21;
+        if (narrow) {
+            letters(item, R.id.widget_metric, "", null, 0);
+            String when = date[1] + " · " + row.value();
+            text(item, R.id.widget_when, when, plain(when, 13, room));
+        } else {
+            float day = Math.min(size, WidgetBoard.largest(context, date[1].replace(" ", "  "), 52, true));
+            letters(item, R.id.widget_key, date[1], WidgetBoard.lettering(context, date[1].replace(" ", "  "), day, true, 5, false),
+                    color(R.color.widget_snow));
+            text(item, R.id.widget_day, date[0], plain(date[0], 12, 54));
+            text(item, R.id.widget_when, "", 0);
+            Lettering time = WidgetBoard.lettering(context, row.value(), size, true, 5, false);
+            letters(item, R.id.widget_metric, row.value(), time, color(R.color.widget_snow));
+            room -= 58 + 8 + time.image().getWidth() / density;
         }
+        text(item, R.id.widget_text, title, Math.max(12, plain(title, 15, room)));
+        item.setContentDescription(R.id.widget_row, spoken(row.key(), row.title(), row.value()));
+        if (!example) item.setOnClickPendingIntent(R.id.widget_row, row.tap());
+        return item;
+    }
+
+    private RemoteViews row(Row row, int height, int width) {
         RemoteViews item = layout(R.layout.widget_row);
-        int padding = (height - 26) / 2;
-        int edge = width < 170 ? 9 : 14;
-        item.setViewPadding(R.id.widget_row, px(edge), px(padding), px(edge), px(first ? padding : padding - 1));
-        float space = (width - 2 * edge) / scale;
-        int max = Math.min(height >= 56 ? 21 : width >= 320 ? 18 : 15, (int) (20 / scale));
-        if (training && space < 174) max = Math.min(max, 12);
-        float share = (space - 16) / 2;
-        // Account for both wrap-content labels and their margins in widget_row.
-        // Keep the actual equipment, drill or deadline readable on narrow launchers.
-        float keySize = fitted(row.key(), max, share, true);
-        float valueSize = fitted(row.value(), max, share, true);
-        float keyWidth = row.key().isEmpty() ? 0 : WidgetBoard.measured(row.key(), keySize, true) + 9;
-        float valueWidth = row.value().isEmpty() ? 0 : WidgetBoard.measured(row.value(), valueSize, true) + 7;
-        boolean duration = training && !row.value().isEmpty();
-        int textSize = duration && space < 202 ? Math.min(max, 13) : max;
-        float remaining = space - keyWidth - valueWidth;
-        boolean tight = fitted(row.title(), textSize, remaining, false) < 11;
-        boolean hideValue = tight && duration;
-        boolean hideKey = tight && training && row.key().equals(context.getString(R.string.widget_equipment));
-        if (hideValue) remaining += valueWidth;
-        if (hideKey) remaining += keyWidth;
-        text(item, R.id.widget_key, hideKey ? "" : row.key(), keySize);
-        item.setTextColor(R.id.widget_key, accent);
-        text(item, R.id.widget_metric, hideValue ? "" : row.value(), valueSize);
-        float minimum = Math.min(11, 14 / scale);
-        text(item, R.id.widget_text, row.title(), Math.max(minimum, fitted(row.title(), textSize, remaining, false)));
+        float padding = (height - 26) / 2f, room = width - 2 * inset;
+        item.setViewPadding(R.id.widget_row, px(inset), px(padding), px(inset), px(padding - 1));
+        String key = row.key(), value = row.value();
+        float size = share(row.title(), key, value, room);
+        // Keep the drill or the equipment readable on a narrow launcher.
+        if (size < 11 && training && key.equals(context.getString(R.string.widget_equipment))) key = "";
+        size = share(row.title(), key, value, room);
+        if (size < 11 && training) value = "";
+        size = Math.max(9, share(row.title(), key, value, room));
+        text(item, R.id.widget_key, key, size);
+        text(item, R.id.widget_metric, value, size);
+        text(item, R.id.widget_text, row.title(), size);
         item.setContentDescription(R.id.widget_row, spoken(row.key(), row.title(), row.value()));
         if (!example && row.tap() != null) item.setOnClickPendingIntent(R.id.widget_row, row.tap());
         return item;
     }
 
+    private float share(String title, String key, String value, float room) {
+        return plain(key + title + value, 15, room - (key.isEmpty() ? 0 : 10) - (value.isEmpty() ? 0 : 8));
+    }
+
     private void button(RemoteViews root, int id, Action action, int space) {
         String label = action == null ? "" : context.getString(action.label());
-        text(root, id, label, fitted(label, 16, space / scale, true));
-        if (training) {
-            root.setInt(id, "setBackgroundResource", R.drawable.widget_lime_action);
-            root.setTextColor(id, accent);
-        }
+        text(root, id, label, plain(label, 15, space - 8));
         if (!example) root.setOnClickPendingIntent(id, action == null ? null : action.tap());
     }
 }

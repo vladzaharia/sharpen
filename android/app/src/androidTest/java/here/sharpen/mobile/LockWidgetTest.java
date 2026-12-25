@@ -97,7 +97,10 @@ public class LockWidgetTest {
     }
 
     private static String text(View card, int id) {
-        return ((TextView) card.findViewById(id)).getText().toString().replace('\n', ' ');
+        View part = card.findViewById(id);
+        if (part instanceof TextView words) return words.getText().toString().replace('\n', ' ');
+        CharSequence words = part.getContentDescription();
+        return words == null ? "" : words.toString().replace('\n', ' ');
     }
 
     private static void inspect(View view, StringBuilder words, boolean inert) {
