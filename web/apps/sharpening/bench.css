@@ -579,8 +579,7 @@
       margin-block-start: 18px;
     }
     /* Under the signal strip the name takes its whole climb. */
-    .shell-shell[data-strip]
-      .grind-bench
+    .grind-bench:where(.shell-shell[data-strip] *)
       [data-job^="pair-"]
       .ui-strip[data-form="open"]
       button {

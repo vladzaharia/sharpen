@@ -672,11 +672,7 @@ try {
       await reports.getByRole("radio", { name: group }).check({ force: true });
       await reports.getByRole("region", { name: label }).waitFor();
       await reports
-        .getByText(
-          group === "By hollow"
-            ? `${fixture.stats.completed} sharpened`
-            : `${fixture.stats.completed} pairs sharpened`,
-        )
+        .getByText(`${fixture.stats.completed} pairs sharpened`)
         .waitFor();
       assert.equal(await reports.locator("table").count(), 1);
       const chart = reports.getByRole("list", {
