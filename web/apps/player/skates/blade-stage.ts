@@ -22,14 +22,14 @@ type Standing = BladeView & {
 const SVG = "http://www.w3.org/2000/svg";
 const PRE = "stride-skates";
 
-/** The steel is black on every cloth. The one asked for is only its outline. */
+/** The steel is black on every cloth. The one asked for is only its outline, in the cloth's ink. */
 const STEEL = "#000";
 const PAINT = {
   now: { fill: STEEL },
   face: { fill: "#1a2226" },
   line: { fill: "none", stroke: "#f3f7f8" },
-  gone: { fill: "none", stroke: STEEL },
-  ask: { fill: "none", stroke: STEEL },
+  gone: { fill: "none", stroke: "currentColor" },
+  ask: { fill: "none", stroke: "currentColor" },
 };
 
 const path = (d: string, name: keyof typeof PAINT) => {
@@ -185,7 +185,8 @@ export class BladeStage {
   private stamp(blade: Standing, H: number) {
     const { stamp, hollow, from, word, w, x } = blade;
     stamp.dataset.kind = blade.kind ?? "now";
-    stamp.dataset.paint = stamp.dataset.kind === "ask" ? "accent" : "black";
+    if (stamp.dataset.kind === "ask") delete stamp.dataset.paint;
+    else stamp.dataset.paint = "black";
     const text = word ?? hollowSize(hollow);
     const fire = !word && isFire(hollow);
     if (stamp.dataset.is !== `${text}${fire}`) {

@@ -6,11 +6,7 @@ const BLADE =
 /** The page could not be read: the skate stands there and its blade lies under it. */
 export function LostBlade() {
   return (
-    <div
-      {...paintProps("snow")}
-      className="stride-skates__lost"
-      data-dress="flush"
-    >
+    <div {...paintProps("snow")} className="stride-skates__lost">
       <svg viewBox="0 100 240 152" aria-hidden>
         <path
           className="stride-skates__lost-ice"
