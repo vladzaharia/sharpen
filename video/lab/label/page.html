@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Film answers</title>
+<style nonce="{{nonce}}">
+:root {
+  color-scheme: dark;
+  --back: #0c1013; --panel: #161c21; --raised: #222b32; --edge: #34414a;
+  --text: #eef2f4; --dim: #a3b0b8; --accent: #c9fa3d; --on-accent: #12180a;
+  --control: 48px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--back); color: var(--text); font: 16px/1.4 system-ui, sans-serif; display: grid; grid-template-rows: 1fr; }
+[hidden] { display: none !important; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; text-wrap: balance; }
+button, input { font: inherit; color: inherit; height: var(--control); border-radius: 8px; border: 1px solid var(--edge); background: var(--raised); padding: 0 16px; }
+button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--dim); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+kbd { font: 600 13px/1 system-ui, sans-serif; min-width: 24px; padding: 5px 6px; border-radius: 5px; background: rgb(0 0 0 / .35); text-align: center; }
+.main kbd { background: rgb(0 0 0 / .15); }
+
+#start { width: min(560px, 100% - 48px); margin: auto; display: grid; gap: 20px; }
+#who { display: flex; gap: 12px; align-items: end; }
+#who label { display: grid; gap: 6px; color: var(--dim); }
+#who input { width: 112px; text-transform: uppercase; font-weight: 600; }
+#who div { display: flex; gap: 8px; margin-left: auto; }
+#tasks { background: var(--panel); border-radius: 12px; overflow: hidden; }
+#tasks button { width: 100%; height: 60px; border: 0; border-radius: 0; background: none; justify-content: start; padding: 0 20px; gap: 16px; }
+#tasks button + button { border-top: 1px solid var(--edge); }
+#tasks button:hover:not(:disabled) { background: var(--raised); }
+#tasks button:focus-visible { outline-offset: -3px; }
+#tasks span { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+#work { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; min-height: 0; height: 100%; }
+#top { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 10px 16px; min-height: 68px; }
+#count { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#stage { position: relative; min-width: 0; min-height: 0; background: #000; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+canvas.point { cursor: crosshair; }
+#side { width: 312px; padding: 16px; overflow: auto; background: var(--panel); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+#bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; min-height: 72px; }
+#bar .end { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+#note { font-weight: 600; }
+#shirt { height: 104px; border-radius: 12px; background: var(--back); display: grid; place-items: center; font-size: 60px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#shirt.small { font-size: 24px; color: var(--dim); }
+#colors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#colors button { justify-content: start; padding: 0 10px; gap: 8px; }
+#colors i ~ kbd { margin-left: auto; }
+#colors i { width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgb(255 255 255 / .35); flex: none; }
+#colors button:last-child { grid-column: 1 / -1; justify-content: center; }
+#rink { position: sticky; top: -16px; padding: 16px 0; margin: -16px 0; background: var(--panel); }
+#marks { display: grid; }
+#marks button { scroll-margin-top: 140px; height: 28px; border: 0; background: none; justify-content: start; padding: 0 10px; font-size: 14px; }
+#marks button[aria-current] { background: var(--raised); box-shadow: inset 3px 0 var(--accent); }
+#marks span { margin-left: auto; color: var(--dim); }
+svg { width: 100%; display: block; }
+#done { margin: auto; display: grid; gap: 20px; justify-items: center; }
+#problem { position: fixed; inset: auto 0 88px; margin: auto; width: fit-content; padding: 12px 20px; border-radius: 8px; background: #7c1f1f; color: #fff; }
+.c-white { background: #eee; } .c-black { background: #1a1a1c; } .c-gray { background: #808080; } .c-red { background: #cd282c; }
+.c-maroon { background: #681826; } .c-orange { background: #f07a1e; } .c-yellow { background: #f6d628; } .c-green { background: #1e843e; }
+.c-teal { background: #149696; } .c-blue { background: #1c68d6; } .c-navy { background: #142a58; } .c-purple { background: #682a8e; }
+</style>
+</head>
+<body>
+<main id="start">
+  <form id="who">
+    <label>Initials <input id="by" maxlength="4" autocomplete="off" spellcheck="false" autofocus></label>
+    <div role="group" aria-label="What to answer">
+      <button type="button" id="all" aria-pressed="true">Everything</button>
+      <button type="button" id="second" aria-pressed="false">Second looks</button>
+    </div>
+  </form>
+  <div id="tasks"></div>
+</main>
+<main id="work" hidden>
+  <header id="top">
+    <button id="back"><kbd>Esc</kbd> Tasks</button>
+    <h1 id="line"></h1>
+    <span id="count" role="status"></span>
+  </header>
+  <div id="stage"><canvas id="film"></canvas></div>
+  <aside id="side"></aside>
+  <footer id="bar"></footer>
+</main>
+<main id="done" hidden>
+  <h1>Nothing left</h1>
+  <button class="main" id="home"><kbd>Enter</kbd> Tasks</button>
+</main>
+<div id="problem" role="alert" hidden></div>
+<script nonce="{{nonce}}">
+"use strict";
+const $ = (id) => document.getElementById(id);
+const code = new URLSearchParams(location.search).get("code");
+const SECONDS = 20;
+const TASKS = [
+  ["answerable", "Can a person answer it?", "Can you answer this?"],
+  ["number", "Number and color", "Type the number and pick the sweater's color."],
+  ["dots", "Dots on everybody", "Click everybody on the ice."],
+  ["follow", "Follow one skater", "Click the same skater each time the film stops."],
+  ["same", "Same skater?", "Is it the same skater in both?"],
+  ["marks", "Marks on the rink", "Click each painted mark."],
+];
+const COLORS = [["white", "w"], ["black", "k"], ["gray", "a"], ["red", "r"], ["maroon", "m"], ["orange", "o"], ["yellow", "y"], ["green", "g"], ["teal", "t"], ["blue", "b"], ["navy", "n"], ["purple", "p"]];
+const PEOPLE = ["skater", "goalie", "referee"];
+const MARKS = [
+  ["center-dot", "Center dot", 0, 0], ["center-line-far-end", "Center line at the far boards", 0, 42.5],
+  ["center-line-far", "Center line, far half", 0, 22], ["center-line-near", "Center line, near half", 0, -22],
+  ...[["left", -1], ["right", 1]].flatMap(([side, a]) => {
+    const Side = side[0].toUpperCase() + side.slice(1);
+    return [
+      [`${side}-blue-line-far-end`, `${Side} blue line at the far boards`, a * 25.5, 42.5],
+      [`${side}-blue-line-near`, `${Side} blue line, near half`, a * 25.5, -22],
+      [`${side}-neutral-dot-far`, `${Side} neutral dot, far`, a * 20, 22],
+      [`${side}-neutral-dot-near`, `${Side} neutral dot, near`, a * 20, -22],
+      [`${side}-end-dot-far`, `${Side} end dot, far`, a * 69, 22],
+      [`${side}-end-dot-near`, `${Side} end dot, near`, a * 69, -22],
+      [`${side}-goal-line-far`, `${Side} goal line, far half`, a * 89, 22],
+      [`${side}-goal-line-near`, `${Side} goal line, near half`, a * 89, -22],
+    ];
+  }),
+];
+
+const canvas = $("film");
+const pen = canvas.getContext("2d");
+let task = null; // One of TASKS.
+let item = null;
+let left = 0;
+let value = {}; // What this person has said so far.
+let known = null; // Practice only, after the answer.
+let shown = 0; // Which picture.
+let playing = 0; // Changes when the film starts or stops.
+let film = null;
+let busy = false;
+let picture = "loading"; // Then "drawn", or "failed". Only a drawn one is answered.
+let began = 0, spent = 0; // The clock stops while the page is hidden.
+let view = { zoom: 1, x: 0, y: 0 }; // The picture's point in the middle.
+let cursor = null; // Set by the arrow keys, in the picture's pixels.
+let who = "skater";
+let mark = 0;
+let second = false;
+
+// Talking to the server
+
+async function ask(path, body) {
+  const sent = { headers: { "X-Code": code } };
+  if (body) Object.assign(sent, { method: "POST", body: JSON.stringify(body) });
+  const got = await fetch(path, sent);
+  if (!got.ok) throw new Error(path);
+  return got;
+}
+const get = async (path, fields) => (await ask(`${path}?${new URLSearchParams(fields)}`)).json();
+const post = async (path, body) => (await ask(path, body)).json();
+
+function trouble() {
+  $("problem").textContent = "That did not work. Try again.";
+  $("problem").hidden = false;
+}
+/** One thing at a time, so a key pressed twice answers once. */
+async function alone(work) {
+  if (busy) return;
+  busy = true;
+  try {
+    await work();
+    $("problem").hidden = true;
+  } catch {
+    trouble();
+  } finally {
+    busy = false;
+  }
+}
+
+/** The files stay as they came. Only a few pictures at a time are opened: a big one takes 30 MB. */
+class Film {
+  constructor(pictures) {
+    this.pictures = pictures;
+    this.files = new Map();
+    this.open = new Map();
+    this.closed = false;
+  }
+  file(i) {
+    if (!this.files.has(i)) {
+      const file = ask(`/picture?id=${this.pictures[i].id}`).then((got) => got.blob());
+      file.catch(() => this.files.delete(i));
+      this.files.set(i, file);
+    }
+    return this.files.get(i);
+  }
+  async at(i) {
+    if (!this.open.has(i)) {
+      const image = await createImageBitmap(await this.file(i));
+      if (this.closed) return void image.close();
+      this.open.get(i)?.close();
+      this.open.set(i, image);
+      for (const old of this.open.keys()) {
+        if (this.open.size <= 16) break;
+        if (old !== i && old !== shown) {
+          this.open.get(old).close();
+          this.open.delete(old);
+        }
+      }
+    }
+    return this.open.get(i);
+  }
+  close() {
+    this.closed = true;
+    for (const image of this.open.values()) image.close();
+    this.open.clear();
+  }
+}
+
+// The picture
+
+const size = () => item.ask.pictures[shown].size;
+function scale() {
+  const [w, h] = size();
+  return Math.min(canvas.clientWidth / w, canvas.clientHeight / h) * view.zoom;
+}
+const toScreen = ([x, y]) => [(x - view.x) * scale() + canvas.clientWidth / 2, (y - view.y) * scale() + canvas.clientHeight / 2];
+const toPicture = (x, y) => [(x - canvas.clientWidth / 2) / scale() + view.x, (y - canvas.clientHeight / 2) / scale() + view.y];
+const inside = ([x, y]) => x >= 0 && y >= 0 && x <= size()[0] && y <= size()[1];
+
+function keepIn() {
+  const [w, h] = size();
+  const wide = canvas.clientWidth / scale() / 2, tall = canvas.clientHeight / scale() / 2;
+  view.x = wide * 2 >= w ? w / 2 : Math.min(w - wide, Math.max(wide, view.x));
+  view.y = tall * 2 >= h ? h / 2 : Math.min(h - tall, Math.max(tall, view.y));
+}
+function look(zoom, at = null) {
+  view.zoom = Math.min(12, Math.max(1, zoom));
+  if (at) [view.x, view.y] = at;
+  keepIn();
+  draw();
+}
+function zoomBy(by, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
+  const held = toPicture(x, y);
+  view.zoom = Math.min(12, Math.max(1, view.zoom * by));
+  const now = toPicture(x, y);
+  view.x += held[0] - now[0];
+  view.y += held[1] - now[1];
+  keepIn();
+  draw();
+}
+
+function ring(at, { color = "#c9fa3d", text = "", wide = 3, radius = 13, dashed = false } = {}) {
+  const [x, y] = toScreen(at);
+  pen.setLineDash(dashed ? [5, 5] : []);
+  for (const [ink, line] of [["rgb(0 0 0 / .7)", wide + 3], [color, wide]]) {
+    pen.strokeStyle = ink;
+    pen.lineWidth = line;
+    pen.beginPath();
+    pen.arc(x, y, radius, 0, 7);
+    pen.stroke();
+  }
+  pen.setLineDash([]);
+  if (!text) return;
+  pen.font = "700 13px system-ui";
+  pen.textAlign = "center";
+  pen.fillStyle = "rgb(0 0 0 / .8)";
+  pen.fillRect(x + 9, y - 25, 9 + 8 * text.length, 18);
+  pen.fillStyle = color;
+  pen.fillText(text, x + 13.5 + 4 * text.length, y - 11.5);
+}
+
+function draw() {
+  if (!item || !film) return;
+  const image = film.open.get(shown);
+  const dense = devicePixelRatio;
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+  if (canvas.width !== Math.round(w * dense) || canvas.height !== Math.round(h * dense)) {
+    canvas.width = Math.round(w * dense);
+    canvas.height = Math.round(h * dense);
+  }
+  pen.setTransform(dense, 0, 0, dense, 0, 0);
+  pen.fillStyle = "#000";
+  pen.fillRect(0, 0, w, h);
+  if (task[0] === "same") return drawBoth(w, h);
+  if (task[0] === "number") return drawLooks(w, h);
+  if (!image) return;
+  const [x, y] = toScreen([0, 0]);
+  pen.imageSmoothingQuality = "high";
+  pen.drawImage(image, x, y, size()[0] * scale(), size()[1] * scale());
+  const truth = { color: "#fff", dashed: true, radius: 20 };
+  if (task[0] === "dots") {
+    for (const dot of known?.dots ?? []) ring(dot.at, truth);
+    for (const dot of value.dots ?? []) ring(dot.at, { text: dot.who === "skater" ? "" : dot.who === "goalie" ? "G" : "R" });
+  }
+  if (task[0] === "follow") {
+    const at = Math.round(shown / item.ask.every);
+    const past = [item.ask.start, ...value.points];
+    const last = known ? past[at] : past.findLast((p) => p);
+    if (known && at > 0 && known.points[at - 1]) ring(known.points[at - 1], truth);
+    if (last) ring(last, { wide: value.points.length ? 2 : 4, radius: value.points.length ? 13 : 30, dashed: !!value.points.length && !known });
+  }
+  if (task[0] === "marks") {
+    for (const at of Object.values(known?.marks ?? {})) if (at) ring(at, truth);
+    MARKS.forEach(([name], i) => value.marks[name] && ring(value.marks[name], { text: `${i + 1}`, radius: 8, wide: 2 }));
+  }
+  if (cursor) {
+    const [cx, cy] = toScreen(cursor);
+    for (const [ink, line] of [["#000", 5], ["#fff", 2]]) {
+      pen.strokeStyle = ink;
+      pen.lineWidth = line;
+      pen.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        pen.moveTo(cx + dx * 5, cy + dy * 5);
+        pen.lineTo(cx + dx * 20, cy + dy * 20);
+      }
+      pen.stroke();
+    }
+  }
+}
+
+/** The number: one look large, the others in a row under it. */
+function drawLooks(w, h) {
+  const strip = Math.min(150, h / 4);
+  const put = (i, x, y, wide, tall) => {
+    const image = film.open.get(i);
+    if (!image) return;
+    const by = Math.min(wide / image.width, tall / image.height);
+    const [iw, ih] = [image.width * by, image.height * by];
+    pen.drawImage(image, x + (wide - iw) / 2, y + (tall - ih) / 2, iw, ih);
+    return [x + (wide - iw) / 2, y + (tall - ih) / 2, iw, ih];
+  };
+  pen.imageSmoothingQuality = "high";
+  put(shown, 0, 12, w, h - strip - 36);
+  const count = item.ask.pictures.length, each = Math.min(160, w / count);
+  for (let i = 0; i < count; i++) {
+    const box = put(i, (w - each * count) / 2 + i * each + 4, h - strip - 12, each - 8, strip);
+    if (box && i === shown) {
+      pen.strokeStyle = "#c9fa3d";
+      pen.lineWidth = 3;
+      pen.strokeRect(...box);
+    }
+  }
+}
+
+/** Same skater: both looks side by side, each around its own ring. */
+function drawBoth(w, h) {
+  const { split, rings, pictures } = item.ask;
+  for (const [half, from, to] of [[0, 0, split], [1, split, pictures.length]]) {
+    const i = from + (shown % (to - from));
+    const image = film.open.get(i);
+    if (!image) continue;
+    const wide = w / 2 - 6, x = half * (w / 2 + 6);
+    // The same cut for the whole look, wide enough for everywhere the ring goes.
+    const xs = rings.slice(from, to).map((r) => r[0]), ys = rings.slice(from, to).map((r) => r[1]);
+    const cutW = Math.max(image.width * 0.22, Math.max(...xs) - Math.min(...xs) + image.width * 0.12);
+    const cutH = (cutW * h) / wide;
+    const left = (Math.min(...xs) + Math.max(...xs) - cutW) / 2, top = (Math.min(...ys) + Math.max(...ys) - cutH) / 2;
+    pen.save();
+    pen.beginPath();
+    pen.rect(x, 0, wide, h);
+    pen.clip();
+    const by = wide / cutW;
+    pen.drawImage(image, x - left * by, -top * by, image.width * by, image.height * by);
+    pen.strokeStyle = "#c9fa3d";
+    pen.lineWidth = 3;
+    pen.beginPath();
+    pen.arc(x + (rings[i][0] - left) * by, (rings[i][1] - top) * by, 0.035 * image.width * by, 0, 7);
+    pen.stroke();
+    pen.restore();
+  }
+}
+
+// Film that moves
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+async function show(i) {
+  await film.at(i);
+  shown = i;
+  draw();
+}
+/** Plays pictures from one to another. False if something else took over. */
+async function play(from, to, pace = 1000 / item.ask.every) {
+  stop();
+  const mine = ++playing;
+  const reel = film;
+  for (let i = from; i <= to; i++) {
+    const at = performance.now();
+    if (i < to) reel.at(i + 1).catch(() => {});
+    await reel.at(i);
+    if (mine !== playing) return false;
+    shown = i;
+    draw();
+    await wait(Math.max(0, pace - (performance.now() - at)));
+    if (mine !== playing) return false;
+  }
+  playing++;
+  return true;
+}
+const moving = () => playing % 2 === 1;
+/** Following: the film stands where the next click belongs. */
+const stopped = () => !moving() && shown === (value.points.length + 1) * item.ask.every;
+function stop() {
+  playing += moving() ? 1 : 2;
+}
+async function loopBoth() {
+  const { split, pictures, every } = item.ask;
+  stop();
+  const mine = ++playing;
+  const reel = film, most = Math.max(split, pictures.length - split);
+  for (let i = 0; ; i = (i + 1) % most) {
+    await Promise.all([reel.at(i % split), reel.at(split + (i % (pictures.length - split)))]);
+    if (mine !== playing) return;
+    shown = i;
+    draw();
+    await wait(i === most - 1 ? 700 : 1000 / every);
+    if (mine !== playing) return;
+  }
+}
+/** The next second to click: from the last stop to the next. */
+async function toStop() {
+  const done = value.points.length;
+  if (done >= SECONDS) return controls();
+  const over = play(done * item.ask.every, (done + 1) * item.ask.every, 110);
+  controls();
+  if (await over) controls();
+}
+
+// One item
+
+function fresh(was) {
+  if (was) return structuredClone(was);
+  if (task[0] === "number") return { number: undefined, color: undefined };
+  if (task[0] === "dots") return { dots: [] };
+  if (task[0] === "follow") return { points: [] };
+  if (task[0] === "marks") return { marks: {} };
+  return {};
+}
+async function open(next, was) {
+  film?.close();
+  stop();
+  item = next;
+  known = null;
+  cursor = null;
+  shown = 0;
+  picture = "loading";
+  $("work").hidden = !item;
+  $("done").hidden = !!item;
+  $("start").hidden = true;
+  if (!item) return $("home").focus();
+  value = fresh(was);
+  film = new Film(item.ask.pictures);
+  mark = MARKS.findIndex(([name]) => !(name in (value.marks ?? {})));
+  if (mark < 0) mark = MARKS.length;
+  $("line").textContent = item.ask.question ? `Can you answer this? ${item.ask.question}` : task[2];
+  controls();
+  const [w, h] = size();
+  view = { zoom: 1, x: w / 2, y: h / 2 };
+  draw(); // Nothing of the last picture stays.
+  const reel = film;
+  const first = task[0] === "number" ? item.ask.pictures.keys() : task[0] === "same" ? [0, item.ask.split] : [0];
+  try {
+    await Promise.all([...first].map((i) => reel.at(i)));
+  } catch {
+    return lost(reel)();
+  }
+  if (reel !== film) return;
+  draw();
+  picture = "drawn";
+  began = performance.now();
+  spent = 0;
+  if (task[0] === "follow") {
+    look(2.2, item.ask.start);
+    if (value.points.length < SECONDS) {
+      const mine = playing;
+      wait(900).then(() => mine === playing && toStop().catch(lost(reel)));
+    } else show(SECONDS * item.ask.every).catch(lost(reel));
+  } else if (task[0] === "same") loopBoth().catch(lost(reel));
+  else if (task[0] === "answerable") play(0, item.ask.pictures.length - 1).catch(lost(reel));
+}
+/** A picture of this film cannot be shown. */
+const lost = (reel) => () => {
+  if (reel !== film) return;
+  stop();
+  picture = "failed";
+  controls();
+  setTimeout(trouble); // After whatever is under way has cleared the last one.
+};
+async function forward() {
+  const got = await get("/next", { task: task[0], by: by(), second: second ? 1 : 0 });
+  left = got.left;
+  await open(got.item);
+}
+function ready() {
+  if (picture !== "drawn") return false;
+  if (task[0] === "number") return value.number !== undefined && value.number !== "" && value.color !== undefined;
+  if (task[0] === "dots") return value.dots === null || value.dots.length > 0;
+  if (task[0] === "follow") return value.points.length === SECONDS;
+  if (task[0] === "marks") return MARKS.every(([name]) => name in value.marks);
+  return !!(value.can ?? value.same);
+}
+async function send() {
+  const seconds = (spent + (document.hidden ? 0 : performance.now() - began)) / 1000;
+  const got = await post("/answer", { item: item.id, by: by(), seconds: Math.min(3600, seconds), value });
+  left--;
+  if (!got.known) return forward();
+  known = got;
+  Object.assign(known, got.known);
+  if (task[0] === "follow") look(1);
+  controls();
+  draw();
+}
+const enter = () =>
+  alone(async () => {
+    if (known) return forward();
+    if (picture === "failed") return open(item, value);
+    if (ready()) await send();
+  });
+/** Takes back the last click, or the last answer when there is none. */
+function undo() {
+  if (busy || moving() && task[0] === "follow") return;
+  if (!known) {
+    if (task[0] === "number" && (value.number || value.color !== undefined)) {
+      if (value.number) value.number = value.number.slice(0, -1);
+      else value.color = undefined;
+      return controls();
+    }
+    if (task[0] === "number" && value.number === null) {
+      value.number = undefined;
+      return controls();
+    }
+    if (task[0] === "dots" && value.dots === null) {
+      value.dots = [];
+      return controls();
+    }
+    if (task[0] === "dots" && value.dots.pop()) return controls(), draw();
+    if (task[0] === "follow" && value.points.length) {
+      value.points.pop();
+      return void show((value.points.length + 1) * item.ask.every).then(controls).catch(lost(film));
+    }
+    if (task[0] === "marks" && Object.keys(value.marks).length) {
+      const last = Object.keys(value.marks).at(-1);
+      delete value.marks[last];
+      mark = MARKS.findIndex(([name]) => name === last);
+      return controls(), draw();
+    }
+  }
+  alone(async () => {
+    const back = await post("/undo", { task: task[0], by: by() });
+    if (!back) return;
+    left++;
+    await open(back.item, back.was);
+  });
+}
+function place(at) {
+  if (known || busy || picture !== "drawn" || !inside(at)) return;
+  const spot = at.map((v) => Math.round(v * 10) / 10);
+  if (task[0] === "dots") value.dots = [...(value.dots ?? []), { at: spot, who }].slice(0, 60);
+  else if (task[0] === "follow") return followed(spot);
+  else if (task[0] === "marks") return marked(spot);
+  controls();
+  draw();
+}
+function followed(at) {
+  if (!stopped() || known || picture !== "drawn") return;
+  value.points.push(at);
+  if (at) [view.x, view.y] = at;
+  cursor = null;
+  keepIn();
+  draw();
+  toStop().catch(lost(film));
+}
+function marked(at) {
+  if (mark >= MARKS.length || known || busy || picture !== "drawn") return;
+  delete value.marks[MARKS[mark][0]]; // So that undo takes back the newest.
+  value.marks[MARKS[mark][0]] = at;
+  const next = MARKS.findIndex(([name]) => !(name in value.marks));
+  mark = next < 0 ? MARKS.length : next;
+  controls();
+  draw();
+}
+function choose(field, said) {
+  if (known || busy || picture !== "drawn") return;
+  value = { [field]: said };
+  alone(send);
+}
+const nobody = () => !value.dots?.length && choose("dots", []);
+/** The answer when a picture cannot be shown: what was said before it, and nothing for the rest. */
+function cannotTell() {
+  if (known || busy || picture !== "failed") return;
+  value = {
+    number: () => ({ number: null, color: null }),
+    dots: () => ({ dots: null }),
+    follow: () => ({ points: [...value.points, ...Array(SECONDS - value.points.length).fill(null)] }),
+    marks: () => ({ marks: Object.fromEntries(MARKS.map(([name]) => [name, value.marks[name] ?? null])) }),
+    same: () => ({ same: "unsure" }),
+    answerable: () => ({ can: "unsure" }),
+  }[task[0]]();
+  alone(send);
+}
+
+// The controls
+
+function button(key, text, act, { main = false, on = null, off = false, icon = "" } = {}) {
+  const one = document.createElement("button");
+  if (icon) one.append(Object.assign(document.createElement("i"), { className: icon }));
+  const cap = Object.assign(document.createElement("kbd"), { textContent: key });
+  icon ? one.append(text, cap) : one.append(cap, text);
+  if (main) one.className = "main";
+  if (on !== null) one.setAttribute("aria-pressed", on);
+  one.disabled = off;
+  one.addEventListener("click", act);
+  return one;
+}
+const Name = (text) => text[0].toUpperCase() + text.slice(1);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function said() {
+  const right = `${known.right} of ${known.of} right`;
+  if (task[0] === "number") return `${right}: ${known.number ?? "can't read"}, ${known.color}`;
+  if (task[0] === "answerable") return known.right ? "Right" : `Practice says ${known.can}`;
+  if (task[0] === "same") return known.right ? "Right" : `Practice says ${known.same}`;
+  return right;
+}
+function controls() {
+  const kind = task[0];
+  $("count").textContent = `${item.practice ? "Practice, " : ""}${left} left`;
+  const bar = [], side = [];
+  const failed = !known && picture === "failed";
+  const off = !!known || failed;
+  if (known) bar.push(Object.assign(document.createElement("span"), { id: "note", textContent: said() }));
+  if (failed) bar.push(button("X", "Can't tell", cannotTell));
+  if (kind === "number") {
+    const shirt = document.createElement("div");
+    shirt.id = "shirt";
+    shirt.textContent = value.number === null ? "Can't read" : (value.number ?? "");
+    shirt.classList.toggle("small", value.number === null);
+    const colors = document.createElement("div");
+    colors.id = "colors";
+    colors.append(
+      ...COLORS.map(([name, key]) => button(key.toUpperCase(), Name(name), () => color(name), { on: value.color === name, icon: `c-${name}`, off })),
+      button("U", "Can't tell the color", () => color(null), { on: value.color === null, off }),
+    );
+    side.push(shirt, button("X", "Can't read the number", noNumber, { on: value.number === null, off }), colors);
+    if (!failed) bar.push(button("←", "Previous look", () => turn(-1)), button("→", "Next look", () => turn(1)));
+  } else if (kind === "marks") {
+    if (!off) bar.push(button("X", "Not on the picture", () => marked(null), { off: mark >= MARKS.length }));
+    side.push(rink(), names());
+  } else if (off) {
+    // Only what was right, or the way on.
+  } else if (kind === "dots") {
+    PEOPLE.forEach((name, i) => bar.push(button(`${i + 1}`, Name(name), () => person(name), { on: who === name })));
+    bar.push(Object.assign(document.createElement("span"), { textContent: plural(value.dots?.length ?? 0, "dot", "dots") }));
+    bar.push(button("N", "Nobody here", nobody, { off: value.dots?.length > 0 }), button("X", "Can't tell", () => choose("dots", null), { on: value.dots === null }));
+  } else if (kind === "follow") {
+    bar.push(button("X", "Out of sight", () => followed(null), { off: !stopped() }), button("W", "Watch again", again, { off: !stopped() }));
+    bar.push(Object.assign(document.createElement("span"), { textContent: `${value.points.length} of ${SECONDS}` }));
+  } else {
+    const field = kind === "same" ? "same" : "can";
+    const says = kind === "same" ? [["S", "Same", "same"], ["D", "Different", "different"]] : [["Y", "Yes", "yes"], ["N", "No", "no"]];
+    for (const [key, text, one] of [...says, ["X", "Can't tell", "unsure"]]) bar.push(button(key, text, () => choose(field, one), { on: value[field] === one }));
+    if (kind === "answerable") bar.push(button("W", "Watch again", again));
+  }
+  const end = document.createElement("div");
+  end.className = "end";
+  end.append(button("⌫", "Undo", undo, { off: kind === "follow" && moving() }));
+  if (known) end.append(button("Enter", "Next", enter, { main: true }));
+  else if (failed) end.append(button("Enter", "Try again", enter, { main: true }));
+  else if (!["same", "answerable"].includes(kind)) end.append(button("Enter", "Done", enter, { main: true, off: !ready() }));
+  bar.push(end);
+  $("bar").replaceChildren(...bar);
+  $("side").replaceChildren(...side);
+  $("side").querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  $("side").hidden = !["number", "marks"].includes(kind);
+  canvas.classList.toggle("point", ["dots", "follow", "marks"].includes(kind) && !off);
+}
+function rink() {
+  const at = MARKS[mark];
+  const box = Object.assign(document.createElement("div"), { id: "rink" });
+  const line = (x, ink) => `<path d="M${x} -42V42" stroke="${ink}" stroke-width="1.6"/>`;
+  box.innerHTML = `<svg viewBox="-102 -45 204 90" aria-hidden="true"><rect x="-100" y="-42.5" width="200" height="85" rx="26" fill="#e6eaec"/>${line(0, "#c4303a")}${line(-25.5, "#2660b8")}${line(25.5, "#2660b8")}${line(-89, "#c4303a").replace("42V42", "34V34")}${line(89, "#c4303a").replace("42V42", "34V34")}${MARKS.filter(([name]) => name.includes("dot")).map(([, , x, y]) => `<circle cx="${x}" cy="${-y}" r="2.4" fill="#c4303a"/>`).join("")}${at ? `<circle cx="${at[2]}" cy="${-at[3]}" r="8" fill="none" stroke="#0c1013" stroke-width="4"/>` : ""}</svg>`;
+  return box;
+}
+function names() {
+  const list = document.createElement("div");
+  list.id = "marks";
+  MARKS.forEach(([name, text], i) => {
+    const one = document.createElement("button");
+    one.append(text);
+    if (name in value.marks) one.append(Object.assign(document.createElement("span"), { textContent: value.marks[name] ? `${i + 1}` : "Not there" }));
+    if (i === mark) one.setAttribute("aria-current", "true");
+    one.addEventListener("click", () => {
+      mark = i;
+      controls();
+      draw();
+    });
+    list.append(one);
+  });
+  return list;
+}
+function color(name) {
+  if (picture !== "drawn") return;
+  value.color = name;
+  controls();
+}
+function noNumber() {
+  if (picture !== "drawn") return;
+  value.number = null;
+  controls();
+}
+function person(name) {
+  who = name;
+  controls();
+}
+function turn(by) {
+  shown = (shown + by + item.ask.pictures.length) % item.ask.pictures.length;
+  draw();
+}
+function again() {
+  if (task[0] === "answerable") return void play(0, item.ask.pictures.length - 1).catch(lost(film));
+  if (stopped()) toStop().catch(lost(film));
+}
+
+// Keys and pointer
+
+const by = () => $("by").value.trim().toUpperCase();
+document.addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (!$("start").hidden) {
+    if (event.target === $("by")) return;
+    if (/^[1-6]$/.test(key)) $("tasks").children[key - 1].click();
+    return;
+  }
+  if (key === "Escape") return void home();
+  if (!item || event.target.closest?.("button") && (key === "Enter" || key === " ")) return;
+  const kind = task[0];
+  const points = ["dots", "follow", "marks"].includes(kind);
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
+  const act = () => {
+    if (key === "Enter") return event.repeat || enter();
+    if (key === "Backspace") return undo();
+    if (points && step) {
+      const by = (event.shiftKey ? 48 : 8) / scale();
+      const from = cursor ?? [view.x, view.y];
+      cursor = [0, 1].map((i) => Math.min(size()[i], Math.max(0, from[i] + step[i] * by)));
+      const [x, y] = toScreen(cursor);
+      if (x < 60 || y < 60 || x > canvas.clientWidth - 60 || y > canvas.clientHeight - 60) {
+        [view.x, view.y] = [view.x + step[0] * by, view.y + step[1] * by];
+        keepIn();
+      }
+      return draw();
+    }
+    if (points && key === " ") return cursor && !event.repeat && place(cursor);
+    if (points && (key === "+" || key === "=")) return zoomBy(1.4, ...(cursor ? toScreen(cursor) : []));
+    if (points && key === "-") return zoomBy(1 / 1.4, ...(cursor ? toScreen(cursor) : []));
+    if (points && key === "0") return look(1);
+    if (kind === "number" && step?.[0]) return turn(step[0]);
+    if (known || event.repeat) return;
+    if (picture === "failed" && key === "x") return cannotTell();
+    if (picture !== "drawn") return;
+    if (kind === "number") {
+      if (/^[0-9]$/.test(key)) {
+        value.number = `${(value.number ?? "").length === 2 ? "" : (value.number ?? "")}${key}`;
+        return controls();
+      }
+      const named = COLORS.find(([, letter]) => letter === key);
+      if (named) return color(named[0]);
+      if (key === "x") return noNumber();
+      if (key === "u") return color(null);
+    }
+    if (kind === "dots" && /^[1-3]$/.test(key)) return person(PEOPLE[key - 1]);
+    if (kind === "dots" && key === "n") return nobody();
+    if (kind === "dots" && key === "x") return choose("dots", null);
+    if (kind === "follow" && key === "x") return followed(null);
+    if (kind === "marks" && key === "x") return marked(null);
+    if (["follow", "answerable"].includes(kind) && key === "w") return again();
+    const says = { same: { s: "same", d: "different", x: "unsure" }, answerable: { y: "yes", n: "no", x: "unsure" } }[kind]?.[key];
+    if (says) return choose(kind === "same" ? "same" : "can", says);
+    return false;
+  };
+  if (act() !== false) event.preventDefault();
+});
+document.addEventListener("click", (event) => {
+  // A pressed button must not take the next Enter.
+  if (event.detail && event.target.closest("button")) document.activeElement?.blur();
+});
+let held = null;
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.button) return;
+  held = { x: event.offsetX, y: event.offsetY, view: { ...view }, moved: false };
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (!held || !item || !["dots", "follow", "marks"].includes(task[0])) return;
+  const dx = event.offsetX - held.x, dy = event.offsetY - held.y;
+  if (!held.moved && Math.hypot(dx, dy) < 6) return;
+  held.moved = true;
+  view.x = held.view.x - dx / scale();
+  view.y = held.view.y - dy / scale();
+  keepIn();
+  draw();
+});
+canvas.addEventListener("pointerup", (event) => {
+  const was = held;
+  held = null;
+  if (!was || was.moved || !item) return;
+  if (task[0] === "number") {
+    const count = item.ask.pictures.length, w = canvas.clientWidth, each = Math.min(160, w / count);
+    const i = Math.floor((event.offsetX - (w - each * count) / 2) / each);
+    if (event.offsetY > canvas.clientHeight - Math.min(150, canvas.clientHeight / 4) - 12 && i >= 0 && i < count) turn(i - shown);
+    return;
+  }
+  if (!["dots", "follow", "marks"].includes(task[0])) return;
+  cursor = null;
+  place(toPicture(event.offsetX, event.offsetY));
+});
+canvas.addEventListener("pointercancel", () => (held = null));
+canvas.addEventListener("wheel", (event) => {
+  if (!item || !["dots", "follow", "marks"].includes(task[0])) return;
+  event.preventDefault();
+  zoomBy(Math.exp(-event.deltaY / 300), event.offsetX, event.offsetY);
+}, { passive: false });
+new ResizeObserver(() => {
+  if (!item || !film) return;
+  keepIn();
+  draw();
+}).observe(canvas);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) spent += performance.now() - began;
+  else began = performance.now();
+});
+
+// The first screen
+
+async function counts() {
+  const good = /^[A-Z]{2,4}$/.test(by());
+  const got = good ? await get("/left", { by: by(), second: second ? 1 : 0 }) : {};
+  $("tasks").replaceChildren(
+    ...TASKS.map((one, i) => {
+      const line = button(`${i + 1}`, one[1], () => alone(async () => {
+        task = one;
+        await forward();
+      }), { off: !got[one[0]] });
+      if (good) line.append(Object.assign(document.createElement("span"), { textContent: got[one[0]] ? `${got[one[0]]} left` : "Done" }));
+      return line;
+    }),
+  );
+}
+async function home() {
+  stop();
+  film?.close();
+  item = film = null;
+  $("work").hidden = $("done").hidden = true;
+  $("start").hidden = false;
+  document.activeElement?.blur();
+  await alone(counts);
+}
+const pick = (which) => {
+  second = which;
+  $("all").setAttribute("aria-pressed", !which);
+  $("second").setAttribute("aria-pressed", which);
+  counts().catch(trouble);
+};
+$("all").addEventListener("click", () => pick(false));
+$("second").addEventListener("click", () => pick(true));
+$("by").addEventListener("input", () => counts().catch(trouble));
+$("who").addEventListener("submit", (event) => {
+  event.preventDefault();
+  $("by").blur();
+});
+$("back").addEventListener("click", home);
+$("home").addEventListener("click", home);
+counts();
+</script>
+</body>
+</html>
