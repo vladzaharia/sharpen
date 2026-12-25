@@ -1,3 +1,4 @@
+import { Check, IceSkate } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
@@ -40,6 +41,14 @@ export function PairSlab({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const [only] = log.pairs;
+  if (only && log.pairs.length === 1 && only.id === value)
+    return (
+      <div className="stride-skates-rest__fixed">
+        <IceSkate aria-hidden />
+        <b>{only.name}</b>
+      </div>
+    );
   return (
     <Field label="Pair">
       <Slab
@@ -330,6 +339,9 @@ export function LinkForm({
                         <b>{hollowWords(row.hollow)}</b>
                         <small>{clock(row.at, zone)}</small>
                       </div>
+                      <span className="stride-skates__mark">
+                        {key === picked && <Check aria-hidden />}
+                      </span>
                     </button>
                   </li>
                 );

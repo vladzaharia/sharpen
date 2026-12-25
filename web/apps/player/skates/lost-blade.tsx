@@ -10,9 +10,8 @@ export function LostBlade() {
       {...paintProps("snow")}
       className="stride-skates__lost"
       data-dress="flush"
-      aria-hidden
     >
-      <svg viewBox="0 100 240 152">
+      <svg viewBox="0 100 240 152" aria-hidden>
         <path
           className="stride-skates__lost-ice"
           d="M-900 214H1200V900H-900Z"

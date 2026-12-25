@@ -597,6 +597,28 @@
     :is(small, .calendar-visitor) {
     color: inherit;
   }
+  /* What can be chosen, and what is. */
+  .stride-skates__mark {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 26px;
+    block-size: 26px;
+    margin-inline-end: 6px;
+    box-shadow: inset 0 0 0 2px var(--line-strong);
+    transform: skewX(var(--slant));
+  }
+  .stride-skates__mark > svg {
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 3.4;
+    transform: skewX(calc(-1 * var(--slant)));
+  }
+  [aria-pressed="true"] > .stride-skates__mark {
+    background: var(--on-accent);
+    box-shadow: none;
+    color: var(--accent);
+  }
   .stride-skates__when button:disabled {
     opacity: 1;
     color: var(--muted);
