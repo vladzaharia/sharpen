@@ -6,6 +6,7 @@ import {
   Band,
   Button,
   ConfirmDialog,
+  Plate,
   Poster,
 } from "../../../packages/ui/src";
 import {
@@ -118,8 +119,24 @@ export function SharedPage({
                   {minutes} <small>min</small>
                 </em>
                 <Strip drills={drills} open={open} />
+                {plan.participants.length > 0 && (
+                  <ul className="hone-plan__people">
+                    {plan.participants.map((p, index) => (
+                      <li key={p.id}>
+                        <Plate
+                          number={p.number}
+                          letter={goalie && !index ? "G" : undefined}
+                          size={34}
+                        />
+                        <b>{p.name}</b>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <p>
-                  <b>{names(plan) || groupWord(people, goalie)}</b>
+                  {!plan.participants.length && (
+                    <b>{groupWord(people, goalie)}</b>
+                  )}
                   <span>{drills.map(({ x }) => x.title).join(", ")}</span>
                   <small>
                     {used} min of drills · {minutes - used} min for warm-up and
@@ -153,7 +170,6 @@ export function SharedPage({
                   </Button>
                   {mine && (
                     <Button
-                      variant="quiet"
                       disabled={busy}
                       onClick={() => send({ op: "unshare", id })}
                     >

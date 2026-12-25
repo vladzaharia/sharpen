@@ -440,7 +440,7 @@
   .hone-plan__shared.hone-plan__shared {
     display: grid;
     grid-template:
-      "who time" auto "ice ice" auto "words words" auto "do do" auto /
+      "who time" auto "ice ice" auto "people people" auto "words words" auto "do do" auto /
       minmax(0, 1fr) auto;
     gap: 0 18px;
     align-items: end;
@@ -466,15 +466,32 @@
     margin: calc(12px - 100cqi * var(--tan) * 0.5)
       calc(var(--pad-r, var(--pad)) * -1) 0 calc(var(--pad) * -1);
   }
+  .hone-plan__people {
+    grid-area: people;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin: 10px 0 4px;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-plan__people > li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-inline-size: 0;
+  }
+  .hone-plan__people b,
+  .hone-plan__shared > p > b {
+    font: 800 1.125rem / 1.15 var(--heading);
+    font-stretch: 84%;
+    overflow-wrap: anywhere;
+  }
   .hone-plan__shared > p {
     grid-area: words;
     display: grid;
     gap: 4px;
     margin: 6px 0 14px;
-  }
-  .hone-plan__shared > p > b {
-    font: 800 1.125rem / 1.15 var(--heading);
-    font-stretch: 84%;
   }
   .hone-plan__shared > p > small {
     color: var(--muted);
