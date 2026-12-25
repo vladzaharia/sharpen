@@ -83,7 +83,7 @@ import { Blade, inches, isFire } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
 import { Jot } from "./jot";
 import { Ring } from "./ring";
-import { ShortRing, shortRing } from "./short-ring";
+import { ShortRing } from "./short-ring";
 import { Fault } from "./state";
 
 const changes = (pair: Waiting) => Boolean(pair.hollow_change);
@@ -237,7 +237,9 @@ export function PairBody({
   const valid =
     Number.isInteger(passes) && passes >= least && passes <= MOST_PASSES;
   const ring = context?.equipment?.rings?.find(({ id }) => id === hollow);
-  const left = ring && ring.remaining - ringCycles(passes || 0);
+  const needed = ringCycles(passes || 0);
+  const left = ring && ring.remaining - needed;
+  const short = !!ring && (ring.remaining <= 0 || ring.remaining < needed);
 
   const fresh = context && snapshotOf(context);
   const ringChanged =
@@ -280,13 +282,6 @@ export function PairBody({
     void queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
     void work.profile.refetch();
   };
-  // The ring cannot take the pair: the other ways off the bench stay open.
-  const short =
-    !unconfirmed &&
-    !denied &&
-    !stale &&
-    write.isError &&
-    shortRing(write.error);
   const trouble: Trouble | undefined = unconfirmed
     ? { said: "Not saved" }
     : denied
@@ -303,50 +298,47 @@ export function PairBody({
         }
       : context && pair.booked && !booking
         ? { said: "This reservation is no longer available" }
-        : short
-          ? { said: write.error?.message ?? "" }
-          : stale || work.changed || (context && !work.confirmed)
+        : stale || work.changed || (context && !work.confirmed)
+          ? {
+              said: "This reservation changed",
+              fix: again("Try again", reread),
+            }
+          : ringChanged
             ? {
-                said: "This reservation changed",
-                fix: again("Try again", reread),
+                said: "Ring changed",
+                fix: again("Use current ring", () => {
+                  write.reset();
+                  setSeen(fresh);
+                }),
               }
-            : ringChanged
+            : hollowsChanged
               ? {
-                  said: "Ring changed",
-                  fix: again("Use current ring", () => {
+                  said: "Hollows changed",
+                  fix: again("Use latest", () => {
                     write.reset();
                     setSeen(fresh);
                   }),
                 }
-              : hollowsChanged
+              : work.profile.error
                 ? {
-                    said: "Hollows changed",
-                    fix: again("Use latest", () => {
-                      write.reset();
-                      setSeen(fresh);
-                    }),
+                    said: "Couldn’t load this pair",
+                    fix: again("Try again", reread),
                   }
-                : work.profile.error
+                : write.error
                   ? {
-                      said: "Couldn’t load this pair",
+                      said: write.error.message,
                       fix: again("Try again", reread),
                     }
-                  : write.error
-                    ? {
-                        said: write.error.message,
-                        fix: again("Try again", reread),
-                      }
-                    : undefined;
+                  : undefined;
   const gone = !!context && pair.booked && !booking;
-  const locked =
-    write.isPending || saved || (!!trouble && !short) || !!bench.fault;
-  // The ring was replaced from the strip: the pair can be recorded again.
+  const locked = write.isPending || saved || !!trouble || !!bench.fault;
+  // A ring that was short and has been replaced is the one to record on.
+  const wasShort = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: when the ring moves
   useEffect(() => {
-    if (!short || !ringChanged || left === undefined || left < 0) return;
-    write.reset();
-    setSeen(fresh);
-  }, [short, ringChanged, left]);
+    if (!ringChanged) wasShort.current = short;
+    else if (wasShort.current && !short) setSeen(fresh);
+  }, [short, ringChanged]);
 
   // A second press can come before the first has locked the buttons.
   const sending = useRef(false);
@@ -459,12 +451,10 @@ export function PairBody({
       Math.max(least, (Number.isFinite(passes) ? passes : least) + by),
     );
     feel("tick");
-    if (short) write.reset();
     keep({ ...draft, passes: String(next) });
   };
   const choose = (id: string) => {
     feel("tick");
-    if (short) write.reset();
     // The number of passes belongs to the hollow it was set for.
     keep({
       note: draft.note,
@@ -534,11 +524,7 @@ export function PairBody({
       </div>
       <Blade hollow={hollow}>
         {!trouble && bench.fault}
-        {short ? (
-          <ShortRing hollow={hollow} />
-        ) : (
-          trouble && <Fault {...trouble} />
-        )}
+        {trouble && <Fault {...trouble} />}
         {notes(pair).map((note) => (
           <Jot key={note}>{note}</Jot>
         ))}
@@ -583,13 +569,17 @@ export function PairBody({
                 <Plus aria-hidden />
               </IconButton>
             </div>
-            <p className="grind-bench__left" data-tour="grind-usage">
-              {left === undefined
-                ? "\u00a0"
-                : left >= 0
-                  ? `${cycles(left)} left after`
-                  : `${cycles(-left)} past its life`}
-            </p>
+            {short && ring ? (
+              <ShortRing
+                hollow={hollow}
+                left={ring.remaining}
+                needed={needed}
+              />
+            ) : (
+              <p className="grind-bench__left" data-tour="grind-usage">
+                {left === undefined ? "\u00a0" : `${cycles(left)} left after`}
+              </p>
+            )}
             {isChange && (
               <p className="grind-bench__left">
                 {passes <= least ? HOLLOW_CHANGE_NEEDS : "\u00a0"}
@@ -632,16 +622,10 @@ export function PairBody({
                 data-tour="grind-complete"
                 blocked={noSignal}
                 aria-disabled={
-                  locked ||
-                  short ||
-                  !context ||
-                  !valid ||
-                  !bench.canWork ||
-                  undefined
+                  locked || !context || !valid || !bench.canWork || undefined
                 }
                 onClick={() => {
-                  if (locked || short || !context || !valid || !bench.canWork)
-                    return;
+                  if (locked || !context || !valid || !bench.canWork) return;
                   finish(false);
                 }}
               >

@@ -1,51 +1,41 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { Button } from "../../../../packages/ui/src";
+import { cyclesLeft, RING_EMPTY } from "../../../../src/copy";
 import { type Dashboard, dashboardQuery } from "../../../client";
-import { grindPaths } from "../../../routes";
 import { Styles } from "../../../shell/styles";
-import { scopedSearch, useWorkspace } from "../../../workspace";
+import { useWorkspace } from "../../../workspace";
 import { useStock } from "../ring-panes";
 import ringStyles from "../rings-page.css?url";
-import { Fault } from "./state";
-
-const SAID = "Not enough cycles left";
-
-/** Whether a refused record was refused for the ring's life. */
-export const shortRing = (error: Error | null) =>
-  !!error && /enough cycles/i.test(error.message);
 
 /**
- * The strip for a ring that cannot take the pair. Whoever may replace a ring
- * does it here; whoever may not is sent to the hollows.
+ * The line under the passes for a ring with less life than this pair takes.
+ * The pair can still be recorded; whoever may replace the ring does it here.
  */
-export function ShortRing({ hollow }: { hollow: string }) {
+export function ShortRing({
+  hollow,
+  left,
+  needed,
+}: {
+  hollow: string;
+  left: number;
+  needed: number;
+}) {
   const { guild } = useWorkspace();
-  const navigate = useNavigate();
   const { data } = useQuery(dashboardQuery(guild));
   const ring = data?.hollows.find(({ id }) => id === hollow);
-  if (data && ring && !data.schedulingOnly)
-    return <Replaceable data={data} ring={ring} />;
   return (
-    <Fault
-      said={SAID}
-      fix={
-        <Button
-          onClick={() =>
-            void navigate({
-              to: grindPaths.hollows,
-              search: scopedSearch({}, guild),
-            })
-          }
-        >
-          Hollows
-        </Button>
-      }
-    />
+    <div className="grind-bench__short" data-tour="grind-usage">
+      <p role="status">
+        {left > 0 ? `${cyclesLeft(left)}, ${needed} needed` : RING_EMPTY}
+      </p>
+      {data && ring && !data.schedulingOnly && (
+        <Replace data={data} ring={ring} />
+      )}
+    </div>
   );
 }
 
-function Replaceable({
+function Replace({
   data,
   ring,
 }: {
@@ -55,17 +45,12 @@ function Replaceable({
   const { choose, pane } = useStock(data, true);
   return (
     <>
-      <Fault
-        said={SAID}
-        fix={
-          <Button
-            aria-haspopup="dialog"
-            onClick={() => choose({ kind: "replace", ring })}
-          >
-            Replace ring
-          </Button>
-        }
-      />
+      <Button
+        aria-haspopup="dialog"
+        onClick={() => choose({ kind: "replace", ring })}
+      >
+        Replace ring
+      </Button>
       <Styles href={ringStyles} />
       {pane}
     </>

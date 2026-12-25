@@ -110,7 +110,11 @@ async function bench(browser, width) {
         epoch: 1,
         cyclesPerBlade: 6,
         rings: [
-          { id: "radius-1_2", generation: state.generation, remaining: 100 },
+          {
+            id: "radius-1_2",
+            generation: state.generation,
+            remaining: state.remaining ?? 100,
+          },
           { id: "radius-5_8", generation: 1, remaining: 100 },
         ],
       },
@@ -462,6 +466,19 @@ const checks = {
     await t.click("Use current ring", t.front);
     await t.page.waitForTimeout(300);
     assert.equal(await t.page.getByText("Ring moved.").count(), 0);
+  },
+  async "a ring with too few cycles is said and can still be used"(t) {
+    t.state.remaining = 6;
+    await t.page.route("**/api/dashboard?*", (route) =>
+      route.fulfill({ json: fixture }),
+    );
+    await t.page.reload();
+    await t.front.getByText("6 cycles left, 12 needed").waitFor();
+    await t.by("button", "Replace ring", t.front).waitFor();
+    assert.equal(
+      await t.by("button", "Sharpened", t.front).getAttribute("aria-disabled"),
+      null,
+    );
   },
   async "a record undone elsewhere is not tried again"(t) {
     t.state.act = (body) => {

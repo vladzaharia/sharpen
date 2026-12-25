@@ -232,6 +232,33 @@
     font-weight: 650;
     text-align: center;
   }
+  /* As tall as the line it replaces, so nothing under it moves. */
+  .grind-bench__short {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: var(--control-height);
+    margin-block-end: 0;
+    padding-inline-start: 12px;
+    border-radius: var(--radius);
+    background: var(--warning);
+    color: var(--ground);
+    font-weight: 750;
+  }
+  .grind-bench__short:not(:has(button)) {
+    justify-content: center;
+    padding-inline-end: 12px;
+  }
+  .grind-bench__short p {
+    margin: 0;
+  }
+  .grind-bench__short button {
+    border: 2px solid var(--ground);
+    background: transparent;
+    color: var(--ground);
+  }
   .grind-bench .grind-bench__done {
     min-block-size: 76px;
     font-size: min(2rem, 12vw);

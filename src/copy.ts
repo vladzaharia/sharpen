@@ -82,6 +82,7 @@ export const CYCLES = "cycles";
 export const CYCLES_LEFT = "Cycles left";
 export const cycles = (count: number) => counted(count, "cycle", CYCLES);
 export const cyclesLeft = (count: number) => `${cycles(count)} left`;
+export const RING_EMPTY = "Ring empty";
 export const passesPerBlade = (count: number) => `${passes(count)} per blade`;
 export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · ${HOLLOW_CHANGE_ORDER}`;
 
