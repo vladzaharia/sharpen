@@ -286,12 +286,10 @@ export const WAITING = {
   layers: {
     "web/apps/calendar/head.tsx": 1,
     "web/apps/calendar/training.tsx": 1,
-    "web/apps/device/phone.tsx": 2,
+    "web/apps/device/phone.tsx": 1,
     "web/apps/gameday/review.tsx": 1,
     "web/apps/header-menu.tsx": 1,
     "web/apps/home/sign-in.tsx": 1,
-    "web/apps/hone/credits.tsx": 1,
-    "web/apps/hone/draft.tsx": 1,
     "web/apps/hone/ice/session.tsx": 1,
     "web/apps/hone/video/replay-colors.tsx": 1,
     "web/apps/page-actions.tsx": 1,

@@ -1,5 +1,12 @@
 import { MapPin, Radio } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   deviceKey,
   deviceScope,
@@ -7,12 +14,15 @@ import {
   type Plan,
 } from "../../../src/mobile/model";
 import { checkRange, clashes } from "../../../src/mobile/planner";
-import { Button, Modal, Notice, Pending, Sheet } from "../../ui";
+import type { TaskProps } from "../../shell/side";
+import { Button, Notice, Pending, Sheet } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { tabletMedia } from "../../use-tablet-up";
 import type { Game } from "../gameday/ops";
+import { SideTask } from "../step";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
+import styles from "./device.css?url";
 import { canFollow, followLabel } from "./plans";
 
 export const PhoneSettings = lazy(() => import("./settings"));
@@ -31,6 +41,31 @@ export const menu = {
 };
 export type PreferencePage = keyof typeof menu;
 
+function SideLayer({
+  title,
+  back,
+  onClose,
+  busy,
+  footer,
+  className,
+  children,
+}: ComponentProps<typeof Sheet> & Pick<TaskProps, "back">) {
+  return (
+    <SideTask
+      title={title}
+      paint="steel"
+      back={back}
+      onClose={onClose}
+      busy={busy}
+      footer={footer}
+      className={className}
+    >
+      <link rel="stylesheet" href={styles} precedence="trip" />
+      <div className="phone-step">{children}</div>
+    </SideTask>
+  );
+}
+
 export function PreferenceSheet({
   phone,
   page,
@@ -42,12 +77,13 @@ export function PreferenceSheet({
   chosen?: string;
   close: () => void;
 }) {
-  // Keep the same layer while it's open so rotating or resizing keeps drafts.
-  const [Layer] = useState(() => (tabletMedia().matches ? Modal : Sheet));
+  // A phone has it as a sheet; from a tablet up it stands at the side. The same layer stays
+  // while it's open, so rotating or resizing keeps drafts.
+  const [Layer] = useState(() => (tabletMedia().matches ? SideLayer : Sheet));
   return (
     <Suspense
       fallback={
-        <Layer title={menu[page]} onClose={close} wide={page === "ice"}>
+        <Layer title={menu[page]} onClose={close}>
           <Pending />
         </Layer>
       }
