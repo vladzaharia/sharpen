@@ -165,9 +165,9 @@ class ShiftsTest(unittest.TestCase):
         said = carry(None, made, rows)
         for at in (3, 8, 11.5, 15, 20.3, 25, 30.9):
             self.assertEqual(said.of(1, at).number, 17)
-        # Farther from the reading, over two breaks, it is no surer, and one look never passes 92.
+        # Farther from the reading, over two breaks, it is no surer, and one look never judges.
         self.assertGreaterEqual(said.of(1, 25).sure, said.of(1, 3).sure)
-        self.assertEqual(said.of(1, 25).sure, 92)
+        self.assertEqual(said.of(1, 25).sure, HIM - 1)
         self.assert_hard_rules(drawn, made, rows)
 
     def test_two_who_trade_their_paths_get_their_own_shift(self):
@@ -376,13 +376,21 @@ class ShiftsTest(unittest.TestCase):
                 made = [(at, [[k, 0, 0, 1, 1] for k in ids]) for at, ids in looks]
                 self.assertEqual(solver.breaks(made), broken)
 
-    def test_one_look_alone_is_not_surer_than_its_picture(self):
-        """One reading never judges, and the readings of one look may all be wrong alike."""
+    def test_one_look_alone_never_judges(self):
+        """All the readings of one look may be wrong alike, however many they are."""
         way = line((60, 0), (150, 60), 250)
-        for reads, most in (
-            ([(range(100, 101), 17, 0.99)], HIM - 1),
-            ([(range(100, 103, 2), 17, 0.99)], HIM - 1),  # One picture.
-            ([(range(100, 107, 3), 17, 0.99)], 92),
+        for reads in (
+            [(range(100, 101), 17, 0.99)],
+            [(range(100, 103, 2), 17, 0.99)],  # One picture.
+            [(range(100, 121, 3), 17, 0.99)],
+            # A glance later does not make a second look of one.
+            [(range(50, 57, 3), 17, 0.99), (range(150, 151), 17, 0.3)],
+            # Nor does a stray reading in a look that shows another number.
+            [
+                (range(50, 71, 3), 17, 0.99),
+                (range(150, 157, 3), 71, 0.7),
+                (range(159, 160), 17, 0.6),
+            ],
         ):
             with self.subTest(reads):
                 drawn = Drawn()
@@ -390,12 +398,13 @@ class ShiftsTest(unittest.TestCase):
                 made, rows = drawn.solve()
                 said = carry(None, made, rows)
                 self.assertEqual(said.whole(1), 17)
-                self.assertLessEqual(max(said.at(1, m / 10).sure for m in range(250)), most)
-                self.assertLessEqual(max(r.sure for r in rows), most)
+                self.assertLess(max(said.at(1, m / 10).sure for m in range(250)), HIM)
+                self.assertLess(max(r.sure for r in rows), HIM)
+        # Two looks do, and the longer one is still only one of them.
         drawn = Drawn()
-        drawn.path(1, "a", 0, way, [(range(50, 51), 17, 0.99), (range(150, 151), 17, 0.99)])
+        drawn.path(1, "a", 0, way, [(range(50, 71, 3), 17, 0.99), (range(150, 151), 17, 0.6)])
         made, rows = drawn.solve()
-        self.assertGreaterEqual(carry(None, made, rows).at(1, 10).sure, HIM)
+        self.assertIn(carry(None, made, rows).at(1, 6).sure, range(HIM, 99))
 
     def test_a_look_split_by_a_break_of_its_path_counts_once(self):
         way = line((60, 0), (150, 60), 200)
@@ -452,12 +461,13 @@ class ShiftsTest(unittest.TestCase):
         drawn = Drawn()
         for k in range(8):
             y = 5 + 10 * k
-            drawn.path(k + 1, "a", 0, line((60, y), (120, y), 300), [(range(50, 250, 4), 11 + k)])
+            looks = [(range(50, 90, 4), 11 + k), (range(200, 250, 4), 11 + k)]
+            drawn.path(k + 1, "a", 0, line((60, y), (120, y), 300), looks)
         made, rows = drawn.solve()
         said = carry(None, made, rows)
         for m in range(0, 300, 10):
             sure = [said.at(k, m / 10).sure or 0 for k in range(1, 9)]
-            self.assertLessEqual(sum(v >= HIM for v in sure), 6)
+            self.assertEqual(sum(v >= HIM for v in sure), 6)
 
     def test_one_poor_reading_is_not_sure(self):
         drawn = Drawn()

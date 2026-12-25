@@ -62,7 +62,7 @@ _LISTED = 0.8  # So many sure readings bring a number onto the list of this film
 _PAIRS = "08 17 27 38 39 49 56 58 59 68 89 69 35 23 14 47"  # Digits a reader confuses.
 _ALIKE = {frozenset(p) for p in _PAIRS.split()}
 _SECOND = 0.995  # A look this sure of another number is somebody else.
-# The surest one stay in view may be of a number, and one reading alone.
+# The surest one stay in view may be of a number, and the number where only one stay shows it.
 _LOOK, _ONE = 0.92, 0.89
 _BESIDE = 15.0  # Feet: who comes so near may have taken over a path unseen.
 _BREAK = 0.65  # Seconds without a look.
@@ -205,8 +205,7 @@ def _shown(
     """For each stay in view that shows this number: its readings of it, and how sure it is.
 
     A stay shows one back turned one way, on one path or several, so its readings
-    are not separate evidence: together they never pass _LOOK, and one reading
-    alone is never enough to judge by.
+    are not separate evidence: together they never pass _LOOK.
     """
     out = []
     for stay in _looks_at(reads):
@@ -214,9 +213,15 @@ def _shown(
         some = [(b, v) for b, v in some if v > 0 and v >= least]
         at = [r for b, _ in some for r in b.reads if r[1] == number]
         if at:
-            most = _LOOK if sum(r[2] >= 0.5 for r in at) > 1 else _ONE
-            out.append((at, min(most, max(v for _, v in some))))
+            out.append((at, min(_LOOK, max(v for _, v in some))))
     return out
+
+
+def _most(shown: list[tuple[list[Read], float]]) -> float:
+    """The surest a number may be said, by the stays that show it. A look may be wholly
+    somebody else's, all its readings alike: one, with whatever glances, never judges."""
+    surely = sum(any(v >= 0.5 for _, _, v in at) for at, _ in shown)
+    return 1.0 if surely > 1 else _ONE
 
 
 def _taken(wrong: int, true: int) -> float:
@@ -1026,6 +1031,7 @@ class _Drawn:
     def proof(self) -> tuple[NDArray[np.int64], Floats, float]:
         """The moments of this number's readings, how sure the look of each is, and all together."""
         looks = _shown([r for p in self.some for r in p.reads], self.number or 0)
+        whole = min(together([v for _, v in looks]), _most(looks))
         at = [(r[0], v) for some, v in looks for r in some]
         if any(v >= 0.5 for _, v in at):
             at = [(m, v) for m, v in at if v >= 0.5]
@@ -1033,7 +1039,7 @@ class _Drawn:
         return (
             np.array([m for m, _ in at]),
             np.array([v for _, v in at]),
-            together([v for _, v in looks]),
+            whole,
         )
 
     def sure(self) -> list[int]:
@@ -1394,6 +1400,7 @@ def _rows(
             for some, sure in _shown(read, wear, 0.0 if wear == number else _SECOND)
         ]
         heard = sorted((r[0], k) for k, (_, some, _) in enumerate(stays) for r in some)
+        most = {wear: _most(_shown(read, wear)) for wear in wears}
         for path, first, last in shift["parts"]:
             color = colors[path].most_common(1)[0][0] if colors[path] else None
             row: list[NumberRow] = []  # The stretch that is still growing.
@@ -1402,10 +1409,10 @@ def _rows(
                 at = [m for m, _ in run]
                 wear, some, sure = stays[k]
                 # A stay that lies in several rows leaves each its share of the doubt.
-                sure = 1 - (1 - sure) ** (len(at) / len(some))
+                sure = min(most[wear], 1 - (1 - sure) ** (len(at) / len(some)))
                 if row and row[0].number == wear:
                     r = row[0]
-                    sure = together([r.sure / 100, sure])
+                    sure = min(most[wear], together([r.sure / 100, sure]))
                     row = [r._replace(last=at[-1], reads=r.reads + len(at), sure=_percent(sure))]
                     continue
                 start = at[0]
