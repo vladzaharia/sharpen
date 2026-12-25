@@ -194,6 +194,9 @@ export const ACTIONS = {
   tel: ["Phone number", "plain"],
   leaguecard: ["League profile", "plain"],
   subs: ["Sub requests", "plain"],
+  mein: ["I'm in", "yes"],
+  cant: ["Can't", "plain"],
+  block: ["Block sender", "plain"],
   addplan: ["Add to my plan", "main"],
   unplan: ["Remove from plan", "plain"],
   adjust: ["Adjust plan", "plain"],
@@ -384,8 +387,8 @@ export const pick = (
     on?: boolean;
   }[],
   now?: string,
-  /** Any number of them, none included. */
-  many?: boolean,
+  /** Any number of them, none included; a number: from one to that many. */
+  many?: boolean | number,
 ): Row => ({
   type: 1,
   components: [
@@ -393,7 +396,10 @@ export const pick = (
       type: 3,
       custom_id: id,
       placeholder,
-      ...(many && { min_values: 0, max_values: Math.min(options.length, 25) }),
+      ...(many && {
+        min_values: many === true ? 0 : 1,
+        max_values: Math.min(options.length, many === true ? 25 : many),
+      }),
       options: options.slice(0, 25).map(({ label, value, note, emoji, on }) => {
         const icon = emoji && componentEmoji(emoji);
         return {

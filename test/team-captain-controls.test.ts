@@ -432,13 +432,13 @@ describe("captain controls", () => {
               .toArray()[0] as never,
             guildId,
             "pucks",
-            undefined,
           ),
         ),
       );
       expect(shown).toContain("Can't do it");
+      expect(shown).toContain("pucks are on you");
       expect(shown).toContain(`tm:dm:${guildId}:du:g1:cant-pucks`);
-      expect(shown).toContain(`${textEmoji("duty_pucks")} Pucks duty is yours`);
+      expect(shown).toContain(`${textEmoji("duty_pucks")} **`);
     });
 
     it("the first tap hands the duty on and edits the DM; a redelivery and a later tap change nothing", async () => {

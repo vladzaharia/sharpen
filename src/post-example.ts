@@ -20,13 +20,15 @@ import { publishAt, weekStarts } from "./stick-puck/schedule";
 import { kindChannel, spSettings } from "./stick-puck/settings";
 import { skatingOf } from "./stick-puck/times";
 import { SESSION_KINDS } from "./stick-puck/types";
-import type { CardGame } from "./team/card";
-import { gameDayMessage, nudgeMessage } from "./team/dm-messages";
+import { shownAnswers } from "./team/availability";
+import { type CardGame, opponentImage } from "./team/card";
+import { toAnswerMessage } from "./team/dm-messages";
 import { type GameRow, gamePosts } from "./team/games";
-import { cardUrl, gameDayDueAt, nudgeDueAt } from "./team/nudges";
+import { nightMessage } from "./team/night-dm";
+import { gameDayDueAt, nudgeDueAt } from "./team/nudges";
 import { candidates, cardOpensAt, gameTicket, quietTimes } from "./team/posts";
 import { teamRoom } from "./team/rink/room";
-import { publishedSpot, readRoster } from "./team/roster";
+import { readRoster } from "./team/roster";
 import { gameSettings } from "./team/settings";
 import { timeZoneName } from "./zones";
 
@@ -89,8 +91,7 @@ export type ExampleTyped = {
 const bad = () => new InputError("Invalid request.");
 
 /** What a read costs on top: the kinds whose post has a drawn picture. */
-export const drawingUnits = (kind: ExampleKind) =>
-  kind === "reminder" || kind === "nudge" ? 0 : 8;
+export const drawingUnits = (kind: ExampleKind) => (kind === "nudge" ? 0 : 8);
 
 /** The query of the read, checked. A value that is not given is the saved one. */
 export function exampleInput(
@@ -298,7 +299,18 @@ function gameExample(
     const at = nudgeDueAt(sql, game, time, now);
     if (at === undefined) return null;
     return {
-      message: nudgeMessage(game, guildId, null, room),
+      message: toAnswerMessage(
+        guildId,
+        [
+          {
+            game,
+            thumb: opponentImage(core, game)[0],
+            in: shownAnswers(sql, game.id).filter((row) => row.status === "in")
+              .length,
+          },
+        ],
+        [],
+      ),
       at,
       channelId: null,
       zone: time.timeZone,
@@ -306,7 +318,6 @@ function gameExample(
   }
   const at = gameDayDueAt(sql, game, time, now);
   if (at === undefined) return null;
-  const published = readRoster(sql, game.id)?.state === "published";
   const going = sql
     .exec<{ person_id: string }>(
       "SELECT person_id FROM availability WHERE game_id = ? AND status = 'in' ORDER BY person_id LIMIT 1",
@@ -314,17 +325,9 @@ function gameExample(
     )
     .toArray()[0];
   // With the lineup out, the words are one player's own; nobody in means nobody is sent it.
-  if (published && !going) return null;
+  if (!going && readRoster(sql, game.id)?.state === "published") return null;
   return {
-    message: gameDayMessage(
-      game,
-      guildId,
-      cardUrl(core, guildId, game.id),
-      null,
-      going ? publishedSpot(sql, game.id, going.person_id) : undefined,
-      undefined,
-      room,
-    ),
+    message: nightMessage(core, game, going?.person_id ?? "", { room }),
     at,
     channelId: null,
     zone: time.timeZone,

@@ -15,15 +15,17 @@ import {
 import { REMINDER_LEVELS, RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
+import type { Message } from "../src/protocol";
 import {
   answeredForMessage,
+  type DmGame,
   movedMessage,
-  nudgeMessage,
 } from "../src/team/dm-messages";
 import { nextGame } from "../src/team/game-discord";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
+import { nightMessage } from "../src/team/night-dm";
 import {
   forgetUnsent,
   gameDayDueAt,
@@ -41,10 +43,13 @@ import {
 } from "../src/team/nudges";
 import { quietTimes } from "../src/team/posts";
 import { levelSends } from "../src/team/reminders";
+import { refreshRoom } from "../src/team/rink/room";
 import { saveGameSettings } from "../src/team/settings";
+import { dayClock } from "../src/team/ticket/times";
 import type { Workshop } from "../src/workshop";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
+import { fakeDrawing, PICTURE } from "./support/drawing";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -56,6 +61,11 @@ afterAll(() => restore());
 const role = "100000000000000031";
 const text = (response: unknown) => JSON.stringify(response);
 const utc = (iso: string) => Date.parse(iso) / 1000;
+/** A message with a picture goes as a form. */
+const sentBody = (body: BodyInit) =>
+  JSON.parse(
+    body instanceof FormData ? String(body.get("payload_json")) : String(body),
+  );
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 // Four players: no reply, Maybe, In and Out.
 const players = [
@@ -278,7 +288,7 @@ describe("nudge and game-day planning", () => {
     expect(await got("essentials")).toEqual([lineup]);
   });
 
-  it("times the game-day DM at noon, or three hours before when noon is too late", async () => {
+  it("times a player's night ninety minutes before, and never at night", async () => {
     await seed();
     const due = async (startsAt: number) => {
       const g = await game(startsAt);
@@ -298,10 +308,10 @@ describe("nudge and game-day planning", () => {
         return time && gameDayDueAt(sql, row, time, startsAt - 4 * 86400);
       });
     };
-    expect(await due(utc("2030-01-03T23:00:00Z"))).toBe(
-      utc("2030-01-03T20:00:00Z"),
-    );
-    expect(await due(GAME)).toBe(GAME - 3 * 3600);
+    expect(await due(GAME)).toBe(GAME - 90 * 60);
+    // Half past six in the morning in Los Angeles: it goes the evening before.
+    const early = utc("2030-01-03T14:30:00Z");
+    expect(await due(early)).toBeLessThan(utc("2030-01-03T07:00:00Z"));
   });
 
   it("skips a player whose DMs are blocked, and a cancelled game", async () => {
@@ -502,7 +512,7 @@ describe("a moved game", () => {
     await seed();
     const g = await game(GAME);
     await answerAll(g);
-    await plan(AFTER);
+    await plan(GAME - 5000);
     const old = gameDayNoticeId(g, GAME, pc.discord);
     expect(await notices()).toContain(old);
     const moved = GAME + 3600;
@@ -510,14 +520,14 @@ describe("a moved game", () => {
       sql.exec(
         "UPDATE games SET starts_at = ?, moved_at = ? WHERE id = ?",
         moved,
-        AFTER + 1,
+        GAME - 4000,
         g,
       ),
     );
-    expect(await inServer((core) => noticeReady(core, old, AFTER * 1000))).toBe(
-      "drop",
-    );
-    await plan(GAME + 1800);
+    expect(
+      await inServer((core) => noticeReady(core, old, (GAME - 5000) * 1000)),
+    ).toBe("drop");
+    await plan(GAME - 1000);
     expect(await notices()).toContain(gameDayNoticeId(g, moved, pc.discord));
   });
 });
@@ -595,7 +605,7 @@ describe("Answered for you", () => {
           )
           .one().message,
     );
-    expect(message).toContain("marked you In");
+    expect(message).toContain("marked you in");
   });
 
   const wait = async () => (await notices())[0] ?? "";
@@ -618,14 +628,16 @@ describe("Answered for you", () => {
       await change(g, `starts_at = ${GAME + 1800}`);
       expect(await ready(id)).toBe("send");
       const first = await messageOf(id);
-      expect(first).toContain(`<t:${GAME + 1800}:f>`);
-      expect(first).not.toContain(`<t:${GAME}:f>`);
-      expect(first).toContain("marked you In");
+      expect(first).toContain(dayClock(GAME + 1800, "America/Los_Angeles"));
+      expect(first).not.toContain(dayClock(GAME, "America/Los_Angeles"));
+      expect(first).toContain("marked you in");
       expect(first.includes("sub-decline")).toBe(isGuest);
       // Moved once more before a second try.
       await change(g, `starts_at = ${GAME + 3600}`);
       expect(await ready(id)).toBe("send");
-      expect(await messageOf(id)).toContain(`<t:${GAME + 3600}:f>`);
+      expect(await messageOf(id)).toContain(
+        dayClock(GAME + 3600, "America/Los_Angeles"),
+      );
     },
   );
 
@@ -656,7 +668,9 @@ describe("Answered for you", () => {
     const id = await wait();
     expect(id).toContain(`game:${into}:answered:`);
     expect(await ready(id)).toBe("send");
-    expect(await messageOf(id)).toContain(`<t:${GAME + 900}:f>`);
+    expect(await messageOf(id)).toContain(
+      dayClock(GAME + 900, "America/Los_Angeles"),
+    );
   });
 
   it("keeps nothing for a message that is gone", async () => {
@@ -700,7 +714,7 @@ describe("re-check before send", () => {
           )
           .one().message,
     );
-    expect(message).toContain("You said Maybe");
+    expect(message).toContain("1 game to answer");
   });
 
   it("drops it once the player answered, left the team, changed level or the game changed", async () => {
@@ -740,7 +754,7 @@ describe("delivery", () => {
     outbound.mockImplementation(async (url, init) => {
       const call = {
         url: String(url),
-        body: init?.body ? JSON.parse(String(init.body)) : {},
+        body: init?.body ? sentBody(init.body) : {},
       };
       calls.push(call);
       if (blockSends && call.url.endsWith("/messages"))
@@ -797,8 +811,11 @@ describe("delivery", () => {
     expect((await notices()).filter((id) => id.includes(":nudge:"))).toEqual(
       [],
     );
+    // Ninety minutes before noon: his night, never a second nudge.
+    vi.setSystemTime(new Date("2030-01-01T18:30:00Z"));
     await runDurableObjectAlarm(workshop());
-    expect(sends().length).toBe(3); // the game-day DM, never a second nudge
+    await runDurableObjectAlarm(workshop());
+    expect(sends().length).toBe(3);
     await runDurableObjectAlarm(workshop());
     expect(sends().length).toBe(3);
   });
@@ -829,10 +846,12 @@ describe("delivery", () => {
     await runDurableObjectAlarm(workshop());
     await runDurableObjectAlarm(workshop());
     const told = sends().filter((c) =>
-      JSON.stringify(c.body).includes("marked you In"),
+      JSON.stringify(c.body).includes("marked you in"),
     );
     expect(told).toHaveLength(1);
-    expect(JSON.stringify(told[0]?.body)).toContain(`<t:${start + 1800}:f>`);
+    expect(JSON.stringify(told[0]?.body)).toContain(
+      dayClock(start + 1800, "America/Los_Angeles"),
+    );
     expect(
       await inServer(
         (core) => [...core.storage.kv.list({ prefix: "answered-for:" })].length,
@@ -873,7 +892,7 @@ describe("delivery", () => {
       ).deliverNotices();
     });
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]).toContain(`<t:${start + 1800}:f>`);
+    expect(bodies[0]).toContain(dayClock(start + 1800, "America/Los_Angeles"));
   });
 
   it("drops a blocked DM without retrying and skips the player afterwards", async () => {
@@ -972,7 +991,7 @@ const dmGame = {
   team_name: "Hogs",
   rink: "",
   locker_room: "",
-} as Parameters<typeof movedMessage>[0] & Parameters<typeof nudgeMessage>[0];
+} as Parameters<typeof movedMessage>[0];
 const waiting = {
   status: "in",
   timing: "on_time",
@@ -1026,7 +1045,7 @@ describe("DM answer buttons", () => {
       type: number;
     };
     expect(reply.type).toBe(7);
-    expect(text(reply)).toContain("You're in");
+    expect(text(reply)).toContain(`:gd:${g}:late`);
     expect((await status(g, pa.id))?.status).toBe("in");
     expect(await status(g, pb.id)).toBeUndefined();
     const again = await workshop().handleDm(press("in", g));
@@ -1074,7 +1093,6 @@ describe("DM answer buttons", () => {
     expect(text(next?.lines)).toContain("1st on the waitlist");
     expect(text(next?.lines)).not.toContain("You're in");
     for (const message of [
-      nudgeMessage(dmGame, "1", waiting),
       movedMessage(dmGame, "1", true, undefined, {
         status: "in",
         reconfirm: 0,
@@ -1365,30 +1383,14 @@ describe("DM answer buttons", () => {
         user: { id: pa.discord, username: "Skater" },
       }),
     );
-    for (const kept of ["Game today", "Lineup not out yet", "10 minutes late"])
+    for (const kept of ["dressed by", "10 minutes late"])
       expect(late).toContain(kept);
     expect(late).not.toContain("You haven't answered");
     expect(late).toContain(`tm:dm:${guildId}:gd:${g}:out`);
     const out = text(await workshop().handleDm(press(`out`, `gd:${g}`)));
-    expect(out).toContain("Game today");
-    expect(out).toContain("You're out");
+    expect(out).toContain("you are out");
     expect(out).toContain(`tm:dm:${guildId}:gd:${g}:in`);
     expect((await status(g, pa.id))?.status).toBe("out");
-  });
-
-  it("keeps the order of In, Maybe, Out and Note whichever answer is set", async () => {
-    await seed();
-    const g = await game(nowSeconds() + 86400);
-    member([role]);
-    const order = (body: string) =>
-      [...body.matchAll(/"label":"(In|Maybe|Out|Note)"/g)].map((m) => m[1]);
-    for (const action of ["in", "maybe", "out"])
-      expect(order(text(await workshop().handleDm(press(action, g))))).toEqual([
-        "In",
-        "Maybe",
-        "Out",
-        "Note",
-      ]);
   });
 
   it("answers a saved Reminders level privately and leaves the DM alone", async () => {
@@ -2273,7 +2275,7 @@ describe("game-day DM edits", () => {
       const call = {
         method: init?.method ?? "GET",
         url: String(url),
-        body: init?.body ? JSON.parse(String(init.body)) : {},
+        body: init?.body ? sentBody(init.body) : {},
       };
       calls.push(call);
       if (call.method === "PATCH" && editStatus !== 200)
@@ -2347,14 +2349,14 @@ describe("game-day DM edits", () => {
 
   it("edits the sent DM in place once the locker room is set", async () => {
     const g = await sentGame();
-    expect(JSON.stringify(posts()[0]?.body)).not.toContain("Locker room");
+    expect(JSON.stringify(posts()[0]?.body)).not.toContain("room 5");
     await setLocker(g, "LR5");
     await due();
     await alarm();
     expect(posts()).toHaveLength(1);
     expect(edits()).toHaveLength(1);
     expect(edits()[0]?.url).toContain("/messages/900000000000000001");
-    expect(JSON.stringify(edits()[0]?.body)).toContain("Locker room 5");
+    expect(JSON.stringify(edits()[0]?.body)).toContain("room 5");
     expect(await queued()).toEqual([]);
     // A repeated tick edits nothing more.
     await due();
@@ -2380,10 +2382,10 @@ describe("game-day DM edits", () => {
     await alarm();
     // The moved notice goes out as before; no second game-day DM does.
     expect(
-      posts().filter((c) => JSON.stringify(c.body).includes("Game today")),
+      posts().filter((c) => JSON.stringify(c.body).includes("dressed by")),
     ).toHaveLength(1);
     expect(edits()).toHaveLength(1);
-    expect(JSON.stringify(edits()[0]?.body)).toContain(`<t:${moved}:t>`);
+    expect(JSON.stringify(edits()[0]?.body)).toContain("dressed by 12:50 PM");
     await due();
     await alarm();
     expect(edits()).toHaveLength(1);
@@ -2410,9 +2412,9 @@ describe("game-day DM edits", () => {
     await setTime(g, moved);
     await due();
     await alarm();
-    const text = JSON.stringify(edits()[0]?.body);
-    expect(text).toContain(`Game <t:${moved}:D> <t:${moved}:t>`);
-    expect(text).not.toContain("Game today");
+    // The ticket's picture carries the new day; the words never say today.
+    const body = JSON.stringify(edits()[0]?.body);
+    expect(body).not.toMatch(/today/i);
   });
 
   it("sends no edit to a player who opted out or blocked DMs since", async () => {
@@ -2443,7 +2445,7 @@ describe("game-day DM edits", () => {
     await setTime(g, nowSeconds() + 4 * 3600);
     expect(await waiting()).toEqual([]);
     await inServer((_, sql) =>
-      sql.exec("DELETE FROM gameday_dms WHERE game_id = ?", g),
+      sql.exec("DELETE FROM person_messages WHERE game_id = ?", g),
     );
     await inServer((_, sql) =>
       sql.exec("UPDATE games SET status = 'scheduled' WHERE id = ?", g),
@@ -2475,7 +2477,7 @@ describe("game-day DM edits", () => {
 
   it("edits nothing when the locker room was set before the DM", async () => {
     const g = await sentGame("LR5");
-    expect(JSON.stringify(posts()[0]?.body)).toContain("Locker room 5");
+    expect(JSON.stringify(posts()[0]?.body)).toContain("room 5");
     await setLocker(g, "LR5");
     expect(await queued()).toEqual([]);
   });
@@ -2488,17 +2490,30 @@ describe("game-day DM edits", () => {
     await due();
     await alarm();
     expect(edits()).toHaveLength(1);
-    expect(JSON.stringify(edits()[0]?.body)).toContain("Locker room 6");
+    expect(JSON.stringify(edits()[0]?.body)).toContain("room 6");
   });
 
-  it("edits nothing once the game has started", async () => {
+  it("takes the buttons off once at puck drop", async () => {
     const g = await sentGame();
+    vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+    await alarm();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+    expect(JSON.stringify(edits()[0]?.body)).not.toContain(`gd:${g}:`);
+    await alarm();
+    expect(edits()).toHaveLength(1);
+    expect(await queued()).toEqual([]);
+  });
+
+  it("says the room changed in a new message", async () => {
+    const g = await sentGame("LR3");
     await setLocker(g, "LR5");
-    vi.setSystemTime(new Date("2030-01-01T21:00:00Z"));
     await due();
     await alarm();
-    expect(edits()).toHaveLength(0);
-    expect(await queued()).toEqual([]);
+    expect(edits()).toHaveLength(1);
+    expect(posts()).toHaveLength(2);
+    expect(JSON.stringify(posts()[1]?.body)).toContain("room 5 now, not 3");
+    expect(JSON.stringify(posts()[1]?.body)).toContain("attachment://");
   });
 
   it("drops the edit when the DM is gone, without retrying or sending a new DM", async () => {
@@ -2518,12 +2533,16 @@ describe("game-day DM edits", () => {
       const team = sql
         .exec<{ team_id: string }>("SELECT team_id FROM games WHERE id = ?", g)
         .one().team_id;
-      const before = sql.exec("SELECT 1 FROM gameday_dms").toArray().length;
+      const before = sql
+        .exec("SELECT 1 FROM person_messages WHERE kind = 'night'")
+        .toArray().length;
       sql.exec("UPDATE games SET status = 'cancelled' WHERE team_id = ?", team);
       removeTeamGames(sql, team);
       return {
         before,
-        after: sql.exec("SELECT 1 FROM gameday_dms").toArray().length,
+        after: sql
+          .exec("SELECT 1 FROM person_messages WHERE kind = 'night'")
+          .toArray().length,
       };
     });
     expect(left).toEqual({ before: 1, after: 0 });
@@ -2556,5 +2575,197 @@ describe("game-day DM edits", () => {
     await inServer((core) => core.storage.kv.delete("suspended"));
     await alarm();
     expect(edits()).toHaveLength(1);
+  });
+});
+
+describe("games to answer, all in one message", () => {
+  const sent: { method: string; url: string; body: string }[] = [];
+  const discord = () => {
+    sent.length = 0;
+    outbound.mockImplementation(async (url, init) => {
+      sent.push({
+        method: init?.method ?? "GET",
+        url: String(url),
+        body: String(init?.body ?? ""),
+      });
+      return Response.json({ id: "900000000000000001" });
+    });
+  };
+  const posts = () => sent.filter((c) => c.url.endsWith("/messages"));
+  const edits = () => sent.filter((c) => c.method === "PATCH");
+  const tick = async () => {
+    await inServer((_, sql) => sql.exec("UPDATE notices SET next_attempt = 0"));
+    await runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+    await runDurableObjectAlarm(workshop());
+  };
+  /** Noon in Los Angeles, four games starting a day apart, only the player without an answer being asked. */
+  const fourGames = async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+    await seed();
+    for (const p of [pb, pc, pd]) await level(p.id, "essentials");
+    const ids: string[] = [];
+    for (let day = 1; day <= 4; day++)
+      ids.push(await game(nowSeconds() + day * 86_400));
+    discord();
+    return ids;
+  };
+
+  it("asks about four games in one message, once, through a restart", async () => {
+    await fourGames();
+    await plan();
+    expect(await notices()).toHaveLength(1);
+    await tick();
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]?.body).toContain("4 games to answer");
+    await evictDurableObject(workshop());
+    vi.setSystemTime(new Date(Date.now() + 86_400_000));
+    await tick();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("edits the message when a game is answered elsewhere, then says all answered", async () => {
+    const [first = "", ...rest] = await fourGames();
+    await plan();
+    await tick();
+    await answer(first, pa.id, "in");
+    await plan();
+    await tick();
+    expect(posts()).toHaveLength(1);
+    expect(edits()).toHaveLength(1);
+    expect(edits()[0]?.url).toContain("/messages/900000000000000001");
+    expect(edits()[0]?.body).toContain("3 games to answer");
+    for (const id of rest) await answer(id, pa.id, "out");
+    await plan();
+    await tick();
+    expect(edits()).toHaveLength(2);
+    expect(edits()[1]?.body).toContain("All answered");
+    await tick();
+    expect(edits()).toHaveLength(2);
+  });
+
+  it("leaves out what was answered while the message was waiting", async () => {
+    const [first = ""] = await fourGames();
+    await plan();
+    await answer(first, pa.id, "in");
+    await tick();
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]?.body).toContain("3 games to answer");
+  });
+
+  it("sends nothing to closed direct messages", async () => {
+    await fourGames();
+    await inServer((_, sql) =>
+      sql.exec(
+        "INSERT OR REPLACE INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+        pa.discord,
+      ),
+    );
+    await plan();
+    await tick();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("waits out the night", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 11 pm in Los Angeles.
+    vi.setSystemTime(new Date("2030-01-02T07:00:00Z"));
+    await seed();
+    for (const p of [pb, pc, pd]) await level(p.id, "essentials");
+    await game(nowSeconds() + 2 * 86_400);
+    discord();
+    await plan();
+    await tick();
+    expect(posts()).toHaveLength(0);
+  });
+});
+
+describe("his night at practice", () => {
+  const starts = utc("2030-01-02T04:15:00Z");
+  let id = "";
+  const read = () =>
+    inServer((core) =>
+      text(
+        nightMessage(
+          core,
+          {
+            id,
+            team_id: "t1",
+            team_name: "Owls",
+            kind: "practice",
+            starts_at: starts,
+            time_zone: "America/Los_Angeles",
+            rink: "Harbor Ice, Rink 1",
+            opponent: "",
+          } as DmGame,
+          pa.id,
+        ),
+      ),
+    );
+
+  it("names the rink, and a Captain's plan only when one is set", async () => {
+    await seed();
+    id = await game(starts);
+    expect(await read()).toContain("Harbor Ice, Rink 1");
+    expect(await read()).not.toContain("plan");
+    await inServer((_, sql) => {
+      sql.exec("UPDATE people SET name='Kim Hollander' WHERE id=?", pb.id);
+      sql.exec(
+        `INSERT INTO hone_skates (id,team_id,owner,owner_person,staff,plan,at)
+         VALUES ('s1','t1',?,?,1,?,0)`,
+        pb.discord,
+        pb.id,
+        JSON.stringify({ on: starts, drills: [0, 1] }),
+      );
+      sql.exec("INSERT INTO hone_skaters VALUES ('s1',?)", pa.id);
+    });
+    const said = await read();
+    expect(said).toContain("Kim's plan");
+    expect(said).toMatch(/\d+ minutes/);
+    expect(said).toContain("section=shared");
+  });
+});
+
+describe("the send check and the drawing", () => {
+  it("sends nothing to a player who turned messages off while the picture was drawn", async () => {
+    await seed();
+    const g = await gameDay();
+    await answer(g, pa.id, "in");
+    await inServer((core, sql) => {
+      sql.exec(
+        "UPDATE games SET locker_room = '5', locker_by = 'person' WHERE id = ?",
+        g,
+      );
+      refreshRoom(sql, g);
+      enqueueNotice(core.storage, {
+        id: `game:${g}:newroom:3:${pa.discord}`,
+        userId: pa.discord,
+        ring: "dm.newRoom",
+        startsAt: null,
+        module: "team",
+        at: Date.now() - 1,
+        message: {} as Message,
+      });
+    });
+    const calls: string[] = [];
+    outbound.mockImplementation(async (url) => {
+      calls.push(String(url));
+      return Response.json({ id: nextId() });
+    });
+    // The player turns messages down while the picture is being painted.
+    const draw = fakeDrawing().mockImplementation(async () => {
+      await level(pa.id, "essentials");
+      return PICTURE;
+    });
+    await runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+    await runDurableObjectAlarm(workshop());
+    expect(draw).toHaveBeenCalled();
+    expect(calls.filter((url) => url.endsWith("/messages"))).toEqual([]);
+    expect((await notices()).join()).not.toContain(":newroom:");
+    draw.mockRestore();
   });
 });

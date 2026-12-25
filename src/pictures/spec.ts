@@ -7,7 +7,7 @@ import type { Pair, Rack, Ring, Swap } from "./faces/sharpening";
 import type { Drill, ExerciseSet } from "./faces/training";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
-const ART_VERSION = 3;
+const ART_VERSION = 4;
 export const PICTURE_FILE = "ticket.png";
 export const MOVING_FILE = "ticket.gif";
 
@@ -43,6 +43,8 @@ export type GamePicture = {
   /** Who is missing or was found, and the place a missing skater plays. */
   seat?: "goalie" | "skater";
   place?: string;
+  /** The ask to one person: the word across the face is theirs, and so is the empty sweater. */
+  asked?: boolean;
   /** The locker room as the rink writes it. */
   room?: string;
   /** What stands across the Moved face instead of the time: the new rink. */

@@ -161,10 +161,10 @@ describe("the team defaults", () => {
 describe("when messages go out", () => {
   it("says the post and the reminder", () => {
     expect(messageWords({ open_days: 7, gameday: "noon" })).toBe(
-      "7 days before, reminder at noon",
+      "7 days before, reminder 90 minutes before",
     );
     expect(messageWords({ open_days: 1, gameday: "3h" })).toBe(
-      "1 day before, reminder 3 hours before",
+      "1 day before, reminder 90 minutes before",
     );
     expect(messageWords({ open_days: 0, gameday: "off" })).toBe(
       "Same day, no reminder",
