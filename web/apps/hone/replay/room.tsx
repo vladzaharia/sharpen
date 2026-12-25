@@ -68,6 +68,7 @@ import {
   type Way,
 } from "./way";
 import { Ways } from "./ways";
+import { usePictures } from "./world/pictures";
 
 /** What stands over the film: which game it is, and the way to the others. */
 export type Heading = {
@@ -302,6 +303,18 @@ export function NoFilm({
   );
 }
 
+/** How far the last player was moved, and the way back. */
+function Back({ text, back }: { text: string; back(): void }) {
+  return (
+    <div className="hone-room__moved">
+      <p className="hone-room__live-who">{text}</p>
+      <button type="button" onClick={back}>
+        Put everybody back
+      </button>
+    </div>
+  );
+}
+
 /** The film page: the picture, what controls it, and the ways to watch. */
 export function Room({
   desk,
@@ -330,6 +343,18 @@ export function Room({
   const [from, setFrom] = useState<Way>("film");
   if (way !== "question" && from !== way) setFrom(way);
   desk.ways.current = way;
+  const pictures = usePictures({
+    id: heading ? desk.id : "",
+    now,
+    playing: state.playing,
+    wearing: desk.selected,
+    away: way !== "film",
+    toggle: desk.toggle,
+  });
+  /** Another picture is chosen from whatever is open on the film. */
+  const toFilm = () => {
+    if (way !== "film") go("film");
+  };
   const [open, set] = useState<"angle" | "settings">();
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
@@ -497,7 +522,10 @@ export function Room({
               ? () => desk.expand(false)
               : undefined,
         };
-    const action = does[key.length === 1 ? key.toLowerCase() : key];
+    const pressed = key.length === 1 ? key.toLowerCase() : key;
+    // What only moves or marks the film rests under another picture.
+    if (pictures.covered && "+=-0ams".includes(pressed)) return;
+    const action = does[pressed];
     if (!action) return;
     event.preventDefault();
     if (!heldSwitch(event)) action();
@@ -744,7 +772,17 @@ export function Room({
       onKeyDown={press}
     >
       <div className="hone-room__view">
-        <Stage desk={desk} recenter={open === "settings"} />
+        <div className="hone-room__picture">
+          <div inert={pictures.covered}>
+            <Stage desk={desk} recenter={open === "settings"} />
+          </div>
+          {pictures.over && (
+            <div className="hone-room__over">
+              {pictures.over}
+              {desk.wide && pictures.field && <Back {...pictures.field} />}
+            </div>
+          )}
+        </div>
         {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
         <div
           className="hone-keys__console"
@@ -752,6 +790,10 @@ export function Room({
           aria-label="Playback"
           inert={drawn}
         >
+          {/* A picture is chosen from the film, so anything else closes. */}
+          {pictures.switch && (
+            <div onClickCapture={toFilm}>{pictures.switch}</div>
+          )}
           <FilmStrip
             range={range}
             now={now}
@@ -795,7 +837,13 @@ export function Room({
               open={key}
             />
           )}
-          <Keys desk={desk} open={open} set={set} playerView={playerView} />
+          <Keys
+            desk={desk}
+            open={open}
+            set={set}
+            playerView={playerView}
+            covered={pictures.covered}
+          />
           {unmarked && <Missed what="Highlights" retry={unmarked} />}
         </div>
         {view === "answer" && (
@@ -822,7 +870,17 @@ export function Room({
           className="hone-room__panel hone-room__panel--live"
           aria-label="On the film now"
         >
-          {aside && mapped && way === "heat" ? (
+          {pictures.field ? (
+            <>
+              <p
+                className="hone-room__word"
+                style={{ "--n": 5 } as React.CSSProperties}
+              >
+                Moved
+              </p>
+              <Back {...pictures.field} />
+            </>
+          ) : aside && mapped && way === "heat" ? (
             <div className="hone-rink__live" ref={setZone} />
           ) : (
             <>

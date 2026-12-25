@@ -737,6 +737,7 @@ export function Above(props: AboveProps) {
               number={one.look.number}
               sure={one.look.sure}
               kind={one.look.kind}
+              kindSure={one.look.kindSure}
               known={one.known}
               chosen={one.chosen}
               moved={one.moved}

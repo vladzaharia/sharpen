@@ -260,7 +260,7 @@ export function useRecord(id: string, now: number) {
   const kept = useRef<Minutes>(new Map());
 
   useEffect(() => {
-    if (!read) return;
+    if (!read || !id) return;
     const stop = new AbortController();
     setGame(undefined);
     setLoaded(undefined);

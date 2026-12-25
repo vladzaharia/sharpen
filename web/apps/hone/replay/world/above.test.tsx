@@ -113,7 +113,7 @@ describe("the view from above", () => {
     const stage = { w: 390, h: 300 };
     // Down against the boards, far from where he was.
     const page = draw({ size: stage, moved: [{ id: 1, at: [12, 1] }] });
-    const [, ox, oy, by] = (
+    const [, ox = 0, oy = 0, by = 0] = (
       page.match(/translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/) ?? []
     ).map(Number);
     const inside = (x: number, y: number, room: number) => {
@@ -158,7 +158,14 @@ describe("what the view shows", () => {
     id,
     x,
     y,
-    look: { side: "a", kind: "skater", color: 1, number: id, sure: 100 },
+    look: {
+      side: "a",
+      kind: "skater",
+      kindSure: 100,
+      color: 1,
+      number: id,
+      sure: 100,
+    },
     known: "seen",
     chosen: false,
     moved,

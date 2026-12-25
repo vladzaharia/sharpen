@@ -52,12 +52,15 @@ export function Keys({
   desk,
   open,
   set,
+  covered,
   playerView,
 }: {
   desk: Desk;
   open?: "angle" | "settings";
   set(open?: "angle" | "settings"): void;
   /** The ice from above, where the film can show it. */
+  /** Another picture stands over the film. */
+  covered?: boolean;
   playerView?: { on: boolean; toggle(): void };
 }) {
   const { state, first, last, go, rate, wide } = desk;
@@ -101,6 +104,7 @@ export function Keys({
           type="button"
           className="hone-keys__word"
           data-angle
+          disabled={covered}
           aria-expanded={open === "angle"}
           aria-label={`Angle, ${angleName(desk)}`}
           onClick={() => set(open === "angle" ? undefined : "angle")}
@@ -117,6 +121,7 @@ export function Keys({
           type="button"
           className="hone-keys__word"
           data-playerview
+          disabled={covered}
           aria-label="Player view"
           title="Player view"
           aria-pressed={playerView.on}
