@@ -400,10 +400,14 @@ export function askedMessage(
   const answered: AnsweredLine[] = [];
   for (const { game, asked } of games) {
     const answers = shownAnswers(sql, game.id);
-    const status = answers.find(
-      (row) => row.person_id === person.personId,
-    )?.status;
-    if (status && status !== asked) answered.push({ game, status });
+    const mine = answers.find((row) => row.person_id === person.personId);
+    const status = mine?.status;
+    if (status && status !== asked)
+      answered.push({
+        game,
+        status,
+        place: waitlistPlace(sql, game.id, person.personId),
+      });
     else
       open.push({
         game,

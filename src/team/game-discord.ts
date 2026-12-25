@@ -68,7 +68,6 @@ import {
   dutyMessage,
   lineupChangedMessage,
   movedMessage,
-  nudgeMessage,
   queueTestDm,
 } from "./dm-messages";
 import {
@@ -92,7 +91,7 @@ import {
   skipModal,
 } from "./my-games";
 import { nightMessage } from "./night-dm";
-import { cardUrl, isToday, redrawAsked } from "./nudges";
+import { askedMessage, cardUrl, isToday, redrawAsked } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer, dropOutSpot, type ShownOffer } from "./offer-store";
 import { personOf } from "./positions";
@@ -1067,7 +1066,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
         return { askedFor: i.message?.id ?? "", by: seat.personId };
       return {
         gameDayFor: JSON.stringify([guildId, gameId, seat.personId]),
-        nudge: kind !== "gd" && kind !== "lc",
+        asked: kind !== "gd" && kind !== "lc",
       };
     }
     // The ticket shows the answer. Only what it cannot say is said beside it, to this player alone.
@@ -1173,9 +1172,16 @@ function record(context: TeamContext, gameId: string, change: Change) {
   const room = teamRoom(sql, gameId, now);
   if (!room) return refuse("Game unavailable", refusalRows(context.dm));
   const mine = answerAndPlace(sql, game.id, seat.personId);
-  const data = receipt.nudge
-    ? nudgeMessage(game, guildId, mine, room)
-    : nightMessage(core, game, seat.personId, { mine, now, room });
+  // A reminder from before games were asked about together is drawn as that ask.
+  const data =
+    (receipt.asked &&
+      askedMessage(
+        core,
+        context.actor.id ?? "",
+        [{ game_id: gameId, asked: "" }],
+        now,
+      )) ||
+    nightMessage(core, game, seat.personId, { mine, now, room });
   return { type: 7, data: withOffer(data, context, gameOffer, now) };
 }
 

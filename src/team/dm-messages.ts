@@ -127,7 +127,12 @@ const withKind = (kind: string | undefined, gameId: string) =>
 
 /** A game still to be answered: its opponent's mark and how many are in. */
 export type ToAnswer = { game: CardGame; thumb?: Thumb; in: number };
-export type AnsweredLine = { game: CardGame; status: Answer };
+export type AnsweredLine = {
+  game: CardGame;
+  status: Answer;
+  /** His place on the waitlist, where a yes did not get him a spot. */
+  place?: number | null;
+};
 
 const gameWhen = (game: CardGame) =>
   `${dayClock(game.starts_at, game.time_zone)} vs ${name(game.opponent)}`;
@@ -141,8 +146,12 @@ export function toAnswerMessage(
 ): Message {
   const note = answered
     .map(
-      ({ game, status }) =>
-        `${textEmoji(`answer_${status}`)} ${capital(status)} on ${gameWhen(game)}`,
+      ({ game, status, place }) =>
+        `${textEmoji(`answer_${status}`)} ${
+          status === "in" && place
+            ? `${yesWords(place, "")} for`
+            : `${capital(status)} on`
+        } ${gameWhen(game)}`,
     )
     .join("\n");
   const buttons = [
@@ -291,59 +300,6 @@ export function testDmMessage(guildId: string): Message {
         components: [myGamesButton(guildId)],
       },
       remindersButton(guildId),
-    ]),
-  );
-}
-
-/**
- * The nudge (design 8.7): why it arrived leads, then when and where, then the
- * answer buttons. Also the form a DM answer edits the message into.
- */
-export function nudgeMessage(
-  game: DmGame,
-  guildId: string,
-  mine:
-    | (Pick<
-        AnswerRow,
-        "status" | "timing" | "note" | "running_late_minutes"
-      > & { place?: number | null })
-    | null,
-  room?: TeamRoom,
-): Message {
-  const [emoji, state] = mine
-    ? stateOf(mine.status, mine.place)
-    : (["answer_none", "You haven't answered"] as const);
-  const flags = mine
-    ? [
-        isLate(mine.timing)
-          ? `${textEmoji("answer_late")} ${runningLateWords(mine.running_late_minutes)}`
-          : "",
-        leavesEarly(mine.timing)
-          ? `${textEmoji("answer_early")} Leaves early`
-          : "",
-        mine.note ? `Note: ${escapeText(mine.note)}` : "",
-      ].filter(Boolean)
-    : [];
-  const lines = [
-    `${textEmoji(emoji)} ${state}`,
-    ...(flags.length ? [flags.join(" · ")] : []),
-    `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
-  ];
-  const where = privatePlaceLine(game, room);
-  if (where) lines.push(where);
-  return richMessage(
-    title(game),
-    lines,
-    keepOrder([
-      answerButtons(guildId, game.id, mine?.status),
-      {
-        type: 1,
-        components: [
-          myGamesButton(guildId),
-          ...roomEntry(game, guildId, true),
-          ...remindersButton(guildId).components,
-        ],
-      },
     ]),
   );
 }

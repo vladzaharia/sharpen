@@ -20,8 +20,9 @@ import { publishAt, weekStarts } from "./stick-puck/schedule";
 import { kindChannel, spSettings } from "./stick-puck/settings";
 import { skatingOf } from "./stick-puck/times";
 import { SESSION_KINDS } from "./stick-puck/types";
-import type { CardGame } from "./team/card";
-import { nudgeMessage } from "./team/dm-messages";
+import { shownAnswers } from "./team/availability";
+import { type CardGame, opponentImage } from "./team/card";
+import { toAnswerMessage } from "./team/dm-messages";
 import { type GameRow, gamePosts } from "./team/games";
 import { nightMessage } from "./team/night-dm";
 import { gameDayDueAt, nudgeDueAt } from "./team/nudges";
@@ -298,7 +299,19 @@ function gameExample(
     const at = nudgeDueAt(sql, game, time, now);
     if (at === undefined) return null;
     return {
-      message: nudgeMessage(game, guildId, null, room),
+      message: toAnswerMessage(
+        guildId,
+        game.team_name,
+        [
+          {
+            game,
+            thumb: opponentImage(core, game)[0],
+            in: shownAnswers(sql, game.id).filter((row) => row.status === "in")
+              .length,
+          },
+        ],
+        [],
+      ),
       at,
       channelId: null,
       zone: time.timeZone,

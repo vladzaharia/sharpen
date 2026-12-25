@@ -6,7 +6,7 @@ import type { Core } from "../src/core/module";
 import { textEmoji } from "../src/emojis";
 import { Profiles } from "../src/profiles";
 import { cardMessage, GAME_SQL } from "../src/team/card";
-import { type DmGame, nudgeMessage } from "../src/team/dm-messages";
+import type { DmGame } from "../src/team/dm-messages";
 import { addGame, editGame, type Who } from "../src/team/games";
 import { nightMessage } from "../src/team/night-dm";
 import { placeLine } from "../src/team/place";
@@ -113,16 +113,6 @@ describe("rink and locker room on Discord surfaces", () => {
       expect(shown).toContain("Kraken Iceplex");
       expect(shown).toContain("room 5");
       expect(text(nightMessage(core, game, "cap"))).not.toContain("room");
-    }));
-
-  it("shows both in the nudge, and no locker room when empty", () =>
-    inServer(({ game }) => {
-      expect(text(nudgeMessage(both(game), guildId, null))).toContain(
-        "Locker room 5",
-      );
-      const bare = text(nudgeMessage(game, guildId, null));
-      expect(bare).toContain("Kraken Iceplex");
-      expect(bare).not.toContain("Locker room");
     }));
 });
 

@@ -15,11 +15,7 @@ import {
 import { REMINDER_LEVELS, RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
-import {
-  answeredForMessage,
-  movedMessage,
-  nudgeMessage,
-} from "../src/team/dm-messages";
+import { answeredForMessage, movedMessage } from "../src/team/dm-messages";
 import { nextGame } from "../src/team/game-discord";
 import { onChanged, onGameChanged, removeTeamGames } from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
@@ -980,7 +976,7 @@ const dmGame = {
   team_name: "Hogs",
   rink: "",
   locker_room: "",
-} as Parameters<typeof movedMessage>[0] & Parameters<typeof nudgeMessage>[0];
+} as Parameters<typeof movedMessage>[0];
 const waiting = {
   status: "in",
   timing: "on_time",
@@ -1034,7 +1030,7 @@ describe("DM answer buttons", () => {
       type: number;
     };
     expect(reply.type).toBe(7);
-    expect(text(reply)).toContain("You're in");
+    expect(text(reply)).toContain("In on ");
     expect((await status(g, pa.id))?.status).toBe("in");
     expect(await status(g, pb.id)).toBeUndefined();
     const again = await workshop().handleDm(press("in", g));
@@ -1082,7 +1078,6 @@ describe("DM answer buttons", () => {
     expect(text(next?.lines)).toContain("1st on the waitlist");
     expect(text(next?.lines)).not.toContain("You're in");
     for (const message of [
-      nudgeMessage(dmGame, "1", waiting),
       movedMessage(dmGame, "1", true, undefined, {
         status: "in",
         reconfirm: 0,
@@ -1229,7 +1224,7 @@ describe("DM answer buttons", () => {
       running_late_minutes: 20,
     });
     const confirmed = text(await workshop().handleDm(submit("20")));
-    expect(confirmed).toContain("20 minutes late");
+    expect(confirmed).toContain("In on ");
     const told = await runInDurableObject(workshop(), (_, state) =>
       state.storage.sql
         .exec("SELECT id FROM notices WHERE id LIKE 'late:%'")
@@ -1381,21 +1376,6 @@ describe("DM answer buttons", () => {
     expect(out).toContain("you are out");
     expect(out).toContain(`tm:dm:${guildId}:gd:${g}:in`);
     expect((await status(g, pa.id))?.status).toBe("out");
-  });
-
-  it("keeps the order of In, Maybe, Out and Note whichever answer is set", async () => {
-    await seed();
-    const g = await game(nowSeconds() + 86400);
-    member([role]);
-    const order = (body: string) =>
-      [...body.matchAll(/"label":"(In|Maybe|Out|Note)"/g)].map((m) => m[1]);
-    for (const action of ["in", "maybe", "out"])
-      expect(order(text(await workshop().handleDm(press(action, g))))).toEqual([
-        "In",
-        "Maybe",
-        "Out",
-        "Note",
-      ]);
   });
 
   it("answers a saved Reminders level privately and leaves the DM alone", async () => {

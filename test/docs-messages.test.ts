@@ -25,7 +25,6 @@ import {
   movedManyMessage,
   movedMessage,
   movedUpMessage,
-  nudgeMessage,
   phoneClearedMessage,
   phoneSetMessage,
   testDmMessage,
@@ -436,10 +435,6 @@ function reminders() {
         position: null,
       }),
       at,
-    ),
-    nudge: guideMessage(
-      nudgeMessage(game, guildId, { ...inGame, status: "maybe", note: "" }),
-      starts - day,
     ),
     answered: guideMessage(
       answeredForMessage(game, guildId, "in", {
