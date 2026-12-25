@@ -20,7 +20,13 @@ const strip = (line) => line.locator(".ui-strip__press").first();
 const ready = (page) =>
   page.locator(".calendar-schedule [data-job]").first().waitFor();
 const action = (line, name) => line.getByRole("link", { name, exact: true });
-const change = (line) => line.getByRole("button", { name: /^Change game/ });
+const change = (line) => line.getByRole("button", { name: /^Edit game/ });
+
+/** Presses a line in the More menu of an open plan. */
+async function more(page, line, name) {
+  await button(line, "More").click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
 
 /** Opens the line of a plan where it stands. One that the address names is open already. */
 async function openPlan(page, key) {
@@ -369,7 +375,7 @@ export async function run(h, size) {
   await action(game, "Roll call").waitFor();
   await noOverflow(t, "Game overview");
   await shot(t, "calendar-overview");
-  await action(game, "Rink guide").click();
+  await more(page, game, "Rink guide");
   await h.planMark(page, "r1");
   assert.deepEqual(params(page), { ...open, side: "rink/kirkland/1" });
   await page.getByText("Screens", { exact: true }).waitFor();
@@ -389,7 +395,7 @@ export async function run(h, size) {
     )
     .waitFor();
   await page.goBack();
-  await action(game, "Rink guide").waitFor();
+  await button(game, "More").waitFor();
   assert.deepEqual(params(page), open);
   const venue = game.locator(".rink-place-link");
   await venue.focus();
@@ -698,7 +704,7 @@ async function actions(h) {
   await closePlan(page, "event-e1");
   await button(page, "Next month").click();
   await openPlan(page, "game-g1");
-  await game.getByRole("button", { name: /^Cancel game/ }).click();
+  await more(page, game, "Cancel game");
   await page
     .getByRole("dialog", { name: "Cancel this game?" })
     .getByRole("button", { name: "Cancel game" })

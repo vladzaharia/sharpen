@@ -196,7 +196,7 @@ function Page({
 function Blank({
   count = 4,
   failed,
-  words = "Couldn’t load duties.",
+  words = "Couldn’t load duties",
   retry,
 }: {
   count?: number;
@@ -250,25 +250,27 @@ function TeamSide({ team, guild }: { team: string; guild: string }) {
   if (useFrame().pane === null) return null;
   return (
     <Touches of="duties team" title="Team" paint="black">
-      <RowList label="Team" cells={{ lead: true, last: true }}>
-        {TEAM_PAGES.map(({ view, name, Sign }) => (
-          <ListRow
-            key={view}
-            item={view}
-            lead={<Sign aria-hidden />}
-            name={name}
-            open={
-              <Link
-                to="/apps/gameday/team/$view"
-                params={{ view }}
-                search={scopedSearch(search, guild, { team })}
-              >
-                {null}
-              </Link>
-            }
-          />
-        ))}
-      </RowList>
+      <Group name="Team">
+        <RowList label="Team" cells={{ lead: true, last: true }}>
+          {TEAM_PAGES.map(({ view, name, Sign }) => (
+            <ListRow
+              key={view}
+              item={view}
+              lead={<Sign aria-hidden />}
+              name={name}
+              open={
+                <Link
+                  to="/apps/gameday/team/$view"
+                  params={{ view }}
+                  search={scopedSearch(search, guild, { team })}
+                >
+                  {null}
+                </Link>
+              }
+            />
+          ))}
+        </RowList>
+      </Group>
     </Touches>
   );
 }

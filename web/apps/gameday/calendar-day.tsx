@@ -6,6 +6,7 @@ import {
   Clock3,
   Disc3,
   Ellipsis,
+  Info,
   LayoutList,
   MapPin,
   Map as MapSign,
@@ -14,10 +15,10 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
+import { useContext } from "react";
 import {
   Action,
   AddButton,
-  Button,
   Climb,
   Crest,
   Group,
@@ -35,8 +36,10 @@ import { findInMaps, sideOfRink } from "../../rinks/browse";
 import { shortRink } from "../../rinks/short";
 import type { Search } from "../../router";
 import { SideLink } from "../../shell/area";
+import { usePane } from "../../shell/frame";
+import { useLayer } from "../../shell/layers";
 import { DetailsPlace } from "../../shell/place";
-import { Touches } from "../../shell/side";
+import { SideInSheet, Touches } from "../../shell/side";
 import { dayLabel, plural } from "../../team/format";
 import { untilWords } from "../calendar/dates";
 import { eventLook, eventPlace } from "../calendar/event-sheet";
@@ -184,6 +187,10 @@ function GameDay({
   const guide = sideOfRink(game.rink);
   const day = dayWord(startsAt, now, timeZone);
   const active = !!standing && !off && now < endsAt;
+  // Where nothing stands beside the list, More opens what else there is.
+  const details = useLayer("details");
+  const inSheet = useContext(SideInSheet);
+  const narrow = usePane().pane === null || inSheet;
   const plusWords = `${practice ? "Practice" : "Game"} details`;
   const coaching = data.team.coaching !== false;
   const main = !active && game.wrapUp && !off;
@@ -329,6 +336,12 @@ function GameDay({
                     </MenuLink>
                   )
                 )}
+                {narrow && (
+                  <MenuItem onClick={details.show}>
+                    <Info aria-hidden />
+                    Details
+                  </MenuItem>
+                )}
                 <MenuItem
                   destructive
                   disabled={!online}
@@ -355,12 +368,13 @@ function GameDay({
               </a>
             )
           )}
-          <DetailsPlace />
+          {(!standing || off) && <DetailsPlace />}
         </>
       }
     >
       <Touches
         of={`game-${id}`}
+        beside={!!standing && !off}
         title={practice ? "Practice" : `vs ${opponentOf(game)}`}
         paint="black"
       >
