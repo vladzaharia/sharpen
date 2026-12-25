@@ -81,7 +81,10 @@ class WorkoutAccess(unittest.TestCase):
         for bundle, info, entitlements in (
             (stride, {}, enabled), (stride, write, enabled), (stride, unread, enabled),
             (stride, {**write, **unread}, {}), (stride, {**write, **read}, enabled),
+            (stride, {**write, **unread}, {**enabled, "com.apple.developer.healthkit.background-delivery": True}),
+            (stride, {**write, **unread}, {**enabled, "com.apple.developer.healthkit.access": ["health-records"]}),
             (rally, write, {}), (rally, {}, enabled), (rally, read, {}), (rally, unread, {}),
+            (rally, {}, {"com.apple.developer.healthkit.access": []}),
         ):
             with self.subTest(bundle=bundle, info=info, entitlements=entitlements):
                 with self.assertRaises(SystemExit):
@@ -90,18 +93,25 @@ class WorkoutAccess(unittest.TestCase):
     def test_no_code_asks_to_read_health(self):
         with (PROJECT.parent / "Stride/Info.plist").open("rb") as file:
             self.assertEqual(plistlib.load(file)["NSHealthShareUsageDescription"], HEALTH_UNREAD)
-        requests = 0
-        for path in PROJECT.parent.rglob("*.swift"):
-            if "Tests" in path.parts:
-                continue
-            source = path.read_text()
-            if "import HealthKit" not in source:
-                continue
-            for call in re.findall(r"requestAuthorization\((.*?)\)", source, re.DOTALL):
-                requests += 1
-                self.assertRegex(call, r"^toShare: \[type\], read: \[\]$")
-            self.assertIsNone(re.search(r"HK\w*Query|\.execute\(|earliestPermitted|HKObjectType\.(?!workoutType\(\))", source))
-        self.assertEqual(requests, 1)
+        ios = PROJECT.parent
+        # One file touches Health. A second one has to be named here on purpose.
+        touching = {
+            path.relative_to(ios).as_posix(): path.read_text()
+            for path in ios.rglob("*.swift")
+            if path.relative_to(ios).parts[0] != "Tests"
+            and re.search(r"HealthKit|\bHK[A-Z]", path.read_text())
+        }
+        self.assertEqual(list(touching), ["Shared/HealthWorkout.swift"])
+        [source] = touching.values()
+        self.assertEqual(
+            re.findall(r"requestAuthorization\(.*?\)", source, re.DOTALL),
+            ["requestAuthorization(toShare: [type], read: [])"],
+        )
+        reading = re.compile(
+            r"HK\w*Query|\.execute\(|earliestPermitted|HKObjectType\.(?!workoutType\(\))"
+            r"|readTypes|dateOfBirth|biologicalSex|bloodType|fitzpatrickSkinType|wheelchairUse"
+        )
+        self.assertIsNone(reading.search(source))
 
 
 class PlanAccess(unittest.TestCase):

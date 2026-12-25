@@ -110,16 +110,21 @@ def verify_widget(directory, bundle, team, info, host_entitlements, read_entitle
 def verify_health(bundle, info, entitlements):
     # App Store Connect refuses a Health app without both sentences, also one
     # that only writes. test_apple.py holds that no code asks to read.
+    health = {
+        key: value
+        for key, value in entitlements.items()
+        if key.startswith("com.apple.developer.healthkit")
+    }
     if bundle == "here.sharpen.stride":
         require(
-            entitlements.get("com.apple.developer.healthkit") is True
+            health == {"com.apple.developer.healthkit": True}
             and info.get("NSHealthUpdateUsageDescription")
             and info.get("NSHealthShareUsageDescription") == HEALTH_UNREAD,
             "Missing write-only workout access",
         )
     else:
         require(
-            "com.apple.developer.healthkit" not in entitlements
+            not health
             and "NSHealthUpdateUsageDescription" not in info
             and "NSHealthShareUsageDescription" not in info,
             "Only Stride may export workouts",
