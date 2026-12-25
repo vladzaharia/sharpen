@@ -1,26 +1,4 @@
 @layer screens {
-  /* The sheet is calm over a page that is loud: nothing climbs, and the head is no field. */
-  .stride-settings__sheet {
-    --cut: initial;
-    --tan: 0;
-  }
-  .stride-settings__sheet.sheet {
-    clip-path: inset(0 0 calc(var(--spill) * -1) round 12px 12px 0 0);
-  }
-  .stride-settings__sheet > .layer-heading {
-    border-block-end: 1px solid var(--rule);
-    background: transparent;
-    box-shadow: none;
-    color: var(--snow);
-  }
-  .stride-settings__sheet > .layer-heading > .icon-button {
-    color: var(--snow);
-  }
-  .stride-settings__sheet > .layer-heading > h2 {
-    font-size: 1.375rem;
-    font-stretch: 78%;
-    line-height: 1.1;
-  }
   /* A panel of a few controls stands as high as they are. */
   @media (max-width: 68.74em) {
     .stride-settings__sheet--short.sheet {
