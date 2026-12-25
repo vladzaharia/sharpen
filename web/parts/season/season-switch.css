@@ -41,8 +41,8 @@
   /* With nothing beside the page its line still ends under the bar. */
   @media (min-width: 1100px) {
     .parts-season-switch__row:not(
-        :is([data-wing="beside"], [data-wing="over"]) *
-      ) {
+      :is([data-wing="beside"], [data-wing="over"]) *
+    ) {
       margin-inline-end: calc(
         var(--wing) -
         12rem -
