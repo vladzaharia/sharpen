@@ -182,7 +182,7 @@ export function toAnswerMessage(
     };
   });
   const say = items.length
-    ? `${team}: ${items.length} ${items.length === 1 ? "game" : "games"} to answer`
+    ? `${name(team)}: ${items.length} ${items.length === 1 ? "game" : "games"} to answer`
     : "All answered";
   const [first, ...rest] = items;
   if (!first) return sentence({ say, ...(note && { note }), buttons });
