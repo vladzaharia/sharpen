@@ -440,11 +440,7 @@ function Rules({
       )}
       {mark && (
         <div className="office-rules-page__note">
-          <b>
-            {replaced?.league
-              ? `Draft of ${replaced.league.revision_label}`
-              : `Draft ${draft.revision_label}`}
-          </b>
+          <b>{`Draft ${(replaced?.league ?? draft).revision_label}`}</b>
           <span>Only administrators see it</span>
         </div>
       )}
