@@ -1,8 +1,15 @@
 /* Somebody's own account, reporting and deletion: their back on the stage of auth.css, and one page beside it. */
 
 /* ---------- Whose page it is ---------- */
+.auth .site-lockup > svg {
+  flex: none;
+}
 .auth .site-lockup small {
   display: block;
+  overflow: hidden;
+  max-inline-size: var(--lock-words);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font: 700 0.8125rem / 1.2 var(--body);
   letter-spacing: -0.018em;
   word-spacing: 0.1em;
@@ -59,48 +66,43 @@
 .auth-poster[hidden] {
   display: none;
 }
-:is(
-    [data-step="account"],
-    [data-step="add"],
-    [data-step="report"],
-    [data-step="sent"],
-    [data-step="delete"],
-    [data-step="received"],
-    [data-step="complete"],
-    [data-step="demo"]
-  )
-  > .auth-plane
-  > .auth-poster {
+.auth-stage[data-step="account"] > .auth-plane > .auth-poster {
   padding: calc(var(--safe-top) + max(58px, 3rem)) 16px 16px;
 }
-:is(
-    [data-step="account"],
-    [data-step="add"],
-    [data-step="report"],
-    [data-step="sent"],
-    [data-step="delete"],
-    [data-step="received"],
-    [data-step="complete"],
-    [data-step="demo"]
-  )
-  .auth-back {
+.auth-stage[data-step="account"] .auth-back {
   display: block;
   padding: 0;
 }
-.auth-stage:is([data-step="account"], [data-step="report"]) {
+.auth-stage[data-step="account"] {
   flex-basis: 226px;
 }
-.auth-stage[data-step="delete"] {
-  flex-basis: 270px;
+/* The way back, at the left of a page's name. */
+.auth-way {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  margin: 0 0 0 -10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
-.auth-stage:is(
-  [data-step="add"],
-  [data-step="sent"],
-  [data-step="received"],
-  [data-step="complete"],
-  [data-step="demo"]
-) {
-  flex-basis: 330px;
+.auth-way > svg {
+  inline-size: 26px;
+  block-size: 26px;
+}
+.auth-poster > .auth-way {
+  z-index: 1;
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: start;
+}
+.me-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .auth .twill-guest .twill-num {
   fill: #5865f2;
@@ -284,15 +286,20 @@ li.me-row {
   box-shadow: inset 0 0 0 1px var(--rule);
   color: #96a2aa;
 }
-.me-when {
-  display: grid;
-  justify-items: center;
-  color: var(--snow);
-  font: 850 1.125rem / 1.1 var(--heading);
-  font-stretch: 78%;
+.me-row--past {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-.me-when small {
-  font-weight: 650;
+.auth-panel .me button.me-row {
+  inline-size: 100%;
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.me-doors {
+  border-block-start: 1px solid var(--rule);
 }
 .me-group {
   min-inline-size: 0;
@@ -316,26 +323,13 @@ li.me-row {
   font-size: 0.8125rem;
   line-height: 1.4;
 }
-.me-leaving {
-  display: grid;
-  gap: 2px;
-  margin-block-start: 8px;
-}
-.auth-panel .me-out .button {
-  min-block-size: 52px;
-}
-.auth-panel .me-acts .me-out .button {
-  min-block-size: 48px;
-  font-size: 1rem;
-}
 .auth-panel .me-out .button > svg {
   inline-size: 19px;
   block-size: 19px;
 }
 
 /* ---------- What went wrong ---------- */
-.me-trouble,
-.me-strip {
+.me-trouble {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -355,11 +349,7 @@ li.me-row {
   color: inherit;
   text-underline-offset: 3px;
 }
-.me-strip {
-  margin-inline: calc(var(--side) * -1);
-  padding-inline: var(--side);
-}
-:is(.me-trouble, .me-strip, .me-saying, .me-error) > svg {
+:is(.me-trouble, .me-saying, .me-error) > svg {
   flex: none;
   inline-size: 20px;
   block-size: 20px;
@@ -415,8 +405,7 @@ li.me-row {
   padding: 8px 14px;
   border: 0;
   border-radius: 6px;
-  background: #000;
-  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  background: #23292d;
   color: var(--snow);
   font: 550 1rem / 1.4 var(--body);
 }
@@ -453,10 +442,27 @@ li.me-row {
   font: 650 0.9375rem / 1.2 var(--body);
   cursor: pointer;
 }
+.me-slab > label > span {
+  z-index: 1;
+}
 .me-slab > label:has(:checked) {
-  background: #333c42;
-  box-shadow: inset 0 -3px var(--accent);
-  color: var(--snow);
+  color: #000;
+}
+.me-slab > label:has(:checked)::before {
+  content: "";
+  position: absolute;
+  inset: 0 4px;
+  border-radius: 4px;
+  background: var(--act);
+  transform: skewX(-8deg);
+}
+@media (forced-colors: active) {
+  .auth-panel .me-field :is(input, textarea) {
+    border: 1px solid;
+  }
+  .me-slab > label:has(:checked) {
+    outline: 2px solid;
+  }
 }
 .me-slab > label:has(:focus-visible) {
   outline: 3px solid var(--act);
@@ -474,29 +480,23 @@ li.me-row {
 .report-form:not(:has([value="content"]:checked)) .for-content {
   display: none;
 }
-.me-keep {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.me-code-kept {
+  display: block;
+  padding: 11px 14px;
+  border-radius: 6px;
+  background: #23292d;
+  color: var(--snow);
+  font:
+    600 1.125rem / 1.5 ui-monospace,
+    monospace;
 }
-.auth-panel .me-keep input {
-  flex: 1 1 11.5rem;
-  inline-size: 0;
+.me-code-kept > span {
+  display: inline-block;
+  margin-inline-end: 0.6ch;
 }
-.auth-panel .me-keep .button {
-  flex: none;
-  inline-size: auto;
-  padding-inline: 14px;
-}
-.auth-panel .me-keep .button > svg {
+.auth-panel .me-field .button > svg {
   inline-size: 19px;
   block-size: 19px;
-}
-@media (width <= 385px) {
-  .auth-panel .me-keep :is(input, .button) {
-    padding-inline: 10px;
-    font-size: 0.875rem;
-  }
 }
 .me-words {
   display: grid;
@@ -635,7 +635,6 @@ li.me-row {
 }
 .looks {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.4rem, 1fr));
   gap: 12px 10px;
 }
 .looks-five {
@@ -646,6 +645,12 @@ li.me-row {
 }
 .looks-five > :nth-child(-n + 2) {
   grid-column: span 3;
+}
+.looks-special {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.looks-special .look-cloth {
+  block-size: 72px;
 }
 .look {
   position: relative;
@@ -674,16 +679,17 @@ li.me-row {
   --bg: #143657;
   position: relative;
   display: grid;
-  align-content: end;
-  block-size: 46px;
+  align-content: center;
+  block-size: 54px;
   overflow: clip;
   border-radius: 6px;
   background: var(--bg);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
 }
 .look-cloth i {
-  block-size: 8px;
+  block-size: 10px;
   margin: 0 -4px 1px;
+  transform: skewY(var(--cut));
   background: var(--c1);
 }
 .look-cloth i:nth-child(2) {
@@ -770,9 +776,6 @@ li.me-row {
   .auth-panel > .me-theme {
     grid-column: 1 / -1;
   }
-  .looks:not(.looks-five) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 /* ---------- Over the page ---------- */
@@ -781,17 +784,10 @@ li.me-row {
   margin: auto;
   padding: 24px 22px 22px;
   border: 0;
-  background: none;
-  color: #101417;
-  isolation: isolate;
-}
-.me-dialog::before {
-  content: "";
-  position: absolute;
-  inset: 12px 0;
-  z-index: -1;
-  background: #f3f7f8;
-  transform: skewY(var(--cut));
+  border-radius: 8px;
+  background: #171c1f;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.6);
+  color: var(--snow);
 }
 .me-dialog::backdrop {
   background: rgb(0 0 0 / 0.72);
@@ -815,13 +811,14 @@ li.me-row {
 .auth-panel .me-dialog .button {
   min-block-size: 48px;
   border-radius: 6px;
-  background: none;
-  box-shadow: inset 0 0 0 1.5px #101417;
-  color: #101417;
+  font: 650 1rem / 1.2 var(--body);
 }
-.auth-panel .me-dialog .button[data-yes] {
-  background: #000;
-  color: #f3f7f8;
+.auth-panel .me-dialog .button--secondary {
+  background: #2d3438;
+}
+.auth-panel .me-dialog .button--danger {
+  background: var(--danger);
+  color: #000;
 }
 .me-toast {
   position: fixed;
@@ -856,21 +853,7 @@ li.me-row {
   .auth-stage[data-step="account"] {
     flex-basis: 520px;
   }
-  .auth-stage:is([data-step="report"], [data-step="delete"]) {
-    flex-basis: 380px;
-  }
-  :is(
-      [data-step="account"],
-      [data-step="add"],
-      [data-step="report"],
-      [data-step="sent"],
-      [data-step="delete"],
-      [data-step="received"],
-      [data-step="complete"],
-      [data-step="demo"]
-    )
-    > .auth-plane
-    > .auth-poster {
+  .auth-stage[data-step="account"] > .auth-plane > .auth-poster {
     padding: 74px 40px 34px;
   }
 }
@@ -895,18 +878,7 @@ li.me-row {
 }
 @media (width >= 1100px), (width >= 768px) and (height <= 560px),
   (560px <= width < 768px) and (height <= 420px) {
-  :is(
-      [data-step="account"],
-      [data-step="add"],
-      [data-step="report"],
-      [data-step="sent"],
-      [data-step="delete"],
-      [data-step="received"],
-      [data-step="complete"],
-      [data-step="demo"]
-    )
-    > .auth-plane
-    > .auth-poster {
+  .auth-stage[data-step="account"] > .auth-plane > .auth-poster {
     padding: 112px calc(var(--lean) * 0.7) 40px 40px;
   }
   .auth .site-top:has(.auth-me) {
@@ -929,10 +901,6 @@ li.me-row {
     max-inline-size: 340px;
     margin: 0;
     padding: 0;
-  }
-  .me-strip {
-    margin-inline: 0;
-    padding-inline: 14px;
   }
 }
 

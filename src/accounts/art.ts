@@ -42,16 +42,23 @@ const markBack = (app: Product, state?: "loose" | "bare") =>
     ),
   );
 
-/** One sign on a square patch: where to look for the code. */
-const signBack = (name: string) =>
+/** The signs cut whole from twill, on the grid of the marks. */
+const SIGNS = {
+  mail: "M1 3H15V4.7L8 9.5L1 4.7ZM1 6.9L8 11.7L15 6.9V13H1Z",
+  smartphone:
+    "M4.2 .6H11.8L12.9 1.7V14.3L11.8 15.4H4.2L3.1 14.3V1.7ZM5 2.7V11.4H11V2.7ZM6.9 12.7V14H9.1V12.7Z",
+  clock:
+    "M5 .8H11L15.2 5V11L11 15.2H5L.8 11V5ZM6.9 3.5V8.6L10.7 11L11.8 9.1L9.1 7.4V3.5Z",
+  "key-round":
+    "M2.9 3.8H6.3L8.6 6.1V6.8H15.6V11.6H13.3V9.4H11.9V11H9.8V9.4H8.6V9.9L6.3 12.2H2.9L.6 9.9V6.1ZM3.7 6.1L2.9 6.9V9.1L3.7 9.9H5.5L6.3 9.1V6.9L5.5 6.1Z",
+  logout:
+    "M1.4 1.5H8V3.8H3.8V12.2H8V14.5H1.4ZM10 3.7L15 8L10 12.3V9.3H5.6V6.7H10Z",
+  flag: "M2 .8H4.3V1.8H14.4L11.8 5.4L14.4 9H4.3V15.4H2Z",
+};
+const signBack = (name: keyof typeof SIGNS) =>
   back(
     "0 42 166 166",
-    twill(
-      PATCH,
-      "translate(10 52)",
-      " twill-sign",
-      `<g transform="translate(28.5 28.5) scale(3.7)"><use href="/entry/actions.svg#${name}" width="24" height="24"/></g>`,
-    ),
+    twill(SIGNS[name], "translate(10 52) scale(9.125)", " twill-mark"),
   );
 
 /** How far the plate's wide capitals run for each step of `runOf`. */
@@ -115,7 +122,7 @@ const THREAD = `d="M0 10H200" vector-effect="non-scaling-stroke"`;
 
 export type Emblem =
   | { app: Product; state?: "loose" | "bare" }
-  | { sign: "mail" | "smartphone" | "clock" | "key-round" | "logout" | "flag" }
+  | { sign: keyof typeof SIGNS }
   | { guest: string }
   | { name: string; number: string }
   | { from: Piece; to: Piece; seam: "open" | "torn" | "sewn" }

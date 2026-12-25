@@ -371,7 +371,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     const confirm = page.getByRole("dialog", { name: "Remove email?" });
     await confirm.waitFor();
     await confirm
-      .getByText("skater@example.com can no longer sign in.")
+      .getByText("You can’t sign in with skater@example.com until you add it again.")
       .waitFor();
     const buttons = await confirm.getByRole("button").allTextContents();
     assert.ok(

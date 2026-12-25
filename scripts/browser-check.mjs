@@ -1646,12 +1646,10 @@ try {
       route.fulfill({ contentType: "text/html", body: account }),
     );
     await page.goto(`${origin}/signin`);
-    // The name is on the sweater; the heading says it to a screen reader.
+    // The name is on the sweater; a line says it to a screen reader.
+    await page.getByRole("heading", { name: "Account", exact: true }).waitFor();
     await page
-      .getByRole("heading", {
-        name: "Signed in as Morgan Lee, 00",
-        exact: true,
-      })
+      .getByText("Signed in as Morgan Lee, 00", { exact: true })
       .waitFor();
     await page.getByRole("button", { name: "Sign out" }).waitFor();
     const apps = await page

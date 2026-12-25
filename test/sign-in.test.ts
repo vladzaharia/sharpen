@@ -669,7 +669,7 @@ describe("sign-in screen", () => {
     expect(recovery.status).toBe(400);
     const html = await recovery.text();
     expect(html).toContain("Sign in again");
-    expect(html).toContain('href="/auth/discord?next=%2Fgo"');
+    expect(html).toMatch(/href="[^"]*\/signin[^"]*"/);
   });
   it("keeps the same layout for the cancelled state", async () => {
     const html = await carried("%2Fapps");

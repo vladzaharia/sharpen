@@ -6,6 +6,12 @@ import { publicUrl } from "../src/hosts";
 import { signedIn, type TestSession } from "./session";
 import { outbound } from "./setup";
 
+/** A code a person keeps, as it is read and copied: its groups joined. */
+const kept = (html: string, id: string) =>
+  new RegExp(`<output[^>]* id="${id}">(.*?)</output>`)
+    .exec(html)?.[1]
+    ?.replace(/<[^>]*>/g, "");
+
 const apex = "https://sharpen.here";
 const direct = publicUrl(DELETE_ACCOUNT, apex);
 const inbox = publicUrl(DELETION_REQUESTS, apex);
@@ -75,8 +81,8 @@ it("links both apps to public deletion information, requires sign-in and never s
   const html = await guest.text();
   expect(html).toContain("Stride and Rally");
   expect(html).toContain("45 days");
-  expect(html).toContain("one month");
-  expect(html).toContain("Anonymous equipment totals");
+  expect(html).toContain('/privacy">Privacy</a>');
+  expect(html).toContain("Your Discord account and messages stay.");
   expect(html).toContain("Sign in to request deletion");
   expect(html).toContain("Check a request");
   expect(html).not.toContain('name="confirm"');
@@ -93,7 +99,9 @@ it("links both apps to public deletion information, requires sign-in and never s
   expect(form).not.toContain(player);
   outbound.mockResolvedValueOnce(Response.json([]));
   const account = await get(publicUrl("/signin", apex), s);
-  expect(await account.text()).toContain(`href="${direct}">Delete account`);
+  const home = await account.text();
+  expect(home).toMatch(/<a class="me-row" href="[^"]*delete=account"/);
+  expect(home).toContain("Delete account");
   expect(await rows()).toEqual([]);
 });
 
@@ -124,7 +132,9 @@ it("stores exactly one request for the current account across devices and retrie
   expect(await rows()).toEqual(initial);
   const pending = await (await get(direct, a)).text();
   expect(pending).toContain("Request received");
-  expect(pending).toContain(`readonly value="${code}"`);
+  expect(kept(pending, "code")).toBe(code);
+  expect(pending).toContain("Requested on ");
+  expect(pending).toContain('aria-label="Back to account"');
   expect(pending).not.toContain('name="confirm"');
   const other = await signedIn({ id: "100000000000000043" });
   const theirPage = await (await get(direct, other)).text();
@@ -135,6 +145,7 @@ it("stores exactly one request for the current account across devices and retrie
   expect(read.headers.has("Location")).toBe(false);
   const status = await read.text();
   expect(status).toContain("Request received");
+  expect(status).toContain("Requested on ");
   for (const value of [player, a.accountId, code])
     expect(status).not.toContain(value);
   expect((await post(direct, null, "receipt=invalid")).status).toBe(404);

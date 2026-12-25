@@ -235,8 +235,10 @@ export function shell({
   brand?: "auth" | "launcher";
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
-  // A step that went wrong keeps the header it had.
-  const settings = customize && (status === 200 || themeAction !== undefined);
+  const settings = customize;
+  // An address that refused something takes no theme; the sign-in page always does.
+  const keepTheme =
+    themeAction ?? (status === 200 ? undefined : site("/signin"));
   const hint = identity?.jersey ?? jerseyHint;
   const jersey = chooseJersey(hint);
   const team = jersey
@@ -274,12 +276,12 @@ export function shell({
       : undefined,
   );
   const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}">${stageLock}<span>Sharpen${person?.club ? `<small>${escapeHtml(person.club)}</small>` : ""}</span></a>${settings ? (onward ? waitingThemeButton : themeButton) : ""}${person ? ownPlate(person, site("/signin")) : ""}</header>`;
-  const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
+  const footer = `<footer class="entry-footer">${legalLinks(site)}</footer>`;
   const skip = `<a class="skip-link" href="#main">Skip to content</a>`;
   const body = `<body class="access-page auth-page">${skip}
     <div class="auth">${header}
       <main id="main" tabindex="-1">${stageMarkup(stage, person ? "" : entryServer(server, true))}
-        <div class="auth-panel" data-step="${stage.step}">${actions}${settings ? themePicker(theme, themeAction, themeBack) : ""}${settings || person ? SAID : ""}</div></main>
+        <div class="auth-panel" data-step="${stage.step}">${actions}${settings ? themePicker(theme, keepTheme, themeBack) : ""}${settings || person ? SAID : ""}</div></main>
       ${footer}
     </div>`;
   const response = new Response(
@@ -308,10 +310,13 @@ export function shell({
   if (nonce) accessStyleNonce.set(response, nonce);
   return response;
 }
+/** The foot of every page of this host. */
+const legalLinks = (site: (path: string) => string) =>
+  `<nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav>`;
 const login = (next: string) =>
   `${DISCORD_METHOD.start}?next=${encodeURIComponent(next)}`;
 const icon = (
-  action: "apps" | "profile" | "logout" | "shirt" | "close" | "check",
+  action: "apps" | "profile" | "logout" | "palette" | "close" | "check",
 ) =>
   `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="/entry/actions.svg#${action}"/></svg>`;
 /** What a page says about something done on it. public/entry/theme.js fills it. */
@@ -343,7 +348,7 @@ const ownPlate = (
   account: string,
 ) =>
   `<a class="auth-me" href="${escapeHtml(account)}" aria-label="${escapeHtml(name)}${number ? `, ${escapeHtml(number)}` : ""}, account">${number ? `<span>${escapeHtml(number)}</span>` : icon("profile")}</a>`;
-const themeButton = `<button class="button button--quiet theme-trigger" type="button" aria-label="Theme picker" aria-haspopup="dialog" id="theme-open" commandfor="theme-picker" command="show-modal">${icon("shirt")}<span>Theme</span></button>`;
+const themeButton = `<button class="button button--quiet theme-trigger" type="button" aria-label="Theme picker" aria-haspopup="dialog" id="theme-open" commandfor="theme-picker" command="show-modal">${icon("palette")}<span>Theme</span></button>`;
 /** It opens once handoff.js can save a choice; until then the page only leaves. */
 const waitingThemeButton = themeButton.replace("<button ", "<button hidden ");
 /** The lock, drawn in the page so its shackle can take the cloth's colour. */
@@ -363,7 +368,7 @@ function themePicker(theme: Theme, action?: string, back = "") {
       <div role="radiogroup" aria-labelledby="theme-title">
         <div class="looks looks-five">${standardThemes.map(look).join("")}</div>
         <h3>Special editions</h3>
-        <div class="looks">${availableEditions().map(look).join("")}</div>
+        <div class="looks looks-special">${availableEditions().map(look).join("")}</div>
       </div>
       <div class="me-acts"><button class="button button--secondary" type="button" commandfor="theme-picker" command="close">Cancel</button><a class="button button--secondary" href="${escapeHtml(back)}">Cancel</a><button class="button button--primary" type="submit">Done</button></div>
     </form>
@@ -388,8 +393,10 @@ function scenePage({
   theme: shown = "app",
   app,
   brand = "auth",
+  origin,
   ...scene
 }: ScenePage & {
+  origin: string | undefined;
   title: string;
   status: number;
   theme?: Shown;
@@ -410,7 +417,7 @@ function scenePage({
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/scenes.css">${themeLink(attributes["data-worn"])}<script defer src="/scenes.js"></script></head>
-    <body class="er-body"><main>${sceneMarkup(scene)}</main></body></html>`,
+    <body class="er-body"><main>${sceneMarkup(scene)}</main><footer class="er-legal">${legalLinks((path) => (origin ? publicUrl(path, origin) : path))}</footer></body></html>`,
     {
       status,
       headers: {
@@ -628,6 +635,7 @@ export function signInPage(
         ? `<form method="post" action="${escapeHtml(at(sheet ? `/signin?sheet=${encodeURIComponent(sheet)}` : "/signin"))}"><input type="hidden" name="next" value="${escapeHtml(next)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(step.typed)}"><button type="submit" class="er__btn" data-wait-for>${SCENES.limited.action}</button></form>${moreActs(`<a href="${escapeHtml(at(restart))}">${USE_ANOTHER_EMAIL}</a>`)}`
         : `<a class="er__btn" data-wait-for href="${escapeHtml(at(restart))}">${SCENES.limited.action}</a>`;
     return scenePage({
+      origin,
       title,
       theme,
       app,
@@ -771,6 +779,7 @@ export function emailLinkPage(
               `<form method="post" action="${escapeHtml(signIn)}"><input type="hidden" name="next" value="${escapeHtml(page.next ?? DEFAULT_RETURN)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(page.email)}"><button type="submit" class="er__btn">${CONTINUE}</button></form>`
             : again(RELOAD);
     return scenePage({
+      origin,
       title: heading,
       ...appearance,
       status: page.kind === "out-of-date" ? page.status : 400,
@@ -1011,6 +1020,7 @@ const againAction = (href = "") =>
 /** The page for a failure nobody planned for. */
 export function errorPage(origin?: string, appearance?: Appearance) {
   return scenePage({
+    origin,
     title: "Something went wrong",
     ...appearance,
     status: 500,
@@ -1048,6 +1058,7 @@ export function accessError(
       link: linkFailedScene(method.label),
     }[kind];
     return scenePage({
+      origin,
       title: kind === "missing" ? "Page not found" : words.title.join(" "),
       ...appearance,
       status,
@@ -1171,6 +1182,7 @@ export function updatePage(
   const href = updateHref(request, app);
   const words = oldScene(name);
   return scenePage({
+    origin: new URL(request.url).origin,
     title: `Update ${name}`,
     status: 426,
     theme: readWorn(request),
@@ -1197,6 +1209,7 @@ export function barePage(
 ) {
   if (kind === "stale")
     return scenePage({
+      origin,
       title: PAGE_OUT_OF_DATE,
       ...appearance,
       status,

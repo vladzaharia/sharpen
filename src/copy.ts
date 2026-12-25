@@ -10,7 +10,7 @@ import type { BookId } from "./team/rules/books/books";
 export const GAME_DAY = APP_NAMES.gameday;
 /** The named tester group in TestFlight and Google Play. */
 export const MOBILE_TEST_GROUP = "KHL LTP";
-export const REPORT_LABEL = "Report a user or content";
+export const REPORT_LABEL = "Report a person or content";
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
 export const accessAskTitle = (name: string) =>
   `${name} requests the Discord team role`;
@@ -1990,12 +1990,13 @@ export const SEND_CODE = "Send code";
 export const SEND_AGAIN = "Send again";
 export const EMAIL_ADDED = "Email added.";
 export const REMOVE_EMAIL_TITLE = "Remove email?";
+/** What removing any way to sign in means. */
+export const REMOVE_BODY = "You can’t sign in this way until you add it again.";
+export const removeProviderBody = (_label: string) => REMOVE_BODY;
 export const removeEmailBody = (address: string) =>
-  `${address} can no longer sign in.`;
+  `You can’t sign in with ${address} until you add it again.`;
 export const EMAIL_REMOVED = "Email removed.";
 export const removeProviderTitle = (label: string) => `Remove ${label}?`;
-export const removeProviderBody = (label: string) =>
-  `${label} can no longer sign in.`;
 export const providerRemoved = (label: string) => `${label} removed.`;
 /** A channel chosen by someone who does not manage the server and cannot post there. */
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";

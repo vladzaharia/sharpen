@@ -117,9 +117,18 @@
   background: none;
   color: var(--bar-ink);
 }
+/* The words end before the collar begins; a long club name shortens there. */
 .auth .site-lockup {
+  --lock-words: calc(
+    (100vw - var(--way, 0px) - var(--collar-w)) /
+    2 +
+    35px -
+    var(--side) -
+    45px
+  );
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-inline-size: 0;
   align-items: center;
   gap: 9px;
   min-block-size: 44px;

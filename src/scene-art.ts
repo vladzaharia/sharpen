@@ -120,9 +120,9 @@ export const SCENE_ART: Record<SceneName, string> = {
 <g data-p="rod" data-o="0 0"><path class="k" d="M20 -22H156v8H20z"/><path class="k" d="M156 -30h18v24h-18z"/><path class="a" d="M164 -30h10v24h-10z"/></g>
 <g data-p="spring" data-o="150 0"><path class="ln w9" d="M118 -8l6 -22 6 22 6 -22 6 22 6 -22 6 22"/><path class="lk w4" d="M118 -8l6 -22 6 22 6 -22 6 22 6 -22 6 22"/></g>
 <g data-p="box" data-o="60 0">
-<path class="k" d="M8 -118q0 -8 8 -8H112q8 0 8 8V0H8z"/><path class="g" d="M8 -14H120V0H8z"/>
-<path fill="#15191b" d="M18 -114H110v52H18z"/><text class="num num--mid" x="64" y="-72" text-anchor="middle" data-t="clock">0:24</text>
-<g data-p="crank" data-o="64 -36"><circle class="st" cx="64" cy="-36" r="13"/><path class="lk w7" d="M64 -36v-20"/><circle class="a" cx="64" cy="-54" r="6"/></g>
+<path class="k" d="M28 -118q0 -8 8 -8H112q8 0 8 8V0H28z"/><path class="g" d="M28 -14H120V0H28z"/>
+<path fill="#15191b" d="M34 -114H114v42H34z"/><text class="num" x="74" y="-83" text-anchor="middle" data-t="clock">0:24</text>
+<g data-p="crank" data-o="74 -38"><circle class="st" cx="74" cy="-38" r="13"/><path class="lk w7" d="M74 -38v-16"/><circle class="a" cx="74" cy="-55" r="6"/></g>
 </g>
 </svg>`,
   expired: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">

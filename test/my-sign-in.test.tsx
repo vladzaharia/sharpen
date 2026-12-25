@@ -312,7 +312,9 @@ describe("dialogs", () => {
       <RemoveEmail csrf="c" address="skater@example.com" onClose={() => {}} />,
     );
     expect(out).toContain("Remove email?");
-    expect(out).toContain("skater@example.com can no longer sign in.");
+    expect(out).toContain(
+      "You can’t sign in with skater@example.com until you add it again.",
+    );
     expect(out.indexOf("Cancel")).toBeLessThan(out.indexOf(">Remove<"));
   });
 });

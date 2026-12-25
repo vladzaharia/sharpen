@@ -10,11 +10,11 @@ import {
   ADD,
   ADD_ELSEWHERE,
   addContinue,
+  BACK_TO_ACCOUNT,
   CANNOT_REMOVE,
   CHANGE_NEEDS_DISCORD,
   CODE_EXPIRED,
   CODE_WRONG,
-  CONTINUE,
   EMAIL_ALREADY,
   EMAIL_INVALID,
   EMAIL_LIMITED,
@@ -363,7 +363,7 @@ const elsewhere = (origin: string) =>
       lines: ["Enter the code", "where you added", "this email"],
       emblem: { sign: "mail" },
     },
-    "",
+    button(publicUrl(ACCOUNT_SIDE, origin), BACK_TO_ACCOUNT),
   );
 const said = (text: string) => ({
   lines: breakLines(text.replace(/\.$/, "")),
@@ -447,7 +447,7 @@ export async function addEmailLink(
     url.origin,
     added === "taken" ? EMAIL_TAKEN : EMAIL_ALREADY,
     said(added === "taken" ? EMAIL_TAKEN : EMAIL_ALREADY),
-    button(account, CONTINUE),
+    button(account, BACK_TO_ACCOUNT),
     added === "taken" ? 409 : 400,
   );
 }
