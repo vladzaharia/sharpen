@@ -123,13 +123,15 @@ export function rollView(
           }))
           .find((one) => one.phone)
       : undefined;
+  // Whoever the head asks to be called is not named a second time below it.
+  const others = unreachable.filter((id) => id !== call?.id);
   const started = gameSeasonStarted(sql, game.id);
   const goalies = benchCount(sql, game.id).goalies.in;
   const facts = [
     roll.silent.length &&
       fact("answer_none", captainWords.silent, named(roll.silent)),
-    unreachable.length &&
-      fact("dm_blocked", "", captainWords.unreachable(named(unreachable))),
+    others.length &&
+      fact("dm_blocked", "", captainWords.unreachable(named(others))),
     roll.in.length && fact("answer_in", "In", named(roll.in)),
     roll.maybe.length && fact("answer_maybe", "Maybe", named(roll.maybe)),
     roll.out.length && fact("answer_out", "Out", named(roll.out)),
@@ -152,7 +154,7 @@ export function rollView(
     done,
     body: [
       text(
-        `### ${head}${call ? `\n${captainWords.call(roll.who(call.id), call.phone ?? "")}` : ""}`,
+        `### ${call ? captainWords.call(roll.who(call.id), call.phone ?? "") : head}`,
       ),
       text(facts.join("\n")),
       ...(open && ready.length

@@ -2229,7 +2229,8 @@ export const captainWords = {
   cancelled: (day: string) => `${day} is cancelled`,
   silent: "Not answered",
   unreachable: (who: string) => `${who} cannot be reached here`,
-  call: (who: string, phone: string) => `Call ${who}: ${phone}`,
+  call: (who: string, phone: string) =>
+    `${who} cannot be reached here. Call ${phone}?`,
   goalies: (count: number) =>
     count ? `${count} ${count === 1 ? "goalie" : "goalies"} in` : "No goalie",
   remind: (count: number) =>
@@ -2242,7 +2243,7 @@ export const captainWords = {
       ? `${who} has not answered for ${day}`
       : `${who} is ${answer} for ${day}`,
   answered: (who: string, changed: boolean, word: string, day: string) =>
-    `${who} ${changed ? "is" : "is already"} ${word} on ${day}`,
+    `${who} ${changed ? "is" : "is already"} ${word.toLowerCase()} on ${day}`,
   changed: "The reason changed. In anyway?",
   issue: (who: string, kind?: string) =>
     kind === "suspended"
