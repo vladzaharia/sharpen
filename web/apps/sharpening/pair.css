@@ -34,6 +34,43 @@
     margin-block-end: 14px;
   }
 
+  .grind-pair__cut {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .grind-pair__cut .hollows-ring {
+    flex: none;
+    inline-size: 64px;
+    block-size: 64px;
+  }
+  .grind-pair__cut strong {
+    flex: 1;
+    min-inline-size: 0;
+    font: 900 2.5rem / 0.95 var(--heading);
+    font-stretch: 70%;
+  }
+  .grind-pair__cut strong small {
+    display: block;
+    padding-block-start: 6px;
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.2 var(--heading);
+    font-stretch: 100%;
+  }
+  .grind-pair__cut .button[aria-expanded="true"] svg {
+    scale: 1 -1;
+  }
+  .grind-pair__picks {
+    padding-block-start: 14px;
+  }
+  .grind-pair--quiet .grind-pair__cut .hollows-ring {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+  .grind-pair--quiet .grind-pair__cut strong {
+    font-size: 1.75rem;
+  }
+
   .grind-pair__rings {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));

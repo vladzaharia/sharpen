@@ -1,6 +1,6 @@
-import { CircleAlert, Minus, Plus } from "lucide-react";
+import { ChevronDown, CircleAlert, Minus, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, IconButton, TextField } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
@@ -12,8 +12,10 @@ import {
   passes as passesWord,
 } from "../../../src/copy";
 import type { Hollow } from "../../client";
+import { Ring } from "../../hollows/ring";
 import { signInUrl } from "../../workspace";
 import { Alert } from "./alert";
+import { inches } from "./bench/art";
 import { Picks } from "./bench/pair";
 import { leftPasses, MOST_PASSES } from "./jobs";
 import type { PairWork, Trouble } from "./pair-work";
@@ -93,8 +95,13 @@ export function HollowTiles({
   work: PairWork;
 }) {
   const row = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const tiles = useId();
+  // The player's own hollow is the answer nearly always: the others wait behind it.
+  const [open, setOpen] = useState(!work.hollow);
   // Where the tiles stand in one row, the chosen one is brought into it.
   useLayoutEffect(() => {
+    if (!open) return;
     const chosen = row.current?.querySelector<HTMLElement>(
       `[aria-pressed="true"][data-hollow="${CSS.escape(work.hollow)}"]`,
     );
@@ -104,26 +111,59 @@ export function HollowTiles({
       chosen.getBoundingClientRect().left -
       set.getBoundingClientRect().left -
       (set.clientWidth - chosen.offsetWidth) / 2;
-  }, [work.hollow]);
+  }, [open, work.hollow]);
   return (
     <div data-tour="grind-actual" ref={row}>
-      <Picks
-        className="grind-pair__rings"
-        catalog={catalog}
-        rings={rings}
-        booked={work.asked}
-        value={work.hollow}
-        disabled={work.locked}
-        tour={work.least > 1 ? "grind-change" : undefined}
-        onPick={(id) => {
-          feel("tick");
-          // The number of passes belongs to the hollow it was set for.
-          work.keep({
-            note: work.draft.note,
-            hollow: id === work.asked ? undefined : id,
-          });
-        }}
-      />
+      <div
+        className="grind-pair__cut"
+        data-tour={work.least > 1 ? "grind-change" : undefined}
+      >
+        {work.hollow ? (
+          <>
+            <Ring id={work.hollow} />
+            <strong>
+              {inches(work.hollow)}
+              {work.asked && work.asked !== work.hollow && (
+                <small>{`Booked ${inches(work.asked)}`}</small>
+              )}
+            </strong>
+          </>
+        ) : (
+          <strong>No hollow</strong>
+        )}
+        <Button
+          ref={opener}
+          aria-expanded={open}
+          aria-controls={open ? tiles : undefined}
+          disabled={work.locked}
+          onClick={() => setOpen(!open)}
+        >
+          Hollow
+          <ChevronDown aria-hidden />
+        </Button>
+      </div>
+      {open && (
+        <div id={tiles} className="grind-pair__picks">
+          <Picks
+            className="grind-pair__rings"
+            catalog={catalog}
+            rings={rings}
+            booked={work.asked}
+            value={work.hollow}
+            disabled={work.locked}
+            onPick={(id) => {
+              feel("tick");
+              // The number of passes belongs to the hollow it was set for.
+              work.keep({
+                note: work.draft.note,
+                hollow: id === work.asked ? undefined : id,
+              });
+              setOpen(false);
+              opener.current?.focus();
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
