@@ -252,13 +252,29 @@ export class HoneRunner extends DurableObject<Env> {
     if ((await storage.getAlarm()) === null)
       await storage.setAlarm(Date.now() + 1);
   }
+  /** The server's records are being deleted: this job ends without a result, and what is still under way in it stops. */
+  async stop(): Promise<void> {
+    const { storage } = this.ctx;
+    const run = storage.kv.get<Run>("run");
+    storage.kv.put("closed", true);
+    await this.ctx.container?.destroy().catch(() => {});
+    if (run?.admitted)
+      await this.coordinator().release(this.ctx.id.toString(), null, true);
+    storage.kv.delete("run");
+    await storage.deleteAlarm();
+  }
+  private open() {
+    if (this.ctx.storage.kv.get("closed")) throw new Error("Stopped");
+  }
   private async call(run: Run, update: Update): Promise<Reply> {
+    this.open();
     return this.env.WORKSHOPS.getByName(run.ticket.guildId).honeLifecycle(
       run.ticket,
       update,
     );
   }
   private async next(run: Run, delay: number) {
+    this.open();
     this.ctx.storage.kv.put("run", run);
     await this.ctx.storage.setAlarm(Date.now() + delay);
   }
@@ -273,6 +289,7 @@ export class HoneRunner extends DurableObject<Env> {
     // A prior alarm may already have recorded a larger partial debit.
     // Never persist a final receipt until Workshop accepts the checkpoint.
     await this.checkpoint(run, usage);
+    this.open();
     run.known = usage;
     this.ctx.storage.kv.put("run", run);
   }

@@ -5,7 +5,7 @@ import { useTeamText } from "../../team-text";
 import { useNeedsSignal } from "../next/signal";
 import { useWrite } from "../shared";
 import { hollowWords, inches } from "./blade";
-import { useSkates } from "./context";
+import { useHeld, useSkates } from "./context";
 import { Curves, Refused } from "./deck-parts";
 
 const NOTE_LIMIT = 300;
@@ -58,6 +58,7 @@ export function RequestDeck({
   const chosen = options.find(({ id }) => id === hollow);
   const words = chosen ? hollowWords(chosen.label) : "";
   const busy = isBusy("request");
+  useHeld(busy);
   return (
     <form
       className="stride-skates__deck is-request"
@@ -81,7 +82,6 @@ export function RequestDeck({
         }
       }}
     >
-      <h2 className="sr-only">Request a hollow</h2>
       <Curves
         label="Hollows not on offer, deepest first"
         options={options}
@@ -114,9 +114,6 @@ export function RequestDeck({
         disabled={busy || !chosen}
       >
         Request {words}
-      </Button>
-      <Button wide disabled={busy} onClick={() => go({ is: "home" })}>
-        Go back
       </Button>
       {sharing.dialog}
     </form>

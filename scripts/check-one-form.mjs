@@ -262,13 +262,7 @@ export const RULES = {
 export const WAITING = {
   dates: {
     "web/parts/chart.tsx": 1,
-    "web/apps/calendar/dates.ts": 3,
     "web/apps/calendar/ice-board.ts": 1,
-    "web/apps/calendar/ice-listings.ts": 1,
-    "web/apps/calendar/month.tsx": 1,
-    "web/apps/calendar/pane.tsx": 1,
-    "web/apps/calendar/row.tsx": 1,
-    "web/apps/calendar/words.ts": 4,
     "web/apps/device/calendar-trip.tsx": 1,
     "web/apps/device/drive.tsx": 1,
     "web/apps/device/timeline.tsx": 3,
@@ -284,7 +278,6 @@ export const WAITING = {
     "web/rinks/shelf.ts": 1,
   },
   layers: {
-    "web/apps/calendar/head.tsx": 1,
     "web/apps/calendar/training.tsx": 1,
     "web/apps/device/phone.tsx": 1,
     "web/apps/gameday/review.tsx": 1,

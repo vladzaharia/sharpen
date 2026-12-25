@@ -16,7 +16,7 @@ import { Choice } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { eventRinkGuide } from "../../../src/core/rink-guides";
 import { RinkPlace } from "../../rinks/event";
-import { shortRink } from "../../rinks/short";
+import { meetingWords } from "../../rinks/short";
 import { playerPaths } from "../../routes";
 import { useWorkspace } from "../../workspace";
 import type { TeamEvent } from "../player/api";
@@ -74,9 +74,7 @@ export const eventLook = (
               ? [asking()]
               : []),
         ],
-  place: event.place
-    ? shortRink(eventRinkGuide(event.place), event.place)
-    : undefined,
+  place: event.place ? meetingWords(event.place) : undefined,
   end: event.cancelled ? undefined : event.teamName,
   word: event.teamName,
 });
@@ -85,7 +83,7 @@ export const eventPlace = (place: string) => ({
   icon: MapPin,
   text: eventRinkGuide(place) ? (
     <span className="calendar-schedule__place">
-      <RinkPlace rink={place}>{place}</RinkPlace>
+      <RinkPlace rink={place}>{meetingWords(place)}</RinkPlace>
     </span>
   ) : (
     place

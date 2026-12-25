@@ -10,6 +10,7 @@ import {
 import { wearOf } from "../../../packages/ui/src/wear";
 import type { WhosIn } from "../../../src/team/whos-in";
 import { sideOfRink } from "../../rinks/browse";
+import { placeWords } from "../../rinks/short";
 import { SideLink } from "../../shell/area";
 import { useLayer } from "../../shell/layers";
 import { Touches } from "../../shell/side";
@@ -89,12 +90,12 @@ export function CalendarGamePane({
             {row.rink && (
               <ListRow
                 lead={<MapPin aria-hidden />}
-                name={row.rink}
+                name={placeWords(row.rink)}
                 open={
                   guide ? (
                     <SideLink
                       side={guide}
-                      aria-label={`Rink guide, ${row.rink}`}
+                      aria-label={`Rink guide, ${placeWords(row.rink)}`}
                     />
                   ) : undefined
                 }
@@ -228,7 +229,7 @@ function Near({ row, near }: { row: PlayerGameRow; near?: PlayerGameRow }) {
     const trip = tripOf(game);
     const at = first ? trip?.back : trip?.arrive;
     return [
-      game.rink,
+      game.rink && placeWords(game.rink),
       at && `${first ? "home" : "arrive"} ${clock(at, row.timeZone)}`,
     ]
       .filter(Boolean)

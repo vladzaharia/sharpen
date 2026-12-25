@@ -183,7 +183,7 @@ export function SubAnswer({
         <ConfirmDialog
           title={`Can’t play ${dateShort(game.startsAt, game.timeZone)}?`}
           confirm="Can’t play"
-          cancel="Back"
+          cancel="Keep spot"
           onClose={() => setSure(false)}
           onConfirm={() => {
             setSure(false);
