@@ -29,9 +29,9 @@ _TAIL = 4.0  # a slipped measurement counts against a join, but does not end it
 _NEARBY = 1.5
 _ACCEPTED = 0.908  # the widest link `crossings.link` makes
 # Lead over the best other explanation of the same moment, in log odds. On
-# simulated skaters 99 of 100 joins above this are right. A number needs more:
-# a path that changed skaters on the way still carries the first one's.
-_SURE = {"movement": 3.25, "number": 4.5}
+# simulated skaters 97.9 of 100 joins above this are right. A higher bar leaves
+# more paths open, and what reads the whole game then names more of them wrong.
+_SURE = {"movement": 2.5, "number": 2.5}
 # How often of 100 two paths that far ahead, or behind, were one skater there.
 # The second best is often right too: a skater's path after the next is theirs.
 # Further behind than the first entry the lead says nothing, and nobody is named.

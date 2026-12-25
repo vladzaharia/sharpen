@@ -149,6 +149,13 @@ class JoinTests(unittest.TestCase):
             self.assertEqual(chances, sorted(chances))
             self.assertGreater(chances[2], 50)
 
+    def test_a_number_and_a_way_of_moving_are_sure_at_the_same_lead(self) -> None:
+        a, b = _skate(range(10), 600, 12), _skate(range(13, 24), 600, 12)
+        for key, by in ((None, "movement"), ((17, False), "number")):
+            runs = [joins.Run(line) for line in _lines(a, b, number=key)]
+            found = [joins._join(*runs, 1.0, margin) for margin in (2.4, 2.6)]
+            self.assertEqual([(j.outcome, j.by) for j in found], [("likely", by), ("sure", by)])
+
     def test_nobody_else_is_named_once_a_join_is_sure(self) -> None:
         a = _skate(range(20), 600, 12, key=(17, False))
         b = _skate(range(23, 40), 600, 12, key=(17, False))
