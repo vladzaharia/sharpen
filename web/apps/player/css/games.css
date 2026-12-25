@@ -232,7 +232,7 @@
           .player-game__line
         )
     ) {
-      grid-template-columns: minmax(0, 1fr) clamp(15rem, 31%, 22rem);
+      grid-template-columns: minmax(0, 1fr) clamp(20rem, 31%, 22rem);
       row-gap: 6px;
     }
     .player-game__notes {
