@@ -41,18 +41,26 @@
   "puck-a": {
     "live": null,
     "previous": null,
-    "versions": {}
+    "versions": {
+      "a87ea5b9a9a3f40dbcaaf9e4ecfb2e1b59a98922689c17c0015b12b6bd42335c": {
+        "format": "onnx",
+        "bytes": 104109862,
+        "file": "puck-a.onnx",
+        "reads": "1x3x1280x1280 RGB, 0 to 1",
+        "writes": "1x33600x5: corners, chance"
+      }
+    }
   },
   "puck-b": {
     "live": null,
     "previous": null,
     "versions": {
-      "45f329af0c057210df83f5e4dc3794f0d04c839f0a6f077ecafe5b10693b9eb3": {
+      "8234e7913264a24bec3866dcf1e49e16388aec003c5e36d70126a0958ca39fe5": {
         "format": "onnx",
-        "bytes": 481850,
-        "file": "puck-small.onnx",
-        "reads": "five pictures around a proposed spot",
-        "writes": "whether the spot is the puck"
+        "bytes": 481478,
+        "file": "puck-b.onnx",
+        "reads": "nx5x48x48 gray, 0 to 255, and a puck's width there in pixels",
+        "writes": "n: whether the spot is the puck"
       }
     }
   }
