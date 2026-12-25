@@ -1,0 +1,198 @@
+/** His night: the ticket one player who is in gets before the game, and the word that the room changed. */
+
+import { lockerRoomName, runningLateWords } from "../copy";
+import type { Core } from "../core/module";
+import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
+import { type Fact, name, press, type Rows, ticket } from "../discord/parts";
+import { webUrl } from "../discord-layout";
+import { lineEmoji } from "../emojis";
+import { nameOf, numberOf } from "../people/facts";
+import { yoursPicture } from "../pictures/game";
+import { orWords } from "../pictures/post";
+import type { Message } from "../protocol";
+import { type AnswerRow, isLate, leavesEarly } from "./availability";
+import { type DmGame, dmId, remindersButton } from "./dm-messages";
+import { gameDuties } from "./duties";
+import { slotKind, slotLine } from "./lineup-slots";
+import type { TeamRoom } from "./rink/room";
+import { publishedSpot, readRoster } from "./roster";
+import { DRESSED_BEFORE, faceOf } from "./ticket/night";
+import { clock } from "./ticket/times";
+import { kitFact } from "./ticket/week";
+
+const DUTY_YOURS = {
+  beer: "Beer is on you",
+  pucks: "Pucks are on you",
+  water: "Water is on you",
+  snacks: "Snacks are on you",
+  laundry: "Laundry is on you",
+  scorekeeper: "You are scorekeeper",
+} as const;
+
+const listed = (names: readonly string[]) =>
+  names.length > 1
+    ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+    : (names[0] ?? "");
+
+/** His place in the published lineup: the word on his ticket, and the line that says who with. */
+function placeOf(core: Core, gameId: string, personId: string) {
+  const { sql } = core.storage;
+  const spot = publishedSpot(sql, gameId, personId);
+  const none = { word: "You are in", fact: undefined };
+  if (!spot) return none;
+  const kind = slotKind(spot.slot);
+  if (kind === "goal")
+    return {
+      word: "In goal",
+      fact: ["goalie_start", "", "You are in goal"] as Fact,
+    };
+  if (kind === "spare")
+    return { ...none, fact: ["roster_spare", "", "You are a spare"] as Fact };
+  if (kind !== "line" && kind !== "pair") return none;
+  const line = slotLine(spot.slot);
+  const out = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM availability WHERE game_id = ? AND status = 'out'",
+        gameId,
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  const mates = (readRoster(sql, gameId)?.publishedSlots ?? [])
+    .filter(
+      (one) =>
+        one.personId !== personId &&
+        !out.has(one.personId) &&
+        slotKind(one.slot) === kind &&
+        slotLine(one.slot) === line,
+    )
+    .map((one) => name(nameOf(sql, one.personId)));
+  const word = kind === "line" ? `Line ${line}` : "Defense";
+  return {
+    word,
+    fact: [
+      kind === "line" ? lineEmoji(line) : "pos_d",
+      word,
+      mates.length ? `with ${listed(mates)}` : "",
+    ] as Fact,
+  };
+}
+
+const roomWords = (label: string) =>
+  name(lockerRoomName(label).replace(/^Locker room/, "room"));
+
+const guideButton = (core: Core, game: DmGame) => {
+  const guildId = core.storage.kv.get<string>("guild-id");
+  return guildId && rinkGuideFor(game.rink)
+    ? press("guide", webUrl(gameRinkPath(game.id), guildId))
+    : undefined;
+};
+
+/** The game and its rink in one line, which the picture does not say. */
+const gameFact = (game: DmGame): Fact => [
+  "rink",
+  "",
+  [
+    `${clock(game.starts_at, game.time_zone)}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
+    game.rink.trim() && name(game.rink.trim()),
+  ]
+    .filter(Boolean)
+    .join(", "),
+];
+
+export function nightMessage(
+  core: Core,
+  game: DmGame,
+  personId: string,
+  given: {
+    mine?: Pick<AnswerRow, "status" | "timing" | "running_late_minutes"> | null;
+    room?: TeamRoom;
+    /** Set when the message is redrawn; after the start it has no buttons. */
+    now?: number;
+  } = {},
+): Message {
+  const { sql } = core.storage;
+  const { mine } = given;
+  const out = mine?.status === "out";
+  const practice = game.kind === "practice";
+  const place = placeOf(core, game.id, personId);
+  const label = given.room?.label?.trim() ?? "";
+  const room = label && roomWords(label);
+  const when = practice
+    ? `on the ice ${clock(game.starts_at, game.time_zone)}`
+    : `dressed by ${clock(game.starts_at - DRESSED_BEFORE, game.time_zone)}`;
+  const say = `${name(game.team_name)}: ${
+    out ? "you are out" : [when, room].filter(Boolean).join(", ")
+  }`;
+  const duties = gameDuties(sql, game.id)
+    .filter((duty) => duty.personId === personId)
+    .map(({ duty }): Fact => [`duty_${duty}`, "", DUTY_YOURS[duty]]);
+  const facts: (Fact | false | undefined)[] = out
+    ? [gameFact(game)]
+    : [
+        place.fact,
+        ...duties,
+        !!mine &&
+          isLate(mine.timing) && [
+            "answer_late",
+            "",
+            runningLateWords(mine.running_late_minutes),
+          ],
+        !!mine &&
+          leavesEarly(mine.timing) && ["answer_early", "", "Leaves early"],
+        kitFact(game, false),
+        gameFact(game),
+      ];
+  const guildId = core.storage.kv.get<string>("guild-id") ?? "";
+  const id = (action: string) => dmId(guildId, `gd:${game.id}`, action);
+  const guide = guideButton(core, game);
+  const answers = out
+    ? [press("in", id("in"))]
+    : [press("late", id("late")), press("drop", id("out"))];
+  // After puck drop there is nothing left to answer; only the way in stays.
+  const buttons =
+    given.now !== undefined && given.now >= game.starts_at
+      ? [[guide ?? remindersButton(guildId).components[0]]]
+      : [guide ? [...answers, guide] : answers];
+  const number = numberOf(sql, personId, game.team_id);
+  return ticket({
+    face: orWords(() =>
+      yoursPicture(core, game, {
+        who: nameOf(sql, personId),
+        ...(number && { number }),
+        word: practice ? "Practice" : place.word,
+        ...(label && { room: roomWords(label) }),
+      }),
+    ),
+    say,
+    facts: facts as Fact[],
+    buttons: buttons as unknown as Rows,
+  });
+}
+
+/** The room the message named is not the room any more. */
+export function newRoomMessage(
+  core: Core,
+  game: DmGame,
+  label: string,
+  was: string,
+): Message {
+  // A rink with no guide leaves the one answer a new room may change.
+  const button =
+    guideButton(core, game) ??
+    press(
+      "drop",
+      dmId(
+        core.storage.kv.get<string>("guild-id") ?? "",
+        `gd:${game.id}`,
+        "out",
+      ),
+    );
+  return ticket({
+    face: orWords(() => faceOf(core, game, "room", "Room", label)),
+    say: `${name(game.team_name)}: ${roomWords(label)} now, not ${roomWords(was).replace(/^room /, "")}`,
+    facts: [gameFact(game)],
+    buttons: [[button]] as unknown as Rows,
+  });
+}

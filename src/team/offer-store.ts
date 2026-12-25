@@ -26,6 +26,7 @@ import {
 import { type CardGame, GAME_SQL } from "./card";
 import { offerGameMessage } from "./dm-messages";
 import { onGameMerged } from "./league/game-merged";
+import { NIGHT_LEAD } from "./nudges";
 import {
   type OfferMember,
   offerCapacity,
@@ -36,7 +37,6 @@ import { gameSeasonStarted } from "./posts";
 import { levelSends } from "./reminders";
 import { publishedSpot, slotKind } from "./roster";
 import { gameSettings } from "./settings";
-import { localInstant } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Storage = DurableObjectStorage;
@@ -985,19 +985,12 @@ function sweepOpens(
   return times;
 }
 
-/** The game-day DM time (8.4): 12:00 on the game's date, or 3 hours before. */
+/** When a player's night goes: ninety minutes before the start. */
 function gameDayAt(sql: Sql, game: Game): number | null {
-  let setting: string;
   try {
-    setting = gameSettings(sql, game.team_id).gameday;
-  } catch {
-    return null;
-  }
-  if (setting === "3h") return game.starts_at - 3 * 3600;
-  if (setting !== "noon") return null;
-  try {
-    const noon = localInstant(game.local_date, "12:00", game.time_zone);
-    return noon < game.starts_at ? noon : null;
+    return gameSettings(sql, game.team_id).gameday === "off"
+      ? null
+      : game.starts_at - NIGHT_LEAD;
   } catch {
     return null;
   }

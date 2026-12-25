@@ -68,7 +68,7 @@ const STATES: Record<Answer, [EmojiName, string]> = {
 const GREY = 0x747f8d;
 const AMBER = 0xdb8e3c;
 
-const dmId = (guildId: string, subject: string, action: string) =>
+export const dmId = (guildId: string, subject: string, action: string) =>
   `tm:dm:${guildId}:${subject}:${action}`;
 const title = (game: CardGame) => gameName(game);
 
@@ -215,7 +215,7 @@ export function answerButtons(
   };
 }
 
-const remindersButton = (guildId: string): MessageRows[number] => ({
+export const remindersButton = (guildId: string): MessageRows[number] => ({
   type: 1,
   components: [
     {
@@ -391,76 +391,6 @@ export function spotLine(
     case "scratch":
       return `${icon("roster_scratch")}You're out of the lineup`;
   }
-}
-
-/** The game-day DM (design 8.7). The lineup line is the player's published spot, or that the lineup is not out yet (`spot` undefined); `mine` shows the answer after a press, with the game, the card link and the buttons kept. */
-export function gameDayMessage(
-  game: DmGame,
-  guildId: string,
-  cardUrl: string | undefined,
-  mine?: Pick<AnswerRow, "status" | "timing" | "running_late_minutes"> | null,
-  spot?: Spot,
-  /** Set when the message is an edit: a game that is no longer on this day is not called "today". */
-  editedAt?: number,
-  room?: TeamRoom,
-): Message {
-  const day = (at: number) =>
-    Temporal.Instant.fromEpochMilliseconds(at * 1000)
-      .toZonedDateTimeISO(game.time_zone)
-      .toPlainDate()
-      .toString();
-  const today = editedAt === undefined || day(game.starts_at) === day(editedAt);
-  const lines = [
-    `${textEmoji("game_day")} ${today ? "Game today" : `Game <t:${game.starts_at}:D>`} <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
-  ];
-  const place = privatePlaceLine(game, room);
-  if (place) lines.push(place);
-  const detail = gameKitLine(game);
-  if (detail) lines.push(detail);
-  if (game.lineup_enabled !== 0 && mine?.status !== "out")
-    lines.push(spot === undefined ? "Lineup not out yet" : spotLine(spot));
-  const late = mine ? isLate(mine.timing) : false;
-  if (mine?.status === "out")
-    lines.push(`${textEmoji("answer_out")} You're out`);
-  else if (late || (mine && leavesEarly(mine.timing)))
-    lines.push(
-      [
-        late
-          ? `${textEmoji("answer_late")} ${runningLateWords(mine?.running_late_minutes)}`
-          : "",
-        mine && leavesEarly(mine.timing)
-          ? `${textEmoji("answer_early")} Leaves early`
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    );
-  const id = (action: string) => dmId(guildId, withKind("gd", game.id), action);
-  const row: MessageRows[number] =
-    mine?.status === "out"
-      ? {
-          type: 1,
-          components: [{ type: 2, style: 2, label: "In", custom_id: id("in") }],
-        }
-      : {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: late ? 1 : 2,
-              label: "Running late",
-              custom_id: id("late"),
-            },
-            { type: 2, style: 2, label: "Can't make it", custom_id: id("out") },
-          ],
-        };
-  if (editedAt !== undefined && editedAt >= game.starts_at) row.components = [];
-  if (room) row.components.push(...roomButtons(game, room, guildId, true));
-  return richMessage(
-    title(game),
-    lines,
-    keepOrder([row, ...cardLink(cardUrl), remindersButton(guildId)]),
-  );
 }
 
 /** Who marked a player's answer: a Captain or Alternate by rank, a manager by the word alone. */

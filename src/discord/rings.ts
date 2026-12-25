@@ -33,6 +33,7 @@ export const RINGS = {
   "dm.offWaitlist": { who: "player", sound: "ring", night: "wait" },
   "dm.askTeam": { who: "player", sound: "ring", night: "wait" },
   "dm.night": { who: "player", sound: "ring", night: "ring" },
+  "dm.practiceNight": { who: "player", sound: "silent", night: "ring" },
   "dm.moved": { who: "player", sound: "ring", night: "wait" },
   "dm.cancelled": { who: "player", sound: "ring", night: "wait" },
   "dm.newRoom": { who: "player", sound: "ring", night: "wait" },

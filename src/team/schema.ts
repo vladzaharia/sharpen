@@ -2255,6 +2255,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           channel_id TEXT NOT NULL, message_id TEXT NOT NULL,
           place TEXT NOT NULL DEFAULT '', asked TEXT NOT NULL DEFAULT '',
           starts_at INTEGER NOT NULL,
+          room TEXT NOT NULL DEFAULT '', closed INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY (kind, game_id, user_id)
         );
         INSERT OR IGNORE INTO person_messages (kind, game_id, user_id, channel_id, message_id, place, starts_at)

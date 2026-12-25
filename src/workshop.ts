@@ -6724,15 +6724,16 @@ export class Workshop extends DurableObject<Env> {
       let cached = false;
       try {
         // The picture is made before anything is checked or sent; making it may have let other work in.
-        const spec = (JSON.parse(notice.message) as Message).pictures?.[0];
-        const drawn = await postPicture(
+        let spec = (JSON.parse(notice.message) as Message).pictures?.[0];
+        const first = await postPicture(
           core,
           NOTICES,
           spec,
           drawings,
           this.ctx.exports.Pictures as unknown as Painter,
         );
-        if (drawn === "later") continue;
+        if (first === "later") continue;
+        let drawn = first;
         if (spec) {
           const kept = sql
             .exec<{ message: string }>(
@@ -6796,6 +6797,21 @@ export class Workshop extends DurableObject<Env> {
                 notice.id,
               )
               .toArray()[0]?.message ?? notice.message;
+          // Queued without its message: the picture of the rebuilt one is drawn now.
+          if (!spec) {
+            spec = (JSON.parse(notice.message) as Message).pictures?.[0];
+            if (spec) {
+              const made = await postPicture(
+                core,
+                NOTICES,
+                spec,
+                drawings,
+                this.ctx.exports.Pictures as unknown as Painter,
+              );
+              if (made === "later") continue;
+              drawn = made;
+            }
+          }
         }
         // A notice that edits a sent DM goes to that message, never as a new one.
         const target = notice.module.noticeEdit?.(

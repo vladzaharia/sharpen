@@ -66,7 +66,6 @@ import {
   dmSubject,
   dutyDmAction,
   dutyMessage,
-  gameDayMessage,
   lineupChangedMessage,
   movedMessage,
   nudgeMessage,
@@ -92,6 +91,7 @@ import {
   skipGames,
   skipModal,
 } from "./my-games";
+import { nightMessage } from "./night-dm";
 import { cardUrl, isToday, redrawAsked } from "./nudges";
 import { withOffer } from "./offer-discord";
 import { answerWithOffer, dropOutSpot, type ShownOffer } from "./offer-store";
@@ -1175,15 +1175,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
   const mine = answerAndPlace(sql, game.id, seat.personId);
   const data = receipt.nudge
     ? nudgeMessage(game, guildId, mine, room)
-    : gameDayMessage(
-        game,
-        guildId,
-        cardUrl(core, guildId, game.id),
-        mine,
-        publishedSpot(sql, game.id, seat.personId),
-        now,
-        room,
-      );
+    : nightMessage(core, game, seat.personId, { mine, now, room });
   return { type: 7, data: withOffer(data, context, gameOffer, now) };
 }
 

@@ -56,6 +56,11 @@ afterAll(() => restore());
 const role = "100000000000000031";
 const text = (response: unknown) => JSON.stringify(response);
 const utc = (iso: string) => Date.parse(iso) / 1000;
+/** A message with a picture goes as a form. */
+const sentBody = (body: BodyInit) =>
+  JSON.parse(
+    body instanceof FormData ? String(body.get("payload_json")) : String(body),
+  );
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 // Four players: no reply, Maybe, In and Out.
 const players = [
@@ -278,7 +283,7 @@ describe("nudge and game-day planning", () => {
     expect(await got("essentials")).toEqual([lineup]);
   });
 
-  it("times the game-day DM at noon, or three hours before when noon is too late", async () => {
+  it("times a player's night ninety minutes before, and never at night", async () => {
     await seed();
     const due = async (startsAt: number) => {
       const g = await game(startsAt);
@@ -298,10 +303,10 @@ describe("nudge and game-day planning", () => {
         return time && gameDayDueAt(sql, row, time, startsAt - 4 * 86400);
       });
     };
-    expect(await due(utc("2030-01-03T23:00:00Z"))).toBe(
-      utc("2030-01-03T20:00:00Z"),
-    );
-    expect(await due(GAME)).toBe(GAME - 3 * 3600);
+    expect(await due(GAME)).toBe(GAME - 90 * 60);
+    // Half past six in the morning in Los Angeles: it goes the evening before.
+    const early = utc("2030-01-03T14:30:00Z");
+    expect(await due(early)).toBeLessThan(utc("2030-01-03T07:00:00Z"));
   });
 
   it("skips a player whose DMs are blocked, and a cancelled game", async () => {
@@ -502,7 +507,7 @@ describe("a moved game", () => {
     await seed();
     const g = await game(GAME);
     await answerAll(g);
-    await plan(AFTER);
+    await plan(GAME - 5000);
     const old = gameDayNoticeId(g, GAME, pc.discord);
     expect(await notices()).toContain(old);
     const moved = GAME + 3600;
@@ -510,14 +515,14 @@ describe("a moved game", () => {
       sql.exec(
         "UPDATE games SET starts_at = ?, moved_at = ? WHERE id = ?",
         moved,
-        AFTER + 1,
+        GAME - 4000,
         g,
       ),
     );
-    expect(await inServer((core) => noticeReady(core, old, AFTER * 1000))).toBe(
-      "drop",
-    );
-    await plan(GAME + 1800);
+    expect(
+      await inServer((core) => noticeReady(core, old, (GAME - 5000) * 1000)),
+    ).toBe("drop");
+    await plan(GAME - 1000);
     expect(await notices()).toContain(gameDayNoticeId(g, moved, pc.discord));
   });
 });
@@ -740,7 +745,7 @@ describe("delivery", () => {
     outbound.mockImplementation(async (url, init) => {
       const call = {
         url: String(url),
-        body: init?.body ? JSON.parse(String(init.body)) : {},
+        body: init?.body ? sentBody(init.body) : {},
       };
       calls.push(call);
       if (blockSends && call.url.endsWith("/messages"))
@@ -797,8 +802,11 @@ describe("delivery", () => {
     expect((await notices()).filter((id) => id.includes(":nudge:"))).toEqual(
       [],
     );
+    // Ninety minutes before noon: his night, never a second nudge.
+    vi.setSystemTime(new Date("2030-01-01T18:30:00Z"));
     await runDurableObjectAlarm(workshop());
-    expect(sends().length).toBe(3); // the game-day DM, never a second nudge
+    await runDurableObjectAlarm(workshop());
+    expect(sends().length).toBe(3);
     await runDurableObjectAlarm(workshop());
     expect(sends().length).toBe(3);
   });
@@ -1365,13 +1373,12 @@ describe("DM answer buttons", () => {
         user: { id: pa.discord, username: "Skater" },
       }),
     );
-    for (const kept of ["Game today", "Lineup not out yet", "10 minutes late"])
+    for (const kept of ["dressed by", "10 minutes late"])
       expect(late).toContain(kept);
     expect(late).not.toContain("You haven't answered");
     expect(late).toContain(`tm:dm:${guildId}:gd:${g}:out`);
     const out = text(await workshop().handleDm(press(`out`, `gd:${g}`)));
-    expect(out).toContain("Game today");
-    expect(out).toContain("You're out");
+    expect(out).toContain("you are out");
     expect(out).toContain(`tm:dm:${guildId}:gd:${g}:in`);
     expect((await status(g, pa.id))?.status).toBe("out");
   });
@@ -2273,7 +2280,7 @@ describe("game-day DM edits", () => {
       const call = {
         method: init?.method ?? "GET",
         url: String(url),
-        body: init?.body ? JSON.parse(String(init.body)) : {},
+        body: init?.body ? sentBody(init.body) : {},
       };
       calls.push(call);
       if (call.method === "PATCH" && editStatus !== 200)
@@ -2347,14 +2354,14 @@ describe("game-day DM edits", () => {
 
   it("edits the sent DM in place once the locker room is set", async () => {
     const g = await sentGame();
-    expect(JSON.stringify(posts()[0]?.body)).not.toContain("Locker room");
+    expect(JSON.stringify(posts()[0]?.body)).not.toContain("room 5");
     await setLocker(g, "LR5");
     await due();
     await alarm();
     expect(posts()).toHaveLength(1);
     expect(edits()).toHaveLength(1);
     expect(edits()[0]?.url).toContain("/messages/900000000000000001");
-    expect(JSON.stringify(edits()[0]?.body)).toContain("Locker room 5");
+    expect(JSON.stringify(edits()[0]?.body)).toContain("room 5");
     expect(await queued()).toEqual([]);
     // A repeated tick edits nothing more.
     await due();
@@ -2380,10 +2387,10 @@ describe("game-day DM edits", () => {
     await alarm();
     // The moved notice goes out as before; no second game-day DM does.
     expect(
-      posts().filter((c) => JSON.stringify(c.body).includes("Game today")),
+      posts().filter((c) => JSON.stringify(c.body).includes("dressed by")),
     ).toHaveLength(1);
     expect(edits()).toHaveLength(1);
-    expect(JSON.stringify(edits()[0]?.body)).toContain(`<t:${moved}:t>`);
+    expect(JSON.stringify(edits()[0]?.body)).toContain("dressed by 12:50 PM");
     await due();
     await alarm();
     expect(edits()).toHaveLength(1);
@@ -2410,9 +2417,9 @@ describe("game-day DM edits", () => {
     await setTime(g, moved);
     await due();
     await alarm();
-    const text = JSON.stringify(edits()[0]?.body);
-    expect(text).toContain(`Game <t:${moved}:D> <t:${moved}:t>`);
-    expect(text).not.toContain("Game today");
+    // The ticket's picture carries the new day; the words never say today.
+    const body = JSON.stringify(edits()[0]?.body);
+    expect(body).not.toMatch(/today/i);
   });
 
   it("sends no edit to a player who opted out or blocked DMs since", async () => {
@@ -2475,7 +2482,7 @@ describe("game-day DM edits", () => {
 
   it("edits nothing when the locker room was set before the DM", async () => {
     const g = await sentGame("LR5");
-    expect(JSON.stringify(posts()[0]?.body)).toContain("Locker room 5");
+    expect(JSON.stringify(posts()[0]?.body)).toContain("room 5");
     await setLocker(g, "LR5");
     expect(await queued()).toEqual([]);
   });
@@ -2488,17 +2495,29 @@ describe("game-day DM edits", () => {
     await due();
     await alarm();
     expect(edits()).toHaveLength(1);
-    expect(JSON.stringify(edits()[0]?.body)).toContain("Locker room 6");
+    expect(JSON.stringify(edits()[0]?.body)).toContain("room 6");
   });
 
-  it("edits nothing once the game has started", async () => {
+  it("takes the buttons off once at puck drop", async () => {
     const g = await sentGame();
+    vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+    await alarm();
+    await alarm();
+    expect(edits()).toHaveLength(1);
+    expect(JSON.stringify(edits()[0]?.body)).not.toContain(`gd:${g}:`);
+    await alarm();
+    expect(edits()).toHaveLength(1);
+    expect(await queued()).toEqual([]);
+  });
+
+  it("says the room changed in a new message", async () => {
+    const g = await sentGame("LR3");
     await setLocker(g, "LR5");
-    vi.setSystemTime(new Date("2030-01-01T21:00:00Z"));
     await due();
     await alarm();
-    expect(edits()).toHaveLength(0);
-    expect(await queued()).toEqual([]);
+    expect(edits()).toHaveLength(1);
+    expect(posts()).toHaveLength(2);
+    expect(JSON.stringify(posts()[1]?.body)).toContain("room 5 now, not 3");
   });
 
   it("drops the edit when the DM is gone, without retrying or sending a new DM", async () => {

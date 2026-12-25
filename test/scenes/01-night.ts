@@ -153,6 +153,9 @@ const posted = (bench: Bench) => [
 const both = async (bench: Bench) => posted(bench);
 const second = async (bench: Bench) => posted(bench).at(-1) as Out;
 const reply = async (bench: Bench) => bench.out.at(-1) as Out;
+/** The latest direct message Moreau has. */
+const direct = async (bench: Bench) =>
+  bench.out.findLast((out) => out.reader === "Moreau" && !out.private) as Out;
 const later =
   (local: string, ...adds: Add[]): Add =>
   async (bench) => {
@@ -318,5 +321,28 @@ export default [
     "02",
     "The room is known",
     practice(later("2026-12-29T19:20", room("3", "practice"))),
+  ),
+  scene(
+    "01",
+    "Your night",
+    lined(room("3"), later("2026-12-17T20:00")),
+    direct,
+  ),
+  scene(
+    "01",
+    "The room changes",
+    lined(
+      room("3"),
+      later("2026-12-17T20:00"),
+      later("2026-12-17T21:02", room("5")),
+      later("2026-12-17T21:05"),
+    ),
+    direct,
+  ),
+  scene(
+    "02",
+    "Your night",
+    practice(later("2026-12-29T18:45", room("3", "practice"))),
+    direct,
   ),
 ] satisfies Scene[];

@@ -66,8 +66,8 @@ export function defaultWords(own: Record<string, unknown> | undefined) {
 }
 
 const REMINDERS: Record<GameSettings["gameday"], string> = {
-  noon: "reminder at noon",
-  "3h": "reminder 3 hours before",
+  noon: "reminder 90 minutes before",
+  "3h": "reminder 90 minutes before",
   off: "no reminder",
 };
 

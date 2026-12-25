@@ -555,6 +555,31 @@
       ]
     ]
   },
+  "gameDay": {
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "### Ice Owls: dressed by 9:20 PM",
+      "{{e:line_1}} **Line 1:** with Dunlop and Shoresy",
+      "{{e:jersey_dark}} Dark jersey",
+      "{{e:rink}} 9:30 PM vs Northshore, Iceplex, Rink 2"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_late}} Running late",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Can't make it",
+          "style": 2
+        },
+        {
+          "label": "{{e:rink}} Rink guide",
+          "style": 5
+        }
+      ]
+    ]
+  },
   "testDm": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
@@ -656,41 +681,6 @@
         {
           "label": "{{e:reminder}} Reminders",
           "style": 2
-        }
-      ]
-    ]
-  },
-  "gameDay": {
-    "accent": 2662524,
-    "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:game_day}} Game today 9:30 PM · in 3 hours",
-      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3",
-      "{{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
-      "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
-    ],
-    "rows": [
-      [
-        {
-          "label": "{{e:answer_late}} Running late",
-          "style": 2
-        },
-        {
-          "label": "{{e:answer_out}} Can't make it",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:reminder}} Reminders",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:servers}} Game card",
-          "style": 5
         }
       ]
     ]
