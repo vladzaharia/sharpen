@@ -672,6 +672,16 @@ describe("Answered for you", () => {
     });
     expect(await kept()).toBe(0);
   });
+
+  it("keeps none of the picks that nothing reads any more", async () => {
+    await seed();
+    const left = await inServer((core) => {
+      core.storage.kv.put("tm-pick:g1:pa", ["pb"]);
+      prunePicks(core, AFTER);
+      return [...core.storage.kv.list({ prefix: "tm-pick:" })].length;
+    });
+    expect(left).toBe(0);
+  });
 });
 
 describe("re-check before send", () => {
