@@ -103,6 +103,17 @@
     display: block;
     padding-block: 6px;
   }
+  /* A server's plate stands beside its name, as a team's does. */
+  .office-platform .platform-servers .platform-who {
+    display: flex;
+  }
+  /* The words keep a readable line; the action goes under them where there is no room. */
+  .office-platform .platform-servers .platform-fix {
+    flex-wrap: wrap;
+  }
+  .office-platform .platform-servers .platform-problem {
+    flex: 1 1 11rem;
+  }
   /* Air between a case's time and its state. */
   .office-platform .platform-inbox :is(th, td).num {
     padding-inline-end: 32px;
@@ -310,7 +321,7 @@
     .office-platform .platform-servers .platform-problem,
     .office-platform .platform-servers td > .platform-phone {
       grid-column: 1;
-      padding-inline-start: 38px;
+      padding-inline-start: 40px;
     }
     .office-platform .platform-servers .platform-fix > button {
       grid-area: 1 / 2 / span 2;
