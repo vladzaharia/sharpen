@@ -22,6 +22,7 @@ import {
   useCreditsShown,
   useCreditTeams,
 } from "../hone/credits";
+import { PrivacyRow } from "../hone/privacy-ways";
 import { runKey, storedRun } from "../run";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
@@ -94,6 +95,7 @@ function Rows({ me }: { me: Read<PlayerMe> }) {
           panel="blocked"
           value={blocked ? String(blocked) : undefined}
         />
+        <PrivacyRow guild={guild} staff={false} />
         <SettingsRow
           name="Report"
           sign="complaints"
