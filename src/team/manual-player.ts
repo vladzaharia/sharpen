@@ -4,6 +4,7 @@ import { InputError } from "../errors";
 import { nameOf, namesOf, numbersOf, sameNumber } from "../people/facts";
 import { cleanName } from "../profiles";
 import type { Who } from "./games";
+import { joinedByRequest } from "./join-requests";
 import { teamMembership } from "./league/matching";
 import { normalizeName } from "./league/util";
 import { PLAYER_KINDS, type PlayerKind, saveTeamKind } from "./positions";
@@ -143,7 +144,8 @@ export function removeManualPlayer(
   if (!here.length) throw new InputError("That player is not on this team.");
   if (
     sql.exec("SELECT 1 FROM profiles WHERE person_id = ?", personId).toArray()
-      .length
+      .length &&
+    !joinedByRequest(sql, teamId, personId)
   )
     throw new InputError(REMOVE_ACCOUNT_REFUSAL);
   if (!removable(sql, teamId, personId))

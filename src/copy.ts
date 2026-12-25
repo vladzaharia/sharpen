@@ -2023,3 +2023,18 @@ export const cancelReservationLines = (name: string, day: string) => [
 ];
 export const reservationCancelled = (name: string, day: string) =>
   `${day} cancelled. Told ${name}`;
+
+/** Ask to join a team. One refusal for everything a caller may not do. */
+export const JOIN_ASK_REFUSAL = "You can’t ask this team.";
+export const JOIN_LIMIT_REFUSAL = "Try again tomorrow.";
+export const JOIN_ANSWER_REFUSAL = "You can’t answer this.";
+export const JOIN_ROSTER_REFUSAL = "That roster name is taken.";
+export const joinAsks = (name: string) => `${name} asks to join`;
+export const JOIN_ACCEPT = "Accept";
+export const JOIN_NOT_ACCEPTED = "Not accepted";
+export const JOIN_ENDED = {
+  accepted: "Accepted",
+  "not-accepted": JOIN_NOT_ACCEPTED,
+  "taken-back": "Taken back",
+  "run-out": "Run out",
+} as const;
