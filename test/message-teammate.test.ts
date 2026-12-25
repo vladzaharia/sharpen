@@ -161,6 +161,14 @@ describe("Message a teammate", () => {
     vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
     expect(await press(player, "cap")).toBe(yes(cap));
     expect(await marks()).toContain("2030-01-01");
+    // The alarm's other work is not this test's: Discord answers it.
+    outbound.mockImplementation(async (input) =>
+      Response.json(
+        new Request(input).url.includes("/members?")
+          ? []
+          : { id: "100000000000000900" },
+      ),
+    );
     // Midnight in the server's zone, not in UTC.
     vi.setSystemTime(new Date("2030-01-02T07:00:00Z"));
     expect(await marks()).not.toBe("[]");
@@ -168,8 +176,7 @@ describe("Message a teammate", () => {
     vi.setSystemTime(new Date("2030-01-02T08:00:01Z"));
     await runDurableObjectAlarm(workshop());
     expect(await marks()).toBe("[]");
-    // The alarm's other work is not this test's.
-    outbound.mockClear();
+    outbound.mockReset();
     vi.useRealTimers();
   });
 
