@@ -12,6 +12,7 @@ import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { SettingsForm } from "./form";
 import type { GroupView } from "./form-rows";
+import { LineupDefaults } from "./messages";
 import type { Entry } from "./settings-index";
 import { areaPicture } from "./settings-sections/area-map";
 import mapCss from "./settings-sections/area-map.css?url";
@@ -188,6 +189,13 @@ export function SectionContent({
           </Read>
         )}
       </SettingsForm>
+      {defaults && data.scope === "manager" && data.messageDefaults && (
+        <div className="settings-main">
+          <LineupDefaults
+            data={{ ...data, messageDefaults: data.messageDefaults }}
+          />
+        </div>
+      )}
       {part === "messages" &&
         data.scope === "manager" &&
         !data.messageDefaults && (

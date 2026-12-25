@@ -632,8 +632,12 @@ export const MESSAGE_CHOICE = {
   lineupByHand: "By Captain or Alternate",
   minimum: "Players needed to play",
   lineupGroup: "Lineup",
+  timedGroup: "Before a game",
   messagesGroup: "Messages",
 } as const;
+
+/** By a choice for all teams: the teams it does not reach. */
+export const OWN_VALUE = "Keep their own";
 
 /** Team page: the one rank menu on a member. */
 export const CHANGE_RANK = "Change rank";
