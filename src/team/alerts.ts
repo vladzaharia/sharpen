@@ -1113,7 +1113,8 @@ export function detectAlerts(core: Core, now: number) {
         raiseAlert(core, {
           ...base,
           kind: "goalie-out",
-          mention: true,
+          // The Captain gets the question as a direct message; the thread only keeps the record.
+          mention: false,
           title: `Goalie out · ${vs}`,
           lines: [
             `${textEmoji("goalie_start")} ${goalie.number ? `${jerseyEmoji(goalie.number)} ` : ""}${escapeMarkdown(goalie.name)} dropped out · <t:${goalie.at}:t>`,
@@ -2492,6 +2493,8 @@ function sendAlertDms(
   recipients: Ca[],
   at: number,
 ) {
+  // Asked as a question by `captain-day.ts`; one cause rings a Captain once.
+  if (alert.kind === "goalie-out") return;
   sendDms(
     core,
     alert.id,

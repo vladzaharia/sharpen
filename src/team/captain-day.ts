@@ -8,6 +8,7 @@ import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
 import {
+  alert,
   type Button,
   type Buttons,
   jobs,
@@ -24,10 +25,11 @@ import { nameOf } from "../people/facts";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import { currentCa } from "./alerts";
+import { lastGoalieOut } from "./availability";
 import type { TeamHandler } from "./discord";
 import { type Duty, gameDuties, nextUp, setDuty } from "./duties";
 import { lastNudges, nudgeable, queueNudge } from "./nudges";
-import { personOf } from "./positions";
+import { personOf, teamPlayerKinds } from "./positions";
 import { quietTimes } from "./posts";
 import { effectiveRank, type RankRoles } from "./ranks";
 import { readRoster } from "./roster";
@@ -45,12 +47,19 @@ const DAY = 86_400;
 const LATE = 3 * 3600;
 const HOURS = { week: "18:00", new: "12:00", day: "12:00" } as const;
 type Kind = keyof typeof HOURS;
+/** A question about one game: somebody dropped out of it. It goes out at once, not at an hour. */
+type Trouble = "goalie" | "skater";
+const troubled = (kind: string): kind is Trouble =>
+  kind === "goalie" || kind === "skater";
+/** The other Captain is asked after this long without an answer. */
+const SECOND = 600;
 
 type Row = {
   id: string;
   team_id: string;
   person_id: string;
-  kind: Kind;
+  kind: Kind | Trouble;
+  /** The local date of a list; the game of a question. */
   day: string;
   made_at: number;
   seen: string;
@@ -367,6 +376,176 @@ function doneNotes(core: Core, row: Row, games: Game[], now: number) {
   return { notes, stops };
 }
 
+/** The skater who was in and said Out on the day of the game, the newest first. */
+function droppedSkater(core: Core, game: Game) {
+  const { sql } = core.storage;
+  return sql
+    .exec<{ person_id: string; set_at: number }>(
+      `SELECT a.person_id, a.set_at FROM availability a
+       WHERE a.game_id = ?1 AND a.status = 'out'
+         AND EXISTS (SELECT 1 FROM availability_log l WHERE l.game_id = ?1 AND l.person_id = a.person_id AND l.status = 'in')
+       ORDER BY a.set_at DESC`,
+      game.id,
+    )
+    .toArray()
+    .find(
+      (row) =>
+        !goaliePerson(core, game, row.person_id) &&
+        zoned(row.set_at, game.time_zone)
+          .toPlainDate()
+          .equals(zoned(game.starts_at, game.time_zone).toPlainDate()),
+    );
+}
+
+const goaliePerson = (core: Core, game: Game, personId: string) =>
+  teamPlayerKinds(core.storage.sql, game.team_id).get(personId) === "goalie";
+
+/** Who dropped out and left a place nobody has taken: the reason for a question. */
+function trouble(core: Core, game: Game, kind: Trouble) {
+  const { sql } = core.storage;
+  const count = benchCount(sql, game.id);
+  if (kind === "goalie") {
+    // The same moment the thread is told: the card is out and the game is near.
+    const told = sql
+      .exec(
+        "SELECT 1 FROM ca_alerts WHERE kind = 'goalie-out' AND game_id = ? AND resolved_at IS NULL",
+        game.id,
+      )
+      .toArray().length;
+    if (count.goalies.in || !told) return;
+    return lastGoalieOut(sql, game);
+  }
+  // Somebody from the waitlist may have moved up into the place.
+  const { max } = count.skaters;
+  if (max !== null && count.skaters.in >= max) return;
+  return droppedSkater(core, game);
+}
+
+/** "Goldberg is out tonight. Gaffney is free. Ask Gaffney?", and what became of it. */
+function question(
+  core: Core,
+  row: Row,
+  kind: Trouble,
+  discordId: string,
+  teamName: string,
+  guildId: string,
+  now: number,
+) {
+  const { sql } = core.storage;
+  const game = upcoming(core, row.team_id, now).find(
+    (one) => one.id === row.day,
+  );
+  if (!game) return;
+  const today = zoned(now, game.time_zone)
+    .toPlainDate()
+    .equals(zoned(game.starts_at, game.time_zone).toPlainDate());
+  const day = today ? "tonight" : dayName(game, now);
+  const dropped = trouble(core, game, kind);
+  const asks = asking(core, game.id).filter((one) => one.kind === kind);
+  const to = (action: string, ref: string) =>
+    dmId(guildId, `${row.id}-${short(ref)}`, action);
+  const link = webUrl(gameRinkPath(game.id), guildId);
+  const open = press("open", webUrl("/", guildId), { label: "Open Sharpen" });
+  const items: Item[] = [];
+  const done = (say: string) => ({
+    message: sentence({
+      mark: "complete",
+      say: `${name(teamName)}: ${say}`,
+      buttons: [open],
+    }),
+    keys: [] as string[],
+    items,
+  });
+  if (!dropped) {
+    const count = benchCount(sql, game.id);
+    return done(
+      kind === "goalie" && count.goalies.in
+        ? `a goalie is in for ${day}`
+        : "nothing left to settle",
+    );
+  }
+  const already = new Set(asks.map((one) => one.person_id));
+  const people = free(core, game, kind, discordId, now).filter(
+    (id) => !already.has(id) && id !== dropped.person_id,
+  );
+  const [next, ...others] = people;
+  const count = benchCount(sql, game.id).skaters.in;
+  const also = (ids: string[]) =>
+    ids.length
+      ? ([
+          kind === "goalie" ? "pos_g" : "pos_s",
+          "Also free",
+          list(ids.slice(0, 3).map((id) => first(core, id))),
+        ] as const)
+      : undefined;
+  const item = (action: "ask" | "open", ref: string, person?: string) => {
+    items.push({
+      key: ref,
+      game,
+      head: "",
+      say: "",
+      action,
+      people: person ? [person] : [],
+    });
+    return to(`list-${action}`, ref);
+  };
+  const out = first(core, dropped.person_id);
+  if (asks.length) {
+    const names = asks.map((one) => first(core, one.person_id));
+    const until = asks[0]?.until;
+    const stop = press(
+      "stop",
+      dmId(guildId, `${asks[0]?.id}.${row.id}`, "list-stop"),
+      { label: "Stop asking" },
+    );
+    return {
+      message: alert({
+        say: `${name(teamName)}: ${list(names)} ${names.length === 1 ? "is" : "are"} asked${until ? ` until ${dayClock(until, game.time_zone)}` : ""}`,
+        note: names.length > 1 ? "The first yes plays" : undefined,
+        facts: [also(people)],
+        buttons: next
+          ? [
+              stop,
+              press("askmore", item("ask", `${kind}-more|${next}`, next), {
+                label: "Ask more",
+              }),
+            ]
+          : [stop],
+      }),
+      keys: [],
+      items,
+    };
+  }
+  const someone = press("open", link, { label: "Someone else" });
+  return {
+    message: alert({
+      say: `${name(teamName)}: ${out} is out ${day}`,
+      note: next
+        ? `${first(core, next)} is free. Ask ${first(core, next)}?`
+        : "Nobody on the list is free",
+      facts: [
+        [
+          "answer_in",
+          "",
+          `${count} ${count === 1 ? "skater" : "skaters"} ${kind === "goalie" ? "in" : `without ${out}`}`,
+        ],
+        also(others),
+      ],
+      buttons: next
+        ? [
+            press("ask", item("ask", `${kind}|${next}`, next), {
+              label: `Ask ${first(core, next)}`,
+              look: "main",
+            }),
+            someone,
+          ]
+        : [someone],
+    }),
+    keys: [],
+    items,
+  };
+}
+
 function view(core: Core, row: Row, now: number) {
   const guildId = core.storage.kv.get<string>("guild-id");
   const discordId = discordOf(core, row.person_id);
@@ -374,6 +553,8 @@ function view(core: Core, row: Row, now: number) {
     .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", row.team_id)
     .toArray()[0];
   if (!guildId || !discordId || !team || !stillCaptain(core, row)) return;
+  if (troubled(row.kind))
+    return question(core, row, row.kind, discordId, team.name, guildId, now);
   const found = openThings(core, row, discordId, now);
   const before = row.kind === "new" ? new Set(weekSeen(core, row)) : undefined;
   const items = found.items.filter((item) => !before?.has(item.key));
@@ -471,14 +652,96 @@ function send(core: Core, row: Row, discordId: string) {
   enqueueNotice(core.storage, {
     id: `${captainDayPrefix}${row.id}`,
     userId: discordId,
-    ring: row.kind === "week" ? "captain.week" : "captain.today",
-    startsAt: null,
+    ring: troubled(row.kind)
+      ? "captain.dropout"
+      : row.kind === "week"
+        ? "captain.week"
+        : "captain.today",
+    startsAt: troubled(row.kind)
+      ? (core.storage.sql
+          .exec<{ starts_at: number }>(
+            "SELECT starts_at FROM games WHERE id = ?",
+            row.day,
+          )
+          .toArray()[0]?.starts_at ?? null)
+      : null,
     module: "team",
     replace: true,
     at: Date.now(),
     message: {} as Message,
   });
 }
+
+/** The games somebody dropped out of, with the newest drop: each is asked about once. */
+function* troubles(core: Core, now: number) {
+  const { sql } = core.storage;
+  for (const team of sql
+    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+    .toArray())
+    for (const game of upcoming(core, team.id, now)) {
+      if (game.starts_at > now + 3 * DAY) break;
+      for (const kind of ["goalie", "skater"] as const) {
+        const dropped = trouble(core, game, kind);
+        if (dropped) yield { team, game, kind, dropped };
+      }
+    }
+}
+
+/** The Captain first, and the other one after ten minutes with nobody asked. */
+function askCaptain(core: Core, now: number) {
+  const { sql } = core.storage;
+  for (const { team, game, kind, dropped } of troubles(core, now)) {
+    if (asking(core, game.id).some((one) => one.kind === kind)) continue;
+    const ranked = currentCa(core, team.id).sort(
+      (a, b) => Number(b.rank === "captain") - Number(a.rank === "captain"),
+    );
+    const idOf = (personId: string) =>
+      short(
+        `${game.id}|${personId}|${kind}|${dropped.person_id}|${dropped.set_at}`,
+      );
+    for (const one of ranked.slice(0, 2)) {
+      const id = idOf(one.personId);
+      const before = rowOf(core, id);
+      if (before) {
+        if (now < before.made_at + SECOND) break;
+        continue;
+      }
+      const row: Row = {
+        id,
+        team_id: team.id,
+        person_id: one.personId,
+        kind,
+        day: game.id,
+        made_at: now,
+        seen: "[]",
+        channel_id: null,
+        message_id: null,
+        shown: "",
+      };
+      sql.exec(
+        "INSERT INTO captain_lists (id, team_id, person_id, kind, day, made_at, seen) VALUES (?, ?, ?, ?, ?, ?, '[]')",
+        id,
+        team.id,
+        one.personId,
+        kind,
+        game.id,
+        now,
+      );
+      send(core, row, one.discordId);
+      break;
+    }
+  }
+}
+
+/** When the second Captain is due, in epoch seconds. */
+const seconds = (core: Core, now: number) =>
+  core.storage.sql
+    .exec<{ at: number | null }>(
+      "SELECT MIN(made_at) + ?1 AS at FROM captain_lists WHERE kind IN ('goalie', 'skater') AND made_at + ?1 > ?2",
+      SECOND,
+      now,
+    )
+    .one().at;
 
 /** Run by the alarm: what is due goes out once, and what is out is brought up to date. */
 export function sweepCaptainDay(core: Core, now: number) {
@@ -488,6 +751,7 @@ export function sweepCaptainDay(core: Core, now: number) {
   const zone = quiet.timeZone;
   const today = zoned(now, zone).toPlainDate();
   sql.exec("DELETE FROM captain_lists WHERE made_at < ?", now - 8 * DAY);
+  askCaptain(core, now);
   for (const { team, one } of captains(core))
     for (const kind of Object.keys(HOURS) as Kind[]) {
       const at = dueOn(core, team.id, kind, today, zone);
@@ -547,7 +811,26 @@ export function captainDayWakes(core: Core, now: number): number[] {
         times.push(at * 1000);
         break;
       }
+  const second = seconds(core, now);
+  if (second) times.push(second * 1000);
   return times.length ? [Math.min(...times)] : [];
+}
+
+/** What another Captain was sent about the same team, brought up to date at once. */
+function redrawOthers(core: Core, row: Row, now: number) {
+  for (const other of core.storage.sql
+    .exec<Row>(
+      "SELECT * FROM captain_lists WHERE team_id = ? AND person_id <> ? AND message_id IS NOT NULL AND made_at > ?",
+      row.team_id,
+      row.person_id,
+      now - 7 * DAY,
+    )
+    .toArray()) {
+    const drawn = view(core, other, now);
+    const discordId = discordOf(core, other.person_id);
+    if (drawn && discordId && JSON.stringify(drawn.message) !== other.shown)
+      send(core, other, discordId);
+  }
 }
 
 const rowIn = (core: Core, noticeId: string) =>
@@ -674,6 +957,7 @@ const line =
         JSON.stringify(after.message),
         row.id,
       );
+      redrawOthers(core, row, now);
       return { type: 7, data: redrawn(after.message, i.message) };
     });
   };
