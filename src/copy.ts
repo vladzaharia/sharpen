@@ -2184,3 +2184,6 @@ export const SCAN_STICKER = "Sharpeners scan this sticker.";
 
 /** A read that failed, by what it was to bring. */
 export const couldntLoad = (what: string) => `Couldn’t load ${what}`;
+
+/** Front Office: many sessions at once, from pasted lines or a file. */
+export const ADD_SESSIONS_FROM_FILE = "Add sessions from a file";

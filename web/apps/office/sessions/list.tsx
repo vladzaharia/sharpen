@@ -1,25 +1,14 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ellipsis, Megaphone, Plus, Repeat2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import {
-  ConfirmDialog,
-  Empty,
-  Fault,
-  Menu,
-  MenuLink,
-} from "../../../../packages/ui/src";
+import { Empty, Fault, Menu, MenuLink } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { Chips } from "../../../../packages/ui/src/chips";
-import { postFailedIn } from "../../../../src/copy";
+import { ADD_SESSIONS_FROM_FILE, postFailedIn } from "../../../../src/copy";
 import { clock, gameDay } from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
-import {
-  sessionEditBase,
-  sessionStatus,
-  WORK_GRACE_SECONDS,
-  workEndsAt,
-} from "../../../../src/session-state";
+import { WORK_GRACE_SECONDS, workEndsAt } from "../../../../src/session-state";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { type Dashboard, dashboardQuery } from "../../../client";
 import { useSessionClock } from "../../../session-clock";
@@ -27,30 +16,16 @@ import { Place } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
 import { useTourPlan } from "../../../tour/context";
-import { Button, IconButton, Notice, SearchField, toast } from "../../../ui";
-import { useCurrentPage } from "../../../use-current-page";
+import { Button, IconButton, Notice, SearchField } from "../../../ui";
 import { usePageQuery } from "../../../use-page-search";
-import { useWrite } from "../../../use-write";
 import { scopedSearch, useWorkspace } from "../../../workspace";
-import {
-  changedSession,
-  matching,
-  sharpened,
-  split,
-} from "../../sharpening/session-facts";
-import {
-  CancelDialog,
-  ChannelPane,
-  EditPane,
-} from "../../sharpening/session-panes";
-import {
-  pendingPost,
-  type Session,
-  type SessionChange,
-} from "../../sharpening/session-status";
+import { PlanSide } from "../../sharpening/plan";
+import { matching, sharpened, split } from "../../sharpening/session-facts";
+import { pendingPost, type Session } from "../../sharpening/session-status";
 import paneCss from "../../sharpening/sessions.css?url";
 import { DayCell, dayCellCss } from "../day-cell";
 import { EmptyPage, LoadingRows, Read } from "../states";
+import { useSessionActions } from "./actions";
 import css from "./sessions.css?url";
 import { SessionSide } from "./side";
 
@@ -79,15 +54,9 @@ const RANGES: readonly { value: Range; label: string }[] = [
 /** Front Office's sessions: one table, narrowed to what is coming, past or cancelled. */
 export function SessionList({ data }: { data: Dashboard }) {
   const { guild, scheduler, serverClock } = useWorkspace();
-  const isCurrent = useCurrentPage();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const client = useQueryClient();
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
-  const write = useWrite(guild, data.csrf, false, "always");
-  const sending = useRef(false);
-  const [requested, setRequested] = useState<SessionChange>();
-  const [repost, setRepost] = useState<{ session?: Session; error: unknown }>();
   const { text: term, change: setTerm } = usePageQuery();
   const now = useSessionClock(
     data.sessions.flatMap((session) => [
@@ -106,69 +75,28 @@ export function SessionList({ data }: { data: Dashboard }) {
     serverClock,
   );
 
-  const latest =
-    requested &&
-    data.sessions.find((session) => session.id === requested.session.id);
-  const changed = changedSession(requested, latest, {
-    channels: data.channels,
-    zone,
-    now,
-  });
-  const change = changed ? undefined : requested;
+  const actions = useSessionActions(data, now);
+  const {
+    write,
+    change,
+    changed,
+    show,
+    refused,
+    refusal,
+    repostSession,
+    movable,
+  } = actions;
   // Another session taken up, after whatever was typed was asked about: its form is left.
   const [beside, setBeside] = useState(search.session);
   if (beside !== search.session) {
     setBeside(search.session);
-    setRequested(undefined);
+    actions.drop();
   }
-  const show = (next?: SessionChange) => {
-    write.reset();
-    setRequested(next);
-  };
-  const close = () => show();
-  const save = async (payload: object, message: string) => {
-    if (sending.current) return;
-    sending.current = true;
-    const { queryKey } = dashboardQuery(guild);
-    try {
-      await write.mutateAsync(payload);
-      toast(message);
-      if (isCurrent()) close();
-    } catch (error) {
-      await client.invalidateQueries({ queryKey });
-      if ("action" in payload && payload.action === "post-repost") {
-        // A refusal describes this delivery attempt only. A later authoritative read
-        // replaces the row when its delivery state changes.
-        const session = client
-          .getQueryData(queryKey)
-          ?.sessions.find(
-            (row) => "sessionId" in payload && row.id === payload.sessionId,
-          );
-        setRepost({ session, error });
-      }
-    } finally {
-      sending.current = false;
-    }
-  };
-  const repostSession = (session: Session) =>
-    void save(
-      {
-        action: "post-repost",
-        sessionId: session.id,
-        expectedSession: sessionEditBase(session, zone),
-      },
-      "Reposting.",
-    );
-  const refused =
-    write.isError &&
-    write.error === repost?.error &&
-    "action" in write.variables &&
-    write.variables.action === "post-repost" &&
-    "sessionId" in write.variables
-      ? { id: write.variables.sessionId, message: write.error.message }
+  // Scheduling and the file stand beside the list, at their own addresses.
+  const adding =
+    scheduler && (search.view === "schedule" || search.view === "import")
+      ? search.view
       : undefined;
-  const refusal = (session: Session) =>
-    repost?.session === session ? refused?.message : undefined;
 
   // Without a chip chosen, the list opens on the one holding the session beside it.
   const chosen = data.sessions.find((item) => item.id === search.session);
@@ -193,30 +121,29 @@ export function SessionList({ data }: { data: Dashboard }) {
   };
   const rows = sets[range];
   const whole = data.sessions.length === 0;
+  // The form beside the list says its own steps.
   useTourPlan(
     "officeSessions",
-    !scheduler || changed
-      ? { steps: [] }
-      : {
-          subject: `${zone}:true:0`,
-          steps: [
-            "sessions-schedule",
-            "office-schedule-date",
-            "office-schedule-slots",
-            "office-schedule-post",
-            ...(data.channels.length ? ["office-schedule-channel"] : []),
-          ],
-        },
+    adding
+      ? undefined
+      : !scheduler || changed
+        ? { steps: [] }
+        : {
+            subject: `${zone}:true:0`,
+            steps: [
+              "sessions-schedule",
+              "office-schedule-date",
+              "office-schedule-slots",
+              "office-schedule-post",
+              ...(data.channels.length ? ["office-schedule-channel"] : []),
+            ],
+          },
   );
   const troubled = split(data.sessions, now).ahead.filter(
     (session) => pendingPost(session, now) === "failed",
   );
   const channel = (session: Session) =>
     data.channels.find((item) => item.id === session.channelId);
-  const movable = (session: Session) =>
-    !session.messageId &&
-    sessionStatus(session, now) === "scheduled" &&
-    data.channels.some((item) => item.id !== session.channelId);
   const kept = scopedSearch(search, guild, {
     range: range === "upcoming" ? undefined : range,
     q: term || undefined,
@@ -374,7 +301,7 @@ export function SessionList({ data }: { data: Dashboard }) {
             />
           }
         >
-          <Upload size={16} aria-hidden /> Import
+          <Upload size={16} aria-hidden /> {ADD_SESSIONS_FROM_FILE}
         </MenuLink>
       )}
       <MenuLink
@@ -403,7 +330,7 @@ export function SessionList({ data }: { data: Dashboard }) {
           <div className="office-sessions__head">
             {tools}
             {/* A side has its own lime button: one in view. */}
-            {!whole && schedule(!chosen && !change)}
+            {!whole && schedule(!chosen && !change && !adding)}
           </div>
         )
       }
@@ -531,16 +458,7 @@ export function SessionList({ data }: { data: Dashboard }) {
           )}
         </div>
       )}
-      {changed && !write.isPending && (
-        <ConfirmDialog title="Session changed" cancel="Close" onClose={close}>
-          <Notice tone="warning">
-            {latest?.messageId && requested?.kind === "channel"
-              ? "This announcement is already posted."
-              : "Review the latest details."}
-          </Notice>
-        </ConfirmDialog>
-      )}
-      {on && chosen && !change && !changed && (
+      {on && !adding && chosen && !change && !changed && (
         <SessionSide
           data={data}
           session={chosen}
@@ -560,41 +478,12 @@ export function SessionList({ data }: { data: Dashboard }) {
           }
         />
       )}
-      {change?.kind === "edit" && latest && (
-        <EditPane
+      {actions.dialogs}
+      {on && adding && (
+        <PlanSide
+          key={`${guild}:${adding}`}
           data={data}
-          session={change.session}
-          latest={latest}
-          zone={zone}
-          now={now}
-          busy={write.isPending}
-          error={write.error}
-          onClose={close}
-          save={(payload) => save(payload, "Session saved.")}
-        />
-      )}
-      {change?.kind === "channel" && (
-        <ChannelPane
-          data={data}
-          session={change.session}
-          zone={zone}
-          now={now}
-          busy={write.isPending}
-          error={write.error}
-          onClose={close}
-          save={(payload) => save(payload, "Channel changed.")}
-        />
-      )}
-      {change?.kind === "cancel" && (
-        <CancelDialog
-          data={data}
-          session={change.session}
-          zone={zone}
-          now={now}
-          busy={write.isPending}
-          error={write.error}
-          onClose={close}
-          save={(payload) => save(payload, "Session cancelled.")}
+          importing={adding === "import"}
         />
       )}
     </Place>
