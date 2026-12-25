@@ -114,13 +114,13 @@
         flex-basis: 176px;
       }
       .office-games__filters
-        > :has(input[type="search"]):not(:focus-within)
+        > :first-child:not(:focus-within)
         input:placeholder-shown {
         color: transparent;
         cursor: pointer;
       }
       .office-games__filters
-        > :has(input[type="search"]):not(:focus-within)
+        > :first-child:not(:focus-within)
         input::placeholder {
         color: transparent;
       }

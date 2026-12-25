@@ -192,7 +192,6 @@
   /* A score one can type stands in a field like any other. */
   .office-game__form .ui-score-entry__field {
     border: 1px solid var(--line-strong);
-    background: color-mix(in srgb, currentColor 8%, transparent);
     cursor: text;
   }
   .office-game__form .ui-score-entry__field:hover {
