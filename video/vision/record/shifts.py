@@ -1,0 +1,1098 @@
+"""Whole shifts: everybody from stepping on the ice to stepping off.
+
+Paths break, and where two skaters meet a path sometimes goes on with the other
+one. Here all paths of a film are put together at once: which stretches of
+which paths are one person's shift. The paths themselves are never changed.
+
+What counts: place, time, speed, side, goalie or skater, and the numbers read.
+Nothing about a face, a body or a way of skating. A shift ends when somebody
+leaves the ice; only a number ties it to their next one.
+
+The settings below were chosen on drawn skaters with known truth, never on film.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+from bisect import bisect_right
+from collections import Counter, defaultdict
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass, field
+from itertools import accumulate, groupby, pairwise
+from typing import NamedTuple
+
+import numpy as np
+from numpy.typing import NDArray
+
+from .carry import ENOUGH, NumberRow
+from .form import MINUTE, RATE, Fill, Kind, Look, PathMinute, PathRow, Shift, Side
+
+type Floats = NDArray[np.float64]
+# Path to its readings: film seconds and the number, believed or not.
+type Reads = Mapping[int, Iterable[tuple[float, int]]]
+# Path, the path that may go on, and the follower's chance of 100.
+type Links = Iterable[tuple[int, int, int]]
+type Name = tuple[Side, int | None]
+
+STEP = 3.2  # Feet in a tenth of a second. Nobody skates faster.
+
+# How a skater drifts from their line: feet a second each way, for how long, and
+# how far off a place is.
+_SPEED, _TURN, _WOBBLE = 8.0, 1.5, 1.3
+_LOOSE, _FAR = 6.0, 0.15  # A box at a path's end may be well off: how far, how often.
+# How long somebody is lost: mostly short, sometimes long. Seconds.
+_SHORT, _SHARE, _LONG, _LONGEST = 1.8, 0.75, 12.0, 60.0
+# Natural log odds. A path goes on over a meeting, or the two trade there.
+_KEEP, _TRADE, _OTHER, _VEER = 2.2, 2.7, 4.5, 2.0
+# Leaving in open ice; stepping on there or at a door, a square foot and second.
+_LOST, _GUESS, _DOOR = 0.01, 1e-6, 3e-4
+_MOST, _WIDE = 12, 14.0  # Ways kept for an end, and how much worse than the best.
+_SWEEPS, _LOOKS, _ROUNDS = 60, 60, 3
+_ALONE, _APART = 0.6, 100.0  # How much a number seen elsewhere at that moment counts.
+_BARE = 0.01  # A player whose side nobody could tell for long.
+_STRANGER, _ODD = 0.01, 0.002  # An unknown player reads as a new number, or as a known one.
+_ROSTER = 0.7
+# How often so many agreeing readings are right.
+_RIGHT = ((1, 0.35), (2, 0.55), (3, 0.72), (5, 0.86), (9, 0.92), (20, 0.94))
+_ALIKE = {frozenset(p) for p in "08 17 27 38 39 49 56 58 59 68 89 69 35 23 14 47".split()}
+_SECOND = 20  # Agreeing readings that make another number somebody else.
+_MET = 0.2  # Two boxes that share this much have met.
+
+
+class Row(NamedTuple):
+    """How somebody may be called, as the solver weighs it."""
+
+    ids: list[Name]
+    prior: Floats
+    known: dict[Side, set[int]]
+
+
+@dataclass
+class Walk:
+    """A path with what is known of it. Moments of the game, feet."""
+
+    id: int
+    on: int
+    x: Floats
+    y: Floats
+    how: str
+    kind: Kind = "unknown"
+    side: Side = None
+    sure: float = 0.0
+    reads: list[tuple[int, int]] = field(default_factory=list)
+    closed: bool = False
+
+
+@dataclass
+class Piece:
+    """A stretch of a path in which it holds one person."""
+
+    walk: int
+    on: int
+    off: int
+    x: Floats
+    y: Floats
+    how: str
+    reads: list[tuple[int, int]]
+
+
+class Meeting(NamedTuple):
+    a: int
+    b: int
+    first: int
+    last: int
+
+
+class Burst(NamedTuple):
+    first: int
+    last: int
+    number: int
+    reads: int
+
+
+def _looks_at(reads: Iterable[tuple[int, int]]) -> list[list[tuple[int, int]]]:
+    """Readings close in time are one look at a back: they are right or wrong together."""
+    out: list[list[tuple[int, int]]] = []
+    for read in sorted(reads):
+        if out and read[0] - out[-1][-1][0] <= 3 * RATE:
+            out[-1].append(read)
+        else:
+            out.append([read])
+    return out
+
+
+def bursts(reads: Iterable[tuple[int, int]]) -> list[Burst]:
+    return [
+        Burst(b[0][0], b[-1][0], *Counter(n for _, n in b).most_common(1)[0])
+        for b in _looks_at(reads)
+    ]
+
+
+def right(reads: int) -> float:
+    return next(p for n, p in reversed(_RIGHT) if reads >= n)
+
+
+def _taken(wrong: int, true: int) -> float:
+    """Of the wrong readings of a number, how many come out as this other one."""
+    a, b = str(wrong), str(true)
+    if len(a) != len(b):
+        return 0.02 if a in b or b in a else 0.006
+    off = [frozenset((p, q)) for p, q in zip(a, b, strict=True) if p != q]
+    return 0.006 if len(off) != 1 else 0.06 if off[0] in _ALIKE else 0.02
+
+
+def _roster(walks: list[Walk]) -> Row:
+    """The numbers of this film, as often as they were read well."""
+    worth: dict[Name, float] = defaultdict(float)
+    for w in walks:
+        for b in bursts(w.reads) if not w.closed else ():
+            if b.reads >= 3:
+                sides: tuple[Side, ...] = (w.side,) if w.side else ("a", "b")
+                for s in sides:
+                    worth[s, b.number] += right(b.reads) * min(b.reads, 20) / len(sides)
+    least = max(5.0, 0.03 * max(worth.values(), default=0))
+    ids: list[Name] = sorted(
+        (i for i, v in worth.items() if v >= least), key=lambda i: (i[0] or "", i[1] or 0)
+    )
+    known: dict[Side, set[int]] = {
+        s: {n for q, n in ids if q == s and n is not None} for s in ("a", "b")
+    }
+    known[None] = known["a"] | known["b"]
+    value = np.array([worth[i] ** _ROSTER for i in ids])
+    prior = [*(0.85 * value / value.sum() if ids else ()), 0.06, 0.06, 0.03]
+    return Row([*ids, ("a", None), ("b", None), (None, None)], np.log(np.array(prior)), known)
+
+
+def _of_side(w: Walk, row: Row) -> Floats:
+    if w.side is None:
+        # The longer nobody could tell their color, the likelier they have none.
+        bare = max(_BARE, 0.6 * math.exp(-len(w.x) / RATE / 5))
+        return np.array([math.log(bare if s else 0.9) for s, _ in row.ids])
+    p = max(0.7, min(0.97, w.sure))
+    return np.array([math.log(p if s == w.side else 1 - p if s else 0.03) for s, _ in row.ids])
+
+
+def _of_reads(reads: list[tuple[int, int]], closed: bool, row: Row) -> Floats:
+    if closed:  # Somebody who was forgotten: no number may ever reach them.
+        return np.array([0.0 if n is None else -60.0 for _, n in row.ids])
+    out = np.zeros(len(row.ids))
+    for b in bursts(reads):
+        r = right(b.reads)
+        out += np.log(
+            [
+                (r if n == b.number else (1 - r) * _taken(b.number, n))
+                if n is not None
+                else max(_ODD, (1 - r) * 0.03)
+                if b.number in row.known[s]
+                else _STRANGER
+                for s, n in row.ids
+            ]
+        )
+    return out
+
+
+class Doors:
+    """Where paths begin and end along the boards, for each side: learned from this film."""
+
+    def __init__(self, walks: list[Walk], end: int, length: float, width: float) -> None:
+        self.length, self.width = length, width
+        self.round = 2 * (length + width)
+        self.heat: dict[Side, Floats] = {}
+        grid = np.arange(0, self.round, 2.0)
+        at: dict[Side, list[float]] = {"a": [], "b": [], None: []}
+        for w in walks:
+            for i, film in ((0, w.on <= RATE), (-1, w.on + len(w.x) >= end - RATE - 2)):
+                if len(w.x) >= 15 and not film and self.boards(w.x[i], w.y[i]) < 5:
+                    at[w.side].append(self.along(w.x[i], w.y[i]))
+
+        def heat(points: list[float]) -> Floats:
+            away = np.abs(grid[:, None] - np.array(points).reshape(1, -1))
+            away = np.minimum(away, self.round - away)
+            return np.exp(-away * away / 128).sum(1)
+
+        none = heat(at[None])
+        for s in ("a", "b"):
+            h = heat(at[s]) + 0.25 * none
+            self.heat[s] = np.minimum(1.0, h / max(1.0, 0.35 * h.max()))
+        self.heat[None] = np.maximum(self.heat["a"], self.heat["b"])
+
+    def boards(self, x: float, y: float) -> float:
+        return float(min(x, self.length - x, y, self.width - y))
+
+    def along(self, x: float, y: float) -> float:
+        """One number round the boards, from the near left corner."""
+        k = min((y, 0), (self.length - x, 1), (self.width - y, 2), (x, 3))[1]
+        way = (x, self.length + y, 2 * self.length + self.width - x, self.round - y)
+        return float(way[k]) % self.round
+
+    def like(self, side: Side, x: float, y: float) -> float:
+        """0 to 1: a place where this side steps on and off."""
+        heat = self.heat[side]
+        away = max(0.0, self.boards(x, y) - 2)
+        k = int(self.along(x, y) / 2) % len(heat)
+        return float(heat[k]) * math.exp(-((away / 5) ** 2))
+
+    def nearest(self, side: Side, x: float, y: float) -> tuple[float, float, float] | None:
+        """How far the likely door is, and where."""
+        found = []
+        long, wide = self.length, self.width
+        for k in np.flatnonzero(self.heat[side] > 0.6).tolist():
+            u = 2.0 * k
+            if u < long:
+                p = (u, 0.0)
+            elif u < long + wide:
+                p = (long, u - long)
+            elif u < 2 * long + wide:
+                p = (2 * long + wide - u, wide)
+            else:
+                p = (0.0, self.round - u)
+            found.append((math.hypot(p[0] - x, p[1] - y), *p))
+        return min(found, default=None)
+
+
+def _spread(gap: float) -> float:
+    """How far off somebody may be after so many seconds unseen, feet each way."""
+    q = math.exp(-gap / _TURN)
+    grown = (_SPEED * _TURN) ** 2 * max(0.0, 2 * gap / _TURN - 3 + 4 * q - q * q)
+    return min(38.0, math.sqrt(_WOBBLE**2 + grown))
+
+
+def _lost(away: Floats, gap: Floats) -> Floats:
+    """The cost of being lost so long and found so far from the line, squared feet."""
+    q = np.exp(-gap / _TURN)
+    grown = (_SPEED * _TURN) ** 2 * np.maximum(0.0, 2 * gap / _TURN - 3 + 4 * q - q * q)
+    s = np.minimum(38.0, np.sqrt(_WOBBLE**2 + grown))
+    far = np.clip(2.5 * s, _LOOSE, 45.0)
+    near = (1 - _FAR) * np.exp(-away / (2 * s * s)) / (s * s)
+    near += _FAR * np.exp(-away / (2 * far * far)) / (far * far)
+    long = _SHARE / _SHORT * np.exp(-gap / _SHORT) + (1 - _SHARE) / _LONG * np.exp(-gap / _LONG)
+    return np.asarray(-np.log(near / (2 * math.pi) * long + 1e-30))
+
+
+def _velocity(p: Piece, last: bool) -> tuple[float, float]:
+    """Feet a second at one end, from half a second."""
+    k = min(6, len(p.x))
+    if k < 3:
+        return 0.0, 0.0
+    s = slice(len(p.x) - k, None) if last else slice(0, k)
+    t = np.arange(k) - (k - 1) / 2
+    d = (t * t).sum() / RATE
+    u, v = float((t * p.x[s]).sum() / d), float((t * p.y[s]).sum() / d)
+    slow = min(1.0, 25 / max(1e-9, math.hypot(u, v)))
+    return u * slow, v * slow
+
+
+def _steady(w: Walk) -> list[tuple[int, int]]:
+    """The stretches of a path that have a place and no step nobody can skate."""
+    good = np.array([h != "-" for h in w.how])
+    for i in np.flatnonzero(np.hypot(np.diff(w.x), np.diff(w.y)) > STEP - 0.2).tolist():
+        good[max(0, i - 2) : i + 4] = False
+    edge = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]]))).tolist()
+    pairs = zip(edge[::2], edge[1::2], strict=True)
+    return [(a, b) for a, b in pairs if b - a >= 3 or b - a == len(good)]
+
+
+def _pieces(walks: list[Walk], meetings: Iterable[Meeting]) -> list[Piece]:
+    """Paths parted where two of them met: only there may they have traded skaters."""
+    index = {w.id: k for k, w in enumerate(walks)}
+    at: dict[int, list[int]] = defaultdict(list)
+    for m in meetings:
+        for path in (m.a, m.b):
+            if path in index:
+                at[index[path]].append((m.first + m.last) // 2)
+    pieces = []
+    for k, w in enumerate(walks):
+        for low, high in _steady(w):
+            cuts, end = [w.on + low], w.on + high
+            for m in sorted(at[k]):
+                if m - cuts[-1] >= 6 and end - m >= 6:
+                    cuts.append(m)
+            for a, b in pairwise([*cuts, end]):
+                s = slice(a - w.on, b - w.on)
+                reads = [r for r in w.reads if a <= r[0] < b]
+                pieces.append(Piece(k, a, b - 1, w.x[s], w.y[s], w.how[s], reads))
+    return sorted(pieces, key=lambda p: (p.on, p.walk))
+
+
+type _Plan = tuple[float, float, float, tuple[int, int] | None]
+
+
+class _Net:
+    """Every way the pieces may follow each other, each with its cost.
+
+    A chain of pieces is a shift. Its cost is that of its links, of where it
+    begins and ends, and of one person having the sides and numbers read in it.
+    The cheapest chains are looked for by changing one link at a time; then the
+    same changes, made as often as they are likely, tell how sure each piece is.
+    """
+
+    def __init__(
+        self,
+        walks: list[Walk],
+        pieces: list[Piece],
+        row: Row,
+        doors: Doors,
+        end: int,
+        links: Links,
+        seed: int,
+    ) -> None:
+        self.pieces, self.row, self.size = pieces, row, len(pieces)
+        self.random = random.Random(seed)
+        self.dice = np.random.default_rng(seed)
+        size = self.size
+        sides = [_of_side(w, row) for w in walks]
+        evidence = []
+        for p in pieces:
+            w = walks[p.walk]
+            # The side is one judgment a path, so a short piece of it says less.
+            part = min(1.0, max(len(p.x) / len(w.x), len(p.x) / RATE / 5))
+            evidence.append(_of_reads(p.reads, w.closed, row) + part * sides[p.walk])
+        self.raw = np.array(evidence).reshape(size, len(row.ids))
+        self.evidence = self.raw
+        self.begin, self.end = [], []
+        for p in pieces:
+            side = walks[p.walk].side
+            on = doors.like(side, p.x[0], p.y[0])
+            off = doors.like(side, p.x[-1], p.y[-1])
+            self.begin.append(0.0 if p.on <= 3 else -math.log(_DOOR * on + _GUESS))
+            self.end.append(0.0 if p.off >= end - 5 else -math.log(_LOST + 0.79 * off))
+        self.cost: list[dict[int, float]] = [{} for _ in range(size)]
+        if size:
+            self._ways(walks, end)
+            self._told(walks, links)
+            self._thin()
+        self.next, self.back = [-1] * size, [-1] * size
+        self.head, self.tail = self.evidence.copy(), self.evidence.copy()
+        self.mark = [object() for _ in range(size)]
+        self.value = [self.name(v) for v in self.evidence]
+        self.known: dict[tuple[int, int, int], tuple[object, object, float, _Plan | None]] = {}
+        self.links = [(i, j) for i in range(size) for j in self.cost[i]]
+        self.last = np.zeros(len(self.links))
+        self.turn = 0
+        for i, p in enumerate(pieces):  # To begin with, every path as it stands.
+            for j in sorted(self.cost[i]):
+                if pieces[j].walk == p.walk and self.next[i] < 0 and self.back[j] < 0:
+                    self.next[i], self.back[j] = j, i
+        self._refresh()
+
+    def _ways(self, walks: list[Walk], end: int) -> None:
+        pieces = self.pieces
+        code = {None: 0, "a": 1, "b": 2}
+        on = np.array([p.on for p in pieces])
+        x, y = np.array([p.x[0] for p in pieces]), np.array([p.y[0] for p in pieces])
+        away = np.array([_velocity(p, True) for p in pieces])
+        come = np.array([_velocity(p, False) for p in pieces])
+        size = np.array([len(p.x) for p in pieces])
+        path = np.array([p.walk for p in pieces])
+        side = np.array([code[walks[p.walk].side] for p in pieces])
+        goal = np.array([walks[p.walk].kind == "goalie" for p in pieces])
+        inside = np.array([p.on > walks[p.walk].on for p in pieces])
+        begin = np.array(self.begin)
+        for i, p in enumerate(pieces):
+            low, high = np.searchsorted(on, [p.off, p.off + int(RATE * _LONGEST)], "right")
+            j = np.arange(low, high)
+            gap = (on[j] - p.off) / RATE
+            dx, dy = x[j] - p.x[-1], y[j] - p.y[-1]
+            own = path[j] == p.walk
+            goes = own & (on[j] == p.off + 1)
+            reach = (np.abs(dx) <= 5 + 25 * gap) & (np.abs(dy) <= 5 + 25 * gap)
+            ok = goes | (reach & (~own | (on[j] <= p.off + 4 * RATE)))
+            j, gap, dx, dy, goes = j[ok], gap[ok], dx[ok], dy[ok], goes[ok]
+            if not len(j):
+                continue
+            # Nobody turns on the spot.
+            veer = np.minimum(6.0, ((away[i] - come[j]) ** 2).sum(1) / (2 * _VEER**2))
+            veer[(size[j] < 6) | (size[i] < 6)] = 1.0
+            w = walks[p.walk]
+            met = ~goes & (gap <= 0.6) & (inside[j] | (p.off < w.on + len(w.x) - 1))
+            same = (side[j] == side[i]) | (side[j] == 0) | (side[i] == 0)
+            trade = _KEEP + np.where(same, _TRADE, _OTHER) / 2 + (dx * dx + dy * dy) / 50 + veer
+            glide = 0.8 * (1 - np.exp(-gap / 0.8)) / 2
+            u = dx - (away[i, 0] + come[j, 0]) * glide
+            v = dy - (away[i, 1] + come[j, 1]) * glide
+            cost = np.where(goes, _KEEP + veer, np.where(met, trade, _lost(u * u + v * v, gap)))
+            cost = cost + 3.0 * ((goal[j] != goal[i]) & ~goes)
+            if p.off < end - 5:
+                cost = cost - math.log(max(0.05, 1 - math.exp(-self.end[i])))
+            good = goes | (cost < self.end[i] + begin[j] + 5)
+            self.cost[i] = dict(zip(j[good].tolist(), cost[good].tolist(), strict=True))
+
+    def _told(self, walks: list[Walk], links: Links) -> None:
+        """What the follower says of two ends counts half: it saw the pictures."""
+        pieces = self.pieces
+        head = {pieces[k].walk: k for k in reversed(range(self.size))}
+        tail = {p.walk: k for k, p in enumerate(pieces)}
+        index = {w.id: k for k, w in enumerate(walks)}
+        for a, b, sure in links:
+            i, j = tail.get(index.get(a, -1)), head.get(index.get(b, -1))
+            if i is None or j is None or pieces[j].on <= pieces[i].off:
+                continue
+            told = self.end[i] + self.begin[j] - math.log(sure / (100 - sure))
+            self.cost[i][j] = (told + self.cost[i].get(j, told)) / 2
+
+    def _thin(self) -> None:
+        """Only ways that stand a chance, for their end and for their start."""
+        real = np.array([n is not None for _, n in self.row.ids])
+        best = self.raw - self.raw.min(1, keepdims=True)
+        top = [int((e * real).argmax()) if (e * real).max() > 1 else -1 for e in best]
+
+        def near(ways: list[tuple[float, int]], me: int) -> set[int]:
+            ways = sorted(ways)
+            out = {j for c, j in ways[:_MOST] if c <= ways[0][0] + _WIDE}
+            if top[me] >= 0:  # And a few of the same number from farther off.
+                out.update([j for _, j in ways if top[j] == top[me]][:3])
+            return out
+
+        came: list[list[tuple[float, int]]] = [[] for _ in range(self.size)]
+        for i, ways in enumerate(self.cost):
+            for j, c in ways.items():
+                came[j].append((c, i))
+        good = [near(ways, j) if ways else set() for j, ways in enumerate(came)]
+        for i, ways in enumerate(self.cost):
+            if not ways:
+                continue
+            keep, p = near([(c, j) for j, c in ways.items()], i), self.pieces[i]
+            self.cost[i] = {
+                j: c
+                for j, c in ways.items()
+                if (j in keep and i in good[j])
+                or (self.pieces[j].walk == p.walk and self.pieces[j].on == p.off + 1)
+            }
+
+    def name(self, v: Floats) -> float:
+        """The cost of all this being one person."""
+        q = v + self.row.prior
+        most = q.max()
+        return -float(most + math.log(np.exp(q - most).sum()))
+
+    def chain(self, k: int) -> list[int]:
+        while self.back[k] >= 0:
+            k = self.back[k]
+        out = [k]
+        while self.next[out[-1]] >= 0:
+            out.append(self.next[out[-1]])
+        return out
+
+    def chains(self) -> list[list[int]]:
+        return [self.chain(k) for k in range(self.size) if self.back[k] < 0]
+
+    def _renew(self, k: int, value: float | None = None) -> None:
+        chain = self.chain(k)
+        for order, sums in ((chain, self.head), (chain[::-1], self.tail)):
+            so_far = np.zeros(self.evidence.shape[1])
+            for p in order:
+                so_far = so_far + self.evidence[p]
+                sums[p] = so_far
+        value = self.name(self.head[chain[-1]]) if value is None else value
+        mark = object()
+        for p in chain:
+            self.value[p], self.mark[p] = value, mark
+
+    def _refresh(self) -> None:
+        for k in range(self.size):
+            if self.back[k] < 0:
+                self._renew(k)
+
+    def _move(self, i: int, j: int, heat: float) -> float:
+        """Tie the end i to the start j, or let them go. Whoever they leave may take each other."""
+        after, before = self.next, self.back
+        if after[i] == j:
+            way = 0
+        elif after[i] < 0 or before[j] < 0 or self.random.random() < 0.08:
+            way = 1
+        else:  # Trade, or trade and trade back at their next meeting.
+            way = 2 if self.random.random() < 0.6 else 3
+        known = self.known.get((i, j, way))
+        if known and known[0] is self.mark[i] and known[1] is self.mark[j]:
+            more, plan = known[2], known[3]
+        else:
+            more, plan = self._weigh(i, j, way)
+            self.known[i, j, way] = (self.mark[i], self.mark[j], more, plan)
+        if plan is None:
+            return 99.0
+        if more > 0 and self.random.random() >= math.exp(-more / heat):
+            return more
+        a, b = after[i], before[j]
+        first, second, third, again = plan
+        if way == 0:
+            after[i] = before[j] = -1
+            self._renew(i, first)
+            self._renew(j, second)
+            return 0.0
+        if a >= 0:
+            before[a] = -1
+        if b >= 0:
+            after[b] = -1
+        after[i], before[j] = j, i
+        if way >= 2:
+            after[b], before[a] = a, b
+        if again:
+            u, v = again
+            x, y = after[u], after[v]
+            after[u], before[y] = y, u
+            after[v], before[x] = x, v
+        self._renew(i, first)
+        if b >= 0:
+            self._renew(b, second)
+        if a >= 0 and way == 1:
+            self._renew(a, third)
+        return 0.0
+
+    def _weigh(self, i: int, j: int, way: int) -> tuple[float, _Plan | None]:
+        """What a change costs, and the new costs of the chains it touches."""
+        cost, name, head, tail = self.cost, self.name, self.head, self.tail
+        a, b = self.next[i], self.back[j]
+        if way == 0:
+            first, second = name(head[i]), name(tail[j])
+            more = self.end[i] + self.begin[j] - cost[i][j] + first + second - self.value[i]
+            return more, (first, second, 0.0, None)
+        more = cost[i][j] - self.value[i] - self.value[j]
+        more -= cost[i][a] if a >= 0 else self.end[i]
+        more -= cost[b][j] if b >= 0 else self.begin[j]
+        if way == 1:
+            first, second, third = name(head[i] + tail[j]), 0.0, 0.0
+            if b >= 0:
+                second = name(head[b])
+                more += self.end[b]
+            if a >= 0:
+                third = name(tail[a])
+                more += self.begin[a]
+            return more + first + second + third, (first, second, third, None)
+        back = cost[b].get(a)
+        if back is None:
+            return 0.0, None
+        if way == 2:
+            first, second = name(head[i] + tail[j]), name(head[b] + tail[a])
+            return more + back + first + second, (first, second, 0.0, None)
+        u, v = j, a
+        for _ in range(24):
+            x, y = self.next[u], self.next[v]
+            if x < 0 or y < 0:
+                break
+            c, d = cost[u].get(y), cost[v].get(x)
+            if c is not None and d is not None:
+                first = name(head[i] + tail[j] - tail[x] + tail[y])
+                second = name(head[b] + tail[a] - tail[y] + tail[x])
+                more += back + c + d - cost[u][x] - cost[v][y]
+                return more + first + second, (first, second, 0.0, (u, v))
+            if self.pieces[x].on <= self.pieces[y].on:
+                u = x
+            else:
+                v = y
+        return 0.0, None
+
+    def _sweep(self, heat: float) -> None:
+        """Every link once, in another order. What stands no chance is asked only now and then."""
+        self.turn += 1
+        k = np.arange(len(self.links))
+        if self.turn % 6 != 1:
+            k = np.flatnonzero(self.last < 7 * heat + 2)
+        for q in k[np.argsort(k + self.dice.random(len(k)) * 200)].tolist():
+            self.last[q] = self._move(*self.links[q], heat)
+
+    def _cool(self, sweeps: int, hot: float) -> None:
+        for s in range(sweeps):
+            self._sweep(max(0.15, hot * (1 - s / (0.85 * sweeps))))
+
+    def _look(self, looks: int, anchor: NDArray[np.int64] | None = None) -> tuple[Floats, Floats]:
+        """How often each piece is each person, and in one chain with its anchor."""
+        who, same, times = np.zeros_like(self.evidence), np.zeros(self.size), 0
+        for s in range(looks + 10):
+            self._sweep(1.0)
+            if s < 10 or s % 2:
+                continue
+            full = self.head + self.tail - self.evidence + self.row.prior
+            q = np.exp(full - full.max(1, keepdims=True))
+            who += q / q.sum(1, keepdims=True)
+            times += 1
+            if anchor is not None:
+                first = np.empty(self.size, np.int64)
+                for k in range(self.size):  # Links only go forward in time.
+                    first[k] = k if self.back[k] < 0 else first[self.back[k]]
+                same += first == first[anchor]
+        return who / times, same / times
+
+    def _apart(self) -> list[list[tuple[int, float]]]:
+        """For each piece the others on the ice at the same time, and how much of two seconds."""
+        out: list[list[tuple[int, float]]] = [[] for _ in range(self.size)]
+        live: list[int] = []
+        for k, p in enumerate(self.pieces):
+            live = [q for q in live if self.pieces[q].off >= p.on + 5]
+            for q in live:
+                both = min(p.off, self.pieces[q].off) - p.on
+                if both >= 5 and self.pieces[q].walk != p.walk:
+                    out[k].append((q, min(1.0, both / 20)))
+                    out[q].append((k, min(1.0, both / 20)))
+            live.append(k)
+        return out
+
+    def solve(self) -> tuple[list[list[int]], Floats, Floats]:
+        """The chains, how sure each piece is of each name, and of its own chain."""
+        if not self.size:
+            return [], self.raw, np.zeros(0)
+        apart = self._apart()
+        real = np.array([n is not None for _, n in self.row.ids])
+        self._cool(_SWEEPS, 2.5)
+        for _ in range(_ROUNDS):
+            # Nobody is in two places: a number seen elsewhere then is less likely here.
+            who, _ = self._look(_LOOKS // 3)
+            less = np.zeros_like(self.raw)
+            for k, others in enumerate(apart):
+                if others:
+                    part = np.array([both for _, both in others])[:, None]
+                    most = (who[[q for q, _ in others]] * part).max(0)
+                    long = min(1.0, len(self.pieces[k].x) / _APART)
+                    less[k] = np.log(np.maximum(0.03, 1 - most)) * real * long * _ALONE
+            self.evidence = self.raw + less
+            self._refresh()
+        self._cool(_SWEEPS // 2, 1.5)
+        chains = self.chains()
+        anchor = np.empty(self.size, np.int64)
+        for chain in chains:
+            anchor[chain] = max(chain, key=lambda k: len(self.pieces[k].x))
+        who, same = self._look(_LOOKS, anchor)
+        return chains, who, same
+
+
+# ---- From chains to shifts -----------------------------------------------------
+
+type _Bridge = tuple[Floats, Floats, int]
+
+
+def _bridge(p: Piece, q: Piece, length: float, width: float) -> _Bridge | None:
+    """The likely way from one piece to the next, and how many moments of each give way to it.
+
+    None: nobody can have skated it.
+    """
+    gone, most = 0, min(len(p.x), len(q.x), 25) - 1
+    while True:
+        ax, ay, bx, by = p.x[-1 - gone], p.y[-1 - gone], q.x[gone], q.y[gone]
+        n = q.on - p.off - 1 + 2 * gone
+        if math.hypot(bx - ax, by - ay) <= (STEP - 0.3) * (n + 1):
+            break
+        gone += 1
+        if gone >= most:
+            return None
+    f = np.arange(1, n + 1) / (n + 1)
+    long = (n + 1) / RATE
+    bend = min(long, 1.2)  # Over a long way only the first and last second bend it.
+    (u, v), (s, t) = _velocity(p, True), _velocity(q, False)
+    near, off = 2 * f**3 - 3 * f**2 + 1, f**3 - 2 * f**2 + f
+    far, into = 3 * f**2 - 2 * f**3, f**3 - f**2
+    x = np.clip(near * ax + off * u * bend + far * bx + into * s * bend, 0, length)
+    y = np.clip(near * ay + off * v * bend + far * by + into * t * bend, -1, width)
+    dx, dy = np.diff(np.array([ax, *x, bx])), np.diff(np.array([ay, *y, by]))
+    if n and np.hypot(dx, dy).max() > STEP:
+        x, y = ax + (bx - ax) * f, ay + (by - ay) * f
+    return x, y, gone
+
+
+def _whole(chain: list[int], pieces: list[Piece], length: float, width: float) -> list[list[int]]:
+    """A chain in the parts somebody can have skated."""
+    out = [[chain[0]]]
+    for i, j in pairwise(chain):
+        if _bridge(pieces[i], pieces[j], length, width) is None:
+            out.append([j])
+        else:
+            out[-1].append(j)
+    return out
+
+
+def _part(p: Piece, a: int, b: int) -> Piece:
+    reads = [r for r in p.reads if p.on + a <= r[0] < p.on + b]
+    return Piece(p.walk, p.on + a, p.on + b - 1, p.x[a:b], p.y[a:b], p.how[a:b], reads)
+
+
+def _trim(
+    some: list[Piece], chain: list[int], doors: Doors, side: Side
+) -> tuple[list[Piece], list[int]]:
+    """Without the time at the open door: two seconds of it stay, the rest is the bench."""
+    some, chain = list(some), list(chain)
+
+    def out(p: Piece) -> NDArray[np.bool_]:
+        spots = zip(p.x.tolist(), p.y.tolist(), strict=True)
+        return np.array([doors.boards(x, y) > 6 or doors.like(side, x, y) < 0.3 for x, y in spots])
+
+    while len(some) > 1 and not out(some[0]).any():
+        some, chain = some[1:], chain[1:]
+    while len(some) > 1 and not out(some[-1]).any():
+        some, chain = some[:-1], chain[:-1]
+    last = np.flatnonzero(out(some[-1]))
+    if len(last) and last[-1] + 21 < len(some[-1].x):
+        some[-1] = _part(some[-1], 0, int(last[-1]) + 21)
+    first = np.flatnonzero(out(some[0]))
+    if len(first) and first[0] - 20 > 0:
+        some[0] = _part(some[0], int(first[0]) - 20, len(some[0].x))
+    return some, chain
+
+
+def _runs(moments: Iterable[int]) -> list[tuple[int, int]]:
+    """First and last of those that follow each other."""
+    out: list[list[int]] = []
+    for m in moments:
+        if out and out[-1][1] == m - 1:
+            out[-1][1] = m
+        else:
+            out.append([m, m])
+    return [(a, b) for a, b in out]
+
+
+def _logit(p: Floats | float) -> Floats:
+    q = np.clip(p, 0.003, 0.997)
+    return np.asarray(np.log(q / (1 - q)))
+
+
+_SURE_NUMBER = (0.0, 1.0, 0.0, 0.0, 1.0, 0.0)
+_SURE_NONE = (0.0, 1.0, 0.0, 0.0, 1.0, 0.0)
+
+
+def honest(
+    numbered: bool, chance: Floats, away: Floats, met: Floats, near: Floats, reads: int
+) -> Floats:
+    """How often such a moment is right: the same person, within ten feet of the place.
+
+    From the solver's chance, the seconds to the nearest reading of the number,
+    the meetings since, how sure the place is, and how often the number was read.
+    Fitted on drawn skaters (see _SURE_NUMBER). It is never 1: a reading may be wrong.
+    """
+    w = _SURE_NUMBER if numbered else _SURE_NONE
+    score = w[0] + w[1] * _logit(chance) + w[2] * np.log1p(away) + w[3] * np.log1p(met)
+    score += w[4] * (np.log(near / (1 - near)) - math.log(0.995 / 0.005))
+    score += w[5] * math.log(min(reads, 60))
+    return np.asarray(1 / (1 + np.exp(-score)))
+
+
+def _near(gap: float) -> float:
+    """The chance of standing within ten feet of the place."""
+    return min(0.995, max(0.02, 1 - math.exp(-100 / (2 * _spread(gap) ** 2))))
+
+
+@dataclass
+class _Drawn:
+    """One shift while it is put together."""
+
+    side: Side
+    number: int | None
+    some: list[Piece]
+    chance: list[float]
+    way: dict[int, tuple[float, float, float, float]] = field(default_factory=dict)
+    own: set[int] = field(default_factory=set)  # Moments with a place on a path.
+
+    def draw(self, length: float, width: float) -> None:
+        for p, chance in zip(self.some, self.chance, strict=True):
+            seen = [k for k, h in enumerate(p.how) if h == "s"] or [0]
+            for k, h in enumerate(p.how):
+                near = 0.995
+                if h == "f":
+                    j = bisect_right(seen, k)
+                    near = _near(min(abs(k - s) for s in seen[max(0, j - 1) : j + 1]) / RATE)
+                self.way[p.on + k] = (float(p.x[k]), float(p.y[k]), near, chance)
+                self.own.add(p.on + k)
+        for i in range(1, len(self.some)):
+            p, q = self.some[i - 1], self.some[i]
+            made = _bridge(p, q, length, width)
+            if made is None:  # Trimming never makes a way longer.
+                raise ValueError("A shift nobody can skate")
+            x, y, gone = made
+            chance = min(self.chance[i - 1], self.chance[i])
+            for k in range(len(x)):
+                a, b = _spread((k + 1) / RATE), _spread((len(x) - k) / RATE)
+                s = a * b / math.hypot(a, b)
+                near = min(0.995, max(0.02, 1 - math.exp(-100 / (2 * s * s))))
+                m = p.off - gone + 1 + k
+                self.way[m] = (float(x[k]), float(y[k]), near, chance)
+                self.own.discard(m)
+
+    def lead(self, doors: Doors, end: int, busy: list[tuple[int, int]]) -> None:
+        """Met or lost in open ice: the straight way from the likely door, or to it."""
+        for p, at, step in ((self.some[0], 0, -1), (self.some[-1], -1, 1)):
+            x, y = float(p.x[at]), float(p.y[at])
+            m = p.off if at else p.on
+            film = m >= end - RATE - 2 if at else m <= RATE
+            if film or doors.like(self.side, x, y) > 0.3:
+                continue
+            door = doors.nearest(self.side, x, y)
+            if door is None:
+                continue
+            long = max(2.0, door[0] / 10 * RATE)  # Ten feet a second.
+            for i in range(1, round(long) + 1):
+                k = m + step * i
+                if not 0 <= k < end or any(a - 1 <= k <= b + 1 for a, b in busy):
+                    break
+                f = i / long
+                place = (x + (door[1] - x) * f, y + (door[2] - y) * f)
+                self.way[k] = (*place, _near(i / RATE), self.chance[at] * 0.9)
+
+    def sure(self) -> list[int]:
+        on, off = min(self.way), max(self.way)
+        moments = np.arange(on, off + 1)
+        if self.number is None:
+            most = max(self.some, key=lambda p: len(p.x))
+            good = np.array([(most.on + most.off) // 2])
+        else:
+            good = np.array([m for p in self.some for m, n in p.reads if n == self.number])
+        k = np.searchsorted(good, moments)
+        before, after = good[np.maximum(k - 1, 0)], good[np.minimum(k, len(good) - 1)]
+        read = np.where(np.abs(moments - before) <= np.abs(after - moments), before, after)
+        cuts = np.array([p.on for p in self.some[1:]])
+        met = np.abs(np.searchsorted(cuts, moments, "right") - np.searchsorted(cuts, read, "right"))
+        way = np.array([self.way[m][2:] for m in moments.tolist()])
+        said = honest(
+            self.number is not None,
+            way[:, 1],
+            np.abs(moments - read) / RATE,
+            met.astype(float),
+            way[:, 0],
+            len(good),
+        )
+        return np.rint(100 * said).astype(int).tolist()
+
+    def parts(self, walks: list[Walk]) -> list[list[int]]:
+        """Path, first and last moment. Stretches of one path that touch are one."""
+        out: list[list[int]] = []
+        for p in self.some:
+            id = walks[p.walk].id
+            for a, b in _runs(m for m in range(p.on, p.off + 1) if m in self.own):
+                if out and out[-1][0] == id and out[-1][2] == a - 1:
+                    out[-1][2] = b
+                else:
+                    out.append([id, a, b])
+        return out
+
+    def fill(self) -> list[Fill]:
+        """The way where no path has a place. Tenths of a foot, the first whole, then steps."""
+        gaps: list[Fill] = []
+        for a, b in _runs(m for m in range(min(self.way), max(self.way) + 1) if m not in self.own):
+            x, y = (
+                [round(self.way[m][k] * 10) for m in range(a, b + 1)] for k in (0, 1)
+            )
+            steps = [[v[0], *(q - p for p, q in pairwise(v))] for v in (x, y)]
+            gaps.append({"from": a, "x": steps[0], "y": steps[1]})
+        return gaps
+
+
+def _names(
+    chains: list[list[int]], net: _Net, who: Floats
+) -> tuple[list[Name], dict[Name, list[tuple[int, int]]]]:
+    """At one moment a number stands on one player of a side: the one it is surest on."""
+    row, pieces = net.row, net.pieces
+    best = [int((net.raw[c].sum(0) + row.prior).argmax()) for c in chains]
+    proof = [
+        sum(float(who[p, b]) * len(pieces[p].x) for p in c)
+        for c, b in zip(chains, best, strict=True)
+    ]
+    busy: dict[Name, list[tuple[int, int]]] = defaultdict(list)
+    names: list[Name] = [(None, None)] * len(chains)
+    for k in sorted(range(len(chains)), key=lambda k: -proof[k]):
+        side, number = row.ids[best[k]]
+        if number is not None:
+            on, off = pieces[chains[k][0]].on, pieces[chains[k][-1]].off
+            reads = sum(n == number for p in chains[k] for _, n in pieces[p].reads)
+            if reads < ENOUGH or any(on <= b and a <= off for a, b in busy[side, number]):
+                number = None
+            else:
+                busy[side, number].append((on, off))
+        names[k] = side, number
+    return names, busy
+
+
+def solve(
+    walks: list[Walk],
+    meetings: Iterable[Meeting],
+    seconds: float,
+    length: float,
+    width: float,
+    links: Links = (),
+    seed: int = 1,
+) -> tuple[list[Shift], list[int | None]]:
+    """The shifts by the moment they begin, and the number of each."""
+    walks = sorted(walks, key=lambda w: (w.on, w.id))
+    end = math.ceil(seconds * RATE)
+    row, doors = _roster(walks), Doors(walks, end, length, width)
+    pieces = _pieces(walks, meetings)
+    net = _Net(walks, pieces, row, doors, end, links, seed)
+    chains, who, same = net.solve()
+    chains = [part for c in chains for part in _whole(c, pieces, length, width)]
+    names, busy = _names(chains, net, who)
+    index = {name: k for k, name in enumerate(row.ids)}
+    out: list[_Drawn] = []
+    for c, (side, number) in zip(chains, names, strict=True):
+        some = [pieces[k] for k in c]
+        deep = max(
+            doors.boards(x, y)
+            for p in some
+            for x, y in zip(p.x[::3].tolist(), p.y[::3].tolist(), strict=True)
+        )
+        if deep < 7 or (number is None and len(some) == 1 and len(some[0].x) < 15):
+            continue  # Somebody standing at the boards, or a flicker.
+        some, c = _trim(some, c, doors, side)
+        if number is not None and not any(n == number for p in some for _, n in p.reads):
+            number = None
+        me = index[side, number] if number is not None else None
+        chance = [float(same[k] if me is None else who[k, me]) for k in c]
+        one = _Drawn(side, number, some, chance)
+        one.draw(length, width)
+        others = [s for s in busy.get((side, number), []) if not s[0] <= some[0].on <= s[1]]
+        one.lead(doors, end, others if number is not None else [])
+        if number is not None:
+            busy[side, number].append((min(one.way), max(one.way)))
+        out.append(one)
+    out.sort(key=lambda s: (min(s.way), walks[s.some[0].walk].id))
+    shifts: list[Shift] = []
+    for n, s in enumerate(out, 1):
+        kinds = Counter[Kind]()
+        for p in s.some:
+            if walks[p.walk].kind != "unknown":
+                kinds[walks[p.walk].kind] += len(p.x)
+        shifts.append(
+            {
+                "id": n,
+                "side": s.side,
+                "kind": kinds.most_common(1)[0][0] if kinds else "unknown",
+                "on": min(s.way),
+                "off": max(s.way),
+                "parts": s.parts(walks),
+                "sure": [[v, len(list(run))] for v, run in groupby(s.sure())],
+                "fill": s.fill(),
+            }
+        )
+    return shifts, [s.number for s in out]
+
+
+# ---- From the record's parts ---------------------------------------------------
+
+
+def _walks(
+    places: list[list[PathMinute]], paths: list[PathRow], reads: Reads, closed: Collection[int]
+) -> list[Walk]:
+    way: dict[int, list[tuple[int, list[int], list[int], str]]] = defaultdict(list)
+    for n, rows in enumerate(places):
+        for r in rows:
+            x, y = list(accumulate(r["x"])), list(accumulate(r["y"]))
+            way[r["id"]].append((n * MINUTE + r["from"], x, y, r["how"]))
+    walks = []
+    for id, kind, _, side, sure, *_ in paths:
+        if id not in way or kind == "other":
+            continue
+        on = way[id][0][0]
+        end = way[id][-1][0] + len(way[id][-1][1])
+        x, y, how = np.full(end - on, np.nan), np.full(end - on, np.nan), ["-"] * (end - on)
+        for start, u, v, h in way[id]:
+            s = slice(start - on, start - on + len(u))
+            x[s], y[s], how[s] = np.array(u) / 10, np.array(v) / 10, list(h)
+        t = np.arange(end - on)
+        lack = np.isnan(x)
+        if lack.any():
+            x[lack], y[lack] = (np.interp(t[lack], t[~lack], v[~lack]) for v in (x, y))
+        shut = id in closed
+        read = [] if shut else [(math.floor(at * RATE + 0.5), n) for at, n in reads.get(id, ())]
+        walks.append(Walk(id, on, x, y, "".join(how), kind, side, sure / 100, read, shut))
+    return walks
+
+
+def meetings(looks: list[Look], alive: Collection[int]) -> list[Meeting]:
+    """When the boxes of two paths lay over each other."""
+    near: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for at, spots in looks:
+        some = sorted(s[:5] for s in spots or () if s[0] in alive)
+        if len(some) < 2:
+            continue
+        id, x, y, w, h = np.array(some, float).T
+        wide = np.minimum.outer(x + w, x + w) - np.maximum.outer(x, x)
+        high = np.minimum.outer(y + h, y + h) - np.maximum.outer(y, y)
+        share = np.maximum(0, wide) * np.maximum(0, high) / np.minimum.outer(w * h, w * h)
+        for i, j in zip(*np.nonzero(np.triu(share > _MET, 1)), strict=True):
+            near[int(id[i]), int(id[j])].append(math.floor(at * RATE + 0.5))
+    out = []
+    for (a, b), moments in sorted(near.items()):
+        first = last = moments[0]
+        for m in moments[1:]:
+            if m - last > RATE:
+                out.append(Meeting(a, b, first, last))
+                first = m
+            last = m
+        out.append(Meeting(a, b, first, last))
+    return out
+
+
+def _of_maps(looks: list[Look]) -> dict[int, list[tuple[float, int]]]:
+    """An old replay tells only the number a path carries: one look at the middle of it."""
+    shown: dict[tuple[int, int], list[float]] = defaultdict(list)
+    for at, spots in looks:
+        for s in spots or ():
+            if s[0] is not None and len(s) > 7 and s[7] is not None and s[7] >= 0:
+                shown[s[0], s[7]].append(at)
+    out: dict[int, list[tuple[float, int]]] = defaultdict(list)
+    for (id, number), at in shown.items():
+        half = len(at) // 2
+        out[id] += [(t, number) for t in at[max(0, half - 3) : half + 3]]
+    return out
+
+
+def _rows(
+    shifts: list[Shift], numbers: list[int | None], reads: Reads, looks: list[Look]
+) -> list[NumberRow]:
+    """Which number was read on which stretch, from its first reading to its last.
+
+    A second number stands beside the shift's own when it was read well enough to
+    be somebody: then neither is carried.
+    """
+    colors: dict[int, Counter[int]] = defaultdict(Counter)
+    for _, spots in looks:
+        for s in spots or ():
+            if s[0] is not None and len(s) > 9 and s[9]:
+                colors[s[0]][s[9]] += 1
+    out: list[NumberRow] = []
+    for shift, number in zip(shifts, numbers, strict=True):
+        if number is None:
+            continue
+        for path, first, last in shift["parts"]:
+            some = [(math.floor(at * RATE + 0.5), n) for at, n in reads.get(path, ())]
+            color = colors[path].most_common(1)[0][0] if colors[path] else None
+            row: list[int] = []  # Number, first, last, readings.
+            for b in _looks_at([r for r in some if first <= r[0] <= last]):
+                own = [m for m, n in b if n == number]
+                top, times = Counter(n for _, n in b).most_common(1)[0]
+                other = top != number and times >= max(_SECOND, 2 * len(own))
+                at_ = [m for m, n in b if n == top] if other else own
+                if not at_:
+                    continue
+                wear = top if other else number
+                if row and row[0] == wear:
+                    row[2], row[3] = at_[-1], row[3] + len(at_)
+                    continue
+                if row:
+                    out.append(_row(path, color, row))
+                row = [wear, at_[0], at_[-1], len(at_)]
+            if row:
+                out.append(_row(path, color, row))
+    return sorted(out, key=lambda r: (r.path, r.first))
+
+
+def _row(path: int, color: int | None, row: list[int]) -> NumberRow:
+    number, first, last, reads = row
+    return NumberRow(path, number, color, reads, round(100 * right(reads)), first, last)
+
+
+def shifts(
+    looks: list[Look],
+    places: list[list[PathMinute]],
+    paths: list[PathRow],
+    reads: Reads,
+    length: float,
+    width: float,
+    closed: Collection[int] = (),
+    links: Links = (),
+) -> tuple[list[Shift], list[NumberRow]]:
+    """The part `shifts` of a record, and the rows of `hone_paths`: a row a stretch.
+
+    `closed` are the paths of somebody who was forgotten. No number is read on
+    them, and none is carried over them.
+    """
+    reads = reads or _of_maps(looks)
+    reads = {id: list(some) for id, some in reads.items() if id not in closed}
+    walks = _walks(places, paths, reads, closed)
+    met = meetings(looks, {w.id for w in walks})
+    made, numbers = solve(walks, met, len(places) * MINUTE / RATE, length, width, links)
+    return made, _rows(made, numbers, reads, looks)

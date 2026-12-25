@@ -84,6 +84,24 @@ export type PathRow = [
   first: number,
   last: number,
 ];
+/** A way nobody saw. Tenths of a foot: the first whole, then steps. */
+export type Fill = { from: number; x: number[]; y: number[] };
+/**
+ * One person from stepping on to stepping off: stretches of paths, and the way
+ * between. Every moment from on to off lies in one part or in one fill.
+ */
+export type Shift = {
+  id: number;
+  side: Side;
+  kind: Kind;
+  on: number;
+  off: number;
+  /** First and last are moments of the game. */
+  parts: [path: number, first: number, last: number][];
+  /** How sure, 0 to 100, and for how many moments. Nothing: not told. */
+  sure: [sure: number, moments: number][];
+  fill: Fill[];
+};
 export type Clock = {
   /** left: who defends the left net. */
   periods: { from: number; to: number; left: Side }[];
@@ -112,7 +130,13 @@ export type Play = {
   seen: number;
 };
 /** Each has a line in PARTS. */
-export type PartName = "places" | "movement" | "paths" | "clock" | "plays";
+export type PartName =
+  | "places"
+  | "movement"
+  | "paths"
+  | "shifts"
+  | "clock"
+  | "plays";
 /** A part's files by minute, one file at 0. Unknown on purpose: ask openRecord. */
 export type Loaded = Partial<Record<PartName, Record<number, unknown>>>;
 
@@ -131,7 +155,13 @@ const maxPaths = 20_000;
 const maxPlays = 2_000;
 const maxStops = 400;
 const maxPeriods = 8;
-const maxId = 2 ** 31 - 1;
+const maxShifts = 4_000;
+// Stretches of paths in a shift, and ways between.
+const maxInShift = 1_000;
+// Stretches of one path, and of all.
+const maxOfPath = 400;
+const maxStretches = 20_000;
+export const maxId = 2 ** 31 - 1;
 
 const KINDS = ["skater", "goalie", "official", "other", "unknown"] as const;
 const WHY = ["goal", "offside", "icing", "frozen", "period", "other"] as const;
@@ -472,6 +502,106 @@ function paths(v: unknown, head: AnyHead) {
   );
 }
 
+type Span = [first: number, last: number];
+/** No two at one moment. */
+const apart = (spans: Span[]) =>
+  [...spans]
+    .sort((a, b) => a[0] - b[0])
+    .every((span, i, all) => i === 0 || (all[i - 1] as Span)[1] < span[0]);
+const total = (counts: number[]) => counts.reduce((sum, n) => sum + n, 0);
+
+function shift(v: unknown, head: AnyHead): v is Shift {
+  if (
+    !fields(
+      v,
+      ...["id", "side", "kind", "on"],
+      ...["off", "parts", "sure", "fill"],
+    ) ||
+    !int(v.id, 1, maxId) ||
+    !side(v.side) ||
+    !oneOf(v.kind, KINDS) ||
+    !int(v.off, 0, moments(head) - 1) ||
+    !int(v.on, 0, v.off) ||
+    !list(v.parts, maxInShift) ||
+    !v.parts.length ||
+    !list(v.fill, maxInShift)
+  )
+    return false;
+  const { on, off, parts, fill, sure } = v;
+  const size = off - on + 1;
+  if (
+    !parts.every(
+      (part) =>
+        line(part, 3, 0, maxId) &&
+        int((part as number[])[0], 1, maxId) &&
+        int((part as number[])[2], on, off) &&
+        int((part as number[])[1], on, (part as number[])[2] as number),
+    ) ||
+    !fill.every(
+      (way) =>
+        fields(way, "from", "x", "y") &&
+        int(way.from, on, off) &&
+        list(way.x, off - way.from + 1) &&
+        way.x.length > 0 &&
+        steps(way.x, way.x.length, head.rink.length) &&
+        steps(way.y, way.x.length, head.rink.width),
+    )
+  )
+    return false;
+  const spans = [
+    ...(parts as Shift["parts"]).map(([, a, b]): Span => [a, b]),
+    ...(fill as Fill[]).map((w): Span => [w.from, w.from + w.x.length - 1]),
+  ];
+  return (
+    apart(spans) &&
+    total(spans.map(([a, b]) => b - a + 1)) === size &&
+    list(sure, size) &&
+    sure.every(
+      (run) =>
+        list(run, 2) &&
+        run.length === 2 &&
+        int(run[0], 0, 100) &&
+        int(run[1], 1, size),
+    ) &&
+    (!sure.length || total((sure as Span[]).map(([, n]) => n)) === size)
+  );
+}
+
+function stretches(shifts: Shift[]) {
+  const of = new Map<number, Span[]>();
+  for (const { parts } of shifts)
+    for (const [path, first, last] of parts) {
+      const spans = of.get(path);
+      if (spans) spans.push([first, last]);
+      else of.set(path, [[first, last]]);
+    }
+  return of;
+}
+
+function shifts(v: unknown, head: AnyHead) {
+  if (!list(v, maxShifts) || !v.every((one) => shift(one, head))) return false;
+  const rows = v as Shift[];
+  const of = [...stretches(rows).values()];
+  // A moment of a path is in one shift.
+  return (
+    once(rows.map((one) => one.id)) &&
+    total(of.map((spans) => spans.length)) <= maxStretches &&
+    of.every((spans) => spans.length <= maxOfPath && apart(spans))
+  );
+}
+
+/** Stretches of paths there are, inside their first and last moment. */
+function shiftsFit(files: Record<number, unknown>, parts: Loaded) {
+  const rows = (parts.paths?.[0] ?? []) as PathRow[];
+  const ends = new Map(rows.map((row) => [row[0], row]));
+  return Object.values(files).every((file) =>
+    [...stretches(file as Shift[])].every(([path, spans]) => {
+      const end = ends.get(path);
+      return !!end && spans.every(([a, b]) => end[5] <= a && b <= end[6]);
+    }),
+  );
+}
+
 const span = (v: Row, head: AnyHead) =>
   int(v.to, 0, moments(head)) && int(v.from, 0, v.to);
 
@@ -541,6 +671,7 @@ export const PARTS: Record<PartName, Part> = {
   places: { minutes: true, good: places },
   movement: { minutes: true, good: movement, fits: movementFits },
   paths: { minutes: false, good: paths },
+  shifts: { minutes: false, good: shifts, fits: shiftsFit },
   clock: { minutes: false, good: clock },
   plays: { minutes: false, good: plays },
 };
