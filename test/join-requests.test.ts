@@ -20,6 +20,7 @@ import {
   JOIN_ENDED,
   JOIN_LIMIT_REFUSAL,
   JOIN_ROSTER_REFUSAL,
+  teamOffRefusal,
 } from "../src/copy";
 import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
@@ -582,5 +583,27 @@ describe("the routes", () => {
         { error: JOIN_ANSWER_REFUSAL },
       ]);
     }
+  });
+});
+
+describe("a server without the requests' table", () => {
+  it("still forgets a server and refuses a read in words", async () => {
+    await seed();
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec("DROP TABLE join_requests");
+      state.storage.kv.put("module-broken:team", "test");
+    });
+    for (const out of [
+      await call((w) => w.joinView(asker)),
+      await ask(),
+      await list(captain),
+      await answer(captain, "none", true),
+    ])
+      expect(out).toEqual({ error: teamOffRefusal(true) });
+    await call((w) => w.forgetServer());
+    await runInDurableObject(workshop(), async (_, state) => {
+      expect(state.storage.kv.get("absent-since")).toBeDefined();
+      expect(await state.storage.getAlarm()).not.toBeNull();
+    });
   });
 });

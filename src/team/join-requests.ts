@@ -42,12 +42,22 @@ export const findJoin = (sql: Sql, id: string) =>
     .exec<JoinRow>("SELECT * FROM join_requests WHERE id = ?", id)
     .toArray()[0];
 
-const openJoins = (sql: Sql) =>
+/** The Workshop asks even when the team module never installed the table. */
+const installed = (sql: Sql) =>
   sql
-    .exec<JoinRow>(
-      "SELECT * FROM join_requests WHERE state = 'asked' ORDER BY asked_at, id",
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='join_requests'",
     )
-    .toArray();
+    .toArray().length > 0;
+
+const openJoins = (sql: Sql) =>
+  installed(sql)
+    ? sql
+        .exec<JoinRow>(
+          "SELECT * FROM join_requests WHERE state = 'asked' ORDER BY asked_at, id",
+        )
+        .toArray()
+    : [];
 
 const accountOf = (sql: Sql, personId: string) =>
   sql
