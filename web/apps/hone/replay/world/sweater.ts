@@ -89,6 +89,8 @@ export type Print = {
   faint: boolean;
   /** An official's stripes. */
   striped: boolean;
+  /** No stripes of any kind, so that a hollow one does not read as a shirt. */
+  bare?: boolean;
 };
 
 const canvas = () =>
@@ -102,16 +104,19 @@ function art(p: Print): HTMLCanvasElement | null {
   c.height = 270;
   const g = c.getContext("2d");
   if (!g) return null;
-  if (p.striped) {
+  if (p.bare && p.number === null) return null;
+  if (p.striped && !p.bare) {
     g.fillStyle = "#101214";
     for (let x = 10; x < 260; x += 56) g.fillRect(x, 0, 28, 270);
     return c;
   }
   const ink = inkOn(p.color ?? 0);
   g.fillStyle = ink;
-  g.fillRect(0, 214, 260, 16);
-  g.globalAlpha = 0.6;
-  g.fillRect(0, 238, 260, 10);
+  if (!p.bare) {
+    g.fillRect(0, 214, 260, 16);
+    g.globalAlpha = 0.6;
+    g.fillRect(0, 238, 260, 10);
+  }
   if (p.number === null) return c;
   g.globalAlpha = p.faint ? 0.45 : 1;
   g.translate(130, 110);

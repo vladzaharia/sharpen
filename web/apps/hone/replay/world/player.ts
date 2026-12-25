@@ -189,6 +189,7 @@ export function playerFigure(): PlayerFigure {
           number: striped ? null : look.number,
           faint: look.faint === true,
           striped,
+          bare: look.as === "hollow",
         }),
       );
       if (print.meshes.length) stand.add(...print.meshes);

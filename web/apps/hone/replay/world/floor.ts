@@ -543,8 +543,19 @@ export function open3d(
     ];
   })();
 
+  // Lying, a sweater grows until its number reads from the whole rink's height.
+  function grown() {
+    const view = top();
+    const perFoot =
+      size.h / (2 * view.pos[1] * Math.tan((view.fov * Math.PI) / 360));
+    // Pixels wide; a shirt is about 3.2 ft across.
+    const across = size.w < 700 ? 20 : 31;
+    return 1 + (clamp(across / (perFoot * 3.2), 1, 4) - 1) * lie;
+  }
+
   function stand() {
     const { record, now } = props;
+    const grow = grown();
     const moving = new Map(props.moved.map((m) => [m.id, m.at]));
     const shown = new Set([...record.present(now).ids, ...moving.keys()]);
     places.clear();
@@ -584,6 +595,7 @@ export function open3d(
         mark: at ? "moved" : props.chosen === id ? "chosen" : "none",
       });
       f.lie(lie);
+      f.root.scale.setScalar(grow);
       if (at && spot) {
         ghosted.add(id);
         const ghost = figure(ghosts, id);
@@ -595,6 +607,7 @@ export function open3d(
           mark: "moved",
         });
         ghost.lie(lie);
+        ghost.root.scale.setScalar(grow);
       }
     }
     for (const [map, keep] of [
@@ -643,6 +656,9 @@ export function open3d(
         taken.push([low.x - h / 2, high.y, low.x + h / 2, low.y]);
       }
     }
+    // The corner of the button that goes back, once it is there.
+    if (turned.yaw || turned.tilt || turned.zoom !== 1)
+      taken.push([0, size.h - 60, 150, size.h]);
     const list: Tag[] = [];
     const put = (
       key: string,
