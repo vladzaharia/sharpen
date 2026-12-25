@@ -1,4 +1,91 @@
 @layer screens {
+  .grind-rings-page__bare,
+  .grind-requests-page__bare {
+    flex: none;
+    inline-size: 28px;
+    block-size: 28px;
+    box-shadow: inset 0 0 0 2px var(--line-strong);
+  }
+  /* A page with nothing on it, set as the bench sets its own: words, one picture, one way on. */
+  .grind-rings-page__scene {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 20px;
+    min-inline-size: 0;
+    min-block-size: min(66svh, 560px);
+    padding-block: 12px 20px;
+  }
+  .grind-rings-page__scene > svg {
+    flex: 1 1 0;
+    align-self: center;
+    inline-size: 100%;
+    max-inline-size: 340px;
+    min-block-size: 190px;
+    max-block-size: 340px;
+  }
+  .grind-rings-page__scene [data-part] {
+    fill: none;
+    stroke-width: 3;
+  }
+  .grind-rings-page__scene [data-part="paper"] {
+    fill: var(--snow);
+  }
+  .grind-rings-page__scene [data-part="steel"] {
+    fill: var(--steel);
+  }
+  .grind-rings-page__scene [data-part="mark"] {
+    fill: var(--accent);
+  }
+  .grind-rings-page__scene [data-part="fold"],
+  .grind-rings-page__scene [data-part="ink"] {
+    fill: var(--muted);
+  }
+  .grind-rings-page__scene [data-part="line"],
+  .grind-rings-page__scene [data-part="wound"] {
+    stroke: var(--muted);
+  }
+  .grind-rings-page__scene [data-part="ring"] {
+    stroke: var(--snow);
+    stroke-width: 28;
+  }
+  .grind-rings-page__scene [data-part="core"] {
+    stroke: var(--accent);
+  }
+  .grind-rings-page__scene [data-part="edge"] {
+    stroke: var(--accent);
+    stroke-width: 7;
+  }
+  .grind-rings-page__scene [data-part="gone"] {
+    stroke: var(--line-strong);
+    stroke-width: 4;
+    stroke-dasharray: 10 9;
+  }
+  .grind-rings-page__scene [data-part="hole"] {
+    fill: var(--ground);
+  }
+  .grind-rings-page__way {
+    display: grid;
+    margin-block-start: auto;
+  }
+  @media (min-width: 768px) {
+    .grind-rings-page__scene {
+      display: grid;
+      grid-template: auto 1fr / 1.25fr 1fr;
+      gap: 32px 48px;
+      align-items: start;
+      min-block-size: 0;
+      padding-block: 32px;
+    }
+    .grind-rings-page__scene > svg {
+      grid-area: 1 / 2 / span 2;
+      block-size: 340px;
+    }
+    .grind-rings-page__way {
+      margin-block-start: 0;
+      max-inline-size: 420px;
+    }
+  }
   .grind-rings-page__stock {
     container-type: inline-size;
   }
@@ -97,8 +184,8 @@
     column-gap: 14px;
     align-items: center;
     inline-size: 100%;
-    min-block-size: 92px;
-    padding: 8px 0 0;
+    min-block-size: 104px;
+    padding: 12px 0 14px;
     border: 0;
     background: none;
     color: inherit;
