@@ -750,8 +750,8 @@ def _logit(p: Floats | float) -> Floats:
 
 
 # Of 1, the solver's chance, seconds, meetings, the place and the readings.
-_SURE_NUMBER = (-0.008, 0.417, -0.713, 0.003, 0.539, 0.589)
-_SURE_NONE = (0.662, 0.208, 0.409, -0.201, 0.605, 0.0)
+_SURE_NUMBER = (0.374, 0.388, -0.897, 0.132, 0.529, 0.549)
+_SURE_NONE = (0.53, 0.236, 0.307, -0.077, 0.532, 0.0)
 
 
 def honest(
