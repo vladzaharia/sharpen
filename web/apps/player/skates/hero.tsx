@@ -25,7 +25,9 @@ function Holder({ cut }: { cut: string }) {
     const from = deck.is === "change" ? deck.from : undefined;
     return (
       <div {...paintProps("black")} className="stride-skates__holder is-task">
+        {/* Its own key: the name's button at home must not inherit its focus. */}
         <button
+          key="back"
           type="button"
           aria-label="Go back"
           disabled={busy}

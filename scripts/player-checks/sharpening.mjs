@@ -227,7 +227,10 @@ export async function skateLog({ browser, origin, output }) {
     // A shortcut preselects the pair and writes nothing until it is submitted.
     await page.goto(`${url}&skates=log&pair=${first.id}`);
     await form.waitFor();
-    assert.equal(await picked(form), true);
+    assert.equal(
+      await form.getByRole("radio", { name: "Home ice" }).isChecked(),
+      true,
+    );
     assert.equal((await pageLog()).entries.length, 2);
     await button("Log a skate", form).click();
     await toast(page, "Skate logged");
@@ -440,7 +443,7 @@ export default async function ({ browser, origin, output }) {
         assert.equal(await reserve.count(), 0);
       } else if (name === "partial") {
         // No hollow is known to be on the skates, so none is claimed: it is asked.
-        await page.getByRole("button", { name: /^Change$/ }).waitFor();
+        await page.getByRole("button", { name: /^Change hollow$/ }).waitFor();
         await reserve.and(page.locator(":enabled")).first().click();
         await page
           .getByRole("combobox", { name: "On your skates now" })
@@ -638,7 +641,7 @@ export default async function ({ browser, origin, output }) {
     assert.equal(sent.changeConfirmed, true);
     assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
     // What the server answers is what shows: the sooner slot, and the other below.
-    await page.getByRole("button", { name: /^Change (?!hollow)./ }).waitFor();
+    await page.getByRole("button", { name: /^Change hollow, / }).waitFor();
     await shot("reserved");
 
     // Change opens with the slot's own hollow; unchanged, there is nothing to save.
@@ -678,7 +681,7 @@ export default async function ({ browser, origin, output }) {
       wrote("cancel-reservation")[0].requestId,
     );
     await page
-      .getByRole("button", { name: /^Change (?!hollow)./ })
+      .getByRole("button", { name: /^Change hollow, / })
       .waitFor({ state: "hidden" });
 
     // Request a hollow that is not stocked.
@@ -687,15 +690,13 @@ export default async function ({ browser, origin, output }) {
     await note.waitFor();
     await shown(page, "Sharpeners see your note.").waitFor();
     assert.equal(await note.getAttribute("maxlength"), "300");
-    // The hollow I already asked for is not offered again.
+    // The hollow I already asked for is not offered again: the one that is left
+    // needs no row to choose from, the button names it.
     const choices = page.getByRole("group", {
       name: "Hollows not on offer, deepest first",
     });
-    assert.equal(
-      await choices.getByRole("button", { name: /3\/8/ }).count(),
-      0,
-    );
-    await choices.getByRole("button", { name: /3\/4/ }).click();
+    assert.equal(await choices.count(), 0);
+    assert.equal(await button(/^Request .*3\/8/).count(), 0);
     await note.fill("For outdoor ice, please");
     await shot("request");
     await button(/^Request .*3\/4/).click();
