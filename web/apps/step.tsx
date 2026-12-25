@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ConfirmDialog } from "../../packages/ui/src";
+import { layerOpener } from "../../packages/ui/src/focus-guards";
 import { useBackCloses } from "../shell/layers";
 import { Task, type TaskProps } from "../shell/side";
 import { useTyped } from "../shell/typed";
@@ -121,8 +122,11 @@ function Step({
   useLayoutEffect(() => () => show(undefined), [show]);
   // Back closes the step, and the side keeps standing.
   useBackCloses(true, () => (busy ? false : leave()));
+  // A page within the step is one more step: without its own entry, the next Back passes it all.
+  useBackCloses(!!back, () => (busy ? false : leave()));
   // The pressed row and the place in the list come back with the list.
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  // Safari leaves a pressed button unfocused, so what was pressed is asked for.
+  const [opener] = useState(() => layerOpener());
   useLayoutEffect(() => {
     if (!body) return;
     const scroller = body.closest(".layer-body,.shell-side__rest");
@@ -136,7 +140,7 @@ function Step({
         if (--frames) return requestAnimationFrame(restore);
         if (scroller) scroller.scrollTop = top;
         if (document.activeElement?.matches("body, .sheet, h2"))
-          opener?.focus({ preventScroll: true });
+          opener()?.focus({ preventScroll: true });
       };
       requestAnimationFrame(restore);
     };
