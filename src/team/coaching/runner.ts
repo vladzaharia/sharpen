@@ -39,9 +39,17 @@ import {
 } from "./replay-transfer";
 import { archivePrefix } from "./replays";
 import { cachePath, clipPath, type Runtime, stillsPath } from "./resources";
+import {
+  copyEvidence,
+  evidencePrefix,
+  settingsHash,
+  validEvidenceList,
+  validVersions,
+} from "./run-evidence";
 import { checkedScreening } from "./screening";
 import { clipStillBytes, clipStillLimit, validStills } from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
+import { type Handover, handover, handWeights } from "./weights";
 
 type Debits = {
   openaiMicros: number;
@@ -62,6 +70,8 @@ type Complete = Debits & {
   cachedClips?: number;
   replay?: ReplayManifest;
   stills?: unknown;
+  versions?: unknown;
+  evidence?: unknown;
 };
 type Status =
   | { state: "empty"; protocol?: number }
@@ -82,6 +92,8 @@ type Run = {
   started?: number;
   launched?: boolean;
   staged: number;
+  // The model files already tried, and until when more may be.
+  weights?: Handover;
   received: number;
   stored: string[];
   // Clips whose stills were written, and whether to stop trying for them.
@@ -91,6 +103,8 @@ type Run = {
   master?: Transfer;
   deliveryRetries?: number;
   resultVersion?: string;
+  // The evidence list first seen. A later one leaves the review as it was.
+  evidenceVersion?: string;
   expires?: number;
   receipt?: Update;
   admitted?: boolean;
@@ -422,6 +436,20 @@ export class HoneRunner extends DurableObject<Env> {
         run.staged++;
         return this.next(run, 1);
       }
+      if (!job.quote.upgrade) {
+        run.weights ??= handover(
+          (run.deadline ?? 0) -
+            Date.now() -
+            minimumRunSeconds(job.quote) * SECOND,
+        );
+        const more = await handWeights(
+          this.env.HONE_WEIGHTS,
+          fetch,
+          run.weights,
+          () => this.ctx.storage.kv.put("run", run),
+        );
+        if (more) return this.next(run, 1);
+      }
       const check = await this.call(run, { action: "check" });
       if (!check.allowed) return this.finish(run, preflight(run, "disabled"));
       // Staging can span multiple alarms. Keep only the exact sweater links
@@ -618,9 +646,12 @@ export class HoneRunner extends DurableObject<Env> {
         result.anthropicMicros === undefined,
     );
     expectVideo(
-      // Stills are checked on their own and can never fail a review.
+      // Stills and evidence are checked on their own and can never fail a review.
       new TextEncoder().encode(
-        JSON.stringify(result, (k, v) => (k === "stills" ? undefined : v)),
+        JSON.stringify(
+          { ...result, versions: undefined, evidence: undefined },
+          (k, v) => (k === "stills" ? undefined : v),
+        ),
       ).byteLength <= maxReceiptBytes,
     );
     expectVideo(
@@ -641,6 +672,7 @@ export class HoneRunner extends DurableObject<Env> {
     );
     // Bind even clip-only and cache-only deliveries across alarms. Neither
     // the retained set nor its ordering can change after partial transfer.
+    const versions = validVersions(result.versions) ? result.versions : null;
     const version = sha256Hex(
       new TextEncoder().encode(
         JSON.stringify([
@@ -670,6 +702,16 @@ export class HoneRunner extends DurableObject<Env> {
     if (run.resultVersion) expectVideo(run.resultVersion === version);
     else {
       run.resultVersion = version;
+      this.ctx.storage.kv.put("run", run);
+    }
+    const listed = validEvidenceList(result.evidence)
+      ? result.evidence
+      : undefined;
+    const evidenceVersion = sha256Hex(
+      new TextEncoder().encode(JSON.stringify(listed ?? null)),
+    );
+    if (!run.evidenceVersion) {
+      run.evidenceVersion = evidenceVersion;
       this.ctx.storage.kv.put("run", run);
     }
     const keep = forStorage(job, result);
@@ -812,8 +854,44 @@ export class HoneRunner extends DurableObject<Env> {
         256 * 1024 ** 2,
         "application/zip",
       );
+    const evidence = await copyEvidence(
+      this.env.HONE_FILM,
+      fetch,
+      job,
+      run.evidenceVersion === evidenceVersion ? listed : undefined,
+      (key) => {
+        if (run.stored.includes(key)) return;
+        run.stored.push(key);
+        this.ctx.storage.kv.put("run", run);
+      },
+    );
+    if (evidence.evidence !== "stored") {
+      const prefix = evidencePrefix(
+        job.guildId,
+        job.teamId,
+        job.id,
+        job.level === "own",
+      );
+      // Also what an earlier try wrote. What cannot be cleared now goes with the film.
+      await clearFilm(
+        this.env.HONE_FILM,
+        run.stored.filter((key) => key.startsWith(prefix)),
+      ).catch(() => {});
+    }
     return this.finish(run, {
       action: "complete",
+      receipt: {
+        versions,
+        settings: settingsHash(job),
+        commit: /^[0-9a-f]{40}$/.test(this.env.COMMIT ?? "")
+          ? this.env.COMMIT
+          : null,
+        seconds: Math.max(
+          0,
+          Math.round((Date.now() - (run.started ?? Date.now())) / SECOND),
+        ),
+        ...evidence,
+      },
       cache: cachedClips > 0,
       ...(cachedClips && { cachedClips }),
       ...(replay && { replay: { parts: replay.parts, mapped: replay.mapped } }),

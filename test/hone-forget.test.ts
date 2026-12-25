@@ -357,6 +357,8 @@ it("takes a player out of the film and leaves the team's clips and everybody els
   expect(await all("SELECT id FROM clip_sends")).toEqual([{ id: "other" }]);
   expect(await all("SELECT id FROM notices")).toEqual([{ id: "clip:other" }]);
   await drain();
+  // Two at a time, with what was kept beside the film.
+  await drain();
   expect(await files("first")).toEqual(filesOf("play-1").sort());
   expect(await files("second")).toHaveLength(6);
   expect(await all("SELECT * FROM hone_replay_cleanup")).toEqual([]);

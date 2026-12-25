@@ -25,7 +25,7 @@ from livebarn import Quote, Recording
 from reviewer import ReviewError, review
 from reviewer.contract import Record
 from reviewer.providers import OPENAI, SOL, TERRA
-from vision.detection import Box, Scored
+from vision.detection import Box, Found
 from vision.media import Image
 
 
@@ -78,14 +78,17 @@ class Boxes:
 
     net = object()
 
-    def boxes(self, image: Image, *, proposals: list[Scored] | None = None) -> list[Box]:
+    def boxes(self, image: Image, *, proposals: list[Found] | None = None) -> list[Box]:
         x, y, w, h = cv.boundingRect(cv.inRange(image, (0, 0, 0), (200, 200, 200)))
         if h != BOX[3]:
             return []
         box = (x, y, w, h)
         if proposals is not None:
-            proposals.append((box, 0.99))
+            proposals.append(Found(box, 0.99, "person"))
         return [box]
+
+    def rink(self, _image: Image) -> None:
+        return None
 
 
 def detail(url: str, headers: dict[str, str], body: Record, *, kind: str) -> Record:

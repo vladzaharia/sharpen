@@ -17,8 +17,10 @@ from livebarn import Quote
 from reviewer.contract import Record
 from vision.media import MAX_BYTES
 
+from . import weights
 from .cache import CACHE_BYTES
 from .contract import NAME, JobError, decode
+from .evidence import listed
 from .job import execute
 
 RECORDING_TIMEOUT = 180
@@ -171,6 +173,15 @@ class Server(ThreadingHTTPServer):
                     self.size -= size
                     del self.slots[name]
 
+    def put_weight(
+        self, digest: str, size: int, body: BufferedIOBase, name: str, file: str
+    ) -> int:
+        # Never part of `staging`: a model still on its way must not refuse a paid job.
+        with self.lock:
+            if self._closing or self.worker:
+                return 409
+        return weights.take(self.root, body, size, digest, name, file)
+
     def start(self, job: Record) -> int:
         def process() -> None:
             result = execute(self.root, job, self)
@@ -251,6 +262,12 @@ class Handler(BaseHTTPRequestHandler):
         return 0
 
     def do_PUT(self) -> None:
+        if weight := re.fullmatch(r"/weights/([0-9a-f]{64})", self.path):
+            name = self.headers.get("X-Hone-Part", "")
+            file = self.headers.get("X-Hone-File", "")
+            if size := self._length():
+                self._reply(self.server.put_weight(weight[1], size, self.rfile, name, file))
+            return
         if self.path == "/cache":
             name = "cache"
         elif match := re.fullmatch(r"/input/([0-9]|1[01])", self.path):
@@ -330,6 +347,11 @@ class Handler(BaseHTTPRequestHandler):
         ):
             path = self.server.root / "out" / "stills" / "clip" / pictured
             mime = "application/octet-stream"
+        elif self.path.startswith("/evidence/") and listed(
+            status, name := self.path.removeprefix("/evidence/")
+        ):
+            path = self.server.root / "out" / "evidence" / name
+            mime = "application/json"
         elif self.path == "/cache" and status.get("cache"):
             path = self.server.root / "packet"
             mime = "application/zip"
