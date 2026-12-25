@@ -233,12 +233,13 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await lines.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 999`);
     // A line that cannot be read is listed, and nothing can be sent until it is fixed.
     await button("Fix line 2", importing).waitFor();
-    await by("heading", "To fix 1", importing).waitFor();
+    await by("heading", "To fix", importing).waitFor();
     assert.ok(await button("Import", importing).isDisabled());
     assert.equal(writes.length, 4);
     await lines.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 6`);
-    await by("heading", "Sessions 2", importing).waitFor();
+    await by("heading", "To fix", importing).waitFor({ state: "hidden" });
     await button("Import", importing).tap();
+    await lines.waitFor({ state: "hidden" });
     await by("heading", "Sessions").waitFor();
     assert.deepEqual(
       writes[4].sessions.map((item) => item.slots),

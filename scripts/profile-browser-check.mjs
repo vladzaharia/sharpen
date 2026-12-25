@@ -4796,7 +4796,7 @@ try {
         await page.goto(`${origin}/events/${shift.id}?guild=${guildId}`);
         await page.getByRole("heading", { name: shift.description }).waitFor();
         await page.getByRole("button", { name: "More actions" }).click();
-        await page.getByRole("menuitem", { name: "Open in Grind" }).waitFor();
+        await page.getByRole("menuitem", { name: "Go to bench" }).waitFor();
         await page.keyboard.press("Escape");
       }
       // The device is already on Dec 15. The club has one minute left on Dec 14.
