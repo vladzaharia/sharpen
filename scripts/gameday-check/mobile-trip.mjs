@@ -246,9 +246,10 @@ export async function run(h, size) {
     await page.waitForURL(from);
     if (shut) await toPlace(page, "Settings");
     await settings.waitFor();
-    // The way back of the page that was left may stand for a moment longer.
+    // The way back of the page that was left may stand for a moment longer. Settings has an Account row of its own.
     await page
       .getByRole("link", { name: /Switch apps|My apps|Account|Back/ })
+      .and(page.locator(":not(.stride-settings *)"))
       .first()
       .waitFor({ state: "detached" });
     // Behind the sheet the header is inert.

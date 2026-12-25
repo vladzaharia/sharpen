@@ -98,11 +98,13 @@ describe("profiles and team registration", () => {
     ) as DurableObjectStub<import("../src/workshop").Workshop>;
     await directory.bootstrapGuildDirectory();
     outbound.mockImplementation(async (input) =>
-      String(input).includes("/users/@me/guilds")
-        ? Response.json([{ id: guildId }])
-        : Response.json([
-            { user: { id: userId, username: "Skater" }, roles: [] },
-          ]),
+      String(input).endsWith("/applications/@me")
+        ? Response.json({ id: "100000000000000001" })
+        : String(input).includes("/users/@me/guilds")
+          ? Response.json([{ id: guildId }])
+          : Response.json([
+              { user: { id: userId, username: "Skater" }, roles: [] },
+            ]),
     );
     await runDurableObjectAlarm(directory);
     await runDurableObjectAlarm(workshop());

@@ -1,11 +1,10 @@
-import { Check, RotateCcw } from "lucide-react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { count, unitOf } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import { dayLabel } from "../../team/format";
 import { place, type Verdict } from "./prep-words";
 
-/** The open cue of a played game: this game's count, the one before struck. */
+/** The open cue of a played game: this game's count, and the one before it. */
 export function Counted({
   of: { finding, before },
   zone,
@@ -20,7 +19,7 @@ export function Counted({
         <b>{count(finding)}</b>
         {before && (
           <span>
-            <span className="sr-only">Before</span> <s>{count(before)}</s>{" "}
+            Before {count(before)},{" "}
             {dayLabel(before.at, Date.now() / 1000, zone)}
           </span>
         )}
@@ -32,7 +31,7 @@ export function Counted({
   );
 }
 
-/** A tick or a miss for every cue that has a game before this one. */
+/** Each cue with its count, and the count of the game before. */
 export function Cues({
   verdicts,
   opponent,
@@ -46,33 +45,18 @@ export function Cues({
     <RowList
       label="Cues"
       className="hone-prep__verdicts"
-      cells={{ lead: true, fact: true }}
+      cells={{ fact: true }}
     >
-      {verdicts.map(({ finding, scout, before, better }) => (
+      {verdicts.map(({ finding, scout, before }) => (
         <ListRow
           key={finding.key}
           item={finding.key}
-          lead={
-            better === undefined ? (
-              <span />
-            ) : better ? (
-              <Check role="img" aria-label="Better" />
-            ) : (
-              <RotateCcw role="img" aria-label="Work on it" />
-            )
-          }
           name={topics[finding.key].name}
           meta={scout ? opponent : place(finding.key)}
           fact={
             <>
-              {before && (
-                <>
-                  <span className="sr-only">Before</span> <s>
-                    {count(before)}
-                  </s>{" "}
-                </>
-              )}
               {count(finding)}
+              {before && <small>Before {count(before)}</small>}
             </>
           }
           open={<button type="button" onClick={() => choose(finding.key)} />}

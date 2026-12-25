@@ -24,6 +24,7 @@ import {
   SHARE_PLAN,
   SHARED_PLANS,
   START_SESSION,
+  STEPS,
 } from "../../../src/copy";
 import { activity, drills as known } from "../../../src/training/practice";
 import { fitsSession } from "../../../src/training/summary";
@@ -35,10 +36,12 @@ import { DrillStill } from "./film";
 import css from "./library.css?url";
 import { DimRink, PlanBar, useSide } from "./library-side";
 import { AddDrill, Cut } from "./library-strip";
+import { PlusMark } from "./mark";
 import planCss from "./plan.css?url";
 import { PlanRows } from "./plan-rows";
 import { SetupSide, SetupTask } from "./plan-setup";
 import { mayShare, ShareTask } from "./plan-share";
+import { StepsTask } from "./plan-steps";
 import {
   canSave,
   type Draft,
@@ -90,6 +93,7 @@ export function PlanPage({
   shared,
   log,
   back,
+  steps,
 }: {
   name: string;
   actions: PlanActions;
@@ -107,6 +111,7 @@ export function PlanPage({
   shared: () => void;
   log: () => void;
   back: () => void;
+  steps?: boolean;
 }) {
   const { plan, busy } = actions;
   const { setup, drills: ids, participants } = plan;
@@ -121,7 +126,7 @@ export function PlanPage({
   const tight = timed && !empty && free < 0;
   const valid = canSave(plan);
   const choices = empty ? [] : fitting(plan, editor.state);
-  const [task, open] = useState<"setup" | "share" | "sound">();
+  const [task, open] = useState<"setup" | "share" | "sound" | "steps">();
   const showing = task;
   const ask = (at: NonNullable<typeof task>) => open(at);
   const close = () => open(undefined);
@@ -134,6 +139,15 @@ export function PlanPage({
       <Action sign={<Route />} disabled={busy} onClick={library}>
         {DRILLS}
       </Action>
+      {steps && (
+        <Action
+          sign={<PlusMark label="Hone+" />}
+          disabled={busy}
+          onClick={() => ask("steps")}
+        >
+          {STEPS}
+        </Action>
+      )}
       <Action sign={<Users />} disabled={busy} onClick={shared}>
         {SHARED_PLANS}
       </Action>
@@ -363,6 +377,7 @@ export function PlanPage({
           onClose={close}
         />
       )}
+      {showing === "steps" && <StepsTask actions={actions} onClose={close} />}
       {showing === "sound" && (
         <Task
           title={SOUND_AND_VIBRATION}

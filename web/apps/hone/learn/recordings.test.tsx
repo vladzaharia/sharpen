@@ -30,6 +30,7 @@ vi.mock("../../../shell/side", async (real) => ({
   ...(await real<typeof import("../../../shell/side")>()),
   Touches: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock("./step.css?url", () => ({ default: "/step.css" }));
 vi.mock("../focus/focus.css?url", () => ({ default: "/focus.css" }));
 vi.mock("./coaching.css?url", () => ({ default: "/coaching.css" }));
 vi.mock("../../../shell/stage", async (actual) => ({
@@ -676,7 +677,7 @@ describe("Findings and coaching from team film", () => {
     p.page = "goalies";
     expect(html(p)).toContain(">Reviews</h1>");
     expect(html(p)).not.toMatch(/>Watch|Team film|video estimates/i);
-    expect(html(p)).toContain("What to watch for");
+    expect(html(p)).toContain("Next step");
     expect(html(p)).not.toContain("Upload goalie clip");
     expect(html(p)).toContain("Open ice");
   });

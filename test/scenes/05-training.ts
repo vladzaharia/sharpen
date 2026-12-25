@@ -330,6 +330,17 @@ const scenes: Scene[] = [
   scene("More from Hone+", reviewedHome),
   scene("My review", myReview),
   scene("Hone+ in the row: A goalie", inNet, club(FRIDAY)),
+  scene("Skill plan", async (bench) => {
+    await plusHome(bench);
+    await bench.press(id("more"), "Moreau", ["drills"]);
+    return bench.press(id("more"), "Moreau", ["develop"]);
+  }),
+  scene("Skill plan: A step picked", async (bench) => {
+    await plusHome(bench);
+    await bench.press(id("more"), "Moreau", ["drills"]);
+    await bench.press(id("more"), "Moreau", ["develop"]);
+    return bench.press(id("goal"), "Moreau", ["protect-the-puck"]);
+  }),
   scene("No ice coming", home, club(FRIDAY)),
   scene("Set", async (bench) => {
     await home(bench);

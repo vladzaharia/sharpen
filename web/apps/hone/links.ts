@@ -267,6 +267,7 @@ export function honeEntry(
     case "basics":
     case "log":
     case "shared":
+    case "privacy":
     case "development":
       return { page: section };
     case "video":

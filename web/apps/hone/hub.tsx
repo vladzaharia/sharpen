@@ -23,6 +23,7 @@ import { FilmTouches, HoneTouches } from "./hub/touches";
 import { basicBlock } from "./hub-basic";
 import { plusBlock } from "./hub-plus";
 import { firstOpen, honeJobs } from "./jobs";
+import { StepPicker } from "./learn/step";
 import { iceStyle } from "./lesson/ice";
 import { useWide } from "./replay/use-wide";
 import { type Origin, useOrigin } from "./return";
@@ -83,6 +84,7 @@ export function Hub(props: HomeProps) {
     plus,
     staff,
     clips: !!film,
+    step: true,
     drill: !!selection.lead,
     next: !!data.next,
     plan: !!plan?.drills.length,
@@ -93,8 +95,9 @@ export function Hub(props: HomeProps) {
       (!!strength.active || !!strength.plan?.length || !!strength.log.length),
   }).flatMap(({ id }) => {
     const block =
-      plusBlock(id, props, film, head, shown, setShown) ??
-      basicBlock(id, props, turning);
+      plusBlock(id, props, film, head, shown, setShown, () =>
+        setRoom("steps"),
+      ) ?? basicBlock(id, props, turning);
     return block ? [{ id, block }] : [];
   });
   const open = openOf(
@@ -164,6 +167,9 @@ export function Hub(props: HomeProps) {
       )}
       {room === "drills" && (
         <Library {...props} onClose={() => setRoom(undefined)} />
+      )}
+      {room === "steps" && (
+        <StepPicker {...props} onClose={() => setRoom(undefined)} />
       )}
       {room === "film" && (
         <FilmPlace {...props} onClose={() => setRoom(undefined)} />

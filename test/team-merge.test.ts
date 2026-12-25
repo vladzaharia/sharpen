@@ -1633,6 +1633,32 @@ describe("Player app rows on a merge", () => {
       expect(snapshot(sql)).toEqual(before);
     }));
 
+  it("moves the privacy version seen and keeps the newer one", () =>
+    inServer((sql) => {
+      seed(sql);
+      const seen = (who: string, version: number) =>
+        sql.exec(
+          "INSERT OR REPLACE INTO hone_privacy_seen VALUES (?, ?)",
+          who,
+          version,
+        );
+      const merged = () => {
+        const before = snapshot(sql);
+        act(sql, manager, merge());
+        const kept = rows(sql, "SELECT * FROM hone_privacy_seen");
+        act(sql, manager, unlink);
+        expect(snapshot(sql)).toEqual(before);
+        return kept;
+      };
+      seen("pa", 1);
+      expect(merged()).toEqual([{ person_id: "px", version: 1 }]);
+      seen("px", 1);
+      seen("pa", 2);
+      expect(merged()).toEqual([{ person_id: "px", version: 2 }]);
+      seen("px", 3);
+      expect(merged()).toEqual([{ person_id: "px", version: 3 }]);
+    }));
+
   it("carries the newer I'm in when two asked records are joined", () =>
     inServer((sql) => {
       seed(sql);
