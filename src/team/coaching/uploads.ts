@@ -3,7 +3,9 @@ import { checkFilmCredits, filmCharge } from "../../credits/film";
 import type { Env } from "../../env";
 import { InputError } from "../../errors";
 import { BudgetError, debitStaging, quoteBudget } from "./budget";
+import { LongFilmError, likelyRinkFilmMinutes } from "./budget-pricing";
 import { expectVideo } from "./evidence";
+import { filmLimited } from "./film-standing";
 import {
   type Camera,
   cameraBudget,
@@ -247,6 +249,11 @@ function prepare(
   // Check the whole review before asking for any bytes. Admission checks
   // again at completion, since another game may have spent capacity.
   if (source) {
+    if (
+      source.seconds > likelyRinkFilmMinutes * 60 &&
+      filmLimited(sql, teamId, now)
+    )
+      throw new LongFilmError("upload", true);
     const quote = quoteBudget(
       sql,
       cameraBudget(a, id, source),

@@ -806,6 +806,9 @@ describe("Hone+ video admission", () => {
       const feed = { ...upload(sql), seconds: 41 * 60 };
       const uploaded = { ...own(), recording: undefined, feeds: [feed] };
       expect(() => estimate(uploaded)).toThrow(refused);
+      expect(() =>
+        estimate({ ...uploaded, feeds: [{ ...feed, angle: "goalie" }] }),
+      ).toThrow(refused);
       expect(
         estimate({ ...uploaded, feeds: [{ ...feed, seconds: 2400 }] }).tight,
       ).toBe(false);

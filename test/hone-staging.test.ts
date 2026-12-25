@@ -30,7 +30,7 @@ import {
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { evidence } from "../src/team/coaching/evidence";
 import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
-import { lifecycle, videoJobs } from "../src/team/coaching/jobs";
+import { lifecycle, type Update, videoJobs } from "../src/team/coaching/jobs";
 import { gameReplays } from "../src/team/coaching/replays";
 import { uploadPath } from "../src/team/coaching/resources";
 import { envelope } from "../src/team/coaching/runner";
@@ -1265,6 +1265,64 @@ describe("Behind-net reviews", () => {
       expect(
         creditBalance(sql, { teamId, userId: goalie.userId }, now).available,
       ).toBe(30);
+    }));
+
+  it("limits a team's goalie film for the month after three searches ran out of time", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { staged, submit, service, mock } = setup(storage);
+      service.HONE_VIDEO_POLICY = "";
+      const long = { ...camera, offset: 0, seconds: 41 * 60 };
+      const act = (id: string, update: Update) =>
+        storage.transactionSync(() =>
+          lifecycle(sql, { id, guildId, teamId }, service, now, true, update),
+        );
+      const order = async (input: GoalieInput) => {
+        const id = await staged(actor, input);
+        await submit(actor, finish(id));
+        const { dispatch } = act(id, { action: "begin" });
+        if (!dispatch) throw new Error("Missing camera job");
+        return { id, quote: dispatch.quote };
+      };
+      const timeout = async () => {
+        const { id } = await order(long);
+        act(id, {
+          action: "failed",
+          uncertain: false,
+          usage: emptyUsage(),
+          error: "search_timeout",
+        });
+        expect(
+          sql.exec("SELECT error FROM hone_jobs WHERE id=?", id).one(),
+        ).toEqual({
+          error:
+            "This film was too long to finish. No credits were used. Upload a shorter part.",
+        });
+      };
+      await timeout();
+      await timeout();
+      // A review that ends normally counts nothing.
+      const { id, quote } = await order({ ...camera, offset: 2503 });
+      expect(
+        act(id, {
+          action: "complete",
+          result: goalieResult(quote, undefined, 2496),
+          cache: false,
+        }),
+      ).toEqual({ state: "complete" });
+      const waiting = await staged(actor, long);
+      await timeout();
+
+      const refused =
+        "Film ran out of time 3 times this month. The limit is 40 minutes until next month. Upload a shorter part.";
+      // Neither a clip already uploaded nor a new one is ordered.
+      await expect(submit(actor, finish(waiting))).rejects.toThrow(refused);
+      const uploads = mock.createMultipartUpload.mock.calls.length;
+      await expect(submit(actor, { ...start(), camera: long })).rejects.toThrow(
+        refused,
+      );
+      expect(mock.createMultipartUpload).toHaveBeenCalledTimes(uploads);
+      await order({ ...long, seconds: 40 * 60 });
     }));
 
   it("declines a team camera with no credits before staging without exposing the balance", () =>
