@@ -1340,6 +1340,8 @@ export class Workshop extends DurableObject<Env> {
       });
     await this.schedule();
   }
+  /** The pass whose token was found to be ours. In memory only, so a restart, which a new token brings, asks again. */
+  private checkedPass?: number;
   private async syncInstalledGuilds() {
     const job = this.ctx.storage.kv.get<{
       after: string;
@@ -1354,6 +1356,18 @@ export class Workshop extends DurableObject<Env> {
     if (job.gen === undefined)
       this.ctx.storage.kv.put("guild-sync", { ...job, gen });
     try {
+      // Another application's list says nothing about our servers.
+      if (this.checkedPass !== gen) {
+        const application = await discordRequest<{ id?: string }>(
+          "GET",
+          "/applications/@me",
+          undefined,
+          this.env.DISCORD_BOT_TOKEN,
+        );
+        if (application?.id !== this.env.DISCORD_APPLICATION_ID)
+          throw new Error("Not this application");
+        this.checkedPass = gen;
+      }
       const guilds = await discordRequest<
         { id: string; name?: string; icon?: string | null }[]
       >(
