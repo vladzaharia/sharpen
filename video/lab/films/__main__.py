@@ -112,12 +112,17 @@ def daily_job() -> bool:
     return subprocess.run(["/bin/launchctl", "print", job], capture_output=True).returncode == 0
 
 
-def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, say) -> None:
+def need_daily_job() -> None:
+    """Before any film comes to this Mac, also one that is only on its way to the bucket."""
     if not daily_job():
         raise Stopped(
-            "The daily deletion is not loaded on this Mac, so nothing was copied. "
-            "Do section 4 of the runbook hone-training-film.md, then copy again."
+            "The daily deletion is not loaded on this Mac, so no film was brought here. "
+            "Do section 4 of the runbook hone-training-film.md, then start again."
         )
+
+
+def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, say) -> None:
+    need_daily_job()
     film = found(status, game, "saved")
     source = next(
         file
@@ -180,6 +185,7 @@ def awake():
 
 
 def take(lab: Lab, folder: Folder, status: dict, path: Path) -> None:
+    need_daily_job()
     finish(lab, folder, status, print)
     allowed = Allowed()
     games = choose(lab, allowed, read_list(path), print)

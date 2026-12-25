@@ -700,6 +700,25 @@ class CopyTest(Films):
         self.assertEqual(self.run_program(*ask)[0], 0)
         self.assertEqual(len(self.here()), 2)
 
+    def test_nothing_is_saved_while_the_daily_job_is_not_loaded(self):
+        self.close()
+        games_list = self.root.parent / "games.md"
+        games_list.write_text("| Game | Use |\n| --- | --- |\n| 1 | train |\n")
+        with (
+            mock.patch.object(program, "choose", return_value=["a game"]),
+            mock.patch("builtins.input", return_value="me"),
+            mock.patch.object(program.getpass, "getpass", return_value="secret"),
+            mock.patch("livebarn.signin.sign_in", side_effect=LiveBarnError("sign_in")) as sign_in,
+        ):
+            self.job.return_value = False
+            code, shown = self.run_program("save", str(games_list))
+            self.assertEqual((code, sign_in.called, self.server.asked), (1, False, ["status"]))
+            self.assertIn("Do section 4 of the runbook", shown)
+            self.job.return_value = True
+            _, shown = self.run_program("save", str(games_list))
+            self.assertTrue(sign_in.called)
+            self.assertNotIn("section 4", shown)
+
     def test_without_the_credential_ended_copies_still_go(self):
         (self.root / f"20200101-{uuid.uuid4()}").mkdir()
         self.close()
