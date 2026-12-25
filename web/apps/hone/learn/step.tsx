@@ -49,14 +49,14 @@ export function StepTwin({
 }) {
   const title = exercise(move.id)?.title;
   return (
-    <div className="hl-twin">
+    <div className="hone-step__twin">
       <FilmStyles href={css} />
       {figure ? (
-        <div className="hl-twin__gym hl-twin__gym--moves">{figure}</div>
+        <div className="hone-step__gym hone-step__gym--moves">{figure}</div>
       ) : (
         <button
           type="button"
-          className="hl-twin__gym"
+          className="hone-step__gym"
           aria-label={`Open ${title}`}
           onClick={() => go("away", move.id)}
         >
@@ -65,7 +65,7 @@ export function StepTwin({
       )}
       <button
         type="button"
-        className="hl-twin__ice"
+        className="hone-step__ice"
         aria-label={`Open ${x.title}`}
         onClick={() => go(drill.i, detail)}
       >
@@ -84,10 +84,10 @@ export function StepWords({
   cap: number;
 }) {
   return (
-    <div className="hl-step__say">
-      <p className="hl-step__why">{line}</p>
+    <div className="hone-step__say">
+      <p className="hone-step__why">{line}</p>
       <Poster lines={broken(step.name)} cap={cap} as="p" />
-      <p className="hl-step__cue">{step.cue}</p>
+      <p className="hone-step__cue">{step.cue}</p>
       <p>{step.question}</p>
     </div>
   );
@@ -101,7 +101,7 @@ export function StepActs({
 }: Pick<Props, "go" | "busy"> & { card: StepCard }) {
   const after = drill.done && !move.done;
   return (
-    <div className="hl-step__go">
+    <div className="hone-step__go">
       <Button
         variant={after ? undefined : "primary"}
         size="big"
@@ -140,7 +140,7 @@ function Line({
   children?: ReactNode;
 }) {
   return (
-    <span className="hl-step__line">
+    <span className="hone-step__line">
       <span>
         {sign}
         {name}
@@ -222,7 +222,7 @@ export function StepList({
     );
   };
   return (
-    <div className="hl-steps">
+    <div className="hone-step__list">
       <FilmStyles href={css} />
       <RowList label={SUGGESTED_STEP} cells={{ fact: true }}>
         {row("", SUGGESTED_STEP, card.suggested?.name)}
@@ -281,7 +281,7 @@ export function stepBlock(
     shut: { ...line, fact: card.step.name },
     opened: line,
     children: (
-      <div className="hl-step" key={card.step.id}>
+      <div className="hone-step" key={card.step.id}>
         <StepTwin card={card} go={props.go} />
         <StepWords card={card} cap={0.105} />
         <StepActs card={card} go={props.go} busy={props.busy} />

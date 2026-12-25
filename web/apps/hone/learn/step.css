@@ -1,5 +1,5 @@
 @layer screens {
-  .hl-step {
+  .hone-step {
     --rise: calc(100cqi * var(--tan));
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -7,7 +7,7 @@
     min-inline-size: 0;
   }
   /* The exercise and the drill in one leaning picture */
-  .hl-twin {
+  .hone-step__twin {
     --stage: 204px;
     --mid: 40%;
     --shear: 22px;
@@ -22,7 +22,7 @@
     );
     --focus: var(--film-ink);
   }
-  .hl-twin > * {
+  .hone-step__twin > * {
     position: absolute;
     inset: 0;
     margin: 0;
@@ -32,33 +32,33 @@
     cursor: pointer;
     outline-offset: -10px;
   }
-  .hl-twin > .hl-twin__gym {
+  .hone-step__twin > .hone-step__gym {
     right: calc(100% - var(--mid) - var(--shear));
     padding: calc(var(--rise) + 10px) calc(var(--shear) * 2) 24px 14px;
     background: var(--film-ice);
     color: var(--film-ink);
     clip-path: polygon(0 0, 100% 0, calc(100% - var(--shear) * 2) 100%, 0 100%);
   }
-  .hl-twin > .hl-twin__gym--moves {
+  .hone-step__twin > .hone-step__gym--moves {
     padding: 0;
   }
-  .hl-twin__gym .hone-workouts__turntable {
+  .hone-step__gym .hone-workouts__turntable {
     --room-top: 34;
     --room-foot: 44;
     --room-right: 24;
   }
-  .hl-twin__gym > svg {
+  .hone-step__gym > svg {
     display: block;
     inline-size: 100%;
     block-size: 100%;
   }
-  .hl-twin > .hl-twin__ice {
+  .hone-step__twin > .hone-step__ice {
     left: calc(var(--mid) - var(--shear) + 5px);
     background: var(--hone-ice);
     clip-path: polygon(calc(var(--shear) * 2) 0, 100% 0, 100% 100%, 0 100%);
     --focus: var(--film);
   }
-  .hl-twin__ice > .hone-drills__still {
+  .hone-step__ice > .hone-drills__still {
     position: absolute;
     inset: 0;
     inline-size: auto;
@@ -67,7 +67,7 @@
     clip-path: none;
     background: none;
   }
-  .hl-twin__ice > .hone-drills__still > svg {
+  .hone-step__ice > .hone-drills__still > svg {
     --ground: var(--hone-ice);
     inset: 0;
     overflow: visible;
@@ -76,50 +76,50 @@
     transform: scale(1.12);
     transition: scale 420ms var(--ease);
   }
-  .hl-twin__gym > svg {
+  .hone-step__gym > svg {
     transition: translate 420ms var(--ease);
   }
   @media (hover: hover) {
-    .hl-twin__ice:hover svg {
+    .hone-step__ice:hover svg {
       scale: 1.05;
     }
-    .hl-twin__gym:hover svg {
+    .hone-step__gym:hover svg {
       translate: 0 -4px;
     }
   }
-  .hl-step__why {
+  .hone-step__why {
     margin: 0;
     color: var(--dim);
     font-weight: 650;
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
   }
-  .hl-step__say {
+  .hone-step__say {
     display: grid;
     gap: 6px;
     margin-block-start: 6px;
   }
-  .hl-step__say > p {
+  .hone-step__say > p {
     margin: 0;
     max-inline-size: 52ch;
     text-wrap: pretty;
   }
-  .hl-step__say > .hl-step__cue {
+  .hone-step__say > .hone-step__cue {
     font-weight: 700;
   }
-  .hl-step__go {
+  .hone-step__go {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     margin-block-start: 14px;
   }
-  .hl-step__go > * {
+  .hone-step__go > * {
     inline-size: 100%;
   }
-  .hl-step__go + .ui-foot {
+  .hone-step__go + .ui-foot {
     margin-block-start: 12px;
   }
-  .hl-step__line {
+  .hone-step__line {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -127,62 +127,62 @@
     inline-size: 100%;
     text-align: start;
   }
-  .hl-step__line > span,
-  .hl-step__line > b {
+  .hone-step__line > span,
+  .hone-step__line > b {
     display: flex;
     align-items: center;
     gap: 10px;
     min-inline-size: 0;
   }
-  .hl-step__line > b {
+  .hone-step__line > b {
     gap: 5px;
     white-space: nowrap;
   }
-  .hl-step__line svg {
+  .hone-step__line svg {
     flex: none;
   }
-  .hl-steps {
+  .hone-step__list {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: calc(var(--space) * 1.25);
     min-inline-size: 0;
   }
-  .hl-steps {
+  .hone-step__list {
     --on: var(--hone);
   }
   @container (inline-size >= 36rem) {
-    .hl-twin {
+    .hone-step__twin {
       --stage: 300px;
       --shear: 32px;
     }
-    .hl-twin__ice > .hone-drills__still > svg {
+    .hone-step__ice > .hone-drills__still > svg {
       transform: translateX(-3%);
     }
-    .hl-twin__gym .hone-workouts__turntable {
+    .hone-step__gym .hone-workouts__turntable {
       --room-top: 64;
     }
-    .hl-step__go {
+    .hone-step__go {
       display: flex;
       flex-wrap: wrap;
     }
-    .hl-step__go > * {
+    .hone-step__go > * {
       flex: 1 1 auto;
       inline-size: auto;
     }
-    .hl-step__go > :first-child {
+    .hone-step__go > :first-child {
       flex-grow: 3;
     }
-    .hl-step__line {
+    .hone-step__line {
       white-space: nowrap;
     }
   }
   @media (min-width: 68.75em) {
-    .hl-twin {
+    .hone-step__twin {
       --stage: clamp(240px, 100dvh - 600px, 400px);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .hl-twin svg {
+    .hone-step__twin svg {
       transition: none;
     }
   }
