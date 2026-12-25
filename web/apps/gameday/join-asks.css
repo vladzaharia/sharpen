@@ -1,0 +1,42 @@
+@layer screens {
+  .rally-asks {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-asks > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding-block: 14px;
+  }
+  .rally-asks > li:first-child {
+    padding-block-start: 4px;
+  }
+  .rally-asks > li + li {
+    border-block-start: 1px solid var(--rule, var(--line));
+  }
+  .rally-asks b {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .rally-asks small {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  /* The answer keeps the place of the two buttons, so the rows below stay. */
+  .rally-asks__do {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-block-size: var(--control-height, 48px);
+  }
+  .rally-asks__do > [role="status"] {
+    font-weight: 700;
+  }
+}

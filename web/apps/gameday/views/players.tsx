@@ -1,13 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
+import { UserPlus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
-import { Failure, Pending } from "../../../ui";
+import { Button, Failure, Pending } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
 import { PlayerReport } from "../../hone/player-report";
+import { useJoinAsks } from "../../join-requests";
 import { AddPlayer } from "../add-player";
 import { playersQuery, readFailure, retryRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
+import { JoinAsks } from "../join-asks";
 import { AddFirst, headcount, NoPlayers, Rail, RosterFrame } from "../roster";
 import { PlayerPage } from "../roster-player";
 import { TeamStrip } from "../season-goals";
@@ -26,6 +29,8 @@ export default function Players({ team, guild, today }: ViewProps) {
   const detail = usePageDetail("player");
   const form = usePageDetail("detail");
   const adding = form.value === "add";
+  const asking = form.value === "asks";
+  const asks = useJoinAsks(guild, team.id, online);
   const list = lookOf(team, true);
   const players = read.data?.groups.flatMap((group) => group.players) ?? [];
   const selected =
@@ -97,7 +102,22 @@ export default function Players({ team, guild, today }: ViewProps) {
           paint={count ? list.hero : "steel"}
           dress={!count}
           line={count > 0 && <p>{headcount(count)}</p>}
-          action={count > 0 && <AddFirst onAdd={add} />}
+          action={
+            (count > 0 || asks.waiting > 0) && (
+              <>
+                {asks.waiting > 0 && (
+                  <Button
+                    aria-haspopup="dialog"
+                    onClick={() => form.open("asks", { player: undefined })}
+                  >
+                    <UserPlus aria-hidden />
+                    {asks.waiting} asked to join
+                  </Button>
+                )}
+                {count > 0 && <AddFirst onAdd={add} />}
+              </>
+            )
+          }
         >
           {count ? (
             <>
@@ -113,6 +133,9 @@ export default function Players({ team, guild, today }: ViewProps) {
             <NoPlayers team={team.name} onAdd={add} />
           )}
         </RosterFrame>
+      )}
+      {asking && (
+        <JoinAsks asks={asks} timeZone={today.timeZone} onClose={form.close} />
       )}
       {adding && (
         <AddPlayer
