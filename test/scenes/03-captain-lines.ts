@@ -6,7 +6,7 @@ import { answers, club, type Person, TEAM } from "./club";
 import type { Scene } from "./scene";
 
 type Place = [slot: string, person: Person, position: string, rank?: number];
-const PLACES: Place[] = [
+export const PLACES: Place[] = [
   ["L1W1", "Hollander", "W"],
   ["L1C", "Dunlop", "C"],
   ["L1W2", "Shoresy", "W"],
@@ -18,7 +18,7 @@ const PLACES: Place[] = [
   ["P2L", "Hitch", "D"],
   ["G1", "Gaffney", "G"],
 ];
-const PLAYERS = PLACES.map(([, person]) => person);
+export const PLAYERS = PLACES.map(([, person]) => person);
 
 /** The lines as drawn, standing as the draft of this game. */
 const placed = (places: Place[]) => async (bench: Bench) => {
@@ -57,7 +57,7 @@ const posted = (places: Place[]) => (bench: Bench) =>
         );
   });
 
-const lines = (
+export const lines = (
   places = PLACES,
   ...adds: ((bench: Bench) => Promise<unknown>)[]
 ) =>
@@ -76,8 +76,9 @@ const lines = (
     ...adds,
     placed(places),
   );
-const open = (bench: Bench) => bench.pressDirect(id("lineup"), "Hollander");
-const swap = async (bench: Bench, one: string, two: string) => {
+export const open = (bench: Bench) =>
+  bench.pressDirect(id("lineup"), "Hollander");
+export const swap = async (bench: Bench, one: string, two: string) => {
   await bench.press(id("swap"), "Hollander");
   await bench.submit({ one, two }, "Hollander");
 };

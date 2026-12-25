@@ -619,13 +619,31 @@ const swapped = (noLines: NoLines) =>
     const roster = asShown(context, game, argOf(context));
     const from = chosen(context, "one").toUpperCase();
     const value = chosen(context, "two");
-    const to =
-      value === SPARE || value === SCRATCH ? value : value.toUpperCase();
+    const away = value === SPARE || value === SCRATCH;
+    const to = away ? value : value.toUpperCase();
     const one = roster.slots.find((s) => s.slot === from)?.personId;
     const two = roster.slots.find((s) => s.slot === to)?.personId;
     if (!one || from === to || sameSpot(from, to))
       throw new InputError(lineWords.pick);
-    moveSlot(sql, game.id, seat.personId, from, to, roster.revision, now);
+    const move = (a: string, b: string, revision = roster.revision) =>
+      moveSlot(sql, game.id, seat.personId, a, b, revision, now);
+    const bench = (slot: string) =>
+      slotKind(slot) === "scratch" ? SCRATCH : SPARE;
+    if (away) {
+      // Sent where they already are.
+      if (!onIce(from) && slotKind(from) !== "unplaced" && bench(from) === to)
+        throw new InputError(lineWords.pick);
+      move(from, to);
+    } else if (onIce(to) || !two) move(from, to);
+    // Only a place on the lines takes a player, so the one who stands there is the one moved.
+    else if (onIce(from)) move(to, from);
+    else {
+      const kinds = [slotKind(from), slotKind(to)];
+      if (kinds.includes("unplaced")) throw new InputError(lineWords.onLines);
+      if (kinds[0] === kinds[1]) throw new InputError(lineWords.pick);
+      const moved = move(from, bench(to));
+      move(to, bench(from), moved.revision);
+    }
     const who = named(sql, game.team_id);
     return sendOn(
       context,

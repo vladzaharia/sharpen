@@ -2336,6 +2336,7 @@ export const lineWords = {
   moved: (who: string, where: string) => `${who} moved to ${where}`,
   out: (who: string) => `${who} is not playing`,
   pick: "Choose two different places",
+  onLines: "One of the two has to be on the lines",
   takenOut: (who: string) => `${who} taken out`,
   delivered: "The lines are sent",
   updated: "The changes are sent",
