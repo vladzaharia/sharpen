@@ -186,7 +186,7 @@
     display: none;
   }
   /* Who scored: the goals over the plates, one place for each. */
-  .rally-goals {
+  .rally-wrap-up__strip {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
@@ -194,7 +194,7 @@
     padding: 0;
     list-style: none;
   }
-  .rally-goals button {
+  .rally-wrap-up__strip button {
     --plate: 2.375rem;
     display: grid;
     place-items: center;
@@ -207,34 +207,37 @@
     color: inherit;
     cursor: pointer;
   }
-  .rally-goals button[aria-current] {
+  .rally-wrap-up__strip button[aria-current] {
     border-block-end-color: var(--accent);
   }
   /* A named goal and a chosen player light up alike. */
-  .rally-goals .ui-plate:not([data-state="open"]),
-  .rally-goals ~ .rally-wrap-up__picks [aria-pressed="true"] .ui-plate {
+  .rally-wrap-up__strip .ui-plate:not([data-state="open"]),
+  .rally-wrap-up__strip
+    ~ .rally-wrap-up__picks
+    [aria-pressed="true"]
+    .ui-plate {
     --plate-face: var(--snow);
     --plate-ink: var(--ground);
   }
   /* By number, in columns: the last row stands under the first. */
-  .rally-goals ~ .rally-wrap-up__picks .ui-board__places {
+  .rally-wrap-up__strip ~ .rally-wrap-up__picks .ui-board__places {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
   }
-  .rally-goals ~ .rally-wrap-up__picks .ui-board__places > * {
+  .rally-wrap-up__strip ~ .rally-wrap-up__picks .ui-board__places > * {
     min-inline-size: 0;
   }
-  .rally-goals ~ .rally-wrap-up__picks .ui-board__name {
+  .rally-wrap-up__strip ~ .rally-wrap-up__picks .ui-board__name {
     overflow-wrap: anywhere;
   }
-  .rally-goals__nobody {
+  .rally-wrap-up__strip-nobody {
     inline-size: 100%;
     margin-block-start: 14px;
   }
-  .rally-goals__nobody[aria-pressed="true"] {
+  .rally-wrap-up__strip-nobody[aria-pressed="true"] {
     border-color: currentcolor;
   }
-  .rally-goals__refused {
+  .rally-wrap-up__strip-refused {
     flex: 1 0 100%;
     margin: 0;
     font-weight: 700;

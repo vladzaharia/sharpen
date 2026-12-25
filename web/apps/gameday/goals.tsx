@@ -305,7 +305,7 @@ function NameGoals({
       footer={
         <>
           {refused && (
-            <p className="rally-goals__refused" role="alert">
+            <p className="rally-wrap-up__strip-refused" role="alert">
               {refused}
             </p>
           )}
@@ -334,7 +334,7 @@ function NameGoals({
         </>
       }
     >
-      <ol className="rally-goals" aria-label="Goals" ref={board}>
+      <ol className="rally-wrap-up__strip" aria-label="Goals" ref={board}>
         {draft.map((one, index) => {
           const row = draftRow(one, names);
           return (
@@ -378,7 +378,7 @@ function NameGoals({
         />
       </div>
       <Button
-        className="rally-goals__nobody"
+        className="rally-wrap-up__strip-nobody"
         aria-pressed={
           helpers
             ? !goal?.assistIds.length
