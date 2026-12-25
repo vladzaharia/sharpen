@@ -198,7 +198,7 @@ final class AuthenticationTests: XCTestCase {
     }
 
     @MainActor
-    func testPageScriptCannotAuthorizeASettingsLink() async throws {
+    func testPageScriptCannotAuthorizeASettingsLink() throws {
         #if STRIDE
             let settings = product.root + "/settings"
         #else
@@ -224,15 +224,15 @@ final class AuthenticationTests: XCTestCase {
             </script>
             """
         let source = try XCTUnwrap(URL(string: next, relativeTo: product.home)?.absoluteURL)
-        let accepted = await withCheckedContinuation { done in
-            probe.clicked = { url in
-                XCTAssertEqual(url, target)
-                XCTAssertEqual(web.url, source)
-                SignInTap.consume(in: web, from: source, to: target) { done.resume(returning: $0) }
-            }
-            web.loadHTMLString(html, baseURL: product.publicURL(product.root))
+        var accepted: Bool?
+        probe.clicked = { url in
+            XCTAssertEqual(url, target)
+            XCTAssertEqual(web.url, source)
+            SignInTap.consume(in: web, from: source, to: target) { accepted = $0 }
         }
-        XCTAssertFalse(accepted)
+        web.loadHTMLString(html, baseURL: product.publicURL(product.root))
+        try until("The page's own click was never answered") { accepted != nil }
+        XCTAssertEqual(accepted, false)
     }
 
     func testSettingsLinkKeepsTheSameProductClubAndTeam() throws {
