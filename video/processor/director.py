@@ -14,8 +14,6 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from vision.iceplane import reproject_box
-
 HZ = 5
 US = 1_000_000
 STEP = US // HZ
@@ -31,6 +29,8 @@ DEFAULT_LENS = (0.0, 20.0, 0.0)
 Vec = tuple[float, float, float]
 Array = NDArray[np.float64]
 Observation = tuple[int, float, list[list[int]], bool]
+# Path to how many of its boxes showed: nothing, a striped shirt, gear, a plain shirt.
+Hints = dict[int, list[int]]
 
 
 def _number(value: object, low: float, high: float) -> bool:
@@ -77,7 +77,7 @@ class _Frame:
     def at_us(self) -> int:
         return round(self.at * US)
 
-    def spots(self, calibrated: bool = False) -> list[list[int | None]]:
+    def spots(self) -> list[list[int | None]]:
         # Keep all contacts, including those outside Auto's crop. Only materialize
         # the expanded wire format for one part at a time.
         spots: list[list[int | None]] = []
@@ -92,13 +92,11 @@ class _Frame:
                 None,
                 None,
                 mark.quality,
-                box[9] if len(box) == 10 else 0,
+                box[9] if len(box) >= 10 else 0,
                 int(mark.previous == 1),
                 0,
                 0,
             ]
-            if calibrated and len(box) == 10:
-                spot[5], spot[6] = reproject_box(x, y, w, h)
             if len(box) >= 9:
                 # Only the reading at this exposure belongs on the wire.
                 spot.extend((mark.previous, mark.following, box[7] if box[7] >= 0 else None))
@@ -396,7 +394,7 @@ def _confirm(track: _Track, prior: _Track | None) -> None:
     box = track.box
     _check(all(type(n) is int for n in box))
     back, ahead, number, quality = box[5:9]
-    color = box[9] if len(box) == 10 else 0
+    color = box[9] if len(box) >= 10 else 0
     _check(0 <= color <= 16)
     _check(0 <= back <= MAX_STEPS and 0 <= ahead <= MAX_STEPS)
     _check(-1 <= number <= 99 and 0 <= quality <= 2)
@@ -425,13 +423,18 @@ def _confirm(track: _Track, prior: _Track | None) -> None:
 
 
 def _measure(
-    frame: _Frame, sample: int, previous: dict[int, _Track], serial: int, camera: _Camera
+    frame: _Frame,
+    sample: int,
+    previous: dict[int, _Track],
+    serial: int,
+    camera: _Camera,
+    hints: Hints,
 ) -> tuple[dict[int, _Track], list[Vec], int]:
     current: dict[int, _Track] = {}
     points: list[Vec] = []
     at_us = frame.at_us
     for box in frame.tracks:
-        _check(isinstance(box, (list, tuple)) and len(box) in (5, 9, 10))
+        _check(isinstance(box, (list, tuple)) and len(box) in (5, 9, 10, 11))
         key, x, y, w, h = box[:5]
         _check(type(key) is int and key >= 0 and key not in current)
         _check(_number(x, 0, WIDTH) and _number(y, 0, HEIGHT))
@@ -463,6 +466,9 @@ def _measure(
             mark.local = serial
         current[key] = track
         frame.marks.append(mark)
+        if len(box) == 11:
+            _check(type(box[10]) is int and 0 <= box[10] <= 3)
+            hints.setdefault(mark.local, [0, 0, 0, 0])[box[10]] += 1
         if enhanced and not mark.quality:
             continue
         yaw, pitch = camera.angles(sx, sy - h * 0.34)
@@ -482,8 +488,7 @@ def direct_replay(
     dest: Path,
     *,
     pano: bool,
-    planes: frozenset[int] = frozenset(),
-) -> None:
+) -> Hints:
     """Attach local 5 Hz maps for verified 2:1 Pano parts only.
 
     Mark flat fallback parts with plain=True. Supply only the selected master
@@ -492,7 +497,7 @@ def direct_replay(
     _check(type(pano) is bool)
     if not pano:
         index.pop("lens", None)
-        return
+        return {}
     offsets, frames, stamps = _timeline(index, observations)
     lens = index.get("lens", DEFAULT_LENS)
     camera = _Camera(lens)
@@ -500,6 +505,7 @@ def direct_replay(
     # gaps, empty detections and source changes still break the shot.
     plan = np.empty((len(frames), 4), dtype=np.float64)
     previous: dict[int, _Track] = {}
+    hints: Hints = {}
     shot = serial = 0
     for i, frame in enumerate(frames):
         if frame is None or frame.cut:
@@ -513,7 +519,7 @@ def direct_replay(
         if frame is None:
             plan[i] = camera.yaw, camera.pitch, camera.wide, 0
             continue
-        previous, points, serial = _measure(frame, i, previous, serial, camera)
+        previous, points, serial = _measure(frame, i, previous, serial, camera, hints)
         plan[i] = _target(camera, points)
     _smooth(plan[shot:])
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -531,7 +537,7 @@ def direct_replay(
             yaw, pitch, fov, score = plan[i]
             pose = camera.bound(float(yaw), float(pitch), float(fov))
             frame = frames[i]
-            spots = frame.spots(frame.source in planes) if frame else None
+            spots = frame.spots() if frame else None
             ticks.append([*(round(n, 2) for n in pose), int(score), spots])
             if timed:
                 ticks[-1].append(stamps[i])
@@ -539,3 +545,4 @@ def direct_replay(
         _check(len(data) <= 512 * 1024)
         (dest / f"{part}.json").write_bytes(data)
     index["lens"] = list(lens)
+    return hints

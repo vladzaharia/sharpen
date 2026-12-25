@@ -17,7 +17,7 @@ from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
 from vision import numbers
 
-from . import cache, evidence, stills, weights
+from . import cache, evidence, game_record, stills, weights
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -65,6 +65,17 @@ def _scout_until(
     return deadline - _DELIVERY - 2 * context_seconds(job, [*retained, current])
 
 
+def _record(job: Record, archive: OwnArchive, replay: Record) -> None:
+    """Make the record beside the replay's maps, for the team's own mapped replays."""
+    if not own_replay(job) or "lens" not in replay:
+        return
+    try:
+        of = {**evidence.versions(True), **weights.ran()}
+    except Exception:  # noqa: BLE001 - the replay and review stand without them
+        of = {}
+    archive.record = game_record.write(replay, archive.dest, archive.rink, of, archive.hints)
+
+
 def _candidates(
     job: Record,
     scope: Scope,
@@ -99,6 +110,9 @@ def _candidates(
         options["coverage"] = "full"
         if job["recording"]["view"] == "pano":
             options["providerStart"] = len(job["feeds"])
+    # The record of the game is for the team's own film alone.
+    if pano and own_replay(job):
+        archive.rink = game_record.find_rink(job, inputs, pano)
     if whole:
         # A mixed job can have unmarked 2:1 uploads. Only cameras known to
         # show the whole rink may use native panorama detection.
@@ -152,6 +166,8 @@ def _run(
         job, scope, raw, work, usage, gate, inputs, pano, observations, archive, deadline
     )
     archive.direct(pano, observations)
+    if archive.index:
+        _record(job, archive, archive.index)
     seen = set()
     for clip in candidates:
         eligible(clip)  # validates id and clock, quality remains the reviewer's decision
@@ -197,8 +213,10 @@ def _run(
         replay, sources = archive.index, archive.sources
     else:
         replay, sources = deliver(
-            inputs, job, clips, out / "replay", pano, observations, archive.planes
+            inputs, job, clips, out / "replay", pano, observations, archive.hints
         )
+        if replay is not None:
+            _record(job, archive, replay)
     moments: list[Record] = []
     paths: list[PuckPath] = []
     if replay is not None:
@@ -235,6 +253,7 @@ def _run(
         "cache": cached > 0,
         **({"cachedClips": cached} if cached else {}),
         **({"replay": replay} if replay else {}),
+        **archive.record,
         **({"stills": pictured} if pictured else {}),
         **kept,
         **usage.counters(),
@@ -280,6 +299,7 @@ def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Recor
         "error": code if re.fullmatch("[a-z_]{1,64}", code) else "processing_failed",
         "committed": usage.committed,
         **({"replay": archive.index} if archive.index else {}),
+        **(archive.record if archive.index else {}),
         "uncertain": usage.uncertain,
         **usage.counters(),
     }

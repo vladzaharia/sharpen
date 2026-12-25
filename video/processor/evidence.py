@@ -65,7 +65,7 @@ def versions(watched: bool) -> Record:
         "rules": _code(
             *(
                 p
-                for folder in (see, read, Path(__file__).parent)
+                for folder in (see, see / "record", read, Path(__file__).parent)
                 for p in sorted(folder.glob("*.py"))
             )
         ),

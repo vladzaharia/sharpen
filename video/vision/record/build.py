@@ -17,8 +17,6 @@ from .form import (
     RATE,
     Head,
     Made,
-    PathMinute,
-    PathRow,
     RinkForm,
     check_parts,
     made,
@@ -29,6 +27,7 @@ from .form import (
 )
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
+from .paths import paths
 from .shifts import shifts
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
@@ -57,17 +56,6 @@ def _rink(rink: Rink) -> RinkForm:
     }
 
 
-def _paths(places: list[list[PathMinute]]) -> list[PathRow]:
-    """Every path with what is told of it so far: when it is there."""
-    spans: dict[int, list[int]] = {}
-    for minute, rows in enumerate(places):
-        for row in rows:
-            first = minute * 60 * RATE + row["from"]
-            span = spans.setdefault(row["id"], [first, first])
-            span[1] = first + len(row["how"]) - 1
-    return [(ident, "unknown", 0, None, 0, a, b) for ident, (a, b) in sorted(spans.items())]
-
-
 def build(
     index: Record,
     folder: Path,
@@ -88,6 +76,7 @@ def build(
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
     places = place_rows(moments, rink)
+    rows, sides = paths(looks, places, hints, rink.sheet.length, rink.sheet.width)
     out = folder / "record"
     parts: dict[str, Made] = {}
     packed: dict[str, list[bytes]] = {}
@@ -99,14 +88,15 @@ def build(
     add("places", places, {})
     after = {"places": parts["places"]["make"]}
     add("movement", move_rows(moments), after)
-    paths = _paths(places)
-    add("paths", [paths], after)
+    add("paths", [rows], after)
     length, width = rink.sheet.length, rink.sheet.width
-    whole, numbers = shifts(looks, places, paths, reads, length, width, closed)
+    whole, numbers = shifts(looks, places, rows, reads, length, width, closed)
     # Other readings, or somebody forgotten, make other shifts of the same paths.
     asked = json.dumps([sorted(reads.items()), sorted(closed)])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
     add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told)
+    # clock: write "clock" here, from the places.
+    # puck: write "puck" here, after the clock.
     camera = rink.camera
     head: Head = {
         "v": 1,
@@ -125,7 +115,7 @@ def build(
             "roll": camera.roll,
             "off": 1.0,
         },
-        "sides": {"a": None, "b": None},
+        "sides": {"a": sides["a"], "b": sides["b"]},
         "parts": parts,
     }
     # Nothing is written that a reader would refuse.
