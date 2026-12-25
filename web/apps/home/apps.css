@@ -283,11 +283,7 @@
   .home-apps__hem:is([data-count="1"], [data-count="2"]) {
     --up: 1.3;
   }
-  /* Nobody knows yet how many there are: only their room. */
-  .home-apps__hem[data-count="0"] {
-    visibility: hidden;
-  }
-  .home-apps__hem:not([data-bare])::before {
+  .home-apps__hem:not([data-stitched])::before {
     content: "";
     position: absolute;
     inset: -5px 0;
@@ -409,24 +405,25 @@
     }
   }
   /* No apps, or none that loaded: only the stitching where the stripes go. */
-  .home-apps__hem[data-bare] {
-    --h: 30px;
-
+  .home-apps__hem[data-stitched] {
     pointer-events: none;
   }
-  .home-apps .home-apps__hem[data-bare] .home-apps__stripe {
+  .home-apps__hem[data-bare] {
+    --h: 30px;
+  }
+  .home-apps .home-apps__hem[data-stitched] .home-apps__stripe {
     margin-block-end: 5px;
     background: none;
   }
-  .home-apps__hem[data-bare] .home-apps__stripe::before,
-  .home-apps__hem[data-bare] .home-apps__stripe::after {
+  .home-apps__hem[data-stitched] .home-apps__stripe::before,
+  .home-apps__hem[data-stitched] .home-apps__stripe::after {
     content: "";
     position: absolute;
     inset: 1px 0 auto;
     border-block-start: 2px dashed var(--thread-ink);
     opacity: 0.4;
   }
-  .home-apps__hem[data-bare] .home-apps__stripe::after {
+  .home-apps__hem[data-stitched] .home-apps__stripe::after {
     inset: auto 0 1px;
   }
   .home-apps__page[data-busy] .home-apps__hem[data-bare] {
