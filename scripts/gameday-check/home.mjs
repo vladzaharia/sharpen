@@ -143,18 +143,21 @@ export async function run(h, size) {
       Promise.allSettled(node.getAnimations().map((a) => a.finished)),
     );
     const box = await receipt.boundingBox();
-    const dock = await t.page
-      .getByRole("button", { name: "Cancel game" })
-      .boundingBox();
+    // Cancel game is behind More, in the side of the game's page.
+    const more = t.page
+      .locator(".rally-day__pane")
+      .getByRole("button", { name: "More", exact: true });
+    const dock = await more.boundingBox();
     assert.ok(
       // On top of the actions, or beside them where the receipt is narrow.
       box.y + box.height <= dock.y ||
         box.x + box.width <= dock.x ||
         dock.x + dock.width <= box.x,
-      "Game saved leaves Cancel game reachable",
+      "Game saved leaves More reachable",
     );
     await shot(t, "edit-game-saved");
-    await t.page.getByRole("button", { name: "Cancel game" }).click();
+    await more.click();
+    await t.page.getByRole("menuitem", { name: "Cancel game" }).click();
     const confirm = t.page.getByRole("dialog", {
       name: "Cancel this game?",
     });
@@ -287,7 +290,11 @@ export async function run(h, size) {
       { action: "game-edit", gameId: "g2", time: "19:15" },
     );
     await edit.waitFor({ state: "detached" });
-    await t.page.getByRole("button", { name: "Cancel game" }).click();
+    await t.page
+      .locator(".rally-day__pane")
+      .getByRole("button", { name: "More", exact: true })
+      .click();
+    await t.page.getByRole("menuitem", { name: "Cancel game" }).click();
     const confirm = t.page.getByRole("dialog", { name: "Cancel this game?" });
     await shot(t, "cancel-game-row");
     const cancelled = await t.written(() =>

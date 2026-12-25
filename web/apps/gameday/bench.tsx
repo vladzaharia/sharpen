@@ -1,5 +1,12 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, CloudOff, Ellipsis, MapPin } from "lucide-react";
+import {
+  CalendarDays,
+  CloudOff,
+  Ellipsis,
+  Info,
+  MapPin,
+  Pencil,
+} from "lucide-react";
 import {
   type CSSProperties,
   createContext,
@@ -13,6 +20,8 @@ import {
   Actions,
   Block,
   Climb,
+  Menu,
+  MenuItem,
   Poster,
   Stack,
   Sweater,
@@ -23,7 +32,7 @@ import { shortDay } from "../../../src/core/game-clock";
 import { DetailsPlace, Place } from "../../shell/place";
 import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { stamp } from "../../team/format";
+import { plural, stamp } from "../../team/format";
 import { Button } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { useTell } from "../frame";
@@ -35,7 +44,12 @@ import { firstName } from "./day/words";
 import dayStyles from "./day.css?url";
 import { DockStatus } from "./dock";
 import type { ScreenProps } from "./frame";
-import { useGameActions } from "./game-actions";
+import {
+  AddGameSheet,
+  CancelGameDialog,
+  EditGameSheet,
+  useGameActions,
+} from "./game-actions";
 import { gameLink } from "./game-links";
 import type { DayGame } from "./jobs";
 import { answerPhrase, conflictWords } from "./lineup-model";
@@ -145,6 +159,65 @@ export function BenchDetails() {
   );
 }
 
+/** The game's further ways out in one row of small actions; what is rare or final is behind More. */
+function GameMenu({
+  props: { game, online },
+  own,
+  children,
+  onOpen,
+}: {
+  props: ScreenProps;
+  own: boolean;
+  children?: ReactNode;
+  onOpen: (layer: GameLayer) => void;
+}) {
+  const link = gameLink(
+    useSearch({ strict: false }),
+    useWorkspace().guild,
+    game,
+    "game",
+  );
+  const off = game.status === "cancelled" || game.status === "postponed";
+  return (
+    <Actions>
+      {children}
+      {!own && (
+        <Link className={ACTION} {...link}>
+          {inAction(<Info aria-hidden />, "Game details")}
+        </Link>
+      )}
+      {!off && (
+        <Action
+          sign={<Pencil aria-hidden />}
+          disabled={!online}
+          aria-haspopup="dialog"
+          onClick={() => onOpen("edit")}
+        >
+          Edit game
+        </Action>
+      )}
+      <Menu
+        label="More"
+        trigger={<Action sign={<Ellipsis aria-hidden />}>More</Action>}
+      >
+        <MenuItem disabled={!online} onClick={() => onOpen("add")}>
+          Add game
+        </MenuItem>
+        {!off && (
+          <MenuItem
+            destructive
+            disabled={!online}
+            onClick={() => onOpen("cancel")}
+          >
+            Cancel game
+          </MenuItem>
+        )}
+      </Menu>
+    </Actions>
+  );
+}
+type GameLayer = "edit" | "add" | "cancel";
+
 /** A page at the bench: what it is about fills the ice, the rest is in the side pane, or with
  * `full` behind "Details". */
 export function BenchPage({
@@ -176,23 +249,24 @@ export function BenchPage({
 }) {
   const { game } = props;
   const { guild: guildId } = useWorkspace();
-  const to = useTabLink(props);
-  const actions = useGameActions(props);
   const alerts = useGameAlerts(props);
   const [details, setDetails] = useState(false);
   const hide = () => setDetails(false);
+  const [layer, setLayer] = useState<GameLayer>();
+  const shut = () => setLayer(undefined);
   const pane = (
     <div className="rally-day__pane rally-roll__side">
       {side}
-      <div className="rally-day__menu">
+      <GameMenu
+        props={props}
+        own={own}
+        onOpen={(next) => {
+          hide();
+          setLayer(next);
+        }}
+      >
         {menu}
-        {!own && (
-          <Link className="button button--secondary" {...to("game")}>
-            Game details
-          </Link>
-        )}
-        {actions.menu(hide)}
-      </div>
+      </GameMenu>
     </div>
   );
   useTell({ team: game.team ? { ...game.team, guildId } : undefined });
@@ -218,13 +292,21 @@ export function BenchPage({
         </Touches>
       ) : (
         details && (
-          <Task title="Details" paint="black" onClose={hide}>
+          <Task title="Details" paint="snow" onClose={hide}>
             {pane}
           </Task>
         )
       )}
       {alerts.sheet}
-      {actions.layers}
+      {layer === "edit" && (
+        <EditGameSheet game={game} send={props.sendInOrder} onClose={shut} />
+      )}
+      {layer === "cancel" && (
+        <CancelGameDialog game={game} send={props.sendInOrder} onClose={shut} />
+      )}
+      {layer === "add" && (
+        <AddGameSheet guild={guildId} teamId={game.teamId} onClose={shut} />
+      )}
       {layers}
     </div>
   );
@@ -338,11 +420,18 @@ export function Queue({ props }: { props: ScreenProps }) {
   );
 }
 
-/** A number whose last change still waits on this device. */
-export const Unsent = ({ count }: { count: number }) =>
+/** Who took the roll call. */
+export const rollCallBy = (by?: string | null) =>
+  by ? `Roll call by ${by}` : "Roll call done";
+
+/** Marks that are still on this device only. */
+export const Unsent = ({ count, online }: { count: number; online: boolean }) =>
   count > 0 && (
     <span className="rally-roll__unsent">
-      <CloudOff aria-hidden /> {count} to send
+      <CloudOff aria-hidden />{" "}
+      {online
+        ? `Sending ${plural(count, "mark")}`
+        : `${plural(count, "mark")} ${count === 1 ? "waits" : "wait"} for a signal`}
     </span>
   );
 
