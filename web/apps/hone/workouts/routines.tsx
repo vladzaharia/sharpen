@@ -1,16 +1,13 @@
-import { Ellipsis, Plus, SquarePen, Trash2 } from "lucide-react";
+import { Play, Plus, SquarePen, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   Action,
   Actions,
+  AddButton,
   Button,
   ConfirmDialog,
   Foot,
   Group,
-  IconButton,
-  ListRow,
-  Menu,
-  MenuItem,
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
@@ -25,7 +22,15 @@ import { Gone } from "../../../shell/gone";
 import { plural } from "../../../team/format";
 import { Failure } from "../../../ui";
 import { MovingLine, StillRow } from "../away/moving";
-import { idsOf, linesOf, ofRoutine, ROW, type Room, strong } from "./model";
+import {
+  idsOf,
+  linesOf,
+  ofKey,
+  ofRoutine,
+  ROW,
+  type Room,
+  strong,
+} from "./model";
 import {
   Beside,
   LineRow,
@@ -35,6 +40,7 @@ import {
   Scale,
   Start,
   Watch,
+  WorkoutRow,
 } from "./parts";
 import { Stopped } from "./workouts";
 
@@ -60,11 +66,10 @@ function useDelete({ send, busy }: Room, gone?: () => void) {
         onClose={close}
         onConfirm={async () => {
           fail(false);
-          const ok = await send({
-            op: "workout",
-            move: "delete-routine",
-            id: asked.id,
-          });
+          const ok = await send(
+            { op: "workout", move: "delete-routine", id: asked.id },
+            { inlineFailure: true },
+          );
           if (!ok) return fail(true);
           close();
           gone?.();
@@ -76,57 +81,136 @@ function useDelete({ send, busy }: Room, gone?: () => void) {
   };
 }
 
+/** Starts one, and keeps in mind that it did not. */
+function useBegin({ send }: Room, id: string) {
+  const [refused, refuse] = useState(false);
+  const begin = async () => {
+    refuse(false);
+    const ok = await send(
+      { op: "workout", move: "use-routine", id },
+      { inlineFailure: true },
+    );
+    refuse(!ok);
+    return ok;
+  };
+  return { refused, begin };
+}
+
+/** A routine as a poster, with what can be done with it. */
+function Card({
+  item,
+  remove,
+  ...room
+}: Room & { item: SavedWorkout; remove: () => void }) {
+  const { state, busy, open, editRoutine } = room;
+  const { refused, begin } = useBegin(room, item.id);
+  const { active } = state;
+  const start = async () => {
+    if (active || (await begin())) open("active");
+  };
+  return (
+    <li>
+      <article className="hone-workouts__card" aria-label={item.name}>
+        <button
+          type="button"
+          className="hone-workouts__poster"
+          onClick={() => open(`routine-${item.id}`)}
+        >
+          <span className="hone-workouts__bodies">
+            <StillRow ids={idsOf(item)} />
+          </span>
+          <span className="hone-workouts__words">
+            <b>{item.name}</b>
+            <small>{ofRoutine(item).minutes} min</small>
+          </span>
+        </button>
+        {refused && !active && <Failure error="Not started." retry={start} />}
+        <footer className="hone-workouts__does">
+          <Button
+            variant="quiet"
+            className="hone-workouts__go"
+            disabled={busy}
+            onClick={start}
+            aria-label={
+              active
+                ? `Resume ${active.sheet?.name ?? "workout"}`
+                : `Start ${item.name}`
+            }
+          >
+            <Play aria-hidden />
+            {active ? "Resume" : "Start"}
+          </Button>
+          <Button
+            variant="quiet"
+            disabled={busy}
+            onClick={() => editRoutine(item, item.id)}
+            aria-label={`Edit ${item.name}`}
+          >
+            <SquarePen aria-hidden />
+            Edit
+          </Button>
+          <Button
+            variant="quiet"
+            disabled={busy}
+            onClick={remove}
+            aria-label={`Delete ${item.name}`}
+          >
+            <Trash2 aria-hidden />
+            Delete
+          </Button>
+        </footer>
+      </article>
+    </li>
+  );
+}
+
+/** Workouts that make a good first draft of a routine. */
+const drafts = [
+  "lateral-drive",
+  "stride-strength",
+  "forecheck-feet",
+  "edge-control",
+].flatMap((id) => ofKey(id) ?? []);
+
 export function Routines(room: Room) {
   const { state, busy, open, back, browse, editRoutine } = room;
   const remove = useDelete(room);
   const saved = state.routines ?? [];
+  const full = saved.length >= limits.routines;
   const add = () => editRoutine({ name: "", lines: [] });
   const resume = state.active && (
-    <>
+    <Foot>
       <Stopped active={state.active} />
       <Start {...{ state, busy, open }} begin={async () => true} />
-    </>
+    </Foot>
   );
-  const first = saved[0];
-  return (
-    <Place
-      title={HERE}
-      {...{ back, busy, browse }}
-      fact={
-        first ? (
-          <>
-            {saved.length} of {limits.routines}
-          </>
-        ) : undefined
-      }
-      field={
-        first ? (
-          <>
-            <MovingLine
-              key={first.id}
-              ids={idsOf(first)}
-              className="hone-workouts__line--bare"
+  // Nothing begun here could be saved once the list is full.
+  const more = !full && (
+    <Beside of="Workouts" title={HERE}>
+      <Group name="Start from a workout">
+        <RowList label="Start from a workout" cells={ROW}>
+          {drafts.map((work) => (
+            <WorkoutRow
+              key={work.id}
+              work={work}
+              open={() => editRoutine(work.sheet)}
             />
-            {resume && <Foot>{resume}</Foot>}
-            <Foot>
-              <Button
-                variant={state.active ? undefined : "primary"}
-                size="big"
-                wide
-                disabled={busy || saved.length >= limits.routines}
-                onClick={add}
-              >
-                <Plus aria-hidden />
-                New routine
-              </Button>
-            </Foot>
-          </>
-        ) : (
+          ))}
+        </RowList>
+      </Group>
+    </Beside>
+  );
+  if (!saved.length)
+    return (
+      <Place
+        title={HERE}
+        {...{ back, busy, browse }}
+        field={
           <>
-            {resume && <Foot>{resume}</Foot>}
+            {resume}
             <Nobody
-              ids={["split-squat", "side-plank", "bridge"]}
-              lines={["No saved", "routines"]}
+              ids={["split-squat", "bird-dog", "squat"]}
+              lines={["Nothing", "saved yet"]}
             >
               <Button
                 variant={state.active ? undefined : "primary"}
@@ -140,58 +224,35 @@ export function Routines(room: Room) {
               </Button>
             </Nobody>
           </>
-        )
+        }
+      >
+        {more}
+      </Place>
+    );
+  return (
+    <Place
+      title={HERE}
+      {...{ back, busy, browse }}
+      low
+      fact={
+        <span className="hone-workouts__count">
+          {saved.length}
+          <span> of {limits.routines}</span>
+        </span>
+      }
+      action={
+        <AddButton variant="primary" disabled={busy || full} onClick={add}>
+          New
+        </AddButton>
       }
     >
-      {first && (
-        <Beside of="Workouts" title={HERE}>
-          <RowList label={HERE} cells={{ ...ROW, last: true }}>
-            {saved.map((r) => {
-              const work = ofRoutine(r);
-              return (
-                <ListRow
-                  key={r.id}
-                  item={r.id}
-                  className="hone-workouts__row hone-workouts__row--line hone-workouts__row--menu"
-                  open={
-                    <button
-                      type="button"
-                      onClick={() => open(`routine-${r.id}`)}
-                    />
-                  }
-                  lead={
-                    <span className="hone-workouts__pic hone-workouts__pic--line">
-                      <StillRow ids={idsOf(r)} />
-                    </span>
-                  }
-                  name={r.name}
-                  meta={plural(r.lines.length, "exercise")}
-                  fact={`${work.minutes} min`}
-                  menu={
-                    <Menu
-                      label={r.name}
-                      trigger={
-                        <IconButton
-                          variant="quiet"
-                          label={`Actions for ${r.name}`}
-                          disabled={busy}
-                        >
-                          <Ellipsis size={18} aria-hidden />
-                        </IconButton>
-                      }
-                    >
-                      <MenuItem destructive onClick={() => remove.ask(r)}>
-                        <Trash2 size={18} aria-hidden />
-                        Delete
-                      </MenuItem>
-                    </Menu>
-                  }
-                />
-              );
-            })}
-          </RowList>
-        </Beside>
-      )}
+      {resume}
+      <ol className="hone-workouts__cards" aria-label={HERE}>
+        {saved.map((r) => (
+          <Card key={r.id} {...room} item={r} remove={() => remove.ask(r)} />
+        ))}
+      </ol>
+      {more}
       {remove.dialog}
     </Place>
   );
@@ -203,21 +264,11 @@ export function RoutinePage({
   leave,
   ...room
 }: Room & { item: SavedWorkout; leave: () => void }) {
-  const { state, busy, open, back, browse, send, editRoutine } = room;
+  const { state, busy, open, back, browse, editRoutine } = room;
   const remove = useDelete(room, leave);
-  const [refused, refuse] = useState(false);
+  const { refused, begin } = useBegin(room, item.id);
   const work = ofRoutine(item);
   const unit = state.unit ?? DEFAULT_LOAD_UNIT;
-  const begin = async () => {
-    refuse(false);
-    const ok = await send({
-      op: "workout",
-      move: "use-routine",
-      id: item.id,
-    });
-    refuse(!ok);
-    return ok;
-  };
   return (
     <Place
       title="Routine"
