@@ -17,7 +17,16 @@ import {
 } from "../duties";
 import { applyDutyPick, dutyVersion } from "../duties-discord";
 import { seated } from "../waitlist";
-import { allowed, gid, nowSeconds, partView, picked, show, when } from "./part";
+import {
+  allowed,
+  gid,
+  isOpen,
+  nowSeconds,
+  partView,
+  picked,
+  show,
+  when,
+} from "./part";
 
 const isDuty = (value: string): value is Duty =>
   (DUTIES as readonly string[]).includes(value);
@@ -43,7 +52,9 @@ export function dutiesView(
   const open = on.find((duty) => !held.get(duty) && !skipped.includes(duty));
   const shown = focus && on.includes(focus) ? focus : open;
   const picks: ReturnType<typeof pick>[] = [];
-  if (shown) {
+  // Nothing is picked for a game that has started or is off.
+  const live = isOpen(game, nowSeconds());
+  if (live && shown) {
     const current = held.get(shown);
     const version = dutyVersion(sql, game.id, shown);
     const turns = dutyTurns(sql, game.team_id, {
@@ -78,7 +89,7 @@ export function dutiesView(
       );
   }
   const others = on.filter((duty) => duty !== shown);
-  if (others.length)
+  if (live && others.length)
     picks.push(
       pick(
         gid(game.id, "duty"),
@@ -91,9 +102,10 @@ export function dutiesView(
         })),
       ),
     );
-  const head = open
-    ? dutyWords.nobody(DUTY_NAMES[open].toLowerCase(), when(game))
-    : dutyWords.head(when(game));
+  const head =
+    live && open
+      ? dutyWords.nobody(DUTY_NAMES[open].toLowerCase(), when(game))
+      : dutyWords.head(when(game));
   return partView(context, game, "duties", {
     done,
     mark,
