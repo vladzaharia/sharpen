@@ -1949,6 +1949,13 @@ onGameMerged(
   },
   { tables: ["person_messages"] },
 );
+onGameMerged(
+  "clip_sends",
+  (sql, from, to) => {
+    sql.exec("UPDATE clip_sends SET game_id = ? WHERE game_id = ?", to, from);
+  },
+  { tables: ["clip_sends"] },
+);
 // Queued messages for the absorbed game are renamed to the survivor's id; where that id is already queued, the survivor's stays.
 onGameMerged("notices", (sql, from, to) => {
   for (const prefix of ["game", "lineup", "ca"]) {
