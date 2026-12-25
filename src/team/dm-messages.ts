@@ -383,8 +383,15 @@ export function answeredForMessage(
   const said = by
     ? `${escapeMarkdown(by.name)} marked you ${status} for`
     : `${waits || STATES[status][1].replace("You", "you")} for`;
+  const lead = `${name(cut(game.team_name, 20))}: ${said} ${dayClock(game.starts_at, game.time_zone)}`;
+  const versus = game.opponent ? `vs ${name(game.opponent)}` : "";
+  const line = [lead, versus].filter(Boolean).join(" ");
+  // A first line holds 60 characters: what does not fit stands under it.
+  const fits = line.length <= 60;
+  const under = [!fits && versus, by && waits].filter(Boolean).join(", ");
   return sentence({
-    say: `${name(cut(game.team_name, 20))}: ${said} ${dayClock(game.starts_at, game.time_zone)}${game.opponent ? ` vs ${name(game.opponent)}` : ""}${by && waits ? `, ${waits}` : ""}`,
+    say: fits ? line : lead,
+    ...(under && { note: under }),
     ...(answers.length && { buttons: answers as unknown as Buttons }),
   });
 }

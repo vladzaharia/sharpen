@@ -668,7 +668,9 @@ describe("Answered for you", () => {
     const id = await wait();
     expect(id).toContain(`game:${into}:answered:`);
     expect(await ready(id)).toBe("send");
-    expect(await messageOf(id)).toContain(`<t:${GAME + 900}:f>`);
+    expect(await messageOf(id)).toContain(
+      dayClock(GAME + 900, "America/Los_Angeles"),
+    );
   });
 
   it("keeps nothing for a message that is gone", async () => {
@@ -847,7 +849,9 @@ describe("delivery", () => {
       JSON.stringify(c.body).includes("marked you in"),
     );
     expect(told).toHaveLength(1);
-    expect(JSON.stringify(told[0]?.body)).toContain(`<t:${start + 1800}:f>`);
+    expect(JSON.stringify(told[0]?.body)).toContain(
+      dayClock(start + 1800, "America/Los_Angeles"),
+    );
     expect(
       await inServer(
         (core) => [...core.storage.kv.list({ prefix: "answered-for:" })].length,
@@ -888,7 +892,7 @@ describe("delivery", () => {
       ).deliverNotices();
     });
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]).toContain(`<t:${start + 1800}:f>`);
+    expect(bodies[0]).toContain(dayClock(start + 1800, "America/Los_Angeles"));
   });
 
   it("drops a blocked DM without retrying and skips the player afterwards", async () => {

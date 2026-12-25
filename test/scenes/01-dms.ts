@@ -39,6 +39,8 @@ const scenes: Scene[] = [
     page: "01",
     title: "Hollander answers for Moreau",
     ...stored(two, async (bench) => {
+      await answers({ Moreau: "out" })(bench);
+      await answers({ Moreau: "in" }, "hawks")(bench);
       await bench.inServer((core) => {
         queueAnsweredFor(
           core,
@@ -51,6 +53,11 @@ const scenes: Scene[] = [
       });
       bench.at("2026-12-16T19:40");
       await bench.alarm();
+      const told = bench.out.findLast((out) =>
+        JSON.stringify(out.message).includes("marked you"),
+      );
+      if (!told) throw new Error("Moreau was not told");
+      return told;
     }),
   },
   {
