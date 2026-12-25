@@ -617,7 +617,12 @@
       gap: 6px;
     }
     .grind-bench .ui-stack__inside:has(.grind-bench__walkin) {
-      padding-block-end: calc(100cqi * var(--tan) + 2px);
+      padding-block-end: calc(
+        100cqi *
+        var(--tan) +
+        2px +
+        var(--th-edge-h, 0px)
+      );
     }
     .grind-bench__walkin .grind-bench__who {
       padding: 0;
