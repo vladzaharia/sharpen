@@ -195,7 +195,7 @@ describe("discipline messages", () => {
     const raised = await alerts();
     expect(raised.map((a) => a.kind)).toEqual(["suspension"]);
     expect(raised[0]?.title).toContain("Pat");
-    expect(raised[0]?.title).toContain("suspended 3 games");
+    expect(raised[0]?.title).toContain("suspended for 3 games");
     const first = await dms();
     expect(first.filter((n) => n.id.startsWith("disc:s1:"))).toHaveLength(1);
     expect(first.find((n) => n.id.startsWith("disc:"))?.user_id).toBe(pat);
@@ -247,14 +247,14 @@ describe("discipline messages", () => {
     await inServer((_, sql) =>
       sql.exec(
         `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{"penalties":[]}', 'open', 0)`,
         g,
       ),
     );
     await detect();
     await detect();
     const [alert] = await alerts();
-    expect(alert?.title).toContain("Suspension likely");
+    expect(alert?.title).toContain("may miss");
     expect(await dms()).toEqual([]);
     expect(await alerts()).toHaveLength(1);
   });
@@ -347,7 +347,7 @@ describe("discipline messages", () => {
         ),
       );
       expect(reply).toContain("This warning changed");
-      expect(reply).toContain("Suspension likely");
+      expect(reply).toContain("may miss");
       expect(reply).toContain(`tm:alert:${ref}:dismiss:1`);
     }
     expect(await stored()).toEqual({ warning: "open" });
@@ -410,7 +410,7 @@ describe("discipline messages", () => {
     await inServer((_, sql) =>
       sql.exec(
         `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{"penalties":[]}', 'open', 0)`,
         g,
       ),
     );
@@ -531,8 +531,8 @@ describe("discipline messages", () => {
     await detect();
     const pen = (await alerts()).filter((a) => a.kind === "penalty-check");
     expect(pen).toHaveLength(2);
-    expect(pen.map((a) => a.title).join("|")).toContain("Unlinked penalty");
-    expect(pen.map((a) => a.title).join("|")).toContain("Penalty to check");
+    expect(pen.map((a) => a.title).join("|")).toContain("a penalty on P. Smith, and nobody here matches");
+    expect(pen.map((a) => a.title).join("|")).toContain("has a penalty to check");
   });
 
   it("records an appeal from the player's message, and says when the deadline has passed", async () => {
@@ -559,7 +559,7 @@ describe("discipline messages", () => {
         .one(),
     );
     expect(sent.appeal_sent_on).toBe("2030-01-01");
-    expect(reply).toContain("Appeal recorded");
+    expect(reply).toContain("your appeal is noted");
   });
 });
 
@@ -819,7 +819,7 @@ describe("a league game's long id", () => {
     await inServer((_, sql) => {
       sql.exec(
         `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{"penalties":[]}', 'open', 0)`,
         g,
       );
       sql.exec(

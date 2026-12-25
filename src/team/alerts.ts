@@ -15,13 +15,19 @@ import {
   KEEP_OURS,
   OPEN_THREAD,
   PUBLISH_ANYWAY_ASK,
+  SUSP_LEFT,
+  SUSP_MAY_LOSE,
   SUSPENDED_IN_LINEUP,
+  suspPlayed,
+  suspTeamLead,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
+import { gameDateTime, weekdayOf } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
 import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
+import { fact } from "../discord/parts";
 import { refuse, says } from "../discord/refusals";
 import type { NoticeRing, PostRing } from "../discord/rings";
 import {
@@ -110,6 +116,7 @@ import {
 import { rulesCommand } from "./rules/discord";
 import { SCHEDULE_KIND, scheduleRows } from "./schedule-question";
 import { gameSettings } from "./settings";
+import { servedCount } from "./standing";
 import { SUB_HANDLERS } from "./subs-discord";
 import { quietAdjust } from "./timing";
 import { playerName } from "./whos-in";
@@ -1352,6 +1359,12 @@ export function playedWhileSuspended(
   if (!game || game.status === "forfeit") return;
   const personId = change.suspension.person_id;
   const name = escapeMarkdown(playerName(sql, personId));
+  const teamName = sql
+    .exec<{ name: string }>("SELECT name FROM teams WHERE id = ?", game.team_id)
+    .toArray()[0]?.name;
+  const { id, games, open_ended } = change.suspension;
+  const left =
+    games === null || open_ended === 1 ? 0 : games - servedCount(sql, id);
   raiseAlert(
     { storage: { sql } },
     {
@@ -1360,9 +1373,24 @@ export function playedWhileSuspended(
       gameId: game.id,
       key: `played:${personId}`,
       mention: true,
-      title: `Played while suspended · ${name}`,
+      title: suspTeamLead(
+        teamName && escapeMarkdown(teamName),
+        suspPlayed(
+          name,
+          weekdayOf(gameDateTime(game.starts_at, game.time_zone)),
+        ),
+      ),
       lines: [
-        `${textEmoji("susp_active")} ${name} played · ${escapeMarkdown(versus(game))} · <t:${game.starts_at}:f>`,
+        fact("game_forfeit", "", SUSP_MAY_LOSE),
+        ...(left > 0
+          ? [
+              fact(
+                "susp_active",
+                SUSP_LEFT,
+                `${left} ${left === 1 ? "game" : "games"}`,
+              ),
+            ]
+          : []),
       ],
       now: Math.floor(Date.now() / 1000),
     },

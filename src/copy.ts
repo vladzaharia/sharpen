@@ -2392,3 +2392,69 @@ export const PLAYERS_WORDS = {
     `Take ${name} off the team?${games ? ` ${games} ${games === 1 ? "game stays" : "games stay"} in the stats` : ""}`,
   spotOpens: (when: string) => `In on ${when}. That spot opens`,
 };
+
+// Suspension messages in Discord, to the player and to the team's Captains. A team name leads where there is one.
+export const suspTeamLead = (team: string | undefined, said: string) =>
+  team
+    ? `${team}: ${said}`
+    : `${said.slice(0, 1).toUpperCase()}${said.slice(1)}`;
+const suspFor = (games: number | null) =>
+  games === null
+    ? "until the league rules"
+    : `for ${games} ${games === 1 ? "game" : "games"}`;
+export const suspYouAre = (games: number | null) =>
+  `you are suspended ${suspFor(games)}`;
+export const suspIs = (who: string, games: number | null, day?: string) =>
+  `${who} is suspended ${suspFor(games)}${day ? ` and on ${day}'s lines` : ""}`;
+export const suspLeaguePosted = (day: string) => `The league posted it ${day}`;
+export const suspCaptainAdded = (day: string) => `A Captain added it ${day}`;
+export const SUSP_YOU_SIT = "You sit out";
+export const SUSP_APPEAL_BY = "Appeal by";
+export const SUSP_STILL_YOURS = "Still yours";
+export const suspPractice = (day: string) => `practice ${day}`;
+export const SUSP_BACK_ON = "Back on";
+export const SUSP_OUT = "Out";
+export const SUSP_FOR = "For";
+export const SUSP_APPEAL = "Appeal";
+export const suspUntil = (day: string) => `until ${day}`;
+export const suspAppealNoted = "your appeal is noted";
+export const suspStands = (seen: string, many: boolean) =>
+  `The suspension stands until the league decides${seen ? `. ${seen} ${many ? "see" : "sees"} that you sent one` : ""}`;
+export const SUSP_YOURS_OVER = "your suspension is over";
+export const suspYoursLifted = (day: string | undefined) =>
+  `your suspension is lifted${day ? `. You can play ${day}` : ""}`;
+export const suspInOrOut = (game: string) => `${game}. In or out?`;
+export const suspComing = (n: number) => `${n} in`;
+export const suspMayMiss = (who: string, day: string | undefined) =>
+  `${who} may miss ${day ?? "a game"}. Has the league decided?`;
+export const SUSP_NOTHING_POSTED = "The league has not posted anything";
+export const suspAppealDue = (who: string, day: string) =>
+  `${who}'s appeal is due ${day}. Has it gone out?`;
+export const suspPlayed = (who: string, day: string) =>
+  `${who} played on ${day} while suspended`;
+export const SUSP_MAY_LOSE = "The league may count it as a loss";
+export const SUSP_LEFT = "Left to serve";
+export const suspNoMatch = (minutes: number | null, who: string | null) =>
+  `${minutes ? `${minutes} ${minutes === 1 ? "minute" : "minutes"}` : "a penalty"} on ${who ?? "a player the sheet does not name"}${who ? ", and nobody here matches" : ""}`;
+export const suspToCheck = (who: string) => `${who} has a penalty to check`;
+export const suspPenaltyAt = (
+  what: string,
+  period: string,
+  clock: string,
+  game: string,
+) => [what, period, clock, game].filter(Boolean).join(", ");
+export const suspIsOut = (who: string) => `${who} is out`;
+export const SUSP_BY_GAMES = "For a number of games";
+export const SUSP_BY_LEAGUE = "Until the league rules";
+export const SUSP_DECIDED_ON = "Decided on";
+export const suspPutAway = (who: string) => `Put it away: ${who}'s suspension`;
+export const suspWhyPlays = (who: string) => `Why does ${who} play?`;
+/** The dashboard's reasons (DISC_REASONS), as the Discord form asks them. */
+export const SUSP_AWAY = [
+  ["league-none", "The league let it go"],
+  ["sheet-wrong", "The game sheet is wrong"],
+  ["other", "Something else"],
+] as const;
+export const SUSP_OUT_OF_LINES = "Out of the lines";
+export const SUSP_NOT_ON_LINES = "Not on the lines any more";
+export const SUSP_LINES_UNSENT = "The new lines are not sent yet";
