@@ -15,7 +15,7 @@ export async function run(h, size) {
     await t.page.reload();
     // Without the grant the address opens the list of settings, with no way into Credits.
     const rows = t.page.locator(".stride-settings");
-    await rows.getByRole("link", { name: "Sign-in and account" }).waitFor();
+    await rows.getByRole("link", { name: "Account", exact: true }).waitFor();
     assert.equal(await rows.getByRole("link", { name: /^Credits/ }).count(), 0);
     assert.equal(await t.page.locator(".hone-credits").count(), 0);
     assert.deepEqual(t.errors, []);

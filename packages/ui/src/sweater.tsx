@@ -19,9 +19,10 @@ function numerals(number: string | null | undefined) {
   return { glyphs, width: x - SPACE };
 }
 
-const SHIRT =
+/** The cut of a sweater. Its other sleeve is this one mirrored at 100. */
+export const SHIRT =
   "M75 17Q100 23 125 17L146 25Q144 52 148 76 153 120 154 184 100 197 46 184 47 120 52 76 56 52 54 25Z";
-const SLEEVE = "M144 24Q160 28 165 45L190 143 165 151 146 82Z";
+export const SLEEVE = "M144 24Q160 28 165 45L190 143 165 151 146 82Z";
 const letters = { C: "Captain", A: "Alternate" } as const;
 
 export type SweaterProps = {

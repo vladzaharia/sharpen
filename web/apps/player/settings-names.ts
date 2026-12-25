@@ -9,7 +9,7 @@ export const PANELS = {
   trips: { title: "Trips and alarms", sign: "trips" },
   credits: { title: "Credits", sign: "credits" },
   blocked: { title: BLOCKED_PEOPLE, sign: "blocked" },
-  account: { title: "Sign-in and account", sign: "account" },
+  account: { title: "Account", sign: "account" },
   settings: { title: "Settings", sign: "settings" },
 } as const satisfies Record<string, { title: string; sign: Meaning }>;
 

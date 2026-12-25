@@ -24,10 +24,10 @@
   // ---------- A code to keep ----------
   for (const button of document.querySelectorAll("[data-copy]"))
     button.addEventListener("click", async () => {
-      const input = document.getElementById(button.dataset.copy);
-      input.select();
+      const code = document.getElementById(button.dataset.copy);
+      getSelection().selectAllChildren(code);
       try {
-        await navigator.clipboard.writeText(input.value);
+        await navigator.clipboard.writeText(code.textContent);
         button.lastChild.textContent = "Copied";
         setTimeout(() => {
           button.lastChild.textContent = "Copy";

@@ -1220,7 +1220,7 @@ async function playerControls(t, shot) {
     );
   await external("Report", "/signin?report=abuse");
   await page.getByRole("link", { name: "Blocked people" }).first().waitFor();
-  await page.getByRole("link", { name: "Sign-in and account" }).click();
+  await page.getByRole("link", { name: "Account", exact: true }).click();
   await external("Delete account", "/signin?delete=account");
   await signInControls(page, shot);
   await linkControls(page, shot);

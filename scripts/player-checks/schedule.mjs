@@ -1338,7 +1338,7 @@ async function access(browser, origin, output) {
       await own.getByRole("button", { name: /^Hollow/ }).count(),
       Number(sharp),
     );
-    await own.getByRole("button", { name: "Close name and number" }).click();
+    await own.getByRole("button", { name: "Close" }).click();
     await page.goto(playerUrl(origin, "/games"), {
       waitUntil: "domcontentloaded",
     });

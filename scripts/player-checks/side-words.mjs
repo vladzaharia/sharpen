@@ -77,10 +77,7 @@ const until = (page, path, side, said) =>
 async function groups(browser, origin, width) {
   const me = "/apps/player/me";
   const ways = {
-    Close: [
-      (page) => page.locator(".stride-me__open header button").click(),
-      me,
-    ],
+    Close: [(page) => page.locator(".layer-heading button").click(), me],
     "another group": [(page) => openGroup(page, "Positions"), me],
     Back: [
       (page) => page.evaluate(() => history.back()),

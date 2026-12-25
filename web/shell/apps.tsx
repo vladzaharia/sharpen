@@ -4,7 +4,10 @@ import type { AppServer } from "../../src/apps";
 import { ChoiceDialog } from "../apps/choice-dialog";
 import { Crest } from "../brand";
 
-export type Server = Pick<AppServer, "guildId" | "name" | "icon" | "identity">;
+export type Server = Pick<
+  AppServer,
+  "guildId" | "name" | "icon" | "identity" | "teams"
+>;
 
 export function ServerLabel({
   server,
@@ -117,7 +120,7 @@ export function ServerChoices({
 }) {
   return (
     <ul className="server-choices choice-list">
-      {servers.map(({ guildId, name, icon, identity }) => (
+      {servers.map(({ guildId, name, icon, identity, teams }) => (
         <li key={guildId}>
           <button
             type="button"
@@ -128,11 +131,15 @@ export function ServerChoices({
             <Crest team={{ name, logoUrl: icon }} size={32} decorative />
             <span>
               <strong>{name}</strong>
-              {identity && (
-                <small>
-                  {identity.name}
-                  {identity.number && ` #${identity.number}`}
-                </small>
+              {teams?.length ? (
+                <small>{teams.map((team) => team.name).join(", ")}</small>
+              ) : (
+                identity && (
+                  <small>
+                    {identity.name}
+                    {identity.number && ` #${identity.number}`}
+                  </small>
+                )
               )}
             </span>
             {drillDown ? (

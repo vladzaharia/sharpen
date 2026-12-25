@@ -26,18 +26,21 @@
     else document.startViewTransition(draw);
   };
 
-  // ---------- A theme is worn while it is chosen, and kept with Done ----------
+  // ---------- A theme is worn and kept as it is chosen ----------
   const picker = find(".auth-panel > #theme-picker");
   const opener = find("#theme-open");
   if (picker && opener) {
     const root = document.documentElement;
     const choices = picker.querySelector("form");
-    const checked = choices.querySelector("input:checked");
+    let kept = choices.querySelector("input:checked");
     // The page as it was drawn, a holiday's edges and all.
     const DRESS = ["theme", "scheme", "worn", "wornScheme", "thDay"];
-    const drawn = DRESS.map((name) => root.dataset[name]);
     const linked = () => find("link[data-theme-sheet]");
-    const drawnSheet = linked()?.getAttribute("href");
+    const dress = () => [
+      DRESS.map((name) => root.dataset[name]),
+      linked()?.getAttribute("href"),
+    ];
+    let drawn = dress();
     const put = (name, value) => {
       if (value) root.dataset[name] = value;
       else delete root.dataset[name];
@@ -82,9 +85,6 @@
     const leave = () =>
       change(() => {
         release();
-        if (checked) checked.checked = true;
-        for (const [at, name] of DRESS.entries()) put(name, drawn[at]);
-        link(drawnSheet);
         picker.close();
         opener.hidden = false;
         opener.focus({ preventScroll: true });
@@ -96,34 +96,43 @@
         hold();
       }),
     );
-    choices.addEventListener("change", (event) => wear(event.target));
-    const cancel = choices.querySelector('[type="button"]');
-    cancel.removeAttribute("commandfor");
-    cancel.addEventListener("click", leave);
+    // One save at a time; what was chosen meanwhile is saved after it.
+    let saving = false;
+    const save = async (choice) => {
+      saving = true;
+      const worn = dress();
+      // The answer is a way back to this page.
+      const answer = await fetch(choices.action, {
+        method: "POST",
+        body: new URLSearchParams({ theme: choice.value }),
+        redirect: "manual",
+      }).catch(() => null);
+      saving = false;
+      const now = choices.querySelector("input:checked");
+      if (answer?.type === "opaqueredirect") {
+        kept = choice;
+        drawn = worn;
+        if (now !== choice) save(now);
+        return;
+      }
+      if (now !== choice) return save(now);
+      kept.checked = true;
+      for (const [at, name] of DRESS.entries()) put(name, drawn[0][at]);
+      link(drawn[1]);
+      say("The theme wasn’t saved. Try again.", true);
+    };
+    choices.addEventListener("change", (event) => {
+      wear(event.target);
+      if (!saving) save(event.target);
+    });
+    choices.querySelector('[type="button"]').remove();
     // A press beside the sheet leaves the focus on the page itself, so Escape is heard there.
     addEventListener("keydown", (event) => {
       if (event.key === "Escape" && picker.open) leave();
     });
-    choices.addEventListener("submit", async (event) => {
+    choices.addEventListener("submit", (event) => {
       event.preventDefault();
-      const done = choices.querySelector('[type="submit"]');
-      if (done.ariaBusy === "true") return;
-      done.ariaBusy = "true";
-      const choice = choices.elements.theme.value;
-      // The answer is a way back to this page.
-      const answer = await fetch(choices.action, {
-        method: "POST",
-        body: new URLSearchParams({ theme: choice }),
-        redirect: "manual",
-      }).catch(() => null);
-      done.ariaBusy = null;
-      if (answer?.type !== "opaqueredirect")
-        return say("The theme wasn’t saved. Try again.", true);
-      // The server says what is worn now: a holiday may have come or gone.
-      try {
-        sessionStorage.setItem(SAID, "Theme saved");
-      } catch {}
-      location.reload();
+      leave();
     });
   }
   try {

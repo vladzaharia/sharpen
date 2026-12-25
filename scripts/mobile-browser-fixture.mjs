@@ -36,7 +36,7 @@ export const button = (where, name) =>
 
 /** Where focus lands on the account page: its title in the side, inside it as a sheet. */
 export const onAccount = (page) => {
-  const name = { name: "Sign-in and account", exact: true };
+  const name = { name: "Account", exact: true };
   return page
     .getByRole("heading", name)
     .and(page.locator(":focus"))
@@ -58,7 +58,7 @@ export async function closeSettings(page) {
 export async function accountControls(page, shot) {
   const settings = page.locator(".stride-settings");
   const row = (name) => settings.getByRole("link", { name, exact: true });
-  await row("Sign-in and account").waitFor();
+  await row("Account").waitFor();
   // The list is the index of the settings pages.
   assert.deepEqual(
     await settings.locator(".list-row__name").allTextContents(),
@@ -70,7 +70,7 @@ export async function accountControls(page, shot) {
       "Credits",
       "Rulebook",
       "Report",
-      "Sign-in and account",
+      "Account",
     ],
   );
   assert.equal(
@@ -110,7 +110,7 @@ export async function accountControls(page, shot) {
   await shutTheme(page, picker);
   await iconControls(page, theme, shot);
   await toPlace(page, "Settings");
-  await row("Sign-in and account").click();
+  await row("Account").click();
   await onAccount(page).waitFor();
   // Share the current subpage, even after navigating inside the same WebView.
   await page.evaluate(() => {

@@ -82,6 +82,9 @@ vi.mock("./css/profile.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./register.css?url", () => ({ default: "/sheet.css" }));
 vi.mock("./season.css?url", () => ({ default: "/sheet.css" }));
 
+import { attach } from "../../offline/attached";
+import type { Offline } from "../../offline/client";
+import { createSignal } from "../../offline/signal";
 import { StageContext } from "../../shell/stage";
 import { HonePage } from "./hone";
 import { MyProfile } from "./profile-sheet";
@@ -105,6 +108,14 @@ const stage = {
   name: noop,
   arrive: noop,
 };
+/** The phone's store of saved answers, as every page of the app has it, with no signal. */
+const offlineClient = () => {
+  const client = new QueryClient();
+  const signal = createSignal();
+  signal.lost();
+  attach(client, { signal, retry: async () => false } as unknown as Offline);
+  return client;
+};
 const side = (name: string) =>
   renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
@@ -120,7 +131,7 @@ beforeEach(() => {
 describe("opened without a signal", () => {
   it("says so on My profile, with Try again", () => {
     const html = renderToStaticMarkup(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={offlineClient()}>
         <MyProfile />
       </QueryClientProvider>,
     );

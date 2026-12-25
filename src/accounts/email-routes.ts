@@ -234,7 +234,12 @@ async function askStep(
     request,
     env,
     next,
-    { kind: "code", address, request: asked.id },
+    {
+      kind: "code",
+      address,
+      request: asked.id,
+      again: params.has("request"),
+    },
     [emailCookie(browser)],
   );
 }
@@ -249,7 +254,7 @@ async function codeStep(
   const code = plainCode(params.get("code") ?? "");
   const address = normalEmail(params.get("email"));
   if (!id || !REQUEST_ID.test(id) || !address)
-    return outOfDate(request, 400, { next, email: address ?? undefined });
+    return outOfDate(request, env, 400, { next, email: address ?? undefined });
   const { sheet, held } = await heldSession(request, env);
   const url = new URL(request.url);
   if (held || (!sheet && url.searchParams.has("sheet")))
@@ -306,7 +311,7 @@ export async function emailStep(
   const sheet = new URL(request.url).searchParams.has("sheet");
   // A page left open too long posts what is no longer taken. The address is kept.
   const invalid = () =>
-    outOfDate(request, 400, {
+    outOfDate(request, env, 400, {
       next: next ?? undefined,
       email:
         normalEmail(params.get("email") ?? params.get("username")) ?? undefined,
@@ -345,17 +350,25 @@ const linkPage = (request: Request, view: EmailLinkPage) => {
   return noStore(emailLinkPage(view, url.origin, readAppearance(request)));
 };
 
-const outOfDate = (
+const outOfDate = async (
   request: Request,
+  env: Env,
   status: 400 | 403,
   kept: { next?: string; email?: string } = {},
-) =>
-  linkPage(request, {
+) => {
+  // Only the sign-in this browser is in the middle of can hand its sheet back.
+  const pending = await nativePending(request, env);
+  return linkPage(request, {
     kind: "out-of-date",
     status,
     sheet: new URL(request.url).searchParams.has("sheet"),
+    close:
+      pending && !pending.approved
+        ? `${finishPath(pending.attempt)}&error=failed`
+        : undefined,
     ...kept,
   });
+};
 
 /** The page a mailed link opens, and the one tap that spends it. A GET never signs anyone in. */
 export async function emailLinkRoute(
@@ -391,20 +404,20 @@ export async function emailLinkRoute(
     !validOrigin(request, env) ||
     request.headers.get("Origin") !== url.origin
   )
-    return outOfDate(request, 403);
+    return outOfDate(request, env, 403);
   if (
     request.headers.get("Content-Type")?.split(";")[0]?.trim() !==
     "application/x-www-form-urlencoded"
   )
-    return outOfDate(request, 400);
+    return outOfDate(request, env, 400);
   let params: URLSearchParams;
   try {
     params = new URLSearchParams(await bodyText(request, 256));
   } catch {
-    return outOfDate(request, 400);
+    return outOfDate(request, env, 400);
   }
   const token = params.get("token");
-  if (params.size !== 1 || !token) return outOfDate(request, 400);
+  if (params.size !== 1 || !token) return outOfDate(request, env, 400);
   const { sheet, held } = await heldSession(request, env);
   const asked = await peekLink(env, token);
   const browser = nonceOf(request);

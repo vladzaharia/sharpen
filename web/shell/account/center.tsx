@@ -67,11 +67,7 @@ export type AccountOptions = {
 const SEEN = 140;
 
 function clubSign({ name, logo }: { name: string; logo?: string | null }) {
-  return logo ? (
-    <Crest team={clubCrest({ name, logo })} size={32} decorative />
-  ) : (
-    <span className="shell-account__letter">{name.trim().charAt(0)}</span>
-  );
+  return <Crest team={clubCrest({ name, logo })} size={32} decorative />;
 }
 
 function useClubs(

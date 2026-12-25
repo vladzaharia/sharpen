@@ -10,7 +10,7 @@ import type { BookId } from "./team/rules/books/books";
 export const GAME_DAY = APP_NAMES.gameday;
 /** The named tester group in TestFlight and Google Play. */
 export const MOBILE_TEST_GROUP = "KHL LTP";
-export const REPORT_LABEL = "Report a user or content";
+export const REPORT_LABEL = "Report a person or content";
 /** A player's ask for access to a team, as the Captain DM and the Captains alert read. */
 export const accessAskTitle = (name: string) =>
   `${name} requests the Discord team role`;
@@ -394,7 +394,6 @@ export const RULEBOOK_NAMES: Record<BookId, string> = {
 };
 /** What a skate sticker says to somebody who is not there to sharpen. */
 export const SKATE_LABEL = "Skate label";
-export const SCAN_STICKER = "Sharpeners scan this sticker.";
 export const SCAN_STICKER_OTHER = "Not yours. Sharpeners scan it.";
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
@@ -1926,6 +1925,8 @@ export const codeSentTo = (address: string) =>
   `${CODE_SENT_BEFORE}${address}${CODE_SENT_AFTER}`;
 /** Before the address on the sign-in page itself. */
 export const CODE_SENT_TO = "Sent to";
+/** The same line after Send again, for every address alike. */
+export const CODE_SENT_AGAIN = "New code sent to";
 /** The word between the sign-in buttons and the email field. */
 export const SIGN_IN_OR = "or";
 export const USE_ANOTHER_EMAIL = "Use another email";
@@ -1958,6 +1959,12 @@ export const SIGN_IN = "Sign in";
 export const SIGN_IN_AGAIN = "Sign in again";
 export const PAGE_OUT_OF_DATE = "This page is out of date";
 export const RELOAD = "Reload";
+export const BACK_TO_ACCOUNT = "Back to account";
+/** An app's sheet that has nothing left to finish. */
+export const CLOSE_AND_RETRY = "Close this and sign in again in the app.";
+/** In an app's sheet an unknown Apple or Google account cannot be linked on the spot. */
+export const linkInAccount = (label: string) =>
+  `Sign in with Discord, then link ${label} in Account.`;
 export const SIGN_IN_HERE = "Sign in here";
 export const CONTINUE = "Continue";
 export const EMAIL_TAKEN = "This email is on another account";
@@ -1983,12 +1990,13 @@ export const SEND_CODE = "Send code";
 export const SEND_AGAIN = "Send again";
 export const EMAIL_ADDED = "Email added.";
 export const REMOVE_EMAIL_TITLE = "Remove email?";
+/** What removing any way to sign in means. */
+export const REMOVE_BODY = "You can’t sign in this way until you add it again.";
+export const removeProviderBody = (_label: string) => REMOVE_BODY;
 export const removeEmailBody = (address: string) =>
-  `${address} can no longer sign in.`;
+  `You can’t sign in with ${address} until you add it again.`;
 export const EMAIL_REMOVED = "Email removed.";
 export const removeProviderTitle = (label: string) => `Remove ${label}?`;
-export const removeProviderBody = (label: string) =>
-  `${label} can no longer sign in.`;
 export const providerRemoved = (label: string) => `${label} removed.`;
 /** A channel chosen by someone who does not manage the server and cannot post there. */
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";
@@ -2066,6 +2074,7 @@ export type SceneWords = {
   action: string;
   press: string; // what a press on the picture does
 };
+const DUST_OFF = "Blow the dust off";
 export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
   missing: {
     title: ["Page not", "found"],
@@ -2122,6 +2131,25 @@ export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
     press: "Sound the horn",
   },
 };
+/** Each failed sign-in step has its own drawing: the door, the old film and the label that fell off. */
+export const SIGN_IN_AGAIN_SCENE: SceneWords = {
+  title: ["Sign in", "again"],
+  line: "",
+  action: SIGN_IN,
+  press: SCENES.denied.press,
+};
+export const OUT_OF_DATE_SCENE: SceneWords = {
+  title: ["This page is", "out of date"],
+  line: "",
+  action: RELOAD,
+  press: DUST_OFF,
+};
+export const linkFailedScene = (label: string): SceneWords => ({
+  title: ["Couldn’t", `link ${label}`],
+  line: "",
+  action: BACK_TO_ACCOUNT,
+  press: SCENES.label.press,
+});
 // A part of a page that the server did not answer, on its card.
 export const PART_DOWN: SceneWords = {
   ...SCENES.broke,
@@ -2131,13 +2159,14 @@ export const oldScene = (app: string): SceneWords => ({
   title: [`${app} is`, "out of date"],
   line: "Old-time hockey.",
   action: `Update ${app}`,
-  press: "Blow the dust off",
+  press: DUST_OFF,
 });
 // public/scenes.js writes the same two lines as the time runs out.
 export const nextTry = (seconds: number) =>
   seconds > 0
     ? `Next try in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
     : "Go ahead.";
+export const SCAN_STICKER = "Sharpeners scan this sticker.";
 
 /** A read that failed, by what it was to bring. */
 export const couldntLoad = (what: string) => `Couldn’t load ${what}`;
