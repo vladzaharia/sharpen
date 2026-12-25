@@ -597,7 +597,8 @@ const reply =
       const quiet = quietTimes(core);
       if (!seat || !quiet) return shown();
       try {
-        if (answer === "undo") undoDecline(sql, askId, seat.personId);
+        if (answer === "undo")
+          undoDecline(sql, askId, seat.personId, nowSeconds());
         else replyAsk(sql, askId, seat.personId, answer, nowSeconds(), quiet);
       } catch (error) {
         if (!(error instanceof InputError)) throw error;

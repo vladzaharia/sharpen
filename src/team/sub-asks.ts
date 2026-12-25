@@ -63,6 +63,7 @@ type AskRow = {
   started_by: string;
   started_at: number;
   ended_at: number | null;
+  reopened?: number | null;
 };
 type GameRow = {
   id: string;
@@ -200,14 +201,73 @@ export function keepSubAskMessage(
     queueAskEdits(sql, askId, person.person_id);
 }
 
-/** "Undo" under a sub's own no, while the ask goes on. */
-export function undoDecline(sql: Sql, askId: string, personId: string) {
+/**
+ * A sub's own no may be undone while the ask goes on, or where the ask to them alone ended by that no and, the game not
+ * begun, nobody else has the place.
+ */
+export function canUndo(
+  sql: Sql,
+  askId: string,
+  personId: string,
+  now: number,
+) {
+  const ask = askRow(sql, askId);
+  const person = sql
+    .exec<{ answered_at: number | null }>(
+      "SELECT answered_at FROM sub_ask_people WHERE ask_id = ? AND person_id = ? AND state = 'declined' AND answered_by IS NULL",
+      askId,
+      personId,
+    )
+    .toArray()[0];
+  if (!ask || !person) return false;
+  if (ask.state === "asking") return true;
+  const game = gameRow(sql, ask.game_id);
+  if (
+    ask.state !== "ended" ||
+    ask.ended_at !== person.answered_at ||
+    !game ||
+    !answersOpen(game, now) ||
+    cannotContact(sql, ask.started_by, personId) ||
+    spotTaken(sql, ask) ||
+    (ask.kind === "goalie" && benchCount(sql, ask.game_id).goalies.in > 0)
+  )
+    return false;
+  // Alone in this ask, not filled since by another, and no other ask standing for the net or for them.
+  const others = sql
+    .exec<{ n: number }>(
+      `SELECT
+         (SELECT COUNT(*) FROM sub_ask_people WHERE ask_id = ?1 AND person_id != ?2)
+         + (SELECT COUNT(*) FROM sub_asks a WHERE a.id != ?1 AND a.game_id = ?3 AND (
+              (a.kind = ?4 AND a.state = 'filled' AND a.ended_at >= ?5)
+              OR (a.state = 'asking' AND (a.kind = 'goalie' AND ?4 = 'goalie' OR EXISTS (
+                SELECT 1 FROM sub_ask_people p WHERE p.ask_id = a.id AND p.person_id = ?2))))) AS n`,
+      askId,
+      personId,
+      ask.game_id,
+      ask.kind,
+      ask.ended_at,
+    )
+    .one().n;
+  return others === 0;
+}
+
+/** "Undo" under a sub's own no: they are asked again, and an ask that no had ended is open again. */
+export function undoDecline(
+  sql: Sql,
+  askId: string,
+  personId: string,
+  now: number,
+) {
+  if (!canUndo(sql, askId, personId, now)) return;
   sql.exec(
-    `UPDATE sub_ask_people SET state = 'asked', answered_at = NULL, until = NULL
-     WHERE ask_id = ?1 AND person_id = ?2 AND state = 'declined' AND answered_by IS NULL
-       AND (SELECT state FROM sub_asks WHERE id = ?1) = 'asking'`,
+    "UPDATE sub_asks SET state = 'asking', ended_at = NULL, reopened = 1 WHERE id = ? AND state = 'ended'",
+    askId,
+  );
+  sql.exec(
+    "UPDATE sub_ask_people SET state = 'asked', answered_at = NULL, until = CASE WHEN until > ?3 THEN until END WHERE ask_id = ?1 AND person_id = ?2",
     askId,
     personId,
+    now,
   );
 }
 
@@ -431,7 +491,8 @@ function advanceAsk(sql: Sql, ask: AskRow, now: number, quiet: Quiet) {
   if (
     !game ||
     !answersOpen(game, now) ||
-    now >= game.starts_at - ASK_STOP_BEFORE
+    // An undone no is answered up to the start.
+    now >= game.starts_at - (ask.reopened ? 0 : ASK_STOP_BEFORE)
   ) {
     endAsk(sql, ask.id, "ended", now);
     return;

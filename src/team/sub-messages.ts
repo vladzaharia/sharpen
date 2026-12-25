@@ -16,7 +16,7 @@ import { gamePicture, yoursPicture } from "../pictures/game";
 import type { GameSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
 import { meId } from "./my-games";
-import { askEditPrefix, subbingThen } from "./sub-asks";
+import { askEditPrefix, canUndo, subbingThen } from "./sub-asks";
 import { dayClock } from "./ticket/times";
 import { benchCount } from "./waitlist";
 
@@ -73,7 +73,7 @@ export function askView(
   const goalie = ask.kind === "goalie";
   const when = dayClock(game.starts_at, game.time_zone);
   const captain = first(core, ask.started_by);
-  const button = (action: "block" | "undo" | "drop", to: string) =>
+  const button = (action: "undo" | "drop", to: string) =>
     press(action, dmId(guildId, ask.id, to));
   const subs = press("subs", meId({ dm: true, guildId }, "-", "sub-prefs"));
   const guide =
@@ -132,20 +132,28 @@ export function askView(
         : [button("drop", "sub-decline")],
     });
   // A no gives way to who took the spot, and one said for them to any outcome.
+  const undo =
+    ask.mine === "declined" &&
+    canUndo(sql, ask.id, personId, Math.floor(Date.now() / 1000));
   if (
+    undo ||
     ask.mine === "accepted" ||
     (ask.mine === "declined" &&
       (ask.state === "asking" || (ask.state !== "filled" && !ask.answered_by)))
-  )
+  ) {
+    const asker = nameOf(sql, ask.started_by).split(" ")[0] ?? "";
+    const block = press("block", dmId(guildId, ask.id, "sub-block"), {
+      label: `No more asks from ${asker}`.slice(0, 80),
+    });
     return sentence({
       say: `${name(team)}: ${captain} knows you can't play ${when}`,
       buttons: ask.answered_by
         ? [subs]
-        : [
-            ask.state === "asking" ? button("undo", "sub-undo") : subs,
-            button("block", "sub-block"),
-          ],
+        : undo
+          ? [button("undo", "sub-undo"), block]
+          : [subs, block],
     });
+  }
   if (ask.state === "filled" || ask.mine === "taken") {
     const who = sql
       .exec<{ person_id: string }>(

@@ -256,7 +256,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ["stop-asking", () => undefined],
   // Clear is not Cancel, and no other emoji means clearing a number: the button keeps its words alone.
   ["phone-clear", () => undefined],
-  ["sub-block", () => undefined],
+  ["sub-block", () => "dm_blocked"],
   ["sub-unblock", () => undefined],
   ["phone-change", () => undefined],
   ...anyOf("answer_in", ["move-in", "in-anyway"]),

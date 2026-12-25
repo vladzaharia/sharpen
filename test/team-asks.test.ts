@@ -287,6 +287,59 @@ describe("asks, at the same moment", () => {
     expect(await inGame("g1")).toEqual(["s1"]);
   });
 
+  const state = (id: string) =>
+    inServer(
+      (_, sql) =>
+        sql
+          .exec<{ state: string }>(
+            "SELECT state FROM sub_asks WHERE id = ?",
+            id,
+          )
+          .one().state,
+    );
+
+  it("opens an ask to one person again when their no is undone", async () => {
+    await seed();
+    const id = await ask("g1", ["s1"]);
+    await deliver(id);
+    const no = await press("sub-decline", id, SUBS.s1);
+    expect(no).toContain("sub-undo");
+    expect(no).toContain("No more asks from cap");
+    expect(await state(id)).toBe("ended");
+    expect(await press("sub-undo", id, SUBS.s1)).toContain("sub-accept");
+    expect(await state(id)).toBe("asking");
+    await press("sub-accept", id, SUBS.s1);
+    expect(await inGame("g1")).toEqual(["s1"]);
+  });
+
+  it("keeps the first yes against an undo at the same moment", async () => {
+    await seed();
+    const id = await ask("g1", ["s1", "s2"]);
+    await deliver(id);
+    await press("sub-decline", id, SUBS.s1);
+    await Promise.all([
+      press("sub-accept", id, SUBS.s2),
+      press("sub-undo", id, SUBS.s1),
+    ]);
+    await press("sub-accept", id, SUBS.s1);
+    expect(await inGame("g1")).toEqual(["s2"]);
+  });
+
+  it("does not open an ended ask once another is asked for the net", async () => {
+    await seed();
+    const id = await ask("g1", ["s1"]);
+    await deliver(id);
+    await press("sub-decline", id, SUBS.s1);
+    const next = await ask("g1", ["s2"]);
+    await deliver(next);
+    await Promise.all([
+      press("sub-undo", id, SUBS.s1),
+      press("sub-accept", next, SUBS.s2),
+    ]);
+    expect(await state(id)).toBe("ended");
+    expect(await inGame("g1")).toEqual(["s2"]);
+  });
+
   it("ends by the clock, and every request says so", async () => {
     await seed();
     const id = await ask("g1");

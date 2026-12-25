@@ -2275,6 +2275,15 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
             .toArray().length
         )
           sql.exec(`ALTER TABLE sub_ask_people ADD COLUMN ${column} TEXT`);
+      // An ask opened again by an undone no.
+      if (
+        !sql
+          .exec(
+            "SELECT 1 FROM pragma_table_info('sub_asks') WHERE name = 'reopened'",
+          )
+          .toArray().length
+      )
+        sql.exec("ALTER TABLE sub_asks ADD COLUMN reopened INTEGER");
     },
   },
 ];
