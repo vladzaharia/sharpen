@@ -185,6 +185,43 @@
   .rally-wrap-up__goals small {
     display: none;
   }
+  /* Who scored: the goals over the plates, one place for each. */
+  .rally-goals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-goals button {
+    --plate: 2.375rem;
+    display: grid;
+    place-items: center;
+    padding: 4px;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    border: 0;
+    border-block-end: 3px solid transparent;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .rally-goals button[aria-current] {
+    border-block-end-color: var(--accent);
+  }
+  .rally-goals__nobody {
+    inline-size: 100%;
+    margin-block-start: 14px;
+  }
+  .rally-goals__nobody[aria-pressed="true"] {
+    border-color: currentcolor;
+  }
+  .rally-goals__refused {
+    flex: 1 0 100%;
+    margin: 0;
+    font-weight: 700;
+  }
   /* The rows stand on the block itself. */
   .rally-wrap-up__penalties .player-panel {
     background: none;

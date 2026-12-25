@@ -1825,6 +1825,9 @@ export const matchupName = (
 export const resultChanged = (by: string | null, words: string | null) =>
   `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
 
+export const goalsChanged = (by: string | null) =>
+  `${by ?? "Someone"} changed the goals`;
+
 /** Sync now: the button, what it says while the league is asked, and the answer. */
 export const SYNC_NOW = "Sync now";
 export const SYNC_CHECKING = "Checking the league for changes";

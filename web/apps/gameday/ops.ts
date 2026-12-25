@@ -1,4 +1,5 @@
 import {
+  goalsChanged,
   NO_REPLY,
   resultChanged,
   timingWords,
@@ -17,6 +18,7 @@ import {
   slotKind,
   slotTitle,
 } from "../../../src/team/lineup-slots";
+import type { NightGoal } from "../../../src/team/night-goals";
 import { ApiError } from "../../client";
 import { isStale, mayPass } from "../../refusals";
 import type { ServerClock } from "../../server-clock";
@@ -191,6 +193,13 @@ export type GamePayload =
       goalsAgainst: string;
       decidedIn: string;
       expected: ResultScore | null;
+    }
+  /** Our goals as said on the night: the whole list in order, over the version this device saw. */
+  | {
+      action: "goals-set";
+      gameId: string;
+      version: string;
+      goals: NightGoal[];
     }
   /** Send the game's failed post again. */
   | { action: "post-retry"; gameId: string; key?: string }
@@ -881,6 +890,8 @@ function withStored(
   }
   if (payload.action === "mvp-set")
     return { ...game, mvp: current as MvpRow | null };
+  if (payload.action === "goals-set")
+    return { ...game, nightGoals: current as Game["nightGoals"] };
   // A conflict answers with no score at all when the game holds none.
   if (payload.action === "result-enter") {
     const held = current as Game["result"];
@@ -1445,6 +1456,8 @@ export async function sendFresh<T>(
 
 const rowKey = (gameId: string, personId: string) => `${gameId}:${personId}`;
 
+const REREAD = new Set<string>(["lineup-method", "result-enter", "goals-set"]);
+
 /**
  * The queue listeners of the Game Day screen, without React: a row in conflict
  * blocks only its own ops until Keep or Replace, every answer is folded into
@@ -1533,6 +1546,10 @@ export function gamedayWiring(deps: {
             );
             return;
           }
+          if (payload.action === "goals-set") {
+            deps.notice?.(goalsChanged(body.conflict.by));
+            return;
+          }
           // An alert someone already dealt with, or an offer the lineup moved past: nothing to review.
           const resolved = (body.conflict.current as { resolved?: boolean })
             ?.resolved;
@@ -1553,8 +1570,8 @@ export function gamedayWiring(deps: {
       }
       deps.counts.saved += 1;
       deps.setGame(payload.gameId, (game) => applySaved(game, payload, body));
-      // A method change rebuilds the draft: the screen reads it again. The change is already saved, so a failed read changes nothing.
-      if (payload.action === "lineup-method") {
+      // A method change rebuilds the draft, a score opens the goals and the goals change the sheet: the screen reads it again. The change is already saved, so a failed read changes nothing.
+      if (REREAD.has(payload.action)) {
         try {
           await deps.refresh?.(payload.gameId);
         } catch {
