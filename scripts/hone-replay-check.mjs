@@ -1047,7 +1047,12 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await whose(page, "#85 · Purple in view");
   assert.equal(await button(page, "Completed pass").count(), 0);
   assert.equal(await button(page, "Contact to review").count(), 0);
-  await button(page, "Shot").click();
+  // Safari gives a pressed button no focus, so there the row is pressed with a
+  // key, as in keepsPlace.
+  const shot = button(page, "Shot");
+  await (page.context().browser()?.browserType().name() === "webkit"
+    ? shot.press("Enter")
+    : shot.click());
   await button(page, "Watch highlight").waitFor();
   near(await seconds(page), 32);
   // Leaving the question hands the focus back to the row that asked it.

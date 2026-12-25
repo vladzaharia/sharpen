@@ -1311,9 +1311,19 @@ async function replayControls(t) {
     assert.ok(await gear.evaluate((e) => e === document.activeElement));
   }
 
+  // Nobody has a jersey read in the film's first moment, so it is taken five
+  // seconds on, and stepped to a still picture: Safari's clock can move on
+  // after a plain pause, and a choice made before it moved is refused.
+  await page.keyboard.press("l");
+  await page.keyboard.press(".");
   await gear.click();
   await knobs.getByRole("button", { name: "Pick a jersey" }).click();
-  await knobs.getByLabel("Follow a jersey").selectOption({ index: 1 });
+  // A jersey on this picture: those seen elsewhere in the film move the film
+  // first.
+  const picker = knobs.getByLabel("Follow a jersey");
+  const here = picker.locator('option[value^="frame-"]').first();
+  await here.waitFor({ state: "attached" });
+  await picker.selectOption((await here.getAttribute("value")) ?? "");
   const stop = knobs.getByRole("button", { name: "Stop", exact: true });
   await stop.waitFor();
   const size = page.viewportSize();
