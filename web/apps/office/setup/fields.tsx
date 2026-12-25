@@ -162,8 +162,7 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
       ),
     };
   }
-  if (field.id === "timeZone") {
-    const current = text || DEFAULT_TIMEZONE;
+  if (field.id === "timeZone")
     return {
       ...base,
       muted: !text || text === DEFAULT_TIMEZONE,
@@ -175,7 +174,6 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
         />
       ),
     };
-  }
   if (field.kind === "integer" && field.id !== "postHour") {
     const unit = field.id === "cyclesPerBlade" ? "per blade" : undefined;
     return {
