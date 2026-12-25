@@ -157,6 +157,28 @@
     stroke-width: 13;
     opacity: 0;
   }
+  .grind-bench__sparks {
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: calc(var(--d) * 1cqi);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  /* A still frame of the flight, for who asked for less motion. */
+  .grind-bench__sparks i {
+    position: absolute;
+    block-size: 7px;
+    background: var(--snow);
+    translate: var(--fly);
+    rotate: var(--turn);
+  }
+  .grind-bench__sparks i:nth-child(3n + 2) {
+    background: var(--accent);
+  }
+  .grind-bench__sparks i:nth-child(3n) {
+    background: var(--frost);
+  }
   .grind-bench__work {
     position: relative;
     display: flex;
@@ -231,34 +253,6 @@
     margin: 8px 0 12px;
     font-weight: 650;
     text-align: center;
-  }
-  /* As tall as the line it replaces, so nothing under it moves. */
-  .grind-bench__short {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    align-items: center;
-    justify-content: space-between;
-    min-block-size: 40px;
-    margin-block: 0 4px;
-    padding-inline-start: 12px;
-    border-radius: var(--radius);
-    background: var(--warning);
-    color: var(--ground);
-    font-weight: 750;
-  }
-  .grind-bench__short:not(:has(button)) {
-    justify-content: center;
-    padding-inline-end: 12px;
-  }
-  .grind-bench__short p {
-    margin: 0;
-  }
-  .grind-bench__short button {
-    min-block-size: 40px;
-    border: 2px solid var(--ground);
-    background: transparent;
-    color: var(--ground);
   }
   .grind-bench .grind-bench__done {
     min-block-size: 76px;
@@ -447,7 +441,7 @@
 
   /* Rows of finished pairs, of namesakes and of sessions */
   .grind-bench__switch h3 {
-    margin: 12px 0 0;
+    margin: 12px 0 8px;
     font: 800 var(--t-small) / 1.2 var(--body);
     color: var(--muted);
   }
@@ -507,6 +501,10 @@
     background: var(--snow);
     color: var(--ground);
   }
+  .grind-bench__switch button[aria-current] .nr-day,
+  .grind-bench__switch button[aria-current] .nr-day b {
+    color: inherit;
+  }
   .grind-bench__switch {
     display: grid;
     gap: 16px;
@@ -529,6 +527,11 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr);
     gap: 0 14px;
     min-block-size: 37cqi;
+  }
+  /* One height for the question, a number and a name with its words, so the
+     keypad under them never moves while a number is typed. */
+  .grind-bench__typed .ui-poster__text {
+    --most: 150px;
   }
   .grind-bench__who {
     padding-block-start: 6px;
@@ -596,8 +599,10 @@
     .grind-bench__hollow[data-long] {
       min-block-size: 128px;
     }
+    /* Raised, so its words stand clear of the curved edge below them. */
     .grind-bench__hollow figure {
       --ring: 82px;
+      inset-block-start: -10px;
     }
     .grind-bench__hollow[data-changed] figure {
       --ring: 72px;
@@ -605,7 +610,6 @@
     /* A little wider than the ring, so only the FIRE words take two lines. */
     .grind-bench__hollow figcaption {
       margin-inline: -8px;
-      /* Clear of the curved edge below it. */
       margin-block-end: 12px;
     }
     /* The keypad gives way, so the strips below it stand above the bar. */
@@ -613,7 +617,12 @@
       gap: 6px;
     }
     .grind-bench .ui-stack__inside:has(.grind-bench__walkin) {
-      padding-block-end: calc(100cqi * var(--tan) + 2px);
+      padding-block-end: calc(
+        100cqi *
+        var(--tan) +
+        2px +
+        var(--th-edge-h, 0px)
+      );
     }
     .grind-bench__walkin .grind-bench__who {
       padding: 0;
@@ -621,14 +630,21 @@
     .grind-bench__walkin .grind-bench__match {
       margin-block-start: 2px;
     }
+    .grind-bench__walkin .grind-bench__match p {
+      font-size: 1.375rem;
+      font-stretch: 70%;
+    }
+    .grind-bench__walkin .ui-poster__text {
+      --most: 96px;
+    }
     .grind-bench__walkin .grind-bench__main > * {
       min-block-size: 52px;
     }
     .grind-bench__walkin .grind-bench__typed {
-      min-block-size: 24cqi;
+      min-block-size: 124px;
     }
     .grind-bench__walkin .grind-bench__sweater {
-      max-block-size: 24cqi;
+      max-block-size: 124px;
     }
     .grind-bench__walkin .grind-bench__keys {
       gap: 4px;
@@ -820,6 +836,9 @@
     .grind-bench__spent .grind-ring-life > svg:first-child circle[data-part] {
       stroke: var(--ink);
     }
+    .grind-bench__typed .ui-poster__text {
+      --most: 230px;
+    }
     .grind-bench__typed {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
       gap: 0 24px;
@@ -877,6 +896,14 @@
     .grind-bench__work > .grind-bench__fault {
       margin-block: -28px 56px;
     }
+    /* A name takes a second line before its climb leaves the window. */
+    .grind-bench
+      [data-job^="pair-"]
+      .ui-strip[data-form="open"]:has([data-long])
+      .ui-strip__name {
+      max-inline-size: 8.5em;
+      text-wrap: balance;
+    }
     /* The hollow keeps clear of the time above it. */
     .grind-bench__hollow {
       min-block-size: 190px;
@@ -904,8 +931,28 @@
     .grind-bench__last {
       display: block;
       position: absolute;
-      inset: 28px 0 auto auto;
+      /* From its foot up: a long name grows away from the curved edge. */
+      inset: auto 0 78px auto;
       inline-size: 33%;
+    }
+    /* The hollow before stands beside the word under the ring. */
+    .grind-bench__was {
+      position: absolute;
+      inset: 170px calc(45% + 150px) auto auto;
+      margin: 0;
+    }
+    .grind-bench__hollow[data-long] .grind-bench__was {
+      inset-inline: auto calc(50% + 14px);
+    }
+    .grind-bench__left {
+      margin-block: 0 4px;
+    }
+    .grind-bench__left + .grind-bench__left {
+      margin-block-start: -5px;
+    }
+    /* So one whole pair of the row below stands in a laptop's window. */
+    .grind-bench__work {
+      padding-block-start: calc(var(--d) * 0.5cqi + 4px);
     }
     .grind-bench__fault strong {
       flex: 0 1 auto;
@@ -950,6 +997,9 @@
     .grind-bench__pair[data-flash] .grind-bench__hollow svg {
       animation: grind-spin 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
     }
+    .grind-bench__sparks i {
+      animation: grind-spark 420ms cubic-bezier(0.1, 0.7, 0.4, 1) both;
+    }
   }
 }
 @keyframes grind-flash {
@@ -960,6 +1010,32 @@
   to {
     clip-path: inset(-20px -25% -20px 100%);
     opacity: 1;
+  }
+}
+@keyframes grind-spark {
+  from {
+    translate: 0 0;
+    rotate: none;
+    scale: 0.2 1;
+    opacity: 0;
+  }
+  4% {
+    translate: 0 0;
+    rotate: none;
+    scale: 0.5 1;
+    opacity: 1;
+  }
+  70% {
+    translate: var(--fly);
+    rotate: var(--turn);
+    scale: 1;
+    opacity: 1;
+  }
+  to {
+    translate: var(--fall);
+    rotate: var(--rest);
+    scale: 1;
+    opacity: 0;
   }
 }
 @keyframes grind-spin {

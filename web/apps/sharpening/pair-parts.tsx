@@ -17,6 +17,7 @@ import { signInUrl } from "../../workspace";
 import { Alert } from "./alert";
 import { inches } from "./bench/art";
 import { Picks } from "./bench/pair";
+import { ShortRing } from "./bench/short-ring";
 import { leftPasses, MOST_PASSES } from "./jobs";
 import type { PairWork, Trouble } from "./pair-work";
 
@@ -176,6 +177,7 @@ export function PassStep({
   meter?: boolean;
 }) {
   const { passes, least, locked, draft, keep, valid, ring, left, usage } = work;
+  const { hollow, short } = work;
   const step = (by: number) => {
     feel("tick");
     keep({
@@ -231,22 +233,28 @@ export function PassStep({
           <Plus aria-hidden />
         </IconButton>
       </div>
-      {meter && ring && left !== undefined && (
-        <div className="grind-pair__meter" aria-hidden="true">
-          <i data-left="" style={at(stays - 1)} />
-          <i data-held="" style={at(stays)} />
-        </div>
+      {meter && short && ring ? (
+        <ShortRing hollow={hollow} left={ring.remaining} needed={usage} />
+      ) : (
+        <>
+          {meter && ring && left !== undefined && (
+            <div className="grind-pair__meter" aria-hidden="true">
+              <i data-left="" style={at(stays - 1)} />
+              <i data-held="" style={at(stays)} />
+            </div>
+          )}
+          <p className="grind-pair__life" data-tour="grind-usage">
+            <span>{cycles(usage)}</span>
+            <span>
+              {left === undefined
+                ? NOT_ON_OFFER
+                : left >= 0
+                  ? `${left} left after`
+                  : `${cycles(-left)} past its life`}
+            </span>
+          </p>
+        </>
       )}
-      <p className="grind-pair__life" data-tour="grind-usage">
-        <span>{cycles(usage)}</span>
-        <span>
-          {left === undefined
-            ? NOT_ON_OFFER
-            : left >= 0
-              ? `${left} left after`
-              : `${cycles(-left)} past its life`}
-        </span>
-      </p>
     </>
   );
 }

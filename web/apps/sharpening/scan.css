@@ -55,7 +55,8 @@
     inset-inline-start: 50%;
     inset-block-start: var(--at);
     inline-size: var(--aim);
-    block-size: var(--aim-tall);
+    /* Whole inside the strip, however short the words below leave it. */
+    block-size: min(var(--aim-tall), 100% - var(--rise) - 24px);
     translate: -50% -50%;
     transform: skewY(var(--cut));
   }
@@ -187,11 +188,11 @@
     gap: 10px;
     padding-block: 2px 10px;
   }
-  .grind-scan__said p,
+  .grind-scan__said p:not(.ui-poster__text),
   .grind-scan__ran .grind-scan__cut {
     margin-block-start: 6px;
-    font: 800 var(--t-title) / 1.1 var(--heading);
-    text-align: center;
+    font: 800 var(--t-lead) / 1.2 var(--heading);
+    text-align: start;
   }
   .grind-scan__ran p {
     margin: 0;
@@ -491,14 +492,10 @@
 }
 
 @layer screens {
-  /* Beside the page the picture and its words keep one left edge, and the aim stands clear of the cut. */
+  /* Beside the page the aim stands clear of the cut. */
   @media (min-width: 1100px) {
     .grind-scan__cam {
       --at: 52%;
-    }
-    .grind-scan__said p,
-    .grind-scan__ran .grind-scan__cut {
-      text-align: start;
     }
   }
 }

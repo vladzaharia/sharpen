@@ -1,4 +1,4 @@
-import { type GoalStep, periodWords, spread } from "./goals";
+import { type GoalStep, isTimed, periodWords, spread } from "./goals";
 
 /** The horn, in percent of the sheet. What comes after it is the rest of the night. */
 const HORN = 88;
@@ -50,8 +50,9 @@ const seconds = (time: string | null) => {
 };
 
 /** What the clock shows when the replay stands at `x` percent. It runs from one goal of a
- * period to the next, and shows no time that no goal gives. */
+ * period to the next, and shows no time that no goal gives: without any, the clock stays dark. */
 export function clockAt(steps: GoalStep[], at: number[], x: number) {
+  if (!isTimed(steps)) return "";
   const coming = at.findIndex((place) => place > x);
   const index = (coming < 0 ? steps.length : coming) - 1;
   const last = steps[index];

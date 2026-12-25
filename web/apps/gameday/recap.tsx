@@ -1,12 +1,13 @@
 import { Share2 } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
 import { Crest, Plate, toast } from "../../../packages/ui/src";
+import { NOBODY_NAMED } from "../../../src/copy";
 import { Button, ConfirmDialog } from "../../ui";
-import type { GoalStep } from "../player/game/goals";
+import { isNamed } from "../player/game/goals";
 import { theirCrest } from "./day/parts";
 import { firstName } from "./day/words";
 import type { DayGame } from "./jobs";
-import { goalWords } from "./recap-words";
+import { goalWords, type RecapStep } from "./recap-words";
 
 /** The goals as they fell, ours by number and theirs by crest, over the score each one made. */
 export function GoalStrip({
@@ -15,7 +16,7 @@ export function GoalStrip({
   us,
   them,
 }: {
-  steps: GoalStep[];
+  steps: RecapStep[];
   game: DayGame;
   us: string;
   them: string;
@@ -30,7 +31,7 @@ export function GoalStrip({
     >
       {steps.map((step) => {
         const { key, ours, score } = step;
-        const words = score.join("–");
+        const words = score?.join("–");
         return (
           <li key={key} data-theirs={ours ? undefined : ""}>
             <span className="rally-wrap-up__puck" aria-hidden>
@@ -40,9 +41,9 @@ export function GoalStrip({
                 <Crest team={team} size={32} decorative />
               )}
             </span>
-            <b aria-hidden>{words}</b>
+            {words && <b aria-hidden>{words}</b>}
             <small aria-hidden>
-              {ours && ours.scorer !== "Unknown" && firstName(ours.scorer)}
+              {ours && isNamed(ours.scorer) && firstName(ours.scorer)}
             </small>
             {!!ours?.assists.length && (
               <small aria-hidden>
@@ -50,7 +51,14 @@ export function GoalStrip({
               </small>
             )}
             <span className="sr-only">
-              {words}, {goalWords(step, us, them)}
+              {[
+                words,
+                ours?.scorer === NOBODY_NAMED
+                  ? NOBODY_NAMED
+                  : goalWords(step, us, them),
+              ]
+                .filter(Boolean)
+                .join(", ")}
             </span>
           </li>
         );

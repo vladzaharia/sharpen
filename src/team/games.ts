@@ -5,6 +5,7 @@ import { postDelivery } from "../core/post-state";
 import { teamPostChannel } from "../core/slots";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
+import { lineDue, lineTakenBack, newDate } from "./change-notices";
 import { holdForReview } from "./coaching/review-hold";
 import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetTeamEvents } from "./events";
@@ -37,6 +38,7 @@ import { gameSettings } from "./settings";
 import { forgetTeam, markDirty } from "./smartmatch/store";
 import { forgetGameAsks } from "./sub-asks";
 import { type MarkRow, teamMark } from "./team-marks";
+import { gameWords } from "./ticket/week";
 import { localInstant, quietAdjust } from "./timing";
 import { maximums } from "./waitlist";
 
@@ -302,7 +304,10 @@ export function onChanged(
       `:${gameId}:`,
     );
     emit({ sql, gameId, before, game, now, kind: "called-off" });
-    if (told === "called-off") queueCancelled(sql, gameId);
+    if (told === "called-off") {
+      queueCancelled(sql, gameId);
+      lineDue(sql, gameId);
+    }
     return rerender(sql, gameId);
   }
   if (restored)
@@ -310,6 +315,7 @@ export function onChanged(
       "DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1",
       `game:${gameId}:cancelled:`,
     );
+  if (restored) lineTakenBack(sql, gameId);
   // A postponed game that returns at another time is a move as well as a restore.
   if (live && game.starts_at !== before.starts_at) {
     sql.exec(
@@ -325,8 +331,17 @@ export function onChanged(
     );
     emit({ sql, gameId, before, game, now, kind: "moved" });
     const again = game.local_date !== before.local_date;
-    if (told === "moved") queueMoved(sql, gameId, again);
+    // The new date of a postponed game is said by its new ticket, which rings the team.
+    const dated = before.status === "postponed" && again;
+    if (told === "moved" && !dated) {
+      queueMoved(sql, gameId, again);
+      lineDue(sql, gameId);
+    }
     if (again) requestReconfirm(sql, gameId);
+    if (dated) newDate(sql, gameId, `Postponed: ${gameWords(before)}`);
+  } else if (told === "moved") {
+    queueMoved(sql, gameId, false);
+    lineDue(sql, gameId);
   } else if (restored) {
     emit({ sql, gameId, before, game, now, kind: "restored" });
   }
@@ -347,7 +362,9 @@ function messagesOf(
   if (game.starts_at <= now || !seasonStarted(sql, game)) return null;
   if (before.status === "scheduled" && CALLED_OFF.includes(game.status))
     return "called-off";
-  return game.status === "scheduled" && game.starts_at !== before.starts_at
+  const newRink = !!before.rink && !!game.rink && before.rink !== game.rink;
+  return game.status === "scheduled" &&
+    (game.starts_at !== before.starts_at || newRink)
     ? "moved"
     : null;
 }
@@ -790,10 +807,12 @@ const GAME_DEPENDENTS = [
   "ca_alerts",
   "attendance",
   "game_awards",
+  "night_goals",
   "suspension_games",
   "discipline_events",
   "penalties",
   "person_messages",
+  "clip_sends",
   "game_rink_events",
   "game_duties",
 ];

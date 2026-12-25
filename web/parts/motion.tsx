@@ -372,6 +372,7 @@ const kinds: Record<CellyKind, string> = {
   best: "New best",
   lineup: "Lineup out",
   sub: "Sub in",
+  goal: "Goal",
   target: "Target met",
   here: "Everyone here",
 };

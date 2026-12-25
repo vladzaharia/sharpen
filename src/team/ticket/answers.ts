@@ -237,25 +237,13 @@ export const noteForm = (
 };
 
 /** To the Captain: the ticket was deleted a second time and does not come back by itself. */
-export const deletedTwice = (
-  team: string,
-  game: Day,
-  answered: number,
-  again: string,
-) =>
+export const deletedTwice = (game: Day, counted: string, again: string) =>
   alert({
-    say: `${name(team)}: the ticket for ${gameDay(game)} was deleted twice`,
-    facts: answered
-      ? [
-          [
-            "answer_in",
-            "",
-            answered === 1
-              ? "1 answer is kept"
-              : `${answered} answers are kept`,
-          ],
-        ]
-      : [],
+    say: `The ticket for ${gameDay(game).split(" ")[0]} was deleted again. It stays away`,
+    facts: [
+      ...(counted ? ([["answer_in", "Still counted", counted]] as const) : []),
+      ["next", "Still open", "answers in /next and in every reminder"],
+    ],
     buttons: [press("post", again)],
   });
 

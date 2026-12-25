@@ -61,8 +61,8 @@ describe.skipIf(brokenMode)("the bench's pictures", () => {
       );
       const before = bench.out.length;
       await settle(bench);
-      expect(bench.out.length).toBeGreaterThan(before);
-      expect(picture(bench.out.at(-1) as Out)).toBeDefined();
+      // The card is edited, and one line under it says that the game moved.
+      expect(bench.out.slice(before).some(picture)).toBe(true);
     }).build();
   });
 

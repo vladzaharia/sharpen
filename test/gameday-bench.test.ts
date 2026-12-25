@@ -2026,10 +2026,12 @@ describe("the sub list and who was asked", () => {
       outbound.mockImplementation(async (url, init) => {
         // A request with its ticket goes as a form.
         const body = init?.body;
-        if (String(url).endsWith("/messages"))
-          sent.push(
-            String(body instanceof FormData ? body.get("payload_json") : body),
-          );
+        const text = String(
+          body instanceof FormData ? body.get("payload_json") : body,
+        );
+        // A Captain's list for the day goes out beside these (captain-day.test.ts).
+        if (String(url).endsWith("/messages") && !text.includes(":list-"))
+          sent.push(text);
         return Response.json({ id: "900000000000000001" });
       });
       await inServer((sql) => {

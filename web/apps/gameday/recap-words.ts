@@ -6,20 +6,32 @@ import {
   assistWords,
   type GoalStep,
   goalSteps,
+  isNamed,
   periodWords,
 } from "../player/game/goals";
 import { firstName } from "./day/words";
 import type { Game } from "./ops";
 
+/** A goal of the night. Its score stays away while nobody knows it. */
+export type RecapStep = Omit<GoalStep, "score"> & {
+  score?: GoalStep["score"];
+};
+
 /**
  * The goals in order, shown only when the sheet's goals of both teams make the score: a short or a
  * long sheet gives a wrong running score. A shootout's deciding goal is in the score alone.
+ * Goals entered on the night are ours only and may be fewer than the score: they stand in order,
+ * with the score after each only when the other team has none and all of ours are here.
  */
 export function goalsOf(
-  { goalRows = [], against = [] }: Pick<Game, "goalRows" | "against">,
+  {
+    goalRows = [],
+    against = [],
+    nightGoals,
+  }: Pick<Game, "goalRows" | "against" | "nightGoals">,
   score: Score | null,
   decidedIn?: string | null,
-): GoalStep[] {
+): RecapStep[] {
   if (!score || !goalRows.length) return [];
   const home = score.home - goalRows.length;
   const away = score.away - against.length;
@@ -29,8 +41,13 @@ export function goalsOf(
     (score.home > score.away
       ? home === 1 && away === 0
       : home === 0 && away === 1);
-  if (!whole && !shootout) return [];
-  return goalSteps({ goalRows, against } as Parameters<typeof goalSteps>[0]);
+  const steps = goalSteps({ goalRows, against } as Parameters<
+    typeof goalSteps
+  >[0]);
+  if (whole || shootout) return steps;
+  return nightGoals?.from === "night"
+    ? steps.map(({ score: _unknown, ...step }) => step)
+    : [];
 }
 
 /** "2 goals" and "1 assist" of one person on the sheet. */
@@ -43,15 +60,15 @@ export function sheetLine(rows: readonly GoalRow[] = [], id: string) {
   ].filter((word) => word !== false);
 }
 
-const scorerOf = (step: GoalStep, us: string, them: string) =>
+const scorerOf = (step: RecapStep, us: string, them: string) =>
   !step.ours
     ? them
-    : step.ours.scorer === "Unknown"
-      ? us
-      : firstName(step.ours.scorer);
+    : isNamed(step.ours.scorer)
+      ? firstName(step.ours.scorer)
+      : us;
 
 /** One goal as it is said: who, from whom, and when. */
-export const goalWords = (step: GoalStep, us: string, them: string) =>
+export const goalWords = (step: RecapStep, us: string, them: string) =>
   [
     [
       scorerOf(step, us, them),
@@ -79,15 +96,19 @@ export function recapText({
   them: string;
   score: Score;
   decidedIn?: string | null;
-  steps: GoalStep[];
+  steps: RecapStep[];
   mvp?: string | null;
 }) {
   return [
     `${us} ${score.home}–${score.away} ${them} ${lateMark(decidedIn)}`.trimEnd(),
-    ...steps.map(
-      (step) =>
-        `${step.score[0]}–${step.score[1]} ${goalWords(step, us, them)}`,
-    ),
+    // A goal with neither a score nor a name says nothing the first line does not.
+    ...steps
+      .filter(({ score, ours }) => score || (ours && isNamed(ours.scorer)))
+      .map((step) =>
+        [step.score?.join("–"), goalWords(step, us, them)]
+          .filter(Boolean)
+          .join(" "),
+      ),
     mvp && `MVP: ${firstName(mvp)}`,
   ]
     .filter(Boolean)

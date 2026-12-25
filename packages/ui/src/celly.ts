@@ -3,9 +3,17 @@ import { type Motion, unseen, volumeOf, whileSeen } from "./motion.js";
 import { SLOPE } from "./tokens.js";
 
 /** The outcomes worth one: a win, the most valuable player, a goalie found, a
- * new best, the lineup out, a sub in, a target met, everyone here. */
+ * new best, the lineup out, a sub in, a goal on the board, a target met, everyone here. */
 export type CellyKind =
-  "win" | "mvp" | "goalie" | "best" | "lineup" | "sub" | "target" | "here";
+  | "win"
+  | "mvp"
+  | "goalie"
+  | "best"
+  | "lineup"
+  | "sub"
+  | "goal"
+  | "target"
+  | "here";
 export type CellyOptions = { kind: CellyKind; colors?: string[] };
 
 type Look = {
@@ -37,6 +45,7 @@ const looks: Record<CellyKind, Look> = {
   },
   lineup: { count: 20, size: 0.8, far: 1.3, from: [0.06, 0.6], side: 1 },
   sub: { count: 12, size: 0.9, from: middle },
+  goal: { count: 14, size: 0.7, from: [0.5, 0.3], rise: [30, 90] },
   target: { count: 14, size: 0.7, from: [0.5, 0.04], rise: [-30, -30] },
   here: { count: 26, size: 0.6, far: 0.5, from: "across" },
 };

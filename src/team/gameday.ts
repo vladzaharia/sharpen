@@ -32,6 +32,7 @@ import { goneGameTeam } from "./gone-games";
 import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import { type Meeting, meetingsOf } from "./meetings";
+import { goalsOf, playedIn, storedGoals, topScorerFirst } from "./night-goals";
 import { lastNudges, nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
@@ -107,6 +108,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   game-cancel             {}
  *   game-restore            {}
  *   game-nudge              {}                          message the players who have not answered
+ *   goals-set               {goals: [{scorerId | null, assistIds}], version}   who scored and helped, the whole list in order; `current` is the game's `nightGoals`
  *   result-enter            {goalsFor, goalsAgainst, decidedIn?, expected: {goalsFor, goalsAgainst, decidedIn} | null}   enter or edit the result; `current` is the snapshot's `result`; a score entered since `expected` is a conflict whose `current` is that result
  *   post-retry              {key?}                      send a failed post again (key defaults to the first failed one)
  *   league-decide           {id, decision: apply | keep, target?}   answer a league change (the snapshot's `leagueChanges`)
@@ -259,6 +261,7 @@ export const GAMEDAY_ACTIONS = [
   "game-restore",
   "game-nudge",
   "result-enter",
+  "goals-set",
 ] as const;
 export type GamedayAction = (typeof GAMEDAY_ACTIONS)[number];
 export const ATTENDANCE = ["here", "late", "no_show", "excused"] as const;
@@ -840,12 +843,16 @@ export function mvpCandidates(sql: Sql, gameId: string): string[] {
   const attended = [...marks].flatMap(([id, status]) =>
     status === "here" || status === "late" ? [id] : [],
   );
-  if (attended.length) return attended;
+  if (attended.length) return topScorerFirst(sql, gameId, attended);
   const lineup = lineupPeople(sql, gameId);
   const game = findGame(sql, gameId) as Game;
   // No lineup and no answers: the team and anyone the game lists.
-  return (lineup.length ? lineup : gamePeople(sql, game)).filter(
-    (id) => marks.get(id) !== "no_show",
+  return topScorerFirst(
+    sql,
+    gameId,
+    (lineup.length ? lineup : gamePeople(sql, game)).filter(
+      (id) => marks.get(id) !== "no_show",
+    ),
   );
 }
 
@@ -1688,6 +1695,8 @@ export type GamedaySnapshot = Omit<
   /** Theirs, without a name. */
   against?: GoalAgainst[];
   myLine?: GameLine;
+  /** A finished game's scorers as said on the night. */
+  nightGoals?: ReturnType<typeof nightGoalsView>;
 };
 
 /** `GET /api/gameday/game`: one game of a team the caller is Captain or Alternate of, or the game it was merged into; unchanged when the device's revision of that very game is current. */
@@ -1768,7 +1777,31 @@ export function gamedayGame(
     information,
     goalRows,
     against,
+    nightGoals: nightGoalsView(sql, game),
     myLine: viewer ? gameLines(sql, viewer, [game.id]).get(game.id) : undefined,
+  };
+}
+
+/**
+ * What Rally's Wrap-up reads about who scored: whether the list may be changed,
+ * the list and its version, and who may be named. Never who wrote it.
+ */
+export function nightGoalsView(sql: Sql, game: Pick<Game, "id" | "team_id">) {
+  const { league, goals } = goalsOf(sql, game.id);
+  const score = sql
+    .exec<{ goals_for: number | null; result_source: string | null }>(
+      "SELECT goals_for, result_source FROM games WHERE id = ?",
+      game.id,
+    )
+    .one();
+  const played = playedIn(sql, game.id);
+  return {
+    from: league ? ("league" as const) : ("night" as const),
+    open:
+      !league && score.goals_for !== null && score.result_source !== "league",
+    goals,
+    version: storedGoals(sql, game.id).version,
+    may: played.length ? played : gamePeople(sql, game),
   };
 }
 

@@ -8,6 +8,7 @@ import { coachingSeat } from "../gameday";
 import type { Who } from "../games";
 import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
+import { sendClip } from "./clip-sends";
 import { premiumFactor } from "./factors";
 import { saveFilmSide } from "./film-sides";
 import { disputeIce } from "./ice-service";
@@ -196,6 +197,8 @@ export function coachingPanel(
           linkScrimmage(sql, a, body);
         } else if (body.action === "focus") {
           applyFocus(sql, a, honeView(sql, a), body);
+        } else if (body.action === "clip-send") {
+          sendClip(storage, a, body);
         } else if (body.action === "study-colors") {
           updateKits(sql, a, body);
         } else if (remove) {

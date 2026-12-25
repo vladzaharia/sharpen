@@ -462,6 +462,11 @@ export const RANK_NAMES = {
 } as const;
 /** The rank a member holds when no Captain or Alternate role applies. */
 export const PLAYER_RANK_NAME = "Player";
+/** Said when a Captain names an Alternate, or makes one a player again. */
+export const namedRank = (name: string, alternate: boolean) =>
+  alternate
+    ? `${name} is an ${RANK_NAMES.alternate}`
+    : `${name} is a ${PLAYER_RANK_NAME}`;
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
 /** 1 reads "1st", 12 reads "12th", 22 reads "22nd". */
 export const ordinal = (n: number) => {
@@ -578,6 +583,9 @@ export const joinBody = (
 export const joinReplaced = (keep: string, replaced: number) =>
   `${counted(replaced, "record")} for a game both have: ${keep}'s stays, except a served suspension game or an accepted sub request.`;
 export const playerRemoved = (name: string) => `${name} removed`;
+/** A goal whose scorer was not said. */
+export const NOBODY_NAMED = "Nobody named";
+
 export const removePlayerTitle = (name: string) =>
   `Remove ${name} from the team?`;
 export const REMOVE_PLAYER_NOTE =
@@ -1837,6 +1845,9 @@ export const matchupName = (
 export const DOWNLOAD_CALENDAR = "Download calendar copy";
 export const resultChanged = (by: string | null, words: string | null) =>
   `${by ?? "Someone"} changed the result${words ? `: ${words}` : ""}`;
+
+export const goalsChanged = (by: string | null) =>
+  `${by ?? "Someone"} changed the goals`;
 
 /** Sync now: the button, what it says while the league is asked, and the answer. */
 export const SYNC_NOW = "Sync now";

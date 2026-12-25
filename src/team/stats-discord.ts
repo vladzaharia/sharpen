@@ -55,11 +55,12 @@ import { dmRows } from "./dm";
 import { playerFilm } from "./film";
 import { filmPlan } from "./film-plan";
 import { gameWho } from "./games";
+import { leagueOnly } from "./night-goals";
 import { personOf } from "./positions";
 import { settingsOf } from "./posts";
 import { effectiveRank } from "./ranks";
 import { reliability } from "./reliability";
-import { resultGame, type Sheet, sheetOf } from "./result";
+import { resultGame, type Sheet, storedSheet } from "./result";
 import { lineupSettings } from "./smartmatch/method";
 import {
   currentSeason,
@@ -283,7 +284,7 @@ function mySeason(
   picked?: string,
 ): Message {
   const sql = context.core.storage.sql;
-  const all = playedGames(sql, viewer);
+  const all = playedGames(leagueOnly(sql), viewer);
   if (!all.length) return noStats(context, viewer);
   const named = sql
     .exec<{ id: string; name: string }>(
@@ -361,7 +362,7 @@ function mySeason(
         ),
       );
     const assists = new Map<string, number>();
-    for (const a of goalAssists(sql, viewer))
+    for (const a of goalAssists(leagueOnly(sql), viewer))
       if (term === "all" || a.season === term)
         assists.set(a.personId, (assists.get(a.personId) ?? 0) + 1);
     const [partner, shared = 0] =
@@ -436,7 +437,7 @@ function theirStats(
 ): Message {
   const { core } = context;
   const { teams } = playerStats(
-    core.storage.sql,
+    leagueOnly(core.storage.sql),
     viewer,
     subject,
     {},
@@ -609,7 +610,7 @@ function board(
   const team = teams.find((t) => t.id === wanted) ?? teams[0];
   if (!team) return;
   const season = currentSeason(sql, team.id);
-  const found = leaders(sql, team.id, season);
+  const found = leaders(leagueOnly(sql), team.id, season);
   const rows =
     figure === "goalies"
       ? found.goalies.map((g) => ({
@@ -761,7 +762,7 @@ export function myGameStatsHandler(context: TeamContext) {
   const { game } = asked;
   const sql = context.core.storage.sql;
   const me = personOf(sql, context.actor.id);
-  const sheet = sheetOf(sql, game);
+  const sheet = storedSheet(sql, game);
   const mine = [...(sheet?.players ?? [])].filter(
     ([, player]) => player.ours && me !== null && player.personId === me,
   );
@@ -813,7 +814,7 @@ export function myGameStatsHandler(context: TeamContext) {
   if (total("pim"))
     facts.push(["stat_penalty", "Penalties", counted(total("pim"), "minute")]);
   const season = me
-    ? myStats(sql, me, {
+    ? myStats(leagueOnly(sql), me, {
         teamId: game.team_id,
         seasonId: currentSeason(sql, game.team_id),
       })
@@ -864,7 +865,7 @@ export function gameStatsHandler(context: TeamContext) {
       ? [press("open", open.url, { label: OPEN_SHARPEN })]
       : []),
   ] as unknown as Buttons;
-  const sheet = sheetOf(sql, game);
+  const sheet = storedSheet(sql, game);
   const all = [...(sheet?.players.values() ?? [])];
   const ours = all.filter((player) => player.ours);
   if (!sheet || (!ours.length && !sheet.goals.some((goal) => goal.ours)))

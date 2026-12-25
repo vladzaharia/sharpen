@@ -2,10 +2,16 @@ import { RotateCcw } from "lucide-react";
 import { type CSSProperties, type ReactNode, type Ref, useState } from "react";
 import { Crest, IconButton, Plate, Sweater } from "../../../../packages/ui/src";
 import { Styles } from "../../../shell/styles";
-import { opponentTeam } from "../shared";
+import { opponentTeam, ownTeam } from "../shared";
 import { iceColors } from "./card-parts";
 import styles from "./flow.css?url";
-import { assistWords, type GoalStep, periodWords } from "./goals";
+import {
+  assistWords,
+  type GoalStep,
+  isNamed,
+  isTimed,
+  periodWords,
+} from "./goals";
 import { leadOf } from "./lead";
 import type { useReplay } from "./replay";
 import { useView } from "./view";
@@ -118,6 +124,12 @@ function Sheet({
 }) {
   const { data } = useView();
   const them = opponentTeam(data.game);
+  const scorer = ({ ours }: GoalStep) =>
+    !ours
+      ? them.name
+      : isNamed(ours.scorer)
+        ? ours.scorer
+        : ownTeam(data.game).name;
   const { at, height, under, level, edge, area, fit } = leadOf(steps, whole);
   return (
     <div
@@ -134,16 +146,7 @@ function Sheet({
       }
     >
       <div className="stride-flow__ice">
-        {[0, 1, 2].map((third) => (
-          <span
-            key={third}
-            aria-hidden
-            className="stride-flow__period"
-            style={{ "--x": (88 / 3) * third } as CSSProperties}
-          >
-            {["1st", "2nd", "3rd"][third]}
-          </span>
-        ))}
+        {isTimed(steps) && <Periods />}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <path className="stride-flow__lead" d={area} />
           <path
@@ -167,7 +170,7 @@ function Sheet({
               <button
                 type="button"
                 aria-pressed={step === told}
-                aria-label={`${[whenOf(step), `${step.ours?.scorer ?? them.name} scores`].filter(Boolean).join(". ")}${whole ? `, ${step.score.join("–")}` : ""}`}
+                aria-label={`${[whenOf(step), `${scorer(step)} scores`].filter(Boolean).join(". ")}${whole ? `, ${step.score.join("–")}` : ""}`}
                 onClick={() => onTell(step.key)}
               >
                 {step.ours ? (
@@ -187,6 +190,20 @@ function Sheet({
       </div>
     </div>
   );
+}
+
+/** The three periods of the sheet. Without a time on any goal it stays one sheet. */
+export function Periods() {
+  return ["1st", "2nd", "3rd"].map((period, third) => (
+    <span
+      key={period}
+      aria-hidden
+      className="stride-flow__period"
+      style={{ "--x": (88 / 3) * third } as CSSProperties}
+    >
+      {period}
+    </span>
+  ));
 }
 
 /** Plays the goals again. It stands before the word of the final. */

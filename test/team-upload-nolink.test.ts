@@ -731,14 +731,11 @@ describe("a game people have answered", () => {
       return { ready, message };
     });
     expect(sent.ready).toBe("send");
-    const at = (day: number, hour: number) =>
-      `<t:${Date.UTC(2030, 0, day, hour) / 1000}:f>`;
     for (const text of [
-      `moved from ${at(10, 3)} to ${at(10, 4)}`,
-      `moved from ${at(17, 3)} to ${at(17, 4)}`,
-      "Wolves",
-      "Wolverines of the Northern Valley",
-      "My games",
+      "Ice Owls: 2 games moved",
+      "You are in both until you say otherwise",
+      "**Wed Jan 9, 8:00 PM vs Wolves**\\nWas 7:00 PM",
+      "**Wed Jan 16, 8:00 PM vs Wolverines of the North…**\\nWas 7:00 PM",
     ])
       expect(sent.message).toContain(text);
   });
@@ -767,9 +764,11 @@ describe("a game people have answered", () => {
     );
     const [sent, ...rest] = await ready();
     expect(rest).toEqual([]);
-    expect(sent?.message).toContain("vs Wolves moved from");
     expect(sent?.message).toContain(
-      "vs Wolverines of the Northern Valley moved from",
+      "**Thu Jan 10, 12:30 AM vs Wolves**\\nWas 11:30 PM",
+    );
+    expect(sent?.message).toContain(
+      "**Wed Jan 16, 8:00 PM vs Wolverines of the North…**\\nWas 7:00 PM",
     );
   });
 
@@ -824,7 +823,7 @@ describe("a game people have answered", () => {
     await runDurableObjectAlarm(workshop());
     await runDurableObjectAlarm(workshop());
     expect(sends).toHaveLength(1);
-    expect(sends[0]).toContain("Games moved");
+    expect(sends[0]).toContain("2 games moved");
     expect(await rows("SELECT id FROM notices")).toEqual([]);
     expect(await keys()).toBe(0);
   });
@@ -864,7 +863,9 @@ describe("a game people have answered", () => {
         )
         .one().message;
     });
-    expect(message).toContain("Wolverines of the Northern Valley");
+    expect(message).toContain("1 game moved");
+    expect(message).toContain("You are in until you say otherwise");
+    expect(message).toContain("Wolverines of the North…");
     expect(message).not.toContain("Wolves");
   });
 

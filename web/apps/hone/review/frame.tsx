@@ -360,6 +360,7 @@ export function ReviewFrame({
   watch,
   drill,
   also,
+  lead,
 }: {
   head?: Head;
   /** The skill that is shown, where the address of the page holds it. */
@@ -386,6 +387,8 @@ export function ReviewFrame({
   watch: (key: Metric, game: string, clip: string) => void;
   drill?: (focus?: Finding) => ReactNode;
   also: Also[];
+  /** What stands above the clips. */
+  lead?: (focus?: Finding) => ReactNode;
 }) {
   const [key, setKey] = useState<Metric>();
   const wide = !!useContext(PaneContext)?.pane;
@@ -398,6 +401,7 @@ export function ReviewFrame({
     focus && watch(focus.key, game.id, clip.id);
   const side = (
     <div className="hone-frame__side" style={iceStyle}>
+      {lead?.(focus)}
       {focus ? (
         <Clips key={focus.key} focus={focus} games={games} watch={play} />
       ) : (

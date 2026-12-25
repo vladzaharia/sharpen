@@ -32,7 +32,7 @@ import { applyGamedayOp, GamedayRefusal, mvpCandidates } from "../gameday";
 import { decideReview } from "../league/sync";
 import { scoreModal } from "../manage-discord";
 import { personOf } from "../positions";
-import { enterResult, resultGame, type Sheet, sheetOf } from "../result";
+import { enterResult, resultGame, type Sheet, storedSheet } from "../result";
 import { wayDown } from "./know";
 
 /** The score is asked for this long after the game ends (seconds), and nothing is asked two days after it. */
@@ -81,7 +81,7 @@ function mvpOptions(core: Core, game: CardGame) {
   const { sql } = core.storage;
   const stored = resultGame(sql, game.id);
   const lines = new Map(
-    [...((stored && sheetOf(sql, stored))?.players.values() ?? [])].flatMap(
+    [...((stored && storedSheet(sql, stored))?.players.values() ?? [])].flatMap(
       (line) =>
         line.ours && line.personId ? [[line.personId, line] as const] : [],
     ),
@@ -178,7 +178,7 @@ function missingGoal(
   yours: Score,
 ): Fact[] {
   const stored = resultGame(core.storage.sql, game.id);
-  const goals = (stored && sheetOf(core.storage.sql, stored))?.goals ?? [];
+  const goals = (stored && storedSheet(core.storage.sql, stored))?.goals ?? [];
   const side = (["for", "against"] as const).find(
     (of) => yours[of] === 0 && league[of] === 1,
   );

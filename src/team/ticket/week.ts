@@ -13,7 +13,7 @@ import { type CardGame, versus } from "../card";
 import type { WhosIn } from "../whos-in";
 import { whoFacts } from "../whos-in-discord";
 import type { TicketState } from "./state";
-import { dateClock, dayClock } from "./times";
+import { dateClock, dayClock, sameDate } from "./times";
 
 export type TicketGame = Pick<
   CardGame,
@@ -77,7 +77,12 @@ export function weekTicket({
   const practice = game.kind === "practice";
   const rink = game.rink.trim();
   const to = (action: string) => `tm:game:${game.id}:${action}`;
-  const newTime = state === "moved_time" && !!was;
+  // Another date starts the answers again, so the ticket asks for them.
+  const dated =
+    state === "moved_time" &&
+    !!was &&
+    !sameDate(was, game.starts_at, game.time_zone);
+  const newTime = state === "moved_time" && !!was && !dated;
   const newRink = state === "moved_rink" && !!rink && !!rinkWas;
   const moved = newTime || newRink;
   const [weekday, ...clockOfDay] = gameDay(game).split(" ");
@@ -87,11 +92,13 @@ export function weekTicket({
     : `Moved to ${clockOfDay.join(" ")}: ${weekday} ${them}`;
   return ticket({
     face,
-    say: moved
-      ? movedSay
-      : practice
-        ? `Practice ${[gameDay(game), rink && name(rink)].filter(Boolean).join(", ")}. In or out?`
-        : `${gameWords(game)}. In or out?`,
+    say: dated
+      ? `New date: ${gameWords(game)}. In or out?`
+      : moved
+        ? movedSay
+        : practice
+          ? `Practice ${[gameDay(game), rink && name(rink)].filter(Boolean).join(", ")}. In or out?`
+          : `${gameWords(game)}. In or out?`,
     note:
       [
         moved && "Who was in is still in",

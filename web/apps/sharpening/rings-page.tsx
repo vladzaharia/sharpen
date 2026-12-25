@@ -108,7 +108,7 @@ export function StockGate({
           Sharpening access required
         </Empty>
       ) : (
-        <Unread said={unread} retry={() => void query.refetch()} />
+        <Unread page said={unread} retry={() => void query.refetch()} />
       )}
     </StockPlace>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isV2, PARTS, scenes } from "./support/scenes";
+import { isV2, NAME_PARTS, PARTS, scenes } from "./support/scenes";
 
 const given = scenes.flatMap((scene) => ("message" in scene ? [scene] : []));
 
@@ -15,12 +15,12 @@ describe("Discord scenes", () => {
 
   it("have a file for every part", () => {
     const files = Object.keys(
-      import.meta.glob("./discord-scenes-*.test.ts", {
+      import.meta.glob("./discord-{scenes,names}-*.test.ts", {
         eager: true,
         query: "?raw",
         import: "default",
       }),
     );
-    expect(files.length).toBe(PARTS);
+    expect(files.length).toBe(PARTS + NAME_PARTS);
   });
 });
