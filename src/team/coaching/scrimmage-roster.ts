@@ -89,6 +89,17 @@ const resolved = `CREATE VIEW IF NOT EXISTS scrimmage_assignments AS
         WHERE a.team_id=s.team_id AND a.person_id=j.person_id AND a.subject='scrimmage-link' AND a.after IS NULL
           AND CASE WHEN json_valid(a.before) THEN a.before->>0=s.local_date ELSE 0 END);`;
 
+/** A player who asked to be forgotten is not matched by a later chart either. The caller rebuilds what reads the view. */
+export function leaveOutForgotten(sql: Sql) {
+  sql.exec("DROP VIEW IF EXISTS scrimmage_assignments");
+  sql.exec(
+    resolved.replace(
+      "WHERE m.left_at IS NULL",
+      "WHERE m.left_at IS NULL AND j.person_id NOT IN (SELECT person_id FROM lineup_excluded)",
+    ),
+  );
+}
+
 const oldPlayer = `DELETE FROM hone_scrimmage_roster
   WHERE slot->>0=OLD.provider AND slot->>1=OLD.league_ref AND slot->>4=OLD.player_ref;`;
 

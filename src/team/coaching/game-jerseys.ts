@@ -152,7 +152,7 @@ export function gameJerseys(
       FROM hone_team_jerseys j JOIN profiles f ON f.person_id=j.person_id
       JOIN league_roster r ON r.provider=j.slot->>0 AND r.league_ref=j.slot->>1
         AND r.season_ref=j.slot->>2 AND r.league_team_ref=j.slot->>3 AND r.player_ref=j.slot->>4
-      WHERE j.team_id=?1
+      WHERE j.team_id=?1 AND j.person_id NOT IN (SELECT person_id FROM lineup_excluded)
     ), seats AS (
       SELECT g.id game,e.value->>'$.personId' person,
         CASE WHEN count(*)=1 THEN coalesce(e.value->>'$.slot','') ELSE '' END seat

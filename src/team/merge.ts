@@ -3,11 +3,13 @@ import {
   JOIN_CHOOSE,
   JOIN_GONE,
   JOIN_KEEP_ACCOUNT,
+  JOIN_LEFT_OUT,
   JOIN_TWO_ACCOUNTS,
 } from "../copy";
 import { InputError } from "../errors";
 import { namesOf, numbersOf } from "../people/facts";
 import { repointProfile } from "../profiles";
+import { inFilm } from "./coaching/forget";
 import {
   checkReviewJerseys,
   filmReceipt,
@@ -996,6 +998,7 @@ export function linkAccount(
   if (!to || to.merged_into) throw new InputError("Player not found.");
   if (to.account) throw new InputError("That player has an account.");
   if (exists(sql, "hone_numbers")) checkReviewJerseys(sql, from, personId);
+  checkLeftOut(sql, from, personId);
   settleLetters(sql, personId, letters, actorId);
   return mergePeople(sql, from, personId, discordId, choices, actorId, now);
 }
@@ -1373,6 +1376,24 @@ const namedLetters = (value: unknown): NamedLetter[] =>
       }))
     : [];
 
+/**
+ * The mark of a player left out of film follows the record that stays, so film of the other record would name them
+ * again. It is not cleared here: a mistaken join would delete it for good, and `forgetFilm` takes the saved merges of
+ * that record too, so an earlier Unlink would be gone as well.
+ */
+function checkLeftOut(sql: Sql, a: string, b: string) {
+  if (!exists(sql, "lineup_excluded")) return;
+  const [out, both] = sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM lineup_excluded WHERE person_id IN (?, ?)",
+      a,
+      b,
+    )
+    .toArray();
+  if (out && !both && inFilm(sql, out.person_id === a ? b : a))
+    throw new InputError(JOIN_LEFT_OUT);
+}
+
 /** Both records of a join, checked: the refusals a manager can read. */
 function checkJoin(sql: Sql, keepId: string, dropId: string) {
   if (!keepId || !dropId || keepId === dropId)
@@ -1392,6 +1413,7 @@ function checkJoin(sql: Sql, keepId: string, dropId: string) {
   // An account moved by a join could not be taken back, so the record with the account is the one to keep.
   if (drop.account) throw new InputError(JOIN_KEEP_ACCOUNT);
   if (exists(sql, "hone_numbers")) checkReviewJerseys(sql, dropId, keepId);
+  checkLeftOut(sql, dropId, keepId);
 }
 
 const count = (sql: Sql, table: string, column: string, id: string) =>
