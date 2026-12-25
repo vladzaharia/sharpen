@@ -86,10 +86,10 @@ export function checkGoalie(capture) {
       await capture(t, "start-goalie");
       const title = (
         await page
-          .getByRole("button", { name: /^Start / })
-          .locator(".hl-two > span")
+          .locator(".hl-step__line > span:first-child")
+          .first()
           .textContent()
-      )?.replace(/^\s*Start /, "");
+      )?.trim();
       assert.ok(title);
       await page.goto(playerUrl(origin));
       await page
