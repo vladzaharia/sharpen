@@ -41,6 +41,14 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  /* A count stays on one line; on a narrow screen the actions go under it. */
+  .parts-season-switch__row:has(> p:not(:has(> span))) {
+    flex-wrap: wrap;
+  }
+  .parts-season-switch__row > p:not(:has(> span)) {
+    flex: none;
+    white-space: nowrap;
+  }
   .parts-season-switch__action {
     flex: none;
     margin-inline-start: auto;
