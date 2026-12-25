@@ -26,6 +26,7 @@ import { patchOf, reversal, toValues, type Values } from "../../team/messages";
 import { Button, ConfirmDialog, Notice, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import type { FormPart } from "./form";
 import { GoesOut, Lanes } from "./message-lanes";
 import css from "./messages.css?url";
 import { GameName } from "./parts/game-name";
@@ -157,6 +158,7 @@ function Choices({
   onTouch,
   part,
   saved = "Messages saved.",
+  held,
 }: {
   settings: GameSettings;
   /** What is sent stands on Messages; who plays on Team defaults and a team's Lineups. */
@@ -167,12 +169,18 @@ function Choices({
   note: (key: Key) => ReactNode;
   save: Save;
   onTouch?: (key: Key) => void;
+  /** Picks wait here for the page's bar instead of saving themselves. */
+  held?: {
+    draft: Partial<Values>;
+    change: (draft: Partial<Values>) => void;
+  };
 }) {
   // Only what was picked, so that another try never puts back what a colleague changed.
   const [draft, setDraft] = useState<Partial<Values>>();
   const [refusal, setRefusal] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const shown: Values = { ...toValues(settings), ...draft };
+  const picks = held ? held.draft : draft;
+  const shown: Values = { ...toValues(settings), ...picks };
   const all = {
     lineupEnabled: flags?.lineupEnabled ?? true,
     matchPositions: flags?.matchPositions ?? true,
@@ -182,6 +190,7 @@ function Choices({
   const put = async (picked: Partial<Values>) => {
     const touched = (Object.keys(picked) as Key[]).at(-1);
     if (touched) onTouch?.(touched);
+    if (held) return held.change(picked);
     const patch = patchOf(settings, { ...toValues(settings), ...picked });
     if (!Object.keys(patch).length) {
       setDraft(undefined);
@@ -209,7 +218,7 @@ function Choices({
     }
   };
   const pick = (key: Key) => (value: string) =>
-    void put({ ...draft, [key]: value });
+    void put({ ...picks, [key]: value });
   const row = ({ key, label, options }: (typeof posts)[number]) => (
     <div className="office-messages__row" key={key}>
       <Segmented
@@ -224,7 +233,7 @@ function Choices({
   );
   const needed = Number(shown.min_dressed);
   const step = (by: number) => () =>
-    void put({ ...draft, min_dressed: String(needed + by) });
+    void put({ ...picks, min_dressed: String(needed + by) });
 
   return (
     <>
@@ -548,35 +557,80 @@ function useServerChoices(data: ServerData, pick: (teamId: string) => void) {
       </p>
     ) : null;
   };
-  return { list, teams, pages, save, note };
+  const { error, reset } = write;
+  return { list, teams, pages, save, note, error, reset };
 }
 
-/** Lines, pairs and players needed, beside the other team defaults. */
-export function LineupDefaults({ data }: { data: ServerData }) {
+/** Lines, pairs and players needed, held for the bar the other team defaults wait for. */
+export function LineupDefaults({
+  data,
+  children,
+}: {
+  data: ServerData;
+  children: (lineup: FormPart) => ReactNode;
+}) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
   const { guild } = useWorkspace();
-  const { pages, save, note } = useServerChoices(data, (teamId) => {
-    void navigate({
-      to: "/teams/$teamId",
-      params: { teamId },
-      search: scopedSearch(search, guild, {}),
-    });
-  });
-  return (
-    <div className="office-messages office-messages--defaults">
-      <Styles href={css} />
-      {/* What teams keep is read with them; the choices stand without it. */}
-      <Choices
-        settings={data.messageDefaults}
-        editable={data.access.manager}
-        part="lineup"
-        saved="Team defaults saved."
-        note={pages.some((page) => page.isPending) ? () => null : note}
-        save={save}
-      />
-    </div>
+  const { pages, save, note, error, reset } = useServerChoices(
+    data,
+    (teamId) => {
+      void navigate({
+        to: "/teams/$teamId",
+        params: { teamId },
+        search: scopedSearch(search, guild, {}),
+      });
+    },
   );
+  const [draft, setDraft] = useState<Partial<Values>>({});
+  const settings = data.messageDefaults;
+  const saved = toValues(settings);
+  const diffs = (
+    [
+      ["max_lines", FORWARD_LINES],
+      ["max_pairs", DEFENSE_PAIRS],
+      ["min_dressed", MESSAGE_CHOICE.minimum],
+    ] as const
+  ).flatMap(([key, label]) => {
+    const now = draft[key];
+    return now === undefined || now === saved[key]
+      ? []
+      : [{ id: key, field: key, label, was: saved[key], now }];
+  });
+  return children({
+    diffs,
+    error,
+    reset,
+    editable: data.access.manager,
+    save: async () => {
+      await save(patchOf(settings, { ...saved, ...draft }), settings);
+      setDraft({});
+    },
+    discard: () => {
+      setDraft({});
+      return () => setDraft(draft);
+    },
+    body: (busy) => (
+      <div className="office-messages office-messages--defaults">
+        <Styles href={css} />
+        {/* What teams keep is read with them; the choices stand without it. */}
+        <Choices
+          settings={settings}
+          editable={data.access.manager && !busy}
+          part="lineup"
+          note={pages.some((page) => page.isPending) ? () => null : note}
+          save={save}
+          held={{
+            draft,
+            change: (next) => {
+              reset();
+              setDraft(next);
+            },
+          }}
+        />
+      </div>
+    ),
+  });
 }
 
 /** The server's defaults and each team's own messages. */
