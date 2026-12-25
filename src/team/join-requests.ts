@@ -20,7 +20,12 @@ export const JOIN_PAUSE = 14 * 86400;
 export const JOIN_PER_DAY = 3;
 
 export type JoinState =
-  "asked" | "taken-back" | "accepted" | "not-accepted" | "run-out";
+  | "asked"
+  | "taken-back"
+  | "accepted"
+  | "not-accepted"
+  | "run-out"
+  | "on-team";
 export type JoinRow = {
   id: string;
   person_id: string;
@@ -131,11 +136,16 @@ const liveTeam = (sql: Sql, teamId: string) =>
     )
     .toArray()[0];
 
-/** Runs out every request whose time, asker or team is over. Every read and action starts here. */
+/** Ends every request whose time, asker or team is over, or whose asker is on the team
+ * already. Every read and action starts here. */
 export function settleJoins(sql: Sql, now: number) {
   for (const row of openJoins(sql)) {
     const asker = accountOf(sql, row.person_id);
     if (
+      teamMembership(sql, row.team_id).some((m) => m.personId === row.person_id)
+    )
+      end(sql, row.id, "on-team", now);
+    else if (
       row.asked_at + JOIN_DAYS <= now ||
       !asker ||
       gone(sql, asker) ||

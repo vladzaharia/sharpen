@@ -2046,6 +2046,7 @@ export const JOIN_ENDED = {
   "not-accepted": JOIN_NOT_ACCEPTED,
   "taken-back": "Taken back",
   "run-out": "Run out",
+  "on-team": "Already on the team",
 } as const;
 // The error pages: one scene, one set of words, on every host. The title stands on two lines.
 export type SceneName =

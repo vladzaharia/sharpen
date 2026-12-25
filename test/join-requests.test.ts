@@ -17,11 +17,14 @@ import {
 import {
   JOIN_ANSWER_REFUSAL,
   JOIN_ASK_REFUSAL,
+  JOIN_ENDED,
   JOIN_LIMIT_REFUSAL,
   JOIN_ROSTER_REFUSAL,
 } from "../src/copy";
+import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
 import { removable, removeManualPlayer } from "../src/team/manual-player";
+import { joinMessage } from "../src/team/join-post";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
@@ -313,6 +316,39 @@ describe("answering", () => {
       await answer({ ...captain, roles: [captainRole] }, id, true),
     ).toEqual({ error: JOIN_ANSWER_REFUSAL });
     expect(await members()).toEqual([]);
+  });
+
+  it("ends as already on the team for who got the team's role meanwhile", async () => {
+    await seed();
+    await ask();
+    const id = await requestId();
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE discord_id = ?",
+        JSON.stringify([blue]),
+        asker.id,
+      ),
+    );
+    expect(await answer(captain, id, false)).toEqual({
+      result: { state: "on-team", team: "t1" },
+    });
+    const said = await runInDurableObject(workshop(), (_, { storage }) =>
+      JSON.stringify(joinMessage({ storage, env: env as Core["env"] }, id)),
+    );
+    expect(said).toContain(JOIN_ENDED["on-team"]);
+    expect(said).not.toContain("Run out");
+  });
+
+  it("runs out for who joined another team meanwhile", async () => {
+    await seed();
+    await ask();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t2', 'ann', 'test', 0)",
+      ),
+    );
+    await list(manager, null);
+    expect((await rows())[0]?.state).toBe("run-out");
   });
 
   it("makes a member without a letter, who can be removed again", async () => {

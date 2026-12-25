@@ -2268,7 +2268,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         CREATE TABLE IF NOT EXISTS join_requests (
           id TEXT PRIMARY KEY, person_id TEXT NOT NULL, team_id TEXT NOT NULL,
           asked_at INTEGER NOT NULL,
-          state TEXT NOT NULL DEFAULT 'asked' CHECK (state IN ('asked','taken-back','accepted','not-accepted','run-out')),
+          state TEXT NOT NULL DEFAULT 'asked' CHECK (state IN ('asked','taken-back','accepted','not-accepted','run-out','on-team')),
           answered_by TEXT, answered_at INTEGER, version INTEGER NOT NULL DEFAULT 1
         );
         CREATE INDEX IF NOT EXISTS join_requests_person ON join_requests (person_id, asked_at);
