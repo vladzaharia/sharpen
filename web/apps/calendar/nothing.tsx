@@ -11,6 +11,7 @@ import {
 import { paintProps } from "../../../packages/ui/src/paint";
 import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
+import { Bench } from "./bench";
 import { FindIceMain, useFindIce } from "./find-ice";
 import styles from "./nothing.css?url";
 
@@ -108,6 +109,7 @@ export function Nothing({
               {place}
             </Actions>
           </Foot>
+          <Bench />
         </Block>
       </Stack>
     </>
