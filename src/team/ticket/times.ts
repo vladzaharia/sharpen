@@ -75,6 +75,10 @@ export const dateClock = (at: number, timeZone: string) =>
 export const sameEvening = (a: number, b: number, timeZone: string) =>
   evening(a, timeZone).equals(evening(b, timeZone));
 
+/** Whether two times are on one date. A move to another date asks for the answers again. */
+export const sameDate = (a: number, b: number, timeZone: string) =>
+  zoned(a, timeZone).toPlainDate().equals(zoned(b, timeZone).toPlainDate());
+
 /**
  * When the week ends and the night begins: noon of the game's day, or earlier that day when the lines go out.
  * A game before 3:00 PM begins at 6:00 PM the evening before. Lines that go out on an earlier day change nothing.

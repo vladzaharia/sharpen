@@ -58,6 +58,7 @@ import {
   versus,
 } from "./card";
 import { cardPostId } from "./card-post";
+import { movedUnderThumb, pressedBeforeMove, shownAt } from "./change-notices";
 import type { TeamContext, TeamHandler } from "./discord";
 import { dmRows, refusalRows } from "./dm";
 import {
@@ -1032,7 +1033,6 @@ function record(context: TeamContext, gameId: string, change: Change) {
             dmGame as DmGame & { previous_starts_at: number | null },
             guildId,
             kind === "mr",
-            cardUrl(core, guildId, game.id),
             mine,
           ),
         );
@@ -1209,12 +1209,38 @@ const onMyGames = (context: TeamContext) =>
 
 const answerHandler =
   (status: Answer): TeamHandler =>
-  (context) =>
-    record(context, gameOf(context), {
-      status,
-      // A clash button names the other game, which gets Out with the same press.
-      ...(context.target.arg ? { andOut: context.target.arg } : {}),
-    });
+  async (context) => {
+    const gameId = gameOf(context);
+    const { sql } = context.core.storage;
+    // Drawn before the game moved: the tap meant another time.
+    const late = pressedBeforeMove(sql, gameId, shownAt(context.i.message));
+    const stale = late && check(context, gameId, Date.now() / 1000);
+    if (!late || !stale || "error" in stale)
+      return record(context, gameId, {
+        status,
+        // A clash button names the other game, which gets Out with the same press.
+        ...(context.target.arg ? { andOut: context.target.arg } : {}),
+      });
+    const to = (action: string) => `tm:game:${late.game.id}:${action}`;
+    const private_ = (answered?: Answer) =>
+      privateMessage(
+        movedUnderThumb(
+          sql,
+          late.game,
+          late.dated,
+          answered,
+          to,
+          context.i.guild_id ?? guildOf(context),
+        ),
+        context.i,
+      );
+    // Another date is another question: nothing is counted.
+    if (late.dated) return private_();
+    const response = await record(context, gameId, { status });
+    return answerOf(sql, gameId, stale.seat.personId)?.status === status
+      ? private_(status)
+      : response;
+  };
 
 function openNote(context: TeamContext) {
   const { core, target } = context;

@@ -14,6 +14,15 @@ import {
   shownAnswers,
 } from "./availability";
 import { GAME_SQL, lineupRowFor, opponentImage, teamMemberIds } from "./card";
+import {
+  changeEditTarget,
+  forgetManyGames,
+  gamesOfMessage,
+  keepManyGames,
+  recordChange,
+  rinkJustChanged,
+  severalChanged,
+} from "./change-notices";
 import { cannotContact, contactLimits } from "./contact";
 import {
   type AnsweredBy,
@@ -123,7 +132,7 @@ const guildOf = (core: Core) => core.storage.kv.get<string>("guild-id");
 const live = (game: Game, now: number) =>
   game.status === "scheduled" && !game.archived_at && now < game.starts_at;
 
-const findGame = (sql: Sql, gameId: string) =>
+export const findGame = (sql: Sql, gameId: string) =>
   sql.exec<Game>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
 
 // Only the comparison belongs in delivery history, not a copy of a teammate's name or room.
@@ -162,7 +171,7 @@ const guestOf = (sql: Sql, gameId: string, personId: string) =>
     .toArray()[0];
 
 /** Everyone a change to the game can reach: the team's people, and the subs who took a spot, each with the ask that brought them. */
-function players(
+export function players(
   sql: Sql,
   game: Pick<Game, "id" | "team_id">,
 ): (Recipient & { askId?: string })[] {
@@ -958,8 +967,10 @@ export type MovedMany = {
 }[];
 
 /** The Moved DM is sent or given up: its list of games goes with it. */
-export const movedManyDone = (core: Core, noticeId: string) =>
+export const movedManyDone = (core: Core, noticeId: string) => {
   core.storage.kv.delete(movedManyKey(noticeId));
+  forgetManyGames(core, noticeId);
+};
 
 /** The one Moved DM of a person whose several answered games an upload moved: only the moves that still hold are listed. */
 function movedMany(
@@ -986,12 +997,24 @@ function movedMany(
     const mine = answerOf(sql, game.id, who.personId);
     if (entry.dated ? mine && !mine.reconfirm : mine?.status === "out")
       continue;
-    lines.push({ game, was: entry.was, to: entry.startsAt });
+    lines.push({
+      game,
+      was: entry.was,
+      to: entry.startsAt,
+      thumb: opponentImage(core, game)[0],
+      status: mine?.status,
+      dated: entry.dated,
+    });
   }
   if (!guildId || !lines.length) {
     movedManyDone(core, noticeId);
     return "drop";
   }
+  keepManyGames(
+    core,
+    noticeId,
+    lines.map((line) => line.game.id),
+  );
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(movedManyMessage(guildId, lines)),
@@ -1026,6 +1049,24 @@ function changeReady(
   if (!game || !guildId || game.archived_at) return "drop";
   const who = players(sql, game).find((m) => m.discordId === discordId);
   if (!who) return "drop";
+  // A later change edits the message of the last one; one that spoke of several games still does.
+  const target = changeEditTarget(core, noticeId);
+  const several =
+    target &&
+    severalChanged(
+      core,
+      discordId,
+      who.personId,
+      gamesOfMessage(sql, discordId, target.messageId),
+    );
+  if (several) {
+    sql.exec(
+      "UPDATE notices SET message = ? WHERE id = ?",
+      JSON.stringify(several),
+      noticeId,
+    );
+    return "send";
+  }
   if (cancelled) {
     if (!["cancelled", "postponed"].includes(game.status)) return "drop";
     sql.exec(
@@ -1053,12 +1094,12 @@ function changeReady(
         game,
         guildId,
         reask,
-        cardUrl(core, guildId, game.id),
         mine,
         who.askId,
         reask && mine && mine.set_by !== who.personId
           ? spellingsOf(sql, [mine.set_by]).get(mine.set_by)?.[0]
           : undefined,
+        rinkJustChanged(sql, game),
       ),
     ),
     noticeId,
@@ -1380,13 +1421,26 @@ export const cancelledNoticeId = (
  * a second move or a cancellation reaches those who have not answered again.
  */
 function told(sql: Sql, game: Game): Recipient[] {
+  return holders(sql, game).filter((who) => !blocked(sql, who.discordId));
+}
+
+/** Who a change concerns whose direct messages are closed. */
+export function unreachedIds(sql: Sql, gameId: string): string[] {
+  const game = findGame(sql, gameId);
+  return game
+    ? holders(sql, game)
+        .filter((who) => blocked(sql, who.discordId))
+        .map((who) => who.discordId)
+    : [];
+}
+
+function holders(sql: Sql, game: Game): Recipient[] {
   const answers = new Map(
     heldAnswersFor(sql, game.id).map((row) => [row.person_id, row.status]),
   );
   return players(sql, game).filter(
     (who) =>
       ["in", "maybe"].includes(answers.get(who.personId) ?? "") &&
-      !blocked(sql, who.discordId) &&
       (!!who.askId || levelSends(reminderLevel(sql, who.personId), "change")),
   );
 }
@@ -1423,7 +1477,7 @@ export function queueMoved(sql: Sql, gameId: string, reask: boolean): number {
         startsAt: game.starts_at,
         module: "team",
         at: HOLD,
-        message: movedMessage(game, "", reask, undefined),
+        message: movedMessage(game, "", reask),
       },
     );
   return to.length;
@@ -1699,6 +1753,7 @@ export function recordGameDayDm(
   sent: { channelId: string; messageId: string },
 ) {
   const sql = core.storage.sql;
+  recordChange(core, noticeId, userId, sent);
   if (NUDGE.test(noticeId)) return recordAsked(core, noticeId, userId, sent);
   const edit = GAME_DAY_EDIT.exec(noticeId);
   const day = edit ?? GAME_DAY_ID.exec(noticeId);
@@ -1754,7 +1809,7 @@ export function gameDayEditTarget(core: Core, noticeId: string) {
       : ("drop" as const);
   }
   const edit = GAME_DAY_EDIT.exec(noticeId);
-  if (!edit) return undefined;
+  if (!edit) return changeEditTarget(core, noticeId);
   const row = core.storage.sql
     .exec<{ channel_id: string; message_id: string }>(
       "SELECT channel_id, message_id FROM person_messages WHERE kind = 'night' AND game_id = ? AND user_id = ?",

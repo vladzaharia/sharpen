@@ -217,35 +217,7 @@ const later =
     await bench.alarm();
   };
 
-/** A captain changes the game, as the schedule does. */
-const edit =
-  (change: GameEdit): Add =>
-  (bench) =>
-    bench.inServer(({ storage }, sql) =>
-      storage.transactionSync(() => {
-        editGame(
-          sql,
-          {
-            actorId: "captain",
-            access: { manager: true },
-            rank: () => "captain",
-          },
-          Math.floor(Date.now() / 1000),
-          "northshore",
-          change,
-        );
-      }),
-    );
-
 /** The game moves on Monday evening; the ticket is redrawn by the alarm. */
-const moved = (date: string, time: string) =>
-  up(
-    press("In", "Moreau"),
-    at("2026-12-14T19:15"),
-    edit({ date, time }),
-    later(SETTLE_MS),
-  );
-
 const scene = (
   page: string,
   title: string,
@@ -362,21 +334,6 @@ export default [
               !Object.values<string>(CHANNELS).includes(out.channel) &&
               JSON.stringify(out.message ?? "").includes("a spot opened"),
           ) as Out,
-    ),
-  ),
-  scene("01", "Moved", show(moved("2026-12-17", "22:15"))),
-  scene("01", "The new date", show(moved("2026-12-20", "21:30"))),
-  scene(
-    "01",
-    "Another rink",
-    show(
-      up(
-        press("In", "Moreau"),
-        at("2026-12-14T19:15"),
-        edit({ rink: "Rink 4" }),
-        press("In", "Germaine"),
-        later(SETTLE_MS),
-      ),
     ),
   ),
   scene(

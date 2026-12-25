@@ -51,6 +51,9 @@ export interface Interaction {
     id: string;
     flags?: number;
     components?: { type: number; components?: unknown[] }[];
+    /** When it was sent, and last edited. */
+    timestamp?: string;
+    edited_timestamp?: string | null;
   };
   data?: {
     name?: string;

@@ -45,7 +45,7 @@ import type { Message, MessageRows } from "../protocol";
 import { capital, dayAndTime } from "../sharpening/words";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
-import { type CardGame, calledOffWord, gameName, versus } from "./card";
+import { type CardGame, gameName, versus } from "./card";
 import type { Duty } from "./duties";
 import { meId, myGamesId } from "./my-games";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
@@ -54,7 +54,14 @@ import { reminderIds } from "./reminders";
 import type { TeamRoom } from "./rink/room";
 import { privatePlaceLine, roomButtons, roomEntry } from "./rink/room-controls";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
-import { dayClock, weekday } from "./ticket/times";
+import { movedTo, movedWords, offWords } from "./ticket/changed";
+import {
+  clock,
+  dateClock,
+  dayClock,
+  sameEvening,
+  weekday,
+} from "./ticket/times";
 
 /** A game as the player DMs read it. */
 export type DmGame = CardGame & { locker_room: string };
@@ -498,17 +505,26 @@ export function dutyDmAction(duty: Duty) {
   return `cant-${duty}`;
 }
 
-/** The Cancelled DM (design 8.7): what was called off and when it was, with the player's own games. */
-export function cancelledMessage(game: DmGame, guildId: string): Message {
-  return richMessage(
-    title(game),
-    [
-      `${textEmoji("game_cancelled")} ${calledOffWord(game)} · <t:${game.starts_at}:f>`,
-    ],
-    keepOrder([{ type: 1, components: [myGamesButton(guildId)] }]),
-    [],
-    GREY,
-  );
+/** "Ice Owls: " in front of what happened, where the team is known. */
+const owned = (team: string | undefined, words: string) =>
+  team
+    ? `${name(team)}: ${words}`
+    : words.slice(0, 1).toUpperCase() + words.slice(1);
+
+const calendarButton = (guildId: string) =>
+  press("calendar", meId({ dm: true, guildId }, "-", "calendar"));
+
+/** The Cancelled DM: what is off, each alone. */
+export function cancelledMessage(
+  game: DmGame,
+  guildId: string,
+  now = Math.floor(Date.now() / 1000),
+): Message {
+  return sentence({
+    mark: game.status === "postponed" ? undefined : "game_cancelled",
+    say: owned(game.team_name, offWords(game, now)),
+    buttons: [[calendarButton(guildId)]],
+  });
 }
 
 /** What the Moved DM knows of the player: their answer, and whether a date change still waits for it. */
@@ -516,49 +532,42 @@ export type MovedState =
   (Pick<AnswerRow, "status" | "reconfirm"> & { place?: number | null }) | null;
 
 /**
- * The Moved DM (design 8.7). A date change asks again: Confirm I’m in keeps a yes,
- * a Maybe is asked for I’m in or Still maybe, and Out drops them. A change on the same day keeps the answers,
- * so Out and the card are what is left. After an answer the DM shows it and
- * keeps the other choice; it is never turned into another message. A sub answers
- * by the request that brought them (`askId`).
+ * The Moved DM. A date change asks again: Confirm I’m in keeps a yes, a Maybe is
+ * asked for I’m in or Still maybe, and Out drops them. A change on the same day
+ * keeps the answers, so the other two answers are what is left. After an answer
+ * the DM shows it and keeps the other choice; it is never turned into another
+ * message. A sub answers by the request that brought them (`askId`).
  */
 export function movedMessage(
   game: DmGame & { previous_starts_at: number | null },
   guildId: string,
   reask: boolean,
-  cardUrl: string | undefined,
   mine: MovedState = null,
   askId?: string,
   /** Who answered for them, where someone did. */
   notedBy?: string,
+  /** Where it was, when it is the rink that changed. */
+  rinkWas?: string,
 ): Message {
   const kind = reask ? "mr" : "mv";
   const answered = reask && mine !== null && !mine.reconfirm;
-  const lines = [`${textEmoji("game_moved")} Moved to <t:${game.starts_at}:F>`];
-  if (game.previous_starts_at !== null)
-    lines.push(`Was <t:${game.previous_starts_at}:f>`);
-  if (answered && mine) {
-    const [emoji, state] = stateOf(mine.status, mine.place);
-    lines.push(`${textEmoji(emoji)} ${state}`);
-  }
-  if (notedBy && mine)
-    lines.push(
-      `${textEmoji(STATES[mine.status][0])} ${escapeMarkdown(notedBy)} marked you ${{ in: "In", maybe: "Maybe", out: "Out" }[mine.status]}${mine.status === "in" && mine.place ? ` · ${yesWords(mine.place)}` : ""}. Still in?`,
+  const was = rinkWas ? undefined : game.previous_starts_at;
+  const day = weekday(game.starts_at, game.time_zone);
+  const button = (
+    action: "still-in" | "in" | "maybe" | "out",
+    label?: string,
+  ) =>
+    press(
+      action === "still-in" ? "in" : action,
+      dmId(guildId, withKind(kind, game.id), action),
+      { label, look: "plain" },
     );
-  const button = (action: "still-in" | "in" | "maybe" | "out", label: string) =>
-    ({
-      type: 2,
-      style: 2,
-      label,
-      custom_id: dmId(guildId, withKind(kind, game.id), action),
-    }) as const;
   const own = (action: "sub-accept" | "sub-decline", label: string) =>
-    ({
-      type: 2,
-      style: 2,
-      label,
-      custom_id: dmId(guildId, askId ?? "", action),
-    }) as const;
+    press(
+      action === "sub-accept" ? "in" : "out",
+      dmId(guildId, askId ?? "", action),
+      { label, look: "plain" },
+    );
   const choices = askId
     ? [
         ...(reask ? [own("sub-accept", CONFIRM_IN)] : []),
@@ -572,36 +581,116 @@ export function movedMessage(
           button("out", "Out"),
         ]
       : mine?.status === "out"
-        ? [button("in", "In")]
-        : [button("out", "Out")];
-  return richMessage(
-    title(game),
-    lines,
-    keepOrder([
-      { type: 1, components: choices },
-      // The team's own channel is not a sub's to open.
-      ...(reask || askId ? [] : cardLink(cardUrl)),
-    ]),
-    [],
-    AMBER,
-  );
+        ? [button("in", `In ${day}`)]
+        : [
+            mine?.status === "maybe"
+              ? button("in", `In ${day}`)
+              : button("maybe", `Maybe ${day}`),
+            button("out", `Out ${day}`),
+          ];
+  const state =
+    !answered || !mine ? undefined : stateOf(mine.status, mine.place);
+  const before = rinkWas
+    ? `It was ${name(rinkWas)}`
+    : was
+      ? `It was ${movedTo({ ...game, starts_at: was }, game.starts_at)}`
+      : undefined;
+  const standing =
+    notedBy && mine
+      ? `${name(notedBy)} marked you ${{ in: "In", maybe: "Maybe", out: "Out" }[mine.status]}${mine.status === "in" && mine.place ? `, ${yesWords(mine.place)}` : ""}. Still in?`
+      : state
+        ? `${textEmoji(state[0])} ${state[1]}`
+        : reask
+          ? "In or out?"
+          : mine?.status === "out"
+            ? "You are out"
+            : `You are ${mine?.status === "maybe" ? "maybe" : "in"} until you say otherwise`;
+  return sentence({
+    mark: "game_moved",
+    say: owned(game.team_name, movedWords(game, was, rinkWas)),
+    note: [before, standing].filter(Boolean).join(". "),
+    buttons: [
+      [
+        ...choices,
+        ...(askId ? [] : [calendarButton(guildId)]),
+      ] as unknown as Buttons,
+    ],
+  });
 }
 
-/** One game of the Games moved DM: its name and its old and new start. */
-export type MovedLine = { game: CardGame; was: number; to: number };
+/** One game of the Games moved DM: the game as it is now, and what the player said. */
+export type MovedLine = {
+  game: CardGame;
+  was: number;
+  to: number;
+  thumb?: Thumb;
+  status?: Answer;
+  /** The game went to another date, so it is asked again. */
+  dated?: boolean;
+};
 
-/** The one DM a person gets when a file upload moves several of the games they answered. */
-export function movedManyMessage(guildId: string, moves: MovedLine[]): Message {
-  return richMessage(
-    `${textEmoji("game_moved")} Games moved`,
-    moves.map(
-      ({ game, was, to }) =>
-        `${textEmoji("game_moved")} ${gameName(game)} moved from <t:${was}:f> to <t:${to}:f>`,
+/** The one DM a person gets when several games they answered move at once. */
+export function movedManyMessage(
+  guildId: string,
+  moves: MovedLine[],
+  now = Math.floor(Date.now() / 1000),
+): Message {
+  const teams = new Set(moves.map(({ game }) => game.team_name));
+  const team = teams.size === 1 ? moves[0]?.game.team_name : undefined;
+  const items = moves.slice(0, 5).map(({ game, was, thumb, status, dated }) => {
+    const off = game.status !== "scheduled";
+    const day = weekday(game.starts_at, game.time_zone);
+    const action = status === "out" ? "in" : "out";
+    return {
+      say: `${dateClock(game.starts_at, game.time_zone)} ${game.opponent ? `vs ${name(game.opponent)}` : versus(game)}`,
+      note: off
+        ? game.status === "postponed"
+          ? "Postponed"
+          : "Cancelled"
+        : was === game.starts_at
+          ? undefined
+          : `Was ${sameEvening(was, game.starts_at, game.time_zone) ? clock(was, game.time_zone) : dateClock(was, game.time_zone)}`,
+      thumb,
+      buttons: off
+        ? undefined
+        : [
+            [
+              press(
+                action,
+                dmId(guildId, withKind(dated ? "mr" : "mv", game.id), action),
+                { label: `${capital(action)} ${day}`, look: "plain" },
+              ),
+            ],
+          ],
+    };
+  });
+  const moved = moves.filter(({ game }) => game.status === "scheduled").length;
+  return stubs({
+    say: owned(
+      team,
+      moved === moves.length
+        ? `${moved} games moved`
+        : `${moves.length} games changed`,
     ),
-    keepOrder([{ type: 1, components: [myGamesButton(guildId)] }]),
-    [],
-    AMBER,
-  );
+    note: moves.every(
+      (m) => !m.dated && m.status === "in" && m.game.status === "scheduled",
+    )
+      ? `You are in ${moves.length === 2 ? "both" : `all ${moves.length}`} until you say otherwise`
+      : undefined,
+    items: items as unknown as Parameters<typeof stubs>[0]["items"],
+    buttons: [
+      [
+        calendarButton(guildId),
+        ...(moves.length > items.length
+          ? [
+              press("next", myGamesId({ dm: true, guildId }), {
+                label: "My games",
+              }),
+            ]
+          : []),
+      ] as unknown as Buttons,
+    ],
+  });
 }
 
 /**
