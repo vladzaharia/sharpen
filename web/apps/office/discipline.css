@@ -241,6 +241,10 @@
   .office-discipline__under-team {
     display: block;
   }
+  /* A deadline has no column of its own: it stays under the name at any width. */
+  .office-person__name > small:has(.appeal-deadline) {
+    display: block;
+  }
   @container data-table (width > 40rem) {
     .office-discipline__under-team {
       display: none;
