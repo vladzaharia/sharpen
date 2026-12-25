@@ -147,12 +147,18 @@ export async function run(browser, kinds) {
         if (kind !== "phone") return;
         await page.getByRole("button", { name: /^Filter/ }).click();
         const filter = dialog(page);
-        await filter.locator("[data-group=types]").click();
-        await filter.getByLabel("Team events", { exact: true }).check();
-        await filter.getByLabel("Drop-in", { exact: true }).check();
+        await filter
+          .getByRole("radio", { name: /^All events/ })
+          .check({ force: true });
+        // Every kind starts chosen: leave team events and drop-in.
+        const what = filter.getByRole("group", { name: "What" }).first();
+        const others = what
+          .locator("[aria-pressed=true]")
+          .filter({ hasNotText: /Team events|Drop-in/ });
+        await others.first().waitFor();
+        while (await others.count()) await others.first().click();
         await shot("calendar-filter");
-        await button(filter, "Done").click();
-        await button(filter, "Apply").click();
+        await button(filter, /^Show \d+/).click();
         await filter.waitFor({ state: "hidden" });
         await page.getByText("Drop-in").first().click();
         await page.getByText("4 skater spots left").first().waitFor();
