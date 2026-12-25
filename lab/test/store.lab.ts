@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rules from "../bucket-rules.json";
 import list from "../leagues.json";
 import type { Env } from "../src/index";
-import { KEEP_DAYS } from "../src/lab";
+import { KEEP_DAYS, MAC_DAYS, SAVING_DAYS } from "../src/lab";
 import { KINDS } from "../src/shape";
 
 const env = bound as unknown as Env;
@@ -302,7 +302,11 @@ describe("the end date", () => {
       bytes: 5,
       sha256: "0".repeat(64),
     });
-    vi.setSystemTime(NOW + DAY);
+    // It may be taken up again for a week.
+    vi.setSystemTime(NOW + SAVING_DAYS * DAY - 1);
+    await runDurableObjectAlarm(lab());
+    expect((await rows("films")).length).toBe(1);
+    vi.setSystemTime(NOW + SAVING_DAYS * DAY);
     await runDurableObjectAlarm(lab());
     expect(await rows("films")).toEqual([]);
     expect(await rows("files")).toEqual([]);
@@ -397,7 +401,20 @@ describe("taking out", () => {
         to: "2026-12-03",
         reason: "person_asked",
       }),
-    ).toMatchObject({ known: false, removed: [] });
+    ).toMatchObject({ known: false, teams: [], removed: [] });
+    await saved(1);
+    const near = {
+      team: "Shoresy's Six (5C)",
+      number: "69",
+      from: "2026-12-02",
+      to: null,
+      reason: "person_asked",
+    };
+    expect(await call("leave-out", near)).toMatchObject({
+      known: false,
+      teams: ["Hanson Bros", "Shoresy's Six"],
+      removed: [],
+    });
   });
 
   it("stops an upload that is under way", async () => {
@@ -457,20 +474,21 @@ describe("taking out", () => {
       sha256: "0".repeat(64),
     });
 
-    // Not done while a copy is on the Mac, however often it is asked for.
+    // Done once the bucket is empty. The copy on the Mac ends by itself on the day beside it.
+    const macUntil = "2027-01-28";
     expect(await removeServer(server)).toEqual({
-      done: false,
+      done: true,
       deleted: KINDS.length + 2,
-      left: 1,
+      macUntil,
     });
     expect(await inBucket()).toEqual(kept);
     expect(await removeServer(server)).toEqual({
-      done: false,
+      done: true,
       deleted: 0,
-      left: 1,
+      macUntil,
     });
     await call("gone", { files: [copy] });
-    const nothing = { done: true, deleted: 0, left: 0 };
+    const nothing = { done: true, deleted: 0, macUntil: null };
     expect(await removeServer(server)).toEqual(nothing);
     expect(await removeServer(server)).toEqual(nothing);
     expect(await inBucket()).toEqual(kept);
@@ -502,7 +520,7 @@ describe("taking out", () => {
     expect(await removeServer(server)).toEqual({
       done: true,
       deleted: 0,
-      left: 0,
+      macUntil: null,
     });
     expect(await inBucket()).toEqual(kept);
   });
@@ -518,5 +536,220 @@ describe("taking out", () => {
     await runDurableObjectAlarm(lab());
     expect(await inBucket()).toEqual([]);
     expect(await rows("files")).toEqual([]);
+  });
+
+  // The bucket answers every call of these names with an error until `work` is over.
+  async function without(names: string[], work: () => Promise<void>) {
+    const swap = (films: R2Bucket) =>
+      runInDurableObject(lab(), (instance) => {
+        const { env: known } = instance as unknown as { env: Env };
+        Object.defineProperty(instance, "env", {
+          value: { ...known, FILMS: films },
+          configurable: true,
+        });
+      });
+    const silence = vi.spyOn(console, "error").mockImplementation(() => {});
+    await swap(
+      new Proxy(env.FILMS, {
+        get(films, name) {
+          const found = Reflect.get(films, name);
+          if (names.includes(String(name)))
+            return async () => {
+              throw new Error("internal error (10001)");
+            };
+          return typeof found === "function" ? found.bind(films) : found;
+        },
+      }),
+    );
+    try {
+      await work();
+    } finally {
+      await swap(env.FILMS);
+      silence.mockRestore();
+    }
+  }
+  const next = () =>
+    runInDurableObject(lab(), (_, state) => state.storage.getAlarm());
+
+  it("says a game is not gone while its film is in the bucket, and takes it out when asked again", async () => {
+    const { film } = await saved(1);
+    await without(["list"], async () => {
+      const removed = await call("remove", { film, reason: "wrong_game" });
+      expect(removed).toMatchObject({ status: 200, done: false, deleted: [] });
+    });
+    expect((await inBucket()).length).toBe(1);
+    expect((await rows("files")).length).toBe(1);
+    expect(await next()).toBe(NOW + 60_000);
+    // Nothing was removed yet, so the log does not say so.
+    expect(await rows("log")).toEqual([]);
+    const again = await call("remove", { film, reason: "wrong_game" });
+    expect(again).toMatchObject({ status: 200, done: true });
+    expect(again.deleted.length).toBe(1);
+    expect(await inBucket()).toEqual([]);
+  });
+
+  it("names a withdrawn film that is still in the bucket when a person is taken out", async () => {
+    const first = await saved(1);
+    await saved(2);
+    const person = {
+      team: "Hanson Bros",
+      number: "17",
+      from: "2026-12-02",
+      to: null,
+      reason: "person_asked",
+    };
+    await without(["delete"], async () => {
+      const { film } = first;
+      await call("remove", { film, reason: "team_asked" });
+      const answer = await call("leave-out", person);
+      expect(answer.status).toBe(200);
+      expect(answer.removed.map(({ done }: { done: boolean }) => done)).toEqual(
+        [false, false],
+      );
+    });
+    expect((await inBucket()).length).toBe(2);
+    const { removed } = await call("leave-out", person);
+    expect(removed.map(({ done }: { done: boolean }) => done)).toEqual([
+      true,
+      true,
+    ]);
+    expect(await inBucket()).toEqual([]);
+    expect((await call("leave-out", person)).removed).toEqual([]);
+  });
+
+  it("tries again every minute while the bucket fails, and one film does not hold up another", async () => {
+    const { film } = await saved(1);
+    vi.setSystemTime(NOW + DAY);
+    await saved(2, { home: { id: 13, name: "Letterkenny", division: 3216 } });
+    const end = NOW + (KEEP_DAYS + 1) * DAY;
+    vi.setSystemTime(end);
+    await without(["list"], async () => {
+      for (let time = 0; time < 7; time++) await runDurableObjectAlarm(lab());
+      expect(await next()).toBe(end + 60_000);
+      expect((await rows("films")).map(({ state }) => state)).toEqual([
+        "expired",
+        "expired",
+      ]);
+    });
+    // Whatever goes wrong, the next time is already set.
+    await runInDurableObject(lab(), async (instance, state) => {
+      const broken = instance as unknown as { schedule(): Promise<void> };
+      broken.schedule = async () => {
+        throw new Error("no");
+      };
+      await state.storage.deleteAlarm();
+      await expect(instance.alarm()).rejects.toThrow("no");
+      expect(await state.storage.getAlarm()).toBe(end + 60_000);
+      Reflect.deleteProperty(broken, "schedule");
+    });
+    expect(await inBucket(film)).toEqual([]);
+    await runDurableObjectAlarm(lab());
+    expect(await inBucket()).toEqual([]);
+    expect(await next()).toBeNull();
+  });
+
+  it("does not call a server done, or forget a half saving, while the bucket fails", async () => {
+    const mine = await ownedBy(server, 1);
+    const { film } = await call("begin", { game: game(2) });
+    await without(["list"], async () => {
+      expect(await removeServer(server)).toMatchObject({ done: false });
+      expect(await call("drop", { film })).toMatchObject({
+        status: 409,
+        error: "not_empty",
+      });
+      expect((await rows("films")).length).toBe(2);
+    });
+    expect(await removeServer(server)).toMatchObject({ done: true });
+    await runDurableObjectAlarm(lab());
+    expect(await inBucket(mine)).toEqual([]);
+    expect(await rows("films")).toEqual([]);
+  });
+});
+
+describe("an upload that broke off", () => {
+  const listed = async (film: string, bytes: Uint8Array) =>
+    call("file", {
+      film,
+      kind: "film",
+      place: "bucket",
+      bytes: bytes.length,
+      sha256: await sha(bytes),
+    });
+
+  it("goes on where it stopped, and one that is over is begun again", async () => {
+    const { film, expiresAt } = await call("begin", { game: game(1) });
+    expect(expiresAt).toBe(NOW + SAVING_DAYS * DAY);
+    const bytes = bytesOf("one whole game");
+    const first = await listed(film, bytes);
+    await send(`part/${film}/${first.file}/1`, bytes, "PUT");
+    // Begun again: the first one is gone, and nothing of it can be joined.
+    const second = await listed(film, bytes);
+    expect((await rows("files")).map(({ id }) => id)).toEqual([second.file]);
+    const late = await send(`part/${film}/${first.file}/1`, bytes, "PUT");
+    expect(late.status).toBe(404);
+    // The bucket's rule ended the upload: a refusal, not a failure that may pass.
+    const [row] = await rows("files");
+    await env.FILMS.resumeMultipartUpload(
+      `${film}/${second.file}`,
+      String(row?.upload_id),
+    ).abort();
+    const over = await send(`part/${film}/${second.file}/1`, bytes, "PUT");
+    expect(over.status).toBe(409);
+    expect(await over.json()).toEqual({ error: "not_joined" });
+    expect((await put(film, "film", bytes)).status).toBe(200);
+    expect((await inBucket()).length).toBe(1);
+  });
+});
+
+describe("files on the Mac", () => {
+  const outside = (film: string, place: string, kind: string) =>
+    call("file", { film, kind, place, bytes: 5, sha256: "0".repeat(64) });
+
+  it("ends a copy after 30 days, or with its film", async () => {
+    const { film } = await saved(1);
+    expect((await outside(film, "mac", "film")).expiresAt).toBe(
+      NOW + MAC_DAYS * DAY,
+    );
+    vi.setSystemTime(NOW + (KEEP_DAYS - 3) * DAY);
+    expect((await outside(film, "mac", "film")).expiresAt).toBe(
+      NOW + KEEP_DAYS * DAY,
+    );
+  });
+
+  it("lists what the label page made of a game, and names it at the removal", async () => {
+    const { film } = await saved(1);
+    const made = [];
+    for (const kind of ["labels", "crops", "export"])
+      made.push((await outside(film, "label", kind)).file);
+    const { files } = await call("status");
+    expect(
+      files.filter(({ place }: { place: string }) => place === "label").length,
+    ).toBe(3);
+    const removed = await call("remove", { film, reason: "wrong_game" });
+    expect(removed).toMatchObject({ done: true, mac: [] });
+    expect(removed.label.sort()).toEqual(made.sort());
+    await call("gone", { files: made });
+    expect(await rows("files")).toEqual([]);
+  });
+
+  it("says whether a game may still be used", async () => {
+    const usable = (number: number) =>
+      call("usable", { game: `kraken:${number}` });
+    expect(await usable(1)).toEqual({ status: 200, usable: false });
+    const { film } = await saved(1, { role: "test" });
+    expect(await usable(1)).toEqual({
+      status: 200,
+      usable: true,
+      film,
+      role: "test",
+      expiresAt: NOW + KEEP_DAYS * DAY,
+    });
+    await call("begin", { game: game(2) });
+    expect((await usable(2)).usable).toBe(false);
+    await call("remove", { film, reason: "team_asked" });
+    expect((await usable(1)).usable).toBe(false);
+    await saved(3);
+    vi.setSystemTime(NOW + KEEP_DAYS * DAY);
+    expect((await usable(3)).usable).toBe(false);
   });
 });

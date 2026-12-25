@@ -170,44 +170,44 @@
     {
       "id": 1,
       "name": "Kraken Community Iceplex, Rink 1",
-      "venue": "1227",
-      "surface": "2270"
+      "venue": 1227,
+      "surface": 2270
     },
     {
       "id": 2,
       "name": "Kraken Community Iceplex, Rink 2",
-      "venue": "1227",
-      "surface": "2271"
+      "venue": 1227,
+      "surface": 2271
     },
     {
       "id": 3,
       "name": "Kraken Community Iceplex, Rink 3",
-      "venue": "1227",
-      "surface": "2272"
+      "venue": 1227,
+      "surface": 2272
     },
     {
       "id": 6,
       "name": "Kent Valley Ice Centre",
-      "venue": "714",
-      "surface": "1276"
+      "venue": 714,
+      "surface": 1276
     },
     {
       "id": 7,
       "name": "Olympicview Arena",
-      "venue": "483",
-      "surface": "761"
+      "venue": 483,
+      "surface": 761
     },
     {
       "id": 8,
       "name": "Lynnwood Ice Center",
-      "venue": "541",
-      "surface": "893"
+      "venue": 541,
+      "surface": 893
     },
     {
       "id": 10,
       "name": "Everett Community Ice Rink",
-      "venue": "1033",
-      "surface": "1687"
+      "venue": 1033,
+      "surface": 1687
     }
   ]
 }

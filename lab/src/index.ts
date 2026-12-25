@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { HoneLab, type ServerRemoved } from "./lab";
+import { HoneLab, type ServerRemoved, sendPart } from "./lab";
 import { id, Refusal, serverId, whole } from "./shape";
 
 export { HoneLab };
@@ -54,11 +54,10 @@ async function answer(request: Request, env: Env): Promise<Response> {
     const { status, body } = await lab.run("part", { film, file });
     if (status !== 200) return reply(body, status);
     const { upload } = body as { upload: string };
-    const part = await env.FILMS.resumeMultipartUpload(
-      `${film}/${file}`,
-      upload,
-    ).uploadPart(number, request.body ?? "");
-    return reply(part);
+    const key = `${film}/${file}`;
+    return reply(
+      await sendPart(env.FILMS, key, upload, number, request.body ?? ""),
+    );
   }
 
   if (request.method !== "POST" || path.length !== 1)

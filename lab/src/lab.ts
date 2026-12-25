@@ -24,8 +24,11 @@ import {
 const DAY = 86_400_000;
 // The bucket's own rule (bucket-rules.json) counts the same days. It may take a day longer to act, so this is 24 months less one.
 export const KEEP_DAYS = 729;
-// A saving that broke off is gone within a day, also when the program never starts again.
-const SAVING_DAYS = 1;
+// A saving that broke off can be taken up again for a week. After that it ends, also when the program never starts again.
+export const SAVING_DAYS = 7;
+// A copy on the Mac ends sooner than its film, because the bucket's rule does not reach it.
+export const MAC_DAYS = 30;
+const SOON = 60_000;
 
 type State = "saving" | "saved" | "withdrawn" | "expired";
 type FilmRow = {
@@ -46,6 +49,7 @@ type FileRow = {
   sha256: string;
   upload_id: string | null;
   stored_at: number | null;
+  gone_by: number | null;
 };
 type LeftOut = {
   team: string;
@@ -54,9 +58,36 @@ type LeftOut = {
   to_day: string | null;
 };
 type Removed = { kind: string; place: string; file: string; bytes: number };
-/** `left` counts the films a copy of which is still on the Mac. */
-export type ServerRemoved = { done: boolean; deleted: number; left: number };
+/** `done` means the bucket is empty. `macUntil` is the day by which the last copy on the Mac ends, or null without one. */
+export type ServerRemoved = {
+  done: boolean;
+  deleted: number;
+  macUntil: string | null;
+};
 type Answer = { status: number; body: unknown };
+
+const FILM = "id, game, home, away, starts_at, state, expires_at";
+
+/** R2's own words for an upload that is over or was sent wrong. Every other error may pass by itself. */
+const lost = (error: unknown) =>
+  /\((10011|10024|10025|10048)\)/.test(String(error));
+
+/** One part of an upload. An upload that is over is refused, so that the program begins another. */
+export async function sendPart(
+  films: R2Bucket,
+  key: string,
+  upload: string,
+  number: number,
+  body: ReadableStream | string,
+): Promise<R2UploadedPart> {
+  try {
+    return await films
+      .resumeMultipartUpload(key, upload)
+      .uploadPart(number, body);
+  } catch (error) {
+    throw lost(error) ? new Refusal("not_joined") : error;
+  }
+}
 
 /** The index of the films kept for teaching and testing, and of every file made from them. */
 export class HoneLab extends DurableObject<Env> {
@@ -95,7 +126,8 @@ export class HoneLab extends DurableObject<Env> {
         bytes INTEGER NOT NULL,
         sha256 TEXT NOT NULL,
         upload_id TEXT,
-        stored_at INTEGER
+        stored_at INTEGER,
+        gone_by INTEGER CHECK ((gone_by IS NULL) = (place = 'bucket'))
       ) STRICT;
       CREATE INDEX IF NOT EXISTS files_by_film ON files (film_id);
       CREATE TABLE IF NOT EXISTS left_out (
@@ -135,6 +167,8 @@ export class HoneLab extends DurableObject<Env> {
         return this.history(input);
       case "check":
         return this.check(input);
+      case "usable":
+        return this.usable(input);
       case "begin":
         return this.begin(input);
       case "file":
@@ -171,7 +205,7 @@ export class HoneLab extends DurableObject<Env> {
         .toArray(),
       files: this.sql
         .exec(
-          `SELECT files.id, film_id AS film, kind, place, bytes, sha256, stored_at AS storedAt
+          `SELECT files.id, film_id AS film, kind, place, bytes, sha256, stored_at AS storedAt, gone_by AS goneBy
            FROM files JOIN films ON films.id = film_id ORDER BY films.starts_at, kind, files.id`,
         )
         .toArray(),
@@ -247,11 +281,35 @@ export class HoneLab extends DurableObject<Env> {
     return several(games, 100).map((wanted) => this.refusal(game(wanted)));
   }
 
+  /** Whether a game may still be worked on, asked before anything of it is taken in elsewhere. */
+  private usable(input: unknown) {
+    const { game } = fields(input, ["game"]);
+    const [row] = this.sql
+      .exec<FilmRow & { role: string }>(
+        `SELECT ${FILM}, role FROM films WHERE game = ?`,
+        text(game, /^[a-z0-9-]{1,40}:\d{1,10}$/),
+      )
+      .toArray();
+    if (
+      row?.state !== "saved" ||
+      row.expires_at <= Date.now() ||
+      this.isLeftOut(row.home, row.away, row.starts_at)
+    )
+      return { usable: false };
+    return {
+      usable: true,
+      film: row.id,
+      role: row.role,
+      expiresAt: row.expires_at,
+    };
+  }
+
   private async begin(input: unknown) {
     const wanted = game(fields(input, ["game"]).game);
     const refusal = this.refusal(wanted);
     if (refusal) throw new Refusal(refusal);
     const film = crypto.randomUUID();
+    const expiresAt = Date.now() + SAVING_DAYS * DAY;
     const { home, away } = wanted;
     this.sql.exec(
       `INSERT INTO films (id, game, league, division, season, sheet, starts_at, ends_at, home_id, home, away_id, away,
@@ -270,18 +328,15 @@ export class HoneLab extends DurableObject<Env> {
       away.id,
       away.name,
       wanted.role,
-      Date.now() + SAVING_DAYS * DAY,
+      expiresAt,
     );
     await this.schedule();
-    return { film };
+    return { film, expiresAt };
   }
 
   private film(film: string): FilmRow {
     const [row] = this.sql
-      .exec<FilmRow>(
-        `SELECT id, game, home, away, starts_at, state, expires_at FROM films WHERE id = ?`,
-        film,
-      )
+      .exec<FilmRow>(`SELECT ${FILM} FROM films WHERE id = ?`, film)
       .toArray();
     if (!row) throw new Refusal("not_found", 404);
     return row;
@@ -321,16 +376,31 @@ export class HoneLab extends DurableObject<Env> {
     // The film itself comes first and once; everything else is made from a saved film.
     const isFilm = kind === "film" && place === "bucket";
     if (isFilm !== (film.state === "saving")) throw new Refusal("wrong_state");
+    // An upload that broke off is replaced: a film being saved has one file.
+    if (isFilm) {
+      if (!(await this.erase(film.id)).empty) throw new Refusal("not_empty");
+      // It may have been taken out in between.
+      this.live(film.id);
+    }
     const file = crypto.randomUUID();
+    const now = Date.now();
+    const goneBy =
+      place === "bucket"
+        ? null
+        : place === "mac"
+          ? Math.min(film.expires_at, now + MAC_DAYS * DAY)
+          : film.expires_at;
     this.sql.exec(
-      `INSERT INTO files (id, film_id, kind, place, bytes, sha256, upload_id, stored_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)`,
+      `INSERT INTO files (id, film_id, kind, place, bytes, sha256, upload_id, stored_at, gone_by)
+       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
       file,
       film.id,
       kind,
       place,
       bytes,
       sha256,
-      place === "mac" ? Date.now() : null,
+      place === "bucket" ? null : now,
+      goneBy,
     );
     if (place === "bucket") {
       const { uploadId } = await this.env.FILMS.createMultipartUpload(
@@ -347,7 +417,7 @@ export class HoneLab extends DurableObject<Env> {
         throw new Refusal("withdrawn");
       }
     }
-    return { file, expiresAt: film.expires_at };
+    return { file, expiresAt: goneBy ?? film.expires_at };
   }
 
   private part(input: unknown) {
@@ -379,9 +449,9 @@ export class HoneLab extends DurableObject<Env> {
         await this.env.FILMS.resumeMultipartUpload(key, row.upload_id).complete(
           parts,
         );
-      } catch {
-        // A part is missing, or a removal ended the upload.
-        throw new Refusal("not_joined");
+      } catch (error) {
+        // A part is missing, or the upload has ended. Any other failure may pass, so it can be asked for again.
+        throw lost(error) ? new Refusal("not_joined") : error;
       }
     const same = await this.holds(key, row);
     const now = Date.now();
@@ -393,10 +463,7 @@ export class HoneLab extends DurableObject<Env> {
         )
         .toArray();
       const wanted = listed?.state === "saving" || listed?.state === "saved";
-      if (!same || !wanted) {
-        this.sql.exec(`DELETE FROM files WHERE id = ?`, row.id);
-        return false;
-      }
+      if (!same || !wanted) return false;
       this.sql.exec(
         `UPDATE files SET upload_id = NULL, stored_at = ? WHERE id = ?`,
         now,
@@ -412,7 +479,19 @@ export class HoneLab extends DurableObject<Env> {
       return true;
     });
     if (!stored) {
+      // The row goes last, so that nothing in the bucket is ever unlisted. A removal in between may have taken it.
+      this.sql.exec(
+        `INSERT OR IGNORE INTO files (id, film_id, kind, place, bytes, sha256) SELECT ?, id, ?, ?, ?, ? FROM films WHERE id = ?`,
+        row.id,
+        row.kind,
+        row.place,
+        row.bytes,
+        row.sha256,
+        film.id,
+      );
+      await this.schedule();
       await this.env.FILMS.delete(key);
+      this.sql.exec(`DELETE FROM files WHERE id = ?`, row.id);
       throw new Refusal(same ? "withdrawn" : "bad_copy");
     }
     await this.schedule();
@@ -461,7 +540,9 @@ export class HoneLab extends DurableObject<Env> {
     // The rows go last: until the bucket is empty the index still says what to delete.
     this.sql.exec(`UPDATE films SET expires_at = 0 WHERE id = ?`, film);
     await this.schedule();
-    const removed = await this.erase(film);
+    const { removed, empty } = await this.erase(film);
+    // The alarm goes on with it.
+    if (!empty) throw new Refusal("not_empty");
     this.sql.exec(`DELETE FROM files WHERE film_id = ?`, film);
     this.sql.exec(`DELETE FROM films WHERE id = ?`, film);
     this.write("drop", "broke_off", film, null, removed.length);
@@ -477,27 +558,37 @@ export class HoneLab extends DurableObject<Env> {
   private async withdraw(film: FilmRow, reason: string) {
     this.sql.exec(`UPDATE films SET state = 'withdrawn' WHERE id = ?`, film.id);
     await this.schedule();
-    const deleted = await this.erase(film.id);
-    this.write("remove", reason, film.id, null, deleted.length);
+    const { removed, empty } = await this.erase(film.id);
+    if (empty || removed.length)
+      this.write("remove", reason, film.id, null, removed.length);
     await this.schedule();
     return {
       film: film.id,
       game: film.game,
       start: film.starts_at,
-      deleted,
-      mac: this.sql
-        .exec<{ id: string }>(
-          `SELECT id FROM files WHERE film_id = ? AND place = 'mac'`,
-          film.id,
-        )
-        .toArray()
-        .map((row) => row.id),
+      done: empty,
+      deleted: removed,
+      mac: this.outside(film.id, "mac"),
+      label: this.outside(film.id, "label"),
     };
+  }
+
+  /** The listed files this Worker cannot delete itself. */
+  private outside(film: string, place: string): string[] {
+    return this.sql
+      .exec<{ id: string }>(
+        `SELECT id FROM files WHERE film_id = ? AND place = ?`,
+        film,
+        place,
+      )
+      .toArray()
+      .map((row) => row.id);
   }
 
   /**
    * Everything made from one server's own film. Its corrections and rosters are only ever stored with a film of
-   * that server, so they go too. It can be asked for again at any time, and is done once nothing is listed.
+   * that server, so they go too. It can be asked for again at any time, and is done once the bucket is empty.
+   * Copies on the Mac end by themselves, so it does not wait for that computer.
    */
   async removeServer(server: string): Promise<ServerRemoved> {
     // All at once and before the first wait: a removal cut short is finished by the alarm.
@@ -506,26 +597,29 @@ export class HoneLab extends DurableObject<Env> {
       server,
     );
     const films = this.sql
-      .exec<FilmRow>(
-        `SELECT id, game, home, away, starts_at, state, expires_at FROM films WHERE server = ?`,
-        server,
-      )
+      .exec<FilmRow>(`SELECT ${FILM} FROM films WHERE server = ?`, server)
       .toArray();
     let deleted = 0;
-    for (const film of films)
-      deleted += (await this.withdraw(film, "server_gone")).deleted.length;
-    // A copy on the Mac is gone when the program there says so. Until then its film stays listed.
+    let done = true;
+    for (const film of films) {
+      const answer = await this.withdraw(film, "server_gone");
+      deleted += answer.deleted.length;
+      done &&= answer.done;
+    }
+    // While a copy is on the Mac its film stays listed, until the program there says it is gone.
     this.sql.exec(
       `DELETE FROM films WHERE server = ? AND state = 'withdrawn' AND id NOT IN (SELECT film_id FROM files)`,
       server,
     );
-    const { left } = this.sql
-      .exec<{ left: number }>(
-        `SELECT count(*) AS left FROM films WHERE server = ?`,
+    const { until } = this.sql
+      .exec<{ until: number | null }>(
+        `SELECT max(gone_by) AS until FROM files JOIN films ON films.id = film_id WHERE server = ?`,
         server,
       )
       .one();
-    return { done: left === 0, deleted, left };
+    const macUntil =
+      until === null ? null : new Date(until).toISOString().slice(0, 10);
+    return { done, deleted, macUntil };
   }
 
   /** From now on, and for every game already saved. Only the team, the number and the dates are kept. */
@@ -537,12 +631,13 @@ export class HoneLab extends DurableObject<Env> {
     const from = day(found.from);
     const to = found.to === null ? null : day(found.to);
     if (to !== null && to < from) throw new Refusal("bad_request", 400);
-    const known = this.sql
-      .exec<{ home: string; away: string }>(`SELECT home, away FROM films`)
+    const teams = this.sql
+      .exec<{ name: string }>(
+        `SELECT home AS name FROM films UNION SELECT away FROM films ORDER BY name`,
+      )
       .toArray()
-      .some(({ home, away }) =>
-        [teamKey(home), teamKey(away)].includes(teamKey(team)),
-      );
+      .map(({ name }) => name);
+    const known = teams.some((name) => teamKey(name) === teamKey(team));
     this.sql.exec(
       `INSERT INTO left_out (team, number, from_day, to_day)
        SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (
@@ -553,14 +648,17 @@ export class HoneLab extends DurableObject<Env> {
       to,
     );
     this.write("leave_out", reason, null);
-    return { known, removed: await this.withdrawLeftOut(reason) };
+    const removed = await this.withdrawLeftOut(reason);
+    return { known, teams: known ? [] : teams, removed };
   }
 
+  /** Also the films taken out earlier whose files are not all gone. */
   private async withdrawLeftOut(reason: string) {
     const removed = [];
     const films = this.sql
       .exec<FilmRow>(
-        `SELECT id, game, home, away, starts_at, state, expires_at FROM films WHERE state <> 'withdrawn' ORDER BY starts_at`,
+        `SELECT ${FILM} FROM films WHERE state <> 'withdrawn'
+           OR id IN (SELECT film_id FROM files WHERE place = 'bucket') ORDER BY starts_at`,
       )
       .toArray();
     for (const film of films)
@@ -569,13 +667,13 @@ export class HoneLab extends DurableObject<Env> {
     return removed;
   }
 
-  /** The program deleted these files on the Mac. */
+  /** These files on the Mac are deleted. */
   private gone(input: unknown) {
     const { files } = fields(input, ["files"]);
     for (const file of several(files, 1000).map(id)) {
       const [row] = this.sql
         .exec<{ film_id: string }>(
-          `DELETE FROM files WHERE id = ? AND place = 'mac' RETURNING film_id`,
+          `DELETE FROM files WHERE id = ? AND place <> 'bucket' RETURNING film_id`,
           file,
         )
         .toArray();
@@ -590,41 +688,52 @@ export class HoneLab extends DurableObject<Env> {
         `${film}/${file}`,
         upload,
       ).abort();
-    } catch {
-      // Already joined or ended. What is left of it the bucket's rule ends after a day.
+    } catch (error) {
+      // Already joined or ended is as good. What is left of it the bucket's rule ends after a day.
+      if (!lost(error)) throw error;
     }
   }
 
-  /** Empties the film's folder in the bucket, by listing it and not by trusting the index. */
-  private async erase(film: string): Promise<Removed[]> {
+  /**
+   * Empties the film's folder in the bucket, by listing it and not by trusting the index. When the bucket fails,
+   * the rows stay, so the index still says that something is to be deleted.
+   */
+  private async erase(
+    film: string,
+  ): Promise<{ removed: Removed[]; empty: boolean }> {
     const rows = this.sql
       .exec<FileRow>(
         `SELECT * FROM files WHERE film_id = ? AND place = 'bucket'`,
         film,
       )
       .toArray();
-    for (const row of rows)
-      if (row.upload_id) await this.abort(film, row.id, row.upload_id);
     const removed: Removed[] = [];
-    for (;;) {
-      const { objects } = await this.env.FILMS.list({ prefix: `${film}/` });
-      if (!objects.length) break;
-      await this.env.FILMS.delete(objects.map(({ key }) => key));
-      for (const { key, size } of objects) {
-        const file = key.slice(film.length + 1);
-        removed.push({
-          kind: rows.find((row) => row.id === file)?.kind ?? "unlisted",
-          place: "bucket",
-          file,
-          bytes: size,
-        });
+    try {
+      for (const row of rows)
+        if (row.upload_id) await this.abort(film, row.id, row.upload_id);
+      for (;;) {
+        const { objects } = await this.env.FILMS.list({ prefix: `${film}/` });
+        if (!objects.length) break;
+        await this.env.FILMS.delete(objects.map(({ key }) => key));
+        for (const { key, size } of objects) {
+          const file = key.slice(film.length + 1);
+          removed.push({
+            kind: rows.find((row) => row.id === file)?.kind ?? "unlisted",
+            place: "bucket",
+            file,
+            bytes: size,
+          });
+        }
       }
+    } catch {
+      console.error("bucket_failed");
+      return { removed, empty: false };
     }
     this.sql.exec(
       `DELETE FROM files WHERE film_id = ? AND place = 'bucket'`,
       film,
     );
-    return removed;
+    return { removed, empty: true };
   }
 
   /** The next end date, or in a minute when a removal is under way and may be cut short. */
@@ -636,39 +745,44 @@ export class HoneLab extends DurableObject<Env> {
       )
       .one();
     if (next === null) await this.ctx.storage.deleteAlarm();
-    else await this.ctx.storage.setAlarm(Math.max(next, Date.now() + 60_000));
+    else await this.ctx.storage.setAlarm(Math.max(next, Date.now() + SOON));
   }
 
   /** Ends what is due and finishes any removal that was cut short. */
   override async alarm() {
+    // The next time is set before any work, so whatever fails here is tried again.
+    await this.ctx.storage.setAlarm(Date.now() + SOON);
     await this.withdrawLeftOut("cut_short");
     const due = this.sql
       .exec<FilmRow>(
-        `SELECT id, game, home, away, starts_at, state, expires_at FROM films
+        `SELECT ${FILM} FROM films
          WHERE (state IN ('saving', 'saved') AND expires_at <= ?)
            OR (state IN ('withdrawn', 'expired') AND id IN (SELECT film_id FROM files WHERE place = 'bucket'))`,
         Date.now(),
       )
       .toArray();
-    for (const film of due) {
-      if (film.state === "saving") {
-        await this.forget(film.id);
-        continue;
+    // One film that cannot be deleted now does not hold up the others.
+    for (const film of due)
+      try {
+        await this.end(film);
+      } catch {
+        console.error("removal_failed");
       }
-      if (film.state === "saved")
-        this.sql.exec(
-          `UPDATE films SET state = 'expired' WHERE id = ?`,
-          film.id,
-        );
-      const deleted = await this.erase(film.id);
+    await this.schedule();
+  }
+
+  private async end(film: FilmRow) {
+    if (film.state === "saving") return this.forget(film.id);
+    if (film.state === "saved")
+      this.sql.exec(`UPDATE films SET state = 'expired' WHERE id = ?`, film.id);
+    const { removed, empty } = await this.erase(film.id);
+    if (empty || removed.length)
       this.write(
         "remove",
         film.state === "saved" ? "end_date" : "cut_short",
         film.id,
         null,
-        deleted.length,
+        removed.length,
       );
-    }
-    await this.schedule();
   }
 }
