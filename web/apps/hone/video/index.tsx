@@ -188,14 +188,27 @@ function Workspace({
           />
         )}
       </div>
-      {wide && rest && (
+      {/* Held while the desk is read, so nothing moves or lies under the bar. */}
+      {wide && (
         <Touches
           of={`film-${team}`}
           title="Analysis history"
           fact={fact}
           beside
         >
-          {rest}
+          {rest || (
+            <div className="hone-desk hv-side" data-beside>
+              <Actions>
+                <Action
+                  sign={<RotateCw />}
+                  disabled={!allowed || refreshing}
+                  onClick={reload}
+                >
+                  Refresh
+                </Action>
+              </Actions>
+            </div>
+          )}
         </Touches>
       )}
     </div>

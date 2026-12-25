@@ -685,16 +685,22 @@
       .hv-low .lt {
         --lane: 62px;
       }
+      /* The acts go under the button where the two don't fit side by side. */
       .hv-go:has(> .hv-main + .ui-actions-row) {
-        grid-template-columns: minmax(0, 1fr) auto;
+        display: flex;
+        flex-wrap: wrap;
         align-items: center;
       }
-      .hv-go > .hv-main + .ui-actions-row {
-        min-inline-size: 19rem;
+      .hv-go:has(> .hv-main + .ui-actions-row) > * {
+        flex: 1 1 100%;
       }
-      .hv-go > .ui-segmented,
-      .hv-go > .field {
-        grid-column: 1 / -1;
+      .hv-go > .hv-main:has(+ .ui-actions-row) {
+        flex: 1 1 14rem;
+      }
+      .hv-go > .hv-main + .ui-actions-row {
+        flex: 1 1 19rem;
+        flex-wrap: wrap;
+        min-inline-size: 0;
       }
     }
     @media (prefers-reduced-motion: reduce) {
