@@ -1,0 +1,1615 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "id": "keep-spacing",
+      "name": "Stay out of the crowd",
+      "order": {
+        "forward": 1,
+        "defense": 3
+      },
+      "group": "Getting out",
+      "seen": "positions",
+      "cue": "Leave room between you and your teammate.",
+      "question": "Is your nearest teammate more than two stick lengths away?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "give-go-cut",
+          "people": 2,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "far-side-release",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "three-lane-support",
+          "people": 2,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "step-up",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "squat",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "short-shifts",
+      "name": "Change before you are tired",
+      "order": {
+        "forward": 2,
+        "defense": 4
+      },
+      "group": "Changing",
+      "seen": "positions",
+      "cue": "Head off while you can still skate hard.",
+      "question": "Did you leave with a hard stride left?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "covered-change",
+          "people": 2,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "fast-feet",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "squat",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "back-inside",
+      "name": "Get back through the middle",
+      "order": {
+        "forward": 3,
+        "defense": 6
+      },
+      "group": "Defending",
+      "seen": "positions",
+      "cue": "After a turnover, skate back through the middle first.",
+      "question": "Are you between the late attacker and the net?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "slot-reload",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "stop-restart-shuttle",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "reverse-lunge",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "calf-raise",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "short-outlet",
+      "name": "Give a short pass option",
+      "order": {
+        "forward": 4,
+        "defense": 9
+      },
+      "group": "Getting out",
+      "seen": "stand-in",
+      "cue": "Stop close enough for an easy pass, with a clear lane.",
+      "question": "Can your teammate reach you with a short pass?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "low-outlet",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "far-side-release",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "hinge-regroup",
+          "people": 2,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "goblet-squat",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "single-leg-hinge",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "covered-change",
+      "name": "Change with cover",
+      "order": {
+        "forward": 5,
+        "defense": 5
+      },
+      "group": "Changing",
+      "seen": "positions",
+      "cue": "Check who is behind you before you leave.",
+      "question": "Is the ice behind you covered?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "covered-change",
+          "people": 2,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "fast-feet",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "squat",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "quick-turn-up",
+      "name": "Turn up ice at once",
+      "order": {
+        "forward": 6,
+        "defense": 10
+      },
+      "group": "Changing",
+      "seen": "positions",
+      "cue": "When the puck turns over, stop and go.",
+      "question": "Are your feet moving the new way right away?",
+      "was": "starts",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "stop-restart-shuttle",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "three-stride-launch",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "squat",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "calf-raise",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "hold-a-gap",
+      "name": "Hold a gap at the blue line",
+      "order": {
+        "forward": 7,
+        "defense": 1
+      },
+      "group": "Defending",
+      "seen": "stand-in",
+      "cue": "Shorten your backward pushes as they slow. Hold the inside lane.",
+      "question": "How close are you as they cross the line?",
+      "was": "gap",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "backward-c-cuts",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "forward-to-backward-pivot",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "close-gap",
+          "people": 2,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "reverse-lunge",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "mountain-climber",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "inside-lane",
+      "name": "Steer them wide",
+      "order": {
+        "forward": 8,
+        "defense": 2
+      },
+      "group": "Defending",
+      "seen": "stand-in",
+      "cue": "Stay on the line from the puck to your net.",
+      "question": "Is their easiest route to the outside?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "close-gap",
+          "people": 2,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "backward-c-cuts",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "bridge",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "side-lunge",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "far-side-check",
+      "name": "Find the far-side attacker",
+      "order": {
+        "forward": 9,
+        "defense": 7
+      },
+      "group": "Defending",
+      "seen": "positions",
+      "cue": "Look across before you follow the puck.",
+      "question": "Who is open on the far side?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "guard-slot-pass",
+          "people": 3,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "band-walk",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "side-lunge",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "high-forward",
+      "name": "Third forward stays high",
+      "order": {
+        "forward": 10
+      },
+      "group": "Defending",
+      "seen": "stand-in",
+      "cue": "Stay above the puck while two go in.",
+      "question": "Are you above the puck?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "guard-far-outlet",
+          "people": 2,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "stop-restart-shuttle",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "side-lunge",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "band-walk",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "join-the-rush",
+      "name": "Fill a lane late",
+      "order": {
+        "forward": 11,
+        "defense": 11
+      },
+      "group": "Entering",
+      "seen": "positions",
+      "cue": "Come in behind the play where your stick shows.",
+      "question": "Which lane is empty?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "three-lane-support",
+          "people": 2,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "staggered-entry",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "supported-chip",
+          "people": 2,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "suitcase-march",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "split-squat",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "tight-gap",
+      "name": "Hold it at the red line",
+      "order": {
+        "forward": 12,
+        "defense": 8
+      },
+      "group": "Defending",
+      "seen": "stand-in",
+      "cue": "Close up early and turn before they reach you.",
+      "question": "How close are you at the red line?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "forward-to-backward-pivot",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "close-gap",
+          "people": 2,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "mountain-climber",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "reverse-lunge",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "clean-first-pass",
+      "name": "Make a clean first pass",
+      "order": {
+        "forward": 13,
+        "defense": 12
+      },
+      "group": "Getting out",
+      "seen": "puck",
+      "cue": "Look before the puck arrives, then pass flat.",
+      "question": "Do you know your target before you touch it?",
+      "was": "exits",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "wall-escape",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "low-outlet",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "goblet-squat",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "single-leg-hinge",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "carried-entry",
+      "name": "Carry it over the line",
+      "order": {
+        "forward": 14,
+        "defense": 14
+      },
+      "group": "Entering",
+      "seen": "puck",
+      "cue": "Build speed before the line and keep your head up.",
+      "question": "Is there room to carry it in?",
+      "was": "entries",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "staggered-entry",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "supported-chip",
+          "people": 2,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "skater-bound",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "split-squat",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "first-touch",
+      "name": "Settle it on the first touch",
+      "order": {
+        "forward": 15,
+        "defense": 13
+      },
+      "group": "Puck skills",
+      "seen": "puck",
+      "cue": "Give with your blade as the puck arrives.",
+      "question": "Is the puck in reach for your next play?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "wall-pass-cushion",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "moving-catch",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "band-press",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "dead-bug",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "shot-on-net",
+      "name": "Get your shot on net",
+      "order": {
+        "forward": 16,
+        "defense": 15
+      },
+      "group": "Scoring",
+      "seen": "puck",
+      "cue": "Find the target before the puck reaches your blade.",
+      "question": "Did you see the target before you shot?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "catch-release",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "split-squat",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "shoulder-tap",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "stop-both-ways",
+      "name": "Stop on both sides",
+      "order": {
+        "forward": 17,
+        "defense": 17
+      },
+      "group": "Skating",
+      "seen": "never",
+      "cue": "Stop facing each way, with weight on both skates.",
+      "question": "Which side do you avoid?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "two-sided-stops",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "stop-restart-shuttle",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "toe-raise",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "squat",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "edges-and-turns",
+      "name": "Edges and turns",
+      "order": {
+        "forward": 18,
+        "defense": 18
+      },
+      "group": "Skating",
+      "seen": "never",
+      "cue": "Look where you are going, then turn. Stay low.",
+      "question": "Where are your eyes in the tight part of the turn?",
+      "was": "turns",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "circle-crossovers",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "figure-eight-edge-turns",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "wide-cone-weave",
+          "people": 1,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "rear-foot-squat",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "single-leg-balance",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "eyes-up-handling",
+      "name": "Handle it with your eyes up",
+      "order": {
+        "forward": 19,
+        "defense": 19
+      },
+      "group": "Puck skills",
+      "seen": "never",
+      "cue": "Move the puck wide and look up between touches.",
+      "question": "How many touches can you take looking ahead?",
+      "was": "carry",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "wide-lane-weave",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "three-point-handles",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "stationary-eight",
+          "people": 1,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "side-lunge",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "single-leg-balance",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "pass-and-catch",
+      "name": "Pass and catch",
+      "order": {
+        "forward": 20,
+        "defense": 20
+      },
+      "group": "Puck skills",
+      "seen": "never",
+      "cue": "Show your blade early and soften your hands.",
+      "question": "Does the puck stay on your blade?",
+      "was": "passing",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "flat-pass-gate",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "wall-pass-cushion",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "glide-and-gate",
+          "people": 1,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "dead-bug",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "band-press",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "scan-first",
+      "name": "Look before you get the puck",
+      "order": {
+        "forward": 21,
+        "defense": 21
+      },
+      "group": "Puck skills",
+      "seen": "never",
+      "cue": "Check both shoulders before the puck arrives.",
+      "question": "Who did you see before the puck came?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "far-side-release",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "low-outlet",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "hip-hinge",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "single-leg-hinge",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "front-to-back",
+      "name": "Pivot front to back",
+      "order": {
+        "forward": 22,
+        "defense": 16
+      },
+      "group": "Skating",
+      "seen": "never",
+      "cue": "Stay low through the pivot and keep your stick ahead.",
+      "question": "Do you stay low as you turn?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "forward-to-backward-pivot",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "backward-c-cuts",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "mountain-climber",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "bridge",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "shoot-in-stride",
+      "name": "Shoot in stride",
+      "order": {
+        "forward": 23,
+        "defense": 22
+      },
+      "group": "Scoring",
+      "seen": "never",
+      "cue": "Keep your feet moving through the shot.",
+      "question": "Do you stop gliding to shoot?",
+      "was": "shooting",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "catch-release",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "moving-catch",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "split-squat",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "squat",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "protect-the-puck",
+      "name": "Protect the puck",
+      "order": {
+        "forward": 24,
+        "defense": 23
+      },
+      "group": "Puck skills",
+      "seen": "never",
+      "cue": "Put your body between the puck and the pressure.",
+      "question": "Where is the closest stick?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "wall-escape",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "pull-around-gate",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "shoulder-tap",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "dead-bug",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-stance",
+      "name": "Skating in stance",
+      "order": {
+        "goalie": 1
+      },
+      "group": "Stance",
+      "seen": "never",
+      "cue": "Keep both blades down and the same bend in your knees.",
+      "question": "Is your stance the same after you move?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "depth-control",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "crease-shuffle",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "wall-sit",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "wide-squat",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-shuffle",
+      "name": "Small shuffles",
+      "order": {
+        "goalie": 2
+      },
+      "group": "Stance",
+      "seen": "never",
+      "cue": "Push with the trailing skate and keep your stance width.",
+      "question": "Do your skates stay apart?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "standing-post-seal",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "goalie-blade-angle",
+          "people": 2,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "bent-knee-raise",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "shuffle",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-push",
+      "name": "T-push footwork",
+      "order": {
+        "goalie": 3
+      },
+      "group": "Stance",
+      "seen": "never",
+      "cue": "Look first, point the lead toe, then push.",
+      "question": "Are you set when you stop?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "goalie-t-push",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "crease-track",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "inner-leg-lift",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-depth",
+      "name": "Changing depth",
+      "order": {
+        "goalie": 4
+      },
+      "group": "Angles",
+      "seen": "never",
+      "cue": "Move out early and leave room to retreat.",
+      "question": "Can you still back up as they close?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "depth-ladder",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "rush-pause",
+          "people": 2,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "blade-patience",
+          "people": 2,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "depth-step",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-compass",
+      "name": "Finding center",
+      "order": {
+        "goalie": 5
+      },
+      "group": "Angles",
+      "seen": "never",
+      "cue": "Line up with the puck and the middle of the net.",
+      "question": "Are puck, chest and net in line?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "crease-compass",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "inside-arc",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "rush-pause",
+          "people": 2,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "crease-step",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "posts",
+      "name": "Post play",
+      "order": {
+        "goalie": 6
+      },
+      "group": "Posts",
+      "seen": "never",
+      "cue": "Seal the short side until the pass leaves the blade.",
+      "question": "Did your eyes lead the push across?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "standing-post-seal",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "crease-track",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "follow-behind-net",
+          "people": 2,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "band-abduction",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "post-close",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-cover",
+      "name": "Recognizing a loose puck",
+      "order": {
+        "goalie": 7
+      },
+      "group": "Rebounds",
+      "seen": "never",
+      "cue": "Check the edge of your glove before you call it covered.",
+      "question": "Is the puck all under you?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "cover-slow-feed",
+          "people": 2,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "low-shot-control",
+          "people": 2,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "reset-after-save",
+          "people": 3,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "plank-reach",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-reverse",
+      "name": "Reversals and fakes",
+      "order": {
+        "goalie": 8
+      },
+      "group": "Angles",
+      "seen": "never",
+      "cue": "Watch the puck through a pause or a fake pass.",
+      "question": "Did your feet start the wrong way?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "follow-behind-net",
+          "people": 2,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "low-pass-read",
+          "people": 3,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "weighted-lunge",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "crease-step",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-short-side",
+      "name": "Short-side seal",
+      "order": {
+        "goalie": 9
+      },
+      "group": "Posts",
+      "seen": "never",
+      "cue": "Keep the post sealed until you need to move out.",
+      "question": "Is there a gap between your pad and the post?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "post-triangle",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "short-side-line",
+          "people": 2,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "weak-side-check",
+          "people": 3,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "post-close",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-sightline",
+      "name": "Finding a sightline",
+      "order": {
+        "goalie": 10
+      },
+      "group": "Angles",
+      "seen": "never",
+      "cue": "Move your head first and keep your feet on the shot line.",
+      "question": "Can you see the release past the screen?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "crease-compass",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "corner-to-point",
+          "people": 3,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "screen-return",
+          "people": 3,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "screen-peek",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-patience",
+      "name": "Waiting out a fake",
+      "order": {
+        "goalie": 11
+      },
+      "group": "Angles",
+      "seen": "never",
+      "cue": "Watch the puck through each stick fake.",
+      "question": "Do your feet move before the puck does?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "depth-ladder",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "blade-patience",
+          "people": 2,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "rush-pause",
+          "people": 2,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "patience-shift",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-recover-both",
+      "name": "Recovering to either side",
+      "order": {
+        "goalie": 12
+      },
+      "group": "Rebounds",
+      "seen": "never",
+      "cue": "Find the new target first, then plant and push.",
+      "question": "Which way does your head turn first?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "butterfly-square",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "butterfly-recovery",
+          "people": 1,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "reset-after-save",
+          "people": 3,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "rise-set",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-give",
+      "name": "Reading a return pass",
+      "order": {
+        "goalie": 13
+      },
+      "group": "Angles",
+      "seen": "never",
+      "cue": "Follow the pass and stop on the new angle.",
+      "question": "Are your feet stopped when the pass back arrives?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "inside-arc",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "crease-relay",
+          "people": 3,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "pass-back-save",
+          "people": 3,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "return-track",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    },
+    {
+      "id": "g-backhand",
+      "name": "Backhand outlets",
+      "order": {
+        "goalie": 14
+      },
+      "group": "Outlets",
+      "seen": "never",
+      "cue": "Look up before you receive, then pass ahead.",
+      "question": "How soon are you back in the crease?",
+      "links": [
+        {
+          "kind": "drill",
+          "id": "goalie-backhand",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "outlet-echo",
+          "people": 2,
+          "order": "next",
+          "source": "ours"
+        },
+        {
+          "kind": "drill",
+          "id": "outlet-fork",
+          "people": 3,
+          "order": "maintain",
+          "source": "ours"
+        },
+        {
+          "kind": "exercise",
+          "id": "outlet-turn",
+          "people": 1,
+          "order": "first",
+          "source": "ours"
+        }
+      ]
+    }
+  ]
+}
