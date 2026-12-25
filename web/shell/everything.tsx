@@ -14,7 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import { drag, flip, move } from "../../packages/ui/src";
+import { drag, Empty, flip, move } from "../../packages/ui/src";
 import { durations, media } from "../../packages/ui/src/tokens";
 import { wearOf } from "../../packages/ui/src/wear";
 import { ownerOf } from "../../src/hosts";
@@ -651,17 +651,23 @@ export function Everything({
         </div>
         {finding && !total && (
           <div className="shell-everything__none">
-            <p>Icing. Nothing by that name.</p>
-            <button
-              type="button"
-              className="shell-everything__again"
-              onClick={() => {
-                type("");
-                field.current?.focus();
-              }}
+            <Empty
+              poster
+              action={
+                <button
+                  type="button"
+                  className="shell-everything__again"
+                  onClick={() => {
+                    type("");
+                    field.current?.focus();
+                  }}
+                >
+                  Show everything
+                </button>
+              }
             >
-              Show everything
-            </button>
+              Nothing by that name
+            </Empty>
           </div>
         )}
       </div>

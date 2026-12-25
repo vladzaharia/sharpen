@@ -37,6 +37,8 @@ export const CHOOSE_GAME = "Choose a game.";
 export const PUCK_UNSEEN = "Puck not seen";
 export const ANALYZE = "Analyze";
 /** What a team plays for in a season. */
+/** The last moment a sub can be asked. */
+export const askBy = (until: string) => `Ask by ${until}`;
 export const SEASON_GOALS = "Season goals";
 export const SEASON_GOAL = "Season goal";
 export const SEASON_GOAL_ADD = "Add season goal";

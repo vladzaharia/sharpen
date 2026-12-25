@@ -626,6 +626,11 @@
     display: none;
   }
 
+  /* Every game coming up has the height of its name and two lines. */
+  .rally-day__own .list-row__meta {
+    min-block-size: 3.2em;
+  }
+
   /* The one action stays on the line of its heading; the name wraps. */
   .rally-day__silent > .ui-group__head {
     flex-wrap: nowrap;
