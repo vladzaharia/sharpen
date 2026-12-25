@@ -36,6 +36,7 @@ import {
 } from "./platform-film";
 import { promotion, releasedBuild } from "./promotion";
 import { jsonObject } from "./request-body";
+import { DELETE_AFTER_MS } from "./server-deletion";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE =
@@ -55,6 +56,8 @@ const WRITES = [
   "retry/posts",
   "retry/notices",
   "forget",
+  "hold",
+  "release",
 ];
 
 /**
@@ -173,7 +176,7 @@ async function appVersions(env: Env): Promise<AppVersion[]> {
               : null
             : (released[index] ?? null),
         seenAt: last ? last.seen_at : null,
-        typed: Boolean(last && last.typed),
+        typed: last ? Boolean(last.typed) : false,
       };
     }),
   );
@@ -373,12 +376,19 @@ export async function platformRoute(
       );
     }
     const [live, league] = await Promise.all([
-      env.WORKSHOPS.getByName(server.id)
-        .platformSummary()
-        .catch(() => null),
+      server.deletedAt === null
+        ? env.WORKSHOPS.getByName(server.id)
+            .platformSummary()
+            .catch(() => null)
+        : null,
       leagueUse(env, server.id),
     ]);
-    return json({ csrf: session.csrf, server, live, league });
+    // A server the bot has only just left has not counted yet: 90 days from then.
+    const recordsDue =
+      server.removedAt !== null && server.deletedAt === null && live
+        ? (live.deletionDue ?? server.removedAt + DELETE_AFTER_MS)
+        : null;
+    return json({ csrf: session.csrf, server, live, league, recordsDue });
   }
   if (request.method === "POST" && APP_WRITES.has(url.pathname)) {
     if (!(await validJsonWrite(request, env, session.csrf)))
@@ -499,7 +509,10 @@ export async function platformRoute(
     return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
   const { guildId, action } = write;
   const found = await directory.platformServer(guildId);
-  if (!found) return notFound();
+  // Nothing is left of a deleted server to act on, and asking its object would make a new one.
+  // A hold alone is answered: the operator is told that it came too late.
+  if (!found || (found.deletedAt !== null && action !== "hold"))
+    return notFound();
   const workshop = env.WORKSHOPS.getByName(guildId);
   if (
     action === "resume" ||
@@ -565,6 +578,38 @@ export async function platformRoute(
     if (found.removedAt !== null) return notFound();
     if (typeof body?.enabled !== "boolean") return refused("Choose on or off.");
     return json(await workshop.platformHone(body.enabled, session.id));
+  }
+  // Keep a departed server's records, with a reason, or let go of them again.
+  if (action === "hold" || action === "release") {
+    const reason =
+      action === "hold" && typeof body?.reason === "string"
+        ? body.reason.trim()
+        : null;
+    if (action === "hold") {
+      if (found.removedAt === null) return notFound();
+      if (!reason || reason.length > 500)
+        return refused("Give a reason of at most 500 characters.");
+    }
+    const changed = await directory.platformHoldDeletion({
+      guildId,
+      operatorId: session.id,
+      reason,
+    });
+    if (!changed)
+      return refused(
+        action === "hold"
+          ? "Too late to hold. Records are already being deleted."
+          : APP_REFUSED.changed,
+      );
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: session.id,
+        action: `deletion-${action}`,
+        guild: guildId,
+      }),
+    );
+    return json({ ok: true });
   }
   if (action === "forget")
     return json(

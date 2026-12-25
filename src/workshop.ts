@@ -174,9 +174,11 @@ import {
 } from "./core/onboarding";
 import {
   ABSENCE_GRACE_MS,
+  askDeletion,
   auditRows,
   cleanSummary,
   DEPARTURE_HOLD,
+  type DeletedServer,
   type DepartureHold,
   DIRECTORY_ACTIONS,
   departed,
@@ -184,18 +186,23 @@ import {
   finishGeneration,
   HEARTBEAT_MS,
   halted,
+  holdDeletion,
   judgeDepartures,
   knownServers,
   listServers,
   markRemoved,
   openGeneration,
   type PlatformSummary,
+  pausedAt,
+  recordDeletion,
   recordGone,
   recordOperatorAction,
   recordOperatorAdmin,
   recordPage,
   recordSummary,
   removedServers,
+  serverNames,
+  stopDeletion,
   unchangedServers,
 } from "./core/platform";
 import { isReviewGuild } from "./core/review-scope";
@@ -403,6 +410,14 @@ import {
   type RepeatSchedule,
 } from "./recurrence";
 import { ringStatus } from "./ring-status";
+import {
+  continueDeletion,
+  deletable,
+  deletionWake,
+  keepAlreadyGone,
+  due as recordsDue,
+  storeMayGo,
+} from "./server-deletion";
 import { cleanServerName } from "./server-name";
 import { sessionListed } from "./session-listing";
 import {
@@ -1055,6 +1070,8 @@ export class Workshop extends DurableObject<Env> {
       runMigrations(ctx.storage, CORE_MIGRATIONS);
       for (const module of this.modules)
         runMigrations(ctx.storage, module.migrations, module.id);
+      keepAlreadyGone(ctx.storage.kv, Date.now());
+      await this.learnPause();
       if (!teamBroken({ storage: ctx.storage }))
         finishHoneRefresh(ctx.storage, Math.floor(Date.now() / 1000));
       seedOnStart(ctx.storage.sql);
@@ -1076,6 +1093,25 @@ export class Workshop extends DurableObject<Env> {
         await this.schedule();
       await this.afterMigrations();
     });
+  }
+
+  /** The pause outlives a deleted store: a new one asks the directory for it before it answers anything. */
+  private async learnPause() {
+    const { kv } = this.ctx.storage;
+    const guildId = this.ctx.id.name;
+    if (
+      this.review ||
+      !guildId ||
+      !isSnowflake(guildId) ||
+      isReviewGuild(guildId) ||
+      kv.get("guild-id") !== undefined
+    )
+      return;
+    const paused =
+      await this.env.WORKSHOPS.getByName("member-directory").platformPaused(
+        guildId,
+      );
+    if (paused !== null) kv.put("suspended", paused);
   }
 
   private get profiles() {
@@ -1130,6 +1166,15 @@ export class Workshop extends DurableObject<Env> {
           code,
         )
         .toArray()[0]?.guild_id ?? null
+    );
+  }
+  /** Label side: a deleted server's labels read as unknown codes. */
+  forgetLabels(guildId: string) {
+    if (this.ctx.id.name !== "label-directory" || !isSnowflake(guildId))
+      throw new InputError("Unknown action.");
+    this.ctx.storage.sql.exec(
+      "DELETE FROM label_routes WHERE guild_id=?",
+      guildId,
     );
   }
   private async publishLabels(labels: SkateLabel[], guildId: string) {
@@ -1279,8 +1324,13 @@ export class Workshop extends DurableObject<Env> {
     const named = this.ctx.storage.kv.delete("server-brand");
     // Every pass says it again, so a server that already knows has nothing to do.
     if (this.ctx.storage.kv.get("absent-since") !== undefined) {
-      if (!named) return;
-    } else this.ctx.storage.kv.put("absent-since", Date.now());
+      // One that left before its records were counted has nothing to wake it.
+      if (!named && (await this.ctx.storage.getAlarm()) !== null) return;
+    } else {
+      const now = Date.now();
+      this.ctx.storage.kv.put("absent-since", now);
+      this.ctx.storage.kv.put("deletion-floor", now);
+    }
     joins.endAllJoins(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
     await this.schedule();
   }
@@ -1323,6 +1373,65 @@ export class Workshop extends DurableObject<Env> {
       );
     }
   }
+  /**
+   * The records of a server the bot left 90 days ago are deleted, step by step. True when the store is gone and
+   * this object with it.
+   */
+  private async deleteDeparted(): Promise<boolean> {
+    const { storage, id } = this.ctx;
+    const { kv } = storage;
+    if (this.review || !deletable(id.name, kv)) return false;
+    if (this.discordHold() > Date.now()) return false;
+    const ready = await continueDeletion({
+      storage,
+      env: this.env,
+      serverId: id.name as string,
+      freeLogos: async () => {
+        await this.moveLogos(true);
+        return kv.get("logos-away") === "freed";
+      },
+      returned: async () => {
+        kv.delete("absent-since");
+        kv.delete("logos-retry");
+        if (!this.suspended()) await this.tellRinks();
+      },
+    });
+    return ready && (await this.deleteStore());
+  }
+  /** The last step. Nothing else runs between the last question and the end of this object. */
+  private deleteStore(): Promise<boolean> {
+    const { storage, id } = this.ctx;
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const state = storeMayGo(id.name, storage.kv);
+      if (this.review || !state) return false;
+      try {
+        await storage.deleteAll();
+        await storage.sync();
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "server_deletion_waits",
+            step: "store",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        storage.kv.put("deletion", { ...state, next: Date.now() + 3_600_000 });
+        return false;
+      }
+      console.log(
+        JSON.stringify({
+          event: "server_records_deleted",
+          server: id.name,
+          leftAt: state.since,
+          deletedAt: Date.now(),
+          ...state.counts,
+          files: state.files,
+        }),
+      );
+      this.ctx.abort("The records of this server were deleted.");
+      return true;
+    });
+  }
   /** When the alarm must next run because the bot left or came back. */
   private absenceWake(now: number): number[] {
     const { kv } = this.ctx.storage;
@@ -1330,7 +1439,14 @@ export class Workshop extends DurableObject<Env> {
     const away = departed(kv);
     const logos = kv.get<"freeing" | "freed">("logos-away");
     const due = away ? logos !== "freed" : logos !== undefined;
+    const deletion =
+      !this.review && deletable(this.ctx.id.name, kv)
+        ? deletionWake(kv)
+        : undefined;
     return [
+      ...(deletion === undefined
+        ? []
+        : [Math.max(now + 100, deletion, this.discordHold())]),
       ...(since !== undefined && !away ? [since + ABSENCE_GRACE_MS] : []),
       ...(due && !(away === false && this.suspended())
         ? [Math.max(now + 100, kv.get<number>("logos-retry") ?? 0)]
@@ -1563,15 +1679,25 @@ export class Workshop extends DurableObject<Env> {
     const hold = this.ctx.storage.kv.get<DepartureHold>(DEPARTURE_HOLD);
     return {
       ...listServers(this.ctx.storage, after),
-      // The number only; nothing once an operator has answered.
+      // Nothing once an operator has answered.
       held:
-        hold && !hold.yes ? { gen: hold.gen, missing: hold.ids.length } : null,
+        hold && !hold.yes
+          ? {
+              gen: hold.gen,
+              missing: serverNames(this.ctx.storage, hold.ids),
+            }
+          : null,
     };
   }
   /** Directory side: one server, or null for an id the directory does not know. */
   platformServer(guildId: string) {
     this.directoryOnly();
     return isSnowflake(guildId) ? findServer(this.ctx.storage, guildId) : null;
+  }
+  /** Directory side: when a server was paused, for its new store; null when it is not. */
+  platformPaused(guildId: string) {
+    this.directoryOnly();
+    return isSnowflake(guildId) ? pausedAt(this.ctx.storage, guildId) : null;
   }
   /** Directory side: the latest operator writes. */
   platformAudit() {
@@ -1628,6 +1754,45 @@ export class Workshop extends DurableObject<Env> {
     const known = APP_IDS.find((id) => id === app);
     if (!known || !isBuild(build)) throw new InputError("Unknown action.");
     seeBuild(this.ctx.storage, known, build, Date.now());
+  }
+  /** Directory side: whether a departed server's records may go, and with `begin` one of the day's places. */
+  platformDeletionAsk(guildId: string, leftAt: number, begin: boolean) {
+    this.directoryOnly();
+    if (!isSnowflake(guildId) || !Number.isSafeInteger(leftAt)) return false;
+    return askDeletion(
+      this.ctx.storage,
+      guildId,
+      leftAt,
+      begin === true,
+      Date.now(),
+    );
+  }
+  /** Directory side: everything of this server outside its own store is gone. */
+  platformDeleted(entry: DeletedServer) {
+    this.directoryOnly();
+    if (!isSnowflake(entry.guildId))
+      throw new InputError("Choose a Discord server.");
+    return recordDeletion(this.ctx.storage, entry, Date.now());
+  }
+  /** Directory side: the bot came back before the store went. */
+  platformDeletionStopped(guildId: string, leftAt: number) {
+    this.directoryOnly();
+    if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
+    stopDeletion(this.ctx.storage, guildId, leftAt, Date.now());
+  }
+  /** Directory side: an operator keeps a departed server's records, or with null lets go of them; audited. */
+  platformHoldDeletion(entry: {
+    guildId: string;
+    operatorId: string;
+    reason: string | null;
+  }) {
+    this.directoryOnly();
+    if (!isSnowflake(entry.guildId) || !isSnowflake(entry.operatorId))
+      throw new InputError("Choose a Discord server.");
+    const reason = entry.reason?.trim() ?? null;
+    if (reason !== null && (!reason || reason.length > 500))
+      throw new InputError("Give a reason of at most 500 characters.");
+    return holdDeletion(this.ctx.storage, { ...entry, reason }, Date.now());
   }
   /** Directory side: the bot has left this server. */
   platformRemoved(guildId: string) {
@@ -1688,6 +1853,7 @@ export class Workshop extends DurableObject<Env> {
       ...this.platformCounts(),
       suspended: this.suspended(),
       honeEnabled: serverHoneEnabled(this.ctx.storage.sql),
+      deletionDue: recordsDue(this.ctx.storage.kv) ?? null,
     };
   }
   /** Who is on each team, old readers against new, by person id. It reads only. */
@@ -11997,6 +12163,7 @@ export class Workshop extends DurableObject<Env> {
     forgetOldMarks(this.ctx.storage.kv, Date.now());
     if (!teamBroken({ storage: this.ctx.storage }))
       forgetOldMessages(this.ctx.storage.sql, Date.now());
+    if (await this.deleteDeparted()) return;
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());

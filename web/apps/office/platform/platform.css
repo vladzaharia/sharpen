@@ -182,6 +182,20 @@
       grid-area: 1 / 2 / span 2;
     }
   }
+  .office-platform .platform-hold {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
+  }
+  .office-platform .platform-hold > :first-child {
+    flex: 1 1 14rem;
+  }
+  .platform-missing {
+    max-height: 40vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
   .office-platform .platform-paused {
     flex-basis: 100%;
     margin: 0;
