@@ -1,0 +1,148 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-coach {
+    --muted: var(--dim);
+  }
+  /* The board is as tall as the film it stands in for */
+  .hone-coaching {
+    --reel: clamp(180px, 23dvh, 380px);
+    min-inline-size: 0;
+  }
+  .hone-coaching > .hone-drills__still {
+    display: block;
+    inline-size: 100%;
+  }
+  .hl-ask,
+  .hl-stand,
+  .hl-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-inline-size: 0;
+  }
+  .hl-ask {
+    gap: 6px;
+  }
+  .hl-stand {
+    gap: var(--space-sm);
+  }
+  /* The caption leans with the words under it */
+  .hl-ask > .hf-meta {
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  /* One line of choices, however many there are */
+  .hl-choices {
+    display: flex;
+    align-items: end;
+    gap: 20px;
+    min-inline-size: 0;
+    margin: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) 0 var(--pad);
+    border: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .hl-choices > * {
+    flex: none;
+  }
+  .hl-choices > .ui-chips {
+    flex-wrap: nowrap;
+  }
+  .hl-side {
+    --muted: var(--dim);
+    --on: var(--hone);
+    gap: calc(var(--space) * 1.5);
+  }
+  .hl-side p,
+  .hl-drills p {
+    margin: 0;
+  }
+  .hl-two {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    inline-size: 100%;
+    text-align: start;
+  }
+  .hl-two > span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .hl-two svg {
+    flex: none;
+  }
+  .hl-two b {
+    white-space: nowrap;
+  }
+  @media (min-width: 48em) {
+    .hone-coaching {
+      --reel: clamp(188px, 100dvh - 560px, 380px);
+      --reel-least: 0px;
+    }
+  }
+  @container (inline-size >= 36rem) {
+    .hl-stand {
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      align-items: center;
+      gap: 18px;
+    }
+  }
+}
+@layer features {
+  .hl-ground {
+    padding: var(--space) var(--pad) calc(var(--pad) * 1.5);
+  }
+  .hl-ground > .hone-practice {
+    padding: 0;
+  }
+  .hl-pair {
+    display: grid;
+    grid-area: still;
+    grid-template-columns: 1fr 1.4fr;
+    block-size: 56px;
+    overflow: hidden;
+  }
+  .hl-pair > * {
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+  }
+  .hf-habit.hl-skill-row {
+    grid-template-columns: 124px minmax(0, 1fr) auto;
+    grid-template-areas: "still words dot";
+  }
+  /* What is chosen is the page's own teal on black */
+  .hl-side .hf-habit:has(input:checked) b,
+  .hl-side .hf-habit input:checked {
+    color: var(--hone);
+  }
+}
+/* The ice goes on to the edge of its picture, as on the home */
+@layer screens {
+  .hone-coaching .hone-reel--drill > .hone-reel__cut {
+    --w: min(118cqw, (var(--reel) - 100cqw * var(--tan) * 0.8) * 1.667);
+    block-size: var(--reel);
+    padding: 0;
+    background: var(--hone-ice);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .hone-coaching .hone-reel--drill .hone-rink {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: var(--w);
+    max-block-size: none;
+    overflow: visible;
+    translate: -50% -50%;
+  }
+}
