@@ -76,7 +76,7 @@ def _record(
     """Make the record beside the replay's maps, for the team's own mapped replays."""
     if not own_replay(job) or "lens" not in replay:
         return
-    # Only time that the review is done with and delivery does not need.
+    # The review starts after at most this, and delivery keeps its reserve.
     until = monotonic() + game_record.SECONDS
     if deadline is not None:
         until = min(until, deadline - _DELIVERY)
@@ -187,6 +187,9 @@ def _run(
         job, scope, raw, work, usage, gate, inputs, pano, observations, archive, deadline
     )
     archive.direct(pano, observations)
+    # Before the review, so that one that fails or runs to its limit keeps it.
+    if archive.index:
+        _record(job, archive, archive.index, archive.sources, inputs, pano, deadline)
     seen = set()
     for clip in candidates:
         eligible(clip)  # validates id and clock, quality remains the reviewer's decision
@@ -220,12 +223,8 @@ def _run(
     usage.uncertain = True
     try:
         result = reviewer.review(offered, work, options)
-    except Exception as exc:
-        if isinstance(exc, reviewer.ReviewError):
-            usage.add_models(job, exc.openaiMicros, exc.uncertain)
-        # The record stands with the recording that was kept before the review.
-        if archive.index:
-            _record(job, archive, archive.index, archive.sources, inputs, pano, deadline)
+    except reviewer.ReviewError as exc:
+        usage.add_models(job, exc.openaiMicros, exc.uncertain)
         raise
     usage.add_models(job, result["openaiMicros"])
     if receipt is not None:
@@ -238,8 +237,8 @@ def _run(
         replay, sources = deliver(
             inputs, job, clips, out / "replay", pano, observations, archive.hints
         )
-    if replay is not None:
-        _record(job, archive, replay, sources, inputs, pano, deadline)
+        if replay is not None:
+            _record(job, archive, replay, sources, inputs, pano, deadline)
     moments: list[Record] = []
     paths: list[PuckPath] = []
     if replay is not None:

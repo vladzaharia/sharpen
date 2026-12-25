@@ -8,12 +8,13 @@ import subprocess
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 import numpy as np
 from processor import evidence, game_record, replay_delivery
@@ -162,6 +163,68 @@ class JobRecordTests(Offline):
             result = self.reviewed(api, archiveFirst=True)
             self.assertEqual(result["state"], "failed", result)
             self.served(api, check_head(result["record"]))
+            self.assertIn("replay", result)
+            self.assertEqual(api.call("GET", "/replay/0.mp4")[0], 200)
+
+    def clock(self) -> list[float]:
+        """Seconds the job and the record see as passed, beyond the real ones."""
+        passed = [0.0]
+        for name in ("processor.job.monotonic", "processor.game_record.monotonic"):
+            self.enterContext(patch(name, lambda: monotonic() + passed[0]))
+        return passed
+
+    def test_a_review_that_runs_to_its_limit_has_a_record(self) -> None:
+        passed = self.clock()
+
+        def to_the_limit(*_: object, **__: object) -> object:
+            passed[0] += 10_000
+            return DEFAULT
+
+        self.review.side_effect = to_the_limit
+        with self.service() as api:
+            result = self.reviewed(api, archiveFirst=True, windowSeconds=1000)
+            self.assertEqual(result["state"], "complete", result)
+            self.served(api, check_head(result["record"]))
+
+    def slow(self, passed: list[float]) -> Any:
+        """A maker that takes a second at a time until it is stopped."""
+
+        def build(*_: object, check: Callable[[], None], **__: object) -> None:
+            for _ in range(1000):
+                passed[0] += 1
+                check()
+
+        return patch("processor.game_record.build", build)
+
+    def test_a_record_that_uses_up_its_time_leaves_a_normal_review(self) -> None:
+        passed, real = self.clock(), game_record.build
+
+        def late(*args: Any, **kwargs: Any) -> Any:
+            passed[0] += 121
+            return real(*args, **kwargs)
+
+        with patch("processor.game_record.build", late), self.service() as api:
+            result = self.reviewed(api, archiveFirst=True)
+            self.assertEqual(result["state"], "complete", result)
+            self.assertNotIn("record", result)
+            self.assertIn("replay", result)
+            self.review.assert_called_once()
+
+    def test_the_review_starts_at_most_120_s_after_the_clips(self) -> None:
+        passed = self.clock()
+        started: list[float] = []
+
+        def start(*_: object, **__: object) -> object:
+            started.append(passed[0])
+            return DEFAULT
+
+        self.review.side_effect = start
+        # Less than 120 s and a review: the record still has its time.
+        with self.slow(passed), self.service() as api:
+            self.reviewed(api, archiveFirst=True, windowSeconds=400)
+        self.assertEqual(len(started), 1)
+        self.assertGreater(started[0], 100)
+        self.assertLessEqual(started[0], 121)
 
     def test_a_replay_without_a_lens_gets_none(self) -> None:
         index = {"version": 1, "seconds": 1, "parts": []}

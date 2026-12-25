@@ -23,7 +23,7 @@ from vision.shape import CANVAS
 from .director import Hints
 
 # Rink search and record together. At 75 minutes they take seconds.
-SECONDS = 240
+SECONDS = 120
 # A longer film gets no record: the making takes 1 GB at 75 minutes of a full
 # rink and grows with the length, beside everything else the job holds.
 MAX_FILM = 90 * 60
