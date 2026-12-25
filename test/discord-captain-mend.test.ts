@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answersFor } from "../src/team/availability";
-
+import { saveDutiesOn } from "../src/team/duties";
 import {
   fogHawks,
   id,
@@ -247,4 +247,55 @@ describe("an answer a Captain takes for somebody the league may not like", () =>
       for (const undo of bench.undo) undo();
     }
   });
+});
+
+describe("an answer a Captain takes as in", () => {
+  it("is no longer late", () =>
+    on(async (bench) => {
+      for (const a of ["late", "in"]) {
+        await bench.held(
+          "Take as an answer",
+          { author: "Jonesy", content: "wed" },
+          "Hollander",
+        );
+        await bench.submit({ a }, "Hollander");
+      }
+      await bench.inServer((_, db) => {
+        expect(
+          answersFor(db, WED).find((one) => one.person_id === "Jonesy")?.timing,
+        ).not.toBe("late");
+      });
+    }));
+});
+
+describe("the Captain's duties in Discord", () => {
+  const skip = (bench: Bench) =>
+    sql(
+      bench,
+      "INSERT INTO game_duties (game_id, duty, person_id, counted, set_by, set_at, version, skipped) VALUES (?, 'beer', NULL, 0, 'test', 0, 1, 1)",
+      WED,
+    );
+  const duties = (bench: Bench) =>
+    bench.inServer((_, db) => saveDutiesOn(db, TEAM, ["beer", "water"]));
+  const shown = async (bench: Bench) => {
+    await bench.pressDirect(id("duty"), "Hollander");
+  };
+
+  it("puts a skipped duty back to open", () =>
+    on(
+      async (bench) => {
+        await shown(bench);
+        await press(bench, "duty", ["beer"]);
+        expect(said(bench)).toContain('"value":"open.1"');
+      },
+      duties,
+      skip,
+    ));
+
+  it("offers no list on a started game", () =>
+    on(async (bench) => {
+      await sql(bench, "UPDATE games SET starts_at = 0 WHERE id = ?", WED);
+      await shown(bench);
+      expect(said(bench)).not.toContain(`${id("set-duty")}:`);
+    }, duties));
 });

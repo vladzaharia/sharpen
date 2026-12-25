@@ -1809,7 +1809,9 @@ const takeSubmit: TeamHandler = (context) => {
   const picked = modalValue(context.i, "a")?.values?.[0];
   const status = picked === "late" ? "in" : ANSWERS.find((a) => a === picked);
   if (!status) throw unknownControl();
-  return answerFor(status, seatSelect, false, picked === "late")(context);
+  // In, chosen beside Late, means on time.
+  const late = status === "in" ? picked === "late" : undefined;
+  return answerFor(status, seatSelect, false, late)(context);
 };
 
 export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
@@ -1875,4 +1877,5 @@ export const ANSWER_FOR: Partial<Record<string, TeamHandler>> =
   Object.fromEntries([
     ...ANSWERS.map((status) => [status, answerFor(status, seatSelect)]),
     ["in-anyway", answerFor("in", seatSelect, true)],
+    ["late-anyway", answerFor("in", seatSelect, true, true)],
   ]);

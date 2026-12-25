@@ -2257,6 +2257,7 @@ export const captainWords = {
     `${names} ${count === 1 ? "has the net" : "have the nets"} on ${day}`,
   takeTitle: (who: string, when: string) => `${who}'s answer for ${when}`,
   takeAnswer: "Answer",
+  late: "Late",
   takeAbout: (who: string) => `${who} gets a line that you did this`,
   subs: (day: string) => `Subs for ${day}`,
   head: (count: number, day: string, silent: number) =>

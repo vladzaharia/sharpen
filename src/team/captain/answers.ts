@@ -326,7 +326,7 @@ function askAnyway(
   personId: string,
   who: string,
   kind: string,
-  changed = false,
+  { changed = false, late = false } = {},
 ) {
   return show(
     context,
@@ -337,10 +337,14 @@ function askAnyway(
         ),
         text(fact("elig_roster", "", captainWords.forfeit)),
         row([
-          press("markin", gid(game.id, `in-anyway:${personId}`), {
-            label: captainWords.markIn(who),
-            look: "main",
-          }),
+          press(
+            "markin",
+            gid(game.id, `${late ? "late" : "in"}-anyway:${personId}`),
+            {
+              label: captainWords.markIn(who),
+              look: "main",
+            },
+          ),
           press("leaveout", gid(game.id, "back"), {
             label: captainWords.leaveOut(who),
           }),
@@ -353,7 +357,7 @@ function askAnyway(
 
 /** An answer for somebody; one the league may not like is asked about first. */
 export const answerFor =
-  (status: Answer, seats: Seats, anyway = false, late = false): TeamHandler =>
+  (status: Answer, seats: Seats, anyway = false, late?: boolean): TeamHandler =>
   (context) => {
     const { core, i, target } = context;
     // A redelivered interaction replays its first reply and writes nothing more.
@@ -380,14 +384,16 @@ export const answerFor =
           issues.some((one) => one.kind === "not-on-roster") &&
           !issues.some((one) => one.kind === "suspended")
         )
-          return askAnyway(context, game, person, who, "not-on-roster");
+          return askAnyway(context, game, person, who, "not-on-roster", {
+            late,
+          });
       }
       try {
         const shown = anyway ? core.storage.kv.get<string>(key) : undefined;
         const result = answerForPlayer(core, seat.who, game, nowSeconds(), {
           personId: target.arg,
           status,
-          ...(late && { late }),
+          ...(late !== undefined && { late }),
           ...(typeof shown === "string" ? { anyway: true, hash: shown } : {}),
         });
         core.storage.kv.delete(key);
@@ -398,7 +404,7 @@ export const answerFor =
             done: captainWords.answered(
               who,
               result.changed,
-              ANSWER_WORDS[status],
+              late ? captainWords.late : ANSWER_WORDS[status],
               when(game),
             ),
           }),
@@ -412,7 +418,7 @@ export const answerFor =
             target.arg ?? "",
             who,
             error.issues[0]?.kind ?? "suspended",
-            error.stale,
+            { changed: error.stale, late },
           );
         }
         if (!(error instanceof InputError)) throw error;
@@ -497,7 +503,7 @@ export function takeAnswer(context: TeamContext, teamIds: string[]) {
         captainWords.takeAnswer,
         [
           ...ANSWERS.map((one) => ({ label: ANSWER_WORDS[one], value: one })),
-          { label: "Late", value: "late" },
+          { label: captainWords.late, value: "late" },
         ],
         captainWords.takeAbout(who),
       ),
