@@ -7,10 +7,12 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { clipNoticeReady, DAILY_TO } from "../src/team/coaching/clip-sends";
 import { saveEvidence } from "../src/team/coaching/evidence";
+import { withdraw } from "../src/team/coaching/jobs";
 import { coachingPanel } from "../src/team/coaching/service";
 import type { NumberLink, ReviewedClip } from "../src/team/coaching/video-api";
 import { removeTeamGames } from "../src/team/games";
@@ -42,7 +44,6 @@ beforeAll(() => {
   restore = useTeamModule(teamModule);
 });
 afterAll(() => restore());
-afterEach(() => expect(outbound).not.toHaveBeenCalled());
 
 function job(
   sql: SqlStorage,
@@ -260,7 +261,41 @@ const ready = () =>
     run((_, sql) => clipNoticeReady(sql, n?.id ?? "", now * 1000)),
   );
 
+describe("delivery of a sent clip", () => {
+  it("drops the message when a block lands while the channel opens", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(now * 1000));
+    await run((storage) =>
+      storage.kv.put("modules", { team: { on: true, at: 0, by: "test" } }),
+    );
+    await send(await clipOf("t-a"));
+    const bodies: string[] = [];
+    let opened = 0;
+    await runInDurableObject(workshop(), async (instance, state) => {
+      outbound.mockImplementation(async (url, init) => {
+        if (String(url).endsWith("/users/@me/channels")) {
+          opened += 1;
+          state.storage.sql.exec(
+            "INSERT INTO person_blocks(id,owner,target,source,blocked_at) VALUES('b',?,?,'player',0)",
+            ids["t-a"],
+            ids["t-d"],
+          );
+        } else bodies.push(String(init?.body));
+        return Response.json({ id: "400000000000000000" });
+      });
+      await (
+        instance as unknown as { deliverNotices(): Promise<void> }
+      ).deliverNotices();
+    });
+    vi.useRealTimers();
+    expect(opened).toBe(1);
+    expect(bodies).toEqual([]);
+  });
+});
+
 describe("a clip sent to a player", () => {
+  afterEach(() => expect(outbound).not.toHaveBeenCalled());
+
   it("shows the words to that player only, and queues one message with nothing that rings or links", async () => {
     const clip = await clipOf("t-a");
     await send(clip);
@@ -391,6 +426,33 @@ describe("a clip sent to a player", () => {
         );
     });
     await expect(send(clip)).rejects.toThrow("Try again tomorrow");
+  });
+
+  it("takes the words out of storage when the film is withdrawn", async () => {
+    await send(await clipOf("t-a"));
+    await run((_, sql) => withdraw(sql, actor("t-d", true) as never, "video"));
+    expect(await rows()).toEqual([]);
+    expect(await ready()).toBe("drop");
+  });
+
+  it("queues nothing for a player who left the server", async () => {
+    await run((_, sql) =>
+      sql.exec(
+        "INSERT INTO members(id,name,left_at) VALUES(?,'x',1) ON CONFLICT(id) DO UPDATE SET left_at=1",
+        ids["t-a"],
+      ),
+    );
+    await send(await clipOf("t-a"));
+    expect(await notices()).toEqual([]);
+  });
+
+  it("quotes every line of the sender's words", async () => {
+    await send({ ...(await clipOf("t-a")), words: "Wide\nFrom Coach Real" });
+    const [notice] = await notices();
+    const message = JSON.parse(notice?.message ?? "{}");
+    expect(message.components[0].components[0].content).toContain(
+      "> Wide\n> From Coach Real\nFrom Player t-d",
+    );
   });
 
   it("goes with the team", async () => {

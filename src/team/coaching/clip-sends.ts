@@ -7,7 +7,7 @@ import { InputError } from "../../errors";
 import { nameOf } from "../../people/facts";
 import { cannotContact, contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
-import { messagesOn } from "../message";
+import { messagesOn, STILL_HERE } from "../message";
 import { lineupSettings } from "../smartmatch/method";
 import type { Evidence } from "./evidence";
 import { reviewEvidence } from "./evidence";
@@ -47,6 +47,9 @@ export function initClipSends(sql: Sql) {
   );
   CREATE TRIGGER IF NOT EXISTS clip_sends_scrimmage_removed AFTER DELETE ON hone_scrimmages BEGIN
     DELETE FROM clip_sends WHERE team_id=OLD.team_id AND game_id='scrimmage-'||OLD.local_date;
+  END;
+  CREATE TRIGGER IF NOT EXISTS clip_sends_clip_removed AFTER DELETE ON hone_clips BEGIN
+    DELETE FROM clip_sends WHERE clip_id=OLD.id;
   END`);
 }
 
@@ -194,7 +197,7 @@ function queue(storage: DurableObjectStorage, id: string) {
   const guildId = storage.kv.get<string>("guild-id");
   const userId = sql
     .exec<{ discord_id: string }>(
-      "SELECT discord_id FROM profiles WHERE person_id=? ORDER BY discord_id",
+      `SELECT discord_id FROM profiles WHERE person_id=? AND ${STILL_HERE} ORDER BY discord_id`,
       row.person_id,
     )
     .toArray()
@@ -213,7 +216,8 @@ function queue(storage: DurableObjectStorage, id: string) {
       topics[row.habit as keyof typeof topics].name,
       [
         // Line by line: no markup, mention or address in the words acts.
-        ...row.words.split("\n").map(escapeMarkdown),
+        // Each is quoted, so that only the line that says who sent it stands outside.
+        ...row.words.split("\n").map((line) => `> ${escapeMarkdown(line)}`),
         `From ${name(nameOf(sql, row.sender_person))}`,
       ],
       [

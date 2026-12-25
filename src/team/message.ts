@@ -26,7 +26,8 @@ export const setMessages = (sql: Sql, personId: string, on: boolean) => {
   );
 };
 
-const STILL_HERE =
+/** A SQL condition on `profiles`: the account has not left the server. */
+export const STILL_HERE =
   "profiles.discord_id NOT IN (SELECT id FROM members WHERE left_at IS NOT NULL)";
 
 /**
