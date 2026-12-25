@@ -50,7 +50,7 @@ def tidy(lab: Lab, folder: Folder, say) -> tuple[dict, list[dict]]:
 
 
 def number(film: dict) -> str:
-    return film["game"].split(":")[1]
+    return film["game"].rsplit("-", 1)[1]
 
 
 def found(status: dict, game: int, *states: str) -> dict:
@@ -91,7 +91,7 @@ def report(lab: Lab, folder: Folder, removed: list[dict], say) -> None:
             say(f"    {file['kind']}  {file['place']}  {file['bytes']} bytes  {file['file']}")
         for copy in here:
             say(f"    {copy['kind']}  mac  {copy['bytes']} bytes  {copy['id']}")
-        say(f"    The label tool has its own folder. Remove {film['game'].replace(':', '-')} there too.")
+        say(f"    The label tool has its own folder. Remove {film['game']} there too.")
     if removed:
         say(f"Out of new training from {date.today()}. A model trained before that is not changed.")
     left = [number(film) for film in removed if not film["done"]]

@@ -213,7 +213,7 @@ def finish(lab: Lab, folder: Folder, status: dict, say) -> None:
         found = folder.waiting(film)
         if not found:
             continue
-        number = film["game"].split(":")[1]
+        number = film["game"].rsplit("-", 1)[1]
         try:
             _store(lab, folder, film["id"], number, *found)
         except _ENDS as error:

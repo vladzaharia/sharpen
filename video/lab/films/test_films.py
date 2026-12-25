@@ -106,7 +106,7 @@ class Server:
     def add_film(self, state="saved", expires=END, game=1) -> str:
         film = str(uuid.uuid4())
         self.films[film] = {
-            "id": film, "game": f"kraken:{game}", "state": state, "expiresAt": expires, "role": "test",
+            "id": film, "game": f"kraken-{game}", "state": state, "expiresAt": expires, "role": "test",
             "start": "2026-12-29T20:15:00", "home": "Chiefs", "away": "Bulldogs",
         }  # fmt: skip
         return film
@@ -354,7 +354,7 @@ class SavingTest(Films):
 
         barn.quote = quote
         self.save(barn, typed="60", numbers=(1, 2))
-        self.assertEqual([film["game"] for film in self.server.films.values()], ["kraken:2"])
+        self.assertEqual([film["game"] for film in self.server.films.values()], ["kraken-2"])
 
     def test_a_game_left_out_since_the_check_is_not_downloaded(self):
         barn = Barn()

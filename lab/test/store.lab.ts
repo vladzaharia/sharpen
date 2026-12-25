@@ -196,7 +196,7 @@ describe("the index", () => {
     expect(status.films).toEqual([
       {
         id: film,
-        game: "kraken:1",
+        game: "kraken-1",
         league: "kraken",
         division: "3216",
         season: "778",
@@ -374,8 +374,8 @@ describe("taking out", () => {
     });
     expect(removed.known).toBe(true);
     expect(removed.removed.map(({ game }: { game: string }) => game)).toEqual([
-      "kraken:2",
-      "kraken:3",
+      "kraken-2",
+      "kraken-3",
     ]);
     expect(await inBucket()).toEqual([`${before.film}/${before.file}`]);
     const response = await send("check", JSON.stringify({ games: [game(4)] }));
@@ -734,7 +734,7 @@ describe("files on the Mac", () => {
 
   it("says whether a game may still be used", async () => {
     const usable = (number: number) =>
-      call("usable", { game: `kraken:${number}` });
+      call("usable", { game: `kraken-${number}` });
     expect(await usable(1)).toEqual({ status: 200, usable: false });
     const { film } = await saved(1, { role: "test" });
     expect(await usable(1)).toEqual({

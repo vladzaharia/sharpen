@@ -268,7 +268,7 @@ export class HoneLab extends DurableObject<Env> {
     const [known] = this.sql
       .exec<{ state: State }>(
         `SELECT state FROM films WHERE game = ?`,
-        `${wanted.calendar}:${wanted.game}`,
+        `${wanted.calendar}-${wanted.game}`,
       )
       .toArray();
     if (known) return known.state;
@@ -287,7 +287,7 @@ export class HoneLab extends DurableObject<Env> {
     const [row] = this.sql
       .exec<FilmRow & { role: string }>(
         `SELECT ${FILM}, role FROM films WHERE game = ?`,
-        text(game, /^[a-z0-9-]{1,40}:\d{1,10}$/),
+        text(game, /^[a-z0-9-]{1,40}-\d{1,10}$/),
       )
       .toArray();
     if (
@@ -316,7 +316,7 @@ export class HoneLab extends DurableObject<Env> {
          role, basis, adult, state, saved_at, expires_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'allow-list', 1, 'saving', NULL, ?)`,
       film,
-      `${wanted.calendar}:${wanted.game}`,
+      `${wanted.calendar}-${wanted.game}`,
       wanted.calendar,
       [...new Set([home.division, away.division])].join(","),
       seasonOf(wanted),
