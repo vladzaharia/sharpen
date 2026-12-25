@@ -119,11 +119,42 @@ export function framed(
   rim: V3[],
   aspect: number,
 ): View {
-  const mean = players.reduce<V3>(
-    (sum, p) => add(sum, times(p, 1 / players.length)),
-    [0, 0, 0],
+  // In bearings from the camera and not in the picture's own plane, so that
+  // somebody almost underneath cannot throw the whole view off.
+  const range = (all: number[]) => [Math.min(...all), Math.max(...all)];
+  const ways = players
+    .flatMap((p) => [p, [p[0], 4.5, p[2]] as V3])
+    .map((p) => sub(p, pos));
+  const [left, right] = range(ways.map(([x, , z]) => Math.atan2(x, -z))) as [
+    number,
+    number,
+  ];
+  const [low, high] = range(
+    ways.map(([x, y, z]) => Math.atan2(y, Math.hypot(x, z))),
+  ) as [number, number];
+  const across = (left + right) / 2;
+  const down = (low + high) / 2;
+  const far =
+    ways.reduce((sum, way) => sum + Math.hypot(...way), 0) / ways.length;
+  // Never so near that one player alone fills it: 36 ft across at least.
+  const half = clamp(
+    Math.max(
+      Math.tan(Math.min(1.4, ((right - left) / 2) * 1.12)) / aspect,
+      Math.tan(Math.min(1.4, ((high - low) / 2) * 1.25)),
+      18 / far / aspect,
+    ),
+    0.05,
+    0.8,
   );
-  let view = aimed(pos, mean, 40);
+  let view = aimed(
+    pos,
+    add(pos, [
+      Math.sin(across) * Math.cos(down),
+      Math.sin(down),
+      -Math.cos(across) * Math.cos(down),
+    ]),
+    (2 * Math.atan(half)) / RAD,
+  );
   const seen = (p: V3): [number, number] | null => {
     const d = sub(p, pos);
     const depth = -dot(d, view.back);
@@ -131,36 +162,6 @@ export function framed(
       ? [dot(d, view.right) / depth, dot(d, view.up) / depth]
       : null;
   };
-  const turnTo = (u: number, v: number, fov: number) => {
-    const way = add(
-      add(times(view.back, -1), times(view.right, u)),
-      times(view.up, v),
-    );
-    view = aimed(pos, add(pos, way), fov);
-  };
-  let half = 0.3;
-  for (let i = 0; i < 3; i++) {
-    const at = players
-      .flatMap((p) => [seen(p), seen([p[0], 4.5, p[2]])])
-      .filter((p): p is [number, number] => !!p);
-    if (!at.length) return view;
-    const us = at.map((p) => p[0]);
-    const vs = at.map((p) => p[1]);
-    const [left, right] = [Math.min(...us), Math.max(...us)];
-    const [low, high] = [Math.min(...vs), Math.max(...vs)];
-    // Never so near that one player alone fills it: 36 ft across at least.
-    const least = 18 / Math.hypot(...sub(mean, pos));
-    half = clamp(
-      Math.max(
-        ((right - left) / 2) * 1.14,
-        ((high - low) / 2) * aspect * 1.25,
-        least,
-      ) / aspect,
-      0.05,
-      0.8,
-    );
-    turnTo((left + right) / 2, (low + high) / 2, (2 * Math.atan(half)) / RAD);
-  }
   for (let i = 0; i < 2; i++) {
     // Column by column, how far down the boards begin.
     const top: number[] = [];
@@ -174,7 +175,11 @@ export function framed(
     }
     const black = Math.max(0, ...top.filter((y) => y !== undefined));
     if (black <= SKY) break;
-    turnTo(0, -(black - SKY) * 2 * half, view.fov);
+    const way = add(
+      times(view.back, -1),
+      times(view.up, -(black - SKY) * 2 * half),
+    );
+    view = aimed(pos, add(pos, way), view.fov);
   }
   return view;
 }

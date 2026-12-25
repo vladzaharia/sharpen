@@ -654,17 +654,30 @@ export function open3d(
   // The players as the record has them, never as moved: the view turns about
   // these and aims at these, so nothing walks away under a finger.
   const recorded = (id: number) => placeAt(props.record, id, props.now)?.at;
+  // The top of the boards, every few feet of them.
   const rim = edge(rink.length, rink.width).flatMap((a, i, all) => {
     const b = all[(i + 1) % all.length] as XY;
-    return [0, 0.25, 0.5, 0.75].map((t) =>
-      ofRink([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], rink, 4),
-    );
+    const steps = Math.max(1, Math.ceil(distance(a, b) / 3));
+    return Array.from({ length: steps }, (_, step) => {
+      const t = step / steps;
+      return ofRink(
+        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+        rink,
+        4,
+      );
+    });
   });
   function wanted(aspect: number): View {
     const ids = props.record.present(props.now).ids;
-    const playing = ids.filter((id) => plays(props.look(id, props.now).kind));
-    const spots = (playing.length ? playing : ids)
-      .map(recorded)
+    // The skaters where there are any: a goalie alone at each end would
+    // hold the view as wide as the rink.
+    const kinds = ids.map(
+      (id) => [id, props.look(id, props.now).kind] as const,
+    );
+    const skating = kinds.filter(([, kind]) => kind === "skater");
+    const playing = kinds.filter(([, kind]) => plays(kind));
+    const spots = (skating.length ? skating : playing.length ? playing : kinds)
+      .map(([id]) => recorded(id))
       .filter((p): p is XY => !!p);
     if (!spots.length) spots.push([rink.length / 2, rink.width / 2]);
     return framed(
@@ -879,6 +892,8 @@ export function open3d(
     ) => {
       const [at, low, high] = [screen(p, up), screen(p, 0.6), screen(p, 4.5)];
       if (!at || !low || !high) return;
+      // Nobody outside the picture is written about at its edge.
+      if (at.x < 0 || at.x > size.w || at.y < 0 || at.y > size.h) return;
       const tall = Math.max(12, low.y - high.y);
       const c = { ...at, tall, half: tall * 0.62 };
       const w = text.length * 7.5 + (kind === "net" ? 34 : 16);
