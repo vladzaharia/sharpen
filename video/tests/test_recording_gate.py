@@ -56,7 +56,10 @@ class RecordingGateTests(Offline):
                 files.append(Recording(path, block, len(self.film), "digest", 30))
             return tuple(files)
 
-        def trim(item: Recording, path: Path, start_ms: int, available: int) -> Record:
+        def trim(
+            item: Recording, path: Path, start_ms: int, available: int, *, pano: bool
+        ) -> Record:
+            self.assertIs(pano, True)
             statuses.append(api.status())
             item.path.rename(path)
             return {
@@ -65,7 +68,7 @@ class RecordingGateTests(Offline):
                 "offset": (item.block.start_ms + item.block.trim_start_ms - start_ms) / 1000,
             }
 
-        def scan(inputs: list[Record], root: Path, options: Record) -> Record:
+        def scan(inputs: list[Record], root: Path, options: Record, **_: object) -> Record:
             statuses.append(api.status())
             return {
                 "coverage": {

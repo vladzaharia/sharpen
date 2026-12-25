@@ -47,9 +47,9 @@ class DirectImpressions(unittest.TestCase):
         raw: Record = {"path": "unused", "angle": "rink", "offset": 0}
         pano = dict(raw, panorama=True)
         inputs = [raw, pano, dict(raw, panorama=False), pano, dict(pano, angle="goalie")]
-        # Like test_skater_scope, probe native geometry before rounding 321 down to 320.
+        # Like test_skater_scope, 284x160 is marked but no wider than a phone film.
         streams = []
-        for width in (320, 320, 320, 321, 320):
+        for width in (320, 320, 320, 284, 320):
             stream = {
                 "width": width,
                 "height": 160,

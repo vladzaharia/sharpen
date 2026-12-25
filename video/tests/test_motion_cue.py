@@ -17,6 +17,7 @@ from reviewer.packet import INPUT_LIMIT, packet
 from vision import _evidence
 from vision.motion_cue import movement
 from vision.selection import Pick, select
+from vision.shape import Shape
 from vision.transits import Transit
 from vision.windows import Proposal
 
@@ -66,7 +67,7 @@ class MotionReview(unittest.TestCase):
         for name, value in (
             ("replay_tracking", False),
             ("angle", "goalie"),
-            ("panorama", (1920, 960)),
+            ("panorama", Shape((1920, 960))),
             ("window", None),
             ("measured_plane", False),
         ):

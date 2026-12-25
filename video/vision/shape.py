@@ -12,6 +12,8 @@ CANVAS: Size = (3840, 1920)
 MAX_PIXELS = 4096 * 2160
 # The largest panorama a rink is listed with. Only a panorama ordered from the
 # provider may be this large, and it is shrunk to the canvas width at decode.
+# Measured on Linux behind confine.py, with 16 reference pictures: a scan peaks at
+# 1.9 GiB of addresses and 1.2 GiB of memory, a cut at 3.2 and 2.1, of 4 allowed.
 MAX_ORDERED_PIXELS = 7552 * 3776
 
 # Listed panoramas run from 3840x2160 (1.78) to 4080x1360 (3.0). The margins
