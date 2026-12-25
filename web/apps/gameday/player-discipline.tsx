@@ -1,6 +1,6 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
+import { useState } from "react";
 import { wearOf } from "../../../packages/ui/src/wear";
 import {
   appealSent,
@@ -15,8 +15,6 @@ import { today } from "../../../src/core/game-clock";
 import { dateLabel } from "../../team/format";
 import { Badge } from "../../ui";
 import { scopedSearch } from "../../workspace";
-import { disciplineQuery } from "./data";
-import { Jersey } from "./parts";
 import {
   type AlertOp,
   type Need,
@@ -24,7 +22,9 @@ import {
   pendingKeys,
   type Snapshot,
 } from "./alerts-model";
+import { disciplineQuery } from "./data";
 import type { Game } from "./ops";
+import { Jersey } from "./parts";
 import { ReviewButtons, ReviewSheet } from "./review-form";
 
 const STATE_WORDS: Record<string, string> = {

@@ -1034,13 +1034,13 @@ describe("duplicate delivery applies once", () => {
     );
     // A sub takes asks from the teams whose list they are on.
     await inServer((sql) =>
-      ["sx", "sy"].forEach((person, n) =>
+      ["sx", "sy"].forEach((person, n) => {
         sql.exec(
           "INSERT INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES ('t1', ?, 'G', ?, 'test', 0)",
           person,
           n + 1,
-        ),
-      ),
+        );
+      }),
     );
     const first = saved(
       asOutcome(await workshop().gamedaySubAction(captain, goalie("sx"))),
