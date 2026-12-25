@@ -1,6 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
-  A_MANAGER,
   CONFIRM_IN,
   NO_PUBLISHED_SPOT,
   PHONE_CHANGE_IT,
@@ -53,7 +52,7 @@ import { reminderIds } from "./reminders";
 import type { TeamRoom } from "./rink/room";
 import { privatePlaceLine, roomButtons, roomEntry } from "./rink/room-controls";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
-import { dayClock } from "./ticket/times";
+import { dayClock, weekday } from "./ticket/times";
 
 /** A game as the player DMs read it. */
 export type DmGame = CardGame & { locker_room: string };
@@ -354,7 +353,7 @@ export type AnsweredBy = {
   rank: "captain" | "alternate" | "manager";
 };
 
-/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the facts stay and the line says what they are now. A sub (`guest`) gets the request's own Can't while the yes is not theirs. */
+/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the line says what they are now. A sub (`guest`) gets the request's own Can't while the yes is not theirs. */
 export function answeredForMessage(
   game: DmGame,
   guildId: string,
@@ -364,53 +363,30 @@ export function answeredForMessage(
   /** Where their yes stands on the waitlist. */
   place?: number | null,
 ): Message {
-  const [emoji, state] = stateOf(status, place);
-  const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
-  const button = (action: Answer | "note", label: string) =>
-    ({
-      type: 2,
-      style: 2,
-      label,
-      custom_id: dmId(guildId, withKind("af", game.id), action),
-    }) as const;
+  const waits = status === "in" && place ? yesWords(place) : "";
+  const day = weekday(game.starts_at, game.time_zone);
   const answers = guest
     ? guest.noted && status !== "out"
       ? [
-          {
-            type: 2 as const,
-            style: 2 as const,
+          press("drop", dmId(guildId, guest.askId, "sub-decline"), {
             label: "Can't",
-            custom_id: dmId(guildId, guest.askId, "sub-decline"),
-          },
+          }),
         ]
       : []
-    : [
-        ...(["in", "maybe", "out"] as const)
-          .filter((action) => action !== status)
-          .map((action) =>
-            button(action, { in: "In", maybe: "Maybe", out: "Out" }[action]),
-          ),
-        button("note", "Note"),
-      ];
-  return richMessage(
-    title(game),
-    [
-      by
-        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} (${by.rank === "manager" ? A_MANAGER : `${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} ${by.rank === "captain" ? "Captain" : "Alternate"}`}) marked you ${word}${status === "in" && place ? ` · ${yesWords(place)}` : ""}`
-        : `${textEmoji(emoji)} ${state}`,
-      `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
-    ],
-    keepOrder([
-      ...(answers.length ? [{ type: 1 as const, components: answers }] : []),
-      {
-        type: 1,
-        components: [
-          myGamesButton(guildId),
-          ...remindersButton(guildId).components,
-        ],
-      },
-    ]),
-  );
+    : (["in", "maybe", "out"] as const)
+        .filter((action) => action !== status)
+        .map((action) =>
+          press(action, dmId(guildId, withKind("af", game.id), action), {
+            label: `${capital(action)} ${day}`,
+          }),
+        );
+  const said = by
+    ? `${escapeMarkdown(by.name)} marked you ${status} for`
+    : `${waits || STATES[status][1].replace("You", "you")} for`;
+  return sentence({
+    say: `${name(cut(game.team_name, 20))}: ${said} ${dayClock(game.starts_at, game.time_zone)}${game.opponent ? ` vs ${name(game.opponent)}` : ""}${by && waits ? `, ${waits}` : ""}`,
+    ...(answers.length && { buttons: answers as unknown as Buttons }),
+  });
 }
 
 /** A spot opened and the player is in: the game, their spot once the lines are out, and the way out. */

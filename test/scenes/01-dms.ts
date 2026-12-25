@@ -1,3 +1,4 @@
+import { queueAnsweredFor } from "../../src/team/nudges";
 import { type Bench, stored } from "./bench";
 import { answers, club, crests, game } from "./club";
 import type { Scene } from "./scene";
@@ -31,6 +32,24 @@ const scenes: Scene[] = [
     ...stored(two, async (bench) => {
       await bench.alarm();
       return bench.press("In Thu", "Mendoza");
+    }),
+  },
+  {
+    page: "01",
+    title: "Hollander answers for Moreau",
+    ...stored(two, async (bench) => {
+      await bench.inServer((core) => {
+        queueAnsweredFor(
+          core,
+          "northshore",
+          "Moreau",
+          "out",
+          { name: "Hollander", rank: "captain" },
+          Math.floor(Date.now() / 1000),
+        );
+      });
+      bench.at("2026-12-16T19:40");
+      await bench.alarm();
     }),
   },
 ];

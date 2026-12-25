@@ -45,6 +45,7 @@ import { quietTimes } from "../src/team/posts";
 import { levelSends } from "../src/team/reminders";
 import { refreshRoom } from "../src/team/rink/room";
 import { saveGameSettings } from "../src/team/settings";
+import { dayClock } from "../src/team/ticket/times";
 import type { Workshop } from "../src/workshop";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -604,7 +605,7 @@ describe("Answered for you", () => {
           )
           .one().message,
     );
-    expect(message).toContain("marked you In");
+    expect(message).toContain("marked you in");
   });
 
   const wait = async () => (await notices())[0] ?? "";
@@ -627,14 +628,16 @@ describe("Answered for you", () => {
       await change(g, `starts_at = ${GAME + 1800}`);
       expect(await ready(id)).toBe("send");
       const first = await messageOf(id);
-      expect(first).toContain(`<t:${GAME + 1800}:f>`);
-      expect(first).not.toContain(`<t:${GAME}:f>`);
-      expect(first).toContain("marked you In");
+      expect(first).toContain(dayClock(GAME + 1800, "America/Los_Angeles"));
+      expect(first).not.toContain(dayClock(GAME, "America/Los_Angeles"));
+      expect(first).toContain("marked you in");
       expect(first.includes("sub-decline")).toBe(isGuest);
       // Moved once more before a second try.
       await change(g, `starts_at = ${GAME + 3600}`);
       expect(await ready(id)).toBe("send");
-      expect(await messageOf(id)).toContain(`<t:${GAME + 3600}:f>`);
+      expect(await messageOf(id)).toContain(
+        dayClock(GAME + 3600, "America/Los_Angeles"),
+      );
     },
   );
 
@@ -841,7 +844,7 @@ describe("delivery", () => {
     await runDurableObjectAlarm(workshop());
     await runDurableObjectAlarm(workshop());
     const told = sends().filter((c) =>
-      JSON.stringify(c.body).includes("marked you In"),
+      JSON.stringify(c.body).includes("marked you in"),
     );
     expect(told).toHaveLength(1);
     expect(JSON.stringify(told[0]?.body)).toContain(`<t:${start + 1800}:f>`);
