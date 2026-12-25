@@ -7,9 +7,8 @@ import { button, dialog, focus, notice, scene } from "./player-club.mjs";
 
 const sheet = { selector: "[role=dialog]", pad: 0 };
 
-// The trip and phone tasks sit behind Settings, Phone, Trips and alarms.
+// The trip and phone tasks sit behind Settings, Trips and alarms.
 async function trips(page) {
-  await button(page, "Phone").click();
   await page.getByText("Trips and alarms").click();
   await page.getByText("Trip settings").waitFor();
 }
