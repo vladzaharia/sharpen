@@ -62,6 +62,7 @@ import {
   whoFact,
 } from "./parts";
 import {
+  askWords,
   dayWord,
   isPractice,
   leaveWords,
@@ -102,11 +103,7 @@ export function gameLook(job: GameJob, home: Home): Look {
   if (job.kind === "moved")
     return {
       paint,
-      shut: {
-        sign,
-        name: "New time, in or out?",
-        fact: `${day} ${time}`,
-      },
+      shut: { sign, ...askWords(game, home.now, "moved") },
       opened: gameLine(game, day),
     };
   if (job.kind === "waitlist" && game.waitlist)
@@ -122,7 +119,7 @@ export function gameLook(job: GameJob, home: Home): Look {
   if (!answer)
     return {
       paint,
-      shut: { sign, name: `${nameOf(game)}, in or out?`, fact: day },
+      shut: { sign, ...askWords(game, home.now, "answer") },
       opened,
     };
   return {
