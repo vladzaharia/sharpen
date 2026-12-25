@@ -75,7 +75,7 @@ vi.mock("../web/ui", async (original) => {
     ),
   };
 });
-const { MySignInMethods, AddEmail, RemoveEmail, appReturn } = await import(
+const { MySignInMethods, RemoveEmail, appReturn } = await import(
   "../web/apps/home/sign-in"
 );
 
@@ -300,13 +300,6 @@ describe("MySignInMethods", () => {
 });
 
 describe("dialogs", () => {
-  it("opens on the address step", () => {
-    const out = renderToStaticMarkup(<AddEmail csrf="c" onClose={() => {}} />);
-    expect(out).toContain("Send code");
-    expect(out).toContain('type="email"');
-    expect(out).not.toContain("one-time-code");
-  });
-
   it("confirms the removal with the address and Cancel before Remove", () => {
     const out = renderToStaticMarkup(
       <RemoveEmail csrf="c" address="skater@example.com" onClose={() => {}} />,

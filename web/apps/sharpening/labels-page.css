@@ -169,7 +169,7 @@
   .grind-labels-page__tools > :first-child {
     flex: 1 1 100%;
   }
-  .grind-labels-page__print {
+  .grind-labels-page__batch {
     order: 1;
     flex: 1 0 100%;
   }
@@ -567,7 +567,7 @@
     .grind-labels-page__list :is(th, td):first-child {
       inline-size: 34%;
     }
-    .grind-labels-page__print,
+    .grind-labels-page__batch,
     .grind-labels-page__tools > .ui-chips {
       order: 0;
       flex: none;
@@ -583,7 +583,7 @@
       padding-inline-end: 12px;
     }
     @container (max-width: 720px) {
-      .grind-labels-page__print {
+      .grind-labels-page__batch {
         margin-inline-start: auto;
       }
     }

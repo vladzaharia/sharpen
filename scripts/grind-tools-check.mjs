@@ -3,7 +3,11 @@ import { publicUrl } from "../src/hosts.ts";
 import { openClubs } from "./account-controls.mjs";
 import { checkGrindLabels } from "./grind-labels-check.mjs";
 import { checkGrindReports } from "./grind-reports-check.mjs";
-import { checkGrindStock, checkUnreadRefresh } from "./grind-stock-check.mjs";
+import {
+  checkGrindStock,
+  checkRoomBeside,
+  checkUnreadRefresh,
+} from "./grind-stock-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 /** Check scheduler + sharpener on the deployed app path, including duplicate delivery. */
@@ -317,6 +321,9 @@ export async function checkGrindTools(browser, origin, fixture) {
     );
     await page.goBack();
     await cancelledDetails.waitFor({ state: "hidden" });
+    await checkRoomBeside(page, "sessions", () =>
+      by("button", "Details", band).click(),
+    );
     await by("button", "Details", band).click();
     const details = by("dialog", "Friday practice");
     await details.waitFor();
