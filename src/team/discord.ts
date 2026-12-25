@@ -26,6 +26,7 @@ import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
 import { takeAnswer } from "./captain/answers";
 import { openAdd } from "./captain/games";
+import { playersOf } from "./captain/players";
 import { DM_DAY_HANDLERS } from "./captain-day";
 import {
   type CardGame,
@@ -327,6 +328,9 @@ const ownGame: TeamHandler = (context) => {
   );
 };
 
+const teamPlayers: TeamHandler = (context) =>
+  playersOf(context, written(context.core, context.actor));
+
 const ownViews = (
   context: TeamContext,
 ): Partial<Record<string, TeamHandler>> => {
@@ -343,6 +347,7 @@ const ownViews = (
     ...(written(context.core, context.actor).length && {
       manage,
       "own-game": ownGame,
+      players: teamPlayers,
     }),
   };
 };

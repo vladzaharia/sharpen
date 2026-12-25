@@ -323,39 +323,33 @@ describe("Add player in Discord", () => {
         components: Object.entries(values).map(([custom_id, value]) => ({
           type: 18,
           component:
-            custom_id === "kind"
+            custom_id === "pos"
               ? { type: 3, custom_id, values: [value] }
               : { type: 4, custom_id, value },
         })),
       },
     });
 
-  it("is on the Answers tab for the Captain, opens a modal, and adds once per delivery", async () => {
+  it("is under Everything for the Captain, opens a modal, and adds once per delivery", async () => {
     await seed();
     const id = await game();
-    expect(text(await send(click(`tm:game:${id}:manage`)))).toContain(
-      `tm:game:t1:player-add:${id}`,
-    );
-    expect(
-      text(await send(click(`tm:game:${id}:manage`, player))),
-    ).not.toContain("player-add");
     const open = (await send(
       click(`tm:game:t1:player-add:${id}`),
     )) as unknown as { type: number; data: { title: string } };
     expect(open.type).toBe(9);
     expect(open.data.title).toBe("Add player");
     const form = submit(
-      { name: "Pat Lee", jersey: "12", kind: "goalie" },
+      { name: "Pat Lee", jersey: "12", pos: "G" },
       "100000000000000777",
       captain,
       id,
     );
     const first = await send(form);
-    expect(text(first)).toContain("Player added");
-    expect(text(first)).toContain(`tm:game:${id}:answers`);
+    expect(text(first)).toContain("is on the team");
+    expect(text(first)).toContain(`tm:game:t1:player-pick:${id}`);
     await send(form);
     expect(await manualRows()).toHaveLength(1);
-    expect(text(await send(click(`tm:game:${id}:manage`)))).toContain(
+    expect(text(await send(click(`tm:game:t1:players:${id}.0`)))).toContain(
       "Pat Lee",
     );
   });
@@ -366,20 +360,16 @@ describe("Add player in Discord", () => {
     expect(
       text(
         await send(
-          submit(
-            { name: "Zed", jersey: "", kind: "skater" },
-            undefined,
-            player,
-            id,
-          ),
+          submit({ name: "Zed", jersey: "", pos: "C" }, undefined, player, id),
         ),
       ),
     ).toContain(WRITE_REFUSAL.replace(/\.$/, ""));
     expect(await manualRows()).toHaveLength(0);
+    await send(click(`tm:game:t1:player-add:${id}`));
     const refused = text(
       await send(
         submit(
-          { name: "Rookie", jersey: "", kind: "skater" },
+          { name: "Rookie", jersey: "", pos: "C" },
           undefined,
           captain,
           id,
@@ -391,7 +381,7 @@ describe("Add player in Discord", () => {
     expect(await manualRows()).toHaveLength(0);
     expect(
       text(await send(click(`tm:game:t1:player-add-anyway:${id}`))),
-    ).toContain("Player added");
+    ).toContain("is on the team");
     expect(await manualRows()).toHaveLength(1);
   });
 
@@ -402,12 +392,7 @@ describe("Add player in Discord", () => {
       state.storage.kv.put("suspended", { at: 1 }),
     );
     const reply = await send(
-      submit(
-        { name: "Pat Lee", jersey: "", kind: "skater" },
-        undefined,
-        captain,
-        id,
-      ),
+      submit({ name: "Pat Lee", jersey: "", pos: "C" }, undefined, captain, id),
     );
     expect(text(reply)).toContain(SERVER_PAUSED);
     expect(await manualRows()).toHaveLength(0);
@@ -418,7 +403,7 @@ describe("Add player in Discord", () => {
     const id = await game();
     await send(
       submit(
-        { name: "Pat Lee", jersey: "12", kind: "goalie" },
+        { name: "Pat Lee", jersey: "12", pos: "G" },
         undefined,
         captain,
         id,
@@ -800,13 +785,13 @@ describe("remove a player by hand", () => {
     expect(text(pick)).toContain(`player-remove:nodisc`);
     expect(text(pick)).toContain(PLAYER_REMOVE);
     const ask = text(await send(click(`tm:game:${id}:player-remove:nodisc`)));
-    expect(ask).toContain("Remove Bea from the team?");
+    expect(ask).toContain("Take Bea off the team?");
     expect(ask).toContain(`player-remove-yes:nodisc`);
     expect((await beaRows()).places).toBe(1);
     const yes = click(`tm:game:${id}:player-remove-yes:nodisc`, captain, {
       id: "100000000000000099",
     });
-    expect(text(await send(yes))).toContain("Player removed");
+    expect(text(await send(yes))).toContain("Bea removed");
     await send(yes);
     expect(await beaRows()).toEqual({ places: 0, kinds: 0, person: 1 });
     // A player and the account holder have no such control.
@@ -850,6 +835,85 @@ describe("remove a player by hand", () => {
     });
     const tab = text(await send(click(`tm:game:${id}:manage`, manager)));
     expect(tab).not.toContain("player-add");
+  });
+});
+
+describe("Players in Discord", () => {
+  it("reaches everybody past 25 players, and names who has no Discord", async () => {
+    await seed();
+    const id = await game();
+    await inServer((sql) => {
+      for (let n = 10; n < 40; n++) {
+        sql.exec(
+          "INSERT INTO people (id, name, number, origin) VALUES (?, ?, '', 'league')",
+          `x${n}`,
+          `Skater${n}`,
+        );
+        sql.exec(
+          "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', ?, 'test', 0)",
+          `x${n}`,
+        );
+      }
+    });
+    const first = text(await send(click(`tm:game:t1:players:${id}.0`)));
+    expect(first).toContain("33 on the team");
+    expect(first).toContain(`tm:game:t1:players:${id}.25`);
+    expect(first).not.toContain('"value":"x39"');
+    const next = text(await send(click(`tm:game:t1:players:${id}.25`)));
+    expect(next).toContain('"value":"x39"');
+    const bea = text(
+      await send(
+        click(`tm:game:t1:player-pick:${id}`, captain, { values: ["nodisc"] }),
+      ),
+    );
+    expect(bea).toContain("Bea");
+    // A league player with no account leaves by the league, not by this button.
+    expect(bea).not.toContain("player-remove");
+    await inServer((sql) =>
+      sql.exec("UPDATE people SET origin = 'manual' WHERE id = 'nodisc'"),
+    );
+    expect(
+      text(
+        await send(
+          click(`tm:game:t1:player-pick:${id}`, captain, {
+            values: ["nodisc"],
+          }),
+        ),
+      ),
+    ).toContain(`player-remove:nodisc`);
+  });
+
+  it("opens from Everything for a Captain only", async () => {
+    await seed();
+    const id = await game();
+    const chosen = (who: typeof captain) =>
+      send(click("tm:me:x:open-view", who, { values: ["players"] }));
+    expect(text(await chosen(captain))).toContain(
+      `tm:game:t1:player-pick:${id}`,
+    );
+    expect(text(await chosen(player))).not.toContain("player-add");
+  });
+
+  it("never takes a Captain off, and shows a plain player nothing", async () => {
+    await seed();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 'cap', 'test', 0)",
+      ),
+    );
+    const id = await game();
+    const own = text(
+      await send(
+        click(`tm:game:t1:player-pick:${id}`, captain, { values: ["cap"] }),
+      ),
+    );
+    expect(own).not.toContain("player-remove");
+    expect(
+      text(await send(click(`tm:game:${id}:player-remove-yes:cap`))),
+    ).toContain(REMOVE_ACCOUNT_REFUSAL.replace(/\.$/, ""));
+    expect(await inServer((sql) => onTeam(sql, "cap", "t1"))).toBeTruthy();
+    const list = text(await send(click(`tm:game:t1:players:${id}.0`, player)));
+    expect(list).not.toContain("Bea");
   });
 });
 

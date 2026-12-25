@@ -311,6 +311,7 @@ export const ACTIONS = {
   askno: ["Dismiss", "plain"],
   accept: [JOIN_ACCEPT, "yes"],
   decline: [JOIN_DECLINE, "plain"],
+  addplayer: ["Add player", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
