@@ -412,6 +412,7 @@ import {
 import { ringStatus } from "./ring-status";
 import {
   continueDeletion,
+  type Deletion,
   deletable,
   deletionWake,
   keepAlreadyGone,
@@ -527,6 +528,13 @@ import {
   runner as iceRunner,
   videoJobs,
 } from "./team/coaching/jobs";
+import {
+  findPeople,
+  type PersonLook,
+  personLook,
+  plainName,
+  type Shown,
+} from "./team/coaching/leave-out";
 import {
   filmCharges,
   filmStatus,
@@ -2076,8 +2084,30 @@ export class Workshop extends DurableObject<Env> {
     await this.schedule();
     return { retried };
   }
+  /** A server whose records are going, and a sample team, have nobody to look up or leave out. */
+  private leaveOutRefusal() {
+    if (this.review) throw new InputError("Player not found.");
+    if (this.ctx.storage.kv.get<Deletion>("deletion")?.step !== undefined)
+      throw new InputError("This server’s records are being deleted.");
+  }
+  /** An operator's search for a person to leave out. It is recorded first, without what was typed. */
+  async platformFindPeople(word: string, operatorId: string) {
+    this.leaveOutRefusal();
+    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
+      { operatorId, action: "find-player", guildId: this.serverId() },
+    );
+    return findPeople(this.ctx.storage.sql, String(word));
+  }
+  /** What leaving this person out would clear now. */
+  platformForgetLook(personId: string): PersonLook {
+    this.leaveOutRefusal();
+    const look = personLook(this.ctx.storage.sql, String(personId));
+    if (!look) throw new InputError("Player not found.");
+    return look;
+  }
   /** An operator's deletion on request: the person's lineup ratings, pair scores and film links go and they count as having no stats from now on. */
-  async platformForget(personId: string, operatorId: string) {
+  async platformForget(personId: string, operatorId: string, shown: Shown) {
+    this.leaveOutRefusal();
     if (typeof personId !== "string" || !personId)
       throw new InputError("Choose a player.");
     const sql = this.ctx.storage.sql;
@@ -2087,16 +2117,23 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Player not found.");
     const guildId = this.serverId();
     // The deletion runs first; the audit row records only one that happened, naming the person by id.
-    const forgotten = this.ctx.storage.transactionSync(() => {
+    const outcome = this.ctx.storage.transactionSync(() => {
+      // Compared and cleared in one turn: nothing can change in between.
+      const look = personLook(sql, personId);
+      if (!look || plainName(String(shown?.name)) !== plainName(look.name))
+        return "name";
+      if (JSON.stringify(shown.counts) !== JSON.stringify(look.counts))
+        return "changed";
       const now = Math.floor(Date.now() / 1000);
       for (const id of samePerson(sql, personId)) {
         forgetKeptFor(this.leagueCore(), id);
-        if (!forgetLineupRows(sql, id, now)) return false;
+        if (!forgetLineupRows(sql, id, now)) return "none";
       }
       forgetFilm(sql, personId, now);
-      return true;
+      return "done";
     });
-    if (!forgotten) throw new InputError("Nothing to forget here.");
+    if (outcome === "none") throw new InputError("Nothing to forget here.");
+    if (outcome !== "done") return { refused: outcome };
     // Their files leave in the alarm, even when the audit row fails.
     await this.schedule();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
@@ -2110,7 +2147,7 @@ export class Workshop extends DurableObject<Env> {
         guild: guildId,
       }),
     );
-    return { forgotten: true };
+    return { forgotten: true, person: this.platformForgetLook(personId) };
   }
   /** A write of a paused server is refused before it reads or stores anything. */
   private pauseRefusal() {
