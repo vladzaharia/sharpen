@@ -43,9 +43,12 @@ import {
 import { quietTimes } from "../src/team/posts";
 import { levelSends } from "../src/team/reminders";
 import { saveGameSettings } from "../src/team/settings";
+import { refreshRoom } from "../src/team/rink/room";
+import type { Message } from "../src/protocol";
 import type { Workshop } from "../src/workshop";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
+import { fakeDrawing, PICTURE } from "./support/drawing";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -2715,5 +2718,47 @@ describe("his night at practice", () => {
     expect(said).toContain("Kim's plan");
     expect(said).toMatch(/\d+ minutes/);
     expect(said).toContain("section=shared");
+  });
+});
+
+describe("the send check and the drawing", () => {
+  it("sends nothing to a player who turned messages off while the picture was drawn", async () => {
+    await seed();
+    const g = await gameDay();
+    await answer(g, pa.id, "in");
+    await inServer((core, sql) => {
+      sql.exec(
+        "UPDATE games SET locker_room = '5', locker_by = 'person' WHERE id = ?",
+        g,
+      );
+      refreshRoom(sql, g);
+      enqueueNotice(core.storage, {
+        id: `game:${g}:newroom:3:${pa.discord}`,
+        userId: pa.discord,
+        ring: "dm.newRoom",
+        startsAt: null,
+        module: "team",
+        at: Date.now() - 1,
+        message: {} as Message,
+      });
+    });
+    const calls: string[] = [];
+    outbound.mockImplementation(async (url) => {
+      calls.push(String(url));
+      return Response.json({ id: nextId() });
+    });
+    // The player turns messages down while the picture is being painted.
+    const draw = fakeDrawing().mockImplementation(async () => {
+      await level(pa.id, "essentials");
+      return PICTURE;
+    });
+    await runInDurableObject(workshop(), (instance) =>
+      (instance as unknown as { schedule(): Promise<void> }).schedule(),
+    );
+    await runDurableObjectAlarm(workshop());
+    expect(draw).toHaveBeenCalled();
+    expect(calls.filter((url) => url.endsWith("/messages"))).toEqual([]);
+    expect((await notices()).join()).not.toContain(":newroom:");
+    draw.mockRestore();
   });
 });

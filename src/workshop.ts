@@ -6763,6 +6763,8 @@ export class Workshop extends DurableObject<Env> {
         );
         if (first === "later") continue;
         let drawn = first;
+        // Drawn after the check, so the check is made again before the send.
+        let drawnLate = false;
         if (spec) {
           const kept = sql
             .exec<{ message: string }>(
@@ -6839,6 +6841,7 @@ export class Workshop extends DurableObject<Env> {
               );
               if (made === "later") continue;
               drawn = made;
+              drawnLate = true;
             }
           }
         }
@@ -6918,11 +6921,13 @@ export class Workshop extends DurableObject<Env> {
                 : noticeSaid(this.ctx.storage, notice.id),
             )
           : notice.id.slice(-25);
-        // During channel creation a sender can be blocked, a player can leave
-        // the team, a game can move or the rink can post an official locker room.
+        // While the picture was drawn or the channel made, a player can answer,
+        // turn messages off or leave the team, a sender can be blocked, a game
+        // can move or the rink can post an official locker room.
         if (
           notice.team &&
-          (notice.id.startsWith("sub:") ||
+          (drawnLate ||
+            notice.id.startsWith("sub:") ||
             notice.id.startsWith("ca:") ||
             notice.id.includes(":answered:") ||
             notice.id.includes(":moved:") ||
