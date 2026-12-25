@@ -7,6 +7,7 @@ import {
   iceRestriction,
   SKATER,
 } from "../../../src/copy";
+import { dayLabel } from "../../../src/core/game-clock";
 import {
   scheduleRinkGuide,
   scheduleRinkName,
@@ -162,13 +163,7 @@ export function iceClock(
   deviceZone?: string,
 ) {
   const { startsAt, endsAt, source } = session;
-  const date = Temporal.PlainDate.from(
-    calendarDay(startsAt, timeZone),
-  ).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  const date = dayLabel(startsAt, null, timeZone);
   const { local, visitor } = calendarTime({
     startsAt,
     endsAt,

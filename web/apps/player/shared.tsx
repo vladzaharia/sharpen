@@ -1475,7 +1475,7 @@ export function OfferRow({
         </div>
       }
     >
-      <p className="player-row__title">Sharpen before puck drop?</p>
+      <p className="player-row__title">Sharpen before the game?</p>
       <CalendarTime
         className="player-row__note"
         startsAt={offer.startsAt}

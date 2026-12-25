@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button, Group, ListRow, RowList } from "../../../packages/ui/src";
 import { UPCOMING } from "../../../src/copy";
+import { monthOf } from "../../../src/core/game-clock";
 import { clock } from "../player/shared";
 import { calendarDay } from "./dates";
 import { JumpToDate } from "./head";
@@ -83,9 +84,7 @@ export function CalendarPane({
     <div className="calendar-schedule__pane">
       {range.view === "agenda" && (
         <Group
-          name={Temporal.PlainDate.from(range.day).toLocaleString("en-US", {
-            month: "long",
-          })}
+          name={monthOf(range.day, true)}
           action={
             <Button aria-haspopup="dialog" onClick={() => setJumping(true)}>
               Go to date

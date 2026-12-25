@@ -12,10 +12,11 @@ export function timeParts(seconds: number, zone: string) {
   return { time, suffix: suffix as "AM" | "PM" | undefined };
 }
 
-/** The day inside a sentence: "tonight", "Wednesday". */
+/** The day inside a sentence: "tonight", "Wednesday", then the date. */
 export function dayInWords(seconds: number, now: number, zone: string) {
   const word = dayWord(seconds, now, zone);
-  return /^To/.test(word) ? word.toLowerCase() : weekdayLong(seconds, zone);
+  if (/^To/.test(word)) return word.toLowerCase();
+  return /\d/.test(word) ? word : weekdayLong(seconds, zone);
 }
 
 /** "2 h 45 min", "12 min", "3 days". Rounded up, so it never says 0. */
@@ -39,6 +40,20 @@ export const isPractice = (game: PlayerGameRow) => game.kind === "practice";
 /** What a waiting line calls the game: whom it is against, for a sub whose team it is. */
 export const nameOf = (game: PlayerGameRow) =>
   isPractice(game) ? "Practice" : game.guest ? game.teamName : opponentOf(game);
+
+/** The question of a game that waits for me, and its day: the same words on
+ * Next and in Notices. */
+export function askWords(
+  game: PlayerGameRow,
+  now: number,
+  ask: "sub" | "moved" | "answer",
+) {
+  const day = dayWord(game.startsAt, now, game.timeZone);
+  const fact = `${day} ${clock(game.startsAt, game.timeZone)}`;
+  if (ask === "sub") return { name: "Can you sub?", fact };
+  if (ask === "moved") return { name: "New time, in or out?", fact };
+  return { name: `${nameOf(game)}, in or out?`, fact: day };
+}
 
 export function whoWords(counts: Hero["counts"], open = false) {
   if (!counts) return null;

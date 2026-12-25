@@ -1,0 +1,99 @@
+@layer screens {
+  /* The day of a month with nothing: one line and its ways on. */
+  .calendar-nothing {
+    display: flex;
+    flex-flow: row wrap;
+    align-content: start;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: calc(100cqi * var(--tan) + 10px) var(--pad-r) 14px var(--pad);
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(0 calc(100cqi * var(--tan)), 100% 0, 100% 100%, 0 100%);
+  }
+  .calendar-nothing > p {
+    margin: 0;
+    font: 900 1.625rem / 1 var(--heading);
+    font-stretch: 78%;
+    letter-spacing: -0.02em;
+  }
+  .calendar-nothing > p > span {
+    margin-inline-start: 6px;
+    font-weight: 650;
+    opacity: 0.75;
+  }
+  .calendar-nothing > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* The bench stands on the page's foot, however tall the page is. */
+  .calendar-schedule__days:has(.calendar-bench) .ui-stack,
+  .calendar-schedule__days:has(.calendar-bench) [data-form="open"] {
+    flex-grow: 1;
+  }
+  /* On a phone the ways on share one line, so that the bench is in the first look. */
+  @media (max-width: 68.74em) {
+    @container (min-width: 21rem) {
+      .calendar-schedule__days:has(.calendar-bench) .ui-foot {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+      }
+    }
+  }
+  .shell-floor.calendar-bench {
+    --lean: calc(100cqi * var(--tan));
+    flex: 1 1 130px;
+    min-block-size: 130px;
+    background: var(--ground);
+  }
+  .shell-floor.calendar-bench > svg {
+    inset: calc(var(--lean) / -2) 0;
+    block-size: calc(100% + var(--lean));
+    overflow: visible;
+    transform: skewY(var(--slope));
+  }
+  .calendar-bench [data-part="wall"] {
+    --fill: var(--on-ice);
+  }
+  .calendar-bench [data-part="glass"] {
+    --fill: var(--mesh);
+    opacity: 0.22;
+  }
+  .calendar-bench [data-part="post"] {
+    --fill: var(--mesh);
+  }
+  .calendar-bench [data-part="boards"] {
+    --fill: var(--ice);
+  }
+  .calendar-bench [data-part="cap"] {
+    --fill: var(--accent);
+  }
+  .calendar-bench [data-part="kick"] {
+    --fill: var(--kick);
+  }
+  .calendar-bench [data-part="seam"] {
+    --ink: var(--mesh);
+    stroke-width: 2;
+  }
+  .calendar-bench :is([data-part="shaft"], [data-part="tape"]) {
+    stroke-width: 9;
+  }
+  .calendar-bench [data-part="shaft"] {
+    --ink: var(--mesh);
+  }
+  .calendar-bench [data-part="blade"] {
+    --fill: var(--ice);
+  }
+  .calendar-bench [data-part="tape"] {
+    --ink: var(--accent);
+  }
+  .calendar-bench [data-part="bottle"] {
+    --fill: var(--ice);
+  }
+  .calendar-bench [data-part="lid"] {
+    --fill: var(--mark);
+  }
+}
