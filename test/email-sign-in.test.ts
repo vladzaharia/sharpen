@@ -175,6 +175,29 @@ describe("sign-in by email", () => {
     expect(known.sent?.subject).not.toBe(unknown.sent?.subject);
   });
 
+  it("says a new code was sent for a known and for an unknown address alike", async () => {
+    const mail = fakeMail();
+    await person("known@example.com");
+    for (const email of ["known@example.com", "nobody@example.com"]) {
+      const first = await ask(email, mail);
+      expect(first.html).toMatch(/<span>Sent to<\/span> <bdi/);
+      const again = await post(
+        {
+          step: "email",
+          email,
+          next: NEXT,
+          request: hidden(first.html, "request"),
+        },
+        first.cookie,
+      );
+      expect(again.status).toBe(200);
+      expect(await again.text()).toContain(
+        `<span>New code sent to</span> <bdi title="${email}">`,
+      );
+      await vi.waitFor(() => expect(mail.sent.length % 2).toBe(0));
+    }
+  });
+
   it("a refused Send again stays on the code step, where the last code still works", async () => {
     const mail = fakeMail();
     await person("again@example.com");

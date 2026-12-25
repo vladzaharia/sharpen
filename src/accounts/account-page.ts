@@ -6,7 +6,9 @@ import {
   CODE_SENT_TO,
   EMAIL_LABEL,
   LINK_CHOICE,
+  METHODS_WHO_SEES,
   REMOVE,
+  REMOVE_BODY,
   REMOVE_EMAIL_TITLE,
   REPORT_LABEL,
   removeProviderTitle,
@@ -30,6 +32,7 @@ import { escapeHtml, shell, withGuild } from "../web-routes.ts";
 import { CODE_SLOTS, type Emblem, sign } from "./art.ts";
 import { SIGN_IN_METHODS } from "./methods.ts";
 import type { Stage } from "./pages.ts";
+import { breakLines } from "./pages.ts";
 import type { OwnMethod } from "./self-routes.ts";
 
 export const accountUrl = (origin: string) =>
@@ -68,16 +71,12 @@ const button = (
   icon = "",
 ) =>
   `<a class="button button--${variant}" href="${escapeHtml(href)}">${icon && sign(icon)}${escapeHtml(label)}</a>`;
-const acts = (...buttons: string[]) =>
-  `<div class="me-acts">${buttons.join("")}</div>`;
 const title = (text: string) => `<h1>${text}</h1>`;
 const me = (inner: string, more = "") =>
   `<div class="me"${more}>${inner}</div>`;
-const strip = (text: string) =>
-  `<p class="me-strip" role="alert">${sign("circle-alert")}<span>${escapeHtml(text)}</span></p>`;
-/** A code somebody keeps. */
-const keep = (id: string, label: string, value: string, note = "") =>
-  `<div class="me-field"><label for="${id}">${label}</label><div class="me-keep"><input id="${id}" readonly value="${escapeHtml(value)}"><button class="button button--secondary" type="button" data-copy="${id}">${sign("copy")}Copy</button></div>${note && `<small>${note}</small>`}</div>`;
+/** A code somebody keeps, in groups of four. A long one breaks between two groups. */
+const keep = (id: string, label: string, value: string) =>
+  `<div class="me-field"><label for="${id}">${label}</label><output class="me-code-kept" id="${id}">${(value.match(/.{1,4}/g) ?? []).map((group) => `<span>${escapeHtml(group)}</span>`).join("<wbr>")}</output><button class="button button--secondary" type="button" data-copy="${id}">${sign("copy")}Copy</button></div>`;
 const signOut = (token: string, more = "") =>
   `<form class="me-out" method="post" action="/auth/logout">${csrfField(token)}<button class="button button--secondary" type="submit"${more}>${sign("logout")}Sign out</button></form>`;
 
@@ -98,9 +97,19 @@ function own(
   step: Stage["step"],
   heading: string,
   actions: string,
-  { status, theme, stage }: Look & { status?: number; stage?: Partial<Stage> },
+  {
+    status,
+    theme,
+    stage,
+    back = false,
+  }: Look & {
+    status?: number;
+    stage?: Partial<Stage>;
+    /** The arrow to the account, at the page's name. */
+    back?: boolean;
+  },
 ) {
-  const { identity, guild, server } = person.account ?? {};
+  const { identity, server } = person.account ?? {};
   return shell({
     title: escapeHtml(heading),
     actions,
@@ -108,11 +117,16 @@ function own(
     theme,
     jerseyHint: server?.jersey,
     origin,
-    guild,
     server,
     identity,
-    customize: false,
-    stage: { step, lines: [], emblem: backOf(person), ...stage },
+    themeAction: accountUrl(origin),
+    stage: {
+      step,
+      lines: step === "account" ? [] : breakLines(heading),
+      emblem: backOf(person),
+      ...(back && { back: accountUrl(origin) }),
+      ...stage,
+    },
     person: {
       name: shownName(person),
       number: identity?.number,
@@ -148,12 +162,12 @@ function methodRow(
 
 function methodGroup(person: Person, methods: Methods, account: string) {
   const list = methods.rows
-    ? `<ul class="me-rows">${methods.rows.map((item) => methodRow(item, methods.canChange, person)).join("")}</ul>${methods.canChange ? "" : `<p class="me-who">${CHANGE_NEEDS_DISCORD}</p>`}`
-    : `<div class="me-trouble" role="alert">${sign("triangle-alert")}<span>These didn’t load</span><a href="${escapeHtml(account)}">Try again</a></div>`;
+    ? `<ul class="me-rows">${methods.rows.map((item) => methodRow(item, methods.canChange, person)).join("")}</ul><p class="me-who">${METHODS_WHO_SEES}</p>${methods.canChange ? "" : `<p class="me-who">${CHANGE_NEEDS_DISCORD}</p>`}`
+    : `<div class="me-trouble" role="alert">${sign("triangle-alert")}<span>Couldn’t load sign-in methods</span><a href="${escapeHtml(account)}">Try again</a></div>`;
   return `<section class="me-group" id="methods" data-csrf="${escapeHtml(person.csrf)}"><h2>${SIGN_IN_METHODS_HEADING}</h2>${list}</section>`;
 }
 
-const REMOVE_DIALOG = `<dialog class="me-dialog" id="remove-method" aria-labelledby="remove-title"><h2 id="remove-title"></h2><p>You can’t sign in this way until you add it again.</p><p class="me-dialog__failed" role="alert" hidden></p><div class="me-acts"><button class="button" type="button" data-keep autofocus>Keep</button><button class="button" type="button" data-yes>${REMOVE}</button></div></dialog>`;
+const REMOVE_DIALOG = `<dialog class="me-dialog" id="remove-method" aria-labelledby="remove-title"><h2 id="remove-title"></h2><p>${REMOVE_BODY}</p><p class="me-dialog__failed" role="alert" hidden></p><div class="me-acts"><button class="button button--secondary" type="button" data-keep autofocus>Cancel</button><button class="button button--danger" type="button" data-yes>${REMOVE}</button></div></dialog>`;
 
 const codeField = `<div class="auth-code"><label class="sr-only" for="add-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="add-code" form="add-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 \\-]{8,20}" maxlength="20" enterkeyhint="go" spellcheck="false" required></div><p class="field-error" id="add-code-error" role="alert" hidden>${sign("triangle-alert")}<span></span></p><p class="auth-said" role="status">${sign("mail")}<span class="address-line">${CODE_SENT_TO} <bdi id="add-code-to"></bdi></span></p>`;
 
@@ -172,24 +186,25 @@ export function signedInPage(
   const scoped = (path: string) => publicUrl(withGuild(path, guild), origin);
   const rows = [
     guild &&
-      row(scoped(HOME_ME), "profile", identity ? "My profile" : "Register"),
+      row(scoped(HOME_ME), "user-round", identity ? "My profile" : "Register"),
     row(publicUrl(REPORT_ABUSE, origin), "flag", REPORT_LABEL),
+    `<li><form method="post" action="/auth/logout">${csrfField(session.csrf)}<button class="me-row" type="submit">${sign("logout", "me-sign")}<b>Sign out</b></button></form></li>`,
+    row(publicUrl(DELETE_ACCOUNT, origin), "user-minus", "Delete account"),
   ];
   const adds =
     methods?.canChange &&
     methods.rows?.some(({ id, action }) => id === "email" && action === "add");
   const who = [shown, identity?.number, server?.name].filter(Boolean);
   const actions = `${me(
-    `<h1 class="sr-only">Signed in as ${escapeHtml(who.join(", "))}</h1>
+    `${title("Account")}<p class="sr-only">Signed in as ${escapeHtml(who.join(", "))}</p>
       <a class="button button--primary" href="${escapeHtml(scoped("/apps?from=app"))}">${sign("apps")}Open my apps</a>
-      <ul class="me-rows">${rows.filter(Boolean).join("")}</ul>
       ${methods === undefined ? "" : methodGroup(person, methods, accountUrl(origin))}
-      <div class="me-leaving">${signOut(session.csrf)}${button(publicUrl(DELETE_ACCOUNT, origin), "Delete account", "quiet")}</div>`,
+      <ul class="me-rows me-doors">${rows.filter(Boolean).join("")}</ul>`,
     ' data-part="account"',
   )}${
     adds
       ? `${me(
-          `${title(ADD_EMAIL)}<form class="me-form" id="add-form" novalidate><p class="me-saying" role="alert" hidden>${sign("circle-alert")}<span></span></p><div class="me-field"><label for="add-email">${EMAIL_LABEL}</label><input id="add-email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" maxlength="254" aria-describedby="add-email-error" required><p class="me-error" id="add-email-error" role="alert" hidden>${sign("circle-alert")}<span></span></p></div>${acts(`<button class="button button--secondary" type="button" data-turn="account">Cancel</button>`, `<button class="button button--primary" type="submit">${SEND_CODE}</button>`)}</form>`,
+          `<div class="me-title"><button class="auth-way" type="button" data-turn="account" aria-label="Back to account">${sign("arrow-left")}</button>${title(ADD_EMAIL)}</div><form class="me-form" id="add-form" novalidate><p class="me-saying" role="alert" hidden>${sign("circle-alert")}<span></span></p><div class="me-field"><label for="add-email">${EMAIL_LABEL}</label><input id="add-email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" maxlength="254" aria-describedby="add-email-error" required><p class="me-error" id="add-email-error" role="alert" hidden>${sign("circle-alert")}<span></span></p></div><button class="button button--primary" type="submit">${SEND_CODE}</button></form>`,
           ' data-part="add" hidden',
         )}<div class="me-code" data-part="code" hidden><form id="add-code-form"></form><button type="submit" form="add-code-form" class="button button--primary">${ADD_EMAIL}</button><div class="auth-acts"><button type="button" data-turn="add">${sign("at-sign")}<span>${USE_ANOTHER_EMAIL}</span></button><button type="button" data-again>${sign("send")}<span>${SEND_AGAIN}</span></button></div></div>`
       : ""
@@ -220,15 +235,22 @@ const nobody = (
   actions: string,
   look: Look,
   status = 200,
+  back = "",
 ) =>
   shell({
     title: heading,
-    actions: me(title(heading) + actions),
+    actions: me(actions),
     status,
     origin,
     theme: look.theme,
     themeAction: accountUrl(origin),
-    stage: { step, lines: [], emblem: { app: "auth" }, plain: true },
+    stage: {
+      step,
+      lines: breakLines(heading),
+      emblem: { app: "auth" },
+      plain: true,
+      ...(back && { back }),
+    },
   });
 
 export function deletePage(
@@ -238,7 +260,7 @@ export function deletePage(
   /** A code that belongs to no request, as it was typed. */
   wrong?: string,
 ) {
-  const words = `<div class="me-words"><p>We’ll delete your Sharpen account for Stride and Rally.</p>${SERVER_RECORDS}<p>We process requests within 45 days, or one month where the GDPR applies. Anonymous equipment totals may remain, and we keep technical logs for a limited time.</p><p>Your Discord account, Discord messages, and copies saved on your devices or calendars stay with you.</p></div>`;
+  const words = `<div class="me-words"><p>We’ll delete your Sharpen account for Stride and Rally within 45 days. Your Discord account and messages stay.</p>${SERVER_RECORDS}<p>What stays behind, and for how long, is in <a href="${escapeHtml(publicUrl("/privacy", origin))}">Privacy</a>.</p></div>`;
   const check = CHECK_REQUEST(wrong !== undefined, wrong);
   const status = wrong === undefined ? 200 : 404;
   const heading = "Delete account";
@@ -257,14 +279,15 @@ export function deletePage(
     "delete",
     heading,
     me(
-      `${title(heading)}${words}<form class="me-delete" method="post">${csrfField(who.csrf)}<label class="me-sure"><input type="checkbox" id="sure" name="confirm" value="delete" autocomplete="off" required><span>Permanently delete <bdi>${escapeHtml(shownName(who))}</bdi>’s account</span></label>${acts(button(accountUrl(origin), "Cancel"), `<button class="button button--danger" type="submit">Request deletion</button>`)}</form>${check}`,
+      `${words}<form class="me-delete" method="post">${csrfField(who.csrf)}<label class="me-sure"><input type="checkbox" id="sure" name="confirm" value="delete" autocomplete="off" required><span>Permanently delete <bdi>${escapeHtml(shownName(who))}</bdi>’s account</span></label><button class="button button--danger" type="submit">Request deletion</button></form>${check}`,
     ),
-    { ...look, status },
+    { ...look, status, back: true },
   );
 }
 
-const LIMIT =
-  "We process it within 45 days, or one month where the GDPR applies.";
+/** One pending request, told the same to its owner and to whoever holds its code. */
+const pendingWords = (requested: string) =>
+  `<div class="me-words"><p>Requested on ${requested}. We’ll delete the account within 45 days.</p></div>`;
 /** Asked for by the person themselves. */
 export const receivedPage = (
   origin: string,
@@ -279,15 +302,16 @@ export const receivedPage = (
     "received",
     "Request received",
     me(
-      `${title("Request received")}<div class="me-words"><p>Requested on ${requested}. ${LIMIT}</p></div>${keep("code", "Save this confirmation code", receipt, "It shows what happened to your request, even when you are signed out.")}${acts(button(accountUrl(origin), "Back to account"), signOut(person.csrf))}${CHECK_REQUEST(false)}`,
+      `${pendingWords(requested)}${keep("code", "Save this confirmation code", receipt)}${signOut(person.csrf)}${CHECK_REQUEST(false)}`,
     ),
-    look,
+    { ...look, back: true },
   );
 /** What a confirmation code answers, to whoever holds it. */
 export const statusPage = (
   origin: string,
   look: Look,
   back: string,
+  requested: string,
   deleted: string | null,
 ) =>
   deleted === null
@@ -295,8 +319,10 @@ export const statusPage = (
         origin,
         "received",
         "Request received",
-        `<div class="me-words"><p>We process requests within 45 days, or one month where the GDPR applies.</p></div>${button(back, "Back")}${CHECK_REQUEST(false)}`,
+        `${pendingWords(requested)}${CHECK_REQUEST(false)}`,
         look,
+        200,
+        back,
       )
     : nobody(
         origin,
@@ -320,7 +346,7 @@ export const demoPage = (
     "demo",
     heading,
     me(
-      `${title(heading)}<div class="me-words"><p>${words}</p></div>${button(accountUrl(origin), "Back to account")}`,
+      `<div class="me-words"><p>${words}</p></div>${button(accountUrl(origin), "Back to account")}`,
     ),
     look,
   );
@@ -335,7 +361,6 @@ export type PastReport = {
   id: string;
   kind: string;
   day: string;
-  month: string;
   date: string;
   reviewed: boolean;
 };
@@ -357,14 +382,27 @@ export function reportPage(
   },
 ) {
   const written = refused?.written;
-  const bad = (name: string) =>
-    refused?.wrong.includes(name) ? ' aria-invalid="true"' : "";
+  // What is missing, under the field that misses it. The first one takes the focus.
+  const missing: Record<string, string> = {
+    subject: written?.kind === "content" ? "Name the content" : "Enter a name",
+    context: "Say where it happened",
+    details: "Say what happened",
+  };
+  const bad = (name: string, also = "") => {
+    const wrong = refused?.wrong.includes(name);
+    const by = [also, wrong && `${name}-error`].filter(Boolean).join(" ");
+    return `${by && ` aria-describedby="${by}"`}${wrong ? ` aria-invalid="true"${refused?.wrong[0] === name ? " autofocus" : ""}` : ""}`;
+  };
+  const said = (name: string) =>
+    refused?.wrong.includes(name)
+      ? `<p class="me-error" id="${name}-error">${sign("circle-alert")}<span>${missing[name]}</span></p>`
+      : "";
   const kind = (value: string, label: string) =>
     `<label><input type="radio" name="kind" value="${value}"${(written?.kind === "content") === (value === "content") ? " checked" : ""} required><span>${label}</span></label>`;
   const line = (id: "subject" | "context", label: string) =>
-    `<div class="me-field"><label for="${id}">${label}</label><input id="${id}" name="${id}" type="text" maxlength="${LINE}"${written ? ` value="${escapeHtml(written[id])}"` : ""}${bad(id)} required></div>`;
+    `<div class="me-field"><label for="${id}">${label}</label><input id="${id}" name="${id}" type="text" maxlength="${LINE}"${written ? ` value="${escapeHtml(written[id])}"` : ""}${bad(id)} required>${said(id)}</div>`;
   const history = past.length
-    ? `<section class="me-group"><h2>My recent reports</h2><ul class="me-rows">${past.map((item) => `<li class="me-row"><time class="me-when" datetime="${item.date}">${item.day}<small>${item.month}</small></time><div><b>${item.kind}</b><small>Report <bdi>${escapeHtml(item.id)}</bdi></small></div><em>${item.reviewed ? "Reviewed" : "Awaiting review"}</em></li>`).join("")}</ul></section>`
+    ? `<section class="me-group"><h2>My recent reports</h2><ul class="me-rows">${past.map((item) => `<li class="me-row me-row--past"><div><b>${item.kind}</b><small><time datetime="${item.date}">${item.day}</time> · Report <bdi>${escapeHtml(item.id)}</bdi></small></div><em>${item.reviewed ? "Reviewed" : "Awaiting review"}</em></li>`).join("")}</ul></section>`
     : "";
   return own(
     origin,
@@ -372,9 +410,9 @@ export function reportPage(
     "report",
     "Report",
     me(
-      `${title("Report")}<form class="me-form report-form" method="post" autocomplete="off">${csrfField(person.csrf)}<input type="hidden" name="nonce" value="${escapeHtml(nonce)}"><div class="me-slab" role="radiogroup" aria-label="Report type">${kind("user", "User")}${kind("content", "Team content")}</div><div class="me-pair">${line("subject", '<span class="for-user">User name</span><span class="for-content">Content</span>')}${line("context", "Club, team or game")}</div><div class="me-field"><label for="details">What happened?</label><textarea id="details" name="details" maxlength="${DETAILS}" aria-describedby="details-who"${bad("details")} required>${written ? escapeHtml(written.details) : ""}</textarea><small id="details-who">${demo ? "Demo reports won’t be sent." : "Only Sharpen’s moderators see this and your Discord ID."}</small></div>${refused ? strip("Check the report.") : ""}${acts(button(accountUrl(origin), "Cancel"), `<button class="button button--primary" type="submit">${demo ? "Try a demo report" : "Send report"}</button>`)}</form>${history}`,
+      `<form class="me-form report-form" method="post" autocomplete="off">${csrfField(person.csrf)}<input type="hidden" name="nonce" value="${escapeHtml(nonce)}"><div class="me-slab" role="radiogroup" aria-label="Report type">${kind("user", "User")}${kind("content", "Team content")}</div><div class="me-pair">${line("subject", '<span class="for-user">User name</span><span class="for-content">Content</span>')}${line("context", "Club, team or game")}</div><div class="me-field"><label for="details">What happened?</label><textarea id="details" name="details" maxlength="${DETAILS}"${bad("details", "details-who")} required>${written ? escapeHtml(written.details) : ""}</textarea>${said("details")}<small id="details-who">${demo ? "Demo reports won’t be sent." : "Only Sharpen’s moderators see this and your Discord ID."}</small></div><button class="button button--primary" type="submit">${demo ? "Try a demo report" : "Send report"}</button></form>${history}`,
     ),
-    { ...look, status: refused ? 400 : 200 },
+    { ...look, status: refused ? 400 : 200, back: true },
   );
 }
 
@@ -390,9 +428,9 @@ export const reportSentPage = (
     "sent",
     "Report received",
     me(
-      `${title("Report received")}${keep("reference", "Report ID", id)}${acts(button(publicUrl(REPORT_ABUSE, origin), "Report another"), button(accountUrl(origin), "Back to account"))}`,
+      `${keep("reference", "Report ID", id)}${button(publicUrl(REPORT_ABUSE, origin), "Report another")}`,
     ),
-    look,
+    { ...look, back: true },
   );
 
 /** One fact about a report, and one button. */
@@ -414,9 +452,8 @@ export const reportSignInPage = (origin: string, look: Look) =>
     title: "Sign in to report",
     actions: button(
       publicUrl(`/signin?next=${encodeURIComponent(REPORT_ABUSE)}`, origin),
-      "Account",
+      "Sign in",
       "primary",
-      "key-round",
     ),
     status: 403,
     origin,

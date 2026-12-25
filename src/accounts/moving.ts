@@ -28,11 +28,16 @@ export function afterPost(
   headers.delete("Location");
   headers.set("Refresh", `0;url=${target.href}`);
   headers.set("Content-Type", "text/html; charset=utf-8");
+  const out = new URL(request.url).pathname === "/auth/logout";
   return new Response(
     shell({
-      title: CONTINUE,
-      heading: "",
+      title: `Signing you ${out ? "out" : "in"}`,
       customize: false,
+      stage: {
+        step: "say",
+        lines: ["Signing", out ? "you out" : "you in"],
+        emblem: { app: "auth" },
+      },
       actions: `<a class="button button--primary" href="${escapeHtml(target.href)}">${CONTINUE}</a>`,
       origin,
       ...readAppearance(request),
