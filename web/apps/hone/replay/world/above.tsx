@@ -52,7 +52,8 @@ const Rink = memo(function Rink({
         rx="28"
         fill={ICE.sheet}
         stroke="#e0a800"
-        strokeWidth="1"
+        strokeWidth="1.25"
+        vectorEffect="non-scaling-stroke"
       />
       {[0, 1].map((end) => (
         <g
@@ -66,6 +67,24 @@ const Rink = memo(function Rink({
             fill={ICE.crease}
             d="M11 38.5H15.5Q17.2 39.8 17.2 42.5T15.5 46.5H11Z"
           />
+          {/* The net behind the goal line: netting, then its red frame. */}
+          <g data-net>
+            <path
+              fill="#ffffff"
+              stroke="none"
+              d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11Z"
+            />
+            <path
+              stroke="#8d9aa3"
+              strokeWidth=".18"
+              d="M7.5 41H11M7.3 42.5H11M7.5 44H11M8.5 39.8V45.2M9.8 39.5V45.5"
+            />
+            <path
+              strokeWidth=".5"
+              d="M11 39.5H9.2Q7.3 40 7.3 42.5T9.2 45.5H11"
+            />
+            <path strokeWidth=".7" d="M11 39.5V45.5" />
+          </g>
           {[20.5, 64.5].map((y) => (
             <g key={y} transform={`translate(31 ${y})`}>
               <circle r="15" />
@@ -212,6 +231,20 @@ const Player = memo(function Player({
     </g>
   );
 });
+
+/** Where a line ends: at the teammate, or short of who closes it. */
+function stop(
+  { from, end, open }: Scene["lanes"][number],
+  sweater: number,
+): XY {
+  if (open) return end;
+  const long = Math.hypot(end[0] - from[0], end[1] - from[1]) || 1;
+  const to = Math.max(Math.min(long, sweater * 0.7), long - sweater * 0.65);
+  return [
+    from[0] + ((end[0] - from[0]) * to) / long,
+    from[1] + ((end[1] - from[1]) * to) / long,
+  ];
+}
 
 const tagSize = (tag: Tag) => ({
   w: 14 + tag.text.length * 8.5 + tag.unit.length * 7 + (tag.net ? 18 : 0),
@@ -492,6 +525,28 @@ export function Above(props: AboveProps) {
     h: sweater * 0.8,
   }));
   if (found.hidden) boxes.push({ x: w - 110, y: 0, w: 110, h: 44 });
+  // Tags keep off the outlines and the lines too.
+  for (const ghost of found.ghosts) {
+    const [x, y] = screen(ghost.x, ghost.y);
+    boxes.push({
+      x: x - sweater / 2,
+      y: y - sweater * 0.4,
+      w: sweater,
+      h: sweater * 0.8,
+    });
+  }
+  for (const lane of found.lanes) {
+    const from = screen(...lane.from);
+    const to = screen(...stop(lane, sweater / ppf));
+    const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 8);
+    for (let i = 0; i <= steps; i++)
+      boxes.push({
+        x: from[0] + ((to[0] - from[0]) * i) / (steps || 1) - 5,
+        y: from[1] + ((to[1] - from[1]) * i) / (steps || 1) - 5,
+        w: 10,
+        h: 10,
+      });
+  }
   const lastMoved = found.skaters.find((one) => one.id === moved.at(-1)?.id);
 
   return (
@@ -530,19 +585,19 @@ export function Above(props: AboveProps) {
         <g transform={`translate(${ox} ${oy}) scale(${ppf})`}>
           <Rink length={length} width={width} />
           {found.trail.map((piece) => (
-            <g key={piece[0]?.join()} className="hone-world__trail">
-              <polyline points={piece.join(" ")} />
-              <polyline points={piece.join(" ")} />
+            <g key={piece.points[0]?.join()} className="hone-world__trail">
+              <polyline data-age={piece.age} points={piece.points.join(" ")} />
             </g>
           ))}
           {found.lanes.map((lane) => {
-            const [dx, dy] = [
-              lane.end[0] - lane.from[0],
-              lane.end[1] - lane.from[1],
+            const [from, end] = [lane.from, stop(lane, sweater / ppf)];
+            const d = `M${from}L${end}`;
+            const long = Math.hypot(end[0] - from[0], end[1] - from[1]) || 1;
+            // The bar across a closed line: 8 px to each side.
+            const bar: XY = [
+              ((from[1] - end[1]) / long) * (8 / ppf),
+              ((end[0] - from[0]) / long) * (8 / ppf),
             ];
-            const long = Math.hypot(dx, dy) || 1;
-            const bar = [(-dy / long) * 2, (dx / long) * 2] as const;
-            const d = `M${lane.from}L${lane.end}${lane.open ? "" : `M${lane.end[0] - bar[0]} ${lane.end[1] - bar[1]}l${bar[0] * 2} ${bar[1] * 2}`}`;
             return (
               <g
                 key={lane.to}
@@ -550,18 +605,26 @@ export function Above(props: AboveProps) {
                 data-open={lane.open}
               >
                 <path d={d} />
-                <path d={d} />
+                <path
+                  d={
+                    lane.open
+                      ? d
+                      : `M${end[0] - bar[0]} ${end[1] - bar[1]}L${end[0] + bar[0]} ${end[1] + bar[1]}`
+                  }
+                />
               </g>
             );
           })}
           {found.ghosts.map((ghost) => (
-            <path
+            <g
               key={ghost.id}
-              d={shirt}
               transform={`translate(${ghost.x} ${ghost.y}) scale(${k})`}
               className="hone-world__ghost"
               data-ghost={ghost.id}
-            />
+            >
+              <path d={shirt} />
+              <path d={shirt} />
+            </g>
           ))}
           {[...found.skaters]
             // Who is lower on the ice lies on top; the chosen over all.

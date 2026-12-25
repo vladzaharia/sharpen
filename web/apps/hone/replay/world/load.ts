@@ -106,8 +106,9 @@ export async function loadGame(
   };
 }
 
-/** The minute at hand and the next one; what was held before is let go.
- * Movement only for a reader who may have somebody's figures. */
+/** The minute at hand, the one before and the next one; the rest is let go.
+ * The one before stays for what still shows of it: the trail, a player lost
+ * over the edge, going back a few seconds. Movement only for a reader who may have somebody's figures. */
 export async function loadMinutes(
   read: ReadReplay,
   id: string,
@@ -119,7 +120,9 @@ export async function loadMinutes(
   const { head, figures } = game;
   const count = head.parts.places.files;
   const first = Math.min(Math.max(0, at), count - 1);
-  const wanted = [first, first + 1].filter((minute) => minute < count);
+  const wanted = [first - 1, first, first + 1].filter(
+    (minute) => minute >= 0 && minute < count,
+  );
   const moving =
     head.parts.movement && (figures === "all" || figures.length > 0);
   const part = async (name: "places" | "movement", minute: number) =>

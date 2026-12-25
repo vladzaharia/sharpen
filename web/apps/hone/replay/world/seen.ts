@@ -61,6 +61,8 @@ export type Tag = {
   mine?: true;
   net?: true;
 };
+/** A stretch of a trail; `age` 1 is the oldest, 4 the newest. */
+export type Trail = { age: 1 | 2 | 3 | 4; points: XY[] };
 export type Lane = { to: number; from: XY; end: XY; open: boolean };
 export type Scene = {
   skaters: Skater[];
@@ -70,8 +72,9 @@ export type Scene = {
   hidden: number;
   tags: Tag[];
   lanes: Lane[];
-  /** The chosen player's last six seconds, in pieces where he was lost. */
-  trail: XY[][];
+  /** The chosen player's last six seconds, oldest first: none while anybody
+   * is moved. */
+  trail: Trail[];
 };
 
 export type SceneInput = Pick<
@@ -121,14 +124,26 @@ export function trail(
   head: SentHead,
   id: number,
   now: number,
-) {
-  const pieces: XY[][] = [[]];
+): Trail[] {
+  const pieces: Trail[] = [];
+  let open: Trail | undefined;
   for (let back = 30; back >= 0; back--) {
     const spot = record.show(id, now - back * 0.2);
-    if (spot) pieces.at(-1)?.push(flip(head, [spot.x, spot.y]));
-    else pieces.push([]);
+    if (!spot) {
+      open = undefined;
+      continue;
+    }
+    const age = Math.min(4, 1 + Math.floor((30 - back) / 8)) as Trail["age"];
+    const point = flip(head, [spot.x, spot.y]);
+    if (open?.age === age) open.points.push(point);
+    else {
+      // An older stretch ends where the next one starts.
+      open?.points.push(point);
+      open = { age, points: [point] };
+      pieces.push(open);
+    }
   }
-  return pieces.filter((piece) => piece.length > 1);
+  return pieces.filter((piece) => piece.points.length > 1);
 }
 
 const may = (figures: SceneInput["figures"], id: number) =>
@@ -215,7 +230,10 @@ export function scene(input: SceneInput): Scene {
     hidden: hidden(record, look, now, here),
     tags,
     lanes,
-    trail: chosen === undefined ? [] : trail(record, head, chosen, now),
+    trail:
+      chosen === undefined || moved.length
+        ? []
+        : trail(record, head, chosen, now),
   };
 }
 
@@ -234,20 +252,21 @@ export function place(
   taken: Box[],
 ): Box {
   const [x, y] = at;
-  const down = sweater / 2 + 2;
-  const side = sweater / 2 + size.w / 2 + 2;
-  const tries: XY[] = [
-    [0, down + size.h / 2],
-    [0, -down - size.h / 2],
-    [side, 0],
-    [-side, 0],
-    [side, down],
-    [-side, down],
-    [side, -down],
-    [-side, -down],
-    [0, down + size.h * 1.6],
-    [0, -down - size.h * 1.6],
-  ];
+  // Beside him first, then under and over, then a step further out.
+  const tries: XY[] = [1, 1.7, 2.5].flatMap((far): XY[] => {
+    const side = (sweater / 2 + 2) * far + size.w / 2;
+    const down = (sweater / 2 + 2) * far + size.h / 2;
+    return [
+      [side, 0],
+      [-side, 0],
+      [0, down],
+      [0, -down],
+      [side, down],
+      [-side, down],
+      [side, -down],
+      [-side, -down],
+    ];
+  });
   let best: Box | undefined;
   let worst = Number.POSITIVE_INFINITY;
   for (const [dx, dy] of tries) {

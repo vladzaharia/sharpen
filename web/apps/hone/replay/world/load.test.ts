@@ -5,6 +5,7 @@ import {
 } from "../../../../../src/team/coaching/record/form";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { loadGame, loadMinutes, looks, type Minutes, open } from "./load";
+import { trail } from "./seen";
 
 const head = sentHead(madeUp.head as unknown as Head);
 const bytes = (text: string) =>
@@ -73,15 +74,61 @@ describe("the record in the page", () => {
     expect(open(game, held).movement(1, 10)).toBeNull();
   });
 
-  it("lets old minutes go and does not ask twice for one it holds", async () => {
+  it("holds the minute before and does not ask twice for one it has", async () => {
     const { read, asked } = route();
     const game = await loadGame(read, "r", signal);
     const first = await loadMinutes(read, "r", game, 0, new Map(), signal);
     asked.length = 0;
     const next: Minutes = await loadMinutes(read, "r", game, 1, first, signal);
-    expect([...next.keys()]).toEqual([1]);
+    expect([...next.keys()]).toEqual([0, 1]);
     expect(asked).toEqual([]);
   });
+
+  it("asks for the minute before a place gone to, and lets older ones go", async () => {
+    const { read, asked } = route();
+    const game = await loadGame(read, "r", signal);
+    asked.length = 0;
+    await loadMinutes(read, "r", game, 1, new Map(), signal);
+    expect(asked).toContain("places0");
+    const long = structuredClone(game);
+    long.head.parts.places.files = 4;
+    const held: Minutes = new Map(
+      [0, 1, 2].map((m) => [m, { places: m, movement: m }]),
+    );
+    const next = await loadMinutes(read, "r", long, 2, held, signal).catch(
+      () => null,
+    );
+    // The fourth minute is not in the made-up file.
+    expect(next).toBeNull();
+    held.set(3, { places: 3, movement: 3 });
+    expect([
+      ...(await loadMinutes(read, "r", long, 2, held, signal)).keys(),
+    ]).toEqual([1, 2, 3]);
+  });
+
+  it.each([59, 61])(
+    "shows everything at %i s, either side of the edge of a minute",
+    async (now) => {
+      const { read } = route();
+      const game = await loadGame(read, "r", signal);
+      const all = open(
+        game,
+        await loadMinutes(read, "r", game, 0, new Map(), signal),
+      );
+      const minute = Math.floor(now / 60);
+      const early = await loadMinutes(read, "r", game, 0, new Map(), signal);
+      const held = await loadMinutes(read, "r", game, minute, early, signal);
+      const record = open(game, held);
+      // The trail, a player lost over the edge, and going back a few seconds.
+      for (const away of [-25, -12, -6, -3, -1, 0, 1, 3, 6])
+        expect(record.present(now + away)).toEqual(all.present(now + away));
+      for (const id of all.present(now).ids)
+        expect(trail(record, game.head, id, now)).toEqual(
+          trail(all, game.head, id, now),
+        );
+      expect(all.present(now - 2).ids.length).toBeGreaterThan(0);
+    },
+  );
 
   it.each([
     ["head", "{}"],
