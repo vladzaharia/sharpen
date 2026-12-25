@@ -9,7 +9,7 @@ import type {
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
 import { camera as filmCamera } from "../lens";
-import { camPlace, filmView, framed, ofRink, project, type V3 } from "./camera";
+import { camPlace, filled, filmView, framed, ofRink, project } from "./camera";
 import { type Env, lanes, open3d, type SpaceProps } from "./floor";
 import { scene } from "./seen";
 import { Words } from "./space";
@@ -362,33 +362,61 @@ describe("3D view", () => {
     expect(w.said.tags).not.toContain("Team not known");
   });
 
-  it("fills the picture with the players under little black", () => {
+  it("fills every shape of picture with ice and boards", () => {
+    const narrow: XY[] = [
+      [130, 30],
+      [150, 55],
+    ];
+    const wide: XY[] = [
+      [25, 15],
+      [100, 70],
+      [175, 40],
+    ];
     for (const [w, h] of [
-      [390, 293],
+      [390, 500],
+      [390, 310],
       [820, 500],
       [1440, 700],
-    ] as const) {
-      const rim: V3[] = [];
-      for (let x = 0; x <= head.rink.length; x += 4)
-        for (const y of [0, head.rink.width])
-          rim.push(ofRink([x, y], head.rink, 4));
-      const players = [
-        ofRink([60, 30], head.rink),
-        ofRink([120, 55], head.rink),
-      ];
-      const view = framed(camPlace(head), players, rim, w / h);
-      const spots = players.map((p) => project(view, w / h, p));
-      for (const spot of spots) {
-        expect(spot?.[0]).toBeGreaterThan(0);
-        expect(spot?.[0]).toBeLessThan(1);
-        expect(spot?.[1]).toBeGreaterThan(0);
-        expect(spot?.[1]).toBeLessThan(1);
+    ] as const)
+      for (const play of [narrow, wide]) {
+        const players = play.map((p) => ofRink(p, head.rink));
+        const view = framed(camPlace(head), players, head.rink, w / h);
+        const where = `${w}x${h} ${play.length}`;
+        expect(filled(view, w / h, head.rink).share, where).toBeGreaterThan(
+          0.9,
+        );
+        for (const p of players) {
+          const spot = project(view, w / h, p);
+          for (const part of spot ?? [-1, -1]) {
+            expect(part, where).toBeGreaterThan(0);
+            expect(part, where).toBeLessThan(1);
+          }
+        }
       }
-      const across = Math.abs(
-        (spots[0]?.[0] as number) - (spots[1]?.[0] as number),
-      );
-      expect(across).toBeGreaterThan(0.45);
-    }
+  });
+
+  it("goes behind the end for a long play in a tall picture only", () => {
+    const players = [ofRink([25, 15], head.rink), ofRink([175, 40], head.rink)];
+    // Along the rink, or across it.
+    const along = (aspect: number) => {
+      const [x, , z] = framed(camPlace(head), players, head.rink, aspect).back;
+      return Math.abs(x) > Math.abs(z);
+    };
+    expect(along(390 / 500)).toBe(true);
+    expect(along(2.4)).toBe(false);
+  });
+
+  it("brings whoever a moved player's line goes to into the picture", () => {
+    const { stage, props, run, rest } = world({ chosen: 1 }, true);
+    run();
+    if (!stage) throw new Error("no stage");
+    const far: XY = [10, 10];
+    stage.update({ ...props, moved: [{ id: 2, at: far }] });
+    rest();
+    stage.camera.updateMatrixWorld();
+    const spot = new Vector3(...ofRink(far, head.rink)).project(stage.camera);
+    expect(Math.abs(spot.x)).toBeLessThan(1);
+    expect(Math.abs(spot.y)).toBeLessThan(1);
   });
 
   it("follows the play calmly, and in steps with reduced motion", () => {

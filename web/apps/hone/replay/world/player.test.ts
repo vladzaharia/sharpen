@@ -4,14 +4,21 @@ import { type PlayerLook, playerFigure } from "./player";
 
 // A canvas that only takes down what was written on it.
 const written: string[] = [];
+const inks: { ink: string; alpha: number }[] = [];
+const bars: number[] = [];
 const paper = () => {
   vi.stubGlobal("document", {
     createElement: () => ({
       getContext: () => ({
-        fillRect() {},
+        fillStyle: "",
+        globalAlpha: 1,
+        fillRect: (x: number) => bars.push(x),
         translate() {},
         scale() {},
-        fillText: (text: string) => written.push(text),
+        fillText(text: string) {
+          written.push(text);
+          inks.push({ ink: this.fillStyle, alpha: this.globalAlpha });
+        },
       }),
     }),
   });
@@ -19,6 +26,8 @@ const paper = () => {
 afterEach(() => {
   vi.unstubAllGlobals();
   written.length = 0;
+  inks.length = 0;
+  bars.length = 0;
 });
 
 const look: PlayerLook = {
@@ -44,6 +53,21 @@ const drawn = (of: Partial<PlayerLook> = {}) => {
 };
 
 describe("player", () => {
+  it("writes a number in full black or white, sure or not", () => {
+    paper();
+    for (const faint of [false, true]) {
+      drawn({ faint }).figure.dispose();
+      // Yellow takes black, and a dark sweater white.
+      drawn({ faint, color: 3 }).figure.dispose();
+    }
+    expect(inks.every((one) => one.alpha === 1)).toBe(true);
+    expect(new Set(inks.map((one) => one.ink))).toEqual(
+      new Set(["#0b1013", "#ffffff"]),
+    );
+    // Only the unsure ones have the broken line.
+    expect(bars).toHaveLength(6);
+  });
+
   it("stands where the look says", () => {
     const { figure } = drawn();
     expect(figure.root.position.toArray()).toEqual([40, 0, -30]);

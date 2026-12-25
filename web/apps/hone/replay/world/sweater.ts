@@ -209,11 +209,13 @@ function art(p: Print): HTMLCanvasElement | null {
   c.height = 256;
   const g = c.getContext("2d");
   if (!g) return null;
+  // Always black or white in full. A number not read surely is told by the
+  // broken line under it, never by a paler ink.
   g.fillStyle = inkOn(cloth(p.color));
-  g.globalAlpha = p.faint ? 0.45 : 1;
-  g.translate(128, 132);
-  g.scale(0.82, 1);
-  g.font = "900 210px Archivo, system-ui, sans-serif";
+  if (p.faint) for (const x of [40, 104, 168]) g.fillRect(x, 236, 48, 18);
+  g.translate(128, p.faint ? 116 : 132);
+  g.scale(0.74, 1);
+  g.font = "900 240px Archivo, system-ui, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(String(p.number), 0, 8, 300);
