@@ -56,7 +56,9 @@ export function dutiesView(
       (a, b) => last(a) - last(b) || name(a).localeCompare(name(b)),
     );
     const options = [
-      ...(current ? [{ label: dutyWords.open, value: `open.${version}` }] : []),
+      ...(current || skipped.includes(shown)
+        ? [{ label: dutyWords.open, value: `open.${version}` }]
+        : []),
       ...due.map((id) => ({
         label: name(id),
         value: `${id}.${version}`,
