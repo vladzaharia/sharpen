@@ -102,7 +102,7 @@ export function SeasonGoalsPage({
         of={told?.kind ?? "goals"}
         title={SEASON_GOALS}
         name={SEASON_GOALS}
-        view="team"
+        view="me"
         paint={failed ? "steel" : paint}
         picked={team.id}
         team={team}

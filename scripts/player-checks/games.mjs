@@ -423,9 +423,9 @@ export default async function ({ browser, origin, output }) {
   await page.getByText(/2 shutouts/).waitFor();
   await page.getByRole("button", { name: /^All \d+ skaters$/ }).click();
   await page.getByText("Dana Cruz").waitFor();
-  // Me and Team are on the season page; a row of All games opens the game.
+  // My season and Team are on the season page; a row of All games opens the game.
   const all = new URL(page.url());
-  for (const view of ["Me", "Team"]) {
+  for (const view of ["My season", "Team"]) {
     // The season page takes over, so the tab is pressed, not checked.
     await segments(page).getByRole("radio", { name: view }).click();
     await page.waitForURL(/\/apps\/player\/profile/);
@@ -434,7 +434,7 @@ export default async function ({ browser, origin, output }) {
     await tabs.getByRole("radio", { name: "Upcoming" }).waitFor();
     assert.deepEqual((await tabs.innerText()).split("\n"), [
       "Upcoming",
-      "Me",
+      "My season",
       "Results",
       "Leaders",
       "Team",
@@ -450,7 +450,7 @@ export default async function ({ browser, origin, output }) {
   await page.waitForURL(/\/apps\/player\/games\/u1/);
   await page.getByRole("heading", { name: "Game not found" }).waitFor();
   // The empty page offers its own way back, at every width.
-  const backToList = page.getByRole("link", { name: "Back to Games" });
+  const backToList = page.getByRole("link", { name: "Back to Upcoming" });
   assert.equal(
     new URL(await backToList.getAttribute("href"), origin).searchParams.get(
       "team",
