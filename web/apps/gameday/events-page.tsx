@@ -46,7 +46,7 @@ import { Crest, clubCrest } from "../../brand";
 import { RinkPlace } from "../../rinks/place";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
-import { useStage } from "../../shell/stage";
+import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { dayLabel } from "../../team/format";
 import { Button, toast } from "../../ui";
@@ -76,18 +76,7 @@ const daysBefore = (date: string, days: number) =>
 
 /** The header stands on the page's own paint. */
 export function TopPaint({ paint }: { paint: Paint }) {
-  const { setTop } = useStage();
-  // The place around the page sets its own in the same pass, after this one, and
-  // does so again when a page that was hidden while a part of it loaded returns.
-  // Leaving hands it back before the next page sets its own.
-  useLayoutEffect(() => {
-    let here = true;
-    queueMicrotask(() => here && setTop({ paint, quiet: false }));
-    return () => {
-      here = false;
-      setTop({ paint: "steel", quiet: false });
-    };
-  }, [paint, setTop]);
+  useTop(paint);
   return null;
 }
 
@@ -327,8 +316,8 @@ export function EventsPage({ team, guild, today }: ViewProps) {
 
   const page = (paint: Paint, children: ReactNode, below?: ReactNode) => (
     <div className="rally-events-page" data-week={week ? "" : undefined}>
-      <Styles href={styles} />
       <TopPaint paint={week ? "black" : paint} />
+      <Styles href={styles} />
       {week && (
         <div className="calendar-week-above rally-events-page__week">
           <Styles href={boardStyles} />
