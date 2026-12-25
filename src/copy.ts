@@ -1792,7 +1792,6 @@ export const gamesOfMinimum = (games: number, minimum: number) =>
 export const DISC_ADD = "Add suspension";
 export const DISC_DISMISS = "Dismiss";
 export const DISC_RULE = "Rule";
-export const DISC_APPEAL_SENT = "Appeal sent";
 export const DISC_MY_GAMES = "My games";
 export const DISC_ALERT_GONE = "Alert not found";
 export const DISC_SUSP_GONE = "Suspension not found";
@@ -1824,7 +1823,6 @@ export const DISC_SERVED = "Suspension served";
 export const DISC_LIKELY = "Suspension likely";
 export const DISC_UNLINKED = "Unlinked penalty";
 export const DISC_CHECK = "Penalty to check";
-export const DISC_SITS_OUT = "Sits out";
 export const DISC_LEAGUE_POSTED = "League posted";
 export const DISC_ADDED_BY = "Added by a Captain";
 export const DISC_ADDED_ON = "Added";
