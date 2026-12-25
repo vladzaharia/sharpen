@@ -89,4 +89,12 @@ describe("the game's ticket in the Captains channel", () => {
     await bench.alarm(2);
     expect(tickets()).toHaveLength(sent);
   });
+
+  it("calls lines nobody has started on open, not a draft", async () => {
+    await listed(CHANNELS.captains);
+    bench.at("2026-12-15T09:00");
+    await bench.alarm(2);
+    expect(tickets()[0]).toMatch(/Lines\**:? ?\**:?[^"\\]*open/);
+    expect(tickets()[0]).not.toContain("draft, not sent");
+  });
 });

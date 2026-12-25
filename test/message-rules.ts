@@ -195,7 +195,8 @@ const BESIDE: Record<string, (line: string, message: string) => boolean> = {
     !/\b(?:draft|lineup (?:out|published|updated)|cancel(?:led)?|moved|same day|not available|unavailable)\b/i.test(
       line,
     ),
-  lineup_draft: (line) => /\bdraft\b/i.test(line),
+  // A draft, or the lines nobody has started on.
+  lineup_draft: (line) => /\bdraft\b|\blines\b.*\bopen\b/i.test(line),
   lineup_published: (line) =>
     /\blineup\b/i.test(line) &&
     !/\b(?:draft|not out|not placed|not set)\b/i.test(line),

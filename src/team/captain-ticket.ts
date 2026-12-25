@@ -188,7 +188,13 @@ export function benchMessage(core: Core, game: Game): Message {
             "Lines",
             `sent${roster.publishedBy ? ` by ${first(core, roster.publishedBy)}` : ""}, ${dayClock(sent, game.time_zone)}`,
           ] as const)
-        : (["lineup_draft", "Lines", "draft, not sent"] as const),
+        : ([
+            "lineup_draft",
+            "Lines",
+            roster?.slots.some((slot) => slot.personId)
+              ? "draft, not sent"
+              : "open",
+          ] as const),
       ["answer_in", "In", answers(core, game)],
     ],
     buttons: [
@@ -199,7 +205,7 @@ export function benchMessage(core: Core, game: Game): Message {
           label: ACTIONS.list[0],
           custom_id: `tm:game:${game.id}:manage`,
         }),
-        press("open", `tm:game:${game.id}:lineup`, { label: "Lineup" }),
+        press("lines", `tm:game:${game.id}:lineup`),
       ],
     ],
   });
