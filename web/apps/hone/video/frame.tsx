@@ -12,6 +12,7 @@ import {
 } from "../../../../packages/ui/src";
 import { arrange, openOf } from "../../../../packages/ui/src/stack-state";
 import { useStage, useTop } from "../../../shell/stage";
+import { Failure } from "../../../ui";
 
 /** What stands under the desk where there is no room at its side. */
 export const Under = createContext<BlockProps | undefined>(undefined);
@@ -49,26 +50,40 @@ export function DeskStack({
 }
 
 /** The one large word of a job, and its one main button under it. */
-export function Say({ lines, aside }: { lines: string[]; aside?: ReactNode }) {
+export function Say({
+  lines,
+  of,
+  aside,
+}: {
+  lines: string[];
+  /** What the one number is a part of, small on its foot. */
+  of?: string;
+  aside?: ReactNode;
+}) {
   return (
     <div className="hv-say">
-      <Poster as="p" lines={lines} cap={0.17} aside={aside} />
+      {of ? (
+        <p className="hv-total">
+          <b>{lines[0]}</b> <span>{of}</span>
+        </p>
+      ) : (
+        <Poster as="p" lines={lines} cap={0.13} aside={aside} />
+      )}
     </div>
   );
 }
 
-/** Something that went wrong, across the block, with the one way on. */
+/** Something that went wrong, on the foot of the table, with the one way on. */
 export function Trouble({
-  children,
+  error,
   action,
 }: {
-  children: ReactNode;
+  error: Error | string;
   action?: ReactNode;
 }) {
   return (
     <div className="hv-trouble">
-      <p role="alert">{children}</p>
-      {action}
+      <Failure error={error} action={action} />
     </div>
   );
 }

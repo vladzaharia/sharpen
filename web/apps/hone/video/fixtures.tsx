@@ -1,6 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ChevronDown, ClipboardList, Users } from "lucide-react";
+import {
+  CalendarPlus,
+  ChevronDown,
+  ClipboardList,
+  Eye,
+  Film,
+  Users,
+} from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   Action,
@@ -33,7 +40,9 @@ import { get } from "../../../client";
 import { Task } from "../../../shell/side";
 import { plural, stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
+import { scopedSearch } from "../../../workspace";
 import { GoalieMask } from "../../calendar/signs";
+import { calendarLink } from "../../gameday/calendar-search";
 import { gameLink } from "../../gameday/game-links";
 import { PlusMark } from "../mark";
 import { type Desk, failure, path, videoKey } from "./api";
@@ -235,8 +244,8 @@ function Scout({
   const block: BlockProps = {
     id: "scout",
     paint: "plus",
-    shut: { sign: <PlusMark />, name: "Scouting", fact: team },
-    opened: { sign: <PlusMark />, name: change("Scouting"), fact: team },
+    shut: { sign: <Eye />, name: "Scouting", fact: team },
+    opened: { sign: <PlusMark tag />, name: change("Scouting"), fact: team },
     children: (
       <div className="hv-form">
         <ScoutDepth
@@ -348,7 +357,7 @@ function GamesTask({
       paint="plus"
       sign={<PlusMark />}
       onClose={onClose}
-      className="hv-pick-game"
+      className="hone-desk hv-pick-game"
     >
       {canScout && (
         <Slab
@@ -443,8 +452,8 @@ function Bare({
         {
           id: "film",
           paint: "steel",
-          shut: { sign: <PlusMark />, name, fact },
-          opened: { sign: <PlusMark />, name: title, fact },
+          shut: { sign: <Film />, name, fact },
+          opened: { sign: <PlusMark tag />, name: title, fact },
           children: (
             <>
               <Table
@@ -492,7 +501,7 @@ export function Fixtures({
   const [first] = useState(options.games[0]?.id);
   // Back can change the requested game while this panel is still mounted.
   const [scoutFor, scout] = useState<{ gameId?: string } | null>(
-    gameId === undefined && (initialScout || !options.games.length) ? {} : null,
+    gameId === undefined && initialScout ? {} : null,
   );
   const scouting = scoutFor !== null && scoutFor.gameId === gameId;
   const game = selectedGame(options.games, gameId ?? first);
@@ -538,9 +547,38 @@ export function Fixtures({
           onTitle={other}
           note={ready ? undefined : "Video analysis is unavailable."}
           main={
-            options.games.length
-              ? choose("Choose a game")
-              : canScout && choose("Scouting")
+            options.games.length ? (
+              choose("Choose a game")
+            ) : (
+              <>
+                <Link
+                  className="button button--primary button--big"
+                  {...calendarLink(search, guild, data.team)}
+                >
+                  <CalendarPlus aria-hidden />
+                  Add a game
+                </Link>
+                <Actions>
+                  {canScout && (
+                    <Action sign={<Eye />} onClick={() => scout({ gameId })}>
+                      Scout a team
+                    </Action>
+                  )}
+                  <Link
+                    className="ui-actions-row__item"
+                    to="/apps/gameday/team/$view"
+                    params={{ view: "hone" }}
+                    search={scopedSearch(search, guild, {
+                      team: data.team,
+                      section: "plan",
+                    })}
+                  >
+                    <ClipboardList aria-hidden />
+                    <span>Practice plan</span>
+                  </Link>
+                </Actions>
+              </>
+            )
           }
         />
       ) : !ready ? (

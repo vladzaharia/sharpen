@@ -42,7 +42,13 @@ function Frames({ file }: { file?: File }) {
         {Array.from({ length: 9 }, (_, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: nine like pictures of one sheet
           <span key={i}>
-            <RinkLines px={70} />
+            <svg
+              viewBox="0 0 200 85"
+              preserveAspectRatio="xMidYMid slice"
+              aria-hidden="true"
+            >
+              <RinkLines px={1.7} />
+            </svg>
           </span>
         ))}
       </span>
@@ -64,7 +70,7 @@ function Tape({ strand, style }: { strand: Strand; style: CSSProperties }) {
       {up !== undefined && up < 1 && (
         <span
           className="lt-tape__left"
-          style={{ inlineSize: `${(1 - up) * 100}%` }}
+          style={{ transform: `translateX(${up * 100}%)` }}
         />
       )}
     </>

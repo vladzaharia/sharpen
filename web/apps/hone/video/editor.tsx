@@ -35,7 +35,6 @@ import { fileSize } from "../../../../packages/ui/src/upload-list";
 import { features } from "../../../../src/credits/catalog";
 import { useSignal } from "../../../offline/signal";
 import { plural } from "../../../team/format";
-import { Failure } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { useAccount, useClub } from "../cost-sheet";
 import { PlusMark } from "../mark";
@@ -188,6 +187,9 @@ export function Editor({
   // How far the last upload came, for the page that says it stopped.
   const [reached, reach] = useState<number>();
   if (progress !== undefined && progress !== reached) reach(progress);
+  // The files are up and the check runs: what fails now is not the upload.
+  if (progress === undefined && reached !== undefined && stage === "check")
+    reach(undefined);
   const single = reviews.length === 1 ? reviews[0] : undefined;
   const { waiting, wait, lengths, trouble, say } = useReading((file) => {
     if (!single) return;
@@ -318,7 +320,7 @@ export function Editor({
       </fieldset>
     </Form>
   );
-  const wrong = error && <Failure error={error} />;
+  const wrong = error && <Trouble error={error} />;
   const at = (n: number) => reviews[n];
 
   const source = single?.draft.sources.find((s) => s.file === aligning);
@@ -404,28 +406,26 @@ export function Editor({
         )}
         {trouble && (
           <Trouble
+            error={trouble}
             action={
               picks && (
-                <Pick multiple onPick={(files) => pick(files)}>
+                <Pick quiet multiple onPick={(files) => pick(files)}>
                   Choose another
                 </Pick>
               )
             }
-          >
-            {trouble}
-          </Trouble>
+          />
         )}
         {wrong}
         <Say
-          lines={[
-            reading
-              ? "Reading"
-              : empty
-                ? "No film yet"
-                : single
-                  ? `${total} of ${mostMinutes} min`
-                  : `${total} min`,
-          ]}
+          lines={[reading ? "Reading" : empty ? "No film yet" : String(total)]}
+          of={
+            reading || empty
+              ? undefined
+              : single
+                ? `of ${mostMinutes} min`
+                : "min"
+          }
         />
         {reading && (
           <p className="sr-only" role="status">
@@ -523,7 +523,7 @@ export function Editor({
   const checking = stage === "check";
   const failedUp = !!error && reached !== undefined;
   const size = transfer.reduce((sum, { file }) => sum + file.size, 0);
-  const share = progress ?? (failedUp ? reached : undefined);
+  const percent = progress ?? (failedUp ? reached : undefined);
   const side = first.draft.side;
   const numbers = first.draft.players.length;
   const when = whenOf(first.target, first.draft);
@@ -572,15 +572,23 @@ export function Editor({
               when,
               lengths,
               waiting: [],
-              up: share,
+              up: percent === undefined ? undefined : percent / 100,
             })}
           />
         </div>
       )}
+      {error && (
+        <Trouble
+          error={error}
+          action={
+            !failedUp && <Button onClick={() => show("film")}>Open film</Button>
+          }
+        />
+      )}
       <Say
         lines={[
-          share !== undefined
-            ? `${Math.floor(share * 100)}%`
+          percent !== undefined
+            ? `${percent}%`
             : checking
               ? "Checking"
               : !films
@@ -590,7 +598,6 @@ export function Editor({
                   : `${total} min`,
         ]}
       />
-      {wrong}
       {films > 0 && (
         <Facts
           items={[
@@ -660,8 +667,8 @@ export function Editor({
     blocks.push({
       id: "film",
       paint: "plus",
-      shut: { sign: <PlusMark />, name, fact },
-      opened: { sign: <PlusMark />, name: title, fact },
+      shut: { sign: <Film />, name, fact },
+      opened: { sign: <PlusMark tag />, name: title, fact },
       children: wrap("film", film()),
     });
     if (!internal(first.target.game))
@@ -735,7 +742,6 @@ export function Editor({
     blocks.push({
       id: "send",
       paint: "snow",
-      bar: checking ? "underway" : undefined,
       shut: {
         sign: upload ? <Upload /> : <Clapperboard />,
         name: upload ? "Upload" : "Check video",

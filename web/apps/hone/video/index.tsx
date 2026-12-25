@@ -1,17 +1,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, History as HistoryIcon, RotateCw } from "lucide-react";
+import {
+  ChevronLeft,
+  Clapperboard,
+  Film,
+  Hash,
+  History as HistoryIcon,
+  RotateCw,
+  Shirt,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Action,
   Actions,
   type BlockProps,
+  Button,
   IconButton,
 } from "../../../../packages/ui/src";
 import type { KitChange } from "../../../../src/team/coaching/learning-types";
 import { PageBack } from "../../../shell/back";
 import { Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
-import { Failure, Pending } from "../../../ui";
 import type { HubData } from "../data";
 import { PlusMark } from "../mark";
 import { useWide } from "../replay/use-wide";
@@ -111,7 +119,7 @@ function Workspace({
   const count = desk ? desk.options.jobs.length : 0;
   const fact = open ? `${open} to answer` : count ? String(count) : undefined;
   const rest = desk && (
-    <div className="hv-side">
+    <div className="hone-desk hv-side" data-beside={wide || undefined}>
       <Allowances usage={desk.options} />
       <ReplayColors data={data} save={save} busy={busy} fallback={heading} />
       <History desk={desk} />
@@ -132,7 +140,7 @@ function Workspace({
         }
       : undefined;
   return (
-    <div className="hone-video hv-desk">
+    <div className="hone-video hone-desk hv-desk">
       <link rel="stylesheet" href={styles} precedence="hone-video" />
       <Styles href={css} />
       <PageBack onBack={onBack} disabled={busy}>
@@ -211,25 +219,58 @@ function Waiting({
         {
           id: "film",
           paint: out ? "steel" : "plus",
-          shut: { sign: <PlusMark />, name: "Game film" },
+          shut: { sign: <Film />, name: "Game film" },
+          opened: { sign: <PlusMark tag />, name: "Game film" },
           children: (
             <>
               <Table form={error ? "torn" : closed ? undefined : "ghost"} />
-              {closed ? (
-                <Say lines={["Not available"]} />
-              ) : error ? (
-                <Failure error={error} retry={retry} />
-              ) : (
-                <Pending />
-              )}
-              {closed && (
-                <div className="hv-go">
-                  <p className="hv-note">Game film is unavailable.</p>
+              {out ? (
+                <div role={error && "alert"}>
+                  <Say lines={[closed ? "Not available" : "Didn’t load"]} />
                 </div>
+              ) : (
+                <>
+                  <p className="sr-only" role="status">
+                    Loading game film
+                  </p>
+                  <span className="hv-ghost" data-word aria-hidden />
+                </>
               )}
+              <div className="hv-go">
+                {out ? (
+                  <>
+                    <p className="hv-note">
+                      {closed ? "Game film is unavailable." : error?.message}
+                    </p>
+                    {!closed && (
+                      <Button variant="primary" size="big" onClick={retry}>
+                        <RotateCw aria-hidden />
+                        Try again
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <div className="hv-main" aria-hidden>
+                    <span className="hv-ghost" />
+                    <span className="hv-ghost" />
+                  </div>
+                )}
+              </div>
             </>
           ),
         },
+        ...(out
+          ? []
+          : [
+              { id: "jerseys", sign: <Shirt />, name: "Jerseys" },
+              { id: "numbers", sign: <Hash />, name: "Numbers" },
+              { id: "send", sign: <Clapperboard />, name: "Check video" },
+            ].map(({ id, ...shut }) => ({
+              id,
+              paint: "snow" as const,
+              shut,
+              children: null,
+            }))),
       ]}
     />
   );

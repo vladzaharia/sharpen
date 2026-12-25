@@ -241,11 +241,6 @@
   :is(.hone-video, .hv-form, .hv-side) .hv-line > .button--quiet {
     margin-inline-start: -17px;
   }
-  @media (width < 68.75em) {
-    :is(.hone-video, .hv-form, .hv-side) .facts-row:has(+ .hv-grid) {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
   :is(.hone-video, .hv-form, .hv-side) .hv-actions {
     gap: 0;
     margin-inline-start: auto;

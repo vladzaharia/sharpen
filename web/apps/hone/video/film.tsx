@@ -122,11 +122,14 @@ export function Pick({
   act = false,
   onPick,
   main = false,
+  quiet = false,
   ...input
 }: Omit<ComponentProps<"input">, "type" | "onChange" | "children"> & {
   children: string;
   act?: boolean;
   main?: boolean;
+  /** In the strip that says what went wrong. */
+  quiet?: boolean;
   onPick: (files: File[]) => void;
 }) {
   return (
@@ -134,14 +137,16 @@ export function Pick({
       className={
         act
           ? "ui-actions-row__item ui-file-trigger hv-pick"
-          : `button button--${main ? "primary" : "secondary"} button--big ui-file-trigger hv-pick`
+          : quiet
+            ? "button ui-file-trigger hv-pick"
+            : `button button--${main ? "primary" : "secondary"} button--big ui-file-trigger hv-pick`
       }
       data-off={input.disabled || undefined}
     >
       {act && input.multiple === undefined ? (
         <RefreshCw aria-hidden />
       ) : (
-        <Upload aria-hidden />
+        !quiet && <Upload aria-hidden />
       )}
       <span aria-hidden>{children}</span>
       <input
@@ -248,7 +253,7 @@ export function BarnTask({
       unsaved={changed}
       onClose={onClose}
       footer={
-        <div className="hv-foot">
+        <div className="hone-desk hv-foot">
           <Button
             type="submit"
             form={form}
@@ -277,7 +282,7 @@ export function BarnTask({
     >
       <Form
         id={form}
-        className="hv-barn"
+        className="hone-desk hv-barn"
         onSubmit={(event) => {
           event.preventDefault();
           if (changed || !draft.recording)
@@ -354,7 +359,7 @@ export function Align({
   goalie: boolean;
   onPick: (files: File[]) => void;
   onRemove: () => void;
-  /** What went wrong, and the main button. */
+  /** The main button. */
   children: ReactNode;
 }) {
   const when = whenOf(target, draft);
@@ -398,56 +403,56 @@ export function Align({
           },
         ]}
       />
-      <div className="hv-offset">
-        <Button aria-label="1 second earlier" onClick={() => move(-1)}>
-          <Minus aria-hidden />
-        </Button>
-        <span className="hv-offset__n">
-          <input
-            id={own}
-            type="number"
-            aria-label="Offset (seconds)"
-            min={-1800}
-            step={1}
-            required
-            value={source.offset}
-            onChange={(e) => change({ offset: e.currentTarget.value })}
-          />
-          <b aria-hidden>s</b>
-        </span>
-        <Button aria-label="1 second later" onClick={() => move(1)}>
-          <Plus aria-hidden />
-        </Button>
-        <label htmlFor={own}>
-          {start < 0 ? "from" : "after"}{" "}
-          {startsAt === undefined ? "the start" : clock(startsAt)}
-        </label>
-      </div>
-      <div className="hv-camera">
-        {goalie && (
-          <Segmented
-            label="Camera"
-            hideLabel
-            value={source.angle}
-            options={[
-              { value: "rink", label: angleName.rink },
-              { value: "goalie", label: angleName.goalie },
-            ]}
-            onValueChange={(angle) =>
-              edit(withAngle(draft, source, angle as Source["angle"], first))
-            }
-          />
-        )}
-        {source.angle === "rink" && (
-          <Switch
-            label="LiveBarn Pano"
-            checked={!!source.panorama}
-            onCheckedChange={(panorama) => change({ panorama })}
-          />
-        )}
-      </div>
-      <div className="hv-go">
+      <div className="hv-set">
+        <div className="hv-offset">
+          <Button aria-label="1 second earlier" onClick={() => move(-1)}>
+            <Minus aria-hidden />
+          </Button>
+          <span className="hv-offset__n">
+            <input
+              id={own}
+              type="number"
+              aria-label="Offset (seconds)"
+              min={-1800}
+              step={1}
+              required
+              value={source.offset}
+              onChange={(e) => change({ offset: e.currentTarget.value })}
+            />
+            <b aria-hidden>s</b>
+          </span>
+          <Button aria-label="1 second later" onClick={() => move(1)}>
+            <Plus aria-hidden />
+          </Button>
+          <label htmlFor={own}>
+            {start < 0 ? "from" : "after"}{" "}
+            {startsAt === undefined ? "the start" : clock(startsAt)}
+          </label>
+        </div>
         {children}
+        <div className="hv-camera">
+          {goalie && (
+            <Segmented
+              label="Camera"
+              hideLabel
+              value={source.angle}
+              options={[
+                { value: "rink", label: angleName.rink },
+                { value: "goalie", label: angleName.goalie },
+              ]}
+              onValueChange={(angle) =>
+                edit(withAngle(draft, source, angle as Source["angle"], first))
+              }
+            />
+          )}
+          {source.angle === "rink" && (
+            <Switch
+              label="LiveBarn Pano"
+              checked={!!source.panorama}
+              onCheckedChange={(panorama) => change({ panorama })}
+            />
+          )}
+        </div>
         <Actions>
           <Pick act onPick={onPick}>
             Replace
