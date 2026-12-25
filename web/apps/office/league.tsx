@@ -14,8 +14,8 @@ import {
   DISC_DECIDED,
   LEAGUE_NO_TEAM_LINKED,
   LEAGUE_UPDATE_ALL,
-  SYNC_NOW,
   LINK_A_TEAM,
+  SYNC_NOW,
 } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { Sign } from "../../shell/sign";

@@ -4,7 +4,7 @@ import { Ban, BookOpen, CalendarDays, Trophy, Users } from "lucide-react";
 import { useEffect } from "react";
 import { Button, Empty } from "../../../packages/ui/src";
 import { Chips } from "../../../packages/ui/src/chips";
-import { SYNC_NOW, MANAGERS_ONLY } from "../../../src/copy";
+import { MANAGERS_ONLY, SYNC_NOW } from "../../../src/copy";
 import { moment } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import type { SyncSource } from "../../../src/sync-history";

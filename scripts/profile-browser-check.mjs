@@ -3264,10 +3264,7 @@ try {
       await teams.waitFor();
       // The page speaks in tasks: no fetcher words, no run log, no quota.
       const leagueText = await page.locator("main").textContent();
-      assert.doesNotMatch(
-        leagueText,
-        /Fetch|Runs|Last sync|requests today/,
-      );
+      assert.doesNotMatch(leagueText, /Fetch|Runs|Last sync|requests today/);
       assert.equal((await page.getByText(/(^|· )Updated /).count()) > 0, true);
       // Sync now shows the cooldown refusal as it is.
       writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
