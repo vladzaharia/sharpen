@@ -1,19 +1,22 @@
-"""python -m label start | sample | freeze | sets | agree | remove-game, each with --folder."""
+"""python -m label start | sample | import | freeze | sets | items | agree | remove-game, each with --folder."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
-from . import sample, tasks
+from . import feed, sample, tasks
 from .server import Server
-from .store import ROLES, Store
+from .store import ROLES, USES, Store
 from .tasks import Record, Refused
 
 
 def _dots_agree(first: Record, second: Record) -> bool:
     """The same number of people, by kind. Where two dots sit is the finder's test, not this one."""
+    if first["dots"] is None or second["dots"] is None:
+        return first == second
     return sorted(d["who"] for d in first["dots"]) == sorted(d["who"] for d in second["dots"])
 
 
@@ -38,7 +41,7 @@ def _agree(store: Store) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="label")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("start", "sample", "freeze", "sets", "agree", "remove-game"):
+    for name in ("start", "sample", "import", "freeze", "sets", "items", "agree", "remove-game"):
         one = commands.add_parser(name)
         one.add_argument("--folder", type=Path, required=True)
         if name == "start":
@@ -47,8 +50,12 @@ def main() -> None:
             one.add_argument("--role", choices=ROLES, required=True)
             one.add_argument("--task", choices=tasks.ALL, action="append")
             one.add_argument("games", nargs="+")
-        if name == "remove-game":
+        if name in ("import", "remove-game"):
             one.add_argument("game")
+        if name == "import":
+            one.add_argument("batch", type=Path)
+        if name == "items":
+            one.add_argument("set")
     given = parser.parse_args()
     store = Store(given.folder)
     try:
@@ -64,6 +71,10 @@ def main() -> None:
                 server.server_close()
         elif given.command == "sample":
             print(f"{len(sample.sample(store))} items from four drawn games")
+        elif given.command == "import":
+            print(f"{feed.load(store, given.game, given.batch)} items added")
+        elif given.command == "items":
+            print(json.dumps(feed.questions(store, given.set)))
         elif given.command == "freeze":
             made = store.freeze(given.role, given.games, given.task or tasks.ALL)
             print(
@@ -71,8 +82,9 @@ def main() -> None:
             )
         elif given.command == "sets":
             for row in store.sets():
+                uses = ", ".join(f"{part} {n} of {USES}" for part, n in row["uses"].items())
                 print(
-                    f"{row['id']} {row['role']}: {row['items']} items, {row['removed']} removed, compared {row['uses']} times"
+                    f"{row['id']} {row['role']}: {row['items']} items, {row['removed']} removed, compared: {uses or 'never'}"
                 )
         elif given.command == "agree":
             _agree(store)

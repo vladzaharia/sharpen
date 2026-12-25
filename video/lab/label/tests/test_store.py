@@ -16,12 +16,16 @@ from label.tasks import Refused
 SMALL = (320, 134)
 
 
+def kept_out(folder: Path, new: bool) -> bool:
+    return True
+
+
 class Folder(unittest.TestCase):
     def setUp(self) -> None:
         place = tempfile.TemporaryDirectory()
         self.addCleanup(place.cleanup)
         self.root = Path(place.name).resolve() / "lab"
-        self.store = Store(self.root)
+        self.store = Store(self.root, kept_out)
         self.addCleanup(self.store.close)
 
     def game(self, name: str = "game-7731", count: int = 3) -> list[str]:
@@ -109,10 +113,28 @@ class AnswersTest(Folder):
             tasks.check(tasks.NUMBER, {"number": "07", "color": None}, size)["number"], "07"
         )
 
+    def test_empty_ice_and_an_unclear_picture_are_answers(self) -> None:
+        for value in ({"dots": []}, {"dots": None}):
+            self.assertEqual(tasks.check(tasks.DOTS, value, (100, 100)), value)
+
     def test_the_folder_must_be_outside_a_repository(self) -> None:
         (self.root / ".git").mkdir()
         with self.assertRaises(Refused):
-            Store(self.root / "inside")
+            Store(self.root / "inside", kept_out)
+
+    def test_the_folder_must_be_kept_out_of_backups(self) -> None:
+        asked = []
+
+        def included(folder: Path, new: bool) -> bool:
+            asked.append((folder, new))
+            return False
+
+        other = self.root.parent / "other"
+        for folder in (self.root, other):
+            with self.assertRaises(Refused):
+                Store(folder, included)
+        self.assertEqual(asked, [(self.root, False), (other, True)])
+        self.assertEqual(list(other.iterdir()), [])
 
 
 class PracticeTest(Folder):
@@ -204,6 +226,45 @@ class SetsTest(Folder):
         with self.assertRaises(Refused):
             self.store.read_set(made["id"])
 
+    def test_the_same_game_typed_twice_is_one_game(self) -> None:
+        self.answered("one")
+        self.assertEqual(self.store.freeze("final", ["one", "one"])["items"], 2)
+
+    def test_an_unseen_game_is_never_trained_on(self) -> None:
+        film = self.store.add_film("away")
+        picture = self.store.add_picture(film, b"\xff\xd8", SMALL)
+        item = self.store.add_item(
+            film, "a" * 32, tasks.NUMBER, {"pictures": [picture]}, lines=["unseen-rink"]
+        )
+        self.store.answer(item, "AB", 1, said("17"))
+        with self.assertRaises(Refused):
+            self.store.freeze("training", ["away"])
+        self.store.freeze("final", ["away"])
+
+    def test_uses_are_counted_by_the_games_inside(self) -> None:
+        self.answered("one")
+        self.answered("two")
+        first = self.store.freeze("final", ["one"])["id"]
+        self.store.add_comparison(first, "numbers", "a", "b", {})
+        self.answered("one", 1)
+        again = self.store.freeze("final", ["one", "two"])["id"]
+        other = self.store.freeze("final", ["two"])["id"]
+        self.assertEqual([self.store.uses(s, "numbers") for s in (first, again, other)], [1, 1, 0])
+        self.assertEqual(self.store.uses(again, "finder"), 0)
+
+    def test_a_version_says_what_it_was_trained_on(self) -> None:
+        answers = {self.answered("one")[0]: said("17")}
+        self.answered("two")
+        held = self.store.freeze("final", ["one"])["id"]
+        learned = self.store.freeze("training", ["two"])["id"]
+        for trained in ([held], [learned, held], ["nothing"]):
+            with self.assertRaises(Refused):
+                self.store.add_version("new", "numbers", answers, trained)
+        self.store.add_version("new", "numbers", answers, [learned])
+        self.assertEqual(self.store.trained("new"), [learned])
+        with self.assertRaises(Refused):
+            self.store.add_version("new", "numbers", answers, [])
+
 
 class RemovalTest(Folder):
     def fill(self) -> tuple[list[str], list[str]]:
@@ -215,7 +276,7 @@ class RemovalTest(Folder):
             both.append(items)
         self.store.freeze("final", ["game-7731", "game-8842"])
         self.store.add_version(
-            "old", "numbers", {i: {"number": "17", "color": None} for i in both[0] + both[1]}
+            "old", "numbers", {i: {"number": "17", "color": None} for i in both[0] + both[1]}, ()
         )
         return both[0], both[1]
 

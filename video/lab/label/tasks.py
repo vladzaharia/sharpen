@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 Record = dict[str, Any]
@@ -44,6 +44,16 @@ MARK_NAMES = (
     ),
 )
 _MOST_DOTS = 60
+_MOST_LOOKS, _MOST_EVERY, _QUESTION = 12, 30, 80
+# All the page may be told, by task. A model's guess is none of it.
+_ASKS = {
+    NUMBER: {"pictures"},
+    DOTS: {"pictures"},
+    FOLLOW: {"pictures", "every", "start"},
+    SAME: {"pictures", "every", "split", "rings"},
+    ANSWERABLE: {"pictures", "every", "question"},
+    MARKS: {"pictures"},
+}
 
 
 class Refused(ValueError):
@@ -95,6 +105,8 @@ def check(task: str, value: object, size: tuple[int, int]) -> Record:
         }
     if task == DOTS:
         dots = exact(value, {"dots"})["dots"]
+        if dots is None:  # Nobody can tell from this picture.
+            return {"dots": None}
         if not isinstance(dots, list) or len(dots) > _MOST_DOTS:
             raise Refused("dots")
         return {
@@ -116,6 +128,49 @@ def check(task: str, value: object, size: tuple[int, int]) -> Record:
         marks = exact(exact(value, {"marks"})["marks"], set(MARK_NAMES))
         return {"marks": {k: None if p is None else _point(p, size) for k, p in marks.items()}}
     raise Refused("task")
+
+
+def _whole(value: object, low: int, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise Refused("whole number")
+    return value
+
+
+def check_ask(task: str, ask: object, sizes: Mapping[str, tuple[int, int]]) -> None:
+    """Refuses a question the page cannot show, or one that carries more than it needs."""
+    if not isinstance(ask, dict):
+        raise Refused("ask")
+    # How near a click must be, for practice.
+    got = exact({k: v for k, v in ask.items() if k != "reach"}, _ASKS[task])
+    if "reach" in ask:
+        number(ask["reach"], 0, 1000)
+    pictures = got["pictures"]
+    if not isinstance(pictures, list) or not all(isinstance(p, str) for p in pictures):
+        raise Refused("pictures")
+    if not set(pictures) <= set(sizes):
+        raise Refused("picture of another film")
+    count = len(pictures)
+    every = _whole(got.get("every", 1), 1, _MOST_EVERY)
+    if task in (DOTS, MARKS):
+        _whole(count, 1, 1)
+    elif task == NUMBER:
+        _whole(count, 1, _MOST_LOOKS)
+    elif task == FOLLOW:
+        _whole(count, SECONDS * every + 1, SECONDS * every + 1)
+        _point(got["start"], sizes[pictures[0]])
+    else:
+        _whole(count, 1 if task == ANSWERABLE else 2, SECONDS * every + 1)
+    if task == SAME:
+        _whole(got["split"], 1, count - 1)
+        rings = got["rings"]
+        if not isinstance(rings, list) or len(rings) != count:
+            raise Refused("rings")
+        for ring, picture in zip(rings, pictures, strict=True):
+            _point(ring, sizes[picture])
+    if task == ANSWERABLE:
+        text = got["question"]
+        if not isinstance(text, str) or not text.isprintable() or not 1 <= len(text) <= _QUESTION:
+            raise Refused("question")
 
 
 def _near(a: list[float] | None, b: list[float] | None, reach: float) -> bool:
@@ -145,7 +200,7 @@ def pairs(left: int, right: int, fits: Callable[[int, int], bool]) -> dict[int, 
 def mark(task: str, value: Record, known: Record, reach: float) -> tuple[int, int]:
     """Practice only: how much is right, out of how much."""
     if task == DOTS:
-        said, true = value["dots"], known["dots"]
+        said, true = value["dots"] or [], known["dots"]
         hits = pairs(
             len(true),
             len(said),
