@@ -52,9 +52,9 @@ class Drawn:
             looks.append((m / 10, spots))
         return looks, places, paths
 
-    def solve(self, closed=(), links=()):
+    def solve(self, closed=()):
         looks, places, paths = self.record()
-        made, rows = solver.shifts(looks, places, paths, self.reads, LENGTH, WIDTH, closed, links)
+        made, rows = solver.shifts(looks, places, paths, self.reads, LENGTH, WIDTH, closed)
         head = {
             "rink": {"length": LENGTH, "width": WIDTH},
             "parts": {k: {"files": 1} for k in ("paths", "shifts")},
@@ -260,18 +260,6 @@ class ShiftsTest(unittest.TestCase):
         made, rows = solver.shifts(looks, places, paths, {}, LENGTH, WIDTH)
         self.assertEqual([(r.path, r.number, r.color) for r in rows], [(1, 17, 3)])
         self.assertEqual(len(made), 1)
-
-    def test_the_follower_ties_two_paths(self):
-        """Two who could be either: what the follower saw decides."""
-        for told in (2, 3):
-            drawn = Drawn()
-            drawn.path(1, "a", 0, line((60, 0), (100, 40), 80), [(range(10, 60, 2), 9)])
-            drawn.path(2, "a", 95, line((108, 38), (150, 20), 100))
-            drawn.path(3, "a", 95, line((102, 48), (110, 80), 100))
-            made, rows = drawn.solve(links=[(1, told, 95), (1, 5 - told, 5)])
-            said = carry(None, made, rows)
-            self.assertEqual(said.at(told, 15).number, 9)
-            self.assertIsNone(said.at(5 - told, 15).number)
 
 
 if __name__ == "__main__":

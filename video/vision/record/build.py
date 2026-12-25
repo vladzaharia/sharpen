@@ -16,7 +16,7 @@ from .carry import NumberRow
 from .form import RATE, Head, Made, PathMinute, PathRow, RinkForm, made, pack, read_maps
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
-from .shifts import Links, shifts
+from .shifts import shifts
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
 Reads = dict[int, list[tuple[float, int]]]  # Path to (film seconds, number read).
@@ -62,16 +62,14 @@ def build(
     hints: Hints,
     reads: Reads,
     closed: Collection[int] = (),
-    links: Links = (),
 ) -> tuple[Head, list[NumberRow]]:
     """Writes folder/record; the head comes last, so no head means no record.
 
     reads are every number reading, for the shifts, and are never written. closed
-    are the paths of forgotten players: no number may reach them. links are the
-    follower's own chances that one path goes on with another.
+    are the paths of forgotten players: no number may reach them.
     """
     seconds = ceil(index["seconds"])
-    looks, links = read_maps(index, folder), list(links)
+    looks = read_maps(index, folder)
     moments = solve(looks, rink, seconds)
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
@@ -92,9 +90,9 @@ def build(
     paths = _paths(places)
     write("paths", [paths], after)
     length, width = rink.sheet.length, rink.sheet.width
-    whole, numbers = shifts(looks, places, paths, reads, length, width, closed, links)
+    whole, numbers = shifts(looks, places, paths, reads, length, width, closed)
     # Other readings, or somebody forgotten, make other shifts of the same paths.
-    asked = json.dumps([sorted(reads.items()), sorted(closed), sorted(links)])
+    asked = json.dumps([sorted(reads.items()), sorted(closed)])
     told = hashlib.sha256(asked.encode()).hexdigest()[:12]
     write("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told)
     camera = rink.camera

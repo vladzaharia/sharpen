@@ -31,8 +31,6 @@ from .form import MINUTE, RATE, Fill, Kind, Look, PathMinute, PathRow, Shift, Si
 type Floats = NDArray[np.float64]
 # Path to its readings: film seconds and the number, believed or not.
 type Reads = Mapping[int, Iterable[tuple[float, int]]]
-# Path, the path that may go on, and the follower's chance of 100.
-type Links = Iterable[tuple[int, int, int]]
 type Name = tuple[Side, int | None]
 
 STEP = 3.2  # Feet in a tenth of a second. Nobody skates faster.
@@ -45,7 +43,6 @@ _LOOSE, _FAR = 6.0, 0.15  # A box at a path's end may be well off: how far, how 
 _SHORT, _SHARE, _LONG, _LONGEST = 1.8, 0.75, 12.0, 60.0
 # Natural log odds. A path goes on over a meeting, or the two trade there.
 _KEEP, _TRADE, _OTHER, _VEER = 2.2, 2.7, 4.5, 2.0
-_TOLD = 0.5  # How much the follower's own chance counts beside ours.
 # Leaving in open ice; stepping on there or at a door, a square foot and second.
 _LOST, _GUESS, _DOOR = 0.01, 1e-6, 3e-4
 _MOST, _WIDE = 12, 14.0  # Ways kept for an end, and how much worse than the best.
@@ -337,7 +334,6 @@ class _Net:
         row: Row,
         doors: Doors,
         end: int,
-        links: Links,
         seed: int,
     ) -> None:
         self.pieces, self.row, self.size = pieces, row, len(pieces)
@@ -365,7 +361,6 @@ class _Net:
         self.cost: list[dict[int, float]] = [{} for _ in range(size)]
         if size:
             self._ways(walks, end)
-            self._told(walks, links)
             self._thin()
         self.next, self.back = [-1] * size, [-1] * size
         self.head, self.tail = self.evidence.copy(), self.evidence.copy()
@@ -423,19 +418,6 @@ class _Net:
             good = goes | (cost < self.end[i] + begin[j] + 5)
             self.cost[i] = dict(zip(j[good].tolist(), cost[good].tolist(), strict=True))
 
-    def _told(self, walks: list[Walk], links: Links) -> None:
-        """What the follower says of two ends: it saw the pictures."""
-        pieces = self.pieces
-        head = {pieces[k].walk: k for k in reversed(range(self.size))}
-        tail = {p.walk: k for k, p in enumerate(pieces)}
-        index = {w.id: k for k, w in enumerate(walks)}
-        for a, b, sure in links:
-            i, j = tail.get(index.get(a, -1)), head.get(index.get(b, -1))
-            if i is None or j is None or pieces[j].on <= pieces[i].off:
-                continue
-            told = self.end[i] + self.begin[j] - math.log(sure / (100 - sure))
-            self.cost[i][j] = _TOLD * told + (1 - _TOLD) * self.cost[i].get(j, told)
-
     def _thin(self) -> None:
         """Only ways that stand a chance, for their end and for their start."""
         real = np.array([n is not None for _, n in self.row.ids])
@@ -467,9 +449,7 @@ class _Net:
 
     def name(self, v: Floats) -> float:
         """The cost of all this being one person."""
-        q = v + self.row.prior
-        most = q.max()
-        return -float(most + math.log(np.exp(q - most).sum()))
+        return -float(np.logaddexp.reduce(v + self.row.prior))
 
     def chain(self, k: int) -> list[int]:
         while self.back[k] >= 0:
@@ -922,7 +902,6 @@ def solve(
     seconds: float,
     length: float,
     width: float,
-    links: Links = (),
     seed: int = 1,
 ) -> tuple[list[Shift], list[int | None]]:
     """The shifts by the moment they begin, and the number of each."""
@@ -930,7 +909,7 @@ def solve(
     end = math.ceil(seconds * RATE)
     row, doors = _roster(walks), Doors(walks, end, length, width)
     pieces = _pieces(walks, meetings)
-    net = _Net(walks, pieces, row, doors, end, links, seed)
+    net = _Net(walks, pieces, row, doors, end, seed)
     chains, who, same = net.solve()
     chains = [part for c in chains for part in _whole(c, pieces, length, width)]
     names, busy = _names(chains, net, walks, who)
@@ -1104,7 +1083,6 @@ def shifts(
     length: float,
     width: float,
     closed: Collection[int] = (),
-    links: Links = (),
 ) -> tuple[list[Shift], list[NumberRow]]:
     """The part `shifts` of a record, and the rows of `hone_paths`: a row a stretch.
 
@@ -1115,5 +1093,5 @@ def shifts(
     reads = {id: list(some) for id, some in reads.items() if id not in closed}
     walks = _walks(places, paths, reads, closed)
     met = meetings(looks, {w.id for w in walks})
-    made, numbers = solve(walks, met, len(places) * MINUTE / RATE, length, width, links)
+    made, numbers = solve(walks, met, len(places) * MINUTE / RATE, length, width)
     return made, _rows(made, numbers, reads, looks)
