@@ -286,8 +286,7 @@
   }
   /* Where the head is narrow two buttons stand under the name and the facts. */
   @media (max-width: 47.99em) {
-    .office-season__page
-      .ui-band__field:has(.office-season__do > :nth-child(2)) {
+    .office-season__page .ui-band__field:has(.office-season__do[data-step]) {
       flex-wrap: wrap;
       & > .ui-climb {
         flex: 1 1 calc(100% - 4rem);

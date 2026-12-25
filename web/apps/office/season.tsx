@@ -251,7 +251,10 @@ function Season({
           .filter(Boolean)
           .join(" · ")}
         action={
-          <div className="office-season__do">
+          <div
+            className="office-season__do"
+            data-step={primary ? true : undefined}
+          >
             {!deleted && (
               <Menu
                 label="More"
