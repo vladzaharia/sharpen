@@ -300,6 +300,7 @@ export const ACTIONS = {
   approvesub: ["Approve", "main"],
   giveto: ["Give it", "main"],
   rally: ["Open in Rally", "plain"],
+  moveplayers: ["Move players in Rally", "plain"],
   askdone: ["Done", "yes"],
   askno: ["Dismiss", "plain"],
   accept: [JOIN_ACCEPT, "yes"],

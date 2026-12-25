@@ -234,7 +234,7 @@ describe("Manage game on a game that was called off", () => {
     expect(panel).toContain("Cancelled");
     expect(panel).toContain("Restore game");
     expect(panel).toContain("Rally");
-    expect(panel).not.toContain(`tm:game:${id}:lineup`);
+    expect(panel).not.toContain(`tm:game:${id}:part`);
     const ask = text(await send(click(`tm:game:${id}:restore`)));
     expect(ask).toContain("restore-confirm");
     expect(ask).toContain("Keep cancelled");
@@ -260,8 +260,8 @@ describe("Manage game on a game that was called off", () => {
   });
 });
 
-describe("the Game and Lineup tabs", () => {
-  it("count the lineup shape with real plurals, and the Lineup tab shows the published emoji once the lineup is out", async () => {
+describe("the Game part", () => {
+  it("counts the lineup shape with real plurals, and lists the parts of the game", async () => {
     await seed();
     const id = await game();
     await inServer((sql) =>
@@ -272,8 +272,8 @@ describe("the Game and Lineup tabs", () => {
     const tab = text(await send(click(`tm:game:${id}:game`)));
     expect(tab).toMatch(/\d forward lines?/);
     expect(tab).toMatch(/\d D pairs?/);
-    expect(tab).toContain(`tm:game:${id}:lineup"`);
-    expect(tab).not.toContain(`tm:game:${id}:lineup:out`);
+    expect(tab).toContain(`tm:game:${id}:part"`);
+    expect(tab).toContain('"value":"lines"');
   });
 });
 
@@ -777,8 +777,18 @@ describe("After tab", () => {
     const walk = (node: unknown) => {
       if (Array.isArray(node)) return node.forEach(walk);
       if (node && typeof node === "object") {
-        const value = node as { type?: number; options?: never };
-        if (value.type === 3 && value.options) selects.push(value as never);
+        const value = node as {
+          type?: number;
+          options?: never;
+          custom_id?: string;
+        };
+        // The list of the game's parts is under every one.
+        if (
+          value.type === 3 &&
+          value.options &&
+          !value.custom_id?.endsWith(":part")
+        )
+          selects.push(value as never);
         Object.values(node).forEach(walk);
       }
     };

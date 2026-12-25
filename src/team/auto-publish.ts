@@ -1,8 +1,8 @@
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { publishLineup } from "./captain/lineup";
 import type { CardGame } from "./card";
 import { GAME_SQL } from "./card";
-import { publishLineup } from "./manage-discord";
 import { gameSeasonStarted } from "./posts";
 import { ensureRoster, readRoster } from "./roster";
 import { gameSettings } from "./settings";

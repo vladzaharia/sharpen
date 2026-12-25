@@ -2262,3 +2262,51 @@ export const captainWords = {
         ? `${who[0]} is reminded`
         : `${who.length} players are reminded`,
 };
+
+/** A game's lines, as its Captain reads and changes them in Discord. */
+export const lineWords = {
+  ready: (day: string) => `The lines for ${day} are ready to send`,
+  nobody: (day: string) => `Nobody is in for ${day} yet`,
+  sent: (day: string, where: string) =>
+    `The lines for ${day} ${where ? `are in ${where}` : "are sent"}`,
+  closed: (day: string) => `The lines for ${day}`,
+  unsent: (count: number) =>
+    count === 1 ? "1 change is not sent" : `${count} changes are not sent`,
+  unapproved: (who: string) =>
+    `${who} is not approved yet. Send the lines anyway?`,
+  open: (count: number) => `${count} things open. Send the lines anyway?`,
+  anyway: "Send the lines anyway?",
+  approval: "The league approves a sub before the game",
+  approve: (who: string) => `Approve ${who}`,
+  rebuild: (swaps: number) =>
+    `Rebuild the lines?${swaps ? ` Your ${swaps === 1 ? "swap is" : `${swaps} swaps are`} lost` : ""}`,
+  send: "Send the lines",
+  sendChanges: "Send the changes",
+  defense: "Defense",
+  goalie: "Goalie",
+  backup: "Backup goalie",
+  spare: "Spare",
+  scratch: "Not playing",
+  unplaced: "Not placed",
+  openSpot: "Open",
+  second: "Second choice",
+  on: (who: string, position: string) => `${who} on ${position}`,
+  swapTitle: "Swap two",
+  take: "Take",
+  swapWith: "Swap with",
+  swapped: (one: string, two: string) => `${one} and ${two} are swapped`,
+  moved: (who: string, where: string) => `${who} moved to ${where}`,
+  out: (who: string) => `${who} is not playing`,
+  pick: "Choose two different places",
+  over: (count: number, limit: number) =>
+    `${count} more than the ${limit} allowed`,
+  takeOut: (who: string) => `Take ${who} out`,
+  takenOut: (who: string) => `${who} taken out`,
+  delivered: "The lines are sent",
+  updated: "The changes are sent",
+  same: "Already sent",
+  rebuilt: "The lines are rebuilt",
+  changedBy: (who?: string) =>
+    who ? `${who} changed the lines` : "The lines changed",
+  approved: (who: string) => `${who} is approved`,
+};
