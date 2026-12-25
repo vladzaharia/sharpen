@@ -202,20 +202,23 @@ final class RailSpaceTests: XCTestCase {
     }
 
     @MainActor
-    func testKeyboardFrameFollowsFoldsZoomAndDismissal() async throws {
+    func testKeyboardFrameFollowsFoldsZoomAndDismissal() throws {
         let (view, height, web, edges) = editingView(frame: display, keyboard: 372)
         // The initial blank document exercises the isolated client script
         // without loading a page or depending on a network or server.
-        func expectFrame(_ expected: Bool, zoom: String = "", line: UInt = #line) async throws {
-            let values =
-                try await web.evaluateJavaScript(
-                    """
-                    ({
-                        frame: document.documentElement.hasAttribute('data-sharpen-keyboard-frame'),
-                        zoomed: document.documentElement.hasAttribute('data-sharpen-keyboard-zoomed'),
-                        scale: document.documentElement.style.getPropertyValue('--sharpen-keyboard-scale')
-                    })
-                    """) as? [String: Any]
+        func expectFrame(_ expected: Bool, zoom: String = "", line: UInt = #line) throws {
+            var answer: Result<Any, any Error>?
+            web.evaluateJavaScript(
+                """
+                ({
+                    frame: document.documentElement.hasAttribute('data-sharpen-keyboard-frame'),
+                    zoomed: document.documentElement.hasAttribute('data-sharpen-keyboard-zoomed'),
+                    scale: document.documentElement.style.getPropertyValue('--sharpen-keyboard-scale')
+                })
+                """, in: nil, in: .page
+            ) { answer = $0 }
+            try until("The page never answered") { answer != nil }
+            let values = try answer?.get() as? [String: Any]
             XCTAssertEqual(values?["frame"] as? Bool, expected, line: line)
             XCTAssertEqual(values?["zoomed"] as? Bool, !zoom.isEmpty, line: line)
             XCTAssertEqual(values?["scale"] as? String, zoom, line: line)
@@ -223,18 +226,18 @@ final class RailSpaceTests: XCTestCase {
         view.layoutIfNeeded()
         edges.document(eligible: false)
         edges.update(force: true)
-        try await expectFrame(false)
+        try expectFrame(false)
         edges.document(eligible: true)
         edges.update(force: true)
         XCTAssertEqual(web.frame.maxY, 306)
-        try await expectFrame(true)
+        try expectFrame(true)
 
         view.frame.size = CGSize(width: 951, height: 669)
         height.constant = 332
         view.layoutIfNeeded()
         edges.update()
         XCTAssertEqual(web.frame.maxY, 337)
-        try await expectFrame(true)
+        try expectFrame(true)
         let scroll = web.scrollView
         scroll.minimumZoomScale = 1
         scroll.maximumZoomScale = 3
@@ -243,24 +246,24 @@ final class RailSpaceTests: XCTestCase {
             scroll.delegate?.scrollViewDidEndZooming?(scroll, with: nil, atScale: scale)
         }
         pinch(2)
-        try await expectFrame(true, zoom: "2")
+        try expectFrame(true, zoom: "2")
         pinch(1)
-        try await expectFrame(true)
+        try expectFrame(true)
 
         view.frame = display
         height.constant = 372
         view.layoutIfNeeded()
         edges.update()
         XCTAssertEqual(web.frame.maxY, 306)
-        try await expectFrame(true)
+        try expectFrame(true)
         pinch(1.25)
-        try await expectFrame(true, zoom: "1.25")
+        try expectFrame(true, zoom: "1.25")
         height.constant = 0
         view.setNeedsLayout()
         view.layoutIfNeeded()
         edges.update()
         XCTAssertEqual(web.frame.maxY, display.maxY)
-        try await expectFrame(false)
+        try expectFrame(false)
     }
 
     func testConservativeFallbackWhenSpaceIsFragmentedOrUnreported() {

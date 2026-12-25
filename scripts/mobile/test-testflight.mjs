@@ -151,7 +151,7 @@ for (const app of ["Stride", "Rally"]) {
     assert.ok(
       text.includes(
         app === "Stride"
-          ? "Settings. In Travel times"
+          ? "Settings. In Trip settings"
           : "Settings. In Calendar sync",
       ),
     );
@@ -272,7 +272,7 @@ test("Play instructions fit each listing and use the controls in the installed a
     assert.ok(
       text.includes(
         app === "Stride"
-          ? "Settings → Travel times"
+          ? "Settings → Trip settings"
           : "Settings → Calendar sync",
       ),
     );
@@ -411,7 +411,7 @@ test("Android notes feature both products and the installation link", () => {
     "Rally",
     "F-Droid",
     "1003",
-    "Settings → Travel times",
+    "Settings → Trip settings",
     "Settings → Calendar sync",
   ])
     assert.ok(notes.includes(part));

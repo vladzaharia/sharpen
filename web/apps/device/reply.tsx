@@ -1,4 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { fixtureKey, gameKey, replyKey } from "../../../src/mobile/model";
 import { playerPaths } from "../../routes";
 import { Button, Notice, Pending } from "../../ui";
@@ -23,10 +24,13 @@ export function AlertReply({
   row,
   disabled,
   respond,
+  answers,
 }: {
   row: PlayerGameRow;
   disabled: boolean;
   respond: (answer: AnswerStatus, expectedFixture: string) => Promise<void>;
+  /** The page's own three answers: what an old reminder leaves to choose from. */
+  answers: ReactNode;
 }) {
   const { answer, check } = useSearch({ strict: false });
   const navigate = useNavigate();
@@ -54,30 +58,36 @@ export function AlertReply({
     row.state === "scheduled" &&
     (!row.mine || row.reconfirm) &&
     check === replyKey(phone.agenda.scope, row);
-  return (
-    <div className="stack">
-      {current && plan ? (
-        <b>{planLabel(plan)}</b>
-      ) : (
+  if (!current || !plan)
+    return (
+      <div className="stack">
         <Notice tone="warning">
           This reminder is out of date. Review the game.
         </Notice>
-      )}
-      <div className="actions">
-        {current && (
-          <Button
-            disabled={disabled}
-            variant="primary"
-            onClick={() => {
-              dismiss();
-              void respond(answer, fixtureKey(row));
-            }}
-          >
-            Confirm {ANSWER_WORDS[answer]}
+        {answers}
+        <div className="actions">
+          <Button disabled={disabled} onClick={dismiss}>
+            Dismiss
           </Button>
-        )}
+        </div>
+      </div>
+    );
+  return (
+    <div className="stack">
+      <b>{planLabel(plan)}</b>
+      <div className="actions">
+        <Button
+          disabled={disabled}
+          variant="primary"
+          onClick={() => {
+            dismiss();
+            void respond(answer, fixtureKey(row));
+          }}
+        >
+          Confirm {ANSWER_WORDS[answer]}
+        </Button>
         <Button disabled={disabled} onClick={dismiss}>
-          {current ? "Cancel" : "Dismiss"}
+          Cancel
         </Button>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect } from "react";
 import { Failure } from "../../../packages/ui/src";
 import { SUB_REQUESTS } from "../../../src/copy";
@@ -11,6 +11,7 @@ import { playerPaths } from "../../routes";
 import { BlockedPeople, useBlockedCount } from "../../shell/account/block";
 import { needsSignal } from "../../shell/account/phone";
 import { SideLink, type SideProps, useSide } from "../../shell/area";
+import { useLinking } from "../../shell/linking";
 import { Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
@@ -175,7 +176,8 @@ function TeamCredits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
 /** The old address: the same settings, beside the first page. While a sign-in is being linked
  * the person stands here, and the frame draws the account over the first page. */
 export function SettingsPage() {
-  const linking = useRouterState({ select: (s) => s.location.state.linking });
+  const linking = useLinking(playerPaths.settings);
+  if (linking === undefined) return null;
   return linking ? <HomePage /> : <Elsewhere />;
 }
 

@@ -826,7 +826,7 @@ async function gameDay(t) {
   await page.goto(url("/settings"));
   await page.getByRole("link", { name: "Trips and alarms" }).click();
   await page.waitForURL((to) => to.searchParams.get("side") === "trips");
-  await page.getByRole("button", { name: /^Travel times/ }).waitFor();
+  await page.getByRole("link", { name: /^Trip settings/ }).waitFor();
   await page.goto(url("/games/g1"));
   // The trip is followed and opened from the game's details.
   await button(page, "Details").click();
@@ -1305,9 +1305,12 @@ async function savedCopy(options) {
       .getByRole("link", { name: "Open game" })
       .waitFor();
     await page.goto(`${url("/settings")}&preference=device`);
-    await page.getByRole("list", { name: "On this device" }).waitFor();
+    // An address of a removed part leads to the settings that hold it now.
+    await page
+      .getByRole("heading", { name: "Trip settings", exact: true })
+      .waitFor({ timeout: 8000 });
     // The phone has said nothing about itself, so no control of its own shows.
-    assert.equal(await button(page, "Phone features").count(), 0);
+    assert.equal(await toggle(page, "Update in the background").count(), 0);
     await quiet("phone features");
     await snap(t, "offline-features");
     await openTrip(page);
@@ -1331,8 +1334,8 @@ async function savedCopy(options) {
 /** The settings' trips open as a list, and the usual times are one of its rows. */
 async function travelTimes(page) {
   await page.getByRole("link", { name: "Trips and alarms" }).click();
-  await page.getByRole("button", { name: /^Travel times/ }).click();
-  await page.getByRole("form", { name: "Travel times" }).waitFor();
+  await page.getByRole("link", { name: /^Trip settings/ }).click();
+  await page.getByRole("heading", { name: "Travel times" }).waitFor();
 }
 
 export default async function run(options) {
@@ -1369,9 +1372,8 @@ export default async function run(options) {
         await button(t.page, "Add email").waitFor();
         await button(t.page, "Link Google").waitFor();
         await t.page.goto(trips);
-        // The address of the times opens them again, with Save below the form.
-        await t.page.getByRole("form", { name: "Travel times" }).waitFor();
-        await button(t.page, "Save times").waitFor();
+        // The address of the times opens them again.
+        await t.page.getByRole("heading", { name: "Travel times" }).waitFor();
         const reads = t.state.tripReads ?? 0;
         await openTrip(t.page);
         await time(t.page, "Leave", "6:15 PM");

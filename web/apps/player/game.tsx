@@ -187,7 +187,7 @@ function Sheets({ played }: { played: boolean }) {
       ) : null;
     case "note":
       return team && data.game.mine ? (
-        <NoteModal row={data.game} onClose={detail.close} />
+        <NoteModal row={data.game} onClose={detail.close} addressed />
       ) : null;
     default:
       return null;
