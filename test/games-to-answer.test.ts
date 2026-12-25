@@ -188,4 +188,62 @@ describe("games to answer", () => {
     expect(message).not.toContain("**Owls**");
     expect(message).not.toContain("long club name");
   });
+
+  it("shows nothing of a club somebody left, on a press and on an edit nobody asked for", async () => {
+    await seed({ t1: "ice owls", t2: "barn owls" });
+    await game("g1", "t1", now() + 3 * DAY);
+    await game("h1", "t2", now() + 4 * DAY, {
+      opponent: "secret rivals",
+      rink: "secret rink",
+    });
+    await asked("g1", "m1");
+    await asked("h1", "m1");
+    await answer("g1", "me", "in");
+    held[ME] = [ROLE.t1];
+    const sent = await inServer((core, sql) => {
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE discord_id = ?",
+        JSON.stringify([ROLE.t1]),
+        ME,
+      );
+      planNotices(core, now());
+      const id = sql
+        .exec<{ id: string }>(
+          "SELECT id FROM notices WHERE substr(id, 1, 8) = 'answers:'",
+        )
+        .one().id;
+      noticeReady(core, id);
+      return String(
+        sql.exec("SELECT message FROM notices WHERE id = ?", id).one().message,
+      );
+    });
+    const pressed = await press(ME, "ga:g1", "in", "m1");
+    for (const message of [sent, pressed]) {
+      expect(message).toContain("In on");
+      expect(message).not.toContain("secret");
+    }
+  });
+
+  it("says there is nothing to answer once no game of it is left, with no answer buttons", async () => {
+    await seed();
+    await game("g1", "t1", now() + 3 * DAY, { opponent: "secret rivals" });
+    await asked("g1", "m1");
+    await answer("g1", "me", "in");
+    const sent = await inServer((core, sql) => {
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE discord_id = ?", ME);
+      planNotices(core, now());
+      const id = sql
+        .exec<{ id: string }>(
+          "SELECT id FROM notices WHERE substr(id, 1, 8) = 'answers:'",
+        )
+        .one().id;
+      noticeReady(core, id);
+      return String(
+        sql.exec("SELECT message FROM notices WHERE id = ?", id).one().message,
+      );
+    });
+    expect(sent).toContain("No games to answer");
+    expect(sent).not.toContain("secret");
+    expect(sent).not.toContain(":ga:");
+  });
 });

@@ -140,10 +140,17 @@ const gameWhen = (game: CardGame) =>
 /** Games to answer, all in one message: a stub less with each answer, then the calendar. */
 export function toAnswerMessage(
   guildId: string,
-  team: string,
   open: readonly ToAnswer[],
   answered: readonly AnsweredLine[],
 ): Message {
+  // One club heads the message; with two, each game's line names its own.
+  const games = [...open, ...answered].map(({ game }) => game);
+  const one =
+    new Set(games.map((game) => game.team_id)).size === 1
+      ? games[0]?.team_name
+      : undefined;
+  const line = (game: CardGame) =>
+    one ? gameWhen(game) : `${name(game.team_name)}, ${gameWhen(game)}`;
   const note = answered
     .map(
       ({ game, status, place }) =>
@@ -151,7 +158,7 @@ export function toAnswerMessage(
           status === "in" && place
             ? `${yesWords(place, "")} for`
             : `${capital(status)} on`
-        } ${gameWhen(game)}`,
+        } ${line(game)}`,
     )
     .join("\n");
   const buttons = [
@@ -173,7 +180,7 @@ export function toAnswerMessage(
         label: `${capital(answer)} ${day}`,
       });
     return {
-      say: gameWhen(game),
+      say: line(game),
       note: [game.rink && name(game.rink), `${coming} in`]
         .filter(Boolean)
         .join(", "),
@@ -181,9 +188,14 @@ export function toAnswerMessage(
       buttons: [press1("in"), press1("maybe"), press1("out")] as const,
     };
   });
+  const count = `${items.length} ${items.length === 1 ? "game" : "games"} to answer`;
   const say = items.length
-    ? `${name(team)}: ${items.length} ${items.length === 1 ? "game" : "games"} to answer`
-    : "All answered";
+    ? one
+      ? `${name(one)}: ${count}`
+      : count
+    : answered.length
+      ? "All answered"
+      : "No games to answer";
   const [first, ...rest] = items;
   if (!first) return sentence({ say, ...(note && { note }), buttons });
   return stubs({

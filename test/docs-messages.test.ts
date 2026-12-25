@@ -438,7 +438,7 @@ function reminders() {
       at,
     ),
     nudge: guideMessage(
-      toAnswerMessage(guildId, game.team_name, [{ game, in: 9 }], []),
+      toAnswerMessage(guildId, [{ game, in: 9 }], []),
       starts - day,
     ),
     answered: guideMessage(

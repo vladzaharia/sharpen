@@ -301,7 +301,6 @@ function gameExample(
     return {
       message: toAnswerMessage(
         guildId,
-        game.team_name,
         [
           {
             game,

@@ -143,6 +143,10 @@ function members(sql: Sql, teamId: string): Recipient[] {
     .map((row) => ({ discordId: row.discord_id, personId: row.person_id }));
 }
 
+/** The one question asked before a person is shown a team's game: are they on the team now? */
+const memberOf = (sql: Sql, teamId: string, discordId: string) =>
+  members(sql, teamId).find((m) => m.discordId === discordId);
+
 /** A sub who took a spot in the game, also one whose passed-on yes was taken back, and the ask that brought them; `noted` when a Captain or Alternate passed on their yes. */
 const guestOf = (sql: Sql, gameId: string, personId: string) =>
   sql
@@ -389,18 +393,15 @@ export function askedMessage(
   const games = rows
     .flatMap((row) => {
       const game = findGame(sql, row.game_id);
-      return game && live(game, now) ? [{ game, asked: row.asked }] : [];
+      const person =
+        game && live(game, now) && memberOf(sql, game.team_id, discordId);
+      return game && person ? [{ game, person, asked: row.asked }] : [];
     })
     .sort((a, b) => a.game.starts_at - b.game.starts_at);
-  const first = games[0]?.game;
-  if (!first) return undefined;
-  const person = members(sql, first.team_id).find(
-    (m) => m.discordId === discordId,
-  );
-  if (!person) return undefined;
+  if (!games.length) return undefined;
   const open: ToAnswer[] = [];
   const answered: AnsweredLine[] = [];
-  for (const { game, asked } of games) {
+  for (const { game, person, asked } of games) {
     const answers = shownAnswers(sql, game.id);
     const mine = answers.find((row) => row.person_id === person.personId);
     const status = mine?.status;
@@ -417,8 +418,11 @@ export function askedMessage(
         in: answers.filter((row) => row.status === "in").length,
       });
   }
-  return toAnswerMessage(guildId, first.team_name, open, answered);
+  return toAnswerMessage(guildId, open, answered);
 }
+
+/** A sent games-to-answer message none of whose games is the reader's to answer any more. */
+const askedGone = (core: Core) => toAnswerMessage(guildOf(core) ?? "", [], []);
 
 /** What each game of a message has now, so a later change is found. */
 const answerNow = (sql: Sql, gameId: string, discordId: string) =>
@@ -458,7 +462,7 @@ export function redrawAsked(
       row.game_id,
       discordId,
     );
-  return askedMessage(core, discordId, rows, now);
+  return askedMessage(core, discordId, rows, now) ?? askedGone(core);
 }
 
 const ANSWERS_EDIT = /^answers:([^:]+):(.+)$/;
@@ -515,9 +519,12 @@ function askedReady(
   discordId: string,
   nowMs: number,
   rows: readonly AskedRow[],
+  edit = false,
 ): "send" | "drop" {
   const now = Math.floor(nowMs / 1000);
-  const message = askedMessage(core, discordId, rows, now);
+  const message =
+    askedMessage(core, discordId, rows, now) ??
+    (edit ? askedGone(core) : undefined);
   if (!message) return "drop";
   core.storage.sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
@@ -1058,6 +1065,7 @@ export function noticeReady(
           answers[2] ?? "",
         )
         .toArray(),
+      true,
     );
   const nudge = NUDGE.exec(noticeId);
   const match = nudge ?? GAME_DAY_ID.exec(noticeId);
@@ -1110,9 +1118,7 @@ function nudgeReady(
     if (!game) return [];
     // A move retires the notice of the old start time; the planner queues a new one.
     if (game_id === first && Number(startsAt) !== game.starts_at) return [];
-    const who = members(sql, game.team_id).find(
-      (m) => m.discordId === discordId,
-    );
+    const who = memberOf(sql, game.team_id, discordId);
     if (!who) return [];
     const mine = shownAnswers(sql, game.id).find(
       (row) => row.person_id === who.personId,
