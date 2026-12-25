@@ -797,6 +797,7 @@ export function Picks({
   className = "",
   fold = true,
   tour,
+  legend = "Hollow",
 }: {
   catalog: Hollow[];
   rings?: Parameters<typeof shelf>[1];
@@ -807,6 +808,7 @@ export function Picks({
   className?: string;
   fold?: boolean;
   tour?: string;
+  legend?: string;
 }): ReactElement {
   const { owned, rest } = shelf(catalog, rings);
   const extra = rest.filter(({ id }) => id === booked || id === value);
@@ -831,7 +833,9 @@ export function Picks({
         className={`grind-bench__tiles ${className}`}
         disabled={disabled}
       >
-        <legend className="sr-only">Hollow</legend>
+        <legend className={legend === "Hollow" ? "sr-only" : undefined}>
+          {legend}
+        </legend>
         {[...owned, ...extra].map(tile)}
       </fieldset>
       {fold && others.length > 0 && (
