@@ -368,7 +368,7 @@ function FilmCut({
       onClick={() => watch?.(jump)}
     >
       <FilmStill film={{ id: jump.id }} at={jump.at} follows>
-        <b>{time}</b>
+        {time}
       </FilmStill>
     </button>
   );
