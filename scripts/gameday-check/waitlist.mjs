@@ -150,7 +150,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await t.page.getByRole("button", { name: /^Waitlist/ }).click();
-    await t.page.getByText("Nobody is waiting").waitFor();
+    await t.page.getByText("Nobody waiting").waitFor();
     await noOverflow(t, "waitlist-empty");
     await shot(t, "waitlist-empty");
     await t.context.close();

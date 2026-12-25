@@ -1,10 +1,20 @@
-import { ArrowUpDown, Check, Phone, Send, UserPlus, X } from "lucide-react";
+import {
+  ArrowUpDown,
+  Check,
+  MessageSquare,
+  Phone,
+  Send,
+  UserPlus,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Facts,
   Foot,
+  Group,
   ListRow,
   Plate,
+  Poster,
   RowList,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
@@ -23,7 +33,9 @@ import {
   ASK_STOP,
   askAvailable,
   askedOf,
+  dutyTold,
   NEXT_FIRST,
+  POSITION_NAMES,
   SAID_NO,
   SAID_YES,
   SOMEONE_ELSE,
@@ -41,7 +53,7 @@ import {
 } from "../../../../src/copy";
 import { Task } from "../../../shell/side";
 import { clock } from "../../../team/format";
-import { Badge, Button, Empty } from "../../../ui";
+import { Badge, Button } from "../../../ui";
 import { firstName } from "../day/words";
 import { useContact } from "../phone";
 import { askingNow, whenWords } from "../sub-parts";
@@ -111,7 +123,7 @@ export function AskTask(props: Props) {
   const shown = accepted ?? asking;
   const { askable, off, available } = props;
   const frozen = props.busy || props.starting;
-  const fact = closed || accepted ? NO_FACT : `By ${until}`;
+  const fact = closed || accepted ? NO_FACT : `Ask by ${until}`;
   const foot = (
     <Foot className="gd-ask-foot">
       <AskFoot {...props} />
@@ -145,7 +157,7 @@ export function AskTask(props: Props) {
               />
             </div>
           )}
-          {askable.length === 0 && <Empty>{ASK_NOBODY}</Empty>}
+          {askable.length === 0 && <Poster lines={[ASK_NOBODY]} />}
           {askable.length > 0 && <Pool {...props} />}
           {!closed &&
             available.length > 0 &&
@@ -232,6 +244,10 @@ function RowCall({
   );
 }
 
+const positionName = (position?: string | null) =>
+  position &&
+  ((POSITION_NAMES as Record<string, string>)[position] ?? position);
+
 /** Why somebody is not asked. */
 const restWords = (who: Candidate) => (who.out ? ASK_AWAY : ASK_REQUESTS_OFF);
 
@@ -293,7 +309,7 @@ function Pool({
         }
         name={who.name}
         meta={[
-          kind === "skater" && who.position,
+          kind === "skater" && positionName(who.position),
           who.availableUntil &&
             available.includes(who) &&
             subFree(whenWords(who.availableUntil, zone, now)),
@@ -310,12 +326,11 @@ function Pool({
     );
   };
   return runs.map(({ label, from, people }) => (
-    <div key={from} className="gd-ask-list">
-      {!quiet && <p aria-hidden>{label}</p>}
+    <Group key={from} name={quiet ? undefined : label} heading="h3">
       <RowList label={label} cells={{ lead: true, fact: true }}>
         {people.map((who, at) => row(who, from + at))}
       </RowList>
-    </div>
+    </Group>
   ));
 }
 
@@ -374,7 +389,7 @@ function Answers({
           data-up={up(who) || undefined}
           lead={<Lead number={who.numeral || numeral.get(who.personId)} />}
           name={who.name}
-          meta={[who.positions[0], meta].filter(Boolean).join(" · ")}
+          meta={[positionName(who.positions[0]), meta].filter(Boolean).join(" · ")}
           fact={fact}
           action={
             reply && (
@@ -496,7 +511,13 @@ function AskFoot({
     );
   return (
     <>
-      {said && <Facts items={[{ text: said }]} />}
+      {said ? (
+        <Facts items={[{ text: said }]} />
+      ) : (
+        askable.length > 0 && (
+          <Facts items={[{ icon: MessageSquare, text: dutyTold("They") }]} />
+        )
+      )}
       <Button
         variant="primary"
         size="big"

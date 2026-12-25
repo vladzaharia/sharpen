@@ -1307,7 +1307,7 @@ export const WAITLIST_TO_WAITLIST = "To waitlist";
 export const WAITLIST_UP = "Up";
 export const WAITLIST_DOWN = "Down";
 export const WAITLIST_LATEST_IN = "Latest in";
-export const WAITLIST_EMPTY = "Nobody is waiting";
+export const WAITLIST_EMPTY = "Nobody waiting";
 /** A waitlist move that someone else changed first: the list shows what stands. */
 export const WAITLIST_CHANGED = "Already changed";
 /** Sharpening refusals Discord and the Player app share. */
@@ -1545,7 +1545,7 @@ export const ASK_STOP = "Stop asking";
 export const SAID_YES = "Said yes";
 export const SAID_NO = "Said no";
 export const ASK_MODE_LABEL = "How to ask";
-export const ASK_NOBODY = "Nobody to ask.";
+export const ASK_NOBODY = "Nobody to ask";
 export const ASK_CLOSED = "Too close to the game to ask.";
 export const ASK_AWAY = "Out";
 export const ASK_REQUESTS_OFF = "Requests off";
