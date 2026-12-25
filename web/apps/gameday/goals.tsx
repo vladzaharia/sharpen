@@ -76,7 +76,6 @@ export function GoalsBody({
       <Queue props={props} />
       <RowList
         label="Goals"
-        ordered
         cells={{ lead: true, fact: rows.some(({ fact }) => fact) }}
       >
         {rows.map((row, index) => (
@@ -232,6 +231,14 @@ function NameGoals({
     feel("tick");
     change(draft.with(at, withHelper(goal, id)));
   };
+  /** Nobody helped: that ends the goal, as a second helper would. */
+  const alone = () => {
+    if (!goal) return;
+    feel("tick");
+    if (goal.assistIds.length)
+      change(draft.with(at, { ...goal, assistIds: [] }));
+    if (next !== null) go(next);
+  };
   const undo = () => {
     const last = before.at(-1);
     if (!last) return;
@@ -370,15 +377,17 @@ function NameGoals({
           onPress={helpers ? helped : scored}
         />
       </div>
-      {!helpers && (
-        <Button
-          className="rally-goals__nobody"
-          aria-pressed={goal !== null && goal.scorerId === null}
-          onClick={() => scored(null)}
-        >
-          {NOBODY_NAMED}
-        </Button>
-      )}
+      <Button
+        className="rally-goals__nobody"
+        aria-pressed={
+          helpers
+            ? !goal?.assistIds.length
+            : goal !== null && goal.scorerId === null
+        }
+        onClick={helpers ? alone : () => scored(null)}
+      >
+        {helpers ? "No assists" : NOBODY_NAMED}
+      </Button>
     </Task>
   );
 }
