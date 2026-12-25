@@ -8,12 +8,12 @@ import {
   ListVideo,
   Pause,
   Play,
+  Video as Recordings,
   Rewind,
   RotateCcw,
   ScanLine,
   Tv,
   X,
-  Video as Recordings,
 } from "lucide-react";
 import {
   type CSSProperties,

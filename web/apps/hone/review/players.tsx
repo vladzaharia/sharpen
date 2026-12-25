@@ -4,8 +4,8 @@ import {
   Layers,
   ListChecks,
   type LucideIcon,
-  Upload,
   Play,
+  Upload,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import {
