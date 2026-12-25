@@ -347,6 +347,12 @@ onGameMerged(
   "coaching",
   (sql, from, to) => {
     sql.exec("UPDATE hone_jobs SET game_id=? WHERE game_id=?", to, from);
+    // The marks of forgotten players are the game's.
+    sql.exec(
+      "UPDATE OR REPLACE hone_forgotten SET film='game-'||? WHERE film='game-'||?",
+      to,
+      from,
+    );
     // The survivor's own automatic order stands; otherwise it takes this one.
     sql.exec(
       "UPDATE OR IGNORE hone_film_auto SET game_id=? WHERE game_id=?",

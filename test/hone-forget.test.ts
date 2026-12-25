@@ -10,6 +10,7 @@ import {
 } from "../src/team/coaching/evidence";
 import { forgetFilm, inFilm, LEFT } from "../src/team/coaching/forget";
 import { applyPractice, practiceState } from "../src/team/coaching/practice";
+import { writeNumbers } from "../src/team/coaching/record/numbers";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import { historyPrefix } from "../src/team/coaching/replays";
 import { clipPath, stillsPath } from "../src/team/coaching/resources";
@@ -242,6 +243,12 @@ async function seed() {
           json_array(provider,league_ref,'s','mine-t',player_ref)
         FROM player_league_links WHERE person_id IN ('t-a','t-b')`,
     );
+    // Their number, a teammate's, and the same number on somebody else in another game.
+    for (const job of ["first", "second"])
+      writeNumbers(sql, "t", `game-${job}`, [
+        [1, 85, 1, 9, 95, 10, 20],
+        [2, 71, 1, 9, 95, 10, 20],
+      ]);
   });
   for (const job of ["first", "second"])
     for (const { id } of cuts)
@@ -347,6 +354,16 @@ it("takes a player out of the film and leaves the team's clips and everybody els
       "SELECT person_id FROM hone_numbers WHERE job='second' AND number=85",
     ),
   ).toEqual([{ person_id: "t-d" }]);
+
+  // The sweater is off its path in this film, and stays on the one in the other.
+  expect(
+    await all("SELECT film,path,number FROM hone_paths ORDER BY film,path"),
+  ).toEqual([
+    { film: "game-first", path: 1, number: null },
+    { film: "game-first", path: 2, number: 71 },
+    { film: "game-second", path: 1, number: 85 },
+    { film: "game-second", path: 2, number: 71 },
+  ]);
 
   // Every cut that shows them by themselves is gone, also where somebody else was seen. The rest stays, without them.
   expect(
@@ -460,6 +477,7 @@ const besides = [
   "games",
   "hone_clips",
   "hone_forgotten",
+  "hone_paths",
   "hone_reads",
   "hone_replay_cleanup",
   "hone_scrimmages",
@@ -1333,13 +1351,20 @@ it("does not carry the mark to another recording of the same day", async () => {
   expect((await marks()).map((m) => m.film)).toEqual(["game-first"]);
 });
 
-it("takes the marks away with a withdrawn game", async () => {
+it("keeps the marks of a withdrawn game as long as the game is there", async () => {
   await seed();
   await forget();
-  expect(await marks()).toHaveLength(1);
+  const left = await marks();
+  expect(left).toHaveLength(1);
   await db((sql) =>
     sql.exec("UPDATE hone_jobs SET state='withdrawn' WHERE id='first'"),
   );
   await cleanUp();
+  expect(await marks()).toEqual(left);
+  await db((sql) => {
+    for (const table of ["game_film", "rosters"])
+      sql.exec(`DELETE FROM ${table} WHERE game_id='first'`);
+    sql.exec("DELETE FROM games WHERE id='first'");
+  });
   expect(await marks()).toEqual([]);
 });

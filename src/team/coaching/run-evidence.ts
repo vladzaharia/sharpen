@@ -1,11 +1,9 @@
 import { hex } from "../../bytes";
 import { sha256Hex } from "../../sha256";
-import { filmFolder, forgottenIn } from "./forgotten";
+import { forgottenIn } from "./forgotten";
 import { stillsWait } from "./replay-transfer";
-import { archivePrefix, historyPrefix } from "./replays";
+import { archivePrefix } from "./replays";
 import { sameSession } from "./scrimmage-conflicts";
-import type { ScrimmageReport } from "./scrimmage-types";
-import { hasRecording } from "./storage";
 import type { VideoDispatch } from "./video-api";
 
 /** What made one review, and what is kept of its doubts. */
@@ -241,25 +239,7 @@ function leftOut(sql: Sql, job: { id: string; team_id: string }) {
       .toArray().length
   )
     return true;
-  const films = sql
-    .exec<{ id: string }>(
-      `SELECT o.id FROM hone_jobs j JOIN hone_jobs o ON ${sameGame("o", "j")} WHERE j.id=?`,
-      job.id,
-    )
-    .toArray()
-    .map(({ id }) => `game-${id}`);
-  // A scrimmage's own recording has its mark under another name.
-  for (const { report } of sql.exec<{ report: string }>(
-    `SELECT s.report FROM hone_jobs j JOIN games g ON g.id=j.game_id
-     JOIN hone_scrimmages s ON ${sameSession} WHERE j.id=? AND ${hasRecording("s")}`,
-    job.id,
-  ))
-    films.push(
-      filmFolder(
-        historyPrefix("", job.team_id, JSON.parse(report) as ScrimmageReport),
-      ),
-    );
-  return films.some((name) => forgottenIn(sql, job.team_id, name).length > 0);
+  return forgottenIn(sql, job.team_id, `game-${job.id}`).length > 0;
 }
 
 /** Written with the review itself. One from an older runner has no receipt.
