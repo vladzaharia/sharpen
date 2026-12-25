@@ -570,8 +570,9 @@ try {
     ];
     if (narrow) await everything.click();
     for (const label of pages)
-      await (
-        narrow ? page.getByRole("navigation", { name: "Everything" }) : nav
+      await (narrow
+        ? page.getByRole("navigation", { name: "Everything" })
+        : nav
       )
         .getByRole("link", { name: label, exact: true })
         .waitFor();

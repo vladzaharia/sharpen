@@ -56,6 +56,9 @@ export function useGo() {
     void router.navigate({ to, replace } as never);
 }
 
+export const avatarSrc = (id: string, hash?: string) =>
+  hash ? `/avatars/${id}/${hash}.png` : undefined;
+
 export function CopyRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="platform-copy">

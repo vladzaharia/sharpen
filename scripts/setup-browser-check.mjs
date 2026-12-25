@@ -76,8 +76,9 @@ const FILLED = {
 };
 
 const failures = [];
-const browser = await (
-  process.env.SHARPEN_BROWSER === "webkit" ? webkit : chromium
+const browser = await (process.env.SHARPEN_BROWSER === "webkit"
+  ? webkit
+  : chromium
 ).launch({ headless: true });
 try {
   // The second pass is a server with no other server to share equipment with.

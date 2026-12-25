@@ -158,7 +158,11 @@
   /* What is brought into view stops above the deck, which is two rows on a narrow screen. */
   .office-setup__body :is(.failure, [data-focus]) {
     scroll-margin-block-end: calc(
-      2 * var(--control-height) + 3 * var(--space) + var(--safe-bottom, 0px)
+      2 *
+      var(--control-height) +
+      3 *
+      var(--space) +
+      var(--safe-bottom, 0px)
     );
   }
 

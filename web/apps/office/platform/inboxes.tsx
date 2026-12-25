@@ -38,10 +38,9 @@ import {
 import { useFrame } from "../../../shell/frame";
 import { Task } from "../../../shell/side";
 import { Sign } from "../../../shell/sign";
-import { avatarSrc } from "./accounts";
-import { day, lately } from "./days";
 import { EmptyPage } from "../states";
-import { CopyRow, Screen } from "./parts";
+import { day, lately } from "./days";
+import { avatarSrc, CopyRow, Screen } from "./parts";
 
 type Page<Name extends string, Row> = { csrf: string; more: boolean } & Record<
   Name,

@@ -18,8 +18,8 @@ import type { PlatformAudit } from "../../../../src/core/platform";
 import { appHref, get } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { Sign } from "../../../shell/sign";
-import { clock, day } from "./days";
 import { EmptyPage } from "../states";
+import { clock, day } from "./days";
 import { Screen, useGo } from "./parts";
 import { systemName } from "./versions";
 

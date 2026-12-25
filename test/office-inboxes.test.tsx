@@ -39,9 +39,11 @@ vi.mock("../web/shell/area", () => ({
   SideLink: () => null,
   useSide: () => ({ name: "", rest: "" }),
 }));
+vi.mock("../web/apps/office/states", () => ({
+  EmptyPage: ({ children }: { children?: ReactNode }) => children,
+}));
 vi.mock("../web/apps/office/platform/parts", () => ({
   CopyRow: () => null,
-  Refreshable: ({ children }: { children?: ReactNode }) => children,
   Screen: ({ children }: { children?: ReactNode }) => children,
 }));
 

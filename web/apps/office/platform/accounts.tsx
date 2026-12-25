@@ -26,10 +26,7 @@ import { Task } from "../../../shell/side";
 import { Sign } from "../../../shell/sign";
 import { SignInMethodsSection } from "../../../sign-in-methods";
 import { EmptyPage } from "../states";
-import { CopyRow, Screen, useGo } from "./parts";
-
-export const avatarSrc = (id: string, hash?: string) =>
-  hash ? `/avatars/${id}/${hash}.png` : undefined;
+import { avatarSrc, CopyRow, Screen, useGo } from "./parts";
 
 type Accounts = { csrf: string; accounts: AccountSummary[] };
 type AccountRead = { csrf: string; account: PublicAccount };
