@@ -583,14 +583,60 @@
     color: var(--muted);
     font: 600 0.875rem / 1.1 var(--body);
   }
-  .hone-library__done {
-    flex: none;
-    color: var(--success);
+  /* What was done: every board carries its tick in the corner. */
+  .hone-library__did {
+    --frame: 96px;
+    margin-block: 0 22px;
   }
-  .hone-library__tag:has(> .hone-library__done) {
-    inline-size: auto;
-    min-inline-size: 46cqi;
-    max-inline-size: 66cqi;
+  .hone-library__did > .hone-drills__row {
+    row-gap: 18px;
+  }
+  .hone-library__did > [style*="--across: 1"],
+  .hone-library__did > [style*="--across:1"] {
+    --frame: min(56cqi, 300px);
+  }
+  .hone-library__did li > div {
+    position: relative;
+  }
+  .hone-library__did li > div > .lucide-check {
+    position: absolute;
+    inset: auto 0 0 auto;
+    box-sizing: border-box;
+    inline-size: 42px;
+    block-size: 32px;
+    padding: 4px 9px;
+    background: var(--on);
+    color: var(--block);
+    stroke-width: 3.5;
+  }
+  .hone-library__did .hone-drills__name {
+    margin: 0;
+  }
+  @media (max-width: 47.99em) and (max-height: 780px) {
+    .hone-library__did {
+      --frame: 84px;
+    }
+  }
+  @media (min-width: 48em) {
+    .hone-library__did {
+      --frame: 150px;
+    }
+    .hone-library__did li > div > .lucide-check {
+      inline-size: 56px;
+      block-size: 42px;
+      padding: 6px 13px;
+    }
+    .hone-library__did .hone-drills__name {
+      font-size: 1.25rem;
+    }
+    .hone-library__did small {
+      font-size: 1rem;
+    }
+  }
+  @media (min-width: 62.5em) {
+    .hone-library__did {
+      --frame: 124px;
+    }
   }
   .hone-library__tag > b {
     font: 900 2.25rem / 0.8 var(--heading);

@@ -11,7 +11,6 @@ import {
   Actions,
   Band,
   Button,
-  Climb,
   Poster,
 } from "../../../packages/ui/src";
 import { celly } from "../../../packages/ui/src/celly";
@@ -19,10 +18,11 @@ import { quickSessions } from "../../../src/training/sessions";
 import { PageBack } from "../../shell/back";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
+import { plural } from "../../team/format";
 import { DrillStill } from "./film";
 import { SaveWorkout } from "./health";
 import css from "./library.css?url";
-import { drillsOf } from "./library-words";
+import { drillsOf, posterLines } from "./library-words";
 import type { Skate } from "./practice/session";
 
 /** The session that was just put in the log. */
@@ -51,6 +51,8 @@ export function RunnerDone({
   const session = quickSessions.find(
     (s) => String(s.drills) === String(skate.drills),
   );
+  const only = drills.length === 1 ? drills[0]?.x.title : undefined;
+  const name = session?.title ?? only ?? plural(drills.length, "drill");
   const page = useRef<HTMLElement>(null);
   useEffect(() => {
     const drills = page.current?.querySelector("ol");
@@ -65,36 +67,36 @@ export function RunnerDone({
         paint="snow"
         className="hone-library__top"
         sign={<Check />}
-        name={session?.title ?? drills[0]?.x.title}
-        action={
-          <Climb as="span">
-            <b className="hone-library__min">In the log</b>
-          </Climb>
-        }
+        name="In the log"
       >
-        <Poster as="h1" lines={[`${finished} min`]} cap={0.3} />
-        <ol className="hone-library__down" aria-label="Drills">
-          {drills.map(({ i, x }, at) => (
-            <li
+        <p className="hone-library__min">{finished} min</p>
+        <Poster as="h1" lines={posterLines(name)} cap={0.14} />
+        <div className="hone-drills hone-library__did">
+          <ol
+            className="hone-drills__row"
+            aria-label="Drills"
+            style={{ "--across": Math.min(drills.length, 3) } as CSSProperties}
+          >
+            {drills.map(({ i, x }, at) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: what was done never changes.
-              key={`${i} ${at}`}
-              className="hone-library__deep"
-              style={{ "--m": x.minutes, "--at": at } as CSSProperties}
-            >
-              <DrillStill drill={x} />
-              <span className="hone-library__tag">
-                <Check className="hone-library__done" aria-hidden />
-                <span>{x.title}</span>
-                <b>
-                  {x.minutes}
-                  <span className="sr-only"> min</span>
-                </b>
-              </span>
-            </li>
-          ))}
-        </ol>
+              <li key={`${i} ${at}`}>
+                <div>
+                  <DrillStill drill={x} />
+                  <Check aria-hidden />
+                </div>
+                {x.title !== name && (
+                  <>
+                    <p className="hone-drills__name">{x.title}</p>
+                    <small>{x.minutes} min</small>
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
         <div className="hone-library__foot">
-          <Button size="big" variant="primary" onClick={back}>
+          <Button size="big" variant="primary" wide onClick={back}>
+            <Check aria-hidden />
             Done
           </Button>
           {entry && <SaveWorkout kind="hockey" entry={entry} />}
