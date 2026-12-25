@@ -62,6 +62,7 @@ footer label { display: flex; align-items: center; gap: 8px; color: var(--dim); 
 "use strict";
 const $ = (id) => document.getElementById(id);
 const code = new URLSearchParams(location.search).get("code");
+history.replaceState(null, "", location.pathname);
 const NEED = 16;
 // Name, words, and where it is on the small rink: feet from the center dot.
 const MARKS = [];

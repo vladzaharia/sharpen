@@ -376,6 +376,13 @@ def _fit(
     return unpack(_solve(miss, start, scale)[0])
 
 
+def _off_sheet(camera: Camera, sheet: Sheet, marks: Sequence[Mark]) -> Floats:
+    """Feet along and across from each mark's paint. A line has nothing across."""
+    x, y = _targets(marks, sheet)
+    a, b = camera.feet(*_clicks(marks))
+    return np.stack([a - x, b - y])
+
+
 def _errors(camera: Camera, sheet: Sheet, marks: Sequence[Mark]) -> tuple[Floats, Floats]:
     """From each click to its paint: feet on the ice, and pixels."""
     x, y = _targets(marks, sheet)
@@ -566,8 +573,9 @@ def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
     """The sheet as a clear picture shows it, and how many pixels its paint has moved.
 
     Each painted mark is looked for where the map has it, and a turn of the camera
-    is fitted to those found. None if too few agree: another sheet, a camera that
-    hangs elsewhere or has moved too far, or no ice to see.
+    is fitted to those found. The sheet's errors grow by what that turn leaves over.
+    None if too few agree (another sheet, a camera moved too far, no ice to see) or
+    an error grows past its limit (a camera that hangs elsewhere).
     """
     if not rink.go or gray.shape[1::-1] != rink.picture:
         return None
@@ -621,4 +629,22 @@ def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
     shift = float(np.median(np.hypot(*np.subtract(camera.picture(x, y), was.picture(x, y)))))
     if shift > _LARGE * wide:
         return None
-    return rink if shift <= _SAME * wide else replace(rink, camera=camera), shift
+    moved = rink if shift <= _SAME * wide else replace(rink, camera=camera)
+    # A turn cannot take up a camera that hangs a little elsewhere. What it leaves
+    # over is added to the stated error. Across the sheet only the dots can show it.
+    now = _off_sheet(camera, sheet, [m for _, m in agreed])
+    own = _off_sheet(was, sheet, [marks[i] for i, _ in agreed])
+    errors = dict(rink.errors)
+    where = _where([m for _, m in agreed])
+    for part, limit in LIMITS.items():
+        here = where == part
+        over = [
+            np.nanmedian(a**2) - np.nanmedian(b**2)
+            for a, b in zip(now[:, here], own[:, here], strict=True)
+            if not np.isnan(a).all()
+        ]
+        raised = (errors[part] or 0) + float(np.sqrt(np.clip(over, 0, None).sum()))
+        if raised > limit:
+            return None
+        errors[part] = round(raised, 3)
+    return replace(moved, errors=errors), shift

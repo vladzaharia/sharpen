@@ -87,6 +87,18 @@ class FindTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertIsNone(find(_draw(camera, SIZE), self.known))
 
+    def test_a_camera_hung_again_says_it_is_less_sure_or_gives_none(self) -> None:
+        near = find(_draw(replace(ONE, x=ONE.x + 0.25), SIZE), self.known)
+        assert near is not None
+        self.assertGreater(near.errors["ends"] or 0, 0.3)
+        for name, hung in (
+            ("sideways", replace(ONE, x=ONE.x + 0.5)),
+            ("back", replace(ONE, y=ONE.y + 0.5)),
+            ("higher", replace(ONE, height=ONE.height + 0.5)),
+        ):
+            with self.subTest(name):
+                self.assertIsNone(find(_draw(hung, SIZE), self.known))
+
     def test_a_dark_empty_or_other_sized_picture_gives_none(self) -> None:
         rng = np.random.default_rng(3)
         for name, image in (
