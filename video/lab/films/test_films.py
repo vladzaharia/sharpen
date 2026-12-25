@@ -925,7 +925,7 @@ class OnlyTheOwnerTest(Films):
         "video/lab/films/index.py",
         "video/lab/films/test_films.py",
     }
-    NAMES = re.compile(rb"lab[./]films|hone.?films|hone.?lab", re.IGNORECASE)
+    NAMES = re.compile(rb"lab[./]films|(?<!p)hone.?(films|lab)", re.IGNORECASE)
     CODE = ("", ".js", ".json", ".mjs", ".plist", ".py", ".sh", ".toml", ".ts", ".tsx", ".yaml", ".yml")
     REPOSITORY = Path(__file__).parents[3]
 
