@@ -187,7 +187,7 @@ function Sheet({
     >
       <div className="hone-clip-send__sheet">
         <Styles href={css} />
-        <span className="hone-clip-send__still">
+        <span className="hone-clip-send__still layer-fill">
           <ClipStill clip={clip} />
         </span>
         <TextArea
