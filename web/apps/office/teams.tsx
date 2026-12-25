@@ -116,6 +116,7 @@ function useCounts(on: boolean) {
   const { guild } = useWorkspace();
   const { data } = useQuery({ ...playersQuery(guild, "", ""), enabled: on });
   const counts = new Map<string, number>();
+  // Those who still play, as the team's own side counts them.
   for (const player of data?.players ?? [])
     for (const id of player.teams) counts.set(id, (counts.get(id) ?? 0) + 1);
   if (!data) return undefined;
@@ -214,7 +215,9 @@ function TeamList({
           (link) =>
             link.id !== item.teamId && link.channelId === item.targetRef,
         );
-  const suggestions = data.manager ? suggestionsOf(data).length : 0;
+  const suggested = data.manager ? suggestionsOf(data) : [];
+  const suggestions = suggested.length;
+  const only = suggestions === 1 ? suggested[0] : undefined;
   const route = scopedSearch(search, guild);
   const close = () => {
     setLocal(undefined);
@@ -249,14 +252,14 @@ function TeamList({
   // Sent to an administrator only, for the teams that have Hone+.
   const plus = Object.keys(data.honePlus ?? {}).length > 0;
   const suggesting = dialog?.kind === "suggestions";
-  const pane = editing || suggesting || !!teamId;
+  const pane = !!dialog || !!teamId;
 
   const feed = (teamId: string) => {
     const state = leagueState(
       league?.find((one) => one.id === teamId),
       (at) => dayLabel(at, Date.now() / 1000, zone),
     );
-    if (!state) return orNone();
+    if (!state) return null;
     return state.tone ? (
       <Badge key="league" tone={state.tone === "danger" ? "error" : state.tone}>
         {state.words}
@@ -271,7 +274,7 @@ function TeamList({
     const badges = teamBadges(data, link);
     const has = (problem: string) =>
       badges.some((badge) => badge.problem === problem);
-    const suggested = (kind: Suggestion["kind"]) =>
+    const suggests = (kind: Suggestion["kind"]) =>
       data.suggestions.find(
         (item) =>
           item.kind === kind &&
@@ -284,10 +287,10 @@ function TeamList({
       );
     const roleSuggestion =
       data.manager && link.roles.length === 0
-        ? suggested("team-role")
+        ? suggests("team-role")
         : undefined;
     const channelSuggestion =
-      data.manager && !link.channelId ? suggested("team-channel") : undefined;
+      data.manager && !link.channelId ? suggests("team-channel") : undefined;
     const pending = [roleSuggestion, channelSuggestion].filter(isSuggestion);
     const roles = link.roles.map((role) =>
       roleGone(data, role) ? "Deleted role" : `@${roleName(data, role.id)}`,
@@ -352,7 +355,13 @@ function TeamList({
           ? "roles"
           : !link.channelId && !link.effective
             ? "channel"
-            : undefined;
+            : league?.length &&
+                !leagueState(
+                  league.find((one) => one.id === team.id),
+                  String,
+                )
+              ? "league"
+              : undefined;
     const waiting = busy || threadCheck.isPending;
     const again = {
       disabled: waiting,
@@ -371,6 +380,15 @@ function TeamList({
       outside(reinstall, "Reinstall", "button button--secondary")
     ) : canRecheck ? (
       <Button {...again}>Check again</Button>
+    ) : missing === "league" ? (
+      <Link
+        className="button button--secondary"
+        to="/settings/$section"
+        params={{ section: "teams" }}
+        search={{ ...route, part: "league" }}
+      >
+        Link league
+      </Link>
     ) : missing ? (
       <Button
         data-tour={
@@ -443,72 +461,96 @@ function TeamList({
       id: team.id,
       name: team.name,
       current: team.id === teamId,
-      cells: [
-        <span
-          key="team"
-          className="office-teams__team"
-          data-tour={canRecheck ? "office-access-issue" : undefined}
-        >
-          <Crest team={emojiCrest(team)} size={22} decorative />
-          <NameCell
-            name={team.name}
-            word={
-              badges.length
-                ? { word: badges.map((badge) => badge.text).join(" · ") }
-                : null
-            }
-            under={works ? undefined : channel()}
-            onOpen={() => open(team)}
+      by: {
+        team: (
+          <span
+            key="team"
+            className="office-teams__team"
+            data-tour={canRecheck ? "office-access-issue" : undefined}
+          >
+            <Crest team={emojiCrest(team)} size={22} decorative />
+            <NameCell
+              name={team.name}
+              word={
+                badges.length
+                  ? { word: badges.map((badge) => badge.text).join(" · ") }
+                  : null
+              }
+              under={works ? undefined : channel()}
+              onOpen={() => open(team)}
+            />
+          </span>
+        ),
+        players: counts ? (counts.counts.get(team.id) ?? 0) : "",
+        captain: counts ? counts.wearing(team.id, "C") : "",
+        alternate: counts ? counts.wearing(team.id, "A") : "",
+        game: !games ? (
+          ""
+        ) : game ? (
+          <GameName
+            key="game"
+            at={game.startsAt}
+            timeZone={zone ?? DEFAULT_TIMEZONE}
+            opponent={clubCrest({
+              name: game.opponent,
+              logo: game.opponentLogo,
+              color: game.opponentColor,
+            })}
+            practice={game.kind === "practice"}
+            away={game.home === false}
           />
-        </span>,
-        ...(works
-          ? [
-              counts ? (counts.counts.get(team.id) ?? 0) : "",
-              ...(["C", "A"] as const).map(
-                (letter) =>
-                  counts && (counts.wearing(team.id, letter) || orNone()),
-              ),
-              games &&
-                (game ? (
-                  <GameName
-                    key="game"
-                    at={game.startsAt}
-                    timeZone={zone ?? DEFAULT_TIMEZONE}
-                    opponent={clubCrest({
-                      name: game.opponent,
-                      logo: game.opponentLogo,
-                      color: game.opponentColor,
-                    })}
-                    practice={game.kind === "practice"}
-                    away={game.home === false}
-                  />
-                ) : (
-                  orNone()
-                )),
-            ]
-          : []),
-        ...(league?.length ? [feed(team.id)] : []),
-        ...(works ? [data.records?.[team.id] ?? orNone()] : []),
-        roles.length
-          ? roles.join(" ")
-          : (suggestion(roleSuggestion) ?? orNone()),
-        channel() ?? suggestion(channelSuggestion) ?? orNone(),
-        ...(plus
-          ? [
-              data.honePlus?.[team.id] === undefined
-                ? orNone()
-                : data.honePlus[team.id]
-                  ? "On"
-                  : "Off",
-            ]
-          : []),
-        <span key="act" className="office-teams__act">
-          {action}
-          {menu}
-        </span>,
-      ],
+        ) : null,
+        league: feed(team.id),
+        record: data.records?.[team.id],
+        roles: roles.length ? roles.join(" ") : suggestion(roleSuggestion),
+        channel: channel() ?? suggestion(channelSuggestion),
+        plus:
+          data.honePlus?.[team.id] === undefined
+            ? null
+            : data.honePlus[team.id]
+              ? "On"
+              : "Off",
+        act: (
+          <span key="act" className="office-teams__act">
+            {action}
+            {menu}
+          </span>
+        ),
+      } as Record<string, ReactNode>,
     };
   };
+
+  const drawn = data.teams.map(row);
+  // A column stands only where some team has something to say in it.
+  const columns = [
+    { key: "team", label: "Team", always: true },
+    { key: "players", label: "Players", num: true, always: works, on: works },
+    { key: "captain", label: "Captain", extra: true, on: works },
+    { key: "alternate", label: "Alternate", extra: true, on: works },
+    { key: "game", label: "Next game", extra: true, on: works },
+    { key: "league", label: "League", extra: true },
+    { key: "record", label: "Record", extra: true, on: works },
+    { key: "roles", label: "Roles", extra: true },
+    { key: "channel", label: "Channel", extra: true },
+    { key: "plus", label: "Hone+", extra: true, on: plus },
+    { key: "act", label: "", always: true },
+  ].filter(
+    ({ key, on = true, always }) =>
+      on &&
+      (always ||
+        // Still being read: its place is kept.
+        (key === "game" && !games) ||
+        (key !== "game" && counts === undefined && works && key !== "league"
+          ? key === "captain" ||
+            key === "alternate" ||
+            drawn.some(({ by }) => by[key])
+          : drawn.some(({ by }) => by[key]))),
+  );
+  /** Where the named columns stand, for the widths they leave at. */
+  const at = (...keys: string[]) =>
+    columns
+      .flatMap(({ key }, index) => (keys.includes(key) ? [index + 1] : []))
+      .join(" ") || undefined;
 
   const addTeam = (
     <AddButton
@@ -544,7 +586,11 @@ function TeamList({
         <ul className="office-teams__jobs">
           <Fault
             sign={<Sparkles />}
-            name={plural(suggestions, "suggestion")}
+            name={
+              only
+                ? `Link ${data.teams.find((one) => one.id === only.teamId)?.name} to Discord`
+                : plural(suggestions, "suggestion")
+            }
             action={
               <Button
                 aria-expanded={suggesting}
@@ -556,55 +602,35 @@ function TeamList({
           />
         </ul>
       )}
-      {manager && data.teams.length > 0 && (
-        <div className="office-teams__links">
-          <Link
-            className="button"
-            to="/settings/$section"
-            params={{ section: "roles" }}
-            search={route}
-          >
-            Captains and alternates
-          </Link>
-        </div>
-      )}
       {data.teams.length > 0 && (
         <div data-tour="teams-setup">
           <div data-tour="office-team-ranks">
             <div
               className="office-teams__table"
               data-games={works || undefined}
-              data-pane={pane || undefined}
-              data-plus={plus || undefined}
-              data-league={!!league?.length || undefined}
+              data-leave-first={works ? at("roles") : undefined}
+              data-leave-next={
+                works ? at("alternate", "record", "plus") : undefined
+              }
+              data-leave-last={works ? at("captain", "game") : undefined}
+              data-stay={works ? at("game") : undefined}
               data-tour="office-team-roles"
             >
               <DataTable
                 label="Teams"
-                columns={[
-                  { key: "team", label: "Team" },
-                  ...(works
-                    ? [
-                        { key: "players", label: "Players", num: true },
-                        { key: "captain", label: "Captain", extra: true },
-                        { key: "alternate", label: "Alternate", extra: true },
-                        { key: "game", label: "Next game", extra: true },
-                      ]
-                    : []),
-                  ...(league?.length
-                    ? [{ key: "league", label: "League", extra: true }]
-                    : []),
-                  ...(works
-                    ? [{ key: "record", label: "Record", extra: true }]
-                    : []),
-                  { key: "roles", label: "Roles", extra: true },
-                  { key: "channel", label: "Channel", extra: true },
-                  ...(plus
-                    ? [{ key: "plus", label: "Hone+", extra: true }]
-                    : []),
-                  { key: "act", label: "" },
-                ]}
-                rows={data.teams.map(row)}
+                columns={columns.map(({ key, label, num, extra }) => ({
+                  key,
+                  label,
+                  num,
+                  extra,
+                }))}
+                rows={drawn.map(({ by, ...line }) => ({
+                  ...line,
+                  cells: columns.map(
+                    ({ key }) =>
+                      by[key] || (counts || !works ? orNone() : by[key]),
+                  ),
+                }))}
                 onOpen={(id) => {
                   const team = data.teams.find((one) => one.id === id);
                   if (team) open(team);

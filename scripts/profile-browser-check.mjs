@@ -95,6 +95,7 @@ let threadNote = null;
 let unadded = [];
 let unadded2 = [];
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
+let sittingOut = [];
 let teamsManager = true;
 // Each staff destination marks exactly one place. The bottom bar of a phone lights only its
 // own places, so the whole list is what says where a person is.

@@ -17,6 +17,7 @@
   }
   .office-team-form__delete {
     justify-self: start;
+    padding-inline: 0;
   }
 
   .office-team-form__logo {

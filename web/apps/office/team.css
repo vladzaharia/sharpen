@@ -1,8 +1,11 @@
 @layer screens {
   .office-team__sweaters {
     display: flex;
-    justify-content: space-evenly;
+    gap: 16px;
     margin-block-end: 16px;
+  }
+  .office-team__fact > .field {
+    inline-size: 100%;
   }
   .office-team__sweaters svg {
     inline-size: 104px;

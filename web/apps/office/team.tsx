@@ -10,13 +10,11 @@ import {
 import {
   ArrowLeft,
   BadgeCheck,
-  CalendarClock,
   ExternalLink,
   Hash,
   History,
   Pencil,
   RefreshCw,
-  Trophy,
   Upload,
 } from "lucide-react";
 import {
@@ -351,14 +349,6 @@ function Team({
             end={active.length}
             onClick={() => go("members")}
           />
-          {teams?.records?.[id] && (
-            <Line
-              sign={<Trophy aria-hidden />}
-              name="Record"
-              end={teams.records[id]}
-              render={(body) => <div>{body}</div>}
-            />
-          )}
           {feed && (
             <Line
               sign={<RefreshCw aria-hidden />}
@@ -372,7 +362,19 @@ function Team({
                   feed.words
                 )
               }
-              render={(body) => <div>{body}</div>}
+              render={(body) =>
+                manager ? (
+                  <Link
+                    to="/settings/$section"
+                    params={{ section: "teams" }}
+                    search={{ ...scopedSearch(search, guild), part: "league" }}
+                  >
+                    {body}
+                  </Link>
+                ) : (
+                  <div>{body}</div>
+                )
+              }
             />
           )}
           {game && (
@@ -408,14 +410,6 @@ function Team({
                   {body}
                 </Link>
               )}
-            />
-          )}
-          {messages && (
-            <Line
-              sign={<Sign of="messages" />}
-              name="Messages"
-              end={describe.open_days(messages.settings)}
-              onClick={() => go("messages")}
             />
           )}
           {team && (
@@ -509,48 +503,16 @@ function Team({
               }
               onClick={() => dialog("channel")}
             />
-            {manager && (
-              <Line
-                sign={<BadgeCheck aria-hidden />}
-                name="Captains and alternates"
-                end={
-                  [teams.setup?.captainRoleId, teams.setup?.alternateRoleId]
-                    .flatMap((role) => (role && roleName(teams, role)) || [])
-                    .map((role) => `@${role}`)
-                    .join(" ") || "None"
-                }
-                render={(body) => (
-                  <Link
-                    to="/settings/$section"
-                    params={{ section: "roles" }}
-                    search={scopedSearch(search, guild)}
-                  >
-                    {body}
-                  </Link>
-                )}
-              />
-            )}
           </>
         )}
-        {messages &&
-          [
-            { name: "Who’s in", end: describe.open_days(messages.settings) },
-            { name: "Game day", end: describe.gameday(messages.settings) },
-            data.lineupEnabled !== false && {
-              name: "Lineup",
-              end: describe.roster_publish_minutes(messages.settings),
-            },
-          ].map(
-            (post) =>
-              post && (
-                <Line
-                  key={post.name}
-                  sign={<CalendarClock aria-hidden />}
-                  {...post}
-                  onClick={() => go("messages")}
-                />
-              ),
-          )}
+        {messages && (
+          <Line
+            sign={<Sign of="messages" />}
+            name="Messages"
+            end={describe.open_days(messages.settings)}
+            onClick={() => go("messages")}
+          />
+        )}
       </ul>
     ),
     film: () => (
@@ -575,7 +537,12 @@ function Team({
       : onClose;
 
   return (
-    <OfficePane title={name} onClose={leave} className="office-team">
+    <OfficePane
+      title={name}
+      fact={teams?.records?.[id]}
+      onClose={leave}
+      className="office-team"
+    >
       <Styles href={css} />
       <link rel="stylesheet" href={mark} precedence="hone-mark" />
       <RosterStyles />
