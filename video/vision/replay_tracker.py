@@ -117,6 +117,7 @@ def _marks(path: Track) -> list[_Mark]:
                 p.vote.stamp
                 if shirt and p.vote and path.reads.get(p.tick) == p.vote.key == shirt
                 else None,
+                i + 1 == len(points),
             )
         )
     return out
@@ -276,6 +277,10 @@ class Segment:
     pending: list[_Overlay] = field(default_factory=list)
     confirmed: set[int] = field(default_factory=set)
     shown: dict[int, int] = field(default_factory=dict)
+    # Every path that stopped, and the last looks whose paths may still have.
+    ends: list[joins.End] = field(default_factory=list)
+    names: dict[ContactPoint, tuple[int, float]] = field(default_factory=dict)
+    reads: dict[int, list[tuple[float, int]]] = field(default_factory=dict)
 
     def _shades(self) -> None:
         # A five-second local ice baseline with no state across cuts.
@@ -345,7 +350,8 @@ class Segment:
         self._shades()
         rows = [r.points for r in self.frames]
         by_tick = _screen_paths(rows)
-        joined = joins.extend(by_tick, rows, self.size[0])
+        found = joins.extend(by_tick, rows, self.size[0])
+        joined = {j.after.point for j in found if j.outcome == "sure"}
         for frame in self.frames[self.first : stop]:
             row = []
             proof: dict[int, int] = {}
@@ -384,6 +390,10 @@ class Segment:
                     self.waiting[m.following] = _Return(p, serial, key, color)
                 if m.shirt and m.proof is not None and m.quality == 2:
                     proof[serial] = m.proof
+                path = self.shown.get(serial, serial)
+                self.names[p] = path, frame.at
+                if p.vote:
+                    self.reads.setdefault(path, []).append((frame.at, p.vote.key[0]))
                 box = panorama.project(p.box, self.size)
                 row.append(
                     [
@@ -402,7 +412,44 @@ class Segment:
                     p: v for p, v in self.waiting.items() if p.tick > points[0].tick
                 }
             self.pending.append(_Overlay(frame.at, frame.cut, row, proof))
+        self._close(by_tick, found, final)
         self._publish(final)
+
+    def _close(
+        self, by_tick: dict[int, list[_Mark]], found: list[joins.Join], final: bool
+    ) -> None:
+        # Somebody may go on from the last looks of a block in the next one, so
+        # those paths wait for it. The end of the film ends them all.
+        looks = {r.points[0].tick: r.points for r in self.frames if r.points}
+        latest = max((p.tick for p in self.names), default=0)
+        marks = {m.point: m for row in by_tick.values() for m in row}
+        on: dict[ContactPoint, list[joins.Join]] = {}
+        for join in found:
+            if join.outcome != "sure" and join.after.point in self.names and join.chance:
+                on.setdefault(join.before.point, []).append(join)
+        for p in {path: p for p, (path, _) in self.names.items()}.values():
+            soon = latest - p.tick < MAX_STEPS
+            if soon and not final:
+                continue
+            path, at = self.names[p]
+            mark = marks.get(p)
+            why = (
+                joins.reason(mark, looks.get(p.tick + 1, []), self.size[0]) if mark else "lost"
+            )
+            links = [
+                joins.Link(path, self.names[j.after.point][0], min(j.chance, 99), j.by)
+                for j in sorted(on.get(p, ()), key=lambda j: -j.chance)
+            ]
+            self.ends.append(
+                joins.End(
+                    path,
+                    at,
+                    "film" if soon and why == "lost" else why,
+                    tuple(links),
+                    tuple(self.reads.pop(path, ())),
+                )
+            )
+        self.names = {p: n for p, n in self.names.items() if latest - p.tick < MAX_STEPS}
 
     def finish(self) -> None:
         if self.frames:
@@ -411,6 +458,7 @@ class Segment:
             self.shown.clear()
             self.frames.clear()
             self.waiting.clear()
+            self.names.clear()
             self.first = 0
 
 
@@ -491,7 +539,8 @@ class ReplayTracker:
         self.tick += 1
         return immediate
 
-    def finish(self) -> None:
+    def finish(self) -> list[joins.End]:
+        """Every path that stopped, for whoever puts whole shifts together."""
         self.segment.finish()
         if self.survey:
             self.source.measured_plane = self.survey.finish()
@@ -501,3 +550,4 @@ class ReplayTracker:
             self.motion = None
         self.last = []
         self.gray = None
+        return self.segment.ends

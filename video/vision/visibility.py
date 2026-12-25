@@ -24,6 +24,7 @@ class Mark:
     shirt: Key | None
     color: int
     proof: int | None = None
+    last: bool = True  # The path itself ends here. False with no following: a check cut it.
 
 
 @dataclass(slots=True, eq=False)

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from vision import joins, replay_tracker
-from vision.joins import Join, extend, solve
+from vision.joins import Join, extend, reason, solve
 from vision.paths import MAX_STEPS, ContactPoint
 from vision.shirt import Key, Vote
 from vision.visibility import Mark
@@ -67,7 +67,7 @@ class JoinTests(unittest.TestCase):
         self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
 
     def test_a_lone_skater_read_on_both_sides_is_joined_across_a_short_gap(self) -> None:
-        a, b = (_skate(ticks, 600, 12, key=(37, False)) for ticks in (range(10), range(13, 24)))
+        a, b = (_skate(ticks, 600, 12, key=(37, False)) for ticks in (range(20), range(23, 40)))
         (join,) = _solve(a, b)
         self.assertIs(join.before.point, a[-1])
         self.assertIs(join.after.point, b[0])
@@ -111,24 +111,59 @@ class JoinTests(unittest.TestCase):
 
     def test_only_a_sure_join_changes_the_marks(self) -> None:
         a, b = _skate(range(10), 600, 12), _skate(range(13, 24), 600, 12)
-        for outcome in ("open", "likely", "sure"):
+        for outcome in ("likely", "sure"):
             with self.subTest(outcome=outcome):
                 by_tick = _marks(a, b)
                 before, after = by_tick[9][0], by_tick[13][0]
-                found = [Join(before, after, 5, 5, outcome)]
+                found = [Join(before, after, 5, 5, outcome, 90, "movement")]
                 with patch.object(joins, "solve", return_value=found):
-                    ends = extend(by_tick, _rows(a, b), WIDTH)
+                    self.assertEqual(extend(by_tick, _rows(a, b), WIDTH), found)
                 joined = outcome == "sure"
-                self.assertEqual(ends, {b[0]} if joined else set())
                 self.assertIs(before.following, b[0] if joined else None)
                 self.assertIs(after.previous, a[-1] if joined else None)
                 self.assertEqual(sum(map(len, by_tick.values())), len(a) + len(b))
+
+    def test_everybody_who_may_go_on_is_named_with_a_chance(self) -> None:
+        # One skater is lost, and two teammates turn up where they may be.
+        a = _skate(range(10), 600, 12)
+        near, wide = _skate(range(13, 24), 600, 12), _skate(range(13, 24), 648, 12)
+        by_tick = _marks(a, near, wide)
+        found = extend(by_tick, _rows(a, near, wide), WIDTH)
+        self.assertEqual([j.outcome for j in found], ["likely", "likely"])
+        chance = {j.after.point.x: j.chance for j in found}
+        self.assertGreater(chance[near[0].x], chance[wide[0].x])
+        self.assertTrue(all(0 < c < 99 for c in chance.values()), chance)
+        self.assertEqual({j.by for j in found}, {"movement"})
+        self.assertIsNone(by_tick[9][0].following)
+
+    def test_nobody_else_is_named_once_a_join_is_sure(self) -> None:
+        a = _skate(range(20), 600, 12, key=(17, False))
+        b = _skate(range(23, 40), 600, 12, key=(17, False))
+        other = _skate(range(23, 40), 740, 12)
+        self.assertTrue(_solve(a, other))
+        found = extend(_marks(a, b, other), _rows(a, b, other), WIDTH)
+        self.assertEqual([(j.outcome, j.by) for j in found], [("sure", "number")])
+
+    def test_a_path_says_why_it_stops(self) -> None:
+        lone, corner = _skate(range(3), 600, 12)[-1], _skate(range(3), 0, 1)[-1]
+        # The next look has a box right where this skater was heading.
+        front = _skate(range(3, 4), 604, 12)
+        for want, p, ahead, last in (
+            ("lost", lone, [], True),
+            ("lost", lone, _skate(range(3, 4), 900, 12), True),
+            ("hidden", lone, front, True),
+            ("left", corner, front, True),
+            ("cut", lone, front, False),
+        ):
+            with self.subTest(want=want):
+                mark = Mark(p, None, None, 2, None, 0, last=last)
+                self.assertEqual(reason(mark, ahead, WIDTH), want)
 
     def test_a_joined_marker_carries_no_number_across(self) -> None:
         # One reading on each side. Neither run may show the number on its own,
         # and a join must not add the two together.
         def shown(proofs: tuple[int, ...]) -> list[list[int]]:
-            a, b = _skate(range(10), 600, 12), _skate(range(13, 24), 600, 12)
+            a, b = _skate(range(20), 600, 12), _skate(range(23, 40), 600, 12)
             by_tick = _marks(a, b, number=(37, False))
             for t in proofs:
                 by_tick[t][0].proof = t
@@ -142,13 +177,13 @@ class JoinTests(unittest.TestCase):
                 segment.finish()
             return out
 
-        apart = shown((4, 18))
+        apart = shown((4, 28))
         self.assertEqual(len({s[0] for s in apart}), 1)
         self.assertEqual({s[7] for s in apart}, {-1})
         self.assertEqual([s[5] for s in apart if s[5] > 1], [4])
         self.assertEqual([s[6] for s in apart if s[6] > 1], [4])
         one_side = shown((4, 5))
-        self.assertEqual([s[7] for s in one_side], [37] * 10 + [-1] * 11)
+        self.assertEqual([s[7] for s in one_side], [37] * 20 + [-1] * 17)
 
 
 if __name__ == "__main__":

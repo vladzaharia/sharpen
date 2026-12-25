@@ -5,16 +5,17 @@ from __future__ import annotations
 import unittest
 from fractions import Fraction
 from pathlib import Path as FilePath
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
-from vision import garment
+from vision import contacts, garment, tracking
 from vision import replay_tracker as replay
 from vision.contacts import Contact
 from vision.detection import Player
 from vision.digits import Guess
 from vision.jersey_anchor import Reading
+from vision.joins import End
 from vision.media import Image, Source
 from vision.panorama import PANO_SIZE
 from vision.paths import ContactPoint, Path
@@ -82,6 +83,39 @@ class SegmentTests(ReplayTests):
                 row,
                 [[serial, 500 + i, 820, 60, 120, int(i > 0), int(i < 35), -1, 2, 0]],
             )
+
+    def test_every_path_ends_once_and_names_who_may_go_on(self) -> None:
+        # The first window emits ticks 0..33 and the next examines 20..67.
+        self.enterContext(patch.object(replay, "_BLOCK", 48))
+        self.enterContext(patch.object(replay, "_CONTEXT", 14))
+        # Lost just before the seam. Two may be the same skater after it, and one
+        # of them stays until the film is over.
+        for i in range(80):
+            # Two numbers on one path: neither is believed, both are told.
+            read = i if i in (4, 25) else None
+            row = [point(i, 500 + 6 * i, read)] if i <= 30 else []
+            if i >= 36:
+                row.append(point(i, 480 + 6 * i))
+            if 36 <= i < 50:
+                row.append(point(i, 530 + 6 * i))
+            self.segment.add(i / 5, i == 0, row)
+        self.segment.finish()
+        self.segment.finish()
+        last = {
+            spot[0]: at
+            for (_, at, _), row in zip(self.events, self.rows, strict=True)
+            for spot in row
+        }
+        ends = {end.path: end for end in self.segment.ends}
+        self.assertEqual(len(ends), len(self.segment.ends))
+        self.assertEqual({path: end.at for path, end in ends.items()}, last)
+        lost, (stays, leaves) = self.rows[0][0][0], (spot[0] for spot in self.rows[36])
+        self.assertEqual([k[:2] for k in ends[lost].on], [(lost, stays), (lost, leaves)])
+        self.assertGreater(ends[lost].on[0].sure, ends[lost].on[1].sure)
+        self.assertEqual([ends[k].why for k in (lost, leaves, stays)], ["lost", "lost", "film"])
+        self.assertEqual(ends[stays].on, ())
+        self.assertEqual(ends[lost].reads, ((0.8, 4), (5.0, 25)))
+        self.assertEqual(ends[stays].reads, ())
 
     def test_only_mutually_confirmed_edges_survive_a_revised_crossing(self) -> None:
         self.small_windows()
@@ -331,6 +365,27 @@ class TrackerTests(ReplayTests):
                 tracker.add(self.native, self.gray, [self.contact, other], [], i / 5, False)
             tracker.finish()
         self.assertEqual([[p[7] for p in row] for row in self.rows], [[37, -1]] * 8)
+
+    def test_a_scan_hands_out_the_ends_of_its_paths_when_the_film_is_over(self) -> None:
+        self.source.replay_tracking = True
+        self.source.restrict(0, 60)
+        told: list[tuple[int, list[End]]] = []
+        film = iter([(i * 6, self.native) for i in range(8)])
+        with (
+            patch.object(replay, "Reader", side_effect=ValueError),
+            patch.object(tracking, "decode", return_value=(frame for frame in film)),
+            patch.object(contacts, "collect", return_value=([], [], [self.contact])),
+        ):
+            for _ in tracking.scan(
+                self.source,
+                Mock(),
+                None,
+                self.observe,
+                ended=lambda index, ends: told.append((index, ends)),
+            ):
+                self.assertEqual(told, [])
+        self.assertEqual(len(self.events), 8)
+        self.assertEqual(told, [(3, [End(self.rows[-1][0][0], 1.4, "film", (), ())])])
 
     def test_flow_and_callbacks_reset_on_cuts_clock_breaks_and_finish(self) -> None:
         times = [5.0, 5.2, 5.4, 9.0, 9.0, 7.0, 7.2, 7.4, 7.6]

@@ -14,12 +14,14 @@ from . import contacts, impressions, panorama, sweater
 from .detection import Detector, Player, Point, dark_points, motion
 from .digits import Reader
 from .jersey import Palette
+from .joins import End
 from .media import Image, Source, decode
 from .replay_tracker import MODEL_SHA256, ReplayTracker
 from .screen import Capture
 from .uprights import Uprights
 
 Observer = Callable[[int, float, list[list[int]], bool], None]
+Ended = Callable[[int, list[End]], None]
 
 
 @dataclass(slots=True)
@@ -208,6 +210,7 @@ def scan(
     colors: Palette | None,
     observe: Observer | None = None,
     *,
+    ended: Ended | None = None,
     screen: Capture | None = None,
 ) -> Generator[Sample, None, None]:
     previous = None
@@ -318,4 +321,7 @@ def scan(
             yield sample
             previous, last_ms = small, ms
     if replay is not None:
-        replay.finish()
+        ends = replay.finish()
+        if ended is not None:
+            # Known only now: how every path stopped, and who may go on from it.
+            ended(source.index, ends)

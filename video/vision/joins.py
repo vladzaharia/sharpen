@@ -1,14 +1,19 @@
-"""Join two measured runs of one skater. Never adds a box, a number or ice time."""
+"""Join two measured runs of one skater. Never adds a box, a number or ice time.
+
+A join that is all but certain keeps the marker. Every other way to go on is
+handed out as a chance, and leaves both paths as they are."""
 
 from __future__ import annotations
 
 import math
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
 from typing import NamedTuple
+
+import numpy as np
 
 from .detection import Point
 from .paths import MAX_STEPS, ContactPoint, Path, distance, reverse_gap
@@ -24,9 +29,15 @@ _TAIL = 4.0  # a slipped measurement counts against a join, but does not end it
 _NEARBY = 1.5
 _ACCEPTED = 0.908  # the widest link `crossings.link` makes
 # Lead over the best other explanation of the same moment, in log odds. On
-# simulated skaters 97% of joins above the first are right, 92% between the two.
-_SURE = 2.5
-_LIKELY = 1.5
+# simulated skaters 99 of 100 joins above this are right. A number needs more:
+# a path that changed skaters on the way still carries the first one's.
+_SURE = {"movement": 3.0, "number": 4.5}
+# How often of 100 two paths that far ahead, or behind, were one skater there.
+# The second best is often right too: a skater's path after the next is theirs.
+_CHANCE = {
+    "movement": ((-1.0, 0.0, 1.0, 2.0, 3.0), (52.0, 61.0, 82.0, 94.0, 98.0)),
+    "number": ((1.0, 2.0), (89.0, 95.0)),
+}
 
 
 class Evidence(NamedTuple):
@@ -97,8 +108,29 @@ class Join:
     before: Mark
     after: Mark
     score: float
-    margin: float  # lead over the best explanation without this join
-    outcome: str  # sure, likely or open
+    margin: float  # lead of the best explanation with this join over the best without
+    outcome: str  # sure or likely
+    chance: int  # that the two are one skater, 0 to 100
+    by: str  # number when both sides were read, else movement
+
+
+class Link(NamedTuple):
+    """Two paths that are likely one skater, by the numbers of the published paths."""
+
+    path: int
+    next: int
+    sure: int  # 1 to 99 of 100
+    by: str  # number or movement
+
+
+class End(NamedTuple):
+    """Where a path stops, why, who may be the same skater after it, and its numbers."""
+
+    path: int
+    at: float
+    why: str  # cut by a check, film over, left the picture, hidden or lost
+    on: tuple[Link, ...]
+    reads: tuple[tuple[float, int], ...]  # each look a number was read in, believed or not
 
 
 def _speed(path: Path, leaving: bool) -> Point | None:
@@ -160,6 +192,11 @@ def _possible(a: Run, b: Run) -> bool:
     )
 
 
+def _edge(p: ContactPoint, width: int) -> bool:
+    x, _, w, h = p.box
+    return x < 0.3 * h or x + w > width - 0.3 * h
+
+
 class _Ice:
     """What the rest of the block says about a place and a moment."""
 
@@ -208,10 +245,6 @@ class _Ice:
                 return True
         return False
 
-    def edge(self, p: ContactPoint) -> bool:
-        x, _, w, h = p.box
-        return x < 0.3 * h or x + w > self.width - 0.3 * h
-
     def full(self, color: int, p: ContactPoint, q: ContactPoint) -> bool:
         # Six a side counts against a seventh skater. It does not forbid one.
         return bool(color) and any(
@@ -238,7 +271,7 @@ def weigh(a: Run, b: Run, ice: _Ice) -> Evidence:
         (not p.strong) + (not q.strong),
         ice.company(p, q),
         max(ice.busy(p), ice.busy(q)),
-        ice.edge(p) or ice.edge(q),
+        _edge(p, ice.width) or _edge(q, ice.width),
         ice.full(color, p, q),
         # The tracker's own measure takes this link, and it is still open: it was
         # cut, or another fitted as well. It takes more to say it was right.
@@ -312,14 +345,16 @@ def _groups(scores: dict[tuple[Run, Run], float]) -> Iterator[tuple[list[Run], l
         yield left, list(right)
 
 
-def _swapped(a: Run, b: Run, present: Iterable[Run], ice: _Ice) -> float:
+def _swapped(a: Run, b: Run, runs: list[Run], ice: _Ice) -> float:
     # Somebody else was seen where this skater was lost. Would the moment read
     # better if the two had traded places? Then today's line may be the wrong one.
     p, q = a.path.last, b.path.first
     worst = math.inf
     joined = None
-    for other in present:
+    for other in runs:
         points = other.path.points
+        if points[0].tick > p.tick or points[-1].tick < q.tick:
+            continue
         i = bisect_right(points, p.tick, key=lambda z: z.tick)
         j = bisect_left(points, q.tick, key=lambda z: z.tick)
         if not i or j == len(points):
@@ -357,12 +392,31 @@ def _runs(by_tick: dict[int, list[Mark]]) -> list[Run]:
     return runs
 
 
+def _with(gain: list[list[float]], i: int, k: int) -> float:
+    # The best explanation in which these two are joined, whatever that costs others.
+    rest = [[*row[:k], *row[k + 1 :]] for j, row in enumerate(gain) if j != i]
+    return gain[i][k] + (_assign(rest)[0] if rest and rest[0] else 0.0)
+
+
+def _join(a: Run, b: Run, score: float, margin: float) -> Join:
+    by = "number" if a.numbers and b.numbers else "movement"
+    return Join(
+        a.marks[-1],
+        b.marks[0],
+        score,
+        margin,
+        "sure" if margin >= _SURE[by] else "likely",
+        round(float(np.interp(margin, *_CHANCE[by]))),
+        by,
+    )
+
+
 def solve(
     by_tick: dict[int, list[Mark]],
     rows: list[list[ContactPoint]],
     width: int,
 ) -> list[Join]:
-    """Weigh every possible join of a block, and settle those of one moment together."""
+    """Weigh every possible join of a block, those of one moment against each other."""
     runs = _runs(by_tick)
     ice = _Ice(runs, rows, width)
     starts: dict[int, list[Run]] = defaultdict(list)
@@ -386,21 +440,18 @@ def solve(
         gain = [[scores.get((a, b), -math.inf) for b in right] for a in left]
         gain = [[max(g, -1e6) for g in row] for row in gain]
         total, chosen = _assign(gain)
-        for i, k in enumerate(chosen):
-            if k < 0:
-                continue
-            a, b = left[i], right[k]
-            held, gain[i][k] = gain[i][k], -1e6
-            margin = total - _assign(gain)[0]
-            gain[i][k] = held
-            if margin >= _LIKELY:
-                p, q = a.path.last, b.path.first
-                present = [
-                    r for r in runs if r.path.first.tick <= p.tick and r.path.last.tick >= q.tick
-                ]
-                margin = min(margin, _swapped(a, b, present, ice))
-            outcome = "sure" if margin >= _SURE else "likely" if margin >= _LIKELY else "open"
-            joins.append(Join(a.marks[-1], b.marks[0], held, margin, outcome))
+        for i, a in enumerate(left):
+            for k, b in enumerate(right):
+                if (a, b) not in scores:
+                    continue
+                if chosen[i] == k:
+                    held, gain[i][k] = gain[i][k], -1e6
+                    margin = total - _assign(gain)[0]
+                    gain[i][k] = held
+                    margin = min(margin, _swapped(a, b, runs, ice))
+                else:
+                    margin = _with(gain, i, k) - total
+                joins.append(_join(a, b, scores[a, b], margin))
     return joins
 
 
@@ -408,10 +459,30 @@ def extend(
     by_tick: dict[int, list[Mark]],
     rows: list[list[ContactPoint]],
     width: int,
-) -> set[ContactPoint]:
-    """Keep the marker on a skater we are sure of. Returns the far end of each join."""
-    sure = [j for j in solve(by_tick, rows, width) if j.outcome == "sure"]
+) -> list[Join]:
+    """Keep the marker on a skater we are sure of. Every other join only says so."""
+    joins = solve(by_tick, rows, width)
+    sure = [j for j in joins if j.outcome == "sure"]
     for join in sure:
         join.before.following = join.after.point
         join.after.previous = join.before.point
-    return {join.after.point for join in sure}
+    # A run that goes on, or that somebody goes on with, is taken.
+    ended, begun = {j.before for j in sure}, {j.after for j in sure}
+    return sure + [j for j in joins if j.before not in ended and j.after not in begun]
+
+
+def reason(mark: Mark, ahead: list[ContactPoint], width: int) -> str:
+    """Why a path stops here, from this look and the next. Never a guess at more."""
+    p, q = mark.point, mark.previous
+    if not mark.last:
+        return "cut"
+    if _edge(p, width):
+        return "left"
+    u, v = p.forward or (
+        ((p.x - q.x) / (p.tick - q.tick), (p.y - q.y) / (p.tick - q.tick)) if q else (0.0, 0.0)
+    )
+    if p.covered or any(
+        abs(p.x + u - z.x) <= z.box[2] * 0.50 and abs(p.y + v - z.y) <= z.h * 0.36 for z in ahead
+    ):
+        return "hidden"
+    return "lost"
