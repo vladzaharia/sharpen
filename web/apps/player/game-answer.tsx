@@ -92,7 +92,7 @@ export function GameAnswer({
         <ConfirmDialog
           title={`${ANSWER_WORDS[leaving]} ${dateShort(row.startsAt, row.timeZone)}?`}
           confirm={leaving === "out" ? "I’m out" : ANSWER_WORDS[leaving]}
-          cancel="Stay in"
+          cancel="Keep spot"
           onClose={() => setLeaving(null)}
           onConfirm={() => {
             setLeaving(null);
