@@ -101,7 +101,7 @@
     }
   }
   .stride-me__teams li + li {
-    --line: color-mix(in srgb, var(--ink) 24%, transparent);
+    --line: color-mix(in srgb, currentcolor 24%, transparent);
 
     border-block-start: 1px solid var(--line);
   }

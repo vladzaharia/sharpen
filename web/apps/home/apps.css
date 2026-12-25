@@ -370,23 +370,24 @@
     --paint: var(--two);
     --dye: var(--two-ink);
   }
-  /* The teams of My profile stand in the band that is Stride's here. */
-  .home-apps[data-look] .stride-me__hero[data-sewn] > .stride-me__teams {
-    background: var(--paint, var(--block));
-    color: var(--dye, var(--ink));
-  }
-  .home-apps[data-look="lime"] .stride-me__hero > .stride-me__teams {
-    --paint: var(--pipe);
+  /* The teams of My profile stand in the band that is Stride's here. The band has its own colors,
+     so the look's are named outside it. */
+  .home-apps[data-look="lime"] .home-me {
+    --stripe: var(--pipe);
+    --stripe-ink: var(--black);
   }
   .home-apps:is([data-look="team"], [data-look="dark"], [data-look="edition"])
-    .stride-me__hero
-    > .stride-me__teams {
-    --paint: var(--team);
-    --dye: var(--team-ink);
+    .home-me {
+    --stripe: var(--team);
+    --stripe-ink: var(--team-ink);
   }
-  .home-apps[data-look="light"] .stride-me__hero > .stride-me__teams {
-    --paint: var(--deep);
-    --dye: var(--deep-ink);
+  .home-apps[data-look="light"] .home-me {
+    --stripe: var(--deep);
+    --stripe-ink: var(--deep-ink);
+  }
+  .home-apps[data-look] .stride-me__hero[data-sewn] > .stride-me__teams {
+    background: var(--stripe, var(--block));
+    color: var(--stripe-ink, var(--ink));
   }
   .home-apps[data-look="light"] .home-apps__stripe:nth-child(odd) {
     --paint: var(--deep);
