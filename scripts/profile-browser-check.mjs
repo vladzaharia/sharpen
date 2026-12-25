@@ -1043,7 +1043,10 @@ try {
                   teams:
                     new URL(page.url()).pathname === "/people"
                       ? playersFixture.teams
-                      : [],
+                      : // Suspensions takes its teams from the same list, as the server sends it.
+                        new URL(page.url()).pathname === "/suspensions"
+                        ? [team]
+                        : [],
                   manager: teamsManager,
                   players: playersNav,
                   league: leagueOffered,
@@ -2344,18 +2347,23 @@ try {
             await modal.waitFor({ state: "hidden" });
             await trigger.and(page.locator(":focus")).waitFor();
           }
-          await view("Team");
-          await teamRows.getByRole("button", { name: /^Messages/ }).click();
+          await view("Discord");
+          const discordRows = teamPane.getByRole("list", {
+            name: "Discord",
+            exact: true,
+          });
+          await discordRows.getByRole("button", { name: /^Messages/ }).click();
           await page.waitForURL(
             (url) => url.searchParams.get("part") === "messages",
           );
           await page.getByText("Default 7 days", { exact: true }).waitFor();
           await page.goBack();
-          await teamRows.waitFor();
+          await discordRows.waitFor();
           await page.goForward();
           await page.getByText("Default 7 days", { exact: true }).waitFor();
           await page.goBack();
-          await teamRows.waitFor();
+          await discordRows.waitFor();
+          await view("Team");
         }
         // The rank menu, then the page with no members, while loading and when the read fails.
         await openMembers();
@@ -2454,9 +2462,8 @@ try {
         const sheet = paneNamed(/^Grace Liu( sits out)?$/);
         await sheet.getByText("Games served").waitFor();
         await screenshot("team-discipline");
-        const held = sheet
-          .locator(".office-discipline__change")
-          .filter({ hasText: "Grace Liu" });
+        // The pane is headed with her name, so the change does not say it again.
+        const held = sheet.locator(".office-discipline__change");
         await held.getByText("2 games").waitFor();
         await held.getByText("3 games").waitFor();
         await held.scrollIntoViewIfNeeded();
@@ -2692,7 +2699,7 @@ try {
         await page.getByRole("button", { name: "Add player" }).first().click();
         const typed = page.getByRole("textbox", { name: "Name" });
         await typed.fill("Kept Name");
-        await page.getByRole("button", { name: "Review 2 matches" }).click();
+        await page.getByRole("button", { name: "Review", exact: true }).click();
         const asked = page.getByRole("dialog", { name: "Discard changes?" });
         await asked.waitFor();
         await asked.getByRole("button", { name: "Cancel" }).click();
@@ -2718,7 +2725,7 @@ try {
       await page.getByRole("button", { name: "Clear filters" }).click();
       await playerRows.nth(playersFixture.players.length - 1).waitFor();
       assert.equal(await playerRows.count(), playersFixture.players.length);
-      await page.getByRole("button", { name: "Review 2 matches" }).click();
+      await page.getByRole("button", { name: "Review", exact: true }).click();
       // A task is a sheet where the list takes the width, and stands at the side of a desktop.
       const acceptDialog = task("Confirm 2 matches?");
       await acceptDialog.getByText("All teams", { exact: true }).waitFor();
@@ -3045,10 +3052,8 @@ try {
           .isDisabled(),
         true,
       );
-      await addDialog
-        .getByRole("group", { name: "Team" })
-        .getByRole("radio", { name: "Blue Team", exact: true })
-        .click();
+      await addDialog.getByRole("combobox", { name: "Team" }).click();
+      await page.getByRole("option", { name: "Blue Team" }).click();
       await written(() =>
         addDialog
           .getByRole("button", { name: "Add player", exact: true })
@@ -3204,13 +3209,13 @@ try {
         0,
       );
       assert.equal(await page.getByText("41 of 150").count(), 0);
-      // One Update all for the page, and each team keeps its own Update now.
+      // One Sync all for the page, and each team keeps its own Sync now.
       assert.equal(
-        await page.getByRole("button", { name: "Update all" }).count(),
+        await page.getByRole("button", { name: "Sync all" }).count(),
         1,
       );
       const updateNow = (team) =>
-        page.getByRole("button", { name: `Update now, ${team}`, exact: true });
+        page.getByRole("button", { name: `Sync now, ${team}`, exact: true });
       assert.equal(await updateNow("Ice Owls").isEnabled(), true);
       // The nav shows League only to a manager.
       assert.equal((await officeDestinations(page)).includes("League"), true);
@@ -3259,12 +3264,9 @@ try {
       await teams.waitFor();
       // The page speaks in tasks: no fetcher words, no run log, no quota.
       const leagueText = await page.locator("main").textContent();
-      assert.doesNotMatch(
-        leagueText,
-        /Fetch|Runs|Last sync|Sync now|requests today/,
-      );
+      assert.doesNotMatch(leagueText, /Fetch|Runs|Last sync|requests today/);
       assert.equal((await page.getByText(/(^|· )Updated /).count()) > 0, true);
-      // Update now shows the cooldown refusal as it is.
+      // Sync now shows the cooldown refusal as it is.
       writeError = { error: "Synced at 7:10 AM. Try again after 7:25 AM." };
       await updateNow("Ice Owls").click();
       await page.getByText("Try again after 7:25 AM.").first().waitFor();
@@ -3282,7 +3284,7 @@ try {
         document.dispatchEvent(new Event("visibilitychange"));
       });
       await page
-        .locator("button:enabled", { hasText: "Update now" })
+        .locator("button:enabled", { hasText: "Sync now" })
         .nth(1)
         .waitFor();
       assert.equal(await updateNow("Ice Owls").isEnabled(), true);
@@ -3298,7 +3300,7 @@ try {
         .waitFor();
       assert.equal(await page.getByText(/requests today/).count(), 0);
       assert.equal(
-        await page.getByRole("button", { name: "Update all" }).isDisabled(),
+        await page.getByRole("button", { name: "Sync all" }).isDisabled(),
         true,
       );
       assert.equal(await updateNow("Ice Owls").isDisabled(), true);
@@ -3677,7 +3679,7 @@ try {
       await screenshot("season-running");
       seasonState = seasonStates.archived;
       await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
-      await page.getByText(/^Ended · /).waitFor();
+      await page.getByText(/^Past · /).waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Start season" }).count(),
         0,
@@ -3888,7 +3890,7 @@ try {
         .getByRole("link", { name: "Link a team", exact: true })
         .waitFor();
       assert.equal(
-        await page.getByRole("button", { name: "Update all" }).count(),
+        await page.getByRole("button", { name: "Sync all" }).count(),
         0,
       );
       await screenshot("league-source-unlinked");
@@ -3934,12 +3936,12 @@ try {
                 ".shell-bar__place > span:not(.shell-bar__sign, .sr-only)",
               )
               .allTextContents(),
-            ["Next", "People", "Everything"],
+            ["This week", "People", "Everything"],
           );
         assert.equal(await currentDestination(page), "Games");
         assert.deepEqual(await listed(), [
           ["Games", ["This week", "Games", "League", "Rulebook"]],
-          ["Team", ["People", "Teams", "Roles", "Suspensions"]],
+          ["Team", ["People", "Teams", "Suspensions"]],
           [
             "Sharpening",
             [
@@ -3958,13 +3960,14 @@ try {
           [
             "Settings",
             [
-              "Messages",
+              "Settings",
+              "Roles",
               "Channels",
-              "Team defaults",
+              "Time zone and quiet hours",
               "League and rinks",
               "Rulebooks",
-              "Settings",
-              "Time zone",
+              "Team defaults",
+              "Messages",
             ],
           ],
         ]);
@@ -3980,14 +3983,13 @@ try {
             "People",
             "Teams",
             ...playersFixture.teams.map(({ name }) => name),
-            "Roles",
             "Suspensions",
           ],
         ]);
         // The settings links also stand inside their own page, under its headings.
         await page.goto(`${origin}/settings?guild=${guildId}`);
         for (const [heading, links] of [
-          ["Server", ["Roles", "Channels", "Time zone"]],
+          ["Server", ["Roles", "Channels", "Time zone and quiet hours"]],
           [
             "Teams",
             ["League and rinks", "Rulebooks", "Team defaults", "Messages"],

@@ -243,7 +243,7 @@ function Season({
         wide
         sign={<Sign of="seasons" />}
         fact={[
-          deleted ? "Deleted" : archived && "Ended",
+          deleted ? "Deleted" : archived && "Past",
           data.source,
           games > 0 && !deleted && plural(games, "game"),
           dates,
