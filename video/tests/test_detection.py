@@ -92,6 +92,13 @@ class WholeFinderTests(unittest.TestCase):
         np.testing.assert_allclose(blob[0, :, 300, 256], (250 / 255, 20 / 255, 10 / 255), 1e-5)
         self.assertEqual(np.flatnonzero(blob[0, 0].any(axis=0)).tolist(), [*range(256, 1728)])
 
+    def test_a_picture_that_fills_every_place_keeps_the_surest_thousand(self) -> None:
+        at = np.arange(5000)
+        boxes = np.column_stack((at % 100 * 30, at // 100 * 30, at * 0 + 20, at * 0 + 20))
+        found = detection._apart(boxes, 0.1 + at / 10_000)
+        self.assertEqual(len(found), 1000)
+        self.assertAlmostEqual(min(one.score for one in found), 0.5)
+
     def test_any_shape_of_picture_fills_as_much_of_the_look_as_it_can(self) -> None:
         for size, look in (
             ((1280, 720), (338, 0, 1308, 736)),
