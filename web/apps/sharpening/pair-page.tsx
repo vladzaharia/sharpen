@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useSearch } from "@tanstack/react-router";
 import {
   CalendarClock,
+  CircleSlash,
   Clock3,
   ExternalLink,
   History,
@@ -10,7 +11,6 @@ import {
   UserMinus,
   UserPlus,
   UserRound,
-  X,
 } from "lucide-react";
 import { type Ref, useState } from "react";
 import {
@@ -269,7 +269,7 @@ export function PairPage({
         </Way>
         {booking && (
           <Action
-            sign={<X aria-hidden />}
+            sign={<CircleSlash aria-hidden />}
             data-tour="grind-outcome"
             disabled={locked || !!noSignal}
             onClick={() => setLayer("skip")}

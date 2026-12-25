@@ -22,10 +22,17 @@ import {
   passRule,
   recordInput,
   requestOf,
+  runsShort,
   waitingOf,
   walkedOf,
 } from "./jobs";
 import type { useWorkProfile } from "./player-query";
+
+/** What is said of a pair that could not be read. One that is not there says so itself. */
+export const unreadPair = (error: Error) =>
+  error instanceof ApiError && error.status === 404
+    ? error
+    : "Couldn’t load this pair";
 
 export type WorkRead = ReturnType<typeof useWorkProfile>;
 /** What stands in the way, and the one thing that puts it right. */
@@ -115,6 +122,7 @@ export function usePairWork({
     Number.isInteger(passes) && passes >= least && passes <= MOST_PASSES;
   const ring = equipment?.rings?.find(({ id }) => id === hollow);
   const usage = ringCycles(passes || 0);
+  const short = !correcting && runsShort(ring, usage);
 
   const fresh = snapshotOf(context);
   const reversing =
@@ -125,6 +133,13 @@ export function usePairWork({
     (seen.epoch !== fresh.epoch ||
       seen.id !== fresh.id ||
       seen.rings[hollow] !== fresh.rings[hollow]);
+  // A ring that was short and has been replaced is the one to record on.
+  const wasShort = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the ring moves
+  useEffect(() => {
+    if (!ringChanged) wasShort.current = short;
+    else if (wasShort.current && !short) setSeen(fresh);
+  }, [short, ringChanged]);
   // While the saved hollows are being read, the old ones on screen are not a change.
   const hollowsChanged =
     !rereading &&
@@ -326,6 +341,7 @@ export function usePairWork({
     valid,
     ring,
     usage,
+    short,
     left: ring && ring.remaining - usage,
     own,
     holes,

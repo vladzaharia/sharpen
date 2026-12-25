@@ -75,6 +75,7 @@ import {
   pairJob,
   passRule,
   recordInput,
+  runsShort,
   takeBack,
   type Waiting,
 } from "../jobs";
@@ -244,7 +245,7 @@ export function PairBody({
   const ring = context?.equipment?.rings?.find(({ id }) => id === hollow);
   const needed = ringCycles(passes || 0);
   const left = ring && ring.remaining - needed;
-  const short = !!ring && (ring.remaining <= 0 || ring.remaining < needed);
+  const short = runsShort(ring, needed);
 
   const fresh = context && snapshotOf(context);
   const ringChanged =

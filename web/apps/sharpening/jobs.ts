@@ -238,6 +238,12 @@ export function movedUnder({
   return hollows ? "hollows" : undefined;
 }
 
+/** Whether a ring has less life than the pair on it takes. It can still be recorded. */
+export const runsShort = (
+  ring: { remaining: number } | undefined,
+  needed: number,
+) => !!ring && (ring.remaining <= 0 || ring.remaining < needed);
+
 /** The passes field once it is left: empty goes back to the usual count. */
 export function leftPasses(typed: string | undefined, least: number) {
   if (!typed) return undefined;

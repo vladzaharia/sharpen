@@ -218,6 +218,39 @@
     margin-block-start: 8px;
     font-weight: 650;
   }
+  /* On the bench and in the sheet. */
+  /* As tall as the line it replaces, so nothing under it moves. */
+  .grind-short {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 40px;
+    margin-block: 0 4px;
+    padding-inline-start: 12px;
+    border-radius: var(--radius);
+    background: var(--warning);
+    color: var(--ground);
+    font-weight: 750;
+  }
+  .grind-short:not(:has(button)) {
+    justify-content: center;
+    padding-inline-end: 12px;
+  }
+  .grind-short p {
+    margin: 0;
+  }
+  .grind-short button {
+    min-block-size: 40px;
+    border: 2px solid var(--ground);
+    background: transparent;
+    color: var(--ground);
+  }
+  /* With the air under it, as tall as the bar and the line it replaces. */
+  .grind-pair .grind-short {
+    margin-block-end: 18px;
+  }
 
   .grind-pair__trio {
     display: grid;

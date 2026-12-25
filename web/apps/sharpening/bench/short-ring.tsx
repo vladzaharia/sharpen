@@ -24,7 +24,7 @@ export function ShortRing({
   const { data } = useQuery(dashboardQuery(guild));
   const ring = data?.hollows.find(({ id }) => id === hollow);
   return (
-    <div className="grind-bench__short" data-tour="grind-usage">
+    <div className="grind-short" data-tour="grind-usage">
       <p role="status">
         {left > 0 ? `${cyclesLeft(left)}, ${needed} needed` : RING_EMPTY}
       </p>
