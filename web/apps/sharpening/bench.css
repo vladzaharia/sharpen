@@ -970,19 +970,21 @@
     .grind-bench .ui-stack__block[data-first] .ui-strip__press {
       inline-size: auto;
       margin-inline-end: calc(
-        max(8px, env(safe-area-inset-right)) + min(2rem, 38px) + 16px
+        max(8px, env(safe-area-inset-right)) +
+        min(2rem, 38px) +
+        16px
       );
     }
   }
   @media (min-width: 68.75em) {
-    .grind-bench:where(
-        .shell-shell:is(:not([data-wing]), [data-wing="none"]) *
-      )
+    .grind-bench:where(.shell-shell:is(:not([data-wing]), [data-wing="none"]) *)
       .ui-stack__block[data-first]
       .ui-strip__press {
       inline-size: auto;
       margin-inline-end: calc(
-        max(16px, env(safe-area-inset-right)) + min(2rem, 38px) + 16px
+        max(16px, env(safe-area-inset-right)) +
+        min(2rem, 38px) +
+        16px
       );
     }
   }
