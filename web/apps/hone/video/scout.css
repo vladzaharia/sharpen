@@ -39,7 +39,11 @@
       margin-inline-end: -17px;
     }
 
-    /* One game: its other team, what it was, and the check at the end. */
+    /* One game: its other team, what it was, and the check at the end, whose room to press stays inside. */
+    .hone-scout__games {
+      margin-inline-end: -9px;
+      padding-inline-end: 9px;
+    }
     .hone-scout__games .ui-options {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
