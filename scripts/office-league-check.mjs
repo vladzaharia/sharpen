@@ -67,7 +67,7 @@ export async function checkLeagueControls({
   await page.route(upload, importFile);
   try {
     await page.goto(url);
-    const update = button("Update all");
+    const update = button("Sync all");
     await update.evaluate((node) => {
       node.click();
       node.click();

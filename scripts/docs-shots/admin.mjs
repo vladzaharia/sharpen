@@ -270,7 +270,7 @@ const screens = [
     name: "league",
     path: "/league",
     role: "manager",
-    ready: (p) => button(p, "Update all").waitFor(),
+    ready: (p) => button(p, "Sync all").waitFor(),
     act: (p) => openMenu(p, "More", "Add from a file"),
     photo: { fit: true },
   },
