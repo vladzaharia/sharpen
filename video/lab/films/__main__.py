@@ -16,13 +16,17 @@ from .saving import LIMITS, Stopped, choose, day, finish, last_day, save
 
 OPEN_REASONS = ("check", "label", "train", "test")
 REMOVE_REASONS = ("person_asked", "team_asked", "rink_asked", "wrong_game")
+DAILY = "here.sharpen.hone-films-expire"
 
 
 def end(folder: Folder, say) -> None:
     """Ends what is due on this Mac. It needs neither the credential nor the index."""
-    ended = folder.expire(today())
+    ended, left = folder.expire(today())
     if ended:
         say(f"Deleted {ended} ended or unfinished on this Mac.")
+    if left:
+        names = "".join(f"\n    {path}" for path in left)
+        raise Stopped(f"Its day has come, but macOS did not delete it. Delete it yourself, then start again:{names}")
 
 
 def tidy(lab: Lab, folder: Folder, say) -> tuple[dict, list[dict]]:
@@ -102,7 +106,18 @@ def report(lab: Lab, folder: Folder, removed: list[dict], say) -> None:
         )
 
 
+def daily_job() -> bool:
+    """Whether macOS has the job that deletes ended copies."""
+    job = f"gui/{os.getuid()}/{DAILY}"
+    return subprocess.run(["/bin/launchctl", "print", job], capture_output=True).returncode == 0
+
+
 def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, say) -> None:
+    if not daily_job():
+        raise Stopped(
+            "The daily deletion is not loaded on this Mac, so nothing was copied. "
+            "Do section 4 of the runbook hone-training-film.md, then copy again."
+        )
     film = found(status, game, "saved")
     source = next(
         file
@@ -191,6 +206,7 @@ def run(options: argparse.Namespace) -> None:
     folder = Folder()
     try:
         end(folder, print)
+        folder.check_backups()
         key = read_key()
         if not key:
             raise Stopped("macOS gave no credential. Nothing more was done.")

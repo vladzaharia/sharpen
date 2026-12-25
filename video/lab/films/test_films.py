@@ -6,8 +6,10 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import uuid
@@ -28,6 +30,8 @@ from .saving import LIMITS, Stopped, choose, finish, save
 HALF = 1_800_000
 END = 1_861_920_000_000  # 2029-01-01
 RED, BLUE = "red", "blue"
+# The real ones. Every other test has a stand-in for them.
+DAILY_JOB, OUT_OF_BACKUPS = program.daily_job, folders._out_of_backups
 
 
 def answer(number: int, league: int = 3218, sheet: int = 1, kind: str = "g") -> dict:
@@ -229,6 +233,7 @@ class Films(unittest.TestCase):
         self.server = Server()
         self.waited: list[int] = []
         self.lab = Lab("key", connect=lambda: self.server, wait=self.waited.append)
+        self.backups = self.enterContext(mock.patch.object(folders, "_out_of_backups", return_value=True))
         self.folder = Folder(self.root, no_backup=lambda _path: None)
         self.addCleanup(self.close)
         self.allowed = games.Allowed()
@@ -530,6 +535,10 @@ class SavingTest(Films):
 
 
 class CopyTest(Films):
+    def setUp(self):
+        super().setUp()
+        self.job = self.enterContext(mock.patch.object(program, "daily_job", return_value=True))
+
     def copy(self, film_data=b"film"):
         film = self.server.add_film()
         source = self.server.add_file(film, data=film_data)
@@ -543,8 +552,8 @@ class CopyTest(Films):
         self.assertEqual(len(kept), 2)
         program.tidy(self.lab, self.folder, self.said.append)
         self.assertEqual(self.here(), kept)
-        self.assertEqual(self.folder.expire("20281231"), 0)
-        self.assertEqual(self.folder.expire("20290101"), 1)
+        self.assertEqual(self.folder.expire("20281231"), (0, []))
+        self.assertEqual(self.folder.expire("20290101"), (1, []))
         self.assertEqual(self.here(), [])
 
     def test_a_copy_ends_by_its_own_day_and_not_with_the_film(self):
@@ -654,6 +663,43 @@ class CopyTest(Films):
             self.assertEqual(folders.main(), 0)
         self.assertEqual(self.server.asked, [])
 
+    def test_an_entry_that_cannot_be_deleted_does_not_keep_the_others(self):
+        home = self.root.parent / "home"
+        root = home / "Library" / "Application Support" / "sharpen-hone-films"
+        stuck, *due = [root / f"2020010{day}-{uuid.uuid4()}" for day in (1, 2, 3)]
+        for folder in (stuck, *due):
+            folder.mkdir(parents=True)
+            (folder / "film").write_bytes(b"film")
+        stuck.chmod(0o500)
+        self.addCleanup(lambda: stuck.exists() and stuck.chmod(0o700))
+        # The Python macOS runs the job with, where there is one.
+        python = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else sys.executable
+        job = [python, "-I", "-B", folders.__file__]
+        for _day in range(2):
+            self.assertEqual(subprocess.run(job, env={"HOME": str(home)}).returncode, 1)
+            self.assertEqual([path for path in (stuck, *due) if path.exists()], [stuck])
+
+        self.close()
+        self.root = root
+        code, shown = self.run_program("list")
+        self.assertEqual((code, self.server.asked), (1, []))
+        self.assertIn(str(stuck), shown)
+        stuck.chmod(0o700)
+        self.assertEqual(self.run_program("list")[0], 0)
+        self.assertFalse(stuck.exists())
+
+    def test_nothing_is_copied_while_the_daily_job_is_not_loaded(self):
+        self.server.add_file(self.server.add_film())
+        self.close()
+        ask = ("copy", "1", "--reason", "label")
+        self.job.return_value = False
+        code, shown = self.run_program(*ask)
+        self.assertEqual((code, self.here(), self.server.asked), (1, [], ["status"]))
+        self.assertIn("Do section 4 of the runbook", shown)
+        self.job.return_value = True
+        self.assertEqual(self.run_program(*ask)[0], 0)
+        self.assertEqual(len(self.here()), 2)
+
     def test_without_the_credential_ended_copies_still_go(self):
         (self.root / f"20200101-{uuid.uuid4()}").mkdir()
         self.close()
@@ -693,6 +739,34 @@ class CopyTest(Films):
         with self.assertRaisesRegex(OSError, "backups"):
             Folder(other, no_backup=mock.Mock(side_effect=OSError))
         self.assertFalse(other.exists())
+
+    def test_a_folder_that_backups_keep_again_stops_the_program(self):
+        (self.root / f"20200101-{uuid.uuid4()}").mkdir()
+        self.close()
+        self.backups.return_value = False
+        code, shown = self.run_program("list")
+        self.assertEqual((code, self.server.asked), (1, []))
+        self.assertIn("tmutil addexclusion", shown)
+        # What was due is gone all the same.
+        self.assertEqual(self.here(), [])
+        self.backups.return_value = True
+        self.assertEqual(self.run_program("list")[0], 0)
+
+    def test_macos_is_asked_about_the_job_and_the_backups(self):
+        for code, said, job, out in (
+            (0, b"[Excluded]  /films", True, True),
+            (0, b"[Included]  /films", True, False),
+            (113, b"", False, False),
+        ):
+            with mock.patch.object(subprocess, "run", return_value=mock.Mock(returncode=code, stdout=said)) as run:
+                self.assertEqual((DAILY_JOB(), OUT_OF_BACKUPS(self.root)), (job, out))
+        self.assertEqual(
+            [call.args[0] for call in run.call_args_list],
+            [
+                ["/bin/launchctl", "print", f"gui/{os.getuid()}/here.sharpen.hone-films-expire"],
+                ["/usr/bin/tmutil", "isexcluded", str(self.root)],
+            ],
+        )
 
 
 class IndexTest(Films):

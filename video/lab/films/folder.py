@@ -26,9 +26,17 @@ def _no_backup(path: Path) -> None:
     subprocess.run(["/usr/bin/tmutil", "addexclusion", str(path)], check=True, capture_output=True)
 
 
+def _out_of_backups(path: Path) -> bool:
+    said = subprocess.run(["/usr/bin/tmutil", "isexcluded", str(path)], capture_output=True)
+    return said.returncode == 0 and said.stdout.startswith(b"[Excluded]")
+
+
 def _delete(path: Path) -> None:
     if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
+        # It goes on past what it cannot delete.
+        shutil.rmtree(path, ignore_errors=True)
+        if path.exists():
+            raise OSError(f"{path} could not be deleted.")
     else:
         path.unlink(missing_ok=True)
 
@@ -72,6 +80,14 @@ class Folder:
             os.close(self._lock)
             raise OSError("Another run is at work.") from None
 
+    def check_backups(self) -> None:
+        """Asked apart from the start, so that the daily job deletes what is due in any case."""
+        if not _out_of_backups(self.root):
+            raise OSError(
+                "Backups would keep the film on this Mac. Nothing more was done. "
+                f'Run this, then start again: tmutil addexclusion "{self.root}"'
+            )
+
     def close(self) -> None:
         os.close(self._lock)
 
@@ -108,15 +124,21 @@ class Folder:
         folder.mkdir(mode=0o700, exist_ok=True)
         return folder / file
 
-    def expire(self, today: str) -> int:
-        """Needs no index: ends everything whose day has come or that has none."""
+    def expire(self, today: str) -> tuple[int, list[Path]]:
+        """Needs no index: ends everything whose day has come or that has none.
+
+        Returns how many it deleted, and those it could not delete."""
         ended = 0
+        left = []
         for path in self._entries():
             match = re.fullmatch(r"(\d{8})-[0-9a-f-]{36}", path.name)
             if not match or match[1] <= today:
-                _delete(path)
-                ended += 1
-        return ended
+                try:
+                    _delete(path)
+                    ended += 1
+                except OSError:
+                    left.append(path)
+        return ended, left
 
     def sweep(self, status: dict) -> tuple[list[dict], list[str]]:
         """Deletes every file that is neither a listed copy of a saved film nor paid for and still to be saved.
@@ -156,10 +178,11 @@ def main() -> int:
         # Another run is at work, and it began with the same deletion.
         return 0
     try:
-        folder.expire(today())
+        _, left = folder.expire(today())
     finally:
         folder.close()
-    return 0
+    # The next start of the program says what is still there.
+    return 1 if left else 0
 
 
 if __name__ == "__main__":
