@@ -34,6 +34,7 @@ import type {
   Remark,
   SharedSkate,
 } from "./practice-api";
+import { stepFor } from "./step-card";
 import { recordStrength } from "./strength";
 import { type TeamNumber, teamNumbers } from "./team-numbers";
 import type { CoachingActor } from "./view";
@@ -750,11 +751,18 @@ export function applyPractice(
         "Training view unavailable.",
       );
       if (change.op === "goal") {
+        const { skill } = change;
+        // Nothing goes back to the suggested step. Skills saved before there
+        // were steps still count.
         check(
-          startingSkills(position).some((o) => o.skill.id === change.skill),
-          "Choose a skill.",
+          skill === "" ||
+            stepFor(position, skill) ||
+            startingSkills(position).some((o) => o.skill.id === skill),
+          "Choose a step.",
         );
-        state.goals = { ...state.goals, [position]: change.skill };
+        const goals = { ...state.goals };
+        delete goals[position];
+        state.goals = skill ? { ...goals, [position]: skill } : goals;
         break;
       }
       // Keep the two plans independently. A workout that is already running,
