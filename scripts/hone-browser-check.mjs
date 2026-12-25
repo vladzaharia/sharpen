@@ -32,7 +32,6 @@ import {
   filmPlace,
   hubHeading,
   inMore,
-  libraryRow,
   openDoor,
   setDone,
   visitHone,
@@ -2092,7 +2091,9 @@ async function teamPractice(t, traffic) {
     );
     assert.equal(await radio(page, "Log").count(), 0);
   }
-  await libraryRow(page, "Sessions", "Give and go").click();
+  // It holds what the team works on, so it leads the library.
+  await button(page, "See drills").click();
+  await heading(page, "Give and go");
   await button(page, "Start session").click();
   await button(page, "Switch roles").click();
   await capture(t, "rally-running");
