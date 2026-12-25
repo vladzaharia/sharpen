@@ -6952,7 +6952,7 @@ export class Workshop extends DurableObject<Env> {
         if (
           error instanceof DiscordError &&
           error.status === 403 &&
-          !/:gdedit:|^undone:/.test(notice.id)
+          !/:gdedit:|^undone:|^final:edit:/.test(notice.id)
         )
           sql.exec(
             "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",
@@ -12644,6 +12644,7 @@ export class Workshop extends DurableObject<Env> {
         message.pictures[0],
         drawings,
         this.ctx.exports.Pictures as unknown as Painter,
+        !/^(final|sheet)/.test(post.published_phase),
       );
       if (made === "later") return;
       drawn = made;
@@ -12773,7 +12774,7 @@ export class Workshop extends DurableObject<Env> {
         const send = (file: Drawn["file"] | undefined) => {
           const method = post.message_id || original ? "PATCH" : "POST";
           const words = {
-            ...outgoing(message, !!file),
+            ...outgoing(message, !!file, file?.name),
             // An edit in words drops the file the message had.
             ...(!file &&
             post.message_id &&
@@ -12811,7 +12812,7 @@ export class Workshop extends DurableObject<Env> {
         let sentHash: string | null = sha256Hex(
           new TextEncoder().encode(
             JSON.stringify([
-              outgoing(message, !!drawn),
+              outgoing(message, !!drawn, drawn?.file.name),
               drawn?.key ?? drawn?.file.name ?? null,
             ]),
           ),

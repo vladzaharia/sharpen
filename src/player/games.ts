@@ -37,12 +37,7 @@ import {
   type Rank,
   type RankRoles,
 } from "../team/ranks";
-import {
-  mvpNames,
-  RESULT_WAIT,
-  resultSummary,
-  scoreWords,
-} from "../team/result";
+import { mvpNames, resultSummary, scoreWords } from "../team/result";
 import { scheduleRooms, type TeamRoom, teamRooms } from "../team/rink/room";
 import {
   type PublishedSlot,
@@ -122,6 +117,8 @@ export type PlayerCtx = {
 
 export const DAY = 86400;
 
+/** A game with no score yet is still being played, for this long after its end. */
+const RESULT_WAIT = 3 * 3600;
 const WEEK_DAYS = 7;
 const DIVIDER_DAYS = 30;
 /** Games past this many are not read for one screen. */

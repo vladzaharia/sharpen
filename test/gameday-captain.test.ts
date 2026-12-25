@@ -529,16 +529,11 @@ describe("Game Day post retry", () => {
       sql.exec("DELETE FROM posts WHERE id = ?", `game:${gameId}:reminder`),
     );
     expect((await snapshot(skater, gameId)).post.failed).toBe(true);
-    // The game ending clears a card that did not go out; the result post stays until sent.
+    // The game ending clears a card that did not go out.
     await inServer((sql) =>
       sql.exec("UPDATE games SET ends_at = 1 WHERE id = ?", gameId),
     );
     expect((await snapshot(skater, gameId)).post.failed).toBe(false);
-    await post(gameId, "failed", "result");
-    expect((await snapshot(skater, gameId)).post).toMatchObject({
-      failed: true,
-      retryable: false,
-    });
   });
 
   it("answers a Captain of another team, a sharpener and a player with one refusal; a manager acts for any team", async () => {

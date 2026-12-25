@@ -13,7 +13,7 @@ import {
   GAME_SQL,
 } from "../src/team/card";
 import { parseTeamId } from "../src/team/discord";
-import { finalCard } from "../src/team/result";
+import { finalTicket } from "../src/team/ticket/final";
 import { expectRich } from "./discord-expect";
 import {
   answer,
@@ -200,7 +200,7 @@ const card = () =>
     if (game.status === "cancelled" || game.status === "postponed")
       return calledOffCard(core, game);
     if (game.status === "final") {
-      const finished = finalCard(core, game);
+      const finished = finalTicket(core, game);
       if (!finished) throw new Error("Expected a finished game card");
       return finished;
     }
@@ -279,7 +279,8 @@ describe("The private game panel", () => {
           status,
         );
       });
-      expect(await entry()).toBe(openId);
+      // The final has only its stats buttons; the old button keeps answering.
+      if (status !== "final") expect(await entry()).toBe(openId);
       expect(JSON.stringify(await card())).not.toMatch(
         /Private|North entrance|Sam|Drinks|rally\.|Post announcement/,
       );

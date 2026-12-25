@@ -8,6 +8,7 @@ import type { Drill, ExerciseSet } from "./faces/training";
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
 const ART_VERSION = 3;
 export const PICTURE_FILE = "ticket.png";
+export const MOVING_FILE = "ticket.gif";
 
 export type PictureLogo = {
   hash: string;
@@ -47,6 +48,10 @@ export type GamePicture = {
   big?: string;
   /** When the players are to be dressed, beside the room. */
   dressed?: string;
+  /** The score of a game that is over, and how it ended where not in the three periods. */
+  ours?: number;
+  theirs?: number;
+  how?: "overtime" | "shootout";
 };
 export type WeekPicture = {
   us: PictureClub;
@@ -84,7 +89,8 @@ export type GameSpec = {
     | "hole"
     | "filled"
     | "room"
-    | "started";
+    | "started"
+    | "final";
   alt: string;
   data: GamePicture;
 };
@@ -119,8 +125,29 @@ export async function pictureKey(spec: PictureSpec): Promise<string> {
 }
 
 /** The payload Discord gets: no specs, and no gallery that names a file which does not go with it. */
-export function outgoing(message: Message, drawn: boolean): Message {
+export function outgoing(
+  message: Message,
+  drawn: boolean,
+  /** The name the picture's file goes under. */
+  name = PICTURE_FILE,
+): Message {
   const { pictures, ...payload } = message;
+  if (pictures && drawn && name !== PICTURE_FILE)
+    return {
+      ...payload,
+      components: payload.components?.map((part) =>
+        part.type === 12
+          ? {
+              ...part,
+              items: part.items.map((item) =>
+                item.media.url === `attachment://${PICTURE_FILE}`
+                  ? { ...item, media: { url: `attachment://${name}` } }
+                  : item,
+              ),
+            }
+          : part,
+      ),
+    };
   if (!pictures || drawn || !((payload.flags ?? 0) & COMPONENTS_V2))
     return payload;
   const file = `attachment://${PICTURE_FILE}`;

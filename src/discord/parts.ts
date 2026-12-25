@@ -101,6 +101,7 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   next: "next",
   calendar: "calendar",
   leavelist: "waitlist",
+  mine: "activity",
   else: "people",
   session: "blade",
   browse: "radius_ring",
@@ -132,6 +133,7 @@ export const ACTIONS = {
   reopen: ["Open it again", "main"],
   leavelist: ["Leave the waitlist", "plain"],
   stats: ["Game stats", "plain"],
+  mine: ["My stats", "plain"],
   next: ["Next", "plain"],
   board: ["Leaders", "plain"],
   season: ["My season", "plain"],
@@ -507,6 +509,8 @@ export const sheet = (
   given: Words & {
     face?: Face;
     groups: readonly { say?: string; facts: readonly Maybe<Fact>[] }[];
+    /** Lists to choose from, above the buttons. */
+    picks?: Row[];
     buttons?: Rows;
   },
 ) =>
@@ -523,6 +527,7 @@ export const sheet = (
           ),
         ]),
       ),
+      ...(given.picks ?? []),
       ...rows(given.buttons),
     ],
     given.face,

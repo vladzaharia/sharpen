@@ -1,20 +1,14 @@
 import {
-  counted,
   FORFEIT_MARK,
   OUTCOME_WORDS,
   RESULT_SCORE_RANGE,
   UNOFFICIAL,
 } from "../copy";
-import { runModuleStep } from "../core/delivery";
-import type { Core, PostKind } from "../core/module";
 import { outcomeWord, resultWords } from "../core/results";
-import { teamPostChannel, verifiedChannels } from "../core/slots";
-import { escapeMarkdown, richMessage } from "../discord-layout";
-import { jerseyEmoji, textEmoji } from "../emojis";
+import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
-import { nameOf, namesOf, numberOf, spellingsOf } from "../people/facts";
-import type { AllowedMentions, Message, MessageRows } from "../protocol";
-import { type CardGame, GAME_SQL, gameExtrasRows, gameName } from "./card";
+import { nameOf, namesOf, spellingsOf } from "../people/facts";
+import { type CardGame, GAME_SQL } from "./card";
 import {
   applyGamedayOp,
   type GamedayCaller,
@@ -23,33 +17,15 @@ import {
   touchGame,
 } from "./gameday";
 import { type GameRow, onChanged } from "./games";
-import { effectiveScope } from "./league/jobs";
 import { sheetKeyOf } from "./league/sheet-key";
-import { gameSeasonStarted, quietTimes } from "./posts";
 import {
   type GoalAgainst,
   type GoalRow,
   goalsAgainst,
   teamGoals,
 } from "./scoring";
-import { gameStats } from "./stats";
-import { gameStatsButton, myStatsButton } from "./stats-discord";
-import { quietAdjust } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
-const GREEN = 0x28a07c;
-const HOUR = 3600;
-/** The result post waits for the first sheet attempt, never longer than this (8.3). */
-export const RESULT_WAIT = 3 * HOUR;
-/** Components V2 allow 4000 characters of text; the post keeps under this (8.5). */
-const TEXT_CAP = 3700;
-const KIND = "game-result";
-const SEVEN_DAYS_MS = 7 * 86400_000;
-/** A result post is planned only within a day of the game becoming final (8.3). */
-const POST_WINDOW = 24 * HOUR;
-
-export const resultPostId = (gameId: string) => `game:${gameId}:result`;
-
 type ResultGame = CardGame & {
   goals_for: number | null;
   goals_against: number | null;
@@ -58,7 +34,6 @@ type ResultGame = CardGame & {
   result_source: string | null;
   game_ref: string | null;
   updated_at: number;
-  final_at: number | null;
 };
 
 const isFinal = (game: Pick<CardGame, "status">) =>
@@ -173,39 +148,6 @@ export function sheetOf(sql: Sql, game: ResultGame): Sheet | null {
   return players.size || goals.length ? { goals, players } : null;
 }
 
-/** Who a league player is in Discord: a mention when linked to a person with an account still in the server, else the jersey and name. */
-function namer(sql: Sql, game: ResultGame, sheet: Sheet | null) {
-  const used = new Set<string>();
-  const linked = new Map(
-    sql
-      .exec<{ player_ref: string; discord_id: string }>(
-        "SELECT l.player_ref, p.discord_id FROM player_league_links l JOIN profiles p ON p.person_id = l.person_id WHERE l.provider = ? AND l.league_ref = ? AND l.conflict IS NULL AND p.discord_id NOT IN (SELECT id FROM members WHERE left_at IS NOT NULL)",
-        game.provider ?? "",
-        game.league_ref ?? "",
-      )
-      .toArray()
-      .map((row) => [row.player_ref, row.discord_id]),
-  );
-  return {
-    used,
-    /** `mention` false names the player without notifying (the shared card). */
-    who(ref: string | null, mention = true) {
-      if (!ref) return "Unknown";
-      const player = sheet?.players.get(ref);
-      const id = linked.get(ref);
-      if (id && mention) {
-        used.add(id);
-        return `<@${id}>`;
-      }
-      // A sheet name never renders as a mention.
-      const name = escapeMarkdown(
-        player?.name ?? ref.replace(/^name:/, "") ?? "Player",
-      ).replace(/<@/g, "<\u200b@");
-      return player?.number ? `${jerseyEmoji(player.number)} ${name}` : name;
-    },
-  };
-}
-
 const PERIOD_WORD: Record<string, string> = {
   "1": "1st period",
   "2": "2nd period",
@@ -279,201 +221,13 @@ export function resultLineOf(sql: Sql, gameId: string): string | null {
   return game && isFinal(game) ? scoreLine(game) : null;
 }
 
-const mvpOf = (sql: Sql, gameId: string) =>
+export const mvpOf = (sql: Sql, gameId: string) =>
   sql
     .exec<{ person_id: string | null }>(
       "SELECT person_id FROM game_awards WHERE game_id = ? AND award = 'mvp'",
       gameId,
     )
     .toArray()[0]?.person_id ?? null;
-
-/** A person by their Discord mention when they have an account still in the server, else jersey and name. */
-function person(sql: Sql, personId: string, teamId: string, mention: boolean) {
-  const row = sql
-    .exec<{ discord_id: string | null }>(
-      "SELECT (SELECT discord_id FROM profiles WHERE person_id = people.id AND discord_id NOT IN (SELECT id FROM members WHERE left_at IS NOT NULL) LIMIT 1) AS discord_id FROM people WHERE people.id = ?",
-      personId,
-    )
-    .toArray()[0];
-  if (!row) return { text: "Player", id: null };
-  if (row.discord_id && mention)
-    return { text: `<@${row.discord_id}>`, id: row.discord_id };
-  const name = escapeMarkdown(nameOf(sql, personId));
-  const number = numberOf(sql, personId, teamId);
-  return {
-    text: number ? `${jerseyEmoji(number)} ${name}` : name,
-    id: null,
-  };
-}
-
-/** The game id when the game has sheet lines for Game stats to show, else undefined: no button for a box score that is not there. */
-const withSheet = (sql: Sql, gameId: string) => {
-  const sheet = gameStats(sql, gameId);
-  return sheet.goalies.length + sheet.skaters.length ? gameId : undefined;
-};
-
-/** The one row under a finished game's card and result post: My stats and My games open the reader's own, privately. */
-export function finishedRow(gameId?: string): MessageRows {
-  return [
-    {
-      type: 1,
-      components: [
-        ...(gameId ? [gameStatsButton(gameId)] : []),
-        myStatsButton(),
-        { type: 2, style: 2, label: "My games", custom_id: "tm:me:-:my-games" },
-      ],
-    },
-  ];
-}
-
-const countGoals = (goals: Goal[], period: string, ours: boolean) =>
-  goals.filter((g) => g.period === period && g.ours === ours).length;
-
-/** The goal lines of our team under period headers, in three steps by length (8.5). */
-function goalLines(
-  game: ResultGame,
-  sheet: Sheet,
-  who: (ref: string | null) => string,
-): { lines: string[]; more: number } {
-  const team = escapeMarkdown(game.team_name);
-  const them = escapeMarkdown(game.opponent || "Opponent");
-  const mine = sheet.goals.filter((g) => g.ours);
-  const periods = [...new Set(sheet.goals.map((g) => g.period))].sort();
-  const line = (g: Goal, withAssists: boolean) => {
-    const assists =
-      withAssists && g.assists.length
-        ? ` · ${textEmoji("stat_assist")} ${g.assists.length > 1 ? "Assists" : "Assist"} ${g.assists.map((ref) => who(ref)).join(" ")}`
-        : "";
-    return `${textEmoji("stat_goal")} Goal ${g.clock ? `${g.clock} ` : ""}${who(g.scorer)}${assists}`;
-  };
-  const build = (withAssists: boolean, limit = Infinity) => {
-    const out: string[] = [];
-    let size = 0;
-    let shown = 0;
-    for (const period of periods) {
-      const goals = mine.filter((g) => g.period === period);
-      const header =
-        period === ""
-          ? ""
-          : `**${PERIOD_WORD[period] ?? period}** · ${team} ${countGoals(sheet.goals, period, true)}, ${them} ${countGoals(sheet.goals, period, false)}`;
-      const body = goals.map((g) => line(g, withAssists));
-      for (const [i, text] of [header, ...body].entries()) {
-        if (!text) continue;
-        if (size + text.length > limit) return { out, shown };
-        out.push(text);
-        size += text.length + 1;
-        if (i > 0) shown++;
-      }
-    }
-    return { out, shown };
-  };
-  for (const withAssists of [true, false]) {
-    const all = build(withAssists);
-    if (all.out.join("\n").length <= TEXT_CAP)
-      return { lines: all.out, more: 0 };
-  }
-  const cut = build(false, TEXT_CAP - 200);
-  return { lines: cut.out, more: mine.length - cut.shown };
-}
-
-/** The shutout line: our only goalie with no goals against. */
-function shutout(
-  sheet: Sheet,
-  who: (ref: string | null) => string,
-): string | null {
-  const goalies = [...sheet.players].filter(([, p]) => p.ours && p.goalie);
-  const clean = goalies.filter(([, p]) => p.goalsAgainst === 0);
-  if (goalies.length !== 1 || clean.length !== 1) return null;
-  const [ref, goalie] = clean[0] as [string, Player];
-  return `${textEmoji("stat_shutout")} Shutout · ${who(ref)}${goalie.saves ? `, ${goalie.saves} saves` : ""}`;
-}
-
-/** The result post (8.5) and the user ids it may notify. */
-export function resultMessage(
-  core: Core,
-  gameId: string,
-): { message: Message; users: string[] } | null {
-  const sql = core.storage.sql;
-  const game = resultGame(sql, gameId);
-  if (!game || !isFinal(game)) return null;
-  const sheet = sheetOf(sql, game);
-  const names = namer(sql, game, sheet);
-  const mvp = mvpOf(sql, game.id);
-  const head = [
-    scoreLine(game),
-    ...(mvp
-      ? [
-          `${textEmoji("mvp")} MVP ${mention(person(sql, mvp, game.team_id, true), names.used)}`,
-        ]
-      : []),
-  ].join(" · ");
-  const lines = [head];
-  if (sheet) {
-    const goals = goalLines(game, sheet, (ref) => names.who(ref));
-    lines.push(...goals.lines);
-    if (goals.more)
-      lines.push(
-        `${textEmoji("stat_goal")} ${counted(goals.more, "more goal")}`,
-      );
-    const clean = shutout(sheet, (ref) => names.who(ref));
-    if (clean) lines.push(clean);
-  }
-  const message = richMessage(
-    gameName(game),
-    lines,
-    finishedRow(withSheet(sql, game.id)),
-    [],
-    GREEN,
-  );
-  // Only the people the final text names: a cut ladder step leaves none behind.
-  const content = JSON.stringify(message);
-  return {
-    message,
-    users: [...names.used].filter((id) => content.includes(`<@${id}>`)),
-  };
-}
-
-const mention = (
-  who: { text: string; id: string | null },
-  used: Set<string>,
-) => {
-  if (who.id) used.add(who.id);
-  return who.text;
-};
-
-/** The finished game's card (D25): the score, the MVP and the team's penalty minutes from the sheet. */
-export function finalCard(core: Core, game: CardGame): Message | null {
-  const sql = core.storage.sql;
-  const full = resultGame(sql, game.id);
-  if (!full || !isFinal(full)) return null;
-  const sheet = sheetOf(sql, full);
-  const mvp = mvpOf(sql, full.id);
-  const head = [
-    scoreLine(full),
-    ...(mvp
-      ? [
-          `${textEmoji("mvp")} MVP ${person(sql, mvp, full.team_id, false).text}`,
-        ]
-      : []),
-  ].join(" · ");
-  const mine = sheet ? [...sheet.players.values()].filter((p) => p.ours) : [];
-  const penalties = mine.reduce((sum, p) => sum + (p.pim ?? 0), 0);
-  const tail = [
-    mine.some((p) => p.pim !== null)
-      ? `${textEmoji("stat_penalty")} Penalties ${penalties} min`
-      : "",
-    mine.length ? `${textEmoji("roll_here")} Played ${mine.length}` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return richMessage(
-    gameName(full),
-    [head, ...(tail ? [tail] : [])],
-    [...finishedRow(withSheet(sql, full.id)), ...gameExtrasRows(core, full.id)],
-    [],
-    GREEN,
-  );
-}
 
 /** The MVP, by id and name, for each of these games that has one. */
 export function mvpNames(sql: Sql, gameIds: readonly string[]) {
@@ -534,137 +288,6 @@ export function resultSummary(sql: Sql, gameId: string, viewer?: string) {
     }),
   };
 }
-
-/** The post kind: one message per game, edited in place by every sheet, MVP or correction. */
-export const gameResult: PostKind = {
-  ring: "team.word",
-  render(core, post) {
-    return resultMessage(core, post.id.split(":")[1] ?? "")?.message ?? null;
-  },
-  phase: () => "final",
-  edges: () => [],
-  mentions(core, post): AllowedMentions {
-    const users = resultMessage(core, post.id.split(":")[1] ?? "")?.users ?? [];
-    return { parse: [], users };
-  },
-};
-
-/** Whether the game's first round of sheet reads has ended, or sheets are not fetched at all (8.3). */
-function sheetAttemptEnded(core: Core, game: ResultGame): boolean {
-  if (effectiveScope(core, core.league?.fetch ?? "full") !== "full")
-    return true;
-  if (!game.provider || !game.game_ref) return true;
-  const jobs = core.storage.sql
-    .exec<{ state: string; attempts: number }>(
-      "SELECT state, attempts FROM league_jobs WHERE substr(id, 1, length(?1)) = ?1",
-      `game-sheet:${game.id}:h`,
-    )
-    .toArray();
-  return jobs.length === 0
-    ? // No job planned: not a linked game, or the team is not linked.
-      !core.storage.sql
-        .exec(
-          "SELECT 1 FROM team_league_links WHERE team_id = ? AND conflict IS NULL LIMIT 1",
-          game.team_id,
-        )
-        .toArray().length
-    : // A failed first attempt has ended too; its retries do not hold the post (8.3).
-      jobs.every(
-        (job) =>
-          ["done", "skipped", "failed"].includes(job.state) || job.attempts > 0,
-      );
-}
-
-/**
- * Plans the result post of every final game with a confirmed channel and keeps its publish time (8.3): at most
- * 3 h after the game became final, at once once the first sheet attempt ended, deferred to the quiet end.
- */
-export function planResultPosts(core: Core, now: number): number {
-  const sql = core.storage.sql;
-  const time = quietTimes(core);
-  if (!time) return 0;
-  const quiet = (at: number) =>
-    quietAdjust(
-      at,
-      undefined,
-      time.timeZone,
-      time.team.quietStart,
-      time.team.quietEnd,
-    );
-  const verified = verifiedChannels(core.storage);
-  let planned = 0;
-  const games = sql
-    .exec<{
-      id: string;
-      team_id: string;
-      final_at: number;
-      message_id: string | null;
-      channel_id: string | null;
-      publish_at: number | null;
-    }>(
-      `SELECT g.id, g.team_id, g.final_at, p.message_id, p.channel_id, p.publish_at
-     FROM games g JOIN teams t ON t.id = g.team_id LEFT JOIN posts p ON p.id = 'game:' || g.id || ':result'
-     WHERE g.status IN ('final', 'forfeit') AND g.archived_at IS NULL AND t.archived_at IS NULL
-       AND ((g.final_at > ? AND p.message_id IS NULL)
-         OR (p.message_id IS NOT NULL AND p.active = 0 AND p.last_error IS NULL))`,
-      now - POST_WINDOW,
-    )
-    .toArray();
-  for (const row of games) {
-    if (!gameSeasonStarted(sql, row.id)) continue;
-    // A retired result Discord already has stays in its original channel, even after the first-post window.
-    if (row.message_id !== null) {
-      if (row.channel_id && verified.has(row.channel_id))
-        sql.exec(
-          "UPDATE posts SET active = 1, revision = revision + 1 WHERE id = ?",
-          resultPostId(row.id),
-        );
-      continue;
-    }
-    const channel = teamPostChannel(core, row.team_id)?.channelId;
-    if (!channel) continue;
-    const game = resultGame(sql, row.id);
-    if (!game) continue;
-    // The wait for the first sheet attempt counts from when the game became final, not from this tick.
-    const at = quiet(
-      sheetAttemptEnded(core, game)
-        ? now
-        : Math.max(now, row.final_at + RESULT_WAIT),
-    );
-    if (row.publish_at === null) {
-      sql.exec(
-        "INSERT OR IGNORE INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject) VALUES (?, ?, ?, ?, ?, 0, 'team', ?)",
-        resultPostId(row.id),
-        KIND,
-        channel,
-        now * 1000 + SEVEN_DAYS_MS,
-        at * 1000,
-        row.id,
-      );
-      planned++;
-    } else if (row.publish_at > at * 1000) {
-      // The first sheet attempt ended before the 3 h deadline: publish now.
-      sql.exec(
-        "UPDATE posts SET publish_at = ? WHERE id = ? AND message_id IS NULL",
-        at * 1000,
-        resultPostId(row.id),
-      );
-    }
-    // A team that had nowhere to post and has one again gets its stopped result post back.
-    sql.exec(
-      "UPDATE posts SET active = 1, channel_id = ?, revision = revision + 1 WHERE id = ? AND active = 0 AND message_id IS NULL AND last_error IS NULL",
-      channel,
-      resultPostId(row.id),
-    );
-  }
-  return planned;
-}
-
-/** The tick step: plans the post after the league jobs ran. */
-export const resultStep = (core: Core) =>
-  runModuleStep(core.storage, "team", "tick:results", async () => {
-    planResultPosts(core, Math.floor(Date.now() / 1000));
-  });
 
 export type ResultInput = {
   gameId: string;
