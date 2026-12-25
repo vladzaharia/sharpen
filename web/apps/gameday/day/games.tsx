@@ -83,7 +83,8 @@ const CELLS = {
   last: true,
 };
 /** The team's games: coming up, called off and played, with what a Captain does about each. */
-export function GamesPane() {
+/** `step`: the list stands in a side of its own, so Add game is one step in it. */
+export function GamesPane({ step = false }: { step?: boolean }) {
   const { home, guild, online, now, zone } = useDay();
   const team = home.team.id;
   const sync = useSyncNow(guild, team);
@@ -272,6 +273,9 @@ export function GamesPane() {
           guild={guild}
           teamId={team}
           stay
+          back={
+            step ? { to: "Games", onClick: () => setAdding(false) } : undefined
+          }
           onClose={() => setAdding(false)}
         />
       )}

@@ -69,7 +69,6 @@ import {
 } from "./day/parts";
 import { against, firstName, isPractice, markLetter } from "./day/words";
 import { useDuties } from "./duties";
-import { FindPlayer } from "./find-player";
 import type { ScreenProps } from "./frame";
 import type { DayGame } from "./jobs";
 import {
@@ -618,7 +617,6 @@ function FinalBody({
 export function WrapUp(props: ScreenProps) {
   const { game, guild, ops, send, online, time } = props;
   const roll = useAttendance(props);
-  const [find, setFind] = useState(false);
   /** The number a new penalty was started from, or none yet. */
   const [adding, setAdding] = useState<string | null>(null);
   const [passed, setPassed] = useState<Set<Job>>(new Set());
@@ -769,7 +767,7 @@ export function WrapUp(props: ScreenProps) {
             roll={roll}
             practice={practice}
             played
-            onFind={() => setFind(true)}
+            onFind={roll.showFind}
             onDone={() => go("roll")}
           />
           <Quiet props={props} />
@@ -851,22 +849,7 @@ export function WrapUp(props: ScreenProps) {
             {online && <RallyActions game={game} />}
           </>
         }
-        layers={
-          <>
-            {roll.layers}
-            {find && (
-              <FindPlayer
-                marks={roll.marks}
-                rows={roll.rows}
-                onClose={() => setFind(false)}
-                onPick={(row) => {
-                  setFind(false);
-                  roll.edit(row);
-                }}
-              />
-            )}
-          </>
-        }
+        layers={roll.layers}
       >
         <Stack
           label="Wrap-up"

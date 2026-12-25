@@ -38,7 +38,6 @@ import {
 } from "./bench";
 import { MARKED, onBoard } from "./day/roll";
 import { firstName, markLetter, timeParts } from "./day/words";
-import { FindPlayer } from "./find-player";
 import type { ScreenProps } from "./frame";
 import { GameChanges } from "./game-changes";
 import { goalieMissing } from "./jobs";
@@ -451,8 +450,9 @@ export function Players({ props, roll }: { props: ScreenProps; roll: Roll }) {
         action={
           <Button
             aria-label={`${status ? MARK_WORDS[status] : "Mark"}, ${person.name}`}
+            aria-current={roll.editing === person.id || undefined}
             data-tour="gd-player"
-            onClick={() => roll.edit(row)}
+            onClick={() => roll.edit(row, "Players")}
           >
             {status ? MARK_WORDS[status] : "Mark"}
           </Button>
@@ -573,7 +573,11 @@ export function RollCall(props: ScreenProps) {
   const { game, online } = props;
   const roll = useAttendance(props);
   const { closed, confirmed, ids, statusOf, missing, now } = roll;
-  const [find, setFind] = useState(false);
+  const { showFind } = roll;
+  const opening = useRef(showFind);
+  useLayoutEffect(() => {
+    opening.current = showFind;
+  });
   const page = useRef<HTMLDivElement>(null);
   // Opened at one player: his number under the finger.
   useEffect(() => {
@@ -582,7 +586,7 @@ export function RollCall(props: ScreenProps) {
       slotOf(page.current, decodeURIComponent(hash.slice(6)))?.focus();
   }, []);
   useEffect(() => {
-    if (closed) return setFind(false);
+    if (closed) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (
@@ -593,7 +597,7 @@ export function RollCall(props: ScreenProps) {
       )
         return;
       event.preventDefault();
-      setFind(true);
+      opening.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -653,22 +657,7 @@ export function RollCall(props: ScreenProps) {
           {online && <RallyActions game={game} rollCall />}
         </>
       }
-      layers={
-        <>
-          {roll.layers}
-          {find && (
-            <FindPlayer
-              marks={roll.marks}
-              rows={roll.rows}
-              onClose={() => setFind(false)}
-              onPick={(row) => {
-                setFind(false);
-                roll.edit(row);
-              }}
-            />
-          )}
-        </>
-      }
+      layers={roll.layers}
     >
       <div ref={page} className="rally-roll__page">
         <OneBlock
@@ -689,7 +678,7 @@ export function RollCall(props: ScreenProps) {
               props={props}
               roll={roll}
               short={toStart}
-              onFind={() => setFind(true)}
+              onFind={showFind}
             />
           ) : (
             <>
@@ -708,7 +697,7 @@ export function RollCall(props: ScreenProps) {
                     label="Find player"
                     variant="secondary"
                     data-tour="gd-player"
-                    onClick={() => setFind(true)}
+                    onClick={showFind}
                   >
                     <Search aria-hidden />
                   </IconButton>

@@ -25,7 +25,12 @@ const allClosed = async (p) => {
     0,
   );
   assert.equal(await p.getByText(/^Next #/).count(), 0);
-  assert.equal(await dialog(p, "Find player").count(), 0);
+  assert.equal(
+    await dialog(p, "Find player")
+      .or(p.getByRole("region", { name: "Find player" }))
+      .count(),
+    0,
+  );
   // With no roll to search, the key is the frame's "Find anything"; leave it again.
   await p.keyboard.press("Escape");
 };
@@ -66,7 +71,7 @@ export async function run(h, size) {
     };
     change(2);
     await t.advance(11_000);
-    const sam = dialog(p, "Sam Ortiz Jr");
+    const sam = h.layer(t, "Sam Ortiz Jr");
     await button(sam, "Here").click();
     const warning = dialog(p, "Sam Ortiz Jr is suspended");
     await warning.getByText(/Game 1 of 2/i).waitFor();
@@ -142,7 +147,7 @@ export async function run(h, size) {
     await button(p, "Find player").click();
     await p.getByLabel("Name or number").fill("#19");
     await button(p, /Kim Lee/).click();
-    const chosen = dialog(p, "Kim Lee");
+    const chosen = h.layer(t, "Kim Lee");
     await button(chosen, "Here").click();
     await p.getByText("#19 Kim Lee · Here").waitFor();
     await filters(h, t, "All 1", "Here 1");
@@ -244,7 +249,7 @@ export async function run(h, size) {
     await shut(/^Opens /);
     await t.advance(65_000);
     await button(p, "Find player").click();
-    await dialog(p, "Find player").waitFor();
+    await h.layer(t, "Find player").waitFor();
     g.status = "cancelled";
     g.startsAt = now + 38 * 60;
     t.server.revision++;
