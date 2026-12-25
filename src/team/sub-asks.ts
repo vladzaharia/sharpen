@@ -15,6 +15,7 @@ import type { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
 import { levelSends, reminderLevel } from "./reminders";
 import { usesPositions } from "./smartmatch/method";
+import { captainPrefix, queueCaptain } from "./sub-seat";
 import { opponentMembers, subCandidates, teamSubs } from "./subs";
 import { awayAt } from "./time-away";
 import { ASK_STOP_BEFORE, askStep, QUIET_ASK_BEFORE } from "./timing";
@@ -124,31 +125,16 @@ function requestId(sql: Sql, askId: string, discordId: string) {
 const DMS_PER_PERSON_DAY = 3;
 
 export const askEditPrefix = "sub-edit:";
-export const captainPrefix = "sub-cap:";
+export { captainPrefix, queueCaptain } from "./sub-seat";
 
-/** The asker's own message of an ask: sent once, then edited. It never rings (`sub-captain.ts`). */
-export function queueCaptain(sql: Sql, askId: string) {
-  const to = sql
-    .exec<{ discord_id: string }>(
-      "SELECT r.discord_id FROM sub_asks a JOIN profiles r ON r.person_id = a.started_by WHERE a.id = ?",
+/** Whether a later ask of this game and kind stands: the older one offers and starts nothing. */
+export const newerAsk = (sql: Sql, askId: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sub_asks a JOIN sub_asks mine ON mine.id = ? AND a.game_id = mine.game_id AND a.kind = mine.kind AND a.rowid > mine.rowid",
       askId,
     )
-    .toArray()[0]?.discord_id;
-  if (to)
-    enqueueNotice(
-      { sql },
-      {
-        id: `${captainPrefix}${askId}`,
-        userId: to,
-        ring: "dm.night",
-        startsAt: null,
-        module: "team",
-        replace: true,
-        at: Date.now(),
-        message: {} as Message,
-      },
-    );
-}
+    .toArray().length > 0;
 
 /** Rewrites what people already hold, to what now stands (`sub-messages.ts`). An edit never rings. */
 export function queueAskEdits(sql: Sql, askId: string, personId?: string) {
@@ -1019,12 +1005,15 @@ export function replyAsk(
       askId,
       personId,
     );
-    if (person.state === "accepted")
+    if (person.state === "accepted") {
       sql.exec(
         "UPDATE availability SET set_by = ?1, source = 'dm' WHERE game_id = ?2 AND person_id = ?1 AND status = 'in'",
         personId,
         ask.game_id,
       );
+      // The asker's message loses its Undo.
+      queueCaptain(sql, askId);
+    }
   }
   if (person.state === "accepted") {
     // Out since their yes: their own word takes the spot again, if it is still there. A word passed on does not.
