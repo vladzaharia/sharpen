@@ -123,6 +123,20 @@
   .hone-library__min {
     font: 750 var(--t-lead) / 1.1 var(--heading);
   }
+  /* The cut gives the still its shape. */
+  .hone-library button.hone-library__cut--film > .hone-still {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    aspect-ratio: auto;
+    clip-path: none;
+  }
+  .hone-library__saw {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
   .hone-library__first > .hone-library__ice {
     --h: 158px;
     margin: 12px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
@@ -390,6 +404,15 @@
   /* The log. */
   .hone-library__log-in {
     padding-block-end: 18px;
+  }
+  .hone-library__log-in > :is(.button, .notice) {
+    margin-block: 14px 0;
+  }
+  /* Nothing but words, so they start where the fields do. */
+  .hone-library__log-in .hone-library__duo > .button.button--quiet {
+    flex-grow: 0;
+    padding-inline: 0;
+    border-inline-width: 0;
   }
 
   /* The black runs around the chosen tab too, and headings climb with the cuts. */

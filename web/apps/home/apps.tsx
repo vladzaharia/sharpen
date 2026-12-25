@@ -81,7 +81,7 @@ import apps from "./apps.css?url";
 import { Cloth } from "./cloth";
 import { factOf } from "./facts";
 import { backKit, keepCloth } from "./kit";
-import { HomeProfile } from "./me";
+import { HomeProfile, HomeProfileWait } from "./me";
 import { homeSide, homeSides, noSides, preloadAccount } from "./sides";
 import { Back } from "./sweater";
 
@@ -339,11 +339,7 @@ export function MyApps() {
             onUnread={setUnread}
           />
         ) : mine && state === "loading" ? (
-          <div className="home-me" aria-busy="true">
-            <p role="status" className="sr-only">
-              Loading {MY_PROFILE}
-            </p>
-          </div>
+          <HomeProfileWait guild={guild ?? ""} />
         ) : (
           <Page
             state={state}

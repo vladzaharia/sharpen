@@ -464,6 +464,15 @@
     --solid-go: #3ddc52;
     --solid-warning: #ffbd60;
     --solid-danger: #ff857b;
+    --chip-open: oklch(from var(--ink) 0 0 0 / clamp(0, (l - 0.6) * 1000, 1));
+    --chip-ring: oklch(
+      from var(--solid-edge) l c h /
+      clamp(0, (l - 0.6) * 1000, 1)
+    );
+    --chip-line: oklch(from var(--ink) l c h / clamp(0, (0.6 - l) * 1000, 1));
+    --chip-picked-ink: oklch(
+      from var(--ink) clamp(0, (0.6 - l) * 1000, 0.975) 0 0
+    );
     --edge: var(--paint-ink);
     --paint-sign: var(--paint-edge);
   }

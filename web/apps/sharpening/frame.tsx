@@ -28,7 +28,6 @@ import {
   rememberServer,
   workspaceKey,
 } from "../../client";
-import { accountPath } from "../../hosts";
 import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
 import { GrindAccount } from "../../shell/account/grind";
@@ -150,7 +149,7 @@ export function GrindFrame() {
           path +
           router.options.stringifySearch({ ...JSON.parse(kept), ...values }),
         bench?.event,
-        { posts, account: embedded ? undefined : accountPath() },
+        { posts, account: !embedded },
       ),
     [kept, router, bench?.event, posts],
   );

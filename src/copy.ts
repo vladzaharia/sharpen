@@ -2170,3 +2170,15 @@ export const SCAN_STICKER = "Sharpeners scan this sticker.";
 
 /** A read that failed, by what it was to bring. */
 export const couldntLoad = (what: string) => `Couldn’t load ${what}`;
+
+/** How a logged session went, by the number the log keeps. */
+export const HOW_IT_WENT = "How it went";
+export const FEELS = {
+  3: "Got it",
+  2: "Getting there",
+  1: "Ask me again next week",
+} as const;
+export const ONLY_YOU_SEE_IT = "Only you see it";
+/** The longest note a logged session keeps. */
+export const LOG_NOTE_MAX = 300;
+export const NOTE_OFFLINE = "No signal. Try again.";

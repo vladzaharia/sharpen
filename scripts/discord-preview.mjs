@@ -216,7 +216,7 @@ function builtScenes() {
   run("npx", [
     "vitest",
     "run",
-    "test/discord-scenes.test.ts",
+    "test/discord-scenes",
     "--reporter=default",
     "--reporter=./scripts/scene-reporter.mjs",
   ]);

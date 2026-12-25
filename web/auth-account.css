@@ -84,15 +84,21 @@
 .auth-poster[hidden] {
   display: none;
 }
+/* The club's name has its room, and the nameplate hangs clear of the collar. */
+@media (width < 560px) {
+  .auth:has(.auth-stage[data-step="account"]) {
+    --collar-w: clamp(0px, 100vw - 19.6rem, 124px);
+  }
+}
 .auth-stage[data-step="account"] > .auth-plane > .auth-poster {
-  padding: calc(var(--safe-top) + max(58px, 3rem)) 16px 16px;
+  padding: calc(var(--safe-top) + max(74px, 3.8rem)) 16px 16px;
 }
 .auth-stage[data-step="account"] .auth-back {
   display: block;
   padding: 0;
 }
 .auth-stage[data-step="account"] {
-  flex-basis: 226px;
+  flex-basis: 242px;
 }
 /* The way back, at the left of a page's name. */
 .auth-way {
@@ -280,9 +286,6 @@ li.me-row {
   display: block;
   inline-size: 22px;
   block-size: 22px;
-}
-.me-sign[data-provider="discord"] {
-  color: #8b95ff;
 }
 .me-go {
   inline-size: 22px;

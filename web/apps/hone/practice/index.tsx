@@ -2,7 +2,10 @@ import { Layers, Route, TrendingUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog, toast } from "../../../../packages/ui/src";
 import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
-import type { Learning } from "../../../../src/team/coaching/learning-types";
+import type {
+  Learning,
+  LearningJump,
+} from "../../../../src/team/coaching/learning-types";
 import { guidedSession } from "../../../../src/team/coaching/lesson-links";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import { previewDrill } from "../../../../src/training/practice";
@@ -12,6 +15,7 @@ import { DrillPage, DrillPeek } from "../drill-page";
 import { stopPlayback } from "../lesson";
 import { DrillJerseys } from "../lesson/jersey";
 import { TrainingLibrary } from "../library";
+import type { NextIce } from "../library-next";
 import { GonePage, SessionPage } from "../library-session";
 import { Beside, PlanSide } from "../library-side";
 import type { SessionFilters } from "../library-words";
@@ -33,7 +37,9 @@ import {
   type Draft,
   type DrillChoice,
   draftOf,
+  duration,
   type Editor,
+  longer,
   type PracticeProps,
   preview,
   type Skate,
@@ -84,6 +90,9 @@ type Props = PracticeProps & {
 
   skills?: Selection;
   explore?: (filters: Selection, page: "path", detail: string) => void;
+  nextIce?: NextIce;
+  now?: number;
+  watch?: (jump: LearningJump) => void;
 };
 
 function firstPage({ start, state, detail, skills, staff }: Props): Page {
@@ -198,6 +207,7 @@ function Workspace(props: Props) {
   const [draft, stage] = useState<{ base: Draft; next: Draft }>();
   const [saving, save] = useState(false);
   const locked = useRef(false);
+  const [long, ask] = useState<{ choice: DrillChoice; minutes: number }>();
   const root = useRef<HTMLDivElement>(null);
 
   const session =
@@ -263,12 +273,16 @@ function Workspace(props: Props) {
   function change(next: Draft) {
     stage(samePlan(saved, next) ? undefined : { base: saved, next });
   }
-  async function send(action: PracticeChange, id?: string) {
+  async function send(
+    action: PracticeChange,
+    id?: string,
+    says?: Parameters<PracticeProps["send"]>[2],
+  ) {
     if (locked.current || props.busy) return false;
     locked.current = true;
     save(true);
     try {
-      const ok = await props.send(action, id);
+      const ok = await props.send(action, id, says);
       if (
         ok &&
         (action.op === "edit" || action.op === "build" || action.op === "copy")
@@ -284,21 +298,29 @@ function Workspace(props: Props) {
     }
   }
   const editor: Editor = { staff, state, send, busy };
-  function update(next: Draft) {
+  /** `minutes` is the plan's length where the person has already agreed to it. */
+  function update(next: Draft, minutes = plan.setup.minutes) {
     if (busy) return;
+    const same = { ...plan, drills: next.drills };
     if (
       dirty ||
       !canSave(next) ||
-      (state.plan && !samePlan({ ...plan, drills: next.drills }, next))
+      (state.plan &&
+        !samePlan({ ...same, setup: { ...same.setup, minutes } }, next))
     ) {
       change(next);
       viewPlan();
     } else void send(next);
   }
+  const added = (choice: DrillChoice) =>
+    toggleDrill(plan, choice, !dirty && !state.plan);
   function toggle(choice: DrillChoice) {
-    update(toggleDrill(plan, choice, !dirty && !state.plan));
+    const minutes = longer(plan, choice.i);
+    if (minutes) ask({ choice, minutes });
+    else update(added(choice));
   }
-  const actions = { plan, open: go, toggle, busy };
+  const full = (i: number) => (longer(plan, i) ?? 0) > 120;
+  const actions = { plan, open: go, toggle, busy, full };
   const planName = staff ? "Group plan" : "My plan";
   const side = (
     <PlanSide
@@ -390,7 +412,7 @@ function Workspace(props: Props) {
             skate={skate}
             finished={finished}
             done={done}
-            entry={state.log[0]}
+            editor={editor}
             side={beside}
             back={back}
             again={() => go(skate, "replace")}
@@ -472,6 +494,10 @@ function Workspace(props: Props) {
           setDrills={changeFilters}
           goalieReview={props.goalieReview}
           offIce={props.offIce}
+          nextIce={props.nextIce}
+          learning={props.learning}
+          now={props.now}
+          watch={props.watch}
         />
       );
     if (page === "shared")
@@ -525,6 +551,23 @@ function Workspace(props: Props) {
         {screen()}
       </DrillJerseys.Provider>
       {dirty && pages && <ProtectPlan block={pages.protectPlan} />}
+      {long && (
+        <ConfirmDialog
+          title={`${long.minutes - plan.setup.minutes} min too long`}
+          confirm={`Make it ${long.minutes} min`}
+          onConfirm={() => {
+            ask(undefined);
+            update(added(long.choice), long.minutes);
+          }}
+          onClose={() => ask(undefined)}
+        >
+          <p>
+            {long.choice.x.title} takes {long.choice.x.minutes} min. Your plan
+            is {plan.setup.minutes} min, with {duration(plan.drills)} planned
+            and 4 for warm-up and resets.
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

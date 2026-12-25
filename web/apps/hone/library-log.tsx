@@ -7,6 +7,7 @@ import { elapsedSeconds } from "../../../src/training/timing";
 import { plural, stamp } from "../../team/format";
 import { clock } from "./away/tools";
 import { SaveWorkout } from "./health";
+import { HowFailed, HowFields, useRemark } from "./how";
 import { DimRink } from "./library-side";
 import { Cut, Strip } from "./library-strip";
 import { drillsOf, GROUPS, sessionRows } from "./library-words";
@@ -33,6 +34,8 @@ function Entry({
 }) {
   const [expanded, show] = useState(false);
   const [remove, ask] = useState(false);
+  // What the phone app saved long ago is read and removed, never written.
+  const how = useRemark(editor, archive === undefined ? session : undefined);
   const { at, minutes, people, goalie, id } = session;
   const drills = drillsOf(session.drills, { people, goalie });
   const spent =
@@ -87,6 +90,18 @@ function Entry({
                 </li>
               ))}
             </ul>
+            {archive === undefined && (
+              <>
+                <HowFields how={how} />
+                <HowFailed how={how} />
+                <Button
+                  disabled={!how.dirty || editor.busy}
+                  onClick={() => void how.save()}
+                >
+                  Save
+                </Button>
+              </>
+            )}
             <div className="hone-library__duo">
               {archive === undefined && (
                 <SaveWorkout kind="hockey" entry={session} />
@@ -111,6 +126,7 @@ function Entry({
           onClose={() => ask(false)}
           onConfirm={() => {
             ask(false);
+            how.drop();
             void editor.send(
               archive === undefined
                 ? { op: "forget", id }

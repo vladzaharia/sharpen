@@ -10,8 +10,8 @@ import { signFor } from "../../shell/meanings";
 export function grindPlaces(
   link: (path: string, values?: Search) => string,
   event?: string,
-  /** What the reader has: the server's session posts, and the path of their account. */
-  who: { posts?: boolean; account?: string } = {},
+  /** What the reader has: the server's session posts, and an account beside Home. */
+  who: { posts?: boolean; account?: boolean } = {},
 ): { entries: Entry[]; bar: Bar } {
   const entry = (sign: Entry["sign"], name: string, to: string): Entry => ({
     id: `sharpening ${name}`,
@@ -97,7 +97,11 @@ export function grindPlaces(
       ...(who.account
         ? [
             {
-              ...foot(signFor("account"), "Account", link(who.account)),
+              ...foot(
+                signFor("account"),
+                "Account",
+                link("/apps", { from: "app", side: "account" }),
+              ),
               words: "settings sign in",
             },
           ]

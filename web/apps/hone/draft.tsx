@@ -1,12 +1,11 @@
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import {
   Button,
   ConfirmDialog,
   DescriptionList,
   Disclosure,
   KeyValue,
-  Sheet,
 } from "../../../packages/ui/src";
 import { counted } from "../../../src/copy";
 import { monthDay } from "../../../src/core/game-clock";
@@ -26,6 +25,7 @@ import {
 } from "../../../src/team/smartmatch/reasons";
 import type { UnitReview } from "../../../src/team/smartmatch/unit-review";
 import type { Game } from "../gameday/ops";
+import { SideTask } from "../step";
 import { HoneLink } from "./entry";
 
 type Props = {
@@ -129,23 +129,13 @@ export function DraftSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
-  // Start at the review, even when the first button is a proposed swap.
-  const totals = useRef<HTMLElement | null>(null);
   return (
-    <Sheet
-      title="Why these lines"
-      initialFocus={totals}
-      onClose={onClose}
-      className="hone-draft-sheet"
-    >
-      <DraftReasons
-        {...review}
-        focusTotals={(node) => {
-          totals.current = node?.querySelector("summary") ?? node;
-        }}
-      />
-      {children}
-    </Sheet>
+    <SideTask title="Why these lines" onClose={onClose}>
+      <div className="stack hone-draft-sheet">
+        <DraftReasons {...review} />
+        {children}
+      </div>
+    </SideTask>
   );
 }
 
@@ -160,10 +150,7 @@ export function DraftReasons({
   next,
   roster,
   opponent,
-  focusTotals,
-}: ReviewProps & {
-  focusTotals?: (node: HTMLElement | null) => void;
-}) {
+}: ReviewProps & {}) {
   if (game && !current(game, draft)) return null;
   const versioned = Number.isSafeInteger(draft.evidenceVersion);
   const names = !versioned
@@ -194,16 +181,12 @@ export function DraftReasons({
   return (
     <>
       {lines.length && highlights.length ? (
-        <Disclosure
-          ref={focusTotals}
-          className="hone-draft-total"
-          summary={totals}
-        >
+        <Disclosure className="hone-draft-total" summary={totals}>
           {highlights}
         </Disclosure>
       ) : (
         <>
-          <p ref={focusTotals} tabIndex={-1} className="hone-draft-total">
+          <p tabIndex={-1} className="hone-draft-total">
             {totals}
           </p>
           {highlights}

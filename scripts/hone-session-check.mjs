@@ -59,8 +59,12 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   else await block("sessions");
   const pick = paired ? "Give and go" : basics.title;
   // A row of the list is named by its whole line; one on the home, by its title.
-  if (tier === "plus") await button(new RegExp(`^${pick} `)).click();
-  else await button(pick).click();
+  if (tier === "plus") {
+    // The session that leads the library stands over the list, not in it.
+    await button("See drills").waitFor();
+    const row = button(new RegExp(`^${pick} `));
+    await ((await row.count()) ? row : button("See drills")).click();
+  } else await button(pick).click();
   await heading(pick);
   await button("Back").click();
   if (tier !== "plus") {
@@ -401,13 +405,18 @@ export function checkKeyboard(capture) {
       name: "End session?",
     });
     // The question opens on the answer that loses nothing, and Escape is that answer.
-    await asked.getByRole("button", { name: "Keep going" }).waitFor();
-    await page.waitForFunction(
-      () => document.activeElement?.textContent === "Keep going",
-    );
+    const opened = async () => {
+      await asked.getByRole("button", { name: "Keep going" }).waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.textContent === "Keep going",
+      );
+    };
+    await opened();
     await page.keyboard.press("Escape");
     await asked.waitFor({ state: "hidden" });
     await press(button("End session"));
+    // A Tab before the focus has moved in would be taken back, and Enter would answer "Keep going".
+    await opened();
     await press(
       asked.getByRole("button", {
         name: staff ? "End session" : "Log what you did",
