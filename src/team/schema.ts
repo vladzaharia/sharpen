@@ -19,8 +19,10 @@ import {
   filmEndTriggers,
   initAnalysis,
   initClipStills,
+  initPlayKinds,
   initReplayCleanup,
   initReviewedFrames,
+  initRuns,
   initSweaterColors,
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
@@ -2353,6 +2355,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   {
     name: "team-0091-clip-sends",
     run: initClipSends,
+  },
+  // What made each review.
+  {
+    name: "team-0092-review-runs",
+    run(sql) {
+      initRuns(sql);
+      initPlayKinds(sql);
+    },
   },
   {
     // The newest Hone+ addendum each person has seen.
