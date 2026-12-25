@@ -1,4 +1,4 @@
-import { Button, Disclosure, Panel } from "../../../../packages/ui/src";
+import { Button, Disclosure } from "../../../../packages/ui/src";
 import type {
   LearningJump,
   LearningSample,
@@ -171,7 +171,7 @@ export function Practice({
   const progress = !staff && scope === "personal" && focus?.practice;
   return (
     <section className="hf-stack">
-      <Panel className="hf-training">
+      <div className="hf-training">
         {drill && (
           <div className="hf-task">
             <DrillPreview x={drill} />
@@ -190,11 +190,11 @@ export function Practice({
             <p>{check}</p>
             <div className="hf-actions">
               <Button
+                variant="primary"
                 disabled={busy}
                 onClick={() => go(ice.i, ice.detail)}
-                aria-label={`OnIce · ${drill.title}`}
               >
-                OnIce
+                Start {drill.title}
               </Button>
               {session && (
                 <Button
@@ -257,7 +257,7 @@ export function Practice({
             </div>
           </div>
         )}
-      </Panel>
+      </div>
       {progress && (
         <div className="hf-progress">
           <h3>Private practice</h3>
