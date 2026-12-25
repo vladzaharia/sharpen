@@ -770,9 +770,31 @@ describe("Hone+ video admission", () => {
         expect(sql.exec(`SELECT * FROM ${table}`).toArray()).toEqual([]);
     }));
 
-  it.each(["timeout", "time_limit"])(
-    "gives the credits back and says so when the search ran out of time (%s)",
-    (error) =>
+  const tooLong =
+    "This film was too long to finish. No credits were used. Upload a shorter part.";
+  it.each([
+    ["the search ran out of time", "search_timeout", "SELECT 1", tooLong],
+    [
+      "it did after a team change",
+      "search_timeout",
+      "UPDATE team_hone SET plus_enabled=0 WHERE team_id='t'",
+      tooLong,
+    ],
+    [
+      "a video tool stalled",
+      "time_limit",
+      "SELECT 1",
+      "Couldn’t complete the review.",
+    ],
+    [
+      "a reviewer took too long",
+      "timeout",
+      "SELECT 1",
+      "Couldn’t complete the review.",
+    ],
+  ])(
+    "gives the credits back and says what happened when %s",
+    (_, error, change, said) =>
       run(({ sql, reserve, begin, update }) => {
         const team = { teamId: captain.teamId, userId: null };
         const { jobId, downloads, recordingMicros } = reserve(own()).quote;
@@ -783,17 +805,14 @@ describe("Hone+ video admission", () => {
           downloads,
           downloadMinutes: downloads * 30,
         };
+        sql.exec(change);
         for (let i = 0; i < 2; i++)
           expect(
             update(jobId, { action: "failed", uncertain: false, usage, error })
               .state,
           ).toBe("failed");
         expect(videoJobs(sql, "t")).toMatchObject([
-          {
-            state: "failed",
-            error:
-              "This film was too long to finish. No credits were used. Upload a shorter part.",
-          },
+          { state: "failed", error: said },
         ]);
         expect(creditBalance(sql, team, now)).toMatchObject({
           reserved: 0,
@@ -2946,30 +2965,35 @@ describe("Team film lifecycle", () => {
   );
 
   const off = "UPDATE team_hone SET plus_enabled=0 WHERE team_id='t'";
+  it("gives the credits back for a withheld result with no review in it", () =>
+    run(({ sql, reserve, begin, update }) => {
+      const q = reserve(own()).quote;
+      begin(q.jobId);
+      sql.exec(off);
+      expect(update(q.jobId, complete(q, undefined, 0))).toEqual({
+        state: "cancelled",
+      });
+      expect(
+        creditBalance(sql, { teamId: "t", userId: null }, now),
+      ).toMatchObject({ used: 0, reserved: 0 });
+    }));
+
   it.each([
-    ["a stopped run after a team change", off, 500, "disabled", "usage", 15],
-    [
-      "a lost delivery after a team change",
-      off,
-      500,
-      "delivery",
-      "metered",
-      15,
-    ],
-    ["a team change before any paid work", off, 0, "disabled", "usage", 0],
-    ["a provider failure", "SELECT 1", 500, "delivery", "usage", 0],
-    ["an unconfirmed provider failure", "SELECT 1", 500, "", "metered", 0],
+    ["a stopped run after a team change", off, 500, "disabled", "usage"],
+    ["a lost delivery after a team change", off, 500, "delivery", "metered"],
+    ["a team change before any paid work", off, 0, "disabled", "usage"],
+    ["a provider failure", "SELECT 1", 500, "delivery", "usage"],
+    ["an unconfirmed provider failure", "SELECT 1", 500, "", "metered"],
     [
       "a withdrawn Hone+ grant",
       "UPDATE team_hone SET plus_granted=0 WHERE team_id='t'",
       500,
       "disabled",
       "usage",
-      0,
     ],
   ])(
-    "settles credits by cause after %s",
-    (_, change, paid, error, seen, used) =>
+    "gives the credits back without a review after %s",
+    (_, change, paid, error, seen) =>
       run(({ sql, reserve, begin, update }) => {
         const q = reserve(own()).quote;
         begin(q.jobId);
@@ -2984,14 +3008,14 @@ describe("Team film lifecycle", () => {
         });
         expect(
           creditBalance(sql, { teamId: "t", userId: null }, now),
-        ).toMatchObject({ used, reserved: 0 });
+        ).toMatchObject({ used: 0, reserved: 0 });
       }),
   );
 
   it.each([
     ["a delivery refusal that the team then reverted", "disabled"],
     ["a cost nobody confirmed", undefined],
-  ])("keeps the credits spent after %s", (_, error) =>
+  ])("gives the credits back after %s", (_, error) =>
     run(({ sql, reserve, begin, update }) => {
       const q = reserve(own()).quote;
       begin(q.jobId);
@@ -3012,11 +3036,11 @@ describe("Team film lifecycle", () => {
       });
       expect(
         creditBalance(sql, { teamId: "t", userId: null }, now),
-      ).toMatchObject({ used: 15, reserved: 0 });
+      ).toMatchObject({ used: 0, reserved: 0 });
     }),
   );
 
-  it("keeps the credits spent when the Team module is switched off", () =>
+  it("gives the credits back when the Team module is switched off", () =>
     run(({ sql, storage, reserve, begin }) => {
       const q = reserve(own()).quote;
       begin(q.jobId);
@@ -3035,7 +3059,7 @@ describe("Team film lifecycle", () => {
       );
       expect(
         creditBalance(sql, { teamId: "t", userId: null }, now),
-      ).toMatchObject({ used: 15, reserved: 0 });
+      ).toMatchObject({ used: 0, reserved: 0 });
     }));
 
   it.each(
@@ -3053,7 +3077,7 @@ describe("Team film lifecycle", () => {
       [false, true].map((uncertain) => ({ name, change, uncertain })),
     ),
   )(
-    "keeps a goalie review’s credits spent after $name, uncertain $uncertain",
+    "gives a goalie review’s credits back after $name, uncertain $uncertain",
     ({ change, uncertain }) =>
       run(({ sql, reserve, begin, update }) => {
         const q = reserve(own()).quote;
@@ -3078,7 +3102,7 @@ describe("Team film lifecycle", () => {
               `hone:${q.jobId}`,
             )
             .toArray(),
-        ).toEqual([{ state: "used" }]);
+        ).toEqual([{ state: "released" }]);
       }),
   );
 

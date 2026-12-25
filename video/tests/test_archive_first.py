@@ -374,27 +374,28 @@ class ArchiveFirstTests(Offline):
                     self.assert_replay(api, result, mapped=False)
 
     def test_a_search_that_outlasts_the_window_ends_with_a_known_cost(self) -> None:
-        now = Mock(return_value=1000)
-        seen = []
-
-        def search(*args: object, observe: Observer, **kwargs: object) -> None:
-            for at in (1249, 1250):
-                now.return_value = at
-                observe(0, 0.0, [], False)
-                seen.append(at)
-
-        job = request(archiveFirst=True, feeds=[PANO], windowSeconds=400)
-        with (
-            self.service() as api,
-            patch("processor.job.monotonic", now),
-            patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
-            patch("vision.process", side_effect=search),
+        goalie = {**FEED, "angle": "goalie"}
+        for name, feed, film, archived in (
+            ("marked", PANO, self.pano, True),
+            ("unmarked", FEED, self.film, True),
+            ("goalie", goalie, self.film, False),
         ):
-            result = self.upload(api, job, self.pano)
-            # Known, so nothing is held, and the recording is kept.
-            self.assert_failed(api, result, "timeout")
-            self.assertEqual(seen, [1249])
-        self.review.assert_not_called()
+            # The second picture comes after the last moment to stop, 1000 + 400 - 150.
+            now = Mock(side_effect=[1000, 1249, 1250])
+            job = request(feeds=[feed], windowSeconds=400)
+            if archived:
+                job["archiveFirst"] = True
+            with (
+                self.subTest(name),
+                self.service() as api,
+                patch("processor.job.monotonic", now),
+                patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
+            ):
+                result = self.upload(api, job, film)
+                # Known, so nothing is held, and the recording is kept.
+                self.assert_failed(api, result, "search_timeout", archived=archived)
+                self.assertEqual(now.call_count, 3)
+                self.review.assert_not_called()
 
     def test_exactly_one_pair_fits_then_retains_both_recorded_intervals(self) -> None:
         job = request(

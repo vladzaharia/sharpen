@@ -109,10 +109,12 @@ def _candidates(
     def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
         if master.done():
             master.result()  # A recording that cannot be kept ends the search at once.
-        # End here, with the known cost, before the runner gives up on this job.
-        require(deadline is None or monotonic() < deadline - _DELIVERY, "timeout")
         if index in pano and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
+
+    def check() -> None:
+        # End here, with the known cost, before the runner gives up on this job.
+        require(deadline is None or monotonic() < deadline - _DELIVERY, "search_timeout")
 
     def until() -> float | None:
         # The recording is kept, and its room in the window known, before any model call.
@@ -120,6 +122,8 @@ def _candidates(
         return _review_until(job, deadline, archive, job["maxClips"])
 
     hooks: Record = {"observe": observe} if whole else {}
+    if deadline is not None:
+        hooks["check"] = check
     receipt = None
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:

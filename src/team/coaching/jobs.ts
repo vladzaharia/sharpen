@@ -444,8 +444,8 @@ const failures = new Map([
   ["expired", "Analysis time ran out."],
 ]);
 /** Time ended in the search: nothing was reviewed. */
-const unfinished = (ice: boolean, charged: boolean) =>
-  `This film was too long to finish.${charged ? "" : " No credits were used."} ${ice ? "Choose a shorter session." : "Upload a shorter part."}`;
+const unfinished = (ice: boolean) =>
+  `This film was too long to finish. No credits were used. ${ice ? "Choose a shorter session." : "Upload a shorter part."}`;
 const failure = (code?: string, recording = false) =>
   // A LiveBarn recording is nobody's file to export again.
   failures.get(
@@ -455,16 +455,11 @@ const failure = (code?: string, recording = false) =>
 const publicFailures = new Set([
   ...failures.values(),
   failure(),
-  ...[true, false].flatMap((ice) =>
-    [true, false].map((charged) => unfinished(ice, charged)),
-  ),
+  unfinished(true),
+  unfinished(false),
   // As stored before.
   "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
 ]);
-
-const paidWork = (usage?: BudgetUsage) =>
-  !!usage &&
-  usage.openaiMicros + usage.anthropicMicros + usage.recordingMicros > 0;
 
 // Called only by the team's Workshop in a synchronous transaction. The runner
 // receives jersey labels, never the list of person ids or a provider secret.
@@ -577,9 +572,9 @@ export function lifecycle(
       .exec("SELECT 1 FROM teams WHERE id=? AND archived_at IS NULL", j.team_id)
       .toArray().length;
   const allowed = enabled && settings.honePlusEnabled && unchanged;
-  // The one rule for credits on every ending. A review is charged when it is
-  // delivered, or when paid provider work is withheld because the team changed
-  // something during the run. Provider and server failures give credits back.
+  // The one rule for credits on every ending: no review, no credits. A review is
+  // charged when it is delivered, or when it was made but is withheld because
+  // the team changed something during the run. Every failure gives them back.
   // A change seen once still counts after the team puts it back.
   const changed =
     !!j.team_changed ||
@@ -590,14 +585,14 @@ export function lifecycle(
     sql.exec("UPDATE hone_jobs SET team_changed=1 WHERE id=?", j.id);
   const settle = (
     delivered: boolean,
-    paid = false,
+    made = false,
     part?: { done: number; of: number },
   ) =>
     settleCredits(
       sql,
       t.teamId,
       filmReference(j.id),
-      delivered || (changed && paid),
+      delivered || (changed && made),
       now,
       part,
     );
@@ -670,9 +665,7 @@ export function lifecycle(
         { ...key, actual: update.usage, completed: false },
         now,
       );
-    // Without a confirmed cost, the provider work may already be paid for.
-    const paid = uncertain || paidWork(update.usage);
-    settle(false, paid);
+    settle(false);
     const { recording, sessionId } = JSON.parse(
       j.request,
     ) as Dispatch["request"];
@@ -686,8 +679,8 @@ export function lifecycle(
       saved ? JSON.stringify(saved) : null,
       uncertain
         ? "Cost unconfirmed. Funds held."
-        : update.error === "timeout" || update.error === "time_limit"
-          ? unfinished(sessionId !== undefined, !!changed && paid)
+        : update.error === "search_timeout"
+          ? unfinished(sessionId !== undefined)
           : failure(update.error, !!recording),
       now,
       j.id,
@@ -777,7 +770,7 @@ export function lifecycle(
   );
   settle(
     usable,
-    paidWork(result.usage),
+    result.reviewed > 0,
     result.offered === undefined
       ? undefined
       : { done: result.reviewed, of: result.offered },

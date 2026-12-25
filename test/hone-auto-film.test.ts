@@ -461,11 +461,18 @@ it("says once that a game is too long, and asks again only when it is shorter", 
 
 it("does not order again when the film was too long to finish", () =>
   run((storage) => {
-    failed(storage, started(storage), "timeout");
+    failed(storage, started(storage), "search_timeout");
     expect(order(storage, now + 7 * HOUR)).toBeUndefined();
     expect(autoFilmWake(storage.sql, now)).toEqual([]);
     expect(jobs(storage.sql)).toHaveLength(1);
     expect(spent(storage.sql)).toBe(0);
+  }));
+
+it("orders again after a video tool stalled", () =>
+  run((storage) => {
+    failed(storage, started(storage), "time_limit");
+    expect(order(storage, now + 7 * HOUR)?.dispatch).toBeDefined();
+    expect(jobs(storage.sql)).toHaveLength(2);
   }));
 
 it("orders again after waiting too long for a slot, three times at most", () =>
