@@ -523,6 +523,12 @@ const CALLS: Record<string, Owner> = {
     "platformAppVersions",
     "platformLeave",
     "platformLeaveEnded",
+    // The directory's and the label object's part in deleting a departed server.
+    "platformDeletionAsk",
+    "platformDeleted",
+    "platformDeletionStopped",
+    "platformHoldDeletion",
+    "forgetLabels",
   ]),
   ...owned("team", [
     "teamRefusal",
