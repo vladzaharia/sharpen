@@ -224,7 +224,7 @@ export function LeaveOut({
                         {counts(person.counts)}
                       </>
                     ) : (
-                      <strong>0 left</strong>
+                      <strong>Nothing left</strong>
                     )}
                     <span>Sharpen doesn’t tell the team.</span>
                   </output>

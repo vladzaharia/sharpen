@@ -1012,7 +1012,7 @@ try {
       await theirName.fill("Sam Reed");
       await leaveShot("ask");
       await leave.last().click();
-      await leaving.getByText("0 left").waitFor();
+      await leaving.getByText("Nothing left").waitFor();
       await leaveShot("done");
       assert.deepEqual(writes.slice(beforeLeaving), [
         {
