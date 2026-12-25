@@ -23,6 +23,9 @@ export async function checkProfileEditors({
   target.preferred_hollow = "radius-5_8";
   target.history = profile.history;
   target.reservations = profile.reservations;
+  // The session's list has to hold the same booking, or the pair asks for the latest one.
+  const booked = jordan.reservations;
+  jordan.reservations = target.reservations;
   const viewer = structuredClone(profile);
   const operator = true;
   let manager = true;
@@ -173,7 +176,8 @@ export async function checkProfileEditors({
     await pair.getByText("Walk-in, no session").waitFor();
     await screenshot("profile-walk-in");
     await page.keyboard.press("Escape");
-    await pair.waitFor({ state: "hidden" });
+    // The person stands where the pair stood and has the same name.
+    await pair.getByText("Walk-in, no session").waitFor({ state: "hidden" });
     assert.equal(writes.length, 2);
 
     await editPhone.click();
@@ -253,6 +257,7 @@ export async function checkProfileEditors({
     await contact.waitFor({ state: "hidden" });
     assert.equal(writes.length, 3);
   } finally {
+    jordan.reservations = booked;
     release.resolve();
     await page.unroute(profilePath, read);
     await page.unroute(phonePath, phone);
