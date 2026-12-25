@@ -169,6 +169,13 @@ export function nightMessage(
         practice && !!where && ["rink", "", where],
         practice && kitFact(game, false),
         place.fact,
+        // A teammate's report names who to ask; a room from the rink needs no source.
+        !!label &&
+          given.room?.source === "team" && [
+            "locker",
+            "",
+            `Room from ${name(given.room.reportedBy || "a teammate")}`,
+          ],
         !!plan?.minutes && ["drill", plan.title, `${plan.minutes} minutes`],
         ...duties,
         !!mine &&

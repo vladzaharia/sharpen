@@ -503,7 +503,9 @@
   "thread": {
     "accent": 7634829,
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["## Alerts moved"],
+    "lines": [
+      "## Alerts moved"
+    ],
     "rows": [
       [
         {
@@ -515,7 +517,9 @@
   },
   "result": {
     "sent": "Dec 17, 10:45 PM",
-    "lines": ["### Won 3–2 in overtime against Northshore"],
+    "lines": [
+      "### Won 3–2 in overtime against Northshore"
+    ],
     "rows": [
       [
         {
@@ -545,7 +549,10 @@
   "started": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["## Winter 2026", "{{e:league}} Season started"],
+    "lines": [
+      "## Winter 2026",
+      "{{e:league}} Season started"
+    ],
     "rows": [
       [
         {
@@ -583,7 +590,10 @@
   "testDm": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["## Test DM", "DMs from your teams reach you here"],
+    "lines": [
+      "## Test DM",
+      "DMs from your teams reach you here"
+    ],
     "rows": [
       [
         {
@@ -672,35 +682,19 @@
     ]
   },
   "answered": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:answer_in}} Hollander ({{e:rank_c}} Captain) marked you In",
-      "{{e:game}} Game Dec 17, 9:30 PM"
+      "**Ice Owls: Hollander marked you in for Thu 9:30 PM**",
+      "vs Northshore"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_maybe}} Maybe",
+          "label": "Maybe Thu",
           "style": 2
         },
         {
-          "label": "{{e:answer_out}} Out",
-          "style": 2
-        },
-        {
-          "label": "{{e:note}} Note",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:game}} My games",
-          "style": 2
-        },
-        {
-          "label": "{{e:reminder}} Reminders",
+          "label": "Out Thu",
           "style": 2
         }
       ]
@@ -719,13 +713,19 @@
         {
           "label": "{{e:answer_out}} Can't make it",
           "style": 2
+        },
+        {
+          "label": "{{e:rink}} Rink guide",
+          "style": 5
         }
       ]
     ]
   },
   "duty": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": ["{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"],
+    "lines": [
+      "{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"
+    ],
     "rows": [
       [
         {
@@ -1099,7 +1099,9 @@
   },
   "hollowAvailable": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": ["### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"],
+    "lines": [
+      "### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"
+    ],
     "rows": [
       [
         {
@@ -1134,7 +1136,9 @@
   },
   "notSharpened": {
     "sent": "Dec 17, 8:10 PM",
-    "lines": ["### Your skates were not sharpened. Ask @Hollander why"],
+    "lines": [
+      "### Your skates were not sharpened. Ask @Hollander why"
+    ],
     "rows": [
       [
         {
@@ -1150,7 +1154,9 @@
   },
   "requestDone": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": ["{{e:complete}} **Your request for 7/16″ is done**"],
+    "lines": [
+      "{{e:complete}} **Your request for 7/16″ is done**"
+    ],
     "rows": [
       [
         {
@@ -1166,7 +1172,9 @@
   },
   "requestDismissed": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": ["**Your request for 5/8″ FIRE was dismissed**"],
+    "lines": [
+      "**Your request for 5/8″ FIRE was dismissed**"
+    ],
     "rows": [
       [
         {

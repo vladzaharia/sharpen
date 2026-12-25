@@ -420,10 +420,8 @@ describe("Game-day messages", () => {
     const other = await ready(both, true);
     if (!first || !other) throw new Error("Expected two recipients");
     expectRich(first.message);
-    const share = partsOf(first.message).controls.find(
-      (c) => c.label === "Share room",
-    );
-    const original = press(player, String(share?.custom_id));
+    // A DM sent before the ticket still carries this button.
+    const original = press(player, `tm:dm:${guildId}:g1:share-room`);
     const modal = form(await dm(player, original));
     await ack(player, first.id);
     const report = submit(player, modal, "9");
@@ -435,22 +433,26 @@ describe("Game-day messages", () => {
     expect(changed?.target).toEqual(sent);
     expectRich(changed?.message as Message);
     expect(JSON.stringify(changed?.message)).toMatch(
-      /Locker room 9.*Shared by Bo/,
+      /room 9.*Room from Bo/,
     );
-    expect(JSON.stringify(changed?.message)).toContain("Update room");
+    expect(JSON.stringify(changed?.message)).toContain(":gd:g1:late");
     const late = press(player, `tm:dm:${guildId}:gd:g1:out`);
     const updated = JSON.stringify(await dm(player, late));
-    expect(updated).toContain("Shared by Bo");
-    expect(updated).toContain("You're out");
+    expect(updated).toContain("you are out");
     await post("LR9");
     await ack(player, editId(player));
     expect(await pending()).toEqual([editId(player), editId(both)]);
+    // Who is out is told no room, so the confirmation is read once he is in.
+    await dm(player, press(player, `tm:dm:${guildId}:gd:g1:in`));
     const official = await ready(player);
     expect(official?.target).toEqual(sent);
     const posted = JSON.stringify(official?.message);
-    expect(posted).toMatch(/Locker room 9.*Official/);
-    expect(posted).not.toMatch(/Shared by|Update room|Share room/);
-    expect(JSON.stringify(await dm(player, late))).toContain("Official");
+    expect(posted).toContain("room 9");
+    expect(posted).not.toContain("Room from");
+    // The same press delivered again shows the game as it stands, and answers nothing.
+    const replayed = JSON.stringify(await dm(player, late));
+    expect(replayed).toContain("room 9");
+    expect(replayed).not.toContain("Room from");
     await ack(player, editId(player));
     await inServer((sql) => {
       sql.exec("UPDATE profiles SET roles='[]' WHERE discord_id=?", both.id);
@@ -459,7 +461,7 @@ describe("Game-day messages", () => {
     expect(await pending()).toEqual([editId(both)]);
     const removed = { ...player, roles: [] };
     expect(JSON.stringify(await dm(removed, late))).not.toMatch(
-      /room 9|Shared by/,
+      /room 9|Room from/,
     );
     expect(panel(await dm(removed, report), 4).text).toContain(
       "Game unavailable",

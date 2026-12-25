@@ -31,6 +31,7 @@ import {
   escapeText,
   keepOrder,
   richMessage,
+  webUrl,
 } from "../discord-layout";
 import {
   componentEmoji,

@@ -234,10 +234,10 @@ describe("Discord room sources", () => {
         ready(storage, promoted),
       ]);
     await post("LR17");
-    // The nudge names the room; the DM of a move up leads to it.
+    // The ask about games says the rink alone; the DM of a move up leads to the room.
     const [asked, moved] = await messages();
-    expect(asked).toMatch(/Locker room 17.*Official/);
-    expect(asked).not.toContain("Locker room 12");
+    expect(asked).toContain("Kraken Community Iceplex");
+    expect(asked).not.toMatch(/[Rr]oom (12|17)/);
     expect(moved).toContain("Rink guide");
     expect(moved).not.toMatch(/Locker room (12|17)/);
     await post(null);
@@ -252,7 +252,8 @@ describe("Discord room sources", () => {
     }
     await share("North");
     const [shared, up] = await messages();
-    expect(shared).toMatch(/North.*Shared by Lee/);
+    expect(shared).toContain("Kraken Community Iceplex");
+    expect(shared).not.toMatch(/North|Lee/);
     expect(up).toContain("Rink guide");
     expect(await card()).not.toMatch(/North|Lee/);
     await inServer((sql) => {
@@ -291,7 +292,7 @@ describe("Discord room sources", () => {
       const message = ready(storage, update);
       expect(gameDayEditTarget({ storage }, update)).toEqual(target);
       expect(message).toContain(webUrl(gameRinkPath("g3"), guildId));
-      expect(message).toContain(":g3:share-room");
+      expect(message).toContain(":gd:g3:late");
       expect(message).not.toMatch(/:g1:|\/games\/g1/);
       sql.exec("DELETE FROM notices WHERE id=?", update);
       recordGameDayDm({ storage }, update, player.id, target);
