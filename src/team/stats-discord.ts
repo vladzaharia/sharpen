@@ -900,19 +900,21 @@ export function gameStatsHandler(context: TeamContext) {
   ]
     .filter(Boolean)
     .join(": ");
-  const lines = sheet.goals
+  const scored = sheet.goals
     .filter((goal) => goal.ours && goal.scorer && byRef(goal.scorer))
     .map((goal) => {
       const help = andList(goal.assists.map(byRef).filter(Boolean));
       return `${goal.clock ? `${goal.clock} ` : ""}${byRef(goal.scorer as string)}, ${help ? `from ${help}` : "alone"}`;
     });
+  // One message has room for so many: a longer night is told player by player.
+  const lines = scored.length <= 20 ? scored : [];
   const tally = (of: "goals" | "assists") =>
     ours
       .filter((p) => (p[of] ?? 0) > 0)
       .sort((a, b) => (b[of] ?? 0) - (a[of] ?? 0))
       .map((p) => ((p[of] ?? 0) > 1 ? `${called(p)} ${p[of]}` : called(p)))
       .join(", ");
-  // Without the goals themselves, the sheet's totals.
+  // Without the goals one by one, the sheet's totals.
   const totals: Fact[] = lines.length
     ? []
     : (["goals", "assists"] as const).flatMap((of) =>
