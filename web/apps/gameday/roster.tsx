@@ -15,7 +15,6 @@ import { Styles } from "../../shell/styles";
 import season from "../player/season.css?url";
 import { plural } from "../player/shared";
 import {
-  countsLine,
   firstName,
   marksOf,
   positionWords,
@@ -124,63 +123,65 @@ export function Rail({
   const wide = !!useFrame().pane;
   const many = wide ? 7 : 4;
   const to = usePlayerLink(open);
-  const counts = countsLine(groups);
   return (
-    <>
-      {counts && <p className="rally-roster__counts">{counts}</p>}
-      <div className="stride-season__rail">
-        {racksOf(
-          groups.flatMap((group) => group.players),
-          many,
-        ).map((rack, row) => (
-          <ul
-            key={rack[0]?.personId}
-            className="stride-season__rail-rack"
-            data-plain=""
-            style={{ "--n": many } as CSSProperties}
-          >
-            {rack.map((player, column) => (
-              <li
-                key={player.personId}
-                data-wear={wearOf(player.personId)}
-                style={
-                  {
-                    "--i": column,
-                    "--at": row * many + column,
-                  } as CSSProperties
-                }
+    <div className="stride-season__rail">
+      {racksOf(
+        groups.flatMap((group) => group.players),
+        many,
+      ).map((rack, row) => (
+        <ul
+          key={rack[0]?.personId}
+          className="stride-season__rail-rack"
+          data-plain=""
+          style={{ "--n": many } as CSSProperties}
+        >
+          {rack.map((player, column) => (
+            <li
+              key={player.personId}
+              data-wear={wearOf(player.personId)}
+              style={
+                {
+                  "--i": column,
+                  "--at": row * many + column,
+                } as CSSProperties
+              }
+            >
+              <Link
+                {...to(player.personId)}
+                data-player={player.personId}
+                data-me={player.personId === me || undefined}
               >
-                <Link
-                  {...to(player.personId)}
-                  data-player={player.personId}
-                  data-me={player.personId === me || undefined}
+                <Sweater
+                  number={player.number}
+                  name={player.name}
+                  colors={colors}
+                />
+                <b
+                  style={
+                    {
+                      "--long": firstName(player.name).length,
+                    } as CSSProperties
+                  }
                 >
-                  <Sweater
-                    number={player.number}
-                    name={player.name}
-                    colors={colors}
-                  />
-                  <b>
-                    {player.personId === me ? (
-                      "You"
-                    ) : (
-                      <>
-                        {firstName(player.name)}
-                        {/* Two of one first name must not sound alike. */}
-                        <span className="sr-only">
-                          {player.name.slice(firstName(player.name).length)}
-                        </span>
-                      </>
-                    )}
-                  </b>
-                  <Under player={player} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ))}
-      </div>
-    </>
+                  {player.personId === me ? (
+                    "You"
+                  ) : (
+                    <>
+                      {firstName(player.name)}
+                      {/* Two of one first name must not sound alike. */}
+                      <span className="sr-only">
+                        {player.name.slice(firstName(player.name).length)}
+                      </span>
+                    </>
+                  )}
+                </b>
+                <Under player={player} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ))}
+    </div>
   );
 }
 

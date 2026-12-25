@@ -3,6 +3,7 @@ import { UserPlus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
+import { Gone } from "../../../shell/gone";
 import { Button, Failure, Pending } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
 import { PlayerReport } from "../../hone/player-report";
@@ -20,6 +21,7 @@ import {
   RosterFrame,
 } from "../roster";
 import { PlayerPage } from "../roster-player";
+import { countsLine } from "../roster-words";
 import { TeamStrip } from "../season-goals";
 import { rallySeasonLinks } from "../season-tabs";
 
@@ -77,7 +79,22 @@ export default function Players({ team, guild, today }: ViewProps) {
         </div>
       </RosterFrame>
     );
+  // A list still being read may yet name them.
+  if (!adding && detail.value && !selected && !read.isFetching)
+    return (
+      <RosterFrame title={title} paint={list.hero}>
+        <div className="rally-roster__gone">
+          <Gone
+            as="p"
+            lines={["Player", "not found"]}
+            action={title}
+            go={detail.close}
+          />
+        </div>
+      </RosterFrame>
+    );
   const { count, groups, viewer } = read.data;
+  const counts = countsLine(groups);
   const add = () => form.open("add", { player: undefined });
   const open = (id: string) => detail.open(id, { guild, team: team.id });
   return (
@@ -108,7 +125,14 @@ export default function Players({ team, guild, today }: ViewProps) {
           title={title}
           paint={list.hero}
           dress={!count}
-          line={count > 0 && <p>{headcount(count)}</p>}
+          line={
+            count > 0 && (
+              <>
+                <p>{headcount(count)}</p>
+                {counts && <p className="rally-roster__counts">{counts}</p>}
+              </>
+            )
+          }
           action={
             (count > 0 || asks.waiting > 0) && (
               <>
