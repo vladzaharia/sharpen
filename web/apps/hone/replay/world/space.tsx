@@ -2,7 +2,6 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { SpaceProps, Stage, Tag } from "./floor";
 import { step } from "./move";
 import { nextSeen, note, said, scene, who } from "./seen";
-import "./space.css";
 
 export type { SpaceProps } from "./floor";
 

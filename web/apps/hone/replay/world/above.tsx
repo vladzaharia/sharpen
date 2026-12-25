@@ -39,7 +39,6 @@ import {
   widen,
 } from "./seen";
 import type { Look, Moved, ViewProps } from "./view";
-import "./world.css";
 
 const shirt =
   "M-6-19Q0-15 6-19L16-15Q18-14 19-11L25 5 17 9 14 2 15 18H-15L-14 2-17 9-25 5-19-11Q-18-14-16-15Z";

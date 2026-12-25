@@ -69,6 +69,8 @@ import {
 } from "./way";
 import { Ways } from "./ways";
 import { usePictures } from "./world/pictures";
+import spaceStyles from "./world/space.css?url";
+import worldStyles from "./world/world.css?url";
 
 /** What stands over the film: which game it is, and the way to the others. */
 export type Heading = {
@@ -97,6 +99,8 @@ const sheets = [
   answerStyles,
   jerseyStyles,
   stillStyles,
+  worldStyles,
+  spaceStyles,
 ];
 
 type View =
