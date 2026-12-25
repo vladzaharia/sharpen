@@ -310,18 +310,19 @@ export async function checkGameRights({
   });
   const button = (name) => page.getByRole("button", { name, exact: true });
   const next = base("g-next");
+  const failed = (retryable) => ({
+    key: "card",
+    label: "Who's in",
+    state: "failed",
+    at: next.now - 3600,
+    error: "The channel is missing.",
+    retryable,
+  });
   const final = {
     ...base("g-old"),
     checkable: true,
     checkedToday: false,
-    posts: ["card", "result"].map((key) => ({
-      key,
-      label: key === "card" ? "Who's in" : "Result",
-      state: "failed",
-      at: next.now - 3600,
-      error: "The channel is missing.",
-      retryable: key === "result",
-    })),
+    posts: [failed(false)],
   };
   const payloads = [];
   let response = { status: 404, json: { error: "Game not found." } };
@@ -358,18 +359,21 @@ export async function checkGameRights({
       await page.getByRole("searchbox", { name: "Find a game" }).inputValue(),
       "wolves",
     );
+    response = { json: { ...next, posts: [failed(true)] } };
+    await page.goto(game("g-next"));
+    await button("Retry Who's in").click();
+    await page.getByText("Retrying.", { exact: true }).waitFor();
+    assert.equal(payloads[0].action, "post-retry");
+    assert.equal(payloads[0].key, "card");
+    // After the game nothing is sent again.
     response = { json: final };
     await page.goto(game("g-old"));
     await button("Check again").waitFor();
     assert.equal(
       await page.getByRole("button", { name: /^Retry / }).count(),
-      1,
+      0,
     );
     await screenshot("game-final-post");
-    await button("Retry Result").click();
-    await page.getByText("Retrying.", { exact: true }).waitFor();
-    assert.equal(payloads[0].action, "post-retry");
-    assert.equal(payloads[0].key, "result");
     await button("Check again").click();
     await page.getByText("Checking again", { exact: true }).waitFor();
     assert.equal(payloads[1].action, "game-check-again");

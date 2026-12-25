@@ -14,6 +14,7 @@ import { ownDiscipline } from "../team/discipline-own";
 import { testDmAvailableAtMs } from "../team/dm-messages";
 import { dutyOptIns } from "../team/duties";
 import { teamMembership } from "../team/league/matching";
+import { messageAddress, messagesOn } from "../team/message";
 import { phoneFor, phoneSource } from "../team/phone";
 import { playerPrefs } from "../team/player-prefs";
 import { leagueName } from "../team/players";
@@ -201,6 +202,12 @@ export function personView(
         }
       : null,
     timeZone: ctx.zone,
+    // Only ever a yes: a refusal leaves the key out, whatever its cause.
+    ...(ctx.teamOn !== false &&
+    !ctx.review &&
+    messageAddress(ctx.sql, ctx.actorId, me, personId)
+      ? { messageable: true as const }
+      : {}),
     canMessage:
       personId !== me &&
       !cannotContact(ctx.sql, me, personId) &&
@@ -443,6 +450,7 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     prefs: {
       ...playerPrefs(ctx.sql, me, ctx.teamOn === false ? undefined : ctx.now),
       reminders: reminderLevel(ctx.sql, me),
+      discordMessages: messagesOn(ctx.sql, me),
     },
     discipline:
       ctx.teamOn === false

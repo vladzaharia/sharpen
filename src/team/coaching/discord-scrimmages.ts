@@ -286,7 +286,7 @@ function scrimmage(
     rows.push(
       row(
         replay,
-        c.open("Team findings", "team", scrimmageKey(s.date)),
+        c.open("Reviews", "team", scrimmageKey(s.date)),
         ...observationButtons(c, s, true),
       ),
     );
@@ -394,9 +394,7 @@ function skater(
         number: p.number,
       }),
       ...observationButtons(c, s, !mine),
-      ...(review
-        ? [c.button("review", "My review", keyOf(review.gameId))]
-        : []),
+      ...(review ? [c.button("review", "Reviews", keyOf(review.gameId))] : []),
     ),
   ];
   const page = c.page(`Skater #${number} · ${day(s)}`, lines, rows);

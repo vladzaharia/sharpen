@@ -27,7 +27,8 @@ public class RoutesTest {
         assertTrue(rally.app(Routes.https(rally.home + "apps/gameday?guild=123&view=calendar")));
         assertFalse(stride.app(Routes.https(stride.home + "api/profile")));
         assertFalse(stride.app(Routes.https(stride.home + "apps/player?f%72ame_id=1")));
-        assertEquals("SharpenAuth/2 SharpenNative/1 Android Rally fdroid", rally.agent("fdroid"));
+        assertEquals("SharpenBuild/" + BuildConfig.VERSION_CODE + " SharpenAuth/2 SharpenNative/1 Android Rally fdroid",
+                rally.agent("fdroid"));
     }
 
     @Test public void onlyTheExactOriginOpensAndOnlyKnownPathsAreDocuments() {

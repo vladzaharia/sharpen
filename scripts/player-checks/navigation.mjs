@@ -542,7 +542,7 @@ async function deadEnds(browser, origin) {
     route.fulfill({ status: 404, json: { error: "Not found." } }),
   );
   const main = page.getByRole("main");
-  const onward = page.locator("a.button").filter({ hasText: /^Next$/ });
+  const onward = main.getByRole("link", { name: "Next", exact: true });
   for (const path of ["/nowhere", "/results"]) {
     await page.goto(playerUrl(origin, path));
     await main.getByRole("heading", { name: "Page not found" }).waitFor();

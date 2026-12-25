@@ -1,24 +1,6 @@
 name: Native apps
 on:
   pull_request:
-    paths:
-      - "android/**"
-      - "assets/widget-drills/**"
-      - "assets/widget-drills.sha256"
-      - "ios/**"
-      - "scripts/mobile/**"
-      - "src/native-*"
-      - "src/core/native-client.ts"
-      - "src/hosts.ts"
-      - "src/core/app-names.ts"
-      - "public/app-icons/**"
-      - "web/apps/native.css"
-      - "web/routes.ts"
-      - ".github/workflows/mobile.yml"
-      - ".github/workflows/android.yml"
-      - ".github/workflows/ios-testflight.yml"
-      - ".github/actions/fdroid-tools/**"
-      - ".github/dependabot.yml"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -33,9 +15,32 @@ on:
         required: true
 permissions:
   contents: read
+concurrency:
+  # A new push to a pull request cancels its older run. A release never cancels anything.
+  group: native-${{ github.event.pull_request.number || format('{0}-{1}', github.run_id, inputs.platform) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # On a pull request, only the apps whose own files changed since they last passed. A release does everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.needed.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: needed
+        run: node scripts/ci/needed.mjs native
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: ${{ inputs.platform }}
   android:
-    if: inputs.platform != 'ios'
+    needs: changes
+    if: fromJSON(needs.changes.outputs.run).android
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -48,7 +53,7 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;36.0.0"
       - name: Test the app flavors, build unsigned APKs and check both Play bundles
         env:
           CODE: ${{ inputs.code || '1' }}
@@ -79,8 +84,14 @@ jobs:
             android/app/build/outputs/bundle/rallyPlayRelease/app-rally-play-release.aab
           if-no-files-found: error
           retention-days: 1
+      # Only a pull request also installs the F-Droid lock above.
+      - uses: ./.github/actions/passed
+        if: github.event_name == 'pull_request'
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run).android }}
   android-instrumented:
-    if: inputs.platform != 'ios'
+    needs: changes
+    if: fromJSON(needs.changes.outputs.run)['android-instrumented']
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -93,7 +104,7 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;36.0.0"
       - name: Give the runner access to KVM
         run: sudo chown "$(id -u)" /dev/kvm
       - name: Test Stride Direct and Rally Play on one offline emulator
@@ -107,8 +118,12 @@ jobs:
           arch: x86_64
           target: google_apis
           script: bash scripts/mobile/android.sh instrumented
+      - uses: ./.github/actions/passed
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run)['android-instrumented'] }}
   ios:
-    if: inputs.platform != 'android'
+    needs: changes
+    if: fromJSON(needs.changes.outputs.run).ios
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -122,3 +137,6 @@ jobs:
         run: node --test scripts/mobile/test-testflight.mjs
       - name: Rebuild the Xcode project and test both schemes
         run: bash scripts/mobile/simulator.sh
+      - uses: ./.github/actions/passed
+        with:
+          key: ${{ fromJSON(needs.changes.outputs.run).ios }}

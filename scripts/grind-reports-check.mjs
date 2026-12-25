@@ -115,6 +115,25 @@ export async function checkGrindReports({
   dashboard.hollows = previous;
   await page.reload();
   await hollow.waitFor();
+  // A period stands in the address; one with nothing in it says so.
+  await page.route("**/api/report?*", (route) =>
+    route.fulfill({
+      json: {
+        hollows: previous.map(({ id }) => ({ id, reserved: 0, completed: 0 })),
+        people: [],
+        completed: 0,
+      },
+    }),
+  );
+  await by("radio", "Season").click();
+  await page.getByText("No sharpenings this season").waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("period"), "season");
+  await page.reload();
+  await page.getByText("No sharpenings this season").waitFor();
+  await page.goBack();
+  await page.goto(url("reports"));
+  await hollow.waitFor();
+  await page.unroute("**/api/report?*");
   await checkUnreadRefresh(page, "Couldn’t load reports", hollow);
   assert.ok(await exportButton.isEnabled());
   await page.goto(office("unknown"));

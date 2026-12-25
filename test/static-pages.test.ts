@@ -26,13 +26,10 @@ describe("static and access pages", () => {
     });
     expect(response.status).toBe(404);
     const html = await response.text();
-    expect(headlineOf(html)).toContain("Page not found");
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    expect(main).toContain("<b>Page</b> <b>not</b>");
     expect(main.match(/<a /g)).toHaveLength(1);
-    expect(main).toContain('href="/"');
-    expect(html).toContain('class="site-top"');
-    expect(footerOf(html)).toContain('href="/terms"');
-    expect(footerOf(html).toLowerCase()).not.toContain("operated by");
+    expect(main).toContain('<a class="er__btn" href="/">');
   });
   it("gives the app without scripts the same sign-in page with one way on", () => {
     const tags = (html: string) => html.replace(/\s+|\//g, "");
@@ -59,7 +56,7 @@ describe("static and access pages", () => {
     const response = errorPage();
     expect(response.status).toBe(500);
     const html = await response.text();
-    expect(headlineOf(html)).toBe("Something went wrong");
+    expect(html).toContain("<title>Something went wrong · Sharpen</title>");
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     expect(main.match(/<a /g)).toHaveLength(2);
     expect(main).toContain('href=""');
@@ -77,7 +74,7 @@ describe("static and access pages", () => {
       headers: { Accept: "text/html" },
     });
     expect(failed.status).toBe(500);
-    expect(headlineOf(await failed.text())).toBe("Something went wrong");
+    expect(await failed.text()).toContain("Something went wrong");
     const api = await SELF.fetch(`${origin}/hollow-images/${hollow}`);
     expect(api.status).toBe(500);
     expect(await api.json()).toEqual({

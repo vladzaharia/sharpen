@@ -137,6 +137,7 @@ const member = (id: string) => ({
   permissions: "0",
 });
 function press(id: string, custom_id: string, value?: string, flags = 64) {
+  [custom_id = "", value = value] = custom_id.split("=");
   return interaction({
     type: 3,
     member: member(id),
@@ -161,8 +162,32 @@ async function handle(request: Interaction): Promise<Page> {
   expect.assert(type === 4 || type === 7);
   const data = response.data as Message;
   const { controls, lines } = partsOf(data);
-  const find = (label: string) =>
-    controls.find((x) => x.label === label || x.placeholder === label);
+  // The same choice under the name the Hone+ home gives it.
+  const now = (name: string) =>
+    ({
+      Coaching: "Team review",
+      TrainAway: "Off the ice",
+      Training: "Hone+",
+    })[name];
+  const named = (label?: string) =>
+    controls.find((b) => b.label === label || b.placeholder === label) ??
+    controls
+      .filter((b) => b.options)
+      .flatMap((b) =>
+        (b.options as { label: string; value: string }[])
+          .filter(
+            (o) =>
+              o.label === label && String(b.custom_id).endsWith(":train-more"),
+          )
+          .map(
+            (o) =>
+              ({ ...b, custom_id: `${b.custom_id}=${o.value}` }) as typeof b,
+          ),
+      )[0];
+  const find = (label: string) => {
+    const other = now(label);
+    return named(label) ?? (other ? named(other) : undefined);
+  };
   const get = (label: string) => {
     const control = find(label);
     if (!control) throw Error(`Missing ${label} on ${lines.join(" ")}`);
@@ -228,8 +253,13 @@ async function training(id = userId) {
   const hub = await tabs.click("Training");
   return staff ? hub.click("Group ice") : hub;
 }
+async function film(id = userId) {
+  return (await training(id)).click("Open ice and scrimmages");
+}
 async function archive(id = userId) {
-  return (await training(id)).click("Scrimmages");
+  const hub = await training(id);
+  const list = hub.has("More from Hone+") ? await film(id) : hub;
+  return list.click("Scrimmages");
 }
 function link(
   page: Page,
@@ -324,7 +354,7 @@ describe("Team resources from private Discord scrimmages", () => {
       expect((await practice.click("Back")).text).toBe(notes.text);
       expect(notes.has("TrainAway")).toBe(!staff);
     }
-    const own = await (await (await training()).click("My review")).click(
+    const own = await (await (await training()).click("Reviews")).click(
       "Observations",
     );
     expect(own.text).toContain("Your positioning");
@@ -357,7 +387,7 @@ describe("Team resources from private Discord scrimmages", () => {
     for (const id of [userId, captain, alternate]) {
       const staff = id !== userId;
       const hub = await training(id);
-      const review = await hub.click(staff ? "Team findings" : "My review");
+      const review = await hub.click(staff ? "Reviews" : "Reviews");
       expect(review.text).toContain(scene.read);
       expect(review.text).toContain(play.cue);
       expect(review.text).toContain("Team film · 1–0");
@@ -382,8 +412,8 @@ describe("Team resources from private Discord scrimmages", () => {
     }
     const chart = await archive();
     const mine = await chart.choose(0, "Choose a jersey");
-    expect((await mine.click("My review")).text).toContain(scene.read);
-    expect((await training(peer)).has("My review")).toBe(false);
+    expect((await mine.click("Reviews")).text).toContain(scene.read);
+    expect((await training(peer)).has("Reviews")).toBe(false);
   });
 
   for (const [role, id] of [

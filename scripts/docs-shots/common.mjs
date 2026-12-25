@@ -156,8 +156,8 @@ export async function capture(page, name, options = {}) {
   )
     throw new Error(`${name}: a game announcement covers the page`);
   // A shot of the app's error screen is never a shot to keep.
-  if (await page.getByText("Something went wrong").count())
-    throw new Error(`${name}: the page shows "Something went wrong"`);
+  if (await page.getByText("This page broke").count())
+    throw new Error(`${name}: the page shows "This page broke"`);
   // An error box (the app's Failure or an error Notice) or a signed-out refusal in a signed-in app page.
   const signedIn = !name.startsWith("start-sign-in-");
   const login = { name: /(?:sign in|continue) with discord/i };
