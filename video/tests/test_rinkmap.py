@@ -245,6 +245,8 @@ class RecordTests(unittest.TestCase):
             {"picture": [0, 0]},
             {"camera": {**json.loads(text)["camera"], "height": float("nan")}},
             {"sheet": {"length": 200, "width": 8500, "blue": 25.5}},
+            {"sheet": {"length": 10**400, "width": 85, "blue": 25.5}},
+            {"camera": {**json.loads(text)["camera"], "x": float("inf")}},
             {"marks": [{"name": "elsewhere", "u": 1, "v": 1, "snapped": False, "error_ft": 0}]},
             {"marks": None},
             {"version": True},

@@ -158,7 +158,7 @@ class Rink:
 def _number(value: object, low: float, high: float) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ValueError("Not a rink record")
-    if not isfinite(value) or not low <= value <= high:
+    if not low <= value <= high:  # Refuses what is not finite too.
         raise ValueError("Not a rink record")
     return float(value)
 
