@@ -172,6 +172,8 @@ export async function run(h, size) {
     if (!(await details(p).isVisible())) return;
     await p.keyboard.press("Escape");
     await details(p).waitFor({ state: "hidden" });
+    // The press on Details may have scrolled the page: the line stands at its top.
+    await p.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
   };
   const acknowledgements = await dismissals(page, h.origin, {
     guildId: h.guildId,

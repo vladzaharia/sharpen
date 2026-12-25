@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { preinit } from "react-dom";
 import { Button, type CrestTeam, useMotion } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
 import { media } from "../../packages/ui/src/tokens";
@@ -147,6 +148,7 @@ export function Shell({
   }, [count, seen, setSeen]);
 
   useKeys(!side);
+  useScenesReady();
   const strip = useStrip(signal.on);
   useStripRoom(root, strip.shown && !side);
   const wing = useWing(aside, three);
@@ -382,6 +384,21 @@ export function Shell({
 
 const FIELDS =
   "textarea, select, [contenteditable]:not([contenteditable=false]), input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=reset], [type=file], [type=color])";
+
+/** The look of an error page, read while nothing else happens: a page that is refused later
+ * is not blank until its styles are here, and they are here without a signal too. */
+function useScenesReady() {
+  useEffect(() => {
+    const read = () =>
+      preinit("/scenes.css", { as: "style", precedence: "default" });
+    if ("requestIdleCallback" in window) {
+      const asked = requestIdleCallback(read, { timeout: 5000 });
+      return () => cancelIdleCallback(asked);
+    }
+    const asked = setTimeout(read, 1000);
+    return () => clearTimeout(asked);
+  }, []);
+}
 
 /** `data-keys` while a field has the focus on a phone: the bar makes way for the keys, and
  * `--screen` stays the height without them, so no poster shrinks. */
