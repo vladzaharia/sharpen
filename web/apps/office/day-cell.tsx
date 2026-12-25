@@ -28,7 +28,7 @@ export function DayCell({
   const moved =
     was !== null && dayOf(was, now, zone).date !== dayOf(at, now, zone).date;
   return (
-    <span className="office-when" data-moved={moved || undefined}>
+    <span className="office-day-cell" data-moved={moved || undefined}>
       {moved && (
         <s>
           <span className="sr-only">Moved from </span>
@@ -52,7 +52,7 @@ export function TimeCell({
 }) {
   const moved = was !== null && clock(was, zone) !== clock(at, zone);
   return (
-    <span className="office-when" data-moved={moved || undefined}>
+    <span className="office-day-cell" data-moved={moved || undefined}>
       {moved && (
         <s>
           <span className="sr-only">Moved from </span>

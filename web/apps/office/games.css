@@ -219,7 +219,7 @@
     white-space: nowrap;
   }
   .office-games__off
-    :is(.office-when > span, .office-games__team > span, a) {
+    :is(.office-day-cell > span, .office-games__team > span, a) {
     color: var(--muted);
     text-decoration: line-through;
   }

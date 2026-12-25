@@ -8,10 +8,11 @@ import {
   OPPONENT_FALLBACK,
 } from "../../../src/copy";
 import type { Search } from "../../router";
+import { Styles } from "../../shell/styles";
 import { calledOffKey, clock, dayLabel } from "../../team/format";
 import { gameSearch } from "../../team/schedule";
-import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { DayCell, dayCellCss, TimeCell } from "./day-cell";
 import {
   crestOf,
   type GamesView,
@@ -21,7 +22,6 @@ import {
   resultOf,
 } from "./games-list";
 import { lacksGoalie } from "./short";
-import { DayCell, dayCellCss, TimeCell } from "./day-cell";
 
 /** When a game still to be played stood before it moved. */
 const wasAt = (game: ListedGame) =>

@@ -1,22 +1,22 @@
 @layer screens {
-  .office-when {
+  .office-day-cell {
     display: inline-grid;
     white-space: nowrap;
   }
-  .office-when b {
+  .office-day-cell b {
     font-weight: 700;
   }
-  .office-when small {
+  .office-day-cell small {
     display: block;
   }
-  .office-when small,
-  .office-when s,
-  .office-when s b {
+  .office-day-cell small,
+  .office-day-cell s,
+  .office-day-cell s b {
     color: var(--muted);
     font-size: var(--t-small);
     font-weight: 500;
   }
-  .office-when[data-moved] > span b {
+  .office-day-cell[data-moved] > span b {
     color: var(--warning);
   }
 }

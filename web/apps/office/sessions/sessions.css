@@ -133,7 +133,7 @@
   }
   .office-sessions__table
     tr[data-cancelled]
-    :is(.office-when, .office-sessions__time, .office-sessions__name) {
+    :is(.office-day-cell, .office-sessions__time, .office-sessions__name) {
     color: var(--muted);
     text-decoration: line-through;
   }
