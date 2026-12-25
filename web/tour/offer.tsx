@@ -64,6 +64,7 @@ export default function Offer({
       const frame = clearOf(
         bounds.getBoundingClientRect(),
         !!anchor.closest(DIALOG),
+        anchor,
       );
       if (frame.height < 96 || frame.width < 96) return latest.current(false);
       const rect = anchor.getBoundingClientRect();
