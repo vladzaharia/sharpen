@@ -747,6 +747,7 @@ class CopyTest(Films):
     def test_nothing_is_saved_while_the_daily_job_is_not_loaded(self):
         self.close()
         with (
+            mock.patch.object(program, "awake", contextlib.nullcontext),
             mock.patch.object(program, "choose", return_value=["a game"]),
             mock.patch("builtins.input", return_value="me"),
             mock.patch.object(program.getpass, "getpass", return_value="secret"),
