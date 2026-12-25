@@ -13,7 +13,7 @@ import { orWords } from "../pictures/post";
 import type { Message } from "../protocol";
 import { summaries } from "../training/summary";
 import { type AnswerRow, isLate, leavesEarly } from "./availability";
-import { type DmGame, dmId, remindersButton, DUTY_YOURS } from "./dm-messages";
+import { type DmGame, DUTY_YOURS, dmId, remindersButton } from "./dm-messages";
 import { gameDuties } from "./duties";
 import { slotKind, slotLine } from "./lineup-slots";
 import type { TeamRoom } from "./rink/room";

@@ -503,9 +503,7 @@
   "thread": {
     "accent": 7634829,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Alerts moved"
-    ],
+    "lines": ["## Alerts moved"],
     "rows": [
       [
         {
@@ -517,9 +515,7 @@
   },
   "result": {
     "sent": "Dec 17, 10:45 PM",
-    "lines": [
-      "### Won 3–2 in overtime against Northshore"
-    ],
+    "lines": ["### Won 3–2 in overtime against Northshore"],
     "rows": [
       [
         {
@@ -549,10 +545,7 @@
   "started": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Winter 2026",
-      "{{e:league}} Season started"
-    ],
+    "lines": ["## Winter 2026", "{{e:league}} Season started"],
     "rows": [
       [
         {
@@ -590,10 +583,7 @@
   "testDm": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Test DM",
-      "DMs from your teams reach you here"
-    ],
+    "lines": ["## Test DM", "DMs from your teams reach you here"],
     "rows": [
       [
         {
@@ -612,9 +602,7 @@
   "sub": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Wing for Ice Owls, Thu 9:30 PM?"
-    ],
+    "lines": ["## Wing for Ice Owls, Thu 9:30 PM?"],
     "rows": [
       [
         {
@@ -635,9 +623,7 @@
   "goalie": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Goalie for Ice Owls, Thu 9:30 PM?"
-    ],
+    "lines": ["## Goalie for Ice Owls, Thu 9:30 PM?"],
     "rows": [
       [
         {
@@ -743,9 +729,7 @@
   },
   "duty": {
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"
-    ],
+    "lines": ["{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"],
     "rows": [
       [
         {
@@ -1119,9 +1103,7 @@
   },
   "hollowAvailable": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"
-    ],
+    "lines": ["### 3/8″ is here. Next sharpening tomorrow at 8:00 PM"],
     "rows": [
       [
         {
@@ -1156,9 +1138,7 @@
   },
   "notSharpened": {
     "sent": "Dec 17, 8:10 PM",
-    "lines": [
-      "### Your skates were not sharpened. Ask @Hollander why"
-    ],
+    "lines": ["### Your skates were not sharpened. Ask @Hollander why"],
     "rows": [
       [
         {
@@ -1174,9 +1154,7 @@
   },
   "requestDone": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "{{e:complete}} **Your request for 7/16″ is done**"
-    ],
+    "lines": ["{{e:complete}} **Your request for 7/16″ is done**"],
     "rows": [
       [
         {
@@ -1192,9 +1170,7 @@
   },
   "requestDismissed": {
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "**Your request for 5/8″ FIRE was dismissed**"
-    ],
+    "lines": ["**Your request for 5/8″ FIRE was dismissed**"],
     "rows": [
       [
         {
