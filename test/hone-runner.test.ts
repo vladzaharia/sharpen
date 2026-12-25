@@ -5714,8 +5714,12 @@ describe("What made a review", () => {
         Object.assign(instance, { env: { ...runtime, WORKSHOPS, HONE_FILM } });
         storage.kv.delete("member-sync");
       });
-      const forget = () =>
-        workshop().platformForget(skater.personId ?? "", userId);
+      const forget = async () =>
+        workshop().platformForget(
+          skater.personId ?? "",
+          userId,
+          await workshop().platformForgetLook(skater.personId ?? ""),
+        );
       const req = request();
       if (when === "before the review") {
         // Only an earlier try at the game named them.

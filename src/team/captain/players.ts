@@ -4,6 +4,7 @@ import {
   playerRemoved,
   PLAYERS_WORDS as words,
 } from "../../copy";
+import { dayLabel } from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import { forget, heldAs, hold, remember } from "../../discord/held";
 import {
@@ -30,7 +31,6 @@ import { peopleAction } from "../gameday-bench";
 import { teamMembership } from "../league/matching";
 import { removable } from "../manual-player";
 import { personOf, playerKind, skaterPositions } from "../positions";
-import { dayDate } from "../ticket/times";
 import { allowedTeam } from "./games";
 import { allowed, gid, nowSeconds, picked, show, whoOf } from "./part";
 
@@ -346,7 +346,7 @@ const askRemove: TeamHandler = (context) => {
     view({
       body: [
         text(
-          `### ${words.askOff(name(one.name), played(context, teamId, personId))}${next ? `\n${fact("answer_in", "", words.spotOpens(dayDate(next.starts_at, next.time_zone)))}` : ""}`,
+          `### ${words.askOff(name(one.name), played(context, teamId, personId))}${next ? `\n${fact("answer_in", "", words.spotOpens(dayLabel(next.starts_at, nowSeconds(), next.time_zone)))}` : ""}`,
         ),
         row([
           press("removeit", gid(gameId, `player-remove-yes:${personId}`), {
