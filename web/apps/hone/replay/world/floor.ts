@@ -743,13 +743,23 @@ export function open3d(
       const tries: [number, number][] = [];
       // Beside the sweater first, so that a tag stands over nobody.
       const beside = c.half + w / 2 + 4;
-      for (const far of [0, 26, 52])
+      for (const far of [0, 26, 52]) {
+        const [below, above] = [
+          c.y + c.tall / 2 + 16 + far,
+          c.y - c.tall / 2 - 16 - far,
+        ];
         tries.push(
           [c.x + beside + far, c.y],
           [c.x - beside - far, c.y],
-          [c.x, c.y + c.tall / 2 + 16 + far],
-          [c.x, c.y - c.tall / 2 - 16 - far],
+          [c.x, below],
+          [c.x, above],
+          // Then the corners, which keep it close in a crowd.
+          [c.x - w / 2, below],
+          [c.x + w / 2, below],
+          [c.x - w / 2, above],
+          [c.x + w / 2, above],
         );
+      }
       const inside = ([x, y]: [number, number]): [number, number] => [
         clamp(x, w / 2 + 2, size.w - w / 2 - 2),
         clamp(y, h / 2 + 2, size.h - h / 2 - 2),
