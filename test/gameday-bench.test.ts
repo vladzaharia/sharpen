@@ -1798,7 +1798,7 @@ describe("the sub list and who was asked", () => {
       expect(people[1]).toMatchObject({ state: "asked" });
       expect(answers).toMatchObject([{ status: "out", source: "ca" }]);
       expect((await waiting()).map((one) => one.message).join()).toContain(
-        "marked you Out",
+        "marked you out for",
       );
     };
 

@@ -16,6 +16,7 @@ import {
   yesWords,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
+import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
   type Buttons,
   cut,
@@ -404,7 +405,13 @@ export function movedUpMessage(
   room?: TeamRoom,
   thumb?: Thumb,
 ): Message {
-  const [guide] = room ? roomEntry(game, guildId, true) : [];
+  const [entry] = room ? roomEntry(game, guildId, true) : [];
+  // The guide opens where it does on the ticket. A rink without one keeps its room.
+  const place = rinkGuideFor(game.rink)
+    ? press("guide", webUrl(gameRinkPath(game.id), guildId))
+    : entry && "custom_id" in entry
+      ? press("guide", String(entry.custom_id), { label: "Rink & room" })
+      : undefined;
   const out = press("drop", dmId(guildId, game.id, "out"));
   const kit = [
     game.rink.trim() && name(game.rink.trim()),
@@ -425,10 +432,7 @@ export function movedUpMessage(
         ...(thumb && { thumb }),
       },
     ],
-    buttons:
-      guide && "custom_id" in guide
-        ? [out, press("guide", String(guide.custom_id))]
-        : [out],
+    buttons: place ? [out, place] : [out],
   });
 }
 
