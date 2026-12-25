@@ -2314,9 +2314,10 @@ async function skatingReview(t, traffic) {
   await checkAutoplay(page, 15.2);
   await back.click();
   await watch.waitFor();
+  // Where there is only film, the recordings go by the team's name.
   await page
     .getByRole("group", { name: "Review", exact: true })
-    .getByRole("button", { name: "Scrimmage reviews", exact: true })
+    .getByRole("button", { name: "Blue Team", exact: true })
     .click();
   const footage = page.getByRole("combobox", { name: "Footage", exact: true });
   await footage.selectOption(`scrimmage-${dates[2]}`);
