@@ -94,11 +94,6 @@
   .office-platform .platform-named--large > :last-child {
     flex: 1;
   }
-  /* The way back stands before the name of the page. */
-  .office-platform .ui-band__action:has(> .platform-back) {
-    order: -1;
-    margin: 0;
-  }
   .office-platform .platform-who {
     display: block;
     padding-block: 6px;
