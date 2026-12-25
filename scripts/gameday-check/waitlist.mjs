@@ -23,7 +23,7 @@ export async function run(h, size) {
       "Sam Ortiz",
       "Jo Park",
     ]);
-    await t.page.getByText("D · ").first().waitFor();
+    await t.page.getByText("Defense · ").first().waitFor();
     await noOverflow(t, "waitlist");
     await shot(t, "waitlist");
     // The first cannot move up, the last cannot move down.

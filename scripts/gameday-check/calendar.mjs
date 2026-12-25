@@ -273,11 +273,11 @@ export async function run(h, size) {
     await setTextScale(page, null);
     await openPlan(page, "event-e1");
   }
-  await gathering.getByRole("link", { name: "After Northshore" }).click();
+  await more(page, gathering, "After Northshore");
   await page.locator(".rally-game").waitFor();
   assert.equal(params(page).origin, "schedule");
   await page.goBack();
-  await gathering.locator("a:focus").waitFor();
+  await gathering.locator("button:focus", { hasText: "More" }).waitFor();
   await openPlan(page, "ice-drop-in-2026-12-11");
   assert.equal(await button(pick, "Skater").isDisabled(), true);
   await button(pick, "Goalie").click();
@@ -590,7 +590,7 @@ async function pendingChanges(h) {
         },
       });
     };
-    const plan = await openPlan(page, "game-g1");
+    await openPlan(page, "game-g1");
     const opened = page.url();
     await action(await openBeside(page), "Game details").click();
     await button(page, "Details").click();
@@ -697,9 +697,11 @@ async function actions(h) {
   await page.waitForURL((u) => u.searchParams.get("day") === day);
   await ready(page);
   await openPlan(page, "event-e1");
-  await row(page, "event-e1")
-    .getByText(/, new time/)
-    .waitFor();
+  await button(row(page, "event-e1"), "More").click();
+  const related = page.getByRole("menuitem", { name: /, new time/ });
+  await related.waitFor();
+  await page.keyboard.press("Escape");
+  await related.waitFor({ state: "detached" });
   assert.equal(await game.count(), 0);
   await closePlan(page, "event-e1");
   await button(page, "Next month").click();

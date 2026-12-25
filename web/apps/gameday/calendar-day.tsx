@@ -516,10 +516,21 @@ export function eventItem(
             ) : (
               <Menu
                 label="More"
-                trigger={<Action sign={<Ellipsis aria-hidden />}>More</Action>}
+                trigger={
+                  <Action
+                    className="calendar-related"
+                    sign={<Ellipsis aria-hidden />}
+                  >
+                    More
+                  </Action>
+                }
               >
                 {game && (
-                  <MenuLink render={<Link {...linked(game.id)} />}>
+                  <MenuLink
+                    render={
+                      <Link className="calendar-related" {...linked(game.id)} />
+                    }
+                  >
                     <Disc3 aria-hidden />
                     {linkedGameWords(event, game)}
                   </MenuLink>
