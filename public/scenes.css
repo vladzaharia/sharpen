@@ -50,6 +50,9 @@
 .er__stage:disabled { cursor: default; color: inherit; opacity: 1; }
 .er__stage svg { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .er__stage:not(.is-set) svg { visibility: hidden; } /* without the script: headline, words and button on the field */
+/* The press area begins below the window's edge, also where the cut climbs highest; the picture keeps its place. */
+.er:not([data-form="card"], [data-scene="update"]) .er__stage { top: calc(100cqi * var(--tan)); }
+.er:not([data-form="card"], [data-scene="update"]) .er__stage svg { position: absolute; inset: calc(-100cqi * var(--tan)) 0 0; height: calc(100% + 100cqi * var(--tan)); }
 .er :focus-visible { outline: 3px solid var(--ink); outline-offset: -5px; border-radius: 8px; }
 .er__foot :focus-visible { outline-color: var(--text); outline-offset: 3px; }
 
@@ -196,13 +199,14 @@
 .er-cover { position: fixed; inset: 0; z-index: 100; overflow: auto; background: #000; }
 .er-cover--guard { z-index: 200; }
 
-/* In the app's frame: under its bar, above its bottom bar, over the main and side area together. */
+/* In the app's frame: under its bar, above its bottom bar, over the main and side area together until something opens at the side. */
 .er[data-frame] { box-sizing: border-box; height: calc(var(--screen, 100dvh) - var(--nav, 0px) - var(--safe-bottom, 0px)); padding-top: calc(var(--head, 56px) + var(--safe-top, 0px)); }
 .er[data-frame] .er__page.er__page { --head: 0px; --drop: 0px; }
 .er[data-frame] .er__head { visibility: hidden; overflow: hidden; }
 .er .er__title:focus { outline: none; }
-.shell-shell__main:has(.er[data-frame]) { grid-column-end: -1; }
-.shell-shell:has(.shell-shell__main .er[data-frame]) > :is(.shell-shell__side, .shell-shell__lit) { display: none; }
+.shell-shell:not(:has(.shell-shell__side > :not(.shell-side--touches))) .shell-shell__main:has(.er[data-frame]) { grid-column-end: -1; }
+.shell-shell:not(:has(.shell-shell__side > :not(.shell-side--touches))):has(.shell-shell__main .er[data-frame]) > :is(.shell-shell__side, .shell-shell__lit) { display: none; }
+.shell-shell:has(.shell-shell__side > :not(.shell-side--touches)) .er[data-frame] .er__foot { padding-inline-end: calc(var(--pad) + var(--lean, 0px)); }
 
 /* A server page's own body, and the button that starts Discord sign-in. */
 body.er-body { margin: 0; background: #000; }
