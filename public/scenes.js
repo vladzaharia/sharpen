@@ -508,7 +508,9 @@ const wake = () => { if (!running && live.size && !byHand) { running = true; las
 const sized = new ResizeObserver((list) => { for (const e of list) e.target.closest(".er")?.scene?.room(); });
 const mount = (root) => { if (root.scene) return root.scene; const s = root.scene = new Scene(root); seen.observe(root); sized.observe(s.field); return s; };
 const unmount = (root) => { const s = root.scene; if (s) { live.delete(s); seen.unobserve(root); sized.unobserve(s.field); s.off.abort(); root.scene = null; } };
-document.fonts?.ready.then(() => { for (const s of live) if (!s.quiet) s.edges(); }); // the headline is measured again in its own letters
+/* The headline is measured again once its letters are here: it may have been set in the fallback. */
+const remeasure = () => { for (const r of document.querySelectorAll(".er[data-scene]")) { const s = r.scene; if (!s) continue; const was = `${s.L} ${s.T}`; s.edges(); if (`${s.L} ${s.T}` !== was) { s.act = null; s.next = false; s.build(); } } };
+if (document.fonts) { document.fonts.addEventListener("loadingdone", remeasure); document.fonts.load('900 100px "Archivo"').then(() => document.fonts.ready).then(remeasure, () => {}); }
 still.addEventListener("change", () => { for (const r of document.querySelectorAll(".er[data-scene]")) if (r.scene) { r.scene.next = false; r.scene.calm(); if (still.matches) r.scene.pose(); else r.scene.play(r.scene.plan.arrive()); } });
 const press = (root) => root.scene?.press();
 globalThis.ErrorPages = { mount, unmount, press };
