@@ -1,0 +1,126 @@
+/* The view "From above". The sheet is paint and stays light in every theme. */
+.hone-above {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 16rem;
+  overflow: hidden;
+  background: #0b1013;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+.hone-above > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-family: var(--heading, sans-serif);
+  font-weight: 800;
+  font-stretch: 82%;
+}
+.hone-above__number {
+  font-size: 21px;
+  text-anchor: middle;
+}
+.hone-above__teal {
+  stroke: var(--hone, #12e8ca);
+}
+.hone-above__ghost {
+  fill: #fff;
+  fill-opacity: 0.7;
+  stroke: #087a6c;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.hone-above__tag rect {
+  fill: #000;
+}
+.hone-above__tag text {
+  fill: #fff;
+  font-size: 15px;
+  text-anchor: middle;
+}
+.hone-above__tag tspan {
+  font-size: 12px;
+}
+.hone-above__tag path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.3;
+}
+.hone-above__tag[data-mine] rect {
+  fill: var(--hone, #12e8ca);
+  stroke: #000;
+  stroke-width: 1.5;
+}
+.hone-above__tag[data-mine] text {
+  fill: #000;
+}
+.hone-above__trail polyline,
+.hone-above__lane path {
+  fill: none;
+  stroke: #0b1013;
+  stroke-width: 6px;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.hone-above__trail polyline + polyline,
+.hone-above__lane path + path {
+  stroke: var(--hone, #12e8ca);
+  stroke-width: 3px;
+}
+.hone-above__lane[data-open="false"] path {
+  stroke: transparent;
+}
+.hone-above__lane[data-open="false"] path + path {
+  stroke: #4a5560;
+  stroke-dasharray: 6 5;
+}
+.hone-above__hidden {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  background: #000;
+  color: #fff;
+  font: 800 0.9375rem var(--heading, sans-serif);
+  font-stretch: 82%;
+  pointer-events: none;
+}
+.hone-above__grab {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  touch-action: none;
+  cursor: grab;
+}
+.hone-above__grab:active {
+  cursor: grabbing;
+}
+.hone-above__grab:focus-visible {
+  outline: 3px solid #000;
+  box-shadow: 0 0 0 6px var(--hone, #12e8ca);
+}
+.hone-above__said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
