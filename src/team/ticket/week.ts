@@ -13,7 +13,7 @@ import { type CardGame, versus } from "../card";
 import type { WhosIn } from "../whos-in";
 import { whoFacts } from "../whos-in-discord";
 import type { TicketState } from "./state";
-import { dateClock, dayClock, sameEvening } from "./times";
+import { dateClock, dayClock, sameDate } from "./times";
 
 export type TicketGame = Pick<
   CardGame,
@@ -81,7 +81,7 @@ export function weekTicket({
   const dated =
     state === "moved_time" &&
     !!was &&
-    !sameEvening(was, game.starts_at, game.time_zone);
+    !sameDate(was, game.starts_at, game.time_zone);
   const newTime = state === "moved_time" && !!was && !dated;
   const newRink = state === "moved_rink" && !!rink && !!rinkWas;
   const moved = newTime || newRink;

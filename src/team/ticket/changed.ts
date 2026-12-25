@@ -7,7 +7,7 @@ import { orWords } from "../../pictures/post";
 import type { Message } from "../../protocol";
 import { type CardGame, gameExtrasRows, versus } from "../card";
 import { meId } from "../my-games";
-import { clock, eveningWord, sameEvening, weekday } from "./times";
+import { clock, eveningWord, sameDate, sameEvening, weekday } from "./times";
 import { gameDay, gameWords } from "./week";
 
 type Game = Pick<
@@ -25,9 +25,9 @@ export const shortGame = (game: Game, starts = game.starts_at) => {
   return practice(game) ? `practice ${day}` : `${day} ${them(game)}`;
 };
 
-/** The new start as far as it differs from the old one: the clock on the same evening, else day and clock. */
+/** The new start as far as it differs from the old one: the clock on the same date, else day and clock. */
 export const movedTo = (game: Game, was: number | null | undefined) =>
-  was && sameEvening(was, game.starts_at, game.time_zone)
+  was && sameDate(was, game.starts_at, game.time_zone)
     ? clock(game.starts_at, game.time_zone)
     : gameDay(game);
 
