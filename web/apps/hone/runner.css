@@ -91,6 +91,9 @@
     content: "";
     opacity: 0.22;
   }
+  .hone-runner__march i[data-water]::after {
+    opacity: 0.11;
+  }
   .hone-runner__march i::before {
     content: "";
     display: block;
@@ -171,22 +174,24 @@
     overflow: visible;
   }
   .hone-runner__now {
-    display: grid;
-    min-block-size: 5.1rem;
-    align-content: center;
-    margin: 2px 0 0;
+    min-block-size: 6rem;
+    margin: 4px 0 0;
     font-family: var(--heading);
-    font-size: 1.625rem;
-    font-stretch: 78%;
-    font-weight: 800;
-    line-height: 1.05;
+    font-size: 2rem;
+    font-stretch: 66%;
+    font-weight: 900;
+    line-height: 1;
     text-wrap: balance;
+    /* One slope with the edge of the ice above it. */
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
   }
 
   .hone-runner__who {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 22px;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, auto));
+    justify-content: space-between;
+    gap: 8px 16px;
     margin: 6px 0 12px;
     padding: 0;
     list-style: none;
@@ -224,7 +229,7 @@
     font-size: 1.125rem;
     font-weight: 800;
   }
-  .hone-runner__gloves > button:last-child {
+  .hone-runner__gloves > button[data-main] {
     flex: 1 1 0;
     font-size: 1.625rem;
   }
@@ -288,9 +293,9 @@
       gap: 6px;
     }
     .hone-runner__now {
-      min-block-size: 5.4rem;
+      min-block-size: 9.75rem;
       margin-block-start: 8px;
-      font-size: 2.5rem;
+      font-size: 3.25rem;
     }
     .hone-runner__who > li {
       --plate: 60px;
@@ -302,11 +307,11 @@
       font-size: 1.0625rem;
     }
     .hone-runner__gloves > button {
-      min-block-size: 96px;
+      min-block-size: 100px;
       flex-basis: 120px;
       font-size: 1.5rem;
     }
-    .hone-runner__gloves > button:last-child {
+    .hone-runner__gloves > button[data-main] {
       font-size: 2.25rem;
     }
     .hone-runner__gloves[data-water] > button:first-child {
@@ -376,6 +381,8 @@
     .hone-runner__now {
       grid-row: 4;
       min-block-size: 0;
+      margin-block-start: calc(47cqi * var(--tan));
+      font-size: 2.75rem;
     }
     .hone-runner[data-rest] .ui-poster {
       grid-row: 4;
@@ -391,16 +398,6 @@
   @media (min-width: 62.5em) and (min-height: 700px) and (
       orientation: landscape
     ) {
-    .hone-runner__push:not(:has(.hone-runner__gloves > :nth-child(3))) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      align-items: center;
-      gap: 24px;
-
-      > .ui-actions-row {
-        margin: 0;
-      }
-    }
     .hone-runner__gloves > button {
       flex-basis: 96px;
     }
@@ -440,7 +437,7 @@
       min-block-size: 64px;
       flex-basis: 72px;
     }
-    .hone-runner__gloves > button:last-child {
+    .hone-runner__gloves > button[data-main] {
       font-size: 1.5rem;
     }
     .hone-runner__gloves svg {
