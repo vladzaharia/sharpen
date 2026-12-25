@@ -16,6 +16,7 @@ import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
 import { lacksGoalie, listSeats } from "./list-seats";
 import {
   forgetUnsent,
+  NIGHT_LEAD,
   queueCancelled,
   queueGameDayEdits,
   queueMoved,
@@ -792,7 +793,7 @@ const GAME_DEPENDENTS = [
   "suspension_games",
   "discipline_events",
   "penalties",
-  "gameday_dms",
+  "person_messages",
   "game_rink_events",
   "game_duties",
 ];
@@ -1090,12 +1091,11 @@ export function gamePosts(
     };
     planned("whos-in", "Who's in", cardOpensAt(sql, game, time));
     if (settings.gameday !== "off") {
-      const day = game.local_date;
-      const noon =
-        settings.gameday === "noon"
-          ? localInstant(day, "12:00", game.time_zone, "earlier")
-          : game.starts_at - 3 * 3600;
-      planned("game-day", "Game day", adjust(noon, game.starts_at - 3600));
+      planned(
+        "game-day",
+        "Game day",
+        adjust(game.starts_at - NIGHT_LEAD, game.starts_at - 3600),
+      );
     }
   }
   return out.sort(

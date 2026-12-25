@@ -42,6 +42,7 @@ import {
   draftLineups,
   draftWakes,
   gameDayEditTarget,
+  messagesInstalled,
   movedManyDone,
   noticeReady,
   noticeWakes,
@@ -243,10 +244,11 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:gameday", async () => {
       pruneGamedayOps(core.storage.sql, Date.now());
       pruneInteractionReplies(core.storage.sql, Date.now());
-      core.storage.sql.exec(
-        "DELETE FROM gameday_dms WHERE starts_at < ?",
-        Math.floor(Date.now() / 1000) - 86400,
-      );
+      if (messagesInstalled(core.storage.sql))
+        core.storage.sql.exec(
+          "DELETE FROM person_messages WHERE starts_at < ?",
+          Math.floor(Date.now() / 1000) - 86400,
+        );
     });
   },
   noticeReady: (core, noticeId) =>

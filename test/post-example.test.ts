@@ -251,14 +251,14 @@ describe("the next post as an example", () => {
   });
 
   it.each(["2026-12-10T20:00:00Z", "2026-12-12T01:00:00Z"])(
-    "counts a reminder's time from when it is posted, read on %s",
+    "gives a reminder's ice time and no count of days, read on %s",
     async (today) => {
       if (brokenMode) return onlySessions();
       vi.setSystemTime(new Date(today));
       await seedGame();
       await inServer((sql) => saveGameSettings(sql, "t1", { gameday: "3h" }));
       const reminder = words((await read({ example: "reminder" })).post);
-      expect(reminder).toContain("in 3 hours");
+      expect(reminder).toContain("dressed by");
       expect(reminder).not.toContain("days");
     },
   );
@@ -316,10 +316,10 @@ describe("the next post as an example", () => {
     return { game: await at("reminder"), nudge: await at("nudge") };
   };
 
-  it("sends a 10:00 game's noon message three hours before, as the sender does", async () => {
+  it("sends a game's ticket ninety minutes before, as the sender does", async () => {
     if (brokenMode) return onlySessions();
     expect((await timed("10:00", "noon")).game).toEqual(
-      new Date("2026-12-12T16:00:00Z"),
+      new Date("2026-12-12T16:30:00Z"),
     );
   });
 
@@ -463,6 +463,6 @@ describe("the next post as an example", () => {
           drawingUnits(example) > 0,
         );
     }
-    expect(EXAMPLE_KINDS.map(drawingUnits)).toEqual([8, 8, 0, 0, 8, 8]);
+    expect(EXAMPLE_KINDS.map(drawingUnits)).toEqual([8, 8, 8, 0, 8, 8]);
   });
 });

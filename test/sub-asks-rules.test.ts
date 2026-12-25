@@ -341,6 +341,52 @@ describe("an ask for a sub", () => {
     }
   });
 
+  it("A list left open starts nothing once another Captain's ask filled the net", async () => {
+    await captains();
+    const id = await start("goalie", "order", ["s1"]);
+    await deliver(id);
+    await told(id);
+    await press("sub-decline", id, SUBS.s1);
+    const ended = await told(id);
+    const list = await captainsPress(button(ended.said, "cap-else"), userId);
+    expect(button(list, "cap-pick"), "the list is open").not.toBe("");
+    const other = await inServer(({ storage }, sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('cap2', 'cap2')");
+      return storage.transactionSync(
+        () =>
+          startAsk(
+            sql,
+            { ...cap, personId: "cap2" },
+            "g1",
+            { kind: "goalie", mode: "order", personIds: ["s3"] },
+            now(),
+            QUIET,
+          ).id,
+      );
+    });
+    await deliver(other);
+    await press("sub-accept", other, SUBS.s3);
+    const before = await rows();
+    await captainsPress(button(list, "cap-pick"), userId, ["s2"]);
+    expect((await asks()).length).toBe(2);
+    expect(await rows()).toEqual(before);
+  });
+
+  it("No answer names everybody asked, also the one who blocked the asker", async () => {
+    await captains();
+    const id = await start("goalie", "order", ["s1", "s2"]);
+    await deliver(id);
+    await told(id);
+    await press("sub-block", id, SUBS.s1);
+    const until =
+      (await rows(id)).find((r) => r.person_id === "s2")?.until ?? 0;
+    await inServer(({ storage }, sql) =>
+      storage.transactionSync(() => advanceAsks(sql, until + 1, QUIET)),
+    );
+    const read = await told(id);
+    expect(read.said).toContain("s1 and s2 did not answer");
+  });
+
   it("A no stands once a newer ask took over", async () => {
     await captains();
     await skaters();

@@ -110,7 +110,8 @@ export function gamePicture(core: Core, game: CardGame): GameSpec | undefined {
       date: String(at.day),
       month,
       time,
-      rink: game.rink,
+      // The stub names the rink, not the building before it.
+      rink: game.rink.split(", ").at(-1) ?? "",
     },
   };
 }
@@ -128,7 +129,7 @@ export function yoursPicture(
       alt: `${his.word}, ${spec.alt}`,
       data: {
         ...spec.data,
-        rink: (his.room || spec.data.rink.split(", ").at(-1)) ?? "",
+        ...(his.room && { room: his.room }),
         who: his.who,
         ...(his.number && { number: his.number }),
         word: his.word,

@@ -28,6 +28,7 @@ import { effectiveRank, type RankRoles } from "./ranks";
 import {
   ASK_MORE_AT_ONCE,
   captainPrefix,
+  newerAsk,
   queueCaptain,
   replyAskFor,
   spotTaken,
@@ -200,20 +201,15 @@ export function captainView(core: Core, askId: string): Message | undefined {
   }
 
   const no = named("declined");
+  const unheard = people.filter((one) => one.state !== "waiting");
   const said = no.length
     ? `${list(no)} can't ${night}`
     : ask.state === "stopped"
       ? `nobody is being asked ${night}`
-      : // Someone passed over unasked (a block, the day's limit) reads as no answer too.
-        `${list(named("expired").length ? named("expired") : people.map((one) => name(first(core, one.person_id))))} did not answer`;
+      : // Everybody asked who gave no answer; one passed over unasked (a block, the day's limit) reads the same.
+        `${list((unheard.length ? unheard : people).map((one) => name(first(core, one.person_id))))} did not answer`;
   // Once a newer ask stands for this spot, this message offers nobody.
-  const newer = sql
-    .exec(
-      "SELECT 1 FROM sub_asks a JOIN sub_asks mine ON mine.id = ? AND a.game_id = mine.game_id AND a.kind = mine.kind AND a.rowid > mine.rowid",
-      ask.id,
-    )
-    .toArray().length;
-  if (newer) return sentence({ say: `${team}: ${said}` });
+  if (newerAsk(sql, ask.id)) return sentence({ say: `${team}: ${said}` });
   if (!others.length)
     return sentence({
       say: `${team}: ${said}. Nobody else is free`,
@@ -306,6 +302,7 @@ function askThem(
   if (!quiet) return ask.id;
   if (ask.state === "filled" || spotTaken(sql, ask))
     throw new InputError(SPOT_TAKEN);
+  if (newerAsk(sql, ask.id)) throw new InputError(REQUEST_OUT_OF_DATE);
   const next = startAsk(
     sql,
     me,

@@ -555,6 +555,31 @@
       ]
     ]
   },
+  "gameDay": {
+    "sent": "Dec 17, 6:30 PM",
+    "lines": [
+      "### Ice Owls: dressed by 9:20 PM",
+      "{{e:line_1}} **Line 1:** with Dunlop and Shoresy",
+      "{{e:jersey_dark}} Dark jersey",
+      "{{e:rink}} 9:30 PM vs Northshore, Iceplex, Rink 2"
+    ],
+    "rows": [
+      [
+        {
+          "label": "{{e:answer_late}} Running late",
+          "style": 2
+        },
+        {
+          "label": "{{e:answer_out}} Can't make it",
+          "style": 2
+        },
+        {
+          "label": "{{e:rink}} Rink guide",
+          "style": 5
+        }
+      ]
+    ]
+  },
   "testDm": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
@@ -578,7 +603,7 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "### Ice Owls: skate Fri 9:00 PM?",
-      "Sam is asking. The first yes plays"
+      "Hollander is asking. The first yes plays"
     ],
     "rows": [
       [
@@ -597,7 +622,7 @@
     "sent": "Dec 17, 6:30 PM",
     "lines": [
       "### Ice Owls: goal Fri 9:00 PM?",
-      "Sam is asking. The first yes plays"
+      "Hollander is asking. The first yes plays"
     ],
     "rows": [
       [
@@ -613,114 +638,53 @@
     ]
   },
   "nudge": {
-    "accent": 2662524,
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:answer_maybe}} You said Maybe",
-      "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 1 day",
-      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
+      "### Ice Owls: 1 game to answer",
+      "**Thu 9:30 PM vs Northshore**",
+      "Iceplex, Rink 2, 9 in"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} In",
+          "label": "In Thu",
+          "style": 3
+        },
+        {
+          "label": "Maybe Thu",
           "style": 2
         },
         {
-          "label": "{{e:answer_maybe}} Maybe",
-          "style": 1
-        },
-        {
-          "label": "{{e:answer_out}} Out",
-          "style": 2
-        },
-        {
-          "label": "{{e:note}} Note",
+          "label": "Out Thu",
           "style": 2
         }
       ],
       [
         {
-          "label": "{{e:game}} My games",
-          "style": 2
-        },
-        {
-          "label": "{{e:locker}} Rink & room",
+          "label": "{{e:calendar}} Calendar",
           "style": 2
         },
         {
           "label": "{{e:reminder}} Reminders",
           "style": 2
-        }
-      ]
-    ]
-  },
-  "gameDay": {
-    "accent": 2662524,
-    "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:game_day}} Game today 9:30 PM · in 3 hours",
-      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3",
-      "{{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
-      "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
-    ],
-    "rows": [
-      [
-        {
-          "label": "{{e:answer_late}} Running late",
-          "style": 2
-        },
-        {
-          "label": "{{e:answer_out}} Can't make it",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:reminder}} Reminders",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:servers}} Game card",
-          "style": 5
         }
       ]
     ]
   },
   "answered": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:answer_in}} Hollander ({{e:rank_c}} Captain) marked you In",
-      "{{e:game}} Game Dec 17, 9:30 PM"
+      "**Ice Owls: Hollander marked you in for Thu 9:30 PM**",
+      "vs Northshore"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_maybe}} Maybe",
+          "label": "Maybe Thu",
           "style": 2
         },
         {
-          "label": "{{e:answer_out}} Out",
-          "style": 2
-        },
-        {
-          "label": "{{e:note}} Note",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:game}} My games",
-          "style": 2
-        },
-        {
-          "label": "{{e:reminder}} Reminders",
+          "label": "Out Thu",
           "style": 2
         }
       ]
@@ -739,32 +703,22 @@
         {
           "label": "{{e:answer_out}} Can't make it",
           "style": 2
+        },
+        {
+          "label": "{{e:rink}} Rink guide",
+          "style": 5
         }
       ]
     ]
   },
   "duty": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:duty_pucks}} Pucks duty is yours · Thursday, December 17, 2026 at 9:30 PM · in 3 hours"
-    ],
+    "lines": ["{{e:duty_pucks}} **Ice Owls: pucks are on you Thu 9:30 PM**"],
     "rows": [
       [
         {
           "label": "Can't do it",
           "style": 2
-        },
-        {
-          "label": "{{e:game}} My games",
-          "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:servers}} Game card",
-          "style": 5
         }
       ]
     ]

@@ -1888,7 +1888,7 @@ describe("offer messages", () => {
     const body = JSON.parse(bodies[0] ?? "{}") as {
       components: unknown[];
     };
-    expect(JSON.stringify(body.components[0])).toContain("Game today");
+    expect(JSON.stringify(body.components[1])).toContain("dressed by");
     expect(JSON.stringify(body.components.at(-2))).toContain(
       "Sharpen before the game?",
     );
@@ -1916,7 +1916,7 @@ describe("offer messages", () => {
         )
         .one().message;
     });
-    expect(edited).toContain("Locker room 7");
+    expect(edited).toContain("dressed by 7:50 PM, room 7");
     expect(edited).toContain("Sharpen before the game?");
     expect(edited).toContain(`tm:dm:${guildId}:${s.sessionId}:reserve`);
   });

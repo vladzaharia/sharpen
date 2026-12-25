@@ -5,6 +5,7 @@ import {
   type Club,
   escapeXml,
   field,
+  figures,
   fill,
   HEIGHT,
   INK,
@@ -59,7 +60,9 @@ export function announced(game: Announced, alt: string) {
         },
       );
   const drawn = ticket(
-    body + band(302, 500, WHITE) + fill(game.time, 26, 406, 82, 496, INK),
+    body +
+      band(302, 500, WHITE) +
+      fill(figures(game.time), 26, 406, 82, 496, INK),
     stub(game, u.deep, u.onDeep),
   );
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${drawn}</svg>`;

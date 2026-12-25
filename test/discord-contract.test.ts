@@ -6,7 +6,6 @@ import {
   actionEmoji,
   COMPONENTS_V2,
   messageRows,
-  messageSize,
   richMessage,
 } from "../src/discord-layout";
 import { requestsMessage } from "../src/discord-requests";

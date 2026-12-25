@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
+import { quietSpan } from "../core/quiet-hours";
 import { InputError } from "../errors";
 import { spellingsOf } from "../people/facts";
 import type { Message } from "../protocol";
@@ -16,20 +17,22 @@ import { GAME_SQL, lineupRowFor, opponentImage, teamMemberIds } from "./card";
 import { cannotContact, contactLimits } from "./contact";
 import {
   type AnsweredBy,
+  type AnsweredLine,
   answeredForMessage,
   cancelledMessage,
   type DmGame,
   dutyMessage,
-  gameDayMessage,
   lineupChangedMessage,
   type MovedLine,
   movedManyMessage,
   movedMessage,
   movedUpMessage,
-  nudgeMessage,
+  type ToAnswer,
+  toAnswerMessage,
 } from "./dm-messages";
 import type { Duty } from "./duties";
 import { onGameMerged } from "./league/game-merged";
+import { newRoomMessage, nightMessage } from "./night-dm";
 import { keepDmOffer } from "./offer-discord";
 import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { levelSends, reminderLevel } from "./reminders";
@@ -49,6 +52,8 @@ import { waitlistPlace } from "./waitlist";
 /** The nudge and the game-day DM never wait past an hour before the game (design 8.4). */
 const LATEST_BEFORE = 60 * 60;
 const GAME_DAY_LEAD = 3 * 60 * 60;
+/** His night goes this long before the puck drops. */
+export const NIGHT_LEAD = 90 * 60;
 /** `nudges.by` of a game-day DM; a nudge row names who sent it, or `auto`. */
 const GAME_DAY = "gameday";
 const AUTO = "auto";
@@ -137,6 +142,10 @@ function members(sql: Sql, teamId: string): Recipient[] {
     .filter((row) => ids.has(row.person_id))
     .map((row) => ({ discordId: row.discord_id, personId: row.person_id }));
 }
+
+/** The one question asked before a person is shown a team's game: are they on the team now? */
+const memberOf = (sql: Sql, teamId: string, discordId: string) =>
+  members(sql, teamId).find((m) => m.discordId === discordId);
 
 /** A sub who took a spot in the game, also one whose passed-on yes was taken back, and the ask that brought them; `noted` when a Captain or Alternate passed on their yes. */
 const guestOf = (sql: Sql, gameId: string, personId: string) =>
@@ -281,47 +290,54 @@ function queue(
   const room = teamRoom(sql, game.id, now);
   if (!room) return 0;
   let queued = 0;
-  for (const { who, mine } of recipients(sql, game, kind, only)) {
+  for (const { who } of recipients(sql, game, kind, only)) {
     if (kind === "nudge" && by !== AUTO && cannotContact(sql, by, who.personId))
       continue;
+    const id =
+      kind === "nudge"
+        ? nudgeNoticeId(game.id, game.starts_at, who.discordId)
+        : gameDayNoticeId(game.id, game.starts_at, who.discordId);
+    // The schedule asks about every game at once; a Captain's nudge is about their one game.
+    const asked =
+      kind !== "nudge"
+        ? []
+        : by === AUTO
+          ? alsoAsked(core, game, who, now)
+          : [game];
+    const rows = asked.map((one) => ({
+      game_id: one.id,
+      asked: answerNow(sql, one.id, who.discordId),
+    }));
+    const message =
+      kind === "nudge"
+        ? askedMessage(core, who.discordId, rows, now)
+        : nightMessage(core, game, who.personId, { room });
+    if (!message) continue;
+    if (kind === "nudge") core.storage.kv.put(askedKey(id), rows);
+    if (kind === "gameday")
+      core.storage.kv.put(`gdroom:${id}`, room.label?.trim() ?? "");
     enqueueNotice(core.storage, {
-      id:
-        kind === "nudge"
-          ? nudgeNoticeId(game.id, game.starts_at, who.discordId)
-          : gameDayNoticeId(game.id, game.starts_at, who.discordId),
+      id,
       userId: who.discordId,
-      ring: kind === "nudge" ? "dm.toAnswer" : "dm.night",
+      ring:
+        kind === "nudge"
+          ? "dm.toAnswer"
+          : game.kind === "practice"
+            ? "dm.practiceNight"
+            : "dm.night",
       startsAt: game.starts_at,
       module: "team",
       at: at * 1000,
-      message:
-        kind === "nudge"
-          ? nudgeMessage(
-              game,
-              guildId,
-              mine && {
-                ...mine,
-                place: waitlistPlace(sql, game.id, who.personId),
-              },
-              room,
-            )
-          : gameDayMessage(
-              game,
-              guildId,
-              cardUrl(core, guildId, game.id),
-              null,
-              publishedSpot(sql, game.id, who.personId),
-              undefined,
-              room,
-            ),
+      message,
     });
-    sql.exec(
-      "INSERT OR IGNORE INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, ?)",
-      game.id,
-      who.personId,
-      now,
-      kind === "gameday" ? GAME_DAY : by,
-    );
+    for (const one of kind === "nudge" ? asked : [game])
+      sql.exec(
+        "INSERT OR IGNORE INTO nudges (game_id, person_id, at, by) VALUES (?, ?, ?, ?)",
+        one.id,
+        who.personId,
+        now,
+        kind === "gameday" ? GAME_DAY : by,
+      );
     queued++;
   }
   // An open Game Day screen reads who was nudged, so a nudge moves the game's revision.
@@ -331,6 +347,256 @@ function queue(
       game.id,
     );
   return queued;
+}
+
+/** Games one message asks about: five at most. */
+const MOST_ASKED = 5;
+/** `kv` key of the games a queued games-to-answer DM asks about. */
+const askedKey = (noticeId: string) => `to-answer:${noticeId}`;
+/** `kv` key of what that DM shows as it goes out, kept until Discord has it. */
+const shownKey = (noticeId: string) => `to-answer-shown:${noticeId}`;
+type AskedRow = { game_id: string; asked: string };
+
+/**
+ * The games a waiting DM asks about. A merge of games renames the notice and marks it with the pair (`merged`): the list
+ * kept under an earlier id comes along, and every id inside it follows its game.
+ */
+function carryAsked(core: Core, noticeId: string): AskedRow[] | undefined {
+  const stored = core.storage.sql
+    .exec<{ merged: string }>(
+      "SELECT json_extract(message, '$.merged') AS merged FROM notices WHERE id = ? AND json_extract(message, '$.merged') IS NOT NULL",
+      noticeId,
+    )
+    .toArray()[0];
+  if (!stored) return core.storage.kv.get<AskedRow[]>(askedKey(noticeId));
+  const merged: [string, string][] = JSON.parse(stored.merged);
+  const ids = [noticeId];
+  for (const [from, to] of merged.toReversed()) {
+    const survivor = `game:${to}:`;
+    for (const id of [...ids])
+      if (id.startsWith(survivor))
+        ids.push(`game:${from}:${id.slice(survivor.length)}`);
+  }
+  const rows = new Map<string, AskedRow>();
+  let found = false;
+  for (const id of ids) {
+    const list = core.storage.kv.get<AskedRow[]>(askedKey(id));
+    if (!list) continue;
+    found = true;
+    core.storage.kv.delete(askedKey(id));
+    for (const row of list) {
+      const game_id = merged.reduce(
+        (at, [from, to]) => (at === from ? to : at),
+        row.game_id,
+      );
+      rows.set(game_id, { ...row, game_id });
+    }
+  }
+  if (!found) return undefined;
+  core.storage.kv.put(askedKey(noticeId), [...rows.values()]);
+  return [...rows.values()];
+}
+
+/** Every game this player is to be asked about now: the one that fell due, and their other games without an answer. */
+function alsoAsked(
+  core: Core,
+  first: Game,
+  who: Recipient,
+  now: number,
+): Game[] {
+  const sql = core.storage.sql;
+  const only = new Set([who.personId]);
+  const more = candidates(core, now).flatMap(({ id }) => {
+    const game = id === first.id ? undefined : findGame(sql, id);
+    return game &&
+      live(game, now) &&
+      gameSeasonStarted(sql, game.id) &&
+      recipients(sql, game, "nudge", only).length
+      ? [game]
+      : [];
+  });
+  return [first, ...more]
+    .sort((a, b) => a.starts_at - b.starts_at)
+    .slice(0, MOST_ASKED);
+}
+
+/** The games-to-answer message as it stands: a game stays until it is answered, and an answered one is a line. */
+export function askedMessage(
+  core: Core,
+  discordId: string,
+  rows: readonly AskedRow[],
+  now: number,
+): Message | undefined {
+  const sql = core.storage.sql;
+  const guildId = guildOf(core);
+  if (!guildId) return undefined;
+  const games = rows
+    .flatMap((row) => {
+      const game = findGame(sql, row.game_id);
+      const person =
+        game && live(game, now) && memberOf(sql, game.team_id, discordId);
+      return game && person ? [{ game, person, asked: row.asked }] : [];
+    })
+    .sort((a, b) => a.game.starts_at - b.game.starts_at);
+  if (!games.length) return undefined;
+  const open: ToAnswer[] = [];
+  const answered: AnsweredLine[] = [];
+  for (const { game, person, asked } of games) {
+    const answers = shownAnswers(sql, game.id);
+    const mine = answers.find((row) => row.person_id === person.personId);
+    const status = mine?.status;
+    if (status && status !== asked)
+      answered.push({
+        game,
+        status,
+        place: waitlistPlace(sql, game.id, person.personId),
+      });
+    else
+      open.push({
+        game,
+        thumb: opponentImage(core, game)[0],
+        in: answers.filter((row) => row.status === "in").length,
+      });
+  }
+  return toAnswerMessage(guildId, open, answered);
+}
+
+/** A sent games-to-answer message none of whose games is the reader's to answer any more. */
+const askedGone = (core: Core) => toAnswerMessage(guildOf(core) ?? "", [], []);
+
+/** What each game of a message has now, so a later change is found. */
+const answerNow = (sql: Sql, gameId: string, discordId: string) =>
+  sql
+    .exec<{ status: string }>(
+      "SELECT a.status FROM availability a JOIN profiles r ON r.person_id = a.person_id WHERE a.game_id = ? AND r.discord_id = ?",
+      gameId,
+      discordId,
+    )
+    .toArray()[0]?.status ?? "";
+
+/** The rows of the games-to-answer DM a press came from, drawn again; the pressed game counts as answered. */
+export function redrawAsked(
+  core: Core,
+  discordId: string,
+  messageId: string,
+  gameId: string,
+  now: number,
+): Message | undefined {
+  const sql = core.storage.sql;
+  sql.exec(
+    "UPDATE person_messages SET asked = 'pressed' WHERE kind = 'answer' AND message_id = ? AND game_id = ?",
+    messageId,
+    gameId,
+  );
+  const rows = sql
+    .exec<AskedRow>(
+      "SELECT game_id, asked FROM person_messages WHERE kind = 'answer' AND message_id = ? AND user_id = ?",
+      messageId,
+      discordId,
+    )
+    .toArray();
+  for (const row of rows)
+    sql.exec(
+      "UPDATE person_messages SET place = ? WHERE kind = 'answer' AND game_id = ? AND user_id = ?",
+      answerNow(sql, row.game_id, discordId),
+      row.game_id,
+      discordId,
+    );
+  return askedMessage(core, discordId, rows, now) ?? askedGone(core);
+}
+
+const ANSWERS_EDIT = /^answers:([^:]+):(.+)$/;
+/** A message with a game whose answer is not the one it was drawn with. */
+const STALE_ASKED = `SELECT DISTINCT p.message_id, p.user_id FROM person_messages p JOIN games g ON g.id = p.game_id
+  WHERE p.kind = 'answer' AND g.status = 'scheduled' AND g.starts_at > ?
+  AND p.place != COALESCE((SELECT a.status FROM availability a JOIN profiles r ON r.person_id = a.person_id
+    WHERE a.game_id = p.game_id AND r.discord_id = p.user_id), '')`;
+
+/** The timer runs even when the team module is not installed, so it asks for the table first. */
+export const messagesInstalled = (sql: Sql) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'person_messages'",
+    )
+    .toArray().length > 0;
+
+const staleAsked = (sql: Sql, now: number) =>
+  sql.exec<{ message_id: string; user_id: string }>(STALE_ASKED, now).toArray();
+
+/** Queues one edit for each games-to-answer DM that an answer given elsewhere has left behind. An edit makes no sound. */
+function queueAskedEdits(core: Core, now: number) {
+  const sql = core.storage.sql;
+  for (const { message_id, user_id } of staleAsked(sql, now)) {
+    enqueueNotice(core.storage, {
+      id: `answers:${message_id}:${user_id}`,
+      userId: user_id,
+      ring: "dm.toAnswer",
+      startsAt: null,
+      module: "team",
+      replace: true,
+      at: Date.now() + EDIT_DEBOUNCE_MS,
+      message: {} as Message,
+    });
+    for (const { game_id } of sql
+      .exec<{ game_id: string }>(
+        "SELECT game_id FROM person_messages WHERE kind = 'answer' AND message_id = ?",
+        message_id,
+      )
+      .toArray())
+      sql.exec(
+        "UPDATE person_messages SET place = ? WHERE kind = 'answer' AND game_id = ? AND user_id = ?",
+        answerNow(sql, game_id, user_id),
+        game_id,
+        user_id,
+      );
+  }
+}
+
+/** Before a games-to-answer DM or an edit of one goes out: drawn from what is stored now. */
+function askedReady(
+  core: Core,
+  noticeId: string,
+  discordId: string,
+  nowMs: number,
+  rows: readonly AskedRow[],
+  edit = false,
+): "send" | "drop" {
+  const now = Math.floor(nowMs / 1000);
+  const message =
+    askedMessage(core, discordId, rows, now) ??
+    (edit ? askedGone(core) : undefined);
+  if (!message) return "drop";
+  core.storage.sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(message),
+    noticeId,
+  );
+  return "send";
+}
+
+/** A games-to-answer DM reached its reader: one row for each game it asks about. */
+function recordAsked(
+  core: Core,
+  noticeId: string,
+  userId: string,
+  sent: { channelId: string; messageId: string },
+) {
+  const shown = core.storage.kv.get<(AskedRow & { place: string })[]>(
+    shownKey(noticeId),
+  );
+  core.storage.kv.delete(shownKey(noticeId));
+  core.storage.kv.delete(askedKey(noticeId));
+  for (const row of shown ?? [])
+    core.storage.sql.exec(
+      `INSERT OR REPLACE INTO person_messages (kind, game_id, user_id, channel_id, message_id, place, asked, starts_at)
+       SELECT 'answer', id, ?, ?, ?, ?, ?, starts_at FROM games WHERE id = ?`,
+      userId,
+      sent.channelId,
+      sent.messageId,
+      row.place,
+      row.asked,
+      row.game_id,
+    );
 }
 
 /** What a manual nudge did: how many DMs were queued, when they go out (epoch seconds), or that quiet hours left no time before the game. */
@@ -428,35 +694,30 @@ export function nudgeDueAt(
   );
 }
 
-/** When the game-day DM is due: noon on the game's day, or three hours before; undefined when off. */
+/**
+ * When a player's night is due: ninety minutes before the start; undefined when off. A game so early that this falls in
+ * the quiet hours is sent for at the end of the evening before, never at night.
+ */
 export function gameDayDueAt(
   sql: Sql,
-  game: Pick<Game, "team_id" | "starts_at" | "time_zone" | "local_date">,
+  game: Pick<Game, "team_id" | "starts_at">,
   time: NonNullable<ReturnType<typeof quietTimes>>,
   now: number,
 ): number | undefined {
-  const { gameday } = gameSettings(sql, game.team_id);
-  if (gameday === "off") return undefined;
-  const lead = game.starts_at - GAME_DAY_LEAD;
-  const noon = Math.floor(
-    Temporal.PlainDate.from(game.local_date).toZonedDateTime({
-      timeZone: game.time_zone,
-      plainTime: "12:00",
-    }).epochMilliseconds / 1000,
+  if (gameSettings(sql, game.team_id).gameday === "off") return undefined;
+  const latest = game.starts_at - LATEST_BEFORE;
+  const { quietStart, quietEnd } = time.team;
+  const due = quietAdjust(
+    game.starts_at - NIGHT_LEAD,
+    latest,
+    time.timeZone,
+    quietStart,
+    quietEnd,
   );
-  // A game before one o'clock has no noon to wait for.
-  const base =
-    gameday === "3h" || noon > game.starts_at - LATEST_BEFORE ? lead : noon;
-  return allowed(
-    quietAdjust(
-      Math.max(base, now),
-      game.starts_at - LATEST_BEFORE,
-      time.timeZone,
-      time.team.quietStart,
-      time.team.quietEnd,
-    ),
-    now,
-  );
+  if (due >= now) return due;
+  if (now > latest || quietSpan(now, time.timeZone, quietStart, quietEnd))
+    return undefined;
+  return now;
 }
 
 /** A Moved, Cancelled, Moved up or duty DM waits at this time until the team tick, which knows the quiet hours, sets its send time. */
@@ -474,9 +735,33 @@ function releaseChanges(core: Core, now: number) {
   );
 }
 
+/** A night whose game has started and still has its buttons. */
+const OPEN_NIGHTS = `FROM person_messages p JOIN games g ON g.id = p.game_id WHERE p.kind = 'night' AND p.closed = 0`;
+
+/** At puck drop each night is redrawn once without its buttons. */
+function closeNights(sql: Sql, now: number) {
+  for (const row of sql
+    .exec<{ game_id: string; user_id: string }>(
+      `SELECT p.game_id, p.user_id ${OPEN_NIGHTS} AND g.starts_at <= ?`,
+      now,
+    )
+    .toArray()) {
+    enqueueNightEdit(sql, row.game_id, row.user_id, now * 1000);
+    sql.exec(
+      "UPDATE person_messages SET closed = 1 WHERE kind = 'night' AND game_id = ? AND user_id = ?",
+      row.game_id,
+      row.user_id,
+    );
+  }
+}
+
 /** Queues the nudges and game-day DMs that are due. Safe to run again. Returns how many were queued. */
 export function planNotices(core: Core, now: number): number {
   releaseChanges(core, now);
+  if (messagesInstalled(core.storage.sql)) {
+    closeNights(core.storage.sql, now);
+    queueAskedEdits(core, now);
+  }
   const time = quietTimes(core);
   if (!time) return 0;
   const sql = core.storage.sql;
@@ -507,11 +792,20 @@ export function noticeWakes(core: Core, now: number): number[] {
       HOLD,
     )
     .toArray();
-  if (held.length) return [now * 1000];
-  const time = quietTimes(core);
-  if (!time) return [];
   const sql = core.storage.sql;
-  let next = Infinity;
+  const messages = messagesInstalled(sql);
+  if (held.length || (messages && staleAsked(sql, now).length))
+    return [now * 1000];
+  const drop = messages
+    ? sql
+        .exec<{ at: number | null }>(
+          `SELECT MIN(g.starts_at) AS at ${OPEN_NIGHTS}`,
+        )
+        .one().at
+    : null;
+  const time = quietTimes(core);
+  if (!time) return drop === null ? [] : [Math.max(drop, now) * 1000];
+  let next = drop === null ? Infinity : Math.max(drop, now);
   for (const { id } of candidates(core, now)) {
     const game = findGame(sql, id);
     if (!game) continue;
@@ -524,13 +818,41 @@ export function noticeWakes(core: Core, now: number): number[] {
   return Number.isFinite(next) ? [next * 1000] : [];
 }
 
-/** When a game's draft lineup is due: with its game-day DM, or three hours before the start when that DM is off. */
-const draftDueAt = (
+/**
+ * When a game's draft lineup is due: noon on the game's day or three hours before, as the team chose; three hours
+ * before when players get no message of their own.
+ */
+function draftDueAt(
   sql: Sql,
   game: Game,
   time: NonNullable<ReturnType<typeof quietTimes>>,
   now: number,
-) => gameDayDueAt(sql, game, time, now) ?? game.starts_at - GAME_DAY_LEAD;
+) {
+  const lead = game.starts_at - GAME_DAY_LEAD;
+  const { gameday } = gameSettings(sql, game.team_id);
+  if (gameday === "off") return lead;
+  const noon = Math.floor(
+    Temporal.PlainDate.from(game.local_date).toZonedDateTime({
+      timeZone: game.time_zone,
+      plainTime: "12:00",
+    }).epochMilliseconds / 1000,
+  );
+  // A game before one o'clock has no noon to wait for.
+  const base =
+    gameday === "3h" || noon > game.starts_at - LATEST_BEFORE ? lead : noon;
+  return (
+    allowed(
+      quietAdjust(
+        Math.max(base, now),
+        game.starts_at - LATEST_BEFORE,
+        time.timeZone,
+        time.team.quietStart,
+        time.team.quietEnd,
+      ),
+      now,
+    ) ?? lead
+  );
+}
 
 const hasRoster = (sql: Sql, gameId: string) =>
   sql
@@ -759,6 +1081,8 @@ export function noticeReady(
   if (changed) return changed;
   const duty = DUTY_ID.exec(noticeId);
   if (duty) return dutyReady(core, noticeId, duty, nowMs);
+  const newRoom = NEW_ROOM.exec(noticeId);
+  if (newRoom) return newRoomReady(core, noticeId, newRoom, nowMs);
   const up = MOVED_UP.exec(noticeId);
   if (up) return movedUpReady(core, noticeId, up, nowMs);
   const lineup = LINEUP_ID.exec(noticeId);
@@ -767,16 +1091,32 @@ export function noticeReady(
   if (answered) return answeredForReady(core, answered, nowMs);
   const edit = GAME_DAY_EDIT.exec(noticeId);
   if (edit) return gameDayEditReady(core, edit, nowMs);
+  const answers = ANSWERS_EDIT.exec(noticeId);
+  if (answers)
+    return askedReady(
+      core,
+      noticeId,
+      answers[2] ?? "",
+      nowMs,
+      core.storage.sql
+        .exec<AskedRow>(
+          "SELECT game_id, asked FROM person_messages WHERE kind = 'answer' AND message_id = ? AND user_id = ?",
+          answers[1] ?? "",
+          answers[2] ?? "",
+        )
+        .toArray(),
+      true,
+    );
   const nudge = NUDGE.exec(noticeId);
   const match = nudge ?? GAME_DAY_ID.exec(noticeId);
   if (!match) return "send";
   const [, gameId = "", startsAt, discordId = ""] = match;
-  const kind: Kind = nudge ? "nudge" : "gameday";
+  if (nudge) return nudgeReady(core, noticeId, discordId, nowMs);
   const sql = core.storage.sql;
   const now = Math.floor(nowMs / 1000);
   const open = gameForNotice(core, gameId, now);
   if (!open) return "drop";
-  const { game, guildId } = open;
+  const { game } = open;
   // A move retires the notices of the old start time; the planner queues new ones.
   if (startsAt !== undefined && Number(startsAt) !== game.starts_at)
     return "drop";
@@ -785,50 +1125,55 @@ export function noticeReady(
   const mine =
     shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??
     null;
-  if (!wants(kind, mine?.status)) return "drop";
-  if (!levelSends(reminderLevel(sql, who.personId), kind)) return "drop";
-  const settings = gameSettings(sql, game.team_id);
-  // A Captain's own nudge stands when the team's schedule is off.
-  const by = sentBy(sql, game, who.personId, kind);
-  if (
-    kind === "nudge" &&
-    by &&
-    by !== AUTO &&
-    cannotContact(sql, by, who.personId)
-  )
-    return "drop";
-  if (kind === "nudge" && by === AUTO && !settings.nudge) return "drop";
-  if (kind === "gameday" && settings.gameday === "off") return "drop";
+  if (!wants("gameday", mine?.status)) return "drop";
+  if (!levelSends(reminderLevel(sql, who.personId), "gameday")) return "drop";
+  if (gameSettings(sql, game.team_id).gameday === "off") return "drop";
   const room = teamRoom(sql, game.id, now);
   if (!room) return "drop";
-  if (kind === "gameday")
-    core.storage.kv.put(`gdplace:${noticeId}`, placeKey(game, room));
+  core.storage.kv.put(`gdplace:${noticeId}`, placeKey(game, room));
+  core.storage.kv.put(`gdroom:${noticeId}`, room.label?.trim() ?? "");
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
-    JSON.stringify(
-      kind === "nudge"
-        ? nudgeMessage(
-            game,
-            guildId,
-            mine && {
-              ...mine,
-              place: waitlistPlace(sql, game.id, who.personId),
-            },
-            room,
-          )
-        : gameDayMessage(
-            game,
-            guildId,
-            cardUrl(core, guildId, game.id),
-            null,
-            publishedSpot(sql, game.id, who.personId),
-            undefined,
-            room,
-          ),
-    ),
+    JSON.stringify(nightMessage(core, game, who.personId, { room })),
     noticeId,
   );
   return "send";
+}
+
+/** The games of a waiting games-to-answer DM that still stand: not over, moved, answered or asked of someone else. */
+function nudgeReady(
+  core: Core,
+  noticeId: string,
+  discordId: string,
+  nowMs: number,
+): "send" | "drop" {
+  const sql = core.storage.sql;
+  const now = Math.floor(nowMs / 1000);
+  const [, first = "", startsAt = ""] = NUDGE.exec(noticeId) ?? [];
+  const listed = carryAsked(core, noticeId) ?? [{ game_id: first, asked: "" }];
+  const rows = listed.flatMap(({ game_id }) => {
+    const game = gameForNotice(core, game_id, now)?.game;
+    if (!game) return [];
+    // A move retires the notice of the old start time; the planner queues a new one.
+    if (game_id === first && Number(startsAt) !== game.starts_at) return [];
+    const who = memberOf(sql, game.team_id, discordId);
+    if (!who) return [];
+    const mine = shownAnswers(sql, game.id).find(
+      (row) => row.person_id === who.personId,
+    );
+    if (!wants("nudge", mine?.status)) return [];
+    if (!levelSends(reminderLevel(sql, who.personId), "nudge")) return [];
+    // A Captain's own nudge stands when the team's schedule is off.
+    const by = sentBy(sql, game, who.personId, "nudge");
+    if (by && by !== AUTO && cannotContact(sql, by, who.personId)) return [];
+    if (by === AUTO && !gameSettings(sql, game.team_id).nudge) return [];
+    return [{ game_id, asked: mine?.status ?? "" }];
+  });
+  core.storage.kv.put(
+    shownKey(noticeId),
+    rows.map((row) => ({ ...row, place: row.asked })),
+  );
+  return askedReady(core, noticeId, discordId, nowMs, rows);
 }
 
 export const lineupNoticeId = (
@@ -943,8 +1288,64 @@ function lineupReady(core: Core, match: RegExpExecArray, nowMs: number) {
   return "send";
 }
 
-/** Drops stored Nudge picks of games that are gone or started, and the words of Answered for you DMs that are gone. */
+/** What a queued direct message keeps in `kv`, each key ending with its notice id. */
+const KEPT_FOR_NOTICE = [
+  "to-answer:",
+  "to-answer-shown:",
+  "gdroom:",
+  "gdplace:",
+  "gdat:",
+];
+/** How often somebody was said to be late: the key ends with the game and the person. */
+const LATE_TOLD = "late-told:";
+
+/**
+ * Clears what is kept for a message once its notice is gone (sent, or dropped), and late counts of games that are over.
+ * A sent notice is read by `noticeSent` in the same turn it leaves, so nothing is taken from under it.
+ */
+function pruneKept(core: Core, now: number): void {
+  const { sql, kv } = core.storage;
+  // A merged ask still has its list under the old id.
+  for (const { id } of sql
+    .exec<{ id: string }>(
+      "SELECT id FROM notices WHERE id GLOB 'game:*:nudge:*'",
+    )
+    .toArray())
+    carryAsked(core, id);
+  for (const prefix of KEPT_FOR_NOTICE)
+    for (const [key] of [...kv.list({ prefix })])
+      if (
+        !sql
+          .exec("SELECT 1 FROM notices WHERE id = ?", key.slice(prefix.length))
+          .toArray().length
+      )
+        kv.delete(key);
+  for (const [key] of [...kv.list({ prefix: LATE_TOLD })]) {
+    const game = findGame(sql, key.split(":")[1] ?? "");
+    if (!game || game.ends_at <= now) kv.delete(key);
+  }
+}
+
+/** Drops what is kept in `kv` about one person, when their records are deleted on request. */
+export function forgetKeptFor(core: Core, personId: string): void {
+  const { sql, kv } = core.storage;
+  const ends = sql
+    .exec<{ discord_id: string }>(
+      "SELECT discord_id FROM profiles WHERE person_id = ?",
+      personId,
+    )
+    .toArray()
+    .map(({ discord_id }) => `:${discord_id}`);
+  for (const prefix of KEPT_FOR_NOTICE)
+    for (const [key] of [...kv.list({ prefix })])
+      if (ends.some((end) => key.endsWith(end))) kv.delete(key);
+  for (const [key] of [...kv.list({ prefix: LATE_TOLD })])
+    if (key.endsWith(`:${personId}`)) kv.delete(key);
+}
+
+/** Drops stored Nudge picks of games that are gone or started, the words of Answered for you DMs that are gone, and what was kept for messages that are gone. */
 export function prunePicks(core: Core, now: number): void {
+  pruneKept(core, now);
   for (const [key] of core.storage.kv.list({ prefix: ANSWERED_FOR }))
     if (
       !core.storage.sql
@@ -1110,9 +1511,7 @@ function dutyReady(
     return "drop";
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
-    JSON.stringify(
-      dutyMessage(game, guildId, duty as Duty, cardUrl(core, guildId, game.id)),
-    ),
+    JSON.stringify(dutyMessage(game, guildId, duty as Duty)),
     noticeId,
   );
   return "send";
@@ -1300,19 +1699,23 @@ export function recordGameDayDm(
   sent: { channelId: string; messageId: string },
 ) {
   const sql = core.storage.sql;
+  if (NUDGE.test(noticeId)) return recordAsked(core, noticeId, userId, sent);
   const edit = GAME_DAY_EDIT.exec(noticeId);
   const day = edit ?? GAME_DAY_ID.exec(noticeId);
   const gameId = day?.[1];
   if (!gameId) return;
   const place = core.storage.kv.get<string>(`gdplace:${noticeId}`) ?? "";
   core.storage.kv.delete(`gdplace:${noticeId}`);
+  const room = core.storage.kv.get<string>(`gdroom:${noticeId}`) ?? "";
+  core.storage.kv.delete(`gdroom:${noticeId}`);
   if (edit) {
     // The start the edit was built with, so a later move queues another edit.
     const at = core.storage.kv.get<number>(`gdat:${noticeId}`);
     core.storage.kv.delete(`gdat:${noticeId}`);
     sql.exec(
-      "UPDATE gameday_dms SET place = ?, starts_at = COALESCE(?, starts_at) WHERE game_id = ? AND user_id = ?",
+      "UPDATE person_messages SET place = ?, room = ?, starts_at = COALESCE(?, starts_at) WHERE kind = 'night' AND game_id = ? AND user_id = ?",
       place,
+      room,
       at ?? null,
       gameId,
       userId,
@@ -1321,14 +1724,15 @@ export function recordGameDayDm(
     const game = findGame(sql, gameId);
     if (!game) return;
     sql.exec(
-      `INSERT INTO gameday_dms (game_id, user_id, channel_id, message_id, place, starts_at) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(game_id, user_id) DO UPDATE SET channel_id = excluded.channel_id, message_id = excluded.message_id, place = excluded.place, starts_at = excluded.starts_at`,
+      `INSERT INTO person_messages (kind, game_id, user_id, channel_id, message_id, place, starts_at, room) VALUES ('night', ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(kind, game_id, user_id) DO UPDATE SET channel_id = excluded.channel_id, message_id = excluded.message_id, place = excluded.place, starts_at = excluded.starts_at, room = excluded.room, closed = 0`,
       game.id,
       userId,
       sent.channelId,
       sent.messageId,
       place,
       Number(day?.[2]) || game.starts_at,
+      room,
     );
   }
   queueGameDayEdits(sql, gameId, userId);
@@ -1336,11 +1740,24 @@ export function recordGameDayDm(
 
 /** Where an edit of a sent game-day DM goes; undefined for any other notice. */
 export function gameDayEditTarget(core: Core, noticeId: string) {
+  const answers = ANSWERS_EDIT.exec(noticeId);
+  if (answers) {
+    const sent = core.storage.sql
+      .exec<{ channel_id: string; message_id: string }>(
+        "SELECT channel_id, message_id FROM person_messages WHERE kind = 'answer' AND message_id = ? AND user_id = ?",
+        answers[1] ?? "",
+        answers[2] ?? "",
+      )
+      .toArray()[0];
+    return sent
+      ? { channelId: sent.channel_id, messageId: sent.message_id }
+      : ("drop" as const);
+  }
   const edit = GAME_DAY_EDIT.exec(noticeId);
   if (!edit) return undefined;
   const row = core.storage.sql
     .exec<{ channel_id: string; message_id: string }>(
-      "SELECT channel_id, message_id FROM gameday_dms WHERE game_id = ? AND user_id = ?",
+      "SELECT channel_id, message_id FROM person_messages WHERE kind = 'night' AND game_id = ? AND user_id = ?",
       edit[1] ?? "",
       edit[2] ?? "",
     )
@@ -1355,34 +1772,94 @@ export function gameDayEditTarget(core: Core, noticeId: string) {
  * queued. The same id again rewrites the one waiting edit, so a burst of changes is a single edit with the last value.
  */
 export function queueGameDayEdits(sql: Sql, gameId: string, onlyUser?: string) {
+  // A league import on the timer reaches this too.
+  if (!messagesInstalled(sql)) return;
   const game = findGame(sql, gameId);
   if (game?.status !== "scheduled") return;
   const room = teamRoom(sql, gameId, Math.floor(Date.now() / 1000));
   if (!room) return;
   const place = placeKey(game, room);
+  const label = room.label?.trim() ?? "";
   for (const row of sql
-    .exec<{ user_id: string }>(
-      "SELECT user_id FROM gameday_dms WHERE game_id = ? AND (place != ? OR starts_at != ?) AND (?4 IS NULL OR user_id = ?4)",
+    .exec<{ user_id: string; room: string }>(
+      "SELECT user_id, room FROM person_messages WHERE kind = 'night' AND game_id = ? AND (place != ? OR starts_at != ?) AND (?4 IS NULL OR user_id = ?4)",
       gameId,
       place,
       game.starts_at,
       onlyUser ?? null,
     )
-    .toArray())
-    enqueueNotice(
-      { sql },
-      {
-        id: gameDayEditId(gameId, row.user_id),
-        userId: row.user_id,
-        ring: "dm.night",
-        startsAt: null,
-        module: "team",
-        replace: true,
-        at: Date.now() + EDIT_DEBOUNCE_MS,
-        // Rebuilt from the stored game just before the edit (`noticeReady`).
-        message: {} as Message,
-      },
-    );
+    .toArray()) {
+    enqueueNightEdit(sql, gameId, row.user_id, Date.now() + EDIT_DEBOUNCE_MS);
+    // An edit makes no sound, so another room than the one he was told is also a new message.
+    if (row.room && label && row.room !== label)
+      enqueueNotice(
+        { sql },
+        {
+          id: `game:${gameId}:newroom:${encodeURIComponent(row.room)}:${row.user_id}`,
+          userId: row.user_id,
+          ring: "dm.newRoom",
+          startsAt: game.starts_at,
+          module: "team",
+          replace: true,
+          at: Date.now() + EDIT_DEBOUNCE_MS,
+          // Rebuilt from the stored game just before it goes (`noticeReady`).
+          message: {} as Message,
+        },
+      );
+  }
+}
+
+const enqueueNightEdit = (
+  sql: Sql,
+  gameId: string,
+  userId: string,
+  at: number,
+) =>
+  enqueueNotice(
+    { sql },
+    {
+      id: gameDayEditId(gameId, userId),
+      userId,
+      ring: "dm.night",
+      startsAt: null,
+      module: "team",
+      replace: true,
+      at,
+      // Rebuilt from the stored game just before the edit (`noticeReady`).
+      message: {} as Message,
+    },
+  );
+
+const NEW_ROOM = /^game:([^:]+):newroom:([^:]*):(.+)$/;
+
+/** Goes to a player who is still in and whose room is still another one. */
+function newRoomReady(
+  core: Core,
+  noticeId: string,
+  [, gameId = "", was = "", discordId = ""]: RegExpExecArray,
+  nowMs: number,
+): "send" | "drop" {
+  const sql = core.storage.sql;
+  const now = Math.floor(nowMs / 1000);
+  const open = gameForNotice(core, gameId, now);
+  if (!open) return "drop";
+  const { game } = open;
+  const label = teamRoom(sql, game.id, now)?.label?.trim() ?? "";
+  const old = decodeURIComponent(was);
+  const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
+  if (!label || label === old || !who || blocked(sql, discordId)) return "drop";
+  const mine = shownAnswers(sql, game.id).find(
+    (row) => row.person_id === who.personId,
+  );
+  if (mine?.status !== "in") return "drop";
+  if (!levelSends(reminderLevel(sql, who.personId), "gameday")) return "drop";
+  if (gameSettings(sql, game.team_id).gameday === "off") return "drop";
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(newRoomMessage(core, game, label, old)),
+    noticeId,
+  );
+  return "send";
 }
 
 function gameDayEditReady(
@@ -1398,7 +1875,7 @@ function gameDayEditReady(
     return "drop";
   const sent = sql
     .exec<{ place: string; starts_at: number; message_id: string }>(
-      "SELECT place, starts_at, message_id FROM gameday_dms WHERE game_id = ? AND user_id = ?",
+      "SELECT place, starts_at, message_id FROM person_messages WHERE kind = 'night' AND game_id = ? AND user_id = ?",
       gameId,
       discordId,
     )
@@ -1406,33 +1883,35 @@ function gameDayEditReady(
   const room = teamRoom(sql, gameId, now);
   if (!room) return "drop";
   const place = placeKey(game, room);
-  if (!sent || (sent.starts_at === game.starts_at && sent.place === place))
+  // At puck drop the buttons go, whatever else the team has since chosen.
+  const started = now >= game.starts_at;
+  if (
+    !sent ||
+    (!started && sent.starts_at === game.starts_at && sent.place === place)
+  )
     return "drop";
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
   if (!who) return "drop";
   // The edit follows the rules of the DM it edits.
   if (blocked(sql, discordId)) return "drop";
-  if (!levelSends(reminderLevel(sql, who.personId), "gameday")) return "drop";
-  if (gameSettings(sql, game.team_id).gameday === "off") return "drop";
+  if (
+    !started &&
+    (!levelSends(reminderLevel(sql, who.personId), "gameday") ||
+      gameSettings(sql, game.team_id).gameday === "off")
+  )
+    return "drop";
   const mine =
     shownAnswers(sql, game.id).find((row) => row.person_id === who.personId) ??
     null;
   const noticeId = gameDayEditId(gameId, discordId);
   core.storage.kv.put(`gdplace:${noticeId}`, place);
   core.storage.kv.put(`gdat:${noticeId}`, game.starts_at);
+  core.storage.kv.put(`gdroom:${noticeId}`, room.label?.trim() ?? "");
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
       keepDmOffer(
-        gameDayMessage(
-          game,
-          guildId,
-          cardUrl(core, guildId, game.id),
-          mine,
-          publishedSpot(sql, game.id, who.personId),
-          now,
-          room,
-        ),
+        nightMessage(core, game, who.personId, { mine, now, room }),
         core.storage,
         guildId,
         discordId,
@@ -1459,16 +1938,16 @@ onGameMerged(
 // Refresh inherited buttons and links even if the time and place did not change.
 // Where both games sent a DM to one person, the survivor's message stays.
 onGameMerged(
-  "gameday_dms",
+  "person_messages",
   (sql, from, to) => {
     sql.exec(
-      "UPDATE OR IGNORE gameday_dms SET game_id = ?, place = '' WHERE game_id = ?",
+      "UPDATE OR IGNORE person_messages SET game_id = ?, place = CASE kind WHEN 'night' THEN '' ELSE place END WHERE game_id = ?",
       to,
       from,
     );
-    sql.exec("DELETE FROM gameday_dms WHERE game_id = ?", from);
+    sql.exec("DELETE FROM person_messages WHERE game_id = ?", from);
   },
-  { tables: ["gameday_dms"] },
+  { tables: ["person_messages"] },
 );
 // Queued messages for the absorbed game are renamed to the survivor's id; where that id is already queued, the survivor's stays.
 onGameMerged("notices", (sql, from, to) => {
@@ -1484,4 +1963,10 @@ onGameMerged("notices", (sql, from, to) => {
       `${prefix}:${from}:`,
     );
   }
+  // A list of games is kept outside SQL, out of reach here: each waiting ask is marked, and `carryAsked` follows the mark.
+  sql.exec(
+    "UPDATE notices SET message = json_set(message, '$.merged', json_insert(COALESCE(json_extract(message, '$.merged'), json('[]')), '$[#]', json_array(?1, ?2))) WHERE id GLOB 'game:*:nudge:*'",
+    from,
+    to,
+  );
 });
