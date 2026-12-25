@@ -1,5 +1,6 @@
 import { refreshHone } from "../hone";
-import { withdrawSkates } from "./people";
+import { assignedNumbers } from "./identity";
+import { leaveSkates } from "./practice";
 import { printKey } from "./replay-print";
 import type { ControlSample } from "./video-api";
 
@@ -10,6 +11,9 @@ type Link = {
   number: number;
   color: number;
 };
+
+/** What stands in place of the account of somebody who was forgotten: the same for everybody, and never an account. */
+export const LEFT = "gone";
 
 /** Every id of one person: theirs, whoever they were merged into, and everybody merged into them. */
 export const samePerson = (sql: Sql, personId: string) =>
@@ -29,8 +33,9 @@ export const samePerson = (sql: Sql, personId: string) =>
 /**
  * Takes a person out of the team's film. Call it inside a transaction, before their accounts or merges go, and
  * together with the mark in `lineup_excluded`, which keeps a running or later review from matching them again.
- * A clip belongs to the team and stays without them, unless it was cut only for them. The links go last, because
- * everything else is found through them. The files leave in the alarm, which asks again until they are gone.
+ * A clip belongs to the team and stays without them, unless only they kept it from everybody else: nothing that was
+ * hidden before may be seen after. The links go last, because everything else is found through them. The files leave
+ * in the alarm, which asks again until they are gone.
  */
 export function forgetFilm(sql: Sql, personId: string, now: number) {
   const ids = samePerson(sql, personId);
@@ -44,13 +49,37 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
       .toArray()
       .map((row) => row.name),
   );
-  // One id at a time, so that a second run finds nothing left to do.
+  const accounts = `IN (SELECT discord_id FROM profiles WHERE person_id ${theirs})`;
   const teams = new Set<string>();
-  if (tables.has("hone_skates"))
-    for (const id of ids)
-      for (const team of withdrawSkates(sql, id, id, "")) teams.add(team);
+  const film = tables.has("hone_numbers");
+  const unclear = film ? unclearLinks(sql) : [];
+  if (tables.has("hone_skates")) leaveSkates(sql, ids);
+  if (tables.has("hone_scrimmage_links"))
+    for (const { team_id, local_date } of sql
+      .exec<{ team_id: string; local_date: string }>(
+        `DELETE FROM hone_scrimmage_links WHERE person_id ${theirs} RETURNING team_id,local_date`,
+        people,
+      )
+      .toArray()) {
+      teams.add(team_id);
+      sql.exec(
+        "UPDATE hone_scrimmages SET revision=revision+1 WHERE team_id=? AND local_date=?",
+        team_id,
+        local_date,
+      );
+    }
 
-  if (tables.has("hone_numbers"))
+  // Before the clips, which take the row that leads to a waiting message with them.
+  if (tables.has("clip_sends"))
+    for (const { id } of sql
+      .exec<{ id: string }>(
+        `DELETE FROM clip_sends WHERE person_id ${theirs} OR sender_person ${theirs} RETURNING id`,
+        people,
+      )
+      .toArray())
+      sql.exec("DELETE FROM notices WHERE id=?", `clip:${id}`);
+  if (film) {
+    deleteClips(sql, onlyTheirs(sql, people));
     for (const link of sql
       .exec<Link>(
         `SELECT n.job,n.number,n.color,j.team_id FROM hone_numbers n
@@ -59,18 +88,15 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
       )
       .toArray()) {
       teams.add(link.team_id);
-      forgetClips(sql, link);
+      forgetNumber(sql, link);
     }
-
+  }
   for (const table of ["hone_film_sides", "game_film"])
     if (tables.has(table))
       sql.exec(`DELETE FROM ${table} WHERE person_id ${theirs}`, people);
   for (const table of ["hone_practice", "hone_focus", "hone_skates"])
     if (tables.has(table))
-      sql.exec(
-        `DELETE FROM ${table} WHERE owner IN (SELECT discord_id FROM profiles WHERE person_id ${theirs})`,
-        people,
-      );
+      sql.exec(`DELETE FROM ${table} WHERE owner ${accounts}`, people);
   if (tables.has("hone_uploads"))
     sql.exec(
       `UPDATE hone_uploads SET goalie_camera=json_remove(goalie_camera,'$.personId','$.number')
@@ -88,39 +114,134 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
     `DELETE FROM team_audit WHERE person_id ${theirs} AND subject IN ('film-correction','scrimmage-link')`,
     people,
   );
+  // Who ordered a review, sent film or changed a choice.
+  for (const [table, column] of [
+    ["hone_jobs", "owner"],
+    ["hone_uploads", "owner"],
+    ["hone_options", "actor"],
+  ] as const)
+    if (tables.has(table))
+      sql.exec(
+        `UPDATE ${table} SET ${column}=?2 WHERE ${column} ${accounts}`,
+        people,
+        LEFT,
+      );
+  sql.exec(
+    `UPDATE team_audit SET actor_id=?2 WHERE actor_id ${accounts} AND subject IN
+      ('film','film-auto','film-correction','film-withdrawal','scrimmage-link','smartmatch-inputs')`,
+    people,
+    LEFT,
+  );
   // An undone merge would put the links back from its saved rows.
   sql.exec(
     `DELETE FROM player_merges WHERE from_person ${theirs} OR to_person ${theirs}`,
     people,
   );
-  if (tables.has("hone_numbers"))
+  if (film) {
     sql.exec(`DELETE FROM hone_numbers WHERE person_id ${theirs}`, people);
+    // Without their records a teammate's unclear link can look settled. It stays hidden until staff settle it.
+    const still = new Set(unclearLinks(sql).map((n) => `${n.job}/${n.key}`));
+    for (const { job, key } of unclear)
+      if (!still.has(`${job}/${key}`))
+        sql.exec(
+          "UPDATE hone_numbers SET disputed=1 WHERE job=? AND number+100*color=?",
+          job,
+          key,
+        );
+  }
   for (const team of teams) refreshHone(sql, now, team);
 }
 
-/** Takes one sweater out of the clips of one review. */
-function forgetClips(sql: Sql, { job, team_id, number, color }: Link) {
+/** Links nobody disputed that still count for nothing, because another record disagrees. */
+const unclearLinks = (sql: Sql) =>
+  sql
+    .exec<{ job: string; key: number }>(
+      `WITH valid AS MATERIALIZED (${assignedNumbers()})
+      SELECT n.job,n.number+100*n.color key FROM hone_numbers n WHERE n.disputed=0
+        AND NOT EXISTS (SELECT 1 FROM valid v WHERE v.job=n.job AND v.number=n.number+100*n.color)`,
+    )
+    .toArray();
+
+type Clip = { id: string; job: string; source: string; team_id: string };
+
+/**
+ * The clips that must go with them, over every review of a game. `facts` in evidence.ts hides a player's own cut, and
+ * every cut that overlaps it, from other players. So their own cuts go, and with them the overlapping cuts that hold
+ * no other player's read; a cut with one stays as closed as it was. A cut that names them in a line which is
+ * hidden from everybody would open without them, and goes as well.
+ */
+const onlyTheirs = (sql: Sql, people: string) =>
+  sql
+    .exec<Clip>(
+      `WITH RECURSIVE mine AS MATERIALIZED (
+        SELECT n.job,n.number+100*n.color key FROM hone_numbers n
+          WHERE n.person_id IN (SELECT value FROM json_each(?1))
+      ), jobs AS MATERIALIZED (
+        SELECT id,team_id,coalesce(game_id,id) scope,our_side,(game_id IS NULL AND level='own') open_ice FROM hone_jobs
+      ), valid AS MATERIALIZED (${assignedNumbers()}), film AS MATERIALIZED (
+        SELECT c.id,c.job,c.source,c.start,c.end,j.team_id,j.scope,j.open_ice,
+          EXISTS (SELECT 1 FROM hone_reads r WHERE r.clip=c.id AND r.jersey IS NOT NULL AND r.side=j.our_side) private,
+          EXISTS (SELECT 1 FROM hone_reads r WHERE r.clip=c.id AND r.jersey IS NOT NULL AND r.observed IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM mine m WHERE m.job=c.job AND m.key=r.jersey)) other
+        FROM jobs j JOIN hone_clips c ON c.job=j.id WHERE EXISTS (
+          SELECT 1 FROM mine m JOIN jobs k ON k.id=m.job WHERE k.team_id=j.team_id AND k.scope=j.scope)
+      ), gone(id) AS (
+        SELECT f.id FROM film f JOIN mine m ON m.job=f.job JOIN hone_reads r ON r.clip=f.id
+          WHERE r.jersey=m.key OR (EXISTS (SELECT 1 FROM json_each(r.unit) WHERE value=m.key)
+            AND (f.open_ice OR EXISTS (SELECT 1 FROM json_each(r.unit) u WHERE NOT EXISTS (
+              SELECT 1 FROM valid v WHERE v.job=f.job AND v.number=u.value AND v.goalie=0))))
+        UNION SELECT f.id FROM gone g JOIN film p ON p.id=g.id AND p.private
+          JOIN film f ON f.team_id=p.team_id AND f.scope=p.scope AND f.start<p.end AND p.start<f.end AND NOT f.other
+      ) SELECT f.id,f.job,f.source,f.team_id FROM film f JOIN gone USING(id)`,
+      people,
+    )
+    .toArray();
+
+function deleteClips(sql: Sql, clips: Clip[]) {
+  for (const { id, job, source, team_id } of clips) {
+    sql.exec("DELETE FROM hone_clips WHERE id=?", id);
+    sql.exec(
+      `INSERT INTO hone_replay_cleanup(team_id,kind,target) VALUES (?,'own',?)
+        ON CONFLICT(team_id,kind,target) DO UPDATE SET leased=0,next_attempt=0`,
+      team_id,
+      `${job}/${source}`,
+    );
+  }
+}
+
+/** Takes one sweater out of the clips that stay in one review. */
+function forgetNumber(sql: Sql, { job, team_id, number, color }: Link) {
   const key = printKey(number, color);
   const clips = sql
-    .exec<{ id: string; source: string; samples: string | null }>(
-      `SELECT c.id,c.source,c.samples FROM hone_clips c WHERE c.job=?1 AND (
-        EXISTS (SELECT 1 FROM hone_reads r WHERE r.clip=c.id AND (r.jersey=?2
-          OR EXISTS (SELECT 1 FROM json_each(r.unit) WHERE value=?2)))
+    .exec<{
+      id: string;
+      source: string;
+      samples: string | null;
+      reads: number;
+    }>(
+      `SELECT c.id,c.source,c.samples,(SELECT count(*) FROM hone_reads r WHERE r.clip=c.id) reads
+        FROM hone_clips c WHERE c.job=?1 AND (
+        EXISTS (SELECT 1 FROM hone_reads r JOIN json_each(r.unit) u WHERE r.clip=c.id AND u.value=?2)
         OR EXISTS (SELECT 1 FROM json_each(c.samples) s WHERE s.value->>'$.number'=?2
           OR EXISTS (SELECT 1 FROM json_each(s.value,'$.visible') WHERE value=?2)))`,
       job,
       key,
     )
     .toArray();
-  for (const clip of clips) {
-    sql.exec("DELETE FROM hone_reads WHERE clip=? AND jersey=?", clip.id, key);
+  // A clip without a read is never shown.
+  deleteClips(
+    sql,
+    clips.filter((c) => !c.reads).map((c) => ({ ...c, job, team_id })),
+  );
+  for (const { id, samples } of clips.filter((c) => c.reads)) {
     sql.exec(
       `UPDATE hone_reads SET unit=NULL WHERE clip=?1
         AND EXISTS (SELECT 1 FROM json_each(unit) WHERE value=?2)`,
-      clip.id,
+      id,
       key,
     );
-    const samples = (JSON.parse(clip.samples ?? "[]") as ControlSample[]).map(
+    if (samples === null) continue;
+    const kept = (JSON.parse(samples) as ControlSample[]).map(
       ({ number: carrier, visible, ...sample }): ControlSample => {
         const others = visible?.filter((n) => n !== key);
         return {
@@ -130,26 +251,10 @@ function forgetClips(sql: Sql, { job, team_id, number, color }: Link) {
         };
       },
     );
-    const shared =
-      samples.some((s) => s.number !== undefined || s.visible) ||
-      sql
-        .exec("SELECT 1 FROM hone_reads WHERE clip=? LIMIT 1", clip.id)
-        .toArray().length > 0;
-    if (shared) {
-      if (clip.samples !== null)
-        sql.exec(
-          "UPDATE hone_clips SET samples=? WHERE id=?",
-          JSON.stringify(samples),
-          clip.id,
-        );
-      continue;
-    }
-    sql.exec("DELETE FROM hone_clips WHERE id=?", clip.id);
     sql.exec(
-      `INSERT INTO hone_replay_cleanup(team_id,kind,target) VALUES (?,'own',?)
-        ON CONFLICT(team_id,kind,target) DO UPDATE SET leased=0,next_attempt=0`,
-      team_id,
-      `${job}/${clip.source}`,
+      "UPDATE hone_clips SET samples=? WHERE id=?",
+      JSON.stringify(kept),
+      id,
     );
   }
   // The list of sweaters in a session stays; it no longer says this one was matched.

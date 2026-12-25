@@ -9,7 +9,10 @@ import {
   legacyScrimmageEligible,
   scrimmageEligible,
 } from "./coaching/scrimmage-conflicts";
-import { initScrimmageRoster } from "./coaching/scrimmage-roster";
+import {
+  initScrimmageRoster,
+  leaveOutForgotten,
+} from "./coaching/scrimmage-roster";
 import { initSweaters } from "./coaching/scrimmage-sweaters";
 import {
   filmEndTriggers,
@@ -2349,5 +2352,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   {
     name: "team-0091-clip-sends",
     run: initClipSends,
+  },
+  {
+    name: "team-0094-forgotten-charts",
+    run(sql) {
+      sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");
+      leaveOutForgotten(sql);
+      sql.exec(confirmedScrimmages(scrimmageEligible, "scrimmage_assignments"));
+    },
   },
 ];
