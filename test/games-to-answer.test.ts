@@ -1,0 +1,191 @@
+/** Games to answer, all in one message: whose games it shows, how each reads, and what is left behind. */
+import { runInDurableObject } from "cloudflare:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Core } from "../src/core/module";
+import { runGameMerged } from "../src/team/league/game-merged";
+import { teamModule } from "../src/team/module";
+import {
+  askedMessage,
+  noticeReady,
+  nudgeNoticeId,
+  planNotices,
+} from "../src/team/nudges";
+import { guildId, interaction, workshop } from "./helpers";
+import { allowNoControl, expectLogs, outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const ROLE = { t1: "100000000000000031", t2: "100000000000000032" } as const;
+let held: Record<string, string[]> = {};
+const ME = "100000000000000041",
+  OTHER = "100000000000000042";
+const loud = "**Owls** [y](https://example.invalid) of the very long club name";
+const now = () => Math.floor(Date.now() / 1000);
+const inServer = <T>(run: (core: Core, sql: SqlStorage) => T | Promise<T>) =>
+  runInDurableObject(workshop(), async (_, state) =>
+    run({ storage: state.storage } as Core, state.storage.sql),
+  );
+
+async function seed(names: { t1?: string; t2?: string; me?: string } = {}) {
+  allowNoControl();
+  held = { [ME]: [ROLE.t1, ROLE.t2], [OTHER]: [ROLE.t1] };
+  vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+  await inServer((core, sql) => {
+    for (const team of ["t1", "t2"] as const) {
+      sql.exec(
+        "INSERT INTO teams (id, name) VALUES (?, ?)",
+        team,
+        names[team] ?? team,
+      );
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, ?, 'test', 0)",
+        team,
+        ROLE[team],
+      );
+    }
+    for (const [id, discord, roles] of [
+      ["me", ME, [ROLE.t1, ROLE.t2]],
+      ["other", OTHER, [ROLE.t1]],
+    ] as const) {
+      sql.exec(
+        "INSERT INTO people (id, name) VALUES (?, ?)",
+        id,
+        id === "me" ? (names.me ?? "me") : id,
+      );
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+        discord,
+        id,
+        JSON.stringify(roles),
+      );
+    }
+    core.storage.kv.put("guild-id", guildId);
+    core.storage.kv.put("settings", {
+      timeZone: "America/Los_Angeles",
+      captainRoleId: "",
+      alternateRoleId: "",
+      team: { quietStart: "03:00", quietEnd: "03:01" },
+    });
+  });
+  // Discord's answer about a member: the roles this test gave them.
+  outbound.mockImplementation(async (url) => {
+    const who = /members\/(\d+)/.exec(String(url))?.[1] ?? "";
+    return who in held
+      ? Response.json({ roles: held[who], user: { id: who, username: "x" } })
+      : Response.json(
+          { message: "Unknown Member", code: 10007 },
+          { status: 404 },
+        );
+  });
+}
+const game = (
+  id: string,
+  team: string,
+  startsAt: number,
+  more: Record<string, string> = {},
+) =>
+  inServer((_, sql) => {
+    sql.exec(
+      `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, rink, locker_room, kind, source, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'America/Los_Angeles', ?, '12:00', ?, ?, ?, ?, 'manual', 'scheduled', 0, 0)`,
+      id,
+      team,
+      startsAt,
+      startsAt + 3600,
+      new Date(startsAt * 1000 - 8 * 3600_000).toISOString().slice(0, 10),
+      more.opponent ?? "Wolves",
+      more.rink ?? "",
+      more.room ?? "",
+      more.kind ?? "game",
+    );
+  });
+const answer = (id: string, person: string, status: string) =>
+  inServer((_, sql) => {
+    sql.exec(
+      "INSERT OR REPLACE INTO availability (game_id, person_id, status, set_by, source, set_at, first_set_at) VALUES (?, ?, ?, ?, 'dm', 1, 1)",
+      id,
+      person,
+      status,
+      person,
+    );
+  });
+const asked = (id: string, message: string, user = ME) =>
+  inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO person_messages (kind, game_id, user_id, channel_id, message_id, starts_at) SELECT 'answer', id, ?, 'c', ?, starts_at FROM games WHERE id = ?",
+      user,
+      message,
+      id,
+    );
+  });
+const press = (
+  discord: string,
+  subject: string,
+  action: string,
+  message: string,
+) => {
+  const {
+    guild_id: _g,
+    member: _m,
+    ...rest
+  } = interaction({
+    type: 3,
+    data: { custom_id: `tm:dm:${guildId}:${subject}:${action}` },
+  });
+  return workshop()
+    .handleDm({
+      ...rest,
+      message: { id: message },
+      user: { id: discord, username: "x" },
+    } as never)
+    .then((r) => JSON.stringify(r));
+};
+const stored = () =>
+  inServer((_, sql) =>
+    sql
+      .exec(
+        "SELECT game_id, user_id, asked, place FROM person_messages ORDER BY user_id, game_id",
+      )
+      .toArray(),
+  );
+const DAY = 86400;
+
+const shown = (rows: string[]) =>
+  inServer((core) =>
+    JSON.stringify(
+      askedMessage(
+        core,
+        ME,
+        rows.map((game_id) => ({ game_id, asked: "" })),
+        now(),
+      ),
+    ),
+  );
+
+describe("games to answer", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+
+  it("writes the club's name as text, cut short", async () => {
+    await seed({ t1: loud });
+    await game("g1", "t1", now() + 3 * DAY);
+    const message = await shown(["g1"]);
+    expect(message).toContain("to answer");
+    expect(message).not.toContain("**Owls**");
+    expect(message).not.toContain("long club name");
+  });
+});
