@@ -522,8 +522,10 @@ class ReplayTracker:
                 self.reader = None
         points = []
         for i, (c, (shirt, gear)) in enumerate(zip(contacts, colors, strict=True)):
-            mark = read_box(native, c.box) if c.primary else None
-            evidence = vote(native, c.box, mark, guesses[i] if guesses else None)
+            evidence = None
+            if not c.shared:
+                mark = read_box(native, c.box) if c.primary else None
+                evidence = vote(native, c.box, mark, guesses[i] if guesses else None)
             if self.direct and c.primary and c.ice and c.score > 0.30 and evidence:
                 immediate[c.box] = evidence
             points.append(ContactPoint(self.tick, c.box, c.score, c.ice, shirt, gear, evidence))

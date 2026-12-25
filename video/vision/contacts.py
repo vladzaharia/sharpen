@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import panorama
 from .detection import Box, Detector, Player
@@ -17,6 +17,7 @@ class Contact:
     score: float
     ice: bool
     primary: bool
+    shared: bool = False  # It may hold two bodies. No number is read in it.
 
 
 def _near_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:
@@ -43,7 +44,12 @@ def _duplicate(box: Box, other: Box) -> bool:
 def _union(candidates: list[Contact]) -> list[Contact]:
     kept: list[Contact] = []
     for item in sorted(candidates, key=lambda c: (not c.primary, -c.score, c.box)):
-        if not any(_duplicate(item.box, prior.box) for prior in kept):
+        for i, prior in enumerate(kept):
+            if _duplicate(item.box, prior.box):
+                if item.primary and not panorama.one_body(item.box, prior.box):
+                    kept[i] = replace(prior, shared=True)
+                break
+        else:
             kept.append(item)
             if len(kept) == 48:
                 break
@@ -85,5 +91,6 @@ def collect(
                     continue
             elif bare and bare(box):
                 continue
-            candidates.append(Contact(box, score, strong, selected is not None))
+            shared = selected is not None and selected.shared
+            candidates.append(Contact(box, score, strong, selected is not None, shared))
     return players, filtered, _union(candidates)

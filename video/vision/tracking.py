@@ -275,9 +275,10 @@ def scan(
                 )
                 raw = replay.add(native, gray, marks, candidates, source.observed_at(pts), cut)
                 if direct:
+                    single = [p for p in candidates if not p.shared]
                     boxes = {p.native_box for p in candidates if p.native_box is not None}
                     boxes.update(c.box for c in marks)
-                    impressions.attach(native, candidates, raw, list(boxes))
+                    impressions.attach(native, single, raw, list(boxes))
             else:
                 players = (
                     panorama.players(detector, native, image, colors)
@@ -286,15 +287,16 @@ def scan(
                 )
                 candidates = posts.filter(native, players, ms) if posts else players
                 if direct:
+                    single = [p for p in candidates if not p.shared]
                     raw = {}
                     if extra is not None:
                         try:
-                            raw = impressions.inspect(native, candidates, extra)
+                            raw = impressions.inspect(native, single, extra)
                         except ValueError:
                             extra = None
                     impressions.attach(
                         native,
-                        candidates,
+                        single,
                         raw,
                         [p.native_box for p in candidates if p.native_box is not None],
                     )

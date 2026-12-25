@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from vision import contacts, garment, tracking
+from vision import contacts, garment, impressions, panorama, tracking
 from vision import replay_tracker as replay
 from vision.contacts import Contact
 from vision.detection import Player
@@ -365,6 +365,40 @@ class TrackerTests(ReplayTests):
                 tracker.add(self.native, self.gray, [self.contact, other], [], i / 5, False)
             tracker.finish()
         self.assertEqual([[p[7] for p in row] for row in self.rows], [[37, -1]] * 8)
+
+    def test_a_box_that_may_hold_two_bodies_is_no_evidence_anywhere(self) -> None:
+        shared = Contact((420, 120, 40, 80), 0.99, True, True, shared=True)
+        sure = Vote((37, True), 1.2, True, 0.99, 0.5, 0.3, 5)
+        self.source.review_prints = True
+        with (
+            patch.object(replay, "Reader"),
+            patch.object(replay, "read_box") as read,
+            patch.object(replay, "vote", return_value=sure) as seen,
+        ):
+            tracker = ReplayTracker(self.source, self.observe)
+            told = tracker.add(self.native, self.gray, [self.contact, shared], [], 0, False)
+        self.assertEqual(list(told), [self.contact.box])
+        for calls in (seen, read):
+            self.assertEqual([c.args[1] for c in calls.call_args_list], [self.contact.box])
+
+        # Practice has no replay, and its own reader for the review.
+        self.source.restrict(0, 60)
+        for mixed in (False, True):
+            player = Player((50, 60, 20, 40), (30, 50, 60), None, None, 1.0, shared=mixed)
+            player.native_box = self.contact.box
+            film = iter([(0, self.native)])
+            with (
+                self.subTest(mixed=mixed),
+                patch.object(tracking, "Reader") as reader,
+                patch.object(impressions, "read_box", return_value=None),
+                patch.object(impressions, "vote", return_value=sure),
+                patch.object(tracking, "decode", return_value=(frame for frame in film)),
+                patch.object(panorama, "players", return_value=[player]),
+            ):
+                reader.return_value.predict.side_effect = lambda _, boxes: [None] * len(boxes)
+                (sample,) = tracking.scan(self.source, Mock(), None)
+                numbers = [p.number for p in sample.players.values()]
+                self.assertEqual(numbers, [None if mixed else "37"])
 
     def test_a_scan_hands_out_the_ends_of_its_paths_when_the_film_is_over(self) -> None:
         self.source.replay_tracking = True

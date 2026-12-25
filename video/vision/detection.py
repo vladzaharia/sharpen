@@ -46,6 +46,8 @@ class Player:
     native_box: Box | None = None
     stamp: int | None = None
     ink: bool | None = None
+    # The box may hold two bodies, so no number read in it is anybody's.
+    shared: bool = False
 
 
 class Detector:

@@ -87,19 +87,33 @@ def _on_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:
     return bool(support.size and support.mean() >= 0.40)
 
 
-def _distinct(candidates: list[tuple[float, int, Box]]) -> list[Box]:
+def _both(box: Box, other: Box) -> int:
+    x, y, w, h = box
+    a, b, u, v = other
+    return max(0, min(x + w, a + u) - max(x, a)) * max(0, min(y + h, b + v) - max(y, b))
+
+
+def one_body(box: Box, other: Box) -> bool:
+    """Nearly the same box, as two looks at one skater give it."""
+    both = _both(box, other)
+    return both >= 0.75 * (box[2] * box[3] + other[2] * other[3] - both)
+
+
+def _distinct(candidates: list[tuple[float, int, Box]]) -> list[tuple[Box, bool]]:
     # Two boxes on one body are one player, whether a seam or a second guess
-    # made them: keep the surer. Two bodies that touch stay two players.
-    kept: list[Box] = []
+    # made them: keep the surer. Two bodies that touch stay two players. A box
+    # that takes in one unlike it may hold two bodies: say so with the box.
+    kept: dict[Box, bool] = {}
     for _, _, box in sorted(candidates, reverse=True):
-        x, y, w, h = box
-        for a, b, u, v in kept:
-            both = max(0, min(x + w, a + u) - max(x, a)) * max(0, min(y + h, b + v) - max(y, b))
-            if both >= 0.45 * (w * h + u * v - both) or both >= 0.70 * min(w * h, u * v):
+        area = box[2] * box[3]
+        for other in kept:
+            both, size = _both(box, other), other[2] * other[3]
+            if both >= 0.45 * (area + size - both) or both >= 0.70 * min(area, size):
+                kept[other] |= not one_body(box, other)
                 break
         else:
-            kept.append(box)
-    return kept[:24]
+            kept[box] = False
+    return list(kept.items())[:24]
 
 
 def players(
@@ -144,10 +158,12 @@ def players(
                 candidates.append((scores.get((a, b, bw, bh), 0.0), room, box))
 
     out = []
-    for box in _distinct(candidates):
+    for box, shared in _distinct(candidates):
         # Kit and digit evidence must use the source pixels before any
         # scaling. Motion, puck masking and review boxes use the small view.
         player = describe(image, box, colors)
+        if shared:
+            player.number, player.shared = None, True
         player.native_box = box
         player.pano_box = project(box, (w, h))
         player.box = project(box, (w, h), (view.shape[1], view.shape[0]))

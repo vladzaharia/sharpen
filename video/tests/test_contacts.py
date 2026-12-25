@@ -15,7 +15,7 @@ from test_uprights import _posts, _skater
 
 from vision import panorama
 from vision.contacts import Contact, collect
-from vision.detection import Detector, Scored, describe
+from vision.detection import Box, Detector, Player, Scored, describe
 from vision.goal_frame import END_CROPS
 from vision.jersey import palette
 from vision.media import Image
@@ -196,6 +196,36 @@ class ContactsTests(unittest.TestCase):
         self.assertEqual(lefts, [900, 440, 120, 950, 160])
         self.assertTrue(all(c.primary for c in found))
         self.assertEqual([c.box[0] for c in found], [120, 440, 900, 950])
+
+    def test_a_box_that_may_hold_two_bodies_keeps_its_player_and_gives_no_number(self) -> None:
+        native: Image = np.full((1920, 3840, 3), 225, np.uint8)
+        native[:720] = 36
+        front, beside, behind = (1267, 815, 96, 170), (1330, 815, 96, 170), (1296, 800, 96, 170)
+        around = (1267, 815, 159, 170)
+
+        def read(_image: Image, box: Box, _colors: object) -> Player:
+            return Player(box, (50, 60, 70), "home", "37", 100)
+
+        for name, left, middle, shared in (
+            ("around both", (around, 0.9), [(front, 0.8), (beside, 0.7)], True),
+            ("rear one surer", (behind, 0.9), [(front, 0.8)], True),
+            ("one body twice", (front, 0.9), [((1269, 818, 95, 168), 0.8)], False),
+        ):
+            with self.subTest(name):
+                (x, y, w, h), score = left
+                self.net.forward.side_effect = [
+                    _output(1440, ((x, y - 480, w, h), score)),
+                    _output(1440, *(((x - 1200, y - 480, w, h), s) for (x, y, w, h), s in middle)),
+                    _output(1440),
+                ]
+                with patch.object(panorama, "describe", side_effect=read):
+                    _, (player,), (contact,) = collect(
+                        self.detector, native, _view(native), None, None, 0
+                    )
+                self.assertEqual(player.native_box, left[0])
+                self.assertEqual(player.number, None if shared else "37")
+                self.assertEqual((player.shared, contact.shared), (shared, shared))
+                self.assertTrue(contact.primary)
 
     def test_bounds_apply_only_to_replay_and_equal_scores_use_geometry(self) -> None:
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
