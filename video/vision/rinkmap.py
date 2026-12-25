@@ -1,6 +1,7 @@
 """One sheet of ice in feet, from painted marks clicked on a clear picture.
 
-A record belongs to the surface and its camera, not to a team. Feet are along
+A record belongs to the surface and its camera, not to a team. It holds paint
+and camera only: no rink's name, no team, no picture. Feet are along
 the rink (x, left to right in the picture) and across it (y, away from the
 camera), from the center dot. A record that is not a go gives no positions.
 """
@@ -375,6 +376,13 @@ def _fit(
     return unpack(_solve(miss, start, scale)[0])
 
 
+def _off_sheet(camera: Camera, sheet: Sheet, marks: Sequence[Mark]) -> Floats:
+    """Feet along and across from each mark's paint. A line has nothing across."""
+    x, y = _targets(marks, sheet)
+    a, b = camera.feet(*_clicks(marks))
+    return np.stack([a - x, b - y])
+
+
 def _errors(camera: Camera, sheet: Sheet, marks: Sequence[Mark]) -> tuple[Floats, Floats]:
     """From each click to its paint: feet on the ice, and pixels."""
     x, y = _targets(marks, sheet)
@@ -412,10 +420,15 @@ def _judge(
 _REACH_FT, _STEP_FT = 1.5, 0.1
 
 
+def _snappable(mark: Mark) -> bool:
+    """One is often inside a painted logo, the other is against the boards."""
+    return mark.name != "center-dot" and not mark.name.endswith("end")
+
+
 def _snap(gray: Image, camera: Camera, mark: Mark) -> Mark:
     """Move a click to the middle of its dot or line, if one stands out within reach."""
-    if mark.name == "center-dot" or mark.name.endswith("end"):
-        return mark  # One is often inside a painted logo, the other is against the boards.
+    if not _snappable(mark):
+        return mark
     x, y = (float(a[0]) for a in camera.feet(np.array([mark.u]), np.array([mark.v])))
     if not isfinite(x) or not isfinite(y):
         return mark
@@ -549,97 +562,89 @@ def check_faceoffs(rink: Rink, offsets: Iterable[tuple[float, float]]) -> Rink:
     return rink
 
 
-# ---- Has the camera moved? -----------------------------------------------------
+# ---- Is this the sheet, and has its camera moved? ------------------------------
 
-# Shares of the picture's width: 15 and 0.5 pixels at 3840.
-_LARGE, _SAME = 0.004, 0.00013
-
-
-@dataclass(frozen=True, slots=True)
-class Patches:
-    """Small gray pieces of the clear picture, one for each mark."""
-
-    pieces: NDArray[np.uint8]
+# Shares of the picture's width: 15, 6, 3 and 0.5 pixels at 3840.
+_LARGE, _NEAR, _TYPICAL, _SAME = 0.004, 0.0016, 0.0008, 0.00013
+_AGREE, _AGREE_DOTS = 8, 4
 
 
-@dataclass(frozen=True, slots=True)
-class Moved:
-    rink: Rink | None  # None: no positions for this game.
-    shift_px: float | None
-    matched: int
-    reason: str | None = None
+def seen(rink: Rink, gray: Image) -> tuple[Rink, float] | None:
+    """The sheet as a clear picture shows it, and how many pixels its paint has moved.
 
-
-def _reach(picture: tuple[int, int]) -> tuple[int, int]:
-    return max(14, round(picture[0] / 160)), round(picture[0] * _LARGE) + 6
-
-
-def patches(rink: Rink, image: Image) -> Patches:
-    if image.shape[1::-1] != rink.picture:
-        raise ValueError("The picture has another size")
-    r, reach = _reach(rink.picture)
-    gray = cv.copyMakeBorder(
-        cv.cvtColor(image, cv.COLOR_BGR2GRAY), r, r, r, r, cv.BORDER_REPLICATE
-    )
-    at = [(round(m.u), round(m.v)) for m in rink.marks]
-    return Patches(np.stack([gray[v : v + 2 * r + 1, u : u + 2 * r + 1] for u, v in at]))
-
-
-def check_camera(rink: Rink, known: Patches, image: Image) -> Moved:
-    """Look for the sheet's painted marks in this game's clear picture.
-
-    A small turn is corrected. A large one, or one no turn explains, gives no positions.
+    Each painted mark is looked for where the map has it, and a turn of the camera
+    is fitted to those found. The sheet's errors grow by what that turn leaves over.
+    None if too few agree (another sheet, a camera moved too far, no ice to see) or
+    an error grows past its limit (a camera that hangs elsewhere).
     """
-    if not rink.go:
-        return Moved(None, None, 0, "sheet refused")
-    if image.shape[1::-1] != rink.picture:
-        return Moved(None, None, 0, "another picture size")
-    r, reach = _reach(rink.picture)
-    if known.pieces.shape != (len(rink.marks), 2 * r + 1, 2 * r + 1):
-        raise ValueError("Patches of another sheet")
-    pad = r + reach
-    gray = cv.copyMakeBorder(
-        cv.cvtColor(image, cv.COLOR_BGR2GRAY), pad, pad, pad, pad, cv.BORDER_REPLICATE
-    )
-    old, new = [], []
-    for mark, piece in zip(rink.marks, known.pieces, strict=True):
-        if piece.std() < 4:
-            continue
-        u, v = round(mark.u), round(mark.v)
-        window = gray[v : v + 2 * pad + 1, u : u + 2 * pad + 1]
-        match = cv.matchTemplate(window, piece, cv.TM_CCOEFF_NORMED)
-        j, i = (int(k) for k in np.unravel_index(match.argmax(), match.shape))
-        if match[j, i] < 0.6 or i in (0, 2 * reach) or j in (0, 2 * reach):
-            continue
-        a, b, c = match[j, i - 1 : i + 2].astype(float)
-        d, e, f = match[j - 1 : j + 2, i].astype(float)
-        du = i - reach + 0.5 * (a - c) / min(-1e-9, a - 2 * b + c)
-        dv = j - reach + 0.5 * (d - f) / min(-1e-9, d - 2 * e + f)
-        old.append(mark)
-        new.append(replace(mark, u=mark.u + du, v=mark.v + dv))
-    x = _targets(old, rink.sheet)[0]
-    spread = ((x < -MIDDLE_FT).sum(), (np.abs(x) < MIDDLE_FT).sum(), (x > MIDDLE_FT).sum())
-    if len(old) < 8 or min(spread) < 2:
-        return Moved(None, None, len(old), "marks not found")
+    if not rink.go or gray.shape[1::-1] != rink.picture:
+        return None
+    was, sheet, wide = rink.camera, rink.sheet, rink.picture[0]
+    marks = [m for m in rink.marks if _snappable(m)]
+    x, y = was.feet(*_clicks(marks))
+    before = _misses(was, sheet, marks)
 
-    was = rink.camera
-    start = np.array([was.yaw, was.pitch, was.roll])
-    before = _misses(was, rink.sheet, old)
+    def off(camera: Camera, found: Sequence[tuple[int, Mark]]) -> Floats:
+        """Pixels each mark found is from where this camera would have it."""
+        at = [i for i, _ in found]
+        return _misses(camera, sheet, [m for _, m in found]) - before[:, at]
 
-    def left(p: Floats) -> Floats:
-        turned = replace(was, yaw=float(p[0]), pitch=float(p[1]), roll=float(p[2]))
-        return _misses(turned, rink.sheet, new) - before
+    def turned(p: Floats) -> Camera:
+        return replace(was, yaw=float(p[0]), pitch=float(p[1]), roll=float(p[2]))
 
-    found = _solve(left, start, np.full(3, 0.01))[0]
-    camera = replace(was, yaw=float(found[0]), pitch=float(found[1]), roll=float(found[2]))
-    x, y = _targets(old, rink.sheet)
-    y = np.nan_to_num(y)
+    def turn(found: Sequence[tuple[int, Mark]]) -> Camera:
+        start = np.array([was.yaw, was.pitch, was.roll])
+        return turned(_solve(lambda p: off(turned(p), found), start, np.full(3, 0.01))[0])
+
+    def near(camera: Camera, found: list[tuple[int, Mark]]) -> list[tuple[int, Mark]]:
+        miss = np.hypot(*off(camera, found))
+        return [f for f, e in zip(found, miss, strict=True) if e <= _NEAR * wide]
+
+    camera, agreed = was, []
+    # Again from the turned camera: far paint is only within reach after the first turn.
+    for _ in range(3):
+        starts = [
+            replace(m, u=float(u), v=float(v), snapped=False)
+            for m, u, v in zip(marks, *camera.picture(x, y), strict=True)
+        ]
+        snapped = ((i, _snap(gray, camera, m)) for i, m in enumerate(starts))
+        found = [(i, m) for i, m in snapped if m.snapped]
+        if len(found) < _AGREE:
+            return None
+        camera = turn(found)
+        agreed = near(camera, found)
+        if len(agreed) >= _AGREE:
+            camera = turn(agreed)
+            agreed = near(camera, found)
+
+    if len(agreed) < max(_AGREE, len(marks) // 2):
+        return None
+    along = _targets([m for _, m in agreed], sheet)[0]
+    parts = along < -MIDDLE_FT, np.abs(along) < MIDDLE_FT, along > MIDDLE_FT
+    dots = sum(m.name.endswith(("dot-far", "dot-near")) for _, m in agreed)
+    if min(p.sum() for p in parts) < 2 or dots < _AGREE_DOTS:
+        return None
+    if np.median(np.hypot(*off(camera, agreed))) > _TYPICAL * wide:
+        return None
     shift = float(np.median(np.hypot(*np.subtract(camera.picture(x, y), was.picture(x, y)))))
-    wide = rink.picture[0]
     if shift > _LARGE * wide:
-        return Moved(None, round(shift, 2), len(old), "camera moved")
-    if np.median(np.hypot(*left(found))) > max(1.0, 4 * _SAME * wide):
-        return Moved(None, round(shift, 2), len(old), "camera moved")
-    if shift <= _SAME * wide:
-        return Moved(rink, round(shift, 2), len(old))
-    return Moved(replace(rink, camera=camera), round(shift, 2), len(old))
+        return None
+    moved = rink if shift <= _SAME * wide else replace(rink, camera=camera)
+    # A turn cannot take up a camera that hangs a little elsewhere. What it leaves
+    # over is added to the stated error. Across the sheet only the dots can show it.
+    now = _off_sheet(camera, sheet, [m for _, m in agreed])
+    own = _off_sheet(was, sheet, [marks[i] for i, _ in agreed])
+    errors = dict(rink.errors)
+    where = _where([m for _, m in agreed])
+    for part, limit in LIMITS.items():
+        here = where == part
+        over = [
+            np.nanmedian(a**2) - np.nanmedian(b**2)
+            for a, b in zip(now[:, here], own[:, here], strict=True)
+            if not np.isnan(a).all()
+        ]
+        raised = (errors[part] or 0) + float(np.sqrt(np.clip(over, 0, None).sum()))
+        if raised > limit:
+            return None
+        errors[part] = round(raised, 3)
+    return replace(moved, errors=errors), shift
