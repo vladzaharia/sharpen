@@ -18,7 +18,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
-import { LOG } from "../../../../src/copy";
+import { LOG, TRAINING_TITLES } from "../../../../src/copy";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import { estimatedSeconds } from "../../../../src/training/away/generate";
 import type { AwaySkill } from "../../../../src/training/away/skills";
@@ -70,7 +70,7 @@ export const Running = createContext<ReactNode>(null);
 
 /** A place of the workouts: the teal field with its mark, and what follows it. */
 export function Place({
-  title,
+  title = TRAINING_TITLES.away,
   named,
   fact,
   back,
@@ -80,13 +80,13 @@ export function Place({
   className = "",
   field,
   waiting,
-  bare,
   paint = "plus",
   low,
   action,
   children,
 }: Pick<Room, "back" | "busy" | "browse"> & {
-  title: string;
+  /** A page of its own. The four lists stand under the menu's word. */
+  title?: string;
   /** The field names what is shown, and is the page's heading instead of the band. */
   named?: boolean;
   fact?: ReactNode;
@@ -96,8 +96,6 @@ export function Place({
   field?: ReactNode;
   /** Nothing is read yet: the lists cannot be chosen. */
   waiting?: boolean;
-  /** No name over the field: the chosen tab says it. */
-  bare?: boolean;
   /** Another paint says another state, as a stopped clock does. */
   paint?: "plus" | "steel";
   /** A list of one's own: a low head, and the page starts right under it. */
@@ -147,12 +145,11 @@ export function Place({
         low={low}
         action={action}
         className={low ? "hone-workouts__head" : "hone-workouts__place"}
-        sign={bare ? undefined : <HoneMark plus />}
-        name={bare ? undefined : title}
+        sign={<HoneMark plus />}
+        name={title}
         heading={named ? "p" : "h1"}
         fact={fact}
       >
-        {bare && <h1 className="sr-only">{title}</h1>}
         {stale}
         {tab && tab !== "sessions" && running && (
           <div className="hone-workouts__running">{running}</div>

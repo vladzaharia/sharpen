@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { Band, Button, Chips, ConfirmDialog } from "../../../packages/ui/src";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { practiceGroupLabel } from "../../../src/training/practice";
@@ -148,6 +148,7 @@ function Entry({
 export function LogPage({
   editor,
   open,
+  head,
   tabs,
   pick,
   goalie,
@@ -155,6 +156,8 @@ export function LogPage({
 }: {
   editor: Editor;
   open: OpenDrill;
+  /** The band all the lists share. */
+  head: Omit<ComponentProps<typeof Band>, "children">;
   tabs: React.ReactNode;
   pick: () => void;
   goalie: boolean;
@@ -201,7 +204,7 @@ export function LogPage({
     });
   return (
     <>
-      <Band paint="accent" className="hone-library__top">
+      <Band {...head}>
         {tabs}
         {some ? (
           <LogTotal

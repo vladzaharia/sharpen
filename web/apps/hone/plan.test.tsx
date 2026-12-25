@@ -300,6 +300,7 @@ describe("Session history", () => {
     ];
     const html = markup(
       <LogPage
+        head={{ paint: "accent", name: "OnIce Training" }}
         editor={e}
         open={noop}
         pick={noop}
@@ -320,6 +321,7 @@ describe("Session history", () => {
     e.state.rallyHistory = { revision: 3, ice: [older] };
     const past = markup(
       <LogPage
+        head={{ paint: "accent", name: "OnIce Training" }}
         editor={e}
         open={noop}
         pick={noop}
@@ -349,6 +351,7 @@ describe("Session history", () => {
     }));
     const html = markup(
       <SharedPage
+        title="OnIce Training"
         editor={e}
         side={null}
         open={noop}
