@@ -1,16 +1,17 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hone-video {
+  :is(.hone-video, .hv-form, .hv-side) {
     justify-self: stretch;
     container: hone-video / inline-size;
     grid-auto-rows: max-content;
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
-  .hone-video :is(h1, h2, h3, p) {
+  :is(.hone-video, .hv-form, .hv-side) :is(h1, h2, h3, p) {
     margin: 0;
   }
-  .hone-video :is(.hv-grid, .hv-stack, .hv-pair, .hv-player) {
+  :is(.hone-video, .hv-form, .hv-side)
+    :is(.hv-grid, .hv-stack, .hv-pair, .hv-player) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -18,29 +19,29 @@
     min-inline-size: 0;
     gap: var(--space);
   }
-  .hone-video .hv-history {
+  :is(.hone-video, .hv-form, .hv-side) .hv-history {
     gap: calc(1.5 * var(--space));
   }
-  .hone-video .hv-grid > * {
+  :is(.hone-video, .hv-form, .hv-side) .hv-grid > * {
     min-inline-size: 0;
   }
-  .hone-video .hv-fixtures {
+  :is(.hone-video, .hv-form, .hv-side) .hv-fixtures {
     container: hv-fixtures / inline-size;
   }
-  .hone-video .hv-stay {
+  :is(.hone-video, .hv-form, .hv-side) .hv-stay {
     font-weight: 650;
     text-align: center;
   }
-  .hone-video .hv-fixtures .hv-stack {
+  :is(.hone-video, .hv-form, .hv-side) .hv-fixtures .hv-stack {
     gap: calc(var(--space-sm) + var(--space-xs));
   }
-  .hone-video :is(.hv-compare, .hv-games) .ui-options {
+  :is(.hone-video, .hv-form, .hv-side) :is(.hv-compare, .hv-games) .ui-options {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
     border-block: 1px solid var(--line);
   }
-  .hone-video :is(.hv-compare, .hv-games) .ui-choice {
+  :is(.hone-video, .hv-form, .hv-side) :is(.hv-compare, .hv-games) .ui-choice {
     cursor: pointer;
     align-items: start;
     gap: var(--space-sm);
@@ -49,21 +50,34 @@
     border-inline-start: 3px solid transparent;
     color: var(--ink);
   }
-  .hone-video :is(.hv-compare, .hv-games) .ui-choice + .ui-choice {
+  :is(.hone-video, .hv-form, .hv-side)
+    :is(.hv-compare, .hv-games)
+    .ui-choice
+    + .ui-choice {
     border-block-start: 1px solid var(--line);
   }
-  .hone-video :where(.hv-compare, .hv-games) .ui-choice > span {
+  :is(.hone-video, .hv-form, .hv-side)
+    :where(.hv-compare, .hv-games)
+    .ui-choice
+    > span {
     flex: 1;
     min-inline-size: 0;
   }
-  .hone-video :is(.hv-compare, .hv-games) .ui-choice > input {
+  :is(.hone-video, .hv-form, .hv-side)
+    :is(.hv-compare, .hv-games)
+    .ui-choice
+    > input {
     margin-block-start: 0.125em;
   }
-  .hone-video :is(.hv-compare, .hv-games) .ui-choice:has(:disabled) {
+  :is(.hone-video, .hv-form, .hv-side)
+    :is(.hv-compare, .hv-games)
+    .ui-choice:has(:disabled) {
     cursor: not-allowed;
     opacity: 0.6;
   }
-  .hone-video :is(.hv-compare, .hv-games) .ui-choice:has(:checked) {
+  :is(.hone-video, .hv-form, .hv-side)
+    :is(.hv-compare, .hv-games)
+    .ui-choice:has(:checked) {
     background: color-mix(in srgb, var(--accent) 8%, transparent);
     border-inline-start-color: var(--accent);
   }
@@ -74,39 +88,42 @@
       background: color-mix(in srgb, var(--ink) 5%, transparent);
     }
   }
-  .hone-video .hv-plan,
-  .hone-video .hv-points,
-  .hone-video .hv-game {
+  :is(.hone-video, .hv-form, .hv-side) .hv-plan,
+  :is(.hone-video, .hv-form, .hv-side) .hv-points,
+  :is(.hone-video, .hv-form, .hv-side) .hv-game {
     display: grid;
     gap: var(--space-xs);
     min-inline-size: 0;
     font-weight: var(--weight-regular);
   }
-  .hone-video .hv-plan-title {
+  :is(.hone-video, .hv-form, .hv-side) .hv-plan-title {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
     justify-content: space-between;
     column-gap: var(--space-sm);
   }
-  .hone-video :is(.hv-plan-title, .hv-game) > span,
-  .hone-video .hv-points {
+  :is(.hone-video, .hv-form, .hv-side) :is(.hv-plan-title, .hv-game) > span,
+  :is(.hone-video, .hv-form, .hv-side) .hv-points {
     font-size: var(--text-sm);
     color: var(--dim);
     line-height: 1.4;
   }
-  .hone-video .hv-plan-title > span {
+  :is(.hone-video, .hv-form, .hv-side) .hv-plan-title > span {
     font-weight: var(--weight-strong);
   }
-  .hone-video .hv-points > span {
+  :is(.hone-video, .hv-form, .hv-side) .hv-points > span {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: var(--space-sm);
   }
-  .hone-video .ui-choice:has(:checked) .hv-plan-title > span {
+  :is(.hone-video, .hv-form, .hv-side)
+    .ui-choice:has(:checked)
+    .hv-plan-title
+    > span {
     color: var(--ink);
   }
-  .hone-video .hv-points > span::before {
+  :is(.hone-video, .hv-form, .hv-side) .hv-points > span::before {
     content: "";
     display: block;
     border: 2px solid currentColor;
@@ -114,273 +131,285 @@
     align-self: start;
     margin-block-start: calc(0.7em - 2px);
   }
-  .hone-video .hv-opponent {
+  :is(.hone-video, .hv-form, .hv-side) .hv-opponent {
     display: grid;
     align-items: end;
     gap: var(--space-xs) var(--space-sm);
   }
   @container hv-fixtures (min-width: 24rem) {
-    .hone-video .hv-opponent {
+    :is(.hone-video, .hv-form, .hv-side) .hv-opponent {
       grid-template-columns: minmax(0, 1fr) auto;
     }
-    .hone-video .hv-opponent > :only-child {
+    :is(.hone-video, .hv-form, .hv-side) .hv-opponent > :only-child {
       grid-column: span 2;
       justify-self: start;
     }
   }
   @container hv-fixtures (min-width: 35rem) {
-    .hone-video .hv-compare .ui-choice {
+    :is(.hone-video, .hv-form, .hv-side) .hv-compare .ui-choice {
       padding: var(--space);
       gap: var(--space);
     }
-    .hone-video .hv-game {
+    :is(.hone-video, .hv-form, .hv-side) .hv-game {
       grid-template-columns: minmax(0, 1fr) auto;
       column-gap: var(--space-sm);
       align-items: baseline;
     }
-    .hone-video .hv-game > :last-child:not(:nth-child(2)) {
+    :is(.hone-video, .hv-form, .hv-side)
+      .hv-game
+      > :last-child:not(:nth-child(2)) {
       grid-column: 1 / -1;
     }
   }
-  .hone-video .hv-kits {
+  :is(.hone-video, .hv-form, .hv-side) .hv-kits {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
     gap: var(--space) calc(1.5 * var(--space));
   }
-  .hone-video .hv-kit legend {
+  :is(.hone-video, .hv-form, .hv-side) .hv-kit legend {
     padding-inline: 0;
     margin-block-end: var(--space-xs);
   }
-  .hone-video .hv-entry + .hv-entry {
+  :is(.hone-video, .hv-form, .hv-side) .hv-entry + .hv-entry {
     border-block-start: 1px solid var(--line);
     padding-block-start: var(--space);
   }
-  .hone-video .hv-fixtures .hv-links,
-  .hone-video .hv-assignment {
+  :is(.hone-video, .hv-form, .hv-side) .hv-fixtures .hv-links,
+  :is(.hone-video, .hv-form, .hv-side) .hv-assignment {
     gap: var(--space-xs) var(--space-sm);
   }
-  .hone-video .hv-assignment {
+  :is(.hone-video, .hv-form, .hv-side) .hv-assignment {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
   }
-  .hone-video .hv-entry + .hv-assignment {
+  :is(.hone-video, .hv-form, .hv-side) .hv-entry + .hv-assignment {
     padding-block-start: var(--space-xs);
   }
-  .hone-video .hv-name {
+  :is(.hone-video, .hv-form, .hv-side) .hv-name {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
     column-gap: var(--space-sm);
   }
   @container hv-fixtures (width < 10rem) {
-    .hone-video .hv-sweater select {
+    :is(.hone-video, .hv-form, .hv-side) .hv-sweater select {
       padding-inline: var(--space-sm) 2rem;
     }
   }
   @container hv-fixtures (min-width: 17rem) {
-    .hone-video .hv-assignment {
+    :is(.hone-video, .hv-form, .hv-side) .hv-assignment {
       grid-template-columns: minmax(0, 1fr) auto;
     }
   }
   @container hv-fixtures (17rem <= width < 21rem) {
-    .hone-video .hv-assignment > .hv-sweater {
+    :is(.hone-video, .hv-form, .hv-side) .hv-assignment > .hv-sweater {
       grid-column: 1 / -1;
       grid-row: 2;
     }
   }
   @container hv-fixtures (21rem <= width < 30rem) {
-    .hone-video .hv-assignment:has(.hv-sweater) > span {
+    :is(.hone-video, .hv-form, .hv-side)
+      .hv-assignment:has(.hv-sweater)
+      > span {
       grid-column: 1 / -1;
     }
   }
   @container hv-fixtures (min-width: 30rem) {
-    .hone-video .hv-assignment:has(.hv-sweater) {
+    :is(.hone-video, .hv-form, .hv-side) .hv-assignment:has(.hv-sweater) {
       grid-template-columns: minmax(0, 1fr) 10rem auto;
     }
   }
-  .hone-video .hv-pair {
+  :is(.hone-video, .hv-form, .hv-side) .hv-pair {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.75rem), 1fr));
     gap: var(--space-sm);
   }
-  .hone-video .hv-player {
+  :is(.hone-video, .hv-form, .hv-side) .hv-player {
     gap: var(--space-sm);
   }
-  .hone-video .hv-line {
+  :is(.hone-video, .hv-form, .hv-side) .hv-line {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: var(--control-gap);
   }
-  .hone-video .hv-line > * {
+  :is(.hone-video, .hv-form, .hv-side) .hv-line > * {
     min-inline-size: 0;
   }
   /* A bare word stands on the edge of the words above it. */
-  .hone-video .hv-line > .button--quiet {
+  :is(.hone-video, .hv-form, .hv-side) .hv-line > .button--quiet {
     margin-inline-start: -17px;
   }
   @media (width < 68.75em) {
-    .hone-video .facts-row:has(+ .hv-grid) {
+    :is(.hone-video, .hv-form, .hv-side) .facts-row:has(+ .hv-grid) {
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  .hone-video .hv-actions {
+  :is(.hone-video, .hv-form, .hv-side) .hv-actions {
     gap: 0;
     margin-inline-start: auto;
     justify-content: end;
   }
-  .hone-video > header.hv-line {
+  :is(.hone-video, .hv-form, .hv-side) > header.hv-line {
     flex-wrap: nowrap;
   }
-  .hone-video .hv-line > .field {
+  :is(.hone-video, .hv-form, .hv-side) .hv-line > .field {
     flex: 1 1 6em;
   }
-  .hone-video .ui-file-input .hv-line {
+  :is(.hone-video, .hv-form, .hv-side) .ui-file-input .hv-line {
     align-items: end;
   }
   @container hv-fixtures (min-width: 16rem) {
-    .hone-video .hv-player {
+    :is(.hone-video, .hv-form, .hv-side) .hv-player {
       grid-template-columns: minmax(0, 1fr) minmax(5em, 25%);
     }
   }
   @container hv-fixtures (16rem <= width < 26rem) {
-    .hone-video .hv-player:has(.hv-sweater) {
+    :is(.hone-video, .hv-form, .hv-side) .hv-player:has(.hv-sweater) {
       grid-template-columns: 5em minmax(0, 1fr);
     }
-    .hone-video .hv-player:has(.hv-sweater) > :first-child {
+    :is(.hone-video, .hv-form, .hv-side)
+      .hv-player:has(.hv-sweater)
+      > :first-child {
       grid-column: 1 / -1;
     }
   }
   @container hv-fixtures (min-width: 26rem) {
-    .hone-video .hv-stack.hv-entry:has(.hv-sweater) {
+    :is(.hone-video, .hv-form, .hv-side) .hv-stack.hv-entry:has(.hv-sweater) {
       display: flex;
       flex-wrap: wrap;
       align-items: end;
     }
-    .hone-video .hv-player:has(.hv-sweater) {
+    :is(.hone-video, .hv-form, .hv-side) .hv-player:has(.hv-sweater) {
       flex: 1 1 26rem;
       grid-template-columns: minmax(0, 1fr) 5em 10em;
     }
-    .hone-video .hv-stack.hv-entry:has(.hv-sweater) > .hv-line {
+    :is(.hone-video, .hv-form, .hv-side)
+      .hv-stack.hv-entry:has(.hv-sweater)
+      > .hv-line {
       flex: 1 0 auto;
     }
   }
   @container hv-fixtures (min-width: 18rem) {
-    .hone-video .ui-file-input > .field {
+    :is(.hone-video, .hv-form, .hv-side) .ui-file-input > .field {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
       column-gap: var(--space-sm);
     }
-    .hone-video .ui-file-input > .field > .field-error {
+    :is(.hone-video, .hv-form, .hv-side)
+      .ui-file-input
+      > .field
+      > .field-error {
       grid-column: 1 / -1;
     }
   }
   @container hv-fixtures (21rem <= width < 33rem) {
-    .hone-video .hv-entry.hv-skaters {
+    :is(.hone-video, .hv-form, .hv-side) .hv-entry.hv-skaters {
       display: grid;
       align-items: end;
       grid-template-columns: 5em minmax(0, 1fr) auto;
       gap: var(--space-sm);
     }
-    .hone-video .hv-skaters .hv-player {
+    :is(.hone-video, .hv-form, .hv-side) .hv-skaters .hv-player {
       display: contents;
     }
-    .hone-video .hv-skaters .hv-player > :first-child {
+    :is(.hone-video, .hv-form, .hv-side) .hv-skaters .hv-player > :first-child {
       grid-column: 1 / -1;
     }
   }
   @container hv-fixtures (min-width: 38rem) {
-    .hone-video .hv-stack.hv-entry {
+    :is(.hone-video, .hv-form, .hv-side) .hv-stack.hv-entry {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: end;
     }
-    .hone-video .hv-entry:has(.ui-slab) .hv-player {
+    :is(.hone-video, .hv-form, .hv-side) .hv-entry:has(.ui-slab) .hv-player {
       padding-block-end: var(--space-xs);
     }
   }
-  .hone-video .hv-line > h1 {
+  :is(.hone-video, .hv-form, .hv-side) .hv-line > h1 {
     flex: 1 1 4em;
   }
-  .hone-video .hv-line > .icon-button:first-child {
+  :is(.hone-video, .hv-form, .hv-side) .hv-line > .icon-button:first-child {
     margin-inline-start: calc(-1 * var(--space-sm));
   }
-  .hone-video .hv-history > section {
+  :is(.hone-video, .hv-form, .hv-side) .hv-history > section {
     gap: var(--space-sm);
   }
-  .hone-video .hv-rule {
+  :is(.hone-video, .hv-form, .hv-side) .hv-rule {
     border-block-start: 1px solid var(--line);
     padding-block-start: calc(var(--space-sm) + var(--space-xs));
   }
-  .hone-video .hv-rule:has(> :is(.hv-line, .ui-binary):first-child) {
+  :is(.hone-video, .hv-form, .hv-side)
+    .hv-rule:has(> :is(.hv-line, .ui-binary):first-child) {
     padding-block-start: var(--space-xs);
   }
-  .hone-video .hv-meta,
-  .hone-video .hv-kit legend {
+  :is(.hone-video, .hv-form, .hv-side) .hv-meta,
+  :is(.hone-video, .hv-form, .hv-side) .hv-kit legend {
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  .hone-video .hv-venue {
+  :is(.hone-video, .hv-form, .hv-side) .hv-venue {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-sm);
     overflow-wrap: anywhere;
   }
-  .hone-video .hv-venue .rink-place-link {
+  :is(.hone-video, .hv-form, .hv-side) .hv-venue .rink-place-link {
     justify-self: start;
   }
-  .hone-video .hv-issue {
+  :is(.hone-video, .hv-form, .hv-side) .hv-issue {
     color: var(--danger);
   }
-  .hone-video .hv-job .list-row__meta {
+  :is(.hone-video, .hv-form, .hv-side) .hv-job .list-row__meta {
     display: grid;
     gap: var(--space-xs);
   }
-  .hone-video .hv-job-info {
+  :is(.hone-video, .hv-form, .hv-side) .hv-job-info {
     display: flex;
     flex-wrap: wrap;
     column-gap: var(--space);
   }
-  .hone-video .hv-history .list-rows {
+  :is(.hone-video, .hv-form, .hv-side) .hv-history .list-rows {
     margin-inline: calc(-1 * var(--space-sm));
   }
-  .hone-video .hv-history .list-row__end {
+  :is(.hone-video, .hv-form, .hv-side) .hv-history .list-row__end {
     justify-content: space-between;
   }
-  .hone-video .hv-history .list-row__action {
+  :is(.hone-video, .hv-form, .hv-side) .hv-history .list-row__action {
     margin-inline-start: auto;
   }
-  .hone-video .hv-running {
+  :is(.hone-video, .hv-form, .hv-side) .hv-running {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-xs);
   }
-  .hone-video input[type="color"] {
+  :is(.hone-video, .hv-form, .hv-side) input[type="color"] {
     cursor: pointer;
     inline-size: var(--control-height);
   }
-  .hone-video input[data-empty]::-webkit-color-swatch {
+  :is(.hone-video, .hv-form, .hv-side) input[data-empty]::-webkit-color-swatch {
     opacity: 0;
   }
-  .hone-video input[data-empty]::-moz-color-swatch {
+  :is(.hone-video, .hv-form, .hv-side) input[data-empty]::-moz-color-swatch {
     opacity: 0;
   }
-  .hone-video input[data-empty] {
+  :is(.hone-video, .hv-form, .hv-side) input[data-empty] {
     border-style: dashed;
   }
   @container hone-video (min-width: 48rem) {
-    .hone-video .hv-grid {
+    :is(.hone-video, .hv-form, .hv-side) .hv-grid {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       grid-template-areas: "fixtures history";
       align-items: start;
       column-gap: clamp(calc(1.5 * var(--space)), 4cqi, 3.25rem);
     }
-    .hone-video .hv-fixtures {
+    :is(.hone-video, .hv-form, .hv-side) .hv-fixtures {
       grid-area: fixtures;
     }
-    .hone-video .hv-history {
+    :is(.hone-video, .hv-form, .hv-side) .hv-history {
       grid-area: history;
     }
   }
