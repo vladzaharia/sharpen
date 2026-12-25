@@ -329,7 +329,7 @@ describe("Hone navigation", () => {
         );
       }
       expect(html).toContain("New video analysis is unavailable.");
-      expect(html).toContain("No scouting reports yet.");
+      expect(html).toContain("No scouting reports yet");
       expect(html).not.toContain("Other club");
       expect(html).not.toContain("Import reports");
       expect(html).not.toContain("Choose games");

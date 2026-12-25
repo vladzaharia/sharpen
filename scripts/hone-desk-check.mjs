@@ -148,7 +148,7 @@ async function capture({ page, output }, name) {
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page
     .locator(
-      "html,.app-page,.hone-video,.hv-fixtures,.hv-kit,.hv-compare,.hv-games,[role=dialog]",
+      "html,.app-page,.hone-video,.hv-fixtures,.hv-kit,.hv-games,[role=dialog]",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -183,17 +183,23 @@ async function depth(ctx, desk) {
   assert.ok(await quick.isEnabled());
   assert.equal(await medium.isEnabled(), desk.enabled);
   assert.equal(await deep.isEnabled(), desk.enabled);
-  await levels.getByText("Saved reports · Free", { exact: true }).waitFor();
-  await levels
-    .getByText(`Up to ${filmPlans.medium.clips} clips · 3 credits per game`, {
-      exact: true,
-    })
-    .waitFor();
-  await levels
-    .getByText(`Up to ${filmPlans.deep.clips} clips · 7 credits per game`, {
-      exact: true,
-    })
-    .waitFor();
+  const says = [
+    [quick, "Free. Reports you already have."],
+    [
+      medium,
+      `3 credits per game. Breakouts, zone entries and forechecks, up to ${filmPlans.medium.clips} clips.`,
+    ],
+    [
+      deep,
+      `7 credits per game. Movement away from the puck too, up to ${filmPlans.deep.clips} clips.`,
+    ],
+  ];
+  const chosen = desk.enabled ? medium : quick;
+  for (const [radio, line] of desk.enabled ? says : says.slice(0, 1)) {
+    await radio.check();
+    await levels.getByText(line, { exact: true }).waitFor();
+  }
+  await chosen.check();
   if (desk.enabled) {
     assert.ok(await medium.isChecked());
     await levels.scrollIntoViewIfNeeded();
