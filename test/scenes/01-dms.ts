@@ -1,5 +1,5 @@
 import { type Bench, stored } from "./bench";
-import { answers, club, game } from "./club";
+import { answers, club, crests, game } from "./club";
 import type { Scene } from "./scene";
 
 const two = club(
@@ -13,6 +13,7 @@ const two = club(
   }),
   answers({ Hollander: "in", Germaine: "in", Jonesy: "in" }),
   answers({ Hollander: "in", Germaine: "in" }, "hawks"),
+  crests,
 );
 const asked = async (bench: Bench) => {
   await bench.alarm();
