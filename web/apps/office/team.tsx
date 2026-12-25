@@ -145,8 +145,10 @@ export function TeamPane({
       ) : (
         <>
           {/* The sweaters' place, so that nothing below moves when they come. */}
-          <div className="office-team__sweaters">
-            <Sweater side="front" />
+          <div className="office-pane__card office-team__card">
+            <div className="office-team__sweaters">
+              <Sweater side="front" />
+            </div>
           </div>
           <LoadingRows what="the team" />
         </>
@@ -243,7 +245,9 @@ function Team({
   const close = () => setOpen(undefined);
   const { id, name } = data.team;
   const team = manager ? teams?.teams.find((one) => one.id === id) : undefined;
-  const game = useNextGames(manager)?.get(id);
+  const games = useNextGames(manager);
+  const game = games?.get(id);
+  const record = teams?.records?.[id];
   // As the League column of Teams: a manager's read, only for a confirmed link.
   const league = useQuery({ ...fetchLeague(guild), enabled: manager }).data
     ?.teams;
@@ -378,7 +382,6 @@ function Team({
           <Line
             sign={<Sign of="people" />}
             name="Players"
-            end={active.length}
             onClick={() => go("members")}
           />
           {feed && (
@@ -407,23 +410,6 @@ function Team({
                   <div>{body}</div>
                 )
               }
-            />
-          )}
-          {game && (
-            <Line
-              sign={<Sign of="games" />}
-              name={game.opponent || "Practice"}
-              under="Next game"
-              end={gameTime(game.startsAt, data.timeZone)}
-              render={(body) => (
-                <Link
-                  to="/games/$gameId"
-                  params={{ gameId: game.id }}
-                  search={scopedSearch(search, guild)}
-                >
-                  {body}
-                </Link>
-              )}
             />
           )}
           {manager && (
@@ -572,7 +558,6 @@ function Team({
     <OfficePane
       {...SHARED}
       title={name}
-      fact={teams?.records?.[id]}
       onClose={leave}
       className="office-team"
     >
@@ -599,9 +584,42 @@ function Team({
         </section>
       ) : (
         <>
-          <div className="office-team__sweaters">
-            <Sweater side="front" colors={kit?.home} crest={crest} />
-            {kit && <Sweater side="front" colors={kit.away} crest={crest} />}
+          <div className="office-pane__card office-team__card">
+            <div className="office-team__sweaters">
+              <Sweater side="front" colors={kit?.home} crest={crest} />
+              {kit && <Sweater side="front" colors={kit.away} crest={crest} />}
+            </div>
+            <dl>
+              <div>
+                <dt>Players</dt>
+                <dd>{active.length}</dd>
+              </div>
+              {record && (
+                <div>
+                  <dt>Record</dt>
+                  <dd>{record}</dd>
+                </div>
+              )}
+              {games && (
+                <div className="office-team__next">
+                  <dt>Next game</dt>
+                  <dd>
+                    {game ? (
+                      <Link
+                        to="/games/$gameId"
+                        params={{ gameId: game.id }}
+                        search={scopedSearch(search, guild)}
+                      >
+                        <b>{game.opponent || "Practice"}</b>
+                        <small>{gameTime(game.startsAt, data.timeZone)}</small>
+                      </Link>
+                    ) : (
+                      "None"
+                    )}
+                  </dd>
+                </div>
+              )}
+            </dl>
           </div>
           <div data-tour="office-membership">
             <Slab<Tab>

@@ -150,7 +150,7 @@ export function PersonCard({
   facts: readonly { label: string; value: ReactNode }[];
 }) {
   return (
-    <div className="office-person-pane__card">
+    <div className="office-pane__card office-person-pane__card">
       {/* Always drawn: without a number the back carries the name alone, and
           the head keeps its height while the facts are read. */}
       <Sweater

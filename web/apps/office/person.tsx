@@ -574,10 +574,6 @@ export function PersonPane({
     reset();
     setTask(next);
   });
-  const facts = [
-    ...(row.positions ? [{ label: "Plays", value: row.positions }] : []),
-    ...hollowFacts(person).filter((fact) => fact.label === "Hollow"),
-  ];
   const badges: BadgeState[] = row.suspended
     ? ["suspended"]
     : row.likely
@@ -590,6 +586,26 @@ export function PersonPane({
         ? statusWord(row)
         : STATE_WORDS[state]
       : null;
+  const facts = [
+    { label: "Team", value: membership || "None" },
+    ...(row.positions ? [{ label: "Plays", value: row.positions }] : []),
+    ...(said || badges.length > 0
+      ? [
+          {
+            label: "Status",
+            value: (
+              <>
+                {said?.word}
+                {badges.map((state) => (
+                  <StatusBadge key={state} status={state} />
+                ))}
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...hollowFacts(person).filter((fact) => fact.label === "Hollow"),
+  ];
   const skating = person.sharpening && rows.skates.length > 0;
   const part = chosenPart === "skates" && !skating ? "team" : chosenPart;
   const claim = row.suggestions.some((s) => s.claim);
@@ -606,7 +622,6 @@ export function PersonPane({
       sign: clubSign(s.teamId, s.leagueTeam),
       name: leagueIdentity(row, s) || chipText(s),
       under: [reasons(s.evidence)],
-      end: s.claim ? STATE_WORDS.waiting.word : undefined,
     },
     ...(s.holder
       ? [
@@ -749,9 +764,6 @@ export function PersonPane({
   const teamRows: PaneRow[] = [
     ...letterRows,
     ...rows.identity,
-    ...(row.positions
-      ? [{ key: "positions", name: "Positions", end: row.positions }]
-      : []),
     ...(personId && (row.status === "not-on-league" || row.keep)
       ? [
           {
@@ -870,7 +882,6 @@ export function PersonPane({
     <>
       <OfficePane
         title={claim ? `${name} wants in` : name}
-        fact={membership || "No team"}
         onClose={onClose}
         busy={busy}
         unsaved={false}
@@ -900,14 +911,6 @@ export function PersonPane({
           letter={letterOf(ranks.teams)}
           facts={facts}
         />
-        {(said || badges.length > 0) && (
-          <p className="office-person-pane__badges">
-            {said && <span>{said.word}</span>}
-            {badges.map((state) => (
-              <StatusBadge key={state} status={state} />
-            ))}
-          </p>
-        )}
         {personId && row.teams[0] && (row.suspended || row.likely) && (
           <PaneRows
             label={SUSPENSIONS}
@@ -1168,7 +1171,6 @@ export function ProfilePane({
   return (
     <OfficePane
       title={name}
-      fact={profile ? team || (manager ? "No team" : undefined) : undefined}
       onClose={onClose}
       className="office-person-pane"
       footer={
@@ -1198,7 +1200,12 @@ export function ProfilePane({
           <PersonCard
             name={name}
             number={profile.person.number}
-            facts={hollowFacts(person)}
+            facts={[
+              ...(team || manager
+                ? [{ label: "Team", value: team || "None" }]
+                : []),
+              ...hollowFacts(person),
+            ]}
           />
           <PaneRows label="Profile" rows={[...rows.identity, ...rows.skates]} />
           <LabelsRow person={person} />
