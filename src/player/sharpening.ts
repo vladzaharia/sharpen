@@ -94,9 +94,10 @@ function gameOfOffer(ctx: PlayerCtx, sessionId: string): SharpeningGame | null {
       opponent_team_logo: string | null;
       team_color: string;
       opponent_color: string | null;
+      rink: string;
     }>(
       `SELECT games.id, games.team_id, teams.name AS team_name, games.opponent, games.kind, games.provider, games.league_ref,
-              games.season_ref, games.opponent_ref, teams.logo_emoji_id AS team_logo,
+              games.season_ref, games.opponent_ref, games.rink, teams.logo_emoji_id AS team_logo,
               teams.label_color AS team_color, opponents.label_color AS opponent_color,
               opponents.logo_emoji_id AS opponent_team_logo
        FROM sharpen_offers o JOIN games ON games.id = o.game_id JOIN teams ON teams.id = games.team_id
@@ -123,6 +124,7 @@ function gameOfOffer(ctx: PlayerCtx, sessionId: string): SharpeningGame | null {
       kind: row.kind,
       opponent: row.opponent ?? "",
     }),
+    ...(row.rink.trim() ? { rink: row.rink.trim() } : {}),
   };
 }
 
@@ -188,8 +190,10 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
   for (const config of configs) {
     const own = mine.get(config.id);
     const step = slotSeconds(config);
-    if (own && !own.completed_at && workOpen(config, now))
+    if (own && !own.completed_at && workOpen(config, now)) {
+      const rink = gameOfOffer(ctx, config.id)?.rink;
       reservations.push({
+        ...(rink ? { rink } : {}),
         sessionId: config.id,
         description: config.description,
         startsAt: config.startsAt,
@@ -201,6 +205,7 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
         canChange: phase(config, now) !== "closed",
         canCancel: now < (config.cancellationCloseAt ?? config.startsAt),
       });
+    }
     if (config.startsAt <= now) continue;
     // Only what Discord's list shows: posted, active and in a channel the viewer can see.
     if (!sessionListed(posts.get(config.id), config.channelId, viewable))
@@ -244,15 +249,13 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
       actorId,
     )
     .toArray()
-    .map(
-      (row): SharpeningRequest => ({
-        hollowId: row.hollow_id,
-        hollow: hollowSize(row.hollow_id),
-        note: row.note,
-        // Stored in milliseconds, shown in seconds like every other time here.
-        createdAt: Math.floor(row.created_at / 1000),
-      }),
-    );
+    .map((row): SharpeningRequest => ({
+      hollowId: row.hollow_id,
+      hollow: hollowSize(row.hollow_id),
+      note: row.note,
+      // Stored in milliseconds, shown in seconds like every other time here.
+      createdAt: Math.floor(row.created_at / 1000),
+    }));
   const history = sql
     .exec<{
       session_id: string;
@@ -274,23 +277,27 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
       actorId,
     )
     .toArray()
-    .map(
-      (row): SharpeningHistoryRow => ({
-        sessionId: row.session_id,
-        description: row.description,
-        at: Math.floor(row.created_at / 1000),
-        hollowId: row.hollow_id,
-        hollow: hollowSize(row.hollow_id),
-        outcome: row.kind === "completed" ? "sharpened" : "not-sharpened",
-        ...(row.kind === "completed" && row.pairs && row.pairs > 1
-          ? { pairs: row.pairs }
-          : {}),
-        passes:
-          row.kind === "completed" && row.cycles
-            ? Math.round(row.cycles)
-            : null,
-      }),
-    );
+    .map((row): SharpeningHistoryRow => ({
+      sessionId: row.session_id,
+      description: row.description,
+      at: Math.floor(row.created_at / 1000),
+      hollowId: row.hollow_id,
+      hollow: hollowSize(row.hollow_id),
+      outcome: row.kind === "completed" ? "sharpened" : "not-sharpened",
+      ...(row.kind === "completed" && row.pairs && row.pairs > 1
+        ? { pairs: row.pairs }
+        : {}),
+      passes:
+        row.kind === "completed" && row.cycles ? Math.round(row.cycles) : null,
+    }));
+  // By the signed-in person alone: no code and nobody else's sticker is read.
+  const stickers = sql
+    .exec<{ label: string }>(
+      "SELECT label FROM skate_labels WHERE profile_id = ? AND revoked_at IS NULL ORDER BY created_at, code",
+      actorId,
+    )
+    .toArray()
+    .map(({ label }) => label);
   return {
     viewer: { discordId: actorId },
     registered: Boolean(profile?.registered_at),
@@ -305,6 +312,7 @@ export function sharpeningView(ctx: PlayerCtx): PlayerSharpening {
     reservations,
     requests,
     history: history.slice(0, 200),
+    stickers,
     ...(history.length > 200 ? { historyTruncated: true } : {}),
     timeZone: ctx.zone,
     now,
