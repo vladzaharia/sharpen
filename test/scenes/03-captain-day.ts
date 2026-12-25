@@ -35,20 +35,25 @@ const listed = async (bench: Bench) => {
     }
   });
 };
-/** The newest message that reads so, whoever it is for. */
-const last = (bench: Bench, words: RegExp) =>
+/** The newest list, whoever it is for; `sent` leaves out an older one brought up to date. */
+const last = (bench: Bench, sent: boolean) =>
   [...bench.out]
     .reverse()
-    .find((out) => words.test(JSON.stringify(out.message))) as Out;
+    .find(
+      (out) =>
+        !(sent && out.edited) &&
+        JSON.stringify(out.message).includes("### Ice Owls: "),
+    ) as Out;
 const scene = (
   title: string,
   act: (bench: Bench) => Promise<unknown>,
+  sent = false,
 ): Scene => ({
   page: "03",
   title,
   ...stored(listed, async (bench) => {
     await act(bench);
-    return last(bench, /Ice Owls: /);
+    return last(bench, sent);
   }),
 });
 const monday = async (bench: Bench) => {
@@ -63,14 +68,19 @@ export default [
     await bench.press("Ask Gaffney", "Hollander");
     await bench.alarm();
   }),
-  scene("Tuesday, only what is new", async (bench) => {
-    await monday(bench);
-    await bench.press("Ask Gaffney", "Hollander");
-    bench.at("2026-12-15T12:00");
-    await bench.alarm();
-  }),
+  scene(
+    "Tuesday, only what is new",
+    async (bench) => {
+      await monday(bench);
+      await bench.press("Ask Gaffney", "Hollander");
+      bench.at("2026-12-15T12:00");
+      await bench.alarm();
+    },
+    true,
+  ),
   scene("The day of the game, only if something is open", async (bench) => {
     bench.at("2026-12-17T12:00");
-    await bench.alarm();
+    // The reminders of the whole week are due as well, and go out first.
+    await bench.alarm(4);
   }),
 ] satisfies Scene[];

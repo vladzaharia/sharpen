@@ -410,7 +410,10 @@ function view(core: Core, row: Row, now: number) {
         label: `Stop asking ${stop.who}`,
       }),
     ),
-    press("open", link(game), { label: "Lineup" }),
+    // Not twice: a line may be the way to the lineup itself.
+    items.some((item) => item.label === "Lineup")
+      ? press("open", webUrl("/", guildId), { label: "Open Sharpen" })
+      : press("open", link(game), { label: "Lineup" }),
   ] as unknown as Buttons;
   const note = notes.length
     ? `${textEmoji("complete")} ${notes.join(". ")}`

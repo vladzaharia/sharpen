@@ -120,4 +120,11 @@ describe("the Captain's list of what is open", () => {
     await made.alarm();
     expect(lists(made)).toHaveLength(0);
   });
+
+  it("goes out at noon of a game that has something open", async () => {
+    const made = await listed();
+    made.at("2026-12-17T12:00");
+    await made.alarm(4);
+    expect(JSON.stringify(lists(made))).toContain("open for tonight");
+  });
 });
