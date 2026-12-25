@@ -858,6 +858,7 @@ describe("suspension messages under a second press or a change", () => {
         key: "appeal:s1",
         title: "Due",
         lines: [],
+        mention: false,
         now: nowSeconds(),
       });
       return alertRef(id);
