@@ -335,7 +335,7 @@ class FormTests(unittest.TestCase):
             self.assertIsNone(record.show(3, 59.9))
             self.assertIsNone(record.show(3, 60.0))
             self.assertIsNotNone(record.judge(3, 80, "him"))
-            self.assertEqual(read["paths"][0][0], [1, "unknown", 0, None, 0, 0, 1198])
+            self.assertEqual(read["paths"][0][0], [1, "skater", 40, None, 0, 0, 1198])
             # Two minutes of twelve: 75 minutes of as many stay under 4 MB.
             size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
             self.assertLess(size * 75 / 2, 4 * 1024 * 1024)
