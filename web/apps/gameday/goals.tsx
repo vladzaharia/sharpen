@@ -1,10 +1,8 @@
 import { type ReactNode, useRef, useState } from "react";
 import {
   Board,
-  ListRow,
   move,
   Plate,
-  RowList,
   type Score,
   toast,
 } from "../../../packages/ui/src";
@@ -18,6 +16,7 @@ import { Button } from "../../ui";
 import { Queue } from "./bench";
 import { firstName } from "./day/words";
 import type { ScreenProps } from "./frame";
+import { ScoreBoard, Scorers } from "./game/scorers";
 import { useSendInOrder } from "./lineup-send";
 import {
   countedRows,
@@ -74,36 +73,16 @@ export function GoalsBody({
   return (
     <>
       <Queue props={props} />
-      <RowList
-        label="Goals"
-        cells={{ lead: true, fact: rows.some(({ fact }) => fact) }}
-      >
-        {rows.map((row, index) => (
-          <ListRow
-            // biome-ignore lint/suspicious/noArrayIndexKey: a goal is its place in the order
-            key={index}
-            item={index}
-            lead={
-              <Plate
-                number={row.number}
-                state={row.name ? undefined : "open"}
-              />
-            }
-            name={row.name ?? goalName(index)}
-            meta={row.meta || undefined}
-            fact={row.fact}
-            open={
-              naming ? (
-                <button
-                  type="button"
-                  disabled={!online}
-                  onClick={() => setAt(index)}
-                />
-              ) : undefined
-            }
-          />
-        ))}
-      </RowList>
+      <div className="rally-scorers__pair">
+        {score && <ScoreBoard props={props} score={score} />}
+        <Scorers
+          label="Goals"
+          rows={rows}
+          colors={colors}
+          disabled={!online}
+          onPick={naming ? setAt : undefined}
+        />
+      </div>
       <div className="rally-roll__foot rally-roll__foot--beside rally-roll__foot--choose">
         {naming && (
           <div className="rally-roll__row rally-wrap-up__choose">

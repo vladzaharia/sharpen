@@ -55,6 +55,7 @@
   .rally-game__lineup,
   .rally-game__ice,
   .rally-game__night,
+  .rally-game__final,
   .rally-game__told,
   .rally-game__came {
     display: grid;
@@ -97,6 +98,7 @@
     margin-inline-start: auto;
   }
   .rally-game__night,
+  .rally-game__final,
   .rally-game__told {
     gap: 18px;
   }
@@ -490,8 +492,8 @@
     .rally-game__ice {
       gap: 16px;
     }
-    .rally-game__night:has(> .rally-game__mvp) {
-      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    .rally-game__night:has(> .rally-game__final) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 40px;
     }
     .rally-game__mvp > .ui-sweater {
