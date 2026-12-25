@@ -944,10 +944,9 @@ try {
       const cells = await row.getByRole("cell").allTextContents();
       assert.match(
         cells[3].trim(),
-        /^(#\S.*|Posts .+|Post failed|Retrying|Cancelled)$/,
+        /^(#\S.*|Posts .+|Post failed|Retrying)$/,
       );
-      if (cells[3].trim() !== "Cancelled")
-        assert.match(cells[4].trim(), /^\d+ of \d+ booked$/);
+      assert.match(cells[4].trim(), /^\d+ of \d+ booked$/);
     }
     // The chosen session stands beside the list, or in a sheet where it is narrow.
     const side = (title) =>
@@ -1022,6 +1021,10 @@ try {
       0,
     );
     await dismissSession();
+    // What was sharpened stands under its own chip.
+    const chip = (name) =>
+      page.getByRole("button", { name: new RegExp(`^${name} \\d+$`) }).click();
+    await chip("Past");
     const closed = sessionRows.filter({ hasText: "Tuesday game" });
     await openSession(closed, "Tuesday game");
     await detail.getByRole("link", { name: "Open session" }).waitFor();
@@ -1036,6 +1039,7 @@ try {
     await screenshot("session-complete");
     await dismissSession();
     await screenshot("sessions");
+    await chip("Coming up");
     await openSession(
       sessionRows.filter({ hasText: "Sunday team game" }),
       "Sunday team game",

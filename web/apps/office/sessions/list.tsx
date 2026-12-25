@@ -396,7 +396,8 @@ export function SessionList({ data }: { data: Dashboard }) {
         on && (
           <div className="office-sessions__head">
             {tools}
-            {!whole && schedule(true)}
+            {/* A side has its own lime button: one in view. */}
+            {!whole && schedule(!chosen && !change)}
           </div>
         )
       }
