@@ -1054,6 +1054,10 @@ export function accessError(
   // The way that was being signed in with, so that it is the one named and offered again.
   const method =
     SIGN_IN_METHODS.find((each) => each.id === methodId) ?? DISCORD_METHOD;
+  const docs =
+    kind === "missing" &&
+    origin !== undefined &&
+    hostRole(new URL(origin).hostname) === "docs";
   if (kind === "missing" || kind === "expired")
     return scenePage({
       title: kind === "missing" ? "Page not found" : "Sign in again",
@@ -1065,10 +1069,13 @@ export function accessError(
       words: SCENES[kind],
       acts:
         (kind === "missing"
-          ? sceneLink(
-              origin ? publicUrl("/", origin) : "/",
-              SCENES.missing.action,
-            )
+          ? // Somebody lost among the guides goes back to them first.
+            docs
+            ? sceneLink(publicUrl("/docs", origin), "Guides")
+            : sceneLink(
+                origin ? publicUrl("/", origin) : "/",
+                SCENES.missing.action,
+              )
           : // The pages' Discord button: Discord's own mark and colour.
             sceneLink(
               login(next),
@@ -1076,10 +1083,8 @@ export function accessError(
               " er__btn--discord",
             )) +
         moreActs(
-          (kind === "missing" &&
-          origin &&
-          hostRole(new URL(origin).hostname) === "docs"
-            ? `<a href="${escapeHtml(publicUrl("/docs", origin))}">Guides</a>`
+          (docs
+            ? `<a href="${escapeHtml(publicUrl("/", origin))}">${SCENES.missing.action}</a>`
             : "") + signOutForm(signOutToken),
         ),
     });
@@ -1189,10 +1194,12 @@ export function barePage(
   status: number,
   origin: string,
   token?: string,
+  appearance?: Appearance,
 ) {
   if (kind === "stale")
     return scenePage({
       title: PAGE_OUT_OF_DATE,
+      ...appearance,
       status,
       scene: "expired",
       words: SCENES.expired,

@@ -8,6 +8,7 @@ import {
   validOrigin,
 } from "../auth";
 import { ACCESS_ERRORS } from "../copy";
+import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { hostMode, hostRole } from "../hosts";
 import { bodyText } from "../request-body";
@@ -36,7 +37,13 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
     token?: string,
   ) =>
     postedForm(request)
-      ? barePage(kind, status, new URL(request.url).origin, token)
+      ? barePage(
+          kind,
+          status,
+          new URL(request.url).origin,
+          token,
+          readAppearance(request),
+        )
       : new Response(text, { status });
   const invalid = () => refusal("stale", ACCESS_ERRORS.stale, 403);
   if (!validOrigin(request, env)) return invalid();

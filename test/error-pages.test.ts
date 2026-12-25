@@ -1,5 +1,6 @@
 import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { readWorn } from "../src/core/theme";
 import {
   accessError,
   barePage,
@@ -11,6 +12,7 @@ import {
 
 const ORIGIN = "https://sharpen.here";
 const request = new Request(`${ORIGIN}/`);
+const browser = { Accept: "text/html", "Sec-Fetch-Mode": "navigate" };
 const signIn = (step: Parameters<typeof signInPage>[4]) =>
   signInPage("/apps/player", undefined, ORIGIN, undefined, step);
 
@@ -115,14 +117,69 @@ describe("error pages", () => {
     }
   });
 
+  it("wears the day's theme on every page that answers a request", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.UTC(2026, 11, 24, 20));
+    try {
+      const theme = { theme: readWorn(request) };
+      const answers = [
+        await SELF.fetch(`${ORIGIN}/nowhere`, { headers: browser }),
+        await SELF.fetch("https://auth.sharpen.here/auth/email?token=gone", {
+          headers: browser,
+        }),
+        // A sign-out from somewhere else is refused as out of date.
+        await SELF.fetch("https://auth.sharpen.here/auth/logout", {
+          method: "POST",
+          headers: {
+            Accept: "text/html",
+            "Content-Type": "application/x-www-form-urlencoded",
+            Origin: "https://elsewhere.example",
+          },
+          body: "csrf=x",
+        }),
+        updatePage(request, "player"),
+        signInPage("/apps/player", undefined, ORIGIN, theme.theme, {
+          kind: "email",
+          error: "limited",
+        }),
+        errorPage(ORIGIN, theme),
+      ];
+      expect(answers.map((each) => each.status)).toEqual([
+        404, 400, 403, 426, 429, 500,
+      ]);
+      for (const answer of answers) {
+        const html = await answer.text();
+        expect(html).toContain('data-worn="holidays"');
+        expect(html).toMatch(
+          /href="\/assets\/theme-holidays-\w+\.css" data-theme-sheet/,
+        );
+      }
+      // Without a request to read, the page is plain.
+      const plain = await errorPage(ORIGIN).text();
+      expect(plain).not.toContain("data-worn");
+      expect(plain).not.toContain("data-theme-sheet");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leads a lost reader of the guides back to them, then to My apps", async () => {
+    const html = await (
+      await SELF.fetch("https://guides.sharpen.here/docs/nowhere", {
+        headers: browser,
+      })
+    ).text();
+    expect(html).toContain(
+      '<a class="er__btn" href="https://guides.sharpen.here/">Guides</a><div class="er__more"><a href="https://sharpen.here/">My apps</a>',
+    );
+  });
+
   it.each([
     [`${ORIGIN}/nowhere`, 404],
     ["https://guides.sharpen.here/docs/nowhere", 404],
     ["https://auth.sharpen.here/auth/email?token=gone", 400],
   ])("answers %s under the strict policy", async (url, status) => {
-    const response = await SELF.fetch(url, {
-      headers: { Accept: "text/html", "Sec-Fetch-Mode": "navigate" },
-    });
+    const response = await SELF.fetch(url, { headers: browser });
     expect(response.status).toBe(status);
     const policy = response.headers.get("Content-Security-Policy") ?? "";
     expect(policy).toContain("script-src 'self'");
