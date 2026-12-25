@@ -1106,6 +1106,25 @@ export const DUTY_NAMES = {
   laundry: "Laundry",
   scorekeeper: "Scorekeeper",
 } as const;
+export const dutyWords = {
+  head: (when: string) => `Duties ${when}`,
+  nobody: (duty: string, when: string) => `Nobody has the ${duty} ${when}`,
+  who: {
+    beer: "Who brings the beer?",
+    pucks: "Who brings the pucks?",
+    water: "Who brings the water?",
+    snacks: "Who brings the snacks?",
+    laundry: "Who does the laundry?",
+    scorekeeper: "Who keeps score?",
+  },
+  change: (duties: string[]) =>
+    duties.length > 2 ? "Change another duty" : `Change ${duties.join(" or ")}`,
+  never: "Has not had it this season",
+  last: (when: string) => `Last on ${when}`,
+  open: "Open",
+  set: (duty: string) => `${duty} set`,
+  left: (duty: string) => `${duty} left open`,
+};
 export const WAITLIST = "Waitlist";
 export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";

@@ -9,8 +9,6 @@ import {
   ANSWERS_CLOSED,
   CA_ONLY,
   counted,
-  DUTY_NAMES,
-  DUTY_SKIPPED,
   GAME_ADDED,
   GAME_CANCEL_TELLS,
   GAME_DAY,
@@ -32,6 +30,7 @@ import {
   resultAction,
   SYNC_NOW,
   TEAM_SETTINGS_ON_DASHBOARD,
+  WAITLIST,
   WRITE_REFUSAL,
 } from "../copy";
 import { runMutation } from "../core/ledger";
@@ -52,6 +51,7 @@ import type { Message, MessageRows } from "../protocol";
 import { DEFAULT_TIMEZONE, zoneName } from "../zones";
 import { ANSWERS, answerCounts, noReply, shownAnswers } from "./availability";
 import { answerFor, playerView, remindAll, rollView } from "./captain/answers";
+import { DUTY_HANDLERS, openDuties } from "./captain/duties";
 import { lineHandlers, openLines } from "./captain/lineup";
 import { parts, picked } from "./captain/part";
 import {
@@ -68,15 +68,8 @@ import {
 } from "./card";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
-import {
-  DUTIES,
-  type Duty,
-  dutiesOn,
-  gameDuties,
-  skippedDuties,
-} from "./duties";
-import { applyDutyPick, dutyVersion, dutyWord } from "./duties-discord";
-import { type IssuesError } from "./eligibility";
+import { DUTIES, type Duty } from "./duties";
+import type { IssuesError } from "./eligibility";
 import { captainSeat, standing } from "./game-discord";
 import {
   applyGamedayOp,
@@ -115,7 +108,6 @@ import {
   benchCount,
   moveIn,
   moveWaiter,
-  seated,
   seatFull,
   seatOf,
   toWaitlist,
@@ -354,7 +346,10 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
     lines,
     keepOrder([
       ...(captainSeat(context, game.team_id)
-        ? [parts(game, "game"), ...gameExtrasRows(context.core, game.id)]
+        ? [
+            parts(context.core.storage.sql, game, "game"),
+            ...gameExtrasRows(context.core, game.id),
+          ]
         : []),
       ...(captainSeat(context, game.team_id) && game.status === "scheduled"
         ? [
@@ -465,7 +460,7 @@ function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
         ]),
   ];
   const out: MessageRows = [
-    parts(game, "after"),
+    parts(context.core.storage.sql, game, "after"),
     ...gameExtrasRows(context.core, game.id),
     ...(actions.length ? [{ type: 1 as const, components: actions }] : []),
   ];
@@ -644,7 +639,6 @@ const seatId = (
 ) => customId(`tm:game:${gameId}:${action}:${personId}.${version}`);
 const SEAT_CHANGED = "Answers changed";
 const SEAT_NOUN = { skater: "Skaters", goalie: "Goalies" } as const;
-const OPEN_DUTY = "open";
 
 type SeatRow = {
   status: string;
@@ -661,22 +655,12 @@ const seatRow = (sql: Sql, gameId: string, personId: string) =>
     )
     .toArray()[0];
 
-/** The pick of the Answers tab for the waitlist and duties: a waiting player, a player over the maximum, or a duty. */
+/** The pick of the roll for the waitlist: a waiting player, or a player over the maximum. */
 function seatSelect(context: TeamContext, game: CardGame) {
   if (!captainSeat(context, game.team_id)) return undefined;
   const sql = context.core.storage.sql;
-  const who = whoIsIn(sql, game.id, "");
-  const skipped = skippedDuties(sql, game.id);
-  const duties = dutiesOn(sql, game.team_id).map((duty) => ({
-    label: `${DUTY_NAMES[duty]} duty`,
-    value: `d:${duty}`,
-    emoji: componentEmoji(`duty_${duty}`),
-    description: skipped.includes(duty)
-      ? DUTY_SKIPPED
-      : (who.duties.find((d) => d.duty === duty)?.name ?? "Open"),
-  }));
-  const players = who.groups
-    .filter((group) => !["maybe", "none", "out"].includes(group.key))
+  const players = whoIsIn(sql, game.id, "")
+    .groups.filter((group) => !["maybe", "none", "out"].includes(group.key))
     .flatMap(({ key, rows }) =>
       key === "waitlist" || key === "goalieWaitlist"
         ? rows.map((row) => ({
@@ -692,16 +676,15 @@ function seatSelect(context: TeamContext, game: CardGame) {
             }))
           : [],
     );
-  const options = [...players.slice(0, MAX_OPTIONS - duties.length), ...duties];
-  if (!options.length) return undefined;
+  if (!players.length) return undefined;
   return {
     type: 1 as const,
     components: [
       {
         type: 3 as const,
         custom_id: `tm:game:${game.id}:seat`,
-        placeholder: "Waitlist and duties",
-        options,
+        placeholder: WAITLIST,
+        options: players.slice(0, MAX_OPTIONS),
       },
     ],
   };
@@ -790,62 +773,6 @@ function seatPanel(
   return richMessage(title, lines, keepOrder(out), [], GREY);
 }
 
-/** One duty: who holds it, with a pick of the players who hold a seat, or Open. The version it was shown at rides in each value. */
-function dutyPanel(
-  context: TeamContext,
-  game: CardGame,
-  duty: Duty,
-  panel: Panel = {},
-) {
-  const sql = context.core.storage.sql;
-  const { title, status } = header(context.core, game, true);
-  const lines = [status];
-  if (panel.notice) lines.push(panel.notice);
-  const holder = gameDuties(sql, game.id).find(
-    (row) => row.duty === duty,
-  )?.personId;
-  const version = dutyVersion(sql, game.id, duty);
-  const skipped = skippedDuties(sql, game.id).includes(duty);
-  const label = names(sql, [...seated(sql, game.id)], game.team_id);
-  const players = [...label]
-    .sort((a, b) => a[1].label.localeCompare(b[1].label))
-    .slice(0, MAX_OPTIONS - 1);
-  lines.push(
-    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder], game.team_id).get(holder)?.text ?? "Player") : skipped ? DUTY_SKIPPED : "Open"}`,
-  );
-  return richMessage(
-    title,
-    lines,
-    keepOrder([
-      {
-        type: 1,
-        components: [
-          {
-            type: 3,
-            custom_id: customId(`tm:game:${game.id}:set-duty:${duty}`),
-            placeholder: "Set duty",
-            options: [
-              {
-                label: "Open",
-                value: `${OPEN_DUTY}.${version}`,
-                default: !holder && !skipped,
-              },
-              ...players.map(([id, name]) => ({
-                label: name.label.slice(0, 100),
-                value: `${id}.${version}`,
-                default: id === holder,
-              })),
-            ],
-          },
-        ],
-      },
-      { type: 1, components: [button(game.id, "back", "Back")] },
-    ]),
-    [],
-    GREY,
-  );
-}
-
 const pickSeat: TeamHandler = (context) => {
   const checked = allowed(context, context.target.subject);
   if ("error" in checked) return checked.error;
@@ -855,7 +782,7 @@ const pickSeat: TeamHandler = (context) => {
     value.startsWith("d:") &&
     (DUTIES as readonly string[]).includes(value.slice(2))
   )
-    return update(dutyPanel(context, checked.game, value.slice(2) as Duty));
+    return openDuties(value.slice(2) as Duty)(context);
   if (value.startsWith("p:"))
     return update(seatPanel(context, checked.game, value.slice(2)));
   return update(rollView(context, checked.game, { seats: seatSelect }));
@@ -936,49 +863,6 @@ const moveWaiterHandler = (by: -1 | 1) =>
     moveWaiter(context.core.storage.sql, who, game.id, personId, by, now);
     return by === -1 ? "Moved up" : "Moved down";
   });
-/** Set duty: `tm:game:<gameId>:set-duty:<duty>` with the picked player, or Open, and the version shown; a duty that changed since is told, never applied. */
-const setDutyHandler: TeamHandler = (context) =>
-  runMutation(
-    context.core.storage,
-    "mutations",
-    `tm-int:${context.i.id}`,
-    () => {
-      const checked = allowed(context, context.target.subject);
-      if ("error" in checked) return checked.error;
-      const { game, seat } = checked;
-      const duty = context.target.arg ?? "";
-      if (!(DUTIES as readonly string[]).includes(duty))
-        return update(rollView(context, game, { seats: seatSelect }));
-      const picked =
-        (context.i.data as { values?: string[] } | undefined)?.values?.[0] ??
-        "";
-      try {
-        applyDutyPick(
-          context.core.storage.sql,
-          seat.who,
-          game.id,
-          duty as Duty,
-          picked,
-          nowSeconds(),
-        );
-      } catch (error) {
-        if (!(error instanceof InputError)) throw error;
-        return update(
-          dutyPanel(context, game, duty as Duty, {
-            notice: escapeMarkdown(error.message),
-          }),
-        );
-      }
-      return update(
-        dutyPanel(context, game, duty as Duty, {
-          notice: picked.startsWith(`${OPEN_DUTY}.`)
-            ? `${DUTY_NAMES[duty as Duty]} left open`
-            : `${DUTY_NAMES[duty as Duty]} set`,
-        }),
-      );
-    },
-  );
-
 const tabHandler =
   (tab: Tab): TeamHandler =>
   (context) => {
@@ -1946,6 +1830,7 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...lineHandlers(noLines),
   part: (context) => {
     const chosen = picked(context);
+    if (chosen === "duties") return openDuties()(context);
     return chosen === "lines"
       ? openLines(noLines)(context)
       : tabHandler(
@@ -1960,7 +1845,7 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "to-waitlist": toWaitlistHandler,
   "move-up": moveWaiterHandler(-1),
   "move-down": moveWaiterHandler(1),
-  "set-duty": setDutyHandler,
+  ...DUTY_HANDLERS,
   settings: settingsMoved,
   "settings-submit": settingsMoved,
 };

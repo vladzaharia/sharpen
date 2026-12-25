@@ -9,16 +9,18 @@ import type { Message } from "../../protocol";
 import { type CardGame, GAME_SQL, rankRoles } from "../card";
 import type { TeamContext } from "../discord";
 import { refusalRows } from "../dm";
+import { dutiesOn } from "../duties";
 import { captainSeat, type standing } from "../game-discord";
 import { gameWho, mayWrite, type Who } from "../games";
 import { dayClock } from "../ticket/times";
 
-export const PARTS = ["roll", "lines", "after", "game"] as const;
+export const PARTS = ["roll", "lines", "duties", "after", "game"] as const;
 export type GamePart = (typeof PARTS)[number];
 
 const WORDS: Record<GamePart, string> = {
   roll: "Who's in",
   lines: "Lines",
+  duties: "Duties",
   after: "After the game",
   game: "Game",
 };
@@ -73,13 +75,15 @@ export function allowed(context: TeamContext, gameId: string): Allowed {
 }
 
 /** The list under a game: its parts, the shown one kept. */
-export const parts = (game: CardGame, on: GamePart) =>
+export const parts = (sql: SqlStorage, game: CardGame, on: GamePart) =>
   pick(
     gid(game.id, "part"),
     WORDS[on],
-    PARTS.filter((part) => part !== "lines" || game.lineup_enabled !== 0).map(
-      (value) => ({ value, label: WORDS[value] }),
-    ),
+    PARTS.filter(
+      (part) =>
+        (part !== "lines" || game.lineup_enabled !== 0) &&
+        (part !== "duties" || dutiesOn(sql, game.team_id).length > 0),
+    ).map((value) => ({ value, label: WORDS[value] })),
     on,
   );
 
@@ -92,7 +96,7 @@ export const partView = (
 ): Message =>
   view({
     done: given.done,
-    body: [...given.body, parts(game, on)],
+    body: [...given.body, parts(context.core.storage.sql, game, on)],
     ways: under(context, "everything"),
   });
 
