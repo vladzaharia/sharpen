@@ -1252,10 +1252,9 @@ try {
               `${size} ${state}: ${side} crest`,
             );
           assert.equal(
-            await (
-              score
-                ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
-                : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
+            await (score
+              ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
+              : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
             ).count(),
             1,
             `${size} ${state}: time or score`,
