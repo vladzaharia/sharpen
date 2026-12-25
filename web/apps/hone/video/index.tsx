@@ -121,8 +121,10 @@ function Workspace({
   const rest = desk && (
     <div className="hone-desk hv-side" data-beside={wide || undefined}>
       <Allowances usage={desk.options} />
-      <ReplayColors data={data} save={save} busy={busy} fallback={heading} />
-      <History desk={desk} />
+      <div className="hv-stack hv-history">
+        <ReplayColors data={data} save={save} busy={busy} fallback={heading} />
+        <History desk={desk} />
+      </div>
       <Actions>
         <Action sign={<RotateCw />} disabled={refreshing} onClick={reload}>
           Refresh
