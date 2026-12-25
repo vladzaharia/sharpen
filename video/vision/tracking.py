@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import cv2 as cv
 import numpy as np
 
-from . import contacts, impressions, panorama, sweater
+from . import contacts, impressions, numbers, panorama, sweater
 from .detection import Detector, Player, Point, dark_points, motion
 from .digits import Reader
 from .jersey import Palette
@@ -234,6 +234,8 @@ def scan(
         and source.angle == "rink"
         and detector.net is not None
     )
+    reading = numbers.reader() if direct or replay is not None else None
+    read_at = -math.inf
     extra = None
     if direct and replay is None:
         try:
@@ -271,19 +273,26 @@ def scan(
                     posts = Uprights()
                 puck.previous.clear()
                 top = panorama.Top()
+            seen = panorama.Proposals()
+            # A review asks for numbers once a second, not at every look.
+            due = cut or source.observed_at(pts) - read_at >= numbers.REVIEW - 1e-6
+            if due:
+                read_at = source.observed_at(pts)
             if replay is not None:
                 players, candidates, marks = contacts.collect(
-                    detector, native, image, colors, posts, ms, top
+                    detector, native, image, colors, posts, ms, top, seen
                 )
+                replay.beyond = seen.clipped
                 raw = replay.add(native, gray, marks, candidates, source.observed_at(pts), cut)
                 if direct:
                     single = [p for p in candidates if not p.shared]
                     boxes = {p.native_box for p in candidates if p.native_box is not None}
                     boxes.update(c.box for c in marks)
-                    impressions.attach(native, single, raw, list(boxes))
+                    boxes.update(seen.clipped)
+                    impressions.attach(native, single, raw, list(boxes), due)
             else:
                 players = (
-                    panorama.players(detector, native, image, colors, top)
+                    panorama.players(detector, native, image, colors, top, proposals=seen)
                     if source.panorama
                     else detector.players(image, gray, colors)
                 )
@@ -291,7 +300,8 @@ def scan(
                 if direct:
                     single = [p for p in candidates if not p.shared]
                     raw = {}
-                    if extra is not None:
+                    # The old reader only where the new one does not work.
+                    if extra is not None and not (reading and reading.working):
                         try:
                             raw = impressions.inspect(native, single, extra)
                         except ValueError:
@@ -300,7 +310,9 @@ def scan(
                         native,
                         single,
                         raw,
-                        [p.native_box for p in candidates if p.native_box is not None],
+                        [p.native_box for p in candidates if p.native_box is not None]
+                        + seen.clipped,
+                        due,
                     )
             if source.review_sweaters:
                 _session_colors(native, candidates)
@@ -329,3 +341,5 @@ def scan(
         if ended is not None:
             # Known only now: how every path stopped, and who may go on from it.
             ended(source.index, ends)
+    if reading:
+        reading.named()

@@ -282,6 +282,7 @@ class Segment:
     names: dict[ContactPoint, tuple[int, float, _Return]] = field(default_factory=dict)
     reads: dict[int, list[tuple[float, int]]] = field(default_factory=dict)
     numbers: dict[int, list[tuple[float, int, float]]] = field(default_factory=dict)
+    settle: Callable[[], None] | None = None  # Reads that still wait are done first.
 
     def _shades(self) -> None:
         # A five-second local ice baseline with no state across cuts.
@@ -360,6 +361,8 @@ class Segment:
         return None
 
     def _flush(self, stop: int, *, final: bool = False) -> None:
+        if self.settle:
+            self.settle()
         self._shades()
         rows = [r.points for r in self.frames]
         by_tick = _screen_paths(rows)
@@ -521,6 +524,9 @@ class ReplayTracker:
         self.reader: Reader | None = None
         self.numbers = numbers.reader()
         self.pace = numbers.Pace()
+        self.beyond: list[Box] = []  # Cut off by the lower edge, yet in front of others.
+        if self.numbers:
+            self.segment.settle = self.numbers.flush
         try:
             self.reader = Reader(MODEL_SHA256)
         except ValueError:
@@ -554,10 +560,6 @@ class ReplayTracker:
                 guesses = self.reader.predict(native, boxes)
             except ValueError:
                 self.reader = None
-        said = {}
-        if self.numbers:
-            clear = [c.box for c in contacts if c.primary and c.ice and not c.shared]
-            said = self.pace.look(self.numbers, native, at, clear, boxes, cut)
         points = []
         for i, (c, (shirt, gear)) in enumerate(zip(contacts, colors, strict=True)):
             evidence = None
@@ -567,8 +569,18 @@ class ReplayTracker:
             if self.direct and c.primary and c.ice and c.score > 0.30 and evidence:
                 immediate[c.box] = evidence
             point = ContactPoint(self.tick, c.box, c.score, c.ice, shirt, gear, evidence)
-            point.number = said.get(c.box) if c.primary and c.ice and not c.shared else None
             points.append(point)
+        if self.numbers:
+            clear = {
+                p.box: p
+                for p, c in zip(points, contacts, strict=True)
+                if c.primary and c.ice and not c.shared
+            }
+
+            def heard(box: Box, said: tuple[int, float], at_look: dict = clear) -> None:
+                at_look[box].number = said
+
+            self.pace.look(self.numbers, native, at, list(clear), boxes + self.beyond, cut, heard)
         if self.gray is not None and not cut and self.last and points:
             forward = garment.flow(self.gray, gray, [p.box for p in self.last], self.size)
             backward = garment.flow(gray, self.gray, boxes, self.size)

@@ -64,9 +64,10 @@ def collect(
     posts: Uprights | None,
     ms: int,
     film: panorama.Top | None = None,
+    proposals: panorama.Proposals | None = None,
 ) -> tuple[list[Player], list[Player], list[Contact]]:
     """Return the original puck mask, review players and separate replay candidates."""
-    proposals = panorama.Proposals()
+    proposals = proposals or panorama.Proposals()
     players = panorama.players(detector, native, image, colors, film, proposals=proposals)
     filtered, bare = posts.screen(native, players, ms) if posts else (players, None)
     height, width = native.shape[:2]

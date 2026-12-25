@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import math
 import os
+import time
 import weakref
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -27,76 +28,138 @@ from .media import Image
 # A read at least this sure is right 99 times in 100: the line for one shown by itself.
 SURE = 0.93
 _SEEN, _INK = 0.2, 0.5
-# Closer reads of one skater are not two independent ones.
-_APART = 0.3
 _BATCH = 8
 # Rest after a sure number: 99 to 1 ahead of the next one, then a look every 2 s.
 _LEAD = math.log(99)
 _REST = 2.0
 # The same skater from one look to the next: the boxes overlap this much.
 _SAME = 0.3
+# A review looks up numbers this often. In between, crops wait for a full batch.
+REVIEW = 1.0
+# All reading of one job together. Past it no more numbers are read.
+LIMIT = 45 * 60.0
 
 Said = tuple[int, float]  # Number, and the chance that it is right.
+Tell = Callable[[Box, Said | None], None]
+_Waiting = tuple[Image, Box, list[Tell]]
 
 
 class Numbers:
-    """Both networks, and what they said of the last picture."""
+    """Both networks, what they said of the last picture, and the crops that wait.
 
-    def __init__(self, first: cv.dnn.Net, second: cv.dnn.Net) -> None:
-        self._first, self._second = first, second
+    The small network answers each look. The large one costs as much for one crop
+    as for eight, so crops wait until there are eight, or until somebody must know.
+    """
+
+    def __init__(
+        self, first: cv.dnn.Net, second: cv.dnn.Net, shas: Sequence[tuple[str, str]] = ()
+    ) -> None:
+        self._first, self._second, self._shas = first, second, shas
         self._picture: weakref.ref[Image] | None = None
         self._said: dict[Box, Said | None] = {}
-        self._failed = False
+        self._asked: dict[Box, _Waiting] = {}
+        self._queue: list[_Waiting] = []
+        self._spent = 0.0
+        self._ran = False
+        self.working = True  # False after a failure, or past the time for reading.
 
-    def look(
-        self, picture: Image, boxes: Sequence[Box], others: Iterable[Box]
-    ) -> dict[Box, Said] | None:
-        """What is read in the clear boxes of one look. None: the networks cannot say.
+    def ask(self, picture: Image, boxes: Sequence[Box], others: Iterable[Box], tell: Tell) -> None:
+        """Say what is in the clear boxes of one look, now or when eight crops wait.
 
         `boxes` leaves out whoever is marked as shared by two bodies. `others` is
         everybody in the look: a skater hidden behind one of them is not read. A box
         asked about again for the same picture is not read again.
         """
-        if self._failed:
-            return None
+        if not self.working:
+            return
         self._turn(picture)
         everybody = list(others)
-        clear = [box for box in boxes if not hidden(box, everybody)]
-        new = list(dict.fromkeys(box for box in clear if box not in self._said))
+        new = []
+        for box in dict.fromkeys(box for box in boxes if not hidden(box, everybody)):
+            if box in self._said:
+                tell(box, self._said[box])
+            elif box in self._asked:
+                self._asked[box][2].append(tell)
+            else:
+                new.append((box, _cut(picture, box)))
         if new:
-            try:
-                self._read(picture, new)
-            except (cv.error, ValueError):
-                # A model's file never ends a review. Today's reader goes on.
-                self._failed = True
-                return None
-        return {box: said for box in clear if (said := self._said[box]) is not None}
+            chances = self._chances(self._first, [cut for _, cut in new])
+            if chances is None:
+                return
+            for (box, cut), ink in zip(new, 1 - chances[:, 100], strict=True):
+                if ink >= _INK:
+                    self._asked[box] = cut, box, [self._said.__setitem__, tell]
+                    self._queue.append(self._asked[box])
+                else:
+                    self._said[box] = None
+                    tell(box, None)
+        self._drain(_BATCH)
+
+    def flush(self) -> None:
+        """Read whatever waits."""
+        self._drain(1)
+
+    def look(
+        self, picture: Image, boxes: Sequence[Box], others: Iterable[Box]
+    ) -> dict[Box, Said] | None:
+        """As `ask`, answered at once. None: the networks cannot say."""
+        found: dict[Box, Said | None] = {}
+        self.ask(picture, boxes, others, found.__setitem__)
+        self.flush()
+        if not self.working:
+            return None
+        return {box: said for box, said in found.items() if said is not None}
 
     def rest(self, picture: Image, boxes: Iterable[Box]) -> None:
         """Nobody reads these boxes of this picture."""
         self._turn(picture)
         self._said.update(dict.fromkeys(boxes))
 
+    def named(self) -> None:
+        """At the end of a film: for the review's versions, if the files read all of it."""
+        if self.working and self._ran:
+            for name, sha in self._shas:
+                weights.opened(name, sha)
+
     def _turn(self, picture: Image) -> None:
         if self._picture is None or self._picture() is not picture:
-            self._picture, self._said = weakref.ref(picture), {}
+            self._picture, self._said, self._asked = weakref.ref(picture), {}, {}
 
-    def _read(self, picture: Image, boxes: list[Box]) -> None:
-        cuts = [_cut(picture, box) for box in boxes]
-        ink = 1 - _chances(self._first, cuts)[:, 100]
-        ask = [i for i, value in enumerate(ink) if value >= _INK]
-        said: list[Said | None] = [None] * len(boxes)
-        if ask:
-            for i, chance in zip(ask, _chances(self._second, [cuts[i] for i in ask]), strict=True):
-                number = int(chance[:100].argmax())
-                p = min(float(chance[number]), 0.999)
-                if p >= _SEEN:
-                    odds = math.log(p / (1 - p))
-                    said[i] = (
-                        number,
-                        1 / (1 + math.exp(0.481 - 0.808 * odds + 1.056 * (number < 10))),
-                    )
-        self._said.update(zip(boxes, said, strict=True))
+    def _drain(self, least: int) -> None:
+        while self.working and len(self._queue) >= least:
+            part, self._queue = self._queue[:_BATCH], self._queue[_BATCH:]
+            chances = self._chances(self._second, [cut for cut, _, _ in part])
+            if chances is None:
+                return
+            for (_, box, tells), chance in zip(part, chances, strict=True):
+                said = _one(chance)
+                for tell in tells:
+                    tell(box, said)
+
+    def _chances(self, net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32] | None:
+        if not self.working:
+            return None
+        began = time.monotonic()
+        try:
+            out = _chances(net, cuts)
+        except (cv.error, ValueError):
+            # A model's file never ends a review. Today's reader goes on.
+            self.working, self._queue = False, []
+            return None
+        self._spent += time.monotonic() - began
+        self._ran = True
+        if self._spent > LIMIT:
+            self.working, self._queue = False, []
+        return out
+
+
+def _one(chance: NDArray[np.float32]) -> Said | None:
+    number = int(chance[:100].argmax())
+    p = min(float(chance[number]), 0.999)
+    if p < _SEEN:
+        return None
+    odds = math.log(p / (1 - p))
+    return number, 1 / (1 + math.exp(0.481 - 0.808 * odds + 1.056 * (number < 10)))
 
 
 @dataclass(slots=True)
@@ -131,8 +194,9 @@ class Pace:
         boxes: Sequence[Box],
         others: Sequence[Box],
         cut: bool,
-    ) -> dict[Box, Said]:
-        """What is read in this look's clear boxes, leaving out whoever rests."""
+        tell: Tell,
+    ) -> None:
+        """Ask about this look's clear boxes, leaving out whoever rests."""
         if cut or not 0 < at - self._at <= 0.300001:
             self._last = {}
         near = {box: [old for old in self._last if _overlap(box, old) >= _SAME] for box in boxes}
@@ -144,17 +208,18 @@ class Pace:
         self._last, self._at = seen, at
         resting = [box for box in boxes if at < seen[box].due - 1e-6]
         reader.rest(picture, resting)
-        said = reader.look(picture, [b for b in boxes if b not in resting], others) or {}
-        for box, skater in seen.items():
-            if box in resting or hidden(box, others):
-                continue
-            if box in said:
-                number, sure = said[box]
-                odds = math.log(sure / (1 - min(sure, 0.999)))
+
+        def heard(box: Box, said: Said | None) -> None:
+            skater = seen[box]
+            if said is not None:
+                number, sure = said
+                odds = math.log(sure / (1 - sure))
                 skater.sums[number] = skater.sums.get(number, 0.0) + odds
+                tell(box, said)
             if skater.sure():
-                skater.due = at + _REST
-        return said
+                skater.due = max(skater.due, at + _REST)
+
+        reader.ask(picture, [b for b in boxes if b not in resting], others, heard)
 
 
 def _overlap(one: Box, other: Box) -> float:
@@ -162,28 +227,6 @@ def _overlap(one: Box, other: Box) -> float:
     a, b, c, d = other
     both = max(0, min(x + w, a + c) - max(x, a)) * max(0, min(y + h, b + d) - max(y, b))
     return both / (w * h + c * d - both) if both else 0.0
-
-
-def together(reads: Iterable[tuple[float, int, float]]) -> Said | None:
-    """One number for all (film seconds, number, certainty) of one skater."""
-    kept: list[tuple[float, int, float]] = []
-    for at, number, sure in sorted(reads, key=lambda r: (-r[2], r[0], r[1])):
-        if all(abs(at - other) >= _APART - 1e-6 for other, _, _ in kept):
-            kept.append((at, number, sure))
-    sums = np.zeros(100)
-    for _, number, sure in kept:
-        sums[number] += math.log1p(sure / (1 - min(sure, 0.995)))
-    second, best = np.sort(sums)[-2:].tolist()
-    if best <= 0:
-        return None
-    number = int(sums.argmax())
-    score = (
-        0.727
-        + 2.025 * math.log(best + 0.05)
-        - 1.775 * second / (best + 0.05)
-        - 0.291 * (number < 10)
-    )
-    return number, 1 / (1 + math.exp(-score))
 
 
 def hidden(box: Box, others: Iterable[Box]) -> bool:
@@ -244,6 +287,4 @@ def _open(folder: str) -> Numbers | None:
             return None
         nets.append(net)
         shas.append((name, model.sha))
-    for name, sha in shas:
-        weights.opened(name, sha)
-    return Numbers(*nets)
+    return Numbers(nets[0], nets[1], shas)

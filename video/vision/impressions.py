@@ -33,7 +33,11 @@ def isolated(box: Box, boxes: Iterable[Box]) -> bool:
 
 
 def attach(
-    frame: Image, players: list[Player], readings: dict[Box, Vote], proposals: list[Box]
+    frame: Image,
+    players: list[Player],
+    readings: dict[Box, Vote],
+    proposals: list[Box],
+    due: bool = True,
 ) -> None:
     """Add only legible raw impressions on primary skaters. Never propagate through a gap.
 
@@ -42,11 +46,16 @@ def attach(
     The review still needs distinct observations with kit and model agreement.
 
     With the store's two readers, their one sure read says the number in place of
-    all that, and whoever is shared or hidden behind another has none.
+    all that, and whoever is shared or hidden behind another has none. They are
+    asked only when a look is `due`; the others have no number.
     """
     reader = numbers.reader()
     said = None
-    if reader is not None:
+    if reader is not None and reader.working:
+        if not due:
+            for player in players:
+                player.number = None
+            return
         clear = [
             p.native_box
             for p in players

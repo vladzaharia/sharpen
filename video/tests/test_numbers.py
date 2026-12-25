@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
+import tempfile
 import unittest
-from typing import NamedTuple
+from hashlib import sha256
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import cv2 as cv
@@ -13,14 +16,10 @@ from numpy.typing import NDArray
 from onnx import TensorProto, helper
 from processor import weights
 
-from vision import impressions, numbers
+from vision import impressions, numbers, panorama
 from vision.detection import Box, Player
 from vision.media import Image
-
-
-class Model(NamedTuple):
-    data: bytes
-    sha: str
+from vision.shirt import Vote
 
 
 def chance(number: int, p: float) -> NDArray[np.float32]:
@@ -76,6 +75,8 @@ class NumberTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, HONE_MODELS=""))
         numbers._open.cache_clear()
         self.addCleanup(numbers._open.cache_clear)
+        weights.forget()
+        self.addCleanup(weights.forget)
 
     def read(self, first: NDArray[np.float32], second: Mock) -> dict[Box, tuple[int, float]]:
         found = numbers.Numbers(net(first), second).look(PICTURE, [BOX], [BOX])
@@ -114,19 +115,45 @@ class NumberTests(unittest.TestCase):
         assert found is not None
         self.assertEqual([found[box][0] for box in boxes], [21] * 8 + [84] * 3)
 
-    def test_reads_of_one_skater_together(self) -> None:
-        one = numbers.together([(1.0, 37, 0.87)])
-        two = numbers.together([(1.0, 37, 0.87), (1.3, 37, 0.87)])
-        assert one and two
-        self.assertEqual(two[0], 37)
-        self.assertGreater(two[1], one[1])
-        # Closer than 0.3 s only the surest counts.
-        self.assertEqual(numbers.together([(1.0, 37, 0.87), (1.2, 37, 0.5)]), one)
-        self.assertEqual(numbers.together([(1.0, 37, 0.87), (1.2, 94, 0.5)]), one)
-        torn = numbers.together([(1.0, 37, 0.87), (2.0, 94, 0.8)])
-        assert torn
-        self.assertLess(torn[1], one[1])
-        self.assertIsNone(numbers.together([]))
+    def test_the_reader_sees_the_head_and_shirt_as_they_are(self) -> None:
+        picture = np.zeros((256, 256, 3), np.uint8)
+        picture[..., 0] = np.arange(256)
+        picture[..., 1] = np.arange(256)[:, None]
+        picture[..., 2] = 30
+        first = net(chance(100, 0.9))
+        numbers.Numbers(first, Mock()).look(picture, [(60, 60, 60, 120)], [])
+        (batch,) = first.setInput.call_args.args
+        self.assertEqual((batch.shape, batch.dtype), ((8, 3, 112, 128), np.float32))
+        for u, v in ((0, 0), (127, 0), (0, 111), (127, 111), (64, 56)):
+            want = [90 + (u - 64) * 0.525, 67.92 + v * 0.51321, 30]
+            np.testing.assert_allclose(batch[0, :, v, u], want, atol=1.0)
+        self.assertFalse(batch[1:].any())
+
+    def test_only_full_batches_are_read_until_somebody_must_know(self) -> None:
+        boxes = [(10 + 40 * i, 100, 30, 60) for i in range(3)]
+        second = net(chance(21, 0.99))
+        both = numbers.Numbers(net(chance(1, 0.99)), second)
+        told: list[object] = []
+        both.ask(PICTURE, boxes, boxes, lambda box, said: told.append(box))
+        both.ask(PICTURE.copy(), boxes, boxes, lambda box, said: told.append(box))
+        second.forward.assert_not_called()
+        both.ask(PICTURE.copy(), boxes[:2], boxes, lambda box, said: told.append(box))
+        self.assertEqual((second.forward.call_count, told), (1, boxes + boxes + boxes[:2]))
+        both.ask(PICTURE.copy(), boxes[:1], boxes, lambda box, said: told.append(box))
+        both.flush()
+        self.assertEqual((second.forward.call_count, len(told)), (2, 9))
+
+    def test_the_smaller_box_counts_when_somebody_is_in_front(self) -> None:
+        big, small = (100, 100, 60, 120), (110, 180, 20, 50)
+        self.assertTrue(numbers.hidden(big, [small]))
+        self.assertFalse(numbers.hidden(small, [big]))
+        self.assertFalse(numbers.hidden(big, [(150, 180, 20, 50)]))
+
+    def test_a_certain_network_is_not_a_certain_read(self) -> None:
+        self.assertLess(self.read(chance(37, 1.0), net(chance(37, 1.0)))[BOX][1], 1)
+        both = numbers.Numbers(net(chance(37, 1.0)), net(chance(37, 1.0)))
+        numbers.Pace().look(both, PICTURE, 0.0, [BOX], [BOX], False, lambda *_: None)
+        both.flush()
 
     def test_review_shows_only_a_sure_read_of_a_clear_skater(self) -> None:
         def attach(p: Player, others: list[Box], first: float = 0.999) -> str | None:
@@ -138,11 +165,41 @@ class NumberTests(unittest.TestCase):
         sure = player()
         self.assertEqual(attach(sure, []), "37")
         self.assertIsNotNone(sure.stamp)
-        self.assertIsNone(attach(player(), [], 0.9))
+        self.assertIsNone(attach(player(), [], 0.97))
+        self.assertEqual(attach(player(), [], 0.98), "37")
         self.assertIsNone(attach(player(), [(105, 130, 60, 120)]))
         self.assertIsNone(attach(player(shared=True), []))
         # Behind it, or touching by less than half, the read stands.
         self.assertEqual(attach(player(), [(100, 80, 60, 120), (140, 130, 60, 120)]), "37")
+
+    def test_a_vote_that_disagrees_gives_neither_ink_nor_stamp(self) -> None:
+        def attach(number: int) -> Player:
+            p = player()
+            vote = Vote((number, True), 1.2, True, 0.99, 0.5, 0.3, 5)
+            both = numbers.Numbers(net(chance(37, 0.999)), net(chance(37, 0.999)))
+            with patch.object(numbers, "reader", return_value=both):
+                impressions.attach(PICTURE, [p], {BOX: vote}, [BOX])
+            return p
+
+        agrees, differs = attach(37), attach(12)
+        self.assertEqual((agrees.stamp, agrees.ink), (5, True))
+        self.assertEqual((differs.stamp, differs.ink), (impressions._stamp(PICTURE, BOX), None))
+
+    def test_a_look_that_is_not_due_reads_nothing(self) -> None:
+        first = net(chance(37, 0.999))
+        p = player()
+        with patch.object(numbers, "reader", return_value=numbers.Numbers(first, Mock())):
+            impressions.attach(PICTURE, [p], {}, [BOX], due=False)
+        self.assertIsNone(p.number)
+        first.forward.assert_not_called()
+
+    def test_a_skater_cut_off_by_the_lower_edge_still_hides(self) -> None:
+        low = (100, 300, 60, 100)
+        detector = Mock(net=None)
+        detector.boxes.return_value = [low]
+        found = panorama.Proposals()
+        self.assertEqual(panorama.players(detector, PICTURE, PICTURE, None, proposals=found), [])
+        self.assertEqual(found.clipped, [low])
 
     def test_without_the_files_the_review_is_as_before(self) -> None:
         p = player()
@@ -150,23 +207,42 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(p.number, "12")
         self.assertIsNone(numbers.reader())
 
-    def test_a_run_that_fails_falls_back(self) -> None:
+    def test_a_run_that_fails_falls_back_for_good(self) -> None:
         second = Mock()
         second.forward.side_effect = cv.error("broken")
-        both = numbers.Numbers(net(chance(37, 0.99)), second)
+        first = net(chance(37, 0.99))
+        both = numbers.Numbers(first, second, [("numbers", "a" * 64)])
         p = player()
         with patch.object(numbers, "reader", return_value=both):
             impressions.attach(PICTURE, [p], {}, [BOX])
-        self.assertEqual(p.number, "12")
+            impressions.attach(PICTURE.copy(), [p], {}, [BOX])
+        self.assertEqual((p.number, both.working, first.forward.call_count), ("12", False, 1))
+        both.named()
+        self.assertEqual(weights.ran(), {})
+
+    def test_past_the_time_for_reading_no_more_is_read(self) -> None:
+        first = net(chance(37, 0.99))
+        both = numbers.Numbers(first, net(chance(37, 0.99)), [("numbers", "a" * 64)])
+        with patch.object(numbers, "LIMIT", -1.0):
+            self.assertIsNone(both.look(PICTURE, [BOX], [BOX]))
+        self.assertIsNone(both.look(PICTURE.copy(), [BOX], [BOX]))
+        self.assertEqual(first.forward.call_count, 1)
+        both.named()
+        self.assertEqual(weights.ran(), {})
 
     def paced(self, looks: list[list[Box]], p: float = 0.999, cut: int = -1) -> list[list[Box]]:
         """The boxes read in each of these looks, 0.2 s apart."""
         both = numbers.Numbers(net(chance(37, p)), net(chance(37, p)))
         pace = numbers.Pace()
-        return [
-            list(pace.look(both, PICTURE.copy(), i / 5, boxes, boxes, i == cut))
-            for i, boxes in enumerate(looks)
-        ]
+        read: list[list[Box]] = []
+        for i, boxes in enumerate(looks):
+            now: list[Box] = []
+            pace.look(
+                both, PICTURE.copy(), i / 5, boxes, boxes, i == cut, lambda b, _, n=now: n.append(b)
+            )
+            both.flush()
+            read.append(now)
+        return read
 
     def test_a_sure_skater_is_looked_at_again_only_every_two_seconds(self) -> None:
         walk = [[(100 + 2 * i, 100, 60, 120)] for i in range(25)]
@@ -182,31 +258,33 @@ class NumberTests(unittest.TestCase):
             self.assertEqual([BOX in r for r in read], [True, False, other == near, True])
         self.assertIn(BOX, self.paced([[BOX], [BOX], [], [BOX]])[3])
 
-    def files(self, **models: bytes | None) -> tuple[numbers.Numbers | None, Mock]:
+    def files(self, **models: bytes | None) -> numbers.Numbers | None:
+        """The reader of a store that holds these files."""
         numbers._open.cache_clear()
+        store = Path(self.enterContext(tempfile.TemporaryDirectory())) / "weights"
+        store.mkdir()
+        for name, data in models.items():
+            if data is None:
+                continue
+            part = name.replace("_", "-")
+            (store / f"{part}.onnx").write_bytes(data)
+            note = {"file": f"{part}.onnx", "bytes": len(data), "sha256": sha256(data).hexdigest()}
+            (store / f"{part}.json").write_text(json.dumps(note))
+        with patch.dict(os.environ, HONE_MODELS=str(store)):
+            return numbers.reader()
 
-        def ready(_: object, name: str) -> Model | None:
-            data = models.get(name.replace("-", "_"))
-            return None if data is None else Model(data, name)
-
-        with (
-            patch.dict(os.environ, HONE_MODELS="/nowhere/weights"),
-            patch.object(weights, "ready", ready),
-            patch.object(weights, "opened", create=True) as opened,
-        ):
-            return numbers.reader(), opened
-
-    def test_files_open_once_and_say_that_they_ran(self) -> None:
+    def test_files_that_read_to_the_end_are_named(self) -> None:
         good = tiny(chance(37, 0.999))
-        both, opened = self.files(numbers_first=good, numbers=good)
+        both = self.files(numbers_first=good, numbers=good)
         assert both is not None
-        self.assertEqual(
-            [c.args for c in opened.call_args_list],
-            [("numbers-first", "numbers-first"), ("numbers", "numbers")],
-        )
+        both.named()
+        self.assertEqual(weights.ran(), {})
         found = both.look(PICTURE, [BOX], [BOX])
         assert found is not None
         self.assertEqual(found[BOX][0], 37)
+        both.named()
+        sha = sha256(good).hexdigest()
+        self.assertEqual(weights.ran(), {"numbers-first": sha, "numbers": sha})
 
     def test_chances_that_are_not_numbers_are_refused(self) -> None:
         for value in (np.nan, np.inf, -0.5, 2.0):
@@ -217,9 +295,7 @@ class NumberTests(unittest.TestCase):
     def test_a_missing_or_wrong_file_is_no_reader(self) -> None:
         good = tiny(chance(37, 0.999))
         for wrong in (None, b"not a model", tiny(chance(37, 0.999), 40)):
-            both, opened = self.files(numbers_first=good, numbers=wrong)
-            self.assertIsNone(both)
-            opened.assert_not_called()
+            self.assertIsNone(self.files(numbers_first=good, numbers=wrong))
 
 
 if __name__ == "__main__":

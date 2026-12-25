@@ -30,6 +30,8 @@ class Proposals:
 
     tiles: list[_Tile] = field(default_factory=list)
     selected: dict[Box, Player] = field(default_factory=dict)
+    # Skaters the lower edge cuts off. No review player, but they hide whoever is behind.
+    clipped: list[Box] = field(default_factory=list)
 
 
 def project(box: Box, source: tuple[int, int], target: tuple[int, int] = PANO_SIZE) -> Box:
@@ -167,6 +169,8 @@ def players(
         said = {one.box: one for one in scored}
         for a, b, bw, bh in boxes[:64]:
             room = min(a, width - a - bw)
+            if proposals is not None and b + bh >= h - y0 - margin and bh >= max(16, h / 40):
+                proposals.clipped.append((left + a, y0 + b, bw, bh))
             if (
                 room <= margin
                 or b <= margin
