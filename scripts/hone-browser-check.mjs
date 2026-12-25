@@ -1212,7 +1212,9 @@ async function gated(t, traffic, { staff, tier }) {
       await page.goto(entry.href);
       await hubHeading(page, "Training");
       assert.equal(
-        await page.locator(".hone-away,.hone-review,.hone-learn").count(),
+        await page
+          .locator(".hone-away,.hone-review,.hone-learn,.hone-coach")
+          .count(),
         0,
       );
     }
@@ -2312,9 +2314,11 @@ async function skatingReview(t, traffic) {
   await checkAutoplay(page, 15.2);
   await back.click();
   await watch.waitFor();
+  // Where there is only film, the recordings go by the team's name.
   await page
-    .getByRole("combobox", { name: "Review", exact: true })
-    .selectOption("recordings");
+    .getByRole("group", { name: "Review", exact: true })
+    .getByRole("button", { name: "Blue Team", exact: true })
+    .click();
   const footage = page.getByRole("combobox", { name: "Footage", exact: true });
   await footage.selectOption(`scrimmage-${dates[2]}`);
   await teamNotes.getByText("3 examples").waitFor();

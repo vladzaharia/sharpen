@@ -30,6 +30,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
     return null;
   },
 }));
+vi.mock("./learn/coaching.css?url", () => ({ default: "/coaching.css" }));
 vi.mock("./review/review.css?url", () => ({ default: "/review.css" }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));

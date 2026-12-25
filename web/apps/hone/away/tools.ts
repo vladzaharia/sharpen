@@ -9,6 +9,8 @@ import type {
 
 export type Submit = (
   change: StrengthChange | WorkoutChange,
+  /** The page says a failure itself, so nothing else does. */
+  says?: { inlineFailure?: boolean },
 ) => Promise<boolean>;
 export type Tools = {
   state: StrengthState;

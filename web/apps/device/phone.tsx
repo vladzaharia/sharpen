@@ -226,7 +226,8 @@ export function PhoneButton({
       ) : (
         details
       )}
-      {detail.value?.split(".")[0] === page && (
+      {/* A player's trip is a page of its own, which takes this one's place. */}
+      {!player && detail.value?.split(".")[0] === page && (
         <PreferenceSheet
           phone={phone}
           page={page}

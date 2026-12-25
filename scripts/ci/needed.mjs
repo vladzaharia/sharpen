@@ -222,7 +222,7 @@ if (process.argv[1]?.endsWith("/needed.mjs")) {
       ),
     ]),
   );
-  // Only a pull request and a push skip. A release and a run by hand do all their jobs.
+  // Only a pull request and a push skip. A release, the weekly check and a run by hand do all their jobs.
   const skips = event === "pull_request" || event === "push";
   const run = await needed(names, keys, skips ? recorded : () => false, {
     push: event === "push",

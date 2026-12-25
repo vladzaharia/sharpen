@@ -52,6 +52,13 @@ function controls({ page }) {
   return { button, radio, heading, select, back, audience };
 }
 
+/** What stands beside the page: behind "Details" where there is one.
+ * @param {Harness["page"]} page */
+async function details(page) {
+  const open = page.getByRole("button", { name: "Details", exact: true });
+  if (await open.isVisible()) await open.click();
+}
+
 /** Opens one of the rows beside a review, where it is not open yet.
  * @param {Harness["page"]} page @param {string} name */
 export async function unfold(page, name) {
@@ -485,7 +492,7 @@ export function checkCoaching(capture) {
     await visitHone(page, "Coaching");
     await heading("What to practice");
     await capture(t, `${id}-coaching`);
-    await button("Open drill").click();
+    await button(/^Start /).click();
     await heading(staff ? "Low outlet" : "Staggered entry");
     assert.equal(await radio(staff ? "Trio" : "Pair").isChecked(), true);
     await back("What to practice");
@@ -599,16 +606,35 @@ export function checkCoaching(capture) {
     if (!staff) {
       await visitHone(page, "Coaching");
       await heading("What to practice");
+      await details(page);
       await button("Watch clip").click();
       await page
         .locator('video[src^="blob:"][aria-label*="Improve"]')
         .waitFor();
       assert.equal(traffic.clips.at(-1), "second");
       await back("What to practice");
-      await select("Footage").selectOption("old");
+      // The older of the two dates has no clip left to watch.
+      await page
+        .getByRole("group", { name: "Footage", exact: true })
+        .getByRole("button")
+        .last()
+        .click();
+      await details(page);
       await button("History").waitFor();
       assert.equal(await button("Watch clip").count(), 0);
+      // Where it stood over the page, it is put away before leaving.
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
       await back(home);
+      // A game that has gone: the one way on stands in the first screen.
+      const gone = new URL(page.url());
+      gone.searchParams.set("section", "coaching");
+      gone.searchParams.set("game", "gone");
+      await page.goto(gone.href);
+      await page.getByText("unavailable").waitFor();
+      const on = await button("All dates").last().boundingBox();
+      const tall = page.viewportSize()?.height ?? 0;
+      assert.ok(on && on.y + on.height <= tall, `All dates ends below ${tall}`);
     }
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(t.errors, []);
@@ -674,9 +700,14 @@ export function checkNet(capture) {
     );
     await button("Goalie coaching").click();
     await heading("What to practice");
-    await select("Focus").selectOption("reset");
-    await heading("Reset after the save");
-    await button("Open drill").click();
+    const habit = page
+      .getByRole("radiogroup", { name: "Focus", exact: true })
+      .locator('input[value="reset"]');
+    await habit.check();
+    await page
+      .locator(".hone-coach", { hasText: "Reset after the save" })
+      .waitFor();
+    await button(/^Start /).click();
     await heading("Reset after the save");
     await page.getByText(/full goalie gear$/).waitFor();
     await page
@@ -694,7 +725,7 @@ export function checkNet(capture) {
       ".hone-drill-page__beats",
     ]);
     await back("What to practice");
-    assert.equal(await select("Focus").inputValue(), "reset");
+    assert.equal(await habit.isChecked(), true);
     await back("Reviews");
     await back(staff ? "Goalie training" : "Goalie training");
     await libraryRow(page, "Sessions", "Crease basics").waitFor();

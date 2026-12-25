@@ -37,6 +37,7 @@ import {
 import { Task } from "../../shell/side";
 import { Button, Form, toast } from "../../ui";
 import { scopedSearch } from "../../workspace";
+import { SHARED } from "../page-actions";
 import { goalsQuery } from "../player/api";
 import { useOnline } from "./gameday";
 
@@ -229,7 +230,13 @@ export function GoalTask({
       (one) => !held.goals.some((set) => set.kind === one),
     );
     return (
-      <Task key="choose" title={SEASON_GOAL} paint="accent" onClose={onClose}>
+      <Task
+        {...SHARED}
+        key="choose"
+        title={SEASON_GOAL}
+        paint="accent"
+        onClose={onClose}
+      >
         <RowList label={SEASON_GOAL} cells={{ lead: true, fact: true }}>
           {kinds.map((one) => {
             const Sign = SIGNS[one];
@@ -252,6 +259,7 @@ export function GoalTask({
   const elsewhere = failure && failure.field !== "number";
   return (
     <Task
+      {...SHARED}
       key="number"
       title={SEASON_GOAL_NAMES[kind]}
       paint="accent"
