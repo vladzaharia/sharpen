@@ -125,6 +125,15 @@
       font-weight: 800;
       transform: skewY(var(--cut));
       transform-origin: 0 100%;
+      time {
+        margin-inline-start: 10px;
+        font-stretch: 88%;
+        font-weight: 650;
+        white-space: nowrap;
+      }
+    }
+    .hone-kits + .hv-versus {
+      margin-block-start: 28px;
     }
     .hv-form {
       container: hone-video hv-fixtures / inline-size;

@@ -1,15 +1,4 @@
 @layer screens {
-  .hv-versus {
-    .hone-kits + & {
-      margin-block-start: 28px;
-    }
-    time {
-      margin-inline-start: 10px;
-      font-stretch: 88%;
-      font-weight: 650;
-      white-space: nowrap;
-    }
-  }
   .hone-kits {
     &.kt-sides {
       container-type: inline-size;
