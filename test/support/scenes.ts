@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { typing } from "../scenes/club";
 import type { Scene } from "../scenes/scene";
-import { brokenMode } from "../team-stub";
+import { brokenMode, previewMode } from "../team-stub";
 import { fakeDrawing } from "./drawing";
 
 // Each file of test/scenes/ that has scenes exports them as its default.
@@ -25,6 +25,10 @@ export const NAME_PARTS = 3;
 
 /** The scenes of one of the first files. scripts/scene-reporter.mjs takes them from the tasks for the preview page. */
 export function buildScenes(part: number) {
+  // Only the preview (scripts/discord-preview.mjs) looks at the pictures. Drawing takes a second each.
+  beforeEach(() => {
+    if (!previewMode) fakeDrawing();
+  });
   // The fault-isolation run has no modules to press.
   it.skipIf(brokenMode).for(stored.filter((_, at) => at % PARTS === part - 1))(
     "$page $title comes out of the seeded club",

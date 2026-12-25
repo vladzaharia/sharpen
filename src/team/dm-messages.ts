@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
   CONFIRM_IN,
+  counted,
   NO_PUBLISHED_SPOT,
   PHONE_CHANGE_IT,
   PHONE_CLEARED,
@@ -668,14 +669,12 @@ export function movedManyMessage(
   return stubs({
     say: owned(
       team,
-      moved === moves.length
-        ? `${moved} games moved`
-        : `${moves.length} games changed`,
+      `${counted(moves.length, "game")} ${moved === moves.length ? "moved" : "changed"}`,
     ),
     note: moves.every(
       (m) => !m.dated && m.status === "in" && m.game.status === "scheduled",
     )
-      ? `You are in ${moves.length === 2 ? "both" : `all ${moves.length}`} until you say otherwise`
+      ? `You are in ${["", "both "][moves.length - 1] ?? `all ${moves.length} `}until you say otherwise`
       : undefined,
     items: items as unknown as Parameters<typeof stubs>[0]["items"],
     buttons: [
