@@ -4,8 +4,6 @@ import type { Message } from "../protocol";
 
 /** Long enough to see a wrong tap and undo it, short enough that the player still hears at the rink. */
 export const SETTLED_NOTICE_DELAY_MS = 15_000;
-/** How long a settled pair can be put back to waiting. */
-export const UNDO_MS = 10 * 60_000;
 
 type Storage = Core["storage"];
 /** `done:<session>:<player>:<settled at>`: the outcome of one settled pair. Older ones carry no time. */

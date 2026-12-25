@@ -406,6 +406,7 @@ import {
   reservationArrival,
   sessionLifecycle,
   sessionStatus,
+  UNDO_MS,
   WORK_GRACE_SECONDS,
   workEndsAt,
   workOpen,
@@ -475,7 +476,6 @@ import {
   SETTLED_NOTICE_DELAY_MS,
   settledNoticeId,
   settledNoticesDue,
-  UNDO_MS,
   withdrawSettledNotices,
 } from "./sharpening/settled-notices";
 import { sessionGame } from "./sharpening/words";

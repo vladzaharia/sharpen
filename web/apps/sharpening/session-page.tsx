@@ -20,7 +20,11 @@ import { reservationArrival } from "../../../src/session-state";
 import { bookedWork, bookingOutcome } from "../../../src/sharpening/work";
 import { ApiError, appHref, type EventRoster, embedded } from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
-import { type SessionParts, SessionWork } from "../../event-view";
+import {
+  type PairProps,
+  type SessionParts,
+  SessionWork,
+} from "../../event-view";
 import { Ring as Drawn, Ring } from "../../hollows/ring";
 import { PageActions } from "../../list";
 import { grindPaths, routePaths } from "../../routes";
@@ -32,6 +36,7 @@ import { Button, Failure, SearchField, toast } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
 import { PairWork } from "./pair";
 import pair from "./pair.css?url";
+import { usePairWays } from "./pair-ways";
 import receipt from "./receipt.css?url";
 import rings from "./rings-page.css?url";
 import { RowsWaiting } from "./rows-waiting";
@@ -61,12 +66,8 @@ export function SessionPage({
       <Styles href={rings} />
       <Styles href={sessions} />
       <Styles href={css} />
-      {quiet && (
-        <>
-          <Styles href={pair} />
-          <Styles href={receipt} />
-        </>
-      )}
+      <Styles href={pair} />
+      <Styles href={receipt} />
     </>
   );
   if (query.data && canRetainWork(query.error))
@@ -79,6 +80,7 @@ export function SessionPage({
           error={query.error}
           retry={() => void query.refetch()}
           page={quiet ? QUIET : PARTS}
+          quiet={quiet}
         />
       </>
     );
@@ -185,37 +187,67 @@ const headOf =
     </div>
   );
 
-const PARTS: SessionParts = { Head: headOf(false), Roster, Side };
+const PARTS: SessionParts = {
+  Head: headOf(false),
+  Roster,
+  Side,
+  Player: SessionPair,
+};
 const QUIET: SessionParts = {
   Head: headOf(true),
   Roster: (props) => <Roster {...props} quiet />,
   Side: (props) => <Side {...props} quiet />,
-  Player: ({ event, player, name, close, error, retry, leaving }) => (
+  Player: (props) => <SessionPair {...props} quiet />,
+};
+
+/** The pair of a row: the sheet the bench opens too. */
+function SessionPair({
+  event,
+  player,
+  name,
+  close,
+  settle,
+  error,
+  retry,
+  leaving,
+  quiet,
+}: PairProps & { quiet?: boolean }) {
+  const ways = usePairWays(player, event);
+  const { scope } = ways;
+  return (
     <PairWork
-      quiet
+      quiet={quiet}
       leaving={leaving}
       player={player}
       name={name}
       event={event}
       stop={
         error
-          ? { said: "Not loaded", fix: { label: "Retry", run: retry } }
+          ? {
+              said: "Couldn’t load this session",
+              fix: { label: "Try again", run: retry },
+            }
           : undefined
       }
       onClose={close}
-      onDone={(outcome) =>
-        toast(
-          outcome === "corrected"
-            ? "Correction saved."
-            : outcome === "skipped"
-              ? "Not sharpened."
-              : "Sharpening saved.",
-          outcome === "skipped" ? "neutral" : "success",
-        )
-      }
+      onRemove={async () => {
+        settle(true);
+        await ways.remove(name, close);
+        settle(false);
+      }}
+      onDone={(outcome, said, who, completedAt) => {
+        if (outcome !== "corrected") close();
+        toast(`${who}, ${said}`, said === "sharpened" ? "success" : "neutral", {
+          scope,
+          undo:
+            outcome !== "corrected" && completedAt
+              ? () => ways.undo(completedAt)
+              : undefined,
+        });
+      }}
     />
-  ),
-};
+  );
+}
 
 /** The hand-off to Grind's scanner. The Activity cannot use a camera, so it opens outside. */
 function scanner(

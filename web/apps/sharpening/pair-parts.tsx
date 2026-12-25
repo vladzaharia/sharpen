@@ -40,6 +40,7 @@ export function MainButton({
   onPress,
   wide,
   tour,
+  plain = false,
 }: {
   trouble?: Trouble;
   busy: boolean;
@@ -50,6 +51,8 @@ export function MainButton({
   onPress: () => void;
   wide?: boolean;
   tour?: string;
+  /** Nothing was gained by it, so it does not shine. */
+  plain?: boolean;
 }) {
   if (trouble?.fix === "sign-in")
     return (
@@ -64,7 +67,7 @@ export function MainButton({
   const off = busy || (!fix && disabled);
   return (
     <Button
-      variant="primary"
+      variant={plain && !fix ? undefined : "primary"}
       size="big"
       wide={!fix && wide}
       data-tour={fix ? undefined : tour}
