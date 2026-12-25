@@ -74,7 +74,12 @@ const open = async (
             turnEnded: state.lapsed ?? false,
           }
         : state.status === "accepted"
-          ? { state: "accepted", seat: "goalie", position: null }
+          ? {
+              state: "accepted",
+              seat: "goalie",
+              position: null,
+              askId: "ask-1",
+            }
           : { state: "closed" };
     const accepted = state.status === "accepted";
     const games = ["passed", "taken"].includes(state.status)
@@ -182,7 +187,8 @@ const open = async (
     page.getByRole("button", {
       name: new RegExp(`^${name.replace("'", "['’]")}$`),
     });
-  const noRoster = async () => {
+  // A sub who said yes has In on the game's page, and no other answer of the roster.
+  const noRoster = async (seated = 0) => {
     // Every radio but the Games page's own view switch would be a roster answer.
     const views = page.getByRole("radiogroup", { name: /^(Games|Show)$/ });
     assert.equal(
@@ -192,10 +198,14 @@ const open = async (
     assert.equal(
       await page
         .getByRole("button", {
-          name: /^(In|Maybe|Out|Answer|Still in|Confirm I’m in|Running late|Add note|Skip games)$/,
+          name: /^(Maybe|Out|Answer|Still in|Confirm I’m in|Running late|Add note|Skip games)$/,
         })
         .count(),
       0,
+    );
+    assert.equal(
+      await page.getByRole("button", { name: "In", exact: true }).count(),
+      seated,
     );
     assert.ok(
       await page.evaluate(
@@ -246,12 +256,7 @@ export default async function ({ browser, origin, output }) {
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
       await button("I’m in").waitFor();
-      await page
-        .getByText(
-          poster(path) ? "Answer by 12:05 PM" : "Answer by 12:05 PM PT",
-          { exact: true },
-        )
-        .waitFor();
+      await page.getByText("Answer by 12:05 PM", { exact: true }).waitFor();
       assert.equal(
         await page.locator(".player-ask .calendar-visitor").count(),
         0,
@@ -283,7 +288,7 @@ export default async function ({ browser, origin, output }) {
       [state.actions[0].action, state.actions[0].reply, state.actions[0].askId],
       ["sub-reply", "accept", "ask-1"],
     );
-    await noRoster();
+    await noRoster(1);
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
       await page
@@ -295,7 +300,7 @@ export default async function ({ browser, origin, output }) {
               : /You’re the starting goalie/,
         )
         .waitFor();
-      await noRoster();
+      await noRoster(path === detail ? 1 : 0);
       if (path === detail) {
         await settle(page);
         await page.screenshot({
@@ -331,7 +336,7 @@ export default async function ({ browser, origin, output }) {
         await button("I’m in").waitFor();
         if (!poster(path)) {
           const heading = page.locator(".player-ask__heading");
-          await heading.getByText(/Answer by 9:03\sPM\sPT/).waitFor();
+          await heading.getByText(/Answer by 9:03\sPM/).waitFor();
           await heading
             .getByText("Fri 12:03 AM EST", { exact: true })
             .waitFor();
@@ -418,6 +423,34 @@ export default async function ({ browser, origin, output }) {
     if (outcome !== "subbing")
       assert.equal(await page.getByText(/^Subbing/).count(), 0);
     assert.equal(state.actions.length, 1);
+    await context.close();
+  }
+  {
+    // A yes is taken back from the game's page, which is then no longer mine.
+    const { page, context, state, goto, button } = await open(
+      browser,
+      origin,
+      390,
+      { result: "passed" },
+    );
+    state.status = "accepted";
+    await goto(detail);
+    const dialog = page.getByRole("dialog", { name: "Give the spot back?" });
+    await button("Can’t play").tap();
+    await dialog.getByRole("button", { name: "Keep spot", exact: true }).tap();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(state.actions.length, 0);
+    await button("Can’t play").tap();
+    await dialog
+      .getByRole("button", { name: "Give it back", exact: true })
+      .tap();
+    await page.getByText("Spot given back", { exact: true }).first().waitFor();
+    await page.waitForURL(playerUrl(origin, "/games"));
+    assert.deepEqual(
+      state.actions.map(({ action, reply, askId }) => [action, reply, askId]),
+      [["sub-reply", "decline", "ask-1"]],
+    );
+    assert.equal(state.invalidReads, 0);
     await context.close();
   }
   // On Next the poster itself says how the invitation ended, until it is read.

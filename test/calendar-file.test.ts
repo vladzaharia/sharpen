@@ -191,7 +191,7 @@ describe("The games file", () => {
         row({
           id: "in",
           teamId: "t2",
-          guest: { ...guest, state: "accepted" },
+          guest: { ...guest, state: "accepted", askId: "ask-1" },
         }),
         row({ id: "practice", kind: "practice", opponent: "" }),
       ]),
