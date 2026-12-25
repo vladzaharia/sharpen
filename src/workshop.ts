@@ -520,6 +520,7 @@ import {
   mediaPermission,
   videoUsage,
 } from "./team/coaching/resources";
+import { forgetRuns } from "./team/coaching/run-evidence";
 import {
   coachingAccess,
   coachingPanel,
@@ -1835,6 +1836,7 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("Player not found.");
     const guildId = this.serverId();
+    await forgetRuns(sql, this.env.HONE_FILM, guildId, personId);
     // The deletion runs first; the audit row records only one that happened, naming the person by id.
     const forgotten = this.ctx.storage.transactionSync(() => {
       forgetKeptFor(this.leagueCore(), personId);

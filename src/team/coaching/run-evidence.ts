@@ -238,3 +238,43 @@ export function saveRun(
     now,
   );
 }
+
+/** On request, before the rows that lead here change: what was kept beside the
+ * film of every review this person was matched in, and their place in each play. */
+export async function forgetRuns(
+  sql: Sql,
+  bucket: R2Bucket,
+  guild: string,
+  person: string,
+) {
+  if (
+    !sql
+      .exec(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='hone_runs'",
+      )
+      .toArray().length
+  )
+    return;
+  const runs = sql
+    .exec<{ id: string; team_id: string; level: string }>(
+      `SELECT DISTINCT j.id,j.team_id,j.level FROM hone_runs r JOIN hone_jobs j ON j.id=r.job
+       JOIN hone_numbers n ON n.job=j.id WHERE n.person_id=? AND r.evidence<>'none'`,
+      person,
+    )
+    .toArray();
+  for (const { id, team_id, level } of runs) {
+    const prefix = evidencePrefix(guild, team_id, id, level === "own");
+    const { objects } = await bucket.list({ prefix });
+    // A refused delete leaves the row, so the next request finds it again.
+    if (objects.length) await bucket.delete(objects.map((o) => o.key));
+    sql.exec(
+      "UPDATE hone_runs SET evidence='none',files=0,bytes=0,digest=NULL WHERE job=?",
+      id,
+    );
+  }
+  sql.exec(
+    `UPDATE hone_reads SET role='unknown' FROM hone_clips c JOIN hone_numbers n ON n.job=c.job
+     WHERE c.id=hone_reads.clip AND n.person_id=? AND hone_reads.jersey=n.number+100*n.color`,
+    person,
+  );
+}
