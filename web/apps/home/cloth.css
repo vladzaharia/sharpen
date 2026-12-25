@@ -149,7 +149,20 @@
       --yoke-h: clamp(190px, 14cqi, 250px);
       --axis: var(--sewn, 23.5cqi);
       --collar-y: 54px;
-      --collar-w: clamp(96px, 2 * (var(--axis) - 166px), 275px);
+      /* Between the server's name and the actions, or not at all. */
+      --collar-room: min(
+        2 *
+        (var(--axis) - 166px),
+        2 *
+        (100cqi - 272px - var(--axis)),
+        275px
+      );
+      --collar-w: clamp(
+        0px,
+        (var(--collar-room) - 96px) *
+        999,
+        var(--collar-room)
+      );
     }
     .home-cloth__yoke:not(.home-cloth__yoke--wide) {
       display: none;
