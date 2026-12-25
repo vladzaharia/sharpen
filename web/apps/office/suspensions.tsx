@@ -39,7 +39,8 @@ import { SuspendSide, SuspensionSide } from "./suspension-side";
 type Row = Suspensions["suspended"][number] | Suspensions["record"][number];
 
 function Who({ row, onOpen }: { row: Row; onOpen: () => void }) {
-  const today = useRinkDay(undefined, undefined);
+  // The club's clock, not the device's, says whether a deadline has passed.
+  const today = useRinkDay(undefined, useWorkspace().serverClock);
   return (
     <span className="office-person__who">
       <Plate number={row.number} size={32} label={row.number} />

@@ -22,9 +22,9 @@ type TeamChoice = { id: string; name: string };
 
 /** What stands at the end of a team's Suspensions row: a league change to decide, else who sits out. */
 export function SuspensionsFact({ teamId }: { teamId: string }) {
-  const { guild, manager } = useWorkspace();
+  const { guild, manager, serverClock } = useWorkspace();
   const { data, isLoading } = useSuspensions(guild, manager);
-  const today = useRinkDay(undefined, undefined);
+  const today = useRinkDay(undefined, serverClock);
   // Still being read: its place is kept, so nothing in the row moves.
   if (!data)
     return isLoading ? (
