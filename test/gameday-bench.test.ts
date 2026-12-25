@@ -15,6 +15,7 @@ import {
 } from "vitest";
 import { LEAGUE_NOT_FOLLOWING, PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
+import { sha256Hex } from "../src/sha256";
 import { detectAlerts } from "../src/team/alerts";
 import {
   assignDuties,
@@ -37,7 +38,7 @@ import { saveGameSettings } from "../src/team/settings";
 import { advanceAsks, replyAsk } from "../src/team/sub-asks";
 import { saveTeamSubs, withSub } from "../src/team/subs";
 import { lineupIds, rollGroups } from "../web/apps/gameday/ops";
-import { guildId, userId, workshop } from "./helpers";
+import { guildId, interaction, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
 import { allowNoControl, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -1754,14 +1755,153 @@ describe("the sub list and who was asked", () => {
       expect(at.answers).toEqual([
         { status: "in", guest: 1, source: "ca", set_by: by },
       ]);
-      // A second press, and a no after it, change nothing.
-      for (const reply of ["accept", "decline"])
-        expect(saved(await say(alternate, id, reply))).toMatchObject({
-          changed: false,
-          current: { reply: "subbing" },
-        });
+      // A second press changes nothing.
+      expect(saved(await say(alternate, id))).toMatchObject({
+        changed: false,
+        current: { reply: "subbing" },
+      });
       expect(await rows(g1)).toEqual(at);
     });
+
+    /** A person in the asker's buttons, as `sub-captain.ts` names them. */
+    const ref = (personId: string) =>
+      sha256Hex(new TextEncoder().encode(personId)).slice(0, 8);
+
+    /** Discord says which roles the one pressing in a DM wears. */
+    const pressedBy = (roles: string[]) =>
+      outbound.mockImplementation(async () =>
+        Response.json({ roles, user: { username: "Alternate" } }),
+      );
+    /** The asker's Undo, as another of the team's presses it in Discord. */
+    const undo = (who: Actor, askId: string) => {
+      const {
+        guild_id: _g,
+        member: _m,
+        ...rest
+      } = interaction({
+        type: 3,
+        data: {
+          custom_id: `tm:dm:${guildId}:${askId}.${ref("s1")}:cap-undo`,
+        },
+      });
+      pressedBy(who.roles);
+      return workshop().handleDm({
+        ...rest,
+        user: { id: who.id, username: "Alternate" },
+      });
+    };
+    /** s1 is out, the next one is asked, and s1 has been told. */
+    const takenBack = async (g1: string) => {
+      const { people, answers } = await rows(g1);
+      expect(people[0]).toMatchObject({ state: "declined" });
+      expect(people[0]?.answered_by).toBeTruthy();
+      expect(people[1]).toMatchObject({ state: "asked" });
+      expect(answers).toMatchObject([{ status: "out", source: "ca" }]);
+      expect((await waiting()).map((one) => one.message).join()).toContain(
+        "marked you Out",
+      );
+    };
+
+    it.each(["web", "Discord"])(
+      "lets another of the team take back a passed-on yes on %s",
+      async (surface) => {
+        const { g1, id } = await ask();
+        saved(await say(captain, id));
+        if (surface === "web")
+          expect(saved(await say(alternate, id, "decline"))).toMatchObject({
+            changed: true,
+            current: { state: "asking", reply: "passed" },
+          });
+        else await undo(alternate, id);
+        await takenBack(g1);
+      },
+    );
+
+    it.each(["web", "Discord"])(
+      "does not take back the sub's own yes on %s",
+      async (surface) => {
+        const { g1, id } = await ask();
+        await inServer((sql) =>
+          replyAsk(sql, id, "s1", "accept", NOW + 1, QUIET),
+        );
+        const at = await rows(g1);
+        if (surface === "web")
+          expect(saved(await say(alternate, id, "decline"))).toMatchObject({
+            changed: false,
+            current: { reply: "subbing" },
+          });
+        else await undo(alternate, id);
+        expect(await rows(g1)).toEqual(at);
+      },
+    );
+
+    it.each([
+      ["In", "Discord"],
+      ["In", "their own page"],
+      ["I’m in", "Discord"],
+      ["I’m in", "their own page"],
+    ])(
+      "keeps a passed-on yes the sub then says %s to themselves, on %s",
+      async (button, surface) => {
+        const { g1, id } = await ask();
+        saved(await say(captain, id));
+        const member = button === "In";
+        if (member)
+          await inServer((sql) =>
+            sql.exec(
+              "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 's1', 'm', 0)",
+            ),
+          );
+        const me = actor("100000000000000880", "s1", member ? [teamRole] : []);
+        if (surface === "Discord") {
+          const {
+            guild_id: _g,
+            member: _m,
+            ...rest
+          } = interaction({
+            type: 3,
+            data: {
+              custom_id: member
+                ? `tm:dm:${guildId}:gd:${g1}:in`
+                : `tm:dm:${guildId}:${id}:sub-accept`,
+            },
+          });
+          pressedBy(me.roles);
+          await workshop().handleDm({
+            ...rest,
+            user: { id: me.id, username: "s1" },
+          });
+        } else {
+          const version = await inServer(
+            (sql) =>
+              sql
+                .exec<{ version: number }>(
+                  "SELECT version FROM availability WHERE game_id = ? AND person_id = 's1'",
+                  g1,
+                )
+                .one().version,
+          );
+          const out = await workshop().playerAction(me, {
+            requestId: uuid(),
+            ...(member
+              ? {
+                  action: "answer",
+                  gameId: g1,
+                  status: "in",
+                  confirmed: true,
+                  expectedVersion: version,
+                }
+              : { action: "sub-reply", askId: id, reply: "accept" }),
+          } as never);
+          expect(out).toHaveProperty("result");
+        }
+        const at = await rows(g1);
+        expect(at.people[0]).toMatchObject({ answered_by: null });
+        expect(at.answers).toMatchObject([{ status: "in", set_by: "s1" }]);
+        await undo(alternate, id);
+        expect(await rows(g1)).toEqual(at);
+      },
+    );
 
     it("takes a no from an Alternate and asks the next one", async () => {
       const { g1, id } = await ask();
@@ -1892,9 +2032,11 @@ describe("the sub list and who was asked", () => {
           );
         return Response.json({ id: "900000000000000001" });
       });
-      await inServer((sql) =>
-        sql.exec("UPDATE notices SET next_attempt = 0 WHERE user_id = ?", to),
-      );
+      await inServer((sql) => {
+        // The asker's own message goes beside these and is not counted here.
+        sql.exec("DELETE FROM notices WHERE id LIKE 'sub-cap:%'");
+        sql.exec("UPDATE notices SET next_attempt = 0 WHERE user_id = ?", to);
+      });
       await runInDurableObject(workshop(), (instance) =>
         (instance as unknown as { schedule(): Promise<void> }).schedule(),
       );

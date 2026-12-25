@@ -162,7 +162,7 @@ const inGame = (gameId: string) =>
   );
 
 describe("asks, at the same moment", () => {
-  it("seats one of two yeses, and the other reads who has it", async () => {
+  it("seats one of two yeses, and the other reads that it is filled", async () => {
     await seed();
     const id = await ask("g1");
     await deliver(id);
@@ -176,7 +176,8 @@ describe("asks, at the same moment", () => {
       1,
     );
     const [winner] = await inGame("g1");
-    expect(said.join()).toContain(`the spot is taken. ${winner} is in goal`);
+    expect(said.join()).toContain("the spot is filled");
+    expect(said.join()).not.toContain(`${winner} is in goal`);
     expect(Object.keys(await edits())).toHaveLength(2);
   });
 
@@ -216,7 +217,7 @@ describe("asks, at the same moment", () => {
       }),
       press("sub-accept", id, SUBS.s1),
     ]);
-    expect(said).toContain("the spot is taken");
+    expect(said).toContain("the spot is filled");
     expect(await inGame("g1")).toEqual(["g"]);
   });
 
