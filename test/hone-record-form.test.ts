@@ -16,7 +16,11 @@ import {
   validPart,
   validSentHead,
 } from "../src/team/coaching/record/form";
-import { type GameRecord, openRecord } from "../src/team/coaching/record/judge";
+import {
+  countsAs,
+  type GameRecord,
+  openRecord,
+} from "../src/team/coaching/record/judge";
 import answers from "./fixtures/record/answers.json";
 import cases from "./fixtures/record/cases.json";
 import madeUp from "./fixtures/record/made-up.json";
@@ -131,6 +135,21 @@ describe("the form of a record", () => {
   it("turns a place for drawing", () => {
     expect(drawn([10, 5], 85)).toEqual([10, 80]);
   });
+});
+
+// The same table as in video/tests/test_record_judge.py.
+it.each([
+  ["skater", 49, "unknown"],
+  ["skater", 50, "skater"],
+  ["goalie", 49, "unknown"],
+  ["goalie", 70, "goalie"],
+  ["official", 89, "unknown"],
+  ["official", 90, "official"],
+  ["other", 89, "unknown"],
+  ["other", 90, "other"],
+  ["unknown", 100, "unknown"],
+] as const)("counts a %s who is %i sure as %s", (kind, sure, said) => {
+  expect(countsAs(kind, sure)).toBe(said);
 });
 
 describe("what a record answers", () => {
