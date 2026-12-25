@@ -15,7 +15,7 @@ import {
 import type { ExampleKind } from "../../../src/post-example";
 import type { GameSettings } from "../../../src/team/settings";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { clubCrest } from "../../brand";
+import { Crest, clubCrest, emojiCrest } from "../../brand";
 import { ApiError, get, settingsQuery, workspaceKey } from "../../client";
 import type { PageData } from "../../settings/data";
 import { Place } from "../../shell/place";
@@ -33,7 +33,6 @@ import { GameName } from "./parts/game-name";
 import { Example } from "./post-example";
 import { LoadingRows } from "./states";
 import { type TeamData, useNextGames } from "./team-data";
-import { TeamLogo } from "./team-logo";
 import { useTeams } from "./teams-data";
 
 /** The post a choice is about; the rest are about the Who’s in card. */
@@ -557,7 +556,9 @@ function useServerChoices(data: ServerData, pick: (teamId: string) => void) {
             key={team?.id}
             onClick={() => pick(team?.id ?? "")}
           >
-            <TeamLogo id={team?.logo_emoji_id} size={16} />
+            {team && (
+              <Crest team={emojiCrest(team)} size={16} decorative />
+            )}
             {team?.name}: {word(key, own)}
           </button>
         ))}
@@ -684,9 +685,9 @@ export function MessagesPage({
               ...teams.map((item) => ({
                 value: item.id,
                 label: item.name,
-                sign: item.logo_emoji_id ? (
-                  <TeamLogo id={item.logo_emoji_id} size={20} />
-                ) : undefined,
+                sign: (
+                  <Crest team={emojiCrest(item)} size={20} decorative />
+                ),
               })),
             ]}
           />

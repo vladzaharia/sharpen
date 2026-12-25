@@ -153,6 +153,7 @@
   .office-messages__note {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     column-gap: 1rem;
   }
   .office-messages__note button {
