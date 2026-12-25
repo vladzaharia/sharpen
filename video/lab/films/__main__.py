@@ -6,11 +6,10 @@ import getpass
 import os
 import subprocess
 import sys
-from datetime import date, datetime
-from pathlib import Path
+from datetime import date, datetime, timedelta
 
 from .folder import Folder, today
-from .games import Allowed, read_list
+from .games import PURPOSES, Allowed
 from .index import Lab, LabError, Unreachable, digest, has_key, make_key, read_key
 from .saving import LIMITS, Stopped, choose, day, finish, last_day, save
 
@@ -72,11 +71,15 @@ def left_out(answer: dict, team: str) -> str:
     return f"No saved game has a team named {team}, so none was removed. The saved teams:{names}"
 
 
+def about(film: dict) -> str:
+    return f"{number(film)}  {film['start'][:10]}  {film['home']} - {film['away']}  for {film['purpose']}"
+
+
 def show(status: dict, say) -> None:
     for film in status["films"]:
         files = [file for file in status["files"] if file["film"] == film["id"]]
         end = f"until {day(film['expiresAt'])}" if film["state"] == "saved" else film["state"]
-        say(f"{number(film)}  {film['start'][:10]}  {film['home']} - {film['away']}  {film['role']}  {end}")
+        say(f"{about(film)}, asked for {day(film['askedAt'])}  {end}")
         for file in files:
             say(f"    {file['kind']}  {file['place']}  {file['bytes']} bytes  {file['id']}")
     if not status["films"]:
@@ -121,9 +124,23 @@ def need_daily_job() -> None:
         )
 
 
-def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, say) -> None:
+def need_text_live(live: str, today: date) -> None:
+    """Players can read about it for two days before any game is saved. The day it went live is the first."""
+    if not live.strip():
+        raise Stopped("The runbook has no day on which the Hone+ text went live, so nothing is saved.")
+    try:
+        first = date.fromisoformat(live.strip())
+    except ValueError:
+        raise Stopped(f"{live} is not a day like 2026-12-31, so nothing is saved.") from None
+    if today < first + timedelta(days=2):
+        raise Stopped(f"The Hone+ text is live from {first}. Games can be saved from {first + timedelta(days=2)}.")
+
+
+def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, purpose: str, say) -> None:
     need_daily_job()
     film = found(status, game, "saved")
+    if film["purpose"] != purpose:
+        raise Stopped(f"{game} is saved for {film['purpose']} and not for {purpose}. Nothing was copied.")
     source = next(
         file
         for file in status["files"]
@@ -138,7 +155,7 @@ def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, say) ->
     part = path.with_name(f"{file}.part")
     good = False
     try:
-        lab.open(film["id"], source["id"], reason, part)
+        lab.open(film["id"], source["id"], reason, purpose, part)
         good = digest(part) == source["sha256"]
         if good:
             part.rename(path)
@@ -151,15 +168,40 @@ def copy(lab: Lab, folder: Folder, status: dict, game: int, reason: str, say) ->
     say(f"{path}\nIt is deleted by {day(listed['expiresAt'])}.")
 
 
+def change(lab: Lab, status: dict, game: int, purpose: str, say, ask) -> None:
+    """The owner asks for a saved game again, for the other purpose."""
+    film = found(status, game, "saved")
+    if film["purpose"] == purpose:
+        raise Stopped(f"{game} is already saved for {purpose}.")
+    say(about(film))
+    question = f"From now on it is for {purpose} and no longer for {film['purpose']}. Type yes to change: "
+    if ask(question).strip() != "yes":
+        raise Stopped("Nothing was changed.")
+    try:
+        lab.call("change", film=film["id"], purpose=purpose)
+    except LabError as error:
+        if error.code != "opened":
+            raise
+        raise Stopped(f"{game} was opened before, so a model may know it. It stays for {film['purpose']}.") from None
+    say(f"{game} is for {purpose} now.")
+
+
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python3 -m lab.films")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("key", help="make the credential").add_argument("--new", action="store_true")
-    commands.add_parser("save", help="save the games in a list").add_argument("list", type=Path)
+    saving = commands.add_parser("save", help="save the games that were asked for")
+    saving.add_argument("games", type=int, nargs="+", metavar="game")
+    saving.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
+    saving.add_argument("--text-live", required=True, metavar="day", help="when the Hone+ text went live")
+    changing = commands.add_parser("change", help="change what a saved game is for")
+    changing.add_argument("game", type=int)
+    changing.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
     commands.add_parser("list", help="what is saved and what stays out")
     commands.add_parser("log", help="every open and removal")
     copying = commands.add_parser("copy", help="copy one game to this Mac")
     copying.add_argument("game", type=int)
+    copying.add_argument("--for", dest="purpose", choices=PURPOSES, required=True)
     copying.add_argument("--reason", choices=OPEN_REASONS, required=True)
     game = commands.add_parser("remove-game", help="remove one game and every file made from it")
     game.add_argument("game", type=int)
@@ -184,13 +226,13 @@ def awake():
         program.wait()
 
 
-def take(lab: Lab, folder: Folder, status: dict, path: Path) -> None:
+def take(lab: Lab, folder: Folder, status: dict, numbers: list[int], purpose: str) -> None:
     need_daily_job()
     finish(lab, folder, status, print)
     allowed = Allowed()
-    games = choose(lab, allowed, read_list(path), print)
+    games = choose(lab, allowed, numbers, purpose, print)
     if not games:
-        raise Stopped("No game to save.")
+        return
     from livebarn import LiveBarn, LiveBarnError
     from livebarn.signin import sign_in
 
@@ -213,6 +255,8 @@ def run(options: argparse.Namespace) -> None:
     try:
         end(folder, print)
         folder.check_backups()
+        if options.command == "save":
+            need_text_live(options.text_live, date.today())
         key = read_key()
         if not key:
             raise Stopped("macOS gave no credential. Nothing more was done.")
@@ -220,7 +264,7 @@ def run(options: argparse.Namespace) -> None:
         status, _ = tidy(lab, folder, print)
         if options.command == "save":
             with awake():
-                take(lab, folder, status, options.list)
+                take(lab, folder, status, options.games, options.purpose)
         elif options.command == "list":
             show(status, print)
         elif options.command == "log":
@@ -228,7 +272,9 @@ def run(options: argparse.Namespace) -> None:
                 when = datetime.fromtimestamp(row["at"] / 1000).strftime("%Y-%m-%d %H:%M")
                 print(f"{when}  {row['action']}  {row['reason']}  {row['film'] or ''}  {row['file'] or ''}")
         elif options.command == "copy":
-            copy(lab, folder, status, options.game, options.reason, print)
+            copy(lab, folder, status, options.game, options.reason, options.purpose, print)
+        elif options.command == "change":
+            change(lab, status, options.game, options.purpose, print, input)
         elif options.command == "remove-game":
             film = found(status, options.game)
             report(lab, folder, [lab.call("remove", film=film["id"], reason=options.reason)], print)

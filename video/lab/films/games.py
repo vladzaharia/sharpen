@@ -11,7 +11,8 @@ from pathlib import Path
 HOST = "api.daysmartrecreation.com"
 LIST = Path(__file__).parents[3] / "lab" / "leagues.json"
 MAX_BODY = 1_000_000
-USES = {"train": "training", "held out": "test"}
+# What a game may be asked for. The lab knows the same two words.
+PURPOSES = ("training", "test")
 
 
 class NotAllowed(Exception):
@@ -35,7 +36,7 @@ class Game:
     end: str
     home: Side
     away: Side
-    role: str
+    purpose: str
 
 
 class Allowed:
@@ -46,7 +47,7 @@ class Allowed:
         self.calendar: str = data["calendar"]
         self._type = data["type"]
         self._divisions = {entry["id"] for entry in data["divisions"]}
-        self._sheets = {entry["id"]: (entry["venue"], entry["surface"]) for entry in data["sheets"]}
+        self._sheets = {entry["id"]: entry for entry in data["sheets"]}
 
     def require(self, game: Game, division: int | None = None) -> None:
         divisions = {game.home.division, game.away.division}
@@ -61,31 +62,11 @@ class Allowed:
             raise NotAllowed
 
     def rink(self, game: Game) -> tuple[int, int]:
-        return self._sheets[game.sheet]
+        sheet = self._sheets[game.sheet]
+        return sheet["venue"], sheet["surface"]
 
-
-def read_list(path: Path) -> list[tuple[int, str]]:
-    """The rows of every table with the columns Game and Use, in their order. Other columns are for people."""
-    wanted: dict[int, str] = {}
-    columns: list[str] = []
-    for line in path.read_text().splitlines():
-        if not line.startswith("|"):
-            columns = []
-            continue
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if not columns:
-            columns = cells
-            continue
-        if "Game" not in columns or "Use" not in columns or not line.strip("|-: "):
-            continue
-        row = dict(zip(columns, cells, strict=False))
-        game, use = row.get("Game", ""), row.get("Use", "")
-        if not re.fullmatch(r"[1-9]\d{0,8}", game) or use not in USES:
-            raise ValueError(f"Not a game and its use: {line}")
-        if int(game) in wanted:
-            raise ValueError(f"Listed twice: {game}")
-        wanted[int(game)] = USES[use]
-    return list(wanted.items())
+    def rink_name(self, game: Game) -> str:
+        return self._sheets[game.sheet]["name"]
 
 
 def _fetch(path: str) -> object:
@@ -119,7 +100,7 @@ def _time(value: object) -> str:
     return value
 
 
-def read_game(allowed: Allowed, number: int, role: str, fetch=_fetch) -> Game:
+def read_game(allowed: Allowed, number: int, purpose: str, fetch=_fetch) -> Game:
     """The game as the calendar has it, and only when its league is on the list."""
     data = fetch(
         f"/v1/events/{number}?company={allowed.calendar}&include=homeTeam,visitingTeam"
@@ -151,7 +132,7 @@ def read_game(allowed: Allowed, number: int, role: str, fetch=_fetch) -> Game:
             end=_time(facts["end"]),
             home=side("hteam_id"),
             away=side("vteam_id"),
-            role=role,
+            purpose=purpose,
         )
         division = facts["league_id"]
         allowed.require(game, None if division is None else _number(division))

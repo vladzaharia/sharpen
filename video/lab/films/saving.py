@@ -35,25 +35,39 @@ class Stopped(Exception):
     """One sentence for the owner."""
 
 
-def line(game: Game) -> str:
-    return f"{game.game}  {game.start[:16].replace('T', ' ')}  {game.home.name} - {game.away.name}  {game.role}"
+def line(allowed: Allowed, game: Game) -> str:
+    when = game.start[:16].replace("T", " ")
+    teams = f"{game.home.name} - {game.away.name}"
+    return f"{game.game}  {when}  {teams}  {allowed.rink_name(game)}  for {game.purpose}"
 
 
-def choose(lab: Lab, allowed: Allowed, wanted: list[tuple[int, str]], say, read=read_game) -> list[Game]:
-    """The games that may be saved. No request to LiveBarn has been made yet."""
+def choose(lab: Lab, allowed: Allowed, numbers: list[int], purpose: str, say, read=read_game) -> list[Game]:
+    """The games named in the request that are not saved yet. No request to LiveBarn has been made.
+
+    One that may not be saved stops them all, so what is asked for is what is paid for."""
+    saved = {
+        film["game"]: film["purpose"] for film in lab.call("status")["films"] if film["state"] == "saved"
+    }
     games = []
-    for number, role in wanted:
-        try:
-            games.append(read(allowed, number, role))
-        except NotAllowed:
-            say(f"{number} {WHY_NOT['not_allowed']}.")
-    if not games:
-        return []
-    answers = lab.call("check", games=[asdict(game) for game in games])
-    for game, answer in zip(games, answers, strict=True):
-        if answer:
-            say(f"{game.game} {WHY_NOT.get(answer, 'may not be saved')}.")
-    return [game for game, answer in zip(games, answers, strict=True) if answer is None]
+    for number in dict.fromkeys(numbers):
+        known = saved.get(f"{allowed.calendar}-{number}")
+        if known == purpose:
+            say(f"{number} is already saved for {purpose}.")
+        elif known:
+            raise Stopped(
+                f"{number} is saved for {known} and not for {purpose}. Nothing was taken. "
+                f"change {number} --for {purpose} changes that, and costs no minutes."
+            )
+        else:
+            try:
+                games.append(read(allowed, number, purpose))
+            except NotAllowed:
+                raise Stopped(f"{number} {WHY_NOT['not_allowed']}. Nothing was taken.") from None
+    if games:
+        for game, answer in zip(games, lab.call("check", games=[asdict(game) for game in games]), strict=True):
+            if answer:
+                raise Stopped(f"{game.game} {WHY_NOT.get(answer, 'may not be saved')}. Nothing was taken.")
+    return games
 
 
 def day(timestamp: int) -> str:
@@ -90,11 +104,11 @@ def save(lab: Lab, folder: Folder, allowed: Allowed, games: list[Game], barn, sa
             quote = _quote(barn, allowed, game)
         except LiveBarnError as error:
             if error.code == "incomplete":
-                say(f"   -      {line(game)}  no longer whole at LiveBarn")
+                say(f"   -      {line(allowed, game)}  no longer whole at LiveBarn")
                 continue
             raise Stopped(f"LiveBarn could not price {game.game}: {error.code}. Nothing was taken.") from None
         if _too_large(quote):
-            say(f"   -      {line(game)}  too large, or its size is not listed")
+            say(f"   -      {line(allowed, game)}  too large, or its size is not listed")
             continue
         if short := _no_room(folder, quote):
             raise Stopped(f"{game.game} {short}. Nothing was taken.")
@@ -102,18 +116,18 @@ def save(lab: Lab, folder: Folder, allowed: Allowed, games: list[Game], barn, sa
         if spent and ask(
             f"{game.game} may have cost {spent} min before, and is not saved. Type {game.game} to pay again: "
         ).strip() != str(game.game):
-            say(f"   -      {line(game)}  not paid for again")
+            say(f"   -      {line(allowed, game)}  not paid for again")
             continue
         agreed.append((game, quote.required_minutes))
         left = quote.remaining_minutes
-        say(f"{quote.required_minutes:4} min  {line(game)}")
+        say(f"{quote.required_minutes:4} min  {line(allowed, game)}")
     if not agreed:
         raise Stopped("No game to save.")
     total = sum(minutes for _, minutes in agreed)
-    say(f"{total:4} min in all, {left} left.")
     if total > left:
-        raise Stopped("Not enough minutes are left. Nothing was taken.")
-    if ask("Type the total to start: ").strip() != str(total):
+        raise Stopped(f"{total} min are needed and {left} are left. Nothing was taken.")
+    say(f"{total:4} min in all. {left} min are left now, {left - total} after.")
+    if ask("Type yes to save: ").strip() != "yes":
         raise Stopped("Nothing was taken.")
     charged = 0
     for game, minutes in agreed:

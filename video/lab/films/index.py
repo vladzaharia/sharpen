@@ -148,8 +148,8 @@ class Lab:
         done = json.dumps({"film": film, "file": sent["file"], "parts": parts}).encode()
         return self._again("POST", "/finish", done)
 
-    def open(self, film: str, file: str, reason: str, path: Path) -> None:
+    def open(self, film: str, file: str, reason: str, purpose: str, path: Path) -> None:
         """Read one file. The lab writes down when and why."""
-        body = json.dumps({"film": film, "file": file, "reason": reason}).encode()
+        body = json.dumps({"film": film, "file": file, "reason": reason, "purpose": purpose}).encode()
         with path.open("xb") as target:
             self._request("POST", "/open", body, keep=target.write)
