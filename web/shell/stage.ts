@@ -29,15 +29,28 @@ export function useStage(): Stage {
   return stage;
 }
 
-/** Colors the header like the field under it. */
+/** Every field a standing part has named, the last one on top. */
+const named = new WeakMap<Stage["setTop"], Field[]>();
+
+/** Colors the header like the field under it. Without a paint it says nothing, so a page keeps
+ * what a part inside it says; a part that goes hands back what was named before it. */
 export function useTop(paint: Paint | null, quiet = false, far?: Paint) {
-  const { setTop } = useStage();
+  // The wait of a page also stands where there is no shell.
+  const setTop = useContext(StageContext)?.setTop;
   // A team's paint is written anew at every render.
   const key = JSON.stringify([paint, far]);
   useLayoutEffect(() => {
     const [own, end] = JSON.parse(key) as [Paint | null, Paint | null];
-    setTop(own && { paint: own, quiet, ...(end && { far: end }) });
-    return () => setTop(null);
+    if (!own || !setTop) return;
+    const field: Field = { paint: own, quiet, ...(end && { far: end }) };
+    const fields = named.get(setTop) ?? [];
+    named.set(setTop, fields);
+    fields.push(field);
+    setTop(field);
+    return () => {
+      fields.splice(fields.indexOf(field), 1);
+      setTop(fields.at(-1) ?? null);
+    };
   }, [key, quiet, setTop]);
 }
 

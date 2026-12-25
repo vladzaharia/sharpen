@@ -43,6 +43,11 @@ export function ChangeDeck({
   const starts = slot?.startsAt ?? session?.startsAt;
   const same = want === current;
   const words = chosen ? hollowWords(chosen.label) : "";
+  // A changed hollow is picked up from the start of the session, as the server
+  // times it (`reservationArrival`); back to the one on the skates, the slot's
+  // own time is only known to the next read.
+  const moved =
+    slot && want !== slot.hollowId && current && !same ? slot.startsAt : null;
   if (starts === undefined) return null;
   return (
     <form
@@ -76,10 +81,23 @@ export function ChangeDeck({
         <span>
           {weekday(at ?? starts, zone)} {dayNumber(at ?? starts, zone)}
           {at && (!slot || want === slot.hollowId) && `, ${clock(at, zone)}`}
+          {slot && moved !== null && moved !== slot.at && (
+            <>
+              <s>
+                <span className="sr-only">was </span>
+                {clock(slot.at, zone)}
+              </s>
+              <b>{clock(moved, zone)}</b>
+            </>
+          )}
+          {slot && moved !== null && moved === slot.at && (
+            <>, {clock(moved, zone)}</>
+          )}
         </span>
         {at && (!slot || want === slot.hollowId) && (
           <Elsewhere at={at} zone={zone} />
         )}
+        {moved !== null && <Elsewhere at={moved} zone={zone} />}
         {current && !same && (
           <small>Changes go last, {passesPerBlade(HOLLOW_CHANGE_PASSES)}</small>
         )}

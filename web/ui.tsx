@@ -9,7 +9,9 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import {
   Badge,
@@ -18,7 +20,8 @@ import {
   Failure as UiFailure,
   Pending as UiPending,
 } from "../packages/ui/src";
-import { waitSays } from "../packages/ui/src/wait";
+import { media } from "../packages/ui/src/tokens";
+import { unseenFor, waitSays } from "../packages/ui/src/wait";
 import {
   CANT_ADD,
   NO_THREAD,
@@ -39,6 +42,8 @@ import { Onward } from "./onward";
 import { ProductIcon } from "./product-icon";
 import { FrameContext } from "./shell/frame";
 import { Scene } from "./shell/scene";
+import { useTop } from "./shell/stage";
+import { useMedia } from "./shell/standing";
 
 export * from "../packages/ui/src";
 
@@ -56,9 +61,28 @@ export function Brand({
   );
 }
 
+/** The header turns as the banner comes up, and not for a wait that nobody sees. */
+function useFelt(waits: boolean) {
+  const [felt, setFelt] = useState(false);
+  useLayoutEffect(() => {
+    if (!waits) return;
+    const left = unseenFor();
+    if (!left) setFelt(true);
+    const soon = left ? setTimeout(() => setFelt(true), left) : undefined;
+    return () => {
+      clearTimeout(soon);
+      setFelt(false);
+    };
+  }, [waits]);
+  return felt;
+}
 /** The banner of a page says the place of the address, in the words of the menus. */
 export function Pending({ page }: { page?: boolean }) {
-  const level = useContext(FrameContext)?.level;
+  const frame = useContext(FrameContext);
+  const level = frame?.level;
+  // Three panes wide it starts at the very top, under the header; below that it starts beneath it.
+  const under = useMedia(media.three);
+  useTop(useFelt(!!page && !!frame && under) ? "accent" : null);
   return page ? <UiPending page name={placeHere(level)} /> : <UiPending />;
 }
 function here() {

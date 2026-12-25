@@ -489,7 +489,7 @@ function Inventory({ guild }: { guild: string }) {
         )}
         {batch && !player && (chosen || data.labels.length > 0) && (
           <Button
-            className="grind-labels-page__print"
+            className="grind-labels-page__batch"
             data-tour={grind ? "grind-print-batch" : "office-print-batch"}
             aria-haspopup="dialog"
             disabled={sheet.printing || reading}
@@ -586,10 +586,7 @@ function Inventory({ guild }: { guild: string }) {
       >
         <Styles href={ringsCss} />
         <Styles href={css} />
-        <div
-          className="grind-rings-page__stock grind-labels-page__stock"
-          data-beside={beside}
-        >
+        <div className="grind-rings-page__stock grind-labels-page__stock">
           {body}
         </div>
         {opened === "new" && (
