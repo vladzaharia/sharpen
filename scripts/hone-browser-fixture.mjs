@@ -472,6 +472,13 @@ function save(data, body, staff) {
         },
       ];
       break;
+    case "remark":
+      practice.log = practice.log.map((entry) =>
+        entry.id === change.id
+          ? { ...entry, feel: change.feel, note: change.note }
+          : entry,
+      );
+      break;
     default:
       assert.fail("Unexpected practice write");
   }

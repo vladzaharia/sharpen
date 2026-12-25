@@ -228,6 +228,12 @@
   [data-volume="calm"] [data-paint] .field-error {
     color: var(--danger);
   }
+  [data-paint]:not([data-quiet]) .field-hint {
+    color: var(--dim);
+  }
+  [data-volume="calm"] [data-paint] .field-hint {
+    color: var(--muted);
+  }
   .field-error--reserved {
     min-block-size: 1.5em;
   }

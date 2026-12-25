@@ -1,10 +1,8 @@
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Copy } from "lucide-react";
+import { ArrowLeft, Copy } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { Button, Empty, IconButton, toast } from "../../../../packages/ui/src";
+import { IconButton, toast } from "../../../../packages/ui/src";
 import { Place } from "../../../shell/place";
-import { EmptyPage } from "../states";
 
 /** A page of the operator's: its name low under the header, then what it holds. */
 export function Screen({
@@ -12,12 +10,15 @@ export function Screen({
   sign,
   fact,
   action,
+  back,
   children,
 }: {
   title: string;
   sign?: ReactElement;
   fact?: ReactNode;
   action?: ReactNode;
+  /** The one way back, an arrow at the left of the title. */
+  back?: { label: string; go: () => void };
   children: ReactNode;
 }) {
   return (
@@ -29,7 +30,19 @@ export function Screen({
       wide
       sign={sign}
       fact={fact}
-      action={action}
+      action={
+        back ? (
+          <IconButton
+            className="platform-back"
+            label={back.label}
+            onClick={back.go}
+          >
+            <ArrowLeft size={20} aria-hidden />
+          </IconButton>
+        ) : (
+          action
+        )
+      }
     >
       <div className="office-platform platform-page">{children}</div>
     </Place>
@@ -43,33 +56,8 @@ export function useGo() {
     void router.navigate({ to, replace } as never);
 }
 
-/** Nothing was reported: the fact, and another read. */
-export function Refreshable({
-  sign,
-  children,
-}: {
-  /** The sign of a page. A side has none. */ sign?: ReactElement;
-  children: string;
-}) {
-  const client = useQueryClient();
-  const current = { queryKey: ["platform"] };
-  const fetching = useIsFetching(current);
-  const refresh = (
-    <Button
-      disabled={fetching > 0}
-      onClick={() => void client.invalidateQueries(current)}
-    >
-      Refresh
-    </Button>
-  );
-  return sign ? (
-    <EmptyPage sign={sign} action={refresh}>
-      {children}
-    </EmptyPage>
-  ) : (
-    <Empty action={refresh}>{children}</Empty>
-  );
-}
+export const avatarSrc = (id: string, hash?: string) =>
+  hash ? `/avatars/${id}/${hash}.png` : undefined;
 
 export function CopyRow({ label, value }: { label: string; value: string }) {
   return (

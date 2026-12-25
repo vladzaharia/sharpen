@@ -1,3 +1,4 @@
+import { LOG_NOTE_MAX } from "../../copy";
 import { InputError } from "../../errors";
 import { namesOf } from "../../people/facts";
 import { sha256Hex } from "../../sha256";
@@ -30,6 +31,7 @@ import type {
   PracticeLog,
   PracticePerson,
   PracticeState,
+  Remark,
   SharedSkate,
 } from "./practice-api";
 import { recordStrength } from "./strength";
@@ -695,6 +697,21 @@ const groupActions = new Set<PracticeChange["op"]>([
   "copy",
 ]);
 
+/** What the person said about a session, checked and without empty values. */
+function remark({ feel, note }: Remark) {
+  check(
+    feel === undefined || feel === 1 || feel === 2 || feel === 3,
+    "Choose how it went.",
+  );
+  check(
+    note === undefined ||
+      (typeof note === "string" && note.length <= LOG_NOTE_MAX),
+    `Keep the note under ${LOG_NOTE_MAX} characters.`,
+  );
+  const said = note?.trim();
+  return { ...(feel && { feel }), ...(said && { note: said }) };
+}
+
 /** Also check before replaying any previously accepted mutation receipt. */
 export function checkPracticeScope(staff: boolean, input: unknown) {
   check(input && typeof input === "object");
@@ -944,6 +961,7 @@ export function applyPractice(
       const at = a.now - ago;
       state.log = [
         {
+          ...remark(change),
           id: crypto.randomUUID(),
           at,
           people,
@@ -955,6 +973,14 @@ export function applyPractice(
         ...state.log,
       ].slice(0, 100);
       if (state.plan) delete state.plan.ran;
+      break;
+    }
+    case "remark": {
+      const index = state.log.findIndex((entry) => entry.id === change.id);
+      const entry = state.log[index];
+      check(entry, "Session unavailable.");
+      const { feel: _feel, note: _note, ...rest } = entry;
+      state.log = state.log.with(index, { ...rest, ...remark(change) });
       break;
     }
     case "forget":

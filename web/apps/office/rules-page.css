@@ -6,6 +6,20 @@
     color: var(--ink);
     font-size: var(--text-md);
   }
+  .office-rules-page__frame {
+    display: contents;
+  }
+  /* The title keeps its word whole: buttons that do not fit beside it stand below. */
+  .office-rules-page__frame .ui-band__field {
+    flex-wrap: wrap;
+    & > .ui-climb {
+      flex: 1 1 auto;
+      min-inline-size: min-content;
+    }
+    & > .ui-band__action {
+      margin-inline-start: auto;
+    }
+  }
   .office-rules-page__do {
     display: flex;
     flex-wrap: wrap;

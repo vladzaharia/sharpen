@@ -1,0 +1,94 @@
+/* The eight places of a mailed code, as sweater numbers: on the sign-in pages and at Home's side. */
+.auth-code {
+  --gap: 7px;
+  display: block;
+  position: relative;
+  max-inline-size: 760px;
+  margin-block-start: 14px;
+}
+.auth-slots {
+  display: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 0 repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.has-slots .auth-slots {
+  display: grid;
+}
+.auth-slots > svg {
+  display: block;
+  inline-size: 100%;
+  overflow: visible;
+}
+.auth-slots > svg:nth-child(5) {
+  grid-column: 6;
+}
+.slot-cut {
+  fill: #00000012;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-dasharray: 9 7;
+  opacity: 0.55;
+}
+.has-digit > .slot-cut {
+  opacity: 0;
+}
+.slot-at {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 9;
+  opacity: 0;
+}
+.auth-code:focus-within .is-at > .slot-at {
+  opacity: 1;
+}
+.auth-code:focus-within .is-at:not(.has-digit) > .slot-cut {
+  stroke-width: 5;
+  stroke-dasharray: none;
+  opacity: 1;
+}
+.auth-slots .twill-rim {
+  fill: var(--rim);
+  stroke: var(--rim);
+  stroke-width: 15;
+  stroke-linejoin: round;
+}
+.auth-slots .twill-num {
+  fill: var(--num);
+}
+.slot-loose {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+.auth-code > input {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  /* As tall as the places, so that nothing moves when they are drawn. */
+  min-block-size: calc((100cqi - 8 * var(--gap)) / 8 * 1.63);
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #000;
+  color: #f3f7f8;
+  font: 800 1.75rem / 1.2 var(--heading);
+  letter-spacing: 0.16em;
+}
+.auth-code.has-slots > input {
+  position: absolute;
+  z-index: 1;
+  inset: -4px 0;
+  block-size: calc(100% + 8px);
+  min-block-size: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: transparent;
+  caret-color: transparent;
+  outline: none;
+  cursor: pointer;
+}
+.auth-code.has-slots > input::selection {
+  background: none;
+  color: transparent;
+}

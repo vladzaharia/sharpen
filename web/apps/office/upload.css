@@ -7,26 +7,23 @@
     & p {
       margin: 0;
     }
-    & input[type="file"] {
-      inline-size: 100%;
-      block-size: auto;
-      min-block-size: 52px;
-      padding: 6px;
-      line-height: 40px;
+  }
+  .office-upload__team {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .office-upload__file {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    & > span {
+      font-weight: 650;
     }
-    & input[type="file"]::file-selector-button {
-      block-size: 40px;
-      margin-inline-end: 12px;
-      padding-inline: 14px;
-      border: 0;
-      border-radius: 6px;
-      background: var(--steel);
-      color: var(--snow);
-      font: 650 var(--t-body) / 1 var(--body);
-      cursor: pointer;
-    }
-    & input[type="file"]:disabled::file-selector-button {
-      cursor: default;
+    & > b {
+      overflow-wrap: anywhere;
+      font-weight: 400;
     }
   }
   .office-upload__pick {

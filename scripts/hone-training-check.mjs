@@ -279,7 +279,10 @@ export function checkDraft(capture) {
       .locator('.hone-home [data-job="games"]')
       .getByRole("button", { name: /^Why these lines/ })
       .click();
-    const sheet = page.getByRole("dialog", { name: "Why these lines" });
+    // At the side from 1100 px, a sheet below it.
+    const sheet = page
+      .getByRole("dialog", { name: "Why these lines" })
+      .or(page.getByRole("region", { name: "Why these lines" }));
     await sheet.getByText(/shared ice in multiple sessions/).waitFor();
     assert.doesNotMatch(
       (await sheet.textContent()) ?? "",
@@ -328,14 +331,20 @@ export function checkProgress(capture) {
     };
     await overall();
     const notes = (await advice.textContent()) ?? "";
-    assert.match(notes, /Progress[\s\S]*13 of 15[\s\S]*up from 5 of 15/);
-    assert.match(notes, /What to watch[\s\S]*8 of 15[\s\S]*down from 13 of 15/);
+    // Every game is counted together, and no run of games is set against another.
+    assert.match(
+      notes,
+      goalie
+        ? /What to watch[\s\S]*18 of 30 shots across 6 games/
+        : /What to watch[\s\S]*18 of 30 entries across 6 games/,
+    );
+    assert.doesNotMatch(notes, /Progress|up from|down from|previous/);
     assert.match(notes, goalie ? /Next shot/ : /Next shift/);
     const dates = summary.getByRole("list", { name: "By game" });
     assert.equal(await dates.getByRole("button").count(), 6);
     assert.match(
       (await dates.getByRole("listitem").first().textContent()) ?? "",
-      goalie ? /Pucks held · 3 of 5/ : /Wall receptions · 3 of 5/,
+      goalie ? /Set at release · 4 of 5/ : /On-time entries · 4 of 5/,
     );
     const timed = summary.locator(".game-figures div").first();
     assert.equal(

@@ -42,9 +42,8 @@ const runtime: Runtime = {
       downloadMinutes: 360,
     },
   ]),
-  HONE_LIVEBARN_TOKEN: "test-only",
-  HONE_LIVEBARN_EMAIL: "",
-  HONE_LIVEBARN_PASSWORD: "",
+  HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
+  HONE_LIVEBARN_PASSWORD: "test-only-password",
   HONE_OPENAI_API_KEY: "test-only",
 };
 type SqlRow = Record<string, SqlStorageValue>;
@@ -681,7 +680,11 @@ it("orders nothing on a review server or without recording access", () =>
       ),
     ).toBeUndefined();
     expect(
-      order(storage, now, { ...runtime, HONE_LIVEBARN_TOKEN: "" }),
+      order(storage, now, {
+        ...runtime,
+        HONE_LIVEBARN_EMAIL: "",
+        HONE_LIVEBARN_PASSWORD: "",
+      }),
     ).toBeUndefined();
     expect(
       order(storage, now, { ...runtime, HONE_PROCESSING: "off" }),

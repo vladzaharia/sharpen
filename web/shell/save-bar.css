@@ -40,6 +40,12 @@
     display: none;
     font-weight: 650;
   }
+  .shell-save-bar[data-counts] .shell-save-bar__changes {
+    display: none;
+  }
+  .shell-save-bar[data-counts] .shell-save-bar__count {
+    display: block;
+  }
   .shell-save-bar__do {
     display: flex;
     gap: 8px;

@@ -334,7 +334,7 @@ const screens = [
   },
   {
     name: "discipline",
-    path: `/teams/${team.id}?part=discipline`,
+    path: `/suspensions?team=${team.id}`,
     role: "manager",
     setup: (p) =>
       p.route(`${origin}/api/team/discipline**`, (r) =>

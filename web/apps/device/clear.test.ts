@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../client";
+import { remarkKey } from "../hone/remark-keep";
 import { clearDevice, clearForOther, repeatClear, siteClear } from "./bridge";
 import { clearFor } from "./clear-for";
 
@@ -175,6 +176,32 @@ describe("a clear of the site's data", () => {
     await repeatClear(false);
     expect(notes.size).toBe(0);
     expect(siteClear.get()).toBe(false);
+  });
+});
+
+describe("notes about a session that were not saved", () => {
+  it("leave the tab with a sign-out, in a browser too, and nothing else does", async () => {
+    const tab = new Map([
+      ["hone-remark:p1:s1", "{}"],
+      ["sharpen-calendar", "{}"],
+      ["hone-remark:p2:s9", "{}"],
+    ]);
+    vi.stubGlobal("sessionStorage", {
+      get length() {
+        return tab.size;
+      },
+      key: (at: number) => [...tab.keys()][at] ?? null,
+      removeItem: (name: string) => void tab.delete(name),
+    });
+    await clearDevice({ revoked: true, scope: "s" });
+    expect(tab.size).toBe(3);
+    await clearDevice({ signedOut: true });
+    expect([...tab.keys()]).toEqual(["sharpen-calendar"]);
+  });
+  it("are not kept for nobody", () => {
+    expect(remarkKey(undefined, "s1")).toBeUndefined();
+    expect(remarkKey("p1", "")).toBeUndefined();
+    expect(remarkKey("p1", "s1")).toBe("hone-remark:p1:s1");
   });
 });
 

@@ -46,7 +46,9 @@
     display: flex;
     flex-direction: column;
     min-inline-size: 0;
-    color: var(--snow);
+    color: var(--plate-ink, var(--snow));
+    /* The sweater hangs on the page's axis. */
+    --sewn: 50cqi;
   }
   .home-apps .home-me .stride-season {
     margin-block-start: 0;
@@ -72,7 +74,15 @@
     visibility: hidden;
   }
   .home-apps:has(.home-me:not([data-painted])) .shell-door__head {
-    --ink: var(--snow);
+    --ink: var(--plate-ink, var(--snow));
+  }
+  /* A special theme lays its own field under Register, so the bar takes that field's ink. */
+  .home-apps:where(:root[data-worn] *):has(.stride-me__hero[data-dress])
+    :is(.shell-door__head, .stride-me__line) {
+    --ink: var(--th-ink);
+  }
+  .home-apps:where(:root[data-worn] *) .stride-me__line {
+    color: var(--ink);
   }
   .home-apps h1:focus {
     outline: none;
@@ -155,6 +165,32 @@
   }
   .home-apps[data-look="light"] .home-apps__me .ui-plate__text {
     fill: var(--yoke);
+  }
+  /* The name ends before the collar. */
+  .home-apps .shell-door__name {
+    max-inline-size: calc(
+      (100vw - clamp(76px, 100vw - 19.6rem, 124px)) /
+      2 -
+      55px
+    );
+  }
+  .home-apps .shell-door__server .server-current > :is(img, svg) {
+    display: none;
+  }
+  @media (max-width: 22.4em) {
+    .home-apps .shell-door__name {
+      max-inline-size: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .home-apps .shell-door__name {
+      max-inline-size: calc(50vw - 163px);
+    }
+  }
+  @media (min-width: 1100px) {
+    .home-apps .shell-door__name {
+      max-inline-size: 100px;
+    }
   }
   .home-apps:has(.home-apps__me) .shell-door__head {
     padding-inline-end: calc(
@@ -290,6 +326,15 @@
   .home-apps__hem:is([data-count="1"], [data-count="2"]) {
     --up: 1.3;
   }
+  /* One app and nothing to say beside it: its name fills the band. */
+  .home-apps__hem[data-count="1"]:not(:has(.home-apps__fact)) {
+    --up: 2.5;
+  }
+  @media (max-width: 23em) {
+    .home-apps__hem[data-count="1"]:not(:has(.home-apps__fact)) {
+      --up: 2;
+    }
+  }
   .home-apps__hem:not([data-stitched])::before {
     content: "";
     position: absolute;
@@ -332,6 +377,25 @@
     .home-apps__stripe:nth-child(even) {
     --paint: var(--two);
     --dye: var(--two-ink);
+  }
+  /* The teams of My profile stand in the band that is Stride's here. The band has its own colors,
+     so the look's are named outside it. */
+  .home-apps[data-look="lime"] .home-me {
+    --stripe: var(--pipe);
+    --stripe-ink: var(--black);
+  }
+  .home-apps:is([data-look="team"], [data-look="dark"], [data-look="edition"])
+    .home-me {
+    --stripe: var(--team);
+    --stripe-ink: var(--team-ink);
+  }
+  .home-apps[data-look="light"] .home-me {
+    --stripe: var(--deep);
+    --stripe-ink: var(--deep-ink);
+  }
+  .home-apps[data-look] .stride-me__hero[data-sewn] > .stride-me__teams {
+    background: var(--stripe, var(--block));
+    color: var(--stripe-ink, var(--ink));
   }
   .home-apps[data-look="light"] .home-apps__stripe:nth-child(odd) {
     --paint: var(--deep);

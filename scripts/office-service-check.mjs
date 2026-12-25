@@ -200,7 +200,8 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await page.goBack();
     await detail.waitFor({ state: "hidden" });
     await by("link", "Schedule").tap();
-    const scheduling = page.getByRole("main");
+    // Scheduling stands beside the list, on a phone as a sheet over it.
+    const scheduling = page.locator(".grind-plan__side");
     await scheduling.locator('[name="description"]').fill("Sunday practice");
     await scheduling.locator('[name="date"]').fill("2030-02-03");
     await scheduling.locator('[name="time"]').fill("18:30");
@@ -226,19 +227,30 @@ export async function checkOfficeService(browser, origin, fixture, output) {
 
     assert.equal(await button("More actions").count(), 0);
     await button("Session tools").tap();
-    await by("menuitem", "Import").tap();
-    const importing = page.getByRole("main");
+    await by("menuitem", "Add sessions from a file").tap();
+    const importing = page.locator(".grind-plan__side");
     const lines = importing.locator("textarea");
     const event = "2030-02-08 | 18:30 | Friday skate | 4";
     await lines.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 999`);
+    // Something typed asks before the side closes.
+    await button("Close", importing).tap();
+    const discard = by("alertdialog", "Discard changes?").or(
+      by("dialog", "Discard changes?"),
+    );
+    await button("Cancel", discard).tap();
+    await discard.waitFor({ state: "hidden" });
     // A line that cannot be read is listed, and nothing can be sent until it is fixed.
     await button("Fix line 2", importing).waitFor();
     await by("heading", "To fix", importing).waitFor();
-    assert.ok(await button("Import", importing).isDisabled());
+    assert.ok(await button("Add sessions", importing).isDisabled());
     assert.equal(writes.length, 4);
     await lines.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 6`);
-    await by("heading", "To fix", importing).waitFor({ state: "hidden" });
-    await button("Import", importing).tap();
+    await by("heading", "Sessions", importing).waitFor();
+    await importing
+      .getByRole("listitem")
+      .filter({ hasText: "Sunday practice" })
+      .waitFor();
+    await button("Add sessions", importing).tap();
     await lines.waitFor({ state: "hidden" });
     await by("heading", "Sessions").waitFor();
     assert.deepEqual(

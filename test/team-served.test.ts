@@ -390,7 +390,7 @@ describe("recountServed", () => {
     ]);
   });
 
-  it("a suspension until the league rules owes until it is lifted", () => {
+  it("a suspension until the league decides owes until it is lifted", () => {
     const games = [2, 3, 4, 5].map((n) => game(`g${n}`, n, absent));
     expect(recount([susp("s", { games: null })], games)).toHaveLength(4);
     expect(

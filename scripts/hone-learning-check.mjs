@@ -443,7 +443,10 @@ export function checkLearning(capture) {
             .click();
         await heading("Replay colors");
         await page.getByRole("button", { name: /^Set colors for/ }).click();
-        const dialog = page.getByRole("dialog", { name: "Replay colors" });
+        // At the side from 1100 px, a sheet below it.
+        const dialog = page
+          .getByRole("dialog", { name: "Replay colors" })
+          .or(page.getByRole("region", { name: "Replay colors" }));
         await dialog
           .getByRole("combobox", { name: "Home sweater" })
           .selectOption("4");
@@ -468,7 +471,10 @@ export function checkLearning(capture) {
         .locator('.hone-home [data-job="games"] button.ui-strip__press')
         .click();
       await page.getByRole("button", { name: /^Why these lines/ }).click();
-      const sheet = page.getByRole("dialog", { name: "Why these lines" });
+      // At the side from 1100 px, a sheet below it.
+      const sheet = page
+        .getByRole("dialog", { name: "Why these lines" })
+        .or(page.getByRole("region", { name: "Why these lines" }));
       await sheet.getByText("Past plays together").waitFor();
       await sheet
         .getByText("Dunlop, Hollander, Shoresy", { exact: true })

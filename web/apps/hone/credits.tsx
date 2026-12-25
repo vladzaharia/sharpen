@@ -38,7 +38,6 @@ import {
   Pending,
   Poster,
   Roll,
-  Sheet,
   toast,
   useReducedMotion,
 } from "../../../packages/ui/src";
@@ -61,10 +60,10 @@ import { ApiError, get, workspaceKey } from "../../client";
 import { useSignal } from "../../offline/signal";
 import { useLayer } from "../../shell/layers";
 import { Place } from "../../shell/place";
-import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { clock } from "../../team/format";
 import { Failure } from "../../ui";
+import { SideTask } from "../step";
 import { clubDay } from "./club-zone";
 import { accountOf, CostSheet } from "./cost-sheet";
 import {
@@ -959,7 +958,6 @@ export function Credits({
       : scope.surface === "gameday"
         ? "Team credits"
         : "Credits";
-  const Costs = beside ? Sheet : Task;
   const body = (
     <>
       <Styles href={styles} />
@@ -1098,24 +1096,24 @@ export function Credits({
         </Page>
       </div>
       {prices.open && costs && (
-        <Costs
+        <SideTask
           title="All costs"
           paint="snow"
           className="hone-credits__layer"
           onClose={prices.close}
         >
           <Prices {...costs} />
-        </Costs>
+        </SideTask>
       )}
       {history.open && statement && (
-        <Sheet
+        <SideTask
           title="History"
           paint="snow"
           className="hone-credits__layer"
           onClose={history.close}
         >
           <Month scope={scope} statement={statement} heading="h3" />
-        </Sheet>
+        </SideTask>
       )}
     </>
   );

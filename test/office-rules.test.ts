@@ -14,9 +14,8 @@ import {
   wordsOf,
 } from "../web/apps/office/rule-words";
 import {
-  goTogether,
-  governing,
-  playsBy,
+  choices,
+  namesOf,
   settles,
   teamLine,
   usedLine,
@@ -39,8 +38,8 @@ const books = [
 
 describe("the books a team plays by", () => {
   it("says them in the order they decide", () => {
-    expect(playsBy(books, ["usah", "khl"])).toBe("Plays by: khl, usah");
-    expect(playsBy(books, [])).toBe("Plays by: no rulebook");
+    expect(namesOf(books, ["usah", "khl"])).toEqual(["khl", "usah"]);
+    expect(namesOf(books, [])).toEqual([]);
   });
 
   it("says whether a team follows the server or has its own", () => {
@@ -55,7 +54,11 @@ describe("the books a team plays by", () => {
       "Plays by: usah",
     );
     const own = { ...team, inherited: false, selected: [] };
-    expect(teamLine(books, own as never)).toBe("No rulebook, set by the team");
+    expect(teamLine(books, own as never)).toBe("No rulebook · Its own");
+    expect(teamLine(books, { ...own, inherited: true } as never)).toBe(
+      "No rulebook · As the server",
+    );
+    expect(teamLine(books, { ...own, id: "" } as never)).toBe("No rulebook");
   });
 
   it("names the teams that keep a book on", () => {
@@ -71,16 +74,23 @@ describe("the books a team plays by", () => {
     );
   });
 
-  it("lets the most local book govern, in any order of choosing", () => {
-    expect(governing(books, ["usah", "khl"])).toBe("khl");
-    expect(governing(books, ["khl", "usah"])).toBe("khl");
-    expect(governing(books, ["usah"])).toBeUndefined();
+  it("offers each book that is on, alone and before the ones it builds on", () => {
+    expect(choices(books)).toEqual([
+      ["usah"],
+      ["hockey-canada"],
+      ["bc-hockey"],
+      ["bc-hockey", "hockey-canada"],
+      ["khl"],
+      ["khl", "usah"],
+    ]);
   });
-  it("refuses books that do not build on one another", () => {
-    expect(goTogether(books, ["khl", "usah"])).toBe(true);
-    expect(goTogether(books, ["usah"])).toBe(true);
-    expect(goTogether(books, ["usah", "hockey-canada"])).toBe(false);
-    expect(goTogether(books, ["khl", "usah", "bc-hockey"])).toBe(false);
+  it("leaves out a book that is off", () => {
+    const some = books.map((one) =>
+      one.id === "usah" || one.id === "bc-hockey"
+        ? { ...one, enabled: false }
+        : one,
+    );
+    expect(choices(some)).toEqual([["hockey-canada"], ["khl"]]);
   });
   it("counts taking the club's books as a change even when the books agree", () => {
     const own = { selected: ["usah"] as const, inherited: false };

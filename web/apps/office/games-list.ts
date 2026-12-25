@@ -23,7 +23,7 @@ export type Mark = { word: string; tone: Tone };
 
 const PROBLEMS: Record<string, Mark> = {
   failed: { word: POST_FAILED_LABEL, tone: "danger" },
-  held: { word: "Held", tone: "warning" },
+  held: { word: "League change", tone: "warning" },
   channel: { word: "No channel", tone: "warning" },
 };
 

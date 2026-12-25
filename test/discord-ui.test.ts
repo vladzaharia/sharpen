@@ -89,7 +89,7 @@ describe("rich Discord interactions", () => {
     expect(json).toContain('"custom_id":"slots"');
     expect(json).toContain('"value":"3"');
   });
-  it("keeps the service panel compact and gives every catalogue hollow its own guidance and thumbnail", () => {
+  it("keeps the booking panel compact and gives every catalogue hollow its own guidance and thumbnail", () => {
     const panel = renderPanel(stock);
     expect(panel.flags).toBe(COMPONENTS_V2);
     expect(privateMessage(panel).data.flags).toBe(COMPONENTS_V2 | 64);

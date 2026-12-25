@@ -1,0 +1,22 @@
+@layer screens {
+  .office-day-cell {
+    display: inline-grid;
+    white-space: nowrap;
+  }
+  .office-day-cell b {
+    font-weight: 700;
+  }
+  .office-day-cell small {
+    display: block;
+  }
+  .office-day-cell small,
+  .office-day-cell s,
+  .office-day-cell s b {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 500;
+  }
+  .office-day-cell[data-moved] > span b {
+    color: var(--warning);
+  }
+}

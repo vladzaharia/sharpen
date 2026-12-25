@@ -7,6 +7,7 @@ import type { Editor, Skate } from "./practice/session";
 import { Runner } from "./runner";
 import { RunnerDone } from "./runner-done";
 
+vi.mock("./how.css?url", () => ({ default: "/how.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
 vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
@@ -112,6 +113,7 @@ describe("A logged session", () => {
           skate={{ drills: [31, 7], goalie: true, people: 3, participants: [] }}
           finished={8}
           done={1}
+          editor={editor}
           side={null}
           back={noop}
           again={noop}

@@ -15,9 +15,9 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from livebarn import LiveBarn, LiveBarnError, Quote, plan_blocks
-from livebarn.transport import API_BASE, API_HOST
+from livebarn.transport import API_BASE, API_HOST, Session
+from watch_stub import BEARER, Verifier, signed_in
 
-BEARER = "synthetic-session-only"
 FILE = b"\x00\x00\x00\x18ftypisom" + bytes(64)
 START = "2026-06-30T23:20"
 END = "2026-07-01T00:20"
@@ -67,7 +67,8 @@ class LiveBarnTests(unittest.TestCase):
             b'{"streams":[{"duration":"1800","nb_read_packets":"54000"}]}'
         )
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.client = LiveBarn(BEARER)
+        self.client = LiveBarn(signed_in())
+        self.verifier = Verifier()
         self.usage: dict[str, object] = {"used": 210}
         self.plan: dict[str, object] = {"name": "Premium Monthly", "minutes": 300}
         self.sheets = [{"name": SURFACE, "id": 12, "venueId": 1}]
@@ -103,7 +104,7 @@ class LiveBarnTests(unittest.TestCase):
         self.assertNotIn("private-playback", path)
         if host != API_HOST:
             self.assertIn(host, {CDN, "provider.example.com"})
-            self.assertNotIn("Authorization", headers)
+            self.assertEqual(set(headers), {"Accept"})
             self.assertEqual(method, "GET")
             self.assertRegex(path, r"^/test-\d+.mp4\?Signature=private-link$")
             self.log.append(("GET", "file"))
@@ -116,9 +117,12 @@ class LiveBarnTests(unittest.TestCase):
         self.log.append((method, path))
         if path == "/staticdata/venues":
             self.assertEqual(method, "GET")
-            self.assertNotIn("Authorization", headers)
+            self.assertEqual(set(headers), {"Accept"})
             return response(self.venues)
         self.assertEqual(headers["Authorization"], "Bearer " + BEARER)
+        self.assertIsNone(
+            self.verifier.refusal(headers["DPoP"], method, API_BASE + path, token=BEARER)
+        )
         if path == ACCOUNT:
             self.assertEqual(method, "GET")
             return response({"downloadProfileType": self.plan, "downloadProfile": self.usage})
@@ -185,7 +189,7 @@ class LiveBarnTests(unittest.TestCase):
         self.assertNotIn(BEARER, str(self.probe.call_args))
 
     def test_pano_view_and_explicit_cdn(self) -> None:
-        self.client = LiveBarn(BEARER, download_hosts=("provider.example.com",))
+        self.client = LiveBarn(signed_in(), download_hosts=("provider.example.com",))
         self.link = LINK.replace(CDN, "provider.example.com")
         quote = self.client.quote(1, 12, START, "2026-06-30T23:30", "pano")
         self.assertEqual(quote.required_minutes, 30)
@@ -381,10 +385,10 @@ class LiveBarnTests(unittest.TestCase):
         )
         self.assertEqual(self.download_error(self.quote(), "incomplete").charged_minutes, 30)
 
-    def test_cannot_run_without_local_probe_or_valid_access_token(self) -> None:
-        for value in ["", "Bearer invalid", "line\r\nheader"]:
+    def test_cannot_run_without_local_probe_or_signed_in_session(self) -> None:
+        for value in [Session(), BEARER]:
             with self.assertRaisesRegex(LiveBarnError, "unauthorized"):
-                LiveBarn(value)
+                LiveBarn(value)  # type: ignore[arg-type]
         self.assertFalse(self.log)
         self.which.return_value = None
         self.download_error(self.quote(), "unsupported")
@@ -403,6 +407,7 @@ class LiveBarnTests(unittest.TestCase):
             self.https.return_value.getresponse.side_effect = [response(self.venues), reply]
             with self.assertRaisesRegex(LiveBarnError, code) as caught:
                 self.quote()
+            self.assertEqual(caught.exception.step, "account")
             self.assertNotIn(BEARER, str(caught.exception))
             self.assertNotIn("private-response", repr(caught.exception))
 
