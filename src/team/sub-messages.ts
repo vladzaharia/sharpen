@@ -16,7 +16,9 @@ import { nameOf, namesOf, numberOf } from "../people/facts";
 import { gamePicture, yoursPicture } from "../pictures/game";
 import type { GameSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
+import { cannotContact } from "./contact";
 import { meId } from "./my-games";
+import { teamMembership } from "./league/matching";
 import { effectiveRank, type RankRoles } from "./ranks";
 import { askEditPrefix, canUndo, subbingThen } from "./sub-asks";
 import { clock, dayClock } from "./ticket/times";
@@ -75,8 +77,7 @@ export function askView(
     (sql
       .exec("SELECT * FROM games WHERE id = ?", ask.game_id)
       .toArray()[0] as unknown as
-      | Parameters<typeof gamePicture>[1]
-      | undefined);
+      Parameters<typeof gamePicture>[1] | undefined);
   if (!guildId || !ask || !game) return;
   const team =
     sql
@@ -175,6 +176,12 @@ export function askView(
     });
   }
   if (ask.state === "filled" || ask.mine === "taken") {
+    // Who plays is for the team's own people.
+    if (!teamMembership(sql, game.team_id).some((m) => m.personId === personId))
+      return sentence({
+        say: `${name(team)}: the spot is filled`,
+        buttons: [subs],
+      });
     const who = sql
       .exec<{ person_id: string }>(
         "SELECT person_id FROM sub_ask_people WHERE ask_id = ? AND state = 'accepted' LIMIT 1",
@@ -286,7 +293,15 @@ export function askEditReady(core: Core, noticeId: string): "send" | "drop" {
   const [, askId = "", discordId = ""] = EDIT_ID.exec(noticeId) ?? [];
   const sent = sentTo(core, askId, discordId);
   const message = sent && askView(core, askId, sent.person_id);
-  if (!message) return "drop";
+  const asker = core.storage.sql
+    .exec<{ started_by: string }>(
+      "SELECT started_by FROM sub_asks WHERE id = ?",
+      askId,
+    )
+    .toArray()[0]?.started_by;
+  // Blocked since it was queued.
+  if (!message || cannotContact(core.storage.sql, asker ?? "", sent.person_id))
+    return "drop";
   core.storage.sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(message),

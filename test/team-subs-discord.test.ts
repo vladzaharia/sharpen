@@ -440,7 +440,7 @@ describe("the sub-ask DM", () => {
       { person_id: "s1", guest: 1, version: expect.any(Number) },
     ]);
     const late = await dm("sub-accept", askId, SUBS[1].discord);
-    expect(text(late)).toContain("the spot is taken");
+    expect(text(late)).toContain("the spot is filled");
     expect(text(late)).not.toContain("sub-accept");
     expect((await seats()).map((row) => row.person_id)).toEqual(["s1"]);
   });
@@ -453,7 +453,7 @@ describe("the sub-ask DM", () => {
     ]);
     const shown = [text(a), text(b)];
     expect(shown.filter((t) => t.includes("you are playing"))).toHaveLength(1);
-    expect(shown.filter((t) => t.includes("the spot is taken"))).toHaveLength(
+    expect(shown.filter((t) => t.includes("the spot is filled"))).toHaveLength(
       1,
     );
     expect(await seats()).toHaveLength(1);
@@ -681,7 +681,7 @@ it("takes a sub's yes in the message after a no said for them", async () => {
 });
 
 it.each([
-  ["filled", "the spot is taken"],
+  ["filled", "the spot is filled"],
   ["stopped", "never mind"],
   ["ended", "never mind"],
 ])(
@@ -702,7 +702,7 @@ it("says what became of a closed ask to a sub who had passed", async () => {
   await dm("sub-decline", askId, SUBS[0].discord);
   await dm("sub-accept", askId, SUBS[1].discord);
   expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
-    "the spot is taken",
+    "the spot is filled",
   );
 });
 
@@ -717,7 +717,7 @@ it("sends a new request to a sub who tapped I'm in on a filled spot that opens a
   });
   await dm("sub-accept", askId, first.discord);
   expect(text(await dm("sub-accept", askId, second.discord))).toContain(
-    "the spot is taken",
+    "the spot is filled",
   );
   await dm("sub-decline", askId, first.discord);
   const again = await dmFor(second.discord);

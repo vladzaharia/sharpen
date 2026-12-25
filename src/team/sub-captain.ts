@@ -14,12 +14,14 @@ import {
   sentence,
 } from "../discord/parts";
 import { webUrl } from "../discord-layout";
+import { REQUEST_OUT_OF_DATE, SPOT_TAKEN } from "../copy";
 import { InputError } from "../errors";
 import { nameOf } from "../people/facts";
 import { gamePicture } from "../pictures/game";
 import type { Message } from "../protocol";
 import { sha256Hex } from "../sha256";
 import type { TeamHandler } from "./discord";
+import { queueAnsweredFor } from "./nudges";
 import { personOf } from "./positions";
 import { quietTimes } from "./posts";
 import { effectiveRank, type RankRoles } from "./ranks";
@@ -28,6 +30,7 @@ import {
   captainPrefix,
   queueCaptain,
   replyAskFor,
+  spotTaken,
   startAsk,
   stopAsk,
 } from "./sub-asks";
@@ -111,8 +114,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
     (sql
       .exec("SELECT * FROM games WHERE id = ?", ask.game_id)
       .toArray()[0] as unknown as
-      | (Parameters<typeof gamePicture>[1] & { status: string })
-      | undefined);
+      (Parameters<typeof gamePicture>[1] & { status: string }) | undefined);
   if (!guildId || !ask || !game) return;
   const settings = kv.get<RankRoles>("settings");
   if (settings) {
@@ -201,7 +203,8 @@ export function captainView(core: Core, askId: string): Message | undefined {
     ? `${list(no)} can't ${night}`
     : ask.state === "stopped"
       ? `nobody is being asked ${night}`
-      : `${list(named("expired")) || "Nobody"} did not answer`;
+      : // Someone passed over unasked (a block, the day's limit) reads as no answer too.
+        `${list(named("expired").length ? named("expired") : people.map((one) => name(first(core, one.person_id))))} did not answer`;
   // Once a newer ask stands for this spot, this message offers nobody.
   const newer = sql
     .exec(
@@ -300,6 +303,8 @@ function askThem(
   const { sql } = core.storage;
   const quiet = quietTimes(core);
   if (!quiet) return ask.id;
+  if (ask.state === "filled" || spotTaken(sql, ask))
+    throw new InputError(SPOT_TAKEN);
   const next = startAsk(
     sql,
     me,
@@ -361,7 +366,9 @@ const captain =
             )
             .toArray()
             .find((one) => ref(one.person_id) === refs[0]);
-          if (yes && quiet)
+          if (
+            yes &&
+            quiet &&
             replyAskFor(
               sql,
               me,
@@ -370,8 +377,25 @@ const captain =
               "decline",
               nowSeconds(),
               quiet,
+            ).state === "passed"
+          ) {
+            const rank = found.seat.who.rank(found.game.team_id);
+            queueAnsweredFor(
+              core,
+              ask.game_id,
+              yes.person_id,
+              "out",
+              {
+                name: nameOf(sql, me.personId),
+                rank: rank === "alternate" ? "alternate" : "captain",
+              },
+              nowSeconds(),
             );
+          }
         } else {
+          // A newer ask took over: a list left open starts nothing.
+          if (ask.captain_message === "")
+            throw new InputError(REQUEST_OUT_OF_DATE);
           const ids =
             action === "pick"
               ? values(context)

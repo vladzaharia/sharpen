@@ -966,12 +966,16 @@ export function subAction(
         (one) => one.personId === personId,
       )?.state;
       answered = stood !== stands;
-      if (answered && stands === "yes") {
+      // A yes passed on, or one taken back: the sub is told.
+      if (
+        answered &&
+        (stands === "yes" || (stood === "yes" && stands === "no"))
+      ) {
         told = queueAnsweredFor(
           core,
           ask.game_id,
           personId,
-          "in",
+          stands === "yes" ? "in" : "out",
           {
             name: playerName(sql, who.personId),
             rank:
@@ -984,7 +988,7 @@ export function subAction(
           now,
         );
         // Their own no is never replaced behind their back.
-        if (!told && no) throw bad(REQUEST_OUT_OF_DATE);
+        if (!told && no && stands === "yes") throw bad(REQUEST_OUT_OF_DATE);
       }
     }
     const current =

@@ -138,13 +138,15 @@ function members(sql: Sql, teamId: string): Recipient[] {
     .map((row) => ({ discordId: row.discord_id, personId: row.person_id }));
 }
 
-/** A sub who took a spot in the game, and the ask that brought them; `noted` when a Captain or Alternate passed on their yes. */
+/** A sub who took a spot in the game, also one whose passed-on yes was taken back, and the ask that brought them; `noted` when a Captain or Alternate passed on their yes. */
 const guestOf = (sql: Sql, gameId: string, personId: string) =>
   sql
     .exec<{ discordId: string; askId: string; noted: number }>(
       `SELECT r.discord_id AS discordId, a.id AS askId, p.answered_by IS NOT NULL AS noted
        FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN profiles r ON r.person_id = p.person_id
-       WHERE a.game_id = ? AND p.person_id = ? AND p.state = 'accepted' ORDER BY a.started_at DESC LIMIT 1`,
+       WHERE a.game_id = ?1 AND p.person_id = ?2 AND (p.state = 'accepted' OR (p.state = 'declined' AND p.answered_by IS NOT NULL
+         AND EXISTS (SELECT 1 FROM availability v WHERE v.game_id = ?1 AND v.person_id = ?2 AND v.guest = 1)))
+       ORDER BY a.started_at DESC LIMIT 1`,
       gameId,
       personId,
     )
@@ -1197,7 +1199,20 @@ function answeredForReady(
         guildId,
         said.status,
         said.by,
-        who?.askId ? guestOf(sql, gameId, who.personId) : undefined,
+        who && !who.askId
+          ? undefined
+          : guestOf(
+              sql,
+              gameId,
+              who?.personId ??
+                sql
+                  .exec<{ person_id: string }>(
+                    "SELECT person_id FROM profiles WHERE discord_id = ?",
+                    discordId,
+                  )
+                  .toArray()[0]?.person_id ??
+                "",
+            ),
         who && waitlistPlace(sql, gameId, who.personId),
       ),
     ),

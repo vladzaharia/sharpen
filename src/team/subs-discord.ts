@@ -15,6 +15,7 @@ import {
   TEAMS_UNAVAILABLE,
   WAITLIST,
   WRITE_REFUSAL,
+  REQUEST_OUT_OF_DATE,
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
@@ -597,9 +598,22 @@ const reply =
       const quiet = quietTimes(core);
       if (!seat || !quiet) return shown();
       try {
-        if (answer === "undo")
-          undoDecline(sql, askId, seat.personId, nowSeconds());
-        else replyAsk(sql, askId, seat.personId, answer, nowSeconds(), quiet);
+        if (answer === "undo") {
+          if (
+            !undoDecline(sql, askId, seat.personId, nowSeconds()) &&
+            sql
+              .exec(
+                "SELECT 1 FROM sub_ask_people WHERE ask_id = ? AND person_id = ? AND state = 'declined'",
+                askId,
+                seat.personId,
+              )
+              .toArray().length
+          ) {
+            // The button leaves with this edit.
+            queueAskEdits(sql, askId, seat.personId);
+            return privateReply(REQUEST_OUT_OF_DATE, dmRows());
+          }
+        } else replyAsk(sql, askId, seat.personId, answer, nowSeconds(), quiet);
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
       }
