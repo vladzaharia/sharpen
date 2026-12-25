@@ -126,13 +126,6 @@
       column-gap: 48px;
     }
   }
-  /* The header's corner stands over the end of the band, unless a side is open. */
-  @container session-head (width >= 44rem) {
-    .grind-session-page__open {
-      padding-inline-end: 120px;
-    }
-  }
-
   /* Front Office: the same page at its calm volume. */
   .grind-session-page__scan {
     display: grid;
