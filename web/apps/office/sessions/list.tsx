@@ -231,13 +231,14 @@ export function SessionList({ data }: { data: Dashboard }) {
     if (delivery && session.publishAt && session.publishAt > now)
       return (
         <span className="office-sessions__note">
-          Posts{" "}
-          {gameDay(session.publishAt, now, zone).replace(
-            /^(Today|Tonight|Tomorrow)/,
-            (word) => word.toLowerCase(),
-          )}
           <span className="office-sessions__hour">
-            {" "}
+            Posts{" "}
+            {gameDay(session.publishAt, now, zone).replace(
+              /^(Today|Tonight|Tomorrow)/,
+              (word) => word.toLowerCase(),
+            )}
+          </span>{" "}
+          <span className="office-sessions__hour">
             {clock(session.publishAt, zone)}
           </span>
         </span>
@@ -247,6 +248,7 @@ export function SessionList({ data }: { data: Dashboard }) {
   };
 
   const table = (name: string, rows: Session[], past: boolean) => {
+    // No cancelled session with work done: the column keeps its place without a name in view.
     const counted =
       range !== "cancelled" || rows.some((session) => sharpened(session) > 0);
     return (
@@ -261,7 +263,11 @@ export function SessionList({ data }: { data: Dashboard }) {
             <th scope="col">Time</th>
             <th scope="col">Name</th>
             {past ? (
-              counted && <th scope="col">Sharpened</th>
+              <th scope="col">
+                <span className={counted ? undefined : "sr-only"}>
+                  Sharpened
+                </span>
+              </th>
             ) : (
               <>
                 <th scope="col">Post</th>

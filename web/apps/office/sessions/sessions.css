@@ -37,7 +37,7 @@
     position: relative;
     display: grid;
     grid-template-columns:
-      6.5rem 5.25rem minmax(0, 1fr)
+      6.5rem 5.25rem minmax(12rem, 1fr)
       minmax(0, 13rem) minmax(0, 9rem);
     align-items: center;
     column-gap: 12px;
@@ -107,8 +107,9 @@
   .office-sessions__post {
     overflow-wrap: anywhere;
   }
+  /* The day and the time each keep together where they fit, and wrap where they do not. */
   .office-sessions__hour {
-    white-space: nowrap;
+    display: inline-block;
   }
   .office-sessions__table
     td:is(.office-sessions__booked, .office-sessions__done) {
@@ -152,7 +153,7 @@
   @container office-sessions (590px <= inline-size < 740px) {
     .office-sessions__table tr {
       grid-template-columns:
-        6rem 4.75rem minmax(0, 1fr)
+        6rem 4.75rem minmax(10rem, 1fr)
         minmax(0, 8rem) minmax(0, 6.5rem);
       column-gap: 8px;
       padding-inline: 8px;
@@ -188,7 +189,7 @@
         "day time post count"
         "day bar bar count";
       column-gap: 10px;
-      padding: 8px 0;
+      padding: 8px;
     }
     .office-sessions__table td.office-sessions__day {
       grid-area: day;

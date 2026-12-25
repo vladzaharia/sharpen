@@ -942,10 +942,7 @@ try {
     await upcomingRows.first().waitFor();
     for (const row of await upcomingRows.all()) {
       const cells = await row.getByRole("cell").allTextContents();
-      assert.match(
-        cells[3].trim(),
-        /^(#\S.*|Posts .+|Post failed|Retrying)$/,
-      );
+      assert.match(cells[3].trim(), /^(#\S.*|Posts .+|Post failed|Retrying)$/);
       assert.match(cells[4].trim(), /^\d+ of \d+ booked$/);
     }
     // The chosen session stands beside the list, or in a sheet where it is narrow.
