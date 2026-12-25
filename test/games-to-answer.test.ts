@@ -269,4 +269,42 @@ describe("games to answer", () => {
     expect(message).toContain("**Practice Fri 12:00 PM**");
     expect(message).toContain("**Sat 12:00 PM scrimmage**");
   });
+
+  it.each([
+    ["the game the message is named after", "g1"],
+    ["another game of the message", "g2"],
+  ])("still asks about every game when %s joins a third", async (_, gone) => {
+    await seed();
+    const at = now() + 2 * DAY;
+    await game("g1", "t1", at);
+    await game("g2", "t1", at + 3600);
+    await game("g3", "t1", gone === "g1" ? at : at + 3600, {
+      opponent: "Survivors",
+    });
+    const id = nudgeNoticeId("g1", at, ME);
+    await inServer((core, sql) => {
+      core.storage.kv.put(`to-answer:${id}`, [
+        { game_id: "g1", asked: "" },
+        { game_id: "g2", asked: "" },
+      ]);
+      sql.exec(
+        "INSERT INTO notices (id, user_id, starts_at, module, message, next_attempt) VALUES (?, ?, ?, 'team', '{}', 0)",
+        id,
+        ME,
+        at,
+      );
+      core.storage.transactionSync(() => runGameMerged(sql, gone, "g3", now()));
+      sql.exec("DELETE FROM games WHERE id = ?", gone);
+    });
+    const message = await inServer((core, sql) => {
+      const waiting = sql.exec<{ id: string }>("SELECT id FROM notices").one();
+      // Checked twice on the way out, as the queue does.
+      noticeReady(core, waiting.id);
+      expect(noticeReady(core, waiting.id)).toBe("send");
+      return String(sql.exec("SELECT message FROM notices").one().message);
+    });
+    expect(message).toContain("2 games to answer");
+    expect(message).toContain("Survivors");
+    expect(message).not.toContain(`ga:${gone}:`);
+  });
 });

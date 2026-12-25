@@ -357,6 +357,46 @@ const askedKey = (noticeId: string) => `to-answer:${noticeId}`;
 const shownKey = (noticeId: string) => `to-answer-shown:${noticeId}`;
 type AskedRow = { game_id: string; asked: string };
 
+/**
+ * The games a waiting DM asks about. A merge of games renames the notice and marks it with the pair (`merged`): the list
+ * kept under an earlier id comes along, and every id inside it follows its game.
+ */
+function carryAsked(core: Core, noticeId: string): AskedRow[] | undefined {
+  const stored = core.storage.sql
+    .exec<{ merged: string }>(
+      "SELECT json_extract(message, '$.merged') AS merged FROM notices WHERE id = ? AND json_extract(message, '$.merged') IS NOT NULL",
+      noticeId,
+    )
+    .toArray()[0];
+  if (!stored) return core.storage.kv.get<AskedRow[]>(askedKey(noticeId));
+  const merged: [string, string][] = JSON.parse(stored.merged);
+  const ids = [noticeId];
+  for (const [from, to] of merged.toReversed()) {
+    const survivor = `game:${to}:`;
+    for (const id of [...ids])
+      if (id.startsWith(survivor))
+        ids.push(`game:${from}:${id.slice(survivor.length)}`);
+  }
+  const rows = new Map<string, AskedRow>();
+  let found = false;
+  for (const id of ids) {
+    const list = core.storage.kv.get<AskedRow[]>(askedKey(id));
+    if (!list) continue;
+    found = true;
+    core.storage.kv.delete(askedKey(id));
+    for (const row of list) {
+      const game_id = merged.reduce(
+        (at, [from, to]) => (at === from ? to : at),
+        row.game_id,
+      );
+      rows.set(game_id, { ...row, game_id });
+    }
+  }
+  if (!found) return undefined;
+  core.storage.kv.put(askedKey(noticeId), [...rows.values()]);
+  return [...rows.values()];
+}
+
 /** Every game this player is to be asked about now: the one that fell due, and their other games without an answer. */
 function alsoAsked(
   core: Core,
@@ -1110,9 +1150,7 @@ function nudgeReady(
   const sql = core.storage.sql;
   const now = Math.floor(nowMs / 1000);
   const [, first = "", startsAt = ""] = NUDGE.exec(noticeId) ?? [];
-  const listed = core.storage.kv.get<AskedRow[]>(askedKey(noticeId)) ?? [
-    { game_id: first, asked: "" },
-  ];
+  const listed = carryAsked(core, noticeId) ?? [{ game_id: first, asked: "" }];
   const rows = listed.flatMap(({ game_id }) => {
     const game = gameForNotice(core, game_id, now)?.game;
     if (!game) return [];
@@ -1869,4 +1907,10 @@ onGameMerged("notices", (sql, from, to) => {
       `${prefix}:${from}:`,
     );
   }
+  // A list of games is kept outside SQL, out of reach here: each waiting ask is marked, and `carryAsked` follows the mark.
+  sql.exec(
+    "UPDATE notices SET message = json_set(message, '$.merged', json_insert(COALESCE(json_extract(message, '$.merged'), json('[]')), '$[#]', json_array(?1, ?2))) WHERE id GLOB 'game:*:nudge:*'",
+    from,
+    to,
+  );
 });
