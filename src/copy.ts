@@ -2395,3 +2395,70 @@ export const PLAYERS_WORDS = {
 
 /** Under a Captain's question in the team's channel. */
 export const QUESTION_SEEN = "Everyone in this channel sees your answer";
+
+/** The score of a game and who was there, to its Captain. */
+export const SCORE_WORDS = {
+  enter: "Enter the score",
+  change: "Change the score",
+  seatOnly: CA_ONLY,
+  league: (score: string) =>
+    `The league's score is in: ${score}. Nothing was saved`,
+  entered: (who: string, score: string) =>
+    `${who} entered ${score} while you typed. Nothing was saved`,
+  kept: (score: string) => `Your ${score} is kept`,
+  saved: (score: string) => `${score} is in`,
+  notStarted: "The game has not started",
+  were: (n: number, day: string) =>
+    `${n} ${n === 1 ? "was" : "were"} there on ${day}`,
+  wereAll: (n: number, day: string) =>
+    n === 1
+      ? `1 was in on ${day}. Were they there?`
+      : `${n} were in on ${day}. Were all ${n} there?`,
+  who: (day: string) => `Who was there on ${day}?`,
+  allThere: (n: number) =>
+    n === 1 ? "They were there" : `All ${n} were there`,
+  confirm: "Confirm attendance",
+  unofficial: UNOFFICIAL,
+  fromLeague: "from the league",
+  noScore: "Not entered",
+  noMvp: "Not picked",
+  pickMvp: "Pick the MVP",
+  mvpSaved: "MVP saved",
+  mvpTaken: (by: string, who: string) => `${by} just made ${who} MVP`,
+  mvpCleared: (by: string) => `${by} just cleared the MVP`,
+  missing: "Somebody was missing",
+  fixRoll: "Change who was there",
+  gone: "Did not come",
+  extra: "Came without being in",
+  why: "Did they say so?",
+  whoSees: "Captains and managers see it",
+  rollSaved: "Attendance saved",
+} as const;
+
+/** The league's sheet against ours, to the Captain. */
+export const SHEET_WORDS = {
+  ask: (team: string, n: number, day: string) =>
+    `${team}: the league changed ${n === 1 ? "1 line" : `${n} lines`} of the sheet for ${day}`,
+  take: (n: number) => (n === 1 ? "Take it" : `Take all ${n}`),
+  open: "Open the sheet",
+  goal: (period: string, clock: string) =>
+    `Goal, ${period === "OT" ? "overtime" : `period ${period}`} ${clock}`,
+  tally: (goals: number, assists: number, minutes: number) => [
+    `${goals} ${goals === 1 ? "goal" : "goals"}`,
+    `${assists} ${assists === 1 ? "assist" : "assists"}`,
+    `${minutes} penalty ${minutes === 1 ? "minute" : "minutes"}`,
+  ],
+  from: (scorer: string, assists: string) => `${scorer} from ${assists}`,
+  against: (n: number) => `${n} against`,
+  in: "on the sheet",
+  was: (now: string | undefined, before: string | undefined) =>
+    now === undefined
+      ? `taken off, was ${before}`
+      : before === undefined
+        ? `${now}, added`
+        : `${now}, was ${before}`,
+  taken: "The league’s sheet is in",
+  stays: "Our sheet stays",
+  answered: (who: string, took: boolean) =>
+    `${who} ${took ? "took the league’s sheet" : "kept our sheet"}`,
+} as const;

@@ -654,9 +654,9 @@ describe("After tab", () => {
     await seed();
     const id = await game(nowSeconds() - 2 * 3600);
     const tab = text(await send(click(`tm:game:${id}:after`)));
-    expect(tab).toContain("Enter result");
+    expect(tab).toContain("Enter the score");
     expect(tab).toContain("Confirm attendance");
-    expect(tab).toContain("No MVP yet");
+    expect(tab).toContain("Pick the MVP");
     // A player is refused as on the web; a manager with no rank keeps the Game tab and never the After tab's controls.
     for (const action of ["after", "result"])
       expect(
@@ -668,7 +668,7 @@ describe("After tab", () => {
       ),
     ).toContain(said);
     const managed = text(await send(click(`tm:game:${id}:after`, admin)));
-    expect(managed).not.toContain("Enter result");
+    expect(managed).not.toContain("Enter the score");
     expect(managed).not.toContain("Confirm attendance");
     expect(text(await send(click(`tm:game:${id}:result`, admin)))).toContain(
       "Captains and Alternates only",
@@ -708,7 +708,7 @@ describe("After tab", () => {
     expect(changes).toBe(1);
     // A finished game keeps the After tab, whichever tab was asked for.
     expect(text(await send(click(`tm:game:${id}:answers`)))).toContain(
-      "Edit result",
+      "Change the score",
     );
   });
 
@@ -731,6 +731,56 @@ describe("After tab", () => {
       ),
     ).toContain("number");
     expect((await row(id)).status).toBe("scheduled");
+  });
+
+  /** A score form opened when `seen` stood. */
+  const sends = (id: string, seen: string, ours: string, theirs: string) =>
+    interaction({
+      member: captain,
+      type: 5,
+      message: { id: "100000000000000050", flags: 64 },
+      data: {
+        custom_id: `tm:game:${id}:result-submit:${seen}`,
+        components: [
+          ["goalsFor", ours],
+          ["goalsAgainst", theirs],
+        ].map(([custom_id, value]) => ({
+          type: 18,
+          component: { type: 4, custom_id, value },
+        })),
+      },
+    });
+
+  it("keeps the score entered first and what the second one typed", async () => {
+    await seed();
+    const id = await game(nowSeconds() - 2 * 3600);
+    await send(sends(id, "-", "4", "2"));
+    const late = text(await send(sends(id, "-", "5", "2")));
+    expect(late).toContain("entered 4–2 while you typed");
+    expect(late).toContain("Your 5–2 is kept");
+    expect(late).toContain(`tm:game:${id}:result:5.2.reg`);
+    expect((await row(id)).goals_for).toBe(4);
+    // Opened again, the form holds what was typed and knows what stands.
+    const again = text(await send(click(`tm:game:${id}:result:5.2.reg`)));
+    expect(again).toContain(`tm:game:${id}:result-submit:4.2.reg`);
+    expect(again).toContain('"value":"5"');
+    await send(sends(id, "4.2.reg", "5", "2"));
+    expect((await row(id)).goals_for).toBe(5);
+  });
+
+  it("leaves the league's score and says so", async () => {
+    await seed();
+    const id = await game(nowSeconds() - 2 * 3600);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET status = 'final', goals_for = 3, goals_against = 1, result = 'W', result_source = 'league' WHERE id = ?",
+        id,
+      ),
+    );
+    expect(text(await send(sends(id, "-", "4", "2")))).toContain(
+      "The league's score is in: 3–1. Nothing was saved",
+    );
+    expect((await row(id)).goals_for).toBe(3);
   });
 
   it("sets the MVP, and a stale select says who changed it instead of overwriting", async () => {
@@ -777,7 +827,7 @@ describe("After tab", () => {
         id,
       );
     });
-    const tab = (await send(click(`tm:game:${id}:after`))) as unknown;
+    const tab = (await send(click(`tm:game:${id}:fixmvp`))) as unknown;
     const selects: { options: { value: string }[] }[] = [];
     const walk = (node: unknown) => {
       if (Array.isArray(node)) return node.forEach(walk);

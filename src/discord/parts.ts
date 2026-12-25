@@ -324,6 +324,9 @@ export const ACTIONS = {
   vote: ["Vote", "plain"],
   addplayer: ["Add player", "plain"],
   closeask: ["Close it", "main"],
+  allthere: ["All were there", "main"],
+  missing: ["Somebody was missing", "plain"],
+  fixmvp: ["Change the MVP", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
@@ -798,6 +801,16 @@ export const F = {
       custom_id: id,
       required: must,
       placeholder: "Pick a person",
+    }),
+  /** A list that takes any number of its options, none included. */
+  many: (id: string, label: string, options: readonly Option[]) =>
+    field(label, {
+      type: 3,
+      custom_id: id,
+      required: false,
+      min_values: 0,
+      max_values: options.length,
+      options: options.map(option),
     }),
 };
 /** A form opens on a press and never by itself. Discord takes five fields. */
