@@ -2335,6 +2335,16 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           sql.exec(`ALTER TABLE sub_asks ADD COLUMN ${column} TEXT`);
     },
   },
+  {
+    name: "team-0088-captain-lists",
+    run(sql) {
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS captain_lists (id TEXT PRIMARY KEY, team_id TEXT NOT NULL, person_id TEXT NOT NULL,
+           kind TEXT NOT NULL, day TEXT NOT NULL, game_id TEXT, made_at INTEGER NOT NULL, seen TEXT NOT NULL,
+           channel_id TEXT, message_id TEXT, shown TEXT NOT NULL DEFAULT '')`,
+      );
+    },
+  },
   { name: "team-0089-night-goals", run: nightGoalsSchema },
   {
     name: "team-0091-clip-sends",

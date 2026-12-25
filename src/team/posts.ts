@@ -496,6 +496,14 @@ export const gameCard: PostKind = {
     const { sql } = core.storage;
     const roles = rankRoles(core);
     const at = Date.now();
+    const counted = sql
+      .exec<{ status: string; n: number }>(
+        "SELECT status, COUNT(*) AS n FROM availability WHERE game_id = ? GROUP BY status ORDER BY CASE status WHEN 'in' THEN 0 WHEN 'maybe' THEN 1 ELSE 2 END",
+        game.id,
+      )
+      .toArray()
+      .map((row) => `${row.n} ${row.status}`)
+      .join(", ");
     for (const personId of teamMemberIds(sql, game.team_id)) {
       if (effectiveRank(sql, roles, personId, game.team_id) !== "captain")
         continue;
@@ -513,9 +521,8 @@ export const gameCard: PostKind = {
           module: TEAM_KEY,
           at,
           message: deletedTwice(
-            game.team_name,
             game,
-            factsOf(core, game).answers,
+            counted,
             `tm:dm:${guildId}:${game.id}:post-again`,
           ),
         });

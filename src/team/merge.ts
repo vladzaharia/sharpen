@@ -104,6 +104,7 @@ const ROWS: Spec[] = [
   { table: "availability", column: "person_id", key: ["game_id"] },
   { table: "availability_log", column: "person_id", key: ["id"] },
   { table: "time_away", column: "person_id", key: ["id"] },
+  { table: "captain_lists", column: "person_id", key: ["id"] },
   { table: "clip_sends", column: "person_id", key: ["team_id", "clip_id"] },
   {
     table: "clip_sends",
