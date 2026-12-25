@@ -64,7 +64,8 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   const mayCount = view.team || game.guest?.state === "accepted";
   const bench = who && mayCount && benchWords(data.hero.counts);
   const guide = sideOfRink(rink);
-  const off = game.state === "cancelled" || game.state === "postponed";
+  // How long the ice is ours says nothing of a night that is over, or off.
+  const past = !["scheduled", "started"].includes(view.state);
   const items: Fact[] = [
     ...gameFacts({
       rink:
@@ -76,7 +77,7 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
         ) : (
           rink
         )),
-      until: off
+      until: past
         ? undefined
         : untilWords(game.startsAt, game.endsAt, game.timeZone),
       room: room

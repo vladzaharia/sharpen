@@ -22,7 +22,7 @@ import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { PlayerCoach } from "../hone/entry";
 import type { PlayerGame } from "./api";
-import { ON_ICE } from "./game/face";
+import { GameFace, ON_ICE } from "./game/face";
 import { Figures } from "./game/figures";
 import { beyond, finalMark, headWords, numeralOf } from "./game/final";
 import { Again, clothOf, Flow } from "./game/flow";
@@ -174,10 +174,17 @@ function Unscored() {
   const { game } = useView().data;
   const { word, line } = headWords(game.result);
   return (
-    <section {...paintProps("black")} className="stride-game-after__unscored">
-      <Poster lines={[word]} />
+    <section {...paintProps("steel")} className="stride-game-after__unscored">
+      <Styles href={before} />
+      <div className="stride-game-after__when">
+        <Climb as="div">{dateShort(game.startsAt, game.timeZone)}</Climb>
+      </div>
+      <GameFace game={game}>
+        <b className="stride-game-before__clock stride-game-before__clock--word">
+          {word}
+        </b>
+      </GameFace>
       <Climb>{line}</Climb>
-      <p>{dateShort(game.startsAt, game.timeZone)}</p>
     </section>
   );
 }

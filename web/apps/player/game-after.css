@@ -8,11 +8,21 @@
   .stride-game-after__score {
     position: relative;
   }
-  .stride-game-after__unscored {
-    padding: calc(var(--over) + 44px) var(--gutter, 16px) 24px;
+  .stride-game-after > .stride-game-after__unscored {
+    container-type: inline-size;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 0 0 24px;
+    background: var(--block);
+    color: var(--ink);
   }
-  .stride-game-after__unscored > :first-child {
-    max-width: 440px;
+  .stride-game-after__unscored > .stride-game-before__face {
+    min-block-size: clamp(340px, 54dvh, 600px);
+  }
+  .stride-game-after__unscored > .ui-climb {
+    margin: 4px var(--gutter, 16px) 0;
+    font: 850 var(--t-title) / 1.1 var(--heading);
   }
   /* The line of the board lies on it, clear of the bar above. */
   .stride-game-after__when {
@@ -127,7 +137,7 @@
   .stride-game-after__more {
     display: grid;
     gap: 16px;
-    padding-bottom: 32px;
+    padding-block: 24px 32px;
   }
   @media (min-width: 48em) {
     @container shell-main (min-width: 40em) {
