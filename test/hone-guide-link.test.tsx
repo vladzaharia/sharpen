@@ -12,6 +12,9 @@ vi.hoisted(() => {
 
 vi.mock("../web/office-roster.css?url", () => ({ default: "/roster.css" }));
 vi.mock("../web/apps/office/team.css?url", () => ({ default: "/team.css" }));
+vi.mock("../web/apps/office/states.css?url", () => ({
+  default: "/states.css",
+}));
 vi.mock("../web/apps/hone/mark.css?url", () => ({ default: "/mark.css" }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
