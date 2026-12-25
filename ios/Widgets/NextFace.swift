@@ -1,0 +1,287 @@
+import SwiftUI
+import WidgetKit
+
+/// The next deadline of the game, or for a Captain the count that decides it.
+struct NextFace: View {
+    let entry: NextGameEntry
+    let game: GlanceGame
+    let layout: FaceLayout
+
+    private var state: GameActivity.Trip { game.state }
+    private var now: Date { entry.displayDate }
+
+    var body: some View {
+        let board = WidgetBoard(game, at: now)
+        let day = TeamDay(state, at: now)
+        let glance = glance(board, day)
+        GlanceFace(glance: glance, layout: layout) {
+            if state.captain == true || state.isLegacyRoll {
+                team(board, day, color: glance.paint.bright)
+            } else {
+                trip(board)
+            }
+            if layout.form == .tall, !entry.schedule.isEmpty {
+                ScheduleList(entry: entry, games: entry.schedule, layout: layout, first: false)
+                    .padding(.top, 6 * layout.unit)
+            }
+        }
+    }
+
+    // MARK: The words
+
+    private func glance(_ board: WidgetBoard, _ day: TeamDay?) -> Glance {
+        var glance: Glance
+        switch board.focus {
+        case .time(let step): glance = clock(step, board)
+        case .tally(let tally): glance = count(tally, board, day)
+        case .task(let headline): glance = task(headline, day)
+        }
+        glance.doors = doors(board, day)
+        return glance
+    }
+
+    private var opponent: Fact? { game.opponent.map { Fact(sign: .puck, text: $0) } }
+    private var club: Fact? { game.team.map { Fact(sign: .people, text: $0) } }
+    private var name: Fact {
+        opponent ?? club ?? (state.practice ? Fact(sign: .cone, text: "Practice") : Fact(sign: .puck, text: "Game"))
+    }
+
+    private func clock(_ step: GameDay.Step, _ board: WidgetBoard) -> Glance {
+        let label = name(step.target)
+        let today = state.sameDay(step.time, now)
+        var facts = [Fact]()
+        if state.rinkChanged == true { facts.append(Fact(sign: .place, text: "Rink changed")) }
+        if !today { facts.append(Fact(sign: .calendar, text: state.widgetDate(step.time))) }
+        facts += [opponent].compactMap { $0 }
+        if let jersey = board.kit?.jersey { facts.append(Fact(sign: .shirt, text: jersey.label)) }
+        if let duty = board.kit?.duty {
+            let named = game.duties == 1 ? game.dutyNames?.first : nil
+            facts.append(Fact(sign: .duty, text: named ?? duty))
+        }
+        facts += [club].compactMap { $0 }
+        var glance = Glance(paint: .accent, lede: label, word: Phrase(state, step.time), facts: facts)
+        if !today {
+            glance.smallLede = step.target == .start ? state.widgetDate(step.time) : state.widgetTarget(step, at: now)
+        }
+        glance.foot = .fact(state.rinkChanged == true ? Fact(sign: .place, text: "Rink changed") : name)
+        glance.line = GameDay.remaining(state, at: now)
+            .filter { $0.target != step.target && ($0.target != .end || !hasTrip) }
+            .prefix(2).map { Clock(label: name($0.target), value: Phrase(state, $0.time, period: false)) }
+        glance.side = glance.line.first.map(Glance.Foot.clock)
+        return glance
+    }
+
+    private func count(_ tally: TeamDay.Tally, _ board: WidgetBoard, _ day: TeamDay?) -> Glance {
+        let roll = day?.counts
+        let stamp = board.stamp.map { Fact(sign: .clock, text: $0) }
+        var glance: Glance
+        switch tally {
+        case .replies, .expected:
+            let expected = roll?.expected ?? tally.value
+            let waiting = roll?.missing ?? 0
+            let all = expected + waiting
+            glance = Glance(paint: .accent, lede: "Expected", word: Phrase("\(expected) of \(all)"))
+            glance.facts = [
+                goalies(roll, here: false),
+                waiting > 0 ? Fact(sign: .reply, text: "\(waiting) to reply") : nil, opponent, stamp,
+            ].compactMap { $0 }
+            if waiting > 0 {
+                glance.smallLede = "To reply"
+                glance.smallWord = Phrase("\(waiting)")
+                glance.foot = .fact(Fact(sign: .clock, text: "Opens \(state.time(state.rollCall))"))
+            } else {
+                glance.smallWord = Phrase("\(expected)/\(all)")
+                glance.foot = .fact(goalies(roll, here: false) ?? name)
+            }
+        case .arrivals(let here, let expected):
+            glance = Glance(paint: .accent, lede: "Here", word: Phrase("\(here) of \(expected)"))
+            glance.smallWord = Phrase("\(here)/\(expected)")
+            glance.facts = [goalies(roll, here: true), stamp, opponent, club].compactMap { $0 }
+            let slats = Glance.Foot.slats(Slats.count(here, of: expected))
+            glance.side = slats
+            glance.foot = slats
+        case .shortage(let short):
+            // Red here is a warning, so there is no field of it.
+            glance = Glance(paint: .bare, lede: "Roll call", word: Phrase("\(short) short"))
+            let here = board.arrivalsWhenShort.map { Fact(sign: .people, text: $0) }
+            glance.facts = [here, goalies(roll, here: true), stamp, opponent].compactMap { $0 }
+            glance.foot = .fact(here ?? name)
+        }
+        if let alert = board.caption {
+            let fact = Fact(sign: state.rinkChanged == true ? .place : .goalie, text: alert)
+            if !glance.facts.contains(where: { $0.text == alert }) { glance.facts.insert(fact, at: 0) }
+            glance.foot = .fact(fact)
+        }
+        return glance
+    }
+
+    private func task(_ headline: String, _ day: TeamDay?) -> Glance {
+        let stamp = day?.stamp.map { Fact(sign: .clock, text: $0) }
+        let goalie = headline == "No goalie confirmed"
+        let note = Fact(sign: goalie ? .goalie : .people, text: headline)
+        if day?.phase == .after {
+            let word = headline == "Choose MVP" ? "MVP" : headline == "Confirm attendance" ? "Attendance" : "Review"
+            return Glance(
+                paint: .accent, lede: TeamDay.Phase.after.rawValue, word: Phrase(word),
+                facts: [opponent, club, stamp].compactMap { $0 }, foot: .fact(name))
+        }
+        let step = now < state.start
+            ? GameDay.Step(target: .start, time: state.start) : GameDay.Step(target: .end, time: state.end)
+        var glance = Glance(paint: .accent, lede: name(step.target), word: Phrase(state, step.time))
+        glance.facts = [state.rinkChanged == true ? Fact(sign: .place, text: "Rink changed") : nil,
+            goalie ? note : opponent, goalie ? opponent : note, club, stamp].compactMap { $0 }
+        if !state.sameDay(step.time, now) {
+            glance.smallLede = state.widgetDate(step.time)
+            glance.facts.insert(Fact(sign: .calendar, text: state.widgetDate(step.time)), at: 0)
+        }
+        glance.foot = .fact(state.rinkChanged == true ? glance.facts[0] : goalie ? note : name)
+        return glance
+    }
+
+    private func goalies(_ roll: GameActivity.Roll?, here: Bool) -> Fact? {
+        guard let roll else { return nil }
+        let text = roll.coverage(practice: state.practice, atRink: here)
+        guard !text.isEmpty else { return nil }
+        if here, roll.goaliesHere == 1 { return Fact(sign: .goalie, text: "Goalie here") }
+        if !here, roll.goalies > 0 {
+            return Fact(sign: .goalie, text: roll.goalies == 1 ? "1 goalie" : "\(roll.goalies) goalies")
+        }
+        return Fact(sign: .goalie, text: text)
+    }
+
+    private func name(_ target: GameDay.Target) -> String {
+        switch target {
+        case .end: "Ends"
+        case .home: "Home"
+        default: target.label(practice: state.practice, short: true)
+        }
+    }
+
+    // MARK: The ways on
+
+    private func doors(_ board: WidgetBoard, _ day: TeamDay?) -> [GlanceDoor] {
+        let event = GlanceDoor(
+            title: state.practice ? "Open practice" : "Open game",
+            url: entry.isExample ? nil : entry.url(.game) ?? state.game)
+        #if STRIDE
+            let action = board.action.map {
+                GlanceDoor(
+                    title: $0.label, url: nil, directions: entry.isExample ? nil : (key: game.key, details: $0 == .rink))
+            }
+            if layout.form == .medium { return [action].compactMap { $0 } }
+            let bag = entry.kitTarget == .bag && now < state.end && state.final != true
+                ? GlanceDoor(title: GameDay.Shortcut.bag.label, url: entry.url(.bag)) : nil
+            let list = [bag, action, event].compactMap { $0 }
+            return layout.form == .wide ? list : Array(list.prefix(2))
+        #else
+            func open(_ task: GameDay.Shortcut) -> GlanceDoor {
+                GlanceDoor(
+                    title: task == .team ? "Lineup" : task.label,
+                    url: entry.isExample ? nil : state.teamDestination(for: task))
+            }
+            guard state.captain == true, let day else {
+                return state.isLegacyRoll && board.action == .roll ? [open(.roll), event] : [event]
+            }
+            switch day.phase {
+            case .replies: return [open(.team), event]
+            case .roll:
+                if case .tally(.shortage) = board.focus, layout.form == .medium { return [open(.roll)] }
+                return [open(.roll), open(.team), event]
+            case .bench: return [event, open(.team)]
+            case .after: return [open(.wrap), event]
+            }
+        #endif
+    }
+
+    // MARK: The larger sizes
+
+    private var steps: [GameDay.Step] { Array(GameDay.remaining(state, at: .distantPast)) }
+    private var hasTrip: Bool { steps.contains { $0.target != .start && $0.target != .end } }
+
+    /// The evening from door to door, with the part that is next in color.
+    @ViewBuilder private func trip(_ board: WidgetBoard) -> some View {
+        let shown: [GameDay.Target] = [.leave, .arrive, .start, steps.contains { $0.target == .home } ? .home : .end]
+        let points = steps.filter { shown.contains($0.target) }
+        let current: GameDay.Target? = if case .time(let step) = board.focus { step.target } else { nil }
+        let lit = points.last { point in
+            guard let current, let index = steps.firstIndex(where: { $0.target == current }) else { return false }
+            return current == .pack ? point.target == points.first?.target : steps.firstIndex(of: point)! <= index
+        }
+        let slats = points.map { point in
+            let share: CGFloat = switch point.target {
+            case .arrive: 0.95
+            case .start: 2.3
+            default: 1
+            }
+            let sign: Sign = switch point.target {
+            case .leave: .car
+            case .arrive: .shirt
+            case .start: state.practice ? .cone : .puck
+            case .end: .flag
+            default: .home
+            }
+            return Slats.Slat(share: share, lit: point == lit, sign: sign)
+        }
+        // Four times stand side by side, so they keep one size.
+        let still = FaceScale(unit: layout.unit, type: .large)
+        VStack(spacing: 9 * layout.unit) {
+            Slats(slats: slats, color: FaceStyle.accent, mode: layout.mode, unit: layout.unit)
+                .frame(height: (layout.form == .wide ? 42 : 31) * layout.unit)
+            GeometryReader { proxy in
+                let places = Slats.starts(slats, width: proxy.size.width, gap: 3 * layout.unit)
+                ForEach(Array(points.enumerated()), id: \.offset) { index, point in
+                    let last = index == points.count - 1 && index > 0
+                    ClockColumn(
+                        clock: Clock(label: name(point.target), value: Phrase(state, point.time, period: false)),
+                        scale: still, trailing: last, under: true)
+                        .frame(width: places[index].width, alignment: last ? .trailing : .leading)
+                        .offset(x: places[index].x)
+                }
+            }
+            .frame(height: 38 * layout.unit)
+        }
+        if layout.form == .wide || layout.form == .tall {
+            let rest = steps.filter { !shown.contains($0.target) && $0.target != .end }
+                .map { Clock(label: name($0.target), value: Phrase(state, $0.time, period: false)) }
+            if !rest.isEmpty {
+                ClockRow(clocks: Array(rest.prefix(3)), scale: layout.scale)
+                    .padding(.top, (layout.form == .wide ? 26 : 8) * layout.unit)
+            }
+        }
+    }
+
+    @ViewBuilder private func team(_ board: WidgetBoard, _ day: TeamDay?, color: Color) -> some View {
+        let wide = layout.form == .wide || layout.form == .tall
+        if case .tally(let tally) = board.focus {
+            let slats: [Slats.Slat] = switch tally {
+            case .arrivals(let here, let expected): Slats.count(here, of: expected)
+            case .shortage: Slats.count(day?.counts?.arrived ?? 0, of: day?.counts?.expected ?? 0)
+            default: Slats.count(
+                day?.counts?.expected ?? tally.value, of: (day?.counts?.expected ?? tally.value) + (day?.counts?.missing ?? 0))
+            }
+            Slats(slats: slats, color: color, mode: layout.mode, unit: layout.unit)
+                .frame(height: (wide ? 26 : 22) * layout.unit)
+        }
+        if wide, let roll = day?.counts {
+            let missing = day?.phase == .roll ? Clock(label: "Missing", value: Phrase("\(max(0, roll.expected - roll.arrived))")) : nil
+            ClockRow(clocks: [
+                missing, Clock(label: "Goalies", value: Phrase("\(roll.goalies)")),
+                Clock(label: "To reply", value: Phrase("\(roll.missing)")),
+            ].compactMap { $0 }, scale: layout.scale)
+            .padding(.top, 20 * layout.unit)
+        }
+        ClockRow(clocks: times(day), scale: layout.scale).padding(.top, (wide ? 16 : 2) * layout.unit)
+    }
+
+    private func times(_ day: TeamDay?) -> [Clock] {
+        func clock(_ label: String, _ time: Date) -> Clock {
+            Clock(label: label, value: Phrase(state, time, period: false))
+        }
+        return [
+            day?.phase == .replies ? clock("Roll call opens", state.rollCall) : nil,
+            state.dress.flatMap { now < state.start && $0 < state.start ? clock("Dressed by", $0) : nil },
+            day?.phase == .replies ? nil : clock(name(.start), state.start),
+            clock("Ends", state.end),
+        ].compactMap { $0 }
+    }
+}

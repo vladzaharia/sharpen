@@ -1,0 +1,505 @@
+import SwiftUI
+import WidgetKit
+
+/// The measures of a face. They come from the drawing and grow with the
+/// widget, which is a little larger on some phones and on iPad.
+struct FaceLayout: Sendable {
+    enum Form: Sendable { case small, medium, large, tall, wide }
+
+    let size: CGSize
+    let form: Form
+    let mode: FaceMode
+    let scale: FaceScale
+
+    init(size: CGSize, family: WidgetFamily, mode: FaceMode, type: DynamicTypeSize) {
+        self.size = size
+        self.mode = mode
+        let board = BoardLayout(size: size, family: family)
+        let unit: CGFloat
+        if board.square {
+            form = .small
+            unit = min(size.width, size.height) / 158
+        } else if !board.expanded {
+            form = .medium
+            unit = min(size.width / 338, size.height / 158)
+        } else if board.landscape {
+            form = .wide
+            unit = min(size.width / 715, size.height / 338)
+        } else {
+            form = board.portrait ? .tall : .large
+            unit = min(size.width / 338, size.height / 354)
+        }
+        scale = FaceScale(unit: unit, type: type)
+    }
+
+    var unit: CGFloat { scale.unit }
+    var inset: CGFloat {
+        switch form {
+        case .small: 14 * unit
+        case .medium: 18 * unit
+        case .wide: 26 * unit
+        default: 18 * unit
+        }
+    }
+
+    /// The top of the paint in the widest size. Its edge leans in toward the foot.
+    var pane: CGFloat { size.width * 376 / 715 }
+    var lean: CGFloat { 30 * unit }
+}
+
+struct GlanceDoor: Identifiable, Sendable {
+    let title: String
+    var url: URL?
+    #if STRIDE
+        /// Directions start from the widget. The app checks the rink again.
+        var directions: (key: String, details: Bool)?
+    #endif
+    var id: String { title }
+}
+
+/// One fact in large type, what qualifies it, and where to go from it.
+struct Glance: Sendable {
+    enum Foot: Sendable {
+        case fact(Fact)
+        case slats([Slats.Slat])
+        case clock(Clock)
+    }
+
+    var paint: FacePaint
+    var lede: String?
+    var word: Phrase
+    /// The smallest face has room for one name, and for "9/11" but not "9 of 11".
+    var smallLede: String?
+    var smallWord: Phrase?
+    var facts: [Fact] = []
+    var foot: Foot?
+    /// Beside a button in the medium size.
+    var side: Foot?
+    /// Under the cut in the medium size, when there is no button.
+    var line: [Clock] = []
+    var doors: [GlanceDoor] = []
+}
+
+// MARK: - The cut
+
+struct Cut: Shape {
+    var edge = false
+
+    func path(in rect: CGRect) -> Path {
+        let rise = rect.width * FaceStyle.slope
+        return Path {
+            if edge {
+                $0.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+                $0.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rise))
+                return
+            }
+            $0.move(to: rect.origin)
+            $0.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            $0.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - rise))
+            $0.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            $0.closeSubpath()
+        }
+    }
+}
+
+struct Pane: Shape {
+    let lean: CGFloat
+    var edge = false
+
+    func path(in rect: CGRect) -> Path {
+        Path {
+            if edge {
+                $0.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+                $0.addLine(to: CGPoint(x: rect.maxX - lean, y: rect.maxY))
+                return
+            }
+            $0.move(to: rect.origin)
+            $0.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            $0.addLine(to: CGPoint(x: rect.maxX - lean, y: rect.maxY))
+            $0.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            $0.closeSubpath()
+        }
+    }
+}
+
+extension View {
+    /// Everything on the cut leans with it, from the left edge of the face.
+    func sloped() -> some View {
+        transformEffect(CGAffineTransform(a: 1, b: -FaceStyle.slope, c: 0, d: 1, tx: 0, ty: 0))
+    }
+}
+
+/// The paint, or in its absence a line in its place.
+struct PaintField<Content: View>: View {
+    let paint: FacePaint
+    let layout: FaceLayout
+    let height: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    private var painted: Bool { layout.mode != .bare && paint != .bare }
+    /// On a tinted Home Screen the paint takes the tint, and the words are cut out of it.
+    private var punched: Bool { layout.mode == .tinted && painted && paint != .steel }
+    private var ink: Color { painted && paint != .steel ? .black : FaceStyle.words }
+    private var fill: Color {
+        guard layout.mode == .tinted else { return paint.color }
+        return paint == .steel ? .white.opacity(0.12) : .white
+    }
+
+    var body: some View {
+        let wide = layout.form == .wide
+        ZStack(alignment: .topLeading) {
+            if painted {
+                if wide { Pane(lean: layout.lean).fill(fill) } else { Cut().fill(fill) }
+            } else if paint != .steel {
+                let stroke = StrokeStyle(lineWidth: 5 * layout.unit)
+                if wide {
+                    Pane(lean: layout.lean, edge: true).stroke(paint.bright, style: stroke).widgetAccentable()
+                } else {
+                    Cut(edge: true).stroke(paint.bright, style: stroke).widgetAccentable()
+                }
+            }
+            content()
+                .foregroundStyle(ink)
+                .blendMode(punched ? .destinationOut : .normal)
+        }
+        .frame(width: wide ? layout.pane : layout.size.width, height: height, alignment: .topLeading)
+        .compositingGroup()
+        .widgetAccentable(punched)
+    }
+}
+
+// MARK: - The face
+
+struct GlanceFace<Low: View>: View {
+    let glance: Glance
+    let layout: FaceLayout
+    /// A shorter paint leaves room for rows.
+    var tight = false
+    @ViewBuilder let low: () -> Low
+
+    private var unit: CGFloat { layout.unit }
+    private var scale: FaceScale { layout.scale }
+    private var small: Bool { layout.form == .small }
+
+    private var field: CGFloat {
+        switch layout.form {
+        case .small: 108 * unit
+        case .medium: (glance.doors.isEmpty ? 124 : 98) * unit
+        case .wide: layout.size.height
+        default: (tight ? 168 : 196) * unit
+        }
+    }
+
+    private var letter: CGFloat {
+        switch layout.form {
+        case .small: 60 * unit
+        case .medium: (glance.doors.isEmpty ? 82 : 58) * unit
+        case .wide: 154 * unit
+        default: (tight ? 96 : 116) * unit
+        }
+    }
+
+    private var facts: [Fact] {
+        let most =
+            switch layout.form {
+            case .small: 0
+            case .medium: glance.doors.isEmpty ? 3 : 2
+            case .wide: 6
+            default: tight ? 3 : 4
+            }
+        return Array(glance.facts.prefix(most))
+    }
+
+    private var room: CGFloat {
+        if layout.form == .wide { return layout.pane - layout.lean - layout.inset - 14 * unit }
+        let taken = facts.map { $0.width(scale) }.max()
+        return layout.size.width - layout.inset - (taken.map { min($0, layout.size.width * 0.5) + 24 * unit } ?? layout.inset)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            PaintField(paint: glance.paint, layout: layout, height: field) {
+                words
+                factList
+            }
+            below.foregroundStyle(FaceStyle.words)
+        }
+        .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+    }
+
+    private var words: some View {
+        let large = layout.form != .small && layout.form != .medium
+        return VStack(alignment: .leading, spacing: (large ? 12 : 8) * unit) {
+            if let lede = small ? glance.smallLede ?? glance.lede : glance.lede {
+                Lettering(
+                    lede, size: (layout.form == .wide ? 26 : large ? 21 : small ? 16 : 17) * scale.text,
+                    weight: 800, width: 82)
+            }
+            Lettering(small ? glance.smallWord ?? glance.word : glance.word, size: letter)
+        }
+        .frame(width: max(1, room), alignment: .leading)
+        .padding(.leading, layout.inset)
+        .padding(.bottom, (layout.form == .wide ? 32 : large ? 22 : 14) * unit)
+        .frame(maxHeight: .infinity, alignment: .bottomLeading)
+        .sloped()
+    }
+
+    @ViewBuilder private var factList: some View {
+        if layout.form == .wide {
+            Grid(alignment: .leading, horizontalSpacing: 20 * unit, verticalSpacing: 9 * unit) {
+                ForEach(Array(stride(from: 0, to: facts.count, by: 2)), id: \.self) { index in
+                    GridRow {
+                        FactView(fact: facts[index], scale: scale)
+                        if facts.indices.contains(index + 1) { FactView(fact: facts[index + 1], scale: scale) }
+                    }
+                }
+            }
+            .padding(.leading, layout.inset).padding(.top, 22 * unit)
+            .frame(width: layout.pane - 8 * unit, alignment: .leading)
+        } else if !facts.isEmpty {
+            VStack(alignment: .leading, spacing: (layout.form == .medium ? 6 : 8) * unit) {
+                ForEach(Array(facts.enumerated()), id: \.offset) { FactView(fact: $0.element, scale: scale) }
+            }
+            .frame(maxWidth: layout.size.width * 0.5, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.trailing, 14 * unit).padding(.top, (glance.doors.isEmpty ? 14 : 11) * unit)
+            .frame(maxWidth: .infinity, alignment: .topTrailing)
+        }
+    }
+
+    @ViewBuilder private var below: some View {
+        switch layout.form {
+        case .small:
+            Group {
+                if let foot = glance.foot { part(foot, room: layout.size.width - 2 * layout.inset) }
+            }
+            .frame(height: 28 * unit)
+            .padding(.leading, layout.inset).padding(.top, field + 7 * unit)
+            .frame(width: layout.size.width, alignment: .topLeading)
+            .sloped()
+        case .medium where glance.doors.isEmpty:
+            HStack(alignment: .firstTextBaseline, spacing: 18 * unit) {
+                ForEach(glance.line.prefix(2)) { clock($0, size: 21) }
+            }
+            .padding(.leading, layout.inset).padding(.top, field + 9 * unit)
+            .frame(width: layout.size.width, alignment: .topLeading)
+            .sloped()
+        case .medium:
+            HStack(spacing: 8 * unit) {
+                if let side = glance.side {
+                    part(side, room: 146 * unit)
+                        .frame(width: 146 * unit, alignment: .leading).padding(.leading, 6 * unit)
+                }
+                DoorRow(doors: Array(glance.doors.prefix(glance.side == nil ? 2 : 1)), layout: layout)
+            }
+            .padding(.horizontal, 12 * unit).padding(.bottom, 10 * unit)
+            .frame(width: layout.size.width, height: layout.size.height, alignment: .bottom)
+        case .wide:
+            LowPart(doors: glance.doors, layout: layout, content: low)
+                .padding(.leading, 392 / 715 * layout.size.width).padding(.trailing, 22 * unit)
+                .padding(.top, 22 * unit).padding(.bottom, 20 * unit)
+        default:
+            LowPart(doors: Array(glance.doors.prefix(2)), layout: layout, content: low)
+                .padding(.horizontal, 16 * unit).padding(.bottom, 14 * unit)
+                .padding(.top, field + 12 * unit)
+        }
+    }
+
+    private func clock(_ clock: Clock, size: CGFloat) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7 * unit) {
+            Text(clock.label).font(scale.body(15))
+            Lettering(clock.value, size: size * scale.text)
+                .foregroundStyle(layout.mode == .tinted ? .white : glance.paint.bright).widgetAccentable()
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func part(_ foot: Glance.Foot, room: CGFloat) -> some View {
+        switch foot {
+        case .fact(let fact):
+            FactView(fact: fact, scale: scale, side: 18).frame(maxWidth: room, alignment: .leading)
+        case .slats(let slats):
+            Slats(slats: slats, color: glance.paint.bright, mode: layout.mode, unit: unit)
+                .frame(width: room, height: 13 * unit)
+        case .clock(let next):
+            clock(next, size: 24)
+        }
+    }
+}
+
+/// What follows the paint in the larger sizes, over the buttons.
+struct LowPart<Content: View>: View {
+    let doors: [GlanceDoor]
+    let layout: FaceLayout
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 10 * layout.unit) {
+            VStack(spacing: 10 * layout.unit) { content() }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            if !doors.isEmpty { DoorRow(doors: doors, layout: layout) }
+        }
+    }
+}
+
+struct DoorRow: View {
+    let doors: [GlanceDoor]
+    let layout: FaceLayout
+
+    /// Three buttons in one row keep one letter size, so no name shrinks beside another.
+    private var scale: FaceScale {
+        doors.count > 2 ? FaceScale(unit: layout.unit, type: .large) : layout.scale
+    }
+
+    var body: some View {
+        HStack(spacing: 8 * layout.unit) {
+            ForEach(doors) { door in
+                #if STRIDE
+                    if let task = door.directions {
+                        Button(intent: RinkDirections(key: task.key, details: task.details)) { label(door) }
+                            .buttonStyle(.plain)
+                    } else {
+                        Door(title: door.title, url: door.url, scale: scale, mode: layout.mode)
+                    }
+                #else
+                    Door(title: door.title, url: door.url, scale: scale, mode: layout.mode)
+                #endif
+            }
+        }
+        .foregroundStyle(FaceStyle.words)
+    }
+
+    private func label(_ door: GlanceDoor) -> some View {
+        DoorLabel(title: door.title, scale: scale, mode: layout.mode)
+    }
+}
+
+/// A name and its value on one line. Rows share the height they are given.
+struct FaceRow: Identifiable, Sendable {
+    let title: String
+    var value: String?
+    var url: URL?
+    var door = false
+    var id: String { title + (value ?? "") }
+}
+
+struct FaceRows: View {
+    let rows: [FaceRow]
+    let layout: FaceLayout
+    var most: CGFloat = 46
+
+    var body: some View {
+        GeometryReader { proxy in
+            let least = 25 * layout.scale.text
+            let count = min(rows.count, max(1, Int(proxy.size.height / least)))
+            let height = min(most * layout.unit, proxy.size.height / CGFloat(max(1, count)))
+            VStack(spacing: 0) {
+                ForEach(Array(rows.prefix(count).enumerated()), id: \.offset) { index, row in
+                    BoardLink(url: row.url) {
+                        HStack(spacing: 8 * layout.unit) {
+                            Text(row.title).font(layout.scale.body(15))
+                            Spacer(minLength: 0)
+                            if let value = row.value {
+                                Lettering(value, size: 16 * layout.scale.text, weight: 850, width: 75)
+                                    .frame(maxWidth: layout.size.width * 0.4, alignment: .trailing)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            if row.door {
+                                Image(systemName: "chevron.forward").font(layout.scale.body(12, .bold))
+                                    .opacity(0.7).accessibilityHidden(true)
+                            }
+                        }
+                        .frame(height: height)
+                        .contentShape(Rectangle())
+                    }
+                    .overlay(alignment: .top) {
+                        if index > 0 { Rectangle().fill(.white.opacity(0.16)).frame(height: 1) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .foregroundStyle(FaceStyle.words)
+    }
+}
+
+// MARK: - Nothing to show
+
+/// The fact, and the one way on from it.
+struct EmptyFace: View {
+    let entry: NextGameEntry
+    let layout: FaceLayout
+
+    private var unit: CGFloat { layout.unit }
+
+    var body: some View {
+        let small = layout.form == .small
+        let known = entry.hasAccount
+        let height = switch layout.form {
+        case .small: 108 * unit
+        case .medium: 98 * unit
+        case .wide: layout.size.height
+        default: 196 * unit
+        }
+        ZStack(alignment: .topLeading) {
+            PaintField(paint: known ? .steel : .accent, layout: layout, height: height) {
+                VStack(alignment: .leading, spacing: 7 * unit) {
+                    ForEach(lines(split: small || layout.form == .wide), id: \.self) {
+                        Lettering($0, size: size(known), weight: known ? 850 : 900, width: known ? 72 : 62)
+                    }
+                }
+                .frame(width: words, alignment: .leading)
+                .padding(.leading, layout.inset).padding(.bottom, (small ? 14 : 20) * unit)
+                .frame(maxHeight: .infinity, alignment: .bottomLeading)
+                .sloped()
+                .accessibilityElement(children: .combine)
+                Image(.mark)
+                    .renderingMode(known && layout.mode == .full ? .original : .template)
+                    .resizable().scaledToFit().frame(width: side, height: side)
+                    .padding(.top, 13 * unit).padding(.trailing, (layout.form == .wide ? 40 : 14) * unit)
+                    .frame(maxWidth: .infinity, alignment: .topTrailing)
+                    .accessibilityHidden(true)
+            }
+            if !small, known {
+                DoorRow(doors: [way], layout: layout)
+                    .padding(.horizontal, 12 * unit).padding(.bottom, 10 * unit)
+                    .padding(.leading, layout.form == .wide ? layout.pane : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+    }
+
+    private var side: CGFloat { (layout.form == .small ? 26 : layout.form == .medium ? 36 : 52) * unit }
+
+    private var words: CGFloat {
+        switch layout.form {
+        case .small: layout.size.width - 2 * layout.inset
+        case .wide: layout.pane - layout.lean - 2 * layout.inset
+        default: layout.size.width - layout.inset - side - 24 * unit
+        }
+    }
+
+    private func size(_ known: Bool) -> CGFloat {
+        switch layout.form {
+        case .small: (known ? 25 : 40) * unit
+        case .medium: (known ? 26 : 54) * unit
+        case .wide: (known ? 48 : 84) * unit
+        default: (known ? 34 : 60) * unit
+        }
+    }
+
+    /// "No upcoming" over "games".
+    private func lines(split: Bool) -> [String] {
+        let title = entry.hasAccount ? entry.kind.emptyTitle : BoardStyle.open
+        guard split, let space = title.lastIndex(of: " ") else { return [title] }
+        return [String(title[..<space]), String(title[title.index(after: space)...])]
+    }
+
+    private var way: GlanceDoor {
+        entry.kind == .training
+            ? GlanceDoor(title: "Drill library", url: entry.door(.onIce))
+            : GlanceDoor(title: "Open calendar", url: entry.door(.calendar))
+    }
+}

@@ -50,11 +50,25 @@ extension HockeyWidgetKind {
     var emptyTitle: String {
         guard self == .training else { return "No upcoming games" }
         #if STRIDE
-            return "No training"
+            return "Nothing planned"
         #else
             return "No practice plan"
         #endif
     }
+}
+
+extension WidgetFamily {
+    /// Accessory entries never acquire private details, even if iOS adds
+    /// another compact presentation in a future release.
+    var homeBoard: Bool {
+        if #available(iOS 27.0, *), self == .systemExtraLargePortrait { return true }
+        return [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge].contains(self)
+    }
+}
+
+extension NextGameEntry {
+    /// The kit and the roll call still paint their half of the ground.
+    fileprivate var split: Bool { game != nil && ![.next, .schedule, .training].contains(kind) }
 }
 
 struct WidgetBackground: View {
@@ -62,16 +76,17 @@ struct WidgetBackground: View {
     let family: WidgetFamily
 
     var body: some View {
-        GeometryReader { proxy in
-            let layout = BoardLayout(size: proxy.size, family: family)
-            ZStack(alignment: .topLeading) {
-                BoardStyle.ink
-                if entry.kind != .schedule && (entry.game != nil || entry.training != nil) {
-                    BoardBackground(
-                        wide: !layout.square, accent: entry.kind == .training ? BoardStyle.lime : BoardStyle.accent)
+        if entry.split {
+            GeometryReader { proxy in
+                let layout = BoardLayout(size: proxy.size, family: family)
+                ZStack(alignment: .topLeading) {
+                    BoardStyle.ink
+                    BoardBackground(wide: !layout.square)
                         .frame(width: layout.heroWidth, height: layout.heroHeight)
                 }
             }
+        } else {
+            FaceStyle.ground
         }
     }
 }
@@ -79,40 +94,35 @@ struct WidgetBackground: View {
 struct WidgetFace: View {
     let entry: NextGameEntry
     let family: WidgetFamily
-    let color: Bool
+    let mode: FaceMode
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         if family.homeBoard {
             GeometryReader { proxy in
-                let layout = BoardLayout(size: proxy.size, family: family)
+                let layout = FaceLayout(size: proxy.size, family: family, mode: mode, type: type)
                 Group {
                     if let training = entry.training {
-                        TrainingView(entry: entry, board: training, layout: layout, color: color)
+                        TrainingView(entry: entry, board: training, layout: layout)
                     } else if let game = entry.game {
                         if entry.kind == .schedule {
-                            ScheduleView(entry: entry, layout: layout, color: color)
+                            ScheduleView(entry: entry, layout: layout)
+                        } else if entry.kind == .next {
+                            NextFace(entry: entry, game: game, layout: layout)
                         } else {
-                            DayView(entry: entry, game: game, layout: layout, color: color)
+                            let color = mode == .full
+                            DayView(
+                                entry: entry, game: game, layout: BoardLayout(size: proxy.size, family: family), color: color)
+                                .foregroundStyle(color ? .white : Color.primary)
+                                .dynamicTypeSize(...(proxy.size.height < 150 ? DynamicTypeSize.xLarge : .xxLarge))
+                                .minimumScaleFactor(0.68)
                         }
                     } else {
-                        VStack(spacing: 8) {
-                            Image(systemName: entry.kind.symbol)
-                                .font(.system(size: layout.expanded ? 60 : 35, weight: .bold))
-                                .foregroundStyle(color ? BoardStyle.action : .primary)
-                                .widgetAccentable().accessibilityHidden(true)
-                            Text(entry.hasAccount ? entry.kind.emptyTitle : entry.kind.title)
-                                .font(.headline)
-                            Text(BoardStyle.open).font(.subheadline.weight(.medium))
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        EmptyFace(entry: entry, layout: layout)
                     }
                 }
-                .foregroundStyle(color ? .white : Color.primary)
-                .dynamicTypeSize(...(proxy.size.height < 150 ? DynamicTypeSize.xLarge : .xxLarge))
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.68)
         } else {
             HockeyAccessory(entry: entry, family: family)
         }

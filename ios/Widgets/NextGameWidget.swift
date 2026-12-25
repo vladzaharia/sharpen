@@ -3,13 +3,6 @@ import SwiftUI
 import WidgetKit
 
 extension WidgetFamily {
-    /// Accessory entries never acquire private details, even if iOS adds
-    /// another compact presentation in a future release.
-    var homeBoard: Bool {
-        if #available(iOS 27.0, *), self == .systemExtraLargePortrait { return true }
-        return [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge].contains(self)
-    }
-
     static var hockeyFamilies: [Self] {
         var families: [Self] = [.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge]
         if #available(iOS 27.0, *) { families.append(.systemExtraLargePortrait) }
@@ -59,8 +52,11 @@ private struct GameWidgetView: View {
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
     @Environment(\.widgetContentMargins) private var margins
 
+    /// A tinted Home Screen also takes the ground away, so it is asked first.
+    private var face: FaceMode { mode == .accented ? .tinted : mode == .fullColor && showsBackground ? .full : .bare }
+
     var body: some View {
-        WidgetFace(entry: entry, family: family, color: mode == .fullColor && showsBackground)
+        WidgetFace(entry: entry, family: family, mode: face)
             .padding(family.homeBoard ? EdgeInsets() : margins)
             .privacySensitive()
             .widgetURL(entry.destination)

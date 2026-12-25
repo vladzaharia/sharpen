@@ -120,6 +120,8 @@ targetTemplates:
       - path: ../assets/widget-drills/drills
         type: folder
         buildPhase: resources
+      - path: ../assets/native/archivo.ttf
+        buildPhase: resources
       - path: Widgets
         excludes:
           - Info.plist
@@ -146,6 +148,25 @@ targetTemplates:
     sources:
       - path: Tests
         excludes: [HealthWorkoutTests.swift, WatchTrainingTests.swift]
+      # The tests draw the Home Screen faces, which only the extension has.
+      - path: Widgets
+        includes:
+          - WidgetFace.swift
+          - Glance*.swift
+          - NextFace.swift
+          - ScheduleView.swift
+          - Training*.swift
+          - DayView.swift
+          - RollView.swift
+          - GameBoardView.swift
+          - HockeyAccessory.swift
+          - HoneGlyph.swift
+      - path: ${application}/Assets.xcassets
+      - path: ../assets/widget-drills/drills
+        type: folder
+        buildPhase: resources
+      - path: ../assets/native/archivo.ttf
+        buildPhase: resources
     dependencies:
       - target: ${application}
     settings:
@@ -154,6 +175,7 @@ targetTemplates:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: here.sharpen.${target_name}
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) ${product}
+        OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -testable-import-module -Xfrontend ${application}
 targets:
   Stride:
     templates: [Product]

@@ -32,6 +32,11 @@ struct NextGameEntry: Sendable {
         task.link(base: linkBase, key: game?.key ?? selectedKey)
     }
 
+    /// A page of its own, such as the calendar, needs no game or team.
+    func door(_ page: WidgetTarget) -> URL? {
+        linkBase?.appending(queryItems: [.init(name: "open", value: page.rawValue)])
+    }
+
     var destination: URL? {
         guard !isExample else { return nil }
         switch kind {
