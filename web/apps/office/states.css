@@ -1,0 +1,74 @@
+/* A page or a side with nothing in it yet, and one that is still being read. */
+@layer screens {
+  .office-empty {
+    padding-block-start: 24px;
+  }
+  .office-empty__sign {
+    display: block;
+    block-size: 96px;
+    /* The sign's own margin, so that its line begins where the words do. */
+    margin-inline-start: -8px;
+    color: var(--muted);
+    opacity: 0.5;
+  }
+  .office-empty__sign svg {
+    inline-size: 96px;
+    block-size: 96px;
+    stroke-width: 1;
+  }
+  .office-empty > .empty {
+    padding-block-start: 16px;
+  }
+  .office-loading {
+    display: grid;
+  }
+  .office-loading__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    min-block-size: 48px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-loading__row i {
+    block-size: 12px;
+    inline-size: 34%;
+    border-radius: 4px;
+    background: var(--raised);
+  }
+  .office-loading__row i + i {
+    inline-size: 14%;
+  }
+  .office-loading__row:nth-child(3n) i:first-child {
+    inline-size: 26%;
+  }
+  .office-loading__row:nth-child(3n + 1) i:first-child {
+    inline-size: 42%;
+  }
+  @media (width >= 68.75em) and (pointer: fine) {
+    .office-loading__row {
+      min-block-size: 44px;
+    }
+  }
+  @media (width <= 40rem) {
+    .office-loading__row {
+      min-block-size: 56px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .office-loading__row i {
+      animation: office-loading 1.6s ease-in-out infinite alternate;
+    }
+  }
+  @media (forced-colors: active) {
+    .office-loading__row i {
+      forced-color-adjust: none;
+      background: GrayText;
+    }
+  }
+}
+@keyframes office-loading {
+  to {
+    opacity: 0.45;
+  }
+}

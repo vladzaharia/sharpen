@@ -2138,3 +2138,6 @@ export const nextTry = (seconds: number) =>
   seconds > 0
     ? `Next try in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
     : "Go ahead.";
+
+/** A read that failed, by what it was to bring. */
+export const couldntLoad = (what: string) => `Couldn’t load ${what}`;
