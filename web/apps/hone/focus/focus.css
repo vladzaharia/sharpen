@@ -59,6 +59,14 @@
     padding-block: var(--space);
     padding-inline: var(--space);
   }
+  .hf-pick {
+    --muted: var(--dim);
+  }
+  .hf-below {
+    --muted: var(--dim);
+    background: var(--block);
+    color: var(--ink);
+  }
   .hf-habits {
     gap: 0;
   }
