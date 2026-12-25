@@ -148,8 +148,8 @@ export async function run(h, size) {
     const t = await open(size, (s) => {
       s.games = [lineupGame()];
     });
-    await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page.getByRole("button", { name: /^Waitlist/ }).click();
+    // The list offers it only while somebody waits; its address still opens.
+    await t.page.goto(`${url("/g1")}&tab=lineup&show=waitlist`);
     await t.page.getByText("Nobody waiting").waitFor();
     await noOverflow(t, "waitlist-empty");
     await shot(t, "waitlist-empty");

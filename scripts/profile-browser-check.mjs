@@ -2228,7 +2228,10 @@ try {
           (body) =>
             body.action === "lineup-method" && body.matchPositions === false,
         );
-        await page.getByText("Skater lines", { exact: true }).waitFor();
+        await page
+          .locator(".office-team__name")
+          .getByText("Skater lines", { exact: true })
+          .waitFor();
         assert.equal(await match.isChecked(), false);
         assert.equal(
           await page.getByText("Defense pairs", { exact: true }).count(),
@@ -2255,7 +2258,10 @@ try {
           () => match.click(),
           (body) => body.matchPositions === true,
         );
-        await page.getByText("Forward lines", { exact: true }).waitFor();
+        await page
+          .locator(".office-team__name")
+          .getByText("Forward lines", { exact: true })
+          .waitFor();
         // Losing access during a roster refresh removes the old members and focuses recovery.
         for (const status of [401, 403]) {
           await page.reload();
