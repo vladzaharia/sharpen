@@ -633,7 +633,7 @@ try {
   assert.equal(await passes.inputValue(), "13");
   await strip("Priya Shah").click();
   await click("Hollow");
-  const hollows = by("dialog", "Hollow");
+  const hollows = page.getByRole("dialog", { name: /’s hollow$/ });
   // The sheet takes no press in the first moment it opens, as a hand never gives one.
   await page.waitForTimeout(400);
   await hollows.getByRole("button", { name: /^5\/8/ }).first().click();

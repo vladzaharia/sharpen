@@ -562,7 +562,8 @@ try {
       .waitFor();
     await page.screenshot({ path: `${output}/office-account-${name}.png` });
     const url = new URL(await account.getAttribute("href"), origin);
-    assert.equal(url.pathname, "/account");
+    assert.equal(url.pathname, "/apps");
+    assert.equal(url.searchParams.get("side"), "account");
     assert.equal(url.searchParams.get("guild"), "100000000000000002");
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "hidden" });

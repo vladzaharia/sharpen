@@ -125,7 +125,7 @@ export async function checkGrindReports({
       },
     }),
   );
-  await by("radio", "Season").click();
+  await by("button", "Season").click();
   await page.getByText("No sharpenings this season").waitFor();
   assert.equal(new URL(page.url()).searchParams.get("period"), "season");
   await page.reload();

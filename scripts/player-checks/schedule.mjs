@@ -1331,14 +1331,19 @@ async function access(browser, origin, output) {
       .getByRole("link", { name: "My profile" })
       .click();
     const own = page.getByRole("main");
-    await own.getByRole("button", { name: /^Name and number/ }).click();
-    await own.getByLabel("Name", { exact: true }).waitFor();
-    assert.equal(await own.getByLabel("Team", { exact: true }).count(), 0);
+    const edits = own.getByRole("button", { name: /^Name and number/ });
+    await edits.waitFor();
     assert.equal(
       await own.getByRole("button", { name: /^Hollow/ }).count(),
       Number(sharp),
     );
-    await own.getByRole("button", { name: "Close" }).click();
+    await edits.click();
+    const edit = page
+      .getByRole("dialog", { name: "Name and number" })
+      .or(page.getByRole("region", { name: "Name and number" }));
+    await edit.getByLabel("Name", { exact: true }).waitFor();
+    assert.equal(await edit.getByLabel("Team", { exact: true }).count(), 0);
+    await edit.getByRole("button", { name: "Close" }).click();
     await page.goto(playerUrl(origin, "/games"), {
       waitUntil: "domcontentloaded",
     });
