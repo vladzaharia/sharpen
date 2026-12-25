@@ -146,7 +146,7 @@ export function SessionPage({
             <i />
           </div>
         ) : missing ? (
-          <StockScene lines={["Session", "not found"]} art="requests">
+          <StockScene lines={["Session", "not found"]} art="session">
             <Link
               className={buttonClass({
                 variant: "primary",
@@ -161,6 +161,7 @@ export function SessionPage({
           </StockScene>
         ) : (
           <Unread
+            page
             said="Couldn’t load this session"
             retry={() => void query.refetch()}
           />
@@ -230,13 +231,13 @@ function NoBookings({
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
+  // "Go to bench" over it is the green one.
   const add = canScan && (
     <Link
-      className={buttonClass(
-        quiet
-          ? { variant: "secondary" }
-          : { variant: "primary", size: "big", wide: true },
-      )}
+      className={buttonClass({
+        variant: "secondary",
+        ...(!quiet && { size: "big", wide: true }),
+      })}
       to={grindPaths.walkIn}
       search={scopedSearch(search, guild, { event: event.id })}
     >
