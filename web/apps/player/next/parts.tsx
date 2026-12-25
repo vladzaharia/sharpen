@@ -31,7 +31,7 @@ import { contrast } from "../../../../packages/ui/src/palette";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { sideOfRink } from "../../../rinks/browse";
 import { mapDirections } from "../../../rinks/navigation";
-import { shortRink } from "../../../rinks/short";
+import { placeWords } from "../../../rinks/short";
 import { SideLink } from "../../../shell/area";
 import type { Turn } from "../../../shell/next";
 import { calendarTime } from "../../calendar/dates";
@@ -194,7 +194,7 @@ export function placeFacts(
       words
     );
   return gameFacts({
-    rink: rink && linked(shortRink(rinkGuideFor(rink), rink)),
+    rink: rink && linked(placeWords(rink)),
     until,
     room,
     arrive: arrive ? `Arrive ${clock(arrive, game.timeZone)}` : undefined,
