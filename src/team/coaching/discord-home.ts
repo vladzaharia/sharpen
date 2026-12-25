@@ -1,6 +1,6 @@
 // Training's first screen for a player: one drill to work on, and everything
 // else behind "More training", or "More from Hone+".
-import { counted, REVIEW_ROSTER_MATCH } from "../../copy";
+import { counted, REVIEW_ROSTER_MATCH, REVIEWS } from "../../copy";
 import {
   type Button,
   type Buttons,
@@ -183,7 +183,7 @@ function plusMore(c: Training) {
     ...(reviewButton(c)
       ? [
           {
-            label: "My review",
+            label: REVIEWS,
             value: "review",
             ...(film && {
               note: `${counted(film.count, "clip")} from ${film.day}`,

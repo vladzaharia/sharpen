@@ -153,7 +153,6 @@ function view(response: object) {
     ({
       Coaching: "Team review",
       TrainAway: "Off the ice",
-      Reviews: "My review",
       Training: "Hone+",
     })[name];
   // A control on the message, or a choice in "More from Hone+".

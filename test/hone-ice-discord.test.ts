@@ -739,7 +739,7 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
   });
   const before = await wearer();
   const home = await click(train);
-  expect(home.has("My review")).toBe(false);
+  expect(home.has("Reviews")).toBe(false);
   const reviews = () => pick(home, "More from Hone+", "Skater reviews");
   const clips = await reviews();
   const report = await pick(clips, "More", "Game notes");

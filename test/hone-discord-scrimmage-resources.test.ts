@@ -167,7 +167,6 @@ async function handle(request: Interaction): Promise<Page> {
     ({
       Coaching: "Team review",
       TrainAway: "Off the ice",
-      Reviews: "My review",
       Training: "Hone+",
     })[name];
   const named = (label?: string) =>

@@ -299,7 +299,7 @@ const myReview = async (bench: Bench) => {
   await reviewed(bench);
   await plusHome(bench);
   await home(bench);
-  return bench.press("My review", "Moreau");
+  return bench.press("Reviews", "Moreau");
 };
 /** A goalie's home: the view is chosen with Hone+. */
 const inNet = async (bench: Bench) => {

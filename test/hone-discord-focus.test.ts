@@ -212,7 +212,6 @@ async function handle(i: Interaction) {
     ({
       Coaching: "Team review",
       TrainAway: "Off the ice",
-      "My review": "Reviews",
       Training: "Hone+",
     })[name];
   const named = (name?: string) =>
@@ -1130,7 +1129,7 @@ describe("The review's own picture", () => {
     );
   const review = async () => {
     const hub = await click(personal);
-    return click(hub.id("My review"));
+    return click(hub.id("Reviews"));
   };
 
   it("draws the clip from its still, and stands without a picture when there is none", async () => {

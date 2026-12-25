@@ -128,7 +128,6 @@ async function handle(request: Interaction) {
     ({
       Coaching: "Team review",
       TrainAway: "Off the ice",
-      Reviews: "My review",
       Training: "Hone+",
     })[name];
   const named = (name?: string) =>

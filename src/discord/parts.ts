@@ -12,6 +12,7 @@
  * Kinds: ticket, stubs, sentence, sheet, view, form, refusal, alert, jobs. A refusal is made with `refuse`
  * (`refusals.ts`), which knows the next step. A button's emoji comes from the action map, by its custom id.
  */
+import { REVIEWS } from "../copy";
 import {
   actionEmoji,
   built,
@@ -139,7 +140,7 @@ export const ACTIONS = {
   calendar: ["Calendar", "plain"],
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
-  myreview: ["My review", "plain"],
+  myreview: [REVIEWS, "plain"],
   watch: ["Watch it", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
