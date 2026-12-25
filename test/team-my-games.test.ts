@@ -299,11 +299,11 @@ describe("Skip games", () => {
       { game_id: a, person_id: "me", status: "out", source: "away" },
       { game_id: b, person_id: "me", status: "out", source: "away" },
     ]);
-    // The nudge for the skipped game goes to the other player only; the kept game still nudges both.
+    // The nudge for the skipped game goes to the other player only. It asks them about the kept game too, so only this player is left to ask about it.
     await inServer((core) => {
       const now = nowSeconds();
       expect(queueNudge(core, a, "auto", undefined, now).queued).toBe(1);
-      expect(queueNudge(core, kept, "auto", undefined, now).queued).toBe(2);
+      expect(queueNudge(core, kept, "auto", undefined, now).queued).toBe(1);
     });
     const ids = await inServer((_, sql) =>
       sql
@@ -326,7 +326,8 @@ describe("Skip games", () => {
         sql.exec("SELECT 1 FROM notices WHERE user_id = ?", userId).toArray(),
       ).toHaveLength(1);
     });
-    await workshop().handle(modalSubmit("tm:me:-:away-submit", [b]));
+    // That one message asks about the kept game too: it has nothing to say once both are skipped.
+    await workshop().handle(modalSubmit("tm:me:-:away-submit", [b, kept]));
     const left = await inServer((_, sql) =>
       sql
         .exec<{ id: string }>(

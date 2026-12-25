@@ -576,7 +576,11 @@ function answerForPanel(
 }
 
 const SETTING_WORD = {
-  gameday: { noon: "at noon", "3h": "3 hours before", off: "off" },
+  gameday: {
+    noon: "90 minutes before",
+    "3h": "90 minutes before",
+    off: "off",
+  },
 } as const;
 
 /** Sync Now is offered for a team with an active league link while fetching is on. */

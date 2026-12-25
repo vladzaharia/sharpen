@@ -107,7 +107,7 @@ describe("tables that follow a merged game", () => {
         "game_evening_counts",
         "game_field_values",
         "game_rink_events",
-        "gameday_dms",
+        "person_messages",
         "gameday_redirect",
         "league_approvals",
         "league_review",

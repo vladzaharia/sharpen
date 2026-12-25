@@ -94,6 +94,7 @@ import {
   seasonTerm,
   statsHandler,
 } from "./stats-discord";
+import { DM_CAPTAIN_HANDLERS } from "./sub-captain";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 import { DM_FINAL_HANDLERS } from "./ticket/captain";
 import { people } from "./whos-in";
@@ -337,6 +338,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_FINAL_HANDLERS,
   ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
+  ...DM_CAPTAIN_HANDLERS,
   ...PREFS_HANDLERS,
   ...VIEW_HANDLERS,
   "no-thanks": noThanks,

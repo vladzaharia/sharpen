@@ -58,6 +58,16 @@ describe("the faces of tonight", () => {
     ).toBeGreaterThan(short.length);
   });
 
+  it("says the word it is given and You to the one person asked", () => {
+    const asked = { ...game, asked: true, word: "Goalie wanted" };
+    const goalie = hole({ ...asked, seat: "goalie" }, "Goalie wanted");
+    const team = hole({ ...game, seat: "goalie" }, "No goalie");
+    expect(goalie).toContain("stroke-dasharray");
+    expect(team).not.toContain("stroke-dasharray");
+    const skater = hole({ ...asked, seat: "skater" }, "Skater wanted");
+    expect(skater).not.toBe(hole({ ...game, seat: "skater" }, "1 short"));
+  });
+
   it("puts a goalie's sweater in front of the net, and a skater's alone", () => {
     const found = { ...game, who: "Remy", number: "30" };
     const goalie = filled({ ...found, seat: "goalie" }, "Remy is in");

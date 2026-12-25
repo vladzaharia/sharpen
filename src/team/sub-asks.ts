@@ -1,12 +1,11 @@
-import { alreadyAsking, CA_ONLY, SPOT_TAKEN, SUB } from "../copy";
+import { alreadyAsking, CA_ONLY, SPOT_TAKEN } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { quietSpan } from "../core/quiet-hours";
-import { escapeMarkdown, richMessage } from "../discord-layout";
 import { InputError } from "../errors";
 import { nameOf } from "../people/facts";
+import type { Message } from "../protocol";
 import { type Answerer, answer, answersOpen } from "./availability";
 import { cannotContact } from "./contact";
-import { dmRows } from "./dm";
 import { checkAnswerIn } from "./eligibility";
 import { tableExists } from "./games";
 import { onGameMerged } from "./league/game-merged";
@@ -16,6 +15,7 @@ import type { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
 import { levelSends, reminderLevel } from "./reminders";
 import { usesPositions } from "./smartmatch/method";
+import { captainPrefix, queueCaptain } from "./sub-seat";
 import { opponentMembers, subCandidates, teamSubs } from "./subs";
 import { awayAt } from "./time-away";
 import { ASK_STOP_BEFORE, askStep, QUIET_ASK_BEFORE } from "./timing";
@@ -64,6 +64,9 @@ type AskRow = {
   started_by: string;
   started_at: number;
   ended_at: number | null;
+  reopened?: number | null;
+  /** Empty once a newer ask took over the asker's message. */
+  captain_message?: string | null;
 };
 type GameRow = {
   id: string;
@@ -118,8 +121,51 @@ function requestId(sql: Sql, askId: string, discordId: string) {
   return sent.length ? `${first}:${Math.max(...sent) + 1}` : first;
 }
 
-/** Requests one person may get for one game in a day: enough for a real second try, however often an ask restarts. */
-const DMS_PER_GAME_DAY = 3;
+/** Requests one person may get in a day, from all the server's clubs together. */
+const DMS_PER_PERSON_DAY = 3;
+
+export const askEditPrefix = "sub-edit:";
+export { captainPrefix, queueCaptain } from "./sub-seat";
+
+/** Whether a later ask of this game and kind stands: the older one offers and starts nothing. */
+export const newerAsk = (sql: Sql, askId: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sub_asks a JOIN sub_asks mine ON mine.id = ? AND a.game_id = mine.game_id AND a.kind = mine.kind AND a.rowid > mine.rowid",
+      askId,
+    )
+    .toArray().length > 0;
+
+/** Rewrites what people already hold, to what now stands (`sub-messages.ts`). An edit never rings. */
+export function queueAskEdits(sql: Sql, askId: string, personId?: string) {
+  queueCaptain(sql, askId);
+  const asker = askRow(sql, askId)?.started_by ?? "";
+  for (const row of sql
+    .exec<{ discord_id: string; person_id: string }>(
+      `SELECT r.discord_id, p.person_id FROM sub_ask_people p JOIN profiles r ON r.person_id = p.person_id
+       WHERE p.ask_id = ?1 AND p.message_id IS NOT NULL AND (?2 IS NULL OR p.person_id = ?2)`,
+      askId,
+      personId ?? null,
+    )
+    .toArray()) {
+    // Across a block the message stays as it is: it may be the one that says so.
+    if (cannotContact(sql, asker, row.person_id)) continue;
+    enqueueNotice(
+      { sql },
+      {
+        id: `${askEditPrefix}${askId}:${row.discord_id}`,
+        userId: row.discord_id,
+        ring: "dm.night",
+        startsAt: null,
+        module: "team",
+        replace: true,
+        at: Date.now(),
+        // Built from the stored ask just before the edit (`noticeReady`).
+        message: {} as Message,
+      },
+    );
+  }
+}
 
 /** Unsent DMs of an ask; a sent one has left the outbox. One withdrawn unsent does not count against the day. */
 const dropNotices = (sql: Pick<SqlStorage, "exec">, prefix: string) => {
@@ -150,6 +196,159 @@ export function recordSubAskSent(
   );
 }
 
+/** Where a request landed, so it can be rewritten. One that was closed on its way is rewritten at once. */
+export function keepSubAskMessage(
+  sql: Sql,
+  noticeId: string,
+  discordId: string,
+  sent: { channelId: string; messageId: string },
+) {
+  const askId = noticeId.slice(4, 40);
+  const person = sql
+    .exec<{ person_id: string; state: string; ask: string }>(
+      `UPDATE sub_ask_people SET channel_id = ?1, message_id = ?2
+       WHERE ask_id = ?3 AND person_id = (SELECT person_id FROM profiles WHERE discord_id = ?4)
+       RETURNING person_id, state, (SELECT state FROM sub_asks WHERE id = ask_id) AS ask`,
+      sent.channelId,
+      sent.messageId,
+      askId,
+      discordId,
+    )
+    .toArray()[0];
+  if (person && (person.ask !== "asking" || person.state !== "asked"))
+    queueAskEdits(sql, askId, person.person_id);
+}
+
+/**
+ * A sub's own no may be undone within their turn, until a newer ask takes over and never across a block: while the ask goes on, or where the ask to them alone ended by that no and, the game not
+ * begun, nobody else has the place.
+ */
+export function canUndo(
+  sql: Sql,
+  askId: string,
+  personId: string,
+  now: number,
+) {
+  const ask = askRow(sql, askId);
+  const person = sql
+    .exec<{ answered_at: number | null; until: number | null }>(
+      "SELECT answered_at, until FROM sub_ask_people WHERE ask_id = ? AND person_id = ? AND state = 'declined' AND answered_by IS NULL",
+      askId,
+      personId,
+    )
+    .toArray()[0];
+  if (!ask || !person || cannotContact(sql, ask.started_by, personId))
+    return false;
+  if (
+    ask.captain_message === "" ||
+    (person.until !== null && person.until <= now)
+  )
+    return false;
+  if (ask.state === "asking") return true;
+  const game = gameRow(sql, ask.game_id);
+  if (
+    ask.state !== "ended" ||
+    ask.ended_at !== person.answered_at ||
+    !game ||
+    !answersOpen(game, now) ||
+    spotTaken(sql, ask) ||
+    (ask.kind === "goalie" && benchCount(sql, ask.game_id).goalies.in > 0)
+  )
+    return false;
+  // Alone in this ask, not filled since by another, and no other ask standing for the net or for them.
+  const others = sql
+    .exec<{ n: number }>(
+      `SELECT
+         (SELECT COUNT(*) FROM sub_ask_people WHERE ask_id = ?1 AND person_id != ?2)
+         + (SELECT COUNT(*) FROM sub_asks a WHERE a.id != ?1 AND a.game_id = ?3 AND (
+              (a.kind = ?4 AND a.state = 'filled' AND a.ended_at >= ?5)
+              OR (a.state = 'asking' AND (a.kind = 'goalie' AND ?4 = 'goalie' OR EXISTS (
+                SELECT 1 FROM sub_ask_people p WHERE p.ask_id = a.id AND p.person_id = ?2))))) AS n`,
+      askId,
+      personId,
+      ask.game_id,
+      ask.kind,
+      ask.ended_at,
+    )
+    .one().n;
+  return others === 0;
+}
+
+/** "Undo" under a sub's own no: they are asked again, and an ask that no had ended is open again. */
+export function undoDecline(
+  sql: Sql,
+  askId: string,
+  personId: string,
+  now: number,
+) {
+  if (!canUndo(sql, askId, personId, now)) return false;
+  sql.exec(
+    "UPDATE sub_asks SET state = 'asking', ended_at = NULL, reopened = 1 WHERE id = ? AND state = 'ended'",
+    askId,
+  );
+  sql.exec(
+    "UPDATE sub_ask_people SET state = 'asked', answered_at = NULL WHERE ask_id = ? AND person_id = ?",
+    askId,
+    personId,
+  );
+  queueAskEdits(sql, askId);
+  return true;
+}
+
+/** The game a person said yes to as a sub that runs at the same hours as this one. */
+export const subbingThen = (sql: Sql, personId: string, gameId: string) =>
+  sql
+    .exec<{ team: string; kind: "skater" | "goalie" }>(
+      `SELECT t.name AS team, a.kind FROM games mine
+       JOIN games g ON g.id != mine.id AND g.starts_at < mine.ends_at AND g.ends_at > mine.starts_at AND g.status = 'scheduled'
+       JOIN sub_asks a ON a.game_id = g.id
+       JOIN sub_ask_people p ON p.ask_id = a.id AND p.person_id = ?1 AND p.state = 'accepted'
+       JOIN availability v ON v.game_id = g.id AND v.person_id = ?1 AND v.status = 'in'
+       JOIN teams t ON t.id = g.team_id
+       WHERE mine.id = ?2 LIMIT 1`,
+      personId,
+      gameId,
+    )
+    .toArray()[0];
+
+/**
+ * A yes takes the evening. What else was asked of them for those hours and already reached them says so, and keeps
+ * Can't, which tells that club; what has not reached them moves on to the next.
+ */
+function settleEvening(
+  sql: Sql,
+  personId: string,
+  gameId: string,
+  now: number,
+  quiet: Quiet,
+) {
+  for (const { id, message_id, discord_id } of sql
+    .exec<{ id: string; message_id: string | null; discord_id: string }>(
+      `SELECT a.id, p.message_id, r.discord_id FROM games mine
+       JOIN games g ON g.id != mine.id AND g.starts_at < mine.ends_at AND g.ends_at > mine.starts_at
+       JOIN sub_asks a ON a.game_id = g.id AND a.state = 'asking'
+       JOIN sub_ask_people p ON p.ask_id = a.id AND p.person_id = ?1 AND p.state IN ('asked','waiting')
+       JOIN profiles r ON r.person_id = p.person_id
+       WHERE mine.id = ?2`,
+      personId,
+      gameId,
+    )
+    .toArray()) {
+    if (message_id) {
+      queueAskEdits(sql, id, personId);
+      continue;
+    }
+    sql.exec(
+      "UPDATE sub_ask_people SET state = 'expired' WHERE ask_id = ? AND person_id = ?",
+      id,
+      personId,
+    );
+    dropNotices(sql, `${noticePrefix(id)}${discord_id}`);
+    const ask = askRow(sql, id);
+    if (ask) advanceAsk(sql, ask, now, quiet);
+  }
+}
+
 /** A deleted game's asks go with it: their unsent DMs, their people, then the asks. Runs in the caller's transaction. */
 export function forgetGameAsks(sql: Pick<SqlStorage, "exec">, gameId: string) {
   const asks = sql
@@ -157,6 +356,7 @@ export function forgetGameAsks(sql: Pick<SqlStorage, "exec">, gameId: string) {
     .toArray();
   for (const { id } of asks) {
     dropNotices(sql, noticePrefix(id));
+    dropNotices(sql, `${captainPrefix}${id}`);
     sql.exec("DELETE FROM sub_ask_people WHERE ask_id = ?", id);
   }
   sql.exec("DELETE FROM sub_ask_sends WHERE game_id = ?", gameId);
@@ -171,6 +371,7 @@ function endAsk(sql: Sql, askId: string, state: AskState, now: number) {
     askId,
   );
   dropNotices(sql, noticePrefix(askId));
+  queueAskEdits(sql, askId);
 }
 
 /**
@@ -215,13 +416,13 @@ function askable(
 ): string | null {
   const asked = sql
     .exec<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM sub_ask_sends WHERE game_id = ? AND person_id = ? AND at > ?",
-      game.id,
+      "SELECT COUNT(*) AS n FROM sub_ask_sends WHERE person_id = ? AND at > ?",
       personId,
       now - 86_400,
     )
     .one().n;
-  if (asked >= DMS_PER_GAME_DAY) return null;
+  if (asked >= DMS_PER_PERSON_DAY || subbingThen(sql, personId, game.id))
+    return null;
   const discord = sql
     .exec<{ discord_id: string }>(
       "SELECT discord_id FROM profiles WHERE person_id = ?",
@@ -277,7 +478,7 @@ function askPerson(
     ask.id,
     personId,
   );
-  const team =
+  const _team =
     sql
       .exec<{ name: string }>(
         "SELECT name FROM teams WHERE id = ?",
@@ -285,7 +486,7 @@ function askPerson(
       )
       .toArray()[0]?.name ?? "";
   const id = requestId(sql, ask.id, discordId);
-  // Without the message the request still stands where the player and the Captain look.
+  // Written when it goes out, by what the ask is then.
   if (levelSends(reminderLevel(sql, personId), "sub"))
     enqueueNotice(
       { sql },
@@ -296,9 +497,11 @@ function askPerson(
         startsAt: game.starts_at,
         module: "team",
         at: at * 1000,
-        message: richMessage(`${SUB} for ${team}`, [`<t:${game.starts_at}:F>`]),
+        message: {} as Message,
       },
     );
+  // Whoever already holds one reads how many are asked now.
+  queueAskEdits(sql, ask.id);
   sql.exec("DELETE FROM sub_ask_sends WHERE at <= ?", now - 86_400);
   sql.exec(
     "INSERT OR REPLACE INTO sub_ask_sends (notice_id, game_id, person_id, at) VALUES (?, ?, ?, ?)",
@@ -315,7 +518,8 @@ function advanceAsk(sql: Sql, ask: AskRow, now: number, quiet: Quiet) {
   if (
     !game ||
     !answersOpen(game, now) ||
-    now >= game.starts_at - ASK_STOP_BEFORE
+    // An undone no is answered up to the start.
+    now >= game.starts_at - (ask.reopened ? 0 : ASK_STOP_BEFORE)
   ) {
     endAsk(sql, ask.id, "ended", now);
     return;
@@ -385,6 +589,7 @@ export function stopPersonalAsks(
       row.ask_id,
       row.person_id,
     );
+    queueCaptain(sql, row.ask_id);
     const ask = askRow(sql, row.ask_id);
     if (quiet && ask) advanceAsk(sql, ask, now, quiet);
   }
@@ -405,8 +610,10 @@ export function startAsk(
     mode: AskMode;
     personIds: string[];
     availableOnly?: boolean;
-    /** One more goalie beside the one whose answer is out: it joins that ask. */
+    /** More beside those whose answer is out: they join that ask. */
     too?: boolean;
+    /** With `too`: the ask they join, from the asker's message. It takes up to three at once. */
+    askId?: string;
   },
   now: number,
   quiet: Quiet,
@@ -445,7 +652,8 @@ export function startAsk(
   }
   if (!answersOpen(game, now) || now >= game.starts_at - ASK_STOP_BEFORE)
     throw new InputError("Too close to the game to ask.");
-  if (input.too) return askToo(sql, who, game, input.kind, ids, now, quiet);
+  if (input.too)
+    return askToo(sql, who, game, input.kind, ids, now, quiet, input.askId);
   // One open ask per net: a second Captain, a stale page or an ask that waited for a signal must
   // not find a second goalie for it.
   if (input.kind === "goalie") {
@@ -509,13 +717,27 @@ export function startAsk(
     );
   const row = askRow(sql, id);
   if (!row) throw new InputError("This request is out of date.");
+  // What an earlier ask for this spot still offers, its asker reads no more (`sub-captain.ts`).
+  for (const earlier of sql
+    .exec<{ id: string }>(
+      "SELECT id FROM sub_asks WHERE game_id = ? AND kind = ? AND id != ? AND state IN ('stopped','ended') AND captain_message != ''",
+      gameId,
+      input.kind,
+      id,
+    )
+    .toArray())
+    queueCaptain(sql, earlier.id);
   advanceAsk(sql, row, now, quiet);
   return toAsk(askRow(sql, id) ?? row);
 }
 
+/** How many the asker's own message adds to an ask in one press. */
+export const ASK_MORE_AT_ONCE = 3;
+
 /**
- * Asks a second goalie while the first has not answered. Both stand in the one ask of the net, so the first yes
- * takes it and closes the other (`replyAsk`): never two goalies.
+ * Asks more while an answer is out: they stand in that one ask, so the first yes takes the spot and closes the others
+ * (`replyAsk`). The web adds one goalie beside the one asked, in the ask of the net; the asker's message names its ask,
+ * of either kind, and adds up to three.
  */
 function askToo(
   sql: Sql,
@@ -525,31 +747,41 @@ function askToo(
   ids: string[],
   now: number,
   quiet: Quiet,
+  askId?: string,
 ): SubAsk {
-  const [personId, ...more] = ids;
-  const latest = sql
-    .exec<AskRow>(
-      "SELECT * FROM sub_asks WHERE game_id = ? AND kind = 'goalie' ORDER BY state = 'asking' DESC, started_at DESC LIMIT 1",
-      game.id,
-    )
-    .toArray()[0];
-  if (kind !== "goalie" || !personId || more.length || !latest)
+  const latest = askId
+    ? askRow(sql, askId)
+    : sql
+        .exec<AskRow>(
+          "SELECT * FROM sub_asks WHERE game_id = ? AND kind = 'goalie' ORDER BY state = 'asking' DESC, started_at DESC LIMIT 1",
+          game.id,
+        )
+        .toArray()[0];
+  if (
+    !latest ||
+    latest.game_id !== game.id ||
+    latest.kind !== kind ||
+    (askId
+      ? ids.length > ASK_MORE_AT_ONCE
+      : kind !== "goalie" || ids.length > 1)
+  )
     throw new InputError("This request is out of date.");
   if (latest.state === "filled" || spotTaken(sql, latest))
     throw new InputError(SPOT_TAKEN);
   if (latest.state === "asking") advanceAsk(sql, latest, now, quiet);
-  if (
-    sql
-      .exec(
-        `SELECT 1 FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ?1 AND p.person_id = ?2
-           AND a.state = 'asking' AND NOT (a.id = ?3 AND p.state = 'waiting')`,
-        game.id,
-        personId,
-        latest.id,
-      )
-      .toArray().length
-  )
-    throw new InputError("Already asking them.", "personIds");
+  const fresh = ids.filter(
+    (personId) =>
+      !sql
+        .exec(
+          `SELECT 1 FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ?1 AND p.person_id = ?2
+             AND (a.state = 'asking' AND NOT (a.id = ?3 AND p.state = 'waiting'))`,
+          game.id,
+          personId,
+          latest.id,
+        )
+        .toArray().length,
+  );
+  if (!fresh.length) throw new InputError("Already asking them.", "personIds");
   const out = sql
     .exec<{ n: number }>(
       "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",
@@ -557,73 +789,28 @@ function askToo(
     )
     .one().n;
   if (
-    latest.mode !== "order" ||
     askRow(sql, latest.id)?.state !== "asking" ||
-    out !== 1
+    (!askId && (latest.mode !== "order" || out !== 1))
   )
     throw new InputError("This request is out of date.");
-  const discord = cannotContact(sql, who.personId, personId)
-    ? null
-    : askable(sql, latest, game, personId, now);
-  if (!discord)
-    throw new InputError("Nobody available for this game.", "personIds");
-  sql.exec(
-    `INSERT OR IGNORE INTO sub_ask_people (ask_id, person_id, seq, state)
-     SELECT ?1, ?2, COALESCE(MAX(seq), 0) + 1, 'waiting' FROM sub_ask_people WHERE ask_id = ?1`,
-    latest.id,
-    personId,
-  );
-  askPerson(sql, latest, game, personId, discord, now, quiet);
-  return toAsk(latest);
-}
-
-/**
- * The goalies still to answer when another's yes took the net are told so. A request still waiting to go out is
- * withdrawn with the ask instead, and they hear nothing of it.
- */
-function tellPassed(sql: Sql, ask: AskRow, winner: string, now: number) {
-  const game = gameRow(sql, ask.game_id);
-  if (!game) return;
-  const team =
-    sql
-      .exec<{ name: string }>(
-        "SELECT name FROM teams WHERE id = ?",
-        game.team_id,
-      )
-      .toArray()[0]?.name ?? "";
-  for (const { person_id, discord_id } of sql
-    .exec<{ person_id: string; discord_id: string }>(
-      `SELECT p.person_id, r.discord_id FROM sub_ask_people p JOIN profiles r ON r.person_id = p.person_id
-       WHERE p.ask_id = ? AND p.state = 'asked' AND p.person_id != ?`,
-      ask.id,
-      winner,
-    )
-    .toArray()) {
-    const request = `${noticePrefix(ask.id)}${discord_id}`;
-    const unsent = sql
-      .exec(
-        "SELECT 1 FROM notices WHERE substr(id || ':', 1, length(?1)) = ?1",
-        `${request}:`,
-      )
-      .toArray().length;
-    if (unsent || !levelSends(reminderLevel(sql, person_id), "sub")) continue;
-    enqueueNotice(
-      { sql },
-      {
-        id: `sub-filled:${ask.id}:${discord_id}`,
-        userId: discord_id,
-        ring: "dm.ask",
-        startsAt: game.starts_at,
-        module: "team",
-        at: now * 1000,
-        message: richMessage(
-          SPOT_TAKEN,
-          [`${escapeMarkdown(team)} · <t:${game.starts_at}:F>`],
-          dmRows(),
-        ),
-      },
+  let joined = 0;
+  for (const personId of fresh) {
+    const discord = cannotContact(sql, who.personId, personId)
+      ? null
+      : askable(sql, latest, game, personId, now);
+    if (!discord) continue;
+    sql.exec(
+      `INSERT OR IGNORE INTO sub_ask_people (ask_id, person_id, seq, state)
+       SELECT ?1, ?2, COALESCE(MAX(seq), 0) + 1, 'waiting' FROM sub_ask_people WHERE ask_id = ?1`,
+      latest.id,
+      personId,
     );
+    askPerson(sql, latest, game, personId, discord, now, quiet);
+    joined++;
   }
+  if (!joined)
+    throw new InputError("Nobody available for this game.", "personIds");
+  return toAsk(latest);
 }
 
 /** Stops an ask: nobody else is asked and unsent DMs are withdrawn. Captains and Alternates only. */
@@ -653,7 +840,7 @@ export function replyAskFor(
 }
 
 /** Members hold every spot of the ask's kind. With members waiting for one, the Captain asked over them, so the sub still plays. */
-function spotTaken(sql: Sql, ask: AskRow) {
+export function spotTaken(sql: Sql, ask: Pick<AskRow, "game_id" | "kind">) {
   const key = ask.kind === "goalie" ? "goalies" : "skaters";
   const bench = benchCount(sql, ask.game_id);
   return (
@@ -673,7 +860,8 @@ const isIn = (sql: Sql, gameId: string, personId: string) =>
     .toArray().length > 0;
 
 /**
- * A sub says no after a yes, their own or one said for them: they are out as by their own Out, and the ask goes on where it was
+ * A sub says no after a yes, their own or one said for them, or a Captain or Alternate (`by`) takes back the yes they
+ * passed on: they are out as by their own Out, and the ask goes on where it was
  * unless a waiting player has the spot now. Those who heard nothing yet, or said yes to the filled spot and so lost
  * their buttons, are asked in their turn; the others may answer again.
  */
@@ -683,22 +871,34 @@ function takeBack(
   personId: string,
   now: number,
   quiet: Quiet,
+  by: string | null,
 ) {
   const key = ask.kind === "goalie" ? "goalies" : "skaters";
   const held = benchCount(sql, ask.game_id)[key].in;
   // Marked Out since their yes, they are not in that count.
   const counted = isIn(sql, ask.game_id, personId);
-  answer(sql, { personId, rank: () => "player", onTeam: () => false }, now, {
-    gameId: ask.game_id,
-    status: "out",
-    source: "dm",
-  });
+  if (by === null)
+    answer(sql, { personId, rank: () => "player", onTeam: () => false }, now, {
+      gameId: ask.game_id,
+      status: "out",
+      source: "dm",
+    });
+  else
+    answer(
+      sql,
+      { personId: by, rank: () => "captain", onTeam: () => true },
+      now,
+      { gameId: ask.game_id, personId, status: "out", source: "ca" },
+    );
   sql.exec(
-    "UPDATE sub_ask_people SET state = 'declined', answered_at = ?, answered_by = NULL, tapped_at = NULL WHERE ask_id = ? AND person_id = ?",
+    "UPDATE sub_ask_people SET state = 'declined', answered_at = ?, answered_by = ?, tapped_at = NULL WHERE ask_id = ? AND person_id = ?",
     now,
+    by,
     ask.id,
     personId,
   );
+  // Their own message says so too.
+  queueAskEdits(sql, ask.id, personId);
   if (ask.state !== "filled") return;
   sql.exec(
     "UPDATE sub_asks SET state = 'asking', ended_at = NULL WHERE id = ?",
@@ -786,8 +986,12 @@ export function replyAsk(
   if (!ask || !person) throw new InputError("This request is out of date.");
   // The sub's own word, where someone else had answered for them.
   const corrects = by === null && person.answered_by !== null;
-  if (by === null && person.state === "accepted" && reply === "decline") {
-    takeBack(sql, ask, personId, now, quiet);
+  if (
+    person.state === "accepted" &&
+    reply === "decline" &&
+    (by === null || person.answered_by !== null)
+  ) {
+    takeBack(sql, ask, personId, now, quiet, by);
     return { state: "passed" };
   }
   if (
@@ -801,12 +1005,15 @@ export function replyAsk(
       askId,
       personId,
     );
-    if (person.state === "accepted")
+    if (person.state === "accepted") {
       sql.exec(
         "UPDATE availability SET set_by = ?1, source = 'dm' WHERE game_id = ?2 AND person_id = ?1 AND status = 'in'",
         personId,
         ask.game_id,
       );
+      // The asker's message loses its Undo.
+      queueCaptain(sql, askId);
+    }
   }
   if (person.state === "accepted") {
     // Out since their yes: their own word takes the spot again, if it is still there. A word passed on does not.
@@ -879,9 +1086,12 @@ export function replyAsk(
       askId,
       personId,
     );
+    queueAskEdits(sql, askId);
     advanceAsk(sql, ask, now, quiet);
     return { state: "passed" };
   }
+  // Already in net or on the ice somewhere else at those hours.
+  if (subbingThen(sql, personId, ask.game_id)) return { state: "closed" };
   // Members filled the seat while asking: the spot is taken.
   if (spotTaken(sql, ask)) {
     sql.exec(
@@ -894,9 +1104,6 @@ export function replyAsk(
     return { state: "taken" };
   }
   seatSub(sql, ask.game_id, personId, now, by);
-  // Asked one at a time, a second goalie still out was asked beside them.
-  if (ask.kind === "goalie" && ask.mode === "order")
-    tellPassed(sql, ask, personId, now);
   sql.exec(
     "UPDATE sub_ask_people SET state = 'accepted', answered_at = ?, answered_by = ? WHERE ask_id = ? AND person_id = ?",
     now,
@@ -910,6 +1117,7 @@ export function replyAsk(
     askId,
   );
   endAsk(sql, askId, "filled", now);
+  settleEvening(sql, personId, ask.game_id, now, quiet);
   // Two merged games can leave two goalie asks open: the net is filled, so the other one stops.
   if (ask.kind === "goalie")
     for (const { id } of sql
@@ -1017,7 +1225,7 @@ export function nextAskWake(sql: Sql): number | null {
   const row = sql
     .exec<{ at: number | null }>(
       `SELECT MIN(at) AS at FROM (
-         SELECT games.starts_at - ? AS at FROM sub_asks JOIN games ON games.id = sub_asks.game_id
+         SELECT CASE WHEN sub_asks.reopened THEN games.starts_at ELSE games.starts_at - ? END AS at FROM sub_asks JOIN games ON games.id = sub_asks.game_id
            WHERE sub_asks.state = 'asking'
          UNION ALL
          SELECT p.until FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id

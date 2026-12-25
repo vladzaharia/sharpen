@@ -7,7 +7,7 @@ import {
   askAvailable,
   CA_ONLY,
   POSITION_NAMES,
-  SPOT_TAKEN,
+  REQUEST_OUT_OF_DATE,
   SUB_ASK_ENDED,
   SUB_ASK_GONE,
   SUB_LIST,
@@ -40,10 +40,13 @@ import { usesPositions } from "./smartmatch/method";
 import {
   type AskMode,
   askStatus,
+  queueAskEdits,
   replyAsk,
   startAsk,
   stopAsk,
+  undoDecline,
 } from "./sub-asks";
+import { askView, dmId } from "./sub-messages";
 import {
   saveTeamSubs,
   subCandidates,
@@ -51,12 +54,11 @@ import {
   withoutSub,
   withSub,
 } from "./subs";
-import { dayClock } from "./ticket/times";
+import { redrawn } from "./ticket/answers";
 
 type Sql = SqlStorage;
 type Entry = { personId: string; position: string };
 
-const GREY = 0x747f8d;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 /** The spot an ask is for, as a short code in a custom id: any skater, a position, or goalie. */
@@ -64,7 +66,7 @@ const CODES = ["s", "c", "w", "d", "g"] as const;
 type Code = (typeof CODES)[number];
 const codeOf = (value: string | undefined): Code =>
   CODES.find((code) => code === value) ?? "s";
-const codeFor = (kind: string, position: string | null): Code =>
+export const codeFor = (kind: string, position: string | null): Code =>
   kind === "goalie" ? "g" : codeOf(position?.toLowerCase());
 const positionOf = (code: Code) =>
   code === "s" || code === "g" ? undefined : code.toUpperCase();
@@ -81,7 +83,7 @@ const update = (message: Message) => ({
   data: { ...message, flags: (message.flags ?? 0) | 64 },
 });
 /** A control pressed in a private message edits it in place; anywhere else it opens a private one. */
-const show = (context: TeamContext, message: Message) =>
+export const show = (context: TeamContext, message: Message) =>
   (context.i.message?.flags ?? 0) & 64 || context.i.type === 3
     ? update(message)
     : privateMessage(message);
@@ -89,15 +91,15 @@ const denied = (error: unknown) => {
   if (!(error instanceof InputError)) throw error;
   return `${textEmoji("denied")} ${error.message}`;
 };
-const values = (context: TeamContext) =>
+export const values = (context: TeamContext) =>
   (context.i.data as { values?: string[] } | undefined)?.values ?? [];
 
-const findGame = (sql: Sql, gameId: string) =>
+export const findGame = (sql: Sql, gameId: string) =>
   sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
 
 type Allowed = { game: CardGame; seat: Standing } | { error: object };
 /** The game and the caller when they are a Captain or Alternate of its team; otherwise the refusal. */
-function allowed(context: TeamContext, gameId: string): Allowed {
+export function allowed(context: TeamContext, gameId: string): Allowed {
   const { core, access, actor } = context;
   const sql = core.storage.sql;
   const game = findGame(sql, gameId);
@@ -112,7 +114,7 @@ function allowed(context: TeamContext, gameId: string): Allowed {
 }
 
 /** Whom to ask: the engine's order, without anyone already asked for this game. */
-function askable(
+export function askable(
   sql: Sql,
   game: CardGame,
   code: Code,
@@ -534,47 +536,6 @@ export const SUB_HANDLERS: Partial<Record<string, TeamHandler>> = {
   })),
 };
 
-const dmId = (guildId: string, askId: string, action: string) =>
-  `tm:dm:${guildId}:${askId}:${action}`;
-
-type AskGame = {
-  starts_at: number;
-  zone: string;
-  state: string;
-  team: string;
-  kind: string;
-  position: string | null;
-};
-const askGame = (sql: Sql, askId: string) =>
-  sql
-    .exec<AskGame>(
-      "SELECT games.starts_at, games.time_zone AS zone, sub_asks.state, teams.name AS team, sub_asks.kind, sub_asks.position FROM sub_asks JOIN games ON games.id = sub_asks.game_id JOIN teams ON teams.id = games.team_id WHERE sub_asks.id = ?",
-      askId,
-    )
-    .toArray()[0];
-
-/** "Fri 9:00 PM": the game's day and time in the team's zone. */
-export const localWhen = (startsAt: number, zone: string) =>
-  dayClock(startsAt, zone);
-
-/** The DM that asks one person: "Wing for the Owls, Fri 9:00 PM?" with I'm in and Can't. */
-export function askMessage(guildId: string, askId: string, ask: AskGame) {
-  return richMessage(
-    `${seatWord(ask.kind, ask.position)} for ${escapeMarkdown(ask.team)}, ${localWhen(ask.starts_at, ask.zone)}?`,
-    [],
-    [
-      {
-        type: 1,
-        components: [
-          button(dmId(guildId, askId, "sub-accept"), "I'm in"),
-          button(dmId(guildId, askId, "sub-decline"), "Can't"),
-          button(dmId(guildId, askId, "sub-block"), "Block sender"),
-        ],
-      },
-    ],
-  );
-}
-
 /**
  * Before a sub-ask DM goes out: dropped when the ask has closed or the person has been passed over,
  * otherwise written with its answer buttons. The engine decides who is asked and when.
@@ -592,97 +553,71 @@ export function subNoticeReady(core: Core, noticeId: string): "send" | "drop" {
     )
     .toArray()[0]?.started_by;
   const guildId = core.storage.kv.get<string>("guild-id");
-  const game = askGame(sql, askId);
+  const person = sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM profiles WHERE discord_id = ?",
+      discordId,
+    )
+    .toArray()[0]?.person_id;
+  const message = person && askView(core, askId, person);
   if (
     typeof live !== "string" ||
     !guildId ||
-    !game ||
+    !message ||
     contactLimits(sql, discordId).people.has(live)
   )
     return "drop";
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
-    JSON.stringify(askMessage(guildId, askId, game)),
+    JSON.stringify(message),
     noticeId,
   );
   return "send";
 }
 
-const closed = (ask: AskGame | undefined, title: string, emoji: string) =>
-  ({
-    type: 7,
-    data: richMessage(
-      `${emoji} ${title}`,
-      ask ? [`${escapeMarkdown(ask.team)} · <t:${ask.starts_at}:F>`] : [],
-      dmRows(),
-      [],
-      GREY,
-    ),
-  }) as const;
-
-/** I'm in and Can't: the DM edits in place to the outcome, so a late tap never leaves a live button. */
+/** I'm in, Can't and Undo: the request edits in place to what now stands, so a late tap never leaves a live button. */
 const reply =
-  (answer: "accept" | "decline"): TeamHandler =>
+  (answer: "accept" | "decline" | "undo"): TeamHandler =>
   (context) => {
     const { core, i, target } = context;
     const sql = core.storage.sql;
     return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
       const askId = target.subject;
-      const ask = askGame(sql, askId);
       const seat = standing(context, context.actor);
-      const gone = () => closed(ask, SUB_ASK_GONE, textEmoji("denied"));
-      if (!ask || !seat) return gone();
-      const outcome = () =>
-        closed(
-          ask,
-          SUB_ASK_ENDED[ask.state as keyof typeof SUB_ASK_ENDED] ??
-            SUB_ASK_GONE,
-          textEmoji("denied"),
-        );
-      const row = sql
-        .exec<{ state: string; answered_by: string | null }>(
-          "SELECT state, answered_by FROM sub_ask_people WHERE ask_id = ? AND person_id = ?",
-          askId,
-          seat.personId,
-        )
-        .toArray()[0];
-      const before = row?.state;
-      // What a Captain or Alternate said for them gives way to their own word.
-      const noted = !!row?.answered_by;
-      // Someone who passed stays passed while the ask goes on.
-      if (
-        answer === "accept" &&
-        ask.state === "asking" &&
-        before === "declined" &&
-        !noted
-      )
-        return closed(ask, "Passed", textEmoji("answer_out"));
+      const shown = () => {
+        const message = seat && askView(core, askId, seat.personId);
+        if (!message)
+          return {
+            type: 7,
+            data: richMessage(SUB_ASK_GONE, [], dmRows()),
+          } as const;
+        // No file goes with an answer to a press: a new picture follows as an edit.
+        if (message.pictures) queueAskEdits(sql, askId, seat.personId);
+        return { type: 7, data: redrawn(message, i.message) } as const;
+      };
       const quiet = quietTimes(core);
-      if (!quiet) return gone();
+      if (!seat || !quiet) return shown();
       try {
-        const { state } = replyAsk(
-          sql,
-          askId,
-          seat.personId,
-          answer,
-          nowSeconds(),
-          quiet,
-        );
-        if (state === "subbing")
-          return closed(ask, "You're in", textEmoji("answer_in"));
-        if (state === "passed")
-          return closed(
-            ask,
-            before === "accepted" ? "You're out" : "Passed",
-            textEmoji("answer_out"),
-          );
-        if (state === "taken")
-          return closed(ask, SPOT_TAKEN, textEmoji("denied"));
-        return before ? outcome() : gone();
+        if (answer === "undo") {
+          if (
+            !undoDecline(sql, askId, seat.personId, nowSeconds()) &&
+            sql
+              .exec(
+                "SELECT 1 FROM sub_ask_people WHERE ask_id = ? AND person_id = ? AND state = 'declined'",
+                askId,
+                seat.personId,
+              )
+              .toArray().length
+          ) {
+            // The button leaves with this edit.
+            queueAskEdits(sql, askId, seat.personId);
+            return privateReply(REQUEST_OUT_OF_DATE, dmRows());
+          }
+        } else replyAsk(sql, askId, seat.personId, answer, nowSeconds(), quiet);
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
-        return gone();
       }
+      return shown();
     });
   };
 
@@ -734,6 +669,7 @@ const senderChoice: TeamHandler = (context) => {
 export const DM_SUB_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "sub-accept": reply("accept"),
   "sub-decline": reply("decline"),
+  "sub-undo": reply("undo"),
   "sub-block": senderChoice,
   "sub-unblock": senderChoice,
 };

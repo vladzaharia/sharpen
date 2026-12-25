@@ -1609,7 +1609,7 @@ describe("a merge runs every table's handler", () => {
       const { late, lid, merge } = seeded(ctx);
       const sent = (game: string, user: string, message: string) =>
         sql.exec(
-          "INSERT INTO gameday_dms (game_id, user_id, channel_id, message_id, place, starts_at) VALUES (?, ?, 'c', ?, 'Rink A', 1)",
+          "INSERT INTO person_messages (kind, game_id, user_id, channel_id, message_id, place, starts_at) VALUES ('night', ?, ?, 'c', ?, 'Rink A', 1)",
           game,
           user,
           message,
@@ -1626,7 +1626,7 @@ describe("a merge runs every table's handler", () => {
       expect(
         sql
           .exec(
-            "SELECT game_id, user_id, message_id FROM gameday_dms ORDER BY user_id",
+            "SELECT game_id, user_id, message_id FROM person_messages ORDER BY user_id",
           )
           .toArray(),
       ).toEqual([
