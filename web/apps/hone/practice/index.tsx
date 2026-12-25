@@ -82,6 +82,8 @@ function destination(page: Page, goalie: boolean, detail?: string): Visit {
 
 type Props = PracticeProps & {
   learning?: Learning;
+  /** Whether the plan offers steps to a Captain. */
+  steps?: boolean;
   detail?: string;
   origin?: Origin;
   goalie?: boolean;
@@ -539,6 +541,7 @@ function Workspace(props: Props) {
         shared={() => go("shared")}
         log={() => go("log")}
         back={back}
+        steps={props.steps}
       />
     );
   }

@@ -1,0 +1,213 @@
+{
+  "savesFrom": "2026-12-28",
+  "calendar": "kraken",
+  "type": "g",
+  "divisions": [
+    {
+      "id": 3133,
+      "season": 777,
+      "name": "40+ Advanced Fall 2026",
+      "bornBy": "1986-09-01"
+    },
+    {
+      "id": 3134,
+      "season": 777,
+      "name": "40+ Draft League Fall 2026",
+      "bornBy": "1986-09-01"
+    },
+    {
+      "id": 3135,
+      "season": 776,
+      "name": "Women's Division Fall 2026",
+      "bornBy": "2008-09-01"
+    },
+    {
+      "id": 3216,
+      "season": 778,
+      "name": "Division 1",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3217,
+      "season": 778,
+      "name": "Division 2",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3218,
+      "season": 778,
+      "name": "Division 3A",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3219,
+      "season": 778,
+      "name": "Division 3B",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3220,
+      "season": 778,
+      "name": "Division 4A",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3221,
+      "season": 778,
+      "name": "Division 4B",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3222,
+      "season": 778,
+      "name": "Division 4C",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3223,
+      "season": 778,
+      "name": "Division 5A",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3224,
+      "season": 778,
+      "name": "Division 5B",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3225,
+      "season": 778,
+      "name": "Division 5C",
+      "bornBy": "2008-07-20"
+    },
+    {
+      "id": 3226,
+      "season": 778,
+      "name": "Division 5D",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3227,
+      "season": 778,
+      "name": "Division 6A",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3228,
+      "season": 778,
+      "name": "Division 6B",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3229,
+      "season": 778,
+      "name": "Division 6C",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3230,
+      "season": 778,
+      "name": "Division 6D",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3231,
+      "season": 778,
+      "name": "Division 7A",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3232,
+      "season": 778,
+      "name": "Division 7B",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3233,
+      "season": 778,
+      "name": "Division 7C",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3234,
+      "season": 778,
+      "name": "Division 8A",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3235,
+      "season": 778,
+      "name": "Division 8B",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3236,
+      "season": 778,
+      "name": "Division 8C",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3237,
+      "season": 778,
+      "name": "Division 9A",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3238,
+      "season": 778,
+      "name": "Division 9B",
+      "bornBy": "2008-09-20"
+    },
+    {
+      "id": 3239,
+      "season": 778,
+      "name": "Division 10A/B",
+      "bornBy": "2008-09-20"
+    }
+  ],
+  "sheets": [
+    {
+      "id": 1,
+      "name": "Kraken Community Iceplex, Rink 1",
+      "venue": 1227,
+      "surface": 2270
+    },
+    {
+      "id": 2,
+      "name": "Kraken Community Iceplex, Rink 2",
+      "venue": 1227,
+      "surface": 2271
+    },
+    {
+      "id": 3,
+      "name": "Kraken Community Iceplex, Rink 3",
+      "venue": 1227,
+      "surface": 2272
+    },
+    {
+      "id": 6,
+      "name": "Kent Valley Ice Centre",
+      "venue": 714,
+      "surface": 1276
+    },
+    {
+      "id": 7,
+      "name": "Olympicview Arena",
+      "venue": 483,
+      "surface": 761
+    },
+    {
+      "id": 8,
+      "name": "Lynnwood Ice Center",
+      "venue": 541,
+      "surface": 893
+    },
+    {
+      "id": 10,
+      "name": "Everett Community Ice Rink",
+      "venue": 1033,
+      "surface": 1687
+    }
+  ]
+}

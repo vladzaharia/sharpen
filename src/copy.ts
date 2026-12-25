@@ -442,6 +442,9 @@ export const CANT_ADD = "Can't add";
 /** The last post in a Captains thread that moved. */
 export const CA_MOVED = "Alerts moved";
 export const BLOCKED_PEOPLE = "Blocked people";
+export const PRIVACY = "Privacy";
+export const HONE_PRIVACY = "Hone+ privacy";
+export const HONE_PRIVACY_CHANGED = "Hone+ privacy changed";
 export const OPEN_THREAD = "Open thread";
 export const POSITION_NAMES = {
   C: "Center",
@@ -487,6 +490,13 @@ export const waitlistLine = (place: number) => `Waitlist, ${ordinal(place)}`;
 /** A yes on such a line: "In", unless it waits for a seat. */
 export const inWord = (place: number | null | undefined) =>
   place ? waitlistLine(place) : "In";
+/** One skill to work on, with a drill and an exercise. */
+export const NEXT_STEP = "Next step";
+/** The steps a team can put in its practice plan. */
+export const STEPS = "Steps";
+export const PICK_STEP = "Pick a step";
+export const SUGGESTED_STEP = "Suggested";
+export const DONE_TODAY = "Done today";
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const PLAYER_KIND_NAMES = {

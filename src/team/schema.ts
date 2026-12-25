@@ -2355,6 +2355,15 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     run: initClipSends,
   },
   {
+    // The newest Hone+ addendum each person has seen.
+    name: "team-0093-hone-privacy",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS hone_privacy_seen (person_id TEXT PRIMARY KEY, version INTEGER NOT NULL)",
+      );
+    },
+  },
+  {
     name: "team-0094-forgotten-film",
     run(sql) {
       sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");

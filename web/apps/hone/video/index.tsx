@@ -1,16 +1,36 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, RotateCw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Empty, IconButton } from "../../../../packages/ui/src";
+import {
+  ChevronLeft,
+  Clapperboard,
+  Film,
+  Hash,
+  History as HistoryIcon,
+  RotateCw,
+  Shirt,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Action,
+  Actions,
+  type BlockProps,
+  Button,
+  IconButton,
+} from "../../../../packages/ui/src";
 import type { KitChange } from "../../../../src/team/coaching/learning-types";
 import { PageBack } from "../../../shell/back";
-import { Failure, Pending } from "../../../ui";
+import { Touches } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
 import type { HubData } from "../data";
+import { PlusMark } from "../mark";
+import { useWide } from "../replay/use-wide";
 import { Allowances } from "./allowances";
 import { failure, readOptions, videoKey } from "./api";
+import css from "./desk.css?url";
 import { Fixtures } from "./fixtures";
+import { DeskStack, Say, Under } from "./frame";
 import { History, inProgress } from "./history";
 import { ReplayColors } from "./replay-colors";
+import { Table } from "./table";
 import styles from "./video.css?url";
 
 type Props = {
@@ -82,86 +102,191 @@ function Workspace({
     void client.invalidateQueries({ queryKey: key, exact: true });
   }
 
-  function content() {
-    if (!allowed) return <Empty>Game film is unavailable.</Empty>;
-    if (query.error)
-      return (
-        <Failure
-          error={failure(query.error, "Couldn’t load game film.")}
-          retry={reload}
-        />
-      );
-    if (!query.isFetchedAfterMount || !options) return <Pending />;
-    const desk = {
-      guild,
-      data,
-      options,
-      busy,
-      lock,
-      refresh: reload,
-      openReport,
-    };
-    return (
-      <>
-        <Allowances usage={options} />
-        <div className="hv-grid">
-          <div className="hv-fixtures hv-stack">
+  const wide = useWide();
+  const land = useCallback(() => heading.current?.focus(), []);
+  const refreshing = busy || query.isFetching;
+  const ready = allowed && !query.error && query.isFetchedAfterMount && options;
+  const desk = ready && {
+    guild,
+    data,
+    options: ready,
+    busy,
+    lock,
+    refresh: reload,
+    openReport,
+  };
+  const open = data.corrections?.length ?? 0;
+  const count = desk ? desk.options.jobs.length : 0;
+  const fact = open ? `${open} to answer` : count ? String(count) : undefined;
+  const rest = desk && (
+    <div className="hone-desk hv-side" data-beside={wide || undefined}>
+      <Allowances usage={desk.options} />
+      <div className="hv-stack hv-history">
+        <ReplayColors data={data} save={save} busy={busy} fallback={heading} />
+        <History desk={desk} />
+      </div>
+      <Actions>
+        <Action sign={<RotateCw />} disabled={refreshing} onClick={reload}>
+          Refresh
+        </Action>
+      </Actions>
+    </div>
+  );
+  const under: BlockProps | undefined =
+    !wide && rest
+      ? {
+          id: "history",
+          paint: "steel",
+          shut: { sign: <HistoryIcon />, name: "Analysis history", fact },
+          children: rest,
+        }
+      : undefined;
+  return (
+    <div className="hone-video hone-desk hv-desk">
+      <link rel="stylesheet" href={styles} precedence="hone-video" />
+      <Styles href={css} />
+      <PageBack onBack={onBack} disabled={busy}>
+        <IconButton
+          label="Back"
+          variant="quiet"
+          disabled={busy}
+          onClick={onBack}
+        >
+          <ChevronLeft size={22} aria-hidden />
+        </IconButton>
+      </PageBack>
+      <h1 ref={heading} tabIndex={-1} className="sr-only" data-spoken>
+        Game film
+      </h1>
+      <div className="hv-fixtures">
+        {desk ? (
+          <Under value={under}>
             <Fixtures
               scouting={scouting}
               key={JSON.stringify([
-                options.month,
-                options.enabled,
-                options.livebarn,
-                options.upload,
+                desk.options.month,
+                desk.options.enabled,
+                desk.options.livebarn,
+                desk.options.upload,
               ])}
               desk={desk}
               gameId={gameId}
               select={select}
               camera={camera}
+              land={land}
             />
-          </div>
-          <div className="hv-stack hv-history">
-            <ReplayColors
-              data={data}
-              save={save}
-              busy={busy}
-              fallback={heading}
-            />
-            <History desk={desk} />
-          </div>
-        </div>
-      </>
-    );
-  }
-  return (
-    <div className="app-content hone-video">
-      <link rel="stylesheet" href={styles} precedence="hone-video" />
-      <header className="hv-line">
-        <PageBack onBack={onBack} disabled={busy}>
-          <IconButton
-            label="Back"
-            variant="quiet"
-            disabled={busy}
-            onClick={onBack}
-          >
-            <ChevronLeft size={22} aria-hidden />
-          </IconButton>
-        </PageBack>
-        <h1 ref={heading} tabIndex={-1}>
-          Game film
-        </h1>
-        {allowed && !!options && (
-          <IconButton
-            label="Refresh"
-            variant="quiet"
-            disabled={busy || query.isFetching}
-            onClick={reload}
-          >
-            <RotateCw size={18} aria-hidden />
-          </IconButton>
+          </Under>
+        ) : (
+          <Waiting
+            error={
+              allowed && query.error
+                ? failure(query.error, "Couldn’t load game film.")
+                : undefined
+            }
+            closed={!allowed}
+            retry={reload}
+          />
         )}
-      </header>
-      {content()}
+      </div>
+      {/* Held while the desk is read, so nothing moves or lies under the bar. */}
+      {wide && (
+        <Touches
+          of={`film-${team}`}
+          title="Analysis history"
+          fact={fact}
+          beside
+        >
+          {rest || (
+            <div className="hone-desk hv-side" data-beside>
+              <Actions>
+                <Action
+                  sign={<RotateCw />}
+                  disabled={!allowed || refreshing}
+                  onClick={reload}
+                >
+                  Refresh
+                </Action>
+              </Actions>
+            </div>
+          )}
+        </Touches>
+      )}
     </div>
+  );
+}
+
+/** The desk before its game is known. */
+function Waiting({
+  error,
+  closed,
+  retry,
+}: {
+  error?: Error;
+  closed: boolean;
+  retry: () => void;
+}) {
+  const out = closed || !!error;
+  return (
+    <DeskStack
+      open="film"
+      onOpen={() => {}}
+      blocks={[
+        {
+          id: "film",
+          paint: out ? "steel" : "plus",
+          shut: { sign: <Film />, name: "Game film" },
+          opened: { sign: <PlusMark tag />, name: "Game film" },
+          children: (
+            <>
+              <Table form={error ? "torn" : closed ? undefined : "ghost"} />
+              {out ? (
+                <div role={error && "alert"}>
+                  <Say lines={[closed ? "Not available" : "Didn’t load"]} />
+                </div>
+              ) : (
+                <>
+                  <p className="sr-only" role="status">
+                    Loading game film
+                  </p>
+                  <span className="hv-ghost" data-word aria-hidden />
+                </>
+              )}
+              <div className="hv-go">
+                {out ? (
+                  <>
+                    <p className="hv-note">
+                      {closed ? "Game film is unavailable." : error?.message}
+                    </p>
+                    {!closed && (
+                      <Button variant="primary" size="big" onClick={retry}>
+                        <RotateCw aria-hidden />
+                        Try again
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <div className="hv-main" aria-hidden>
+                    <span className="hv-ghost" />
+                    <span className="hv-ghost" />
+                  </div>
+                )}
+              </div>
+            </>
+          ),
+        },
+        ...(out
+          ? []
+          : [
+              { id: "jerseys", sign: <Shirt />, name: "Jerseys" },
+              { id: "numbers", sign: <Hash />, name: "Numbers" },
+              { id: "send", sign: <Clapperboard />, name: "Check video" },
+            ].map(({ id, ...shut }) => ({
+              id,
+              paint: "snow" as const,
+              shut,
+              children: null,
+            }))),
+      ]}
+    />
   );
 }
