@@ -395,7 +395,7 @@ async function accountLinks(browser, origin) {
     ["My profile", "/apps/player/me", null],
     ["My skates", "/apps/player/sharpening", null],
     ["Settings", "/apps/player", "settings"],
-    ["Account", "/account", null],
+    ["Account", "/apps", "account"],
   ];
   const card = async () => {
     await page.goto(playerUrl(origin));

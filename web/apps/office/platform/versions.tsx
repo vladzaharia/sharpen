@@ -48,7 +48,7 @@ export function VersionsPage() {
   });
   return (
     <Screen title="App versions" sign={<Sign of="appVersions" />}>
-      <PrivateRead query={query}>
+      <PrivateRead query={query} what="app versions">
         {(read) => <Versions {...read} />}
       </PrivateRead>
     </Screen>

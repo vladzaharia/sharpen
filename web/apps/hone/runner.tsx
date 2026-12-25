@@ -10,10 +10,12 @@ import {
   Route,
   SkipBack,
   SkipForward,
+  Volume2,
   X,
 } from "lucide-react";
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -60,9 +62,22 @@ import {
 } from "./runner-clock";
 import { LiveIce } from "./runner-ice";
 import { dropSession, type Kept, keepSession } from "./runner-keep";
+import {
+  OptionRows,
+  SOUND_AND_VIBRATION,
+  useSessionOptions,
+  vibrate,
+} from "./runner-options";
+import { blowWhistle, restWhistle, wakeWhistle } from "./runner-whistle";
 
-/** Next and Done share a place: a press this soon after a change is its twin. */
+/** One place holds Start now, Pause, Next and Done: a press this soon after a
+ * change is its twin. */
 const TWICE = 500;
+
+const PREVIOUS = "Previous drill";
+
+const long = (minutes: number, whole: boolean, part: number) =>
+  ({ "--m": minutes, "--p": whole ? 1 : part }) as CSSProperties;
 
 const WATER: Paint = { team: "#82d4f7", second: ICE.ink };
 
@@ -72,11 +87,14 @@ function Cover({
   paint,
   held,
   rest,
+  press,
   children,
 }: {
   paint: Paint;
   held: boolean;
   rest: boolean;
+  /** Any press, before the control under it. */
+  press?: () => void;
   children: ReactNode;
 }) {
   const place = useRef<HTMLSpanElement>(null);
@@ -97,6 +115,7 @@ function Cover({
       tabIndex={-1}
       data-held={held ? "" : undefined}
       data-rest={rest ? "" : undefined}
+      onClickCapture={press}
       {...paintProps(paint)}
     >
       <Styles href={css} />
@@ -175,16 +194,24 @@ function Live({
   const [offset, rotate] = useState(kept?.offset ?? 0);
   const [asking, ask] = useState(false);
   const [reading, read] = useState(false);
+  const [tuning, tune] = useState(false);
+  const [options, choose] = useSessionOptions();
   const all = drills.map((i) => ({ i, x: activity(i, people, goalie) }));
   const minutes = all.map(({ x }) => x.minutes);
   const waiting = asking || busy;
   const { run, left, change } = useRun(
     minutes,
     waiting,
-    () => feel("time"),
+    () => {
+      if (options.whistle) blowWhistle();
+      if (options.vibrate) vibrate();
+    },
     kept?.run,
   );
-  useAwake();
+  useAwake(options.awake);
+  // A session opened again or a call in between leaves the whistle asleep.
+  const wake = options.whistle ? () => void wakeWhistle() : undefined;
+  useEffect(() => restWhistle, []);
   const { step, rest } = run;
   const running = run.end !== undefined;
   const over = !rest && !left;
@@ -210,6 +237,7 @@ function Live({
         if (leaving.current) return resolve(true);
         leaving.current = resolve;
         read(false);
+        tune(false);
         ask(true);
       });
     }, true);
@@ -263,31 +291,29 @@ function Live({
     }
   }
   const go = (to: number) => {
-    feel("light");
+    if (options.vibrate) feel("light");
     rotate(0);
     change((_, now) => begin(to, minutes[to] ?? 0, now));
   };
-  const shown = useRef({ at: `${step}:${rest}`, since: 0 });
+  const place = `${step}:${rest}:${over}`;
+  const shown = useRef({ at: place, since: 0 });
   useEffect(() => {
-    const at = `${step}:${rest}`;
-    if (shown.current.at !== at) shown.current = { at, since: Date.now() };
-  }, [step, rest]);
+    if (shown.current.at !== place)
+      shown.current = { at: place, since: Date.now() };
+  }, [place]);
+  const twin = () => Date.now() - shown.current.since < TWICE;
   function next() {
-    if (Date.now() - shown.current.since < TWICE) return;
+    if (twin()) return;
     if (rest) go(step);
     else if (!last) go(step + 1);
     else if (staff) end();
     else void log(all.length);
   }
   const toggle = () => {
-    feel("tick");
-    change((run, now) =>
-      over
-        ? begin(step, minutes[step] ?? 0, now)
-        : running
-          ? hold(run, now)
-          : resume(run, now),
-    );
+    // Start now becomes Pause under the same finger.
+    if (twin()) return;
+    if (options.vibrate) feel("tick");
+    change((run, now) => (running ? hold(run, now) : resume(run, now)));
   };
   if (!drill) return null;
   const { i, x } = drill;
@@ -315,13 +341,24 @@ function Live({
       : []),
     ...lineup.turns,
   ];
-  const SecondSign = over ? RotateCcw : running ? Pause : Play;
-  const second = over ? "Start over" : running ? "Pause" : "Go on";
+  const on = last
+    ? { Sign: Check, word: "Done" }
+    : { Sign: SkipForward, word: "Next" };
+  const main = rest
+    ? { Sign: Play, word: "Start now" }
+    : over
+      ? on
+      : running
+        ? { Sign: Pause, word: "Pause" }
+        : { Sign: Play, word: "Go on" };
   const addMinute = () => {
-    feel("tick");
+    if (options.vibrate) feel("tick");
     change(more);
   };
-  const cells = { "--count": who.length } as CSSProperties;
+  const cells = {
+    "--cols": who.length === 4 ? 2 : Math.min(who.length, 3),
+  } as CSSProperties;
+  const spent = 1 - left / run.total;
   const done = over && !run.missed ? step + 1 : step;
 
   return (
@@ -329,6 +366,7 @@ function Live({
       paint={rest ? WATER : running || over ? "accent" : "steel"}
       held={!running && !over}
       rest={rest}
+      press={wake}
     >
       <h1 className="sr-only">{`Drill ${step + 1} of ${all.length}`}</h1>
       <header className="hone-runner__strip">
@@ -336,29 +374,42 @@ function Live({
           {rest ? <Droplets aria-hidden /> : <Route aria-hidden />}
           <span>{rest ? "Water" : x.title}</span>
         </Climb>
-        <button
-          type="button"
-          className="hone-runner__close"
-          aria-label={END_SESSION}
-          disabled={busy}
-          onClick={() => ask(true)}
-        >
-          <X aria-hidden />
-        </button>
+        <div className="hone-runner__corner">
+          <button
+            type="button"
+            aria-label={SOUND_AND_VIBRATION}
+            onClick={() => tune(true)}
+          >
+            <Volume2 aria-hidden />
+          </button>
+          <button
+            type="button"
+            aria-label={END_SESSION}
+            disabled={busy}
+            onClick={() => ask(true)}
+          >
+            <X aria-hidden />
+          </button>
+        </div>
       </header>
       <div className="hone-runner__march" aria-hidden>
         {all.map(({ i, x }, at) => (
-          <i
-            // biome-ignore lint/suspicious/noArrayIndexKey: the order never changes.
-            key={`${i} ${at}`}
-            style={
-              {
-                "--m": x.minutes,
-                "--p":
-                  at < step ? 1 : at > step || rest ? 0 : 1 - left / run.total,
-              } as CSSProperties
-            }
-          />
+          // biome-ignore lint/suspicious/noArrayIndexKey: the order never changes.
+          <Fragment key={`${i} ${at}`}>
+            {at > 0 && (
+              <i
+                data-water
+                style={long(
+                  1,
+                  at < step || (at === step && !rest),
+                  rest && at === step ? spent : 0,
+                )}
+              />
+            )}
+            <i
+              style={long(x.minutes, at < step, rest || at > step ? 0 : spent)}
+            />
+          </Fragment>
         ))}
       </div>
       <p className="sr-only" role="status">
@@ -424,58 +475,57 @@ function Live({
         )}
       </DrillJerseys.Provider>
       <div className="hone-runner__push">
-        {rest ? (
-          <div className="hone-runner__gloves" data-water>
+        <div className="hone-runner__gloves" data-water={rest ? "" : undefined}>
+          {rest ? (
             <Button disabled={busy} onClick={addMinute}>
               <Plus aria-hidden />1 min
             </Button>
-            {step > 0 && (
-              <Button
-                aria-label="Previous drill"
-                disabled={busy}
-                onClick={() => go(step - 1)}
-              >
-                <SkipBack aria-hidden />
-              </Button>
-            )}
-            <Button variant="primary" disabled={busy} onClick={next}>
-              <Play aria-hidden />
-              Start now
+          ) : (
+            <Button
+              aria-label={PREVIOUS}
+              disabled={busy || !step}
+              onClick={() => go(step - 1)}
+            >
+              <SkipBack aria-hidden />
             </Button>
-          </div>
-        ) : (
-          <div className="hone-runner__gloves">
-            <Button aria-label={second} disabled={busy} onClick={toggle}>
-              <SecondSign aria-hidden />
+          )}
+          <Button
+            variant="primary"
+            data-main
+            disabled={busy}
+            onClick={rest || over ? next : toggle}
+          >
+            <main.Sign aria-hidden />
+            {main.word}
+          </Button>
+          {!rest && !over && (
+            <Button aria-label={on.word} disabled={busy} onClick={next}>
+              <on.Sign aria-hidden />
             </Button>
-            {step > 0 && (
-              <Button
-                aria-label="Previous drill"
-                disabled={busy}
-                onClick={() => go(step - 1)}
-              >
-                <SkipBack aria-hidden />
-              </Button>
-            )}
-            <Button variant="primary" disabled={busy} onClick={next}>
-              {last ? <Check aria-hidden /> : <SkipForward aria-hidden />}
-              {last ? "Done" : "Next"}
-            </Button>
-          </div>
-        )}
+          )}
+        </div>
         <Actions>
           {!rest && (
             <Action sign={<Plus />} disabled={busy} onClick={addMinute}>
               1 min
             </Action>
           )}
-          {!rest && !over && (
+          {!rest && (
             <Action
               sign={<RotateCcw />}
               disabled={busy}
               onClick={() => go(step)}
             >
               Start over
+            </Action>
+          )}
+          {rest && (
+            <Action
+              sign={<SkipBack />}
+              disabled={busy}
+              onClick={() => go(step - 1)}
+            >
+              {PREVIOUS}
             </Action>
           )}
           {lineup.rotate && (
@@ -492,6 +542,16 @@ function Live({
           </Action>
         </Actions>
       </div>
+      {tuning && (
+        <Sheet
+          title={SOUND_AND_VIBRATION}
+          sign={<Volume2 />}
+          paint="steel"
+          onClose={() => tune(false)}
+        >
+          <OptionRows options={options} change={choose} />
+        </Sheet>
+      )}
       {asking && (
         <ConfirmDialog
           title={`${END_SESSION}?`}

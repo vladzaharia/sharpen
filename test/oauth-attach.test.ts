@@ -14,9 +14,9 @@ import {
   randomToken,
 } from "../src/auth";
 import {
-  LINK_EXPIRED,
   linkProviderTitle,
   providerNotLinked,
+  SIGN_IN_AGAIN,
 } from "../src/copy";
 import type { Env } from "../src/env";
 import { originOf } from "../src/hosts";
@@ -494,7 +494,7 @@ describe("attaching an unknown Apple or Google sign-in after Discord", () => {
       const other = new Jar();
       const elsewhere = await get("/auth/link", other);
       expect(elsewhere.status).toBe(400);
-      expect(await elsewhere.text()).toContain(LINK_EXPIRED);
+      expect(await elsewhere.text()).toContain(SIGN_IN_AGAIN);
       const refused = await post("/auth/link", other, {
         csrf: "x",
         choice: "link",
@@ -597,7 +597,7 @@ describe("attaching an unknown Apple or Google sign-in after Discord", () => {
       vi.setSystemTime(setAt + 601_000);
       const late = await get("/auth/link", jar);
       expect(late.status).toBe(400);
-      expect(await late.text()).toContain(LINK_EXPIRED);
+      expect(await late.text()).toContain(SIGN_IN_AGAIN);
       const lateLink = await chooseLink(jar, confirmHtml);
       expect(lateLink.status).toBe(400);
       expect(locationOf(lateLink)).toBe("");

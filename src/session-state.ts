@@ -22,6 +22,8 @@ export function reservationArrival(
 }
 
 export const WORK_GRACE_SECONDS = 30 * 60;
+/** How long a settled pair can be put back to waiting. */
+export const UNDO_MS = 10 * 60_000;
 // Slots run after startsAt, so sharpening stays open until the last slot ends plus a grace period.
 export function workEndsAt(session: {
   startsAt: number;
@@ -45,6 +47,11 @@ export function workOpen(
 ): boolean {
   return !session.cancelled && now < workEndsAt(session);
 }
+/** How many sessions are still to come or running. The page, its chip and the menu say this one. */
+export const sessionsAhead = (
+  sessions: readonly Parameters<typeof workOpen>[0][],
+  now: number,
+) => sessions.filter((session) => workOpen(session, now)).length;
 type Settled = { completed_at?: number | null };
 /** A session can be cancelled while it takes work, unless every pair on it is settled: that one is over. */
 export function cancellable(

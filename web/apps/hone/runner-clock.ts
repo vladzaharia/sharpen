@@ -140,8 +140,9 @@ export function useRun(
 
 /** Keeps the screen lit while a session is on it. Where a phone refuses, its
  * own timeout counts. */
-export function useAwake() {
+export function useAwake(on = true) {
   useEffect(() => {
+    if (!on) return;
     let lock: WakeLockSentinel | undefined;
     let over = false;
     const ask = async () => {
@@ -161,5 +162,5 @@ export function useAwake() {
       document.removeEventListener("visibilitychange", ask);
       void lock?.release().catch(() => undefined);
     };
-  }, []);
+  }, [on]);
 }

@@ -26,20 +26,6 @@
   }
 
   /* Before the first answer. */
-  .office-week__ghost {
-    display: grid;
-    gap: 1px;
-  }
-  .office-week__ghost > span {
-    block-size: 14px;
-    margin-block: 23px;
-    border-radius: 2px;
-    background: var(--raised);
-  }
-  .office-week__ghost--lanes > span {
-    block-size: 18px;
-    margin-block: 36px;
-  }
 
   /* On a narrow page the week is one list, day by day. */
   .office-week__lanes-grid {

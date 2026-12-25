@@ -40,6 +40,7 @@ import {
   StockPlace,
   Unread,
 } from "./stock-parts";
+import { StockScene } from "./stock-scene";
 
 const SIGN = <Sign of="hollows" />;
 const TITLE = "Hollows";
@@ -200,21 +201,18 @@ function Stock({ data }: { data: Dashboard }) {
       >
         {empty && (
           <div data-tour="hollows-start">
-            <Empty
-              poster
-              action={
-                <Button
-                  variant="primary"
-                  data-tour="hollows-availability"
-                  aria-haspopup="dialog"
-                  onClick={() => choose({ kind: "offer" })}
-                >
-                  Choose hollows
-                </Button>
-              }
-            >
-              Nothing on offer
-            </Empty>
+            <StockScene lines={["Nothing", "on offer"]} art="hollows">
+              <Button
+                variant="primary"
+                size="big"
+                wide
+                data-tour="hollows-availability"
+                aria-haspopup="dialog"
+                onClick={() => choose({ kind: "offer" })}
+              >
+                Choose hollows
+              </Button>
+            </StockScene>
           </div>
         )}
         {faults.length > 0 && (
@@ -275,7 +273,8 @@ function RequestsDoor({ count }: { count: number }) {
       to={useGrind() ? grindPaths.requests : "/requests"}
       search={scopedSearch(search, guild)}
     >
-      <Sign of="requests" /> {count ? `${count} asked for` : HOLLOW_REQUESTS}
+      <Sign of="requests" />{" "}
+      {count ? `${HOLLOW_REQUESTS}, ${count}` : HOLLOW_REQUESTS}
     </Link>
   );
 }

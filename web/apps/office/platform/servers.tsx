@@ -16,7 +16,6 @@ import {
   Empty,
   Fault,
   Field,
-  IconButton,
   Notice,
   Pending,
   SearchField,
@@ -448,7 +447,10 @@ function Directory({
       {loading ? "Loading" : "Load more"}
     </Button>
   );
-  if (!all.length && !more) return <Refreshable>No servers yet.</Refreshable>;
+  if (!all.length && !more)
+    return (
+      <Refreshable sign={<Sign of="servers" />}>No servers yet</Refreshable>
+    );
   return (
     <>
       <search className="platform-bar">
@@ -544,7 +546,7 @@ function Directory({
               </>
             }
           >
-            No matching servers.
+            No matching servers
           </Empty>
         )}
         {more && shown.length > 0 && (
@@ -633,7 +635,7 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
           />
         )}
       </div>
-      {!summary && <Refreshable>Nothing reported yet.</Refreshable>}
+      {!summary && <Refreshable>Nothing reported yet</Refreshable>}
       {troubles.length > 0 && (
         <ul className="platform-faults">
           {troubles.map((item) => (
@@ -780,7 +782,7 @@ function ServerPane({ id }: { id: string }) {
         fact={server && server.removedAt !== null ? "Removed" : undefined}
         onClose={() => go("/platform", true)}
       >
-        <PrivateRead query={query}>
+        <PrivateRead query={query} what="the server">
           {(detail) => (
             <Server
               key={detail.server.id}
@@ -806,7 +808,7 @@ export function ServersPage({ open }: { open?: string }) {
       sign={<Sign of="servers" />}
       fact={unread > 0 ? `${unread} to fix` : undefined}
     >
-      <PrivateRead query={query}>
+      <PrivateRead query={query} what="servers">
         {(data) => (
           <Directory
             pages={data.pages}

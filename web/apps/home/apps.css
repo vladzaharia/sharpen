@@ -242,6 +242,13 @@
   }
 
   /* ---------- Nothing to open ---------- */
+  /* The number that is not there, over the words and only as tall as they leave it. */
+  .home-apps__plane:has(> .home-apps__blank) {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+  }
+  .home-apps__blank {
+    opacity: 0.6;
+  }
   .home-apps__says {
     position: relative;
     z-index: 3;
@@ -283,11 +290,7 @@
   .home-apps__hem:is([data-count="1"], [data-count="2"]) {
     --up: 1.3;
   }
-  /* Nobody knows yet how many there are: only their room. */
-  .home-apps__hem[data-count="0"] {
-    visibility: hidden;
-  }
-  .home-apps__hem:not([data-bare])::before {
+  .home-apps__hem:not([data-stitched])::before {
     content: "";
     position: absolute;
     inset: -5px 0;
@@ -338,9 +341,10 @@
     --paint: var(--team);
     --dye: var(--team-ink);
   }
+  /* One row whatever is said in it: a stripe keeps its height, and long words are cut inside it. */
   .home-apps__in {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
     align-items: last baseline;
     align-content: center;
     gap: 0 12px;
@@ -365,13 +369,22 @@
     white-space: nowrap;
     transition: translate 200ms var(--ease);
   }
+  .home-apps__words,
+  .home-apps__fact > small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    max-inline-size: 100%;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
   .home-apps__fact {
     display: grid;
     justify-items: end;
     align-items: last baseline;
     gap: 2px;
-    max-inline-size: 100%;
-    margin-inline-start: auto;
+    justify-self: end;
+    min-inline-size: 0;
     font: 800 max(min(var(--t-lead), 4.85cqi), 0.95rem) / 1.05 var(--heading);
     font-stretch: 80%;
     letter-spacing: -0.01em;
@@ -390,6 +403,7 @@
     font: 700 0.875rem / 1.1 var(--body);
     letter-spacing: 0;
     word-spacing: 0;
+    -webkit-line-clamp: 3;
   }
   .home-apps__fact .ui-segment {
     color: inherit;
@@ -409,24 +423,32 @@
     }
   }
   /* No apps, or none that loaded: only the stitching where the stripes go. */
-  .home-apps__hem[data-bare] {
-    --h: 30px;
-
+  .home-apps__hem[data-stitched] {
     pointer-events: none;
   }
-  .home-apps .home-apps__hem[data-bare] .home-apps__stripe {
-    margin-block-end: 5px;
-    background: none;
+  .home-apps__hem[data-bare] {
+    --h: 30px;
   }
-  .home-apps__hem[data-bare] .home-apps__stripe::before,
-  .home-apps__hem[data-bare] .home-apps__stripe::after {
+  .home-apps .home-apps__hem[data-stitched] .home-apps__stripe {
+    margin-block-end: 5px;
+  }
+  /* Marked out in the apps' own colours, before anything is sewn on. */
+  .home-apps .home-apps__hem[data-stitched] .home-apps__stripe {
+    --edge: color-mix(in oklab, var(--own) 16%, transparent);
+
+    background: var(--edge);
+  }
+  .home-apps__hem[data-stitched] .home-apps__stripe::before,
+  .home-apps__hem[data-stitched] .home-apps__stripe::after {
     content: "";
     position: absolute;
     inset: 1px 0 auto;
-    border-block-start: 2px dashed var(--thread-ink);
-    opacity: 0.4;
+    --edge: color-mix(in oklab, var(--own) 55%, var(--thread-ink));
+
+    border-block-start: 2px dashed var(--edge);
+    opacity: 0.55;
   }
-  .home-apps__hem[data-bare] .home-apps__stripe::after {
+  .home-apps__hem[data-stitched] .home-apps__stripe::after {
     inset: auto 0 1px;
   }
   .home-apps__page[data-busy] .home-apps__hem[data-bare] {
@@ -735,8 +757,16 @@
       opacity: 1;
     }
     /* Nothing to open: the words, what to do about it, and the bare hem, one under the other. */
+    .home-apps__blank {
+      justify-self: end;
+      inline-size: 42%;
+      margin-block-end: 210px;
+    }
+    .home-apps__plane:has(> .home-apps__blank) {
+      grid-template-rows: minmax(0, 1fr);
+    }
     .home-apps__says {
-      inline-size: 80%;
+      inline-size: 60%;
       padding: 0 48px 350px;
     }
     .home-apps__foot {
@@ -806,7 +836,7 @@
       }
       .home-apps__fact {
         justify-items: start;
-        margin-inline-start: 0;
+        justify-self: start;
         font-size: calc(clamp(1.25rem, 2.4cqi, 1.5rem) * var(--up, 1));
         text-align: start;
       }

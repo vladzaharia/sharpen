@@ -16,13 +16,11 @@ import { officeAccess } from "../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest, clubCrest } from "../../brand";
 import { get, type ManagerSettings, workspaceKey } from "../../client";
-import { QueryFailure } from "../../dashboard";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
-import { Empty, Failure } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
 import { booked } from "../sharpening/session-status";
@@ -34,6 +32,7 @@ import { weekFact, weekGroup } from "./jobs";
 import { type Lane, Lanes, weekDays } from "./lanes";
 import { ModulesSection } from "./module-switch";
 import { lacksGoalie } from "./short";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { useOfficeJobs } from "./use-jobs";
 import css from "./week.css?url";
 import type { Week } from "./week-games";
@@ -57,26 +56,6 @@ function Frame({ fact, children }: { fact?: ReactNode; children: ReactNode }) {
         <div className="office-week">{children}</div>
       </Place>
     </>
-  );
-}
-
-const bones = (widths: number[], className: string) => (
-  <div className={className}>
-    {widths.map((width) => (
-      <span key={width} style={{ inlineSize: `${width}%` }} />
-    ))}
-  </div>
-);
-
-/** The page before its first answer: its groups, without a word of what is in them. */
-function Ghost() {
-  return (
-    <div role="status" aria-label="Loading">
-      <div aria-hidden="true">
-        {bones([46, 58, 38], "office-week__ghost")}
-        {bones([72, 64, 80], "office-week__ghost office-week__ghost--lanes")}
-      </div>
-    </div>
   );
 }
 
@@ -123,8 +102,6 @@ export function OfficeWeek() {
     review,
     server,
     teams,
-    sharpening,
-    syncs,
     jobs,
     answered,
     counting,
@@ -144,10 +121,11 @@ export function OfficeWeek() {
   if (!access.home)
     return (
       <Frame>
-        <Empty
+        <EmptyPage
+          sign={<Sign of="week" />}
           action={
             <Link
-              className="button button--secondary"
+              className="button button--primary"
               to={scope.scheduler ? "/sessions" : "/apps"}
               search={link}
             >
@@ -156,13 +134,14 @@ export function OfficeWeek() {
           }
         >
           Staff access required
-        </Empty>
+        </EmptyPage>
       </Frame>
     );
   if (access.server && history.isError && accessRefused(history.error))
     return (
       <Frame>
-        <QueryFailure
+        <FailedRead
+          what="sync history"
           error={history.error}
           retry={() => void history.refetch()}
         />
@@ -171,18 +150,11 @@ export function OfficeWeek() {
   if (!home.data || !zone || home.isError)
     return home.isError ? (
       <Frame>
-        <Failure
-          error={
-            accessRefused(home.error)
-              ? home.error
-              : new Error("Couldn’t load Front Office.")
-          }
-          retry={again}
-        />
+        <FailedRead what="this week" error={home.error} retry={again} />
       </Frame>
     ) : (
       <Frame>
-        <Ghost />
+        <LoadingRows what="this week" />
       </Frame>
     );
 
@@ -203,7 +175,8 @@ export function OfficeWeek() {
         {scope.administrator && manager ? (
           <ModulesSection data={manager} />
         ) : (
-          <Empty
+          <EmptyPage
+            sign={<Sign of="week" />}
             action={
               <Link
                 className="button button--primary"
@@ -215,7 +188,7 @@ export function OfficeWeek() {
             }
           >
             Nothing is on
-          </Empty>
+          </EmptyPage>
         )}
       </Frame>
     );
@@ -315,7 +288,7 @@ export function OfficeWeek() {
     return (
       <Frame>
         {strip}
-        <Ghost />
+        <LoadingRows what="this week" />
       </Frame>
     );
   const group = weekGroup(
@@ -340,7 +313,8 @@ export function OfficeWeek() {
         />
       )}
       {access.server && history.isError && (
-        <QueryFailure
+        <FailedRead
+          what="sync history"
           error={history.error}
           retry={() => void history.refetch()}
         />
@@ -382,17 +356,15 @@ export function OfficeWeek() {
           none={!waiting && !lost && empty ? group.none : undefined}
         >
           {lost && (
-            <QueryFailure
+            <FailedRead
+              what="the week"
               error={lost.error}
               retry={() => void lost.refetch()}
             />
           )}
           {waiting && !lost ? (
             <div role="status" aria-label="Loading">
-              {bones(
-                [72, 64, 80],
-                "office-week__ghost office-week__ghost--lanes",
-              )}
+              <LoadingRows what="games" rows={3} />
             </div>
           ) : (
             !empty && (
@@ -402,7 +374,11 @@ export function OfficeWeek() {
         </Group>
       )}
       {adding && form.isError && (
-        <QueryFailure error={form.error} retry={() => void form.refetch()} />
+        <FailedRead
+          what="teams"
+          error={form.error}
+          retry={() => void form.refetch()}
+        />
       )}
       {adding && form.data && (
         <>

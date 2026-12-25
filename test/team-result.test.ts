@@ -758,7 +758,7 @@ describe("what a final asks of the Captain", () => {
     await inServer((core, sql) => {
       for (const [id, days] of [
         ["g2", 1],
-        ["g3", 2],
+        ["g3", 3],
       ] as const)
         sql.exec(
           `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
@@ -767,7 +767,8 @@ describe("what a final asks of the Captain", () => {
           NOW + days * 86400,
           NOW + days * 86400 + 3600,
         );
-      const far = (NOW + 2 * 86400) * 1000;
+      // The next game asks again at 9 AM the day after it, at whatever hour this runs.
+      const far = (NOW + 3 * 86400) * 1000;
       const wakes = askWakes(core, NOW);
       expect(wakes.length).toBeGreaterThan(0);
       expect(wakes.filter((at) => at >= far)).toEqual([]);

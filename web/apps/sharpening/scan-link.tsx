@@ -1,12 +1,12 @@
 import { CalendarX, QrCode } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { WALK_IN } from "../../../src/copy";
 import { clock, dayWord } from "../../../src/core/game-clock";
 import type { SharpeningEvents } from "../../client";
 import type { WorkTarget } from "../../sharpening";
-import { Field, Form, formData } from "../../ui";
+import { Field, Form, formData, Pending } from "../../ui";
 import { Alert } from "./alert";
 import { Skate } from "./bench/art";
 
@@ -28,7 +28,14 @@ export function LinkBody({
   gone: boolean;
   onOpen: (target: WorkTarget) => void;
 }) {
-  const [first] = sessions;
+  const [first, second] = sessions;
+  // One open session is no question: the label leads to its pair.
+  const only = !gone && !second ? first?.id : undefined;
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  useLayoutEffect(() => {
+    if (only) open.current({ kind: "event", id: only });
+  }, [only]);
   const [kind, setKind] = useState<"event" | "adhoc">(
     first && !gone ? "event" : "adhoc",
   );
@@ -40,6 +47,7 @@ export function LinkBody({
     : first
       ? undefined
       : "No open session.";
+  if (only) return <Pending />;
   return (
     <>
       <div className="grind-scan__still" data-night aria-hidden="true">

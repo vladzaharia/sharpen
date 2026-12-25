@@ -8,7 +8,7 @@ import {
 import { Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AddButton, Badge, DataTable, Fault } from "../../../packages/ui/src";
-import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../../../src/copy";
+import { CANT_ADD, couldntLoad, NO_THREAD, SLOT_COPY } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
@@ -22,7 +22,6 @@ import {
   openOutside,
   type Teams,
 } from "../../client";
-import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { Place } from "../../shell/place";
@@ -40,7 +39,7 @@ import {
   useLinkAction,
 } from "../../team-links";
 import { useTourPlan } from "../../tour/context";
-import { Button, Empty, Failure, Pending, toast } from "../../ui";
+import { Button, Failure, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { fetchLeague } from "./league-changes";
@@ -49,6 +48,7 @@ import { GameName } from "./parts/game-name";
 import { useSwap } from "./parts/office-pane";
 import { NameCell, orNone, PersonCellStyles } from "./parts/person-cells";
 import { playersQuery } from "./players-query";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { leagueState } from "./sync-words";
 import { TeamPane } from "./team";
 import { useNextGames } from "./team-data";
@@ -101,15 +101,10 @@ export function TeamsPage() {
   return (
     <Frame>
       {teams.isPending ? (
-        <Pending />
+        <LoadingRows what="teams" />
       ) : (
         // A captain reads the one team and not the list.
-        !teamId && (
-          <QueryFailure
-            error={teams.error ?? new Error("Teams unavailable.")}
-            retry={retry}
-          />
-        )
+        !teamId && <FailedRead what="teams" error={teams.error} retry={retry} />
       )}
       {pane}
     </Frame>
@@ -515,28 +510,30 @@ function TeamList({
     };
   };
 
+  // Teams off refuses a new team, so only its switch stands.
+  const addTeam = data.manager && moduleOn(scope, "team") && (
+    <AddButton
+      variant={pane ? "secondary" : "primary"}
+      data-tour="teams-add"
+      onClick={() => setDialog({ kind: "edit" })}
+    >
+      Add team
+    </AddButton>
+  );
   return (
     <Frame
-      fact={data.teams.length}
-      action={
-        // Teams off refuses a new team, so only its switch stands.
-        data.manager &&
-        moduleOn(scope, "team") && (
-          <AddButton
-            variant={pane ? "secondary" : "primary"}
-            data-tour="teams-add"
-            onClick={() => setDialog({ kind: "edit" })}
-          >
-            Add team
-          </AddButton>
-        )
-      }
+      fact={data.teams.length || undefined}
+      action={data.teams.length > 0 && addTeam}
     >
       <RosterStyles />
       {data.manager && <ModuleOffSwitch id="team" />}
-      {data.teams.length === 0 && <Empty>No teams</Empty>}
+      {data.teams.length === 0 && (
+        <EmptyPage sign={<Sign of="teams" />} action={addTeam}>
+          No teams yet
+        </EmptyPage>
+      )}
       {!data.channels && data.teams.length > 0 && (
-        <Failure error="Couldn’t load channels." retry={retry} />
+        <Failure error={couldntLoad("channels")} retry={retry} />
       )}
       {suggestions > 0 && (
         <ul className="office-teams__jobs">
@@ -554,7 +551,7 @@ function TeamList({
           />
         </ul>
       )}
-      {manager && (
+      {manager && data.teams.length > 0 && (
         <div className="office-teams__links">
           <Link
             className="button"

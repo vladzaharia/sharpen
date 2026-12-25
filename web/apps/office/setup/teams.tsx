@@ -3,8 +3,9 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import type { LeagueSourceView } from "../../../../src/team/league/source-view";
 import { Crest, emojiCrest } from "../../../brand";
-import { Failure, ListRow, Pending, RowList } from "../../../ui";
+import { ListRow, RowList } from "../../../ui";
 import { scopedSearch, useWorkspace } from "../../../workspace";
+import { FailedRead, LoadingRows } from "../states";
 import { useTeams } from "../teams-data";
 import { leagueQuery } from "./reads";
 
@@ -23,9 +24,15 @@ export function TeamList() {
   const search = useSearch({ strict: false });
   const teams = useTeams();
   const league = useQuery(leagueQuery(guild)).data;
-  if (teams.isPending) return <Pending />;
+  if (teams.isPending) return <LoadingRows what="teams" rows={3} />;
   if (teams.error)
-    return <Failure error={teams.error} retry={() => void teams.refetch()} />;
+    return (
+      <FailedRead
+        what="teams"
+        error={teams.error}
+        retry={() => void teams.refetch()}
+      />
+    );
   const roles = (ids: string[]) =>
     ids
       .flatMap((id) => {
@@ -78,9 +85,15 @@ export function TeamList() {
 export function ServerLeague() {
   const { guild } = useWorkspace();
   const query = useQuery(leagueQuery(guild));
-  if (query.isPending) return <Pending />;
+  if (query.isPending) return <LoadingRows what="leagues" rows={3} />;
   if (query.error)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
+    return (
+      <FailedRead
+        what="leagues"
+        error={query.error}
+        retry={() => void query.refetch()}
+      />
+    );
   const data = query.data;
   if (!data.serverDefault) return null;
   return (

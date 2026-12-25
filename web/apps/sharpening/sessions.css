@@ -1,20 +1,24 @@
 @layer screens {
+  /* Every slot of the evening, whole: a long one takes a second shelf. */
   .grind-sessions__rack {
-    --plate: 40px;
+    --room: 48px;
     --line: 4px;
-    display: flex;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    margin: -4px -4px 0;
-    /* Room for a slot's focus ring inside what clips. */
-    padding: 4px;
+    display: grid;
+    grid-template-columns: repeat(var(--few), minmax(0, 1fr));
+    row-gap: 14px;
+    margin: 0;
+    padding: 0;
     list-style: none;
+  }
+  @container (width >= 560px) {
+    .grind-sessions__rack {
+      grid-template-columns: repeat(var(--many), minmax(0, 1fr));
+    }
   }
   .grind-sessions__rack > li {
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    flex: 1 0 34px;
     min-inline-size: 0;
     container-type: inline-size;
   }
@@ -53,6 +57,8 @@
   }
   .grind-sessions__plate,
   .grind-sessions__rack i {
+    /* As large as the rack asks for, with air beside it on a narrow slot. */
+    --plate: min(var(--room), 100cqi - 8px);
     position: relative;
     display: flex;
     align-items: flex-end;
@@ -84,7 +90,23 @@
     background: var(--ink, var(--snow));
     color: var(--block, var(--surface));
   }
-  .grind-sessions__rack[data-part] > [data-done] .ui-plate {
+  /* Nobody told the number: the cut hangs in its place. */
+  .grind-sessions__cut {
+    display: grid;
+    place-content: center;
+    border-radius: 6px;
+    background: var(--ink, var(--snow));
+    color: var(--block, var(--surface));
+    font: 850 1.125rem / 0.95 var(--heading);
+    font-stretch: 74%;
+  }
+  .grind-sessions__cut small {
+    display: block;
+    font-size: 0.5em;
+  }
+  .grind-sessions__rack[data-part]
+    > [data-done]
+    :is(.ui-plate, .grind-sessions__cut) {
     opacity: 0.68;
   }
   .grind-sessions__rack time {
@@ -96,32 +118,18 @@
     opacity: 0.8;
   }
   .grind-sessions__pane .grind-sessions__rack {
-    --plate: 36px;
+    --room: 36px;
     --line: 3px;
     margin-block-end: 18px;
   }
 
   /* The next session, on the paint of the app */
-  .grind-sessions__what {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 4px 16px;
-    grid-column: 1 / -1;
-    margin: 0 0 10px;
-    font: 800 var(--t-lead) / 1.2 var(--heading);
-    font-stretch: 82%;
-  }
   .grind-sessions__next {
     --rise: calc(100cqi * var(--tan, 0));
   }
-  /* The same distance under the head as every poster keeps. */
-  .grind-sessions__next:is(.ui-band__line + *) {
-    margin-block-start: calc(var(--rise) + 6px);
-  }
   .grind-sessions__time {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px;
@@ -154,8 +162,37 @@
     font: 900 var(--t-title) / 1.05 var(--heading);
     font-stretch: 74%;
   }
+  /* Over the box of the time, which leans down towards the rack. */
   .grind-sessions__work {
-    margin-block-start: 18px;
+    position: relative;
+    margin-block-start: 22px;
+  }
+  /* Before the first one */
+  .grind-sessions__none {
+    margin: calc(var(--rise) * 0.72 + 6px) 0 0;
+    font: 900 min(calc(27cqi * var(--fit, 1)), 9.5rem) / 0.8 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .grind-sessions__none[data-long] {
+    --fit: 0.82;
+  }
+  /* A main button that waits is the main button, dimmed. */
+  .grind-sessions__save:disabled {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--on-accent);
+    opacity: 0.5;
+  }
+  .grind-sessions__none + .grind-sessions__rack {
+    margin-block-start: 30px;
+  }
+  .grind-sessions__next[data-empty] > .grind-sessions__do {
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-block-start: 28px;
   }
   .grind-sessions__wants {
     display: none;
@@ -199,6 +236,45 @@
     block-size: 24px;
   }
   /* The list under the head */
+  .grind-sessions__head,
+  .grind-sessions__tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .grind-sessions__head {
+    justify-content: space-between;
+    margin-block-end: 16px;
+  }
+  .grind-sessions__list .grind-sessions__head h2 {
+    margin: 0;
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+  .grind-sessions__head small {
+    color: var(--muted);
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 84%;
+  }
+  .grind-sessions__tools {
+    flex: none;
+  }
+  /* On a phone the picture alone, with its word for who hears the page. */
+  @container (width < 480px) {
+    .grind-sessions__tools > a:first-child {
+      position: relative;
+      inline-size: var(--control-height, 48px);
+      padding: 0;
+    }
+    .grind-sessions__tools > a:first-child > span {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
   .grind-sessions__list {
     container-type: inline-size;
   }
@@ -357,9 +433,29 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
+  /* A day or an hour nobody set yet: only the box, not today's date in it. */
+  .grind-sessions__field {
+    min-inline-size: 0;
+  }
+  .grind-sessions__edit .grind-sessions__field input {
+    padding-inline: 10px;
+  }
+  .grind-sessions__field[data-blank] input:not(:focus) {
+    color: var(--muted);
+  }
+  .grind-sessions__field[data-blank] input:not(:focus)::-webkit-datetime-edit {
+    opacity: 0;
+  }
+  .grind-sessions__edit .grind-rings-page__count :is(button, input) {
+    block-size: var(--control-height, 48px);
+  }
+  .grind-sessions__edit .grind-rings-page__count label {
+    font: 650 var(--t-body) / 1.3 var(--heading);
+  }
+  /* A whole date and its sign need more room than a time. */
   .grind-sessions__edit {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 13fr) minmax(0, 12fr);
     gap: 16px 12px;
   }
   .grind-sessions__edit > :is([data-wide], .grind-sessions__wide) {
@@ -414,49 +510,44 @@
       margin-block-start: 0;
     }
   }
-  @media (width >= 768px) {
+  /* The room of the poster decides, not of the window: the side has its own column. */
+  @container (width >= 640px) {
     .grind-sessions__next .grind-sessions__rack {
-      --plate: 52px;
+      --room: 52px;
     }
     .grind-sessions__next .grind-sessions__rack b {
       font-size: 1.25rem;
     }
-    .grind-sessions__do > div > :is(a, button) {
+    .grind-sessions__do {
+      grid-template-columns: minmax(260px, 1fr) auto;
+      gap: 24px;
+    }
+    .grind-sessions__acts > :is(a, button) {
       min-inline-size: 84px;
+    }
+    .grind-sessions__time > time {
+      font-size: min(calc(60cqi / var(--em)), 18svh);
     }
     .grind-sessions__time b {
       font-size: 2.75rem;
     }
   }
-  @container (width >= 640px) {
-    .grind-sessions__do {
-      grid-template-columns: minmax(260px, 1fr) auto;
-      gap: 24px;
-    }
-    .grind-sessions__time > time {
-      font-size: min(calc(60cqi / var(--em)), 18svh);
-    }
-  }
-  @media (width >= 1100px) {
-    .grind-sessions__next[data-empty] .ui-poster {
-      inline-size: min(100%, 390px);
-    }
-    .grind-sessions__next:not([data-beside], [data-empty]) {
+  @container (width >= 860px) {
+    .grind-sessions__next:not([data-empty]) {
       display: grid;
-      grid-template-columns: 372px minmax(0, 1fr);
+      grid-template-columns: 340px minmax(0, 1fr);
       align-items: end;
       gap: 0 44px;
     }
-    .grind-sessions__next:not([data-beside], [data-empty])
-      > .grind-sessions__time {
+    .grind-sessions__next > .grind-sessions__time {
       display: grid;
       gap: 14px;
-      margin-block-start: 36px;
+      margin-block-start: 30px;
     }
-    .grind-sessions__next:not([data-empty]) > .grind-sessions__time > time {
-      font-size: calc(min(285px, 45cqi) / var(--em));
+    .grind-sessions__time > time {
+      font-size: calc(270px / var(--em));
     }
-    .grind-sessions__next:not([data-beside]) > .grind-sessions__time > span {
+    .grind-sessions__time > span {
       display: flex;
       align-items: baseline;
       gap: 12px;
@@ -464,11 +555,11 @@
     .grind-sessions__time b {
       font-size: 2rem;
     }
-    .grind-sessions__next:not([data-beside]) .grind-sessions__wants {
+    .grind-sessions__wants {
       display: flex;
       justify-content: flex-end;
       gap: 28px;
-      margin: 0 0 16px;
+      margin: 0 0 12px;
       padding: 0;
       list-style: none;
       font: 850 var(--t-lead) / 1 var(--heading);
@@ -480,26 +571,15 @@
       gap: 12px;
     }
     .grind-sessions__wants svg {
-      inline-size: 72px;
-      block-size: 72px;
+      inline-size: 64px;
+      block-size: 64px;
     }
     .grind-sessions__wants svg text {
       font: 900 17px / 1 var(--heading);
       font-stretch: 80%;
     }
-    .grind-sessions__next:not([data-beside]) > .grind-sessions__do {
+    .grind-sessions__next > .grind-sessions__do {
       grid-column: 1 / -1;
-    }
-    .grind-sessions__next[data-beside] > .grind-sessions__do {
-      grid-template-columns: 1fr;
-    }
-    .grind-sessions__next[data-beside] > .grind-sessions__do > .button {
-      border: 2px solid var(--ink);
-      background: none;
-      color: var(--ink);
-    }
-    .grind-sessions__next[data-beside] > .grind-sessions__do > div {
-      display: none;
     }
   }
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
@@ -510,4 +590,7 @@
       transform: translateY(-4px);
     }
   }
+}
+
+@layer screens {
 }

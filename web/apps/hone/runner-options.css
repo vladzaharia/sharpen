@@ -1,0 +1,17 @@
+@layer screens {
+  .hone-runner-options {
+    display: grid;
+  }
+  .hone-runner-options > .field + .field {
+    border-block-start: 1px solid var(--rule);
+  }
+  .hone-runner-options label {
+    min-block-size: 64px;
+    gap: 14px;
+    font: 750 1.125rem / 1.15 var(--heading);
+    cursor: pointer;
+  }
+  .hone-runner-options label > svg {
+    flex: none;
+  }
+}

@@ -91,7 +91,11 @@ export const FAULTS: Record<FaultKind, Screen> = {
     lines: ["Label unavailable"],
     ways: ["again", "code"],
   },
-  lookup: { sign: TriangleAlert, lines: ["Lookup failed"], ways: ["again"] },
+  lookup: {
+    sign: TriangleAlert,
+    lines: ["Couldn’t load", "this label"],
+    ways: ["again"],
+  },
   notsharpen: {
     sign: QrCode,
     lines: ["Not a Sharpen label"],

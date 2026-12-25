@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import { FILM_AUTO, HONE_PLUS } from "../../../src/copy";
+import { couldntLoad, FILM_AUTO, HONE_PLUS } from "../../../src/copy";
 import { monthAndYear } from "../../../src/core/game-clock";
 import { filmAutoCost } from "../../../src/credits/catalog";
 import {
@@ -16,7 +16,6 @@ import type {
   VideoUsage,
 } from "../../../src/team/coaching/video-api";
 import { ApiError, appHref, get, workspaceKey } from "../../client";
-import { QueryFailure } from "../../dashboard";
 import { useRosterDenial } from "../../office-roster";
 import { accessRefused } from "../../query-client";
 import { stamp } from "../../team/format";
@@ -26,7 +25,6 @@ import {
   Failure,
   IconButton,
   Notice,
-  Pending,
   Switch,
   toast,
 } from "../../ui";
@@ -35,6 +33,7 @@ import { ExternalLink } from "../../workspace";
 import { HoneMark } from "../hone/mark";
 import { levels, outcome } from "../hone/video/status";
 import { PaneRows } from "./parts/office-pane";
+import { FailedRead, LoadingRows } from "./states";
 
 const path = "/api/team/hone";
 type Scope = { guild: string; team: string; plus: boolean };
@@ -142,14 +141,15 @@ function useHoneSettings({ guild, team, plus }: Scope, view: View) {
     void client.invalidateQueries({ queryKey: teamKey, exact: true });
   /** What stands in place of the settings, until they can be shown. */
   const waiting: ReactNode = query.isError ? (
-    <QueryFailure
+    <FailedRead
+      what="Hone+"
       error={query.error}
       retry={
         accessRefused(query.error) ? undefined : () => void query.refetch()
       }
     />
   ) : !data || !query.isFetchedAfterMount ? (
-    <Pending />
+    <LoadingRows what="Hone+" />
   ) : null;
   const changed = data && !waiting && (!data.hone || data.plus !== plus);
   return { data, query, write, waiting, changed, refresh, client, queryKey };
@@ -367,7 +367,7 @@ export function HoneUsage({
         {usage ? (
           <Used usage={usage} />
         ) : (
-          <Failure error="Monthly usage unavailable" retry={refresh} />
+          <Failure error={couldntLoad("video usage")} retry={refresh} />
         )}
       </section>
     </div>

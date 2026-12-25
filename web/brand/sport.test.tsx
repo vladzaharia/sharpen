@@ -255,7 +255,7 @@ describe("positions and number plates", () => {
         <SweaterHead name="Kim Lee" colors={{}} sweater="a" />
       </Room.Provider>,
     );
-    expect(head).toContain("ui-plate__none");
+    expect(head).toContain("shell-account__blank");
     expect(head).toContain("<b>Lee</b>");
     expect(html(<TacticalRink slots={[]} />)).toBe("");
     const out = html(

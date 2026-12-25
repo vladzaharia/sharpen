@@ -5,7 +5,7 @@ import {
 } from "../../packages/ui/src/palette.ts";
 import { posterShape, runOf } from "../../packages/ui/src/poster-shape.ts";
 import type { JerseyPair } from "../core/jerseys.ts";
-import { CLOTH, type Emblem, emblem } from "./art.ts";
+import { CLOTH, type Emblem, emblem, sign } from "./art.ts";
 
 /** "One thing on a page": a sweater that says it in large letters, and a black panel that does it.
  * `shell` in web-routes.ts draws the bar, the panel and the footer around what is made here. */
@@ -33,6 +33,8 @@ export type Stage = {
   /** The heading, one entry to a line. Plain text. */
   lines: string[];
   emblem: Emblem;
+  /** Where the arrow at the heading leads: the account this page belongs to. */
+  back?: string;
   /** Markup under the heading. */
   below?: string;
   /** Not a club's sweater and not Sharpen's: a sweater without a team. */
@@ -110,14 +112,19 @@ export function stageMarkup(
 }
 
 function poster(
-  { lines, emblem: art, below = "" }: Pick<Stage, "lines" | "emblem" | "below">,
+  {
+    lines,
+    emblem: art,
+    back,
+    below = "",
+  }: Pick<Stage, "lines" | "emblem" | "back" | "below">,
   server: string,
   later?: Stage["step"],
 ) {
   const shape = posterShape(lines);
   const run = Math.min(Math.ceil(shape.run * 100), 2399);
   const heading = lines.length
-    ? `<h1 class="auth-big">${lines.map((line) => `<span>${escapeText(line)}</span>`).join(" ")}</h1>`
+    ? `${back ? `<a class="auth-way" href="${escapeText(back)}" aria-label="Back to account">${sign("arrow-left")}</a>` : ""}<h1 class="auth-big">${lines.map((line) => `<span>${escapeText(line)}</span>`).join(" ")}</h1>`
     : "";
   return `<div class="auth-poster"${later ? ` data-for="${later}" hidden` : ""} data-lines="${Math.min(lines.length, 5)}" data-whole="${Math.floor(run / 100)}" data-tenth="${Math.floor(run / 10) % 10}" data-hundredth="${run % 10}"${shape.line > 0.85 ? " data-tails" : ""}${shape.tail ? " data-tail" : ""}><div class="auth-emblem" aria-hidden="true">${emblem(art)}</div>${server}${heading}${below}</div>`;
 }

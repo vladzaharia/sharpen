@@ -1,4 +1,10 @@
 @layer screens {
+  .grind-requests-page__bare {
+    flex: none;
+    inline-size: 28px;
+    block-size: 28px;
+    box-shadow: inset 0 0 0 2px var(--line-strong);
+  }
   .grind-requests-page__want .hollows-ring,
   .grind-requests-page__record .hollows-ring {
     display: block;
@@ -15,7 +21,7 @@
   .grind-requests-page__want {
     container-type: inline-size;
     /* The skewed figure rises above its own box. */
-    padding-block-start: 7cqi;
+    padding-block-start: min(7cqi, 40px);
   }
   .grind-requests-page__want > div {
     position: relative;
@@ -38,6 +44,10 @@
     font-size: min(31cqi, 200px);
     /* The ring and who wants it stand clear of the button. */
     margin-block-end: max(0px, 136px - 0.86em);
+  }
+  /* With large text the ring and who wants it still stand clear of the button. */
+  .grind-requests-page__want h2:not(:has(small)) {
+    margin-block-end: max(0px, 96px + var(--t-lead) * 1.1 - 0.86em);
   }
   .grind-requests-page__want figure {
     position: absolute;
@@ -219,17 +229,17 @@
     }
   }
   @media (min-width: 1100px) {
-    .grind-requests-page__want > div {
-      padding-block-start: var(--rise);
+    .grind-requests-page__want h2 {
+      font-size: min(39cqi, 190px);
     }
     .grind-requests-page__under {
-      padding-block-start: 56px;
+      padding-block-start: 20px;
     }
     .grind-requests-page__want .hollows-ring.hollows-ring {
-      inline-size: 200px;
+      inline-size: 160px;
     }
     .grind-requests-page__want figure {
-      inset-block-start: calc(var(--rise) + 48px);
+      inset-block-start: 0;
       inset-inline-end: 24%;
     }
     .grind-requests-page__want[data-beside] .hollows-ring.hollows-ring {
@@ -248,15 +258,5 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-  }
-}
-
-@layer screens {
-  @media (max-width: 500px) {
-    .grind-requests-page__ringed.grind-requests-page__ringed {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 4px;
-    }
   }
 }

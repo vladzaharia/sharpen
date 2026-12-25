@@ -40,6 +40,9 @@ vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../../shell/side", () => ({ Touches: () => null, Task: () => null }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./runner.css?url", () => ({ default: "/runner.css" }));
+vi.mock("./runner-options.css?url", () => ({
+  default: "/runner-options.css",
+}));
 vi.mock("./plan.css?url", () => ({ default: "/plan.css" }));
 vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));

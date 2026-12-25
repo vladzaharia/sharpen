@@ -41,7 +41,6 @@ import type { rulesView } from "../../../src/team/rules/api";
 import { searchRules, typedWords } from "../../../src/team/rules/search";
 import type { RuleView } from "../../../src/team/rules/store";
 import { ApiError, get, workspaceKey } from "../../client";
-import { QueryContent, QueryFailure } from "../../dashboard";
 import { playerPaths } from "../../routes";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
@@ -61,6 +60,7 @@ import {
   unsavedRule,
 } from "./rule-words";
 import css from "./rules-page.css?url";
+import { EmptyPage, FailedRead, Read } from "./states";
 
 type View = ReturnType<typeof rulesView> & { csrf: string; guildId: string };
 type RuleSet = NonNullable<View["league"]>;
@@ -136,16 +136,18 @@ function Directory() {
   if (set && query.error instanceof ApiError && query.error.status === 404)
     return (
       <Frame>
-        <Empty action={current}>This version is gone</Empty>
+        <EmptyPage sign={<Sign of="rulebook" />} action={current}>
+          Version not found
+        </EmptyPage>
       </Frame>
     );
   const data = query.data;
   if (!data || query.isPending)
     return (
       <Frame>
-        <QueryContent headed query={query} accessAction={set && current}>
+        <Read what="rules" query={query} accessAction={set && current}>
           {() => null}
-        </QueryContent>
+        </Read>
       </Frame>
     );
   if (
@@ -156,10 +158,7 @@ function Directory() {
   )
     return (
       <Frame>
-        <QueryFailure
-          error="Rules unavailable."
-          retry={() => void query.refetch()}
-        />
+        <FailedRead what="rules" retry={() => void query.refetch()} />
       </Frame>
     );
   return (
@@ -175,7 +174,8 @@ function Directory() {
       refresh={async () => (await query.refetch()).data}
       failure={
         query.isError && (
-          <QueryFailure
+          <FailedRead
+            what="rules"
             error={query.error}
             retry={() => void query.refetch()}
           />
@@ -357,7 +357,8 @@ function Rules({
         }
       >
         {failure}
-        <Empty
+        <EmptyPage
+          sign={<Sign of="rulebook" />}
           action={
             data.canEdit && (
               <Link
@@ -372,7 +373,7 @@ function Rules({
           }
         >
           {plain(RULES_NONE)}
-        </Empty>
+        </EmptyPage>
         {versions && (
           <Versions
             sets={leagueSets}
@@ -558,20 +559,22 @@ function Rules({
             <div className="office-rules-page__elsewhere">{others}</div>
           )}
         </div>
+      ) : !(text || topic || only) ? (
+        <EmptyPage sign={<Sign of="rulebook" />} action={others}>
+          No rules in this version
+        </EmptyPage>
       ) : (
         <Empty
           action={
             <>
-              {(text || topic || only) && (
-                <Button
-                  onClick={() => {
-                    setOnly(false);
-                    link.clear();
-                  }}
-                >
-                  {RULES_CLEAR}
-                </Button>
-              )}
+              <Button
+                onClick={() => {
+                  setOnly(false);
+                  link.clear();
+                }}
+              >
+                {RULES_CLEAR}
+              </Button>
               {others}
             </>
           }

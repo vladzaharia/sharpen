@@ -35,8 +35,9 @@ describe("error pages", () => {
   it.each([
     ["500", () => errorPage(ORIGIN), 500, "down"],
     ["404", () => accessError("missing", 404), 404, "missing"],
-    ["expired", () => accessError("expired", 400), 400, "expired"],
-    ["stale", () => barePage("stale", 403, ORIGIN), 403, "expired"],
+    // Only a link can expire: a session that ended asks for the sign-in again.
+    ["expired", () => accessError("expired", 400), 400, "denied"],
+    ["stale", () => barePage("stale", 403, ORIGIN), 403, "old"],
     ["426", () => updatePage(request, "player"), 426, "old"],
     [
       "old link",
@@ -73,7 +74,7 @@ describe("error pages", () => {
     const html = await onePage(
       accessError("expired", 400, "/apps", 't"ok'),
       400,
-      "expired",
+      "denied",
     );
     expect(html).toContain('name="csrf" value="t&#34;ok"');
     const old = await onePage(

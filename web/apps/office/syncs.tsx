@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Ban, BookOpen, CalendarDays, Trophy, Users } from "lucide-react";
 import { useEffect } from "react";
-import { Button, Empty, Pending } from "../../../packages/ui/src";
+import { Button, Empty } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { MANAGERS_ONLY } from "../../../src/copy";
 import { moment } from "../../../src/core/game-clock";
@@ -10,17 +10,17 @@ import { officeAccess } from "../../../src/core/office";
 import type { SyncSource } from "../../../src/sync-history";
 import { Crest, emojiCrest } from "../../brand";
 import { profileQuery } from "../../client";
-import { QueryFailure } from "../../dashboard";
 import { syncOverview } from "../../office-home";
 import { priority } from "../../office-sync";
 import { useSessionClock } from "../../session-clock";
-import { Place } from "../../shell/place";
+import { Sign as MenuSign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AttemptsPane, useSyncHistory } from "./attempts";
 import { LeaguePlace, useLeague, useUpload } from "./league-place";
 import { useLeagueSync } from "./league-sync";
 import { Trace, TraceKey } from "./parts/trace";
+import { EmptyPage, FailedRead, LoadingRows, NotHere } from "./states";
 import { feedState, sourceParts, taskWord } from "./sync-words";
 import css from "./syncs.css?url";
 
@@ -41,20 +41,33 @@ export function SyncHistory() {
   const query = useSyncHistory();
   if (!officeAccess(scope).server)
     return (
-      <Place id="office-sync" title="Sync history" paint="snow" low>
-        <Empty>{MANAGERS_ONLY}</Empty>
-      </Place>
+      <NotHere
+        id="office-sync"
+        title="Sync history"
+        sign={<MenuSign of="past" />}
+      >
+        {MANAGERS_ONLY}
+      </NotHere>
     );
   // The overview says whether this is League's tab or a page of its own: no name until it has.
   // Waited for once: a refusal is an answer too, and what stands below asks again by itself.
-  if (overview.isLoading && !overview.isFetched) return <Pending />;
+  if (overview.isLoading && !overview.isFetched)
+    return (
+      <LeaguePlace at="history">
+        <LoadingRows what="sync history" />
+      </LeaguePlace>
+    );
   if (query.data) return <History history={query.data} />;
   return (
     <LeaguePlace at="history" offered={offered}>
       {query.isError ? (
-        <QueryFailure error={query.error} retry={() => void query.refetch()} />
+        <FailedRead
+          what="sync history"
+          error={query.error}
+          retry={() => void query.refetch()}
+        />
       ) : (
-        <Pending />
+        <LoadingRows what="sync history" />
       )}
     </LeaguePlace>
   );
@@ -194,8 +207,12 @@ function History({ history }: { history: SyncSource[] }) {
               );
             })}
           </ul>
+        ) : failed ? (
+          <Empty>Nothing failed</Empty>
         ) : (
-          <Empty>{failed ? "Nothing failed" : "Nothing has synced yet"}</Empty>
+          <EmptyPage sign={<MenuSign of="past" />}>
+            Nothing has synced yet
+          </EmptyPage>
         )}
       </div>
       {chosen && (

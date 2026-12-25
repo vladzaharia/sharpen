@@ -22,13 +22,14 @@ import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { plural, stamp } from "../../team/format";
 import { patchOf, reversal, toValues, type Values } from "../../team/messages";
-import { Button, ConfirmDialog, Notice, Pending, toast } from "../../ui";
+import { Button, ConfirmDialog, Notice, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { GoesOut, Lanes } from "./message-lanes";
 import css from "./messages.css?url";
 import { GameName } from "./parts/game-name";
 import { Example } from "./post-example";
+import { LoadingRows } from "./states";
 import { type TeamData, useNextGames } from "./team-data";
 import { TeamLogo } from "./team-logo";
 import { useTeams } from "./teams-data";
@@ -575,7 +576,7 @@ export function MessagesPage({
       )}
       {list.isPending || pages.some((page) => page.isPending) ? (
         // The teams and what each sends stand above the choices, so they wait for them.
-        <Pending />
+        <LoadingRows what="messages" />
       ) : at < 0 ? (
         <div className="office-messages__all">
           <div className="office-messages__all-body">

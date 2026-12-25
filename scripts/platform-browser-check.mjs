@@ -625,7 +625,7 @@ try {
       await filter("Removed");
       assert.equal(await rows.count(), 1);
       await search.fill("Harbor");
-      await page.getByText("No matching servers.").waitFor();
+      await page.getByText("No matching servers").waitFor();
       await button("Clear filters").click();
       assert.equal(await rows.count(), servers.length);
       await search.fill(servers[1].id);
@@ -633,7 +633,7 @@ try {
       await rows.getByRole("link", { name: servers[1].name }).waitFor();
       await rows.getByText(servers[1].id, { exact: true }).waitFor();
       await search.fill("  zULU  ");
-      await page.getByText("No matching servers.").waitFor();
+      await page.getByText("No matching servers").waitFor();
       await page.getByRole("button", { name: "Load more" }).click();
       await rows.getByText("Zulu Rink").waitFor();
       assert.equal(
@@ -1037,7 +1037,7 @@ try {
         // background read must retire the detail and open action entirely.
         unavailable = true;
         await page.reload();
-        await page.getByText("Nothing reported yet.").waitFor();
+        await page.getByText("Nothing reported yet").waitFor();
         unavailable = false;
         await pane.getByRole("button", { name: "Refresh" }).click();
         await pane.getByText("Last active").waitFor();
@@ -1054,7 +1054,7 @@ try {
         await resume();
         const failure = page
           .getByRole("alert")
-          .filter({ hasText: "Access changed." });
+          .filter({ hasText: "Couldn’t load the server" });
         await failure.first().waitFor();
         assert.equal(await dialog.count(), 0);
         // The list beside the pane keeps the name; the retired detail does not.
@@ -1112,12 +1112,12 @@ try {
         directory = [];
         await closeSide();
         await resume();
-        await page.getByText("No servers yet.").waitFor();
+        await page.getByText("No servers yet").waitFor();
         assert.equal(await button("Load more").count(), 0);
         assert.equal(await rows.count(), 0);
         entries = [];
         await goTo("Audit");
-        await page.getByText("No actions yet.").waitFor();
+        await page.getByText("No actions yet").waitFor();
         assert.equal(await auditRows.count(), 0);
         const international = {
           ...servers[0],
@@ -1160,7 +1160,7 @@ try {
       const shot = (label) =>
         page.screenshot({ path: `${output}/accounts-${label}-${name}.png` });
       for (const [state, says] of [
-        ["none", "No accounts yet."],
+        ["none", "No accounts yet"],
         ["down", "Try again"],
       ]) {
         accountList = state;
@@ -1417,7 +1417,7 @@ try {
       emailRemoved.delete(skater.discordId);
       // No account has this Discord ID.
       await page.goto(`${origin}/platform/accounts/100000000000000099`);
-      await page.getByText("No account with this Discord ID.").waitFor();
+      await page.getByText("No account with this Discord ID").waitFor();
       assert.equal(
         await page
           .getByRole("link", { name: "Accounts", exact: true })

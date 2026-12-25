@@ -96,6 +96,10 @@
   background: var(--th-edge, none);
   pointer-events: none;
 }
+/* What stands on the sweater ends above its hem. */
+[data-worn] .auth-poster {
+  border-block-end: var(--th-edge-h, 0px) solid transparent;
+}
 .auth :focus-visible {
   outline: 3px solid var(--snow);
   outline-offset: 2px;
@@ -117,9 +121,18 @@
   background: none;
   color: var(--bar-ink);
 }
+/* The words end before the collar begins; a long club name shortens there. */
 .auth .site-lockup {
+  --lock-words: calc(
+    (100vw - var(--way, 0px) - var(--collar-w)) /
+    2 +
+    35px -
+    var(--side) -
+    45px
+  );
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-inline-size: 0;
   align-items: center;
   gap: 9px;
   min-block-size: 44px;
@@ -186,6 +199,7 @@
 .auth-stage {
   position: relative;
   display: grid;
+  grid-template-rows: minmax(min-content, 1fr);
   flex: 1 0 282px;
   min-block-size: min-content;
   min-inline-size: 0;
@@ -329,8 +343,9 @@
   transform-origin: 0 0;
 }
 .twill-mark .twill-holes {
-  stroke-width: 0.18;
-  stroke-dasharray: 0.55 0.44;
+  stroke-width: 1.6px;
+  stroke-dasharray: 5px 4px;
+  vector-effect: non-scaling-stroke;
 }
 .twill-mark .twill-rim {
   stroke-width: 1.5;
@@ -751,9 +766,7 @@
   background: #000;
   color: #f3f7f8;
 }
-/* One line there: what went wrong takes the place of where it went. */
-.auth-poster:has([aria-invalid="true"], [aria-describedby="sign-in-error"])
-  > .auth-said,
+/* Where it went stays above the code; what went wrong stands under it. */
 .auth-poster:not(
     :has([aria-invalid="true"], [aria-describedby="sign-in-error"])
   )
@@ -1120,6 +1133,21 @@
   .auth-panel:is([data-step="password"], [data-step="say"]) {
     inline-size: min(100%, 460px + 2 * var(--side));
     margin-inline: auto;
+  }
+}
+
+/* A low tablet has no cloth to spare: the strip that says a code was wrong has its room from the start. */
+@media (768px <= width < 1100px) and (560px < height <= 1000px) {
+  [data-step="code"] .auth-big {
+    --share: 0.135;
+  }
+  .auth-poster > .auth-code {
+    inline-size: 84%;
+  }
+  [data-step="code"] .auth-poster:not(:has(> .field-error))::after {
+    block-size: 46px;
+    margin-block: 14px;
+    content: "";
   }
 }
 

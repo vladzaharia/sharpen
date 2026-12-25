@@ -343,10 +343,7 @@ function goal(k: Tools) {
   const x = k.wide
     ? Math.min(k.width - r, Math.max(r, k.from.x + k.from.width * 0.6))
     : k.width * 0.5;
-  const y = Math.min(
-    k.height * 0.6,
-    Math.max(k.height * 0.34, k.from.y + k.from.height / 2),
-  );
+  const y = k.middle(0.34, 0.6);
   grow(k, board(k), { x, y, r }, loud(), {
     open: [60, 110, 160],
     each: 200,

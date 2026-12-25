@@ -351,30 +351,41 @@ async function checks(name) {
     await context.close();
   });
 
-  await parts.run(`${name}: the sign-in page wears what is tried`, async () => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    await page.goto(new URL("/signin", origin).href);
-    const before = await dress(page);
-    const sheet = page.locator("link[data-theme-sheet]");
-    const tried = async () => {
-      await page.getByRole("button", { name: "Theme picker" }).click();
-      await page.locator("#theme-picker label", { hasText: "Pride" }).click();
+  await parts.run(
+    `${name}: the sign-in page wears and keeps what is chosen`,
+    async () => {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await page.goto(new URL("/signin", origin).href);
+      const before = await dress(page);
+      const sheet = page.locator("link[data-theme-sheet]");
+      const choose = async () => {
+        await page.getByRole("button", { name: "Theme picker" }).click();
+        await page.locator("#theme-picker label", { hasText: "Pride" }).click();
+      };
+      // One that could not be saved gives back what was worn.
+      await page.route("**/*", (route) =>
+        route.request().method() === "POST" ? route.abort() : route.fallback(),
+      );
+      await choose();
+      await page.getByText("The theme wasn’t saved. Try again.").waitFor();
+      assert.deepEqual(await dress(page), before);
+      assert.equal(await sheet.count(), 0);
+      await page.unrouteAll();
+      await page.keyboard.press("Escape");
+      const saved = page.waitForResponse(
+        (response) => response.request().method() === "POST",
+      );
+      await choose();
+      await saved;
+      assert.equal((await dress(page)).worn, "pride");
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.reload();
       assert.equal((await dress(page)).worn, "pride");
       assert.equal(await sheet.count(), 1);
-    };
-    await tried();
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(() => !document.documentElement.dataset.worn);
-    assert.deepEqual(await dress(page), before);
-    assert.equal(await sheet.count(), 0);
-    await tried();
-    await page.getByRole("button", { name: "Done" }).click();
-    await page.getByText("Theme saved").waitFor();
-    assert.equal((await dress(page)).worn, "pride");
-    assert.equal(await sheet.count(), 1);
-    await context.close();
-  });
+      await context.close();
+    },
+  );
   // What every theme with files of its own holds, on one of its days.
   for (const [title, id, time] of [
     ["Pride", "pride", middle],

@@ -406,6 +406,8 @@ import {
   reservationArrival,
   sessionLifecycle,
   sessionStatus,
+  sessionsAhead,
+  UNDO_MS,
   WORK_GRACE_SECONDS,
   workEndsAt,
   workOpen,
@@ -475,7 +477,6 @@ import {
   SETTLED_NOTICE_DELAY_MS,
   settledNoticeId,
   settledNoticesDue,
-  UNDO_MS,
   withdrawSettledNotices,
 } from "./sharpening/settled-notices";
 import { sessionGame } from "./sharpening/words";
@@ -5213,7 +5214,7 @@ export class Workshop extends DurableObject<Env> {
             left: Math.max(0, ring.cycle_capacity - ring.cycles_used),
           }
         : null,
-      ahead: sessions.filter((s) => s.startsAt > now).length,
+      ahead: sessionsAhead(sessions, now),
     };
   }
 

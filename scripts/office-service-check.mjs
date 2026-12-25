@@ -233,12 +233,13 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await lines.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 999`);
     // A line that cannot be read is listed, and nothing can be sent until it is fixed.
     await button("Fix line 2", importing).waitFor();
-    await by("heading", "To fix 1", importing).waitFor();
+    await by("heading", "To fix", importing).waitFor();
     assert.ok(await button("Import", importing).isDisabled());
     assert.equal(writes.length, 4);
     await lines.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 6`);
-    await by("heading", "Sessions 2", importing).waitFor();
+    await by("heading", "To fix", importing).waitFor({ state: "hidden" });
     await button("Import", importing).tap();
+    await lines.waitFor({ state: "hidden" });
     await by("heading", "Sessions").waitFor();
     assert.deepEqual(
       writes[4].sessions.map((item) => item.slots),
@@ -246,7 +247,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     );
 
     await page.goto(`${origin}/events/100000000000000099?guild=${north}`);
-    await page.getByText("Session no longer available.").waitFor();
+    await page.getByText("Session not found").waitFor();
     await by("link", "Sessions", page.locator("main")).tap();
     await by("heading", "Sessions").waitFor();
 
@@ -262,7 +263,7 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     await by("region", "Sharpenings by person").waitFor();
     dashboard.enabledModules = [];
     await refresh();
-    await page.getByText("Sharpening access required.").waitFor();
+    await page.getByText("Sharpening access required").waitFor();
     assert.equal(await button("Export CSV").count(), 0);
     assert.equal(await page.locator("table").count(), 0);
     dashboard.enabledModules = fixture.enabledModules;
@@ -370,8 +371,8 @@ async function checkStock({
   );
   await page.getByText("Of the latest 200").waitFor();
   await search.fill("No such name");
-  await page.getByText("No matching requests").waitFor();
-  await button("Clear filter").tap();
+  await page.getByText("No requests match").waitFor();
+  await button("Clear filters").tap();
   await page.getByText("Latest 200 requests").waitFor();
   assert.equal(await search.inputValue(), "");
   assert.equal(writes.length, before + 1);
@@ -421,7 +422,7 @@ async function checkLabels(page, origin, by, button) {
   await by("link", `Unassigned, ${inventory[0].code}`).waitFor();
   const search = by("searchbox", "Search labels");
   await search.fill("no such code");
-  await page.getByText("No matching labels", { exact: true }).waitFor();
+  await page.getByText("No labels match", { exact: true }).waitFor();
   await button("Clear filters").tap();
   await page.getByText("1–100 of 101").waitFor();
   assert.equal(await search.inputValue(), "");

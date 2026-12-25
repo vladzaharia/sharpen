@@ -53,6 +53,7 @@ import { useMutationPost } from "../../../use-write";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { MyAppsLink } from "../../directory";
 import { problemOf } from "../form-fields";
+import { FailedRead, LoadingRows, NameComing } from "../states";
 import { AnswerPane, type Ask, Picks } from "./answers";
 import {
   entryOf,
@@ -102,11 +103,18 @@ export function SetupPage() {
     retry: false,
     refetchOnWindowFocus: "always",
   });
-  if (query.isPending) return <Pending page />;
+  if (query.isPending)
+    return (
+      <NameComing>
+        <SetupPlace id="loading" title="Setup">
+          <LoadingRows what="setup" />
+        </SetupPlace>
+      </NameComing>
+    );
   const retry = () => void query.refetch();
   const failure = (
     <SetupPlace id="failed" title="Setup">
-      <Failure error={query.error as Error} retry={retry} />
+      <FailedRead what="setup" error={query.error} retry={retry} />
       <Deck>
         <MyAppsLink guild={guild} />
       </Deck>

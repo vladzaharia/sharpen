@@ -179,7 +179,7 @@ export function WalkInBody({
     >
       {event ? `Add ${player.name}` : `Open ${player.name}`}
     </Button>
-  ) : found.length ? (
+  ) : found.length || !number ? (
     <Button variant="primary" size="big" wide disabled>
       Add
     </Button>
@@ -210,7 +210,7 @@ export function WalkInBody({
   const refused =
     write.error instanceof ApiError && write.error.status < 500
       ? write.error.message
-      : "Not saved";
+      : "Couldn’t save";
   return (
     <div className="grind-bench__walkin">
       {bench.fault ??
@@ -223,7 +223,7 @@ export function WalkInBody({
           unread &&
           !noSignal && (
             <Fault
-              said="Not loaded"
+              said="Couldn’t load players"
               fix={
                 <Retry
                   onClick={() => void (search.error ? search : read).refetch()}

@@ -14,7 +14,7 @@
     gap: 8px;
   }
   .grind-session-page__head {
-    display: contents;
+    container: session-head / inline-size;
   }
   .grind-session-page__head > * > :not(.shell-place) {
     min-block-size: 0;
@@ -25,7 +25,8 @@
     inline-size: 100%;
     max-inline-size: none;
     margin: 0;
-    padding: 0 var(--pad-r, 20px) 32px var(--pad, 20px);
+    padding: 0 var(--pad-r, 20px) calc(32px + var(--nav) + var(--safe-bottom))
+      var(--pad, 20px);
   }
   .grind-session-page .session-work__columns {
     display: grid;
@@ -45,7 +46,7 @@
   }
   .grind-session-page__list li {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto auto;
+    grid-template-columns: 76px 40px minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 2px 12px;
     min-block-size: 68px;
@@ -59,9 +60,8 @@
     background: var(--raised);
   }
   .grind-session-page__list time {
-    grid-area: 2 / 2 / auto / span 2;
-    color: var(--muted);
-    font-size: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .grind-session-page__list strong {
     display: block;
@@ -75,12 +75,13 @@
     font: 500 var(--t-small) / 1.3 var(--heading);
   }
   .grind-session-page__list b {
+    text-align: end;
+    white-space: nowrap;
     font: 850 1.375rem / 1 var(--heading);
     font-stretch: 80%;
   }
   .grind-session-page__list .button {
-    grid-row: 1 / span 2;
-    grid-column: 4;
+    grid-column: 5;
     min-inline-size: 104px;
   }
   .grind-session-page__rings h2 {
@@ -115,52 +116,18 @@
     inline-size: 100%;
     margin-block-start: 12px;
   }
-  /* On a phone the hollow stands over the button, so the words keep their room. */
-  @media (max-width: 767.98px) {
-    .grind-session-page__list li {
-      grid-template-columns: 40px minmax(0, 1fr) auto;
-    }
-    .grind-session-page__list b {
-      grid-area: 1 / 3;
-      justify-self: end;
-    }
-    .grind-session-page__list .button {
-      grid-area: 2 / 3;
-    }
-    .grind-session-page__list li:not(:has(b)) .button {
-      grid-area: 1 / 3 / span 2;
-    }
-    .grind-session-page__list time {
-      grid-area: 2 / 2;
-      align-self: start;
-    }
-  }
-  @media (min-width: 768px) {
-    .grind-session-page__list li {
-      grid-template-columns: 84px 40px minmax(0, 1fr) auto auto;
-    }
-    .grind-session-page__list time {
-      grid-area: auto;
-      color: inherit;
-      font-size: var(--t-body);
-    }
-    .grind-session-page__list .button {
-      grid-row: auto;
-      grid-column: 5;
-    }
-  }
   /* The side area takes the page's width: two columns only where both still fit. */
   @container session-work (min-width: 48rem) {
     .grind-session-page__bar {
-      grid-template-columns: minmax(0, 1fr) 300px;
+      grid-template-columns: minmax(0, 1fr) auto;
     }
     .grind-session-page .session-work__columns {
       grid-template-columns: minmax(0, 1fr) 320px;
       column-gap: 48px;
     }
   }
-  @media (min-width: 1100px) {
-    /* The header's corner stands over the end of the band. */
+  /* The header's corner stands over the end of the band, unless a side is open. */
+  @container session-head (width >= 44rem) {
     .grind-session-page__open {
       padding-inline-end: 120px;
     }
@@ -195,7 +162,7 @@
   }
   @container (min-width: 460px) {
     .grind-session-page--quiet .grind-session-page__bar {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
+      grid-template-columns: minmax(0, 1fr) auto;
     }
   }
   @container (max-width: 459.98px) {
@@ -208,33 +175,75 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  @container (max-width: 519.98px) {
-    .grind-session-page .grind-session-page__list li {
-      grid-template-columns: 40px minmax(0, 1fr) auto;
-    }
-    .grind-session-page .grind-session-page__list b {
-      grid-area: 1 / 3;
-      justify-self: end;
-    }
-    .grind-session-page .grind-session-page__list .button {
-      grid-area: 2 / 3;
-    }
-    .grind-session-page .grind-session-page__list li:not(:has(b)) .button {
-      grid-area: 1 / 3 / span 2;
-    }
-    .grind-session-page .grind-session-page__list time {
-      grid-area: 2 / 2;
-      align-self: start;
-      font-size: var(--t-small);
+  /* What waits is on the rows already: only beside the list it saves a look. */
+  @container session-work (width < 48rem) {
+    .grind-session-page__rings[data-ahead] {
+      display: none;
     }
   }
-}
-
-@layer screens {
-  /* The name is not read yet: a bone stands where it will. */
-  .grind-session-page__waiting h1 {
-    min-inline-size: min(12ch, 100%);
-    background: linear-gradient(var(--raised) 0 0) 0 50% / 100% 0.8em no-repeat;
-    color: transparent;
+  .grind-session-page__list small[data-narrow] {
+    display: none;
+  }
+  /* The name is what is read: the time gives up its column and stands under it. */
+  @container session-work (width < 35rem) {
+    .grind-session-page__list li {
+      grid-template-columns: 40px minmax(0, 1fr) auto auto;
+      column-gap: 8px;
+    }
+    .grind-session-page__list strong {
+      font-size: 1rem;
+      font-stretch: 84%;
+    }
+    .grind-session-page__list :is(time, small[data-wide]) {
+      display: none;
+    }
+    .grind-session-page__list small[data-narrow] {
+      display: block;
+    }
+    /* The hollow in words is enough where the name needs the width. */
+    .grind-session-page__ring {
+      display: none;
+    }
+    .grind-session-page__list .button {
+      grid-column: 4;
+      min-inline-size: 82px;
+      padding-inline: 8px;
+    }
+  }
+  /* Where it is narrow the session's name has the line to itself: the way to the bench stands under the facts. */
+  .grind-session-page__bench {
+    display: none;
+  }
+  .grind-session-page .grind-bench__bare {
+    margin-block-start: 28px;
+  }
+  @container session-head (width < 30rem) {
+    .grind-session-page__open {
+      display: none;
+    }
+    .grind-session-page__bench {
+      display: block;
+      margin-block-start: 16px;
+    }
+    .grind-session-page__bench .button {
+      inline-size: 100%;
+    }
+  }
+  /* The marks stand off the numbers. */
+  .grind-session-page__head .grind-sessions__rack {
+    padding-block-start: 14px;
+  }
+  .grind-session-page__head .grind-sessions__plate > em {
+    inset-block-start: -13px;
+    inset-inline-start: calc(50% + var(--plate) * 0.5 - 9px);
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  @container session-head (width < 30rem) {
+    .grind-session-page__head h1 {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 }

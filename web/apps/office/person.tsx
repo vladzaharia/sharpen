@@ -20,14 +20,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import {
-  Button,
-  Failure,
-  MenuItem,
-  Pending,
-  Segmented,
-  Switch,
-} from "../../../packages/ui/src";
+import { Button, MenuItem, Segmented, Switch } from "../../../packages/ui/src";
 import {
   JOIN_RECORDS,
   linkAccountReplaces,
@@ -82,6 +75,7 @@ import {
   statusWord,
   suggestionRefs,
 } from "./players-list";
+import { FailedRead, LoadingRows } from "./states";
 import { teamQuery } from "./team-data";
 
 type Suggestion = PlayerRow["suggestions"][number];
@@ -979,9 +973,10 @@ export function PersonPane({
             />
             {part === "team" && (
               <>
-                {ranks.pending && <Pending />}
+                {ranks.pending && <LoadingRows what="roles" rows={2} />}
                 {ranks.failed && (
-                  <Failure
+                  <FailedRead
+                    what="roles"
                     error={ranks.failed.error}
                     retry={() => void ranks.failed?.refetch()}
                   />
@@ -1002,7 +997,8 @@ export function PersonPane({
           </>
         )}
         {person.read.isError && discord && (
-          <Failure
+          <FailedRead
+            what="the profile"
             error={person.read.error}
             retry={() => void person.read.refetch()}
           />
@@ -1164,9 +1160,13 @@ export function ProfilePane({
     >
       <PersonStyles />
       {read.isPending ? (
-        <Pending />
+        <LoadingRows what="the profile" />
       ) : read.isError ? (
-        <Failure error={read.error} retry={() => void read.refetch()} />
+        <FailedRead
+          what="the profile"
+          error={read.error}
+          retry={() => void read.refetch()}
+        />
       ) : !profile ? (
         <p>Profile unavailable.</p>
       ) : (

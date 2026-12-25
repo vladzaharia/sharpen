@@ -1,20 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { Empty } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { type Dashboard, dashboardQuery } from "../../../client";
-import { QueryFailure } from "../../../dashboard";
 import { accessRefused } from "../../../query-client";
 import { Place } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
 import { Styles } from "../../../shell/styles";
-import { Failure } from "../../../ui";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { ExportCsv, ReportBody, useReport } from "../../sharpening/reports";
 import css from "../../sharpening/reports.css?url";
-import { RowsWaiting } from "../../sharpening/rows-waiting";
+import { EmptyPage, FailedRead, LoadingRows } from "../states";
 
 /** Reports brings its own head, also while it is read, refused or out of reach. */
 function ReportsPlace({
@@ -54,7 +51,8 @@ export function Reports() {
   });
   const denied = (
     <ReportsPlace action={null}>
-      <Empty
+      <EmptyPage
+        sign={<Sign of="numbers" />}
         action={
           office &&
           scope.scheduler && (
@@ -68,8 +66,8 @@ export function Reports() {
           )
         }
       >
-        Sharpening access required.
-      </Empty>
+        Sharpening access required
+      </EmptyPage>
     </ReportsPlace>
   );
   if (!allowed) return denied;
@@ -79,9 +77,9 @@ export function Reports() {
     return (
       <ReportsPlace>
         {accessRefused(query.error) ? (
-          <QueryFailure error={query.error} retry={retry} />
+          <FailedRead what="reports" error={query.error} retry={retry} />
         ) : (
-          <Failure error={new Error("Couldn’t load reports")} retry={retry} />
+          <FailedRead what="reports" retry={retry} />
         )}
       </ReportsPlace>
     );
@@ -89,7 +87,7 @@ export function Reports() {
   if (query.isPending)
     return (
       <ReportsPlace>
-        <RowsWaiting said="Loading reports" />
+        <LoadingRows what="reports" />
       </ReportsPlace>
     );
   return query.data.schedulingOnly || !moduleOn(query.data, "sharpening") ? (

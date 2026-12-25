@@ -125,7 +125,7 @@ export async function checkGrindReports({
       },
     }),
   );
-  await by("radio", "Season").click();
+  await by("button", "Season").click();
   await page.getByText("No sharpenings this season").waitFor();
   assert.equal(new URL(page.url()).searchParams.get("period"), "season");
   await page.reload();
@@ -140,14 +140,14 @@ export async function checkGrindReports({
   await hollow.waitFor();
   dashboard.people = [];
   await page.goto(office("people"));
-  await page.getByText("No reservations or sharpenings").waitFor();
+  await page.getByText("No bookings or sharpenings").waitFor();
   assert.ok(await exportButton.isDisabled());
 
   // Somebody who only schedules gets the schedule, without any operator-only report read.
   permissions({ operator: false, scheduler: true });
   const before = reads();
   await page.goto(office("people"));
-  await page.getByText("Sharpening access required.").waitFor();
+  await page.getByText("Sharpening access required").waitFor();
   assert.equal(await page.locator("table").count(), 0);
   assert.equal(await exportButton.count(), 0);
   assert.equal(reads(), before);

@@ -67,7 +67,7 @@ export function AccountPage({ open }: { open?: string }) {
           onChange={(event) => setText(event.currentTarget.value)}
         />
       </search>
-      <PrivateRead query={query}>
+      <PrivateRead query={query} what="accounts">
         {({ accounts }) => (
           <AccountTable
             accounts={accounts}
@@ -103,7 +103,7 @@ export function AccountTable({
         {NO_MATCHING_ACCOUNTS}
       </Empty>
     ) : (
-      <Refreshable>No accounts yet.</Refreshable>
+      <Refreshable sign={<Sign of="members" />}>No accounts yet</Refreshable>
     );
   return (
     <div className="platform-accounts">
@@ -179,7 +179,7 @@ export function NoAccount({ close }: { close: () => void }) {
         </a>
       }
     >
-      No account with this Discord ID.
+      No account with this Discord ID
     </Empty>
   );
 }
@@ -212,7 +212,7 @@ function Account({ id }: { id: string }) {
       {missing ? (
         <NoAccount close={close} />
       ) : (
-        <PrivateRead query={query}>
+        <PrivateRead query={query} what="the account">
           {(read) => <AccountView key={read.csrf} {...read} />}
         </PrivateRead>
       )}
