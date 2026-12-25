@@ -2,11 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { SYNC_CHECKING } from "../../../../src/copy";
 import { accessRefused } from "../../../query-client";
 import type { Search } from "../../../router";
 import { useSessionClock } from "../../../session-clock";
-import { Button, Failure, InFlight } from "../../../ui";
+import { Button, Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { scopedSearch } from "../../../workspace";
 import { calendarDay, calendarRange } from "../../calendar/dates";
@@ -22,7 +21,6 @@ import { CancelGame, ChangeGame } from "../change-game";
 import { todayKey, useCalendarGames } from "../data";
 import { useTeamEvents } from "../events";
 import { useOnline, type ViewProps } from "../gameday";
-import { useSyncNow } from "../team-ops";
 
 export const title = "Calendar";
 
@@ -71,7 +69,6 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
     range,
     onSaved: reveal,
   });
-  const sync = useSyncNow(guild, team.id);
   const denied = events.denied || accessRefused(games.error);
   useEffect(() => {
     if (denied)
@@ -142,7 +139,6 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
                 />
               )}
               {events.failure}
-              {sync.waiting && <InFlight>{SYNC_CHECKING}</InFlight>}
             </>
           }
           actions={
@@ -168,7 +164,6 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
               today={calendarDay(now, zone)}
               day={range.day}
               save={events.save}
-              sync={data?.leagueLinked ? sync : undefined}
               onSaved={reveal}
               onClose={close}
             />

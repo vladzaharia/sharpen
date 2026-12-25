@@ -653,13 +653,6 @@ async function actions(h) {
     fixture.startsAt = at(next, "18:30");
     fixture.endsAt = at(next, "19:45");
   };
-  const sync = [];
-  await page.route(`${h.origin}/api/gameday/bench/league**`, (route) => {
-    sync.push(route.request().postDataJSON());
-    return route.fulfill({
-      json: { saved: true, changed: true, current: { syncedAt: server.now } },
-    });
-  });
   await page.goto(
     `${h.url("/team/calendar")}&team=t1&day=${day}&view=month&mode=mine`,
   );
@@ -673,14 +666,6 @@ async function actions(h) {
   await nudge.click();
   // An open line covers the head, so Add is used from the days.
   await closePlan(page, "game-g1");
-  await add.click();
-  const synced = page.waitForResponse(`${h.origin}/api/gameday/bench/league**`);
-  await button(sheet, "Sync now").click();
-  await synced;
-  assert.deepEqual(
-    sync.map(({ action, team }) => [action, team]),
-    [["sync-now", "t1"]],
-  );
   await add.click();
   await sheet.getByRole("radio", { name: "Event" }).check();
   assert.equal(
@@ -754,7 +739,6 @@ async function actions(h) {
     await sheet.getByRole("radio", { name: "Game", exact: true }).isDisabled(),
     true,
   );
-  assert.equal(await button(sheet, "Sync now").isDisabled(), true);
   assert.equal(
     await sheet.getByRole("button", { name: "Add event" }).isDisabled(),
     false,
