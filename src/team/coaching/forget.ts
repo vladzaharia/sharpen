@@ -4,6 +4,7 @@ import { assignedNumbers } from "./identity";
 import { leaveSkates } from "./practice";
 import { printKey } from "./replay-print";
 import { historyPrefix } from "./replays";
+import { forgetRuns } from "./run-evidence";
 import type { ScrimmageReport } from "./scrimmage-types";
 import { hasRecording } from "./storage";
 import type { ControlSample } from "./video-api";
@@ -135,6 +136,7 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
   const teams = new Set<string>();
   const film = tables.has("hone_numbers");
   const unclear = film ? unclearLinks(sql) : [];
+  if (film) for (const id of ids) forgetRuns(sql, id);
   if (tables.has("hone_skates")) leaveSkates(sql, ids);
   if (tables.has("hone_forgotten"))
     for (const team of markFilms(sql, people, now)) teams.add(team);
