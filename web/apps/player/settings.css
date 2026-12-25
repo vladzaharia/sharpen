@@ -137,7 +137,7 @@
   /* A short sheet has the height of its controls before they arrive. */
   .stride-settings:where(.shell-side--sheet *) {
     &[data-holds="sub-requests"] {
-      min-block-size: 275px;
+      min-block-size: 276px;
     }
     &[data-holds="reminders"] {
       min-block-size: 136px;
