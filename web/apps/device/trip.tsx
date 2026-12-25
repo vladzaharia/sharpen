@@ -19,6 +19,7 @@ import { Task, Touches } from "../../shell/side";
 import { Failure, Pending } from "../../ui";
 import { usePageDefaults, usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
+import { SHARED } from "../page-actions";
 import { FindIce } from "../player/next/clear";
 import { ROW } from "../player/rows";
 import { failureText } from "./bridge";
@@ -265,7 +266,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
         </>
       )}
       {page === "list" && (
-        <Task title="Trips" onClose={back}>
+        <Task {...SHARED} title="Trips" onClose={back}>
           <RowList label="Trips" cells={ROW}>
             {options.map((other) => (
               <TripRow key={other.id} plan={other} now={now} choose={choose} />
@@ -274,7 +275,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
         </Task>
       )}
       {page === "drive" && plan && canEstimate(plan, now) && (
-        <Task title="Drive time" onClose={back} busy={!!pending}>
+        <Task {...SHARED} title="Drive time" onClose={back} busy={!!pending}>
           <link rel="stylesheet" href={deviceStyles} precedence="trip" />
           <div className="device-trip-drive">
             <Drive

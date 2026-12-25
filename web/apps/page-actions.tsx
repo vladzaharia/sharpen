@@ -147,3 +147,7 @@ export function PageSheet({
     />
   );
 }
+
+/** For a task outside a side whose thing stands in the address: the same tools in its sheet's head
+ * and in its pane. */
+export const SHARED = { sheet: PageSheet, tools: <PageTools /> };

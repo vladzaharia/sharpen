@@ -927,6 +927,13 @@
     --row: max(var(--choice-row), 1lh + 20px);
     min-block-size: calc(var(--rows) * (var(--row) + 1px) - 1px);
   }
+  .choice-dialog .choice-wait.choice-stopped {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .choice-stopped > :is(.empty, .failure) {
+    padding: var(--space) var(--space-sm);
+  }
   .choice-wait > .pending {
     min-block-size: var(--row);
     padding-inline: 14px;
