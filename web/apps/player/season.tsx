@@ -208,9 +208,9 @@ function Ready({
         beside={inTeam || none ? undefined : beside}
         under={none && !inTeam ? beside : undefined}
         line={
-          inTeam ? (
-            <p>{mates.mates.length > 0 && "Played this season"}</p>
-          ) : (fresh && (!person.personId || !line)) || lone ? undefined : (
+          inTeam ||
+          (fresh && (!person.personId || !line)) ||
+          lone ? undefined : (
             <>
               {several ? (
                 <button

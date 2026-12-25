@@ -573,6 +573,9 @@
     flex-direction: column;
     padding: 4px 0 calc(var(--rise) + 20px);
   }
+  .stride-season__rail > .ui-poster {
+    margin-inline: var(--pad) var(--pad-r);
+  }
   .stride-season__rail-rack {
     --n: 4;
     position: relative;
@@ -624,7 +627,8 @@
   }
   .stride-season__rail-rack .ui-sweater {
     position: relative;
-    inline-size: 108%;
+    /* One size on every rack, also where one more hangs. */
+    inline-size: min(27cqi, 118cqi / var(--per, 4));
     transform-origin: 50% 0;
     transition: rotate 300ms var(--ease);
   }
@@ -672,6 +676,34 @@
     flex: none;
     inline-size: 22px;
     block-size: 22px;
+  }
+  .stride-season__facts {
+    margin: 0;
+  }
+  .stride-season__facts > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-block-size: 76px;
+  }
+  .stride-season__facts > div + div {
+    border-block-start: 1px solid var(--rule);
+  }
+  .stride-season__facts dt {
+    min-inline-size: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 80%;
+  }
+  .stride-season__facts dd {
+    flex: none;
+    margin: 0;
+    font: 900 4rem / 1 var(--heading);
+    font-stretch: 72%;
+    font-variant-numeric: tabular-nums;
+  }
+  .stride-season__facts small {
+    font-size: 1.75rem;
   }
   .stride-season__figures {
     display: grid;
@@ -903,17 +935,19 @@
     }
     .stride-season__rail {
       justify-content: space-evenly;
-      margin-block-start: -40px;
     }
     .stride-season__rail-rack {
-      --n: 7;
       padding-inline: 20px;
     }
     .stride-season__rail-rack a {
       font-size: 1.375rem;
     }
     .stride-season__rail-rack .ui-sweater {
-      inline-size: min(126%, 23dvh);
+      inline-size: min(
+        116cqi /
+        var(--per),
+        calc((66dvh - 10cqi) / max(var(--racks), 1.5))
+      );
     }
     .stride-season__none {
       display: grid;

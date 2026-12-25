@@ -37,24 +37,6 @@ export function RecordFacts({
   const { discipline } = person;
   return (
     <div className="stride-season__stack">
-      <p className="stride-season__figures">
-        <span>
-          <small>Penalty min</small>
-          <b>{kept?.pim ?? 0}</b>
-        </span>
-        {discipline && (
-          <span>
-            <small>{inTwelveMonths(THREE_PENALTY_GAMES)}</small>
-            <b>{discipline.threePenalty}</b>
-          </span>
-        )}
-        {discipline && (
-          <span>
-            <small>{inTwelveMonths(MAJORS)}</small>
-            <b>{discipline.majors}</b>
-          </span>
-        )}
-      </p>
       {!!suspension.rows.length && (
         <Group name="Suspensions">
           <RowList label="Suspensions" cells={{ action: true }}>
@@ -90,24 +72,40 @@ export function RecordFacts({
           </RowList>
         </Group>
       )}
-      {kept && (!!kept.of || !!kept.played || !!kept.noShows) && (
-        <Group name="Replies">
-          <RowList label="Replies" cells={{ fact: true }}>
-            {!!kept.of && (
-              <ListRow
-                name="Answered"
-                fact={`${kept.answered} of ${kept.of}`}
-              />
-            )}
-            {(!!kept.played || !!kept.noShows) && (
-              <ListRow
-                name="No-shows"
-                fact={`${kept.noShows} of ${kept.played}`}
-              />
-            )}
-          </RowList>
-        </Group>
-      )}
+      <dl className="stride-season__facts">
+        {!!kept?.of && (
+          <div>
+            <dt>Answered</dt>
+            <dd>
+              {kept.answered} <small>of {kept.of}</small>
+            </dd>
+          </div>
+        )}
+        {(!!kept?.played || !!kept?.noShows) && (
+          <div>
+            <dt>No-shows</dt>
+            <dd>
+              {kept.noShows} <small>of {kept.played}</small>
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>Penalty min</dt>
+          <dd>{kept?.pim ?? 0}</dd>
+        </div>
+        {discipline && (
+          <div>
+            <dt>{inTwelveMonths(THREE_PENALTY_GAMES)}</dt>
+            <dd>{discipline.threePenalty}</dd>
+          </div>
+        )}
+        {discipline && (
+          <div>
+            <dt>{inTwelveMonths(MAJORS)}</dt>
+            <dd>{discipline.majors}</dd>
+          </div>
+        )}
+      </dl>
     </div>
   );
 }
