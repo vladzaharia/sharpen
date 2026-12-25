@@ -621,6 +621,7 @@ export function Above(props: AboveProps) {
               transform={`translate(${ghost.x} ${ghost.y}) scale(${k})`}
               className="hone-world__ghost"
               data-ghost={ghost.id}
+              fill="none"
             >
               <path d={shirt} />
               <path d={shirt} />

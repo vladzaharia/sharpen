@@ -91,7 +91,6 @@
     stroke-dasharray: none;
   }
   .hone-world__ghost[data-ghost] path:first-child {
-    fill: none;
     stroke: var(--black);
     stroke-width: 3.5px;
     stroke-dasharray: 5 4;
