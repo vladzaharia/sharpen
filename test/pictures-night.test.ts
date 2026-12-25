@@ -58,6 +58,16 @@ describe("the faces of tonight", () => {
     ).toBeGreaterThan(short.length);
   });
 
+  it("says the word it is given and You to the one person asked", () => {
+    const asked = { ...game, asked: true, word: "Goalie wanted" };
+    const goalie = hole({ ...asked, seat: "goalie" }, "Goalie wanted");
+    const team = hole({ ...game, seat: "goalie" }, "No goalie");
+    expect(goalie).toContain("stroke-dasharray");
+    expect(team).not.toContain("stroke-dasharray");
+    const skater = hole({ ...asked, seat: "skater" }, "Skater wanted");
+    expect(skater).not.toBe(hole({ ...game, seat: "skater" }, "1 short"));
+  });
+
   it("puts a goalie's sweater in front of the net, and a skater's alone", () => {
     const found = { ...game, who: "Remy", number: "30" };
     const goalie = filled({ ...found, seat: "goalie" }, "Remy is in");
@@ -97,47 +107,51 @@ describe("the faces of tonight", () => {
     expect(svg).toContain('id="off"');
   });
 
-  it("draws every face within the size a message may carry", {
-    timeout: 60_000,
-  }, async () => {
-    const logo = (name: string) => ({
-      name,
-      short: "X",
-      logo: { hash: name, from: "team" as const },
-    });
-    const names = ["ice-owls", "northshore"];
-    const images = new Map(
-      names.map((name) => [
+  it(
+    "draws every face within the size a message may carry",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const logo = (name: string) => ({
         name,
-        { href: `data:image/png;base64,${CRESTS[name]}`, w: 160, h: 160 },
-      ]),
-    );
-    const data: GameSpec["data"] = {
-      ...game,
-      us: logo("ice-owls"),
-      them: logo("northshore"),
-      kit: "dark",
-      who: "Maximilian-Joseph",
-      number: "30",
-      place: "Defense",
-      room: "Locker room 12",
-    };
-    const all: [GameSpec["face"], "goalie" | "skater"][] = [
-      ["time", "goalie"],
-      ["hole", "goalie"],
-      ["hole", "skater"],
-      ["filled", "goalie"],
-      ["filled", "skater"],
-      ["room", "goalie"],
-      ["started", "goalie"],
-    ];
-    for (const [face, seat] of all) {
-      const { byteLength } = await drawPicture(
-        { face, alt: "Ice Owls", data: { ...data, seat } },
-        images,
+        short: "X",
+        logo: { hash: name, from: "team" as const },
+      });
+      const names = ["ice-owls", "northshore"];
+      const images = new Map(
+        names.map((name) => [
+          name,
+          { href: `data:image/png;base64,${CRESTS[name]}`, w: 160, h: 160 },
+        ]),
       );
-      expect(byteLength, `${face} ${seat}`).toBeGreaterThan(10_000);
-      expect(byteLength, `${face} ${seat}`).toBeLessThan(115_000);
-    }
-  });
+      const data: GameSpec["data"] = {
+        ...game,
+        us: logo("ice-owls"),
+        them: logo("northshore"),
+        kit: "dark",
+        who: "Maximilian-Joseph",
+        number: "30",
+        place: "Defense",
+        room: "Locker room 12",
+      };
+      const all: [GameSpec["face"], "goalie" | "skater"][] = [
+        ["time", "goalie"],
+        ["hole", "goalie"],
+        ["hole", "skater"],
+        ["filled", "goalie"],
+        ["filled", "skater"],
+        ["room", "goalie"],
+        ["started", "goalie"],
+      ];
+      for (const [face, seat] of all) {
+        const { byteLength } = await drawPicture(
+          { face, alt: "Ice Owls", data: { ...data, seat } },
+          images,
+        );
+        expect(byteLength, `${face} ${seat}`).toBeGreaterThan(10_000);
+        expect(byteLength, `${face} ${seat}`).toBeLessThan(115_000);
+      }
+    },
+  );
 });

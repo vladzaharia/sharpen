@@ -11,8 +11,8 @@ import {
   ticket,
 } from "../discord/parts";
 import { webUrl } from "../discord-layout";
-import { nameOf } from "../people/facts";
-import { gamePicture } from "../pictures/game";
+import { nameOf, namesOf, numberOf } from "../people/facts";
+import { gamePicture, yoursPicture } from "../pictures/game";
 import type { GameSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
 import { meId } from "./my-games";
@@ -61,8 +61,7 @@ export function askView(
     (sql
       .exec("SELECT * FROM games WHERE id = ?", ask.game_id)
       .toArray()[0] as unknown as
-      | Parameters<typeof gamePicture>[1]
-      | undefined);
+      Parameters<typeof gamePicture>[1] | undefined);
   if (!guildId || !ask || !game) return;
   const team =
     sql
@@ -80,22 +79,18 @@ export function askView(
   const guide =
     rinkGuideFor(game.rink) &&
     press("guide", webUrl(gameRinkPath(game.id), guildId));
-  const picture = (
-    face: "hole" | "yours",
-    word: string,
-  ): GameSpec | undefined => {
+  /** The empty seat; asked of one person alone, the picture says it to them. */
+  const wanted = (asked: boolean): GameSpec | undefined => {
     const spec = gamePicture(core, game);
+    const word = goalie ? "Goalie wanted" : "Skater wanted";
     return (
       spec && {
-        face,
-        alt: `${word}, ${spec.alt}`,
+        face: "hole",
+        alt: asked ? `${word}, ${spec.alt}` : spec.alt,
         data: {
           ...spec.data,
-          word,
           seat: ask.kind,
-          ...((game.jersey === "dark" || game.jersey === "light") && {
-            kit: game.jersey,
-          }),
+          ...(asked && { word, asked }),
         },
       }
     );
@@ -124,7 +119,11 @@ export function askView(
       .toArray().length > 0;
   if (seated)
     return ticket({
-      face: picture("yours", goalie ? "In goal" : "In"),
+      face: yoursPicture(core, game, {
+        who: namesOf(sql, [personId]).get(personId) ?? "",
+        number: numberOf(sql, personId, game.team_id) || undefined,
+        word: goalie ? "In goal" : "In",
+      }),
       say: `${name(team)}: you are ${goalie ? "in goal" : "playing"} ${when}`,
       note: `Ask for ${captain}`,
       facts: facts.filter((fact) => fact !== false),
@@ -191,7 +190,7 @@ export function askView(
     captain,
     asked: others,
     until: ask.mode === "order" ? ask.until : null,
-    face: picture("hole", goalie ? "Goalie wanted" : "Skater wanted"),
+    face: wanted(others <= 1),
     facts: facts.filter((fact) => fact !== false),
     guide: guide || undefined,
   });

@@ -32,6 +32,8 @@ export type Night = Announced & {
   kit?: Kit;
   seat?: "goalie" | "skater";
   place?: string;
+  /** On the ask to one person: `word` stands across the face and the empty sweater is theirs. */
+  asked?: boolean;
   who?: string;
   number?: string;
   room?: string;
@@ -79,9 +81,31 @@ const LEFT = { x: 26, w: 124 };
 /** Somebody is missing: nobody in the net, cut out of the paper, or a sweater nobody wears. */
 export function hole(game: Night, alt: string) {
   const goalie = game.seat !== "skater";
+  const pale = mix(AMBER, WHITE, 0.42);
+  if (game.asked) {
+    // Theirs to fill: in front of the net for a goalie, and no hour, which the message says.
+    const body = goalie
+      ? net(153, 131, 266, INK, 4) +
+        emptySweater(210, 158, 246, pale, INK, "You")
+      : emptySweater(173, 91, 316, pale, INK, "You");
+    return svg(
+      ticket(
+        field(AMBER) +
+          words(writable(game.word), 26, 122, 60, 500, INK, { wide: 92 }) +
+          body +
+          sign(game.us, 20, 280, 108),
+        stub(game, INK, AMBER),
+        goalie
+          ? net(153, 131, 266, "#000") +
+              emptySweater(210, 158, 246, WHITE, WHITE)
+          : "",
+      ),
+      alt,
+    );
+  }
   const body = goalie
     ? net(170, 140, 254, INK, 4)
-    : emptySweater(178, 92, 312, mix(AMBER, WHITE, 0.42), INK, game.place);
+    : emptySweater(178, 92, 312, pale, INK, game.place);
   return svg(
     ticket(
       field(AMBER) +
