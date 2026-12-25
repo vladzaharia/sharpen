@@ -39,8 +39,7 @@
     border-block-start: 1px solid var(--line);
     pointer-events: none;
   }
-  .preference-links .list-row__lead,
-  .trip-extras .list-row__lead {
+  .preference-links .list-row__lead {
     color: var(--accent);
   }
   .preference-links .list-row__meta,
@@ -77,8 +76,7 @@
   }
   .trip-row,
   .trip-result-count,
-  .trip-actions,
-  .trip-wakeups li {
+  .trip-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -305,8 +303,6 @@
   .trip-result-count {
     margin-block-start: var(--space-sm);
   }
-  @container trip (inline-size >= 37rem) {
-  }
   .trip-filters fieldset {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
@@ -338,15 +334,6 @@
   }
   .trip-option-action small {
     text-align: center;
-  }
-  .trip-wakeups {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .trip-wakeups time {
-    display: block;
-    font-variant-numeric: tabular-nums;
   }
   .trip-timeline {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -390,15 +377,5 @@
       text-align: end;
       text-wrap: balance;
     }
-  }
-  .trip-tag {
-    display: grid;
-    justify-items: center;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    margin: var(--space-sm) 0 0;
-  }
-  .trip-tag .trip-actions {
-    inline-size: 100%;
   }
 }
