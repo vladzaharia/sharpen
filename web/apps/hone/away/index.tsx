@@ -15,9 +15,7 @@ import type { Workout } from "../../../../src/training/away/workout";
 import type { HubData } from "../data";
 import { stopPlayback } from "../lesson";
 import { useHonePages } from "../pages";
-import { LibraryStyles, type TrainingPage } from "../practice/catalog";
-import { DrillStyles } from "../practice/drill";
-import practiceStyles from "../practice/practice.css?url";
+import type { TrainingPage } from "../practice/catalog";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import { Build } from "../workouts/build";
 import { ExercisePage } from "../workouts/exercise";
@@ -27,14 +25,12 @@ import { Log, LoggedPage } from "../workouts/log";
 import { type Filters, ofKey, type Room } from "../workouts/model";
 import { Running, Stale, Start } from "../workouts/parts";
 import { Plan } from "../workouts/plan";
+import { RoutineGone, RoutinePage, Routines } from "../workouts/routines";
 import { Skill, Skills } from "../workouts/skills";
 import { WorkoutPage } from "../workouts/workout";
 import { Gone, Stopped, Workouts } from "../workouts/workouts";
-import styles from "./away.css?url";
 import { Editor, type RoutineDraft } from "./editor";
 import { type Ending, Finished } from "./finished";
-import logStyles from "./log.css?url";
-import { RoutineDetail, Routines } from "./routines";
 
 type Tab = Exclude<TrainingPage, "log">;
 type View = Origin & { key?: string; tab: TrainingPage };
@@ -212,11 +208,23 @@ export function TrainAway({
     if (key === "guide") return <WorkoutGuide {...tools} />;
     if (key === "generate")
       return <Build {...tools} {...build} configure={configure} />;
-    if (key === "routines") return old(stale, <Routines {...tools} />);
-    const saved =
-      key?.startsWith("routine-") &&
-      state.routines?.find((r) => r.id === key.slice(8));
-    if (saved) return old(stale, <RoutineDetail {...tools} item={saved} />);
+    if (key === "routines") return <Routines {...tools} />;
+    if (key?.startsWith("routine-")) {
+      const saved = state.routines?.find((r) => r.id === key.slice(8));
+      if (!saved) return <RoutineGone {...tools} />;
+      return (
+        <RoutinePage
+          key={saved.id}
+          {...tools}
+          item={saved}
+          leave={() =>
+            pages?.previous
+              ? back()
+              : show({ key: "routines", tab: "sessions", top: 0 }, "replace")
+          }
+        />
+      );
+    }
     const archived = key?.startsWith("rally-") ? key.slice(6) : undefined;
     const item = archived
       ? archive?.away?.find((l) => l.id === archived)
@@ -275,21 +283,6 @@ export function TrainAway({
           {screen()}
         </Running>
       </Stale>
-    </div>
-  );
-}
-
-/** The routines stand in their own dress. */
-function old(stale: ReactNode, screen: ReactNode) {
-  return (
-    <div className="app-content hone-practice hone-away">
-      <link rel="stylesheet" href={practiceStyles} precedence="hone-practice" />
-      <DrillStyles />
-      <LibraryStyles />
-      <link rel="stylesheet" href={styles} precedence="hone-away" />
-      <link rel="stylesheet" href={logStyles} precedence="hone-log" />
-      {stale}
-      {screen}
     </div>
   );
 }
