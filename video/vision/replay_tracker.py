@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from . import garment, panorama, sweater
+from . import garment, joins, panorama, sweater
 from .contacts import Contact
 from .crossings import link
 from .detection import Box, Player
@@ -275,6 +275,7 @@ class Segment:
     cloth: list[tuple[ContactPoint, Image]] = field(default_factory=list)
     pending: list[_Overlay] = field(default_factory=list)
     confirmed: set[int] = field(default_factory=set)
+    shown: dict[int, int] = field(default_factory=dict)
 
     def _shades(self) -> None:
         # A five-second local ice baseline with no state across cuts.
@@ -332,15 +333,19 @@ class Segment:
             for spot in sample.row:
                 if spot[0] not in self.confirmed:
                     spot[7] = -1
+                spot[0] = self.shown.get(spot[0], spot[0])
             self.observe(self.index, sample.at, sample.row, sample.cut)
         del self.pending[:stop]
         keep = {r.serial for r in self.waiting.values()}
         keep.update(spot[0] for sample in self.pending for spot in sample.row)
         self.confirmed.intersection_update(keep)
+        self.shown = {k: v for k, v in self.shown.items() if k in keep}
 
     def _flush(self, stop: int, *, final: bool = False) -> None:
         self._shades()
-        by_tick = _screen_paths([r.points for r in self.frames])
+        rows = [r.points for r in self.frames]
+        by_tick = _screen_paths(rows)
+        joined = joins.extend(by_tick, rows, self.size[0])
         for frame in self.frames[self.first : stop]:
             row = []
             proof: dict[int, int] = {}
@@ -364,6 +369,12 @@ class Segment:
                     serial = prior.serial
                     key = prior.key or key
                     color = prior.color or color
+                    if p in joined:
+                        # A join keeps the marker. It never lets one side's
+                        # reading confirm or number the other.
+                        self.serial += 1
+                        self.shown[self.serial] = self.shown.get(serial, serial)
+                        serial = self.serial
                 else:
                     self.serial += 1
                     serial = self.serial
@@ -397,6 +408,7 @@ class Segment:
         if self.frames:
             self._flush(len(self.frames), final=True)
             self.confirmed.clear()
+            self.shown.clear()
             self.frames.clear()
             self.waiting.clear()
             self.first = 0
