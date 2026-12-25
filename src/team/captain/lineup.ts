@@ -50,6 +50,7 @@ import { queueLineupChanged } from "../nudges";
 import { cardPostId, quietTimes } from "../posts";
 import {
   ensureRoster,
+  isPositionsNote,
   moveSlot,
   overMaximum,
   publishFill,
@@ -267,6 +268,10 @@ const overFact = (
 
 type Shown = { done?: string; refused?: boolean };
 
+/** Sent lines with something a send would do: a change that waits, or a positions note it clears. */
+const waiting = (roster: Roster) =>
+  stagedChanges(roster) > 0 || roster.needsReview.some(isPositionsNote);
+
 export function linesView(
   context: TeamContext,
   game: CardGame,
@@ -280,7 +285,7 @@ export function linesView(
   const placed = roster.slots.some((s) => s.personId);
   const out = roster.state === "published";
   const staged = out ? stagedChanges(roster) : 0;
-  const unsent = out && (staged > 0 || roster.needsReview.length > 0);
+  const unsent = out && waiting(roster);
   const over = open ? overFact(sql, roster, who) : undefined;
   const head = !open
     ? lineWords.closed(when(game))
@@ -386,6 +391,8 @@ function openIssues(
   const count = lines.length + waiting.length;
   const sub = !lines.length && waiting.length === 1 ? waiting[0] : undefined;
   const roster = readRoster(sql, game.id);
+  // Changes that wait are not in the channel yet, whatever stands against sending them.
+  const staged = roster?.state === "published" ? stagedChanges(roster) : 0;
   const theirs = roster?.slots.find((s) => s.personId === sub);
   const facts = sub
     ? [
@@ -423,7 +430,14 @@ function openIssues(
     partView(context, game, "lines", {
       body: [
         text(`### ${head}`),
-        text(facts.join("\n")),
+        text(
+          [
+            ...facts,
+            ...(staged
+              ? [`${textEmoji("warning")} ${lineWords.unsent(staged)}`]
+              : []),
+          ].join("\n"),
+        ),
         row([
           ...(first
             ? [
@@ -537,15 +551,15 @@ const send = (anyway: boolean) => (noLines: NoLines) =>
     const revision = argOf(context);
     // Sent already, by this press or another: the roster it was pressed on is the one that is out.
     const standing = current(context, game);
-    if (
-      standing.state === "published" &&
-      !stagedChanges(standing) &&
-      !standing.needsReview.length
-    )
+    if (standing.state === "published" && !waiting(standing))
       return { done: lineWords.same };
     // A player who is not on the league's list is asked about, though nothing stops the send.
     const sql = context.core.storage.sql;
-    if (!anyway && unlisted(sql, game.id).length) {
+    if (
+      !anyway &&
+      standing.revision === revision &&
+      unlisted(sql, game.id).length
+    ) {
       const issues = publishIssues(sql, game.id).filter(
         (issue) => issue.hard || issue.kind === "not-on-roster",
       );
