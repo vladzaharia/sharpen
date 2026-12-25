@@ -10,7 +10,8 @@ export const iceNow = Date.parse("2026-12-20T21:45:00-08:00") / 1000;
 export function icePolicy(guildId: string, teamId: string) {
   return {
     HONE_PROCESSING: "on",
-    HONE_LIVEBARN_TOKEN: "synthetic-recording",
+    HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
+    HONE_LIVEBARN_PASSWORD: "test-only-password",
     HONE_OPENAI_API_KEY: "synthetic-review",
     HONE_VIDEO_POLICY: JSON.stringify([
       {

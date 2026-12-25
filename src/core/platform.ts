@@ -162,11 +162,53 @@ export function recordPage(
   });
 }
 
-/** The last page came back: the pass is complete, and a server it did not list is removed. Only called for a whole pass. */
+/** A complete pass missing too many to believe it: who it missed, and whether an operator has said they are gone. */
+export type DepartureHold = { gen: number; ids: string[]; yes?: boolean };
+export const DEPARTURE_HOLD = "departure-hold";
+
+/** The servers a pass can find missing: those it listed or reported before it began, and not already removed. */
+export function knownServers(
+  storage: DurableObjectStorage,
+  gen: number,
+  listedBefore: readonly string[],
+) {
+  const known = new Set(listedBefore);
+  const rows = storage.sql.exec<{ guild_id: string; removed: number }>(
+    "SELECT guild_id, removed_at IS NOT NULL AS removed FROM platform_servers WHERE installed_at <= (SELECT started_at FROM platform_sync WHERE gen = ?)",
+    gen,
+  );
+  for (const row of rows)
+    if (row.removed) known.delete(row.guild_id);
+    else known.add(row.guild_id);
+  return [...known];
+}
+
+/**
+ * Which missing servers a complete pass may count as gone. A list with nobody, or without more than
+ * half of the known servers (three or more), is not believed: only those an operator confirmed go.
+ */
+export function judgeDepartures(
+  known: readonly string[],
+  listed: ReadonlySet<string>,
+  confirmed: ReadonlySet<string>,
+) {
+  const missing = known.filter((id) => !listed.has(id));
+  const asked = missing.filter((id) => !confirmed.has(id));
+  const rest = known.length - (missing.length - asked.length);
+  const doubted =
+    asked.length > 0 &&
+    (!listed.size || (asked.length >= 3 && asked.length * 2 > rest));
+  return doubted
+    ? { gone: missing.filter((id) => confirmed.has(id)), held: asked }
+    : { gone: missing, held: [] };
+}
+
+/** The last page came back: the pass is complete, and a server it did not list is removed, unless held. Only called for a whole pass. */
 export function finishGeneration(
   storage: DurableObjectStorage,
   gen: number,
   now: number,
+  held: readonly string[] = [],
 ) {
   storage.transactionSync(() => {
     storage.sql.exec(
@@ -175,11 +217,12 @@ export function finishGeneration(
       gen,
     );
     storage.sql.exec(
-      "UPDATE platform_servers SET removed_at = ?, updated_at = ? WHERE removed_at IS NULL AND COALESCE(last_seen_gen, 0) < ? AND installed_at <= (SELECT started_at FROM platform_sync WHERE gen = ?)",
+      "UPDATE platform_servers SET removed_at = ?, updated_at = ? WHERE removed_at IS NULL AND COALESCE(last_seen_gen, 0) < ? AND installed_at <= (SELECT started_at FROM platform_sync WHERE gen = ?) AND guild_id NOT IN (SELECT value FROM json_each(?))",
       now,
       now,
       gen,
       gen,
+      JSON.stringify(held),
     );
   });
 }
@@ -238,6 +281,20 @@ export function recordOperatorAction(
     return true;
   });
 }
+
+/** An operator said that these servers are gone: one row for each. */
+export const recordGone = (
+  storage: DurableObjectStorage,
+  operatorId: string,
+  ids: readonly string[],
+  now: number,
+) =>
+  storage.sql.exec(
+    "INSERT INTO platform_audit (at, operator_id, action, guild_id, detail) SELECT ?, ?, 'gone', value, NULL FROM json_each(?)",
+    now,
+    operatorId,
+    JSON.stringify(ids),
+  );
 
 /** An operator's first use of administrator access on a server: one row per operator and server, however often it is called. */
 export function recordOperatorAdmin(
@@ -494,4 +551,7 @@ export type PlatformDeletion = {
   requestedAt: number;
   /** The account is gone, so the request may be marked fulfilled. */
   removed: boolean;
+  /** Who asked, while the account is there. */
+  name: string | null;
+  avatar: string | null;
 };

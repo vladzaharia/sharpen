@@ -104,7 +104,6 @@ const rates: BudgetConfig = {
 const runtime: Runtime = {
   HONE_PROCESSING: "on",
   HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, guildId }]),
-  HONE_LIVEBARN_TOKEN: " test-only-recording ",
   HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
   HONE_LIVEBARN_PASSWORD: "test-only-password",
   HONE_OPENAI_API_KEY: "test-only-openai",
@@ -1143,7 +1142,8 @@ describe("Hone+ receipts and private media", () => {
         upgrade: false,
         openaiMicros: h.quote.openaiMicros,
         openaiKey: runtime.HONE_OPENAI_API_KEY,
-        livebarnToken: "test-only-recording",
+        livebarnEmail: runtime.HONE_LIVEBARN_EMAIL,
+        livebarnPassword: runtime.HONE_LIVEBARN_PASSWORD,
       },
     ]);
     const result = { ...complete(9), cachedClips: 40 };
@@ -1232,16 +1232,14 @@ describe("Hone+ receipts and private media", () => {
     await closed(h);
   });
 
-  it("uses the password fallback only on a funded recording and no recording credentials on a cached Deep run", async () => {
+  it("sends the recording account only on a funded recording and no recording credentials on a cached Deep run", async () => {
     const medium = await setup(request("medium"));
-    medium.host.runtime.HONE_LIVEBARN_TOKEN = " ";
     await launch(medium);
     expect(medium.posts()[0]).toMatchObject({
       recording,
       livebarnEmail: runtime.HONE_LIVEBARN_EMAIL,
       livebarnPassword: runtime.HONE_LIVEBARN_PASSWORD,
     });
-    expect(medium.posts()[0]).not.toHaveProperty("livebarnToken");
     medium.host.status = complete();
     await medium.step();
     await closed(medium);
@@ -5923,7 +5921,8 @@ describe("Open ice runner", () => {
           footageMinutes: seconds / 60,
           upgrade: false,
           openaiKey: policy.HONE_OPENAI_API_KEY,
-          livebarnToken: policy.HONE_LIVEBARN_TOKEN,
+          livebarnEmail: policy.HONE_LIVEBARN_EMAIL,
+          livebarnPassword: policy.HONE_LIVEBARN_PASSWORD,
         },
       ]);
       const key = "x".repeat(43);

@@ -816,7 +816,13 @@ describe("Discord delivery", () => {
       state.storage.kv.put("discord-hold", Date.now() + 30_000);
       return state.storage.setAlarm(Date.now());
     });
-    outbound.mockImplementation(async () => Response.json([]));
+    outbound.mockImplementation(async (input) =>
+      Response.json(
+        String(input).endsWith("/applications/@me")
+          ? { id: "100000000000000001" }
+          : [],
+      ),
+    );
     await runDurableObjectAlarm(workshop());
     expect(outbound).not.toHaveBeenCalled();
     expect(syncs).toBe(0);

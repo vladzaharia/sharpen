@@ -1,6 +1,7 @@
 import { spellingsOf } from "../people/facts";
 import { teamMembership } from "./league/matching";
 import { sheetRowOf } from "./league/sheet-key";
+import { countedLines, nightAssists } from "./night-goals";
 import { effectiveRank, type RankRoles } from "./ranks";
 import { type Reliability, reliability, seasonClause } from "./reliability";
 
@@ -109,8 +110,8 @@ const IN_GOAL =
  * that game's season. A sub who dressed is on the lines like anyone. Only a
  * started season counts. An unlinked line has a null person.
  */
-const LINES = `
-  FROM game_player_stats gps
+const linesFrom = (source: string) => `
+  FROM ${source} gps
   JOIN games g ON ${sheetRowOf("gps", "g")} AND NOT (g.archived_at IS NOT NULL AND g.game_ref LIKE 'upload:%')
   JOIN (SELECT team_id, provider, league_ref, season_ref, league_team_ref FROM team_league_links
         UNION ALL SELECT id, NULL, NULL, NULL, id FROM teams) l
@@ -121,6 +122,9 @@ const LINES = `
     ON ls.provider IS g.provider AND ls.league_ref IS g.league_ref AND ls.season_ref IS g.season_ref
   LEFT JOIN player_league_links pl ON pl.provider = gps.provider AND pl.league_ref = gps.league_ref
     AND pl.player_ref = gps.player_ref AND pl.conflict IS NULL`;
+
+/** The lines every sum reads: the sheets, and the night's goals where the league has none. */
+const linesOf = (sql: Sql) => linesFrom(countedLines(sql));
 
 type LineRow = {
   team_id: string;
@@ -174,7 +178,7 @@ function rowsOf(sql: Sql, personId: string, options: StatOptions) {
          (SELECT COUNT(*) FROM game_player_stats o WHERE o.provider = gps.provider AND o.league_ref = gps.league_ref
             AND o.game_ref = gps.game_ref AND o.league_team_ref = gps.league_team_ref AND o.goalie = 1
             AND (COALESCE(o.shots_against, 0) > 0 OR COALESCE(o.minutes, '') GLOB '*[1-9]*')) AS goalies_in_game
-       ${LINES}
+       ${linesOf(sql)}
        WHERE COALESCE(pl.person_id, gps.person_id) = ?${options.teamId ? " AND g.team_id = ?" : ""}${season}`,
       personId,
       ...(options.teamId ? [options.teamId] : []),
@@ -278,7 +282,7 @@ export function gameStats(
     .exec<SheetRow>(
       `SELECT COALESCE(pl.person_id, gps.person_id) AS person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
          gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against
-       ${LINES}
+       ${linesOf(sql)}
        WHERE g.id = ?
        ORDER BY COALESCE(gps.goals, 0) + COALESCE(gps.assists, 0) DESC, gps.sheet_name`,
       gameId,
@@ -335,7 +339,7 @@ export function personLines(sql: Sql, seasons: [string, string][]) {
     }>(
       `SELECT g.team_id, COALESCE(pl.person_id, gps.person_id) AS person_id, COUNT(*) AS games,
          COALESCE(SUM(gps.goals), 0) AS goals, COALESCE(SUM(gps.assists), 0) AS assists
-       ${LINES}
+       ${linesOf(sql)}
        JOIN (SELECT json_extract(value, '$[0]') AS team_id, json_extract(value, '$[1]') AS season FROM json_each(?)) s
          ON s.team_id = g.team_id AND (s.season = '' OR g.provider || ':' || g.league_ref || ':' || g.season_ref = s.season)
        WHERE COALESCE(pl.person_id, gps.person_id) IS NOT NULL
@@ -363,7 +367,7 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
          (SELECT COUNT(*) FROM game_player_stats o WHERE o.provider = gps.provider AND o.league_ref = gps.league_ref
             AND o.game_ref = gps.game_ref AND o.league_team_ref = gps.league_team_ref AND o.goalie = 1
             AND (COALESCE(o.shots_against, 0) > 0 OR COALESCE(o.minutes, '') GLOB '*[1-9]*')) AS goalies_in_game
-       ${LINES}
+       ${linesOf(sql)}
        WHERE g.team_id = ? AND COALESCE(pl.person_id, gps.person_id) IS NOT NULL${season}
        ORDER BY g.starts_at DESC, g.id`,
       teamId,
@@ -459,7 +463,7 @@ export function lastGames(
     }>(
       `SELECT g.id, g.team_id, g.starts_at, g.opponent, ${IN_GOAL} AS in_goal,
          gps.goals, gps.assists, gps.saves, gps.goals_against
-       ${LINES}
+       ${linesOf(sql)}
        WHERE COALESCE(pl.person_id, gps.person_id) = ?
        ${teams ? "AND g.team_id IN (SELECT value FROM json_each(?))" : ""}
        ORDER BY g.starts_at DESC, g.id LIMIT ?`,
@@ -501,7 +505,7 @@ export function gameLines(
       goals_against: number | null;
     }>(
       `SELECT g.id, ${IN_GOAL} AS in_goal, gps.goals, gps.assists, gps.pim, gps.saves, gps.goals_against
-       ${LINES}
+       ${linesOf(sql)}
        WHERE COALESCE(pl.person_id, gps.person_id) = ? AND g.id IN (${gameIds.map(() => "?").join(",")})`,
       personId,
       ...gameIds,
@@ -549,7 +553,7 @@ export function playoffGames(
   const counted = new Map<string, { goalie: boolean; roll: boolean }>();
   for (const row of sql
     .exec<{ id: string; in_goal: number }>(
-      `SELECT g.id, ${IN_GOAL} AS in_goal ${LINES} WHERE pl.person_id = ? AND ${FINAL}`,
+      `SELECT g.id, ${IN_GOAL} AS in_goal ${linesFrom("game_player_stats")} WHERE pl.person_id = ? AND ${FINAL}`,
       personId,
       ...args,
     )
@@ -614,6 +618,7 @@ export function goalAssists(sql: Sql, personId: string) {
       personId,
     )
     .toArray()
+    .concat(nightAssists(sql, personId))
     .map((row) => ({ season: row.season ?? "", personId: row.personId }));
 }
 
@@ -638,7 +643,7 @@ export function playedGames(sql: Sql, personId: string): PlayedGame[] {
       `SELECT g.starts_at, g.opponent, g.provider || ':' || g.league_ref || ':' || g.season_ref AS season_id, g.team_id,
          ${IN_GOAL} AS in_goal, gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.goals_against,
          g.goals_for AS team_for, g.goals_against AS team_against
-       ${LINES}
+       ${linesOf(sql)}
        WHERE COALESCE(pl.person_id, gps.person_id) = ?
        ORDER BY g.starts_at, g.id`,
       personId,

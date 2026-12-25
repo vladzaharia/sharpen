@@ -14,6 +14,7 @@ from processor import media
 from processor.contract import JobError
 from reviewer.contract import Record
 from vision.media import MAX_BYTES, decode, probe
+from vision.shape import Shape
 
 
 def ffmpeg(*args: str) -> bytes:
@@ -130,7 +131,7 @@ class MasterTests(unittest.TestCase):
         self.assertEqual(result["offset"], 0)
         self.assertEqual(len(compressed), 4)
         self.assertEqual(hashes(self.target, copy=True), compressed)
-        self.assertEqual(probe(0, result, panorama=True).panorama, (3840, 1920))
+        self.assertEqual(probe(0, result, panorama=True).panorama, Shape((3840, 1920)))
 
     def test_partial_uses_first_video_exposure_even_when_audio_starts_earlier(self) -> None:
         sample(self.source, "30000/1001", 120)
@@ -209,11 +210,13 @@ class MasterTests(unittest.TestCase):
             "endsAt": quote.game_end_ms // 1000,
             "downloads": 2,
             "footageMinutes": 1,
-            "livebarnToken": "fixture",
+            "livebarnEmail": "fixture",
+            "livebarnPassword": "fixture",
         }
         usage, gate = media.Usage(), Mock()
         gate.request_recording.return_value = True
         with (
+            patch.object(media, "sign_in"),
             patch.object(media, "LiveBarn") as adapter,
             patch.object(media, "MAX_BYTES", limit),
             patch.object(media, "_trim", wraps=media._trim) as trim,
@@ -249,13 +252,14 @@ class MasterTests(unittest.TestCase):
             "endsAt": start // 1000 + 5,
             "downloads": 1,
             "footageMinutes": 1,
-            "livebarnToken": "fixture",
+            "livebarnEmail": "fixture",
+            "livebarnPassword": "fixture",
         }
         raw = self.root / "raw"
         raw.mkdir()
         usage, gate = media.Usage(), Mock()
         gate.request_recording.return_value = True
-        with patch.object(media, "LiveBarn") as adapter:
+        with patch.object(media, "sign_in"), patch.object(media, "LiveBarn") as adapter:
             client = adapter.return_value
             client.quote.return_value = quote
             client.download.return_value = (recording(sample(self.source), block),)

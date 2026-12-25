@@ -215,6 +215,35 @@ export function passRule({
   return { changed, warns, least, start: Math.max(least, usual) };
 }
 
+/** What moved on under the person before the press. From the press on nothing did: a pair that
+ * is recorded is done, so its next read is expected to differ. */
+export function movedUnder({
+  sent,
+  gone,
+  reservation,
+  ring,
+  hollows,
+}: {
+  /** The record is on its way or saved. */
+  sent: boolean;
+  gone?: boolean;
+  reservation?: boolean;
+  ring?: boolean;
+  hollows?: boolean;
+}) {
+  if (sent) return undefined;
+  if (gone) return "gone";
+  if (reservation) return "reservation";
+  if (ring) return "ring";
+  return hollows ? "hollows" : undefined;
+}
+
+/** Whether a ring has less life than the pair on it takes. It can still be recorded. */
+export const runsShort = (
+  ring: { remaining: number } | undefined,
+  needed: number,
+) => !!ring && (ring.remaining <= 0 || ring.remaining < needed);
+
 /** The passes field once it is left: empty goes back to the usual count. */
 export function leftPasses(typed: string | undefined, least: number) {
   if (!typed) return undefined;

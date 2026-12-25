@@ -16,6 +16,7 @@ import {
   opponentLogoPath,
   versus,
 } from "../team/card";
+import { cardPostId } from "../team/card-post";
 import { spotLine } from "../team/dm-messages";
 import {
   type Duty,
@@ -1119,6 +1120,10 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       ? gameStats(ctx.sql, id, viewer ? { ownPim: viewer } : {})
       : null;
   const mvpId = final && !who.viewerIsSub ? mvpPerson(ctx.sql, id) : null;
+  const resultUrl =
+    final && !who.viewerIsSub && ctx.rank(row.team_id) !== null
+      ? resultMessage(ctx, id)
+      : null;
   return {
     ...gameDayFlag(ctx, [row.team_id]),
     game:
@@ -1153,6 +1158,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       !gameRowView.reconfirm &&
       runningLateOpen(row, ctx.now) &&
       gameRowView.mine?.status === "in",
+    ...(resultUrl && { resultUrl }),
     lockerRoom,
     ...(gameRowView.room && { room: gameRowView.room }),
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
@@ -1179,6 +1185,21 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
         : opponentLines(ctx, row),
     now: ctx.now,
   };
+}
+
+/** The game's message once it shows the result. It stays there after its post retires, so `active` is not asked. */
+function resultMessage(ctx: PlayerCtx, gameId: string) {
+  if (!ctx.guildId) return null;
+  const post = ctx.sql
+    .exec<{ channel_id: string; message_id: string }>(
+      `SELECT channel_id, message_id FROM posts WHERE id = ? AND message_id IS NOT NULL AND lost < 2
+       AND (published_phase LIKE 'final%' OR published_phase LIKE 'sheet%')`,
+      cardPostId(gameId),
+    )
+    .toArray()[0];
+  return post
+    ? `https://discord.com/channels/${ctx.guildId}/${post.channel_id}/${post.message_id}`
+    : null;
 }
 
 // Player app game fields

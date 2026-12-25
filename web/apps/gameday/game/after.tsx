@@ -13,7 +13,7 @@ import { sweaterNameAmong } from "../../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../../packages/ui/src/wear";
 import { goalieLine, skaterLine } from "../../../brand/game-figures";
 import { Badge } from "../../../ui";
-import { assistWords, periodWords } from "../../player/game/goals";
+import { assistWords, isTimed, periodWords } from "../../player/game/goals";
 import { useRollRows } from "../attendance";
 import { useTabLink } from "../bench";
 import type { ScreenProps } from "../frame";
@@ -61,6 +61,10 @@ export function NightBody({
   const spot = mvp && places.find(({ personId }) => personId === mvp.id);
   const line = game.myLine;
   const goals = game.goalRows ?? [];
+  const timed = isTimed(goals);
+  const missing =
+    game.nightGoals?.from === "night" &&
+    goals.length < (game.result?.goalsFor ?? 0);
   return (
     <div className="rally-game__night">
       {mvp && (
@@ -82,8 +86,8 @@ export function NightBody({
       )}
       <div className="rally-game__told">
         {goals.length > 0 && (
-          <Group name="Our goals" fact={goals.length}>
-            <RowList label="Our goals" cells={{ lead: true, fact: true }}>
+          <Group name="Our goals" fact={missing ? undefined : goals.length}>
+            <RowList label="Our goals" cells={{ lead: true, fact: timed }}>
               {goals.map((goal, at) => (
                 <ListRow
                   // biome-ignore lint/suspicious/noArrayIndexKey: two goals can read the same
@@ -91,9 +95,12 @@ export function NightBody({
                   lead={<Plate number={goal.numeral ?? null} me={goal.mine} />}
                   name={goal.scorer}
                   meta={assistWords(goal.assists) || undefined}
-                  fact={[periodWords(goal), goal.time?.replace(/^0(?=\d:)/, "")]
-                    .filter(Boolean)
-                    .join(" ")}
+                  fact={
+                    timed &&
+                    [periodWords(goal), goal.time?.replace(/^0(?=\d:)/, "")]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
                 />
               ))}
             </RowList>

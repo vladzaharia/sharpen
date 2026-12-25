@@ -141,7 +141,7 @@ class Capture:
         if (
             src.angle == "rink"
             and src.panorama
-            and src.panorama[0] == 2 * src.panorama[1]
+            and src.panorama.projected
             and self.pending[0][0] // _CELL_US not in self.unstable
             and available > 0
             and all(0 < b[0] - a[0] <= 1_500_000 for a, b in pairwise(self.pending))

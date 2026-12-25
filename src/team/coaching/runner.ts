@@ -174,12 +174,10 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
     upgrade,
   } = j.quote;
   const provider = downloads
-    ? env.HONE_LIVEBARN_TOKEN?.trim()
-      ? { livebarnToken: env.HONE_LIVEBARN_TOKEN.trim() }
-      : {
-          livebarnEmail: env.HONE_LIVEBARN_EMAIL,
-          livebarnPassword: env.HONE_LIVEBARN_PASSWORD,
-        }
+    ? {
+        livebarnEmail: env.HONE_LIVEBARN_EMAIL,
+        livebarnPassword: env.HONE_LIVEBARN_PASSWORD,
+      }
     : {};
   return {
     // A net feed at open ice follows one assigned goalie, even for a

@@ -82,6 +82,20 @@ export function movedPicture(
   );
 }
 
+/** A game that is off: cancelled, or postponed with no new day yet. */
+export function offPicture(core: Core, game: CardGame): GameSpec | undefined {
+  const spec = gamePicture(core, game);
+  if (!spec) return;
+  const off = game.status === "postponed";
+  return {
+    ...spec,
+    face: off ? "postponed" : "cancelled",
+    alt: off
+      ? `Postponed, no new day yet, ${spec.data.us.name}${spec.data.them ? ` vs ${spec.data.them.name}` : ""}`
+      : `Cancelled, ${spec.alt}`,
+  };
+}
+
 export function gamePicture(core: Core, game: CardGame): GameSpec | undefined {
   const us = teamClub(core, game.team_id);
   if (!us) return;

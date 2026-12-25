@@ -425,6 +425,10 @@ const failures = new Map([
     "invalid_video",
     "This film can’t be read. Export it as MP4 and upload it again.",
   ],
+  [
+    "too_long",
+    "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
+  ],
   ["timeout", "Analysis time ran out."],
 ]);
 const failure = (code?: string, recording = false) =>

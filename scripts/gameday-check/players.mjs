@@ -136,6 +136,7 @@ export async function run(h, size) {
   await t.context.close();
 
   await asked(h, size, serve);
+  await naming(h, size, serve);
 
   const empty = await open(size);
   await serve(empty, read([]));
@@ -219,5 +220,66 @@ async function asked({ open, shot, noOverflow, url, origin }, size, serve) {
       ["j3", true],
     ],
   );
+  await t.context.close();
+}
+
+/** A Captain turns a player's Alternate on and off; nobody else has the switch. */
+async function naming({ open, shot, url }, size, serve) {
+  const sent = [];
+  let refuse = false;
+  const held = full.map((row) => ({ ...row }));
+  const t = await open(size, (server) => {
+    server.action = (route, payload) => {
+      sent.push(payload);
+      // What the server holds, so the next read says it too.
+      if (!refuse)
+        held.find((row) => row.personId === payload.personId).rank =
+          payload.rank;
+      return route.fulfill(
+        refuse
+          ? { status: 400, json: { error: "Not on this team." } }
+          : { json: { ...payload, revision: 0 } },
+      );
+    };
+  });
+  const body = read(held);
+  const viewer = (personId) => ({ ...body.viewer, personId });
+  await serve(t, { ...body, viewer: viewer("a2") });
+  const side = (id) => t.page.goto(`${url("/team/players")}&player=${id}`);
+  const flip = t.page.getByRole("switch", { name: "Alternate" });
+  await side("a5");
+  await flip.waitFor();
+  assert.equal(await flip.isChecked(), false);
+  await shot(t, "players-naming");
+  await flip.click();
+  await t.page.getByText("Alex is an Alternate").waitFor();
+  assert.equal(await flip.isChecked(), true);
+  await t.page.getByRole("button", { name: "Undo" }).click();
+  await t.page.getByText("Alex is a Player").waitFor();
+  assert.equal(await flip.isChecked(), false);
+  assert.deepEqual(
+    sent.map(({ action, personId, rank }) => [action, personId, rank]),
+    [
+      ["alternate-set", "a5", "alternate"],
+      ["alternate-set", "a5", "player"],
+    ],
+  );
+  refuse = true;
+  await flip.click();
+  await t.page.getByText("Not on this team.").waitFor();
+  assert.equal(await flip.isChecked(), false);
+  await t.context.setOffline(true);
+  await t.page.locator('[role="switch"][disabled]').waitFor();
+  await t.context.setOffline(false);
+  // Not on themself, and not for an Alternate or a player.
+  await side("a2");
+  await t.page.getByRole("heading", { level: 2, name: /^Bob/ }).waitFor();
+  assert.equal(await flip.count(), 0);
+  for (const me of ["a4", "a1"]) {
+    await serve(t, { ...body, viewer: viewer(me) });
+    await side("a5");
+    await t.page.getByRole("heading", { level: 2, name: /^Alex/ }).waitFor();
+    assert.equal(await flip.count(), 0);
+  }
   await t.context.close();
 }

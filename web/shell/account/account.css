@@ -299,11 +299,12 @@
     .shell-account.sheet .shell-account__panel {
       --foot: calc(var(--rise) + 12px);
     }
+    /* The name has room over it, and the neckline passes under the close cross. */
     .shell-account.sheet .shell-account__you {
-      padding-top: 10px;
+      padding-top: 26px;
     }
     .shell-account.sheet .shell-account__yoke {
-      height: 80px;
+      height: 112px;
     }
     .shell-account.sheet:where([data-volume="calm"] *) {
       --layer-width: 360px;

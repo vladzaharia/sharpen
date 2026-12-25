@@ -22,6 +22,7 @@ import {
   useCreditsShown,
   useCreditTeams,
 } from "../hone/credits";
+import { PrivacyRow, usePrivacyKnown } from "../hone/privacy-ways";
 import { runKey, storedRun } from "../run";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
@@ -94,6 +95,7 @@ function Rows({ me }: { me: Read<PlayerMe> }) {
           panel="blocked"
           value={blocked ? String(blocked) : undefined}
         />
+        <PrivacyRow guild={guild} staff={false} />
         <SettingsRow
           name="Report"
           sign="complaints"
@@ -228,6 +230,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
     (asked === "trips" && !phone) ||
     (/^(sub-requests|reminders)$/.test(asked) && !!me?.personId && !me.prefs);
   const name = isPanel(asked) && !none ? asked : "settings";
+  const privacyKnown = usePrivacyKnown(guild, false, name === "settings");
   // The Credits row stands among the others: all are drawn once its balances answered.
   const known = useCreditsKnown(
     { surface: "player", personId: me?.personId ?? undefined, guild },
@@ -238,7 +241,8 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
   const credits = name === "credits";
   const waits =
     (read.isPending && !read.isPaused) ||
-    (!!me && !known && (credits || name === "settings"));
+    (!!me && !known && (credits || name === "settings")) ||
+    !privacyKnown;
   // Credits have a frame of their own once they are read.
   const Body = credits && me && !waits ? Fragment : PanelBody;
   const holds = Body === PanelBody && (waits || !me) ? { holds: name } : {};

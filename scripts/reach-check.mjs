@@ -14,8 +14,10 @@ import {
   PINNED_NOW,
   viewer,
 } from "./empty-team-fixture.mjs";
+import { awayGame, jerseys } from "./hone-desk-fixture.mjs";
 import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { planRead } from "./hone-plan-read.mjs";
+import { honePrivacy } from "./hone-privacy-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
@@ -55,6 +57,7 @@ const stride = [
   "/games?segment=leaders",
   "/sharpening",
   "/rules",
+  "/rules?topic=signals",
   "/blocked",
   "/settings",
   "/hone",
@@ -64,6 +67,7 @@ const stride = [
   "/hone?section=scrimmages",
   "/hone?section=watch",
   "/hone?section=ice",
+  "/hone?section=privacy",
   "/players/p1",
   "/me",
   // What opens beside Next.
@@ -75,6 +79,7 @@ const rally = [
   "",
   "/team/calendar",
   "/team/rules",
+  "/team/rules?topic=signals",
   "/team/players",
   "/team/subs",
   "/team/blocked",
@@ -88,6 +93,8 @@ const rally = [
   "/team/hone?section=scrimmages",
   "/team/hone?section=watch",
   "/team/hone?section=ice",
+  "/team/hone?section=video",
+  "/team/hone?section=privacy",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
 const home = ["/apps", "/apps/me", "/apps?side=account"].map((path) => ({
   app: "home",
@@ -298,12 +305,43 @@ function blocked() {
     }
     return false;
   };
-  // A field cut on the slant takes the corner of its line away: what lies above shows there and is
-  // meant to be pressed. A control that is only covered is still listed among what is at the point.
+  /** Whether a point lies in the corner that a rounded box takes away from what it holds. */
+  const outOfRound = (node, x, y) => {
+    const style = getComputedStyle(node);
+    if (style.overflowX === "visible") return false;
+    const box = node.getBoundingClientRect();
+    const [left, top] = [
+      x - box.left < box.right - x,
+      y - box.top < box.bottom - y,
+    ];
+    const corner =
+      style[
+        `border${top ? "Top" : "Bottom"}${left ? "Left" : "Right"}Radius`
+      ].split(" ");
+    const radius = Math.min(
+      Number.parseFloat(corner[0]) || 0,
+      box.width / 2,
+      box.height / 2,
+    );
+    const across = radius - (left ? x - box.left : box.right - x);
+    const down = radius - (top ? y - box.top : box.bottom - y);
+    // The curve that cuts is the inner one, inside the line around the box.
+    const line = Number.parseFloat(style.borderTopWidth) || 0;
+    return (
+      across > 0 && down > 0 && Math.hypot(across, down) > radius - line - 1
+    );
+  };
+  // A field cut on the slant or rounded takes the corner of its line away: what lies above shows
+  // there and is meant to be pressed. A control that is only covered is still listed among what is
+  // at the point.
   const cutAway = (el, x, y) => {
     if (document.elementsFromPoint(x, y).includes(el)) return false;
     for (let node = el.parentElement; node; node = node.parentElement)
-      if (getComputedStyle(node).clipPath.startsWith("polygon")) return true;
+      if (
+        getComputedStyle(node).clipPath.startsWith("polygon") ||
+        outOfRound(node, x, y)
+      )
+        return true;
     return false;
   };
   /** How far a control falls for each pixel to the right, by the skews of all that it stands in. */
@@ -416,8 +454,12 @@ function blocked() {
   // From 1100px the main area scrolls, so the document stays as wide as the window whatever it holds.
   for (const main of document.querySelectorAll("main")) {
     const over = main.scrollWidth - main.clientWidth;
-    if (main.checkVisibility() && main.clientWidth && over > 1)
-      found.push(`main is ${over}px wider than itself`);
+    if (!main.checkVisibility() || !main.clientWidth || over <= 1) continue;
+    const far = (node) => node.getBoundingClientRect().right;
+    const widest = [...main.querySelectorAll("*")]
+      .filter((node) => node.checkVisibility())
+      .reduce((a, b) => (far(b) > far(a) ? b : a));
+    found.push(`main is ${over}px wider than itself, by ${name(widest)}`);
   }
   return { found, untested };
 }
@@ -527,6 +569,24 @@ async function visit(
   else if (app === "grind") await grindReads(page);
   else
     await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
+  // The film desk reads its own games: none, or the one.
+  await page.route(`${origin}/api/gameday/hone/video?**`, (route) =>
+    route.fulfill({
+      json: {
+        teamId: new URL(route.request().url()).searchParams.get("team"),
+        month: new Date(PINNED_NOW * 1000).toISOString().slice(0, 7),
+        enabled: true,
+        used: { downloads: 0, downloadMinutes: 0, footageMinutes: 0 },
+        remaining: null,
+        livebarn: true,
+        upload: true,
+        colors: jerseys,
+        teams: [],
+        games: ahead ? [awayGame] : [],
+        jobs: [],
+      },
+    }),
+  );
   // Over the empty team's own answer: a plan and what was shared, or neither.
   if (plan)
     await page.route(
@@ -591,6 +651,9 @@ async function visit(
           },
         }),
     );
+  await page.route(`${origin}/api/*/hone/privacy**`, (route) =>
+    route.fulfill({ json: honePrivacy }),
+  );
   if (ice) {
     const { catalog } = iceCatalog();
     const read = `/api/${app === "rally" ? "gameday" : "player"}/hone/ice`;

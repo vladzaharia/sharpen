@@ -8,6 +8,7 @@ import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData, mockHone } from "./hone-browser-fixture.mjs";
 import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { planRead } from "./hone-plan-read.mjs";
+import { honePrivacy } from "./hone-privacy-fixture.mjs";
 import { sessions } from "./hone-replay-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
@@ -233,6 +234,9 @@ const stridePages = [
   }),
   stride("training", "/hone"),
   stride("Hone+", "/hone", { mock: rostered("plus"), edit: { hone: "plus" } }),
+  stride("Hone+ privacy", "/hone?section=privacy", {
+    edit: { "/api/player/hone/privacy": () => honePrivacy },
+  }),
   stride("open ice", "/hone?section=ice", {
     mock: rostered("plus"),
     edit: {
@@ -272,6 +276,7 @@ const stridePages = [
   }),
   stride("settings", "/settings", { mock: { meFields: {} } }),
   stride("rules", "/rules"),
+  stride("signals", "/rules?topic=signals"),
   stride("blocked people", "/blocked", { edit: blocks }),
   stride("next, worn Holidays", "", { wear: "holidays" }),
   stride("season goals", "/profile?team=t1&view=goals", {

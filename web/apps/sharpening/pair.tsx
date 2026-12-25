@@ -14,7 +14,7 @@ import { type Attempt, type PairSet, walkedOf } from "./jobs";
 import { PairPage, saidOf, type Ways } from "./pair-page";
 import { Said } from "./pair-parts";
 import { usePairWays } from "./pair-ways";
-import type { Trouble } from "./pair-work";
+import { type Trouble, unreadPair } from "./pair-work";
 import { useWorkProfile } from "./player-query";
 import { CorrectTask, type Receipt, ReceiptTask } from "./receipt";
 import { GrindPlans } from "./work-tours";
@@ -94,7 +94,10 @@ export function PairWork({
         {/* Refused or unread: nothing of the bench underneath is offered over it. */}
         {(denied || read.error) && <GrindPlans />}
         {denied ? null : read.error ? (
-          <Failure error={read.error} retry={() => void read.refetch()} />
+          <Failure
+            error={unreadPair(read.error)}
+            retry={() => void read.refetch()}
+          />
         ) : (
           <Pending />
         )}

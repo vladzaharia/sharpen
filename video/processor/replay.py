@@ -77,6 +77,7 @@ def _encode(folder: Path, index: int, parts: list[Part], rate: int, timeout: int
     _local(
         [
             *_FFMPEG,
+            *source.local,
             "-v",
             "error",
             *seek_args,

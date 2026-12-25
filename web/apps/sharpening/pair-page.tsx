@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useSearch } from "@tanstack/react-router";
 import {
   CalendarClock,
+  CircleSlash,
   Clock3,
   ExternalLink,
   History,
@@ -10,7 +11,6 @@ import {
   UserMinus,
   UserPlus,
   UserRound,
-  X,
 } from "lucide-react";
 import { type Ref, useState } from "react";
 import {
@@ -27,10 +27,9 @@ import { awayZone, clock } from "../../../src/core/game-clock";
 import { clubCrest } from "../../brand";
 import type { EventRoster, ProfileContext } from "../../client";
 import { Ring as Drawn } from "../../hollows/ring";
-import { HollowConfirmation } from "../../sharpening";
 import { type Leaving, Task } from "../../shell/side";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { inches } from "./bench/art";
+import { inches, sharpenedAt } from "./bench/art";
 import { useNeedsSignal } from "./bench/context";
 import { Jot } from "./bench/jot";
 import { Way } from "./bench/sessions";
@@ -137,9 +136,7 @@ export function PairPage({
       ),
   });
   const noSignal = useNeedsSignal("Recording a pair needs a signal");
-  const [layer, setLayer] = useState<
-    "history" | "skip" | "remove" | "changed"
-  >();
+  const [layer, setLayer] = useState<"history" | "skip" | "remove">();
   const [removing, setRemoving] = useState(false);
   const { profile, hollows } = context;
   const { trouble, busy, locked, booking, pair, at, known } = work;
@@ -152,8 +149,6 @@ export function PairPage({
       ? ` ${awayZone(seconds, zone, Temporal.Now.timeZoneId())}`
       : "");
   const asked = !work.edited && known && !trouble;
-  const finish = () =>
-    work.changed ? setLayer("changed") : work.record(false);
   return (
     <Task
       title={name}
@@ -176,11 +171,11 @@ export function PairPage({
             busy={busy}
             blocked={noSignal}
             onBack={onClose}
-            label="Sharpened"
+            label={sharpenedAt(draft.hollow, work.asked)}
             wide
             tour="grind-complete"
             disabled={locked || !work.valid || !ready || !work.hollow}
-            onPress={finish}
+            onPress={() => work.record(false)}
           />
         </>
       }
@@ -269,7 +264,7 @@ export function PairPage({
         </Way>
         {booking && (
           <Action
-            sign={<X aria-hidden />}
+            sign={<CircleSlash aria-hidden />}
             data-tour="grind-outcome"
             disabled={locked || !!noSignal}
             onClick={() => setLayer("skip")}
@@ -346,21 +341,6 @@ export function PairPage({
               setRemoving(false);
               setLayer(undefined);
             });
-          }}
-          onClose={() => setLayer(undefined)}
-        />
-      )}
-      {layer === "changed" && (
-        <HollowConfirmation
-          name={name}
-          booked={booking?.hollow_id ?? work.holes.current}
-          actual={work.hollow}
-          passes={work.passes}
-          busy={busy}
-          error={null}
-          onConfirm={() => {
-            setLayer(undefined);
-            work.record(false);
           }}
           onClose={() => setLayer(undefined)}
         />

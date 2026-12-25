@@ -104,6 +104,13 @@ const ROWS: Spec[] = [
   { table: "availability", column: "person_id", key: ["game_id"] },
   { table: "availability_log", column: "person_id", key: ["id"] },
   { table: "time_away", column: "person_id", key: ["id"] },
+  { table: "captain_lists", column: "person_id", key: ["id"] },
+  { table: "clip_sends", column: "person_id", key: ["team_id", "clip_id"] },
+  {
+    table: "clip_sends",
+    column: "sender_person",
+    key: ["team_id", "person_id", "clip_id"],
+  },
   { table: "nudges", column: "person_id", key: ["game_id", "at"] },
   // A queued manual nudge must still have the same sender at delivery.
   {
@@ -230,6 +237,18 @@ const ROWS: Spec[] = [
     remap: true,
   },
   { table: "player_prefs", column: "person_id", key: [] },
+  ...["scorer_id", "assist1_id", "assist2_id"].map((column) => ({
+    table: "night_goals",
+    column,
+    key: ["game_id", "seq"],
+    remap: true,
+  })),
+  {
+    table: "hone_privacy_seen",
+    column: "person_id",
+    key: [],
+    newest: "version",
+  },
   {
     table: "attendance",
     column: "person_id",
@@ -268,6 +287,7 @@ const KINDS = [
   ["penalties", "penalty", "penalties"],
   ["sheetLines", "game sheet line", "game sheet lines"],
   ["approvals", "approval", "approvals"],
+  ["goals", "goal", "goals"],
   ["exemptions", "exemption", "exemptions"],
   ["alerts", "alert", "alerts"],
   ["film", "film review", "film reviews"],
@@ -305,6 +325,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   hone_numbers: "film",
   attendance: "attendance",
   game_awards: "awards",
+  night_goals: "goals",
   duty_optins: "duties",
   game_duties: "duties",
   team_subs: "subs",
@@ -315,6 +336,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   join_requests: "joins",
   person_phones: "phones",
   player_prefs: "prefs",
+  hone_privacy_seen: "prefs",
 };
 /** "1 answer and 2 lineup spots were not restored." */
 export function notRestoredMessage(lost: Record<string, number>) {

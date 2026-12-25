@@ -1,6 +1,6 @@
 // One pair, from its label to its receipt: how it is opened, what is counted, refused and asked.
-// Kept elsewhere: a lost record tried again with the same request, a changed hollow asked about,
-// and a moved reservation are in scan-browser-check; the draft shared with the bench is in
+// Kept elsewhere: a lost record tried again with the same request, a corrected
+// hollow asked about, and a moved reservation are in scan-browser-check; the draft shared with the bench is in
 // grind-bench-check; the ring's own ledger is in grind-stock-check.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -460,17 +460,9 @@ const checks = {
     await t.pick(pair, /^5\/8/);
     assert.equal(await t.passes(pair).inputValue(), "10");
     await t.passes(pair).fill("13");
-    await t.click("Sharpened", pair);
-    // Another hollow than the one booked is asked about first. Back writes nothing.
-    const asked = t
-      .by("alertdialog", "Hollow changed")
-      .or(t.by("dialog", "Hollow changed"));
-    await t.click("Back", asked);
-    await asked.waitFor({ state: "hidden" });
-    assert.equal(t.state.sent.length, 0);
-    assert.equal(await t.passes(pair).inputValue(), "13");
-    await t.click("Sharpened", pair);
-    await t.click(/^Confirm .+″$/, asked);
+    // Another hollow than the one booked is named on the button, which records at once.
+    assert.equal(await t.by("button", "Sharpened", pair).count(), 0);
+    await t.click("Sharpened at 5/8″", pair);
     await pair.waitFor({ state: "hidden" });
     const [sent] = t.state.sent;
     // The server is told what the sharpener saw, so that it can refuse what has moved.
@@ -793,16 +785,15 @@ const checks = {
       assert.equal(await t.passes(pair).count(), 1);
       assert.equal(await t.passes(pair).inputValue(), "13");
     }
-    // An open question stays open too.
+    // Another hollow stays on the button too.
     await t.pick(pair, /^5\/8/);
     await t.passes(pair).fill("13");
-    await t.click("Sharpened", pair);
-    const confirm = t.by("button", /^Confirm .+″$/);
-    await confirm.waitFor();
+    const main = t.by("button", "Sharpened at 5/8″", pair);
+    await main.waitFor();
     await size(other);
-    await confirm.waitFor();
-    assert.equal(await confirm.count(), 1);
-    await confirm.click();
+    await main.waitFor();
+    assert.equal(await main.count(), 1);
+    await main.click();
     await pair.waitFor({ state: "hidden" });
     assert.equal(t.state.sent[0].cyclesPerBlade, 13);
   },
@@ -861,12 +852,9 @@ const checks = {
     const pair = await t.over("sam");
     await t.pick(pair, /^5\/8/);
     await t.passes(pair).fill("13");
-    await t.click("Sharpened", pair);
     const release = t.hold();
-    const confirm = t.by("button", /^Confirm .+″$/);
-    await confirm.waitFor();
     const reached = t.page.waitForRequest("**/api/profile-action**");
-    await confirm.evaluate((button) => {
+    await t.by("button", "Sharpened at 5/8″", pair).evaluate((button) => {
       button.click();
       button.click();
     });
@@ -886,18 +874,20 @@ const checks = {
     await pair.waitFor({ state: "hidden" });
     assert.equal(t.state.sent.length, 1);
   },
-  async "a second press without a question sends nothing more"(t) {
-    const pair = await t.over("priya");
-    const release = t.hold();
-    const reached = t.page.waitForRequest("**/api/profile-action**");
-    await t.by("button", "Sharpened", pair).evaluate((button) => {
-      button.click();
-      button.click();
-    });
-    await reached;
-    release();
-    await pair.waitFor({ state: "hidden" });
-    assert.equal(t.state.sent.length, 1);
+  async "a ring that runs short is said as on the bench"(t) {
+    t.state.remaining = 20;
+    // Whoever may replace the ring is known from here.
+    await t.page.route("**/api/dashboard?*", (route) =>
+      route.fulfill({ json: fixture }),
+    );
+    await t.page.reload();
+    const pair = await t.over("sam");
+    await t.passes(pair).fill("13");
+    await pair.getByText("20 cycles left, 26 needed").waitFor();
+    await t.by("button", "Replace ring", pair).waitFor();
+    await t.passes(pair).fill("10");
+    await pair.getByText("0 left after").waitFor();
+    assert.equal(await t.by("button", "Replace ring", pair).count(), 0);
   },
   async "a second press on the bench sends nothing more"(t) {
     await t.go("/apps/sharpening", { event: t.session.id });

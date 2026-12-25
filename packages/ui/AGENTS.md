@@ -25,7 +25,7 @@ Find a component in the directory or the package’s `llms.txt`. Open Source or 
 - Use `Form` with a `Field` around each native control. Use `Options` for a native select and `SelectField` for custom option content. Keep the last confirmed value of a `Choice` separate from a pending one. Give a control that cannot be used now its reason in `blocked`.
 - `Empty` is one line that states the fact, with an action the reader can take.
 - `Pending` is for a first load only: a running line at the place of the first row. A page without a heading yet takes `page` and `name`, the name of the place, and stands where its poster or heading will. It never promises rows, holds the page back or covers content that is already shown.
-- `Failure` stands above the content and never replaces it. Pass `since` when the content is older and `retry` to read again.
+- `Failure` stands above the content and never replaces it. Pass `since` when the content is older and `retry` to read again. Only when nothing of a page could be read, pass `poster` (with one drawing as `art`).
 - Show failures with a recovery action. Reuse a toast scope for a request and its retry. Preserve focus on dismissal and put the safe action first in destructive confirmations.
 - Keep jersey numbers as strings so `0` and `00` stay distinct. Pass a six-digit hex color to `palette` and apply the whole returned set of properties to the document root so portalled overlays inherit the same palette.
 - Attach `useChangeMotion` to the changed detail. Keep controls stationary and respect reduced motion and forced colors.

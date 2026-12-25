@@ -18,6 +18,7 @@ from vision.jersey import palette
 from vision.media import Image, Record, decode, probe
 from vision.panorama import players, project
 from vision.tracking import Tracker
+from vision.shape import Shape
 
 Tick = tuple[int, float, list[list[int]], bool]
 
@@ -96,9 +97,9 @@ class PanoramaTests(unittest.TestCase):
     def observe(self, index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
         self.ticks.append((index, at, tracks, cut))
 
-    def test_exact_aspect_before_scaling_and_rink_only(self) -> None:
-        # An ordinary feed can round to exactly 1280x640 after downscaling.
-        near = _movie(self.root / "near.mp4", size="1282:642", count=8)
+    def test_wide_enough_before_scaling_and_rink_only(self) -> None:
+        # Marked, but no wider than any phone films.
+        near = _movie(self.root / "near.mp4", size="1280:720", count=8)
         rear = _movie(self.root / "rear.mp4", size="640:320", count=8)
         rear["angle"] = "goalie"
         for source in (near, rear):
@@ -113,7 +114,7 @@ class PanoramaTests(unittest.TestCase):
     def test_native_thirty_hz_only_pipes_selected_exposures_with_real_pts(self) -> None:
         item = _movie(self.root / "pano.mp4", count=14, rate=30, size="3840:1920")
         src = probe(0, item, panorama=True)
-        self.assertEqual(src.panorama, (3840, 1920))
+        self.assertEqual(src.panorama, Shape((3840, 1920)))
         self.assertEqual((src.width, src.height), (1280, 640))
         times = []
         for pts, frame in decode(src):

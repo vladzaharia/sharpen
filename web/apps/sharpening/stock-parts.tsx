@@ -17,8 +17,11 @@ import { Ring as Drawn } from "../../hollows/ring";
 import { FrameContext } from "../../shell/frame";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
+import { Styles } from "../../shell/styles";
 import { Failure, PageHeading } from "../../ui";
 import { Alert } from "./alert";
+import { Skate } from "./bench/art";
+import bench from "./bench.css?url";
 import { life, type Ring } from "./stock";
 
 /** Says above a page that its last read did not arrive. */
@@ -285,9 +288,32 @@ export function Refusal({ children }: { children: ReactNode }) {
   );
 }
 
-/** A page that could not be read. */
-export function Unread({ said, retry }: { said: string; retry: () => void }) {
-  return <Failure error={new Error(said)} retry={retry} />;
+/** What could not be read. With `page` nothing of the page stands, and it says
+ * so the way the bench does. */
+export function Unread({
+  said,
+  retry,
+  page,
+}: {
+  said: string;
+  retry: () => void;
+  page?: boolean;
+}) {
+  return (
+    <Failure
+      error={new Error(said)}
+      retry={retry}
+      poster={page}
+      art={
+        page && (
+          <>
+            <Styles href={bench} />
+            <Skate />
+          </>
+        )
+      }
+    />
+  );
 }
 
 export const reserved = (count: number) => `${count} reserved`;

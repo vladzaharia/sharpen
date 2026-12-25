@@ -215,6 +215,7 @@ export const mainPlace = (page) =>
  * @param {import("playwright-core").Page} page @param {string} state */
 export async function reached(page, state) {
   const size = page.viewportSize();
+  const place = await mainPlace(page);
   await page.setViewportSize({ width: 360, height: 640 });
   const covered = await page.evaluate(() =>
     [
@@ -236,4 +237,18 @@ export async function reached(page, state) {
   assert.deepEqual(covered, [], `${state}: a control is covered`);
   assert.equal(await page.locator(".hone-workout__main .button").count(), 1);
   if (size) await page.setViewportSize(size);
+  // The page is drawn wide again a moment after the window is.
+  await page.waitForFunction(
+    ([x, y]) => {
+      const box = document
+        .querySelector(".hone-workout__main .button")
+        ?.getBoundingClientRect();
+      return (
+        !!box &&
+        Math.abs(box.x + scrollX - x) <= 1 &&
+        Math.abs(box.y + scrollY - y) <= 1
+      );
+    },
+    [place[0], place[1]],
+  );
 }

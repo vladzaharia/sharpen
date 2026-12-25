@@ -151,12 +151,6 @@
       content: "";
     }
   }
-  @media (min-width: 1100px) {
-    /* The header's corner stands over the end of the band. */
-    .grind-reports__export {
-      padding-inline-end: 120px;
-    }
-  }
 
   /* Front Office: the same report at its calm size. */
   .grind-reports[data-quiet] .grind-reports__sum {

@@ -1,4 +1,4 @@
-/* Front Office: the chosen rinks on the map, or by region where there is no map. */
+/* Front Office: the chosen rinks on the map. */
 @layer screens {
   .office-area-map > svg {
     display: block;
@@ -29,42 +29,5 @@
   }
   .office-area-map g[data-on] text {
     fill: var(--on-accent);
-  }
-  .office-area-map__regions {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .office-area-map__regions > li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 7px 12px;
-    padding-block: 11px;
-    border-block-end: 1px solid var(--rule);
-    color: var(--muted);
-    font-weight: 600;
-  }
-  .office-area-map__regions > li[data-on] {
-    color: var(--snow);
-  }
-  .office-area-map__dots {
-    display: flex;
-    grid-column: 1 / -1;
-    gap: 4px;
-  }
-  .office-area-map__dots > i {
-    flex: 0 1 34px;
-    block-size: 10px;
-    border-radius: 2px;
-    background: var(--raised);
-    transition: background-color 160ms;
-  }
-  .office-area-map__dots > i[data-on] {
-    background: var(--accent);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .office-area-map__dots > i {
-      transition: none;
-    }
   }
 }

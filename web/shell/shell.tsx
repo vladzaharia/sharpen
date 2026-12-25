@@ -41,6 +41,7 @@ import { SignTeams } from "./sign";
 import { type Signal, SignalStrip } from "./signal";
 import { type Field, type Stage, StageContext, tally } from "./stage";
 import { useArrivals, useMedia, useStrip, useStripRoom } from "./standing";
+import { nameTab } from "./tab";
 import { UpdateBy } from "./update-by";
 
 export type ShellProps = {
@@ -179,7 +180,7 @@ export function Shell({
   const arrivals = useArrivals(root, main, () => setSaid(""), setSaid);
   const name = useCallback(
     (title: string) => {
-      document.title = `${title} · ${APP_NAMES[app]}`;
+      nameTab(`${title} · ${APP_NAMES[app]}`);
     },
     [app],
   );

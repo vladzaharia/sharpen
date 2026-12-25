@@ -4,24 +4,8 @@
     container: promo / inline-size;
     min-width: 0;
   }
-  .promotion-page__head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 20px;
-  }
-  .promotion-page__head > :last-child {
-    --band-min: 0px;
-    min-width: 0;
-    margin: 0;
-  }
-  .promotion-page__head .ui-band__field {
-    padding-block: 0;
-  }
   .promotion-page h2 {
     margin: 0 0 14px;
-    font-size: var(--t-lead);
-    font-weight: 700;
   }
 
   .promotion-page__shelves {

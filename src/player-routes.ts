@@ -1,7 +1,11 @@
 import { authenticate } from "./auth";
 import type { Env } from "./env";
-import type { PlayerView } from "./player/views";
+import { calendarFile } from "./player/calendar-file";
+import type { PlayerGames, PlayerView } from "./player/views";
 import { sessionWorkshop } from "./review/access";
+
+/** The person's games ahead as a file for their own calendar: the games read, drawn differently. */
+const CALENDAR = "/api/player/calendar.ics";
 
 const jsonError = (error: string, status = 400, code?: string) =>
   Response.json({ error, code }, { status });
@@ -9,7 +13,8 @@ const jsonError = (error: string, status = 400, code?: string) =>
 /** Which read a path asks for, and the id in it. */
 function readOf(path: string): { view: PlayerView; id?: string } | null {
   if (path === "/api/player") return { view: "home" };
-  if (path === "/api/player/games") return { view: "games" };
+  if (path === "/api/player/games" || path === CALENDAR)
+    return { view: "games" };
   if (path === "/api/player/me") return { view: "me" };
   if (path === "/api/player/ice") return { view: "ice" };
   if (path === "/api/player/schedule") return { view: "schedule" };
@@ -40,8 +45,10 @@ export async function playerRoute(
   const { actor, csrf, guildId } = auth;
   const workshop = sessionWorkshop(env, auth.session, guildId);
   await workshop.bootstrap(guildId);
+  const file = url.pathname === CALENDAR;
   const params: Record<string, string> = {};
-  for (const [key, value] of url.searchParams)
+  // The file is always everything ahead: no filter of the query reaches its read.
+  for (const [key, value] of file ? [] : url.searchParams)
     if (key !== "guild" && key !== "id") params[key] = value;
   if (read.id !== undefined) params.id = read.id;
   // Skates and ice need no team. A refusal the Workshop throws has no code, so the rest ask first.
@@ -57,6 +64,17 @@ export async function playerRoute(
       "Not found.",
       404,
       read.view === "game" ? "unknown-game" : undefined,
+    );
+  if (file)
+    return new Response(
+      calendarFile(view as PlayerGames, { guildId, origin: url.origin }),
+      {
+        headers: {
+          "Content-Type": "text/calendar; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="games.ics"',
+          "Cache-Control": "private, no-store",
+        },
+      },
     );
   return Response.json({ ...view, csrf, guildId });
 }

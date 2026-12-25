@@ -17,7 +17,12 @@ import {
   Snowflake,
 } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
-import { hourName, MODULE_NAMES, WEEKDAY_NAMES } from "../../../../src/copy";
+import {
+  ACCESS_ERRORS,
+  hourName,
+  MODULE_NAMES,
+  WEEKDAY_NAMES,
+} from "../../../../src/copy";
 import {
   MODULES,
   type ModuleId,
@@ -120,6 +125,16 @@ export function SetupPage() {
       </Deck>
     </SetupPlace>
   );
+  // The three pages on which nobody can go on are one form.
+  if (query.error?.message === ACCESS_ERRORS.membership)
+    return (
+      <Halt
+        title="We couldn’t check your Discord access"
+        retry={retry}
+        busy={query.isFetching}
+        unknown
+      />
+    );
   if (!query.data) return failure;
   const blocked = query.error ? (
     failure

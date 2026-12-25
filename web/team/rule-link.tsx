@@ -19,6 +19,8 @@ export function useRuleLink() {
   const topic = target
     ? ""
     : (RULE_TOPICS.find((t) => t === search.topic) ?? "");
+  /** The page of the referee's signals stands where a topic would. */
+  const signals = !target && search.topic === "signals";
   const set = search.set ?? "";
   function select(next: { text?: string; topic?: string; set?: string }) {
     if (!isCurrent()) return;
@@ -31,7 +33,7 @@ export function useRuleLink() {
         rule: undefined,
         set: (next.set ?? set) || undefined,
         q: (next.text ?? text) || undefined,
-        topic: (next.topic ?? topic) || undefined,
+        topic: (next.topic ?? (signals ? "signals" : topic)) || undefined,
       },
       // Preserve the private caller for the in-app return link.
       state: true,
@@ -42,6 +44,7 @@ export function useRuleLink() {
     target,
     text,
     topic,
+    signals,
     set,
     asked: target ? "" : query.value.trim(),
     select,

@@ -42,14 +42,17 @@ import { accessRefused } from "../../../query-client";
 import { Task } from "../../../shell/side";
 import { Sign } from "../../../shell/sign";
 import { STATUS } from "../../../ui";
-import { lately } from "./days";
+import { EmptyPage } from "../states";
+import { inside, lately } from "./days";
 import { FilmReview } from "./film";
-import { CopyRow, Facts, Refreshable, Screen, useGo } from "./parts";
+import { CopyRow, Facts, Screen, useGo } from "./parts";
 
 type Servers = {
   csrf: string;
   servers: PlatformServer[];
   next: string | null;
+  /** Servers the last pass of Discord's list could not account for. */
+  held?: { gen: number; missing: number } | null;
 };
 type Detail = {
   csrf: string;
@@ -86,30 +89,46 @@ const detailQuery = (id: string) => ({
 
 const moduleName = (id: string) =>
   (MODULE_NAMES as Record<string, string>)[id] ?? "Unknown module";
+const named = new Intl.ListFormat("en-US");
 const nameOf = (server: PlatformServer) => server.name ?? server.id;
 
-/** The same exceptions drive the directory filter and each server's Problems. */
+/** What is wrong with a server, all of it, in the words of its row and of its side. */
 function problems(summary: PlatformSummary | null) {
-  const found: { label: string; tone: string }[] = [];
-  if (summary?.modulesBroken.length) found.push(STATUS["module-broken"]);
-  if (summary?.failedPosts)
-    found.push({
-      label: counted(summary.failedPosts, "failed post"),
-      tone: STATUS["post-failed"].tone,
-    });
-  if (summary?.cantPost) found.push(STATUS["cant-post"]);
-  if (summary?.missingSlots)
-    found.push({
-      label: "Missing channels or roles",
-      tone: STATUS.missing.tone,
-    });
-  if (summary?.noticesRetrying)
-    found.push({
-      label: `${counted(summary.noticesRetrying, "notice")} retrying`,
-      tone: STATUS.retrying.tone,
-    });
-  return found;
+  if (!summary) return [];
+  const { failedPosts, cantPost, missingSlots, noticesRetrying } = summary;
+  const broken = summary.modulesBroken.map(moduleName);
+  return [
+    failedPosts > 0 && {
+      key: "retry/posts" as const,
+      label: counted(failedPosts, "failed post"),
+      tone: "error" as const,
+    },
+    noticesRetrying > 0 && {
+      key: "retry/notices" as const,
+      label: `${counted(noticesRetrying, "notice")} retrying`,
+      tone: "warning" as const,
+    },
+    cantPost > 0 && {
+      key: "post" as const,
+      label: `Can’t post in ${counted(cantPost, "channel")}`,
+      tone: "warning" as const,
+    },
+    missingSlots > 0 && {
+      key: "missing" as const,
+      label:
+        missingSlots === 1
+          ? "1 missing channel or role"
+          : `${missingSlots} missing channels or roles`,
+      tone: "warning" as const,
+    },
+    broken.length > 0 && {
+      key: "broken" as const,
+      label: `${named.format(broken)} ${broken.length === 1 ? "is" : "are"} broken`,
+      tone: "error" as const,
+    },
+  ].filter((item) => !!item);
 }
+const pausedSince = (at: number) => `Paused since ${inside(lately(at))}`;
 
 type Step = "suspend" | "resume" | "remove";
 type Retry = "retry/posts" | "retry/notices";
@@ -306,11 +325,10 @@ function Problem({
     : summary?.noticesRetrying
       ? "retry/notices"
       : undefined;
-  const [fault, ...rest] = problems(summary);
   const said = [
-    paused ? `Paused since ${lately(server.suspendedAt ?? 0)}` : undefined,
-    fault && `${fault.label}${rest.length > 0 ? ` +${rest.length}` : ""}`,
-  ].filter(Boolean);
+    ...(server.suspendedAt === null ? [] : [pausedSince(server.suspendedAt)]),
+    ...problems(summary).map((item) => item.label),
+  ];
   if (!said.length)
     return teams ? <span className="platform-phone">{teams}</span> : null;
   return (
@@ -322,13 +340,9 @@ function Problem({
       onKeyDown={(event) => event.stopPropagation()}
     >
       <span className="platform-problem">
-        {/* The fault is one piece of text, apart from what only a phone adds. */}
-        <span>
-          {write.error && write.variables?.action.startsWith("retry/")
-            ? write.error.message
-            : said.join(". ")}
-        </span>
-        {teams && <span className="platform-phone"> · {teams}</span>}
+        {write.error && write.variables?.action.startsWith("retry/")
+          ? write.error.message
+          : said.join(". ")}
       </span>
       {paused ? (
         <Button
@@ -384,6 +398,36 @@ const needs = (server: PlatformServer) =>
   (server.suspendedAt !== null || problems(server.summary).length > 0);
 
 const normalized = (value: string) => value.normalize("NFKC").toLowerCase();
+
+/** Too many servers gone from Discord's list at once: an operator says whether to believe it. */
+function Missing({
+  held,
+  csrf,
+}: {
+  held: NonNullable<Servers["held"]>;
+  csrf: string;
+}) {
+  const client = useQueryClient();
+  const confirm = useMutation({
+    mutationFn: () =>
+      post<unknown>("/api/platform/gone", "", csrf, { gen: held.gen }),
+    onError: (error) => toast(error.message, "error", "platform:gone"),
+    onSettled: () => client.invalidateQueries({ queryKey: ["platform"] }),
+  });
+  return (
+    <ul className="platform-faults">
+      <Fault
+        tone="warning"
+        name={`${counted(held.missing, "server")} missing from Discord`}
+        action={
+          <Button disabled={confirm.isPending} onClick={() => confirm.mutate()}>
+            Count as gone
+          </Button>
+        }
+      />
+    </ul>
+  );
+}
 
 function Directory({
   pages,
@@ -448,11 +492,10 @@ function Directory({
     </Button>
   );
   if (!all.length && !more)
-    return (
-      <Refreshable sign={<Sign of="servers" />}>No servers yet</Refreshable>
-    );
+    return <EmptyPage sign={<Sign of="servers" />}>No servers yet</EmptyPage>;
   return (
     <>
+      {pages[0]?.held && <Missing held={pages[0].held} csrf={csrf} />}
       <search className="platform-bar">
         <SearchField
           label={FIND_SERVER}
@@ -482,8 +525,7 @@ function Directory({
             size={10000}
             columns={[
               { key: "server", label: "Server" },
-              { key: "problems", label: "Problems", long: true, width: "36%" },
-              { key: "modulesOn", label: "Modules", extra: true, width: "18%" },
+              { key: "problems", label: "Problems", long: true, width: "46%" },
               { key: "teams", label: "Teams", num: true },
               { key: "sessions", label: "Sessions", num: true, extra: true },
               { key: "active", label: "Last active", extra: true },
@@ -525,9 +567,6 @@ function Directory({
                     csrf={csrf}
                     first={server.id === lead}
                   />,
-                  <span key="modulesOn" className="platform-line">
-                    {summary?.modulesOn.map(moduleName).join(", ")}
-                  </span>,
                   summary?.teams ?? "",
                   summary?.sessions ?? "",
                   summary?.lastInteractionAt
@@ -589,32 +628,7 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
       {write.isSuccess && retried === action ? "Retry requested" : label}
     </Button>
   );
-  const troubles = summary
-    ? [
-        summary.failedPosts > 0 && {
-          name: counted(summary.failedPosts, "failed post"),
-          action: retryButton("retry/posts", "Retry posts"),
-          tone: "error" as const,
-        },
-        summary.noticesRetrying > 0 && {
-          name: `${counted(summary.noticesRetrying, "notice")} retrying`,
-          action: retryButton("retry/notices", "Retry notices"),
-          tone: "warning" as const,
-        },
-        summary.cantPost > 0 && {
-          name: `${SLOT_BADGE["cant-post"]}: ${summary.cantPost}`,
-          tone: "warning" as const,
-        },
-        summary.missingSlots > 0 && {
-          name: `Missing channels and roles: ${summary.missingSlots}`,
-          tone: "warning" as const,
-        },
-        summary.modulesBroken.length > 0 && {
-          name: `Broken modules: ${summary.modulesBroken.map(moduleName).join(", ")}`,
-          tone: "error" as const,
-        },
-      ].filter((item) => !!item)
-    : [];
+  const troubles = problems(summary);
   return (
     <div className="office-platform platform-pane">
       <div className="platform-glance">
@@ -635,15 +649,21 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
           />
         )}
       </div>
-      {!summary && <Refreshable>Nothing reported yet</Refreshable>}
+      {!summary && <Empty>Nothing reported yet</Empty>}
       {troubles.length > 0 && (
         <ul className="platform-faults">
           {troubles.map((item) => (
             <Fault
-              key={item.name}
+              key={item.key}
               tone={item.tone}
-              name={item.name}
-              action={"action" in item ? item.action : undefined}
+              name={item.label}
+              action={
+                item.key === "retry/posts"
+                  ? retryButton(item.key, "Retry posts")
+                  : item.key === "retry/notices"
+                    ? retryButton(item.key, "Retry notices")
+                    : undefined
+              }
             />
           ))}
         </ul>
@@ -705,6 +725,13 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
       </section>
       {(!gone || paused) && (
         <div className="platform-ends">
+          {paused && (
+            <p className="platform-paused">
+              {server.suspendedAt === null
+                ? STATUS.paused.label
+                : pausedSince(server.suspendedAt)}
+            </p>
+          )}
           {paused ? (
             <Button
               variant="primary"
@@ -729,13 +756,6 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
             >
               Remove Sharpen
             </Button>
-          )}
-          {paused && (
-            <p className="platform-paused">
-              {server.suspendedAt === null
-                ? STATUS.paused.label
-                : `Paused since ${lately(server.suspendedAt)}`}
-            </p>
           )}
         </div>
       )}

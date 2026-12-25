@@ -1633,6 +1633,32 @@ describe("Player app rows on a merge", () => {
       expect(snapshot(sql)).toEqual(before);
     }));
 
+  it("moves the privacy version seen and keeps the newer one", () =>
+    inServer((sql) => {
+      seed(sql);
+      const seen = (who: string, version: number) =>
+        sql.exec(
+          "INSERT OR REPLACE INTO hone_privacy_seen VALUES (?, ?)",
+          who,
+          version,
+        );
+      const merged = () => {
+        const before = snapshot(sql);
+        act(sql, manager, merge());
+        const kept = rows(sql, "SELECT * FROM hone_privacy_seen");
+        act(sql, manager, unlink);
+        expect(snapshot(sql)).toEqual(before);
+        return kept;
+      };
+      seen("pa", 1);
+      expect(merged()).toEqual([{ person_id: "px", version: 1 }]);
+      seen("px", 1);
+      seen("pa", 2);
+      expect(merged()).toEqual([{ person_id: "px", version: 2 }]);
+      seen("px", 3);
+      expect(merged()).toEqual([{ person_id: "px", version: 3 }]);
+    }));
+
   it("carries the newer I'm in when two asked records are joined", () =>
     inServer((sql) => {
       seed(sql);
@@ -1974,7 +2000,7 @@ describe("every table that names a person", () => {
   /** A column of "whoever did it": a Discord id, kept as written. */
   const ACTOR = /(^|_)by$/;
   const NAMED =
-    /^(person_id|subject_id|subject|user_id|discord_id|actor_id|claimed_by|vacated_by|from_person|to_person|merged_into)$/;
+    /^(person_id|subject_id|sender_person|subject|user_id|discord_id|actor_id|claimed_by|vacated_by|from_person|to_person|merged_into)$/;
 
   it("is moved by a merge or stays with a reason", () =>
     inServer((sql) => {

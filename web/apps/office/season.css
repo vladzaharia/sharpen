@@ -30,14 +30,23 @@
       border-block-end: 1px solid var(--rule);
     }
   }
+  /* Today's flag has a row of its own above the months, so it covers none. */
   .office-season__lane--head {
-    min-block-size: 32px;
+    min-block-size: 48px;
     border: 0;
     & .office-season__run {
-      block-size: 32px;
-    }
-    & .rail {
-      display: none;
+      block-size: 48px;
+      & .m {
+        inset-block-start: 22px;
+      }
+      & .now {
+        inset-block-end: auto;
+        block-size: 24px;
+      }
+      & .now b {
+        inset-block-start: 0;
+        translate: none;
+      }
     }
   }
   .office-season__lane-team {
@@ -78,7 +87,7 @@
       font-style: normal;
       white-space: nowrap;
     }
-    & .rail {
+    & .track {
       position: absolute;
       inset-inline: 0;
       inset-block-start: 50%;
@@ -216,7 +225,7 @@
       min-block-size: 64px;
     }
     & .office-season__lane--head {
-      min-block-size: 32px;
+      min-block-size: 48px;
     }
     & .office-season__lane-team {
       flex-direction: column;
@@ -247,9 +256,10 @@
     }
     & .bar {
       position: absolute;
-      inset-inline-start: calc(var(--x) * 100%);
+      /* A short season on a long line still reads as a bar. */
+      inset-inline-start: min(calc(var(--x) * 100%), calc(100% - 28px));
       inset-block-start: 50%;
-      inline-size: calc(var(--w) * 100%);
+      inline-size: max(calc(var(--w) * 100%), 28px);
       block-size: 20px;
       margin-block-start: -10px;
       background: var(--line-strong);
@@ -258,6 +268,10 @@
         position: absolute;
         inset: 0;
         inline-size: calc(var(--played) * 100%);
+        background: var(--line-strong);
+      }
+      /* As the marks of a season: played is grey, to come is white. */
+      &[data-is="running"] {
         background: var(--snow);
       }
       &[data-is="ahead"] {
@@ -267,6 +281,18 @@
       &[data-is="deleted"] {
         background: var(--ground);
         box-shadow: inset 0 0 0 2px var(--line-strong);
+      }
+    }
+  }
+  /* Where the head is narrow two buttons stand under the name and the facts. */
+  @media (max-width: 47.99em) {
+    .office-season__page .ui-band__field:has(.office-season__do[data-step]) {
+      flex-wrap: wrap;
+      & > .ui-climb {
+        flex: 1 1 calc(100% - 4rem);
+      }
+      & > .ui-band__action {
+        margin-inline-start: auto;
       }
     }
   }
@@ -289,8 +315,8 @@
       --do: 84px;
     }
     .office-season__lanes.office-season__lanes--years {
-      --name: 178px;
-      --do: 140px;
+      --name: 14rem;
+      --do: 10rem;
     }
     .office-season__run .now b {
       padding: 4px 3px;
@@ -328,10 +354,10 @@
     }
     .office-season__lanes .office-season__lane--head {
       display: block;
-      min-block-size: 26px;
-      padding: 6px 0 0;
+      min-block-size: 46px;
+      padding: 0;
       & .office-season__run {
-        block-size: 26px;
+        block-size: 46px;
       }
       & .m {
         padding-inline-start: 6px;
@@ -419,24 +445,15 @@
   }
 
   /* One season. */
-  .office-season__about {
+  .office-season__page {
+    display: contents;
+  }
+  .office-season__do {
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px 20px;
-    margin: 0 0 14px;
-    padding: 0;
-    list-style: none;
-    color: var(--muted);
-    font-weight: 600;
-    & li {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    & svg {
-      inline-size: 18px;
-      block-size: 18px;
-      color: var(--muted);
+    align-items: center;
+    gap: 8px;
+    & > button {
+      white-space: nowrap;
     }
   }
   .office-season__feet {

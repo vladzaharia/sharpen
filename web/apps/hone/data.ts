@@ -33,6 +33,7 @@ export type Screen =
   | "log"
   | "library"
   | "shared"
+  | "privacy"
   | "video"
   | "camera"
   | number;

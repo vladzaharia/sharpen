@@ -78,6 +78,9 @@ const Replays = lazy(async () => ({
 const Camera = lazy(async () => ({
   default: (await import("./video/camera")).Camera,
 }));
+const Privacy = lazy(async () => ({
+  default: (await import("./privacy")).PrivacyPage,
+}));
 const Film = lazy(async () => ({
   default: (await import("./video")).VideoDesk,
 }));
@@ -223,6 +226,20 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   ) : (
     <Pending page />
   );
+  // The addendum is a read of its own: it does not wait for the team’s page.
+  if (page === "privacy")
+    return (
+      <div className="hone-root">
+        <Suspense fallback={<Pending page />}>
+          <Privacy
+            guild={guild}
+            staff={staff}
+            csrf={query.data?.csrf}
+            onBack={back}
+          />
+        </Suspense>
+      </div>
+    );
   if (query.error && !kept) {
     if (findings)
       return (
@@ -378,6 +395,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         navigate({ page, detail, fromReview })
       }
       dispute={write}
+      tell={write}
+      guild={data.guildId}
     />
   );
   const club =
@@ -449,6 +468,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       return (
         <Practice
           learning={plus ? data.learning : undefined}
+          steps={plus && staff}
           nextIce={
             data.next ? { ...data.next, timeZone: data.timeZone } : undefined
           }

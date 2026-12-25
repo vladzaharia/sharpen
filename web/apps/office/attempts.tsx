@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Button } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { LEAGUE_UPDATE_NOW } from "../../../src/copy";
+import { SYNC_NOW } from "../../../src/copy";
 import { moment } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import type { SyncSource } from "../../../src/sync-history";
@@ -69,7 +69,7 @@ export function AttemptsPane({
               >
                 {source.attempts[0]?.outcome === "Failed"
                   ? "Try again"
-                  : LEAGUE_UPDATE_NOW}
+                  : SYNC_NOW}
               </Button>
             )}
             {people && (

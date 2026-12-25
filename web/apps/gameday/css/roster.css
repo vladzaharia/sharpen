@@ -68,6 +68,15 @@
     font-variant-numeric: tabular-nums;
     text-align: end;
   }
+  /* A Captain's switch is one row of the record. */
+  .rally-roster__beside .ui-binary--switch {
+    align-items: center;
+    min-block-size: 48px;
+    border-block-end: 1px solid var(--line);
+  }
+  .rally-roster__beside .ui-binary--switch > label {
+    font-weight: 700;
+  }
   /* What it is waiting for stands under it; the button keeps its width. */
   .rally-roster__beside .gd-remove {
     display: grid;

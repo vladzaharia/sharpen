@@ -40,12 +40,17 @@ ErrorCode = Literal[
 ]
 
 
+# Where LiveBarn stopped letting us in. For the container log, beside the code.
+Step = Literal["sign_in_page", "password", "token", "account"]
+
+
 class LiveBarnError(Exception):
-    """Only fixed codes and counts may cross the container boundary."""
+    """Only fixed codes, steps and counts may cross the container boundary."""
 
     def __init__(self, code: ErrorCode):
         super().__init__(code)
         self.code = code
+        self.step: Step | None = None
         self.charged_minutes = 0
         self.uncertain = False
 
@@ -69,6 +74,15 @@ class Quote:
     remaining_minutes: int
     game_start_ms: int
     game_end_ms: int
+    # What LiveBarn lists for this sheet, in bits a second.
+    bit_rate: int | None = None
+
+    @property
+    def listed_bytes(self) -> tuple[int, ...] | None:
+        """About how large each half hour is."""
+        if self.bit_rate is None:
+            return None
+        return tuple((b.end_ms - b.start_ms) * self.bit_rate // 8000 for b in self.blocks)
 
     @property
     def required_minutes(self) -> int:

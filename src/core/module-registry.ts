@@ -562,6 +562,7 @@ const CALLS: Record<string, Owner> = {
     "honeMedia",
     "honeVideo",
     "honeIce",
+    "honePrivacy",
     "honeLifecycle",
     "dismissAnnouncement",
     "peopleBlocks",
@@ -626,6 +627,7 @@ const POSTS: Record<string, Owner> = {
     "ca-alert",
     "ca-moved",
     "ca-status",
+    "ca-bench",
     "join-ask",
   ]),
 };

@@ -175,7 +175,7 @@ try {
   for (const name of [/^Hollows/, /^Labels$/])
     assert.equal(await controls.getByRole("link", { name }).count(), 0);
   assert.equal(
-    await controls.getByRole("link", { name: "Server settings" }).count(),
+    await controls.getByRole("link", { name: "Settings", exact: true }).count(),
     0,
   );
   await page.keyboard.press("Escape");

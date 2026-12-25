@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
 import reviewer
 import vision
 from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
+from processor.contract import JobError, validate
 from processor.job import execute
 from reviewer.contract import Record
 from test_processor import FEED, START, Local, Offline, request, synthetic
@@ -24,7 +27,8 @@ def recording(**overrides: object) -> Record:
             "startsAt": START + 1,
             "endsAt": START + 3,
             "downloads": 1,
-            "livebarnToken": "mock-recording",
+            "livebarnEmail": "mock-account",
+            "livebarnPassword": "mock-password",
             **overrides,
         }
     )
@@ -114,6 +118,20 @@ class ChargeTests(Offline):
         self.client.assert_not_called()
         self.review.assert_not_called()
 
+    def test_a_job_that_brings_its_own_token_is_refused(self) -> None:
+        with self.assertRaisesRegex(JobError, "invalid_job"):
+            validate({**recording(), "livebarnToken": "mock-recording"})
+
+    def test_a_refused_sign_in_logs_its_step_and_nothing_else(self) -> None:
+        error = LiveBarnError("unauthorized")
+        error.step = "password"
+        self.login.side_effect = error
+        with redirect_stderr(io.StringIO()) as log, self.service() as api:
+            self.assertEqual(api.run(recording()), 202)
+            state = api.finish()
+        self.assertEqual((state["error"], state["committed"]), ("unauthorized", False))
+        self.assertEqual(log.getvalue(), "livebarn_refused_password\n")
+
     def test_validate_all_real_upload_durations_and_indices_before_login(self) -> None:
         for index, seconds, body in ((0, 1, self.film), (1, 4, self.film), (0, 4, b"invalid")):
             with self.service() as api:
@@ -122,9 +140,6 @@ class ChargeTests(Offline):
                     api.run(
                         recording(
                             feeds=[{**FEED, "seconds": seconds}],
-                            livebarnToken=None,
-                            livebarnEmail="mock-account",
-                            livebarnPassword="mock-password",
                         )
                     ),
                     202,
@@ -138,9 +153,6 @@ class ChargeTests(Offline):
 
     def test_utc_intersections_muted_and_aligned_with_uploaded_angle(self) -> None:
         job = recording(
-            livebarnToken=None,
-            livebarnEmail="mock-account",
-            livebarnPassword="mock-password",
             startsAt=START - 2,
             endsAt=START + 2,
             downloads=2,
@@ -183,7 +195,7 @@ class ChargeTests(Offline):
 
         adapter.download.side_effect = download
 
-        def scan(inputs: list[Record], root: Path, options: Record) -> Record:
+        def scan(inputs: list[Record], root: Path, options: Record, **_: object) -> Record:
             self.assertEqual(options["coverage"], "full")
             self.assertEqual(
                 [(f["angle"], f["offset"]) for f in inputs],
@@ -244,7 +256,7 @@ class ChargeTests(Offline):
             self.assertEqual(state["downloads"], 1)
             self.assertLessEqual(state["coverage"]["seconds"], 2)
             self.assertGreater(state["coverage"]["seconds"], 1.93)
-            self.login.assert_not_called()
+            self.login.assert_called_once_with("mock-account", "mock-password")
 
     def test_unaffordable_or_unrepresentable_quotes_do_not_charge(self) -> None:
         job = recording()

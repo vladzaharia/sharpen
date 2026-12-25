@@ -89,7 +89,7 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   const open = (n) => rows.nth(n).getByRole("link").click();
   // One report beside the list, or over it where there is no room beside.
   const side = page.locator(".platform-report");
-  const resolve = button("Resolve report");
+  const resolve = button("Resolve complaint");
   const choose = (label) =>
     page.getByRole("radio", { name: label, exact: true }).click();
   await page.getByRole("table", { name: "Complaints" }).waitFor();
@@ -106,7 +106,7 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   await choose("Duplicate");
   held = { reports: [reports[0]], requests };
   await resolve.click();
-  await page.getByText("Report resolved").waitFor();
+  await page.getByText("Complaint resolved").waitFor();
   assert.deepEqual(writes.at(-1), {
     path: "/platform/reports",
     type: "application/x-www-form-urlencoded",
@@ -127,7 +127,7 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   writeStatus = 409;
   await choose("Action taken");
   await resolve.click();
-  await page.getByText("Report already closed.").waitFor();
+  await page.getByText("Complaint already closed").waitFor();
   await rows.nth(1).waitFor({ state: "attached" });
   writeStatus = 200;
   await page.goto(`${origin}/platform/reports`);
@@ -142,21 +142,21 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
   await choose("Duplicate");
   later = { reports: [], requests: [] };
   await resolve.click();
-  await page.getByText("Report resolved").waitFor();
+  await page.getByText("Complaint resolved").waitFor();
   await rows.nth(2).waitFor({ state: "detached" });
   assert.equal(await rows.count(), 2);
-  assert.equal(await page.getByText("Report already closed.").count(), 0);
+  assert.equal(await page.getByText("Complaint already closed").count(), 0);
 
   held = { reports: [], requests: [] };
   more = false;
   await page.goto(`${origin}/platform/reports`);
-  await page.getByText("No open reports").waitFor();
+  await page.getByText("No complaints").waitFor();
   await noOverflow("no reports");
   await shot("reports-empty");
   await page.goto(`${origin}/platform/deletions`);
-  await page.getByText("No pending requests").waitFor();
+  await page.getByText("No deletion requests").waitFor();
   readStatus = 500;
-  await button("Refresh").click();
+  await page.reload();
   await button("Try again").waitFor();
   assert.equal(await cases.count(), 0);
   await noOverflow("requests unread");

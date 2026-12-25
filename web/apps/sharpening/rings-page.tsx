@@ -108,7 +108,7 @@ export function StockGate({
           Sharpening access required
         </Empty>
       ) : (
-        <Unread said={unread} retry={() => void query.refetch()} />
+        <Unread page said={unread} retry={() => void query.refetch()} />
       )}
     </StockPlace>
   );
@@ -248,7 +248,7 @@ function Stock({ data }: { data: Dashboard }) {
               </>,
               "grind-rings-page__past",
             )}
-          <RequestsDoor count={data.requests.length} />
+          {grind && <RequestsDoor count={data.requests.length} />}
         </div>
         <div className="grind-rings-page__twins">
           {data.ringHistory.length > 0 && (

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
@@ -15,13 +16,20 @@ from typing import Protocol
 from livebarn import Block, LiveBarn, LiveBarnError, Quote, Recording, plan_blocks
 from livebarn.client import MAX_SHORTFALL_MS
 from livebarn.signin import sign_in
+from livebarn.transport import Session, Transport
 from reviewer.contract import Record, integer
 from vision.confine import CODECS, confined
-from vision.media import MAX_BYTES, MAX_PIXELS, Source, VisionError, media_env, probe
+from vision.media import MAX_BYTES, Source, VisionError, media_env, probe
+from vision.shape import MAX_PIXELS
 
 from .contract import JobError, require
 
 CLIP_BYTES = 64 * 1024**2
+# Seconds of the job's window for each second of film that must be shrunk: 2.9 to
+# cut, read and archive it and up to 4.2 to find skaters, both measured on two
+# processors, and room to spare. The window is what is left of six hours once the
+# job has started. 35 minutes of film, which the refusal offers, need 5 1/4 of them.
+_SHRINK_SECONDS = 9
 _LOCAL = [
     "-protocol_whitelist",
     "file",
@@ -37,12 +45,13 @@ _LOCAL = [
 _LIMITS = [
     "-max_alloc",
     str(128 * 1024**2),
-    "-max_pixels",
-    str(MAX_PIXELS),
     "-threads",
     "2",
 ]
-_MASTER_INPUT = [*_LOCAL, *_LIMITS]
+
+
+def _limits(source: Source) -> list[str]:
+    return [*_LIMITS, "-max_pixels", str(source.max_pixels)]
 
 
 class RecordingGate(Protocol):
@@ -171,7 +180,8 @@ def _video(source: Source) -> _Video:
             "ffprobe",
             "-v",
             "error",
-            *_MASTER_INPUT,
+            *_LOCAL,
+            *_limits(source),
             "-select_streams",
             "v:0",
             "-read_intervals",
@@ -225,7 +235,7 @@ def _video(source: Source) -> _Video:
     packets = pts
     pts = sorted(packets)
     require(
-        0 < pixels <= MAX_PIXELS
+        0 < pixels <= source.max_pixels
         and len(set(pts)) == len(pts)
         and pts[-1] - pts[0] < duration
         and source.time_base.numerator == 1,
@@ -240,6 +250,10 @@ def _video(source: Source) -> _Video:
     return _Video(pts, packets, dts, duration, pixels, clean)
 
 
+def _shrinks(source: Source) -> bool:
+    return bool(source.panorama and source.panorama.size != source.panorama.native)
+
+
 def _encode_cut(
     source: Source,
     pts: list[int],
@@ -249,6 +263,16 @@ def _encode_cut(
     *,
     edge: bool = False,
 ) -> list[str]:
+    # Shrink a panorama above the common limit once, here, so that the scan, the
+    # archive and the clips never read it at full size. Measured on two
+    # processors with 7552x3776 film: 1.8 s for each second here, then 0.9 s for
+    # the archive, which took 2.5 s at full size and would outlast its limit. A
+    # slower preset would outlast this cut's own limit.
+    scale, preset = "", "veryfast"
+    if source.panorama and _shrinks(source):
+        w, h = source.panorama.size
+        pixels = w * h
+        scale, preset = f",scale={w}:{h}:flags=area", "ultrafast"
     # A short cut can fit even as lossless H.264. For long Pano cuts constrain
     # CRF by this block's byte budget, including a VBV burst and mux space.
     if edge:
@@ -289,7 +313,10 @@ def _encode_cut(
         ]
     return [
         "-vf",
-        f"settb={source.time_base},trim=start_pts={pts[0]}:end_pts={stop},setpts=PTS-STARTPTS",
+        (
+            f"settb={source.time_base},trim=start_pts={pts[0]}:end_pts={stop},"
+            f"setpts=PTS-STARTPTS{scale}"
+        ),
         "-fps_mode",
         "passthrough",
         "-enc_time_base",
@@ -297,7 +324,7 @@ def _encode_cut(
         "-c:v",
         "libx264",
         "-preset",
-        "veryfast",
+        preset,
         *quality,
         "-threads:v",
         "2",
@@ -314,7 +341,7 @@ def _steady(pts: list[int], stop: int, step: int) -> bool:
 def _input(source: Source, first: int | None = None) -> list[str]:
     seek = float(first * source.time_base) - source.container_start - 1 if first else 0
     seek_args = ["-ss", f"{seek:.6f}"] if seek > 0 else []
-    return [*_MASTER_INPUT, *seek_args, "-i", str(source.path)]
+    return [*_LOCAL, *_limits(source), *seek_args, "-i", str(source.path)]
 
 
 def _mux(
@@ -361,10 +388,12 @@ def _mux(
             str(available),
             str(path),
         ],
-        60 + ceil(2 * (stop - pts[0]) * source.time_base),
+        60 + ceil((3 if _shrinks(source) else 2) * (stop - pts[0]) * source.time_base),
     )
     require(0 < path.stat().st_size <= available, "input_limit")
-    actual = probe(0, {"path": str(path), "angle": "rink", "offset": 0})
+    actual = probe(
+        0, {"path": str(path), "angle": "rink", "offset": 0}, ordered=source.ordered
+    )
     output = _video(actual)
     require(
         output.clean
@@ -463,7 +492,7 @@ def _join_edge(
                 encoding="ascii",
             )
             inputs = [
-                *_LIMITS,
+                *_limits(source),
                 "-protocol_whitelist",
                 "file",
                 "-format_whitelist",
@@ -495,10 +524,20 @@ def _join_edge(
         return False
 
 
-def _trim(item: Recording, path: Path, start_ms: int, available: int) -> Record:
+def _trim(
+    item: Recording,
+    path: Path,
+    start_ms: int,
+    available: int,
+    *,
+    pano: bool = False,
+    shrink: bool = True,
+) -> Record:
     block = item.block
     require(available > 0, "input_limit")
-    source = probe(0, {"path": str(item.path), "angle": "rink", "offset": 0})
+    source = probe(0, {"path": str(item.path), "angle": "rink", "offset": 0}, ordered=pano)
+    # The directory can be wrong about a rink. Stop before hours of work and the review.
+    require(shrink or not _shrinks(source), "too_long")
     video = _video(source)
     # The quote is relative to the first video exposure. Audio may precede
     # that exposure. Neither the container epoch nor average FPS defines a cut.
@@ -533,7 +572,8 @@ def _trim(item: Recording, path: Path, start_ms: int, available: int) -> Record:
     # timeline can shorten the muxed track across a pause even when every
     # requested PTS is present, so explicitly encode those partial cuts.
     entire = len(pts) == len(video.pts)
-    prefix = video.prefix(pts) if entire or _steady(pts, stop, source.frame_ticks) else 0
+    copied = not _shrinks(source) and (entire or _steady(pts, stop, source.frame_ticks))
+    prefix = video.prefix(pts) if copied else 0
     if prefix == len(pts):
         _mux(source, path, pts, stop, available, _input(source), ["-c:v", "copy"])
     elif not prefix or not _join_edge(source, video, path, pts, stop, available, prefix):
@@ -558,9 +598,42 @@ def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
     require(cursor == end, "incomplete")
 
 
-def _partial_ms(block: Block) -> int:
+def _encoded_ms(item: Recording, pano: bool) -> int:
+    """How much of this recording may be encoded. A whole one is copied unless it shrinks."""
+    block = item.block
     length = block.trim_end_ms - block.trim_start_ms
-    return length if length < block.end_ms - block.start_ms else 0
+    if length < block.end_ms - block.start_ms:
+        return length
+    raw = {"path": str(item.path), "angle": "rink", "offset": 0}
+    return length if pano and _shrinks(probe(0, raw, ordered=True)) else 0
+
+
+def _time_to_shrink(job: Record) -> bool:
+    length = job["endsAt"] - job["startsAt"]
+    return "windowSeconds" not in job or length * _SHRINK_SECONDS <= job["windowSeconds"]
+
+
+def _rows(value: object) -> list[Record]:
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def _listed_large(session: Session, surface_id: int) -> bool:
+    """Whether the public directory lists this rink with film that must be shrunk.
+
+    An answer that fails or makes no sense says no. The film itself is checked again.
+    """
+    try:
+        venues = Transport(session, ()).api("/staticdata/venues")
+    except LiveBarnError:
+        return False
+    sizes = [
+        (size.get("width"), size.get("height"))
+        for venue in _rows(venues)
+        for surface in _rows(venue.get("surfaces"))
+        if surface.get("id") == surface_id
+        for size in _rows(surface.get("renditions"))
+    ]
+    return any(type(w) is int and type(h) is int and w * h > MAX_PIXELS for w, h in sizes)
 
 
 def _download(
@@ -571,22 +644,25 @@ def _download(
     limit = job["downloads"]
     require(available > 0, "input_limit")
     require(len(plan_blocks(start, end)) <= limit, "insufficient_allowance")
-    token = job.get("livebarnToken")
-    if not token:
-        email, password = job.get("livebarnEmail"), job.get("livebarnPassword")
-        if (
-            not isinstance(email, str)
-            or not isinstance(password, str)
-            or not email
-            or not password
-        ):
-            raise JobError("unauthorized")
-        token = sign_in(email, password)
-    require(isinstance(token, str) and token, "unauthorized")
-    client = LiveBarn(token)
-    quote = client.quote(
-        recording["venue"], recording["surface"], start, end, view=recording["view"]
-    )
+    email, password = job.get("livebarnEmail"), job.get("livebarnPassword")
+    if not isinstance(email, str) or not isinstance(password, str) or not email or not password:
+        raise JobError("unauthorized")
+    try:
+        session = sign_in(email, password)
+        client = LiveBarn(session)
+        quote = client.quote(
+            recording["venue"], recording["surface"], start, end, view=recording["view"]
+        )
+        large = (
+            quote.view == "pano"
+            and not _time_to_shrink(job)
+            and _listed_large(session, quote.surface_id)
+        )
+    except LiveBarnError as error:
+        if error.step:
+            print(f"livebarn_refused_{error.step}", file=sys.stderr)
+        raise
+    require(not large, "too_long")
     require(
         quote.affordable and quote.required_minutes <= limit * 30,
         "insufficient_allowance",
@@ -631,19 +707,26 @@ def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) ->
         inputs.append(source)
     require(available >= 0 and duration <= job["footageMinutes"] * 60_000, "input_limit")
     if job.get("recording"):
+        pano = job["recording"]["view"] == "pano"
         files = _download(job, raw, available, usage, gate)
+        shrink = _time_to_shrink(job)
         # Reserve the later originals before sizing each output. Share spare
-        # bytes between partial cuts so the first cannot starve the last.
+        # bytes between encoded cuts so the first cannot starve the last.
         pending = sum(f.path.stat().st_size for f in files)
-        partial = sum(_partial_ms(f.block) for f in files)
-        for i, item in enumerate(files):
+        lengths = [_encoded_ms(f, pano) for f in files]
+        encoded = sum(lengths)
+        for i, (item, length) in enumerate(zip(files, lengths, strict=True)):
             target = raw / f"rink-{i}.mp4"
             size = item.path.stat().st_size
             spare = available - pending
-            if length := _partial_ms(item.block):
-                spare = spare * length // partial
-                partial -= length
-            inputs.append(_trim(item, target, job["startsAt"] * 1000, size + spare))
+            if length:
+                spare = spare * length // encoded
+                encoded -= length
+            inputs.append(
+                _trim(
+                    item, target, job["startsAt"] * 1000, size + spare, pano=pano, shrink=shrink
+                )
+            )
             pending -= size
             available -= target.stat().st_size
     usage.committed = True

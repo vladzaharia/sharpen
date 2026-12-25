@@ -60,7 +60,7 @@ export function PlayerDiscipline({
             <li key={row.id} data-wear={wearOf(row.id)}>
               <strong>
                 {row.openEnded
-                  ? "Until the league rules"
+                  ? "Until the league decides"
                   : `${row.served} of ${row.games}`}
                 {!row.openEnded && ` · ${gamesLeft(row.remaining)}`}
               </strong>

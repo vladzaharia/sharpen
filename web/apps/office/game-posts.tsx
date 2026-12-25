@@ -67,8 +67,9 @@ export function GamePosts({
           {at && `, ${at}`}
         </>
       );
-    if (at === null) return "After final";
-    return post.state === "posted" ? `Sent ${at}` : at;
+    if (post.state === "posted") return at ? `Sent ${at}` : "Sent";
+    if (data.status === "final" || now > data.ends_at) return "Not posted";
+    return at ?? "After final";
   };
   return (
     <Group

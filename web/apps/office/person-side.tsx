@@ -18,7 +18,8 @@ import { FailedRead, LoadingRows } from "./states";
 
 /** One person beside whatever the office shows. It reads by itself: the row may be on no page. */
 export function PersonSide({ rest, onClose }: SideProps) {
-  const ref = rest.split("/")[0] ?? "";
+  // `person/<who>/<step>`: the step a word in the list named.
+  const [ref = "", step] = rest.split("/");
   const scope = useWorkspace();
   const { guild } = scope;
   const manager = scope.manager && officeAccess(scope).teams;
@@ -106,6 +107,7 @@ export function PersonSide({ rest, onClose }: SideProps) {
         ) : (
           <PersonPane
             key={selectionKey(row)}
+            step={step}
             row={row}
             state={elsewhere.data?.person.state}
             data={record}

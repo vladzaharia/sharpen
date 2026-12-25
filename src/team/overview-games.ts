@@ -11,6 +11,37 @@ type Sql = Pick<SqlStorage, "exec">;
 
 /** Games the Overview draws from: enough for tonight across several teams and the next one after. */
 const LIMIT = 40;
+/** How long a played game without a score is asked about. */
+const ASKED_FOR = 14 * 86_400;
+/** What the league brings is waited for a day before a person is asked. */
+const LEAGUE_WAIT = 86_400;
+
+/** The played games nobody gave a score, the newest first: a manager's to enter. */
+const unscoredGames = (sql: Sql, teams: readonly string[], now: number) =>
+  teams.length
+    ? sql
+        .exec<{
+          id: string;
+          team_id: string;
+          opponent: string;
+          starts_at: number;
+        }>(
+          `SELECT id, team_id, opponent, starts_at FROM games WHERE team_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL AND status = 'scheduled' AND kind <> 'practice' AND goals_for IS NULL AND ends_at < ? AND ends_at < ? - CASE WHEN source = 'league' THEN ? ELSE 0 END AND ends_at >= ? ORDER BY starts_at DESC, id LIMIT ?`,
+          JSON.stringify(teams),
+          now,
+          now,
+          LEAGUE_WAIT,
+          now - ASKED_FOR,
+          LIMIT,
+        )
+        .toArray()
+        .map((row) => ({
+          id: row.id,
+          teamId: row.team_id,
+          opponent: row.opponent,
+          startsAt: row.starts_at,
+        }))
+    : [];
 
 type Row = {
   id: string;
@@ -66,6 +97,8 @@ export function overviewGames(
   now: number,
   zone: string,
   links?: GamedayLinks,
+  /** Whether a team's games have somewhere to go. */
+  hasChannel: (teamId: string) => boolean = () => true,
 ) {
   const ids = readableTeams(sql, who);
   const teams = ids.length
@@ -76,16 +109,16 @@ export function overviewGames(
           logo_emoji_id: string | null;
           label_color: string;
         }>(
-          `SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL AND id IN (${ids.map(() => "?").join(",")}) ORDER BY name`,
-          ...ids,
+          `SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL AND id IN (SELECT value FROM json_each(?)) ORDER BY name`,
+          JSON.stringify(ids),
         )
         .toArray()
     : [];
   const rows = teams.length
     ? sql
         .exec<Row>(
-          `SELECT id, team_id, starts_at, ends_at, home, local_date, local_time, opponent, opponent_team_id, provider, league_ref, season_ref, opponent_ref, rink, locker_room, jersey, kind FROM games WHERE team_id IN (${teams.map(() => "?").join(",")}) AND archived_at IS NULL AND status = 'scheduled' AND ends_at >= ? ORDER BY starts_at, id LIMIT ?`,
-          ...teams.map((team) => team.id),
+          `SELECT id, team_id, starts_at, ends_at, home, local_date, local_time, opponent, opponent_team_id, provider, league_ref, season_ref, opponent_ref, rink, locker_room, jersey, kind FROM games WHERE team_id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL AND status = 'scheduled' AND ends_at >= ? ORDER BY starts_at, id LIMIT ?`,
+          JSON.stringify(teams.map((team) => team.id)),
           now,
           LIMIT,
         )
@@ -137,7 +170,18 @@ export function overviewGames(
       name: team.name,
       logo: team.logo_emoji_id,
       color: team.label_color,
+      noChannel:
+        who.access.manager &&
+        rows.some((row) => row.team_id === team.id) &&
+        !hasChannel(team.id),
     })),
+    unscored: who.access.manager
+      ? unscoredGames(
+          sql,
+          teams.map((team) => team.id),
+          now,
+        )
+      : [],
     games: rows.map((row) => {
       const given = answers.get(row.id) ?? [];
       const answered = new Set(given.map((answer) => answer.person_id));

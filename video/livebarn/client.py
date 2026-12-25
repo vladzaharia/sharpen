@@ -6,11 +6,13 @@ import json
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
+from typing import TypeVar
 
 from vision.confine import CODECS, confined
 
@@ -26,11 +28,12 @@ from .planning import (
     View,
     plan_blocks,
 )
-from .transport import MAX_TOTAL, Transport
+from .transport import Limits, Session, Transport
 
 # A nominal block boundary need not be a video frame boundary. This is
 # acceptance slack for a short file, never credit for unrecorded time.
 MAX_SHORTFALL_MS = 100
+_T = TypeVar("_T")
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,13 +112,39 @@ def _verify(probe: str, path: Path, block: Block) -> None:
 class LiveBarn:
     """Use one client per authorized job. The caller owns the cross-job reservation."""
 
-    def __init__(self, access_token: str, *, download_hosts: tuple[str, ...] = ()):
-        self._http = Transport(access_token, download_hosts)
+    def __init__(
+        self,
+        session: Session,
+        *,
+        download_hosts: tuple[str, ...] = (),
+        limits: Limits = Limits(),
+    ):
+        self._http = Transport(session, download_hosts)
+        self._limits = limits
+        # The last download's debit, also after a stop that is no LiveBarnError.
+        self.charged_minutes = 0
+        self.uncertain = False
         self._pending: _Offer | None = None
         self._lock = Lock()
 
     def _remaining(self) -> int:
-        return allowance(self._http.api("/user/getAccount"))
+        try:
+            data = self._http.api("/user/getAccount")
+        except LiveBarnError as error:
+            error.step = "account"
+            raise
+        return allowance(data)
+
+    def _patiently(self, read: Callable[[], _T]) -> _T:
+        """Read again after each wait this caller allows. Never for a charge."""
+        for wait in self._limits.waits:
+            try:
+                return read()
+            except LiveBarnError as error:
+                if error.code not in ("unavailable", "incomplete"):
+                    raise
+            sleep(wait)
+        return read()
 
     def _media(
         self, location: Location, view: View, windows: tuple[Block, ...]
@@ -152,6 +181,7 @@ class LiveBarn:
                 remaining_minutes=remaining,
                 game_start_ms=windows[0].start_ms + windows[0].trim_start_ms + lead_seconds * 1000,
                 game_end_ms=windows[-1].start_ms + windows[-1].trim_end_ms - tail_seconds * 1000,
+                bit_rate=location.bit_rate,
             )
             self._pending = _Offer(quote, location, windows, media)
             return quote
@@ -162,10 +192,12 @@ class LiveBarn:
         directory: Path | str,
         *,
         max_minutes: int,
-        max_bytes: int = MAX_TOTAL,
+        max_bytes: int | None = None,
     ) -> tuple[Recording, ...]:
         """Spend a reserved allowance once. Return files only after the whole run verifies."""
         with self._lock:
+            self.charged_minutes = 0
+            self.uncertain = False
             offer = self._pending
             if offer is None or quote is not offer.quote:
                 raise LiveBarnError("stale_quote")
@@ -176,7 +208,9 @@ class LiveBarn:
                 or not quote.affordable
             ):
                 raise LiveBarnError("insufficient_allowance")
-            if type(max_bytes) is not int or not 0 < max_bytes <= MAX_TOTAL:
+            if max_bytes is None:
+                max_bytes = self._limits.total_bytes
+            if type(max_bytes) is not int or not 0 < max_bytes <= self._limits.total_bytes:
                 raise LiveBarnError("too_large")
             probe = shutil.which("ffprobe")
             if not probe:
@@ -203,8 +237,6 @@ class LiveBarn:
         remaining_bytes: int,
     ) -> tuple[Recording, ...]:
         feed = FEEDS[offer.quote.view]
-        charged = 0
-        uncertain = False
         files: list[Recording] = []
         try:
             if self._remaining() < offer.quote.required_minutes:
@@ -233,15 +265,23 @@ class LiveBarn:
                     target.chmod(0o600)
                     # Watch GETs the download link and PUTs the same resource
                     # on selection. Confirm the debit before consuming any bytes.
-                    uncertain = True
+                    self.uncertain = True
                     self._http.api(path, charge=True)
-                    debit = remaining - self._remaining()
+                    debit = remaining - self._patiently(self._remaining)
                     duration = item.block.end_ms - item.block.start_ms
                     if debit != (duration + MINUTE - 1) // MINUTE:
                         raise LiveBarnError("charge_unconfirmed")
-                    charged += debit
-                    uncertain = False
-                    size, digest = self._http.save(link, file, remaining_bytes)
+                    self.charged_minutes += debit
+                    self.uncertain = False
+                    unread = [link]
+
+                    def fetch() -> tuple[int, str]:
+                        file.seek(0)
+                        file.truncate()
+                        current = unread.pop() if unread else self._http.link(path)
+                        return self._http.save(current, file, remaining_bytes, self._limits)
+
+                    size, digest = self._patiently(fetch)
                 remaining_bytes -= size
                 if any(previous.sha256 == digest for previous in files):
                     raise LiveBarnError("ambiguous_media")
@@ -253,6 +293,6 @@ class LiveBarn:
             error = failure
         else:
             return tuple(files)
-        error.charged_minutes = charged
-        error.uncertain = uncertain
+        error.charged_minutes = self.charged_minutes
+        error.uncertain = self.uncertain
         raise error from None

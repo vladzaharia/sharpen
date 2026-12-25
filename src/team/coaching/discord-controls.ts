@@ -20,6 +20,7 @@ import type { Message, MessageRows } from "../../protocol";
 import type { Position } from "../../training/platform";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import type { TeamContext } from "../discord";
+import { leagueOnly } from "../night-goals";
 import { applyPractice, notePassed } from "./practice";
 import type { PracticeChange } from "./practice-api";
 import { hasReview, positionView } from "./practice-reads";
@@ -76,7 +77,7 @@ export class Training {
     readonly actor: CoachingActor,
     readonly captain: boolean,
   ) {
-    this.authorized = honeView(context.core.storage.sql, actor);
+    this.authorized = honeView(leagueOnly(context.core.storage.sql), actor);
     this.data = positionView(this.authorized, actor.staff);
     this.arg = context.target.arg ?? "";
     this.value = context.i.data?.values?.[0];
@@ -226,7 +227,8 @@ export class Training {
       | "scouting"
       | "team"
       | "prep"
-      | "matchups",
+      | "matchups"
+      | "privacy",
     game?: string,
   ) {
     const url = new URL(
@@ -414,7 +416,7 @@ export class Training {
 
   private reload() {
     this.reviewPosition = undefined;
-    this.authorized = honeView(this.sql, this.actor);
+    this.authorized = honeView(leagueOnly(this.sql), this.actor);
     this.data = positionView(this.authorized, this.staff);
   }
 

@@ -176,16 +176,21 @@ import {
   ABSENCE_GRACE_MS,
   auditRows,
   cleanSummary,
+  DEPARTURE_HOLD,
+  type DepartureHold,
   DIRECTORY_ACTIONS,
   departed,
   findServer,
   finishGeneration,
   HEARTBEAT_MS,
   halted,
+  judgeDepartures,
+  knownServers,
   listServers,
   markRemoved,
   openGeneration,
   type PlatformSummary,
+  recordGone,
   recordOperatorAction,
   recordOperatorAdmin,
   recordPage,
@@ -555,6 +560,7 @@ import { levelSends } from "./team/reminders";
 import { lineupSettings } from "./team/smartmatch/method";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
+import { honePrivacy, privacyReader } from "./team/coaching/privacy";
 import { saveDefault, serverDefault } from "./team/defaults";
 import {
   applyGamedayOp,
@@ -570,6 +576,7 @@ import {
   refusing,
   touchGame,
 } from "./team/gameday";
+import { applyAlternateOp, isAlternateAction } from "./team/gameday-alternates";
 import * as bench from "./team/gameday-bench";
 import {
   applyCaptainOp,
@@ -1341,6 +1348,8 @@ export class Workshop extends DurableObject<Env> {
       });
     await this.schedule();
   }
+  /** The pass whose token was found to be ours. In memory only, so a restart, which a new token brings, asks again. */
+  private checkedPass?: number;
   private async syncInstalledGuilds() {
     const job = this.ctx.storage.kv.get<{
       after: string;
@@ -1355,6 +1364,18 @@ export class Workshop extends DurableObject<Env> {
     if (job.gen === undefined)
       this.ctx.storage.kv.put("guild-sync", { ...job, gen });
     try {
+      // Another application's list says nothing about our servers.
+      if (this.checkedPass !== gen) {
+        const application = await discordRequest<{ id?: string }>(
+          "GET",
+          "/applications/@me",
+          undefined,
+          this.env.DISCORD_BOT_TOKEN,
+        );
+        if (application?.id !== this.env.DISCORD_APPLICATION_ID)
+          throw new Error("Not this application");
+        this.checkedPass = gen;
+      }
       const guilds = await discordRequest<
         { id: string; name?: string; icon?: string | null }[]
       >(
@@ -1387,25 +1408,18 @@ export class Workshop extends DurableObject<Env> {
         ...guilds.map((guild) => guild.id),
       ]);
       if (more) this.ctx.storage.kv.put("guild-seen", [...seen]);
-      else {
-        // A whole pass is done: a server it did not list is one the bot has left.
-        for (const id of this.ctx.storage.kv.get<string[]>("guild-known") ?? [])
-          if (!seen.has(id) && isSnowflake(id)) {
-            // First, so that a pass that fails part-way tells this server its name again if it is listed on the retry.
-            markRemoved(this.ctx.storage, id, Date.now());
-            await this.env.WORKSHOPS.getByName(id).forgetServer();
-          }
-        this.ctx.storage.kv.put("guild-known", [...seen]);
-        this.ctx.storage.kv.delete("guild-seen");
-        finishGeneration(this.ctx.storage, gen, Date.now());
-      }
+      else await this.finishPass(gen, new Set([...seen].filter(isSnowflake)));
+      // An operator's yes given while this pass ran is taken up at once.
+      const answered =
+        this.ctx.storage.kv.get<DepartureHold>(DEPARTURE_HOLD)?.yes;
       this.ctx.storage.kv.put("guild-sync", {
         ...(more ? { gen } : {}),
         after: more ? last : "",
-        next: Date.now() + (guilds.length === 200 ? 1000 : 6 * 60 * 60 * 1000),
+        next:
+          Date.now() +
+          (guilds.length === 200 ? 1000 : answered ? 0 : 6 * 60 * 60 * 1000),
         error: null,
       });
-      if (!more) await this.remindDepartedServers(seen);
     } catch {
       this.ctx.storage.kv.put("guild-sync", {
         ...job,
@@ -1414,6 +1428,70 @@ export class Workshop extends DurableObject<Env> {
         error: "Server discovery failed.",
       });
     }
+  }
+
+  /** A whole pass is done: a server it did not list is one the bot has left, unless too many are missing to believe it. */
+  private async finishPass(gen: number, listed: ReadonlySet<string>) {
+    const { kv } = this.ctx.storage;
+    const before = kv.get<DepartureHold>(DEPARTURE_HOLD);
+    const confirmed = new Set(before?.yes ? before.ids : []);
+    const known = knownServers(
+      this.ctx.storage,
+      gen,
+      kv.get<string[]>("guild-known") ?? [],
+    );
+    const { gone, held } = judgeDepartures(
+      known.filter(isSnowflake),
+      listed,
+      confirmed,
+    );
+    const hold = () => {
+      if (!held.length) return kv.delete(DEPARTURE_HOLD);
+      // The same servers keep the same pass, so an operator's answer is not overtaken.
+      const same =
+        !before?.yes &&
+        before?.ids.length === held.length &&
+        held.every((id) => before.ids.includes(id));
+      kv.put(DEPARTURE_HOLD, { gen: same ? before.gen : gen, ids: held });
+    };
+    // A yes is kept until its servers are told, so a pass that fails part-way still has it.
+    if (!before?.yes) hold();
+    for (const id of gone) {
+      // First, so that a pass that fails part-way tells this server its name again if it is listed on the retry.
+      markRemoved(this.ctx.storage, id, Date.now());
+      await this.env.WORKSHOPS.getByName(id).forgetServer();
+    }
+    if (before?.yes) hold();
+    kv.put("guild-known", [...listed, ...held]);
+    kv.delete("guild-seen");
+    finishGeneration(this.ctx.storage, gen, Date.now(), held);
+    // A list that is not believed says nothing about servers that left earlier either.
+    if (listed.size && !held.length) await this.remindDepartedServers(listed);
+  }
+
+  /** Directory side: an operator says the servers the last complete pass could not account for are gone. False when that is no longer the pass waiting. */
+  async platformGone(gen: number, operatorId: string) {
+    this.directoryOnly();
+    const { kv } = this.ctx.storage;
+    const hold = kv.get<DepartureHold>(DEPARTURE_HOLD);
+    if (!hold || hold.yes || hold.gen !== gen) return false;
+    this.ctx.storage.transactionSync(() => {
+      kv.put(DEPARTURE_HOLD, { ...hold, yes: true });
+      recordGone(this.ctx.storage, operatorId, hold.ids, Date.now());
+    });
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: operatorId,
+        action: "gone",
+        servers: hold.ids.length,
+      }),
+    );
+    // The next pass counts them, so it runs now.
+    const job = kv.get<{ after: string }>("guild-sync");
+    if (job && !job.after) kv.put("guild-sync", { ...job, next: Date.now() });
+    await this.schedule();
+    return true;
   }
 
   /**
@@ -1483,7 +1561,13 @@ export class Workshop extends DurableObject<Env> {
   /** Directory side: the servers an operator lists. */
   platformServers(after: string | null) {
     this.directoryOnly();
-    return listServers(this.ctx.storage, after);
+    const hold = this.ctx.storage.kv.get<DepartureHold>(DEPARTURE_HOLD);
+    return {
+      ...listServers(this.ctx.storage, after),
+      // The number only; nothing once an operator has answered.
+      held:
+        hold && !hold.yes ? { gen: hold.gen, missing: hold.ids.length } : null,
+    };
   }
   /** Directory side: one server, or null for an id the directory does not know. */
   platformServer(guildId: string) {
@@ -2926,6 +3010,8 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
+      // A sent clip queues a message.
+      if (body?.action === "clip-send") await this.schedule();
       if (!body && game && result.plus && "practice" in result) {
         const action = eventAction(this.ctx.storage.sql, who, this.env, game);
         if (action) result.eventAction = action;
@@ -2972,6 +3058,25 @@ export class Workshop extends DurableObject<Env> {
           },
         ),
       } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /** The Hone+ addendum, for a person of a team with Hone+; a body marks it seen. */
+  honePrivacy(
+    actor: Actor,
+    surface: "player" | "gameday",
+    body?: Record<string, unknown>,
+  ) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const { sql } = this.ctx.storage;
+      const person = privacyReader(sql, this.teamGamesWho(actor), surface);
+      denied = false;
+      return { result: honePrivacy(sql, person, body) } as const;
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
@@ -3890,6 +3995,16 @@ export class Workshop extends DurableObject<Env> {
             : isPenaltyAction(payload.action)
               ? applyPenaltyOp
               : null;
+        if (isAlternateAction(payload.action))
+          return applyAlternateOp(
+            {
+              ...caller,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+              settings: this.settings(),
+            },
+            payload,
+          );
         if (gameAction)
           return gameAction(
             {
@@ -4310,6 +4425,7 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
       this.settings().timeZone,
       this.gamedayLinks(),
+      (teamId) => !!teamPostChannel({ storage: this.ctx.storage }, teamId),
     );
   }
   async teamGames(actor: Actor, filter: GameFilter) {
@@ -7020,6 +7136,7 @@ export class Workshop extends DurableObject<Env> {
           (drawnLate ||
             notice.id.startsWith("sub:") ||
             notice.id.startsWith("ca:") ||
+            notice.id.startsWith("clip:") ||
             notice.id.includes(":answered:") ||
             notice.id.includes(":moved:") ||
             notice.id.includes(":cancelled:") ||
@@ -7063,7 +7180,6 @@ export class Workshop extends DurableObject<Env> {
           enforce_nonce: true,
         });
         dropSentNotice(this.ctx.storage, notice.id, queued);
-        done();
         if (sent?.id && channelId)
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
@@ -7071,6 +7187,8 @@ export class Workshop extends DurableObject<Env> {
             notice.user_id,
             { channelId, messageId: sent.id },
           );
+        // After, so that what was sent is still known when it is recorded.
+        done();
         // Discord accepted a DM: the person can be reached, whatever was marked before.
         if (notice.team)
           sql.exec(
@@ -10573,6 +10691,7 @@ export class Workshop extends DurableObject<Env> {
     const health: Record<string, string> = {};
     const roles: Record<string, string> = {};
     const destinations: Record<string, string> = {};
+    const lacking: Record<string, string[]> = {};
     if (!replay) {
       if (wantsPanel)
         await this.assertPanelPermissions(guildId, String(panelChannel)).catch(
@@ -10591,7 +10710,9 @@ export class Workshop extends DurableObject<Env> {
         // A slot nothing resolves is missing; a set one is as healthy as Discord says.
         const channel = channelOf(resolveChannel(slotCore, slot.id));
         health[slot.id] = channel
-          ? await slotHealth(slotCore, slot.id, undefined, reads)
+          ? await slotHealth(slotCore, slot.id, undefined, reads, (names) => {
+              lacking[slot.id] = names;
+            })
           : "missing";
         if (channel && health[slot.id] === "cant-post")
           destinations[slot.id] = channel;
@@ -10684,6 +10805,7 @@ export class Workshop extends DurableObject<Env> {
         slots: health,
         roles,
         destinations,
+        lacking,
       });
       return { saved: true as const, failed };
     });

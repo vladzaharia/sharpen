@@ -83,7 +83,20 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       return json({ teams: [], games: [], likely: [] });
     if (pathname === "/api/team/league")
       return json({ csrf: "", teams: [], held: [], features: {} });
-    if (pathname === "/api/dashboard") return json(fixture);
+    // A session tomorrow: a week with nothing in it offers no list, whatever the hour.
+    if (pathname === "/api/dashboard")
+      return json({
+        ...fixture,
+        sessions: [
+          ...fixture.sessions,
+          {
+            ...fixture.sessions[0],
+            id: "100000000000000084",
+            cancelled: false,
+            startsAt: Math.floor(Date.now() / 1000) + 86_400,
+          },
+        ],
+      });
     if (pathname === "/api/team/players")
       return json({ guildId: guild, manager: true, players: [] });
     if (pathname === "/api/settings" && route.request().method() === "GET") {
@@ -174,13 +187,12 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await sheet.waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
-    const all = main.getByRole("radio", { name: "All", exact: true });
-    await main
-      .getByRole("radio", { name: "Failed", exact: true })
-      .check({ force: true });
+    const all = main.getByRole("button", { name: /^All \d+$/ });
+    const failing = main.getByRole("button", { name: /^Failed \d+$/ });
+    await failing.tap();
     await row.waitFor();
     assert.equal(await sources.getByRole("listitem").count(), 1);
-    await all.check({ force: true });
+    await all.tap();
     await main.getByText("Recovered", { exact: true }).waitFor();
     assert.equal(await sources.getByRole("listitem").count(), 3);
     // Every attempt kept has its slat, and a retry says when, in the server's zone.
@@ -228,13 +240,14 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await refresh();
     await page.waitForURL((url) => !url.searchParams.has("source"));
     await sources.getByRole("button", { name: "Discord" }).waitFor();
+    await failing.tap();
+    await main.getByText("Nothing failed").waitFor();
+    await all.tap();
+    // Nothing to filter while there is no history.
     rows = [];
     await refresh();
     await main.getByText("Nothing has synced yet").waitFor();
-    await main
-      .getByRole("radio", { name: "Failed", exact: true })
-      .check({ force: true });
-    await main.getByText("Nothing failed").waitFor();
+    assert.equal(await failing.count(), 0);
 
     // Return an old manager response only after the same person's grant changes.
     rows = history;

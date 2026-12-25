@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { initBudget } from "./coaching/budget";
+import { initClipSends } from "./coaching/clip-sends";
 import { initPractice } from "./coaching/practice";
 import {
   chartNumber,
@@ -27,6 +28,7 @@ import {
   KHL_LEAGUE_REF,
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
+import { nightGoalsSchema } from "./night-goals";
 import { checkValue, keysOf } from "./rules/values";
 import { timeAwaySchema } from "./time-away";
 
@@ -2335,12 +2337,36 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           sql.exec(`ALTER TABLE sub_asks ADD COLUMN ${column} TEXT`);
     },
   },
+  {
+    name: "team-0088-captain-lists",
+    run(sql) {
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS captain_lists (id TEXT PRIMARY KEY, team_id TEXT NOT NULL, person_id TEXT NOT NULL,
+           kind TEXT NOT NULL, day TEXT NOT NULL, game_id TEXT, made_at INTEGER NOT NULL, seen TEXT NOT NULL,
+           channel_id TEXT, message_id TEXT, shown TEXT NOT NULL DEFAULT '')`,
+      );
+    },
+  },
+  { name: "team-0089-night-goals", run: nightGoalsSchema },
+  {
+    name: "team-0091-clip-sends",
+    run: initClipSends,
+  },
   // What made each review.
   {
     name: "team-0092-review-runs",
     run(sql) {
       initRuns(sql);
       initPlayKinds(sql);
+    },
+  },
+  {
+    // The newest Hone+ addendum each person has seen.
+    name: "team-0093-hone-privacy",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS hone_privacy_seen (person_id TEXT PRIMARY KEY, version INTEGER NOT NULL)",
+      );
     },
   },
 ];

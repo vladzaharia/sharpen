@@ -25,6 +25,7 @@ import {
   ZONES,
 } from "../../settings/fields";
 import { sectionControl } from "./settings-sections/controls";
+import { iconOf } from "./setup/fields";
 
 const text = (value: unknown) => String(value ?? "");
 const list = (value: unknown): string[] =>
@@ -353,12 +354,24 @@ export function SettingRow({
     "data-changed": altered || undefined,
     "data-row": field.id,
   };
+  // A channel, a role and the zone open a list: the whole row is the way in.
+  const opens = !!field.slot || field.id === "timeZone";
   const control: ReactNode = (
     <Control props={{ ...props, error }} renderer={renderer} />
   );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: leaving any control of the row checks what was typed
-    <div {...state} onBlur={onBlur}>
+    <div
+      {...state}
+      data-opens={opens || undefined}
+      data-off={(opens && props.disabled) || undefined}
+      onBlur={onBlur}
+    >
+      {opens && (
+        <span className="office-form__row-sign" aria-hidden>
+          {iconOf(field.id)}
+        </span>
+      )}
       <span
         className="office-form__row-name"
         aria-hidden={editable && shape !== "switch" ? true : undefined}
