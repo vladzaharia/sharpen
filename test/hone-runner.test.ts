@@ -4976,8 +4976,8 @@ describe("Recording balance and media delivery", () => {
       const blocker = crypto.randomUUID();
       const origin = Date.now();
       const window = processingWindow(h.quote);
-      // Two thirds of the fixture's compute allowance at 62 µUSD/s, less 60s.
-      expect(window).toBe(7_762_000);
+      // Two thirds of the fixture's compute allowance at 112 µUSD/s, less 60s.
+      expect(window).toBe(4_270_000);
       expect(await gate().enter(blocker, true, origin + 6 * 3600000)).toBe(
         true,
       );
@@ -5228,13 +5228,15 @@ describe("Recording balance and media delivery", () => {
         g.enter(second, true, until),
       ]),
     ).toEqual([true, false]);
-    expect(await g.enter("upload", false, until)).toBe(true);
-    expect(await g.enter("third", false, until)).toBe(false);
+    // One container works at a time, for recordings and uploads alike.
+    expect(await g.enter("upload", false, until)).toBe(false);
     expect(await g.authorize(first, pair)).toBe(true);
     await evictDurableObject(g);
     expect(await g.authorize(first, pair)).toBe(true);
     expect(await g.authorize(first, pair.slice(0, 1))).toBe(false);
-    await g.release(first, 1, true);
+    await g.release(first, 1, false);
+    expect(await g.enter(second, true, until)).toBe(false);
+    await g.release(first, null, true);
     expect(await g.enter(second, true, until)).toBe(true);
     expect(await g.authorize(second, pair)).toBe(false);
     expect(await g.authorize(second, pair.slice(1))).toBe(true);
@@ -5263,11 +5265,12 @@ describe("Recording balance and media delivery", () => {
       usage: { downloads: 2, downloadMinutes: 60 },
     });
     const other = crypto.randomUUID();
-    expect(await gate().enter(other, true, Date.now() + 20000)).toBe(true);
-    await gate().release(other, null, true);
+    expect(await gate().enter(other, true, Date.now() + 20000)).toBe(false);
     h.host.status = complete();
     await h.step();
     expect(await h.job()).toMatchObject({ state: "complete", heldMicros: 0 });
+    expect(await gate().enter(other, true, Date.now() + 20000)).toBe(true);
+    await gate().release(other, null, true);
     await closed(h);
   });
   it("denies an extra block even if a remote quote asks for it", async () => {

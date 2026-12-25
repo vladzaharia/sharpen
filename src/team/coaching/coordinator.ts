@@ -4,7 +4,8 @@ import { sha256Hex } from "../../sha256";
 import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 
-export const processorSlots = 2;
+// One standard-4 container costs less by the day than the two smaller ones before it.
+export const processorSlots = 1;
 export type RecordingQuote = {
   state: "recording";
   key: string;

@@ -112,9 +112,9 @@ export const screeningBatch = 1_500;
 export const wideBatch = 1_500;
 export const filmProtocol = 3;
 
-// The standard-3 estimate includes two cores, allocated memory and disk.
+// The standard-4 estimate includes four cores, allocated memory and disk.
 // Reserve one third for Workers and transfer, plus a shutdown margin.
-export const computeMicrosPerSecond = (3 * 62) / 2;
+export const computeMicrosPerSecond = (3 * 112) / 2;
 export const shutdownSeconds = 60;
 
 // Keep in sync with processor/job.py and processor/screening.py. Even a
