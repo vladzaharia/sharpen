@@ -10,7 +10,12 @@ import {
 } from "react";
 import { Poster } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
-import { RULEBOOK, RULES_OFFLINE, ruleTopicName } from "../../../src/copy";
+import {
+  RULEBOOK,
+  RULES_OFFLINE,
+  ruleTopicName,
+  SIGNALS_TITLE,
+} from "../../../src/copy";
 import { ruleKey } from "../../../src/mobile/model";
 import { searchRules } from "../../../src/team/rules/search";
 import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
@@ -32,6 +37,13 @@ import {
   useRuleTo,
 } from "./lists";
 import { RulePage } from "./rule";
+import {
+  SignalList,
+  SignalsHead,
+  signalsNamed,
+  useHiddenNames,
+} from "./signal-list";
+import { RULE_SIGNALS } from "./signals";
 
 /** The book a team plays under: one fact at a time, one search over it, by topic, and each rule on its own page. */
 export function RulebookPage({
@@ -55,12 +67,13 @@ export function RulebookPage({
   Frame: ComponentType<{ paint: Paint; children: ReactNode }>;
 }) {
   const { pane } = useFrame();
-  const { target, clear, select, text, topic, asked } = link;
+  const { target, clear, select, text, topic, signals, asked } = link;
   const field = useRef<HTMLInputElement>(null);
   const picker = usePageDetail("detail");
   const navigate = useNavigate();
   const to = useRuleTo();
   const [chosen, setChosen] = useState("");
+  const names = useHiddenNames();
   // Opened on a rule by a shared link: only that waits for a fresh read.
   const [arrived] = useState(() => !!target);
   // "/" jumps to the search field, unless a field already has the keys.
@@ -179,8 +192,15 @@ export function RulebookPage({
     },
   };
   const choose = (next: string) => select({ topic: next });
+  // Only a book that names the signals has their page.
+  const signalled = data.entries.some(
+    (rule) => rule.group === "usah" && RULE_SIGNALS[rule.key],
+  );
+  const signalling = signals && signalled;
+  const named = signalled && !topic ? signalsNamed(text) : [];
   const list = (
     <Topics
+      signals={signalled ? { open: signalling } : undefined}
       topics={topics}
       rules={matching.length ? matching : data.entries}
       topic={topic}
@@ -243,7 +263,7 @@ export function RulebookPage({
     );
   }
   const typed = !!text.trim();
-  if (!typed && !topic) {
+  if (!typed && !topic && !signalling) {
     // The fact whose rule was just read is the one shown.
     const at = Math.max(
       0,
@@ -295,13 +315,20 @@ export function RulebookPage({
         of="book"
         beside={pane ? { title: "Topics", body: index } : undefined}
         under={
-          found.length ? (
-            <Found
-              key={`${topic}:${asked}`}
-              groups={data.groups}
-              rules={found}
-              query={text}
-            />
+          !typed && signalling ? (
+            <SignalList rules={data.entries} hidden={names.hidden} />
+          ) : found.length || named.length ? (
+            <>
+              {named.length > 0 && (
+                <SignalList rules={data.entries} only={named} />
+              )}
+              <Found
+                key={`${topic}:${asked}`}
+                groups={data.groups}
+                rules={found}
+                query={text}
+              />
+            </>
           ) : (
             <Nothing
               plain
@@ -317,17 +344,23 @@ export function RulebookPage({
           )
         }
       >
-        {!typed && (
+        {!typed && signalling ? (
+          <SignalsHead hidden={names.hidden} toggle={names.toggle} />
+        ) : !typed ? (
           <Poster
             as="h2"
             lines={[ruleTopicName(topic)]}
             cap={0.1}
             width={0.94}
           />
-        )}
+        ) : null}
       </BookFrame>
       <p className="sr-only" role="status">
-        {found.length === 1 ? "1 rule" : `${found.length} rules`}
+        {!typed && signalling
+          ? SIGNALS_TITLE
+          : found.length === 1
+            ? "1 rule"
+            : `${found.length} rules`}
       </p>
       {picking}
     </>
