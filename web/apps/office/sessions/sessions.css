@@ -5,10 +5,6 @@
     min-inline-size: 0;
     container: office-sessions / inline-size;
   }
-  .office-sessions h2 {
-    margin: 8px 0 -8px;
-    font-size: var(--text-lg);
-  }
   .office-sessions__head {
     display: flex;
     gap: 8px;
@@ -16,9 +12,6 @@
   .office-sessions__head > * {
     flex: none;
     white-space: nowrap;
-  }
-  .office-sessions__phone {
-    display: none;
   }
   .office-sessions__faults {
     margin: 0;
@@ -34,9 +27,6 @@
   .office-sessions__bar > :first-child {
     flex: 1 1 14em;
   }
-  .office-sessions__range {
-    flex: 0 0 auto;
-  }
   .office-sessions__table,
   .office-sessions__table :is(thead, tbody) {
     display: block;
@@ -47,8 +37,8 @@
     position: relative;
     display: grid;
     grid-template-columns:
-      minmax(0, 6.5rem) minmax(0, 5.25rem) minmax(0, 1fr)
-      minmax(0, 8rem) minmax(0, 11rem);
+      6.5rem 5.25rem minmax(12rem, 1fr)
+      minmax(0, 13rem) minmax(0, 9rem);
     align-items: center;
     column-gap: 12px;
     min-block-size: 42px;
@@ -85,16 +75,6 @@
   .office-sessions__table tbody tr[aria-current] {
     box-shadow: inset 3px 0 var(--accent);
   }
-  .office-sessions__day {
-    white-space: nowrap;
-    font-weight: 700;
-  }
-  .office-sessions__day small {
-    margin-inline-start: 4px;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
   .office-sessions__name {
     font-weight: 600;
     overflow-wrap: break-word;
@@ -125,9 +105,11 @@
     vertical-align: -2px;
   }
   .office-sessions__post {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+  }
+  /* The day and the time each keep together where they fit, and wrap where they do not. */
+  .office-sessions__hour {
+    display: inline-block;
   }
   .office-sessions__table
     td:is(.office-sessions__booked, .office-sessions__done) {
@@ -152,7 +134,7 @@
   }
   .office-sessions__table
     tr[data-cancelled]
-    :is(.office-sessions__day, .office-sessions__time, .office-sessions__name) {
+    :is(.office-day-cell, .office-sessions__time, .office-sessions__name) {
     color: var(--muted);
     text-decoration: line-through;
   }
@@ -168,15 +150,14 @@
     font-weight: 600;
   }
   /* Beside the side pane: the same columns, closer. */
-  @container office-sessions (590px <= inline-size < 740px) {
+  @container office-sessions (36.875rem <= inline-size < 46.25rem) {
     .office-sessions__table tr {
       grid-template-columns:
-        minmax(0, 5.75rem) minmax(0, 5rem) minmax(0, 1fr)
-        minmax(0, 7.5rem) minmax(0, 6.5rem);
+        6rem 4.75rem minmax(10rem, 1fr)
+        minmax(0, 8rem) minmax(0, 6.5rem);
       column-gap: 8px;
       padding-inline: 8px;
     }
-    .office-sessions__hour,
     .office-sessions__done .office-sessions__note ~ .office-sessions__ticks {
       display: none;
     }
@@ -190,10 +171,7 @@
       line-height: 1.3;
     }
   }
-  @container office-sessions (inline-size < 590px) {
-    .office-sessions h2.office-sessions__phone {
-      display: block;
-    }
+  @container office-sessions (inline-size < 36.875rem) {
     .office-sessions__bar > * {
       flex: 1 1 100%;
     }
@@ -205,30 +183,17 @@
       clip-path: inset(50%);
     }
     .office-sessions__table tbody tr {
-      grid-template-columns: 3rem auto minmax(0, 1fr) auto;
+      grid-template-columns: 5.75rem auto minmax(0, 1fr) auto;
       grid-template-areas:
         "day name name count"
         "day time post count"
         "day bar bar count";
       column-gap: 10px;
-      padding: 8px 0;
+      padding: 8px;
     }
     .office-sessions__table td.office-sessions__day {
       grid-area: day;
-      display: grid;
-      justify-items: center;
-      line-height: 1.1;
-    }
-    .office-sessions__day b {
-      grid-row: 1;
-      font-size: var(--text-lg);
-    }
-    .office-sessions__day span {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    .office-sessions__day small {
-      display: none;
+      align-self: start;
     }
     .office-sessions__time,
     .office-sessions__post {
