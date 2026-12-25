@@ -24,6 +24,7 @@ import { personOf } from "./positions";
 import { quietTimes } from "./posts";
 import { effectiveRank, type RankRoles } from "./ranks";
 import {
+  ASK_MORE_AT_ONCE,
   captainPrefix,
   queueCaptain,
   replyAskFor,
@@ -50,6 +51,15 @@ type Ask = {
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const ref = (personId: string) =>
   sha256Hex(new TextEncoder().encode(personId)).slice(0, 8);
+
+/** "tonight" on the game's own day, else its day and hour. */
+function nightOf(game: { starts_at: number; time_zone: string }) {
+  const day = (seconds: number) =>
+    gameDateTime(seconds, game.time_zone).toPlainDate();
+  return day(nowSeconds()).equals(day(game.starts_at))
+    ? "tonight"
+    : dayClock(game.starts_at, game.time_zone);
+}
 
 const askOf = (core: Core, askId: string) =>
   core.storage.sql
@@ -118,11 +128,7 @@ export function captainView(core: Core, askId: string): Message | undefined {
       .toArray()[0]?.name ?? "",
   );
   const goalie = ask.kind === "goalie";
-  const day = gameDateTime(game.starts_at, game.time_zone).toPlainDate();
-  const tonight = gameDateTime(nowSeconds(), game.time_zone)
-    .toPlainDate()
-    .equals(day);
-  const night = tonight ? "tonight" : dayClock(game.starts_at, game.time_zone);
+  const night = nightOf(game);
   const open = press("open", webUrl(gameRinkPath(game.id), guildId));
   const to = (action: string, ...refs: string[]) =>
     dmId(guildId, [ask.id, ...refs].join("."), action);
@@ -196,6 +202,14 @@ export function captainView(core: Core, askId: string): Message | undefined {
     : ask.state === "stopped"
       ? `nobody is being asked ${night}`
       : `${list(named("expired")) || "Nobody"} did not answer`;
+  // Once a newer ask stands for this spot, this message offers nobody.
+  const newer = sql
+    .exec(
+      "SELECT 1 FROM sub_asks a JOIN sub_asks mine ON mine.id = ? AND a.game_id = mine.game_id AND a.kind = mine.kind AND a.rowid > mine.rowid",
+      ask.id,
+    )
+    .toArray().length;
+  if (newer) return sentence({ say: `${team}: ${said}` });
   if (!others.length)
     return sentence({
       say: `${team}: ${said}. Nobody else is free`,
@@ -234,24 +248,43 @@ export function captainView(core: Core, askId: string): Message | undefined {
   });
 }
 
-/** Who else, in a private answer: one goalie joins the net's ask, skaters are asked together. */
+/** Who else, up to three, in a private answer. */
 function choose(core: Core, ask: Ask, discordId: string): Message {
+  const { sql } = core.storage;
   const guildId = core.storage.kv.get<string>("guild-id") ?? "";
   const others = free(core, ask, discordId).slice(0, 25);
   const goalie = ask.kind === "goalie";
-  if (!others.length) return only(sentence({ say: "Nobody else is free" }));
+  const game = sql
+    .exec<{ starts_at: number; time_zone: string }>(
+      "SELECT starts_at, time_zone FROM games WHERE id = ?",
+      ask.game_id,
+    )
+    .toArray()[0];
+  if (!others.length || !game)
+    return only(sentence({ say: "Nobody else is free" }));
+  const asked = sql
+    .exec<{ person_id: string; until: number | null }>(
+      "SELECT person_id, until FROM sub_ask_people WHERE ask_id = ? AND state = 'asked' ORDER BY seq",
+      ask.id,
+    )
+    .toArray();
+  const until = Math.max(0, ...asked.map((one) => one.until ?? 0));
+  const who = asked.map((one) => name(first(core, one.person_id)));
   return only(
     sentence({
-      say: goalie ? "Who else in goal?" : "Who else?",
+      say: `Who else for ${nightOf(game)}?`,
+      note: who.length
+        ? `${list(who)} ${who.length === 1 ? "is" : "are"} asked${until ? ` until <t:${until}:t>` : ""}. The first yes plays`
+        : undefined,
       select: pick(
         dmId(guildId, ask.id, "cap-pick"),
-        goalie ? "Pick a goalie" : "Pick players to ask",
+        goalie ? "Pick goalies to ask" : "Pick players to ask",
         others.map((one) => ({
-          label: nameOf(core.storage.sql, one.personId),
+          label: nameOf(sql, one.personId),
           value: one.personId,
         })),
         undefined,
-        !goalie,
+        ASK_MORE_AT_ONCE,
       ),
     }),
   );
@@ -267,7 +300,6 @@ function askThem(
   const { sql } = core.storage;
   const quiet = quietTimes(core);
   if (!quiet) return ask.id;
-  const goalie = ask.kind === "goalie";
   const next = startAsk(
     sql,
     me,
@@ -275,15 +307,15 @@ function askThem(
     {
       kind: ask.kind,
       position: ask.position ?? undefined,
-      mode: goalie || personIds.length === 1 ? "order" : "all",
+      mode: personIds.length === 1 ? "order" : "all",
       personIds,
-      too: goalie && ask.state === "asking",
+      too: ask.state === "asking",
+      askId: ask.id,
     },
     nowSeconds(),
     quiet,
   );
-  // A skater round beside one still out keeps its own message.
-  if (next.id === ask.id || ask.state === "asking") return ask.id;
+  if (next.id === ask.id) return ask.id;
   sql.exec(
     "UPDATE sub_asks SET captain_channel = ?, captain_message = ?, started_by = ? WHERE id = ?",
     ask.captain_channel,

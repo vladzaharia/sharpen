@@ -613,8 +613,10 @@ export function startAsk(
     mode: AskMode;
     personIds: string[];
     availableOnly?: boolean;
-    /** One more goalie beside the one whose answer is out: it joins that ask. */
+    /** More beside those whose answer is out: they join that ask. */
     too?: boolean;
+    /** With `too`: the ask they join, from the asker's message. It takes up to three at once. */
+    askId?: string;
   },
   now: number,
   quiet: Quiet,
@@ -653,7 +655,8 @@ export function startAsk(
   }
   if (!answersOpen(game, now) || now >= game.starts_at - ASK_STOP_BEFORE)
     throw new InputError("Too close to the game to ask.");
-  if (input.too) return askToo(sql, who, game, input.kind, ids, now, quiet);
+  if (input.too)
+    return askToo(sql, who, game, input.kind, ids, now, quiet, input.askId);
   // One open ask per net: a second Captain, a stale page or an ask that waited for a signal must
   // not find a second goalie for it.
   if (input.kind === "goalie") {
@@ -717,13 +720,27 @@ export function startAsk(
     );
   const row = askRow(sql, id);
   if (!row) throw new InputError("This request is out of date.");
+  // What an earlier ask for this spot still offers, its asker reads no more (`sub-captain.ts`).
+  for (const earlier of sql
+    .exec<{ id: string }>(
+      "SELECT id FROM sub_asks WHERE game_id = ? AND kind = ? AND id != ? AND state IN ('stopped','ended') AND captain_message != ''",
+      gameId,
+      input.kind,
+      id,
+    )
+    .toArray())
+    queueCaptain(sql, earlier.id);
   advanceAsk(sql, row, now, quiet);
   return toAsk(askRow(sql, id) ?? row);
 }
 
+/** How many the asker's own message adds to an ask in one press. */
+export const ASK_MORE_AT_ONCE = 3;
+
 /**
- * Asks a second goalie while the first has not answered. Both stand in the one ask of the net, so the first yes
- * takes it and closes the other (`replyAsk`): never two goalies.
+ * Asks more while an answer is out: they stand in that one ask, so the first yes takes the spot and closes the others
+ * (`replyAsk`). The web adds one goalie beside the one asked, in the ask of the net; the asker's message names its ask,
+ * of either kind, and adds up to three.
  */
 function askToo(
   sql: Sql,
@@ -733,31 +750,41 @@ function askToo(
   ids: string[],
   now: number,
   quiet: Quiet,
+  askId?: string,
 ): SubAsk {
-  const [personId, ...more] = ids;
-  const latest = sql
-    .exec<AskRow>(
-      "SELECT * FROM sub_asks WHERE game_id = ? AND kind = 'goalie' ORDER BY state = 'asking' DESC, started_at DESC LIMIT 1",
-      game.id,
-    )
-    .toArray()[0];
-  if (kind !== "goalie" || !personId || more.length || !latest)
+  const latest = askId
+    ? askRow(sql, askId)
+    : sql
+        .exec<AskRow>(
+          "SELECT * FROM sub_asks WHERE game_id = ? AND kind = 'goalie' ORDER BY state = 'asking' DESC, started_at DESC LIMIT 1",
+          game.id,
+        )
+        .toArray()[0];
+  if (
+    !latest ||
+    latest.game_id !== game.id ||
+    latest.kind !== kind ||
+    (askId
+      ? ids.length > ASK_MORE_AT_ONCE
+      : kind !== "goalie" || ids.length > 1)
+  )
     throw new InputError("This request is out of date.");
   if (latest.state === "filled" || spotTaken(sql, latest))
     throw new InputError(SPOT_TAKEN);
   if (latest.state === "asking") advanceAsk(sql, latest, now, quiet);
-  if (
-    sql
-      .exec(
-        `SELECT 1 FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ?1 AND p.person_id = ?2
-           AND a.state = 'asking' AND NOT (a.id = ?3 AND p.state = 'waiting')`,
-        game.id,
-        personId,
-        latest.id,
-      )
-      .toArray().length
-  )
-    throw new InputError("Already asking them.", "personIds");
+  const fresh = ids.filter(
+    (personId) =>
+      !sql
+        .exec(
+          `SELECT 1 FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ?1 AND p.person_id = ?2
+             AND (a.state = 'asking' AND NOT (a.id = ?3 AND p.state = 'waiting'))`,
+          game.id,
+          personId,
+          latest.id,
+        )
+        .toArray().length,
+  );
+  if (!fresh.length) throw new InputError("Already asking them.", "personIds");
   const out = sql
     .exec<{ n: number }>(
       "SELECT COUNT(*) AS n FROM sub_ask_people WHERE ask_id = ? AND state = 'asked'",
@@ -765,23 +792,27 @@ function askToo(
     )
     .one().n;
   if (
-    latest.mode !== "order" ||
     askRow(sql, latest.id)?.state !== "asking" ||
-    out !== 1
+    (!askId && (latest.mode !== "order" || out !== 1))
   )
     throw new InputError("This request is out of date.");
-  const discord = cannotContact(sql, who.personId, personId)
-    ? null
-    : askable(sql, latest, game, personId, now);
-  if (!discord)
+  let joined = 0;
+  for (const personId of fresh) {
+    const discord = cannotContact(sql, who.personId, personId)
+      ? null
+      : askable(sql, latest, game, personId, now);
+    if (!discord) continue;
+    sql.exec(
+      `INSERT OR IGNORE INTO sub_ask_people (ask_id, person_id, seq, state)
+       SELECT ?1, ?2, COALESCE(MAX(seq), 0) + 1, 'waiting' FROM sub_ask_people WHERE ask_id = ?1`,
+      latest.id,
+      personId,
+    );
+    askPerson(sql, latest, game, personId, discord, now, quiet);
+    joined++;
+  }
+  if (!joined)
     throw new InputError("Nobody available for this game.", "personIds");
-  sql.exec(
-    `INSERT OR IGNORE INTO sub_ask_people (ask_id, person_id, seq, state)
-     SELECT ?1, ?2, COALESCE(MAX(seq), 0) + 1, 'waiting' FROM sub_ask_people WHERE ask_id = ?1`,
-    latest.id,
-    personId,
-  );
-  askPerson(sql, latest, game, personId, discord, now, quiet);
   return toAsk(latest);
 }
 

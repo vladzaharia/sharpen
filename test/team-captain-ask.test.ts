@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
 import { startAsk } from "../src/team/sub-asks";
+import { askView } from "../src/team/sub-messages";
 import {
   captainEdit,
   captainReady,
@@ -213,6 +214,83 @@ describe("the asker's message", () => {
         sql.exec("SELECT id FROM notices WHERE id LIKE 'sub-edit:%'").toArray(),
       ),
     ).toHaveLength(1);
+    // A message to a person keeps their picture, however many are asked.
+    const mine = await inServer((core) =>
+      JSON.stringify(askView(core, id, "s1")),
+    );
+    expect(mine).toContain("2 are asked");
+    expect(mine).toContain("Goalie wanted");
+  });
+
+  for (const kind of ["goalie", "skater"] as const)
+    it(`takes up to three more for a ${kind}, in the ask that is out, once`, async () => {
+      await captains();
+      const more = ["s2", "s3", "s4"];
+      await inServer((_, sql) => {
+        if (kind === "skater") sql.exec("UPDATE team_subs SET position = 'W'");
+        for (const [seq, person] of ["s1", "s2", "s3", "s4", "s5"].entries()) {
+          if (seq < 2) continue;
+          sql.exec("INSERT INTO people (id, name) VALUES (?1, ?1)", person);
+          sql.exec(
+            "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, '[]')",
+            `10000000000000006${seq}`,
+            person,
+          );
+          sql.exec(
+            "INSERT INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES ('t1', ?, ?, ?, 'cap', 0)",
+            person,
+            kind === "goalie" ? "G" : "W",
+            seq + 1,
+          );
+        }
+      });
+      const id = await inServer(({ storage }, sql) =>
+        storage.transactionSync(
+          () =>
+            startAsk(
+              sql,
+              cap,
+              "g1",
+              { kind, mode: "order", personIds: ["s1"] },
+              now(),
+              QUIET,
+            ).id,
+        ),
+      );
+      await deliver(id);
+      const { said } = await told(id);
+      const list = await captainsPress(button(said, "cap-more"), userId);
+      expect(list).toContain('"max_values":3');
+      expect(list).toContain("s1 is asked until");
+      const pick = button(list, "cap-pick");
+      const answers = await Promise.all([
+        captainsPress(pick, userId, more),
+        captainsPress(pick, userId, more),
+      ]);
+      expect(answers.filter((a) => a.includes("Asked"))).toHaveLength(1);
+      expect(
+        await inServer((_, sql) =>
+          sql
+            .exec<{ asks: number; asked: number }>(
+              "SELECT COUNT(DISTINCT ask_id) AS asks, COUNT(*) AS asked FROM sub_ask_people WHERE state = 'asked'",
+            )
+            .one(),
+        ),
+      ).toEqual({ asks: 1, asked: 4 });
+    });
+
+  it("takes the buttons off an ended message once a newer ask is started", async () => {
+    await captains();
+    const id = await one("g1", ["s1"]);
+    await deliver(id);
+    await told(id);
+    await press("sub-decline", id, SUBS.s1);
+    expect(button((await told(id)).said, "cap-next")).not.toBe("");
+    await one("g1", ["s2"]);
+    const old = await told(id);
+    expect(old.said).toContain("s1 can't");
+    expect(old.said).not.toContain("custom_id");
+    expect(old.at).toEqual({ channelId: "cc", messageId: "cm" });
   });
 
   it("offers the next one after a no, and asks them in the same message", async () => {
