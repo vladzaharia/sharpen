@@ -995,8 +995,8 @@
       inline-size: 66cqi;
     }
     .stride-season__card-art[data-who] .stride-season__card-sweater {
-      inset-inline-end: -4cqi;
-      inline-size: 74cqi;
+      inset-inline-end: 1cqi;
+      inline-size: 62cqi;
     }
     .stride-season__trouble
       ~ .stride-season__card
