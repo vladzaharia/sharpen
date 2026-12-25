@@ -124,7 +124,7 @@ export function filled(game: Night, alt: string) {
 }
 
 /** "3" and "Room 3" are one room; a name stays as the rink writes it. */
-function roomName(room: string): { head: string; mark?: string } {
+export function roomName(room: string): { head: string; mark?: string } {
   const said = /room|rink|suite|locker/i.test(room)
     ? room
     : /^(\d{1,3}\p{L}?|\p{L})$/u.test(room)
@@ -166,7 +166,7 @@ export function room(game: Night, alt: string) {
         words(
           game.dressed
             ? `Dressed by ${game.dressed}`
-            : `Puck drop ${game.time}`,
+            : `Puck drop ${figures(game.time)}`,
           26,
           396,
           38,
