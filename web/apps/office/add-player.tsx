@@ -1,6 +1,8 @@
+import { UserRound } from "lucide-react";
 import { type RefObject, useState } from "react";
 import {
   Button,
+  Fault,
   Field,
   Form,
   Segmented,
@@ -14,11 +16,13 @@ import {
   PLAYER_NAME_LABEL,
   PLAYER_NAME_MAX,
 } from "../../../src/copy";
+import { Crest, clubCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { useRosterDenial } from "../../office-roster";
 import type { Leaving } from "../../shell/side";
 import { useWrite } from "../../use-write";
 import { OfficePane } from "./parts/office-pane";
+import type { PlayersView as Players } from "./players-list";
 
 const KINDS = Object.entries(PLAYER_KIND_NAMES).map(([value, label]) => ({
   value,
@@ -30,13 +34,18 @@ export function AddPlayer({
   guild,
   csrf,
   teams,
+  players,
+  onPerson,
   selectedTeam,
   leaving,
   onClose,
 }: {
   guild: string;
   csrf: string;
-  teams: { id: string; name: string }[];
+  teams: { id: string; name: string; logo_emoji_id?: string | null }[];
+  /** Everybody on the list already: a name of theirs opens them instead. */
+  players: Players["players"];
+  onPerson: (player: Players["players"][number]) => void;
   selectedTeam?: string;
   leaving?: RefObject<Leaving | null>;
   onClose: () => void;
@@ -50,6 +59,10 @@ export function AddPlayer({
   const [name, setName] = useState("");
   const [jersey, setJersey] = useState("");
   const [kind, setKind] = useState("skater");
+  const typed = name.trim().toLowerCase();
+  const here = typed
+    ? players.find((player) => player.name.trim().toLowerCase() === typed)
+    : undefined;
   const error = write.error;
   const field = error instanceof ApiError ? error.field : undefined;
   const same = field === "force";
@@ -73,13 +86,37 @@ export function AddPlayer({
       },
     );
   };
-  const options = teams.map((item) => ({ value: item.id, label: item.name }));
+  // The list as Games draws it: each team by its logo, or its letters.
+  const marked = (item: (typeof teams)[number]) => (
+    <span className="logo-name">
+      <Crest
+        team={clubCrest({
+          name: item.name,
+          logo: item.logo_emoji_id
+            ? `/team-logos/${item.logo_emoji_id}.png`
+            : null,
+        })}
+        size={22}
+        decorative
+      />
+      {item.name}
+    </span>
+  );
+  const options = teams.map((item) => ({
+    value: item.id,
+    label: item.name,
+    content: marked(item),
+  }));
   const choice = {
     label: "Team",
     value: validTeam ? team : "",
     disabled: write.isPending,
     onValueChange: change(setTeam),
     options,
+    renderValue: (value: string) => {
+      const picked = teams.find((item) => item.id === value);
+      return picked ? marked(picked) : <span>Choose a team</span>;
+    },
   };
   return (
     <OfficePane
@@ -113,12 +150,9 @@ export function AddPlayer({
           send(false);
         }}
       >
-        {(teams.length > 1 || !validTeam) &&
-          (teams.length < 4 ? (
-            <Segmented {...choice} />
-          ) : (
-            <SelectField {...choice} empty="Choose a team" required />
-          ))}
+        {(teams.length > 1 || !validTeam) && (
+          <SelectField {...choice} empty="Choose a team" required />
+        )}
         <div className="office-players__add-who" data-same={same || undefined}>
           <Field label={PLAYER_NAME_LABEL} error={on("name")}>
             <input
@@ -142,6 +176,15 @@ export function AddPlayer({
             />
           </Field>
         </div>
+        {here && (
+          <ul className="office-players__jobs">
+            <Fault
+              sign={<UserRound />}
+              name={`${here.name} is already here`}
+              action={<Button onClick={() => onPerson(here)}>Open</Button>}
+            />
+          </ul>
+        )}
         <Segmented
           label="Plays"
           value={kind}

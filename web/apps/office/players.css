@@ -78,7 +78,9 @@
       scrollbar-width: none;
       /* Room for the ring of the first and the last. */
       margin-inline: -4px;
-      padding: 4px;
+      padding: 4px 32px 4px 4px;
+      /* The row goes on: the last chip in sight fades at the edge. */
+      mask-image: linear-gradient(to right, #000 calc(100% - 32px), #0000);
     }
   }
   /* A count of three digits keeps the head on one line. */
@@ -120,6 +122,12 @@
   }
   .office-players__table td {
     vertical-align: middle;
+  }
+  /* Beside the menu of a small desktop, the name keeps its line before the numbers. */
+  @container office-players (40rem < inline-size <= 56rem) {
+    .office-players__table :is(th, td).ui-data-table__extra {
+      display: none;
+    }
   }
   .office-players__plate {
     display: inline-flex;
@@ -290,5 +298,31 @@
   }
   .office-players__table td:has(.office-person__team) {
     white-space: normal;
+  }
+  .office-players__jobs {
+    margin-block: 0 12px;
+    padding: 0;
+    border-block-start: 1px solid var(--rule);
+    list-style: none;
+  }
+
+  /* The word is a press of its own, as large as a finger where one points. */
+  .office-players .office-person__word {
+    position: relative;
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .office-players .office-person__word::after {
+    content: "";
+    position: absolute;
+    inset: -8px -4px;
   }
 }

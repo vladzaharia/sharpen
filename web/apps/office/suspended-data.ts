@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Sitting } from "../../../src/team/discipline";
+import type { Suspensions } from "../../../src/team/discipline";
 import { get, workspaceKey } from "../../client";
 import type { MENU_READ } from "./use-jobs";
 
-/** Everyone sitting out, across the teams: the page and the menu's count read it once. */
-export function useSuspended(
+/** Suspensions across the teams: the page, a team's row and the menu's count read them once. */
+export function useSuspensions(
   guild: string,
   enabled: boolean,
   read?: typeof MENU_READ,
@@ -13,12 +13,13 @@ export function useSuspended(
     queryKey: [...workspaceKey(guild), "team-suspended"],
     enabled,
     ...read,
-    queryFn: async ({ signal }) =>
-      (
-        await get<{ suspended: Sitting[] }>("/api/team/suspensions", {
-          guild,
-          signal,
-        })
-      ).suspended,
+    queryFn: ({ signal }) =>
+      get<Suspensions>("/api/team/suspensions", { guild, signal }),
   });
+}
+
+/** Everyone sitting out: what the menu counts. */
+export function useSuspended(...args: Parameters<typeof useSuspensions>) {
+  const query = useSuspensions(...args);
+  return { ...query, data: query.data?.suspended };
 }

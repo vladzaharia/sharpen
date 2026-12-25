@@ -100,9 +100,9 @@ export const suspensionFrom = (
 ) =>
   `${games === null ? "Open-ended" : counted(games, "game")} from ${dateLabel(date, today)}`;
 
-/** What a suspension still owes: "2 games left", or "Until the league rules" when its length is open. */
+/** What a suspension still owes: "2 games left", or "Until the league decides" when its length is open. */
 export const gamesLeft = (left: number | null) =>
-  left === null ? "Until the league rules" : `${counted(left, "game")} left`;
+  left === null ? "Until the league decides" : `${counted(left, "game")} left`;
 
 /** The offer settings, named once for the web form and the validation errors. */
 export const OFFER_SETTING_LABELS = {
@@ -1339,7 +1339,7 @@ export function issueWords(
   if (issue.kind === "suspended")
     return `${name} is suspended · ${
       issue.of == null
-        ? "until the league rules"
+        ? "until the league decides"
         : `game ${issue.game ?? 1} of ${issue.of}`
     }`;
   if (issue.kind === "below-start")
@@ -1792,8 +1792,8 @@ export const DISC_LEAGUE_POSTED = "League posted";
 export const DISC_ADDED_BY = "Added by a Captain";
 export const DISC_ADDED_ON = "Added";
 export const DISC_LEAGUE_DECIDES = "League decides";
-export const DISC_UNTIL_LEAGUE = "until the league rules";
-export const DISC_UNTIL_LEAGUE_UP = "Until the league rules";
+export const DISC_UNTIL_LEAGUE = "until the league decides";
+export const DISC_UNTIL_LEAGUE_UP = "Until the league decides";
 export const DISC_LENGTH = "Length";
 export const DISC_GAMES = "Games";
 export const DISC_DATE = "Date";

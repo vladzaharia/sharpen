@@ -1200,7 +1200,7 @@ async function changedAppeal(browser, origin) {
     });
     await page.goto(playerUrl(origin, "/profile"));
     await group(page, "Suspended")
-      .getByText("Until the league rules")
+      .getByText("Until the league decides")
       .waitFor();
     assert.equal(await page.getByText(/Appeal (by|deadline)/).count(), 0);
     const record = appealButton(page);

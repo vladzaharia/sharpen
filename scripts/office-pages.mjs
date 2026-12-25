@@ -8,7 +8,6 @@ export const officePaths = [
   ["people", "/people"],
   ["teams", "/teams"],
   ["a team", team],
-  ["suspensions", `${team}?part=discipline`],
   ["games", "/games"],
   ["a game", "/games/g-next"],
   ["suspended", "/suspensions"],

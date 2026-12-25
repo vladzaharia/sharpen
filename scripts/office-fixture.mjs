@@ -1324,6 +1324,26 @@ export async function officeReads(page) {
     "/api/team/players": () => ({
       ...playersFixture,
       ...times,
+      // The same teams as everywhere else, so a team's row counts what its side lists.
+      teams: [
+        ...teams.map(({ id, name }) => ({ id, name, logo_emoji_id: null })),
+        ...playersFixture.teams,
+      ],
+      players: [
+        ...teamMembers
+          .filter((member) => !member.inactive)
+          .map((member) => ({
+            ...playersFixture.players[1],
+            key: member.personId,
+            personId: member.personId,
+            name: member.name,
+            number: member.number,
+            // The team read answers these members for either team.
+            teams: teams.map(({ id }) => id),
+            leagueTeams: teams.map(({ id }) => id),
+          })),
+        ...playersFixture.players,
+      ],
       league: { roster: true },
       matchReview: { matches: reviewMatches, revision: "r1" },
     }),
@@ -1342,10 +1362,53 @@ export async function officeReads(page) {
           number: "17",
           teamId: team.id,
           team: team.name,
+          teamIds: [team.id],
+          logoEmojiId: null,
+          kind: "Fighting",
           openEnded: false,
           remaining: 2,
+          served: 1,
+          games: 3,
+          back: { opponent: "Night Herons", localDate: "2026-12-30" },
+          appealBy: null,
+          appealSentOn: null,
         },
       ],
+      likely: disciplineFixture.warnings.map((row) => ({
+        ...row,
+        name:
+          disciplineFixture.record.find((one) => one.personId === row.personId)
+            ?.name ?? "Player",
+        number: "",
+        teamId: team.id,
+        team: team.name,
+        teamIds: [team.id],
+        logoEmojiId: null,
+      })),
+      changes: disciplineFixture.reviews.map((row) => ({
+        id: row.id,
+        personId: row.personId,
+        name:
+          disciplineFixture.suspensions.find(
+            (one) => one.personId === row.personId,
+          )?.name ?? null,
+        teamId: team.id,
+        team: team.name,
+        teamIds: [team.id],
+      })),
+      record: disciplineFixture.record
+        .filter((row) => row.personId !== "p4")
+        .map((row) => ({
+          ...row,
+          number: "",
+          teamId: team.id,
+          team: team.name,
+          teamIds: [team.id],
+          logoEmojiId: null,
+          appealBy: null,
+          appealSentOn: null,
+          lifted: false,
+        })),
     }),
     "/api/team/discipline": () => ({
       ...disciplineFixture,

@@ -1,8 +1,11 @@
 @layer screens {
   .office-team__sweaters {
     display: flex;
-    justify-content: space-evenly;
+    gap: 16px;
     margin-block-end: 16px;
+  }
+  .office-team__fact > .field {
+    inline-size: 100%;
   }
   .office-team__sweaters svg {
     inline-size: 104px;
@@ -74,6 +77,14 @@
     margin-inline-start: auto;
     text-align: end;
     overflow-wrap: anywhere;
+  }
+
+  /* The end of a row that is still being read. */
+  .office-team__coming {
+    display: inline-block;
+    inline-size: 2ch;
+    block-size: 1lh;
+    vertical-align: top;
   }
 
   .office-team__film .notice {
