@@ -466,6 +466,14 @@ const STALE_ASKED = `SELECT DISTINCT p.message_id, p.user_id FROM person_message
   AND p.place != COALESCE((SELECT a.status FROM availability a JOIN profiles r ON r.person_id = a.person_id
     WHERE a.game_id = p.game_id AND r.discord_id = p.user_id), '')`;
 
+/** The timer runs even when the team module is not installed, so it asks for the table first. */
+export const messagesInstalled = (sql: Sql) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'person_messages'",
+    )
+    .toArray().length > 0;
+
 const staleAsked = (sql: Sql, now: number) =>
   sql.exec<{ message_id: string; user_id: string }>(STALE_ASKED, now).toArray();
 
@@ -701,8 +709,10 @@ function closeNights(sql: Sql, now: number) {
 /** Queues the nudges and game-day DMs that are due. Safe to run again. Returns how many were queued. */
 export function planNotices(core: Core, now: number): number {
   releaseChanges(core, now);
-  closeNights(core.storage.sql, now);
-  queueAskedEdits(core, now);
+  if (messagesInstalled(core.storage.sql)) {
+    closeNights(core.storage.sql, now);
+    queueAskedEdits(core, now);
+  }
   const time = quietTimes(core);
   if (!time) return 0;
   const sql = core.storage.sql;
@@ -733,12 +743,17 @@ export function noticeWakes(core: Core, now: number): number[] {
       HOLD,
     )
     .toArray();
-  if (held.length || staleAsked(core.storage.sql, now).length)
-    return [now * 1000];
   const sql = core.storage.sql;
-  const drop = sql
-    .exec<{ at: number | null }>(`SELECT MIN(g.starts_at) AS at ${OPEN_NIGHTS}`)
-    .one().at;
+  const messages = messagesInstalled(sql);
+  if (held.length || (messages && staleAsked(sql, now).length))
+    return [now * 1000];
+  const drop = messages
+    ? sql
+        .exec<{ at: number | null }>(
+          `SELECT MIN(g.starts_at) AS at ${OPEN_NIGHTS}`,
+        )
+        .one().at
+    : null;
   const time = quietTimes(core);
   if (!time) return drop === null ? [] : [Math.max(drop, now) * 1000];
   let next = drop === null ? Infinity : Math.max(drop, now);
@@ -1642,6 +1657,8 @@ export function gameDayEditTarget(core: Core, noticeId: string) {
  * queued. The same id again rewrites the one waiting edit, so a burst of changes is a single edit with the last value.
  */
 export function queueGameDayEdits(sql: Sql, gameId: string, onlyUser?: string) {
+  // A league import on the timer reaches this too.
+  if (!messagesInstalled(sql)) return;
   const game = findGame(sql, gameId);
   if (game?.status !== "scheduled") return;
   const room = teamRoom(sql, gameId, Math.floor(Date.now() / 1000));
