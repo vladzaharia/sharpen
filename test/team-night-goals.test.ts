@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import type { Core } from "../src/core/module";
+import { honeView } from "../src/team/coaching/view";
 import { mvpCandidates, nightGoalsView } from "../src/team/gameday";
 import { applyGameOp } from "../src/team/gameday-games";
 import { runGameMerged } from "../src/team/league/game-merged";
@@ -334,10 +335,10 @@ describe("goals said on the night", () => {
     ]);
   });
 
-  it("goes with a forgotten server", async () => {
+  it("stays when the bot leaves a server", async () => {
     await save(THREE);
     await workshop().forgetServer();
-    expect(await count()).toBe(0);
+    expect(await count()).toBe(3);
   });
 
   it("checks the length first and notes who changed the list", async () => {
@@ -365,6 +366,27 @@ describe("goals said on the night", () => {
       myStats(sql, "bo").points,
     ]);
     expect(seen).toEqual([0, 0, 2]);
+  });
+
+  it("names no goal of the night in Discord's review of the last game", async () => {
+    await save(THREE);
+    const [discord, web] = await inServer((_, sql) =>
+      [leagueOnly(sql), sql].map(
+        (from) =>
+          honeView(from, {
+            teamId: "t1",
+            personId: "bo",
+            userId: "100000000000000002",
+            guildId,
+            admin: false,
+            review: false,
+            staff: false,
+            now: NOW(),
+          }).last?.official,
+      ),
+    );
+    expect(discord?.goals ?? 0).toBe(0);
+    expect(web?.goals).toBe(2);
   });
 
   it("drops a helper who becomes the scorer, and empties a removed writer", async () => {

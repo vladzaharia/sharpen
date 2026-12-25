@@ -342,10 +342,6 @@ export function forgetScorer(sql: Sql, teamId: string, personId: string) {
   );
 }
 
-export function forgetNightGoals(sql: Sql) {
-  if (installed(sql)) sql.exec("DELETE FROM night_goals");
-}
-
 /** Two games that are one: the surviving game's list stays; without one, the other's moves. */
 onGameMerged(
   "night_goals",
