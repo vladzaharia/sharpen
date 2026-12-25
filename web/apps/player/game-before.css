@@ -45,6 +45,7 @@
     font: 850 var(--t-lead) / 1.1 var(--heading);
   }
   .stride-game-before__bench {
+    display: grid;
     row-gap: 12px;
   }
   .stride-game-before__bench > p {
