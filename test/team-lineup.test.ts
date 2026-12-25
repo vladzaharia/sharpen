@@ -36,7 +36,7 @@ import {
 } from "../src/team/positions";
 import { importPositions } from "../src/team/positions-import";
 import { cardPostId } from "../src/team/posts";
-import { publishedSpot, readRoster } from "../src/team/roster";
+import { ensureRoster, publishedSpot, readRoster } from "../src/team/roster";
 import { saveGameSettings } from "../src/team/settings";
 import { channelId, guildId, interaction, userId, workshop } from "./helpers";
 import { expectLogs } from "./setup";
@@ -1105,8 +1105,14 @@ it("never calls a spot short while somebody stands in it", async () => {
   const said = await inServer((sql, core) => {
     // Somebody in goal who never named it as a position.
     sql.exec("INSERT INTO people (id, name) VALUES ('p-any', 'Any')");
+    ensureRoster(sql, g, "cap", nowSeconds());
     sql.exec(
-      "INSERT INTO roster_slots (game_id, slot, person_id, position, line, rank_used) VALUES (?, 'G1', 'p-any', 'G', 1, 1)",
+      "UPDATE roster_slots SET person_id = 'p-any' WHERE game_id = ? AND slot = 'G1'",
+      g,
+    );
+    // No spot stands open, so only the lines themselves can say who is missing.
+    sql.exec(
+      "DELETE FROM roster_slots WHERE game_id = ? AND person_id IS NULL",
       g,
     );
     const card = sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, g).one();
