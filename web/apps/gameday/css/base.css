@@ -42,6 +42,10 @@
     margin: 0;
     padding: 0;
   }
+  /* Straight on the side, no panel under them. */
+  .player-rows--flush .player-row {
+    padding-inline: 0;
+  }
   .player-row {
     display: flex;
     flex-wrap: wrap;
