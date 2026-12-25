@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlarmClock, Info, SquarePen, Users } from "lucide-react";
+import { AlarmClock, SquarePen, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   Action,

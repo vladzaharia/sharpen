@@ -1,0 +1,84 @@
+@layer screens {
+  /* The head and the foot are the same ice, and the plans lie between them on the dark. */
+  .player-personal {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom)
+    );
+  }
+  .player-personal > section {
+    --rise: calc(100cqi * var(--tan));
+    background: var(--block);
+    color: var(--ink);
+  }
+  .player-personal__head {
+    padding: calc(var(--head) + var(--safe-top) + 100cqi * var(--tan))
+      var(--pad-r) 14px var(--pad);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  /* What did not come lies on the dark, where the plans would. */
+  .player-personal__trouble {
+    padding-inline: var(--pad) var(--pad-r);
+  }
+  .player-personal > .player-personal__trouble {
+    margin-block-start: 8px;
+  }
+  .player-personal > .player-personal__trouble + * {
+    margin-block-start: calc(4px - 100cqi * var(--tan));
+  }
+  .player-personal__plans {
+    margin-block-start: calc(-100cqi * var(--tan));
+  }
+  .player-personal .ui-stack {
+    min-block-size: 0;
+  }
+  /* A plan is as high as what it says, however few there are. */
+  .player-personal .ui-stack__block[data-form] {
+    flex: none;
+  }
+  .player-personal .ui-stack__block[data-first] {
+    --edge-top: var(--rise);
+    margin-block-start: var(--gap);
+  }
+  .player-personal .ui-stack__block[data-first] > .ui-stack__field::before {
+    content: none;
+  }
+  .player-personal
+    .ui-stack__block[data-first]
+    > .ui-stack__field
+    > .ui-stack__inside {
+    padding-block-start: 0;
+  }
+  .player-personal .ui-stack__block[data-last] {
+    --edge-foot: var(--rise);
+  }
+  .player-personal__foot {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 12px;
+    margin-block-start: calc(var(--gap) - 100cqi * var(--tan));
+    padding: calc(var(--rise) + 18px) var(--pad-r) 14px var(--pad);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .player-personal__wait {
+    padding: calc(100cqi * var(--tan)) var(--pad) 14px;
+  }
+  @media (min-width: 68.75em) {
+    .player-personal__head {
+      padding-block-start: calc(24px + 100cqi * var(--tan));
+    }
+    /* The bar is over the head here, not over the first plan. */
+    .player-personal [data-first] .ui-strip__name {
+      flex: 1;
+    }
+    .player-personal [data-first] .ui-strip__fact {
+      margin-inline-start: 0;
+      text-align: end;
+    }
+  }
+}

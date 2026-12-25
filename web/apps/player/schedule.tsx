@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   lazy,
   type ReactNode,
@@ -20,7 +19,7 @@ import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Styles } from "../../shell/styles";
-import { Empty, Failure, focusAfterDialog, Pending } from "../../ui";
+import { Failure, focusAfterDialog, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay, calendarRange } from "../calendar/dates";
 import { dayBlocks } from "../calendar/day";
@@ -49,8 +48,10 @@ import { type ScheduleItem, scheduleQuery } from "./api";
 import { PlayerPage } from "./app";
 import { CalendarGame } from "./calendar-game";
 import { gameLook, inviteOver, wantsAnswer } from "./calendar-look";
+import { PersonalNext } from "./next/personal";
+import next from "./next.css?url";
 import { ALL_TEAMS } from "./preferred-team";
-import { clubSearch, GameClock, PlayerLoading } from "./shared";
+import { GameClock, PlayerLoading } from "./shared";
 
 const BagPage = lazy(() => import("../device/bag"));
 
@@ -204,17 +205,10 @@ function StrideCalendar({ home }: { home: boolean }) {
   const finder = useIceFinder({ range, filters, ice, plans: items });
   if (home)
     return (
-      <PlayerPage
-        title="Next"
-        kind="bare"
-        className="app-content"
-        themeTeamId={null}
-      >
-        <PersonalAgenda
-          {...{ guild, range, items, ice, sharpening, zone, now, notice }}
-          busy={loading}
-        />
-      </PlayerPage>
+      <PersonalAgenda
+        {...{ range, items, ice, sharpening, zone, now, notice }}
+        busy={loading}
+      />
     );
   return (
     <PlayerPage
@@ -295,7 +289,6 @@ function StrideCalendar({ home }: { home: boolean }) {
 /** Use only the two personal feeds when Teams is unavailable. The Home
  * endpoint itself also reads game, roster and invitation tables. */
 function PersonalAgenda({
-  guild,
   range,
   items,
   ice,
@@ -305,7 +298,6 @@ function PersonalAgenda({
   busy,
   notice,
 }: {
-  guild: string;
   range: CalendarRange;
   items: CalendarItem[];
   ice: CalendarIce;
@@ -331,65 +323,40 @@ function PersonalAgenda({
     if (document.activeElement === document.body)
       return focusAfterDialog(() => more.current);
   });
+  const iceNotice =
+    typeof ice.notice === "function" ? ice.notice(window) : ice.notice;
   const iceError =
     typeof ice.unavailable === "function"
       ? ice.unavailable(window)
       : ice.unavailable;
+  const trouble =
+    notice || iceNotice || iceError ? (
+      <>
+        {notice}
+        {iceNotice}
+      </>
+    ) : null;
   return (
-    <div className="player-home__side">
+    <>
+      <Styles href={next} />
       <Styles href={strips} />
       <Styles href={opened} />
-      <section className="player-home__stream">
-        <div className="player-stream-heading">
-          <h2>Coming up</h2>
-          <Link
-            ref={more}
-            className="button button--quiet player-more-link"
-            to={playerPaths.schedule}
-            search={clubSearch(guild)}
-          >
-            Calendar <ChevronRight size={17} aria-hidden />
-          </Link>
-        </div>
-        {notice}
-        {typeof ice.notice === "function" ? ice.notice(window) : ice.notice}
-        {visible.length > 0 ? (
-          <div
-            onFocusCapture={(event) => {
-              if (event.currentTarget.contains(event.target))
-                focused.current = event.target;
-            }}
-          >
+      <PersonalNext
+        calendar={more}
+        trouble={trouble}
+        busy={(busy || ice.busy) && <PlayerLoading rows={3} hero={false} />}
+        plans={
+          visible.length ? (
             <Stack label="Coming up" open={open} onOpen={setOpen} shuts>
               {dayBlocks(visible, zone, range.today, open)}
             </Stack>
-          </div>
-        ) : busy || ice.busy ? (
-          <PlayerLoading rows={3} hero={false} />
-        ) : (
-          !notice &&
-          !iceError && (
-            <Empty
-              action={
-                ice.types.length ? (
-                  <Link
-                    className="button"
-                    to={playerPaths.schedule}
-                    search={(current) =>
-                      scopedSearch(current, guild, { mode: "all" })
-                    }
-                  >
-                    All events
-                  </Link>
-                ) : null
-              }
-            >
-              No plans this week.
-            </Empty>
-          )
-        )}
-      </section>
-    </div>
+          ) : undefined
+        }
+        onFocus={(at) => {
+          focused.current = at;
+        }}
+      />
+    </>
   );
 }
 export function PersonalHome() {
