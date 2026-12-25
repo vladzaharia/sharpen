@@ -69,7 +69,8 @@ class Ice:
         self.looks = int(look.max()) + 1 if len(look) else 0
         self.goalies = look[goalie], side[goalie], x[goalie] - rink["length"] / 2
         order = np.lexsort((look, who))
-        look, who, side, x, y, goalie = (a[order] for a in (look, who, side, x, y, goalie))
+        look, who, side = (a[order] for a in (look, who, side))
+        x, y, goalie = x[order], y[order], goalie[order]
         # Their pace is over the two looks before and the two after, as far as they are there.
         key = who * (self.looks + 8) + look
         ends = []
@@ -83,7 +84,8 @@ class Ice:
         crease = np.hypot(x[:, None] - goals[:, 0], y[:, None] - goals[:, 1]).min(1) < CREASE
         order = np.flatnonzero(~crease & ~goalie)
         order = order[np.argsort(look[order], kind="stable")]
-        self.at, self.side, self.x, self.y, self.pace = (a[order] for a in (look, side, x, y, pace))
+        self.at, self.side = look[order], side[order]
+        self.x, self.y, self.pace = x[order], y[order], pace[order]
         self.first = np.searchsorted(self.at, np.arange(self.looks + 1))
         self.count = np.diff(self.first).astype(float)
         self.lean = self.mean(x[order] - rink["length"] / 2, side[order] == 0, 3)
