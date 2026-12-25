@@ -1,0 +1,471 @@
+@layer screens {
+  .hone-finding {
+    --reel: 176px;
+  }
+  .hone-finding.hone-frame .ui-stack__body {
+    gap: 0;
+    padding-block-start: 0;
+  }
+  .hone-finding__whose {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 44px;
+    margin-block: -10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-stretch: inherit;
+    cursor: pointer;
+  }
+  .hone-finding__fact {
+    --slat: 8px;
+    --slat-h: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    white-space: nowrap;
+  }
+
+  /* The film or the play, from edge to edge */
+  .hone-finding__teaching {
+    --full: calc(100cqi * var(--tan));
+    container-type: inline-size;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    /* The line above climbs, and so does the film's own upper edge. */
+    margin-block-start: calc(100cqi * var(--tan) * -0.94 + var(--down, 13px));
+    background: none;
+  }
+  .hone-finding__ink {
+    position: relative;
+    background: none;
+    color: var(--ink);
+    padding-inline: var(--pad) var(--pad-r);
+  }
+  .hone-finding__cut {
+    --rise: calc(100cqi * var(--tan));
+    position: relative;
+  }
+  /* Below the picture everything is black, down to the row's own slant. */
+  .hone-finding__ink::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--reel) - 100cqi * var(--tan) - 1px) 0 var(--foot, 0px);
+    background: var(--film);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+  }
+  .hone-finding__ink > * {
+    position: relative;
+  }
+  .hone-finding__ink > .hone-finding__cut ~ * {
+    --ink: var(--film-ink);
+    color: var(--film-ink);
+  }
+  .hone-finding__reel {
+    display: contents;
+  }
+  .hone-finding__stage {
+    position: absolute;
+    inset: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .hone-finding__stage[data-side="film"] {
+    pointer-events: none;
+  }
+  .hone-finding__cut .hone-reel__play {
+    display: none;
+  }
+  .hone-finding .hone-answer__steps {
+    block-size: max(48px, 3rem);
+  }
+  .hone-finding__strip:empty {
+    display: none;
+  }
+  .hone-finding__strip,
+  .hone-finding__strip + div {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .hone-finding .hone-reel--drill > .hone-reel__cut {
+    --w: min(88cqw, (var(--reel) - 100cqw * var(--tan) * 1.1) * 1.667);
+    block-size: var(--reel);
+    padding: 0;
+    background: var(--hone-ice);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+  }
+  .hone-finding .hone-reel--drill .hone-rink {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: var(--w);
+    overflow: visible;
+    translate: -50% -50%;
+  }
+
+  /* The words for one player, beside the sweater */
+  .hone-finding__words {
+    display: grid;
+    gap: 12px;
+    min-inline-size: 0;
+    padding-block-start: 8px;
+  }
+  .hone-finding__tell {
+    --man: calc(33cqi - 6px);
+    position: relative;
+    display: grid;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+  .hone-finding__tell-to {
+    margin: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 80%;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-finding__tell-man {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: calc(var(--pad-r) * -0.55);
+    inline-size: var(--man);
+    block-size: auto;
+  }
+  .hone-finding__tell .hone-answer {
+    gap: 12px;
+  }
+  .hone-finding__tell[data-man] .ui-poster {
+    inline-size: calc(100% - var(--man) - 6px);
+  }
+  .hone-finding__tell .hone-answer__switch {
+    --slab-height: 50px;
+  }
+  .hone-finding__tell-plain {
+    display: grid;
+    gap: 10px;
+  }
+  .hone-finding__tell-plain p {
+    margin: 0;
+    font-weight: 600;
+  }
+  .hone-finding__go {
+    display: grid;
+    gap: 8px;
+  }
+  .hone-finding__go .button--big {
+    justify-content: space-between;
+    inline-size: 100%;
+    padding-inline: 16px;
+    font-size: 1.125rem;
+  }
+  .hone-finding__go em {
+    font-style: normal;
+    white-space: nowrap;
+  }
+  .hone-finding__say {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+  }
+  .hone-finding__say > div {
+    display: grid;
+    gap: 3px;
+  }
+  .hone-finding__say dt {
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-finding__say dd {
+    margin: 0;
+    font-weight: 550;
+    text-wrap: pretty;
+  }
+
+  /* Every clip of the count */
+  .hone-finding__below {
+    display: grid;
+    align-content: start;
+    gap: 26px;
+    min-inline-size: 0;
+    padding: 22px var(--pad-r) 28px var(--pad);
+  }
+  .hone-finding__topic {
+    min-inline-size: 0;
+    container-type: inline-size;
+  }
+  .hone-finding__below h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin: 0 0 12px;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-finding__topic h2 > em {
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  /* The clips, or without any the games, stand under the name of the topic. */
+  .hone-finding__topic[data-bare] + * h2:first-child {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hone-finding__topic[data-bare] {
+    margin-block-end: -26px;
+  }
+
+  /* One game: every shift a slat as wide as it was long */
+  .hone-finding__night {
+    min-inline-size: 0;
+    container-type: inline-size;
+  }
+  .hone-finding__night em {
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  .hone-finding__night ol {
+    display: flex;
+    gap: 6px;
+    margin: calc(40cqi * var(--tan)) 0 0;
+    padding: 0 4px;
+    --rule: color-mix(in srgb, currentcolor 34%, transparent);
+    border-block-end: 2px solid var(--rule);
+    list-style: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-finding__night li {
+    display: grid;
+    place-items: center;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    block-size: 38px;
+    --block-of-night: color-mix(in srgb, currentcolor 26%, transparent);
+    background: var(--block-of-night);
+    transform: skewX(var(--slant));
+    transform-origin: 50% 100%;
+    font: 750 0.875rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    overflow: clip;
+  }
+  .hone-finding__night li > span {
+    transform: skewX(calc(var(--slant) * -1));
+  }
+  .hone-finding__night ol:has(> :nth-child(9)) span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .hone-finding__times {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 4px 0 0;
+  }
+  .hone-finding__times dt {
+    font: 650 0.875rem / 1.2 var(--body);
+  }
+  .hone-finding__times dd {
+    margin: 4px 0 0;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hone-finding__cuts {
+    --shape: 1.72;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 3px;
+    /* The heading stands in the corner the strip leaves as it climbs. */
+    margin: calc(52cqi * var(--tan)) 0 0;
+    padding: 0 0 5px;
+    list-style: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-finding__cuts > li {
+    grid-column: span 2;
+  }
+  .hone-finding__cuts button {
+    --still: 100%;
+    position: relative;
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: var(--shape);
+    padding: 0;
+    border: 0;
+    overflow: clip;
+    background: var(--film-empty);
+    color: var(--film-ink);
+    cursor: pointer;
+    --focus: var(--film-ink);
+    outline-offset: -4px;
+  }
+  .hone-finding__cuts .hone-still,
+  .hone-finding__cuts .hone-still > * {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    aspect-ratio: auto;
+    clip-path: none;
+  }
+  .hone-finding__cuts-time {
+    position: absolute;
+    inset: auto auto 0 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    block-size: 27px;
+    padding: 0 13px 0 8px;
+    background: var(--film);
+    font: 750 0.9375rem / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    clip-path: polygon(
+      0 0,
+      calc(100% - 8px * var(--lip, 1)) 0,
+      100% 100%,
+      0 100%
+    );
+  }
+  .hone-finding__cuts-time svg {
+    inline-size: 15px;
+    block-size: 15px;
+    stroke-width: 4;
+  }
+  .hone-finding__cuts-time[data-missed] svg {
+    color: var(--danger);
+  }
+  .hone-finding__cuts [aria-pressed="true"] > .hone-finding__cuts-time {
+    inset-block-end: 7px;
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hone-finding__cuts [aria-pressed="true"] > .hone-finding__cuts-time svg {
+    color: inherit;
+  }
+  .hone-finding__cuts [aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 2;
+    block-size: 7px;
+    background: var(--hone);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-finding__cuts .hone-still {
+      transition: scale 420ms var(--ease);
+    }
+    .hone-finding__cuts button:hover .hone-still {
+      scale: 1.05;
+    }
+  }
+
+  @media (max-width: 47.99em) {
+    .hone-finding__cuts:is([data-count="1"], [data-count="2"], [data-count="4"])
+      > li {
+      grid-column: span 3;
+    }
+    .hone-finding__cuts[data-count="5"] > li:nth-child(n + 4) {
+      --shape: 2.59;
+      grid-column: span 3;
+    }
+  }
+  @media (min-width: 48em) {
+    .hone-finding {
+      --down: 0px;
+      --foot: -30px;
+      --reel: clamp(300px, 100dvh - 424px, 700px);
+    }
+    .hone-finding .ui-strip__words {
+      justify-content: flex-start;
+      gap: 30px;
+    }
+    .hone-finding .ui-strip__name {
+      flex: 0 1 auto;
+    }
+    .hone-finding .ui-strip__fact {
+      margin-inline: 0 auto;
+    }
+    .hone-finding__cuts {
+      --shape: 1.36;
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .hone-finding__cuts > li {
+      flex: 0 0 calc((100% - 15px) / 6);
+    }
+    .hone-finding__cuts:not([data-count="6"], [data-count="7"]) > li {
+      flex: 1 1 0;
+    }
+  }
+  /* Beside the words the black runs down to the foot of the page. */
+  @media (min-width: 68.75em) {
+    .hone-finding {
+      min-block-size: 100dvh;
+      grid-template-rows: auto 1fr;
+    }
+    .hone-finding__tell {
+      --man: calc(30cqi - 4px);
+    }
+    .hone-finding__tell-man {
+      inset-inline-end: -10px;
+    }
+    .hone-finding .hone-answer__row,
+    .hone-finding__strip + div > * {
+      padding-inline-end: calc(var(--lean) + 8px);
+    }
+    /* The words lie on the field's own paint, from the long cut to the edge. */
+    .hone-finding__wing {
+      min-block-size: 100dvh;
+      margin: var(--under) calc(var(--layer-end) * -1) -40px
+        calc(var(--layer-start) * -1);
+      padding: calc(var(--under) * -1) var(--layer-end) 28px var(--layer-start);
+      background: var(--block);
+      color: var(--ink);
+    }
+    .hone-finding__words {
+      gap: 16px;
+      padding-block-start: 30px;
+    }
+    .hone-finding__tell .hone-answer__switch {
+      --slab-height: 56px;
+    }
+    .hone-finding.hone-frame .ui-stack__body {
+      padding-block-end: 0;
+    }
+    .hone-finding__below:is(.shell-shell[data-wing="beside"] *) {
+      position: relative;
+      z-index: 1;
+      margin-block-start: calc(-100cqi * var(--tan) - 20px);
+      padding-block-start: calc(100cqi * var(--tan) + 4px);
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan)),
+        100% 0,
+        100% 100%,
+        0 100%
+      );
+      padding-inline-end: calc(var(--pad) + var(--lean));
+    }
+  }
+}

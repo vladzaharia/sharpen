@@ -16,10 +16,8 @@ import {
   Empty,
   Field,
   JerseyDisc,
-  ListRow,
   Options,
   Panel,
-  RowList,
   SelectField,
 } from "../../../../packages/ui/src";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
@@ -46,7 +44,6 @@ import {
 } from "../../../../src/team/coaching/topics";
 import type { HoneGame, Recap } from "../../../../src/team/coaching/view";
 import { filmFacts } from "../../../../src/team/film-facts";
-import { viewerFirst } from "../../../../src/team/viewer-first";
 import { previewDrill } from "../../../../src/training/practice";
 import {
   GameFigures,
@@ -59,10 +56,11 @@ import { clubDates, clubDay } from "../club-zone";
 import { opportunityFor } from "../learning";
 import { PlayerSpacing } from "../observations";
 import { coachingSetup, drillFor } from "../training-choice";
+import { MINE } from "./band";
 import { Control } from "./control";
 import { Drill, Examples, Findings, FindingTitle } from "./findings";
 import { GameCues } from "./focus";
-import { type Also, ReviewFrame } from "./frame";
+import { type Also, AlsoRows, ReviewFrame } from "./frame";
 import { IceDetails, Measured } from "./measurements";
 import {
   counter,
@@ -81,6 +79,7 @@ import {
 } from "./model";
 import { myOpenIce, overallParts } from "./overall";
 import styles from "./personal.css?url";
+import { Quiet, Range, type Way } from "./players";
 import { ScrimmageFilm } from "./scrimmage-film";
 import { ReviewShifts, SkatingAdvice, skatingChoice } from "./skating";
 
@@ -321,7 +320,7 @@ function Report({
   const repeated = focus && topics[focus.key].drill === drill;
   const same = repeated && drillFor(focus.key)?.detail === coachingSetup(drill);
   return (
-    <Panel>
+    <div className="hr-report">
       <div className="hr-tight">
         <h2>Film report</h2>
         {review.focus && <p>{review.focus}</p>}
@@ -349,64 +348,7 @@ function Report({
           group={repeated ? previewDrill(drill)?.players : undefined}
         />
       )}
-    </Panel>
-  );
-}
-
-export function Players({
-  surface,
-  game,
-}: {
-  surface: Surface;
-  game?: string;
-}) {
-  const { data, open } = surface;
-  const ids = new Set([
-    ...(data.evidence?.players ?? []).map((p) => p.id),
-    ...(data.reviews ?? []).map((r) => r.personId),
-  ]);
-  const list = [...ids]
-    .flatMap((id) => {
-      const info = person(data, id);
-      const reviews = data.reviews?.filter((r) => r.personId === id) ?? [];
-      const findings = resolve(data, { kind: "player", id }).findings ?? [];
-      const dates = gameDates(findings, reviews).filter(
-        (g) => !game || g.id === game,
-      );
-      const latest = dates[0];
-      if (!info || !latest) return [];
-      const jersey = reviewJersey(dates, findings, reviews, info.number);
-      return [{ id, name: info.name, jersey, latest, games: dates.length }];
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
-  if (!list.length) return <Empty>No player reviews yet.</Empty>;
-  return (
-    <RowList label="Players" cells={{ lead: true, last: true }}>
-      {viewerFirst(list, (p) => p.id === data.practice.self?.id).map((p) => (
-        <ListRow
-          key={p.id}
-          item={p.id}
-          lead={<JerseyDisc number={p.jersey?.number} size={40} />}
-          name={p.name}
-          meta={
-            <>
-              {p.jersey && (
-                <span className="sr-only">#{p.jersey.number} · </span>
-              )}
-              {[p.jersey?.color, plural(p.games, "game"), clubDay(p.latest.at)]
-                .filter(Boolean)
-                .join(" · ")}
-            </>
-          }
-          open={
-            <button
-              type="button"
-              onClick={() => open({ name: "review", player: p.id, game })}
-            />
-          }
-        />
-      ))}
-    </RowList>
+    </div>
   );
 }
 
@@ -472,6 +414,37 @@ export function PlayerReview({
       open({ name: "film", subject, key, game: at, watch }),
     drill: reports?.drill,
   };
+  const unclear = staff && !reports;
+  const back = {
+    label: "Players",
+    sign: Users,
+    go: () => open({ name: "players" }),
+  };
+  /** A Captain's page of a player without a clear read. */
+  const quiet = (rows: Also[], act?: Way) => (
+    <>
+      <PersonalStyles />
+      <Quiet
+        head={MINE}
+        name={self?.name}
+        surface={surface}
+        lines={["Nothing", "clear yet"]}
+        fact={
+          <Range
+            dates={dates}
+            game={game}
+            least={1}
+            busy={surface.busy}
+            choose={frame.choose}
+          />
+        }
+        act={act ?? back}
+        ways={act ? [back] : []}
+      >
+        <AlsoRows rows={rows} own={false} busy={surface.busy} />
+      </Quiet>
+    </>
+  );
   const present = (rows: (Also | null | undefined | false)[]) =>
     rows.filter((row): row is Also => !!row);
 
@@ -485,6 +458,36 @@ export function PlayerReview({
     });
     const recent = reviewed[0];
     const replay = recent && playerReplay(data, staff, recent.id);
+    const act =
+      surface.replay && replay
+        ? {
+            label: "Watch replay",
+            sign: Play,
+            go: () => surface.replay?.(replay),
+          }
+        : undefined;
+    const also = present([
+      parts.skating && {
+        name: "Skating",
+        sign: Waypoints,
+        fact: parts.shifts && plural(parts.shifts, "shift"),
+        body: parts.skating,
+      },
+      {
+        name: "Numbers",
+        sign: ChartColumn,
+        fact: plural(reviewed.length, "game"),
+        body: parts.numbers,
+      },
+      parts.next && {
+        name: "Follow-up",
+        sign: TrendingUp,
+        body: parts.next,
+      },
+      ice,
+      ...links,
+    ]);
+    if (unclear && !all.length) return quiet(also, act);
     return (
       <>
         <PersonalStyles />
@@ -493,36 +496,8 @@ export function PlayerReview({
           fact={reviewRange(reviewed)}
           findings={all}
           empty={["No clear", "observations"]}
-          act={
-            surface.replay && replay
-              ? {
-                  label: "Watch replay",
-                  sign: Play,
-                  go: () => surface.replay?.(replay),
-                }
-              : undefined
-          }
-          also={present([
-            parts.skating && {
-              name: "Skating",
-              sign: Waypoints,
-              fact: parts.shifts && plural(parts.shifts, "shift"),
-              body: parts.skating,
-            },
-            {
-              name: "Numbers",
-              sign: ChartColumn,
-              fact: plural(reviewed.length, "game"),
-              body: parts.numbers,
-            },
-            parts.next && {
-              name: "Follow-up",
-              sign: TrendingUp,
-              body: parts.next,
-            },
-            ice,
-            ...links,
-          ])}
+          act={act}
+          also={also}
         />
       </>
     );
@@ -616,6 +591,143 @@ export function PlayerReview({
         }
       : undefined;
 
+  const also = present([
+    focus &&
+      watchReplay && {
+        name: watchReplay.label,
+        sign: CirclePlay,
+        go: watchReplay.go,
+      },
+    session &&
+      visit &&
+      destination &&
+      surface.replay && {
+        name: "Shift chart",
+        sign: ArrowRight,
+        go: () =>
+          visit({
+            page: "scrimmages",
+            game: session.date,
+            detail: String(review?.number),
+            followMine: !staff,
+          }),
+      },
+    (skating || spacing || chart) && {
+      name: "Skating",
+      sign: Waypoints,
+      fact: skating && plural(skating.matches.length, "shift"),
+      body: (
+        <>
+          {skating && (
+            <SkatingAdvice dated skating={skating} surface={surface} />
+          )}
+          {spacing && (
+            <PlayerSpacing dated report={spacing} surface={surface} />
+          )}
+          {chart && review && (
+            <ReviewShifts
+              session={session}
+              number={review.number}
+              examples={skating?.examples ?? []}
+              surface={surface}
+            />
+          )}
+        </>
+      ),
+    },
+    {
+      name: "Numbers",
+      sign: ChartColumn,
+      fact: jersey && `#${jersey.number}`,
+      body: (
+        <>
+          <div className="hr-spread hr-bio">
+            <Identity
+              number={jersey?.number}
+              name={review?.name ?? self?.name ?? "Player"}
+              self={!staff}
+              detail={[color, role].filter(Boolean).join(" · ")}
+            />
+            <GameRink data={data} game={date.id} />
+          </div>
+          {review && facts && (
+            <Measured
+              key={review.gameId}
+              review={review}
+              facts={facts}
+              chart={!!chart}
+            />
+          )}
+          <Official line={official ?? null} />
+          {review && facts && (
+            <IceDetails
+              key={`ice-${review.gameId}`}
+              review={review}
+              facts={facts}
+            />
+          )}
+          {id && (
+            <Control times={data.evidence?.times} game={date.id} player={id} />
+          )}
+        </>
+      ),
+    },
+    (focus || review) && {
+      name: "Follow-up",
+      sign: TrendingUp,
+      body: (
+        <>
+          {!staff && <GameCues surface={surface} game={date.id} />}
+          {!skating && (
+            <Coaching
+              surface={surface}
+              subject={subject}
+              focus={focus}
+              review={review}
+              game={date.id}
+            />
+          )}
+          <Findings
+            title="Keep doing"
+            subject={subject}
+            game={date.id}
+            findings={rest.filter((f) => !improve(f))}
+            open={open}
+          />
+          <Findings
+            title="Next game"
+            subject={subject}
+            game={date.id}
+            findings={rest.filter(improve)}
+            open={open}
+          />
+          {focus && review && (
+            <Report surface={surface} review={review} focus={focus} />
+          )}
+        </>
+      ),
+    },
+    session && {
+      name: "Scrimmage film",
+      sign: Clapperboard,
+      body: (
+        <ScrimmageFilm
+          key={`film-${date.id}`}
+          session={session}
+          surface={surface}
+          linkedNumber={review?.number}
+        />
+      ),
+    },
+    !game && !reviewed.length && ice,
+    onReport && {
+      name: "Report a wrong jersey",
+      sign: Shirt,
+      go: onReport,
+    },
+    ...links,
+  ]);
+  if (unclear && !reads.length) return quiet(also, watchReplay);
   return (
     <>
       <PersonalStyles />
@@ -625,146 +737,7 @@ export function PlayerReview({
         findings={reads}
         empty={["No clear", "observations"]}
         act={watchReplay}
-        also={present([
-          focus &&
-            watchReplay && {
-              name: watchReplay.label,
-              sign: CirclePlay,
-              go: watchReplay.go,
-            },
-          session &&
-            visit &&
-            destination &&
-            surface.replay && {
-              name: "Shift chart",
-              sign: ArrowRight,
-              go: () =>
-                visit({
-                  page: "scrimmages",
-                  game: session.date,
-                  detail: String(review?.number),
-                  followMine: !staff,
-                }),
-            },
-          (skating || spacing || chart) && {
-            name: "Skating",
-            sign: Waypoints,
-            fact: skating && plural(skating.matches.length, "shift"),
-            body: (
-              <>
-                {skating && (
-                  <SkatingAdvice dated skating={skating} surface={surface} />
-                )}
-                {spacing && (
-                  <PlayerSpacing dated report={spacing} surface={surface} />
-                )}
-                {chart && review && (
-                  <ReviewShifts
-                    session={session}
-                    number={review.number}
-                    examples={skating?.examples ?? []}
-                    surface={surface}
-                  />
-                )}
-              </>
-            ),
-          },
-          {
-            name: "Numbers",
-            sign: ChartColumn,
-            fact: jersey && `#${jersey.number}`,
-            body: (
-              <>
-                <div className="hr-spread hr-bio">
-                  <Identity
-                    number={jersey?.number}
-                    name={review?.name ?? self?.name ?? "Player"}
-                    self={!staff}
-                    detail={[color, role].filter(Boolean).join(" · ")}
-                  />
-                  <GameRink data={data} game={date.id} />
-                </div>
-                {review && facts && (
-                  <Measured
-                    key={review.gameId}
-                    review={review}
-                    facts={facts}
-                    chart={!!chart}
-                  />
-                )}
-                <Official line={official ?? null} />
-                {review && facts && (
-                  <IceDetails
-                    key={`ice-${review.gameId}`}
-                    review={review}
-                    facts={facts}
-                  />
-                )}
-                {id && (
-                  <Control
-                    times={data.evidence?.times}
-                    game={date.id}
-                    player={id}
-                  />
-                )}
-              </>
-            ),
-          },
-          (focus || review) && {
-            name: "Follow-up",
-            sign: TrendingUp,
-            body: (
-              <>
-                {!staff && <GameCues surface={surface} game={date.id} />}
-                {!skating && (
-                  <Coaching
-                    surface={surface}
-                    subject={subject}
-                    focus={focus}
-                    review={review}
-                    game={date.id}
-                  />
-                )}
-                <Findings
-                  title="Keep doing"
-                  subject={subject}
-                  game={date.id}
-                  findings={rest.filter((f) => !improve(f))}
-                  open={open}
-                />
-                <Findings
-                  title="Next game"
-                  subject={subject}
-                  game={date.id}
-                  findings={rest.filter(improve)}
-                  open={open}
-                />
-                {focus && review && (
-                  <Report surface={surface} review={review} focus={focus} />
-                )}
-              </>
-            ),
-          },
-          session && {
-            name: "Scrimmage film",
-            sign: Clapperboard,
-            body: (
-              <ScrimmageFilm
-                key={`film-${date.id}`}
-                session={session}
-                surface={surface}
-                linkedNumber={review?.number}
-              />
-            ),
-          },
-          !game && !reviewed.length && ice,
-          onReport && {
-            name: "Report a wrong jersey",
-            sign: Shirt,
-            go: onReport,
-          },
-          ...links,
-        ])}
+        also={also}
       />
     </>
   );

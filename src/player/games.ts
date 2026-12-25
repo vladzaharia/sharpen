@@ -113,6 +113,8 @@ export type PlayerCtx = {
   teamOn?: boolean;
   /** False when the Ice times module did not start or was switched off. */
   iceOn?: boolean;
+  /** A review session, which can open nobody's messages. */
+  review?: boolean;
 };
 
 export const DAY = 86400;

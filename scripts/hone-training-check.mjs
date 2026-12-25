@@ -456,7 +456,7 @@ export function checkCoaching(capture) {
       true,
     );
     if (!staff) {
-      await button("Team findings").click();
+      await button("Team reviews").click();
       await heading("Reviews");
       await select("Footage").waitFor();
       await back(title);
@@ -486,24 +486,43 @@ export function checkCoaching(capture) {
     await openDoor(page, "Reviewed clips");
     await heading("Reviewed clips");
     assert.equal(await button("Manage film").count(), staff ? 1 : 0);
+    // Whose clips and which recording are one choice behind the game's name.
+    const whose = async (index) => {
+      await page.getByRole("button", { name: /^Choose clips:/ }).click();
+      const sheet = page
+        .getByRole("dialog", { name: "Choose clips", exact: true })
+        .or(page.getByRole("region", { name: "Choose clips", exact: true }));
+      await sheet
+        .getByRole("radio")
+        .nth(index)
+        .locator("xpath=ancestor::label")
+        .click();
+      await sheet
+        .getByRole("list", { name: "Recording" })
+        .getByRole("button")
+        .first()
+        .click();
+      await sheet.waitFor({ state: "detached" });
+    };
+    const night = page.locator(".hone-clips__night");
+    const review = page.getByRole("button", {
+      name: "Reviews",
+      exact: true,
+    });
     if (!staff) {
-      assert.match(
-        (await page.locator(".hl-film-review").textContent()) ?? "",
-        /12:00 on ice · 15 shifts/,
-      );
-      await button("Reviews").click();
-      await heading("Reviews");
+      assert.match((await night.textContent()) ?? "", /Ice time12:00Shifts15/);
+      await review.first().click();
       await back("Reviewed clips");
-      await select("View").selectOption("team");
-      assert.equal(await button("Reviews").count(), 0);
-      await button("Team findings").waitFor();
-      await select("View").selectOption("personal");
+      await whose(1);
+      assert.equal(await review.count(), 1);
+      await whose(0);
+      await night.waitFor();
     } else {
-      await select("View").selectOption({ index: 1 });
-      await button("Reviews").waitFor();
-      await select("View").selectOption({ index: 2 });
-      assert.equal(await page.locator(".hl-film-review").count(), 0);
-      await select("View").selectOption("team");
+      await whose(1);
+      await review.first().waitFor();
+      await whose(2);
+      assert.equal(await night.count(), 0);
+      await whose(0);
     }
     await capture(t, `${id}-video`);
     const related = page
@@ -529,6 +548,9 @@ export function checkCoaching(capture) {
       .getByRole("button", { name: /^Watch 0:37 ·/ })
       .first()
       .click();
+    await page
+      .getByRole("button", { name: /^(More like this|Watch clip)$/ })
+      .click();
     if (staff) {
       const slider = page.getByRole("slider", { name: "Game clock" });
       await checkAutoplay(page, 33);
@@ -549,7 +571,7 @@ export function checkCoaching(capture) {
     }
     await back("Reviewed clips");
     const before = traffic.replays.length;
-    await page.getByRole("button", { name: /^Watch replay ·/ }).click();
+    await page.getByRole("button", { name: /^Watch the game/ }).click();
     await replayFrame(page, "blue");
     assert.equal(traffic.replays[before]?.id, gameId);
     assert.ok(traffic.replays.slice(before).every((r) => r.id === gameId));

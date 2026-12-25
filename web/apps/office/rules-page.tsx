@@ -67,28 +67,9 @@ type RuleSet = NonNullable<View["league"]>;
 
 const plain = (text: string) => text.replace(/\.$/, "");
 
+// Only a manager gets here: the workspace sends everyone else to their own pages.
 export function RulesPage() {
-  const { guild, manager, administrator } = useWorkspace();
-  if (!manager)
-    return (
-      <Frame>
-        <Empty
-          action={
-            <a
-              className={buttonClass({ variant: "primary" })}
-              href={publicUrl(
-                `${playerPaths.rules}?${new URLSearchParams({ guild })}`,
-                location.origin,
-              )}
-            >
-              Read the rulebook
-            </a>
-          }
-        >
-          Rules are for managers
-        </Empty>
-      </Frame>
-    );
+  const { guild, administrator } = useWorkspace();
   return <Directory key={`${guild}:${administrator}`} />;
 }
 

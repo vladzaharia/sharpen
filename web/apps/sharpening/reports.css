@@ -107,8 +107,14 @@
     }
   }
   @media (min-width: 768px) {
+    /* The group at the start, the period at the end; one under the other when narrow. */
     .grind-reports__by {
-      grid-template-columns: 300px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+    }
+    .grind-reports__by > * {
+      inline-size: 300px;
     }
     .grind-reports__sum b {
       font-size: 6rem;

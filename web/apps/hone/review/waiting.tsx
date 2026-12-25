@@ -1,14 +1,14 @@
 import { ChevronLeft, RotateCw } from "lucide-react";
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { Button, IconButton, Poster } from "../../../../packages/ui/src";
-import { clock } from "../../../../src/core/game-clock";
 import { ApiError } from "../../../client";
 import { PageBack } from "../../../shell/back";
 import { PaneContext } from "../../../shell/frame";
 import { Touches } from "../../../shell/side";
 import type { Visit } from "../data";
+import { ClipsWaiting } from "../learn/clips-waiting";
 import { posterLines } from "../library-words";
-import { Band, type Head, MINE, Rink, TEAM } from "./band";
+import { Band, CLIPS, type Head, MINE, Rink, TEAM } from "./band";
 
 /** Which page of findings an address leads to, before anything is read. */
 export function findingsAt(
@@ -16,6 +16,7 @@ export function findingsAt(
   staff: boolean,
 ): Head | undefined {
   if (example || film) return;
+  if (page === "watch") return CLIPS;
   if (page === "team") return TEAM;
   if (page === "review") return staff && !player ? TEAM : MINE;
   const subject = filters?.subject;
@@ -56,6 +57,13 @@ export function FindingsWaiting({
   head: Head;
   onBack: () => void;
 }) {
+  if (head === CLIPS)
+    return (
+      <div className="hone-frame hone-clips" aria-busy="true">
+        <Back onBack={onBack} />
+        <ClipsWaiting />
+      </div>
+    );
   return (
     <div className="hone-frame" aria-busy="true">
       <Back onBack={onBack} />
@@ -86,9 +94,6 @@ export function FindingsUnread({
   retry: () => void;
   onBack: () => void;
 }) {
-  const [at] = useState(() =>
-    clock(Date.now() / 1000, Intl.DateTimeFormat().resolvedOptions().timeZone),
-  );
   const off = !navigator.onLine;
   const refused =
     error instanceof ApiError &&
@@ -98,7 +103,7 @@ export function FindingsUnread({
   return (
     <div className="hone-frame">
       <Back onBack={onBack} />
-      <Band head={head} paint="steel" fact={off || refused ? undefined : at}>
+      <Band head={head} paint="steel">
         <Rink />
         <div role="alert">
           <Poster
