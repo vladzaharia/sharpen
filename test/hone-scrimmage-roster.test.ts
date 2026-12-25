@@ -102,6 +102,22 @@ describe("Scrimmage jersey identities", () => {
       );
     }));
 
+  it("lets nobody but the player link one who asked to be left out", () =>
+    run((sql) => {
+      sql.exec(
+        "INSERT INTO lineup_excluded(person_id,at) VALUES('t-b',1),('t-d',1)",
+      );
+      expect(() => assign(sql, "t-d")).toThrow(/asked to be left out/);
+      expect(sql.exec("SELECT * FROM hone_scrimmage_links").toArray()).toEqual(
+        [],
+      );
+      // The Captain's own number.
+      assign(sql, "t-b");
+      expect(
+        sql.exec("SELECT person_id FROM hone_scrimmage_links").toArray(),
+      ).toEqual(dates.map(() => ({ person_id: "t-b" })));
+    }));
+
   it("invalidates confirmation when a visually identical player gains or changes accounts without exposing profile data", () =>
     run((sql) => {
       account(sql, "first");

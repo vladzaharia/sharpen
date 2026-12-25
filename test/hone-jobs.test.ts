@@ -28,6 +28,7 @@ import {
 } from "../src/team/coaching/budget-pricing";
 import { clipLocation, evidence } from "../src/team/coaching/evidence";
 import { type FilmProfile, filmLimits } from "../src/team/coaching/film-limits";
+import { forgetFilm } from "../src/team/coaching/forget";
 import {
   commitReceipt,
   jobs,
@@ -744,6 +745,37 @@ describe("Hone+ video admission", () => {
       expect(() => reserve(r, { ...captain, teamId: "u" })).toThrow(InputError);
       expect(budget().heldMicros).toBe(0);
       expect(jobs(sql, "t")).toEqual([]);
+    }));
+
+  it("lets nobody but the player name one who asked to be left out, also after a review", () =>
+    run(({ sql, tx, estimate, reserve, begin, update }) => {
+      const first = reserve(own()).quote;
+      begin(first.jobId);
+      update(first.jobId, complete(first));
+      tx(() => {
+        sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)");
+        forgetFilm(sql, "t-a", now);
+      });
+      const named = (number: number) => {
+        const request = own();
+        request.assignment.numbers = [{ ...skater, number }];
+        return request;
+      };
+      const stored = () =>
+        ["hone_jobs", "hone_numbers", "hone_budget_jobs"].map((t) =>
+          sql.exec(`SELECT * FROM ${t}`).toArray(),
+        );
+      const before = stored();
+      for (const number of [17, 18])
+        expect(() => estimate(named(number))).toThrow(
+          `Leave ${number} without a player. They asked to be left out of film.`,
+        );
+      expect(stored()).toEqual(before);
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id) VALUES(?,'t-a')",
+        userId,
+      );
+      expect(estimate(named(18)).quote.totalMicros).toBeGreaterThan(0);
     }));
 
   it("rejects reversed opposing kits before a quote or hold, independent of saved club kits", () =>

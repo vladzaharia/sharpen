@@ -24,6 +24,7 @@ import { expectVideo } from "./evidence";
 import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
 import { filmPlans } from "./film-limits";
 import { sheetReview, unbought } from "./film-standing";
+import { checkForgotten } from "./forgotten";
 import { visiblePlayers } from "./game-jerseys";
 import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
 import { atGameRink, iceRink } from "./ice-rinks";
@@ -253,6 +254,7 @@ function assignment(
     expectVideo(validColor(n.color), "Confirm each player’s sweater color.");
     return { ...link, color: n.color };
   });
+  checkForgotten(sql, a.userId, numbers);
   if (game.id && game.kind !== "scrimmage") {
     // A secondary view has its own receipt. Do not silently change the
     // goalie or reuse their sweater when the rink recording arrives later.
