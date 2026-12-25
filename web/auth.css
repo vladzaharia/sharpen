@@ -199,6 +199,7 @@
 .auth-stage {
   position: relative;
   display: grid;
+  grid-template-rows: minmax(min-content, 1fr);
   flex: 1 0 282px;
   min-block-size: min-content;
   min-inline-size: 0;
@@ -342,8 +343,9 @@
   transform-origin: 0 0;
 }
 .twill-mark .twill-holes {
-  stroke-width: 0.18;
-  stroke-dasharray: 0.55 0.44;
+  stroke-width: 1.6px;
+  stroke-dasharray: 5px 4px;
+  vector-effect: non-scaling-stroke;
 }
 .twill-mark .twill-rim {
   stroke-width: 1.5;
