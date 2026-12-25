@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { Button } from "../../../../packages/ui/src";
-import { MANAGE_FILM, REVIEWS } from "../../../../src/copy";
+import { REVIEWS } from "../../../../src/copy";
 import { sample } from "../../../../src/team/coaching/practice-reads";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { skills } from "../../../../src/training/skills";
@@ -8,6 +7,7 @@ import { Development } from "../development";
 import { Heading } from "../practice/drill";
 import practice from "../practice/practice.css?url";
 import { useOrigin } from "../return";
+import { CLIPS } from "../review/band";
 import { SkillDrill } from "../review/drill";
 import type { ReviewProps } from "../review/model";
 import { SkillDetail } from "./ice";
@@ -27,7 +27,7 @@ export function Learn({
     target: Pick<ReviewProps, "data" | "player" | "game" | "reports">,
   ) => ReactNode;
 }) {
-  const { data, page, staff, detail, onBack, busy, go } = props;
+  const { data, page, staff, detail, onBack, busy } = props;
   const ref = useOrigin(props.origin);
   const skill = skills.find((p) => p.id === detail);
   const plus = data.plus && data.hone;
@@ -66,6 +66,7 @@ export function Learn({
       },
     });
   }
+  if (page === "watch" && plus) return <Video {...props} root={ref} />;
   const { game, topic } = props.filters;
   if (
     page === "findings" &&
@@ -102,15 +103,9 @@ export function Learn({
         ? "Team film"
         : REVIEWS,
     coaching: "What to practice",
-    watch: "Reviewed clips",
+    watch: CLIPS.title,
   }[page];
-  const heading = (
-    <Heading title={title} back={onBack} busy={busy}>
-      {page === "watch" && plus && staff && (
-        <Button onClick={() => go("video")}>{MANAGE_FILM}</Button>
-      )}
-    </Heading>
-  );
+  const heading = <Heading title={title} back={onBack} busy={busy} />;
   return (
     <div
       className="app-content hone-practice hone-learn"
@@ -134,8 +129,6 @@ export function Learn({
             )
           }
         />
-      ) : page === "watch" && plus ? (
-        <Video {...props} heading={heading} />
       ) : (
         heading
       )}

@@ -86,15 +86,17 @@ export function useOpening(reads: Reads) {
   return now;
 }
 
-/** The job that was drawn, with the newest of it. Film that may no longer be seen leaves at once. */
+/** The job that was drawn, with the newest of it. Film that may no longer be seen leaves at once,
+ * and film the person marked seen gives its place to the drill. */
 export function drawnTraining(
   made: LastOf | null,
   film: Training,
   drill: Training,
   team: string | undefined,
+  seen = false,
 ): LastOf | undefined {
   if (!made) return;
   if (made.job.kind === "film" && film === null && made.job.team === team)
-    return;
+    return (seen && drill) || undefined;
   return [film, drill].find((now) => now?.job.id === made.job.id) ?? made;
 }

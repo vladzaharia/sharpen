@@ -34,7 +34,7 @@ async function goTo(page, at) {
     /** @type {HTMLElement} */ (document.activeElement)?.blur(),
   );
   // A film inside another page hears its keys only from within it.
-  const inside = page.locator(".hr-film .hone-keys__play");
+  const inside = page.locator(".hone-finding .hone-keys__play");
   const embedded = (await inside.count()) > 0;
   /** @param {string} key */
   const press = (key) =>
@@ -170,28 +170,29 @@ export async function frame(page, color) {
   assert.ok(box && screen);
   const x = Math.max(box.x, 0);
   const y = Math.max(box.y, 0);
-  const image = await page.screenshot({
-    animations: "disabled",
-    clip: {
-      x,
-      y,
-      width: Math.min(box.x + box.width, screen.width) - x,
-      height: Math.min(box.y + box.height, screen.height) - y,
-    },
-  });
-  const pixels = await sharp(image)
-    .resize(9, 9, { fit: "fill" })
-    .removeAlpha()
-    .raw()
-    .toBuffer();
-  const offset = (4 * 9 + 4) * 3;
-  const center = [...pixels.subarray(offset, offset + 3)];
+  const clip = {
+    x,
+    y,
+    width: Math.min(box.x + box.width, screen.width) - x,
+    height: Math.min(box.y + box.height, screen.height) - y,
+  };
   const channel = ["red", "green", "blue"].indexOf(color);
-  const value = center[channel] ?? 0;
-  assert.ok(
-    value > 135 && center.every((n, i) => i === channel || value > n + 30),
-    `Expected ${color} center, got ${center}`,
-  );
+  // The clock moves before the sought frame is drawn, and until then the
+  // surface holds the last picture or none. Look again until it is drawn.
+  for (const end = Date.now() + 5_000; ; ) {
+    const image = await page.screenshot({ animations: "disabled", clip });
+    const pixels = await sharp(image)
+      .resize(9, 9, { fit: "fill" })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    const offset = (4 * 9 + 4) * 3;
+    const center = [...pixels.subarray(offset, offset + 3)];
+    const value = center[channel] ?? 0;
+    if (value > 135 && center.every((n, i) => i === channel || value > n + 30))
+      return;
+    assert.ok(Date.now() < end, `Expected ${color} center, got ${center}`);
+  }
 }
 
 // Pause is available while playback is still buffering. Require the decoded
@@ -822,8 +823,10 @@ async function scoutReplay(page, traffic, capture) {
   await page.getByText("Is the middle open?", { exact: true }).waitFor();
   assert.equal(await button(page, "Next clip").count(), 0);
   assert.equal(await button(page, "Previous clip").count(), 0);
-  const panels = await page.locator(".hr-film").evaluate((root) => {
-    const lesson = root.querySelector(".hr-teaching")?.getBoundingClientRect();
+  const panels = await page.locator(".hone-finding").evaluate((root) => {
+    const lesson = root
+      .querySelector(".hone-finding__teaching")
+      ?.getBoundingClientRect();
     const history = root.querySelector(".hr-games")?.getBoundingClientRect();
     const screen = root
       .querySelector(".hone-room__view")
@@ -868,8 +871,15 @@ async function scoutReplay(page, traffic, capture) {
   paired(reads, 226, 14);
   await playback(page, "Play").click();
   await advancing(page, 160);
-  await button(page, "Avoid").click();
-  await playback(page, "Play").waitFor();
+  await page.getByRole("radio", { name: "What to do", exact: true }).click();
+  // The drawn play takes the film's place, so the film must have stopped.
+  await page
+    .locator('.hone-finding[data-side="do"]')
+    .first()
+    .waitFor({ state: "attached" });
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("video")].every((v) => v.paused),
+  );
   await privateScreen(page);
   for (const heading of ["Game review", "Scouting"]) {
     await button(page, "Back").click();
@@ -1038,7 +1048,12 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await whose(page, "#85 · Purple in view");
   assert.equal(await button(page, "Completed pass").count(), 0);
   assert.equal(await button(page, "Contact to review").count(), 0);
-  await button(page, "Shot").click();
+  // Safari gives a pressed button no focus, so there the row is pressed with a
+  // key, as in keepsPlace.
+  const shot = button(page, "Shot");
+  await (page.context().browser()?.browserType().name() === "webkit"
+    ? shot.press("Enter")
+    : shot.click());
   await button(page, "Watch highlight").waitFor();
   near(await seconds(page), 32);
   // Leaving the question hands the focus back to the row that asked it.

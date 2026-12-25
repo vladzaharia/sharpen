@@ -1224,11 +1224,15 @@ export function mountSurface(
       current.video.ended
     )
       return false;
-    if (
-      !available(current, settings.lens) ||
-      current.video.currentTime !== current.pausedAt
-    ) {
+    if (!available(current, settings.lens)) {
       clear();
+      return false;
+    }
+    if (current.video.currentTime !== current.pausedAt) {
+      // WebKit's paused clock can move on with no new picture to draw. The
+      // choices are stale then, but the picture is not: keep it on screen.
+      withdraw();
+      withdrawNumbers();
       return false;
     }
     // Commit the selected contact from this exact exposure with its camera.
