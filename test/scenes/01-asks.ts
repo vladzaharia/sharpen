@@ -56,20 +56,22 @@ const asked =
     for (const person of [who, ...also]) await ask(bench, person, kind);
   };
 /** The last request: other posts of the day go out around it. */
-const last = (bench: Bench) =>
+const last = (bench: Bench, words = ":sub-") =>
   [...bench.out]
     .reverse()
-    .find((out) => JSON.stringify(out.message).includes(":sub-")) as Out;
+    .find((out) => JSON.stringify(out.message).includes(words)) as Out;
 const scene = (
   title: string,
   seed: (bench: Bench) => Promise<unknown>,
   act: (bench: Bench) => Promise<unknown> = async () => {},
+  /** Which request is shown, where edits to two go out in either order. */
+  words?: string,
 ): Scene => ({
   page: "01",
   title,
   ...stored(seed, async (bench) => {
     await act(bench);
-    return last(bench);
+    return last(bench, words);
   }),
 });
 
@@ -77,11 +79,16 @@ const two = asked("Gaffney", "goalie", "Belchior");
 
 export default [
   scene("Gaffney is asked", asked("Gaffney", "goalie")),
-  scene("Belchior says yes", two, async (bench) => {
-    await bench.press("I'm in", "Belchior");
-    // The ticket's picture follows the answer.
-    await bench.alarm();
-  }),
+  scene(
+    "Belchior says yes",
+    two,
+    async (bench) => {
+      await bench.press("I'm in", "Belchior");
+      // The ticket's picture follows the answer.
+      await bench.alarm();
+    },
+    "you are in goal",
+  ),
   scene("Gaffney says yes a minute later", two, async (bench) => {
     await bench.press("I'm in", "Belchior");
     await bench.press("I'm in", "Gaffney");

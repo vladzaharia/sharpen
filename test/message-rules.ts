@@ -25,6 +25,7 @@ const PROPER = new Set([
   ...[...ICE_OWLS, ...SUB_GOALIES].map(({ name }) => name),
   "Kim",
   "Rae",
+  "Cap",
   // Teams the tests register players on.
   "Independent",
   "Owls",

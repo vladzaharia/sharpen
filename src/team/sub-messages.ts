@@ -1,5 +1,6 @@
 /** What one person asked to sub reads: the request, and what became of it. The same message throughout. */
 
+import { gameDateTime } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
@@ -10,7 +11,6 @@ import {
   sentence,
   ticket,
 } from "../discord/parts";
-import { gameDateTime } from "../core/game-clock";
 import { webUrl } from "../discord-layout";
 import { nameOf, namesOf, numberOf } from "../people/facts";
 import { gamePicture, yoursPicture } from "../pictures/game";
@@ -75,7 +75,8 @@ export function askView(
     (sql
       .exec("SELECT * FROM games WHERE id = ?", ask.game_id)
       .toArray()[0] as unknown as
-      Parameters<typeof gamePicture>[1] | undefined);
+      | Parameters<typeof gamePicture>[1]
+      | undefined);
   if (!guildId || !ask || !game) return;
   const team =
     sql

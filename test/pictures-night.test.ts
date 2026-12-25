@@ -107,51 +107,47 @@ describe("the faces of tonight", () => {
     expect(svg).toContain('id="off"');
   });
 
-  it(
-    "draws every face within the size a message may carry",
-    {
-      timeout: 60_000,
-    },
-    async () => {
-      const logo = (name: string) => ({
+  it("draws every face within the size a message may carry", {
+    timeout: 60_000,
+  }, async () => {
+    const logo = (name: string) => ({
+      name,
+      short: "X",
+      logo: { hash: name, from: "team" as const },
+    });
+    const names = ["ice-owls", "northshore"];
+    const images = new Map(
+      names.map((name) => [
         name,
-        short: "X",
-        logo: { hash: name, from: "team" as const },
-      });
-      const names = ["ice-owls", "northshore"];
-      const images = new Map(
-        names.map((name) => [
-          name,
-          { href: `data:image/png;base64,${CRESTS[name]}`, w: 160, h: 160 },
-        ]),
+        { href: `data:image/png;base64,${CRESTS[name]}`, w: 160, h: 160 },
+      ]),
+    );
+    const data: GameSpec["data"] = {
+      ...game,
+      us: logo("ice-owls"),
+      them: logo("northshore"),
+      kit: "dark",
+      who: "Maximilian-Joseph",
+      number: "30",
+      place: "Defense",
+      room: "Locker room 12",
+    };
+    const all: [GameSpec["face"], "goalie" | "skater"][] = [
+      ["time", "goalie"],
+      ["hole", "goalie"],
+      ["hole", "skater"],
+      ["filled", "goalie"],
+      ["filled", "skater"],
+      ["room", "goalie"],
+      ["started", "goalie"],
+    ];
+    for (const [face, seat] of all) {
+      const { byteLength } = await drawPicture(
+        { face, alt: "Ice Owls", data: { ...data, seat } },
+        images,
       );
-      const data: GameSpec["data"] = {
-        ...game,
-        us: logo("ice-owls"),
-        them: logo("northshore"),
-        kit: "dark",
-        who: "Maximilian-Joseph",
-        number: "30",
-        place: "Defense",
-        room: "Locker room 12",
-      };
-      const all: [GameSpec["face"], "goalie" | "skater"][] = [
-        ["time", "goalie"],
-        ["hole", "goalie"],
-        ["hole", "skater"],
-        ["filled", "goalie"],
-        ["filled", "skater"],
-        ["room", "goalie"],
-        ["started", "goalie"],
-      ];
-      for (const [face, seat] of all) {
-        const { byteLength } = await drawPicture(
-          { face, alt: "Ice Owls", data: { ...data, seat } },
-          images,
-        );
-        expect(byteLength, `${face} ${seat}`).toBeGreaterThan(10_000);
-        expect(byteLength, `${face} ${seat}`).toBeLessThan(115_000);
-      }
-    },
-  );
+      expect(byteLength, `${face} ${seat}`).toBeGreaterThan(10_000);
+      expect(byteLength, `${face} ${seat}`).toBeLessThan(115_000);
+    }
+  });
 });
