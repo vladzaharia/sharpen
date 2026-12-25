@@ -1782,6 +1782,41 @@ describe("Player app rows on a merge", () => {
       expect(snapshot(sql)).toEqual(before);
     }));
 
+  it.each([
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 0],
+    [1, 1, 1],
+  ])(
+    "keeps Discord messages off when either record had them off (%i, %i)",
+    (mine, theirs, kept) =>
+      inServer((sql) => {
+        seed(sql);
+        pref(sql, "px", "off");
+        pref(sql, "pa", "any");
+        const set = (who: string, on: number) =>
+          sql.exec(
+            "UPDATE player_prefs SET discord_messages = ? WHERE person_id = ?",
+            on,
+            who,
+          );
+        set("px", mine);
+        set("pa", theirs);
+        const before = snapshot(sql);
+        act(sql, manager, merge());
+        expect(
+          rows(
+            sql,
+            "SELECT person_id, sub_requests, discord_messages FROM player_prefs",
+          ),
+        ).toEqual([
+          { person_id: "px", sub_requests: "off", discord_messages: kept },
+        ]);
+        act(sql, manager, unlink);
+        expect(snapshot(sql)).toEqual(before);
+      }),
+  );
+
   it("leaves a duty held by both people in one game with the survivor holding both", () =>
     inServer((sql) => {
       seed(sql);

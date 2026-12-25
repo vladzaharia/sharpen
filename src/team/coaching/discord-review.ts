@@ -1,15 +1,20 @@
 import { counted } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
+import { row as buttonRow, pick, press, text, view } from "../../discord/parts";
+import { answerTo, idOf } from "../../discord/views/private";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
+import type { PictureSpec } from "../../pictures/spec";
 import type { MessageRows } from "../../protocol";
 import { filmClock, filmFacts } from "../film-facts";
 import type { Film } from "../film-types";
 import { resultLineOf } from "../result";
+import { gameStats } from "../stats";
 import { check, keyOf, row, type Training } from "./discord-controls";
-import { gameCues, reviewPractice } from "./discord-focus";
+import { focusOptions, gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import { observationButtons } from "./discord-observations";
+import { clipStills } from "./evidence";
 import { printed } from "./ice-prints";
 import { spacingCues, spacingReview } from "./position-review";
 import { profiles } from "./practice-reads";
@@ -29,7 +34,7 @@ import { teamExamples } from "./scrimmage-review";
 import { scrimmageKey } from "./scrimmage-types";
 import { skatingReview } from "./skating-review";
 import { sampleTime } from "./time";
-import { topics } from "./topics";
+import { type Finding, topics } from "./topics";
 import type { Recap } from "./view";
 
 const SUPPRESS_EMBEDS = 1 << 2;
@@ -142,10 +147,10 @@ function history(c: Training) {
 
 export function reviewButton(c: Training) {
   if (!c.data.hone || !c.data.plus || !c.data.evidence) return;
-  if (c.staff) return c.button("review", "Team findings");
+  if (c.staff) return c.button("review", "Reviews");
   const { dates, overall } = history(c);
   if (dates.length)
-    return c.button("review", "My review", overall ? "overall" : "");
+    return c.button("review", "Reviews", overall ? "overall" : "");
 }
 
 function games(
@@ -209,6 +214,188 @@ function reviewLinks(c: Training) {
   return [...rows, row(...buttons)];
 }
 
+/** The clips of one game behind these findings, each once, in the order played. */
+function gameClips(findings: Finding[], game: string) {
+  const taken = new Set<string>();
+  return findings
+    .flatMap((finding) =>
+      (finding.games.find((g) => g.id === game)?.clips ?? []).flatMap(
+        (clip) => {
+          if (taken.has(clip.id)) return [];
+          taken.add(clip.id);
+          return [{ finding, clip }];
+        },
+      ),
+    )
+    .sort((a, b) => a.clip.at - b.clip.at);
+}
+
+/** How many clips of their own the player's newest reviewed game holds, and its day. */
+export function latestClips(c: Training) {
+  if (c.staff || !c.data.evidence || !reviewButton(c)) return;
+  const [date] = history(c).dates;
+  if (!date) return;
+  const clips = gameClips(c.data.evidence.personal, date.id);
+  const [first] = clips;
+  if (!first) return;
+  const recent = c.data.now - date.at < 7 * 86_400;
+  return {
+    count: clips.length,
+    day: recent ? c.weekday(date.at) : c.day(date.at),
+    picture: clipFace(c, first.finding, date.id, first.clip.id),
+  };
+}
+
+const firstSentence = (words: string) =>
+  words.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? words;
+
+type ClipScreen = {
+  dates: ReturnType<typeof history>["dates"];
+  date: ReturnType<typeof history>["dates"][number];
+  index: number;
+  focus: Finding;
+  scoped: Finding[];
+  /** The side the game select and the clip select come back to, "goalie.". */
+  prefix: string;
+  version?: string;
+  overall: boolean;
+  drills: MessageRows;
+  focusButton?: string;
+};
+
+/** One clip of one game: what happened, the film, and the ways to the rest. */
+function clipScreen(c: Training, given: ClipScreen) {
+  const { dates, date, scoped, prefix, version, index } = given;
+  const game = keyOf(date.id);
+  const clips = gameClips(scoped, date.id);
+  // The chosen clip; at first, the first one of the finding to work on.
+  const chosen = !!c.value && !!c.context.target.action?.endsWith("-clip");
+  const at = chosen
+    ? clips.findIndex((x) => keyOf(x.clip.id) === c.value)
+    : Math.max(
+        0,
+        clips.findIndex((x) => x.finding.key === given.focus.key),
+      );
+  check(!chosen || at >= 0, "Review unavailable.");
+  const one = clips[at];
+  const finding = one?.finding ?? given.focus;
+  const topic = topics[finding.key];
+  const clip = one?.clip;
+  // A clip with no film to replay opens the game's review.
+  const link = (
+    clip?.reel && clip.replay
+      ? c.open("Watch it", {
+          reel: clip.reel,
+          replay: Math.floor(clip.replay.start),
+        })
+      : c.open("Watch it", "review", date.id)
+  ) as { url: string };
+  const sheet = gameStats(c.sql, date.id);
+  const buttons = [
+    press("watch", link.url),
+    ...(sheet.skaters.length + sheet.goalies.length
+      ? [press("stats", `tm:game:${date.id}:game-stats`)]
+      : []),
+    ...(version
+      ? [c.button("mismatch", "Not me", `${game}.${keyOf(version)}`)]
+      : []),
+  ];
+  const from = Math.floor(index / 25) * 25;
+  const [newer, older] = [dates[from - 25], dates[from + 25]];
+  const focused = given.focusButton?.split(":").at(-1);
+  const more = [
+    { label: "Game notes", value: `report:${prefix}${game}` },
+    ...(focused
+      ? [{ label: "My focus", value: `focus:${focused}` }]
+      : !c.actor.review && focusOptions(c).cards.length
+        ? [{ label: "My focus", value: "focus" }]
+        : []),
+    { label: "My plan", value: "plan" },
+    ...given.drills.flatMap((menu) =>
+      menu.components.flatMap((select) =>
+        "options" in select
+          ? (select.options ?? []).map((option) => ({
+              label: "Practice a drill",
+              value: `practice:${option.value}`,
+              note: option.label,
+            }))
+          : [],
+      ),
+    ),
+    ...(given.overall
+      ? [{ label: "Overall", value: `reviews:${prefix}overall` }]
+      : []),
+    ...(newer
+      ? [{ label: "Newer games", value: `reviews:${prefix}${keyOf(newer.id)}` }]
+      : []),
+    ...(older
+      ? [{ label: "Older games", value: `reviews:${prefix}${keyOf(older.id)}` }]
+      : []),
+    ...c.switchReviews().map((button) => {
+      const { label, custom_id } = button as {
+        label: string;
+        custom_id: string;
+      };
+      return { label, value: `reviews:${custom_id.split(":").at(-1)}` };
+    }),
+  ];
+  const picture = clipFace(c, finding, date.id, clip?.id);
+  const happened = clip ? clip.matched : finding.hits > 0;
+  return answerTo(
+    c.context,
+    view({
+      ...(picture && { picture }),
+      body: [
+        text(
+          `### ${topic.name}\n${firstSentence(happened ? topic.observed : topic.action)}`,
+        ),
+        buttonRow(buttons as never),
+        ...(clips.length > 1
+          ? [
+              pick(
+                c.id("clip", `${prefix}${game}`),
+                "Choose a clip",
+                clips.slice(0, 25).map((x, n) => ({
+                  label: `${n + 1} of ${clips.length}: ${topics[x.finding.key].name.toLowerCase()}`,
+                  value: keyOf(x.clip.id),
+                })),
+                clip && keyOf(clip.id),
+              ),
+            ]
+          : []),
+        ...(dates.length > 1
+          ? [
+              c.select(
+                "review",
+                "Choose a game",
+                dates.slice(from, from + 25).map((d) => {
+                  const count = gameClips(
+                    c.data.evidence?.personal ?? [],
+                    d.id,
+                  ).length;
+                  return {
+                    // As drawn: "Thu, Dec 17 vs Northshore".
+                    label: `${c.day(d.at).replace(" ", ", ")}${
+                      d.title && d.title !== "Scrimmage"
+                        ? ` vs ${d.title}`
+                        : `, ${d.title === "Scrimmage" ? "scrimmage" : "game"}`
+                    }`,
+                    value: keyOf(d.id),
+                    ...(count && { description: counted(count, "clip") }),
+                    default: d.id === date.id,
+                  };
+                }),
+                prefix,
+              ),
+            ]
+          : []),
+        pick(c.id("more"), "More", more),
+      ],
+      ways: [press("back", c.id()), press("next", idOf(c.context, "next"))],
+    }),
+  );
+}
+
 function review(c: Training, action: string) {
   const correcting = action === "mismatch" || action === "dispute";
   const [first, second, extra] = c.arg.split(".");
@@ -222,7 +409,7 @@ function review(c: Training, action: string) {
       !correcting &&
         extra === undefined &&
         (!values || (values.length === 1 && c.value)) &&
-        (action === "finding"
+        (action === "finding" || action === "clip"
           ? second && c.value
           : second === undefined || (second && !values)),
       "Review unavailable.",
@@ -248,11 +435,10 @@ function review(c: Training, action: string) {
   const source = c.staff ? groupFindings(evidence) : evidence.personal;
   const { recaps, dates, overall } = history(c);
   const role = c.staff ? undefined : c.practice.position;
-  const title = c.staff
-    ? "Team findings"
-    : role
-      ? `My ${role} review`
-      : "My review";
+  const title =
+    role && c.switchReviews().length
+      ? `${role === "goalie" ? "Goalie" : "Skater"} reviews`
+      : "Reviews";
   const prefix = role ? `${role}.` : "";
   // Only the player's private menu offers the multi-game view. Bookmarks,
   // saved cues and corrections keep their original game.
@@ -302,7 +488,7 @@ function review(c: Training, action: string) {
     );
   }
   const index = key ? dates.findIndex((d) => keyOf(d.id) === key) : 0;
-  // A dated chart can outlive the recent recaps in My review.
+  // A dated chart can outlive the recent recaps in Reviews.
   const chart = correcting
     ? c.data.scrimmages?.sessions.find((s) => s.date === key)
     : undefined;
@@ -324,7 +510,7 @@ function review(c: Training, action: string) {
             ? [
                 c.button(
                   "coaching",
-                  "Team findings",
+                  "Reviews",
                   `${requested === "goalie" ? "g" : "s"}.${keyOf(team.subject)}`,
                 ),
               ]
@@ -503,18 +689,33 @@ function review(c: Training, action: string) {
     );
   const practice = reviewPractice(c, date.id, focus?.key);
   if (practice) saved.buttons.unshift(practice.button);
-  rows.push(
-    ...drillLinks(
-      c,
-      [
-        practice?.setup ?? (focus && teachingSetup(focus.key)),
-        film?.lead?.card.lesson.ice,
-        ...saved.setups,
-      ],
-      skating?.cue.drill ??
-        (recap?.drill === practice?.setup.i ? undefined : recap?.drill),
-    ),
+  const drills = drillLinks(
+    c,
+    [
+      practice?.setup ?? (focus && teachingSetup(focus.key)),
+      film?.lead?.card.lesson.ice,
+      ...saved.setups,
+    ],
+    skating?.cue.drill ??
+      (recap?.drill === practice?.setup.i ? undefined : recap?.drill),
   );
+  // A player sees one clip at a time; the rest of the game is under "Game notes".
+  if (!c.staff && focus && (action === "review" || action === "clip"))
+    return clipScreen(c, {
+      dates,
+      date,
+      index,
+      focus,
+      scoped,
+      prefix,
+      version,
+      overall,
+      drills,
+      focusButton: (practice?.button as { custom_id?: string } | undefined)
+        ?.custom_id,
+    });
+  check(action !== "clip", "Review unavailable.");
+  rows.push(...drills);
   if (saved.buttons.length) rows.push(row(...saved.buttons));
   const nav = [];
   const previous = dates[from - 25],
@@ -581,7 +782,44 @@ function review(c: Training, action: string) {
   if (facts?.chart) rows.push(row(facts.chart));
   const reply = c.page(title, lines, rows);
   reply.data.flags |= replay || session ? SUPPRESS_EMBEDS : (facts?.flags ?? 0);
-  return reply;
+  return c.pictured(reply, clipFace(c, focus, date.id));
+}
+
+/** A still of the finding's own film in this game, or of the clip asked for; without one, no picture. */
+function clipFace(
+  c: Training,
+  finding: Finding | undefined,
+  game: string,
+  only?: string,
+): PictureSpec | undefined {
+  if (!finding) return;
+  for (const clip of finding.games.find((g) => g.id === game)?.clips ?? []) {
+    if (only !== undefined && clip.id !== only) continue;
+    if (clip.stills === undefined) continue;
+    const [still] = clipStills(
+      c.sql,
+      c.actor,
+      Math.floor(Date.now() / 1000),
+      undefined,
+      [
+        {
+          id: clip.id,
+          source: clip.id,
+          game: false,
+          n: clip.stills.at,
+          size: "l",
+        },
+      ],
+    );
+    if (still)
+      return {
+        face: "clip",
+        alt: topics[finding.key].name,
+        data: {
+          still: { key: still.key, offset: still.offset, bytes: still.bytes },
+        },
+      };
+  }
 }
 
 export function reviewAction(c: Training, action: string) {
@@ -592,6 +830,8 @@ export function reviewAction(c: Training, action: string) {
       return scouting(c);
     case "review":
     case "finding":
+    case "clip":
+    case "report":
     case "mismatch":
     case "dispute":
       return review(c, action);

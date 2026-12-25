@@ -423,7 +423,11 @@ const checks = {
       ["Preferred", /1\/2/],
       ["Current", /5\/8/],
     ])
-      await t.by("combobox", name, pair).filter({ hasText: hollow }).waitFor();
+      await t
+        .by("group", name, pair)
+        .getByRole("button", { name: hollow, pressed: true })
+        .first()
+        .waitFor();
     // The buttons are on the screen, on the narrowest phone too.
     await t.fits(pair);
     if (t.width === PHONE) {
@@ -460,7 +464,7 @@ const checks = {
     assert.equal(t.state.sent.length, 0);
     assert.equal(await t.passes(pair).inputValue(), "13");
     await t.click("Sharpened", pair);
-    await t.click("Confirm 13 passes", asked);
+    await t.click(/^Confirm .+″$/, asked);
     await pair.waitFor({ state: "hidden" });
     const [sent] = t.state.sent;
     // The server is told what the sharpener saw, so that it can refuse what has moved.
@@ -641,8 +645,10 @@ const checks = {
     await main.waitFor();
     // What is on the blades is not known: nothing is recorded until it is.
     assert.equal(await main.isDisabled(), true);
-    await t.by("combobox", "Current", pair).click();
-    await t.page.getByRole("option", { name: "5/8″", exact: true }).click();
+    await t
+      .by("group", "Current", pair)
+      .getByRole("button", { name: "5/8″", exact: true })
+      .click();
     let release;
     const read = new Promise((resolve) => {
       release = resolve;
@@ -783,7 +789,7 @@ const checks = {
     await t.tile(pair, /^5\/8/, false).click();
     await t.passes(pair).fill("13");
     await t.click("Sharpened", pair);
-    const confirm = t.by("button", "Confirm 13 passes");
+    const confirm = t.by("button", /^Confirm .+″$/);
     await confirm.waitFor();
     await size(other);
     await confirm.waitFor();
@@ -849,7 +855,7 @@ const checks = {
     await t.passes(pair).fill("13");
     await t.click("Sharpened", pair);
     const release = t.hold();
-    const confirm = t.by("button", "Confirm 13 passes");
+    const confirm = t.by("button", /^Confirm .+″$/);
     await confirm.waitFor();
     const reached = t.page.waitForRequest("**/api/profile-action**");
     await confirm.evaluate((button) => {

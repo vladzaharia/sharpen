@@ -19,7 +19,7 @@ export function IceSheet({
         aria-hidden="true"
       >
         <rect className="ice" width="200" height="85" rx="28" />
-        <path className="goal" d="M11 3.5V81.5M189 3.5V81.5" />
+        <path className="goal" d="M11 5.75V79.25M189 5.75V79.25" />
         <path className="blue" d="M75 0V85M125 0V85" />
         <path className="red" d="M100 0V85" />
         <circle className="center" cx="100" cy="42.5" r="15" />

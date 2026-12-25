@@ -241,7 +241,7 @@ async function planWorks(page) {
         .getBoundingClientRect().width > width,
     before,
   );
-  assert.equal(await page.getByText("Something went wrong").count(), 0);
+  assert.equal(await page.getByText("This page broke").count(), 0);
 }
 
 async function apps(browser) {

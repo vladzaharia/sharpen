@@ -2639,6 +2639,7 @@ describe("Player app profile fields", () => {
       subRequests: "teams",
       subPositions: [],
       reminders: "all",
+      discordMessages: true,
     });
     await inServer((sql) => {
       sql.exec(
@@ -2652,6 +2653,7 @@ describe("Player app profile fields", () => {
       subRequests: "any",
       subPositions: ["C", "D"],
       reminders: "gameday",
+      discordMessages: true,
     });
   });
 

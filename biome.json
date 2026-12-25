@@ -14,7 +14,10 @@
       "!src/pictures/glyphs.json",
       "!web/promotion/glyphs.json",
       "!web/promotion/scenes.json",
-      "!assets/activity/*.svg"
+      "!assets/activity/*.svg",
+      "!public/scenes.js",
+      "!public/scenes.css",
+      "!public/asset-scenes.js"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2 },

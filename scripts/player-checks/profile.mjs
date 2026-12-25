@@ -1292,6 +1292,30 @@ async function profileScopes(browser, origin) {
     await page.keyboard.press("Escape");
     await theirTeams.waitFor({ state: "hidden" });
     assert.equal(state.actions.length, 0);
+    // No button unless the read says so; a press opens Discord, and a refusal takes it away.
+    const message = page.getByRole("button", { name: "Message", exact: true });
+    assert.equal(await message.count(), 0);
+    publicView.messageable = true;
+    await page.route(`${origin}/api/player/players/**`, (route) =>
+      route.fulfill({ json: publicView }),
+    );
+    let discordId = "200000000000000009";
+    await page.route(`${origin}/api/player/message**`, (route) =>
+      route.fulfill({ json: { discordId } }),
+    );
+    await context.route("https://discord.com/**", (route) =>
+      route.fulfill({ body: "Discord" }),
+    );
+    await page.goto(playerUrl(origin, "/players/p9"));
+    const [discord] = await Promise.all([
+      context.waitForEvent("page"),
+      message.click(),
+    ]);
+    await discord.waitForURL(`https://discord.com/users/${discordId}`);
+    await discord.close();
+    discordId = null;
+    await message.click();
+    await message.waitFor({ state: "hidden" });
   } finally {
     await context.close();
   }

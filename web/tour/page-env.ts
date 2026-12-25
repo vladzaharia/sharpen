@@ -73,7 +73,12 @@ export function pageEnv(): FollowEnv {
   };
 }
 
-export function clearOf(layer: Box, inDialog = false): Box {
+/** The room a card may use. For a control of the page, the menu beside it stays uncovered. */
+export function clearOf(
+  layer: Box,
+  inDialog = false,
+  anchor?: Element | null,
+): Box {
   const viewport = window.visualViewport;
   let left = layer.left;
   let right = layer.left + layer.width;
@@ -106,6 +111,12 @@ export function clearOf(layer: Box, inDialog = false): Box {
     if (rect.top > layer.top + layer.height / 2)
       bottom = Math.min(bottom, rect.top);
     else top = Math.max(top, rect.bottom);
+  }
+  const menu = document.querySelector('.shell-everything[aria-label="Places"]');
+  if (anchor && menu && !inDialog && !menu.contains(anchor)) {
+    const beside = menu.getBoundingClientRect().right;
+    if (anchor.getBoundingClientRect().left >= beside)
+      left = Math.max(left, beside);
   }
   return {
     left,

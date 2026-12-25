@@ -444,10 +444,7 @@ export function HollowConfirmation({
   onClose,
   busy,
   error,
-  quiet,
 }: Skater & {
-  /** Front Office's volume: the two rings and what follows from them. */
-  quiet?: boolean;
   booked?: string;
   actual: string;
   passes: number;
@@ -461,7 +458,7 @@ export function HollowConfirmation({
     <ConfirmDialog
       title="Hollow changed"
       confirm={
-        quiet ? confirmHollow(hollowSize(actual)) : confirmPasses(passes)
+        booked ? confirmHollow(hollowSize(actual)) : confirmPasses(passes)
       }
       cancel="Back"
       busy={busy}
@@ -469,7 +466,7 @@ export function HollowConfirmation({
       onClose={onClose}
       onConfirm={onConfirm}
     >
-      {quiet && booked ? (
+      {booked ? (
         <>
           <WorkStyles />
           <p

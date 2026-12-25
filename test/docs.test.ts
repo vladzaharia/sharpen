@@ -790,7 +790,7 @@ describe("the guides under /docs", () => {
       headers: { Accept: "text/html", "Sec-Fetch-Mode": "navigate" },
     });
     expect(missing.status).toBe(404);
-    expect(await missing.text()).toContain('class="h-logo"');
+    expect(await missing.text()).toContain('data-scene="missing"');
     const dev = await fetchPage(
       "/start/apps",
       "http://guides.sharpen.localhost:8787",
