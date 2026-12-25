@@ -78,11 +78,17 @@ async function groups(browser, origin, width) {
   const me = "/apps/player/me";
   const ways = {
     Close: [(page) => page.locator(".layer-heading button").click(), me],
-    "another group": [(page) => openGroup(page, "Positions"), me],
-    Back: [
-      (page) => page.evaluate(() => history.back()),
-      "/apps/player/schedule",
+    // A sheet keeps the page behind it from being pressed; the press is sent to the row.
+    "another group": [
+      (page) =>
+        page
+          .locator(".stride-me__row > button")
+          .filter({ hasText: "Positions" })
+          .dispatchEvent("click"),
+      me,
     ],
+    // Back takes back the last change first: it closes the edit and leaves the page.
+    Back: [(page) => page.evaluate(() => history.back()), me],
     "a place's row": [
       (page) => row(page, "/games?").dispatchEvent("click"),
       "/apps/player/games",
@@ -121,6 +127,10 @@ async function groups(browser, origin, width) {
         await question.getByRole("button", { name: "Discard" }).click();
         await until(page, after, null, `${said}: after it`);
         await input.waitFor({ state: "detached" });
+        if (name === "Back") {
+          await press(page);
+          await until(page, "/apps/player/schedule", null, `${said}: again`);
+        }
       } finally {
         await page.close();
       }
