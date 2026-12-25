@@ -1,3 +1,4 @@
+import { spellingsOf } from "../../people/facts";
 import { isSnowflake } from "../../protocol";
 import { lineupRows } from "../smartmatch/store";
 import { type FilmKind, filmCounts, samePerson } from "./forget";
@@ -35,13 +36,20 @@ const has = (sql: Sql, table: string) =>
     .toArray().length > 0;
 
 type Row = { id: string; name: string; number: string; into: string | null };
-const people = (sql: Sql) =>
-  new Map(
+function people(sql: Sql) {
+  const names = spellingsOf(sql);
+  return new Map<string, Row>(
     sql
-      .exec<Row>('SELECT id,name,number,merged_into "into" FROM people')
+      .exec<Omit<Row, "name">>(
+        'SELECT id,number,merged_into "into" FROM people',
+      )
       .toArray()
-      .map((row) => [row.id, row]),
+      .map((row) => [
+        row.id,
+        { ...row, name: names.get(row.id)?.[0] ?? UNNAMED },
+      ]),
   );
+}
 
 /** The record that stayed, however many joins led there. */
 function stayed(all: Map<string, Row>, row: Row) {
@@ -62,7 +70,7 @@ function described(sql: Sql, row: Row): FoundPerson {
     : "";
   return {
     id: row.id,
-    name: row.name.trim() || UNNAMED,
+    name: row.name,
     number: row.number,
     teams: sql
       .exec<{ name: string }>(
@@ -124,7 +132,7 @@ export function personLook(sql: Sql, personId: string): PersonLook | undefined {
     ...person,
     joined: ids
       .filter((id) => id !== root.id)
-      .map((id) => all.get(id)?.name.trim() || UNNAMED),
+      .map((id) => all.get(id)?.name ?? UNNAMED),
     out:
       has(sql, "lineup_excluded") &&
       sql
