@@ -224,8 +224,9 @@
     min-block-size: 72px;
     padding: 6px 8px;
     border: 0;
-    background: color-mix(in srgb, currentColor 13%, transparent);
+    background: none;
     color: inherit;
+    isolation: isolate;
     clip-path: polygon(
       calc(6px * var(--lip)) 0,
       100% 0,
@@ -234,6 +235,17 @@
     );
     outline-offset: -8px;
     cursor: pointer;
+  }
+  .hone-workout__tiles button::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: currentColor;
+    opacity: 0.13;
+  }
+  .hone-workout__tiles button[data-done]::before {
+    content: none;
   }
   .hone-workout__tiles b {
     font: 900 2.5rem / 0.8 var(--heading);
@@ -442,7 +454,7 @@
     inline-size: 26px;
     block-size: 12px;
     background: currentColor;
-    transform: skewX(calc(var(--lip) * -12deg));
+    transform: skewX(var(--slant));
     opacity: 0.28;
   }
   .hone-workout__ticks i[data-done] {
@@ -465,11 +477,15 @@
   .hone-workout--routine {
     --segment-active: var(--hone);
   }
-  :is(.hone-workout__form, .hone-workout--routine) .ui-slab {
+  .hone-workout__form .ui-slab,
+  .hone-workout--routine .ui-slab {
     --thumb-fill: var(--hone);
     --thumb-ink: var(--hone-ink);
   }
-  :is(.hone-workout__form, .hone-workout--routine)
+  .hone-workout__form
+    .segmented.segmented.segmented
+    > .button[aria-pressed="true"]:not(:disabled),
+  .hone-workout--routine
     .segmented.segmented.segmented
     > .button[aria-pressed="true"]:not(:disabled) {
     background: var(--hone);
@@ -580,8 +596,8 @@
     text-align: start;
     cursor: pointer;
   }
-  .hone-workout__lines .hone-workout__tile-add {
-    background: transparent;
+  .hone-workout__lines .hone-workout__tile-add::before {
+    content: none;
   }
   .hone-workout__lines .hone-workout__tile-add svg {
     inline-size: 22px;
@@ -725,13 +741,6 @@
   /* Side by side: the movement and the exercises on black down to the foot of
      the paint, the controls at the right of its slanted edge. */
   @media (min-width: 68.75em) {
-    .old-page.old-page--own:has(
-      .hone-workout__open,
-      .hone-workout--done,
-      .hone-workout__deck--empty
-    ) {
-      padding-block-end: 0;
-    }
     .hone-workout--done > .ui-band > .ui-band__field {
       min-block-size: 100dvh;
       padding-block-end: 28px;
@@ -799,8 +808,10 @@
       position: absolute;
       z-index: -3;
       inset: 0 var(--wide) 0 0;
-      background: var(--film);
       clip-path: polygon(0 var(--fall), 100% 0, 100% 100%, 0 100%);
+    }
+    .hone-workout__field::before {
+      background: var(--film);
     }
     .hone-workout__open {
       display: contents;
@@ -955,9 +966,6 @@
       display: grid;
       grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr);
       align-items: start;
-    }
-    .old-page.old-page--own:has(.hone-workout--routine) {
-      padding-block-end: 0;
     }
     .hone-workout--routine > .ui-band {
       position: sticky;
