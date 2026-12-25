@@ -2008,7 +2008,7 @@ try {
         }
         assert.equal(await save.isEnabled(), true);
         const first = await written(() => save.click());
-        assert.deepEqual(first.values.managerRoleIds.sort(), [
+        assert.deepEqual(first.values.managerRoleIds.toSorted(), [
           "100000000000000500",
           "100000000000000501",
         ]);
