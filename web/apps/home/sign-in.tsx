@@ -227,12 +227,12 @@ export function Panel({ data }: { data: OwnMethods }) {
 
 /** The sign-in is changed by signing in again, and the person comes back to where they were. */
 function WithDiscord() {
-  const { pending, signOut } = useSignOut();
+  const { pending, signOutTo } = useSignOut();
   return (
     <Button
       disabled={pending}
       onClick={() =>
-        signOut(
+        signOutTo(
           signInUrl(internalPath(new URL(location.href)) + location.search),
         )
       }

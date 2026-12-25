@@ -22,6 +22,11 @@ const answer = (response: Response, method = "POST") =>
     new Response(null, response),
   );
 
+// The sign-in stage's own script by its address, and nothing written into the page.
+const OWN = ['<script defer src="/entry/sign-in.js"></script>'];
+const scripts = (html: string) =>
+  html.match(/<script[\s\S]*?<\/script>|<script/gi);
+
 describe("a posted form and the redirect that answers it", () => {
   it("leaves the host through a page that keeps every cookie", async () => {
     const moved = answer(
@@ -35,7 +40,7 @@ describe("a posted form and the redirect that answers it", () => {
     expect(html).toContain(
       'href="https://stride.sharpen.here/profile?a=1&#38;b=2"',
     );
-    expect(html).not.toContain("<script");
+    expect(scripts(html)).toEqual(OWN);
   });
   it("does so for a marked step on the same host", () => {
     expect(
@@ -62,7 +67,9 @@ describe("a posted form and the redirect that answers it", () => {
     const html = await answer(
       redirect("https://discord.com/x?state=\"'><script>alert(1)</script>"),
     ).text();
-    expect(html).not.toContain("<script");
+    expect(scripts(html)).toEqual(OWN);
+    expect(html).not.toContain("alert(1)</script>");
+    expect(html).not.toContain("x?state=\"'>");
   });
 });
 

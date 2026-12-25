@@ -29,14 +29,17 @@ const code = {
 } as const;
 
 describe("the page after a posted form", () => {
-  const moved = (path: string) => {
+  const moved = (
+    path: string,
+    location = "https://stride.sharpen.here/?a=1&b=2",
+  ) => {
     const response = leavesHost(new Response(null, { status: 303 }));
     return afterPost(
       new Request(`${ORIGIN}${path}`, { method: "POST" }),
       response,
       new Response(null, {
         status: 303,
-        headers: { Location: "https://stride.sharpen.here/?a=1&b=2" },
+        headers: { Location: location },
       }),
     );
   };
@@ -55,8 +58,14 @@ describe("the page after a posted form", () => {
       'href="https://stride.sharpen.here/?a=1&#38;b=2">Continue</a>',
     );
   });
-  it("says it signs out after a sign-out", async () => {
-    expect(await moved("/auth/logout").text()).toContain("Signing you out");
+  it.each([
+    ["Signing you out", "/auth/logout"],
+    ["Linking your account", "/auth/link/google"],
+    ["Saving your theme", "/signin?next=%2Fgo", `${ORIGIN}/signin?next=%2Fgo`],
+  ])("says %s", async (said, path, location?) => {
+    expect(await moved(path, location).text()).toContain(
+      `<title>${said} · Sharpen</title>`,
+    );
   });
 });
 

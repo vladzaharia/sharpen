@@ -28,14 +28,23 @@ export function afterPost(
   headers.delete("Location");
   headers.set("Refresh", `0;url=${target.href}`);
   headers.set("Content-Type", "text/html; charset=utf-8");
-  const out = new URL(request.url).pathname === "/auth/logout";
+  const { pathname } = new URL(request.url);
+  const lines =
+    pathname === "/auth/logout"
+      ? ["Signing", "you out"]
+      : pathname.startsWith("/auth/link/")
+        ? ["Linking", "your account"]
+        : // The one form that comes back to its own page picks a theme.
+          target.href === request.url
+          ? ["Saving", "your theme"]
+          : ["Signing", "you in"];
   return new Response(
     shell({
-      title: `Signing you ${out ? "out" : "in"}`,
+      title: lines.join(" "),
       customize: false,
       stage: {
         step: "say",
-        lines: ["Signing", out ? "you out" : "you in"],
+        lines,
         emblem: { app: "auth" },
       },
       actions: `<a class="button button--primary" href="${escapeHtml(target.href)}">${CONTINUE}</a>`,

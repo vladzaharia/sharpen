@@ -232,7 +232,7 @@ export function SignIn() {
 export function useSignOut() {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
-  async function signOut(to?: string) {
+  async function end(next?: string) {
     setPending(true);
     try {
       await signOutRequest();
@@ -250,10 +250,16 @@ export function useSignOut() {
     await offlineOf(queryClient)?.signedOut();
     await clearDevice({ signedOut: true });
     const installed = appWindow();
-    const href = to ?? signedOutHref(location, installed);
+    const href = next ?? signedOutHref(location, installed);
     leave(href, installed ? "replace" : "assign");
   }
-  return { pending, signOut: (to?: string) => void signOut(to) };
+  return {
+    pending,
+    // Takes nothing, so that a button may hand it its press.
+    signOut: () => void end(),
+    /** Signs out, then opens this address of ours. */
+    signOutTo: (next: string) => void end(next),
+  };
 }
 
 /** A join or installation can happen in a different window while the local and Worker lists are still fresh. */
