@@ -19,6 +19,7 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import { stamp } from "../../../team/format";
+import { SideTask } from "../../step";
 import type { HubData } from "../data";
 
 type Editor = {
@@ -230,8 +231,10 @@ function ColorDialog({
     }
   }
 
+  // The form stands at the side; only the question lies over the page.
+  const Layer = clearing ? Modal : SideTask;
   return (
-    <Modal
+    <Layer
       title={clearing ? "Clear replay colors?" : "Replay colors"}
       busy={pending}
       initialFocus={clearing ? cancel : undefined}
@@ -317,6 +320,6 @@ function ColorDialog({
           )}
         </Form>
       )}
-    </Modal>
+    </Layer>
   );
 }
