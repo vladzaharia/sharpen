@@ -279,6 +279,10 @@ const stridePages = [
     mock: rostered("plus"),
     edit: { hone: "plus" },
   }),
+  ...stride("what to practice", "/hone?section=coaching", {
+    mock: rostered("plus"),
+    edit: { hone: "plus" },
+  }).map((entry) => filmed(entry, "player")),
   // The training plan, what is shared and a session on the ice.
   ...training.map(([name, section, plan, run]) =>
     stride(name, `/hone?section=${section}`, {
