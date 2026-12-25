@@ -38,115 +38,86 @@ export const suites = [
   "first-paint-check",
 ];
 
-// A runner's limit is 20 minutes. A group that comes past 15 gives a suite to a shorter one.
-export const groups = {
-  profile: {
-    suites: ["profile-browser-check", "office-people-check", "brand-kit-check"],
-  },
-  "gameday-1": {
-    suites: ["gameday-browser-check"],
-    gameDayShard: "1/3",
-  },
-  "hone-1": { suites: ["hone-browser-check"], honeShard: "1/2" },
-  "hone-2": {
-    suites: ["hone-browser-check", "site-browser-check"],
-    honeShard: "2/2",
-  },
-  hone: { suites: ["hone-browser-check"] },
-  identity: {
-    suites: [
-      "hosts-browser-check",
-      "email-sign-in-browser-check",
-      "sign-in-methods-browser-check",
-      "posted-forms-browser-check",
-      "scan-browser-check",
-      "grind-pair-check",
-      "platform-browser-check",
-    ],
-  },
-  "gameday-2": {
-    suites: ["gameday-browser-check"],
-    gameDayShard: "2/3",
-  },
-  "gameday-3": {
-    suites: ["gameday-browser-check"],
-    gameDayShard: "3/3",
-  },
-  "players-1": {
-    suites: ["player-browser-check"],
-    playerShard: "1/3",
-  },
-  "players-2": {
-    suites: ["player-browser-check"],
-    playerShard: "2/3",
-  },
-  "players-3": {
-    suites: ["player-browser-check"],
-    playerShard: "3/3",
-  },
-  players: {
-    suites: ["player-browser-check", "scan-browser-check", "grind-pair-check"],
-  },
-  components: {
-    suites: [
-      "grind-bench-check",
-      "sharpen-ui-browser-check",
-      "apps-browser-check",
-      "shell-history-check",
-      "motion-parts-check",
-    ],
-    firefox: [
-      "sharpen-ui-browser-check",
-      "tours-browser-check filters",
-      "motion-parts-check",
-    ],
-  },
-  parts: { suites: ["parts-shots --check"] },
-  settings: { suites: ["settings-browser-check", "modules-browser-check"] },
-  reach: {
-    suites: [
-      "first-paint-check",
-      "reach-check",
-      "no-flash-check",
-      "holiday-browser-check",
-    ],
-  },
-  guides: {
-    suites: [
-      "docs-browser-check",
-      "tour-browser-check",
-      "tour-content-browser-check",
-      "tours-browser-check",
-      "install-browser-check",
-    ],
-  },
+const hands = (suite, count) =>
+  Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [
+      `${suite.split("-")[0]}-${i + 1}`,
+      [`${suite} --shard=${i + 1}/${count}`],
+    ]),
+  );
+
+// Each group has a runner of its own, and all start at once, so the longest one decides how long a
+// run takes. They hold about 6 minutes each. A suite may carry options, so one can stand in several
+// groups with a part of its work each.
+const groups = {
+  ...hands("gameday-browser-check", 5),
+  ...hands("player-browser-check", 5),
+  ...hands("hone-browser-check", 3),
+  ...hands("parts-shots --check", 2),
+  "profile-1": ["profile-browser-check phone", "profile-browser-check tablet"],
+  "profile-2": [
+    "profile-browser-check desktop",
+    "office-people-check",
+    "office-games-check",
+    "brand-kit-check",
+    "rules-browser-check",
+  ],
+  settings: ["settings-browser-check"],
+  apps: ["apps-browser-check"],
+  components: [
+    "grind-bench-check",
+    "sharpen-ui-browser-check",
+    "shell-history-check",
+    "motion-parts-check",
+  ],
+  identity: [
+    "hosts-browser-check",
+    "email-sign-in-browser-check",
+    "sign-in-methods-browser-check",
+    "posted-forms-browser-check",
+    "scan-browser-check",
+  ],
+  platform: ["grind-pair-check", "platform-browser-check"],
+  site: ["site-browser-check", "modules-browser-check"],
+  tours: [
+    "tours-browser-check rally",
+    "tours-browser-check stride",
+    "tour-browser-check",
+  ],
+  guides: [
+    "docs-browser-check",
+    "tour-content-browser-check",
+    "tours-browser-check grind",
+    "tours-browser-check office",
+  ],
+  reach: ["first-paint-check", "reach-check", "holiday-browser-check"],
+  "no-flash": ["no-flash-check", "setup-browser-check"],
+  offline: ["offline-browser-check", "install-browser-check"],
 };
 
-// The groups that CI runs, each on its own runner. "rest" holds every suite that no group names.
-export const ciGroups = [
-  "profile",
-  "gameday-1",
-  "gameday-2",
-  "gameday-3",
-  "hone-1",
-  "hone-2",
-  "identity",
-  "guides",
-  "components",
-  "parts",
-  "players-1",
-  "players-2",
-  "players-3",
-  "settings",
-  "reach",
-  "rest",
+// CI repeats these in Firefox, which does not start on every computer.
+export const firefoxSuites = [
+  "sharpen-ui-browser-check",
+  "tours-browser-check filters",
+  "motion-parts-check",
 ];
 
-export function planOf(group) {
-  if (group === "all") return { suites };
+const scriptOf = (suite) => suite.split(" ")[0];
+const named = new Set(Object.values(groups).flat().map(scriptOf));
+
+/** The groups that CI runs. "rest" holds every suite that no group names. */
+export const ciGroups = [...Object.keys(groups), "firefox", "rest"];
+
+/** The suites of a group, or of all groups whose names begin with it, whole. */
+export function suitesOf(group) {
+  if (group === "all") return suites;
+  if (group === "firefox") return firefoxSuites;
+  if (group === "rest")
+    return suites.filter((suite) => !named.has(scriptOf(suite)));
   if (Object.hasOwn(groups, group)) return groups[group];
-  if (group !== "rest")
-    throw new Error(`Unknown browser check group "${group}"`);
-  const named = new Set(Object.values(groups).flatMap((entry) => entry.suites));
-  return { suites: suites.filter((suite) => !named.has(suite)) };
+  const whole = Object.keys(groups).filter((name) =>
+    name.startsWith(`${group}-`),
+  );
+  if (!whole.length) throw new Error(`Unknown browser check group "${group}"`);
+  return whole.flatMap((name) => groups[name]);
 }

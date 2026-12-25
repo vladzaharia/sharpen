@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path/posix";
-import { ciGroups, planOf } from "./browser-groups.mjs";
+import { ciGroups, suitesOf } from "./browser-groups.mjs";
 
 // A file that no rule sets aside counts for every job, so a new folder is never overlooked.
 const native = /^(ios|android)\/|^scripts\/mobile\//;
@@ -97,10 +97,8 @@ export function inputs(files, read) {
     ],
   };
   for (const group of ciGroups) {
-    const plan = planOf(group);
-    const suites = [...plan.suites, ...(plan.firefox ?? [])].map(
-      (suite) => `scripts/${suite.split(" ")[0]}.mjs`,
-    );
+    const plan = suitesOf(group);
+    const suites = plan.map((suite) => `scripts/${suite.split(" ")[0]}.mjs`);
     jobs[`browser ${group}`] = [
       ...how,
       ...built,

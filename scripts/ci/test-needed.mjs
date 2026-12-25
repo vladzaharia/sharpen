@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { ciGroups, suites, suitesOf } from "./browser-groups.mjs";
+import { deal } from "./deal.mjs";
 import { counts, inputs, keyOf, needed } from "./needed.mjs";
 
 const repo = {
@@ -72,9 +74,7 @@ test("notes and other workflows start only the static checks", () => {
 });
 
 test("a check's own files start only the groups that use them", () => {
-  const players = ["players-1", "players-2", "players-3"].map(
-    (group) => `browser ${group}`,
-  );
+  const players = [1, 2, 3, 4, 5].map((hand) => `browser player-${hand}`);
   assert.deepEqual(after("scripts/player-checks/story.mjs"), [
     "static",
     ...players,
@@ -86,8 +86,8 @@ test("a check's own files start only the groups that use them", () => {
   ]);
   assert.deepEqual(after("scripts/browsers.mjs"), [
     "static",
-    "browser identity",
     ...players,
+    "browser identity",
   ]);
 });
 
@@ -149,8 +149,8 @@ test("the folders of the browser checks belong to the groups that run them", () 
   const jobs = inputs(files, (file) => readFileSync(file, "utf8"));
   for (const [folder, group] of [
     ["scripts/gameday-check/", "gameday-1"],
-    ["scripts/parts/", "parts"],
-    ["scripts/player-checks/", "players-1"],
+    ["scripts/parts/", "parts-1"],
+    ["scripts/player-checks/", "player-1"],
     ["scripts/sharpen-ui/", "components"],
     ["scripts/tours/", "guides"],
   ]) {
@@ -161,4 +161,33 @@ test("the folders of the browser checks belong to the groups that run them", () 
       folder,
     );
   }
+});
+
+test("every check runs in a group, and every hand of a split one", () => {
+  const run = ciGroups
+    .filter((group) => group !== "firefox")
+    .flatMap((group) => suitesOf(group));
+  const script = (suite) => suite.split(" ")[0];
+  assert.deepEqual(
+    suites.filter((suite) => !run.some((own) => script(own) === script(suite))),
+    [],
+  );
+  for (const suite of suites) {
+    const own = run.filter((other) => script(other) === script(suite));
+    const shards = own.flatMap((one) => one.match(/--shard=(.+)/)?.[1] ?? []);
+    if (own.length === 1 && !shards.length) continue;
+    if (shards.length)
+      assert.deepEqual(
+        shards,
+        own.map((_, i) => `${i + 1}/${own.length}`),
+      );
+    else assert.equal(new Set(own).size, own.length, suite);
+  }
+});
+
+test("the hands of a split check hold each scenario once", () => {
+  const names = Array.from({ length: 23 }, (_, i) => `one-${i}`);
+  const hands = [1, 2, 3, 4].flatMap((hand) => deal(names, [hand, 4]));
+  assert.deepEqual(hands.sort(), names.sort());
+  assert.deepEqual(deal(names, [1, 1]), names.sort());
 });
