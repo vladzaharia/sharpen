@@ -25,8 +25,8 @@ export function EmptyPage({
   /** The sign that the head bears. */
   sign: ReactElement;
   action?: ReactNode;
-  /** The fact, without a full stop. */
-  children: string;
+  /** The fact, without a full stop. A side whose title says it already leaves it out. */
+  children?: string;
 }) {
   return (
     <div className="office-states__empty">
@@ -34,9 +34,13 @@ export function EmptyPage({
       <span className="office-states__sign" aria-hidden="true">
         {sign}
       </span>
-      <Empty poster action={action}>
-        {children}
-      </Empty>
+      {children ? (
+        <Empty poster action={action}>
+          {children}
+        </Empty>
+      ) : (
+        action && <div className="empty">{action}</div>
+      )}
     </div>
   );
 }

@@ -31,7 +31,13 @@ import { SUSPENSIONS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
 import { jerseySettings } from "../../../src/core/jerseys";
-import { appHref, embedded, openOutside, type Teams } from "../../client";
+import {
+  ApiError,
+  appHref,
+  embedded,
+  openOutside,
+  type Teams,
+} from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { personalLink, useOwnProfilePath } from "../../own-profile";
 import { accessRefused } from "../../query-client";
@@ -48,7 +54,7 @@ import { SHARED } from "../page-actions";
 import { fetchLeague } from "./league-changes";
 import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
-import { FailedRead, LoadingRows } from "./states";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { SuspensionsFact } from "./suspension-side";
 import { leagueState } from "./sync-words";
 import css from "./team.css?url";
@@ -100,29 +106,37 @@ export function TeamPane({
         onClose={onClose}
       />
     );
+  const gone = query.error instanceof ApiError && query.error.status === 404;
+  const back = manager
+    ? { to: "/teams", search: scopedSearch(search, guild) }
+    : personalLink(guild, pathname, {
+        to: mine,
+        search: scopedSearch(search, guild),
+      });
   return (
     <OfficePane
       {...SHARED}
       // Blank until the team is known, so that no other title stands there first.
-      title={!known ? "\u00a0" : known.name}
+      title={gone ? "Team not found" : (known?.name ?? "\u00a0")}
       onClose={onClose}
     >
-      {query.isError ? (
+      {gone ? (
+        <EmptyPage
+          sign={<Sign of="teams" />}
+          action={
+            <Link className="button" {...back}>
+              {manager ? "All teams" : "My profile"}
+            </Link>
+          }
+        />
+      ) : query.isError ? (
         <FailedRead
           what="the team"
           error={query.error}
           retry={() => void query.refetch()}
           action={
             accessRefused(query.error) && (
-              <Link
-                className="button"
-                {...(manager
-                  ? { to: "/teams", search: scopedSearch(search, guild) }
-                  : personalLink(guild, pathname, {
-                      to: mine,
-                      search: scopedSearch(search, guild),
-                    }))}
-              >
+              <Link className="button" {...back}>
                 {manager ? "Teams" : "My profile"}
               </Link>
             )

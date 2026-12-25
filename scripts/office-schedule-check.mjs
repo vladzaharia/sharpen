@@ -350,7 +350,7 @@ export async function checkGameRights({
   const rows = () => page.locator(".office-games__list tbody tr");
   try {
     await page.goto(`${game("g-next")}&range=past&q=wolves`);
-    await pane("Game").getByText("Game not found").waitFor();
+    await pane("Game not found").waitFor();
     await close();
     await page.waitForURL(
       (url) =>
