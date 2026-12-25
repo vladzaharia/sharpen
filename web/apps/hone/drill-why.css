@@ -1,0 +1,54 @@
+/* What stands behind a drill, at the head of its notes. */
+@layer components {
+  .hone-why h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+  }
+  .hone-why em {
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .hone-why button {
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    outline-offset: 3px;
+  }
+  .hone-why__clip {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    font: 800 1.125rem / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-why__clip > :first-child {
+    inline-size: 132px;
+    block-size: 76px;
+  }
+  .hone-why__last {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    min-block-size: var(--control-h, 44px);
+  }
+  .hone-why__last span {
+    display: grid;
+    gap: 2px;
+  }
+  .hone-why__last small {
+    color: var(--muted);
+  }
+  .hone-why__last em {
+    color: inherit;
+    font-weight: 800;
+  }
+}

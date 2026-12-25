@@ -17,12 +17,15 @@ const cloths = [
   "#5b3a91",
   "#e88bb0",
   "#6e1a2b",
+  "#7fd0ee",
+  "#c0912f",
+  "#a3cf2f",
 ];
 /** Without a color the sweater stays plain. */
 export function clothOf(color?: number): SweaterColors | undefined {
   const primary = color ? cloths[color] : undefined;
   if (!primary) return;
-  const light = color === 1 || color === 6 || color === 12;
+  const light = [1, 6, 12, 14, 15, 16].includes(color ?? 0);
   return { primary, secondary: light ? "#15191c" : "#f3f7f8" };
 }
 

@@ -24,6 +24,7 @@ import { SaveWorkout } from "./health";
 import { HowFailed, HowFields, useRemark } from "./how";
 import css from "./library.css?url";
 import { drillsOf, posterLines } from "./library-words";
+import { PlanNoteField, usePlanNote } from "./plan-note";
 import type { Editor, Skate } from "./practice/session";
 
 /** The session that was just put in the log. */
@@ -53,8 +54,11 @@ export function RunnerDone({
   const entry = editor.state.log.find((session) => session.id === id);
   const how = useRemark(editor, entry);
   // A refused write stays here, with the words still in the fields.
+  const note = usePlanNote(editor);
+  // A Captain keeps the note here; a player has the log's note above.
+  const noting = editor.staff && !!editor.state.plan;
   const leave = async (next: () => void) => {
-    if (await how.save()) next();
+    if ((await how.save()) && (!noting || (await note.save()))) next();
   };
   const drills = drillsOf(skate.drills.slice(0, done), skate);
   const session = quickSessions.find(
@@ -105,6 +109,7 @@ export function RunnerDone({
           </ol>
         </div>
         {entry && <HowFields how={how} />}
+        {noting && <PlanNoteField of={note} />}
         <div className="hone-library__foot">
           <HowFailed how={how} />
           <Button

@@ -1,10 +1,6 @@
-import { useState } from "react";
-import {
-  Button,
-  Empty,
-  RadioGroup,
-  SelectField,
-} from "../../../../packages/ui/src";
+import { useId, useState } from "react";
+import { Button, Empty, SelectField } from "../../../../packages/ui/src";
+import { Slab } from "../../../../packages/ui/src/slab";
 import { creditRate } from "../../../../src/credits/catalog";
 import { filmPlans } from "../../../../src/team/coaching/film-limits";
 import { plural } from "../../../team/format";
@@ -17,29 +13,20 @@ const levels = [
   {
     level: "quick",
     title: "Quick",
-    scope: `Saved reports · ${creditRate("quick")}`,
-    points: [
-      "Check what to tell your lines before puck drop.",
-      "Use saved findings and clips. No new film.",
-    ],
+    rate: creditRate("quick"),
+    scope: "Reports you already have.",
   },
   {
     level: "medium",
     title: "Basic",
-    scope: `Up to ${filmPlans.medium.clips} clips · ${creditRate("basic")}`,
-    points: [
-      "Look for breakouts, zone entries and forechecks.",
-      "See examples and ways to counter repeated plays.",
-    ],
+    rate: creditRate("basic"),
+    scope: `Breakouts, zone entries and forechecks, up to ${filmPlans.medium.clips} clips.`,
   },
   {
     level: "deep",
     title: "Deep",
-    scope: `Up to ${filmPlans.deep.clips} clips · ${creditRate("deep")}`,
-    points: [
-      "Check more plays and movement away from the puck.",
-      "Look for patterns across the games you choose.",
-    ],
+    rate: creditRate("deep"),
+    scope: `Movement away from the puck too, up to ${filmPlans.deep.clips} clips.`,
   },
 ] as const;
 
@@ -52,35 +39,28 @@ export function ScoutDepth({
   change: (level: Depth) => void;
   desk: Desk;
 }) {
+  const says = useId();
   return (
-    <RadioGroup
-      className="hv-compare"
-      label="Scouting depth"
-      value={value}
-      disabled={desk.busy}
-      onValueChange={(next) => {
-        if (next === "quick" || next === "medium" || next === "deep")
-          change(next);
-      }}
-      options={levels.map(({ level, title, scope, points }) => ({
-        value: level,
-        label: `${title}. ${scope}. ${points.join(" ")}`,
-        disabled: level !== "quick" && !available(desk.options),
-        content: (
-          <span className="hv-plan" aria-hidden="true">
-            <span className="hv-plan-title">
-              <strong>{title}</strong>
-              <span>{scope}</span>
-            </span>
-            <span className="hv-points">
-              {points.map((point) => (
-                <span key={point}>{point}</span>
-              ))}
-            </span>
-          </span>
-        ),
-      }))}
-    />
+    <fieldset className="hone-scout__depth" aria-describedby={says}>
+      <legend className="sr-only">Scouting depth</legend>
+      <Slab
+        value={value}
+        disabled={desk.busy}
+        onChange={change}
+        options={levels.map(({ level, title }) => ({
+          value: level,
+          label: title,
+          disabled: level !== "quick" && !available(desk.options),
+        }))}
+      />
+      <div id={says} className="hone-scout__says">
+        {levels.map(({ level, rate, scope }) => (
+          <p key={level} data-off={level === value ? undefined : ""}>
+            {rate}. {scope}
+          </p>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -99,34 +79,39 @@ export function SavedReports({
     : (reports.find((s) => s.id === data.next?.opponent) ?? reports[0]);
   if (!reports.length || !openReport)
     return (
-      <Empty
-        action={
-          available(desk.options) && (
-            <Button onClick={() => choose("medium")}>Choose games</Button>
-          )
-        }
-      >
-        No scouting reports yet.
-      </Empty>
+      <div className="hv-form hone-scout">
+        <Empty
+          action={
+            available(desk.options) && (
+              <Button onClick={() => choose("medium")}>Choose games</Button>
+            )
+          }
+        >
+          No scouting reports yet
+        </Empty>
+      </div>
     );
   return (
-    <div className="hv-stack">
-      <SelectField
-        label="Saved opponent"
-        value={report?.id ?? ""}
-        empty={report ? undefined : "Choose opponent"}
-        disabled={busy}
-        onValueChange={select}
-        options={reports.map((s) => ({ value: s.id, label: s.name }))}
-      />
+    <>
+      <div className="hv-form hone-scout">
+        <SelectField
+          label="Saved opponent"
+          value={report?.id ?? ""}
+          empty={report ? undefined : "Choose opponent"}
+          disabled={busy}
+          onValueChange={select}
+          options={reports.map((s) => ({ value: s.id, label: s.name }))}
+        />
+      </div>
       {report && (
-        <div className="hv-line">
-          <span className="hv-meta">
+        <div className="hv-go">
+          <p className="hone-scout__count">
             {plural(report.played, "game")} ·{" "}
             {plural(report.findings.length, "finding")}
-          </span>
+          </p>
           <Button
             variant="primary"
+            size="big"
             disabled={busy}
             onClick={() => openReport(report.id)}
           >
@@ -134,6 +119,6 @@ export function SavedReports({
           </Button>
         </div>
       )}
-    </div>
+    </>
   );
 }
