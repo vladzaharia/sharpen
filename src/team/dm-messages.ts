@@ -1,6 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
-  A_MANAGER,
   CONFIRM_IN,
   NO_PUBLISHED_SPOT,
   PHONE_CHANGE_IT,
@@ -46,15 +45,14 @@ import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName, versus } from "./card";
 import type { Duty } from "./duties";
-import { dutyWord } from "./duties-discord";
-import { myGamesId } from "./my-games";
+import { meId, myGamesId } from "./my-games";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
 import { gameKitLine } from "./place";
 import { reminderIds } from "./reminders";
 import type { TeamRoom } from "./rink/room";
 import { privatePlaceLine, roomButtons, roomEntry } from "./rink/room-controls";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
-import { dayClock } from "./ticket/times";
+import { dayClock, weekday } from "./ticket/times";
 
 /** A game as the player DMs read it. */
 export type DmGame = CardGame & { locker_room: string };
@@ -68,7 +66,7 @@ const STATES: Record<Answer, [EmojiName, string]> = {
 const GREY = 0x747f8d;
 const AMBER = 0xdb8e3c;
 
-const dmId = (guildId: string, subject: string, action: string) =>
+export const dmId = (guildId: string, subject: string, action: string) =>
   `tm:dm:${guildId}:${subject}:${action}`;
 const title = (game: CardGame) => gameName(game);
 
@@ -105,9 +103,18 @@ export const offerGameMessage = (
   });
 
 /** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`), Lineup changed (`lc:`), the duty handover (`du:`); the id of the game follows. */
-export const DM_KINDS = ["gd", "af", "mv", "mr", "mg", "lc", "du"] as const;
+export const DM_KINDS = [
+  "gd",
+  "af",
+  "mv",
+  "mr",
+  "mg",
+  "lc",
+  "du",
+  "ga",
+] as const;
 export const dmSubject = (subject: string) => {
-  const [, kind, id] = /^(gd|af|mv|mr|mg|lc|du):(.+)$/.exec(subject) ?? [];
+  const [, kind, id] = /^(gd|af|mv|mr|mg|lc|du|ga):(.+)$/.exec(subject) ?? [];
   return {
     kind: kind as (typeof DM_KINDS)[number] | undefined,
     id: id ?? subject,
@@ -115,6 +122,80 @@ export const dmSubject = (subject: string) => {
 };
 const withKind = (kind: string | undefined, gameId: string) =>
   kind ? `${kind}:${gameId}` : gameId;
+
+/** A game still to be answered: its opponent's mark and how many are in. */
+export type ToAnswer = { game: CardGame; thumb?: Thumb; in: number };
+export type AnsweredLine = {
+  game: CardGame;
+  status: Answer;
+  /** His place on the waitlist, where a yes did not get him a spot. */
+  place?: number | null;
+};
+
+const gameWhen = (game: CardGame) =>
+  `${dayClock(game.starts_at, game.time_zone)} vs ${name(game.opponent)}`;
+
+/** Games to answer, all in one message: a stub less with each answer, then the calendar. */
+export function toAnswerMessage(
+  guildId: string,
+  team: string,
+  open: readonly ToAnswer[],
+  answered: readonly AnsweredLine[],
+): Message {
+  const note = answered
+    .map(
+      ({ game, status, place }) =>
+        `${textEmoji(`answer_${status}`)} ${
+          status === "in" && place
+            ? `${yesWords(place, "")} for`
+            : `${capital(status)} on`
+        } ${gameWhen(game)}`,
+    )
+    .join("\n");
+  const buttons = [
+    press("calendar", meId({ dm: true, guildId }, "-", "calendar")),
+    press("reminders", reminderIds(guildId).open),
+  ] as const;
+  const days = open.map(({ game }) =>
+    dayClock(game.starts_at, game.time_zone).split(" ", 1).join(""),
+  );
+  const items = open.map(({ game, thumb, in: coming }, index) => {
+    const weekday = days[index] ?? "";
+    // Two games on the same weekday are told apart by their dates.
+    const day =
+      days.indexOf(weekday) === days.lastIndexOf(weekday)
+        ? weekday
+        : `${weekday} ${dayNumber(game)}`;
+    const press1 = (answer: Answer) =>
+      press(answer, dmId(guildId, `ga:${game.id}`, answer), {
+        label: `${capital(answer)} ${day}`,
+      });
+    return {
+      say: gameWhen(game),
+      note: [game.rink && name(game.rink), `${coming} in`]
+        .filter(Boolean)
+        .join(", "),
+      thumb,
+      buttons: [press1("in"), press1("maybe"), press1("out")] as const,
+    };
+  });
+  const say = items.length
+    ? `${team}: ${items.length} ${items.length === 1 ? "game" : "games"} to answer`
+    : "All answered";
+  const [first, ...rest] = items;
+  if (!first) return sentence({ say, ...(note && { note }), buttons });
+  return stubs({
+    say,
+    ...(note && { note }),
+    items: [first, ...rest] as unknown as [typeof first],
+    buttons,
+  });
+}
+
+const dayNumber = (game: CardGame) =>
+  Temporal.Instant.fromEpochMilliseconds(
+    game.starts_at * 1000,
+  ).toZonedDateTimeISO(game.time_zone).day;
 
 /** In, Maybe, Out and Note in that order; the player's current answer is the primary button. */
 export function answerButtons(
@@ -141,7 +222,7 @@ export function answerButtons(
   };
 }
 
-const remindersButton = (guildId: string): MessageRows[number] => ({
+export const remindersButton = (guildId: string): MessageRows[number] => ({
   type: 1,
   components: [
     {
@@ -221,59 +302,6 @@ export function testDmMessage(guildId: string): Message {
   );
 }
 
-/**
- * The nudge (design 8.7): why it arrived leads, then when and where, then the
- * answer buttons. Also the form a DM answer edits the message into.
- */
-export function nudgeMessage(
-  game: DmGame,
-  guildId: string,
-  mine:
-    | (Pick<
-        AnswerRow,
-        "status" | "timing" | "note" | "running_late_minutes"
-      > & { place?: number | null })
-    | null,
-  room?: TeamRoom,
-): Message {
-  const [emoji, state] = mine
-    ? stateOf(mine.status, mine.place)
-    : (["answer_none", "You haven't answered"] as const);
-  const flags = mine
-    ? [
-        isLate(mine.timing)
-          ? `${textEmoji("answer_late")} ${runningLateWords(mine.running_late_minutes)}`
-          : "",
-        leavesEarly(mine.timing)
-          ? `${textEmoji("answer_early")} Leaves early`
-          : "",
-        mine.note ? `Note: ${escapeText(mine.note)}` : "",
-      ].filter(Boolean)
-    : [];
-  const lines = [
-    `${textEmoji(emoji)} ${state}`,
-    ...(flags.length ? [flags.join(" · ")] : []),
-    `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
-  ];
-  const where = privatePlaceLine(game, room);
-  if (where) lines.push(where);
-  return richMessage(
-    title(game),
-    lines,
-    keepOrder([
-      answerButtons(guildId, game.id, mine?.status),
-      {
-        type: 1,
-        components: [
-          myGamesButton(guildId),
-          ...roomEntry(game, guildId, true),
-          ...remindersButton(guildId).components,
-        ],
-      },
-    ]),
-  );
-}
-
 /** The player's spot in words: "You're on Line 2 · Wing"; `changed` words it as news ("You're now on"). */
 export function spotLine(
   spot: Spot | undefined,
@@ -319,83 +347,13 @@ export function spotLine(
   }
 }
 
-/** The game-day DM (design 8.7). The lineup line is the player's published spot, or that the lineup is not out yet (`spot` undefined); `mine` shows the answer after a press, with the game, the card link and the buttons kept. */
-export function gameDayMessage(
-  game: DmGame,
-  guildId: string,
-  cardUrl: string | undefined,
-  mine?: Pick<AnswerRow, "status" | "timing" | "running_late_minutes"> | null,
-  spot?: Spot,
-  /** Set when the message is an edit: a game that is no longer on this day is not called "today". */
-  editedAt?: number,
-  room?: TeamRoom,
-): Message {
-  const day = (at: number) =>
-    Temporal.Instant.fromEpochMilliseconds(at * 1000)
-      .toZonedDateTimeISO(game.time_zone)
-      .toPlainDate()
-      .toString();
-  const today = editedAt === undefined || day(game.starts_at) === day(editedAt);
-  const lines = [
-    `${textEmoji("game_day")} ${today ? "Game today" : `Game <t:${game.starts_at}:D>`} <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
-  ];
-  const place = privatePlaceLine(game, room);
-  if (place) lines.push(place);
-  const detail = gameKitLine(game);
-  if (detail) lines.push(detail);
-  if (game.lineup_enabled !== 0 && mine?.status !== "out")
-    lines.push(spot === undefined ? "Lineup not out yet" : spotLine(spot));
-  const late = mine ? isLate(mine.timing) : false;
-  if (mine?.status === "out")
-    lines.push(`${textEmoji("answer_out")} You're out`);
-  else if (late || (mine && leavesEarly(mine.timing)))
-    lines.push(
-      [
-        late
-          ? `${textEmoji("answer_late")} ${runningLateWords(mine?.running_late_minutes)}`
-          : "",
-        mine && leavesEarly(mine.timing)
-          ? `${textEmoji("answer_early")} Leaves early`
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    );
-  const id = (action: string) => dmId(guildId, withKind("gd", game.id), action);
-  const row: MessageRows[number] =
-    mine?.status === "out"
-      ? {
-          type: 1,
-          components: [{ type: 2, style: 2, label: "In", custom_id: id("in") }],
-        }
-      : {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: late ? 1 : 2,
-              label: "Running late",
-              custom_id: id("late"),
-            },
-            { type: 2, style: 2, label: "Can't make it", custom_id: id("out") },
-          ],
-        };
-  if (editedAt !== undefined && editedAt >= game.starts_at) row.components = [];
-  if (room) row.components.push(...roomButtons(game, room, guildId, true));
-  return richMessage(
-    title(game),
-    lines,
-    keepOrder([row, ...cardLink(cardUrl), remindersButton(guildId)]),
-  );
-}
-
 /** Who marked a player's answer: a Captain or Alternate by rank, a manager by the word alone. */
 export type AnsweredBy = {
   name: string;
   rank: "captain" | "alternate" | "manager";
 };
 
-/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the facts stay and the line says what they are now. A sub (`guest`) gets the request's own Can't while the yes is not theirs. */
+/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the line says what they are now. A sub (`guest`) gets the request's own Can't while the yes is not theirs. */
 export function answeredForMessage(
   game: DmGame,
   guildId: string,
@@ -405,53 +363,37 @@ export function answeredForMessage(
   /** Where their yes stands on the waitlist. */
   place?: number | null,
 ): Message {
-  const [emoji, state] = stateOf(status, place);
-  const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
-  const button = (action: Answer | "note", label: string) =>
-    ({
-      type: 2,
-      style: 2,
-      label,
-      custom_id: dmId(guildId, withKind("af", game.id), action),
-    }) as const;
+  const waits = status === "in" && place ? yesWords(place) : "";
+  const day = weekday(game.starts_at, game.time_zone);
   const answers = guest
     ? guest.noted && status !== "out"
       ? [
-          {
-            type: 2 as const,
-            style: 2 as const,
+          press("drop", dmId(guildId, guest.askId, "sub-decline"), {
             label: "Can't",
-            custom_id: dmId(guildId, guest.askId, "sub-decline"),
-          },
+          }),
         ]
       : []
-    : [
-        ...(["in", "maybe", "out"] as const)
-          .filter((action) => action !== status)
-          .map((action) =>
-            button(action, { in: "In", maybe: "Maybe", out: "Out" }[action]),
-          ),
-        button("note", "Note"),
-      ];
-  return richMessage(
-    title(game),
-    [
-      by
-        ? `${textEmoji(emoji)} ${escapeMarkdown(by.name)} (${by.rank === "manager" ? A_MANAGER : `${textEmoji(by.rank === "captain" ? "rank_c" : "rank_a")} ${by.rank === "captain" ? "Captain" : "Alternate"}`}) marked you ${word}${status === "in" && place ? ` · ${yesWords(place)}` : ""}`
-        : `${textEmoji(emoji)} ${state}`,
-      `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
-    ],
-    keepOrder([
-      ...(answers.length ? [{ type: 1 as const, components: answers }] : []),
-      {
-        type: 1,
-        components: [
-          myGamesButton(guildId),
-          ...remindersButton(guildId).components,
-        ],
-      },
-    ]),
-  );
+    : (["in", "maybe", "out"] as const)
+        .filter((action) => action !== status)
+        .map((action) =>
+          press(action, dmId(guildId, withKind("af", game.id), action), {
+            label: `${capital(action)} ${day}`,
+          }),
+        );
+  const said = by
+    ? `${escapeMarkdown(by.name)} marked you ${status} for`
+    : `${waits || STATES[status][1].replace("You", "you")} for`;
+  const lead = `${name(cut(game.team_name, 20))}: ${said} ${dayClock(game.starts_at, game.time_zone)}`;
+  const versus = game.opponent ? `vs ${name(game.opponent)}` : "";
+  const line = [lead, versus].filter(Boolean).join(" ");
+  // A first line holds 60 characters: what does not fit stands under it.
+  const fits = line.length <= 60;
+  const under = [!fits && versus, by && waits].filter(Boolean).join(", ");
+  return sentence({
+    say: fits ? line : lead,
+    ...(under && { note: under }),
+    ...(answers.length && { buttons: answers as unknown as Buttons }),
+  });
 }
 
 /** A spot opened and the player is in: the game, their spot once the lines are out, and the way out. */
@@ -490,45 +432,45 @@ export function movedUpMessage(
   });
 }
 
-/** The duty handover DM: the duty is yours for this game, with the game and its time. */
+/** What a duty says to the one who holds it. */
+export const DUTY_YOURS = {
+  beer: "Beer is on you",
+  pucks: "Pucks are on you",
+  water: "Water is on you",
+  snacks: "Snacks are on you",
+  laundry: "Laundry is on you",
+  scorekeeper: "You are scorekeeper",
+} as const;
+
+/** The duty handover DM: the duty is yours for this game. */
 export function dutyMessage(
   game: DmGame,
   guildId: string,
   duty: Duty,
-  cardUrl: string | undefined,
   /** What became of the duty after a press: the DM keeps the game and shows this in place of the offer. */
   outcome?: string,
 ): Message {
-  return richMessage(
-    title(game),
-    [
-      outcome ??
-        `${dutyWord(duty)} duty is yours · <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
-    ],
-    keepOrder([
+  const team = name(cut(game.team_name, 20));
+  const when = dayClock(game.starts_at, game.time_zone);
+  if (outcome)
+    return sentence({
+      say: `${team}: ${outcome}, ${when}`,
+      buttons: [
+        press("calendar", meId({ dm: true, guildId }, "-", "calendar")),
+      ],
+    });
+  return sentence({
+    mark: `duty_${duty}`,
+    say: `${team}: ${DUTY_YOURS[duty].replace(/^./, (c) => c.toLowerCase())} ${when}`,
+    buttons: [
       {
-        type: 1,
-        components: [
-          ...(outcome
-            ? []
-            : [
-                {
-                  type: 2 as const,
-                  style: 2 as const,
-                  label: "Can't do it",
-                  custom_id: dmId(
-                    guildId,
-                    withKind("du", game.id),
-                    dutyDmAction(duty),
-                  ),
-                },
-              ]),
-          myGamesButton(guildId),
-        ],
+        type: 2,
+        style: 2,
+        label: "Can't do it",
+        custom_id: dmId(guildId, withKind("du", game.id), dutyDmAction(duty)),
       },
-      ...cardLink(cardUrl),
-    ]),
-  );
+    ],
+  });
 }
 
 /** The action of a duty's Can't do it in the DM: the duty rides in it, as the id has room for no more. */

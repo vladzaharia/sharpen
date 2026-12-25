@@ -12,9 +12,10 @@ import type { Core } from "../src/core/module";
 import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer } from "../src/team/availability";
 import { cardMessage, GAME_SQL } from "../src/team/card";
-import { type DmGame, gameDayMessage, spotLine } from "../src/team/dm-messages";
+import { type DmGame, spotLine } from "../src/team/dm-messages";
 import { isSkaterSlot, slotLine } from "../src/team/lineup-slots";
 import { teamModule } from "../src/team/module";
+import { nightMessage } from "../src/team/night-dm";
 import { draftLineups, draftWakes } from "../src/team/nudges";
 import { savePositions } from "../src/team/positions";
 import { cardPostId } from "../src/team/posts";
@@ -1209,9 +1210,9 @@ describe("team lineup choices", () => {
       expect(card).not.toMatch(
         /No positions set|Defense|Wings|Centers|Full lineup|open spot/i,
       );
-      expect(
-        JSON.stringify(gameDayMessage(row, guildId, undefined)),
-      ).not.toMatch(/lineup|spot is not set/i);
+      expect(JSON.stringify(nightMessage(core, row, "cap"))).not.toMatch(
+        /lineup|spot is not set/i,
+      );
     });
     expect(await roster(later)).toBeNull();
     await ok(change({ lineupEnabled: true, matchPositions: false }, g));

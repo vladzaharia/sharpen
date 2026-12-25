@@ -43,7 +43,7 @@ export const NIGHT_STATES = new Set<TicketState>([
 ]);
 
 /** When the players are to be dressed, this long before the puck drops. */
-const DRESSED_BEFORE = 600;
+export const DRESSED_BEFORE = 600;
 
 const zoned = (at: number, timeZone: string) =>
   Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(

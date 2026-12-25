@@ -2277,6 +2277,27 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Every message sent to one person that is edited later, by what it is about: `night` (which replaces the game-day DM
+    // records) and `answer` (games to answer, one row for each game of the one message). `place` is what a `night` row
+    // shows, or the answer an `answer` row was last drawn with; `asked` is the answer a game had when it was asked about.
+    name: "team-0086-person-messages",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS person_messages (
+          kind TEXT NOT NULL, game_id TEXT NOT NULL, user_id TEXT NOT NULL,
+          channel_id TEXT NOT NULL, message_id TEXT NOT NULL,
+          place TEXT NOT NULL DEFAULT '', asked TEXT NOT NULL DEFAULT '',
+          starts_at INTEGER NOT NULL,
+          room TEXT NOT NULL DEFAULT '', closed INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (kind, game_id, user_id)
+        );
+        INSERT OR IGNORE INTO person_messages (kind, game_id, user_id, channel_id, message_id, place, starts_at)
+          SELECT 'night', game_id, user_id, channel_id, message_id, place, starts_at FROM gameday_dms;
+        DROP TABLE gameday_dms;
+      `);
+    },
+  },
+  {
     name: "team-0087-asks",
     run(sql) {
       // Where each request landed, so that it can say what became of it.

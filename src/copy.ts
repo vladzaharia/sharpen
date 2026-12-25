@@ -622,7 +622,7 @@ export const MESSAGE_CHOICE = {
   openDays: "Players get the Who's in card",
   pingRole: "Mention team roles in the game post",
   nudge: "Nudge players who haven't answered",
-  gameday: "Players get a game-day reminder",
+  gameday: "Players who are in get their ticket",
   lineup: "Players get the lineup",
   lineupByHand: "By Captain or Alternate",
   minimum: "Players needed to play",

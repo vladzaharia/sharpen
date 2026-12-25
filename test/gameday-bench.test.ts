@@ -2052,8 +2052,7 @@ describe("the sub list and who was asked", () => {
       expect(message?.id).toMatch(/^game:g-t1:answered:/);
       // Long enough for a correction, as for every answer marked for someone.
       expect(message?.next_attempt).toBe(NOW * 1000 + 90_000);
-      expect(message?.message).toContain("Cap (");
-      expect(message?.message).toContain("marked you In");
+      expect(message?.message).toContain("Cap marked you in");
       expect(message?.message).toContain(`:${id}:sub-decline`);
       // The buttons of a member's answer are not theirs to press.
       expect(message?.message).not.toContain("af:g-t1");
@@ -2062,7 +2061,7 @@ describe("the sub list and who was asked", () => {
       expect(await waiting()).toEqual([message]);
       const sent = await deliver();
       expect(sent).toHaveLength(1);
-      expect(sent[0]).toContain("marked you In");
+      expect(sent[0]).toContain("marked you in");
       expect(await waiting()).toEqual([]);
     });
 

@@ -21,17 +21,17 @@ import {
   cancelledMessage,
   type DmGame,
   dutyMessage,
-  gameDayMessage,
   lineupChangedMessage,
   movedManyMessage,
   movedMessage,
   movedUpMessage,
-  nudgeMessage,
   phoneClearedMessage,
   phoneSetMessage,
   testDmMessage,
+  toAnswerMessage,
 } from "../src/team/dm-messages";
 import { sheetAlertText } from "../src/team/league/sheet";
+import { nightMessage } from "../src/team/night-dm";
 import { offerMessage } from "../src/team/offer-store";
 import { placeLine } from "../src/team/place";
 import { savePositions } from "../src/team/positions";
@@ -403,6 +403,11 @@ const team = () =>
       result,
       season,
       started,
+      gameDay: guideMessage(
+        nightMessage(core, game, slots[0]?.personId ?? "", { mine: inGame }),
+        starts - hour * 3,
+        names,
+      ),
     };
   });
 
@@ -433,12 +438,8 @@ function reminders() {
       at,
     ),
     nudge: guideMessage(
-      nudgeMessage(game, guildId, { ...inGame, status: "maybe", note: "" }),
+      toAnswerMessage(guildId, game.team_name, [{ game, in: 9 }], []),
       starts - day,
-    ),
-    gameDay: guideMessage(
-      gameDayMessage(game, guildId, card, inGame, wing),
-      at,
     ),
     answered: guideMessage(
       answeredForMessage(game, guildId, "in", {
@@ -448,7 +449,7 @@ function reminders() {
       at,
     ),
     promoted: guideMessage(movedUpMessage(game, guildId, wing), at),
-    duty: guideMessage(dutyMessage(game, guildId, "pucks", card), at),
+    duty: guideMessage(dutyMessage(game, guildId, "pucks"), at),
     lineup: guideMessage(
       lineupChangedMessage(game, guildId, card, wing, true),
       at,
