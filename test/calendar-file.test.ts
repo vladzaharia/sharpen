@@ -151,7 +151,7 @@ describe("The games file", () => {
         const out = file([row({ place })]);
         // A line cut inside a character would not survive being sent as UTF-8.
         for (const line of out.split("\r\n"))
-          expect(line.isWellFormed()).toBe(true);
+          expect(line).not.toMatch(/\p{Surrogate}/u);
         expect(parse(out)[0]?.LOCATION).toBe(place);
       }
   });
