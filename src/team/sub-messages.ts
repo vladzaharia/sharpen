@@ -10,14 +10,16 @@ import {
   sentence,
   ticket,
 } from "../discord/parts";
+import { gameDateTime } from "../core/game-clock";
 import { webUrl } from "../discord-layout";
 import { nameOf, namesOf, numberOf } from "../people/facts";
 import { gamePicture, yoursPicture } from "../pictures/game";
 import type { GameSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
 import { meId } from "./my-games";
+import { effectiveRank, type RankRoles } from "./ranks";
 import { askEditPrefix, canUndo, subbingThen } from "./sub-asks";
-import { dayClock } from "./ticket/times";
+import { clock, dayClock } from "./ticket/times";
 import { benchCount } from "./waitlist";
 
 type Row = {
@@ -37,6 +39,18 @@ export const dmId = (guildId: string, askId: string, action: string) =>
 
 const first = (core: Core, personId: string) =>
   name(nameOf(core.storage.sql, personId).split(" ")[0] ?? "");
+
+/** "Hollander, their Captain," where they wear that team's C or A, else the name alone. */
+function lettered(core: Core, said: string, personId: string, teamId: string) {
+  const settings = core.storage.kv.get<RankRoles>("settings");
+  const rank =
+    settings && effectiveRank(core.storage.sql, settings, personId, teamId);
+  return rank === "captain"
+    ? `${said}, their Captain,`
+    : rank === "alternate"
+      ? `${said}, their Alternate,`
+      : said;
+}
 
 const skatersIn = (n: number) => (n === 1 ? "1 skater" : `${n} skaters`);
 
@@ -71,7 +85,16 @@ export function askView(
       )
       .toArray()[0]?.name ?? "";
   const goalie = ask.kind === "goalie";
-  const when = dayClock(game.starts_at, game.time_zone);
+  // On the day itself, in the game's time zone, it is tonight.
+  const tonight = gameDateTime(Date.now() / 1000, game.time_zone)
+    .toPlainDate()
+    .equals(gameDateTime(game.starts_at, game.time_zone).toPlainDate());
+  const when = tonight
+    ? `tonight, ${clock(game.starts_at, game.time_zone)}`
+    : dayClock(game.starts_at, game.time_zone);
+  /** Without the hour, where the line only says which game. */
+  const night = tonight ? "tonight" : when;
+  const listed = `${tonight ? "T" + when.slice(1) : when}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`;
   const captain = first(core, ask.started_by);
   const button = (action: "undo" | "drop", to: string) =>
     press(action, dmId(guildId, ask.id, to));
@@ -146,7 +169,7 @@ export function askView(
       label: `No more asks from ${asker}`.slice(0, 80),
     });
     return sentence({
-      say: `${name(team)}: ${captain} knows you can't play ${when}`,
+      say: `${name(team)}: ${captain} knows you can't play ${night}`,
       buttons: ask.answered_by
         ? [subs]
         : undo
@@ -163,22 +186,22 @@ export function askView(
       .toArray()[0]?.person_id;
     return sentence({
       say: who
-        ? `${name(team)}: the spot is taken. ${first(core, who)} is ${goalie ? "in goal" : "playing"} ${when}`
-        : `${name(team)}: the spot is taken, ${when}`,
+        ? `${name(team)}: the spot is taken. ${first(core, who)} is ${goalie ? "in goal" : "playing"} ${night}`
+        : `${name(team)}: the spot is taken, ${night}`,
       buttons: [subs],
     });
   }
   if (ask.state !== "asking")
     return sentence({
       say: `${name(team)}: never mind, ${captain} has it`,
-      note: `${when}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
+      note: listed,
       buttons: [subs],
     });
   const elsewhere = subbingThen(sql, personId, game.id);
   if (elsewhere)
     return sentence({
       say: `${name(team)}: you are ${elsewhere.kind === "goalie" ? "in goal" : "playing"} for the ${name(elsewhere.team)} then`,
-      note: `${when}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
+      note: listed,
       buttons: [
         press("cant", dmId(guildId, ask.id, "sub-decline"), {
           label: `Can't ${team}`,
@@ -195,7 +218,7 @@ export function askView(
     team,
     goalie,
     when,
-    captain,
+    captain: lettered(core, captain, ask.started_by, game.team_id),
     asked: others,
     until: ask.mode === "order" ? ask.until : null,
     face: wanted(others <= 1),
