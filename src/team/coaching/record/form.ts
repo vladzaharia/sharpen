@@ -122,6 +122,7 @@ export const headBytes = 16 * 1024;
 /** Packed, everything together. */
 export const recordBytes = 16 * 1024 ** 2;
 const maxParts = 16;
+const maxOf = 16; // Versions a make names.
 const maxMinutes = 240;
 const maxInMinute = 400;
 const maxAtOnce = 40;
@@ -205,7 +206,7 @@ function made(v: unknown) {
     fields(v, "make", "of", "from", "files") &&
     text(v.make, MAKE) &&
     row(v.of) &&
-    Object.keys(v.of).length <= 8 &&
+    Object.keys(v.of).length <= maxOf &&
     Object.entries(v.of).every(([k, w]) => text(k, WORD) && text(w, WORD)) &&
     row(v.from) &&
     Object.keys(v.from).length <= maxParts &&

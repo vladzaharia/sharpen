@@ -7,6 +7,7 @@ a gap that means nothing, and only what was seen carries a speed.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import ceil
 
@@ -39,6 +40,7 @@ _MIDDLE_FT = 30.0
 _SHAKE, _SHAKE_UNKNOWN, _SHAKE_SPAN = 0.15, 0.4, 2.0
 _SECONDS = 1e6  # Keys that sort by path or piece, then time.
 _EPS = 1e-6
+_BATCH = 50_000  # Moments fitted at once.
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +82,18 @@ def _near(keys: Floats, at: Floats, reach: float) -> tuple[Ints, Ints]:
 
 
 def _curve(
+    keys: Floats, times: Floats, places: Floats, weights: Floats, piece: Ints, at: Floats
+) -> tuple[Floats, Floats, Floats, Bools]:
+    """_fit, a batch of moments at a time, so a long game's peak stays small."""
+    got = [
+        _fit(keys, times, places, weights, piece[i : i + _BATCH], at[i : i + _BATCH])
+        for i in range(0, max(len(at), 1), _BATCH)
+    ]
+    coef, gain, first, ok = (np.concatenate(v) for v in zip(*got, strict=True))
+    return coef, gain, first, ok
+
+
+def _fit(
     keys: Floats, times: Floats, places: Floats, weights: Floats, piece: Ints, at: Floats
 ) -> tuple[Floats, Floats, Floats, Bools]:
     """Second degree through the samples within reach of each moment asked for.
@@ -134,7 +148,9 @@ def _within(owner: Ints, minute: Ints, lo: Ints, hi: Ints, seen: Ints, files: in
     return stay
 
 
-def solve(looks: list[Look], rink: Rink, seconds: int) -> Moments:
+def solve(
+    looks: list[Look], rink: Rink, seconds: int, blind: Sequence[tuple[float, float]] = ()
+) -> Moments:
     mapped = [(at, spots) for at, spots in looks if spots is not None]
     rows = np.array(
         [(at, *spot[:5]) for at, spots in mapped for spot in spots], float
@@ -189,6 +205,9 @@ def solve(looks: list[Look], rink: Rink, seconds: int) -> Moments:
     how[(near <= NEAR + _EPS) | (same & (apart <= NEXT + _EPS))] = ord("s")
     gone = (apart > LOST + _EPS) | (number[before] != number[after])
     how[gone & (near > NEAR + _EPS)] = ord("-")
+    # Film this rink's camera did not make: nothing is worked out or filled in there.
+    for a, b in blind:
+        how[(at >= a) & (at < b)] = ord("-")
 
     # A minute with nothing but the gap has no row, and the form's limits hold.
     there = np.flatnonzero(np.bincount(group, how != ord("-"), len(lo)) > 0)
@@ -247,11 +266,15 @@ def solve(looks: list[Look], rink: Rink, seconds: int) -> Moments:
 
     # Seen in 8 of 10: how much of the time around the moment the looks cover.
     a, b = _near(seen_at, mine * _SECONDS + at, AROUND + LOOK / 2)
-    which, i = _spread(a, b)
-    cover = np.minimum(t[i] + LOOK / 2, at[which] + AROUND) - np.maximum(
-        t[i] - LOOK / 2, at[which] - AROUND
-    )
-    cover = np.bincount(which, np.clip(cover, 0, LOOK), len(m)) / (2 * AROUND)
+    cover = np.zeros(len(m))
+    for k in range(0, len(m), _BATCH):
+        part_at = at[k : k + _BATCH]
+        which, i = _spread(a[k : k + _BATCH], b[k : k + _BATCH])
+        each = np.minimum(t[i] + LOOK / 2, part_at[which] + AROUND) - np.maximum(
+            t[i] - LOOK / 2, part_at[which] - AROUND
+        )
+        cover[k : k + _BATCH] = np.bincount(which, np.clip(each, 0, LOOK), len(part_at))
+    cover /= 2 * AROUND
 
     errors = {k: 1.0 if e is None else e for k, e in rink.errors.items()}
     paint = np.where(np.abs(place[:, 0]) < _MIDDLE_FT, errors["middle"], errors["ends"])

@@ -3,29 +3,41 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import tempfile
 import time
+import unittest
+from dataclasses import replace
 from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
-from processor import game_record
+import numpy as np
+from processor import evidence, game_record, replay_delivery
+from processor import job as job_module
 from processor.located import _places
+from processor.replay_delivery import OwnArchive
 from reviewer.contract import Record
 from test_panorama import _movie
 from test_processor import FEED, Local, Offline, request
 from test_record_make import _draw, _skater, _times
 from test_rinkmap import _camera, _clicks
 from test_rinkmap import _draw as _ice
-from vision.media import probe
+from vision.media import VisionError, probe
+from vision.record import form as record_form
+from vision.record import make as record_make
 from vision.record.form import check_head, unpack
+from vision.record.make import solve
 from vision.rinkmap import Rink, survey
 from vision.rinks import find
 from vision.shape import CANVAS
 
 PANO = {**FEED, "panorama": True}
 SIZE = (2256, 864)
+OWN = {"level": "own", "kind": "game"}
 
 
 def _rink(size: tuple[int, int] = CANVAS) -> Rink:
@@ -50,11 +62,30 @@ class RinkOfTests(Offline):
             )  # fmt: skip
             source = probe(0, {**PANO, "path": str(path)}, panorama=True)
             with patch("processor.game_record.find", lambda image: find(image, known)):
-                rink = game_record.rink_of(source)
-            assert rink is not None
-            self.assertEqual(rink.sheet_id, "drawn")
+                rink = game_record.rink_of(source, monotonic() + 60)
+                assert rink is not None
+                self.assertEqual(rink.sheet_id, "drawn")
+
+                run = game_record._run
+                asked: list[int] = []
+
+                def broken(command: list[str], index: int, code: str, timeout: int) -> bytes:
+                    asked.append(timeout)
+                    if len(asked) == 2:
+                        raise VisionError("invalid_video", index)
+                    return run(command, index, code, timeout)
+
+                with patch("processor.game_record._run", broken):
+                    self.assertIsNotNone(game_record.rink_of(source, monotonic() + 60))
+                self.assertEqual(len(asked), 12)
+                self.assertLessEqual(max(asked), 15)
+                # No time left: not one picture is read.
+                asked.clear()
+                with patch("processor.game_record._run", broken):
+                    self.assertIsNone(game_record.rink_of(source, monotonic()))
+                self.assertEqual(asked, [])
             with patch("processor.game_record.find", side_effect=RuntimeError):
-                self.assertIsNone(game_record.rink_of(source))
+                self.assertIsNone(game_record.rink_of(source, monotonic() + 60))
 
 
 class JobRecordTests(Offline):
@@ -132,11 +163,181 @@ class JobRecordTests(Offline):
             self.assertEqual(result["state"], "failed", result)
             self.served(api, check_head(result["record"]))
 
+    def test_a_replay_without_a_lens_gets_none(self) -> None:
+        index = {"version": 1, "seconds": 1, "parts": []}
+        with patch("processor.game_record.record") as made:
+            job_module._record(OWN, OwnArchive(Path("unused")), index, [], [], {0}, None)
+            made.assert_not_called()
+            made.return_value = {}
+            lens = {**index, "lens": {}}
+            job_module._record(OWN, OwnArchive(Path("unused")), lens, [], [], {0}, None)
+            made.assert_called_once()
+
+    def test_the_record_gets_only_time_delivery_does_not_need(self) -> None:
+        index = {"version": 1, "seconds": 1, "parts": [], "lens": {}}
+        archive = OwnArchive(Path("unused"))
+        with patch("processor.game_record.record", return_value={}) as made:
+            for deadline in (None, monotonic() + 10_000):
+                job_module._record(OWN, archive, index, [], [], {0}, deadline)
+                until = made.call_args.args[-1]
+                self.assertAlmostEqual(until - monotonic(), game_record.SECONDS, delta=5)
+            job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 160)
+            self.assertAlmostEqual(made.call_args.args[-1] - monotonic(), 10, delta=5)
+            made.reset_mock()
+            job_module._record(OWN, archive, index, [], [], {0}, monotonic() + 100)
+            made.assert_not_called()
+
+    def test_the_hints_of_the_replay_reach_the_record(self) -> None:
+        real = replay_delivery.direct_replay
+
+        def direct(*args: Any, **kwargs: Any) -> dict[int, list[int]]:
+            return {**real(*args, **kwargs), 7: [1, 2, 3, 4]}
+
+        with (
+            patch("processor.replay_delivery.direct_replay", direct),
+            patch("processor.game_record.build", side_effect=RuntimeError) as build,
+        ):
+            for first in (False, True):
+                with self.subTest(archive_first=first), self.service() as api:
+                    self.reviewed(api, **({"archiveFirst": True} if first else {}))
+                    self.assertEqual(build.call_args.args[4][7], [1, 2, 3, 4])
+
+    def test_versions_that_cannot_be_read_leave_only_the_map(self) -> None:
+        with (
+            patch("processor.evidence.versions", side_effect=OSError),
+            patch("processor.game_record.build", side_effect=RuntimeError) as build,
+        ):
+            index = {"version": 1, "seconds": 1, "lens": {}, "parts": [{"start": 0, "seconds": 1}]}
+            archive = OwnArchive(Path("unused"))
+            with patch("processor.game_record.find_rinks", return_value={0: _rink()}):
+                job_module._record(OWN, archive, index, [0], [], {0}, None)
+            self.assertEqual(build.call_args.args[3], {"map": "drawn.1"})
+
+    def test_a_job_that_fails_after_the_record_keeps_none_without_a_kept_recording(
+        self,
+    ) -> None:
+        with patch("processor.stills.cut", side_effect=RuntimeError), self.service() as api:
+            result = self.reviewed(api)
+            self.assertEqual(result["state"], "failed", result)
+            self.assertNotIn("record", result)
+            self.assertEqual(api.call("GET", "/record/places/0"), (404, b""))
+
     def test_a_scouting_film_gets_none(self) -> None:
         with self.service() as api:
             result = self.reviewed(api, level="medium", jerseyColors=None)
             self.assertFalse({"record", "numbers"} & result.keys())
         self.find.assert_not_called()
+
+
+def _turned(rink: Rink, by: float = 0.0, **fields: Any) -> Rink:
+    camera = replace(rink.camera, yaw=rink.camera.yaw + by)
+    return replace(rink, camera=camera, **fields)
+
+
+class CameraTests(Offline):
+    def setUp(self) -> None:
+        super().setUp()
+        self.probe = self.enterContext(
+            patch("processor.game_record.probe", side_effect=lambda i, raw, **_: i)
+        )
+
+    def rinks(self, found: dict[int, Rink | None], planes: frozenset[int]) -> dict[int, Rink]:
+        with patch("processor.game_record.rink_of", lambda source, until: found[source]):
+            return game_record.find_rinks(
+                {"feeds": []}, [{}] * 4, set(found), planes, monotonic() + 60
+            )
+
+    def test_each_camera_is_searched_in_its_own_source(self) -> None:
+        one, two = _rink(), _turned(_rink(), sheet_id="other")
+        self.assertEqual(self.rinks({1: one, 3: two}, frozenset()), {1: one, 3: two})
+
+    def test_the_fixed_ice_plane_brings_the_map_of_its_camera(self) -> None:
+        got = self.rinks({0: None, 1: None, 2: _rink()}, frozenset({1, 2}))
+        self.assertEqual({k: v.sheet_id for k, v in got.items()}, {1: "r1", 2: "drawn"})
+
+    def test_a_film_that_cannot_be_probed_costs_nothing(self) -> None:
+        self.probe.side_effect = RuntimeError
+        self.assertEqual(self.rinks({0: _rink()}, frozenset({0})), {})
+
+    def test_only_a_picture_with_map_points_is_searched(self) -> None:
+        for panorama in (None, SimpleNamespace(projected=False)):
+            with patch("processor.game_record._run") as run:
+                self.assertIsNone(
+                    game_record.rink_of(SimpleNamespace(panorama=panorama), monotonic() + 60)
+                )
+                run.assert_not_called()
+
+    def test_another_camera_gets_no_places(self) -> None:
+        rink = _rink()
+        index = {
+            "parts": [
+                {"start": 0, "seconds": 10},
+                {"start": 10, "seconds": 1},
+                {"start": 11, "seconds": 30},
+                {"start": 41, "seconds": 5},
+                {"start": 46, "seconds": 2},
+            ]
+        }
+        # The first camera is turned away. The other two are one, with more film.
+        rinks = {0: _turned(rink, 0.05), 1: rink, 2: _turned(rink, 0.001)}
+        chosen, blind = game_record._one_camera(index, [0, 1, 2, 3, 0], rinks)
+        self.assertEqual(chosen, rinks[1])
+        self.assertEqual(blind, [(0, 10), (41, 46), (46, 48)])
+        for other in (_turned(rink, sheet_id="other"), _turned(rink, version=2)):
+            self.assertFalse(game_record._same(rink, other))
+
+    def test_blind_film_is_not_filled_in(self) -> None:
+        looks = _draw({1: _skater(1, 0)}, _times(20))
+        for blind in ((), ((9.0, 10.0),)):
+            moments = solve(looks, _rink(), 20, blind)
+            how = bytes(moments.how).decode()
+            self.assertEqual("-" in how[90:100], bool(blind))
+            if blind:
+                self.assertEqual(how[90:100], "-" * 10)
+
+    def test_the_batches_of_the_fit_change_nothing(self) -> None:
+        looks = _draw({i: _skater(i, x) for i, x in enumerate((-20, 20), 1)}, _times(30))
+        whole = solve(looks, _rink(), 30)
+        with patch("vision.record.make._BATCH", 7):
+            small = solve(looks, _rink(), 30)
+        for name in ("x", "y", "off", "vx", "ax", "shake", "counted"):
+            np.testing.assert_array_equal(getattr(whole, name), getattr(small, name))
+
+    def test_time_used_up_and_long_film_write_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            looks = _draw({1: _skater(1, 0)}, _times(20))
+            (folder / "0.json").write_text(json.dumps([[0, 0, 0, 0, s] for _, s in looks]))
+            index = {"version": 1, "seconds": 20, "parts": [{"start": 0, "seconds": 20}]}
+            rinks = {0: _rink()}
+
+            def made(until: float) -> Record:
+                return game_record.write(index, [0], folder, rinks, {}, {}, until)
+
+            self.assertIn("record", made(monotonic() + 60))
+            shutil.rmtree(folder / "record")
+            self.assertEqual(made(monotonic() - 1), {})
+            self.assertFalse((folder / "record").exists())
+            # A head the Worker would refuse is not handed out.
+            with patch("processor.game_record.check_head", side_effect=ValueError):
+                self.assertEqual(made(monotonic() + 60), {})
+            self.assertFalse((folder / "record").exists())
+            long = {**index, "seconds": game_record.MAX_FILM + 1}
+            with patch("processor.game_record.find_rinks") as search:
+                got = game_record.record(
+                    {}, [], {0}, frozenset(), long, [0], folder, {}, {}, monotonic() + 60
+                )
+                self.assertEqual(got, {"numbers": []})
+                search.assert_not_called()
+
+
+class RulesTests(unittest.TestCase):
+    def test_the_records_own_files_are_part_of_the_rules_hash(self) -> None:
+        with patch("processor.evidence._code", return_value="x") as code:
+            evidence.versions(False)
+        hashed = {Path(p) for call in code.call_args_list for p in call.args}
+        for file in (record_form.__file__, record_make.__file__, game_record.__file__):
+            self.assertIn(Path(file), hashed)
 
 
 class LongGameTests(Offline):
@@ -151,7 +352,9 @@ class LongGameTests(Offline):
                 parts.append({"start": n * 60, "seconds": 60})
             index = {"version": 1, "seconds": 4500, "parts": parts}
             began = time.process_time()
-            made = game_record.write(index, folder, _rink(), {}, {})
+            made = game_record.write(
+                index, [0] * 75, folder, {0: _rink()}, {}, {}, monotonic() + 60
+            )
             self.assertLess(time.process_time() - began, 60)
             files = list((folder / "record").rglob("*"))
             self.assertLess(sum(p.stat().st_size for p in files if p.is_file()), 4 * 1024 * 1024)

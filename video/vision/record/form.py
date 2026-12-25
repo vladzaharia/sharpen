@@ -117,6 +117,7 @@ MINUTE = 60 * RATE
 HEAD_BYTES = 16 * 1024
 RECORD_BYTES = 16 * 1024 * 1024  # Packed, everything together.
 MAX_PARTS = 16
+MAX_OF = 16  # Versions a make names.
 MAX_MINUTES = 240
 MAX_IN_MINUTE = 400
 MAX_AT_ONCE = 40
@@ -209,7 +210,7 @@ def _made(v: object) -> bool:
         _fields(v, "make", "of", "from", "files")
         and _text(v["make"], _MAKE)
         and type(v["of"]) is dict
-        and len(v["of"]) <= 8
+        and len(v["of"]) <= MAX_OF
         and all(_text(k, _WORD) and _text(w, _WORD) for k, w in v["of"].items())
         and type(v["from"]) is dict
         and len(v["from"]) <= MAX_PARTS
