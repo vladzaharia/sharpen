@@ -1,0 +1,488 @@
+@import "../workouts/workouts.css";
+
+@layer screens {
+  .hone-run__field,
+  .hone-run__over {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .hone-run__over {
+    justify-items: stretch;
+  }
+  .hone-run__top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+  .hone-run__time {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 12px;
+    background: var(--film);
+    color: var(--film-ink);
+    font-size: var(--t-lead);
+  }
+  .hone-run__time svg {
+    inline-size: 1em;
+    block-size: 1em;
+  }
+  .hone-run__open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  /* The movement, on black. */
+  .hone-run__stage {
+    position: relative;
+    overflow: hidden;
+    block-size: clamp(170px, 24svh, 340px);
+    background: var(--film);
+    color: var(--film-ink);
+    --sweater: var(--film-ink);
+    --stage-night: var(--film-ice);
+    transition: background-color 0.25s;
+  }
+  .hone-run__stage > button:first-child {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hone-run__stage[data-rest] {
+    background: var(--film-ink);
+    color: var(--film);
+  }
+  .hone-run__count {
+    position: absolute;
+    inset-block-start: 14px;
+    inset-inline-end: -4px;
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding: 6px 18px 8px 14px;
+    background: var(--film);
+    color: var(--film-ink);
+    font-size: clamp(44px, 14cqi, 76px);
+    rotate: -4deg;
+    --clock: var(--film-ink);
+    pointer-events: none;
+    animation: hone-run-in 0.25s ease-out;
+  }
+  .hone-run__count b {
+    font-size: var(--t-lead);
+  }
+  .hone-run__rested {
+    position: absolute;
+    inset-block-start: 10px;
+    inset-inline-start: 10px;
+    padding: 3px 10px;
+    background: var(--hone);
+    color: var(--hone-ink);
+    animation: hone-run-in 0.25s ease-out;
+  }
+  .hone-run__play,
+  .hone-run__turn {
+    position: absolute;
+    inset-block-end: 8px;
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    border: 0;
+    background: var(--film-key);
+    color: var(--film-ink);
+    cursor: pointer;
+  }
+  .hone-run__play {
+    inset-inline-start: 8px;
+  }
+  .hone-run__turn {
+    inset-inline-end: 8px;
+  }
+  .hone-run__play svg,
+  .hone-run__turn svg,
+  .hone-run__undo svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  .hone-run__deck {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    justify-items: stretch;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .hone-run__about {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin: 0;
+    font-weight: 600;
+  }
+  .hone-run__about button {
+    min-block-size: 32px;
+    padding: 0 10px;
+    border: 2px solid currentColor;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .hone-run__note,
+  .hone-run__last,
+  .hone-run__safety,
+  .hone-run__invalid {
+    margin: 0;
+  }
+  .hone-run__invalid {
+    font-weight: 700;
+  }
+  .hone-run__safety {
+    font-size: var(--t-small, 13px);
+    opacity: 0.8;
+  }
+
+  /* The band inks its main button for teal; stopped, the button is light. */
+  [data-paint="steel"] .hone-run__main .button.button--primary {
+    --button-ink: var(--on-ink);
+  }
+  .hone-run__deck > h2 {
+    margin-block-start: 8px;
+  }
+
+  /* A tile a set. */
+  .hone-run__tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0 6px;
+    list-style: none;
+  }
+  .hone-run__tiles button {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    inline-size: 100%;
+    min-block-size: 68px;
+    border: 3px solid currentColor;
+    background: transparent;
+    color: inherit;
+    transform: skewX(-6deg);
+    cursor: pointer;
+    transition:
+      background-color 0.2s,
+      color 0.2s;
+  }
+  .hone-run__tiles b {
+    font-size: 26px;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-run__tiles small {
+    font-weight: 600;
+  }
+  .hone-run__tiles svg {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .hone-run__tiles button[aria-current] {
+    border-color: var(--film);
+    background: var(--film-ink);
+    color: var(--film);
+  }
+  .hone-run__tiles button[data-done] {
+    border-color: var(--film);
+    background: var(--film);
+    color: var(--film-ink);
+  }
+  .hone-run__tiles button:disabled,
+  .hone-run__dial button:disabled,
+  .hone-run__dial input:disabled,
+  .hone-run__undo:disabled,
+  .hone-run__about button:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+
+  .hone-run__dials {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 8px;
+  }
+  .hone-run__dial {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-rows: 48px;
+  }
+  .hone-run__dial button {
+    display: grid;
+    place-items: center;
+    border: 3px solid currentColor;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hone-run__dial label {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    align-self: center;
+    gap: 6px;
+    min-inline-size: 0;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .hone-run__dial input {
+    inline-size: 3ch;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 24px;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  .hone-run__main {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 8px;
+    align-items: stretch;
+  }
+  .hone-run__undo {
+    display: grid;
+    place-items: center;
+    min-block-size: 56px;
+    border: 3px solid currentColor;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hone-run__small {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .hone-run__small button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-block-size: 52px;
+    color: inherit;
+    font-size: 13px;
+  }
+
+  /* The other exercises. */
+  .hone-run__strip {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(104px, 1fr);
+    gap: 4px;
+    overflow-x: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    background: var(--film);
+    color: var(--film-ink);
+  }
+  .hone-run__strip button {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 2px;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 8px 4px;
+    border: 0;
+    border-block-start: 4px solid transparent;
+    background: transparent;
+    color: inherit;
+    text-align: center;
+    cursor: pointer;
+    --sweater: var(--film-ink);
+  }
+  .hone-run__strip button[aria-current] {
+    border-color: var(--hone);
+    background: var(--film-key);
+  }
+  .hone-run__strip .hone-workouts__pic {
+    inline-size: 52px;
+    block-size: 60px;
+  }
+  .hone-run__strip b {
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  .hone-run__strip span,
+  .hone-run__ticks {
+    display: flex;
+    gap: 3px;
+  }
+  .hone-run__strip i,
+  .hone-run__ticks i {
+    inline-size: 14px;
+    block-size: 5px;
+    background: currentColor;
+    opacity: 0.28;
+  }
+  .hone-run__strip i[data-done],
+  .hone-run__ticks i[data-done] {
+    opacity: 1;
+  }
+
+  /* Tasks. */
+  .hone-run__form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+  }
+  .hone-run__more fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .hone-run__map {
+    display: flex;
+    justify-content: center;
+    block-size: 150px;
+  }
+  @media (max-width: 599px) {
+    .hone-run__form > .ui-chips {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+    .hone-run__form > .ui-chips > * {
+      flex: none;
+    }
+  }
+  .hone-run__map svg {
+    block-size: 100%;
+  }
+  .hone-run__steps {
+    margin: 0;
+    padding-inline-start: 1.3em;
+  }
+
+  /* The routine. */
+  .hone-run__name input {
+    font-size: 24px;
+    font-weight: 800;
+  }
+  .hone-run__lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-run__lines > li {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding-block: 12px;
+    border-block-end: 1px solid var(--line, rgb(128 128 128 / 0.35));
+  }
+  .hone-run__lines .hone-workouts__pic {
+    inline-size: 48px;
+    block-size: 56px;
+  }
+  .hone-run__lines .hone-run__tiles {
+    grid-column: 1 / -1;
+  }
+  .hone-run__lines .hone-run__tiles button {
+    min-block-size: 52px;
+  }
+  .hone-run__named {
+    display: grid;
+    justify-items: start;
+  }
+  .hone-run__named button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-run__tile-add {
+    border-style: dashed !important;
+  }
+
+  /* Done. */
+  .hone-run--done .hone-run__over {
+    justify-items: center;
+    text-align: center;
+  }
+  .hone-run--done .hone-run__over > * {
+    max-inline-size: 420px;
+    inline-size: 100%;
+  }
+
+  @media (min-width: 900px) {
+    .hone-run__field:has(.hone-run__open) {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      grid-template-areas:
+        "top top"
+        "stage deck"
+        "strip deck";
+      grid-template-rows: auto auto 1fr;
+      column-gap: 24px;
+    }
+    .hone-run__field:has(.hone-run__open) > .hone-run__top {
+      grid-area: top;
+    }
+    .hone-run__field .hone-run__deck > h2 {
+      margin-block-start: 28px;
+    }
+    .hone-run__field > .hone-run__open {
+      display: contents;
+    }
+    .hone-run__field .hone-run__stage {
+      grid-area: stage;
+      block-size: clamp(280px, 52svh, 560px);
+    }
+    .hone-run__field .hone-run__open .hone-run__deck {
+      grid-area: deck;
+    }
+    .hone-run__field > .hone-run__strip {
+      grid-area: strip;
+      align-self: start;
+    }
+  }
+
+  @keyframes hone-run-in {
+    from {
+      opacity: 0;
+      scale: 0.92;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-run__count,
+    .hone-run__rested {
+      animation: none;
+    }
+    .hone-run__stage,
+    .hone-run__tiles button {
+      transition: none;
+    }
+  }
+}

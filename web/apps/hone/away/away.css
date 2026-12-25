@@ -25,14 +25,6 @@
     justify-self: start;
     color: var(--accent);
   }
-  .hone-away .hp-heading .icon-button[aria-pressed] {
-    margin-inline: 0 calc(-1 * var(--space-sm));
-  }
-  .hone-away .hp-heading .icon-button[aria-pressed="true"],
-  .hone-away .ui-disclosure > summary,
-  .hone-away [role="timer"] {
-    color: var(--accent);
-  }
   .hone-away .hone-board {
     padding: 0;
     margin: 0;

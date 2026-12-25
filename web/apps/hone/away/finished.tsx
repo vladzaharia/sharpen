@@ -1,0 +1,115 @@
+import { Check } from "lucide-react";
+import { useState } from "react";
+import {
+  Button,
+  Group,
+  ListRow,
+  Poster,
+  RowList,
+  toast,
+} from "../../../../packages/ui/src";
+import {
+  measure,
+  movementFor,
+  setCount,
+  type Workout,
+} from "../../../../src/training/away/workout";
+import { FilmStyles } from "../film/styles";
+import type { Room } from "../workouts/model";
+import { Pic, Place } from "../workouts/parts";
+import styles from "./workout.css?url";
+
+export type Ending = { sheet: Workout; seconds?: number };
+
+const WORDS =
+  "zero one two three four five six seven eight nine ten eleven twelve".split(
+    " ",
+  );
+function said(done: number, total: number) {
+  if (done < total) return [`${done} of ${total} sets`];
+  if (total === 1) return ["One set"];
+  return [`All ${WORDS[total] ?? total} sets`];
+}
+
+/** What was just done, with the way on and the way to keep it. */
+export function Finished({
+  ending: { sheet, seconds },
+  busy,
+  send,
+  browse,
+  back,
+  done,
+}: Pick<Room, "busy" | "send" | "browse" | "back"> & {
+  ending: Ending;
+  done: () => void;
+}) {
+  const [kept, keep] = useState(false);
+  const count = sheet.lines.flatMap((l) => l.sets).filter((s) => s.order);
+  const minutes =
+    seconds === undefined ? undefined : Math.max(1, Math.round(seconds / 60));
+  return (
+    <>
+      <FilmStyles href={styles} />
+      <Place
+        title={sheet.name || "Workout"}
+        className="hone-run hone-run--done"
+        fact="In the log"
+        {...{ back, browse, busy }}
+        field={
+          <div className="hone-run__over">
+            {minutes !== undefined && <p>{minutes} min</p>}
+            <Poster
+              as="h2"
+              lines={said(count.length, setCount(sheet))}
+              cap={0.14}
+            />
+            <Button variant="primary" size="big" wide onClick={done}>
+              <Check aria-hidden />
+              Done
+            </Button>
+            <Button
+              variant="quiet"
+              disabled={busy || kept}
+              onClick={async () => {
+                if (
+                  await send({ op: "workout", move: "save-routine", sheet })
+                ) {
+                  keep(true);
+                  toast("Routine saved", "success");
+                }
+              }}
+            >
+              Save routine
+            </Button>
+          </div>
+        }
+      >
+        <Group name="Exercises">
+          <RowList label="What you did" cells={{ lead: true, fact: true }}>
+            {sheet.lines.map((l) => {
+              const x = movementFor(l.id);
+              const did = l.sets.filter((s) => s.order);
+              return (
+                <ListRow
+                  key={l.id}
+                  item={l.id}
+                  lead={<Pic id={l.id} />}
+                  name={x.title}
+                  meta={
+                    <span className="hone-run__ticks" aria-hidden>
+                      {l.sets.map((s, i) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: a set is its place
+                        <i key={i} data-done={!!s.order || undefined} />
+                      ))}
+                    </span>
+                  }
+                  fact={`${did.length} × ${(did[0] ?? l.sets[0])?.value}${measure(x).timed ? " s" : ""}`}
+                />
+              );
+            })}
+          </RowList>
+        </Group>
+      </Place>
+    </>
+  );
+}

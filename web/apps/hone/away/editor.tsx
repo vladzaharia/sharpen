@@ -1,13 +1,5 @@
-import { Pause, Pencil, Play, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
-import {
-  Button,
-  ConfirmDialog,
-  IconButton,
-  Progress,
-  TextField,
-  toast,
-} from "../../../../packages/ui/src";
+import { useState } from "react";
+import { Button, ConfirmDialog, toast } from "../../../../packages/ui/src";
 import { recordWorkout } from "../../../../src/training/away/actions";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import {
@@ -22,18 +14,21 @@ import {
   elapsedSeconds,
   limits,
   movementFor,
-  nextSet,
   repeatSheet,
-  secondsLeft,
   setCount,
   type Workout,
 } from "../../../../src/training/away/workout";
+import { Task } from "../../../shell/side";
 import { plural } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
-import { Heading } from "../practice/drill";
+import { FilmStyles } from "../film/styles";
+import type { Room } from "../workouts/model";
+import type { Ending } from "./finished";
 import { PickExercise, SetupLine, ViewExercise, WorkoutName } from "./options";
-import { type Apply, type Changes, Sets, updates } from "./sets";
-import { clock, type Tools } from "./tools";
+import { RoutineSheet } from "./routine";
+import { RunningWorkout, useSignal } from "./running";
+import { type Changes, SetTask, updates } from "./sets";
+import styles from "./workout.css?url";
 
 type Dialog =
   | "pick"
@@ -41,101 +36,34 @@ type Dialog =
   | "stop"
   | "finish"
   | "abandon"
+  | { move: "more"; id?: ExerciseId }
+  | { move: "set"; id: ExerciseId; set: number }
   | { move: "options" | "guide" | "remove" | "replace"; id: ExerciseId };
 export type RoutineDraft = { sheet: Workout; id?: string };
-type Props = Tools & {
+type Props = Room & {
   active?: ActiveWorkout;
   draft?: RoutineDraft;
   now: number;
   receivedAt: number;
-  done: (where: "log" | "sessions" | "routines") => void;
+  /** What the workout was as it was finished, and nothing if it was not. */
+  ended: (ending?: Ending) => void;
+  done: (where: "sessions" | "routines") => void;
 };
-function WorkoutClock({
-  active,
-  now,
-  receivedAt,
-  busy,
-  apply,
-}: {
-  active: ActiveWorkout;
-  now: number;
-  receivedAt: number;
-  busy: boolean;
-  apply: Apply;
-}) {
-  const [tick, set] = useState(() => Date.now());
-  useEffect(() => {
-    if (active.paused !== undefined) return;
-    const update = () => set(Date.now());
-    update();
-    const timer = window.setInterval(update, 1000);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [active.paused]);
-  const paused = active.paused !== undefined;
-  const time =
-    active.paused ?? now + Math.max(0, Math.floor((tick - receivedAt) / 1000));
-  const elapsed = elapsedSeconds(active, time);
-  const left = secondsLeft(active, time);
-  return (
-    <>
-      <div className="hp-line">
-        {elapsed !== undefined && (
-          <strong className="ha-time" role="timer" aria-label="Workout time">
-            {clock(elapsed)}
-          </strong>
-        )}
-        <Button
-          variant="quiet"
-          disabled={busy}
-          onClick={() => void apply({ move: paused ? "resume" : "pause" })}
-        >
-          {paused ? (
-            <Play size={17} aria-hidden />
-          ) : (
-            <Pause size={17} aria-hidden />
-          )}
-          {paused ? "Resume" : "Pause"}
-        </Button>
-      </div>
-      {active.rest !== undefined && active.rest > 0 && (
-        <div className="hp-line ha-recovery">
-          {left > 0 ? (
-            <>
-              <strong role="timer" aria-label="Rest">
-                Rest {clock(left)}
-              </strong>
-              <div>
-                <Button
-                  variant="quiet"
-                  disabled={paused || busy || left >= limits.rest}
-                  onClick={() => void apply({ move: "extend-rest" })}
-                >
-                  +15s
-                </Button>
-                <Button
-                  variant="quiet"
-                  disabled={paused || busy}
-                  onClick={() => void apply({ move: "skip-rest" })}
-                >
-                  Skip rest
-                </Button>
-              </div>
-            </>
-          ) : (
-            <strong role="status">Rest complete</strong>
-          )}
-        </div>
-      )}
-    </>
-  );
-}
 export function Editor(props: Props) {
-  const { state, active, draft, busy, send, back, done, now, receivedAt } =
-    props;
+  const {
+    state,
+    active,
+    draft,
+    busy,
+    send,
+    back,
+    browse,
+    done,
+    ended,
+    now,
+    receivedAt,
+  } = props;
+  const online = useSignal();
   const [routine, update] = useState<Workout>(() =>
     draft ? repeatSheet(draft.sheet) : { name: "", lines: [] },
   );
@@ -144,7 +72,6 @@ export function Editor(props: Props) {
   const [modified, mark] = useState(false);
   const unit = state.unit ?? DEFAULT_LOAD_UNIT;
   const sheet = (active && activeSheet(active)) ?? routine;
-  const next = nextSet(sheet);
   const total = setCount(sheet);
   const paused = active?.paused !== undefined;
   const dirty = Object.keys(edits).length > 0;
@@ -208,194 +135,195 @@ export function Editor(props: Props) {
     }
   }
   async function finish() {
-    if (await apply({ move: "finish" })) {
-      toast("Workout logged", "success");
-      done("log");
-    }
+    if (!active) return;
+    const time =
+      active.paused ??
+      now + Math.max(0, Math.floor((Date.now() - receivedAt) / 1000));
+    ended({
+      sheet: revise({ move: "update" }) ?? sheet,
+      seconds: elapsedSeconds(active, time),
+    });
+    if (await apply({ move: "finish" })) toast("Workout logged", "success");
+    else ended();
   }
   function close() {
     show(undefined);
   }
   const form = { sheet, busy, apply, close };
-  const add = (
-    <Button
-      disabled={busy || paused || sheet.lines.length >= limits.exercises}
-      variant={sheet.lines.length ? "secondary" : "primary"}
-      onClick={() => show("pick")}
-    >
-      <Plus aria-hidden size={17} />
-      Add exercise
-    </Button>
-  );
   const checked = active?.done ?? 0;
-  const title = draft
-    ? draft.id
-      ? "Edit routine"
-      : "New routine"
-    : sheet.name;
+  const off = busy || !online;
+  const id = typeof dialog === "object" ? dialog.id : undefined;
+  const at = line ? sheet.lines.indexOf(line) : -1;
+  /** Does one thing to the workout and puts the list of them away. */
+  async function act(action: Action) {
+    if (await apply(action)) close();
+  }
+  const units = (
+    <Segmented label="Load unit" hideLabel>
+      {(["kg", "lb"] as const).map((u) => (
+        <Button
+          disabled={off || paused || dirty}
+          key={u}
+          aria-pressed={u === unit}
+          onClick={() => {
+            if (u !== unit) void send({ op: "workout", move: "unit", unit: u });
+          }}
+        >
+          {u}
+        </Button>
+      ))}
+    </Segmented>
+  );
   return (
     <>
-      <Heading title={title} busy={busy} back={() => void leave()}>
-        {active && (
-          <IconButton
-            label="Workout details"
-            variant="quiet"
-            disabled={busy || paused}
-            onClick={() => show("name")}
-          >
-            <Pencil aria-hidden size={18} />
-          </IconButton>
-        )}
-      </Heading>
-      <div className="hp-columns ha-editor">
-        <section className="hp-stack ha-controls">
-          {active ? (
-            <div className="ha-status">
-              <WorkoutClock
-                active={active}
-                now={now}
-                receivedAt={receivedAt}
-                busy={busy}
-                apply={apply}
-              />
-              {total > 0 ? (
-                <Progress
-                  label={
-                    paused
-                      ? "Paused"
-                      : next
-                        ? movementFor(next.line.id).title
-                        : "All sets done"
-                  }
-                  max={total}
-                  value={checked}
-                  valueText={`${checked} / ${plural(total, "set")}`}
-                />
-              ) : null}
-              {sheet.note && <p>{sheet.note}</p>}
-            </div>
-          ) : (
-            <>
-              <TextField
-                label="Routine name"
-                required
-                maxLength={limits.name}
-                value={sheet.name}
-                disabled={busy}
-                onChange={(e) => {
-                  mark(true);
-                  update({ ...sheet, name: e.currentTarget.value });
-                }}
-              />
-              <TextField
-                label="Note"
-                maxLength={limits.note}
-                value={sheet.note ?? ""}
-                disabled={busy}
-                onChange={(e) => {
-                  mark(true);
-                  update({ ...sheet, note: e.currentTarget.value });
-                }}
-              />
-            </>
-          )}
-          <div className="hp-line ha-units">
-            <strong>Total load</strong>
-            <Segmented label="Load unit" hideLabel fill>
-              {(["kg", "lb"] as const).map((u) => (
+      <FilmStyles href={styles} />
+      {active ? (
+        <RunningWorkout
+          {...{ active, sheet, unit, edits, write, apply, busy }}
+          {...{ now, receivedAt, browse }}
+          log={state.log}
+          back={() => void leave()}
+          openSet={(id, set) => show({ move: "set", id, set })}
+          add={() => show("pick")}
+          more={(id) => show({ move: "more", id })}
+          setup={(id) => show({ move: "options", id })}
+          finish={() => (checked < total ? show("finish") : void finish())}
+        />
+      ) : (
+        <RoutineSheet
+          {...{ sheet, unit, edits, apply, units, browse }}
+          busy={busy}
+          off={off}
+          title={draft?.id ? "Edit routine" : "New routine"}
+          ready={!!pending && total > 0 && !!sheet.name.trim()}
+          rename={(change) => {
+            mark(true);
+            update({ ...sheet, ...change });
+          }}
+          save={() => void save()}
+          back={() => void leave()}
+          add={() => show("pick")}
+          open={(move, id) => show({ move, id })}
+          openSet={(id, set) => show({ move: "set", id, set })}
+        />
+      )}
+      {typeof dialog === "object" && dialog.move === "set" && line && (
+        <SetTask
+          {...{ line, unit, edits, write, apply, close }}
+          set={dialog.set}
+          busy={off || paused}
+          live={!!active}
+          log={state.log}
+        />
+      )}
+      {typeof dialog === "object" && dialog.move === "more" && (
+        <Task
+          title={line ? movementFor(line.id).title : sheet.name || "Workout"}
+          paint="plus"
+          busy={busy}
+          unsaved={false}
+          onClose={close}
+        >
+          <div className="hone-run__form hone-run__more">
+            {line && id && (
+              <fieldset>
+                <legend className="sr-only">Exercise</legend>
                 <Button
-                  disabled={busy || paused || dirty}
-                  key={u}
-                  aria-pressed={u === unit}
-                  onClick={() => {
-                    if (u !== unit)
-                      void send({ op: "workout", move: "unit", unit: u });
-                  }}
+                  disabled={off || paused || line.sets.length >= limits.sets}
+                  onClick={() => void act({ move: "add-set", exercise: id })}
                 >
-                  {u}
+                  Add set
                 </Button>
-              ))}
-            </Segmented>
-          </div>
-          <div className="hp-actions ha-main-actions">
-            {sheet.lines.length === 0 && add}
-            {active ? (
+                <Button
+                  disabled={off || paused}
+                  onClick={() => show({ move: "options", id })}
+                >
+                  Rest, notes and supersets
+                </Button>
+                <Button onClick={() => show({ move: "guide", id })}>
+                  View exercise
+                </Button>
+                <Button
+                  disabled={off || paused || at === 0}
+                  onClick={() => void act({ move: "earlier", exercise: id })}
+                >
+                  Move up
+                </Button>
+                <Button
+                  disabled={off || paused || at === sheet.lines.length - 1}
+                  onClick={() => void act({ move: "later", exercise: id })}
+                >
+                  Move down
+                </Button>
+                <Button
+                  disabled={off || paused || line.sets.some((s) => !!s.order)}
+                  onClick={() => show({ move: "replace", id })}
+                >
+                  Replace exercise
+                </Button>
+                <Button
+                  disabled={off || paused}
+                  onClick={() => show({ move: "remove", id })}
+                >
+                  Remove exercise
+                </Button>
+              </fieldset>
+            )}
+            <fieldset>
+              <legend className="sr-only">Workout</legend>
               <Button
-                variant={checked > 0 ? "primary" : "secondary"}
-                disabled={busy || !checked || !pending}
-                onClick={() =>
-                  checked < total ? show("finish") : void finish()
-                }
+                disabled={off}
+                onClick={() => void act({ move: paused ? "resume" : "pause" })}
+              >
+                {paused ? "Resume workout" : "Pause workout"}
+              </Button>
+              <Button
+                disabled={off || !checked || !pending}
+                onClick={() => {
+                  if (checked < total) show("finish");
+                  else {
+                    close();
+                    void finish();
+                  }
+                }}
               >
                 Finish workout
               </Button>
-            ) : (
               <Button
-                variant="primary"
-                disabled={busy || !pending || !total || !sheet.name.trim()}
-                onClick={() => void save()}
+                disabled={
+                  off || paused || sheet.lines.length >= limits.exercises
+                }
+                onClick={() => show("pick")}
               >
-                Save routine
+                Add exercise
               </Button>
-            )}
-            {active && (
-              <Button
-                variant="quiet"
-                onClick={() => show("stop")}
-                disabled={busy}
-              >
-                Discard
+              <Button disabled={off || paused} onClick={() => show("name")}>
+                Workout details
               </Button>
-            )}
-          </div>
-        </section>
-        <div className="hp-stack ha-exercises">
-          {sheet.lines.map((line, i) => (
-            <Sets
-              key={line.id}
-              line={line}
-              unit={unit}
-              live={!!active}
-              busy={busy || paused}
-              applying={busy}
-              log={state.log}
-              edits={edits}
-              write={write}
-              apply={apply}
-              first={!i}
-              last={i === sheet.lines.length - 1}
-              paired={!!(line.pair || sheet.lines[i - 1]?.pair)}
-              guide={() => show({ move: "guide", id: line.id })}
-              configure={() => show({ move: "options", id: line.id })}
-              replace={() => show({ move: "replace", id: line.id })}
-              remove={() => show({ move: "remove", id: line.id })}
-            />
-          ))}
-          {dirty && (
-            <div className="hp-actions">
-              {active && (
-                <Button
-                  disabled={busy || !pending}
-                  onClick={() => void apply({ move: "update" })}
-                >
-                  Save changes
+              {dirty && (
+                <Button disabled={busy} onClick={() => write({})}>
+                  Reset values
                 </Button>
               )}
-              <Button disabled={busy} variant="quiet" onClick={() => write({})}>
-                Reset values
+              <Button
+                variant="quiet"
+                disabled={off}
+                onClick={() => show("stop")}
+              >
+                Discard workout
               </Button>
-            </div>
-          )}
-
-          {sheet.lines.length > 0 && add}
-          <p className="hp-meta">{safety}</p>
-        </div>
-      </div>
+            </fieldset>
+            {units}
+            <p className="hone-run__safety">{safety}</p>
+          </div>
+        </Task>
+      )}
       {dialog === "name" && <WorkoutName {...form} />}
       {dialog === "pick" && <PickExercise {...form} />}
       {typeof dialog === "object" &&
         line &&
-        (dialog.move === "options" ? (
+        (dialog.move === "set" ||
+        dialog.move === "more" ? null : dialog.move === "options" ? (
           <SetupLine {...form} line={line} />
         ) : dialog.move === "guide" ? (
           <ViewExercise id={line.id} close={close} />

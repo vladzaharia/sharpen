@@ -1,0 +1,213 @@
+import { Ellipsis, Plus, Save } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  Button,
+  Group,
+  IconButton,
+  Menu,
+  MenuItem,
+  Poster,
+  TextField,
+} from "../../../../packages/ui/src";
+import type { ExerciseId } from "../../../../src/training/away/catalog";
+import { equipmentLabel, safety } from "../../../../src/training/away/session";
+import {
+  type LoadUnit,
+  limits,
+  measure,
+  movementFor,
+  type Workout,
+} from "../../../../src/training/away/workout";
+import type { Room } from "../workouts/model";
+import { Lineup, Pic, Place, Scale } from "../workouts/parts";
+import { type Apply, type Changes, Tiles } from "./sets";
+
+/** A routine being written: the line of its movements, its name, and each one's sets. */
+export function RoutineSheet({
+  sheet,
+  unit,
+  edits,
+  apply,
+  units,
+  busy,
+  off,
+  title,
+  ready,
+  rename,
+  save,
+  back,
+  browse,
+  add,
+  open,
+  openSet,
+}: Pick<Room, "back" | "browse" | "busy"> & {
+  sheet: Workout;
+  unit: LoadUnit;
+  edits: Changes;
+  apply: Apply;
+  units: ReactNode;
+  off: boolean;
+  title: string;
+  ready: boolean;
+  rename: (change: { name?: string; note?: string }) => void;
+  save: () => void;
+  add: () => void;
+  open: (
+    move: "options" | "guide" | "remove" | "replace",
+    id: ExerciseId,
+  ) => void;
+  openSet: (id: ExerciseId, set: number) => void;
+}) {
+  const more = (
+    <Button
+      variant={sheet.lines.length ? "secondary" : "primary"}
+      disabled={off || sheet.lines.length >= limits.exercises}
+      onClick={add}
+    >
+      <Plus aria-hidden />
+      Add exercise
+    </Button>
+  );
+  return (
+    <Place
+      title={title}
+      className="hone-run hone-run--routine"
+      {...{ back, browse, busy }}
+      field={
+        <div className="hone-run__over">
+          {sheet.lines.length ? (
+            <Lineup
+              sheet={sheet}
+              open={(id) => open("guide", id as ExerciseId)}
+            />
+          ) : (
+            <Poster as="h2" lines={["Nothing added"]} cap={0.12} />
+          )}
+          <TextField
+            className="hone-run__name"
+            label="Routine name"
+            required
+            maxLength={limits.name}
+            value={sheet.name}
+            disabled={busy}
+            onChange={(e) => rename({ name: e.currentTarget.value })}
+          />
+          {sheet.lines.length > 0 && <Scale sheet={sheet} />}
+          <Button
+            variant="primary"
+            size="big"
+            wide
+            disabled={off || !ready}
+            onClick={save}
+          >
+            <Save aria-hidden />
+            Save routine
+          </Button>
+          <div className="hone-run__small">
+            <Button variant="quiet" disabled={busy} onClick={back}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      }
+    >
+      <Group
+        name="Exercises"
+        fact={`${sheet.lines.length} of ${limits.exercises}`}
+        action={units}
+      >
+        {sheet.lines.length > 0 && (
+          <ul className="hone-run__lines">
+            {sheet.lines.map((line, i) => {
+              const x = movementFor(line.id);
+              const options = `Options · ${x.title}`;
+              const exercise = x.id;
+              return (
+                <li key={line.id} aria-label={x.title}>
+                  <Pic id={line.id} />
+                  <div className="hone-run__named">
+                    <button type="button" onClick={() => open("guide", x.id)}>
+                      {x.title}
+                    </button>
+                    <small>
+                      {[
+                        equipmentLabel(x.equipment),
+                        measure(x).sides && "Each side",
+                        (line.pair || sheet.lines[i - 1]?.pair) && "Superset",
+                        line.note,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </div>
+                  <Button
+                    variant="quiet"
+                    disabled={off}
+                    onClick={() => open("options", x.id)}
+                  >
+                    Rest {line.rest}s
+                  </Button>
+                  <Menu
+                    label={options}
+                    disabled={off}
+                    trigger={
+                      <IconButton
+                        label={options}
+                        variant="quiet"
+                        disabled={off}
+                      >
+                        <Ellipsis aria-hidden />
+                      </IconButton>
+                    }
+                  >
+                    <MenuItem onClick={() => open("options", x.id)}>
+                      Rest, notes and supersets
+                    </MenuItem>
+                    <MenuItem onClick={() => open("guide", x.id)}>
+                      View exercise
+                    </MenuItem>
+                    <MenuItem
+                      disabled={!i}
+                      onClick={() => void apply({ move: "earlier", exercise })}
+                    >
+                      Move up
+                    </MenuItem>
+                    <MenuItem
+                      disabled={i === sheet.lines.length - 1}
+                      onClick={() => void apply({ move: "later", exercise })}
+                    >
+                      Move down
+                    </MenuItem>
+                    <MenuItem onClick={() => open("replace", x.id)}>
+                      Replace exercise
+                    </MenuItem>
+                    <MenuItem onClick={() => open("remove", x.id)}>
+                      Remove exercise
+                    </MenuItem>
+                  </Menu>
+                  <Tiles
+                    {...{ line, unit, edits }}
+                    busy={off}
+                    pick={(set) => openSet(x.id, set)}
+                    add={() => void apply({ move: "add-set", exercise })}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {more}
+      </Group>
+      <div className="hone-run__form">
+        <TextField
+          label="Note"
+          maxLength={limits.note}
+          value={sheet.note ?? ""}
+          disabled={busy}
+          onChange={(e) => rename({ note: e.currentTarget.value })}
+        />
+        <p className="hone-run__safety">{safety}</p>
+      </div>
+    </Place>
+  );
+}
