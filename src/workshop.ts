@@ -734,6 +734,7 @@ import {
   seasonAction,
   seasonView,
 } from "./team/season";
+import { goalAction } from "./team/season-goals-store";
 import { isSeasonChange, seasonRequest } from "./team/season-removal";
 import {
   clearGameSettings,
@@ -3192,6 +3193,7 @@ export class Workshop extends DurableObject<Env> {
         actorName: actor.name,
         personId: teamOn ? personOf(sql, actor.id) : undefined,
         rank: who?.rank ?? (() => null),
+        manager: who?.access.manager,
         ranks: this.settings(),
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
@@ -4116,6 +4118,12 @@ export class Workshop extends DurableObject<Env> {
   async gamedayBenchAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "bench", input, (caller, now) =>
       bench.benchAction(this.ctx.storage.sql, caller, now, input),
+    );
+  }
+  /** A team's season goals: goal-set, goal-change and goal-remove. */
+  async gamedayGoalAction(actor: Actor, input: Record<string, unknown>) {
+    return this.benchWrite(actor, "goals", input, (caller, now) =>
+      goalAction(this.ctx.storage.sql, caller, now, input),
     );
   }
   /** The sub list and the asks: sub-list-save, ask-start, ask-stop, ask-reply. */
@@ -6944,7 +6952,7 @@ export class Workshop extends DurableObject<Env> {
         if (
           error instanceof DiscordError &&
           error.status === 403 &&
-          !/:gdedit:|^undone:/.test(notice.id)
+          !/:gdedit:|^undone:|^final:edit:/.test(notice.id)
         )
           sql.exec(
             "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",
@@ -12636,6 +12644,7 @@ export class Workshop extends DurableObject<Env> {
         message.pictures[0],
         drawings,
         this.ctx.exports.Pictures as unknown as Painter,
+        !/^(final|sheet)/.test(post.published_phase),
       );
       if (made === "later") return;
       drawn = made;
@@ -12765,7 +12774,7 @@ export class Workshop extends DurableObject<Env> {
         const send = (file: Drawn["file"] | undefined) => {
           const method = post.message_id || original ? "PATCH" : "POST";
           const words = {
-            ...outgoing(message, !!file),
+            ...outgoing(message, !!file, file?.name),
             // An edit in words drops the file the message had.
             ...(!file &&
             post.message_id &&
@@ -12803,7 +12812,7 @@ export class Workshop extends DurableObject<Env> {
         let sentHash: string | null = sha256Hex(
           new TextEncoder().encode(
             JSON.stringify([
-              outgoing(message, !!drawn),
+              outgoing(message, !!drawn, drawn?.file.name),
               drawn?.key ?? drawn?.file.name ?? null,
             ]),
           ),

@@ -6,7 +6,7 @@ import {
 } from "../channel-permissions";
 import type { Core } from "../core/module";
 import { DiscordError, type DiscordFile } from "../discord";
-import { PICTURE_FILE, type PictureSpec } from "./spec";
+import { MOVING_FILE, PICTURE_FILE, type PictureSpec } from "./spec";
 import { hasPicture, type Painter, picture, REFUSED } from "./store";
 
 const REFUSED_MS = 86_400_000;
@@ -25,28 +25,57 @@ export async function postPicture(
   spec: PictureSpec | undefined,
   budget: { left: number },
   painter: Painter,
+  /** The first time this post shows its result: a win's ticket tears. */
+  first = false,
 ): Promise<Drawn | null | "later"> {
   if (!spec) return null;
   const refused = core.storage.kv.get<number>(`${REFUSED}${channel}`);
   if (refused && refused > Date.now()) return null;
+  const moving =
+    first &&
+    spec.face === "final" &&
+    (spec.data.ours ?? 0) > (spec.data.theirs ?? 0);
   try {
-    if (!(await hasPicture(core, spec))) {
+    if (!(await hasPicture(core, spec, moving))) {
       if (budget.left <= 0) return "later";
       budget.left--;
     }
-    const { key, bytes, cached } = await picture(core, spec, painter);
+  } catch (error) {
+    failed(spec.face, error);
+    return null;
+  }
+  // The still one stands in for a moving picture that cannot be made or kept.
+  return (
+    (moving ? await drawnFile(core, spec, painter, true) : null) ??
+    (await drawnFile(core, spec, painter, false))
+  );
+}
+
+async function drawnFile(
+  core: Core,
+  spec: PictureSpec,
+  painter: Painter,
+  moving: boolean,
+): Promise<Drawn | null> {
+  try {
+    const { key, bytes, cached } = await picture(core, spec, painter, moving);
+    const view = new DataView(bytes.buffer, bytes.byteOffset);
     console.log(
       JSON.stringify({
         event: "picture_drawn",
         face: spec.face,
-        width: new DataView(bytes.buffer, bytes.byteOffset).getUint32(16),
+        width: moving ? view.getUint16(6, true) : view.getUint32(16),
         bytes: bytes.length,
         cached,
       }),
     );
     return {
       key,
-      file: { name: PICTURE_FILE, description: spec.alt.slice(0, 1024), bytes },
+      file: {
+        name: moving ? MOVING_FILE : PICTURE_FILE,
+        description: spec.alt.slice(0, 1024),
+        bytes,
+      },
     };
   } catch (error) {
     failed(spec.face, error);

@@ -1,21 +1,25 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import {
   counted,
-  GAME_STATS,
   LEADERS,
   LEADERS_EMPTY,
   LEADERS_SHOWN,
   MY_STATS,
+  OPEN_SHARPEN,
   PLAYER_STATS,
 } from "../copy";
 import { monthDay } from "../core/game-clock";
 import {
+  type Buttons,
+  type Fact,
   fact,
+  names,
   only,
   pick,
   press,
   row,
   sentence,
+  sheet as sheetMessage,
   text,
   view,
 } from "../discord/parts";
@@ -24,6 +28,7 @@ import {
   answerTo,
   clock,
   idOf,
+  subjectOf,
   under,
   weekday,
 } from "../discord/views/private";
@@ -46,6 +51,7 @@ import {
 import { keyOf } from "./coaching/discord-controls";
 import { discordFilmFacts } from "./coaching/discord-review";
 import type { TeamContext } from "./discord";
+import { dmRows } from "./dm";
 import { playerFilm } from "./film";
 import { filmPlan } from "./film-plan";
 import { gameWho } from "./games";
@@ -53,12 +59,13 @@ import { personOf } from "./positions";
 import { settingsOf } from "./posts";
 import { effectiveRank } from "./ranks";
 import { reliability } from "./reliability";
+import { resultGame, type Sheet, sheetOf } from "./result";
 import { lineupSettings } from "./smartmatch/method";
 import {
   currentSeason,
-  gameStats,
   goalAssists,
   leaders,
+  myStats,
   type PlayedGame,
   playedGames,
   playerStats,
@@ -77,9 +84,6 @@ export const leadersButton = () => statsButton(LEADERS, "tm:me:-:leaders");
 /** Another player's stats from their profile, private to whoever presses it. */
 export const playerStatsButton = (personId: string) =>
   statsButton(PLAYER_STATS, `tm:me:${personId}:stats`);
-/** The box score under a finished game. */
-export const gameStatsButton = (gameId: string) =>
-  statsButton(GAME_STATS, `tm:game:${gameId}:game-stats`);
 
 const SELECT_MAX = 25;
 
@@ -113,7 +117,8 @@ function lineFacts(line: Omit<StatLine, "pim"> & { pim?: number }): string[] {
   return facts;
 }
 
-const refuse = (title: string) => privateReply(title, [myGamesRow()]);
+const refuse = (title: string, context?: TeamContext) =>
+  privateReply(title, context?.dm ? dmRows() : [myGamesRow()]);
 
 /** Whether the person is on any team: the guard on another player's stats. */
 const onATeam = (context: TeamContext, personId: string) => {
@@ -161,12 +166,16 @@ const nextGame = (sql: SqlStorage, teams: readonly { id: string }[]) =>
     )
     .toArray()[0];
 
+const hasTraining = (context: TeamContext, viewer: string) =>
+  !context.dm && trainingTeams(context, viewer).length > 0;
+
 /** Before the sheet has a line of his: when it starts, and the answer if it is still owed. */
 function noStats(context: TeamContext, viewer: string): Message {
   const sql = context.core.storage.sql;
   const game = nextGame(sql, teamsOf(context, viewer));
   const ways = under(context, "everything");
-  const training = trainingTeams(context, viewer).length
+  // Training is built on the server's own controls.
+  const training = hasTraining(context, viewer)
     ? [row([press("training", idOf(context, "film"))])]
     : [];
   if (!game)
@@ -407,7 +416,7 @@ function mySeason(
             ),
           ]
         : []),
-      trainingTeams(context, viewer).length
+      hasTraining(context, viewer)
         ? row([
             press("board", idOf(context, "leaders")),
             press("training", idOf(context, "film")),
@@ -454,14 +463,15 @@ function theirStats(
 
 /** `tm:me:-:stats` (My season) and `tm:me:<personId>:stats` (Player stats); a pick from Game stats arrives as a value. */
 export function statsHandler(context: TeamContext) {
-  const { core, i, actor, target } = context;
+  const { core, i, actor } = context;
   const sql = core.storage.sql;
   const viewer = personOf(sql, actor.id);
-  if (!viewer || !onATeam(context, viewer)) return refuse("Not on a team");
-  const subject =
-    i.data?.values?.[0] ?? (target.subject === "-" ? viewer : target.subject);
+  if (!viewer || !onATeam(context, viewer))
+    return refuse("Not on a team", context);
+  const asked = subjectOf(context);
+  const subject = i.data?.values?.[0] ?? (asked === "-" ? viewer : asked);
   const named = people(sql).get(subject);
-  if (!named) return refuse("Player not found");
+  if (!named) return refuse("Player not found", context);
   return show(
     context,
     subject === viewer
@@ -473,7 +483,8 @@ export function statsHandler(context: TeamContext) {
 /** `tm:me:-:season-term`: the same season, another term. */
 export function seasonTerm(context: TeamContext) {
   const viewer = personOf(context.core.storage.sql, context.actor.id);
-  if (!viewer || !onATeam(context, viewer)) return refuse("Not on a team");
+  if (!viewer || !onATeam(context, viewer))
+    return refuse("Not on a team", context);
   return show(context, mySeason(context, viewer, context.i.data?.values?.[0]));
 }
 
@@ -560,7 +571,7 @@ export function filmHandler(context: TeamContext) {
       type: 1,
       components: [
         statsButton(
-          "My review",
+          "Reviews",
           `tm:me:${team.id}:train-review${review ? `:${keyOf(review.gameId)}` : ""}`,
         ),
         statsButton("Drill library", `tm:me:${team.id}:train-library`),
@@ -671,15 +682,15 @@ function showBoard(context: TeamContext, team: string, figure: Figure) {
     viewer && onATeam(context, viewer)
       ? board(context, viewer, team, figure)
       : undefined;
-  return message ? show(context, message) : refuse("Not on a team");
+  return message ? show(context, message) : refuse("Not on a team", context);
 }
 
 /** `tm:me:-:leaders`: the leaders of one of his teams; a pick from the team select arrives as a value. */
 export function leadersHandler(context: TeamContext) {
-  const { i, target } = context;
+  const asked = subjectOf(context);
   return showBoard(
     context,
-    i.data?.values?.[0] ?? (target.subject === "-" ? "" : target.subject),
+    context.i.data?.values?.[0] ?? (asked === "-" ? "" : asked),
     "points",
   );
 }
@@ -689,84 +700,285 @@ export function leadersFigure(context: TeamContext) {
   const value = context.i.data?.values?.[0];
   return showBoard(
     context,
-    context.target.subject,
+    subjectOf(context),
     FIGURES.find(([known]) => known === value)?.[0] ?? "points",
+  );
+}
+
+/** The pressed game and whether the presser may read it, or the refusal. */
+function sheetAsked({ core, actor, target, access }: TeamContext) {
+  const sql = core.storage.sql;
+  const game = resultGame(sql, target.subject);
+  if (!game) return { error: refuse(says("game_gone", {})) };
+  const rank = gameWho(sql, rankRoles(core), access, actor).rank(game.team_id);
+  return rank
+    ? { game, rank }
+    : { error: refuse(`Not on ${escapeMarkdown(game.team_name)}`) };
+}
+
+type Result = NonNullable<ReturnType<typeof resultGame>>;
+type SheetPlayer = Sheet["players"] extends Map<string, infer P> ? P : never;
+
+const outcome = ({ goals_for: ours, goals_against: theirs }: Result) =>
+  ours === null || theirs === null
+    ? null
+    : {
+        word: ours === theirs ? "Tied" : ours > theirs ? "Won" : "Lost",
+        noun: ours === theirs ? "tie" : ours > theirs ? "win" : "loss",
+        score: `${ours}–${theirs}`,
+      };
+
+const PERIOD: Record<string, string> = {
+  "1": "first",
+  "2": "second",
+  "3": "third",
+  OT: "overtime",
+};
+const whenScored = (goal: Sheet["goals"][number], first: boolean) => {
+  const word = PERIOD[goal.period];
+  return [
+    word && (first && goal.period !== "OT" ? `${word} period` : word),
+    goal.clock,
+  ]
+    .filter(Boolean)
+    .join(", ");
+};
+
+const savedOf = ({ saves, goalsAgainst }: SheetPlayer) =>
+  saves === null || goalsAgainst === null
+    ? ""
+    : `${saves} of ${saves + goalsAgainst} saved`;
+
+const andList = (words: readonly string[]) =>
+  words.length < 2
+    ? (words[0] ?? "")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+
+/** `tm:game:<gameId>:my-stats`: what the presser did in that game, then their season, private to them. */
+export function myGameStatsHandler(context: TeamContext) {
+  const asked = sheetAsked(context);
+  if (asked.error) return asked.error;
+  const { game } = asked;
+  const sql = context.core.storage.sql;
+  const me = personOf(sql, context.actor.id);
+  const sheet = sheetOf(sql, game);
+  const mine = [...(sheet?.players ?? [])].filter(
+    ([, player]) => player.ours && me !== null && player.personId === me,
+  );
+  const refs = new Set(mine.map(([ref]) => ref));
+  const called = (ref: string) => {
+    const player = sheet?.players.get(ref);
+    return player ? escapeMarkdown(player.name) : "";
+  };
+  const total = (of: "goals" | "assists" | "pim") =>
+    mine.reduce((sum, [, player]) => sum + (player[of] ?? 0), 0);
+  const goals = total("goals");
+  const assists = total("assists");
+  const keeper = mine.find(([, player]) => player.goalie && savedOf(player));
+  const did = [
+    keeper && savedOf(keeper[1]),
+    goals && counted(goals, "goal"),
+    assists && counted(assists, "assist"),
+  ].filter((word): word is string => !!word);
+  const result = outcome(game);
+  const inGame = result
+    ? `the ${result.score} ${result.noun}`
+    : `the game ${versus(game)}`;
+  const scored = sheet?.goals.filter((g) => g.scorer && refs.has(g.scorer));
+  const helpers = (scored ?? []).map((g) =>
+    andList(g.assists.map(called).filter(Boolean)),
+  );
+  const same = helpers.length > 1 && new Set(helpers).size === 1;
+  const setUp = same
+    ? helpers[0] &&
+      `${helpers[0]}, ${helpers.length === 2 ? "both times" : "every time"}`
+    : [...new Set(helpers.filter(Boolean))].join(", ");
+  const helped = (sheet?.goals ?? [])
+    .filter((g) => g.scorer && g.assists.some((ref) => refs.has(ref)))
+    .map((g) => called(g.scorer as string))
+    .filter(Boolean);
+  const facts: Fact[] = [];
+  const times = (scored ?? [])
+    .map((g, i) => whenScored(g, i === 0))
+    .filter(Boolean);
+  if (times.length)
+    facts.push([
+      "stat_goal",
+      times.length > 1 ? "Goals" : "Goal",
+      times.join(", and "),
+    ]);
+  if (setUp) facts.push(["stat_assist", "Set up by", setUp]);
+  if (helped.length)
+    facts.push(["stat_assist", "Set up", andList([...new Set(helped)])]);
+  if (total("pim"))
+    facts.push(["stat_penalty", "Penalties", counted(total("pim"), "minute")]);
+  const season = me
+    ? myStats(sql, me, {
+        teamId: game.team_id,
+        seasonId: currentSeason(sql, game.team_id),
+      })
+    : null;
+  const played = season && season.games + season.goalieGames;
+  return privateMessage(
+    only(
+      sheetMessage({
+        say: did.length
+          ? `${andList(did)} in ${inGame}`
+          : mine.length
+            ? `No points in ${inGame}`
+            : `Not on the sheet for ${inGame}`,
+        groups: [
+          ...(facts.length ? [{ facts }] : []),
+          ...(season && played
+            ? [
+                {
+                  say: "Season",
+                  facts: [
+                    [
+                      "stats",
+                      "",
+                      `${counted(season.goals, "goal")} and ${counted(season.assists, "assist")} in ${counted(played, "game")}`,
+                    ] as Fact,
+                  ],
+                },
+              ]
+            : []),
+        ],
+        buttons: [press("next", "tm:me:-:next")] as unknown as Buttons,
+      }),
+    ),
   );
 }
 
 /** `tm:game:<gameId>:game-stats`: the box score of a finished game, private to the reader. */
 export function gameStatsHandler(context: TeamContext) {
-  const { core, actor, target } = context;
-  const sql = core.storage.sql;
-  const game = sql
-    .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, target.subject)
-    .toArray()[0];
-  if (!game) return refuse(says("game_gone", {}));
-  const rank = gameWho(sql, rankRoles(core), context.access, actor).rank(
-    game.team_id,
-  );
-  if (!rank) return refuse(`Not on ${escapeMarkdown(game.team_name)}`);
-  // A player sees their own penalty minutes; the team's Captains and Alternates see everyone's.
-  const sheet = gameStats(sql, game.id, {
-    pim: rank === "captain" || rank === "alternate",
-    ownPim: personOf(sql, actor.id) ?? undefined,
-  });
-  const rows: MessageRows = [];
+  const asked = sheetAsked(context);
+  if (asked.error) return asked.error;
+  const { game, rank } = asked;
+  const sql = context.core.storage.sql;
   const open = playerGameLink(game.id, context.i.guild_id);
-  const linked = [...sheet.goalies, ...sheet.skaters].filter(
-    (row): row is typeof row & { personId: string } => row.personId !== null,
-  );
-  if (linked.length)
-    rows.push({
-      type: 1,
-      components: [
-        new StringSelectMenuBuilder()
-          .setCustomId("tm:me:-:stats")
-          .setPlaceholder(PLAYER_STATS)
-          .addOptions(
-            linked.slice(0, SELECT_MAX).map((row) => ({
-              label: row.name.slice(0, 100),
-              value: row.personId,
-            })),
-          )
-          .toJSON(),
-      ],
-    });
-  rows.push(myGamesRow());
-  if (open && "url" in open)
-    rows.push(row([press("open", open.url, { label: "Open Sharpen" })]));
-  const count = sheet.goalies.length + sheet.skaters.length;
-  const boxScore = (body: string) =>
-    privateMessage(
-      only(sentence({ say: gameName(game), note: body, more: rows })),
+  const buttons = [
+    press("mine", `tm:game:${game.id}:my-stats`),
+    ...myGamesRow().components,
+    ...(open && "url" in open
+      ? [press("open", open.url, { label: OPEN_SHARPEN })]
+      : []),
+  ] as unknown as Buttons;
+  const sheet = sheetOf(sql, game);
+  const all = [...(sheet?.players.values() ?? [])];
+  const ours = all.filter((player) => player.ours);
+  if (!sheet || (!ours.length && !sheet.goals.some((goal) => goal.ours)))
+    return privateMessage(
+      only(
+        sentence({
+          say: gameName(game),
+          note: "No game sheet yet",
+          buttons,
+        }),
+      ),
     );
-  if (!count) return boxScore("No game sheet yet");
-  const lines = [
-    `**Who played · ${count}**`,
-    ...sheet.goalies.map(
-      (g) =>
-        `${escapeMarkdown(g.name)} · ${textEmoji("stat_save")} ${counted(g.saves, "save")}${g.savePct ? ` · ${g.savePct}` : ""}`,
-    ),
-    ...sheet.skaters.map((s) =>
-      [
-        escapeMarkdown(s.name),
-        s.p
+  const called = (player: SheetPlayer) => escapeMarkdown(player.name);
+  const byRef = (ref: string) => {
+    const player = sheet.players.get(ref);
+    return player ? called(player) : "";
+  };
+  const result = outcome(game);
+  // A side's shots are what the other side's goalies faced.
+  const faced = (side: boolean) => {
+    const keepers = all.filter((p) => p.ours === side && savedOf(p));
+    return keepers.length
+      ? keepers.reduce(
+          (sum, p) => sum + (p.saves ?? 0) + (p.goalsAgainst ?? 0),
+          0,
+        )
+      : null;
+  };
+  const [taken, given] = [faced(false), faced(true)];
+  const say = [
+    result ? `${result.word} ${result.score}` : gameName(game),
+    taken !== null && given !== null && `${taken} shots to ${given}`,
+  ]
+    .filter(Boolean)
+    .join(": ");
+  const scored = sheet.goals
+    .filter((goal) => goal.ours && goal.scorer && byRef(goal.scorer))
+    .map((goal) => {
+      const help = andList(goal.assists.map(byRef).filter(Boolean));
+      return `${goal.clock ? `${goal.clock} ` : ""}${byRef(goal.scorer as string)}, ${help ? `from ${help}` : "alone"}`;
+    });
+  // One message has room for so many: a longer night is told player by player.
+  const lines = scored.length <= 20 ? scored : [];
+  const tally = (of: "goals" | "assists") =>
+    ours
+      .filter((p) => (p[of] ?? 0) > 0)
+      .sort((a, b) => (b[of] ?? 0) - (a[of] ?? 0))
+      .map((p) => ((p[of] ?? 0) > 1 ? `${called(p)} ${p[of]}` : called(p)))
+      .join(", ");
+  // Without the goals one by one, the sheet's totals.
+  const totals: Fact[] = lines.length
+    ? []
+    : (["goals", "assists"] as const).flatMap((of) =>
+        tally(of)
           ? [
-              s.g ? `${textEmoji("stat_goal")} ${counted(s.g, "goal")}` : "",
-              s.a
-                ? `${textEmoji("stat_assist")} ${counted(s.a, "assist")}`
-                : "",
+              [
+                of === "goals" ? "stat_goal" : "stat_assist",
+                of === "goals" ? "Goals" : "Assists",
+                tally(of),
+              ] as Fact,
             ]
-              .filter(Boolean)
-              .join(" · ")
-          : "No points",
-        s.pim
-          ? `${textEmoji("stat_penalty")} ${counted(s.pim, "penalty minute")}`
-          : "",
+          : [],
+      );
+  // A player sees their own penalty minutes; the team's Captains and Alternates see everyone's.
+  const me = personOf(sql, context.actor.id);
+  const boxed = ours.filter(
+    (p) =>
+      (p.pim ?? 0) > 0 &&
+      (rank === "captain" ||
+        rank === "alternate" ||
+        (me !== null && p.personId === me)),
+  );
+  const minutes = boxed.reduce((sum, p) => sum + (p.pim ?? 0), 0);
+  const groups = [
+    ...(lines.length ? [{ say: "Goals", facts: lines as Fact[] }] : []),
+    ...(totals.length ? [{ facts: totals }] : []),
+    {
+      say: "In goal",
+      facts: ours
+        .filter((p) => p.goalie && savedOf(p))
+        .map((p) => ["stat_save", called(p), savedOf(p)] as Fact),
+    },
+    {
+      say: "Penalties",
+      facts: minutes
+        ? [
+            [
+              "stat_penalty",
+              counted(minutes, "minute"),
+              boxed
+                .sort((a, b) => (b.pim ?? 0) - (a.pim ?? 0))
+                .map((p) => `${called(p)} ${p.pim}`)
+                .join(", "),
+            ] as Fact,
+          ]
+        : [],
+    },
+    {
+      say: "Played",
+      facts: ours.length ? [names(ours.map((p) => p.name))] : [],
+    },
+  ].filter((group) => group.facts.length);
+  // Our linked players, each once: their figures are one choice away.
+  const linked = new Map(
+    ours.flatMap((p) => (p.personId ? [[p.personId, p.name] as const] : [])),
+  );
+  const picks = linked.size
+    ? [
+        pick(
+          "tm:me:-:stats",
+          PLAYER_STATS,
+          [...linked].map(([value, label]) => ({ value, label })),
+        ),
       ]
-        .filter(Boolean)
-        .join(" · "),
-    ),
-  ];
-  return boxScore(lines.join("\n"));
+    : [];
+  return privateMessage(only(sheetMessage({ say, groups, picks, buttons })));
 }

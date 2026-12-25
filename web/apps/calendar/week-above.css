@@ -1,0 +1,14 @@
+/* The week above a list that is not the Calendar's: Upcoming and Team events. */
+@layer screens {
+  .calendar-week-above {
+    min-inline-size: 0;
+  }
+  /* The gap above the board is the page's own, as under the Calendar's head. */
+  .calendar-week-above > .calendar-week-board {
+    margin-block-start: 0;
+  }
+  /* A chosen day's way back ends where the rows and the head above it end. */
+  .calendar-week-above__back {
+    padding-inline-end: 0;
+  }
+}

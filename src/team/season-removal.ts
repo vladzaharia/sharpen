@@ -191,6 +191,8 @@ export function changeSeason(
   kv.put(`season-decided:${seasonKey(row)}`, now);
   if (!restoring) {
     stopSeasonJobs(core, row, games, teams);
+    // A restored season starts with no goals: they are set again.
+    sql.exec("DELETE FROM season_goals WHERE season = ?", seasonKey(row));
     forgetDivisionSeason(sql, row);
     for (const review of reviews)
       closeRow({ sql, now }, review, "season-deleted");

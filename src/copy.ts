@@ -36,6 +36,31 @@ export const AWAY = "Away";
 export const CHOOSE_GAME = "Choose a game.";
 export const PUCK_UNSEEN = "Puck not seen";
 export const ANALYZE = "Analyze";
+/** What a team plays for in a season. */
+export const SEASON_GOALS = "Season goals";
+export const SEASON_GOAL = "Season goal";
+export const SEASON_GOAL_ADD = "Add season goal";
+export const SEASON_GOAL_SAVED = "Season goal saved";
+export const SEASON_GOAL_REMOVE = "Remove goal";
+export const SEASON_GOAL_WHO = "The team sees it.";
+export const SEASON_GOAL_NAMES = {
+  wins: "Wins",
+  points: "Points",
+  gf: "Goals a game",
+  ga: "Goals against a game",
+  pp: "Power play goals",
+  pk: "Power play goals against",
+  pen: "Penalties a game",
+  in: "In the evening before",
+} as const;
+/** Over the ice, by what the season has made of the goals. */
+export const SEASON_GOAL_HEADS = {
+  going: ["Pucks deep"],
+  none: ["Nothing to", "shoot at"],
+  reached: ["Top shelf"],
+  out: ["Net’s off"],
+  missed: ["Shot wide"],
+} as const;
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -1057,7 +1082,11 @@ export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
 export const SUB_LIST = "Sub list";
 export const NO_PUBLISHED_SPOT = "No published spot";
-export const SPOT_TAKEN = "Spot taken";
+/** A second goalie, asked while the first has not answered. */
+export const askToo = (name: string) => `Ask ${name} too`;
+export const askedToo = (name: string) => `Asked ${name} too`;
+export const ASKING_TWO = "Asking 2 goalies";
+export const SPOT_TAKEN = "The spot is filled";
 /** What a sub-ask DM edits to once its ask is over. */
 export const SUB_ASK_ENDED = {
   filled: SPOT_TAKEN,
@@ -1155,7 +1184,6 @@ export const LEADERS_SKATERS = "Skaters";
 export const LEADERS_GOALIES = "Goalies";
 export const LEADERS_EMPTY = "No stats yet";
 export const LEADERS_SHOWN = 5;
-export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
@@ -1499,7 +1527,7 @@ export const subReplyStood = (
   ({
     subbing: `${name} already said yes`,
     passed: `${name} already said no`,
-    taken: "The spot is taken",
+    taken: SPOT_TAKEN,
     closed: "This ask has closed",
   })[stands];
 const SUB_CHANGE_WORDS = {

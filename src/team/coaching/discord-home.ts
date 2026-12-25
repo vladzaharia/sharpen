@@ -1,9 +1,10 @@
 // Training's first screen for a player: one drill to work on, and everything
-// else behind "More training".
-import { counted, REVIEW_ROSTER_MATCH } from "../../copy";
+// else behind "More training", or "More from Hone+".
+import { counted, REVIEW_ROSTER_MATCH, REVIEWS } from "../../copy";
 import {
   type Button,
   type Buttons,
+  fact,
   pick,
   press,
   row,
@@ -12,8 +13,8 @@ import {
   view,
 } from "../../discord/parts";
 import { answerTo, idOf, local } from "../../discord/views/private";
-import { escapeMarkdown } from "../../discord-layout";
-import { textEmoji } from "../../emojis";
+import { escapeMarkdown, linkEmoji } from "../../discord-layout";
+import { componentEmoji, textEmoji } from "../../emojis";
 import {
   byBasics,
   drills,
@@ -23,10 +24,12 @@ import {
 } from "../../training/practice";
 import { playerKind } from "../positions";
 import { cameraMenu } from "./discord-camera";
-import { button, type Training } from "./discord-controls";
-import { focusButton, focusOptions } from "./discord-focus";
+import { button, check, type Training } from "./discord-controls";
+import { focusOptions } from "./discord-focus";
 import { drawn, drillValue } from "./discord-library";
-import { reviewButton } from "./discord-review";
+import { sessionMenu } from "./discord-plan";
+import { latestClips, reviewButton } from "./discord-review";
+import { currentFocus } from "./focus-cues";
 import { clipSources } from "./practice-reads";
 
 /** What "More training" may open, by the action that answers it. */
@@ -51,6 +54,13 @@ export const MORE = [
   "away-resume",
   "develop",
   "coaching",
+  "focus",
+  "review",
+  "reviews",
+  "report",
+  "practice",
+  "film",
+  "drills",
   "scrimmages",
   "ice",
 ];
@@ -93,34 +103,20 @@ const iceTime = (
     ? `${c.weekday(at, false)} ${c.time(at)}`
     : `${c.weekday(at)}, ${c.time(at)}`;
 
-/** What a goalie's Hone+ opens besides what every home lists. */
-function goalieMore(c: Training) {
-  const { plus, practice, scrimmages } = c.data;
-  if (!plus || c.staff) return [];
-  return [
-    { label: "Off the ice", value: "away" },
-    { label: "Skill plan", value: "develop" },
-    { label: "Coaching", value: "coaching" },
-    ...(practice.strength?.active
-      ? [{ label: "Resume workout", value: "away-resume" }]
-      : []),
-    ...(scrimmages?.sessions.length
-      ? [{ label: "Scrimmages", value: "scrimmages" }]
-      : []),
-    ...(c.actor.review ? [] : [{ label: "Open ice", value: "ice" }]),
-  ];
-}
+const pickedMore = (
+  c: Training,
+  placeholder: string,
+  options: Parameters<typeof pick>[2],
+) => pick(c.id("more"), placeholder, options);
 
-/** The same for what only a button can open. */
-function goalieLinks(c: Training) {
-  const { plus, hone, learning, replays, scrimmages } = c.data;
-  if (!plus || c.staff) return [];
-  const focus =
-    hone &&
-    !c.actor.review &&
-    (focusOptions(c).cards.length || learning?.recap);
-  return [
-    ...(focus ? [focusButton(c)] : []),
+/** The film of a player's own skates, and the lists of it. */
+function filmLinks(c: Training) {
+  const { replays, scrimmages } = c.data;
+  const links = [
+    ...(c.actor.review ? [] : [c.button("ice", "Open ice")]),
+    ...(scrimmages?.sessions.length
+      ? [c.button("scrimmages", "Scrimmages")]
+      : []),
     ...(clipSources(c.data, c.staff).length
       ? [c.open("Reviewed clips", "watch")]
       : []),
@@ -129,19 +125,133 @@ function goalieLinks(c: Training) {
       ? [button("tm:me:-:link", REVIEW_ROSTER_MATCH)]
       : []),
   ] as Button[];
+  // A link wears the emoji of where it leads.
+  return links.map((b) =>
+    "url" in b ? { ...b, emoji: componentEmoji(linkEmoji(b.url)) } : b,
+  );
 }
 
+/** "Open ice and scrimmages", one level under the Hone+ home. */
+export function film(c: Training) {
+  const links = filmLinks(c);
+  check(links.length, "No film yet.");
+  return answerTo(
+    c.context,
+    view({
+      body: [
+        text("### Open ice and scrimmages"),
+        ...[0, 3]
+          .filter((at) => at < links.length)
+          .map((at) => row(links.slice(at, at + 3) as unknown as Buttons)),
+      ],
+      ways: [press("back", c.id()), press("next", idOf(c.context, "next"))],
+    }),
+  );
+}
+
+/** The other teams of the presser, from the list that changes team. */
+function otherTeams(picker: object[]) {
+  if (picker.length !== 1) return [];
+  const [menu] = (
+    picker[0] as {
+      components: {
+        options?: { label: string; value: string; default?: boolean }[];
+      }[];
+    }
+  ).components;
+  return (menu?.options ?? [])
+    .filter((o) => !o.default)
+    .map((o) => ({
+      label: o.label,
+      value: `team:${o.value}`,
+      note: "Your other team",
+    }));
+}
+
+/** "More from Hone+": what the home does not show itself. */
+function plusMore(c: Training) {
+  const { hone, learning, practice } = c.data;
+  const focus =
+    hone &&
+    !c.actor.review &&
+    (focusOptions(c).cards.length || learning?.recap);
+  const current = currentFocus(c.data, false);
+  const film = latestClips(c);
+  const plan = practice.plan;
+  const on = plan?.on || c.data.next?.startsAt;
+  return [
+    ...(reviewButton(c)
+      ? [
+          {
+            label: REVIEWS,
+            value: "review",
+            ...(film && {
+              note: `${counted(film.count, "clip")} from ${film.day}`,
+            }),
+          },
+        ]
+      : []),
+    ...(focus
+      ? [{ label: "My focus", value: "focus", note: current?.card.title }]
+      : []),
+    ...(filmLinks(c).length
+      ? [
+          {
+            label: "Open ice and scrimmages",
+            value: "film",
+            note: "Your own skates on film",
+          },
+        ]
+      : []),
+    { label: "Team review", value: "coaching" },
+    {
+      label: "Drills and my plan",
+      value: "drills",
+      note: plan?.drills.length
+        ? [on && c.weekday(on), counted(plan.minutes, "minute")]
+            .filter(Boolean)
+            .join(", ")
+        : "Nothing planned",
+    },
+    { label: "Off the ice", value: "away", note: "Workouts at home" },
+    ...(practice.strength?.active
+      ? [{ label: "Resume workout", value: "away-resume" }]
+      : []),
+    ...c.switchReviews().map((b) => {
+      const { label, custom_id } = b as { label: string; custom_id: string };
+      return { label, value: `reviews:${custom_id.split(":").at(-1)}` };
+    }),
+  ];
+}
+
+/**
+ * One drill and what opens around it. With Hone+ the home shows the review
+ * first, and "drills" is the view below it with everything about drills.
+ */
 export function home(
   c: Training,
   picker: object[],
   done?: string,
   offset = /^\d{1,4}$/.test(c.arg) ? Number(c.arg) : 0,
+  drillsView = false,
 ) {
   const one = suggested(c, offset);
   const { next, practice } = c.data;
   const plan = practice.plan;
   const goalie = practice.position === "goalie";
-  const more = [
+  const hasPlus = !!c.data.plus && !c.staff;
+  // The first screen of a player with Hone+.
+  const plusHome = hasPlus && !drillsView;
+  // The newest game; the games taken together are under its "More".
+  const review =
+    plusHome && reviewButton(c)
+      ? press("myreview", c.id("review"), { look: "main" })
+      : undefined;
+  const film = plusHome ? latestClips(c) : undefined;
+  const fromFilm = film
+    ? `\n${fact("hone_plus", `From ${film.day}`, counted(film.count, "clip"))}`
+    : "";
+  const drillList = [
     {
       label: "My plan",
       value: "plan",
@@ -161,6 +271,7 @@ export function home(
     { label: "Shared plans", value: "shared" },
     ...(goalie ? [] : [{ label: "Skills", value: "skills" }]),
     { label: goalie ? "Goalie skills" : "Goalies", value: "goalies" },
+    ...(hasPlus ? [{ label: "Skill plan", value: "develop" }] : []),
     ...(next ? [{ label: "Game prep", value: "prep" }] : []),
     ...(cameraMenu(c).length
       ? [{ label: "Net camera", value: "net-games" }]
@@ -169,106 +280,136 @@ export function home(
     ...(c.actor.review || !c.data.plus
       ? []
       : [{ label: "Credits", value: "usage" }]),
-    ...(goalie ? goalieMore(c) : []),
   ];
-  const extra: Button[] = [
-    ...(c.captain
-      ? [press("groupplan", c.id("", "", true), { label: "Group ice" })]
-      : []),
-    ...([reviewButton(c), ...c.switchReviews()].filter(Boolean) as Button[]),
-    ...(goalie ? goalieLinks(c) : []),
-  ];
+  // The other teams join the list of Hone+ where they all fit.
+  const listed = plusHome ? plusMore(c) : [];
+  const teams = plusHome ? otherTeams(picker) : [];
+  const fits = !!teams.length && listed.length + teams.length <= 25;
+  const choose = fits ? [] : (picker as never[]);
   // With several teams, say whose screen this is.
   const whose = picker.length
     ? [text(`**${escapeMarkdown(c.data.name)}**`)]
     : [];
+  const extra: Button[] =
+    c.captain && !drillsView
+      ? [press("groupplan", c.id("", "", true), { label: "Group ice" })]
+      : [];
   const rest = [
-    pick(c.id("more"), "More training", more),
-    ...[0, 5]
-      .filter((at) => at < extra.length)
-      .map((at) => row(extra.slice(at, at + 5) as unknown as Buttons)),
-    // A Hone+ player who coaches both ways can still change the view.
-    ...(goalie && c.data.plus && !c.staff
+    plusHome
+      ? pickedMore(c, "More from Hone+", [...listed, ...(fits ? teams : [])])
+      : pickedMore(
+          c,
+          hasPlus ? "Drills and my plan" : "More training",
+          drillList,
+        ),
+    ...(drillsView
+      ? sessionMenu(c, undefined, practice.position ? goalie : undefined)
+      : []),
+    ...(drillsView
       ? [
           c.select(
             "position",
             "Coaching view",
             [
-              { label: "Skaters", value: "skater" },
-              { label: "Goalies", value: "goalie", default: true },
+              {
+                label: "Skaters",
+                value: "skater",
+                default: practice.position === "skater",
+              },
+              { label: "Goalies", value: "goalie", default: goalie },
             ],
             c.stamp(),
           ),
         ]
       : []),
+    ...(extra.length ? [row(extra as unknown as Buttons)] : []),
   ];
-  const ways = tabs("training", (to) =>
-    to === "training" ? c.id() : idOf(c.context, to),
-  );
-  if (!next)
+  const tab = hasPlus ? "hone" : "training";
+  const ways: Buttons = drillsView
+    ? [press("back", c.id()), press("next", idOf(c.context, "next"))]
+    : tabs(tab, (to) => (to === tab ? c.id() : idOf(c.context, to)), hasPlus);
+  const focus = plusHome ? currentFocus(c.data, false)?.card.title : undefined;
+  const link =
+    one &&
+    (c.open("Open it", {
+      drill: one.i,
+      group: drillValue(one.i, one.x).split(".")[1] ?? "",
+    }) as { url: string });
+  if (!next) {
+    const buttons: Button[] = [
+      ...(review ? [review] : []),
+      ...(plusHome ? [press("library", c.id("library"))] : []),
+      // The Calendar tab below has the plain id, and ids are unique.
+      press("calendar", `${idOf(c.context, "calendar")}:find`, {
+        label: "Find ice",
+      }),
+    ];
     return answerTo(
       c.context,
       view({
+        ...(film?.picture && { picture: film.picture }),
         body: [
-          ...(picker as never[]),
+          ...choose,
           ...whose,
-          text("### No ice on your calendar"),
-          row([
-            // The Calendar tab below has the plain id, and ids are unique.
-            press("calendar", `${idOf(c.context, "calendar")}:find`, {
-              label: "Find ice",
-            }),
-          ]),
-          ...rest,
+          text(`### ${focus ?? "No ice on your calendar"}${fromFilm}`),
+          row(buttons as unknown as Buttons),
+          ...(rest as never[]),
         ],
         ways,
         done,
       }),
     );
-  const buttons: Button[] = [];
-  if (one) {
+  }
+  const buttons: Button[] = review ? [review] : [];
+  if (one && link) {
     const value = drillValue(one.i, one.x);
     // Offered only where the drill goes into the plan as it stands.
     // "_h" brings the answer back to this screen.
-    if (!plan?.drills.length)
+    if (!review && !plan?.drills.length)
       buttons.push(
         press("addplan", c.id("add", c.stamp(`${value}_h${offset || ""}`)), {
           label: `Set for ${c.weekday(plan?.on || next.startsAt)}`,
           look: "main",
         }),
       );
-    const { url } = c.open("Open it", {
-      drill: one.i,
-      group: value.split(".")[1] ?? "",
-    }) as { url: string };
-    buttons.push(
-      press("howto", url),
-      done
-        ? press("undo", c.id("remove", c.stamp(`${value}_h${offset || ""}`)))
-        : press("anotherdrill", c.id("another", offset + 1)),
-    );
+    buttons.push(press("howto", link.url));
+    if (done)
+      buttons.push(
+        press("undo", c.id("remove", c.stamp(`${value}_h${offset || ""}`))),
+      );
+    // Beside the review there is the drill alone.
+    else if (!review)
+      buttons.push(
+        press(
+          "anotherdrill",
+          c.id(drillsView ? "drills" : "another", offset + 1),
+        ),
+      );
   }
   const set = done?.startsWith("Set for");
+  const words = !one
+    ? "### No drill yet"
+    : set
+      ? `### ${escapeMarkdown(one.x.title)}. ${iceTime(c, next.startsAt, "long")}`
+      : focus
+        ? `### ${escapeMarkdown(focus)}\n${fact("calendar", iceTime(c, next.startsAt), `${escapeMarkdown(one.x.title)}, ${counted(one.x.minutes, "minute")}`)}`
+        : `### ${iceTime(c, next.startsAt)}: ${escapeMarkdown(one.x.title)}, ${counted(one.x.minutes, "minute")}\n${[
+            one.x.players,
+            levels[ratingFor(one.x).difficulty]?.toLowerCase(),
+          ].join(", ")}`;
   return answerTo(
     c.context,
     view({
       ...(one && { picture: drawn(c, one.x, one.i) }),
       body: [
-        ...(picker as never[]),
+        ...choose,
         ...whose,
-        text(
-          !one
-            ? "### No drill yet"
-            : set
-              ? `### ${escapeMarkdown(one.x.title)}. ${iceTime(c, next.startsAt, "long")}`
-              : `### ${iceTime(c, next.startsAt)}: ${escapeMarkdown(one.x.title)}, ${counted(one.x.minutes, "minute")}\n${[
-                  one.x.players,
-                  levels[ratingFor(one.x).difficulty]?.toLowerCase(),
-                ].join(", ")}`,
-        ),
-        text(`${textEmoji("game")} ${escapeMarkdown(next.title)}`),
+        text(`${words}${fromFilm}`),
+        ...(focus
+          ? []
+          : [text(`${textEmoji("game")} ${escapeMarkdown(next.title)}`)]),
         ...(buttons.length ? [row(buttons as unknown as Buttons)] : []),
-        ...rest,
+        ...(rest as never[]),
       ],
       ways,
       done,

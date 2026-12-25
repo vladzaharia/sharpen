@@ -209,7 +209,7 @@ function storedQuietTimes(core: Core): QuietTimes {
 }
 
 /**
- * Unpublished card and result posts follow their team's resolved channel: a team that sets,
+ * Unpublished cards follow their team's resolved channel: a team that sets,
  * changes or clears its channel, or a server that changes its Game posts or Announcements
  * channel, moves only the posts of the teams that channel serves. A post goes through its
  * game to its team (posts have no team column). A team with nowhere to post has its unpublished
@@ -233,7 +233,7 @@ export function followChannels(core: Core) {
     .exec<{ id: string; channel_id: string; team_id: string }>(
       `SELECT p.id, p.channel_id, g.team_id FROM posts p JOIN games g ON g.id = p.subject
        WHERE p.module = ? AND p.active = 1 AND p.message_id IS NULL
-         AND (p.id = 'game:' || g.id || ':card' OR p.id = 'game:' || g.id || ':result')`,
+         AND p.id = 'game:' || g.id || ':card'`,
       TEAM_KEY,
     )
     .toArray()) {

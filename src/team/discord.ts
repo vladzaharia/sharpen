@@ -1,5 +1,5 @@
 import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
-import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
+import { HONE_PLUS, TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
 import { press, row, text, view } from "../discord/parts";
@@ -10,7 +10,7 @@ import {
   everythingView,
 } from "../discord/views/everything";
 import { NEXT_HANDLERS, nextView } from "../discord/views/next";
-import { answerTo, four, guildOf } from "../discord/views/private";
+import { answerTo, four, guildOf, plusTeams } from "../discord/views/private";
 import { CHANGE_HANDLERS } from "../discord/views/what-changed";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
@@ -85,6 +85,7 @@ import {
   rulesComponent,
 } from "./rules/discord";
 import { scheduleAlert } from "./schedule-alerts";
+import { lineupSettings } from "./smartmatch/method";
 import {
   filmHandler,
   leadersFigure,
@@ -93,6 +94,7 @@ import {
   statsHandler,
 } from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
+import { DM_FINAL_HANDLERS } from "./ticket/captain";
 import { people } from "./whos-in";
 
 export {
@@ -158,6 +160,19 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   me: (context) => {
     const { action = "", subject } = context.target;
     if (/^(train|group)(-|$)/.test(action)) {
+      const chosen = context.i.data?.values?.[0];
+      // "More from Hone+" lists the presser's other teams.
+      if (action === "train-more" && chosen?.startsWith("team:"))
+        return openTraining({
+          ...context,
+          i: { ...context.i, data: { ...context.i.data, values: undefined } },
+          target: {
+            ...context.target,
+            action: "train",
+            subject: chosen.slice(5),
+            arg: undefined,
+          },
+        } as TeamContext);
       if (action !== "train") return training(context, subject);
       return openTraining(context);
     }
@@ -170,7 +185,11 @@ function openTraining(context: TeamContext) {
   const { subject, arg } = context.target;
   const teams = memberTeams(context.core, context.actor);
   const picked = subject === "-" ? context.i.data?.values?.[0] : subject;
-  const team = picked ? teams.find((t) => t.id === picked) : teams[0];
+  // The tab that reads Hone+ opens a team that has it.
+  const plus = plusTeams(context);
+  const team = picked
+    ? teams.find((t) => t.id === picked)
+    : (teams.find((t) => plus.has(t.id)) ?? teams[0]);
   return training(
     context,
     team?.id ?? "-",
@@ -285,6 +304,10 @@ const VIEW_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...CALENDAR_HANDLERS,
   ...everythingHandlers(ownViews),
   ...CHANGE_HANDLERS,
+  stats: statsHandler,
+  leaders: leadersHandler,
+  "leaders-figure": leadersFigure,
+  "season-term": seasonTerm,
 };
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
@@ -304,15 +327,12 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "not-me": meNotMe,
   link: meLink,
   "ask-access": meAskAccess,
-  stats: statsHandler,
   film: filmHandler,
-  leaders: leadersHandler,
-  "leaders-figure": leadersFigure,
-  "season-term": seasonTerm,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_GAME_HANDLERS,
+  ...DM_FINAL_HANDLERS,
   ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...PREFS_HANDLERS,
@@ -334,12 +354,15 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   appeals: dmAppeals,
   "appeal-sent": dmAppealSent,
   // Training is built on the server's own controls.
-  train: (context) =>
-    answerTo(
+  train: (context) => {
+    const plus = plusTeams(context).size > 0;
+    return answerTo(
       context,
       view({
         body: [
-          text("### Training opens in your team's server"),
+          text(
+            `### ${plus ? HONE_PLUS : "Training"} opens in your team's server`,
+          ),
           row([
             press("training", webUrl("/apps/player", guildOf(context)), {
               label: "Open Stride",
@@ -348,7 +371,8 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
         ],
         ways: four(context, "next"),
       }),
-    ),
+    );
+  },
 };
 
 type MemberTeam = {
@@ -489,7 +513,13 @@ function teamCommand(
     rows.push({ type: 1, components: [addGameButton(shown.id)] });
   if (game)
     rows.push(...gameExtrasRows(core, now < game.ends_at ? game : game.id));
-  if (rank) rows.push({ type: 1, components: [trainingButton(shown.id)] });
+  if (rank)
+    rows.push({
+      type: 1,
+      components: [
+        trainingButton(shown.id, lineupSettings(sql, shown.id).honePlusEnabled),
+      ],
+    });
   if (!rows.length) rows.push(teamsLinkRow(manager));
   const lines =
     next?.lines ??

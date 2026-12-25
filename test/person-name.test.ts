@@ -23,10 +23,11 @@ import { teamModule } from "../src/team/module";
 import { teamPage } from "../src/team/page";
 import { penaltyView } from "../src/team/penalty-view";
 import { playersView } from "../src/team/players";
-import { finalCard, resultMessage, resultSummary } from "../src/team/result";
+import { resultSummary } from "../src/team/result";
 import { teamRoom } from "../src/team/rink/room";
 import { changedBy, type readRoster } from "../src/team/roster";
 import { gameStats, leaders } from "../src/team/stats";
+import { finalTicket } from "../src/team/ticket/final";
 import { nightTicket } from "../src/team/ticket/night";
 import { people, playerName } from "../src/team/whos-in";
 import { workshop } from "./helpers";
@@ -266,8 +267,9 @@ describe("A linked player's name", () => {
       const answers = JSON.stringify([
         sheet,
         leaders(sql, "tA", "khl:L:S"),
-        resultMessage(core, "played"),
-        finalCard(core, { id: "played" } as Parameters<typeof finalCard>[1]),
+        finalTicket(core, { id: "played" } as Parameters<
+          typeof finalTicket
+        >[1]),
         resultSummary(sql, "played"),
         penaltyView(sql, "played"),
         gamedaySnapshot(sql, "played", "America/Los_Angeles", NOW),

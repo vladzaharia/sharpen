@@ -111,6 +111,23 @@ const submit = (
   });
 
 describe("Front Office season removal", () => {
+  it("takes the season's goals with it and leaves the others", async () => {
+    await seed();
+    await inside((sql) => {
+      for (const at of [season, "other:1:1"])
+        sql.exec(
+          "INSERT INTO season_goals (team_id,season,kind,number,set_by,set_at,version) VALUES ('t1',?,'wins',5,'m',1,1)",
+          at,
+        );
+    });
+    expect(await submit((await preview()).token)).toHaveProperty("result");
+    await inside((sql) =>
+      expect(sql.exec("SELECT season FROM season_goals").toArray()).toEqual([
+        { season: "other:1:1" },
+      ]),
+    );
+  });
+
   it("takes labels from the season menu alone without creating seasons or replacing manager names", async () => {
     await seed();
     for (const page of [standings, suspensions])

@@ -48,6 +48,7 @@ export function useOpenView(picked?: string) {
 /** The field of the season with its tabs, and what stands beside it. */
 export function SeasonFrame({
   title,
+  name: named,
   view,
   paint,
   dress,
@@ -65,6 +66,8 @@ export function SeasonFrame({
   "team" | "teamPicker" | "teamLoading"
 > & {
   title: string;
+  /** Of a page inside a view, which is not named after its tab. */
+  name?: string;
   view: SeasonView;
   /** None while it waits: the page stands on the ground colour. */
   paint?: Paint;
@@ -94,9 +97,10 @@ export function SeasonFrame({
   const reading = useIsFetching() > 0;
   // The Team tab is a page of its own name, as the menu says it.
   const name =
-    view === "team"
+    named ??
+    (view === "team"
       ? (VIEWS.find(({ value }) => value === view)?.label ?? title)
-      : title;
+      : title);
   return (
     <PlayerPage
       title={name}

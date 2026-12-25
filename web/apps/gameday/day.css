@@ -297,6 +297,14 @@
     display: flex;
     opacity: 0.4;
   }
+  /* Two asked share the net. */
+  .rally-day__asked:has(~ .rally-day__asked),
+  .rally-day__asked ~ .rally-day__asked {
+    --sweater: min(76cqh, 23cqi);
+  }
+  .rally-day__asked ~ .rally-day__asked ~ p b {
+    font-size: min(3rem, 11cqi);
+  }
   .rally-day__ask {
     min-block-size: 44px;
     margin-block: -10px;

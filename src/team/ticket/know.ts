@@ -53,7 +53,7 @@ export function knowForm(id: string, kind: Knows, cas: Ca[]) {
 }
 
 /** The way from a private message down to the game's ticket, once it is posted. */
-function wayDown(core: Core, gameId: string): Rows {
+export function wayDown(core: Core, gameId: string): Rows {
   const card = core.storage.sql
     .exec<{ channel_id: string; message_id: string | null }>(
       "SELECT channel_id, message_id FROM posts WHERE id = ?",

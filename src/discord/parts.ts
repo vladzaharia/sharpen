@@ -12,6 +12,7 @@
  * Kinds: ticket, stubs, sentence, sheet, view, form, refusal, alert, jobs. A refusal is made with `refuse`
  * (`refusals.ts`), which knows the next step. A button's emoji comes from the action map, by its custom id.
  */
+import { REVIEWS } from "../copy";
 import {
   actionEmoji,
   built,
@@ -82,6 +83,7 @@ export const fact = (emoji: EmojiName, label: string, value: string) =>
 export const LINK: Partial<Record<Action, EmojiName | false>> = {
   week: false,
   howto: "drill",
+  watch: "hone_plus",
   site: "venue",
   guide: "rink",
   session: "blade",
@@ -101,6 +103,7 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   next: "next",
   calendar: "calendar",
   leavelist: "waitlist",
+  mine: "activity",
   else: "people",
   session: "blade",
   browse: "radius_ring",
@@ -132,12 +135,15 @@ export const ACTIONS = {
   reopen: ["Open it again", "main"],
   leavelist: ["Leave the waitlist", "plain"],
   stats: ["Game stats", "plain"],
+  mine: ["My stats", "plain"],
   next: ["Next", "plain"],
   board: ["Leaders", "plain"],
   season: ["My season", "plain"],
   calendar: ["Calendar", "plain"],
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
+  myreview: [REVIEWS, "plain"],
+  watch: ["Watch it", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
   anotherdrill: ["Another", "plain"],
@@ -280,6 +286,7 @@ export type Action = keyof typeof ACTIONS;
 
 /** Drawn with words alone, whatever the same id carries elsewhere. */
 const PLAIN: ReadonlySet<Action> = new Set([
+  "myreview",
   "in",
   "maybe",
   "out",
@@ -507,6 +514,8 @@ export const sheet = (
   given: Words & {
     face?: Face;
     groups: readonly { say?: string; facts: readonly Maybe<Fact>[] }[];
+    /** Lists to choose from, above the buttons. */
+    picks?: Row[];
     buttons?: Rows;
   },
 ) =>
@@ -523,6 +532,7 @@ export const sheet = (
           ),
         ]),
       ),
+      ...(given.picks ?? []),
       ...rows(given.buttons),
     ],
     given.face,

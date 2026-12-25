@@ -15,7 +15,6 @@ import { recordVerified, teamPostChannel } from "../src/core/slots";
 import type { Settings } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { cardPostId, followChannels, planGamePosts } from "../src/team/posts";
-import { planResultPosts, resultPostId } from "../src/team/result";
 import { teamLinks } from "../src/team-links";
 import { admin, channelId, sentJson, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
@@ -577,39 +576,6 @@ describe("a post in flight when its channel changes", () => {
       await tick();
       expect(reads(calls)).toHaveLength(1);
     });
-  });
-});
-
-describe("a stopped result post", () => {
-  it("comes back in the fallback channel when the team has somewhere to post", async () => {
-    await seed();
-    await inServer((_, sql) => {
-      sql.exec(
-        "UPDATE games SET status = 'final', final_at = ? WHERE id = 'g-t1'",
-        nowSeconds() - 60,
-      );
-      sql.exec(
-        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, active) VALUES (?, 'game', ?, ?, 0, 0, 'team', 'g-t1', 0)",
-        resultPostId("g-t1"),
-        own,
-        Date.now() + 1e9,
-      );
-    });
-    const row = () =>
-      inServer((_, sql) =>
-        sql
-          .exec<{ active: number; channel_id: string }>(
-            "SELECT active, channel_id FROM posts WHERE id = ?",
-            resultPostId("g-t1"),
-          )
-          .one(),
-      );
-    // Nowhere to post: it stays stopped. Then Game posts is set and the planner brings it back there.
-    await inServer((core) => planResultPosts(core, nowSeconds()));
-    expect((await row()).active).toBe(0);
-    await slotSettings({ games: gamesSlot });
-    await inServer((core) => planResultPosts(core, nowSeconds()));
-    expect(await row()).toEqual({ active: 1, channel_id: gamesSlot });
   });
 });
 
