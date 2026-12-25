@@ -44,10 +44,22 @@
   .stride-game-before__sub > .ui-climb {
     font: 850 var(--t-lead) / 1.1 var(--heading);
   }
+  .stride-game-before__bench {
+    row-gap: 12px;
+  }
+  .stride-game-before__bench > p {
+    margin: 0;
+    font: 850 min(2.25rem, 9cqi) / 1 var(--heading);
+    font-stretch: 72%;
+    letter-spacing: -0.01em;
+  }
+  .stride-game-before__bench > small {
+    font: 800 var(--t-body) / 1.2 var(--heading);
+  }
   .stride-game-before__counts {
-    display: flex;
-    justify-content: space-between;
-    margin: 10px 0 14px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 14px 0;
   }
   .stride-game-before__counts dt {
     font-size: var(--t-small);
@@ -57,10 +69,6 @@
   .stride-game-before__counts dd {
     margin: 0;
     font: 850 var(--t-title) / 1.1 var(--heading);
-  }
-  .stride-game-before__open {
-    margin: 0;
-    font: 800 var(--t-body) / 1.2 var(--heading);
   }
   .stride-game-before__tonight,
   .stride-game-before__sub,
@@ -172,10 +180,13 @@
   .stride-game-before__named {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
     align-items: baseline;
     column-gap: 4px;
     max-width: 100%;
+  }
+  /* Under a sweater it stands in the middle, in a list on the edge of every name. */
+  .stride-game-before__who .stride-game-before__named {
+    justify-content: center;
   }
   /* A name is never cut: the position drops under it, a long one breaks at its hyphen. */
   .stride-game-before__named > span:first-child {

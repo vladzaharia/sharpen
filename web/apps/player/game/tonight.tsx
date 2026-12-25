@@ -11,11 +11,7 @@ import {
   Notice,
   WasNow,
 } from "../../../../packages/ui/src";
-import {
-  NO_GOALIE,
-  RUNNING_LATE,
-  runningLateWords,
-} from "../../../../src/copy";
+import { RUNNING_LATE, runningLateWords } from "../../../../src/copy";
 import { dutySign } from "../../../duty-sign";
 import { sideOfRink } from "../../../rinks/browse";
 import { placeWords } from "../../../rinks/short";
@@ -41,7 +37,7 @@ import {
 import { useNews } from "./news";
 import { roomOf } from "./room";
 import { useView } from "./view";
-import { benchWords } from "./words";
+import { benchWords, goalieWords } from "./who-words";
 
 /** The rink, the room and what to bring. What opens something is underlined. */
 export function PlaceFacts({ who = true }: { who?: boolean }) {
@@ -129,12 +125,7 @@ export function TonightBody() {
   return (
     <div className="stride-game-before__tonight">
       {view.wrong}
-      {gap && (
-        <Notice tone="error">
-          {NO_GOALIE} yet
-          {gap.maybeName && `, maybe ${gap.maybeName}`}
-        </Notice>
-      )}
+      {gap && <Notice tone="error">{goalieWords(gap.maybeName)}</Notice>}
       {row.reconfirm && !started && (
         <Climb>
           The time moved{" "}
