@@ -523,3 +523,11 @@
     }
   }
 }
+
+@layer components {
+  .hone-plan__note {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+  }
+}
