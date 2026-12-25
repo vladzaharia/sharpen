@@ -203,7 +203,7 @@ describe("the Hone+ privacy addendum", () => {
 
   it("takes no version that does not exist", async () => {
     const { call, rows } = await setup({ plus: true });
-    for (const version of [0, 2, 1.5, "1", null, undefined]) {
+    for (const version of [0, 3, 1.5, "1", null, undefined]) {
       const reply = await call(player, { version });
       expect(reply.status).toBe(400);
     }
@@ -231,10 +231,16 @@ describe("the Hone+ privacy addendum", () => {
       /LiveBarn|Anthropic|Claude|Google|Gemini|Cloudflare|Modal|Discord|Apple|Amazon|Microsoft|Kraken/i,
     );
     expect(text).not.toMatch(
-      /model|train|teach|detector|neural|algorithm|\bAI\b|GPT|league/i,
+      /model|train|detector|neural|algorithm|\bAI\b|GPT/i,
     );
-    expect(text.match(/\S+@\S+?(?=\.?(\s|$))/g)).toEqual([
-      "support@sharpen.here",
-    ]);
+    // Only the part on teaching speaks of it, and it names no day.
+    const teaching = HONE_PRIVACY.parts.filter((part) =>
+      /teach|league/i.test(part.lines.join(" ")),
+    );
+    expect(teaching.map((part) => part.title)).toEqual(["Teaching"]);
+    expect(text).not.toMatch(/20\d\d|January|December/);
+    expect(new Set(text.match(/\S+@\S+?(?=\.?(\s|$))/g))).toEqual(
+      new Set(["support@sharpen.here"]),
+    );
   });
 });
