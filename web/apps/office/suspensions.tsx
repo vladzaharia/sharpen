@@ -42,7 +42,7 @@ function Who({ row, onOpen }: { row: Row; onOpen: () => void }) {
   // The club's clock, not the device's, says whether a deadline has passed.
   const today = useRinkDay(undefined, useWorkspace().serverClock);
   return (
-    <span className="office-person__who">
+    <span className="office-person__who office-discipline__who">
       <Plate number={row.number} size={32} label={row.number} />
       <NameCell
         name={row.name}
