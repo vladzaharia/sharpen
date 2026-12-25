@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { messageSize } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
 import { type Answerer, answer } from "../src/team/availability";
+import { PARTS } from "../src/team/captain/part";
 import { DUTIES, saveDutiesOn } from "../src/team/duties";
 import { teamModule } from "../src/team/module";
 import { saveGameSettings } from "../src/team/settings";
@@ -123,21 +124,21 @@ function expectWithinLimits(response: unknown, where: string) {
   }
 }
 
-describe("every Manage Game tab stays inside Discord's limits", () => {
-  it.each(["answers", "lineup", "game", "after"])(
+describe("every part of a game stays inside Discord's limits", () => {
+  it.each(PARTS)(
     "%s, with duties on, over the maximum and a sub ask running",
-    async (tab) => {
+    async (part) => {
       allowNoControl();
       await seed();
       await click("tm:game:g1:ask-all:w");
-      expectWithinLimits(await click(`tm:game:g1:${tab}`), tab);
+      expectWithinLimits(await click("tm:game:g1:part", [part]), part);
     },
   );
-  it.each(["answers", "lineup", "game", "after"])(
+  it.each(PARTS)(
     "%s, with duties on and over the maximum before a sub ask",
-    async (tab) => {
+    async (part) => {
       await seed();
-      expectWithinLimits(await click(`tm:game:g1:${tab}`), tab);
+      expectWithinLimits(await click("tm:game:g1:part", [part]), part);
     },
   );
 });

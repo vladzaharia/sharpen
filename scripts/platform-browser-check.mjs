@@ -544,7 +544,7 @@ try {
       await trigger();
       const failure = page
         .getByRole("alert")
-        .filter({ hasText: "Access changed." });
+        .filter({ hasText: "Access changed" });
       await failure.locator(":focus").waitFor();
       assert.equal(
         await failure
