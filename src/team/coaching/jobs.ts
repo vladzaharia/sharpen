@@ -24,6 +24,9 @@ import { gameJerseys, visiblePlayers } from "./game-jerseys";
 import { settleIcePrints } from "./ice-prints";
 import { iceRink } from "./ice-rinks";
 import { assignedNumbers, linked } from "./identity";
+import type { NumberRow } from "./record/carry";
+import type { PathRow, Shift } from "./record/form";
+import { filmRevision, writeNumbers } from "./record/numbers";
 import {
   cachedClipCount,
   replayPartLimit,
@@ -99,6 +102,7 @@ export type Update =
       usage?: BudgetUsage;
       error?: string;
       archive?: ReplayStored;
+      numbers?: FilmNumbers;
     }
   | {
       action: "complete";
@@ -109,7 +113,15 @@ export type Update =
       cachedClips?: number;
       replay?: ReplayStored;
       receipt?: RunReceipt;
+      numbers?: FilmNumbers;
     };
+export type FilmNumbers = {
+  /** The film as it was before its record was read. */
+  revision?: string;
+  rows: NumberRow[];
+  paths?: PathRow[];
+  shifts?: Shift[];
+};
 export type Reply = {
   state: RunStatus | "missing";
   dispatch?: Dispatch;
@@ -117,17 +129,69 @@ export type Reply = {
   allowed?: boolean;
   archived?: true;
   discard?: string[];
+  revision?: string;
+  // The record handed over is kept.
+  record?: true;
 };
+
+const recorded = (j: { coverage?: string | null }) =>
+  j.coverage && JSON.parse(j.coverage)?.replay?.record
+    ? { record: true as const }
+    : {};
+
+/** The numbers go into the table, and the record stays only if they did. They do
+ * not when the film changed since it was read: somebody may have asked to be
+ * forgotten. */
+function keepNumbers(
+  sql: Sql,
+  j: Job,
+  numbers: FilmNumbers | undefined,
+  changed: boolean,
+) {
+  let written = false;
+  if (numbers && !changed)
+    try {
+      written = writeNumbers(
+        sql,
+        j.team_id,
+        `game-${j.id}`,
+        numbers.rows,
+        numbers.paths && {
+          paths: numbers.paths,
+          shifts: numbers.shifts ?? [],
+        },
+      );
+    } catch {
+      // Rows out of form cost the record, never the review.
+    }
+  if (!written)
+    sql.exec(
+      "UPDATE hone_jobs SET coverage=json_remove(coverage,'$.replay.record') WHERE id=?",
+      j.id,
+    );
+  return written ? recorded({ coverage: stored(sql, j.id) }) : {};
+}
+const stored = (sql: Sql, id: string) =>
+  sql
+    .exec<{ coverage: string | null }>(
+      "SELECT coverage FROM hone_jobs WHERE id=?",
+      id,
+    )
+    .one().coverage;
 
 // A jersey can be corrected between staging and publication. The Workshop
 // decides which clips survived and can reproduce that receipt after eviction.
 function completed(sql: Sql, j: Job, update: Update): Reply {
+  const done = {
+    state: "complete" as const,
+    ...recorded({ coverage: stored(sql, j.id) }),
+  };
   if (
     update.action !== "complete" ||
     j.level !== "own" ||
     !update.result.clips.length
   )
-    return { state: "complete" };
+    return done;
   const retained = new Set(
     sql
       .exec<{ source: string }>(
@@ -140,7 +204,7 @@ function completed(sql: Sql, j: Job, update: Update): Reply {
   const discard = update.result.clips
     .map((c) => c.id)
     .filter((source) => !retained.has(source));
-  return { state: "complete", ...(discard.length && { discard }) };
+  return { ...done, ...(discard.length && { discard }) };
 }
 
 function standalone(j: Job) {
@@ -176,7 +240,9 @@ function archivedCopy(j: Job, saved?: ReplayStored) {
       saved.parts > 0 &&
       saved.parts <= replayPartLimit &&
       typeof saved.mapped === "boolean" &&
-      (saved.master === undefined || (saved.master === true && !saved.mapped)),
+      (saved.master === undefined ||
+        (saved.master === true && !saved.mapped)) &&
+      (saved.record === undefined || (saved.record === true && saved.mapped)),
   );
   return { replayOnly: true, replay: saved };
 }
@@ -560,7 +626,7 @@ export function lifecycle(
   if (j.state !== "reserved" && j.state !== "running")
     return {
       state: j.state,
-      ...(standalone(j) && { archived: true as const }),
+      ...(standalone(j) && { archived: true as const, ...recorded(j) }),
     };
   const quote = JSON.parse(j.quote) as BudgetQuote;
   const camera = cameraJob(j);
@@ -612,6 +678,10 @@ export function lifecycle(
     return {
       state: j.state,
       allowed: update.delivery ? allowed && j.state === "running" : active,
+      ...(update.delivery &&
+        j.level === "own" && {
+          revision: filmRevision(sql, j.team_id, `game-${j.id}`),
+        }),
       ...(!update.delivery &&
         active &&
         j.state === "running" &&
@@ -673,6 +743,8 @@ export function lifecycle(
     // A valid team recording survives a missing coaching pass, separately
     // from its billing receipt. There is no completed analysis to score.
     const saved = allowed ? archivedCopy(j, update.archive) : undefined;
+    const moved =
+      update.numbers?.revision !== filmRevision(sql, j.team_id, `game-${j.id}`);
     sql.exec(
       "UPDATE hone_jobs SET state=?,coverage=?,error=?,updated=? WHERE id=?",
       state,
@@ -685,7 +757,13 @@ export function lifecycle(
       now,
       j.id,
     );
-    return { state, ...(saved && { archived: true as const }) };
+    return {
+      state,
+      ...(saved && {
+        archived: true as const,
+        ...keepNumbers(sql, j, update.numbers, moved),
+      }),
+    };
   }
   expectVideo(update.action === "complete");
   const { result } = update;
@@ -775,6 +853,8 @@ export function lifecycle(
       ? undefined
       : { done: result.reviewed, of: result.offered },
   );
+  const moved =
+    update.numbers?.revision !== filmRevision(sql, j.team_id, `game-${j.id}`);
   sql.exec(
     `UPDATE hone_jobs SET state=?,active=?,updated=?,cache=?,coverage=?,error=? WHERE id=?`,
     state,
@@ -791,6 +871,8 @@ export function lifecycle(
     state === "failed" ? failure("no_evidence") : null,
     j.id,
   );
+  // Only now is the film there for its numbers.
+  if (usable && update.replay) keepNumbers(sql, j, update.numbers, moved);
   if (usable) {
     if (quote.upgrade) {
       retainParent(sql, t.teamId, j.id, now);

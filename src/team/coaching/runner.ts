@@ -13,12 +13,23 @@ import { expectVideo, jobKey } from "./evidence";
 import { iceRink } from "./ice-rinks";
 import {
   type Dispatch,
+  type FilmNumbers,
   privateSession,
   type Reply,
   sources,
   type Ticket,
   type Update,
 } from "./jobs";
+import type { NumberRow } from "./record/carry";
+import {
+  type Head,
+  type PathRow,
+  recordKey,
+  type Shift,
+  unpackPart,
+  validHead,
+} from "./record/form";
+import { keysForRecord, transferRecord, within } from "./record/store";
 import { cachedClipCount, type ReplayManifest } from "./replay-format";
 import { type ReplayHighlight, validHighlights } from "./replay-highlights";
 import { validColor } from "./replay-print";
@@ -33,6 +44,7 @@ import {
   masterIndex,
   ready,
   startTransfer,
+  stillsWait,
   type Transfer,
   transferParts,
 } from "./replay-transfer";
@@ -73,6 +85,8 @@ type Complete = Debits & {
   stills?: unknown;
   versions?: unknown;
   evidence?: unknown;
+  record?: unknown;
+  numbers?: unknown;
 };
 type Status =
   | { state: "empty"; protocol?: number }
@@ -85,6 +99,8 @@ type Status =
       error: string;
       uncertain: boolean;
       replay?: ReplayManifest;
+      record?: unknown;
+      numbers?: unknown;
     });
 type Run = {
   ticket: Ticket;
@@ -103,6 +119,10 @@ type Run = {
   unpictured?: boolean;
   replay?: Transfer;
   master?: Transfer;
+  // The film before its record was read, and how far the record got. Without
+  // a head there is none, or it was left out.
+  revision?: string;
+  record?: { head?: Head; next: number | "done"; fails: number };
   deliveryRetries?: number;
   resultVersion?: string;
   // The evidence list first seen. A later one leaves the review as it was.
@@ -264,6 +284,7 @@ export class HoneRunner extends DurableObject<Env> {
     if (run?.admitted)
       await this.coordinator().release(this.ctx.id.toString(), null, true);
     storage.kv.delete("run");
+    storage.kv.delete("numbers");
     await storage.deleteAlarm();
   }
   private open() {
@@ -326,7 +347,17 @@ export class HoneRunner extends DurableObject<Env> {
         true,
       );
     }
-    const reply = await this.call(run, receipt);
+    // Read here and not kept in the receipt, which has little room.
+    const numbers =
+      receipt.action === "complete" || receipt.action === "failed"
+        ? await this.numbers(run)
+        : undefined;
+    const reply = await this.call(
+      run,
+      numbers && (receipt.action === "complete" || receipt.action === "failed")
+        ? { ...receipt, numbers }
+        : receipt,
+    );
     const paths = run.job ? sources(run.job) : [];
     if (reply.state !== "complete") paths.push(...run.stored);
     else if (run.job && reply.discard) {
@@ -357,7 +388,15 @@ export class HoneRunner extends DurableObject<Env> {
               ? receipt.archive
               : ready(run.replay)
             : undefined;
-      const keep = new Set(keysForReplay(prefix, kept));
+      const recorded = reply.record === true;
+      const keep = new Set(
+        keysForReplay(
+          prefix,
+          kept && { ...kept, record: recorded ? kept.record : undefined },
+        ),
+      );
+      if (!recorded && run.record?.head)
+        paths.push(...keysForRecord(prefix, run.record.head));
       if (reply.state !== "complete") {
         keep.delete(`${prefix}highlights.json`);
         keep.delete(`${prefix}stills.json`);
@@ -379,7 +418,94 @@ export class HoneRunner extends DurableObject<Env> {
     if (paths.length) await clearFilm(this.env.HONE_FILM, paths);
     this.ctx.storage.kv.put("closed", true);
     this.ctx.storage.kv.delete("run");
+    this.ctx.storage.kv.delete("numbers");
     await this.ctx.storage.deleteAlarm();
+  }
+  private async numbers(run: Run): Promise<FilmNumbers | undefined> {
+    const rows = this.ctx.storage.kv.get<NumberRow[]>("numbers");
+    if (!rows || !run.job) return;
+    const found = { revision: run.revision, rows };
+    const head = run.record?.head;
+    if (!head || !run.replay?.record) return found;
+    const prefix = archivePrefix(
+      run.job.guildId,
+      run.job.teamId,
+      run.job.id,
+      true,
+    );
+    const read = async (part: "paths" | "shifts") => {
+      const made = head.parts[part];
+      if (!made) return;
+      const file = await within<R2ObjectBody | null>(
+        this.env.HONE_FILM.get(
+          recordKey(prefix, part, made.make, 0, made.files),
+        ),
+      );
+      if (!file) throw new Error("The record lost a file");
+      return unpackPart(part, await within(file.arrayBuffer()), head);
+    };
+    try {
+      return {
+        ...found,
+        paths: (await read("paths")) as PathRow[],
+        shifts: ((await read("shifts")) ?? []) as Shift[],
+      };
+    } catch {
+      // Without its paths the Workshop takes the numbers and drops the record.
+      return found;
+    }
+  }
+  /** One step of the game's record. False while there is more to take. It can
+   * only cost the record: the replay and the review stay. */
+  private async record(
+    run: Run,
+    job: Dispatch,
+    fetch: (path: string, init?: RequestInit) => Promise<Response>,
+    result: { record?: unknown; numbers?: unknown },
+  ) {
+    const replay = run.replay;
+    if (job.level !== "own" || !replay?.published || !replay.mapped)
+      return true;
+    if (!run.record) {
+      const { numbers } = result;
+      // A value of the store holds 2 MiB.
+      if (Array.isArray(numbers) && JSON.stringify(numbers).length <= 1024 ** 2)
+        this.ctx.storage.kv.put("numbers", numbers);
+      run.record = {
+        ...(validHead(result.record) && { head: result.record }),
+        next: 0,
+        fails: 0,
+      };
+      // Before the first write, so that the files can be named afterwards.
+      this.ctx.storage.kv.put("run", run);
+    }
+    const state = run.record;
+    if (!state.head || state.next === "done") return true;
+    const prefix = archivePrefix(job.guildId, job.teamId, job.id, true);
+    try {
+      const next = await transferRecord(
+        this.env.HONE_FILM,
+        fetch,
+        prefix,
+        state.head,
+        state.next,
+      );
+      if (next === "refused") delete state.head;
+      else {
+        state.next = next;
+        state.fails = 0;
+        if (next !== "done") return false;
+        replay.record = true;
+      }
+    } catch {
+      if (++state.fails < 3) return false;
+      // What cannot be cleared now goes with the film.
+      await within(
+        clearFilm(this.env.HONE_FILM, keysForRecord(prefix, state.head)),
+      ).catch(() => {});
+      delete state.head;
+    }
+    return true;
   }
   private async progress(run: Run, job: Dispatch, container: Container) {
     const port = container.getTcpPort(8080);
@@ -626,8 +752,13 @@ export class HoneRunner extends DurableObject<Env> {
           run.replay = replay;
           this.ctx.storage.kv.put("run", run);
         }
+        const check = await this.call(run, {
+          action: "check",
+          delivery: true,
+        });
+        run.revision ??= check.revision;
         if (
-          (await this.call(run, { action: "check", delivery: true })).allowed &&
+          check.allowed &&
           !(await transferParts(
             this.env.HONE_FILM,
             fetch,
@@ -638,6 +769,8 @@ export class HoneRunner extends DurableObject<Env> {
             run.master,
           ))
         )
+          return this.next(run, 1);
+        if (!(await this.record(run, job, fetch, result)))
           return this.next(run, 1);
       }
       // Codes are lower-case words. Anything else stays out of the log.
@@ -669,7 +802,13 @@ export class HoneRunner extends DurableObject<Env> {
       // Stills and evidence are checked on their own and can never fail a review.
       new TextEncoder().encode(
         JSON.stringify(
-          { ...result, versions: undefined, evidence: undefined },
+          {
+            ...result,
+            versions: undefined,
+            evidence: undefined,
+            record: undefined,
+            numbers: undefined,
+          },
           (k, v) => (k === "stills" ? undefined : v),
         ),
       ).byteLength <= maxReceiptBytes,
@@ -825,13 +964,16 @@ export class HoneRunner extends DurableObject<Env> {
     }
     if (run.received < keep.clips.length) return this.next(run, 1);
     if (replay && keep.replay) {
-      if (!(await this.call(run, { action: "check", delivery: true })).allowed)
+      const check = await this.call(run, { action: "check", delivery: true });
+      if (!check.allowed)
         return this.finish(run, {
           action: "failed",
           uncertain: false,
           usage,
           error: "disabled",
         });
+      // As it was before the record was first read.
+      run.revision ??= check.revision;
       if (
         !(await transferParts(
           this.env.HONE_FILM,
@@ -863,6 +1005,8 @@ export class HoneRunner extends DurableObject<Env> {
         ))
       )
         return this.next(run, 1);
+      if (!(await this.record(run, job, fetch, result)))
+        return this.next(run, 1);
     }
     const cachedClips =
       job.level === "medium" &&
@@ -877,17 +1021,32 @@ export class HoneRunner extends DurableObject<Env> {
         256 * 1024 ** 2,
         "application/zip",
       );
-    const evidence = await copyEvidence(
-      this.env.HONE_FILM,
-      fetch,
-      job,
-      run.evidenceVersion === evidenceVersion ? listed : undefined,
-      (key) => {
-        if (run.stored.includes(key)) return;
-        run.stored.push(key);
-        this.ctx.storage.kv.put("run", run);
-      },
-    );
+    // A bucket that hangs must not hold back the review.
+    let late = false;
+    const evidence = await within(
+      copyEvidence(
+        this.env.HONE_FILM,
+        fetch,
+        job,
+        run.evidenceVersion === evidenceVersion ? listed : undefined,
+        (key) => {
+          // Nothing more is written after the wait, and the run is not saved again.
+          if (late) throw new Error("Too late");
+          if (run.stored.includes(key)) return;
+          run.stored.push(key);
+          this.ctx.storage.kv.put("run", run);
+        },
+      ),
+      AbortSignal.timeout(2 * stillsWait),
+    ).catch(() => {
+      late = true;
+      return {
+        evidence: "missing" as const,
+        files: 0,
+        bytes: 0,
+        digest: null,
+      };
+    });
     if (evidence.evidence !== "stored") {
       const prefix = evidencePrefix(
         job.guildId,
@@ -917,7 +1076,13 @@ export class HoneRunner extends DurableObject<Env> {
       },
       cache: cachedClips > 0,
       ...(cachedClips && { cachedClips }),
-      ...(replay && { replay: { parts: replay.parts, mapped: replay.mapped } }),
+      ...(replay && {
+        replay: {
+          parts: replay.parts,
+          mapped: replay.mapped,
+          ...(replay.record && { record: true as const }),
+        },
+      }),
       ...(replay?.ice && { ice: replay.ice }),
       ...(replay?.iceConflicts && { iceConflicts: replay.iceConflicts }),
       result: {
