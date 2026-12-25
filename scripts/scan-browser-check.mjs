@@ -515,7 +515,7 @@ try {
   );
   await page.keyboard.press("/");
   await search.fill("Kim");
-  await manual.getByText("No players found").waitFor();
+  await manual.getByText("No players match").waitFor();
   resume = Promise.withResolvers();
   const pending = page.waitForRequest("**/api/profile?*");
   await page.clock.setSystemTime(active * 1000);

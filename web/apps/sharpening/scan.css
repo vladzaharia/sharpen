@@ -264,21 +264,6 @@
   }
 
   /* Finding a player */
-  .grind-scan__find form {
-    position: relative;
-  }
-  .grind-scan__find form svg {
-    position: absolute;
-    inset: 50% auto auto 14px;
-    translate: 0 -50%;
-    inline-size: 22px;
-    pointer-events: none;
-  }
-  .grind-scan__find input {
-    inline-size: 100%;
-    min-block-size: 52px;
-    padding-inline: 46px 12px;
-  }
   .grind-scan__find ul {
     margin: 10px 0 0;
     padding: 0;
@@ -502,5 +487,18 @@
   .grind-scan .ui-actions-row__item[aria-pressed="true"] {
     background: var(--accent);
     color: var(--on-accent);
+  }
+}
+
+@layer screens {
+  /* Beside the page the picture and its words keep one left edge, and the aim stands clear of the cut. */
+  @media (min-width: 1100px) {
+    .grind-scan__cam {
+      --at: 52%;
+    }
+    .grind-scan__said p,
+    .grind-scan__ran .grind-scan__cut {
+      text-align: start;
+    }
   }
 }
