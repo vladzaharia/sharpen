@@ -9,6 +9,7 @@ import {
 } from "../../../../src/team/coaching/topics";
 import { Meeting, Opponent } from "../prep-scout";
 import { Ticks } from "../prep-ticks";
+import { Cues } from "../prep-verdict";
 import { Match } from "../prep-versus";
 import { verdicts, whatToDo } from "../prep-words";
 import { ReviewSurface } from "./index";
@@ -131,30 +132,30 @@ describe("Game prep repairs", () => {
     );
     expect(html).toContain('src="/club.png"');
   });
-  it("gives no verdict for the same share as the game before", () => {
+  it("sets the count of the game before beside this one, without a sign", () => {
     const surface = build(["scout1"]);
-    const before = (key: Metric, hits: number) => {
-      const found = sample(key, "old");
-      return {
-        ...found,
-        hits,
-        games: found.games.map((g) => ({ ...g, hits, at: g.at - 86400 })),
-      };
-    };
-    surface.data.evidence.team = [before("press2", 2)];
-    const now = (hits: number) =>
-      verdicts(
-        surface.data as unknown as Surface["data"],
-        undefined,
-        game as unknown as Parameters<typeof verdicts>[2],
-        [
-          {
-            finding: { ...sample("press2"), hits },
-            subject: { kind: "matchup", id: "s" },
-          },
-        ],
-      )[0]?.better;
-    expect([now(1), now(2), now(3)]).toEqual([false, undefined, true]);
+    const old = sample("press2", "old");
+    surface.data.evidence.team = [
+      {
+        ...old,
+        hits: 1,
+        games: old.games.map((g) => ({ ...g, hits: 1, at: g.at - 86400 })),
+      },
+    ];
+    const found = verdicts(
+      surface.data as unknown as Surface["data"],
+      undefined,
+      game as unknown as Parameters<typeof verdicts>[2],
+      [
+        {
+          finding: { ...sample("press2"), hits: 3 },
+          subject: { kind: "matchup", id: "s" },
+        },
+      ],
+    );
+    const html = render(<Cues verdicts={found} choose={() => {}} />);
+    expect(html).toMatch(/3 of \d+<small>Before 1 of \d+<\/small>/);
+    expect(html).not.toMatch(/<svg|<s>|Better|Work on it/);
   });
 });
 

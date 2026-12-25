@@ -1,6 +1,6 @@
 // Training's first screen for a player: one drill to work on, and everything
 // else behind "More training", or "More from Hone+".
-import { counted, REVIEW_ROSTER_MATCH, REVIEWS } from "../../copy";
+import { counted, PRIVACY, REVIEW_ROSTER_MATCH, REVIEWS } from "../../copy";
 import {
   type Button,
   type Buttons,
@@ -15,6 +15,9 @@ import {
 import { answerTo, idOf, local } from "../../discord/views/private";
 import { escapeMarkdown, linkEmoji } from "../../discord-layout";
 import { componentEmoji, textEmoji } from "../../emojis";
+import { InputError } from "../../errors";
+import { rankRoles } from "../../team/card";
+import { gameWho } from "../../team/games";
 import {
   byBasics,
   drills,
@@ -31,6 +34,7 @@ import { sessionMenu } from "./discord-plan";
 import { latestClips, reviewButton } from "./discord-review";
 import { currentFocus } from "./focus-cues";
 import { clipSources } from "./practice-reads";
+import { privacyReader } from "./privacy";
 
 /** What "More training" may open, by the action that answers it. */
 export const MORE = [
@@ -224,6 +228,21 @@ function plusMore(c: Training) {
   ];
 }
 
+/** The way to the Hone+ privacy text, for those the page's own address answers. */
+function privacyWay(c: Training) {
+  const { core, access, actor } = c.context;
+  const { sql } = core.storage;
+  try {
+    privacyReader(sql, gameWho(sql, rankRoles(core), access, actor), "player");
+  } catch (error) {
+    if (error instanceof InputError) return [];
+    throw error;
+  }
+  const way = c.open(PRIVACY, "privacy") as { url: string };
+  const emoji = componentEmoji(linkEmoji(way.url));
+  return [row([{ ...way, emoji }] as unknown as Buttons)];
+}
+
 /**
  * One drill and what opens around it. With Hone+ the home shows the review
  * first, and "drills" is the view below it with everything about drills.
@@ -323,6 +342,7 @@ export function home(
         ]
       : []),
     ...(extra.length ? [row(extra as unknown as Buttons)] : []),
+    ...(plusHome ? privacyWay(c) : []),
   ];
   const tab = hasPlus ? "hone" : "training";
   const ways: Buttons = drillsView

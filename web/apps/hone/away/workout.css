@@ -342,7 +342,8 @@
     white-space: nowrap;
   }
   .hone-workout__dial input {
-    inline-size: 3ch;
+    /* "14.5" and "102.5" stand whole. */
+    inline-size: 4.5ch;
     min-inline-size: 0;
     min-block-size: 44px;
     padding: 0;
@@ -357,6 +358,14 @@
   .hone-workout__dial input::placeholder {
     color: inherit;
     opacity: 1;
+  }
+  @supports (field-sizing: content) {
+    .hone-workout__dial input {
+      field-sizing: content;
+      inline-size: auto;
+      min-inline-size: 3ch;
+      max-inline-size: 6ch;
+    }
   }
 
   .hone-workout__main {

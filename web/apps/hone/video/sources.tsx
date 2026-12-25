@@ -1,20 +1,7 @@
-import {
-  Button,
-  Field,
-  FileInput,
-  Switch,
-  TextField,
-} from "../../../../packages/ui/src";
+import { Button, Field, FileInput, Switch } from "../../../../packages/ui/src";
 import type { Angle } from "../../../../src/team/coaching/topics";
-import type { VideoOptions } from "../../../../src/team/coaching/video-api";
 import { maxBytes, maxFeeds } from "./media";
-import {
-  type Draft,
-  type Edit,
-  liveBarn,
-  type Target,
-  withSources,
-} from "./model";
+import { type Draft, type Edit, withSources } from "./model";
 
 export function Files({
   angle,
@@ -120,76 +107,5 @@ export function Files({
         }
       </FileInput>
     </div>
-  );
-}
-
-export function Sources({
-  options,
-  target,
-  draft,
-  edit,
-  batch,
-}: {
-  options: VideoOptions;
-  target: Target;
-  draft: Draft;
-  edit: Edit;
-  batch: boolean;
-}) {
-  const r = draft.recording;
-  return (
-    <section className="hv-stack hv-rule">
-      {options.livebarn &&
-        (options.upload && !batch ? (
-          <Switch
-            label="LiveBarn"
-            checked={!!r}
-            onCheckedChange={(enabled) =>
-              edit({
-                recording: enabled ? liveBarn(target) : undefined,
-                recordingChosen: true,
-              })
-            }
-          />
-        ) : (
-          <h3>LiveBarn</h3>
-        ))}
-      {options.livebarn && r && (
-        <div className="hv-pair">
-          <TextField
-            label="Venue"
-            maxLength={120}
-            required
-            value={r.venue}
-            onChange={(e) =>
-              edit({
-                recording: { ...r, venue: e.currentTarget.value },
-                recordingChosen: true,
-              })
-            }
-          />
-          <TextField
-            label="Sheet"
-            maxLength={120}
-            required
-            value={r.surface}
-            onChange={(e) =>
-              edit({
-                recording: { ...r, surface: e.currentTarget.value },
-                recordingChosen: true,
-              })
-            }
-          />
-        </div>
-      )}
-      {options.upload && !batch && (
-        <>
-          <Files angle="rink" draft={draft} edit={edit} />
-          {target.game && target.game.kind !== "scrimmage" && (
-            <Files angle="goalie" draft={draft} edit={edit} />
-          )}
-        </>
-      )}
-    </section>
   );
 }

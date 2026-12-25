@@ -1,4 +1,11 @@
-import { counted, TRAINING_TITLES } from "../../copy";
+import {
+  counted,
+  DONE_TODAY,
+  NEXT_STEP,
+  PICK_STEP,
+  SUGGESTED_STEP,
+  TRAINING_TITLES,
+} from "../../copy";
 import { dayLabel } from "../../core/game-clock";
 import { pick, press } from "../../discord/parts";
 import { escapeMarkdown } from "../../discord-layout";
@@ -6,7 +13,6 @@ import type { MessageRows } from "../../protocol";
 import { exercise } from "../../training/away/session";
 import { previewDrill } from "../../training/practice";
 import { relatedSkill, skills, stages } from "../../training/skills";
-import { development } from "./development";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import { recordingFocus, scrimmageCoaching } from "./discord-focus";
 import { drillLinks, observation } from "./discord-game";
@@ -24,51 +30,62 @@ import {
   trainingPosition,
 } from "./practice-reads";
 import { comparisonGames, count, sampleLabel } from "./reads";
+import { stepCard } from "./step-card";
 import { topics } from "./topics";
 
 /** The https address of a link to the site. */
 const address = (link: object) => (link as { url: string }).url;
 
+const SUGGESTED = "suggested";
+
 function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
   check(!c.staff && c.data.hone && c.data.plus);
-  const path = development(c.practice, role);
-  check(path);
-  const { skill, options, steps, step, count, watch, next } = path;
-  const drill = previewDrill(step.i, step);
-  check(drill);
+  const card = stepCard({ ...c.data, practice: c.practice }, role);
+  check(card);
+  const { step, x, drill, detail, line, suggested, groups } = card;
+  const move = exercise(card.exercise.id);
+  const all = relatedSkill(drill.i, role === "goalie");
+  const done = (on: boolean) => (on ? `, ${DONE_TODAY.toLowerCase()}` : "");
   return panel(c, {
-    title: skill.title,
+    title: step.name,
     lines: [
       empty
         ? role === "goalie"
           ? "No goalie footage reviewed"
           : "No observations yet"
         : "",
-      `**${drill.title}**, ${counted(drill.minutes, "minute")}, ${drill.players}`,
-      skill.cue,
-      drill.target,
-      `**What to watch for** ${watch}`,
-      `${count} of ${steps.length} drills practiced`,
+      `**${NEXT_STEP}** ${line}`,
+      step.cue,
+      step.question,
+      `**${x.title}**, ${counted(x.minutes, "minute")}, ${x.players}${done(drill.done)}`,
+      move ? `**${move.title}**${done(card.exercise.done)}` : "",
     ],
     body: [
       pick(
         c.id("goal", c.stamp(role)),
-        "Skill to build",
-        options.map((o) => ({ label: o.skill.title, value: o.skill.id })),
-        skill.id,
+        PICK_STEP,
+        [
+          {
+            label: SUGGESTED_STEP,
+            value: SUGGESTED,
+            note: suggested?.name,
+          },
+          ...groups
+            .flatMap(({ steps }) => steps)
+            .map((s) => ({ label: s.name, value: s.id, note: s.cue })),
+        ],
+        card.why ? step.id : SUGGESTED,
       ),
       some(
         press(
           "opendrill",
           c.id(
             "drill",
-            `${step.i}.${step.detail}_${role === "goalie" ? "n" : "k"}`,
+            `${drill.i}.${detail}_${role === "goalie" ? "n" : "k"}`,
           ),
         ),
-        count === steps.length &&
-          press("nextskill", c.id("goal", c.stamp(`${role}.${next.id}`))),
-        press("alldrills", c.id("skill", skill.id)),
-        press("trainaway", c.id("away-show", skill.away)),
+        all && press("alldrills", c.id("skill", all.id)),
+        press("trainaway", c.id("away-show", card.exercise.id)),
       ),
       some(...(empty && role === c.practice.position ? c.switchReviews() : [])),
     ],
@@ -362,15 +379,13 @@ export function learnAction(c: Training, action: string) {
       check(c.arg === "goalie" || c.arg === "skater");
       return skillPlan(c, c.arg);
     case "goal": {
-      const [, position, next] = c.arg.split(".");
-      const skill = next ?? c.value;
+      const [, position] = c.arg.split(".");
+      const { value } = c;
       check(
-        !c.staff && skill && (position === "goalie" || position === "skater"),
+        !c.staff && value && (position === "goalie" || position === "skater"),
       );
-      c.change(
-        { op: "goal", position, skill },
-        c.stamp(next ? `${position}.${next}` : position),
-      );
+      const skill = value === SUGGESTED ? "" : value;
+      c.change({ op: "goal", position, skill }, c.stamp(position));
       return skillPlan(c, position);
     }
     case "skills":

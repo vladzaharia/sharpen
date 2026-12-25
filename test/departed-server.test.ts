@@ -154,9 +154,13 @@ describe("the directory and a server the bot has left", () => {
   beforeEach(async () => {
     const answer = outbound.getMockImplementation();
     outbound.mockImplementation(async (input, init) =>
-      String(input).includes("/users/@me/guilds")
-        ? Response.json(listed.map((id) => ({ id, name: "Club", icon: null })))
-        : (answer?.(input, init) ?? Response.json([])),
+      String(input).endsWith("/applications/@me")
+        ? Response.json({ id: "100000000000000001" })
+        : String(input).includes("/users/@me/guilds")
+          ? Response.json(
+              listed.map((id) => ({ id, name: "Club", icon: null })),
+            )
+          : (answer?.(input, init) ?? Response.json([])),
     );
     listed = [guildId, other];
     await pass();
