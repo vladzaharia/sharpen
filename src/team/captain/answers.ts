@@ -49,7 +49,16 @@ import { rulebooksOn } from "../rules/books/team";
 import { seasonKey } from "../rules/resolve";
 import { boundSets, listRules, rulesReady } from "../rules/store";
 import { benchCount } from "../waitlist";
-import { allowed, gid, isOpen, nowSeconds, partView, show, when } from "./part";
+import {
+  allowed,
+  gid,
+  isOpen,
+  namesIn,
+  nowSeconds,
+  partView,
+  show,
+  when,
+} from "./part";
 
 /** A row of the list under the roll that only the waitlist and the maximum need. */
 export type Seats = (context: TeamContext, game: CardGame) => Part | undefined;
@@ -69,8 +78,7 @@ function read(context: TeamContext, game: CardGame) {
   const sql = context.core.storage.sql;
   const rows = answersFor(sql, game.id);
   const members = teamMemberIds(sql, game.team_id);
-  const named = people(sql, game.team_id);
-  const who = (id: string) => name(named.get(id)?.name ?? "Player");
+  const { plain: label, written: who } = namesIn(sql, game.team_id);
   const suspended = suspendedAmong(sql, game.id, [
     ...members,
     ...rows.map((r) => r.person_id),
@@ -87,6 +95,7 @@ function read(context: TeamContext, game: CardGame) {
     rows,
     members,
     who,
+    label,
     suspended,
     status,
     in: of("in").filter((id) => !waits(id)),
@@ -135,7 +144,7 @@ function answerForPick(
     .sort(
       (a, b) =>
         RANK[roll.status(a)] - RANK[roll.status(b)] ||
-        roll.who(a).localeCompare(roll.who(b)),
+        roll.label(a).localeCompare(roll.label(b)),
     );
   const start = from < pickable.length ? from : 0;
   const next = start + NAMES < pickable.length ? start + NAMES : 0;
@@ -159,7 +168,7 @@ function answerForPick(
           gid(game.id, "for"),
           captainWords.answerFor,
           pickable.slice(start, start + NAMES).map((id) => ({
-            label: roll.who(id),
+            label: roll.label(id),
             value: id,
             note:
               roll.status(id) === "none"
@@ -340,16 +349,16 @@ function askAnyway(
   context: TeamContext,
   game: CardGame,
   personId: string,
-  who: string,
   kind: string,
   { changed = false, late = false } = {},
 ) {
+  const { plain, written } = namesIn(context.core.storage.sql, game.team_id);
   return show(
     context,
     partView(context, game, "roll", {
       body: [
         text(
-          `### ${changed ? captainWords.changed : captainWords.ask(who, kind)}`,
+          `### ${changed ? captainWords.changed : captainWords.ask(written(personId), kind)}`,
         ),
         text(fact("elig_roster", "", captainWords.forfeit)),
         row([
@@ -357,12 +366,12 @@ function askAnyway(
             "markin",
             gid(game.id, `${late ? "late" : "in"}-anyway:${personId}`),
             {
-              label: captainWords.markIn(who),
+              label: captainWords.markIn(plain(personId)),
               look: "main",
             },
           ),
           press("leaveout", gid(game.id, "back"), {
-            label: captainWords.leaveOut(who),
+            label: captainWords.leaveOut(plain(personId)),
           }),
           ...ruleLink(context.core.storage.sql, game.id, kind),
         ] as unknown as Parameters<typeof row>[0]),
@@ -381,10 +390,7 @@ export const answerFor =
       const checked = allowed(context, target.subject);
       if ("error" in checked) return checked.error;
       const { game, seat } = checked;
-      const who = name(
-        people(core.storage.sql, game.team_id).get(target.arg ?? "")?.name ??
-          "Player",
-      );
+      const who = namesIn(core.storage.sql, game.team_id).written;
       const key = anywayKey(game.id, context.actor.id, target.arg ?? "");
       // Off the league's list stops nothing, so it is asked here and nowhere else.
       const person = target.arg ?? "";
@@ -400,9 +406,7 @@ export const answerFor =
           issues.some((one) => one.kind === "not-on-roster") &&
           !issues.some((one) => one.kind === "suspended")
         )
-          return askAnyway(context, game, person, who, "not-on-roster", {
-            late,
-          });
+          return askAnyway(context, game, person, "not-on-roster", { late });
       }
       try {
         const shown = anyway ? core.storage.kv.get<string>(key) : undefined;
@@ -418,7 +422,7 @@ export const answerFor =
           rollView(context, game, {
             seats,
             done: captainWords.answered(
-              who,
+              who(target.arg ?? ""),
               result.changed,
               late ? captainWords.late : ANSWER_WORDS[status],
               when(game),
@@ -432,7 +436,6 @@ export const answerFor =
             context,
             game,
             target.arg ?? "",
-            who,
             error.issues[0]?.kind ?? "suspended",
             { changed: error.stale, late },
           );

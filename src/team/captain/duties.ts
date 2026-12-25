@@ -5,7 +5,7 @@ import { runMutation } from "../../core/ledger";
 import { fact, pick, text } from "../../discord/parts";
 import { InputError } from "../../errors";
 import type { Message } from "../../protocol";
-import { type CardGame, people } from "../card";
+import type { CardGame } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
 import {
   DUTIES,
@@ -21,6 +21,7 @@ import {
   allowed,
   gid,
   isOpen,
+  namesIn,
   nowSeconds,
   partView,
   picked,
@@ -38,16 +39,15 @@ export function dutiesView(
   { focus, done, mark }: { focus?: Duty; done?: string; mark?: "denied" } = {},
 ): Message {
   const sql = context.core.storage.sql;
-  const named = people(sql, game.team_id);
-  const name = (id: string) => named.get(id)?.name ?? "Player";
+  const { plain: name, written } = namesIn(sql, game.team_id);
   const on = dutiesOn(sql, game.team_id);
   const skipped = skippedDuties(sql, game.id);
   const held = new Map(
     gameDuties(sql, game.id).map((row) => [row.duty, row.personId]),
   );
-  const holder = (duty: Duty) => {
+  const holder = (duty: Duty, say = name) => {
     const id = held.get(duty);
-    return id ? name(id) : skipped.includes(duty) ? DUTY_SKIPPED : "open";
+    return id ? say(id) : skipped.includes(duty) ? DUTY_SKIPPED : "open";
   };
   const open = on.find((duty) => !held.get(duty) && !skipped.includes(duty));
   const shown = focus && on.includes(focus) ? focus : open;
@@ -113,7 +113,9 @@ export function dutiesView(
       text(`### ${head}`),
       text(
         on
-          .map((duty) => fact(`duty_${duty}`, DUTY_NAMES[duty], holder(duty)))
+          .map((duty) =>
+            fact(`duty_${duty}`, DUTY_NAMES[duty], holder(duty, written)),
+          )
           .join("\n"),
       ),
       ...picks,

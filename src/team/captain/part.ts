@@ -1,12 +1,13 @@
 /** One game to its Captain: who may, the parts in the list below it, and the private view they share. */
 
 import { CA_ONLY, WRITE_REFUSAL } from "../../copy";
-import { pick, view } from "../../discord/parts";
+import { cut, pick, view } from "../../discord/parts";
 import { says } from "../../discord/refusals";
 import { under } from "../../discord/views/private";
+import { escapeMarkdown } from "../../discord-layout";
 import { privateMessage, privateReply } from "../../discord-ui";
 import type { Message } from "../../protocol";
-import { type CardGame, GAME_SQL, rankRoles } from "../card";
+import { type CardGame, GAME_SQL, people, rankRoles } from "../card";
 import type { TeamContext } from "../discord";
 import { refusalRows } from "../dm";
 import { dutiesOn } from "../duties";
@@ -40,6 +41,17 @@ export const isOpen = (game: CardGame, now: number) =>
   game.status === "scheduled" && now < game.starts_at;
 export const when = (game: CardGame) =>
   dayClock(game.starts_at, game.time_zone);
+
+/**
+ * A team's names, short: `plain` for button labels, list options and form titles, which show what they are
+ * given; `written` where Discord reads markdown.
+ */
+export function namesIn(sql: SqlStorage, teamId: string) {
+  const rows = people(sql, teamId);
+  const plain = (id: string | null) =>
+    cut((id && rows.get(id)?.name) || "Player");
+  return { plain, written: (id: string | null) => escapeMarkdown(plain(id)) };
+}
 
 export const gid = (gameId: string, action: string) => {
   const id = `tm:game:${gameId}:${action}`;
