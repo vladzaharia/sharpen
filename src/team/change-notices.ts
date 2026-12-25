@@ -5,6 +5,7 @@
  * the move.
  */
 import { Temporal } from "@js-temporal/polyfill";
+import { clock } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { DiscordError, discordRequest } from "../discord";
 import { press, sentence } from "../discord/parts";
@@ -237,14 +238,10 @@ export function movedUnderThumb(
       ],
     });
   const word = { in: "in", maybe: "maybe", out: "out" }[answered];
-  const clockWords = (at: number) =>
-    Temporal.Instant.fromEpochMilliseconds(at * 1000)
-      .toZonedDateTimeISO(game.time_zone)
-      .toLocaleString("en-US", { hour: "numeric", minute: "2-digit" });
   const day = gameWords(game).split(" ")[0];
   return sentence({
     mark: `answer_${answered}`,
-    say: `You are ${word} for ${clockWords(game.starts_at)}. ${day} was ${clockWords(was ?? game.starts_at)} until now`,
+    say: `You are ${word} for ${clock(game.starts_at, game.time_zone)}. ${day} was ${clock(was ?? game.starts_at, game.time_zone)} until now`,
     note: `You are ${word} until you say otherwise`,
     buttons: [
       [
