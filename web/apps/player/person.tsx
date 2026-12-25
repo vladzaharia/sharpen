@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, Shirt } from "lucide-react";
+import { ChevronDown, MessageSquare, Shirt } from "lucide-react";
 import { useRef, useState } from "react";
-import { Failure, Sweater } from "../../../packages/ui/src";
+import { Button, Failure, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Poster } from "../../../packages/ui/src/poster";
+import { toast } from "../../../packages/ui/src/toast";
+import { MESSAGE_TEAMMATE } from "../../../src/copy";
+import { nativeClient } from "../../../src/core/native-client";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { ApiError } from "../../client";
+import { ApiError, embedded, openOutside } from "../../client";
 import { Art, Foot, Scrub, ScrubWaits, Sums } from "../../parts/season/card";
 import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
 import { lookOf } from "../../parts/season/look";
@@ -21,8 +24,14 @@ import {
 import { playerPaths } from "../../routes";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Styles } from "../../shell/styles";
-import { type PlayerProfile, personQuery, type Read } from "./api";
+import {
+  askToMessage,
+  type PlayerProfile,
+  personQuery,
+  type Read,
+} from "./api";
 import { usePlayerIdentity } from "./app";
+import { useNeedsSignal } from "./next/signal";
 import styles from "./person.css?url";
 import { SeasonFrame } from "./season-frame";
 import { useSeasonPlace } from "./season-read";
@@ -142,6 +151,13 @@ function Ready({
       />
     </div>
   ) : null;
+  const message = person.messageable && (
+    <MessageButton
+      key={person.personId}
+      guild={guild}
+      person={person.personId}
+    />
+  );
   const sweater = useRef<HTMLDivElement>(null);
   useArrival(sweater, person.personId);
   return (
@@ -188,8 +204,9 @@ function Ready({
         }
         beside={
           line &&
-          (together || games.length || block ? (
+          (message || together || games.length || block ? (
             <>
+              {message}
               {together && (
                 <NextRow
                   name={togetherWords(together.game.kind)}
@@ -257,6 +274,7 @@ function Ready({
             <Sweater number={numeral} name={person.name} colors={look.dark} />
             <Poster as="h2" lines={[person.name]} cap={0.16} />
             <div className="stride-season__stand">
+              {message}
               {together && (
                 <NextRow
                   name={togetherWords(together.game.kind)}
@@ -279,6 +297,50 @@ function Ready({
         />
       )}
     </>
+  );
+}
+
+/** Opens Discord's own direct message. A refusal takes the button away and says nothing. */
+function MessageButton({ guild, person }: { guild: string; person: string }) {
+  const offline = useNeedsSignal(MESSAGE_TEAMMATE);
+  const [gone, setGone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (gone || offline) return null;
+  const press = async () => {
+    setBusy(true);
+    const native = !!nativeClient(navigator.userAgent);
+    /* A browser lets a tab open only during the press itself, so it opens before the answer. */
+    const tab = embedded || native ? null : window.open("", "_blank");
+    if (tab) tab.opener = null;
+    try {
+      const { discordId } = await askToMessage(guild, person);
+      if (!discordId) {
+        tab?.close();
+        return setGone(true);
+      }
+      const url = `https://discord.com/users/${discordId}`;
+      if (embedded) await openOutside(url);
+      else if (tab) tab.location.replace(url);
+      /* The apps hand this to Discord when it is installed, else to the browser. */ else
+        location.assign(url);
+    } catch (error) {
+      tab?.close();
+      toast((error as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button
+      variant="primary"
+      size="big"
+      wide
+      disabled={busy}
+      onClick={() => void press()}
+    >
+      <MessageSquare aria-hidden />
+      {MESSAGE_TEAMMATE}
+    </Button>
   );
 }
 
