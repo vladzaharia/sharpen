@@ -189,7 +189,7 @@ export async function run(h, size) {
     );
     await page.goto(`${url("/team/games")}&team=t1`);
     const failurePanel = page.locator(".failure");
-    await failurePanel.getByText("Couldn’t load games.").waitFor();
+    await failurePanel.getByText("Couldn’t load games").waitFor();
     await noOverflow(t, "games unavailable");
     await shot(t, "scope-games-unavailable");
     failure = "";

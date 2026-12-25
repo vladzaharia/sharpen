@@ -2,12 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
+import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { accessRefused } from "../../../query-client";
 import type { Search } from "../../../router";
 import { useSessionClock } from "../../../session-clock";
 import { Button, Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
-import { scopedSearch } from "../../../workspace";
+import { scopedSearch, useWorkspace } from "../../../workspace";
 import { calendarDay, calendarRange } from "../../calendar/dates";
 import { useCalendarIce } from "../../calendar/ice";
 import type { CalendarItem } from "../../calendar/model";
@@ -26,6 +27,49 @@ import { useOnline, type ViewProps } from "../gameday";
 export const title = "Calendar";
 
 type Layer = "add" | { kind: "edit" | "cancel"; id: string };
+const NO_ICE = { items: [], types: [], arenas: [], regions: [] };
+
+/** The calendar before a team could be read: its head and its week, and what failed. */
+export function CalendarUnread({ retry }: { retry(): void }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const now = useSessionClock([]);
+  return (
+    <Staff value>
+      <Calendar
+        guild={guild}
+        search={search}
+        range={calendarRange(search, calendarDay(now, DEFAULT_TIMEZONE))}
+        timeZone={DEFAULT_TIMEZONE}
+        now={now}
+        teamId={search.team}
+        teams={[]}
+        items={[]}
+        ice={NO_ICE}
+        onChange={(selection, team = search.team) =>
+          void navigate({
+            to: "/apps/gameday/team/$view",
+            params: { view: "calendar" },
+            search: scopedSearch(search, guild, { ...selection, team }),
+            resetScroll: false,
+          })
+        }
+        unavailable
+        notice={<Failure what="games" retry={retry} />}
+        actions={<Add disabled />}
+      />
+    </Staff>
+  );
+}
+
+const Add = (props: { disabled: boolean; onClick?(): void }) => (
+  <Button variant="primary" {...props}>
+    <Plus size={20} aria-hidden />
+    <span className="calendar-schedule__add-word">Add</span>
+  </Button>
+);
+
 export default function RallyCalendar({ team, today, guild }: ViewProps) {
   const online = useOnline();
   const search = useSearch({ strict: false });
@@ -130,31 +174,16 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
               <>
                 {gameError && (
                   <Failure
-                    error={
-                      denied && games.error
-                        ? games.error
-                        : new Error(
-                            online
-                              ? "Couldn’t load games."
-                              : "Games unavailable offline.",
-                          )
-                    }
+                    {...(denied && games.error
+                      ? { error: games.error }
+                      : { what: "games" })}
                     retry={() => void games.refetch()}
                   />
                 )}
                 {events.failure}
               </>
             }
-            actions={
-              <Button
-                variant="primary"
-                disabled={denied}
-                onClick={() => setLayer("add")}
-              >
-                <Plus size={20} aria-hidden />
-                <span className="calendar-schedule__add-word">Add</span>
-              </Button>
-            }
+            actions={<Add disabled={denied} onClick={() => setLayer("add")} />}
           />
         </PracticeTeam>
       </Staff>
