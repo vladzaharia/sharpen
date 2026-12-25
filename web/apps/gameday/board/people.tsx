@@ -294,7 +294,12 @@ export function LineupPeople({
               ["issues", ISSUES_LABEL],
             ] as [Chip, string][]
           )
-            .filter(([value]) => value !== "issues" || count(value))
+            .filter(
+              ([value]) =>
+                value === "in" ||
+                value === chip ||
+                (value === "issues" ? count(value) : count(value) !== 0),
+            )
             .map(([value, label]) => ({
               value,
               label,

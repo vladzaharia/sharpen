@@ -53,6 +53,7 @@
   .rally-board__game {
     display: grid;
     justify-items: end;
+    inline-size: 100%;
     gap: 2px;
     min-block-size: 44px;
     color: inherit;
@@ -62,9 +63,12 @@
     inline-size: var(--crest);
     block-size: var(--crest);
   }
+  /* The clock is the measure: a long name is cut to it and never pushes the column. */
   .rally-board__game > b {
-    max-inline-size: 8em;
+    inline-size: 0;
+    min-inline-size: 100%;
     overflow: hidden;
+    text-align: end;
     font: 800 var(--t-small) / 1.2 var(--heading);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -556,6 +560,9 @@
   .rally-board__bar:has(> .rally-board__inbar) {
     flex-wrap: nowrap;
   }
+  .rally-board__inbar + .rally-board__to {
+    margin-inline-end: 8px;
+  }
   .rally-board__bar:has(> .rally-board__inbar) > .button--primary {
     flex: none;
     padding-inline: 22px;
@@ -626,6 +633,10 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
+  }
+  .rally-board__method {
+    display: grid;
+    gap: 8px;
   }
   .rally-board__alerts {
     display: grid;
@@ -802,6 +813,10 @@
     .rally-board__when {
       --crest: 48px;
       font-size: min(2.75rem, 52px);
+    }
+    /* The logo and the time stand clear of the ice; the link still says the name. */
+    .rally-board__game > b {
+      display: none;
     }
     .rally-board__ice .ui-iced__who {
       padding: 3px 9px;

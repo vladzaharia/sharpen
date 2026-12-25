@@ -104,7 +104,9 @@
   .more-actions--row {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     > .button {
-      padding-inline: 4px;
+      padding-inline: 2px;
+      font-size: var(--t-small);
+      white-space: nowrap;
     }
   }
   .more-actions__foot {
