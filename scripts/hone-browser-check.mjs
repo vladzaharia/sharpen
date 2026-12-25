@@ -26,12 +26,15 @@ import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
 import {
+  addExercise,
   drillLibrary,
   drillRow,
   filmPlace,
   hubHeading,
+  inMore,
   libraryRow,
   openDoor,
+  setDone,
   visitHone,
   workoutsPlace,
 } from "./hone-menu.mjs";
@@ -1773,28 +1776,21 @@ async function checkHealth(platform, staff) {
     assert.deepEqual(session.pauses, []);
     await visitHone(page, "TrainAway Training");
     await button(page, "Start empty").click();
-    await button(page, "Add exercise").click();
-    const picker = page.getByRole("dialog", {
-      name: "Add exercise",
-      exact: true,
-    });
-    await picker.getByRole("searchbox").fill("Bodyweight squat");
-    await picker
-      .getByRole("button", { name: "Bodyweight squat", exact: true })
-      .click();
-    await button(page, "Complete set 1 · Bodyweight squat").click();
+    await addExercise(page, "Bodyweight squat");
+    await setDone(page, 1, "Bodyweight squat");
     await context.clock.fastForward("02:00");
-    await button(page, "Pause").click();
+    await inMore(page, "Pause workout");
     await button(page, "Resume").waitFor();
     await context.clock.fastForward("00:45");
     await button(page, "Resume").click();
-    await button(page, "Pause").waitFor();
+    await button(page, "Resume").waitFor({ state: "detached" });
     await context.clock.fastForward("01:25");
-    await button(page, "Finish workout").click();
+    await inMore(page, "Finish workout");
     await page
       .getByRole("dialog", { name: "Finish early?" })
       .getByRole("button", { name: "Finish workout" })
       .click();
+    await button(page, "Done").click();
     await page
       .getByRole("list", { name: "Workouts" })
       .getByRole("button", { name: /My workout/ })
