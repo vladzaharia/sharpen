@@ -23,7 +23,7 @@ type PartName = str  # A name in PARTS.
 type XY = list[float]
 # Seconds, and the spots of the map. No spots where the film has no map.
 type Look = tuple[float, list[list[int | None]] | None]
-# A part's files by minute. A part with one file has it at 0.
+# A part's files by minute, one file at 0. Objects on purpose: ask open_record.
 type Loaded = Mapping[PartName, Mapping[int, object]]
 
 Made = TypedDict("Made", {"make": str, "of": dict[str, str], "from": dict[str, str], "files": int})
@@ -354,8 +354,12 @@ def _places(v: object, head: Head) -> bool:
             and _steps(row["y"], size, rink["width"])
             and type(row["how"]) is str
             and len(row["how"]) == size
-            and set(row["how"]) <= set("swf")
-            and _line(row["off"], size, 1, 999)
+            and set(row["how"]) <= set("swf-")
+            and _line(row["off"], size, 0, 999)
+            and all(
+                (off == 0) == (how == "-") and (how != "-" or x == y == 0)
+                for how, off, x, y in zip(row["how"], row["off"], row["x"], row["y"], strict=True)
+            )
         ):
             return False
     return True
@@ -378,6 +382,23 @@ def _movement(v: object, head: Head) -> bool:
         and _pair(row["accel"], row["accelOff"], len(row["speed"]), -600, 600)
         for row in v
     )
+
+
+def _movement_fits(files: Mapping[int, Any], parts: Loaded) -> bool:
+    """A reader may be given fewer paths, never other ones. No speed without a place."""
+    places: Any = parts.get("places", {})
+    for n, rows in files.items():
+        ways = {row["id"]: row for row in places.get(n, [])}
+        for row in rows:
+            way = ways.get(row["id"])
+            if way is None or (way["from"], len(way["x"])) != (row["from"], len(row["speed"])):
+                return False
+            if any(
+                how == "-" and (speed is not None or accel is not None)
+                for how, speed, accel in zip(way["how"], row["speed"], row["accel"], strict=True)
+            ):
+                return False
+    return True
 
 
 def _paths(v: object, head: Head) -> bool:
@@ -458,6 +479,8 @@ def _plays(v: object, head: Head) -> bool:
 class Part(NamedTuple):
     minutes: bool  # One file a minute, or one for the game.
     good: Callable[[object, Head], bool]
+    # All its files against the other parts, once each has passed by itself.
+    fits: Callable[[Mapping[int, Any], Loaded], bool] | None = None
 
     @property
     def packed(self) -> int:
@@ -471,7 +494,7 @@ class Part(NamedTuple):
 # A new part is a line here and in form.ts.
 PARTS: Mapping[PartName, Part] = {
     "places": Part(True, _places),
-    "movement": Part(True, _movement),
+    "movement": Part(True, _movement, _movement_fits),
     "paths": Part(False, _paths),
     "clock": Part(False, _clock),
     "plays": Part(False, _plays),
@@ -483,6 +506,22 @@ def check_part(name: PartName, value: object, head: Head) -> object:
     if name not in PARTS or not PARTS[name].good(value, head):
         raise ValueError(_REFUSED)
     return value
+
+
+def check_parts(parts: Loaded, head: Head) -> Loaded:
+    """Every part by itself, then with the others, or a ValueError."""
+    for name, files in parts.items():
+        if name not in PARTS or name not in head["parts"]:
+            raise ValueError("Not a part of this record")
+        for n, value in files.items():
+            if not _int(n, 0, head["parts"][name]["files"] - 1):
+                raise ValueError("Not a file of a record")
+            check_part(name, value, head)
+    for name, files in parts.items():
+        fits = PARTS[name].fits
+        if fits and not fits(files, parts):
+            raise ValueError(f"The {name} do not fit the other parts")
+    return parts
 
 
 # ---- Files ---------------------------------------------------------------------

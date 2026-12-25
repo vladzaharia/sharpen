@@ -38,17 +38,18 @@ def loop(x: float, y: float, wide: float, high: float, turn: float, start: float
 
 # id, kind, how sure, side, how sure, the way, first and last moment, the gaps.
 SKATERS: list[tuple[int, str, int, str | None, int, Way, int, int, list[tuple[int, int]]]] = [
-    # Gaps of 0.4, 0.8 and 1.0 seconds, a filled-in stretch, and over a minute's end.
+    # Gaps of 0.4, 0.8 and 1.0 seconds, a filled-in stretch of 3, one of 4 that
+    # means nothing, and over a minute's end.
     (
         *(1, "skater", 97, "a", 95, loop(100, 42, 60, 25, 24), 50, 690),
-        [(100, 104), (200, 208), (300, 310), (400, 430)],
+        [(100, 104), (200, 208), (300, 310), (400, 430), (450, 490)],
     ),
     (2, "skater", 96, "a", 92, loop(60, 40, 25, 20, 18, 1), 0, 350, []),
     (3, "skater", 94, "b", 90, loop(110, 45, 50, 22, 26, 2), 0, 500, []),
     (4, "skater", 93, "b", 88, loop(120, 50, 40, 25, 21, 4), 100, 480, []),
     (5, "goalie", 99, "a", 97, loop(14, 42.5, 2, 3, 9), 0, 698, []),
     (6, "goalie", 99, "b", 98, loop(186, 42.5, 2, 3, 11), 0, 698, []),
-    (7, "official", 98, None, 0, loop(100, 12, 40, 5, 30), 0, 698, []),
+    (7, "official", 98, None, 0, loop(100, 12, 40, 5, 30), 0, 698, [(580, 620)]),
     # One path ends in open ice, and the next is likely the same skater.
     (8, "skater", 91, "a", 86, loop(100, 45, 45, 25, 28, 3), 0, 250, []),
     (9, "skater", 90, "a", 84, loop(100, 45, 45, 25, 28, 3), 270, 460, []),
@@ -59,18 +60,23 @@ SKATERS: list[tuple[int, str, int, str | None, int, Way, int, int, list[tuple[in
 
 
 def followed(way: Way, first: int, last: int, gaps: list[tuple[int, int]]) -> list[tuple]:
-    """x, y, how, off, speed, speedOff, accel, accelOff of every moment."""
+    """x, y, how, off, speed, speedOff, accel, accelOff of every moment.
+
+    No x and y where a gap means nothing.
+    """
     seen = [m for m in range(first, last + 1, 2) if not any(a < m < b for a, b in gaps)]
     rows: list[tuple] = []
     for a, b in pairwise([*seen, seen[-1]]):
-        close = b - a <= 8
         for m in range(a, max(b, a + 1)):
+            if m > a and b - a > 30:
+                rows.append((None, None, "-", 0, None, None, None, None))
+                continue
             part = (m - a) / (b - a) if b > a else 0
             (x0, y0), (x1, y1) = way(a / 10), way(b / 10)
             x, y = x0 + part * (x1 - x0), y0 + part * (y1 - y0)
-            if m == a:
+            if m == a or b - a <= 2:
                 how, off = "s", SEEN_OFF
-            elif close:
+            elif b - a <= 8:
                 how, off = "w", SEEN_OFF + 1.5 * ((b - a) / 10) ** 2
             else:
                 how, off = "f", SEEN_OFF + 1.5 + 6 * min(m - a, b - m) / 10
@@ -90,8 +96,12 @@ def followed(way: Way, first: int, last: int, gaps: list[tuple[int, int]]) -> li
     return rows
 
 
-def steps(values: list[int]) -> list[int]:
-    return [values[0], *(b - a for a, b in pairwise(values))]
+def steps(values: list[int | None]) -> list[int]:
+    out, at = [], 0
+    for value in values:
+        out.append(0 if value is None else value - at)
+        at = at if value is None else value
+    return out
 
 
 def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
@@ -187,6 +197,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
 TIMES = [
     *(0, 0.04, 0.05, 0.1, 5, 9.96, 10, 10.1, 10.2, 10.4, 12, 14, 16, 16.1, 17, 17.04, 17.05),
     *(20.1, 20.4, 20.8, 25, 25.5, 26, 26.1, 27, 30, 30.1, 30.5, 30.9, 31, 33, 40.1, 41.5, 43),
+    *(45, 45.1, 47, 48.9, 49, 58, 58.1, 61.9, 62),
     *(50, 59.8, 59.9, 59.94, 59.95, 60, 60.5, 60.8, 60.9, 69, 69.4, 69.8, 70, 71, 119.96, 120),
     *(-0.01, 5000),
 ]
@@ -358,6 +369,11 @@ def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, b
         ("a letter too few", "places", False, way(how="s")),
         ("letters as a list", "places", False, way(how=["s", "s"])),
         ("never quite sure", "places", False, way(off=[0, 15])),
+        ("a moment without a place", "places", True, way(how="s-", off=[15, 0])),
+        ("nothing at first", "places", True, way(x=[0, 500], y=[0, 400], how="-s", off=[0, 15])),
+        ("no place, yet an off", "places", False, way(how="s-")),
+        ("no place, yet a step", "places", False, way(x=[500, 1], how="s-", off=[15, 0])),
+        ("no place, yet a step across", "places", False, way(y=[0, 1], how="s-", off=[15, 0])),
         ("999 off", "places", True, way(off=[999, 15])),
         ("1000 off", "places", False, way(off=[1000, 15])),
         ("an unknown field", "places", False, way(name="x")),

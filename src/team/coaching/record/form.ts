@@ -53,7 +53,10 @@ export type SentHead = Omit<Head, "parts" | "prior"> & {
     Record<PartName, { files: number }>
   >;
 };
-/** A path in one minute. Places are tenths of a foot: the first whole, then steps. */
+/**
+ * A path in one minute. Places are tenths of a foot: the first whole, then steps.
+ * How: s seen, w worked out, f filled in, - no place (steps and off are 0).
+ */
 export type PathMinute = {
   id: number;
   from: number;
@@ -110,7 +113,7 @@ export type Play = {
 };
 /** Each has a line in PARTS. */
 export type PartName = "places" | "movement" | "paths" | "clock" | "plays";
-/** A part's files by minute. A part with one file has it at 0. */
+/** A part's files by minute, one file at 0. Unknown on purpose: ask openRecord. */
 export type Loaded = Partial<Record<PartName, Record<number, unknown>>>;
 
 export const RATE = 10;
@@ -389,8 +392,14 @@ const places = (v: unknown, head: AnyHead) =>
       steps(one.y, size, head.rink.width) &&
       typeof one.how === "string" &&
       one.how.length === size &&
-      /^[swf]+$/.test(one.how) &&
-      line(one.off, size, 1, 999)
+      /^[swf-]+$/.test(one.how) &&
+      line(one.off, size, 0, 999) &&
+      [...one.how].every((how, i) => {
+        const [x, y, off] = [one.x, one.y, one.off].map(
+          (values) => (values as number[])[i],
+        );
+        return how === "-" ? !x && !y && off === 0 : off !== 0;
+      })
     );
   });
 
@@ -423,6 +432,25 @@ const movement = (v: unknown) =>
       pair(one.accel, one.accelOff, size, -600, 600)
     );
   });
+
+/** A reader may be given fewer paths, never other ones. No speed without a place. */
+function movementFits(files: Record<number, unknown>, parts: Loaded) {
+  return Object.entries(files).every(([n, rows]) => {
+    const near = (parts.places?.[Number(n)] ?? []) as PathMinute[];
+    const ways = new Map(near.map((way) => [way.id, way]));
+    return (rows as MoveMinute[]).every((row) => {
+      const way = ways.get(row.id);
+      return (
+        way?.from === row.from &&
+        way.x.length === row.speed.length &&
+        row.speed.every(
+          (speed, i) =>
+            way.how[i] !== "-" || (speed === null && row.accel[i] === null),
+        )
+      );
+    });
+  });
+}
 
 function paths(v: unknown, head: AnyHead) {
   const last = moments(head) - 1;
@@ -505,11 +533,13 @@ type Part = {
   /** One file a minute, or one for the game. */
   minutes: boolean;
   good: (v: unknown, head: AnyHead) => boolean;
+  /** All its files against the other parts, once each has passed by itself. */
+  fits?: (files: Record<number, unknown>, parts: Loaded) => boolean;
 };
 /** A new part is a name above, a line here and a line in form.py. */
 export const PARTS: Record<PartName, Part> = {
   places: { minutes: true, good: places },
-  movement: { minutes: true, good: movement },
+  movement: { minutes: true, good: movement, fits: movementFits },
   paths: { minutes: false, good: paths },
   clock: { minutes: false, good: clock },
   plays: { minutes: false, good: plays },
@@ -525,6 +555,23 @@ export const partBytes = (name: PartName) =>
 
 export function validPart(name: PartName, v: unknown, head: AnyHead): boolean {
   return isPart(name) && PARTS[name].good(v, head);
+}
+
+/** Every part by itself, then with the others. Throws. */
+export function checkParts(parts: Loaded, head: AnyHead): Loaded {
+  for (const [name, files] of Object.entries(parts)) {
+    const most = isPart(name) ? head.parts[name]?.files : undefined;
+    if (!isPart(name) || !most) throw new Error("Not a part of this record");
+    for (const [n, value] of Object.entries(files)) {
+      if (!/^\d{1,3}$/.test(n) || Number(n) >= most)
+        throw new Error("Not a file of a record");
+      if (!validPart(name, value, head)) throw refused();
+    }
+  }
+  for (const [name, files] of Object.entries(parts))
+    if (PARTS[name as PartName].fits?.(files, parts) === false)
+      throw new Error(`The ${name} do not fit the other parts`);
+  return parts;
 }
 
 function json(data: BufferSource): unknown {

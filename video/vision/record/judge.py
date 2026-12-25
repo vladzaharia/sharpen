@@ -10,7 +10,7 @@ import math
 from itertools import accumulate
 from typing import Any, Literal, NamedTuple
 
-from .form import MINUTE, PARTS, RATE, Head, Loaded, check_head, check_part
+from .form import MINUTE, RATE, Head, Loaded, check_head, check_parts
 
 HOLLOW = RATE  # Moments a skater is still shown after their path ends.
 _AS: dict[str, Literal["seen", "worked", "hollow"]] = {"s": "seen", "w": "worked", "f": "hollow"}
@@ -32,12 +32,13 @@ class Shown(NamedTuple):
 
 
 class Movement(NamedTuple):
-    """Feet a second, and feet a second each second."""
+    """Feet a second, and feet a second each second. Judge only what was seen."""
 
     speed: float
     speedOff: float
     accel: float
     accelOff: float
+    as_: Literal["seen", "worked"]
 
 
 class Present(NamedTuple):
@@ -61,13 +62,7 @@ class GameRecord:
 
     def __init__(self, head: Head, parts: Loaded) -> None:
         check_head(head)
-        for name, files in parts.items():
-            if name not in PARTS or name not in head["parts"]:
-                raise ValueError("Not a part of this record")
-            for n, value in files.items():
-                if type(n) is not int or not 0 <= n < head["parts"][name]["files"]:
-                    raise ValueError("Not a file of a record")
-                check_part(name, value, head)
+        check_parts(parts, head)
         self._end = head["parts"]["places"]["files"] * MINUTE
         self._ways: dict[int, dict[int, _Way]] = {}
         self._moves: dict[int, dict[int, Any]] = {}
@@ -85,11 +80,6 @@ class GameRecord:
             }
         moves: Any = parts.get("movement", {})
         for n, rows in moves.items():
-            for r in rows:
-                way = self._ways.get(n, {}).get(r["id"])
-                # A reader may be given fewer paths, never other ones.
-                if way is None or (way.start, len(way.x)) != (r["from"], len(r["speed"])):
-                    raise ValueError("Movement without its places")
             self._moves[n] = {r["id"]: r for r in rows}
 
     def _moment(self, at: float) -> int | None:
@@ -110,7 +100,7 @@ class GameRecord:
         return way, i - way.start, n
 
     def judge(self, id: int, at: float, as_: Literal["him", "other"]) -> Spot | None:
-        """Him: only where a picture showed him. Other: also between two close pictures."""
+        """Him: only where they were seen. Other: also over a missed look or two."""
         here = self._here(id, at)
         if here is None:
             return None
@@ -124,10 +114,12 @@ class GameRecord:
             return None
         way, i, n = here
         row = self._moves.get(n, {}).get(id)
-        if row is None or way.how[i] == "f":
+        if row is None or way.how[i] not in "sw":
             return None
         values = [row[k][i] for k in ("speed", "speedOff", "accel", "accelOff")]
-        return None if None in values else Movement(*(v / 10 for v in values))
+        if None in values:
+            return None
+        return Movement(*(v / 10 for v in values), "seen" if way.how[i] == "s" else "worked")
 
     def show(self, id: int, at: float) -> Shown | None:
         """Everybody we have a place for. Past their end: hollow, for a second."""
@@ -145,15 +137,15 @@ class GameRecord:
                 return None
         last = n * MINUTE + way.start + len(way.x) - 1
         if moment <= last:
-            i -= way.start
-            return Shown(*way.spot(i), _AS[way.how[i]])
-        if moment - last > HOLLOW:
+            i = moment - (last - len(way.x) + 1)
+            return None if way.how[i] == "-" else Shown(*way.spot(i), _AS[way.how[i]])
+        if moment - last > HOLLOW or way.how[-1] == "-":
             return None
         x, y, off = way.spot(len(way.x) - 1)
         return Shown(x, y, off + 1.5 + 6 * ((moment - last) / RATE), "hollow")
 
     def present(self, at: float) -> Present:
-        """Whom to show, and how many of them a picture showed at this moment."""
+        """Whom to show, and how many of them were seen at this moment."""
         moment = self._moment(at)
         if moment is None:
             return Present([], 0)

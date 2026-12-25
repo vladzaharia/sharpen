@@ -60,6 +60,27 @@ class JudgeTest(unittest.TestCase):
         self.assertIsNotNone(self.record.judge(1, 10, "him"))
         self.assertEqual(self.record.show(1, 10).as_, "seen")
 
+    def test_between_two_looks_in_a_row_is_seen(self):
+        for at in (5, 5.1, 5.2):
+            self.assertIsNotNone(self.record.judge(1, at, "him"))
+            self.assertEqual(self.record.movement(1, at + 1).as_, "seen")
+        self.assertEqual(self.record.movement(1, 10.2).as_, "worked")
+        self.assertEqual(self.record.present(5.1).seen, self.record.present(5.2).seen)
+
+    def test_a_gap_that_means_nothing_has_no_place(self):
+        for id, first, last in ((1, 45.1, 48.9), (7, 58.1, 61.9)):
+            for at in (first, (first + last) / 2, last):
+                self.assertIsNone(self.record.judge(id, at, "other"))
+                self.assertIsNone(self.record.movement(id, at))
+                self.assertIsNone(self.record.show(id, at))
+                self.assertNotIn(id, self.record.present(at).ids)
+            self.assertEqual(self.record.show(id, first - 0.1).as_, "seen")
+            self.assertEqual(self.record.show(id, last + 0.1).as_, "seen")
+        # The next minute may leave the path out until it is seen again.
+        parts = copy.deepcopy(self.parts)
+        parts["places"][1] = [row for row in parts["places"][1] if row["id"] != 7]
+        self.assertIsNone(open_record(self.head, {"places": parts["places"]}).show(7, 60.2))
+
     def test_nobody_vanishes_in_open_ice(self):
         last = self.record.show(8, 25)
         later = self.record.show(8, 26)
@@ -110,6 +131,11 @@ class JudgeTest(unittest.TestCase):
         ):
             with self.subTest(list(parts)), self.assertRaises(ValueError):
                 open_record(self.head, parts)
+        # Speed where there is no place.
+        wrong = copy.deepcopy(movement)
+        wrong[0][0]["speed"][470 - 50] = wrong[0][0]["speedOff"][470 - 50] = 1
+        with self.assertRaises(ValueError):
+            open_record(self.head, {"places": places, "movement": wrong})
         # A reader may be given fewer paths.
         open_record(self.head, {"places": places, "movement": {0: movement[0][:2]}})
 

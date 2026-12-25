@@ -140,7 +140,7 @@ describe("what a record answers", () => {
       expect(record.present(row.at)).toEqual({ ids: row.ids, seen: row.seen });
       const known = row.of as unknown as Record<
         string,
-        [number[] | null, number[] | null, number[] | null, unknown[] | null]
+        [number[] | null, number[] | null, unknown[] | null, unknown[] | null]
       >;
       for (const id of ids) {
         const [him, other, moves, shown] = known[id] ?? [
@@ -158,6 +158,7 @@ describe("what a record answers", () => {
             speedOff: moves[1],
             accel: moves[2],
             accelOff: moves[3],
+            as: moves[4],
           },
         );
         expect(record.show(id, at)).toEqual(
@@ -233,6 +234,16 @@ describe("what a record answers", () => {
       { places: { 0: places?.[0], 1: [] }, movement },
     ])
       expect(() => openRecord(head, wrong as Loaded)).toThrow();
+    const wrong = structuredClone(movement) as Record<
+      number,
+      { speed: number[]; speedOff: number[] }[]
+    >;
+    const first = wrong[0]?.[0];
+    if (!first) throw new Error("No movement");
+    first.speed[470 - 50] = first.speedOff[470 - 50] = 1;
+    expect(() => openRecord(head, { places, movement: wrong })).toThrow(
+      "do not fit",
+    );
     const some = ((movement?.[0] ?? []) as unknown[]).slice(0, 2);
     openRecord(head, { places, movement: { 0: some } });
     expect(() => openRecord({ ...head, seconds: 0 }, {})).toThrow();

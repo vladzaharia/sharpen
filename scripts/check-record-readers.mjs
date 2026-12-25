@@ -22,7 +22,11 @@ const RULES = {
     new RegExp(
       `\\boff\\s*(\\?\\.)?\\s*\\[(?!id\\])|\\boff\\s*\\??\\.\\s*(${LISTS})\\b`,
     ),
+    // Taken out of a row, there or in a function's head; off under another name.
     /\{[^{}]*\bhow\b[^{}]*\}\s*(=(?!=|>)|of\b)/,
+    /\(\s*\{[^{}]*\bhow\b[^{}]*\}\s*(:(?![^()]*\bhow\??:(?!\s*string))[^()]*)?\)\s*(=>|\{)/,
+    /\{[^{}]*\boff\s*:\s*\w+[^{}]*\}\s*(=(?!=|>)(?![^;\n]*\b(spot|rink|cam|values)\b)|of\b)/,
+    /\(\s*\{[^{}]*\boff\s*:\s*\w+[^{}]*\}\s*(:[^()]*)?\)\s*(=>|\{)/,
     /\.\.\.\s*[\w.]+\.off\b/,
   ],
   py: [
@@ -30,6 +34,26 @@ const RULES = {
     /(?<!values)(?<!\[["'](?:rink|cam|values)["']\])\s*\[\s*["'](how|off)["']\s*\](?!\s*=(?!=))/,
     /(?<!values)(?<!\[["'](?:rink|cam|values)["']\])\.(get|pop)\(\s*["'](how|off)["']/,
     /itemgetter\([^)]*["'](how|off)["']/,
+    /\bcase\b[^\n]*["'](how|off)["']\s*:/,
+  ],
+};
+// Unpacked files are `unknown` (`object` in Python): they are handed on, not
+// looked into. A file that unpacks or checks them may go through the parts and
+// their files, but not give them a form or go through a row's fields.
+const RECORD = /\brecord[/.](form|judge)\b|\brecord import (form|judge)\b/;
+const HOLDS =
+  /\b(unpackPart|validPart|checkParts|Loaded|unpack|check_part|check_parts)\b/;
+const KEYS = "(?!(?:i|n|m|id|at|name|part|minute)\\s*\\])[a-z_]\\w*";
+const WHOLE = "(?!(?:[\\w.]+\\.)?(?:parts|files|loaded|minutes)\\s*\\))";
+const HELD = {
+  ts: [
+    new RegExp(`\\bObject\\s*\\.\\s*(values|entries)\\(\\s*${WHOLE}`),
+    new RegExp(`[\\w)\\]]\\s*(\\?\\.)?\\[\\s*${KEYS}\\s*\\]`),
+    /\bas\s+(any\b|Record\s*<\s*string|\{)/,
+  ],
+  py: [
+    /(?<!\b(?:parts|files|loaded|minutes))\.(values|items)\(\)/,
+    new RegExp(`[\\w)\\]]\\[\\s*${KEYS}\\s*\\]`),
   ],
 };
 const PLANTED = {
@@ -43,6 +67,18 @@ const PLANTED = {
     "for (const { how, x } of rows)",
     "import type { PathMinute } from './record/form';",
     "Math.max(...row.off)",
+    "const { how: letters } = row;",
+    "const { id, off: feet } = row;",
+    "for (const { off: feet } of rows)",
+    "rows.map(({ id, how }) => how)",
+    "rows.map(({ off: feet }) => feet)",
+    "function one({ how }: Row) {",
+    "function one({ how }: { how: string }) {",
+    "import { unpackPart } from './record/form';\nObject.values(row)",
+    "import { unpackPart } from './record/form';\nObject.entries(rows[0])",
+    "import { unpackPart } from './record/form';\nrow[k]",
+    "import { unpackPart } from './record/form';\nrow as any",
+    "import type { Loaded } from './record/form';\nloaded.places as { x: number[] }",
   ],
   py: [
     'if row["how"][i] == "s":',
@@ -50,6 +86,11 @@ const PLANTED = {
     'row.get("how")',
     "from .record.form import PathMinute",
     'rows.sort(key=itemgetter("off"))',
+    'case {"id": id, "how": letters}:',
+    "case {'off': feet}:",
+    "from vision.record.form import unpack\nfor k, v in row.items(): pass",
+    "from vision.record.form import unpack\nlist(row.values())",
+    "from vision.record.form import unpack\nrow[k]",
   ],
 };
 const CLEAN = {
@@ -61,6 +102,11 @@ const CLEAN = {
     "const { x, y, off } = spot;",
     "play.values.off",
     "disabled={off[id]}",
+    "function Failed({ how }: { how: Remark }) {",
+    "const { off: feet } = spot;",
+    'draw({ how: "fast", off: 2 });',
+    "import { unpackPart } from './record/form';\nObject.entries(head.parts); files[n]",
+    "Object.values(row); row[k]",
   ],
   py: [
     "spot.off < 2",
@@ -70,6 +116,8 @@ const CLEAN = {
     'play["values"]["off"]',
     '{"off": len(left), "on": len(came)}',
     '# row["how"]',
+    "from vision.record.form import unpack\nfor n, file in files.items(): parts[name][n] = file",
+    "row.items(); row[k]",
   ],
 };
 
@@ -83,7 +131,11 @@ const bare = (source, kind) =>
   );
 const reads = (source, kind) => {
   const code = bare(source, kind);
-  return RULES[kind].flatMap((rule) =>
+  const rules = [
+    ...RULES[kind],
+    ...(RECORD.test(code) && HOLDS.test(code) ? HELD[kind] : []),
+  ];
+  return rules.flatMap((rule) =>
     [...code.matchAll(new RegExp(rule, "g"))].map(
       ({ index }) => code.slice(0, index).split("\n").length,
     ),
@@ -128,7 +180,7 @@ for (const path of ["src", "web", "video"].flatMap((dir) =>
     continue;
   }
   const source = readFileSync(path, "utf8");
-  if (!NEAR.test(name) && !/\brecord\/(form|judge)\b/.test(source)) continue;
+  if (!NEAR.test(name) && !RECORD.test(source)) continue;
   const lines = reads(source, name.endsWith(".py") ? "py" : "ts");
   found.push(...new Set(lines.map((line) => `${name}:${line}`)));
 }
