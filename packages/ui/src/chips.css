@@ -46,7 +46,8 @@
     --chip-on: var(--ink);
     --chip-on-ink: oklch(from var(--ink) clamp(0, (0.6 - l) * 1000, 0.975) 0 0);
     --chip-edge: oklch(
-      from var(--solid-edge) l c h / clamp(0, (l - 0.6) * 1000, 1)
+      from var(--solid-edge) l c h /
+      clamp(0, (l - 0.6) * 1000, 1)
     );
     --chip-line: oklch(from var(--ink) l c h / clamp(0, (0.6 - l) * 1000, 1));
     --focus: var(--ink);
