@@ -569,6 +569,7 @@ import {
   refusing,
   touchGame,
 } from "./team/gameday";
+import { applyAlternateOp, isAlternateAction } from "./team/gameday-alternates";
 import * as bench from "./team/gameday-bench";
 import {
   applyCaptainOp,
@@ -3886,6 +3887,16 @@ export class Workshop extends DurableObject<Env> {
             : isPenaltyAction(payload.action)
               ? applyPenaltyOp
               : null;
+        if (isAlternateAction(payload.action))
+          return applyAlternateOp(
+            {
+              ...caller,
+              zone: this.settings().timeZone,
+              core: this.leagueCore(),
+              settings: this.settings(),
+            },
+            payload,
+          );
         if (gameAction)
           return gameAction(
             {
