@@ -742,7 +742,7 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
   expect(home.has("My review")).toBe(false);
   const reviews = () => pick(home, "More from Hone+", "Skater reviews");
   const clips = await reviews();
-  const report = await click(clips.id("Game notes"));
+  const report = await pick(clips, "More", "Game notes");
   expect(report.text).toContain("Wall receptions");
   expect(report.text).not.toMatch(/Goalie|Player 2/);
   const choices = report.options("My open ice");

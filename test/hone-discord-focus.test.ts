@@ -258,6 +258,9 @@ const under =
   (page: Page, who = me) =>
     page.has("More from Hone+") ? click(page.id(label), who) : page;
 const drillsOf = under("Drills and my plan");
+/** The whole game, one press past its clip: "Game notes" under More. */
+const gameNotes = async (screen: Page, who = me) =>
+  screen.has("Game notes") ? click(screen.id("Game notes"), who) : screen;
 async function open(id = me, staff = false) {
   const hub = await click(staff ? group : personal, id);
   return click(hub.id(staff ? "Game focus" : "My focus"), id);
@@ -1001,10 +1004,9 @@ describe("Discord game cues", () => {
         expect(report.has("My focus")).toBe(false);
         expect(report.text).not.toContain(topics.touch.name);
       }
-      const old = await click(
-        report.id("Choose a game").replace("-review", "-report"),
+      const old = await gameNotes(
+        await click(report.id("Choose a game"), id, keyOf("past")),
         id,
-        keyOf("past"),
       );
       expect(old.has("Game recap")).toBe(false);
       expect(old.text).not.toContain("My progress");
@@ -1128,7 +1130,7 @@ describe("The review's own picture", () => {
     );
   const review = async () => {
     const hub = await click(personal);
-    return click(hub.id("Reviews"));
+    return click(hub.id("My review"));
   };
 
   it("draws the clip from its still, and stands without a picture when there is none", async () => {
@@ -1621,5 +1623,173 @@ describe("Focus examples", () => {
     );
     for (const other of [await open(peer), await open(captain, true)])
       expect(other.text).not.toMatch(/OnIce session|TrainAway workout/);
+  });
+});
+
+describe("The clip screen", () => {
+  const screen = () => click(`${personal}-review`);
+  const stills = () =>
+    db((sql) => {
+      sql.exec(
+        "UPDATE hone_clips SET stills=json_array(json_array(at,'l',0,10)) WHERE job='job-past'",
+      );
+    });
+  const laterGame = () =>
+    db((sql) => {
+      seedGame(sql, "t", "early", 3, {});
+      record(sql, "early");
+      sql.exec(
+        "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES('job-early',0,'t-a',0)",
+      );
+      read(sql, "early", 7, "touch", 1, 0);
+    });
+  const clipIds = async () =>
+    (await screen()).options("Choose a clip").map((o) => o.value);
+
+  it("offers no clip select for a game with one clip", async () => {
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_reads WHERE clip!='internal-past-5'");
+    });
+    const page = await screen();
+    expect(page.text).toContain("### Wall receptions");
+    expect(page.has("Choose a clip")).toBe(false);
+  });
+
+  it("numbers three clips in the order played and opens the one chosen", async () => {
+    const page = await screen();
+    const clips = page.options("Choose a clip");
+    expect(clips.map((o) => o.label)).toEqual([
+      "1 of 3: wall receptions",
+      "2 of 3: wall receptions",
+      "3 of 3: outlet support",
+    ]);
+    const third = await click(page.id("Choose a clip"), me, clips[2]?.value);
+    expect(third.text).toContain(`### ${topics.support.name}`);
+    expect(third.options("Choose a clip").find((o) => o.default)?.value).toBe(
+      clips[2]?.value,
+    );
+  });
+
+  it("offers no game select while there is one game", async () => {
+    expect((await screen()).has("Choose a game")).toBe(false);
+  });
+
+  it("names each game by its day, with a comma, and its opponent", async () => {
+    await laterGame();
+    const games = (await screen()).options("Choose a game");
+    expect(games).toHaveLength(2);
+    for (const game of games)
+      expect(game.label).toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+.* vs .+/);
+  });
+
+  it("keeps its headline and shows no picture for a clip without a still", async () => {
+    const page = await screen();
+    const reply = JSON.stringify(
+      await shown(await workshop().handle(press(`${personal}-review`))),
+    );
+    expect(reply).toContain("### ");
+    expect(reply).not.toContain("attachment://");
+  });
+
+  it("asks before taking the film from a player who presses Not me", async () => {
+    const page = await screen();
+    const ask = await click(page.id("Not me"));
+    expect(ask.text).toContain("Wrong player?");
+    expect((await click(ask.id("Report mismatch"))).text).toContain(
+      "Mismatch reported",
+    );
+  });
+
+  it("goes back to the Hone+ home with Back", async () => {
+    const home = await click(personal);
+    const back = await click((await screen()).id("Back"));
+    expect(back.text).toBe(home.text);
+  });
+
+  it("goes on to the next game with Next", async () => {
+    expect((await screen()).id("Next")).toBe("tm:me:-:next");
+    expect((await click((await screen()).id("Next"))).text).not.toContain(
+      "expired",
+    );
+  });
+
+  it("says nothing of a clip to a member without Hone+", async () => {
+    const page = await screen();
+    const [first] = await clipIds();
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    const gone = await click(page.id("Choose a clip"), me, first);
+    expect(gone.text).toContain("unavailable");
+    expect(gone.text).not.toContain(topics.touch.name);
+  });
+
+  it("refuses another player's clip id in the clip select", async () => {
+    const menu = (await screen()).id("Choose a clip");
+    const theirs = await click(menu, me, keyOf("internal-past-35"));
+    expect(theirs.text).toContain("Review unavailable");
+    expect(theirs.text).not.toContain(topics.finish.name);
+  });
+
+  it("refuses a teammate who presses the player's own clip", async () => {
+    const menu = (await screen()).id("Choose a clip");
+    const [first] = await clipIds();
+    const taken = await click(menu, peer, first);
+    expect(taken.text).toContain("unavailable");
+    expect(taken.text).not.toContain(topics.touch.name);
+  });
+
+  it.each([
+    ["train-position=skater"],
+    ["train-session"],
+    ["train-skills"],
+    ["train-goalies"],
+    ["train-away:skater"],
+    ["train-develop:skater"],
+    ["train-focus"],
+    ["train-coaching"],
+    ["train-coaching:g"],
+    ["train-away-resume"],
+    ["train-library"],
+    ["train-saved"],
+    ["train-net-games"],
+    ["train-plan"],
+    ["train-usage"],
+    ["train-shared"],
+    ["train-log"],
+    ["train-scrimmages"],
+    ["train-ice"],
+    ["train-prep"],
+    ["train-review"],
+    ["train-review:overall"],
+    ["train-review:skater"],
+    ["train-another"],
+    ["train"],
+    ["group"],
+  ])("still answers %s from an old message", async (old) => {
+    const [action, value] = old.split("=");
+    const reply = await click(`tm:me:t:${action}`, me, value);
+    expect(reply.text).not.toContain("This control expired");
+  });
+
+  // Their stamp names a day and a drill, so a late press is told so.
+  it.each(["add", "remove"])(
+    "answers a late press of the old %s button",
+    async (action) => {
+      const reply = await click(`${personal}-${action}:0_2.2s_h`);
+      expect(reply.text).toContain("expired");
+    },
+  );
+
+  it.each([
+    ["tm:me:-:link"],
+    ["calendar:find"],
+    ["tm:me:-:train=t"],
+    ["tm:me:-:next"],
+    ["tm:me:-:calendar"],
+    ["tm:me:-:all"],
+  ])("still answers %s from an old message", async (old) => {
+    const reply: object = await shown(await workshop().handle(press(old)));
+    expect(JSON.stringify(reply)).not.toContain("This control expired");
   });
 });

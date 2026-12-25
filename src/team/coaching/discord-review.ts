@@ -374,10 +374,12 @@ function clipScreen(c: Training, given: ClipScreen) {
                     d.id,
                   ).length;
                   return {
-                    label:
+                    // As drawn: "Thu, Dec 17 vs Northshore".
+                    label: `${c.day(d.at).replace(" ", ", ")}${
                       d.title && d.title !== "Scrimmage"
-                        ? `${c.day(d.at)} vs ${d.title}`
-                        : `${c.day(d.at)}, ${d.title === "Scrimmage" ? "scrimmage" : "game"}`,
+                        ? ` vs ${d.title}`
+                        : `, ${d.title === "Scrimmage" ? "scrimmage" : "game"}`
+                    }`,
                     value: keyOf(d.id),
                     ...(count && { description: counted(count, "clip") }),
                     default: d.id === date.id,

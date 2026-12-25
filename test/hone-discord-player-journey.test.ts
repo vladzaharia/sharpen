@@ -381,9 +381,9 @@ describe("Private scrimmage jerseys in Discord", () => {
     );
     const ask = await click(old.id(mismatch));
     expect(ask.text).toContain("#8 · Blue");
-    const reviews = await click(
-      (await training()).id("Reviews").replace("-review", "-report"),
-    );
+    // Home opens the newest game; the games together are one press past it.
+    const newest = await click((await training()).id("Reviews"));
+    const reviews = await click(newest.id("Overall"));
     expect(reviews.text).toContain("Next shift");
     expect(reviews.url("Full review").searchParams.has("game")).toBe(false);
     expect(reviews.has("Wrong player?")).toBe(false);
