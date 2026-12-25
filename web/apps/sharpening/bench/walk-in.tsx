@@ -223,7 +223,7 @@ export function WalkInBody({
           unread &&
           !noSignal && (
             <Fault
-              said="Not loaded"
+              said="Couldn’t load players"
               fix={
                 <Retry
                   onClick={() => void (search.error ? search : read).refetch()}

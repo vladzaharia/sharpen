@@ -232,7 +232,7 @@ function FailedBench({
   return (
     <BenchState name={name}>
       {said && <Fault said={said} />}
-      <Bare lines={["Not loaded"]}>
+      <Bare lines={["Couldn’t load the bench"]}>
         {denied && signIn ? (
           <a className={MAIN} href={signIn}>
             Sign in

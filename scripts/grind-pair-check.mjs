@@ -803,10 +803,10 @@ const checks = {
     await t.passes(pair).fill("13");
     t.state.unread = true;
     await t.refresh();
-    await pair.getByText("Not loaded").waitFor();
+    await pair.getByText("Couldn’t load this pair").waitFor();
     assert.equal(await t.by("button", "Sharpened", pair).count(), 0);
     t.state.unread = false;
-    await t.click("Retry", pair);
+    await t.click("Try again", pair);
     await t.by("button", "Sharpened", pair).waitFor();
     assert.equal(await t.passes(pair).inputValue(), "13");
   },
