@@ -78,7 +78,8 @@ export const stillAt = async (
   (
     await draw(
       file,
-      (seconds) => [Math.max(0, Math.min(seconds - 0.1, moment))],
+      // Past the very start: a seek to where it stands draws nothing in Safari.
+      (seconds) => [Math.max(0.05, Math.min(seconds - 0.1, moment))],
       1280,
       signal,
     )

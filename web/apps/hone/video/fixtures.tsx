@@ -379,7 +379,7 @@ function GamesTask({
       {/* The chosen game's rink, with the way to its guide. */}
       {!scouting && game?.rink && <FixtureVenue game={game} />}
       {options.games.length ? (
-        <RowList label="Games">
+        <RowList label="Games" cells={{ lead: true, fact: true }}>
           {options.games.map((g) => {
             const job = options.jobs.find(
               (j) => j.gameId === g.id && !j.goalieCamera,

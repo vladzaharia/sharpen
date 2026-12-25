@@ -109,7 +109,8 @@
     }
     .hv-fixtures .facts-row {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      /* Two in a line, one where the text is set large. */
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
       margin: 14px 0 0;
       padding-inline: var(--pad) var(--pad-r);
     }
@@ -447,6 +448,12 @@
     .hv-align .lt__drop {
       inline-size: 3px;
     }
+    /* Large text: every other minute, so no two labels meet. */
+    @container light (width < 18em) {
+      .hv-align .lt__rule b:nth-of-type(odd):not(:first-of-type) {
+        display: none;
+      }
+    }
     .hv-still {
       --rise: calc(100cqi * var(--tan));
       position: relative;
@@ -594,6 +601,15 @@
     }
     &.hv-pick-game .ui-slab {
       margin-block-end: 12px;
+    }
+    &.hv-pick-game .hv-venue {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      align-items: center;
+      margin-block-end: 8px;
+      color: var(--muted);
+      font-size: var(--text-sm);
     }
 
     @media (min-width: 48em) {
