@@ -164,7 +164,7 @@ try {
       .getByRole("button", { name: new RegExp(event.description) })
       .last()
       .click();
-    await click("Open session");
+    await click("Go to bench");
   };
   const heading = (event) => by("heading", event.description).waitFor();
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
@@ -301,7 +301,7 @@ try {
   await page.getByText("Nothing tonight", { exact: true }).waitFor();
   await page.getByText("Mon Feb 4", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: /Saturday skate/ }).click();
-  await by("button", "Open session").waitFor();
+  await by("button", "Go to bench").waitFor();
   // The session's action comes clear of the pinned navigation on a short phone.
   for (const [width, height] of [
     [667, 375],
@@ -317,7 +317,7 @@ try {
         );
       }, scale);
       assert.ok(
-        await by("button", "Open session").evaluate((action) => {
+        await by("button", "Go to bench").evaluate((action) => {
           action.scrollIntoView({ block: "center", behavior: "instant" });
           const box = action.getBoundingClientRect();
           const header = document.querySelector("header");
@@ -333,7 +333,7 @@ try {
             )
           );
         }),
-        `Open session at ${width} × ${height}, ${scale}% text`,
+        `Go to bench at ${width} × ${height}, ${scale}% text`,
       );
     }
   }

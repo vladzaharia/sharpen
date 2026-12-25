@@ -1022,7 +1022,7 @@ try {
     await dismissSession();
     const closed = sessionRows.filter({ hasText: "Tuesday game" });
     await openSession(closed, "Tuesday game");
-    await detail.getByRole("link", { name: "Open session" }).waitFor();
+    await detail.getByRole("link", { name: "Go to bench" }).waitFor();
     assert.equal(await closed.getByText("Ended", { exact: true }).count(), 0);
     await detail.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(
@@ -1041,10 +1041,10 @@ try {
     await screenshot("roster");
     // The session's own page does the work; grind-pair-check proves the pair form
     // it opens, with its hollow change, passes and ring.
-    await detail.getByRole("link", { name: "Open session" }).click();
+    await detail.getByRole("link", { name: "Go to bench" }).click();
     for (const booking of fixture.sessions[0].reservations)
       await page
-        .getByRole("button", { name: `Complete, ${booking.name}` })
+        .getByRole("button", { name: `Sharpen, ${booking.name}` })
         .or(page.getByRole("button", { name: `Correct, ${booking.name}` }))
         .waitFor();
     await screenshot("session-page");

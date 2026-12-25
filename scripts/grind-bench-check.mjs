@@ -380,7 +380,7 @@ const checks = {
     await t.more("Sam Chen’s pair");
     const page = t.task("Sam Chen");
     await t.by("button", "Sharpened", page).click();
-    await page.getByText("Couldn’t save.").waitFor();
+    await page.getByText("Couldn’t save", { exact: true }).waitFor();
     await t.click("Close", page);
     await page.waitFor({ state: "hidden" });
     await t.front.getByText("Couldn’t save").waitFor({ timeout: 5000 });
