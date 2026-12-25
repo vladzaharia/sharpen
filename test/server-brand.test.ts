@@ -367,9 +367,11 @@ describe("the lookup on the sign-in page", () => {
 describe("a server the bot has left", () => {
   const listing = (...ids: string[]) =>
     outbound.mockImplementation(async (input) =>
-      String(input).includes("/users/@me/guilds")
-        ? Response.json(ids.map((id) => ({ id, name: `Club ${id}`, icon })))
-        : new Response("{}", { status: 404 }),
+      String(input).endsWith("/applications/@me")
+        ? Response.json({ id: "100000000000000001" })
+        : String(input).includes("/users/@me/guilds")
+          ? Response.json(ids.map((id) => ({ id, name: `Club ${id}`, icon })))
+          : new Response("{}", { status: 404 }),
     );
   const sync = async () => {
     const directory = namespace().getByName("member-directory");
