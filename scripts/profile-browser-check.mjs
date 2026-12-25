@@ -2410,31 +2410,31 @@ try {
         teamState = null;
         await page.reload();
         await members.waitFor();
-        // Discipline: its row says what waits, then the record and the change to decide.
+        // Suspensions: its row says what waits and leads to the Suspensions page of the team.
         await back();
+        const teamAddress = new URL(page.url());
         await teamRows
-          .getByRole("button", { name: /^Suspensions.*(Appeal|league change)/ })
+          .getByRole("link", { name: /^Suspensions.*(Appeal|league change)/ })
           .click();
         await page.waitForURL(
-          (url) => url.searchParams.get("part") === "discipline",
+          (url) =>
+            url.pathname === "/suspensions" &&
+            url.searchParams.get("team") === team.id,
         );
-        const disciplinePane = paneNamed("Ice Owls discipline");
-        const record = disciplinePane.getByRole("list", {
-          name: "Suspensions",
-        });
-        await record.waitFor();
-        assert.equal(await record.getByRole("listitem").count(), 2);
-        assert.equal(
-          await record.getByText("Likely suspension", { exact: true }).count(),
-          1,
-        );
-        assert.equal(
-          await record.getByText("2 games left", { exact: true }).count(),
-          1,
-        );
-        await record.scrollIntoViewIfNeeded();
+        const suspensions = (player) =>
+          `${origin}/suspensions?guild=${guildId}&team=${team.id}&player=${player}`;
+        // A link to a player who is not suspended yet opens that player all the same.
+        await page.goto(suspensions("p1"));
+        await page.getByText("No suspensions", { exact: true }).waitFor();
+        await page
+          .getByRole("button", { name: "Suspend", exact: true })
+          .waitFor();
+        // The pane says she sits out while games are owed, with the change to decide.
+        await page.goto(suspensions("p4"));
+        const sheet = paneNamed(/^Grace Liu( sits out)?$/);
+        await sheet.getByText("Games served").waitFor();
         await screenshot("team-discipline");
-        const held = disciplinePane
+        const held = sheet
           .locator(".office-discipline__change")
           .filter({ hasText: "Grace Liu" });
         await held.getByText("2 games").waitFor();
@@ -2459,10 +2459,6 @@ try {
         assert.equal(deciding.action, "susp-review");
         assert.equal(deciding.reviewId, "r1");
         assert.equal(deciding.decision, "apply");
-        await record.getByRole("button", { name: "Grace Liu" }).click();
-        // The pane says she sits out while games are owed.
-        const sheet = paneNamed(/^Grace Liu( sits out)?$/);
-        await sheet.getByText("Games served").waitFor();
         await sheet.getByText("Appeal by Dec 14").waitFor();
         await screenshot("team-discipline-sheet");
         await sheet.getByRole("button", { name: /^Record an appeal/ }).click();
@@ -2494,8 +2490,16 @@ try {
         await liftAsk.waitFor({ state: "hidden" });
         await sheet.getByRole("button", { name: "Close" }).click();
         await sheet.waitFor({ state: "hidden" });
-        await disciplinePane.getByRole("button", { name: "Close" }).click();
-        await page.waitForURL((url) => !url.searchParams.has("part"));
+        // A link can open the team's channel choice; closing it clears the address.
+        const channelAddress = new URL(teamAddress);
+        channelAddress.searchParams.delete("part");
+        channelAddress.searchParams.set("action", "channel");
+        await page.goto(channelAddress.href);
+        const channelTask = paneNamed("Ice Owls channel");
+        await channelTask.waitFor();
+        await channelTask.getByRole("button", { name: "Close" }).click();
+        await page.waitForURL((url) => !url.searchParams.has("action"));
+        await page.goto(teamAddress.href);
         await openMembers();
         // A member with no rank can be set to any of the three, Player included.
         await page
