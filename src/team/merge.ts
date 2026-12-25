@@ -263,6 +263,14 @@ const ROWS: Spec[] = [
     key: ["game_id", "award"],
     external: true,
   },
+  // One answer a person to a question: the newer one stays.
+  {
+    table: "team_question_votes",
+    column: "person_id",
+    key: ["question_id"],
+    newest: "at",
+  },
+  { table: "team_questions", column: "asked_by", key: ["id"], remap: true },
 ];
 /** Every `table.column` a merge rewrites; the guard in the tests checks no person-keyed column is missing. */
 export const MERGED_COLUMNS = [

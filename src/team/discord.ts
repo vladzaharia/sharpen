@@ -27,6 +27,7 @@ import { APPEAL_HANDLERS } from "./appeal-discord";
 import { takeAnswer } from "./captain/answers";
 import { openAdd } from "./captain/games";
 import { playersOf } from "./captain/players";
+import { QUESTION_HANDLERS } from "./captain/question";
 import { teamWords, WORD_HANDLERS } from "./captain/words";
 import { DM_DAY_HANDLERS } from "./captain-day";
 import {
@@ -131,7 +132,8 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
       GAME_EXTRAS_HANDLERS[action] ??
       MANAGE_HANDLERS[action] ??
       SUB_HANDLERS[action] ??
-      WORD_HANDLERS[action];
+      WORD_HANDLERS[action] ??
+      QUESTION_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
   },

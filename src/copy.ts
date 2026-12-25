@@ -2392,3 +2392,6 @@ export const PLAYERS_WORDS = {
     `Take ${name} off the team?${games ? ` ${games} ${games === 1 ? "game stays" : "games stay"} in the stats` : ""}`,
   spotOpens: (when: string) => `In on ${when}. That spot opens`,
 };
+
+/** Under a Captain's question in the team's channel. */
+export const QUESTION_SEEN = "Everyone in this channel sees your answer";

@@ -2382,4 +2382,32 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       sql.exec(confirmedScrimmages(scrimmageEligible, "scrimmage_assignments"));
     },
   },
+  {
+    name: "team-0097-team-questions",
+    run(sql) {
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS team_questions (
+          id TEXT PRIMARY KEY,
+          team_id TEXT NOT NULL,
+          game_id TEXT,
+          text TEXT NOT NULL,
+          answers TEXT NOT NULL,
+          asked_by TEXT NOT NULL,
+          asked_at INTEGER NOT NULL,
+          until_at INTEGER,
+          at_drop INTEGER NOT NULL DEFAULT 0,
+          closed_at INTEGER
+        )`,
+      );
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS team_question_votes (
+          question_id TEXT NOT NULL,
+          person_id TEXT NOT NULL,
+          answer INTEGER NOT NULL,
+          at INTEGER NOT NULL,
+          PRIMARY KEY (question_id, person_id)
+        )`,
+      );
+    },
+  },
 ];

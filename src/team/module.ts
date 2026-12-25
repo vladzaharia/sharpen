@@ -8,6 +8,8 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { autoPublish, autoPublishWakes } from "./auto-publish";
+import { QUESTION_POST, questionPost } from "./captain/question";
+import { closeDueQuestions, questionWake } from "./captain/question-store";
 import { WORD_POST, wordPost } from "./captain/words";
 import {
   captainDayEdit,
@@ -132,6 +134,7 @@ export const teamModule: Module = {
     [BENCH_POST]: benchPost,
     [JOIN_POST]: joinPost,
     [WORD_POST]: wordPost,
+    [QUESTION_POST]: questionPost,
   },
   wake: (core) => {
     // One failing source must not hide the other's wake; retry the failed one in a minute.
@@ -161,6 +164,7 @@ export const teamModule: Module = {
         const at = changeWake(core.storage.sql);
         return at === null ? [] : [at];
       },
+      () => questionWake(core.storage.sql),
     ]) {
       try {
         times.push(...source());
@@ -188,6 +192,9 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:evenings", async () => {
       countEvenings(core, Math.floor(Date.now() / 1000));
       keepReachedGames(core.storage.sql);
+    });
+    await runModuleStep(core.storage, "team", "tick:questions", async () => {
+      closeDueQuestions(core.storage.sql, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:plan", async () => {
       planGamePosts(core, Math.floor(Date.now() / 1000));

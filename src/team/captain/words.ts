@@ -42,6 +42,7 @@ import {
   show,
   when,
 } from "./part";
+import { openQuestions, openUntil } from "./question-store";
 
 export const WORD_POST = "word";
 const WORDS_A_DAY = 10;
@@ -205,8 +206,12 @@ const upCount = (context: TeamContext, gameId: string) =>
 const messages = (count: number) =>
   count === 1 ? "1 message" : `${count} messages`;
 
+/** The team's open questions, each with the way to close it or take it down; no answers here. */
+const asked = (context: TeamContext, teamId: string) =>
+  openQuestions(context.core.storage.sql, teamId, nowSeconds());
+
 /** What is up for a game: each word with its Change, then the next one and the other games. */
-function whatIsUp(
+export function whatIsUp(
   context: TeamContext,
   game: CardGame,
   { done, at = 0 }: { done?: string; at?: number } = {},
@@ -214,7 +219,10 @@ function whatIsUp(
   const notes = messagesFor(context, game);
   const names = namesIn(context.core.storage.sql, game.team_id);
   const zone = game.time_zone;
-  const from = Math.min(at, Math.max(0, Math.ceil(notes.length / PAGE) - 1));
+  const questions = asked(context, game.team_id);
+  // Fewer words to a page beside questions: a message holds 40 parts.
+  const page = PAGE - questions.length;
+  const from = Math.min(at, Math.max(0, Math.ceil(notes.length / page) - 1));
   const others = coming(context, game.team_id).filter((g) => g.id !== game.id);
   const writer = context.core.storage.sql;
   const by = (id: string) =>
@@ -225,7 +233,7 @@ function whatIsUp(
       )
       .one().updated_by;
   const shown: Part[] = notes
-    .slice(from * PAGE, (from + 1) * PAGE)
+    .slice(from * page, (from + 1) * page)
     .map((note) => ({
       type: 9,
       components: [
@@ -240,7 +248,7 @@ function whatIsUp(
     ...(from
       ? [press("newer", `${gid(game.id, "words-page")}:${from - 1}`)]
       : []),
-    ...((from + 1) * PAGE < notes.length
+    ...((from + 1) * page < notes.length
       ? [press("older", `${gid(game.id, "words-page")}:${from + 1}`)]
       : []),
   ];
@@ -252,8 +260,28 @@ function whatIsUp(
         `### ${notes.length ? `${messages(notes.length)} ${notes.length === 1 ? "is" : "are"} up for ${what}` : `Nothing is up for ${what}`}`,
       ),
       ...shown,
+      ...questions.map(
+        (question): Part => ({
+          type: 9,
+          components: [
+            {
+              type: 10,
+              content: [
+                `**${escapeMarkdown(question.text)}**`,
+                openUntil(question),
+              ]
+                .filter(Boolean)
+                .join("\n"),
+            },
+          ],
+          accessory: press("mend", gid(question.id, "question-mend")),
+        }),
+      ),
       line,
-      row([press("tell", gid(game.id, "word"), { look: "main" })]),
+      row([
+        press("tell", gid(game.id, "word"), { look: "main" }),
+        press("askteam", gid(game.id, "question")),
+      ]),
       ...(turns.length
         ? [row(turns as unknown as Parameters<typeof row>[0])]
         : []),
