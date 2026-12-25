@@ -124,7 +124,9 @@ class Carried:
                 self._claims[r.number].append(claim)
         for path, worn in self._loose.items():
             for r in worn.rows:
-                claim = _Claim((False, r.reads, -MAX_ID - path), (None, path), None, r.first, r.last)
+                claim = _Claim(
+                    (False, r.reads, -MAX_ID - path), (None, path), None, r.first, r.last
+                )
                 self._claims[r.number].append(claim)
 
     def _taken(self, number: int | None, who: tuple[int | None, int], moment: int) -> bool:

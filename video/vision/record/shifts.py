@@ -45,6 +45,7 @@ _LOOSE, _FAR = 6.0, 0.15  # A box at a path's end may be well off: how far, how 
 _SHORT, _SHARE, _LONG, _LONGEST = 1.8, 0.75, 12.0, 60.0
 # Natural log odds. A path goes on over a meeting, or the two trade there.
 _KEEP, _TRADE, _OTHER, _VEER = 2.2, 2.7, 4.5, 2.0
+_TOLD = 0.5  # How much the follower's own chance counts beside ours.
 # Leaving in open ice; stepping on there or at a door, a square foot and second.
 _LOST, _GUESS, _DOOR = 0.01, 1e-6, 3e-4
 _MOST, _WIDE = 12, 14.0  # Ways kept for an end, and how much worse than the best.
@@ -211,7 +212,7 @@ class Doors:
         def heat(points: list[float]) -> Floats:
             away = np.abs(grid[:, None] - np.array(points).reshape(1, -1))
             away = np.minimum(away, self.round - away)
-            return np.exp(-away * away / 128).sum(1)
+            return np.asarray(np.exp(-away * away / 128).sum(1))
 
         none = heat(at[None])
         for s in ("a", "b"):
@@ -299,10 +300,10 @@ def _pieces(walks: list[Walk], meetings: Iterable[Meeting]) -> list[Piece]:
     """Paths parted where two of them met: only there may they have traded skaters."""
     index = {w.id: k for k, w in enumerate(walks)}
     at: dict[int, list[int]] = defaultdict(list)
-    for m in meetings:
-        for path in (m.a, m.b):
+    for met in meetings:
+        for path in (met.a, met.b):
             if path in index:
-                at[index[path]].append((m.first + m.last) // 2)
+                at[index[path]].append((met.first + met.last) // 2)
     pieces = []
     for k, w in enumerate(walks):
         for low, high in _steady(w):
@@ -423,7 +424,7 @@ class _Net:
             self.cost[i] = dict(zip(j[good].tolist(), cost[good].tolist(), strict=True))
 
     def _told(self, walks: list[Walk], links: Links) -> None:
-        """What the follower says of two ends counts half: it saw the pictures."""
+        """What the follower says of two ends: it saw the pictures."""
         pieces = self.pieces
         head = {pieces[k].walk: k for k in reversed(range(self.size))}
         tail = {p.walk: k for k, p in enumerate(pieces)}
@@ -433,7 +434,7 @@ class _Net:
             if i is None or j is None or pieces[j].on <= pieces[i].off:
                 continue
             told = self.end[i] + self.begin[j] - math.log(sure / (100 - sure))
-            self.cost[i][j] = (told + self.cost[i].get(j, told)) / 2
+            self.cost[i][j] = _TOLD * told + (1 - _TOLD) * self.cost[i].get(j, told)
 
     def _thin(self) -> None:
         """Only ways that stand a chance, for their end and for their start."""
@@ -593,7 +594,8 @@ class _Net:
         if self.turn % 6 != 1:
             k = np.flatnonzero(self.last < 7 * heat + 2)
         for q in k[np.argsort(k + self.dice.random(len(k)) * 200)].tolist():
-            self.last[q] = self._move(*self.links[q], heat)
+            i, j = self.links[q]
+            self.last[q] = self._move(i, j, heat)
 
     def _cool(self, sweeps: int, hot: float) -> None:
         for s in range(sweeps):
@@ -747,8 +749,9 @@ def _logit(p: Floats | float) -> Floats:
     return np.asarray(np.log(q / (1 - q)))
 
 
-_SURE_NUMBER = (0.0, 1.0, 0.0, 0.0, 1.0, 0.0)
-_SURE_NONE = (0.0, 1.0, 0.0, 0.0, 1.0, 0.0)
+# Of 1, the solver's chance, seconds, meetings, the place and the readings.
+_SURE_NUMBER = (-0.008, 0.417, -0.713, 0.003, 0.539, 0.589)
+_SURE_NONE = (0.662, 0.208, 0.409, -0.201, 0.605, 0.0)
 
 
 def honest(
@@ -758,7 +761,7 @@ def honest(
 
     From the solver's chance, the seconds to the nearest reading of the number,
     the meetings since, how sure the place is, and how often the number was read.
-    Fitted on drawn skaters (see _SURE_NUMBER). It is never 1: a reading may be wrong.
+    Fitted on drawn skaters. It is never 1: a reading may be wrong.
     """
     w = _SURE_NUMBER if numbered else _SURE_NONE
     score = w[0] + w[1] * _logit(chance) + w[2] * np.log1p(away) + w[3] * np.log1p(met)
@@ -850,7 +853,7 @@ class _Drawn:
             way[:, 0],
             len(good),
         )
-        return np.minimum(99, np.rint(100 * said)).astype(int).tolist()
+        return [min(99, round(100 * v)) for v in said.tolist()]
 
     def parts(self, walks: list[Walk]) -> list[list[int]]:
         """Path, first and last moment. Stretches of one path that touch are one."""
@@ -868,9 +871,7 @@ class _Drawn:
         """The way where no path has a place. Tenths of a foot, the first whole, then steps."""
         gaps: list[Fill] = []
         for a, b in _runs(m for m in range(min(self.way), max(self.way) + 1) if m not in self.own):
-            x, y = (
-                [round(self.way[m][k] * 10) for m in range(a, b + 1)] for k in (0, 1)
-            )
+            x, y = ([round(self.way[m][k] * 10) for m in range(a, b + 1)] for k in (0, 1))
             steps = [[v[0], *(q - p for p, q in pairwise(v))] for v in (x, y)]
             gaps.append({"from": a, "x": steps[0], "y": steps[1]})
         return gaps
@@ -989,8 +990,8 @@ def _walks(
     way: dict[int, list[tuple[int, list[int], list[int], str]]] = defaultdict(list)
     for n, rows in enumerate(places):
         for r in rows:
-            x, y = list(accumulate(r["x"])), list(accumulate(r["y"]))
-            way[r["id"]].append((n * MINUTE + r["from"], x, y, r["how"]))
+            u, v = list(accumulate(r["x"])), list(accumulate(r["y"]))
+            way[r["id"]].append((n * MINUTE + r["from"], u, v, r["how"]))
     walks = []
     for id, kind, _, side, sure, *_ in paths:
         if id not in way or kind == "other":
@@ -1004,7 +1005,7 @@ def _walks(
         t = np.arange(end - on)
         lack = np.isnan(x)
         if lack.any():
-            x[lack], y[lack] = (np.interp(t[lack], t[~lack], v[~lack]) for v in (x, y))
+            x[lack], y[lack] = (np.interp(t[lack], t[~lack], line[~lack]) for line in (x, y))
         shut = id in closed
         read = [] if shut else [(math.floor(at * RATE + 0.5), n) for at, n in reads.get(id, ())]
         walks.append(Walk(id, on, x, y, "".join(how), kind, side, sure / 100, read, shut))
@@ -1044,9 +1045,9 @@ def _of_maps(looks: list[Look]) -> dict[int, list[tuple[float, int]]]:
             if s[0] is not None and len(s) > 7 and s[7] is not None and s[7] >= 0:
                 shown[s[0], s[7]].append(at)
     out: dict[int, list[tuple[float, int]]] = defaultdict(list)
-    for (id, number), at in shown.items():
-        half = len(at) // 2
-        out[id] += [(t, number) for t in at[max(0, half - 3) : half + 3]]
+    for (id, number), times in shown.items():
+        half = len(times) // 2
+        out[id] += [(t, number) for t in times[max(0, half - 3) : half + 3]]
     return out
 
 
