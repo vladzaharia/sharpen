@@ -263,12 +263,16 @@ function Workspace(props: Props) {
   function change(next: Draft) {
     stage(samePlan(saved, next) ? undefined : { base: saved, next });
   }
-  async function send(action: PracticeChange, id?: string) {
+  async function send(
+    action: PracticeChange,
+    id?: string,
+    says?: Parameters<PracticeProps["send"]>[2],
+  ) {
     if (locked.current || props.busy) return false;
     locked.current = true;
     save(true);
     try {
-      const ok = await props.send(action, id);
+      const ok = await props.send(action, id, says);
       if (
         ok &&
         (action.op === "edit" || action.op === "build" || action.op === "copy")

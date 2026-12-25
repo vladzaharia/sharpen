@@ -259,7 +259,10 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const write = async (
     body: object,
     requestId = crypto.randomUUID() as string,
-    { inlineFailure = false } = {},
+    {
+      inlineFailure = false,
+      failed,
+    }: { inlineFailure?: boolean; failed?: (message: string) => void } = {},
   ) => {
     if (locked.current) return false;
     locked.current = true;
@@ -274,12 +277,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       client.setQueryData(options.queryKey, saved);
       return true;
     } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Couldn’t save changes.";
       // A page that says it itself, with a way on, is not talked over.
-      if (!inlineFailure)
-        toast(
-          error instanceof Error ? error.message : "Couldn’t save changes.",
-          "error",
-        );
+      if (failed) failed(message);
+      else if (!inlineFailure) toast(message, "error");
       await query.refetch();
       return false;
     } finally {
@@ -290,7 +292,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const send = async (
     change: PracticeChange,
     id?: string,
-    says?: { inlineFailure?: boolean },
+    says?: { inlineFailure?: boolean; failed?: (message: string) => void },
   ) => {
     const saved = await write(
       {

@@ -21,7 +21,7 @@ import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { DrillStill } from "./film";
 import { SaveWorkout } from "./health";
-import { HowFields, useRemark } from "./how";
+import { HowFailed, HowFields, useRemark } from "./how";
 import css from "./library.css?url";
 import { drillsOf, posterLines } from "./library-words";
 import type { Editor, Skate } from "./practice/session";
@@ -106,6 +106,7 @@ export function RunnerDone({
         </div>
         {entry && <HowFields how={how} />}
         <div className="hone-library__foot">
+          <HowFailed how={how} />
           <Button
             size="big"
             variant="primary"

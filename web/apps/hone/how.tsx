@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Chips, TextArea } from "../../../packages/ui/src";
+import { Chips, Notice, TextArea } from "../../../packages/ui/src";
 import {
   FEELS,
   HOW_IT_WENT,
   LOG_NOTE_MAX,
+  NOTE_OFFLINE,
   ONLY_YOU_SEE_IT,
 } from "../../../src/copy";
 import type {
@@ -42,6 +43,7 @@ function keep(key: string, draft?: Draft) {
 export function useRemark(editor: Editor, session?: PracticeLog) {
   const key = keyOf(editor, session?.id ?? "");
   const [draft, set] = useState(() => (session ? kept(key) : undefined));
+  const [failed, say] = useState("");
   const saved: Draft = { feel: session?.feel, note: session?.note ?? "" };
   const now = draft ?? saved;
   const dirty =
@@ -53,17 +55,30 @@ export function useRemark(editor: Editor, session?: PracticeLog) {
     change(next: Partial<Draft>) {
       const both = { ...now, ...next };
       set(both);
+      say("");
       keep(key, both);
     },
-    /** False on a refused or failed write. With no signal the words wait. */
+    failed,
+    /** False on a refused or failed write, and with no signal. */
     async save() {
-      if (!session || !dirty || !navigator.onLine) return true;
-      const ok = await editor.send({
-        op: "remark",
-        id: session.id,
-        ...(now.feel && { feel: now.feel }),
-        ...(now.note.trim() && { note: now.note }),
-      });
+      if (!session || !dirty) return true;
+      if (!navigator.onLine) {
+        say(NOTE_OFFLINE);
+        return false;
+      }
+      say("");
+      const ok = await editor.send(
+        {
+          op: "remark",
+          id: session.id,
+          ...(now.feel && { feel: now.feel }),
+          ...(now.note.trim() && { note: now.note }),
+        },
+        undefined,
+        {
+          failed: (message) => say(navigator.onLine ? message : NOTE_OFFLINE),
+        },
+      );
       if (ok) {
         keep(key);
         set(undefined);
@@ -107,4 +122,9 @@ export function HowFields({ how }: { how: ReturnType<typeof useRemark> }) {
       />
     </div>
   );
+}
+
+/** Why it was not saved, to stand at the button that saves. */
+export function HowFailed({ how }: { how: ReturnType<typeof useRemark> }) {
+  return how.failed ? <Notice tone="error">{how.failed}</Notice> : null;
 }

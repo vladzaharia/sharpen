@@ -7,7 +7,7 @@ import { elapsedSeconds } from "../../../src/training/timing";
 import { plural, stamp } from "../../team/format";
 import { clock } from "./away/tools";
 import { SaveWorkout } from "./health";
-import { HowFields, useRemark } from "./how";
+import { HowFailed, HowFields, useRemark } from "./how";
 import { DimRink } from "./library-side";
 import { Cut, Strip } from "./library-strip";
 import { drillsOf, GROUPS, sessionRows } from "./library-words";
@@ -93,6 +93,7 @@ function Entry({
             {archive === undefined && (
               <>
                 <HowFields how={how} />
+                <HowFailed how={how} />
                 <Button
                   disabled={!how.dirty || editor.busy}
                   onClick={() => void how.save()}
