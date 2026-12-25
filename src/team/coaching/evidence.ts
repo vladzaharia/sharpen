@@ -1,4 +1,6 @@
 import { InputError } from "../../errors";
+import { isSkaterSlot, slotKind } from "../lineup-slots";
+import { readRoster } from "../roster";
 import { lineupSettings } from "../smartmatch/method";
 import { admittedSamples, type ClipTimes, measuredGames } from "./control";
 import { ControlWindows, controlLimit } from "./control-windows";
@@ -445,6 +447,7 @@ export function saveEvidence(
         .toArray()
         .map((r) => [r.number, Boolean(r.goalie)]),
     );
+  const { kind, roles } = playPlaces(sql, b.job);
   const session = b.skatersOnly || b.practice === true;
   const clips = session
     ? result.clips.map((c) => sessionClip(c, b, numbers))
@@ -505,8 +508,8 @@ export function saveEvidence(
         if (unit) for (const n of JSON.parse(unit) as number[]) visible.add(n);
       }
       sql.exec(
-        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,unit,at,before_at,after_at,jersey_first,jersey_last,jersey_points)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,unit,at,before_at,after_at,jersey_first,jersey_last,jersey_points,kind,playoff,role)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         id,
         read.side,
         read.metric,
@@ -530,6 +533,9 @@ export function saveEvidence(
                 : read.jerseyPoints,
             )
           : null,
+        kind === "playoff" ? "game" : kind,
+        Number(kind === "playoff"),
+        goalie ? "goalie" : (roles.get(number ?? -1) ?? "unknown"),
       );
     }
     const samples = admittedSamples(c, b.side, visible, session);
@@ -541,6 +547,46 @@ export function saveEvidence(
       );
   }
   return coverage;
+}
+
+/** The kind a job was ordered with, and the place each sweater was announced
+ * at for that game. A usual position is never read as one. */
+function playPlaces(sql: Sql, job: string) {
+  const { kind, game_id } = sql
+    .exec<{ kind: string; game_id: string | null }>(
+      "SELECT kind,game_id FROM hone_jobs WHERE id=?",
+      job,
+    )
+    .one();
+  const roster = game_id ? readRoster(sql, game_id) : null;
+  const slots = new Map(
+    roster?.state === "published"
+      ? roster.publishedSlots?.map((p) => [p.personId, p.slot])
+      : [],
+  );
+  const roles = new Map(
+    sql
+      .exec<{ number: number; person_id: string; goalie: number }>(
+        `${assignedNumbers()} AND n.job=?`,
+        job,
+      )
+      .toArray()
+      .map(({ number, person_id, goalie }) => {
+        const slot = slots.get(person_id) ?? "";
+        const place = slotKind(slot);
+        return [
+          number,
+          goalie
+            ? "goalie"
+            : place === "pair"
+              ? "defense"
+              : place === "line" && !isSkaterSlot(slot)
+                ? "forward"
+                : "unknown",
+        ];
+      }),
+  );
+  return { kind, roles };
 }
 
 function facts(

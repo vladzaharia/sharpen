@@ -190,6 +190,26 @@ export function initRuns(sql: Sql) {
   END`);
 }
 
+/** What kind of ice a play is from and the place its player had there. Both
+ * are written with the play and never follow a later change of position. */
+export function initPlayKinds(sql: Sql) {
+  const fields = sql
+    .exec<{ name: string }>("PRAGMA table_info(hone_reads)")
+    .toArray();
+  if (fields.some((c) => c.name === "role")) return;
+  sql.exec(`ALTER TABLE hone_reads ADD COLUMN kind TEXT NOT NULL DEFAULT 'game' CHECK(kind IN ('game','scrimmage','practice'));
+  ALTER TABLE hone_reads ADD COLUMN playoff INTEGER NOT NULL DEFAULT 0 CHECK(playoff IN (0,1));
+  ALTER TABLE hone_reads ADD COLUMN role TEXT NOT NULL DEFAULT 'unknown' CHECK(role IN ('forward','defense','goalie','unknown'));
+  -- An earlier play keeps what is certain. Its lineup can have changed since.
+  UPDATE hone_reads SET kind=j.kind FROM hone_clips c JOIN hone_jobs j ON j.id=c.job
+    WHERE c.id=hone_reads.clip AND j.kind IN ('scrimmage','practice');
+  UPDATE hone_reads SET playoff=1 FROM hone_clips c JOIN hone_jobs j ON j.id=c.job
+    WHERE c.id=hone_reads.clip AND j.kind='playoff';
+  UPDATE hone_reads SET role='goalie' WHERE metric IN ('postSeal','steer','goaliePass','goalieSet','hold','reset');
+  UPDATE hone_reads SET role='goalie' FROM hone_clips c JOIN hone_numbers n ON n.job=c.job
+    WHERE c.id=hone_reads.clip AND n.goalie=1 AND hone_reads.jersey=n.number+100*n.color`);
+}
+
 /** An answer is about one recording: it goes when the scrimmage does, or when
  * another recording takes its date. */
 export function filmEndTriggers(sql: Sql) {

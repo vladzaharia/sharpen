@@ -12,6 +12,7 @@ import { groupFindings } from "../src/team/coaching/reads";
 import { replayLocation } from "../src/team/coaching/replays";
 import { matchupAdvisory, matchupSignals } from "../src/team/coaching/signals";
 import type { Still } from "../src/team/coaching/stills";
+import { initPlayKinds } from "../src/team/coaching/storage";
 import {
   type Finding,
   type Metric,
@@ -164,6 +165,103 @@ function deliver(
     now,
   );
 }
+
+const places = (sql: SqlStorage) =>
+  sql
+    .exec(
+      "SELECT metric,side,kind,playoff,role FROM hone_reads ORDER BY metric,side",
+    )
+    .toArray()
+    .map((r) => Object.values(r).join(" "));
+
+it.each([
+  [
+    "playoff",
+    { "t-a": "L1LW", "t-b": "P1LD" },
+    [
+      "goalieSet home game 1 goalie",
+      "onTime home game 1 unknown",
+      "press1 home game 1 defense",
+      "press2 away game 1 unknown",
+      "press2 home game 1 forward",
+    ],
+  ],
+  // A place without a position, and a player left out of the lineup.
+  [
+    "game",
+    { "t-a": "L1S1" },
+    [
+      "goalieSet home game 0 goalie",
+      "onTime home game 0 unknown",
+      "press1 home game 0 unknown",
+      "press2 away game 0 unknown",
+      "press2 home game 0 unknown",
+    ],
+  ],
+  // Nobody was matched to a sweater.
+  [
+    "scrimmage",
+    {},
+    [
+      "goalieSet home scrimmage 0 goalie",
+      "onTime home scrimmage 0 unknown",
+      "press1 home scrimmage 0 unknown",
+      "press2 away scrimmage 0 unknown",
+      "press2 home scrimmage 0 unknown",
+    ],
+  ],
+  [
+    "practice",
+    {},
+    [
+      "goalieSet home practice 0 goalie",
+      "onTime home practice 0 unknown",
+      "press1 home practice 0 unknown",
+      "press2 away practice 0 unknown",
+      "press2 home practice 0 unknown",
+    ],
+  ],
+])(
+  "marks every play of a %s with its kind and the place announced for it",
+  (kind, slots, expected) =>
+    run((sql) => {
+      const clips = [
+        clip(5, [
+          read("press2"),
+          read("press1", { number: 71 }),
+          read("onTime", { number: null }),
+          read("goalieSet", { number: 99, unit: undefined }),
+          read("press2", { number: null, unit: undefined }, "away"),
+        ]),
+      ];
+      if (kind === "scrimmage" || kind === "practice")
+        for (const r of clips[0]?.reads ?? [])
+          Object.assign(r, { number: null, unit: undefined });
+      session(sql, "game", clips);
+      sql.exec("UPDATE hone_jobs SET kind=? WHERE id='game'", kind);
+      sql.exec(
+        `INSERT INTO rosters(game_id,state,published_slots,updated_at) VALUES('game','published',?1,1)
+       ON CONFLICT(game_id) DO UPDATE SET state='published',published_slots=?1`,
+        JSON.stringify(
+          Object.entries(slots).map(([personId, slot]) => ({ personId, slot })),
+        ),
+      );
+      sql.exec("DELETE FROM hone_clips");
+      deliver(sql, "game", clips);
+      expect(places(sql)).toEqual(expected);
+      // A later change of lines leaves the play as it was.
+      sql.exec("UPDATE rosters SET published_slots='[]'");
+      expect(places(sql)).toEqual(expected);
+      // Plays from before keep only what is certain.
+      for (const column of ["kind", "playoff", "role"])
+        sql.exec(`ALTER TABLE hone_reads DROP COLUMN ${column}`);
+      initPlayKinds(sql);
+      initPlayKinds(sql);
+      expect(places(sql)).toEqual(
+        expected.map((row) => row.replace(/forward|defense/, "unknown")),
+      );
+    }),
+);
 
 it("keeps the pictures of a clip only when they fit it", () =>
   run((sql) => {

@@ -14,6 +14,7 @@ import {
   filmEndTriggers,
   initAnalysis,
   initClipStills,
+  initPlayKinds,
   initReplayCleanup,
   initReviewedFrames,
   initRuns,
@@ -2335,5 +2336,11 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   // What made each review.
-  { name: "team-0092-review-runs", run: initRuns },
+  {
+    name: "team-0092-review-runs",
+    run(sql) {
+      initRuns(sql);
+      initPlayKinds(sql);
+    },
+  },
 ];
