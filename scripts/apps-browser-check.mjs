@@ -1621,7 +1621,31 @@ async function checkChooser(size, viewport) {
   await context.close();
 }
 
+/** The words of an app stand in the middle of its band, not on its lower edge. */
+async function checkBands(page, name) {
+  const off = await page.locator(".home-apps__in").evaluateAll((bands) =>
+    bands
+      .map((band) => {
+        const words = [...band.children].filter(
+          (part) => !part.matches(".home-apps__mark"),
+        );
+        const top = Math.min(...words.map((part) => part.offsetTop));
+        const end = Math.max(
+          ...words.map((part) => part.offsetTop + part.offsetHeight),
+        );
+        const start = words[0].offsetParent === band ? 0 : band.offsetTop;
+        return {
+          app: words[0].textContent,
+          by: Math.round((top + end) / 2 - start - band.offsetHeight / 2),
+        };
+      })
+      .filter(({ by }) => Math.abs(by) > 2),
+  );
+  assert.deepEqual(off, [], `${name} has its words in the middle of the bands`);
+}
+
 async function checkLargeText(page, selector, name) {
+  if (selector === ".home-apps") await checkBands(page, name);
   for (const percent of [150, 200]) {
     await setTextScale(page, percent);
     await page.evaluate(() => document.fonts.ready);
