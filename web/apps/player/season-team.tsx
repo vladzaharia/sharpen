@@ -66,11 +66,7 @@ export function TeamRail({
   const wide = !!useFrame().pane;
   const many = wide ? 7 : 4;
   if (read.isError && !read.data)
-    return (
-      <div className="stride-season__rail">
-        <Failure error={read.error} retry={() => void read.refetch()} />
-      </div>
-    );
+    return <Failure error={read.error} retry={() => void read.refetch()} />;
   const racks = Array.from(
     { length: Math.ceil(mates.length / many) },
     (_, at) => mates.slice(at * many, (at + 1) * many),

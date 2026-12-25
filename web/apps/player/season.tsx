@@ -58,12 +58,11 @@ export function SeasonPage() {
       of="me"
       title={MY_SEASON}
       view={view === "team" ? "team" : "me"}
+      paint={me.isError || me.isPaused ? "steel" : undefined}
       waits={!(me.isError && refused(me.error))}
     >
       {me.isError && refused(me.error) ? (
-        <div className="stride-season__none">
-          <Failure error={me.error} retry={() => void me.refetch()} />
-        </div>
+        <Failure error={me.error} retry={() => void me.refetch()} />
       ) : (
         <Waits
           // Without a signal the read waits rather than fails.
@@ -146,7 +145,13 @@ function Ready({
   if (!drawn && !quiet) setDrawn(true);
   if (quiet)
     return (
-      <SeasonFrame of="me" title={MY_SEASON} view="me" waits>
+      <SeasonFrame
+        of="me"
+        title={MY_SEASON}
+        view="me"
+        paint={retry ? "steel" : undefined}
+        waits
+      >
         <Waits retry={retry} />
       </SeasonFrame>
     );

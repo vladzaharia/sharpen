@@ -46,7 +46,7 @@
     align-items: center;
     gap: 10px;
     min-block-size: 44px;
-    margin-block-start: calc(var(--rise) * 0.9);
+    margin-block-start: var(--rise);
     padding-inline: var(--pad) var(--pad-r);
     background: var(--black);
     color: var(--white);
@@ -64,6 +64,16 @@
   /* Under the bell and the rise of its own head, as the details of My profile. */
   .stride-season__side {
     padding-block-start: calc(var(--rise-side, 30px) + 14px);
+  }
+
+  /* What failed is said at the same place: right under the tabs, from edge to edge. */
+  .stride-season__hero > .failure {
+    flex: none;
+    margin-inline: 0;
+  }
+  .stride-season__hero > .failure > .failure__line {
+    margin-block: 0;
+    padding-inline: var(--pad) var(--pad-r);
   }
 
   /* A theme's edge runs along the cut, as under the results. */

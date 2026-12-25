@@ -63,7 +63,7 @@ export function PersonPage({ id }: { id: string }) {
       of={id}
       title={TITLE}
       view="team"
-      paint={gone ? "steel" : look.hero}
+      paint={person.isError ? "steel" : look.hero}
       waits={!person.isError}
       picked={team}
       team={mine?.teams.find((entry) => entry.id === team) ?? mine?.teams[0]}
@@ -87,9 +87,7 @@ export function PersonPage({ id }: { id: string }) {
           </div>
         </div>
       ) : person.isError ? (
-        <div className="stride-season__none">
-          <Failure error={person.error} retry={() => void person.refetch()} />
-        </div>
+        <Failure error={person.error} retry={() => void person.refetch()} />
       ) : (
         <div className="stride-season__card" aria-busy="true">
           <div className="stride-season__card-side" data-side>
