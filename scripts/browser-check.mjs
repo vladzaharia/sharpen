@@ -1023,7 +1023,8 @@ try {
     await dismissSession();
     const closed = sessionRows.filter({ hasText: "Tuesday game" });
     await openSession(closed, "Tuesday game");
-    await detail.getByRole("link", { name: "Go to bench" }).waitFor();
+    // Its work is over: the way on is what was done, not the bench.
+    await detail.getByRole("link", { name: "Results", exact: true }).waitFor();
     assert.equal(await closed.getByText("Ended", { exact: true }).count(), 0);
     await detail.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(

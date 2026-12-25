@@ -868,7 +868,11 @@
     .grind-bench
       .ui-stack__inside:has(.grind-bench__pair, .grind-bench__finished)
       > :first-child {
-      margin-block-start: -56px;
+      /* As far as the name's own climb leaves it room below the window's edge. */
+      margin-block-start: calc(
+        min(56px, max(0px, 100cqi * var(--tan) + 8px - 2.25rem)) *
+        -1
+      );
     }
     .grind-bench__work > .grind-bench__fault {
       margin-block: -28px 56px;
@@ -977,9 +981,7 @@
     }
   }
   @media (min-width: 68.75em) {
-    .grind-bench:where(.shell-shell:is(:not([data-wing]), [data-wing="none"]) *)
-      .ui-stack__block[data-first]
-      .ui-strip__press {
+    .grind-bench .ui-stack__block[data-first] .ui-strip__press {
       inline-size: auto;
       margin-inline-end: calc(
         max(16px, env(safe-area-inset-right)) +
