@@ -3,7 +3,7 @@
 import type { SceneName } from "./copy";
 
 export const SCENE_ART: Record<SceneName, string> = {
-  missing: `<svg viewBox="0 -330 390 330" aria-hidden="true">
+  missing: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <defs><pattern id="er-mesh" width="16" height="16" patternUnits="userSpaceOnUse"><path class="meshline" d="M0 8 8 0 16 8 8 16Z"/></pattern></defs>
 <g data-p="board" data-o="322 0">
 <path class="k" d="M318 -215h8V0h-8z"/>
@@ -27,7 +27,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 <g data-p="puck" data-o="0 -7.5"><rect class="k" x="-22" y="-15" width="44" height="15" rx="5"/><path class="lg" d="M-13 -10v5M-4.500 -10v5M4.500 -10v5M13 -10v5"/><g class="day day-halloween"><path fill="#0d1113" d="M-3 -14q-1 -7 5 -9l3 3q-4 1 -3 6z"/><rect fill="#ff8a1f" x="-22" y="-15" width="44" height="15" rx="6"/><path fill="none" stroke="#a34a00" stroke-width="2" d="M-11 -14q-4 6.500 0 13M0 -15v15M11 -14q4 6.500 0 13"/></g></g>
 <g data-p="ping" data-o="0 0" class="off"><path class="ln" d="M-14 -22-24 -38M-26 -4-46 -8M-20 16-34 28"/></g>
 </svg>`,
-  broke: `<svg viewBox="0 -330 390 330" aria-hidden="true">
+  broke: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <g data-p="puck" data-o="0 -7.5" transform="translate(330 0)"><rect class="k" x="-26" y="-18" width="52" height="18" rx="6"/><path class="lg" d="M-16 -12v6M-5 -12v6M5 -12v6M16 -12v6"/></g>
 <g data-p="low" data-o="196 -150">
 <path class="k" d="M183 -146l9 -12 4 9 5 -13 4 14 26 122q2 8 10 8l58 4q9 1 9 8v6h-88q-8 0 -10 -8z"/>
@@ -47,7 +47,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 <g data-p="roll" data-o="0 0" class="off"><circle class="k" r="24"/><circle class="s" r="20"/><circle class="k2" r="10"/><path class="lg" d="M-15 0A15 15 0 0 1 0 -15"/></g>
 <g data-p="bits"></g>
 </svg>`,
-  down: `<svg viewBox="0 -330 390 330" aria-hidden="true">
+  down: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <path class="water" data-l="wet" d="M-60 0H40V6H-60z"/><path class="shine" data-l="wet2" d="M-40 1.500H10V3.500H-40z"/>
 <g data-p="puffs"></g>
 <g data-p="zam" data-o="0 0" transform="translate(196 0)">
@@ -67,7 +67,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 </g>
 <g data-p="nut" data-o="0 0" class="off"><path class="k" d="M-11 -6 0 -12 11 -6V6L0 12 -11 6Z"/><circle class="st" r="5"/></g>
 </svg>`,
-  update: `<svg class="er__sheet" aria-hidden="true"><g data-p="old"></g><path data-l="clean" fill="none" d="M0 0"/><path data-l="gloss" fill="none" d="M0 0"/>
+  update: `<svg class="er__sheet" width="390" height="330" aria-hidden="true"><g data-p="old"></g><path data-l="clean" fill="none" d="M0 0"/><path data-l="gloss" fill="none" d="M0 0"/>
 <g data-p="spot" class="off"><g fill="none" stroke="#000" stroke-opacity=".2" stroke-width="7"><circle r="104"/><path d="M-150 -26H-124M-150 26H-124M150 -26H124M150 26H124M-60 -40V-20H-86M-60 40V20H-86M60 -40V-20H86M60 40V20H86"/></g><circle r="18" fill="#000" fill-opacity=".2"/></g>
 <g data-p="first" class="off"><circle class="k" r="34"/><circle r="25" fill="none" stroke="#5d676d" stroke-width="2.500"/><g transform="translate(-15 -15) scale(2)"><path class="s" d="M3.900 0H15V3H1.500ZM0 4H4L7 7H0ZM15 11H11L8 8H15Z"/><path fill="#c9fa3d" d="M11 15H0V12H14Z"/></g></g>
 <g data-p="top" data-o="0 0" class="off">
@@ -82,7 +82,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 <path class="amber" d="M104 -38h10v14h-10zM104 24h10v14h-10z"/>
 </g>
 </svg>`,
-  offline: `<svg viewBox="0 -330 390 330" aria-hidden="true">
+  offline: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <g data-p="lights"></g>
 <g data-p="hang" data-o="195 -760">
 <path class="cable" d="M92 -230V-2600M298 -230V-2600"/>
@@ -97,7 +97,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 </g>
 <g data-p="fall"></g>
 </svg>`,
-  denied: `<svg viewBox="0 -330 390 330" aria-hidden="true">
+  denied: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <path fill="#04182e" d="M214 -236h116V0H214z"/><path class="g" d="M222 -46h100v12H222zM236 -34h10V0h-10zM298 -34h10V0h-10z"/>
 <g data-p="wall" data-o="195 0">
 <path class="glass" d="M-4000 -236H206V-92H-4000zM338 -236H4400V-92H338z"/><path class="shine" d="M34 -222h22l-54 116h-22zM68 -222h9l-54 116h-9zM372 -222h16l-40 84v-34z" opacity=".55"/>
@@ -113,7 +113,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 <g data-p="latch" data-o="204 -66"><path class="k" d="M198 -72h46q5 0 5 6t-5 6h-46z"/><circle class="s" cx="204" cy="-66" r="4"/></g>
 <g data-p="puck" data-o="0 -7.5" transform="translate(120 0)"><rect class="k" x="-26" y="-18" width="52" height="18" rx="6"/><path class="lg" d="M-16 -12v6M-5 -12v6M5 -12v6M16 -12v6"/></g>
 </svg>`,
-  limited: `<svg viewBox="0 -330 390 330" aria-hidden="true">
+  limited: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <g data-p="heap"></g>
 <g data-p="flown"></g>
 <g data-p="tower"></g>
@@ -125,7 +125,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 <g data-p="crank" data-o="64 -36"><circle class="st" cx="64" cy="-36" r="13"/><path class="lk w7" d="M64 -36v-20"/><circle class="a" cx="64" cy="-54" r="6"/></g>
 </g>
 </svg>`,
-  expired: `<svg viewBox="0 -330 390 330" aria-hidden="true">
+  expired: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <g data-p="beams" data-o="172 -214"><g data-p="b1" data-o="172 -214"><path class="beam" d="M172 -214 9452 -3674V3526Z"/></g><g data-p="b2" data-o="172 -214"><path class="beam" d="M172 -214 -9548 -3674V3526Z"/></g></g>
 <g data-p="rig" data-o="172 0">
 <g data-p="legs" data-o="172 0"><path class="k" d="M96 -56h14L98 0H82zM234 -56h14L262 0h-16z"/></g>
@@ -144,7 +144,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 <g data-p="r0" data-o="352 -118" class="off"><path class="ring" d="M372 -152q22 34 0 68"/></g><g data-p="r1" data-o="352 -118" class="off"><path class="ring" d="M372 -152q22 34 0 68"/></g><g data-p="r2" data-o="352 -118" class="off"><path class="ring" d="M372 -152q22 34 0 68"/></g>
 <g data-p="puck" data-o="0 -7.5" class="off"><rect class="k" x="-22" y="-15" width="44" height="15" rx="5"/><path class="lg" d="M-13 -10v5M-4.500 -10v5M4.500 -10v5M13 -10v5"/></g>
 </svg>`,
-  old: `<svg viewBox="0 -330 390 330" aria-hidden="true">
+  old: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <g data-p="spider" data-o="0 0" transform="translate(300 -196)"><path class="web" d="M0 -1200V0"/><path d="M-5 -4-17 -13-21 -4M-6 0-19 -3-22 8M-5 4-15 6-17 16M5 -4 17 -13 21 -4M6 0 19 -3 22 8M5 4 15 6 17 16" fill="none" stroke="#000" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="0" cy="3" rx="8" ry="10"/><circle cx="0" cy="-8" r="5"/></g>
 <g data-p="ropes"></g>
 <g data-p="rail"></g>
@@ -189,7 +189,7 @@ export const SCENE_ART: Record<SceneName, string> = {
 <g data-p="hit" data-o="0 0" class="off"><path class="ln w6" d="M-10 -24-18 -44M8 -26 14 -48M24 -12 44 -22M26 8 48 10M-26 -10-44 -18"/></g>
 <g data-p="glint" data-o="0 0" class="off"><path class="shine" d="M0 -34Q4 -4 34 0 4 4 0 34 -4 4 -34 0 -4 -4 0 -34Z"/></g>
 </svg>`,
-  label: `<svg viewBox="0 -330 390 330" aria-hidden="true">
+  label: `<svg viewBox="0 -330 390 330" width="390" height="330" aria-hidden="true">
 <g data-p="others"></g>
 <g data-p="bag" data-o="195 0">
 <g data-p="grip" data-o="195 -140"><path class="post-w" d="M128 -138C136 -196 254 -196 262 -138" stroke-width="22"/><path class="lk w12" d="M128 -138C136 -196 254 -196 262 -138"/></g>
