@@ -272,6 +272,7 @@ const stridePages = [
   }),
   stride("settings", "/settings", { mock: { meFields: {} } }),
   stride("rules", "/rules"),
+  stride("signals", "/rules?topic=signals"),
   stride("blocked people", "/blocked", { edit: blocks }),
   stride("next, worn Holidays", "", { wear: "holidays" }),
   stride("season goals", "/profile?team=t1&view=goals", {

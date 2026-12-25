@@ -11,6 +11,7 @@ import { Styles } from "../../shell/styles";
 import front from "./front.css?url";
 import play from "./play.css?url";
 import styles from "./rulebook.css?url";
+import signals from "./signals.css?url";
 
 export type Seek = {
   ref?: Ref<HTMLInputElement>;
@@ -66,6 +67,7 @@ export function BookFrame({
       <Styles href={styles} />
       <Styles href={front} />
       <Styles href={play} />
+      <Styles href={signals} />
       <div className="stride-season parts-rulebook" data-view={view}>
         <div
           className="stride-season__over parts-rulebook__over"

@@ -1,4 +1,4 @@
-import { Download, Link, Share2 } from "lucide-react";
+import { Download, Link, MessageCircle, Share2 } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -16,7 +16,9 @@ import {
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { prefersReducedMotion } from "../../../packages/ui/src/motion";
+import { OPEN_IN_DISCORD } from "../../../src/copy";
 import { nativeClient } from "../../../src/core/native-client";
+import { embedded, openOutside } from "../../client";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Card, picturesOf } from "./game/card";
@@ -25,6 +27,7 @@ import type { CardKind, Facts } from "./game/cards";
 import { pictureOf } from "./game/picture";
 import styles from "./game/share.css?url";
 import { usePictures } from "./game/use-pictures";
+import { useNeedsSignal } from "./next/signal";
 
 const SHAPES = [
   { value: "story", label: "Story" },
@@ -45,6 +48,7 @@ export function SharePane({
   list,
   words,
   url,
+  posted,
   onClose,
 }: {
   facts: Facts;
@@ -52,8 +56,11 @@ export function SharePane({
   /** What goes along with the picture. */
   words: string;
   url: string;
+  /** The message in Discord that already shows this. */
+  posted?: string;
   onClose: () => void;
 }) {
+  const offline = useNeedsSignal(OPEN_IN_DISCORD);
   const pictures = usePictures(picturesOf(facts));
   const [chosen, setChosen] = useState<CardKind>(list[0]?.kind ?? "season");
   const [shape, setShape] = useState<Shape>("story");
@@ -121,6 +128,12 @@ export function SharePane({
     else if (navigator.share) await navigator.share({ text: words, url });
     else await copy();
   };
+  // A browser gets a new tab; the apps hand the address to Discord when it is installed.
+  const open = async (message: string) => {
+    if (embedded) await openOutside(message);
+    else if (native) location.assign(message);
+    else window.open(message, "_blank", "noopener");
+  };
   // In the app a file is kept through the phone's own sheet.
   const saves =
     !native || canShare([new File([""], "a.png", { type: "image/png" })]);
@@ -164,6 +177,16 @@ export function SharePane({
             >
               Copy link
             </Action>
+            {posted && !offline && (
+              <Action
+                sign={<MessageCircle aria-hidden />}
+                onClick={() =>
+                  void act("Couldn’t open it. Try again.", () => open(posted))
+                }
+              >
+                {OPEN_IN_DISCORD}
+              </Action>
+            )}
           </Actions>
         </div>
       }

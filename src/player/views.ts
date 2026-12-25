@@ -398,6 +398,8 @@ export type PlayerGame = GameDayFlag & {
   ask: PlayerAsk | null;
   /** On game day: I can say I am running late. */
   runningLate: boolean;
+  /** The team's message in Discord with this result. Never sent to a sub or anyone off the team. */
+  resultUrl?: string;
   lockerRoom: string | null;
   jersey: "dark" | "light" | null;
   /** Once final: who played. Penalty minutes only on my own line. */

@@ -160,6 +160,7 @@ const read = (
     sharpeningOn?: boolean;
     teamOn?: boolean;
     iceOn?: boolean;
+    guildId?: string;
     ranks?: Record<string, "captain" | "alternate" | "player">;
   } = {
     id: userId,
@@ -178,6 +179,7 @@ const read = (
       sharpeningOn: who.sharpeningOn,
       teamOn: who.teamOn,
       iceOn: who.iceOn,
+      guildId: who.guildId,
       rank: (team) => who.ranks?.[team] ?? null,
       now,
       zone: ZONE,
@@ -1234,6 +1236,66 @@ describe("Player API reads", () => {
     expect(open.statsFor).toBeNull();
     const me = (await read("me", now)) as PlayerMe;
     expect(me.stats.map((t) => t.teamId)).toContain("t1");
+  });
+
+  it("links a final game's message in Discord for the team alone", async () => {
+    await seed();
+    const id = await addGame(la("2026-12-10", "19:00"), "t1", {
+      status: "final",
+      goals: [3, 2],
+    });
+    const now = la("2026-12-11", "09:00");
+    const teammate = {
+      id: userId,
+      person: "me",
+      guildId,
+      ranks: { t1: "player" as const },
+    };
+    const linkFor = async (who: Parameters<typeof read>[2], at = now) => {
+      const view = (await read("game", at, who, { id })) as PlayerGame;
+      expect(view).not.toBeNull();
+      return "resultUrl" in view ? view.resultUrl : "no field";
+    };
+    const post = (set: string) =>
+      inServer((sql) => {
+        sql.exec(`UPDATE posts SET ${set} WHERE id = ?`, `game:${id}:card`);
+      });
+    expect(await linkFor(teammate)).toBe("no field");
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO posts (id, kind, module, channel_id, message_id, expires_at, publish_at, published_phase, next_attempt) VALUES (?, 'team:game', 'team', '200', '300', 0, 0, 'room:night', 0)",
+        `game:${id}:card`,
+      );
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('s', ?, 'skater', 'all', 'filled', 'mate', 0)",
+        id,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, until) VALUES ('s', 'ghost', 0, 'accepted', 0, ?)",
+        now,
+      );
+    });
+    // Not edited into the result yet.
+    expect(await linkFor(teammate)).toBe("no field");
+    const address = `https://discord.com/channels/${guildId}/200/300`;
+    for (const phase of ["final", "sheet"]) {
+      await post(`published_phase = '${phase}'`);
+      expect(await linkFor(teammate)).toBe(address);
+    }
+    // Somebody off the team, asked to sub.
+    const off = { id: "100000000000000077", person: "ghost", guildId };
+    expect(await linkFor({ ...off, ranks: {} })).toBe("no field");
+    // A sub is one whatever rank their roles give them.
+    expect(await linkFor({ ...off, ranks: { t1: "player" } })).toBe("no field");
+    // And with no ask there is no game to read at all.
+    expect(
+      await read("game", now, { ...off, person: "mate", ranks: {} }, { id }),
+    ).toBeNull();
+    // Retired after two weeks: the message stays where it was.
+    await post("active = 0");
+    expect(await linkFor(teammate, la("2026-12-28", "09:00"))).toBe(address);
+    await post("lost = 2");
+    expect(await linkFor(teammate)).toBe("no field");
   });
 });
 

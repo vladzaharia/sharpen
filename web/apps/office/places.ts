@@ -38,7 +38,11 @@ const faces: Record<string, Face> = {
     words: "import schedule",
   },
   "/sync-history": { group: "games", sign: signFor("past") },
-  "/rules": { group: "games", sign: signFor("rulebook"), words: "rules" },
+  "/rules": {
+    group: "games",
+    sign: signFor("rulebook"),
+    words: "rules signals referee",
+  },
   "/people": {
     group: "team",
     sign: signFor("members"),
