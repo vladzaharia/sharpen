@@ -903,6 +903,8 @@ try {
         });
       if (u.pathname === "/api/team/suspensions")
         return route.fulfill({ json: { suspended: [], guildId: "guild" } });
+      if (u.pathname === "/api/people/join-requests")
+        return route.fulfill({ json: { requests: [], csrf: "fixture-csrf" } });
       if (u.pathname === "/api/people" || u.pathname === "/api/people/person") {
         // The list is drawn from the same records as the roster beside it.
         const asked = new URLSearchParams({ guild: guildId });
