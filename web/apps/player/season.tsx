@@ -284,6 +284,7 @@ function Ready({
                 season={season}
                 line={line}
                 numeral={numeral}
+                told={best?.id}
                 onShare={() => setTask("share")}
                 strip={
                   goalsOf && (
@@ -349,6 +350,7 @@ function MyCard({
   season: { games, goalie, waiting },
   line,
   numeral,
+  told,
   strip,
   onShare,
 }: {
@@ -357,6 +359,8 @@ function MyCard({
   season: MySeason;
   line: NonNullable<MySeason["line"]>;
   numeral: string;
+  /** The night in the side. */
+  told?: string;
   /** Between the sweater and the sums. */
   strip?: ReactNode;
   onShare: () => void;
@@ -390,6 +394,8 @@ function MyCard({
               key={games.length}
               games={games}
               goalie={goalie}
+              played={line.games}
+              told={told}
               origin="profile"
             />
           ) : (

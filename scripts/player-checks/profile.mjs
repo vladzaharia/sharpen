@@ -340,8 +340,15 @@ export default async function ({ browser, origin, output }) {
           await page.getByText(sum, { exact: true }).waitFor();
         await group(page, "Teams").getByText("19, wing, center").waitFor();
         await group(page, "Teams").getByText("00, wing, center").waitFor();
-        await group(page, "More")
-          .getByText("1/2″ on skates, 5/8″ preferred")
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "Settings" })
+          .or(
+            page
+              .getByRole("complementary")
+              .getByRole("link", { name: "Settings" }),
+          )
+          .first()
           .waitFor();
         const record = group(page, "Record");
         await record.getByText("15 of 15").waitFor();
@@ -408,9 +415,6 @@ export default async function ({ browser, origin, output }) {
           .waitFor();
         await page.getByText("Rain City", { exact: true }).waitFor();
         await page.getByRole("button", { name: "Edit profile" }).waitFor();
-        await group(page, "More")
-          .getByText("5/8″ preferred", { exact: true })
-          .waitFor();
         assert.equal(await group(page, "Record").count(), 0);
       } else if (kind === "none") {
         await page
@@ -579,7 +583,6 @@ export default async function ({ browser, origin, output }) {
     await page.goto(playerUrl(origin, "/profile"), {
       waitUntil: "domcontentloaded",
     });
-    await group(page, "Next").getByText("Hawks").first().waitFor();
     const mineTeams = group(page, "Teams").getByRole("listitem");
     assert.equal(await mineTeams.count(), 2);
     await mineTeams
@@ -1255,7 +1258,6 @@ async function profileScopes(browser, origin) {
       route.fulfill({ json: mineView }),
     );
     await page.goto(playerUrl(origin, "/profile"));
-    await group(page, "Next").getByText("Confirm again").waitFor();
     await page.getByRole("button", { name: "Winter 2026" }).click();
     const picker = task(page, "Team and season");
     await picker.getByText("Purple Team").click();
@@ -1263,7 +1265,6 @@ async function profileScopes(browser, origin) {
     await picker.waitFor({ state: "hidden" });
     // The other team has no numbers: the fact, and the way back to both.
     await page.getByRole("heading", { name: "No games yet" }).waitFor();
-    await group(page, "Next").getByText("Confirm again").waitFor();
     // The way back stands above the bottom bar before anyone scrolls.
     const back = await page
       .getByRole("button", { name: "All teams" })

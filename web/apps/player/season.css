@@ -272,6 +272,15 @@
     block-size: var(--tall);
     padding-block-end: 3px;
   }
+  /* A game still to come: its place on the line, and nothing on it. */
+  .stride-season__card-run li[data-open]::before {
+    content: "";
+    inline-size: 74%;
+    block-size: 5px;
+    background: currentcolor;
+    opacity: 0.32;
+    transform: skewX(var(--slant));
+  }
   .stride-season__card-run i {
     inline-size: 92%;
     block-size: calc(var(--unit) * var(--v) - 3px);
@@ -297,8 +306,8 @@
   .stride-season__card-scrub input {
     position: absolute;
     z-index: 2;
-    inset: 0 0 -14px;
-    inline-size: 100%;
+    inset: 0 auto -14px 0;
+    inline-size: calc(var(--g, var(--n)) / var(--n) * 100%);
     block-size: auto;
     min-block-size: 0;
     margin: 0;
@@ -323,7 +332,7 @@
   }
   .stride-season__card-streak {
     position: absolute;
-    inset-inline-end: 0;
+    inset-inline-end: calc((var(--n) - var(--g)) / var(--n) * 100%);
     inset-block-start: 0;
     display: flex;
     justify-content: flex-end;
@@ -334,6 +343,10 @@
     font: 850 1rem / 1 var(--heading);
     font-stretch: 78%;
     white-space: nowrap;
+  }
+  /* Few games yet: its words run on over the places still open. */
+  .stride-season__card-streak[data-early] {
+    justify-content: flex-start;
   }
   .stride-season__card-streak b {
     font: inherit;
@@ -628,8 +641,9 @@
   }
 
   /* ---------- the pieces beside it ---------- */
-  .stride-season__methods {
+  .stride-season__settings {
     margin-block-start: 26px;
+    margin-inline-start: -12px;
   }
   .stride-season__record {
     display: flex;
