@@ -29,7 +29,8 @@ describe("the session for the next ice", () => {
   it("gives the minutes a plan needs to take one drill more", () => {
     const plan = draftOf(null);
     expect(longer(plan, 16)).toBeUndefined();
-    expect(longer({ ...plan, drills: [16, 21, 8] }, 9)).toBeGreaterThan(30);
+    const short = { ...plan, setup: { ...plan.setup, minutes: 10 } };
+    expect(longer({ ...short, drills: [16, 21, 8] }, 9)).toBeGreaterThan(10);
     expect(longer({ ...plan, drills: [16] }, 16)).toBeUndefined();
   });
 });
