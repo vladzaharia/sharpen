@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { counted } from "../../../../src/copy";
 import { type Dashboard, dashboardQuery } from "../../../client";
-import { STATUS } from "../../../ui";
+import { HollowValue, STATUS } from "../../../ui";
 import { useWorkspace } from "../../../workspace";
 import { byCut, life } from "../../sharpening/stock";
 import type { Picture } from "./beside";
@@ -46,7 +46,9 @@ export function ringsPicture(
           const { left, full, pairs, status } = life(ring, settings);
           return (
             <li key={ring.id} data-state={status}>
-              <b>{ring.label}</b>
+              <b>
+                <HollowValue id={ring.id} catalog={rings} />
+              </b>
               <span className="office-rings__bar" aria-hidden="true">
                 <i style={{ inlineSize: `${(left / full) * 100}%` }} />
                 <i
