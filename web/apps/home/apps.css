@@ -76,6 +76,14 @@
   .home-apps:has(.home-me:not([data-painted])) .shell-door__head {
     --ink: var(--plate-ink, var(--snow));
   }
+  /* A special theme lays its own field under Register, so the bar takes that field's ink. */
+  .home-apps:where(:root[data-worn] *):has(.stride-me__hero[data-dress])
+    :is(.shell-door__head, .stride-me__line) {
+    --ink: var(--th-ink);
+  }
+  .home-apps:where(:root[data-worn] *) .stride-me__line {
+    color: var(--ink);
+  }
   .home-apps h1:focus {
     outline: none;
   }
