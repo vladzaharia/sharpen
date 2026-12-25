@@ -322,6 +322,7 @@ export const ACTIONS = {
   take: ["Take down", "danger"],
   vote: ["Vote", "plain"],
   addplayer: ["Add player", "plain"],
+  manage: ["Manage game", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

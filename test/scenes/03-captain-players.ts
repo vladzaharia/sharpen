@@ -18,7 +18,9 @@ const askOff = async (b: Bench) => {
   await add(b, "Wu", "90", "W");
   const wu = await b.inServer((_, sql) => {
     const { id: personId } = sql
-      .exec<{ id: string }>("SELECT person_id AS id FROM team_players WHERE team_id = 'ice-owls' ORDER BY added_at DESC LIMIT 1")
+      .exec<{ id: string }>(
+        "SELECT person_id AS id FROM team_players WHERE team_id = 'ice-owls' ORDER BY added_at DESC LIMIT 1",
+      )
       .one();
     sql.exec(
       "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, ?, 'in', 'ca', 'test', 0, 0)",
