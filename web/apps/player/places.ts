@@ -320,7 +320,7 @@ export function stridePlaces(
     signFor("settings"),
     "All settings",
     "?side=settings",
-    "preferences theme tours updates phone trips",
+    "preferences theme tours updates phone trips account sign out delete",
   );
   if (now.messages) {
     add(
@@ -346,13 +346,6 @@ export function stridePlaces(
       "?side=credits",
       "credits rates activity",
     );
-  add(
-    "settings",
-    signFor("account"),
-    "Account",
-    "?side=account",
-    "sign out delete",
-  );
   return entries;
 }
 

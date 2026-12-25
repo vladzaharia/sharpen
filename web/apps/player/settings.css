@@ -8,6 +8,10 @@
   .stride-settings {
     min-inline-size: 0;
   }
+  /* What leaves the account and what signs in to it stand on the same two edges. */
+  .stride-settings__account {
+    --preference-inset: var(--space-sm);
+  }
   .stride-settings__groups {
     display: grid;
     gap: 22px;
