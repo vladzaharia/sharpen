@@ -334,9 +334,10 @@ async function visit(
     const answer = (path, json) =>
       page.route(
         (url) => url.origin === origin && url.pathname === path,
-        (route) => route.fulfill({
-          json: { csrf: "csrf", guildId: "100000000000000002", ...json },
-        }),
+        (route) =>
+          route.fulfill({
+            json: { csrf: "csrf", guildId: "100000000000000002", ...json },
+          }),
       );
     await answer("/api/player", {
       ...homePayload("quiet", PINNED_NOW),
