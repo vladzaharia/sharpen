@@ -159,7 +159,7 @@ function Choices({
   saved = "Messages saved.",
 }: {
   settings: GameSettings;
-  /** The server splits them: what is sent here, who plays on Team defaults. A team has both. */
+  /** What is sent stands on Messages; who plays on Team defaults and a team's Lineups. */
   part?: "posts" | "lineup";
   saved?: string;
   flags?: Flags;
@@ -323,10 +323,8 @@ export function TeamMessages({
   kind,
   onTouch,
   channels,
-  part,
 }: {
   data: TeamData;
-  part?: "posts";
   editable: boolean;
   /** With it the post stands beside the choices; a team's own page shows none. */
   kind?: ExampleKind;
@@ -432,7 +430,7 @@ export function TeamMessages({
         key={teamId}
         settings={settings}
         flags={data}
-        part={part}
+        part="posts"
         editable={editable}
         note={note}
         save={save}
@@ -678,7 +676,6 @@ export function MessagesPage({
           kind={kind}
           onTouch={touch}
           channels={data.channels}
-          part="posts"
         />
       ) : (
         team?.isError && <Notice tone="error">Team unavailable.</Notice>

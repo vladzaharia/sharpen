@@ -18,6 +18,7 @@ import {
 import type { ReactElement } from "react";
 import { Fault, WasNow } from "../../../packages/ui/src";
 import {
+  BOOKING_PANEL,
   counted,
   MODULE_NAMES,
   NO_CHANNEL,
@@ -35,9 +36,6 @@ import { dayName } from "./lanes";
 import { changeOf, type Held, type LeagueData } from "./league-changes";
 import { tellsLine } from "./told";
 import type { WeekGame, WeekTeam } from "./week";
-
-/** The pinned message people book from. */
-const BOOKING_PANEL = "Booking panel";
 
 export type OfficeJob = Job<Held, WeekGame>;
 
