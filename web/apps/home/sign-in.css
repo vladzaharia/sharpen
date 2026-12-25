@@ -17,6 +17,11 @@
     min-block-size: calc(max(var(--control-height), 2.75rem) + 17px);
     padding-inline: var(--list-inset);
   }
+  /* Link, Add and Remove end on one line. */
+  .my-methods :is(.list-row__end, .list-row__action) {
+    justify-content: flex-end;
+    margin-inline-start: auto;
+  }
   /* One line: a long address ends in dots beside its action. */
   .my-methods .method-value {
     display: block;
@@ -32,24 +37,16 @@
   .my-code-to {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     margin: 0;
+    font-size: var(--t-small);
     font-weight: 700;
   }
   .my-code-to > svg {
     flex: none;
   }
   .my-code-to .address-line {
-    display: block;
     flex: 1;
-    min-inline-size: 0;
-    contain: none;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-  .my-code-to .address-line > bdi {
-    display: inline;
-    overflow: visible;
   }
   .my-method-add .auth-code {
     --ink: var(--snow);
