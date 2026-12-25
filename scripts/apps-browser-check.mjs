@@ -282,7 +282,10 @@ try {
         // Nothing stands for the account until it can be opened.
         assert.equal(await myAccount(page).count(), 0);
         assert.equal(await accountLink(page).count(), 0);
-        assert.equal(await back(page).count(), 0);
+        // The number's place is dashed: no digit and no name before the server has said whose it is.
+        assert.equal(await back(page).locator(".home-apps__place").count(), 2);
+        assert.equal(await back(page).locator(".home-apps__face").count(), 0);
+        assert.equal((await back(page).textContent()).trim(), "");
         assert.equal(await appList(page).count(), 0);
         pending.resolve();
         await heading.waitFor();
