@@ -627,6 +627,7 @@
     .grind-bench__hollow[data-long] {
       min-block-size: 128px;
     }
+    /* Raised, so its words stand clear of the curved edge below them. */
     .grind-bench__hollow figure {
       --ring: 82px;
       inset-block-start: -10px;
@@ -956,6 +957,25 @@
       /* From its foot up: a long name grows away from the curved edge. */
       inset: auto 0 78px auto;
       inline-size: 33%;
+    }
+    /* The hollow before stands beside the word under the ring. */
+    .grind-bench__was {
+      position: absolute;
+      inset: 170px calc(45% + 150px) auto auto;
+      margin: 0;
+    }
+    .grind-bench__hollow[data-long] .grind-bench__was {
+      inset-inline: auto calc(50% + 14px);
+    }
+    .grind-bench__left {
+      margin-block: 0 4px;
+    }
+    .grind-bench__left + .grind-bench__left {
+      margin-block-start: -5px;
+    }
+    /* So one whole pair of the row below stands in a laptop's window. */
+    .grind-bench__work {
+      padding-block-start: calc(var(--d) * 0.5cqi + 4px);
     }
     .grind-bench__fault strong {
       flex: 0 1 auto;
