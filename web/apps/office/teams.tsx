@@ -23,6 +23,7 @@ import {
   type Teams,
 } from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
+import { accessRefused } from "../../query-client";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
@@ -105,6 +106,7 @@ export function TeamsPage() {
       // In its place from the first moment, dimmed until the list is there.
       action={
         manager &&
+        !accessRefused(teams.error) &&
         moduleOn(scope, "team") && (
           <AddButton disabled variant={teamId ? "secondary" : "primary"}>
             Add team

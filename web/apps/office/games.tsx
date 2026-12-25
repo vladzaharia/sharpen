@@ -19,6 +19,7 @@ import { counted } from "../../../src/copy";
 import { ApiError, get, workspaceKey } from "../../client";
 import { QueryContent } from "../../dashboard";
 import { personalLink, useOwnProfilePath } from "../../own-profile";
+import { accessRefused } from "../../query-client";
 import type { Search } from "../../router";
 import {
   type ServerClock,
@@ -151,7 +152,7 @@ function Calendar({ guild, swap }: { guild: string; swap: Swap }) {
         <Refused guild={guild} />
       </Frame>
     );
-  // In its place from the first moment, dimmed until the list is there.
+  // In its place from the first moment, dimmed until the list is there. Who is refused has none.
   const add = (
     <AddButton disabled variant={gameId ? "secondary" : "primary"}>
       Add game
@@ -165,7 +166,7 @@ function Calendar({ guild, swap }: { guild: string; swap: Swap }) {
     );
   if (query.isError && query.data === undefined)
     return (
-      <Frame action={add}>
+      <Frame action={!accessRefused(query.error) && add}>
         <FailedRead
           what="games"
           error={query.error}

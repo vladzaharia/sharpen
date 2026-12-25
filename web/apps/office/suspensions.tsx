@@ -19,6 +19,7 @@ import { today as clubToday, dayOfDate } from "../../../src/core/game-clock";
 import type { Suspensions } from "../../../src/team/discipline";
 import { AppealDeadline } from "../../appeal-deadline";
 import { RosterStyles } from "../../office-roster";
+import { accessRefused } from "../../query-client";
 import { useRinkDay } from "../../session-clock";
 import { Place } from "../../shell/place";
 import { Sign } from "../../shell/sign";
@@ -175,7 +176,9 @@ export function SuspensionsPage() {
       sign={<Sign of="suspensions" />}
       fact={suspended.length || undefined}
       // In its place from the first moment, dimmed until the list is there.
-      action={scope.manager && !(data && bare) && add}
+      action={
+        scope.manager && !(data && bare) && !accessRefused(query.error) && add
+      }
       wide
     >
       <Styles href={css} />

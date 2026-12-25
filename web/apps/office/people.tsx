@@ -33,6 +33,7 @@ import type { PlayerRow } from "../../../src/team/players";
 import { ApiError, directoryQuery, workspaceKey } from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { KnownFrom } from "../../parts/known-from";
+import { accessRefused } from "../../query-client";
 import { RowMenu } from "../../row-menu";
 import { useSide } from "../../shell/area";
 import { Place } from "../../shell/place";
@@ -500,6 +501,7 @@ export function PeoplePage() {
   };
   // Whatever stands at the side has the one lime button.
   const beside = !!(pane || ref || joining);
+  const refused = accessRefused(query.error ?? roster.error);
   const blank = !!data && !people.length && !text.trim() && !narrowed;
   return (
     <Place
@@ -547,15 +549,18 @@ export function PeoplePage() {
             </Menu>
           )}
           {/* In its place from the first moment, dimmed until the list is there. */}
-          {!blank && manager && (!record || record.teams.length > 0) && (
-            <AddButton
-              variant={beside ? "secondary" : "primary"}
-              disabled={!data || !record}
-              onClick={() => show("add")}
-            >
-              {PLAYER_ADD}
-            </AddButton>
-          )}
+          {!blank &&
+            manager &&
+            !refused &&
+            (!record || record.teams.length > 0) && (
+              <AddButton
+                variant={beside ? "secondary" : "primary"}
+                disabled={!data || !record}
+                onClick={() => show("add")}
+              >
+                {PLAYER_ADD}
+              </AddButton>
+            )}
         </div>
       }
       wide
