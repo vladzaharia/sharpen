@@ -58,6 +58,10 @@ def _marks(*traces: Trace, number: Key | None = None) -> dict[int, list[Mark]]:
     return by_tick
 
 
+def _lines(*traces: Trace, number: Key | None = None) -> list[list[Mark]]:
+    return [[m for row in _marks(t, number=number).values() for m in row] for t in traces]
+
+
 def _solve(*traces: Trace) -> list[Join]:
     return solve(_marks(*traces), _rows(*traces), WIDTH)
 
@@ -135,6 +139,15 @@ class JoinTests(unittest.TestCase):
         self.assertTrue(all(0 < c < 99 for c in chance.values()), chance)
         self.assertEqual({j.by for j in found}, {"movement"})
         self.assertIsNone(by_tick[9][0].following)
+
+    def test_a_hopeless_candidate_gets_no_chance(self) -> None:
+        a, b = _skate(range(10), 600, 12), _skate(range(13, 24), 600, 12)
+        for key in (None, (17, False)):
+            runs = [joins.Run(line) for line in _lines(a, b, number=key)]
+            chances = [joins._join(*runs, 1.0, margin).chance for margin in (-9, -1.01, -1, 2)]
+            self.assertEqual(chances[:2], [0, 0])
+            self.assertEqual(chances, sorted(chances))
+            self.assertGreater(chances[2], 50)
 
     def test_nobody_else_is_named_once_a_join_is_sure(self) -> None:
         a = _skate(range(20), 600, 12, key=(17, False))

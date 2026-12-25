@@ -34,9 +34,10 @@ _ACCEPTED = 0.908  # the widest link `crossings.link` makes
 _SURE = {"movement": 3.25, "number": 4.5}
 # How often of 100 two paths that far ahead, or behind, were one skater there.
 # The second best is often right too: a skater's path after the next is theirs.
+# Further behind than the first entry the lead says nothing, and nobody is named.
 _CHANCE = {
     "movement": ((-1.0, 0.0, 1.0, 2.0, 3.0), (52.0, 61.0, 82.0, 94.0, 98.0)),
-    "number": ((1.0, 2.0), (89.0, 95.0)),
+    "number": ((-1.0, 1.0, 2.0), (89.0, 89.0, 95.0)),
 }
 
 
@@ -110,12 +111,15 @@ class Join:
     score: float
     margin: float  # lead of the best explanation with this join over the best without
     outcome: str  # sure or likely
-    chance: int  # that the two are one skater, 0 to 100
+    chance: int  # that the two are one skater, 0 (nothing to say) to 100
     by: str  # number when both sides were read, else movement
 
 
 class Link(NamedTuple):
-    """Two paths that are likely one skater, by the numbers of the published paths."""
+    """Two paths that are likely one skater, by the numbers of the published paths.
+
+    Each chance is for this pair alone. Candidates seen at the same time are different
+    skaters, so at most one of them is right: never add their chances up."""
 
     path: int
     next: int
@@ -128,7 +132,8 @@ class End(NamedTuple):
 
     path: int
     at: float
-    why: str  # cut by a check, film over, left the picture, hidden or lost
+    # cut by a check, film (seen until it ended or broke off), left the picture, hidden or lost
+    why: str
     on: tuple[Link, ...]
     reads: tuple[tuple[float, int], ...]  # each look a number was read in, believed or not
 
@@ -406,7 +411,7 @@ def _join(a: Run, b: Run, score: float, margin: float) -> Join:
         score,
         margin,
         "sure" if margin >= _SURE[by] else "likely",
-        round(float(np.interp(margin, *_CHANCE[by]))),
+        round(float(np.interp(margin, *_CHANCE[by], left=0))),
         by,
     )
 
