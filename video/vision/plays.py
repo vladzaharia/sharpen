@@ -11,12 +11,12 @@ import gzip
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from itertools import pairwise
 from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from .record.form import RATE, Clock, Period
 from .rinkmap import Rink, Sheet
 
 Floats = NDArray[np.float64]
@@ -39,11 +39,6 @@ class Rule:
 RULES: Mapping[str, Rule] = {
     # Missed looks are bridged this long. A play needs this share of its looks followed.
     "follow": Rule(1, {"bridge_s": 0.8, "share": 0.8, "before_s": 1, "after_s": 2}),
-    "ends": Rule(1, {"lean_ft": 5, "side_skaters": 3, "block_s": 120, "seen_s": 60}),
-    # In play a side has at most six on the ice. In warmup each keeps to its own half.
-    "warmup": Rule(1, {"side_skaters": 7, "own_half": 0.9, "window_s": 30}),
-    "stoppage": Rule(1, {"pace": 5, "held_s": 4, "window_s": 2, "skaters": 6}),
-    "faceoff": Rule(1, {"apart_ft": 7, "dot_ft": 6, "pace": 3, "held_s": 2}),
     "attack": Rule(1, {"speed": 6, "together_s": 2, "net_side_ft": 2.5, "longest_s": 20}),
     "support": Rule(1, {"window_s": 2, "lane_ft": 4}),
     "forecheck": Rule(1, {"deep_ft": 20, "turn_speed": 3, "turn_s": 1, "apart_s": 8}),
@@ -54,28 +49,6 @@ RULES: Mapping[str, Rule] = {
         | {"same_s": 1, "same_ft": 6},
     ),
 }
-
-
-@dataclass(frozen=True, slots=True)
-class End:
-    """One period. right is the side that defends the +x end."""
-
-    start: int
-    end: int
-    right: int | None
-    lean_ft: float | None
-    reason: str | None = None
-
-    def toward(self, side: int) -> int | None:
-        """The way a side attacks, as the sign of x."""
-        return None if self.right is None else (-1 if side == self.right else 1)
-
-
-@dataclass(frozen=True, slots=True)
-class State:
-    kind: str  # warmup, play, faceoff, stoppage, unknown
-    start: int
-    end: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,8 +67,6 @@ class Play:
 
 @dataclass(frozen=True, slots=True)
 class Game:
-    ends: tuple[End, ...]
-    states: tuple[State, ...]
     plays: tuple[Play, ...]
 
 
@@ -208,24 +179,10 @@ class _Ice:
         s = self.here(look)
         return [self.runs[i] for i in self.of[s][(self.whose[s] == side) & ~self.goalie[s]]]
 
-    def count(self, some: NDArray[np.bool_]) -> Ints:
-        return np.bincount(self.at[some], minlength=self.looks)
-
-    def mean(self, values: Floats, some: NDArray[np.bool_]) -> Floats:
-        """At each look. Not a number where nobody is."""
-        with np.errstate(invalid="ignore"):
-            total = np.bincount(self.at[some], values[some], minlength=self.looks)
-            return np.asarray(total / self.count(some), float)
-
     def followed(self, runs: Sequence[_Run], start: int, end: int) -> float:
         """The share of looks with everyone followed, short gaps bridged."""
         first, last = max([start, *(r.start for r in runs)]), min([end, *(r.end for r in runs)])
         return round(max(0, last - first) / max(1, end - start), 2)
-
-
-def _spans(flags: NDArray[np.bool_]) -> list[tuple[int, int]]:
-    edges = np.flatnonzero(np.diff(np.r_[False, flags, False].astype(np.int8)))
-    return [(int(a), int(b)) for a, b in edges.reshape(-1, 2)]
 
 
 def _place(run: _Run, look: int) -> tuple[float, float, float, float]:
@@ -238,152 +195,21 @@ def _apart(a: _Run, b: _Run, look: int) -> float:
     return float(np.hypot(p[0] - q[0], p[1] - q[1]))
 
 
-# ---- Which end each side defends -----------------------------------------------
+# ---- The clock -----------------------------------------------------------------
 
 
-def _ends(ice: _Ice, periods: Sequence[tuple[int, int]] | None) -> tuple[End, ...]:
-    need = _n("ends", "side_skaters")
-    sides = [ice.whose == s for s in (0, 1)]
-    lean = ice.mean(ice.x, sides[0]) - ice.mean(ice.x, sides[1])
-    lean[(ice.count(sides[0]) < need) | (ice.count(sides[1]) < need)] = np.nan
-    if periods is None:
-        periods = _periods(lean)
-    out = []
-    for start, end in periods:
-        end = min(end, ice.looks)
-        part = lean[start:end]
-        seen = part[np.isfinite(part)]
-        if len(seen) < _looks("ends", "seen_s"):
-            out.append(End(start, end, None, None, "sides not seen long enough"))
-            continue
-        average = float(seen.mean())
-        blocks = _blocks(part)
-        reason = None
-        if abs(average) < _n("ends", "lean_ft"):
-            reason = "neither side sits deeper"
-        elif any(b * average < 0 for b in blocks if np.isfinite(b)):
-            reason = "the sides change ends inside the period"
-        right = int(average < 0)
-        for run in ice.runs:
-            inside = min(run.end, end) - max(run.start, start)
-            if run.goalie and run.side >= 0 and inside >= 30 * HZ and reason is None:
-                if (run.x.mean() > 0) != (run.side == right):
-                    reason = "a goalie stands at the other end"
-        out.append(End(start, end, None if reason else right, round(average, 1), reason))
-    return tuple(out)
+def _period(clock: Clock, look: int) -> Period | None:
+    at = look * RATE // HZ
+    return next((p for p in clock["periods"] if p["from"] <= at < p["to"]), None)
 
 
-def _blocks(lean: Floats) -> list[float]:
-    """The average over each two minutes, if a quarter of them was seen."""
-    size = _looks("ends", "block_s")
-    out = []
-    for start in range(0, max(1, len(lean) - size // 2), size):
-        part = lean[start : start + size]
-        part = part[np.isfinite(part)]
-        out.append(float(part.mean()) if len(part) >= size // 4 else np.nan)
-    return out
+def _way(period: Period, side: int) -> int | None:
+    """The way a side attacks, as the sign of x."""
+    return None if period["left"] is None else 1 if "ab"[side] == period["left"] else -1
 
 
-def _periods(lean: Floats) -> list[tuple[int, int]]:
-    """Without a clock: a new period where the lean turns over and stays so."""
-    size = _looks("ends", "block_s")
-    known = [(i, b > 0) for i, b in enumerate(_blocks(lean)) if np.isfinite(b)]
-    cuts = [0]
-    for k in range(1, len(known) - 1):
-        (i, was), (j, now) = known[k - 1], known[k]
-        if was == now or known[k + 1][1] != now or (k > 1 and known[k - 2][1] != was):
-            continue
-        # The turn is where the lean so far is the most to the old side.
-        first = i * size
-        run = np.cumsum(np.nan_to_num(lean[first : (j + 1) * size]))
-        cuts.append(first + int(run.argmax() if was else run.argmin()) + 1)
-    return list(pairwise([*cuts, len(lean)]))
-
-
-# ---- The state of play ---------------------------------------------------------
-
-
-def _middle(values: Floats, looks: int) -> Floats:
-    """A moving average that skips looks with nobody."""
-    seen = np.isfinite(values)
-    kernel = np.ones(min(looks | 1, max(1, len(values))))
-    total = np.convolve(np.where(seen, values, 0), kernel, "same")
-    count = np.convolve(seen.astype(float), kernel, "same")
-    return np.where(count > 0, total / np.maximum(count, 1), np.nan)
-
-
-def _dots(sheet: Sheet) -> Floats:
-    neutral, end = sheet.blue - 5.5, sheet.length / 2 - 31
-    return np.array(
-        [(0, 0), *((a * x, b) for x in (neutral, end) for a in (-1, 1) for b in (-22, 22))]
-    )
-
-
-def _faceoffs(ice: _Ice) -> list[tuple[int, int, float, float, float]]:
-    """Start, end, the dot, and how far the pair's middle was from it."""
-    slow = (np.hypot(ice.vx, ice.vy) < _n("faceoff", "pace")) & ~ice.goalie
-    dots = _dots(ice.sheet)
-    held = np.full(ice.looks, -1)
-    miss = np.full(ice.looks, np.nan)
-    for look in range(ice.looks):
-        s = ice.here(look)
-        a, b = (np.flatnonzero(slow[s] & (ice.whose[s] == side)) + s.start for side in (0, 1))
-        if not len(a) or not len(b):
-            continue
-        dx, dy = ice.x[a][:, None] - ice.x[b], ice.y[a][:, None] - ice.y[b]
-        i, j = np.nonzero(np.hypot(dx, dy) < _n("faceoff", "apart_ft"))
-        if not len(i):
-            continue
-        mx, my = (ice.x[a[i]] + ice.x[b[j]]) / 2, (ice.y[a[i]] + ice.y[b[j]]) / 2
-        far = np.hypot(mx[:, None] - dots[:, 0], my[:, None] - dots[:, 1])
-        k, dot = np.unravel_index(far.argmin(), far.shape)
-        if far[k, dot] < _n("faceoff", "dot_ft"):
-            held[look], miss[look] = dot, far[k, dot]
-    out = []
-    for dot, (x, y) in enumerate(dots):
-        for start, end in _spans(_bridge(held == dot, HZ // 2)):
-            if end - start >= _looks("faceoff", "held_s"):
-                off = float(np.nanmedian(miss[start:end]))
-                out.append((start, end, float(x), float(y), round(off, 1)))
-    return sorted(out)
-
-
-def _bridge(flags: NDArray[np.bool_], looks: int) -> NDArray[np.bool_]:
-    flags = flags.copy()
-    for start, end in _spans(~flags):
-        if end - start <= looks and start > 0 and end < len(flags):
-            flags[start:end] = True
-    return flags
-
-
-def _states(
-    ice: _Ice, faceoffs: Sequence[tuple[int, int, float, float, float]]
-) -> tuple[State, ...]:
-    sided = (ice.whose >= 0) & ~ice.goalie
-    kinds = np.full(ice.looks, "play", dtype="<U8")
-    pace = _middle(ice.mean(np.hypot(ice.vx, ice.vy), sided), _looks("stoppage", "window_s"))
-    for start, end in _spans(_bridge(pace < _n("stoppage", "pace"), HZ // 2)):
-        if end - start >= _looks("stoppage", "held_s"):
-            kinds[start:end] = "stoppage"
-
-    window = _looks("warmup", "window_s")
-    counts = [_middle(ice.count(sided & (ice.whose == s)).astype(float), window) for s in (0, 1)]
-    right = [_middle(ice.mean((ice.x > 0).astype(float), ice.whose == s), window) for s in (0, 1)]
-    half = _n("warmup", "own_half")
-    apart = [(right[a] >= half) & (right[1 - a] <= 1 - half) for a in (0, 1)]
-    many = np.minimum(*counts) >= _n("warmup", "side_skaters")
-    for start, end in _spans(_bridge((apart[0] | apart[1]) & many, window)):
-        if end - start >= window:
-            kinds[start:end] = "warmup"
-
-    for start, end, *_ in faceoffs:
-        kinds[start:end] = np.where(kinds[start:end] == "warmup", "warmup", "faceoff")
-    seen = _middle(ice.count(sided).astype(float), _looks("stoppage", "window_s"))
-    kinds[seen < _n("stoppage", "skaters")] = "unknown"
-    cuts = np.flatnonzero(kinds[1:] != kinds[:-1]) + 1
-    return tuple(
-        State(str(kinds[a]), int(a), int(b)) for a, b in pairwise([0, *cuts, ice.looks]) if b > a
-    )
+def _stopped(clock: Clock, look: int) -> bool:
+    return any(s["from"] <= look * RATE // HZ <= s["to"] for s in clock["stops"])
 
 
 # ---- Attacks, and what hangs on them -------------------------------------------
@@ -541,7 +367,7 @@ def _backcheck(ice: _Ice, entry: _Entry, others: Sequence[_Run]) -> Play | None:
 # ---- Forecheck -----------------------------------------------------------------
 
 
-def _forechecks(ice: _Ice, ends: Sequence[End]) -> list[Play]:
+def _forechecks(ice: _Ice, clock: Clock) -> list[Play]:
     """Who goes first, second and stays high when the other side turns back up ice.
 
     The skater who turns deep in his own end stands in for whoever has the puck.
@@ -552,14 +378,14 @@ def _forechecks(ice: _Ice, ends: Sequence[End]) -> list[Play]:
     for run in ice.runs:
         if run.side < 0 or run.goalie:
             continue
-        for period in ends:
-            way = period.toward(1 - run.side)
+        for period in clock["periods"]:
+            way = _way(period, 1 - run.side)
             if way is None:
                 continue
             v = run.vx * way
             for i in np.flatnonzero((v[:-1] > 0) & (v[1:] <= 0)) + 1:
                 look = run.start + int(i)
-                if not period.start <= look < period.end or run.x[i] * way < deep:
+                if _period(clock, look) is not period or run.x[i] * way < deep:
                     continue
                 if v[max(0, i - wait) : i].max() > speed and v[i : i + wait + 1].min() < -speed:
                     turns.append((look, run, way))
@@ -677,45 +503,41 @@ def find_plays(
     x: ArrayLike,
     y: ArrayLike,
     *,
+    clock: Clock,
     sheet: Sheet | None = None,
     bench: str | None = None,
-    periods: Sequence[tuple[int, int]] | None = None,
 ) -> Game:
-    """Everything the rules see in one game. Periods are looks, if a clock gave them."""
-    if periods and (
-        any(not 0 <= a < b for a, b in periods) or any(a[1] > b[0] for a, b in pairwise(periods))
-    ):
-        raise ValueError("Periods follow one another")
+    """Everything the rules see in one game. Outside its periods there is no play."""
     ice = _Ice((look, track, side, x, y), sheet or Sheet())
     if not ice.looks:
-        return Game((), (), ())
-    ends = _ends(ice, periods)
-    faceoffs = _faceoffs(ice)
-    states = _states(ice, faceoffs)
-    kind = np.concatenate([np.full(s.end - s.start, s.kind, dtype="<U8") for s in states])
+        return Game(())
     plays: list[Play] = []
     for entry in _entries(ice):
-        if kind[entry.look] in ("warmup", "faceoff", "stoppage"):
+        period = _period(clock, entry.look)
+        if period is None or _stopped(clock, entry.look):
             continue
-        period = next((e for e in ends if e.start <= entry.look < e.end), None)
-        way = period.toward(entry.side) if period else None
-        if period is None or way is None:
+        way = _way(period, entry.side)
+        if way is None:
             lead = {"lead": entry.crossed[0][1].track}
-            why = (period and period.reason) or "between periods"
             plays.append(
-                Play("crossing", entry.look, entry.look + 1, entry.side, lead, {}, 0.0, why)
+                Play(
+                    "crossing",
+                    entry.look,
+                    entry.look + 1,
+                    entry.side,
+                    lead,
+                    {},
+                    0.0,
+                    "ends not known",
+                )
             )
         elif way == entry.way:
             attack, more = _attack(ice, entry)
             plays += [attack, *more]
     attacks = [p for p in plays if p.kind == "attack"]
-    plays += [p for p in _forechecks(ice, ends) if kind[p.start + HZ] in ("play", "unknown")]
-    plays += [p for p in _changes(ice, bench, attacks) if kind[p.start] != "warmup"]
-    for start, end, dx, dy, off in faceoffs:
-        if kind[start] == "faceoff":
-            measures: dict[str, float | int | bool] = {"dot_x": dx, "dot_y": dy, "off_ft": off}
-            plays.append(Play("faceoff", start, end, -1, {}, measures, 1.0))
-    return Game(ends, states, tuple(sorted(plays, key=lambda p: (p.start, p.kind, p.side))))
+    plays += [p for p in _forechecks(ice, clock) if not _stopped(clock, p.start + HZ)]
+    plays += [p for p in _changes(ice, bench, attacks) if _period(clock, p.start)]
+    return Game(tuple(sorted(plays, key=lambda p: (p.start, p.kind, p.side))))
 
 
 # ---- The file ------------------------------------------------------------------
@@ -745,14 +567,10 @@ def write(
 
     record: dict[str, Any] = {
         "kind": "rink-plays",
-        "version": 1,
+        "version": 2,
         "sheet": {"id": rink.sheet_id, "version": rink.version},
         "hz": HZ,
         "rules": {name: rule.version for name, rule in RULES.items()},
-        "ends": [
-            [second(e.start), second(e.end), e.right, e.lean_ft, e.reason] for e in game.ends
-        ],
-        "states": [[s.kind, second(s.start), second(s.end)] for s in game.states],
         "plays": [
             {
                 "kind": p.kind,
