@@ -6,6 +6,10 @@
   .home-cloth {
     --yoke-h: 134px;
     --high: calc(var(--yoke-h) + var(--room, 0px));
+    /* The collar hangs from the top edge over the number, and gives way to the name in the bar. */
+    --axis: 50cqi;
+    --collar-w: clamp(76px, 100vw - 19.6rem, 124px);
+    --collar-y: 30px;
 
     position: absolute;
     z-index: 0;
@@ -64,6 +68,35 @@
     stroke-width: 6;
     transition: color 220ms;
   }
+  .home-cloth .cloth-collar {
+    top: calc(170px + var(--collar-y));
+    left: calc(70px + var(--axis) - var(--collar-w) / 2);
+    inline-size: var(--collar-w);
+    block-size: calc(var(--collar-w) * 46 / 150);
+  }
+  .cloth-collar .hole {
+    fill: var(--black);
+  }
+  .cloth-collar .tag {
+    fill: var(--pipe, var(--kept-pipe, var(--th-pipe, var(--line-strong))));
+    opacity: 0.85;
+  }
+  .cloth-collar .rib {
+    fill: var(--rib, var(--th-rib, var(--line-strong)));
+    transition: fill 220ms;
+  }
+  .cloth-collar .ribs {
+    fill: none;
+    stroke: var(--black);
+    stroke-width: 1.6;
+    opacity: 0.35;
+  }
+  /* No room between the name and the menu. */
+  @media (max-width: 22.4em) {
+    .home-cloth .cloth-collar {
+      display: none;
+    }
+  }
   /* While the page waits, light runs along the piping: a window slides over a second piping that
      stays where it is. */
   .home-cloth__light {
@@ -107,11 +140,16 @@
   @media (min-width: 768px) {
     .home-cloth {
       --yoke-h: 170px;
+      --collar-w: 190px;
+      --collar-y: 44px;
     }
   }
   @media (min-width: 1100px) {
     .home-cloth {
       --yoke-h: clamp(190px, 14cqi, 250px);
+      --axis: var(--sewn, 23.5cqi);
+      --collar-y: 54px;
+      --collar-w: clamp(96px, 2 * (var(--axis) - 166px), 275px);
     }
     .home-cloth__yoke:not(.home-cloth__yoke--wide) {
       display: none;
