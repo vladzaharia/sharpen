@@ -1,4 +1,11 @@
-import { ClipboardList, Film, Megaphone, Target, Timer } from "lucide-react";
+import {
+  Clapperboard,
+  ClipboardList,
+  Film,
+  Megaphone,
+  Target,
+  Timer,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   Action,
@@ -40,7 +47,7 @@ export function MineExamples({
   };
   return (
     <>
-      <Action sign={<Film />} onClick={() => setShown(true)}>
+      <Action sign={<Clapperboard />} onClick={() => setShown(true)}>
         Examples
       </Action>
       {shown && (

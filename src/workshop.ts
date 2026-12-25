@@ -38,6 +38,7 @@ import {
   GAME_DAY,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
+  JOIN_ASK_REFUSAL,
   KEEP_OURS,
   LEAGUE_CHOOSE,
   LEAGUE_FETCH_NEEDS_LEAGUE,
@@ -606,6 +607,7 @@ import {
   setServerHone,
   setTeamHone,
 } from "./team/hone";
+import * as joins from "./team/join-requests";
 import {
   ACTIVE_FROM,
   activeWhere,
@@ -1270,6 +1272,7 @@ export class Workshop extends DurableObject<Env> {
     if (this.ctx.storage.kv.get("absent-since") !== undefined) {
       if (!named) return;
     } else this.ctx.storage.kv.put("absent-since", Date.now());
+    joins.endAllJoins(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
     await this.schedule();
   }
   /** Gives a departed server's emojis back to the shared application, or makes them again once it returns. */
@@ -4199,6 +4202,74 @@ export class Workshop extends DurableObject<Env> {
         requestId,
       ),
     );
+  }
+  /** Ask to join a team: the asker's own view. */
+  async joinView(actor: Actor) {
+    return this.joinRun((now) => {
+      this.profiles.ensure(actor);
+      joins.settleJoins(this.ctx.storage.sql, now);
+      return joins.joinView(
+        this.ctx.storage.sql,
+        personOf(this.ctx.storage.sql, actor.id) ?? "",
+        now,
+      );
+    });
+  }
+  /** The asker's presses: ask and take-back. */
+  async joinAction(actor: Actor, input: Record<string, unknown>) {
+    return this.joinRun((now) => {
+      this.pauseRefusal();
+      this.profiles.ensure(actor);
+      const sql = this.ctx.storage.sql;
+      const personId = personOf(sql, actor.id) ?? "";
+      if (input.action === "ask")
+        joins.askToJoin(sql, personId, actor.roles, input.team, now);
+      else if (input.action === "take-back")
+        joins.takeBack(sql, personId, input.id, now);
+      else throw new InputError(JOIN_ASK_REFUSAL);
+      return joins.joinView(sql, personId, now);
+    });
+  }
+  /** Open requests: one team's for its Captain, Alternates and managers; every team's for a manager. */
+  async joinRequests(actor: Actor, team: string | null) {
+    return this.joinRun((now) => ({
+      requests: joins.openRequests(
+        this.leagueCore(),
+        this.teamGamesWho(actor),
+        team,
+        now,
+      ),
+    }));
+  }
+  async joinAnswer(actor: Actor, input: Record<string, unknown>) {
+    return this.joinRun((now) => {
+      this.pauseRefusal();
+      return joins.answerJoin(
+        this.leagueCore(),
+        this.teamGamesWho(actor),
+        input,
+        now,
+      );
+    });
+  }
+  /** Deleted accounts are read first, then the step runs in one transaction. */
+  private async joinRun<T>(
+    step: (now: number) => T,
+  ): Promise<{ result: T } | { error: string }> {
+    const now = Math.floor(Date.now() / 1000);
+    await joins.endDeletedJoins(this.leagueCore(), now);
+    try {
+      const off = this.teamOff();
+      if (off) throw new InputError(off);
+      if (this.ctx.storage.kv.get("absent-since") !== undefined)
+        throw new InputError(JOIN_ASK_REFUSAL);
+      const result = this.ctx.storage.transactionSync(() => step(now));
+      await this.schedule();
+      return { result };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message };
+      throw error;
+    }
   }
   async teamOverview(actor: Actor) {
     const who = this.teamGamesWho(actor);
@@ -7261,6 +7332,11 @@ export class Workshop extends DurableObject<Env> {
       viewable = await this.visibleChannels(interaction, actor);
     // Sync Now from a button needs the day's league counts, read before the synchronous route.
     this.syncStatus = await this.syncStatusFor(custom);
+    if (custom.startsWith("tm:join:"))
+      await joins.endDeletedJoins(
+        this.leagueCore(),
+        Math.floor(Date.now() / 1000),
+      );
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {

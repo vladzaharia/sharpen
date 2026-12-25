@@ -1247,6 +1247,7 @@ export async function officeReads(page) {
       ref: query.get("ref"),
       person: peopleRows.find((row) => row.ref === query.get("ref")),
     }),
+    "/api/people/join-requests": () => ({ requests: [], csrf: common.csrf }),
     "/api/people/matches": () => ({ matches: reviewMatches, revision: "r1" }),
     "/api/team/suspensions": () => ({
       suspended: [

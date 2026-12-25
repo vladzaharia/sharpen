@@ -49,7 +49,7 @@ import { PlayerWorkSheet } from "./player";
 import { grindPaths, isGrindPath } from "./routes";
 import { RowMenuItem } from "./row-menu";
 import { sessionWhen, useSessionClock } from "./session-clock";
-import { WorkFacts, WorkPane, WorkPlayer, WorkStyles } from "./sharpening";
+import { WorkFacts, WorkStyles, WorkTask } from "./sharpening";
 import type { Leaving } from "./shell/side";
 import {
   Button,
@@ -118,28 +118,6 @@ declare module "@tanstack/react-router" {
   }
 }
 
-/** CSS owns the breakpoint, including when text zoom leaves less room. */
-function useWorkColumns() {
-  const roster = useRef<HTMLElement>(null);
-  const [inline, setInline] = useState<boolean>();
-  useLayoutEffect(() => {
-    const node = roster.current;
-    if (!node) return;
-    const measure = () => {
-      if (node.clientWidth)
-        setInline(
-          getComputedStyle(node).getPropertyValue("--work-inline").trim() ===
-            "1",
-        );
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    measure();
-    return () => observer.disconnect();
-  }, []);
-  return { roster, inline };
-}
-
 type SessionProps = {
   event: EventRoster;
   error: Error | null;
@@ -191,7 +169,7 @@ export function SessionWork({
   });
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { roster, inline } = useWorkColumns();
+  const roster = useRef<HTMLElement>(null);
   const filter = useReservationFilter(event);
   const navigate = useNavigate();
   // A selection is explicit. Filtering or a poll must not open another person's work.
@@ -199,9 +177,8 @@ export function SessionWork({
   const pending = filter.reservations.find(
     (r) => !r.completed_at && r.user_id !== player,
   );
-  const focus = useRef<"roster" | "editor" | null>(null);
+  const focus = useRef<"roster" | null>(null);
   const returnTo = useRef<string | undefined>(undefined);
-  const editor = useRef<HTMLDivElement>(null);
   // A player disappearing and a replacement arriving in the same poll must
   // not transfer a draft, even if both entries have the same display name.
   const booking = event.reservations.find((item) => item.user_id === player);
@@ -273,11 +250,12 @@ export function SessionWork({
     takeUp(id);
   }
   function takeUp(id?: string) {
-    if (id === player && id && inline) {
-      editor.current?.focus();
+    // Pressed again beside its own row: its title has the focus.
+    if (id && id === player) {
+      document.querySelector<HTMLElement>(".work-task h2")?.focus();
       return;
     }
-    focus.current = id ? "editor" : "roster";
+    focus.current = id ? null : "roster";
     if (!id) {
       returnTo.current = player;
       if (ownEntry) {
@@ -297,27 +275,20 @@ export function SessionWork({
     });
   }
   useLayoutEffect(() => {
-    if (!focus.current) return;
-    if (focus.current === "roster" && !player) {
-      focus.current = null;
-      const list = roster.current;
-      const opener = list?.querySelector<HTMLElement>(
-        `[data-player="${CSS.escape(returnTo.current ?? "")}"]`,
-      );
-      const target =
-        opener ??
-        list?.querySelector<HTMLElement>("input[type=search]") ??
-        list;
-      // The drawer releases its focus trap and restores the original opener
-      // after unmount. Next player and a removed booking need a new target.
-      queueMicrotask(() => {
-        if (target?.isConnected) target.focus();
-      });
-    } else if (focus.current === "editor" && player) {
-      focus.current = null;
-      if (inline) editor.current?.focus();
-    }
-  }, [player, inline, roster]);
+    if (focus.current !== "roster" || player) return;
+    focus.current = null;
+    const list = roster.current;
+    const opener = list?.querySelector<HTMLElement>(
+      `[data-player="${CSS.escape(returnTo.current ?? "")}"]`,
+    );
+    const target =
+      opener ?? list?.querySelector<HTMLElement>("input[type=search]") ?? list;
+    // The sheet releases its focus trap and restores the original opener
+    // after unmount. Next player and a removed booking need a new target.
+    queueMicrotask(() => {
+      if (target?.isConnected) target.focus();
+    });
+  }, [player]);
   const now = useSessionClock(
     [
       {
@@ -477,7 +448,6 @@ export function SessionWork({
                 reviewTour={history}
                 filter={filter}
                 selected={player}
-                inline={!!inline}
                 busy={busy || !!error}
                 onSelect={selectPlayer}
               />
@@ -503,30 +473,23 @@ export function SessionWork({
               )}
             {!(page?.Player && booking && event.status !== "cancelled") &&
               player &&
-              !removed &&
-              inline !== undefined && (
-                <div
-                  ref={editor}
-                  className="session-work__editor"
-                  tabIndex={inline ? -1 : undefined}
-                >
-                  <SessionPlayer
-                    key={player}
-                    event={event}
-                    error={error}
-                    retry={retry}
-                    id={player}
-                    inline={inline}
-                    close={close}
-                    setBusy={setBusy}
-                    filtered={
-                      Boolean(filter.term.trim()) || filter.review !== "all"
-                    }
-                    next={
-                      pending ? () => selectPlayer(pending.user_id) : undefined
-                    }
-                  />
-                </div>
+              !removed && (
+                <SessionPlayer
+                  key={player}
+                  event={event}
+                  error={error}
+                  retry={retry}
+                  id={player}
+                  leaving={leaving}
+                  close={close}
+                  setBusy={setBusy}
+                  filtered={
+                    Boolean(filter.term.trim()) || filter.review !== "all"
+                  }
+                  next={
+                    pending ? () => selectPlayer(pending.user_id) : undefined
+                  }
+                />
               )}
             {page ? (
               <page.Side review={review} />
@@ -545,14 +508,14 @@ function SessionPlayer({
   error,
   retry,
   id,
-  inline,
+  leaving,
   close,
   setBusy,
   filtered,
   next,
 }: SessionProps & {
   id: string;
-  inline: boolean;
+  leaving: Ref<Leaving>;
   close: () => void;
   setBusy: (busy: boolean) => void;
   filtered: boolean;
@@ -575,7 +538,7 @@ function SessionPlayer({
         event={event}
         work={walkIn}
         blocked={!!error}
-        inline={inline}
+        leaving={leaving}
         onClose={close}
       />
     );
@@ -585,7 +548,7 @@ function SessionPlayer({
       <UnsharpenedWalkIn
         event={event}
         work={unsharpened}
-        inline={inline}
+        leaving={leaving}
         onClose={close}
       />
     );
@@ -614,7 +577,7 @@ function SessionPlayer({
           toast(message, message === "Not sharpened." ? "neutral" : "success")
         }
         session={{
-          inline,
+          leaving,
           filtered,
           arrival: reservationArrival(
             event.startsAt,
@@ -635,21 +598,17 @@ function SessionPlayer({
   if (event.status === "cancelled" && selected && outcome) {
     const recorded = bookedWork(selected);
     return (
-      <WorkPane
-        inline={inline}
+      <WorkTask
         title={title}
-        heading="Work receipt"
+        leaving={leaving}
         onClose={close}
         footer={<Button onClick={close}>Done</Button>}
-        player={
-          <WorkPlayer
-            name={selected.name}
-            number={selected.number}
-            detail={`Slot ${selected.slot + 1}`}
-            outcome={outcome}
-            prominent
-          />
-        }
+        person={{
+          name: selected.name,
+          number: selected.number,
+          detail: `Slot ${selected.slot + 1}`,
+          outcome,
+        }}
       >
         <SelectedTours
           event={event.id}
@@ -670,11 +629,11 @@ function SessionPlayer({
           pairs={recorded.pairs}
           usage={outcome === "sharpened" ? recorded.cycles : 0}
         />
-      </WorkPane>
+      </WorkTask>
     );
   }
   return (
-    <WorkPane inline={inline} title={title} heading={title} onClose={close}>
+    <WorkTask title={title} leaving={leaving} onClose={close}>
       {(event.status === "cancelled" ||
         !selected ||
         profile.error ||
@@ -695,7 +654,7 @@ function SessionPlayer({
       ) : (
         <Pending />
       )}
-    </WorkPane>
+    </WorkTask>
   );
 }
 
@@ -792,31 +751,28 @@ function UnsharpenedWalkIn({
   event,
   work,
   onClose,
-  inline,
+  leaving,
 }: {
   event: EventRoster;
-  inline: boolean;
+  leaving: Ref<Leaving>;
   work: EventRoster["walkIns"][number];
   onClose: () => void;
 }) {
   return (
-    <WorkPane
-      inline={inline}
+    <WorkTask
       title={[work.number && `Jersey ${work.number}`, work.name]
         .filter(Boolean)
         .join(" · ")}
-      heading={WALK_IN}
+      leaving={leaving}
       onClose={onClose}
       footer={<Button onClick={onClose}>Done</Button>}
-      player={
-        <WorkPlayer
-          name={work.name}
-          number={work.number}
-          detail={skateQualifier(event, work)}
-          outcome={bookingOutcome(work)}
-          prominent
-        />
-      }
+      person={{
+        name: work.name,
+        number: work.number,
+        // The head says nothing of a Walk-in, so the first line does.
+        detail: skateQualifier(event, work) ?? WALK_IN,
+        outcome: bookingOutcome(work),
+      }}
     >
       <SelectedTours event={event.id} player={work.user_id} blocked />
       <dl className="work-facts">
@@ -831,7 +787,7 @@ function UnsharpenedWalkIn({
           </div>
         )}
       </dl>
-    </WorkPane>
+    </WorkTask>
   );
 }
 
@@ -840,10 +796,10 @@ function WalkInReceipt({
   event,
   work,
   onClose,
-  inline,
+  leaving,
 }: {
   event: EventRoster;
-  inline: boolean;
+  leaving: Ref<Leaving>;
   blocked: boolean;
   work: EventRoster["walkups"][number];
   onClose: () => void;
@@ -852,21 +808,17 @@ function WalkInReceipt({
     .filter(Boolean)
     .join(" · ");
   return (
-    <WorkPane
-      inline={inline}
+    <WorkTask
       title={title}
-      heading="Work receipt"
+      leaving={leaving}
       onClose={onClose}
       footer={<Button onClick={onClose}>Done</Button>}
-      player={
-        <WorkPlayer
-          name={work.name}
-          number={work.number}
-          detail={skateQualifier(event, work)}
-          outcome="sharpened"
-          prominent
-        />
-      }
+      person={{
+        name: work.name,
+        number: work.number,
+        detail: skateQualifier(event, work),
+        outcome: "sharpened",
+      }}
     >
       <SelectedTours
         event={event.id}
@@ -888,6 +840,6 @@ function WalkInReceipt({
         passes={work.passes_per_blade}
         usage={work.cycles}
       />
-    </WorkPane>
+    </WorkTask>
   );
 }

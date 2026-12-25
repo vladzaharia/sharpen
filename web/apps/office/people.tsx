@@ -43,7 +43,9 @@ import { HollowValue, Pending, when } from "../../ui";
 import { usePageQuery } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { useJoinAsks } from "../join-requests";
 import { AddPlayer } from "./add-player";
+import { AskedToJoin } from "./asked";
 import { ImportPositions } from "./import";
 import { JoinPane } from "./join";
 import {
@@ -180,7 +182,9 @@ export function PeoplePage() {
     ...playersQuery(guild, "", restoring ? "ignored" : ""),
     enabled: manager,
   });
-  const data = query.isError ? undefined : query.data;
+  // What is asked of the manager stands over the list, so the two are drawn together.
+  const asks = useJoinAsks(guild, undefined, manager);
+  const data = query.isError || asks.loading ? undefined : query.data;
   const record = manager ? roster.data : undefined;
   const csrf = data?.csrf ?? "";
   // A team that is gone narrows nothing: the address loses it.
@@ -529,6 +533,9 @@ export function PeoplePage() {
         {sharpening && busy && <InFlight>Syncing members</InFlight>}
         {sharpening && data?.sync?.error && (
           <Failure error={data.sync.error} retry={startSync} />
+        )}
+        {manager && data && (
+          <AskedToJoin asks={asks} timeZone={data.timeZone} />
         )}
         <PeopleFilters
           data={data}

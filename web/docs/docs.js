@@ -236,7 +236,9 @@
         rail.clientHeight,
         innerHeight - rail.getBoundingClientRect().top,
       );
-      rail.scrollTop = here.offsetTop - Math.max(seen / 2, 140);
+      // A short way is no way: it would only push the first heading under the search box.
+      const way = here.offsetTop - Math.max(seen / 2, 140);
+      rail.scrollTop = way < 64 ? 0 : way;
       // The last guides cannot scroll that far up: give the list room below.
       const under = here.getBoundingClientRect().bottom + 8 - innerHeight;
       if (under > 0) {

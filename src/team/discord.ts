@@ -52,6 +52,7 @@ import {
   nextGame,
 } from "./game-discord";
 import { GAME_EXTRAS_HANDLERS } from "./game-extras-discord";
+import { joinPress } from "./join-press";
 import { alertSync } from "./league/discord";
 import { teamMembership } from "./league/matching";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
@@ -158,6 +159,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     return noThanks(context);
   },
   rules: rulesComponent,
+  join: joinPress,
   me: (context) => {
     const { action = "", subject } = context.target;
     if (/^(train|group)(-|$)/.test(action)) {

@@ -22,6 +22,7 @@ import {
   trainingOf,
   useOpening,
 } from "./next/opening";
+import { useSeenFilm } from "./next/seen";
 import { StrideNext } from "./next/stage";
 import styles from "./next.css?url";
 import { useDrillLast } from "./next-basic";
@@ -116,7 +117,8 @@ function useTraining(data: Read<PlayerHome> | undefined) {
   const goalie = me?.kind === "goalie";
   const film = useFilmLast(full ? team : undefined, me?.personId ?? "", goalie);
   const drill = useDrillLast(team, goalie, full);
-  return { film, drill, team };
+  const seen = useSeenFilm(team) !== null;
+  return { film, drill, team, seen };
 }
 
 function Loaded({
@@ -124,11 +126,13 @@ function Loaded({
   film,
   drill,
   team,
+  seen,
 }: {
   data: Read<PlayerHome>;
   film: Training;
   drill: Training;
   team: string | undefined;
+  seen: boolean;
 }) {
   const { data: me, isLoading, failed, retry } = usePlayerIdentity();
   // Without a signal the strip says so, and the page shows no failure.
@@ -162,7 +166,9 @@ function Loaded({
       {made.person && join ? (
         <Join teams={data.teams} />
       ) : (
-        <StrideNext last={drawnTraining(made.training, film, drill, team)} />
+        <StrideNext
+          last={drawnTraining(made.training, film, drill, team, seen)}
+        />
       )}
     </HomeProvider>
   );

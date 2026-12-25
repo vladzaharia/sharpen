@@ -291,7 +291,7 @@ describe("game coaching links", () => {
     ];
     evidence.team.push(finding("support"));
     const view = card(false);
-    expect(view.html).toContain("Team findings");
+    expect(view.html).toContain("Reviews");
     expect(view.html).not.toMatch(/Your game|on ice|in net/);
     expect(view.search).toEqual({ ...target("team"), role: "skater" });
     expect(linked.mock.calls[1]?.[0]).toEqual({

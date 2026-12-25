@@ -1,4 +1,4 @@
-import { Link2, Plus } from "lucide-react";
+import { Link2, Plus, QrCode } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Group } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
@@ -159,6 +159,13 @@ function Pairs() {
       className="stride-skates__pairs"
       action={<Button onClick={() => open({ is: "pair" })}>Add pair</Button>}
     >
+      {!!data.stickers?.length && (
+        <p className="stride-skates-rest__stickers">
+          <QrCode aria-hidden />
+          {data.stickers.length > 1 ? "Stickers" : "Sticker"}:{" "}
+          {data.stickers.join(", ")}
+        </p>
+      )}
       {own.pairs.length === 0 && (
         <p className="stride-skates-rest__empty">No pairs yet</p>
       )}

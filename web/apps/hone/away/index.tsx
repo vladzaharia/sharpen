@@ -32,6 +32,7 @@ import { WorkoutPage } from "../workouts/workout";
 import { Gone, Stopped, Workouts } from "../workouts/workouts";
 import styles from "./away.css?url";
 import { Editor, type RoutineDraft } from "./editor";
+import { type Ending, Finished } from "./finished";
 import logStyles from "./log.css?url";
 import { RoutineDetail, Routines } from "./routines";
 
@@ -93,6 +94,7 @@ export function TrainAway({
   const archive = data.practice.rallyHistory;
   const active = state.active;
   const [draft, editSheet] = useState<RoutineDraft>();
+  const [ending, ended] = useState<Ending>();
   const [filters, changeFilters] = useState<Record<Tab, Filters>>(() => {
     return (
       resume?.filters ?? {
@@ -177,8 +179,7 @@ export function TrainAway({
       },
     };
     if ((key === "active" && active) || (key === "editor" && draft))
-      return old(
-        stale,
+      return (
         <Editor
           {...tools}
           key={key}
@@ -186,12 +187,27 @@ export function TrainAway({
           draft={key === "editor" ? draft : undefined}
           receivedAt={receivedAt}
           now={data.now}
-          done={(where) => {
-            if (where === "routines") {
-              show({ key: "routines", tab: "sessions", top: 0 }, "replace");
-            } else show({ tab: where, top: 0 }, "replace");
+          ended={ended}
+          done={(where) =>
+            show(
+              where === "routines"
+                ? { key: "routines", tab: "sessions", top: 0 }
+                : { tab: where, top: 0 },
+              "replace",
+            )
+          }
+        />
+      );
+    if (key === "active" && ending)
+      return (
+        <Finished
+          {...tools}
+          ending={ending}
+          done={() => {
+            ended(undefined);
+            show({ tab: "log", top: 0 }, "replace");
           }}
-        />,
+        />
       );
     if (key === "guide") return <WorkoutGuide {...tools} />;
     if (key === "generate")
@@ -263,7 +279,7 @@ export function TrainAway({
   );
 }
 
-/** The routines and the running workout stand in their own dress. */
+/** The routines stand in their own dress. */
 function old(stale: ReactNode, screen: ReactNode) {
   return (
     <div className="app-content hone-practice hone-away">

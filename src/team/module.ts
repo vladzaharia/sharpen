@@ -24,6 +24,8 @@ import {
   pruneInteractionReplies,
 } from "./gameday";
 import { onGameChanged } from "./games";
+import { JOIN_POST, joinPost } from "./join-post";
+import { endDeletedJoins, joinWakes, settleJoins } from "./join-requests";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
 import { leagueLogoWake, syncLeagueLogos } from "./league/logos";
@@ -113,6 +115,7 @@ export const teamModule: Module = {
     "game-week": gameWeek,
     "league-alert": leagueAlert,
     ...ALERT_POSTS,
+    [JOIN_POST]: joinPost,
   },
   wake: (core) => {
     // One failing source must not hide the other's wake; retry the failed one in a minute.
@@ -126,6 +129,7 @@ export const teamModule: Module = {
       () => leagueLogoWake(core),
       () => offerWakes(core.storage),
       () => alertWakes(core, Math.floor(Date.now() / 1000)),
+      () => joinWakes(core.storage.sql, Math.floor(Date.now() / 1000)),
       () => disciplineWakes(core, Math.floor(Date.now() / 1000)),
       () => scheduleWakes(core, Math.floor(Date.now() / 1000)),
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
@@ -203,6 +207,16 @@ export const teamModule: Module = {
     await runModuleStep(core.storage, "team", "tick:offers", async () => {
       offerTick(core.storage);
     });
+    await runModuleStep(
+      core.storage,
+      "team",
+      "tick:join-requests",
+      async () => {
+        const now = Math.floor(Date.now() / 1000);
+        await endDeletedJoins(core, now);
+        settleJoins(core.storage.sql, now);
+      },
+    );
     await runModuleStep(core.storage, "team", "tick:alerts", () => {
       detectDiscipline(core, Math.floor(Date.now() / 1000));
       syncScheduleAlerts(core, Math.floor(Date.now() / 1000));

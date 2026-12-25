@@ -43,6 +43,7 @@ import { accountHref } from "../../hosts";
 import { ProfileFormStyles } from "../../profile-form";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
+import { Task } from "../../shell/side";
 import staffStyles from "../../staff-profile.css?url";
 import {
   Button,
@@ -465,13 +466,7 @@ export function RemoveEmail({
   );
 }
 
-export function AddEmail({
-  csrf,
-  onClose,
-}: {
-  csrf: string;
-  onClose: () => void;
-}) {
+function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
   const form = useId();
   const client = useQueryClient();
   const [address, setAddress] = useState("");
@@ -504,8 +499,10 @@ export function AddEmail({
     else send.mutate(address.trim());
   };
   return (
-    <Modal
+    <Task
       title={ADD_EMAIL}
+      back={{ to: "Account", onClick: onClose }}
+      className="shell-side--tall"
       onClose={onClose}
       busy={busy}
       footer={
@@ -583,6 +580,6 @@ export function AddEmail({
           </Field>
         )}
       </Form>
-    </Modal>
+    </Task>
   );
 }

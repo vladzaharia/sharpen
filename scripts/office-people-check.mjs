@@ -288,6 +288,81 @@ export async function checkOfficePeople(browser, origin, _fixture, output) {
     await context.close();
   }
   await checkPeopleDecisions(browser, origin, output);
+  await checkAskedToJoin(browser, origin, output);
+}
+
+/** Asked to join, over the list: a roster name, both answers and a name taken meanwhile. */
+async function checkAskedToJoin(browser, origin, output) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  const failures = [];
+  page.on("pageerror", (e) => failures.push(e.message));
+  await fixtureMedia(page);
+  await officeReads(page);
+  let requests = ["Ann Ray", "Ben Ode"].map((name, i) => ({
+    id: `j${i}`,
+    team: "blue",
+    teamName: "Blue Team",
+    askedAt: 1_700_000_000 - i,
+    name,
+    avatar: null,
+    roster: [{ ref: "khl:1:10", name: "Sam Hall", number: "12" }],
+  }));
+  let taken = true;
+  const sent = [];
+  await page.route(`${origin}/api/people?**`, (route) =>
+    route.fulfill({
+      json: peopleList(new URL(route.request().url()).searchParams),
+    }),
+  );
+  await page.route(`${origin}/api/people/join-requests**`, (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { requests, csrf: "fixture-csrf" } });
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    if (body.roster && taken) {
+      taken = false;
+      return route.fulfill({
+        status: 403,
+        json: { error: "That roster name is taken." },
+      });
+    }
+    requests = requests.filter((row) => row.id !== body.id);
+    return route.fulfill({
+      json: { state: body.accept ? "accepted" : "not-accepted", team: "blue" },
+    });
+  });
+  try {
+    await page.goto(`${origin}/people?guild=${guildId}`);
+    const asked = page.locator(".office-asked");
+    const row = (name) => asked.getByRole("listitem").filter({ hasText: name });
+    const press = (name, button) =>
+      row(name).getByRole("button", { name: button, exact: true }).click();
+    await asked.getByRole("heading", { name: /Asked to join/ }).waitFor();
+    await asked
+      .getByRole("combobox", { name: "Roster name for Ann Ray" })
+      .click();
+    await page.getByRole("option", { name: "Sam Hall, 12" }).click();
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: `${output}/people-asked.png` });
+    await press("Ann Ray", "Accept");
+    await page.getByText("That roster name is taken.").first().waitFor();
+    await press("Ann Ray", "Accept");
+    await row("Ann Ray").getByText("Accepted").waitFor();
+    await press("Ben Ode", "Not now");
+    await row("Ben Ode").getByText("Not accepted").waitFor();
+    assert.deepEqual(sent, [
+      { id: "j0", accept: true, roster: "khl:1:10" },
+      { id: "j0", accept: true, roster: "khl:1:10" },
+      { id: "j1", accept: false },
+    ]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
 }
 
 /** Decisions on a phone: what changes between review and confirmation, a

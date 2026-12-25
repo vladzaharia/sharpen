@@ -1,5 +1,5 @@
-import { ArrowRight, Minus, Plus, X } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { ArrowRight, Minus, Plus } from "lucide-react";
+import type { ReactNode, Ref } from "react";
 import {
   confirmHollow,
   confirmPasses,
@@ -14,15 +14,14 @@ import { JerseyDisc, useChangeMotion } from "./brand";
 import type { Choice, Hollow } from "./client";
 import { Ring } from "./hollows/ring";
 import styles from "./session-work.css?url";
+import { type Leaving, Task } from "./shell/side";
 import {
   Button,
   ConfirmDialog,
   Field,
   HollowSelect,
-  IconButton,
   Options,
   RingImage,
-  Sheet,
   StatusBadge,
 } from "./ui";
 
@@ -94,109 +93,79 @@ export function WorkChoice({
 
 type Skater = { name: string; number?: string | null };
 
-/** The form owns the draft. Only its presentation changes with the roster width. */
-export function WorkPane({
-  inline,
+/** A session's work at the side. The form owns the draft. */
+export function WorkTask({
   title,
-  heading,
-  player,
+  person,
   profile,
   busy,
+  leaving,
   onClose,
   children,
   footer,
 }: {
-  inline: boolean;
   title: string;
-  heading: string;
-  player?: ReactNode;
+  /** Who it is about: the name and number head it, the rest starts the body. */
+  person?: Skater & { detail?: ReactNode; outcome?: Outcome };
   profile?: ReactNode;
   busy?: boolean;
+  leaving?: Ref<Leaving>;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
 }) {
-  const panel = useRef<HTMLElement>(null);
-  const headingRef = useRef<HTMLDivElement>(null);
-  const previous = useRef(inline);
-  useLayoutEffect(() => {
-    // The drawer's focus trap goes away when the same edit becomes inline.
-    if (inline && !previous.current && document.activeElement === document.body)
-      panel.current?.focus();
-    previous.current = inline;
-  }, [inline]);
-  const tools = player ? <WorkTours>{profile}</WorkTours> : profile;
-  if (!inline)
-    return (
-      <Sheet
-        title={title}
-        className="work-sheet"
-        initialFocus={player ? headingRef : undefined}
-        titleContent={
-          <div className="scan-title" ref={headingRef} tabIndex={-1}>
-            {player ?? <h2>{heading}</h2>}
+  const tools = person ? <WorkTours>{profile}</WorkTours> : profile;
+  return (
+    <Task
+      title={title}
+      titleLink={
+        person && <span data-tour="grind-identity">{person.name}</span>
+      }
+      sign={person?.number && <JerseyDisc number={person.number} size={32} />}
+      busy={busy}
+      leaving={leaving}
+      links
+      className="work-task"
+      onClose={onClose}
+      footer={footer}
+    >
+      <div className="stack">
+        {person && (
+          <div className="work-who">
+            <div className="muted">{person.detail}</div>
+            {person.outcome && <WorkOutcome outcome={person.outcome} />}
             {tools}
           </div>
-        }
-        onClose={onClose}
-        busy={busy}
-        footer={footer}
-      >
+        )}
         {children}
-      </Sheet>
-    );
-  return (
-    <section
-      ref={panel}
-      aria-label={title}
-      className="work-pane stack"
-      data-tour-pane=""
-      tabIndex={-1}
-    >
-      <header className="work-pane__heading">
-        {player ?? <h2>{heading}</h2>}
-        {tools}
-        <IconButton
-          label="Close"
-          variant="quiet"
-          disabled={busy}
-          onClick={onClose}
-        >
-          <X size={19} aria-hidden />
-        </IconButton>
-      </header>
-      {children}
-      {footer && <footer className="scan-submit">{footer}</footer>}
-    </section>
+      </div>
+    </Task>
   );
+}
+
+type Outcome = "sharpened" | "not-sharpened";
+
+function WorkOutcome({ outcome }: { outcome?: Outcome }) {
+  const motion = useChangeMotion<HTMLSpanElement>(outcome, "receipt");
+  return outcome ? (
+    <span ref={motion}>
+      <StatusBadge status={outcome} />
+    </span>
+  ) : null;
 }
 
 export function WorkPlayer({
   name,
   number,
   detail,
-  outcome,
-  prominent,
-}: Skater & {
-  detail?: ReactNode;
-  outcome?: "sharpened" | "not-sharpened";
-  prominent?: boolean;
-}) {
-  const motion = useChangeMotion<HTMLSpanElement>(outcome, "receipt");
+}: Skater & { detail?: ReactNode }) {
   return (
-    <div className="work-player" data-prominent={prominent || undefined}>
-      {number && <JerseyDisc number={number} size={prominent ? 48 : 32} />}
+    <div className="work-player">
+      {number && <JerseyDisc number={number} size={32} />}
       <div>
-        <strong data-tour={prominent ? "grind-identity" : undefined}>
-          {name}
-        </strong>
+        <strong>{name}</strong>
         {detail && <div className="muted">{detail}</div>}
       </div>
-      {outcome && (
-        <span ref={motion}>
-          <StatusBadge status={outcome} />
-        </span>
-      )}
     </div>
   );
 }

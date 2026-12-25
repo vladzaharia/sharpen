@@ -4,6 +4,19 @@
   .rally-roster.stride-season {
     margin-block-start: 0;
   }
+  /* Two actions do not fit beside the count on a phone: they take a line of their
+   * own, and the page starts below it. */
+  @media (max-width: 440px) {
+    .rally-roster .parts-season-switch__action:has(> * + *) {
+      display: flex;
+      flex-basis: 100%;
+      justify-content: flex-end;
+    }
+    .rally-roster:has(.parts-season-switch__action > * + *)
+      .stride-season__hero {
+      --bar: calc(var(--head) + var(--safe-top) + 140px);
+    }
+  }
   /* Slanted with the racks, from the page's own edge. */
   .rally-roster__counts {
     margin: var(--rise) var(--pad-r) 0 var(--pad);

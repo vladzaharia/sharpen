@@ -22,7 +22,7 @@ import { SideLink } from "../../../shell/area";
 import { usePageDetail } from "../../../use-page-search";
 import { untilWords } from "../../calendar/dates";
 import { TripClash } from "../../device/phone";
-import { AlertReply } from "../../device/reply";
+import { AlertReply, useAlerted } from "../../device/reply";
 import { useDropOut } from "../drop-out";
 import { GameAnswer } from "../game-answer";
 import { Late, lateNow, useReturnFocus } from "../late";
@@ -114,6 +114,8 @@ export function TonightBody() {
   const detail = usePageDetail("detail");
   const [late, setLate] = useState(false);
   const back = useReturnFocus();
+  // A tapped reminder asks by itself: one set of answers at a time.
+  const alerted = useAlerted();
   const started = state === "started";
   const answer = row.mine?.status;
   const gap = team && !isPractice(game) ? data.whoIsIn.gap : null;
@@ -167,12 +169,14 @@ export function TonightBody() {
                 disabled={!!answerer.busy}
                 respond={answerer.fromAlert}
               />
-              <GameAnswer
-                row={game}
-                now={view.now}
-                answerer={answerer}
-                full={full}
-              />
+              {!alerted && (
+                <GameAnswer
+                  row={game}
+                  now={view.now}
+                  answerer={answerer}
+                  full={full}
+                />
+              )}
             </>
           )}
           <Actions>

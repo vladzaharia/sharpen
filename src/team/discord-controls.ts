@@ -13,7 +13,14 @@ import { DM_ID } from "./dm";
  * Server components: `tm:<scope>:<subject>[:<action>[:<arg>]]` (design 8.9).
  * The grammar is fixed from T06 on; later packages only register handlers.
  */
-export const TEAM_SCOPES = ["game", "alert", "rules", "offer", "me"] as const;
+export const TEAM_SCOPES = [
+  "game",
+  "alert",
+  "rules",
+  "offer",
+  "me",
+  "join",
+] as const;
 export type TeamScope = (typeof TEAM_SCOPES)[number];
 export const TEAM_ID =
   /^(?=.{1,100}$)tm:([a-z]{1,20}):([0-9a-z._-]{1,40})(?::([a-z-]{1,20})(?::([0-9a-z._-]{1,40}))?)?$/;

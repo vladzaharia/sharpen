@@ -1,4 +1,6 @@
+import { CircleAlert, Plus, Upload } from "lucide-react";
 import { useRef, useState } from "react";
+import { ListRow, Plate, RowList } from "../../../packages/ui/src";
 import { JERSEY_SIDES, type JerseyHint } from "../../../src/core/jerseys";
 import { validFilmDetail } from "../../../src/team/film-detail";
 import { filmClock } from "../../../src/team/film-facts";
@@ -6,22 +8,32 @@ import type { Film, Review } from "../../../src/team/film-types";
 import { get } from "../../client";
 import { HockeySweater } from "../../entry-sweater";
 import { appWindow } from "../../hosts";
+import { Task } from "../../shell/side";
 import { plural } from "../../team/format";
-import { Button, Field, Form, Notice, SelectField, toast } from "../../ui";
+import {
+  Button,
+  ConfirmDialog,
+  Field,
+  Form,
+  SelectField,
+  toast,
+} from "../../ui";
+import { PlusMark } from "../hone/mark";
 import { useTeamText } from "../team-text";
+import { filmSeconds } from "./film-time";
 import type { ScreenProps } from "./frame";
 import type { Game } from "./ops";
 
 type Row = { key: number; personId: string; report: Film };
 const fields = [
   ["number", "Jersey", 0, 99],
-  ["seconds", "Ice time (sec)", 1, 21600],
+  ["seconds", "Ice time", 1, 21600],
   ["shifts", "Shifts", 1, 21600],
-  ["longest", "Longest (sec)", 1, 21600],
+  ["longest", "Longest", 1, 21600],
   ["goalsFor", "Goals for", 0, 99],
   ["goalsAgainst", "Goals against", 0, 99],
-  ["offensive", "Offensive %", 0, 100],
-  ["defensive", "Defensive %", 0, 100],
+  ["offensive", "Their end, %", 0, 100],
+  ["defensive", "Our end, %", 0, 100],
 ] as const;
 
 // Keep review metadata and any extra file fields out of the replacement payload.
@@ -136,11 +148,14 @@ export function FilmEditor({
   props,
   initial,
   note,
+  refresh,
   close,
 }: {
   props: ScreenProps;
   initial: Review[];
   note: string;
+  /** Starts over from the game as it is now. */
+  refresh: () => void;
   close: () => void;
 }) {
   const { game, sendInOrder, online } = props;
@@ -155,6 +170,9 @@ export function FilmEditor({
     })),
   );
   const next = useRef(initial.length);
+  const [dirty, setDirty] = useState(false);
+  const [editing, setEditing] = useState<number>();
+  const [asking, setAsking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,7 +184,9 @@ export function FilmEditor({
       report,
     }));
     setRows((old) => [...old, ...added]);
+    setDirty(true);
     setError("");
+    return added;
   }
   const [source, setSource] = useState("");
   async function importLink() {
@@ -218,11 +238,14 @@ export function FilmEditor({
   async function save() {
     const players = new Set(),
       numbers = new Set();
-    for (const { personId, report } of rows) {
+    for (const { key, personId, report } of rows) {
       if (!personId || players.has(personId) || numbers.has(report.number))
         return setError("Match each jersey to a different player.");
-      if (!valid(report, game))
+      if (!valid(report, game)) {
+        // The report itself says what is wrong, over the list it stands in.
+        setEditing(key);
         return setError("Check ice time, shifts and zone percentages.");
+      }
       players.add(personId);
       numbers.add(report.number);
     }
@@ -252,176 +275,327 @@ export function FilmEditor({
       setBusy(false);
     }
   }
-  return (
-    <Form
-      className="stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      {sharing.dialog}
-      {game.film?.jerseyColors && (
-        <FilmJerseys
-          jerseyColors={game.film.jerseyColors}
-          expectedSide={game.film.expectedSide}
-        />
-      )}
-      <Field label="Opponent notes for captains and alternates">
-        <textarea
-          rows={2}
-          maxLength={600}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
+  const person = (id: string) => game.people.find((p) => p.id === id);
+  const jerseyOf = (r: Film) =>
+    Number.isFinite(r.number) ? `#${r.number}` : "";
+  const titleOf = (r: Film) =>
+    `${r.role === "skater" ? "Skater" : "Goalie"} ${jerseyOf(r)}`.trim();
+  const update = (key: number, change: Partial<Row>) => {
+    setError("");
+    setDirty(true);
+    setRows((old) =>
+      old.map((item) => (item.key === key ? { ...item, ...change } : item)),
+    );
+  };
+  const open = rows.find((row) => row.key === editing);
+  const stale = revision !== game.revision;
+  const problem = stale ? "Game changed" : error;
+  const refusal = problem && (
+    <p className="gd-film-problem" role="alert">
+      <CircleAlert size={18} aria-hidden />
+      {problem}
+    </p>
+  );
+  const full = rows.length >= 50;
+
+  function reportTask(row: Row) {
+    const r = row.report;
+    const patch = (change: Partial<Film>) =>
+      update(row.key, { report: { ...r, ...change } });
+    const title = titleOf(r);
+    const number = ([key, label, min, max]: (typeof fields)[number]) => (
+      <Field key={`${row.key} ${key}`} label={label}>
+        {key === "seconds" || key === "longest" ? (
+          // Typed as minutes and seconds, kept as seconds.
+          <input
+            autoComplete="off"
+            pattern="\d{1,3}(:[0-5]\d)?"
+            required
+            defaultValue={Number.isFinite(r[key]) ? filmClock(r[key]) : ""}
+            onChange={(e) => patch({ [key]: filmSeconds(e.target.value) })}
+            onBlur={(e) => {
+              const seconds = filmSeconds(e.target.value);
+              if (Number.isFinite(seconds)) e.target.value = filmClock(seconds);
+            }}
+          />
+        ) : (
+          <input
+            type="number"
+            inputMode={max === 100 ? "decimal" : "numeric"}
+            min={min}
+            max={max}
+            step={max === 100 ? "any" : 1}
+            required={max !== 100}
+            value={Number.isFinite(r[key]) ? r[key] : ""}
+            onChange={(e) =>
+              patch({
+                [key]:
+                  e.target.valueAsNumber >= 0
+                    ? e.target.valueAsNumber
+                    : undefined,
+              })
+            }
+          />
+        )}
       </Field>
-      {skaters && !rows.length && (
-        <>
-          <Field label="Scrimmage report URL">
-            <input value={source} onChange={(e) => setSource(e.target.value)} />
-          </Field>
-          <Button
-            disabled={!online || busy || !source.trim()}
-            onClick={() => void importLink()}
-          >
-            Import report
-          </Button>
-        </>
-      )}
-      <input
-        hidden
-        type="file"
-        accept=".json,application/json"
-        ref={file}
-        onChange={(e) => {
-          const input = e.target.files?.[0];
-          e.target.value = "";
-          if (input) void load(input);
-        }}
-      />
-      {rows.map((row) => {
-        const r = row.report;
-        const update = (change: Partial<Row>) => {
-          setError("");
-          setRows((old) =>
-            old.map((item) =>
-              item.key === row.key ? { ...item, ...change } : item,
-            ),
-          );
-        };
-        const patch = (change: Partial<Film>) =>
-          update({ report: { ...r, ...change } });
-        const jersey = Number.isFinite(r.number) ? `#${r.number}` : "";
-        const title =
-          `${r.role === "skater" ? "Skater" : "Goalie"} ${jersey}`.trim();
-        return (
-          <section key={row.key} className="gd-linked-events stack">
-            <header>
-              <strong>{title}</strong>
-              <Button
-                variant="quiet"
-                aria-label={`Remove ${title}`}
-                onClick={() => {
-                  setError("");
-                  setRows(rows.filter((item) => item !== row));
-                }}
-              >
-                Remove
-              </Button>
-            </header>
+    );
+    return (
+      <Task
+        title={person(row.personId)?.name ?? title}
+        paint="plus"
+        sign={<PlusMark size="18px" />}
+        // What is typed here is kept by the reports under it.
+        unsaved={false}
+        onClose={() => setEditing(undefined)}
+        className={error ? "gd-film-task--refused" : undefined}
+        footer={
+          <>
+            {error && refusal}
+            <Button type="submit" form="game-report" variant="primary">
+              Done
+            </Button>
+            <Button
+              aria-label={`Remove ${title}`}
+              onClick={() => {
+                setError("");
+                setDirty(true);
+                setEditing(undefined);
+                setRows((old) => old.filter((item) => item.key !== row.key));
+              }}
+            >
+              Remove
+            </Button>
+          </>
+        }
+      >
+        <Form
+          id="game-report"
+          className="gd-film-notes"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setEditing(undefined);
+          }}
+        >
+          <div className={r.url ? undefined : "gd-film-who"}>
             <SelectField
-              label={`Player ${jersey}`.trim()}
+              label={r.url ? `Player ${jerseyOf(r)}`.trim() : "Player"}
               empty="Choose player"
               value={row.personId}
-              onValueChange={(personId) => update({ personId })}
+              onValueChange={(personId) => update(row.key, { personId })}
               options={game.people.map((p) => ({
                 value: p.id,
                 label: p.number ? `${p.name} · #${p.number}` : p.name,
               }))}
             />
-            {r.url ? (
-              <p className="game-line">
-                {filmClock(r.seconds)} on ice · {plural(r.shifts, "shift")} ·{" "}
-                {r.goalsFor} for · {r.goalsAgainst} against
-              </p>
-            ) : (
-              <div className="gd-film-fields">
-                {fields.map(([key, label, min, max]) => (
-                  <Field key={key} label={label}>
-                    <input
-                      type="number"
-                      min={min}
-                      max={max}
-                      step={max === 100 ? "any" : 1}
-                      required={max !== 100}
-                      value={Number.isFinite(r[key]) ? r[key] : ""}
-                      onChange={(e) =>
-                        patch({
-                          [key]:
-                            e.target.valueAsNumber >= 0
-                              ? e.target.valueAsNumber
-                              : undefined,
-                        })
+            {!r.url && number(fields[0])}
+          </div>
+          {r.url ? (
+            <p>
+              {filmClock(r.seconds)} on ice · {plural(r.shifts, "shift")} ·{" "}
+              {r.goalsFor} for · {r.goalsAgainst} against
+            </p>
+          ) : (
+            <div className="gd-film-numbers">{fields.slice(1).map(number)}</div>
+          )}
+          <Field label="Focus for player">
+            <input
+              maxLength={240}
+              value={r.focus ?? ""}
+              onChange={(e) => patch({ focus: e.target.value })}
+            />
+          </Field>
+        </Form>
+      </Task>
+    );
+  }
+
+  return (
+    <Task
+      title="Game reports"
+      paint="plus"
+      sign={<PlusMark size="18px" />}
+      unsaved={dirty}
+      links
+      busy={busy}
+      onClose={close}
+      over={open && reportTask(open)}
+      className={problem ? "gd-film-task--refused" : undefined}
+      footer={
+        <>
+          {refusal}
+          {stale ? (
+            <Button
+              variant="primary"
+              onClick={() => (dirty ? setAsking(true) : refresh())}
+            >
+              Reopen reports
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              form="game-reports"
+              variant="primary"
+              disabled={busy || !online}
+            >
+              Save reports
+            </Button>
+          )}
+        </>
+      }
+    >
+      {sharing.dialog}
+      {asking && (
+        <ConfirmDialog
+          title="Discard changes?"
+          confirm="Discard"
+          tone="danger"
+          onClose={() => setAsking(false)}
+          onConfirm={refresh}
+        />
+      )}
+      <Form
+        id="game-reports"
+        className="gd-film-notes"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        {rows.length > 0 && (
+          <RowList
+            label="Reports"
+            cells={{ lead: true, fact: true, last: true }}
+          >
+            {rows.map((row) => {
+              const r = row.report;
+              const name = person(row.personId)?.name;
+              return (
+                <ListRow
+                  key={row.key}
+                  lead={
+                    <Plate
+                      number={
+                        Number.isFinite(r.number) ? String(r.number) : null
                       }
+                      size={36}
                     />
-                  </Field>
-                ))}
-              </div>
-            )}
-            <Field label="Focus for player">
+                  }
+                  name={name ?? titleOf(r)}
+                  meta={[
+                    name && (r.role === "goalie" ? "Goalie" : "Skater"),
+                    Number.isFinite(r.shifts) && plural(r.shifts, "shift"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  fact={Number.isFinite(r.seconds) && filmClock(r.seconds)}
+                  open={
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => setEditing(row.key)}
+                    />
+                  }
+                />
+              );
+            })}
+          </RowList>
+        )}
+        <div className="gd-film-adds">
+          {(["skater", "goalie"] as const).map((role) =>
+            role === "goalie" && skaters ? null : (
+              <Button
+                key={role}
+                aria-label={`Add ${role}`}
+                disabled={busy || full}
+                onClick={() => {
+                  const [added] = add([
+                    {
+                      role,
+                      url: "",
+                      number: NaN,
+                      seconds: NaN,
+                      shifts: NaN,
+                      longest: NaN,
+                      goalsFor: NaN,
+                      goalsAgainst: NaN,
+                      partners: [],
+                    },
+                  ]);
+                  setEditing(added?.key);
+                }}
+              >
+                <Plus size={18} aria-hidden />
+                {role === "skater" ? "Skater" : "Goalie"}
+              </Button>
+            ),
+          )}
+          <Button
+            aria-label="Import JSON file"
+            disabled={busy || !online || full}
+            onClick={() => file.current?.click()}
+          >
+            <Upload size={18} aria-hidden />
+            File
+          </Button>
+        </div>
+        <input
+          hidden
+          type="file"
+          accept=".json,application/json"
+          ref={file}
+          onChange={(e) => {
+            const input = e.target.files?.[0];
+            e.target.value = "";
+            if (input) void load(input);
+          }}
+        />
+        {skaters && !rows.length && (
+          <div className="gd-film-link">
+            <Field label="Scrimmage report link">
               <input
-                maxLength={240}
-                value={r.focus ?? ""}
-                onChange={(e) => patch({ focus: e.target.value })}
+                type="url"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
               />
             </Field>
-          </section>
-        );
-      })}
-      <div className="gd-event-actions">
-        <Button
-          disabled={busy || rows.length >= 50}
-          onClick={() => file.current?.click()}
-        >
-          Import JSON
-        </Button>
-        {(["skater", "goalie"] as const).map((role) =>
-          role === "goalie" && skaters ? null : (
             <Button
-              key={role}
-              disabled={busy || rows.length >= 50}
-              onClick={() =>
-                add([
-                  {
-                    role,
-                    url: "",
-                    number: NaN,
-                    seconds: NaN,
-                    shifts: NaN,
-                    longest: NaN,
-                    goalsFor: NaN,
-                    goalsAgainst: NaN,
-                    partners: [],
-                  },
-                ])
-              }
+              aria-label="Import report"
+              disabled={!online || busy || !source.trim()}
+              onClick={() => void importLink()}
             >
-              Add {role}
+              Import
             </Button>
-          ),
+          </div>
         )}
-      </div>
-      {error && <Notice tone="warning">{error}</Notice>}
-      {revision !== game.revision && (
-        <Notice tone="warning">Game changed. Reopen reports.</Notice>
-      )}
-      <Button
-        type="submit"
-        variant="primary"
-        disabled={busy || !online || revision !== game.revision}
-      >
-        Save reports
-      </Button>
-    </Form>
+        <div>
+          <Field
+            label={
+              game.opponent
+                ? `Notes on ${game.opponent}`
+                : "Notes on the opponent"
+            }
+          >
+            <textarea
+              rows={3}
+              maxLength={600}
+              value={text}
+              onChange={(e) => {
+                setDirty(true);
+                setText(e.target.value);
+              }}
+            />
+          </Field>
+          <p className="gd-film-seen">Captains and alternates see this.</p>
+        </div>
+        {game.film?.jerseyColors && (
+          <FilmJerseys
+            jerseyColors={game.film.jerseyColors}
+            expectedSide={game.film.expectedSide}
+          />
+        )}
+      </Form>
+    </Task>
   );
 }

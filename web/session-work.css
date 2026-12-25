@@ -22,9 +22,6 @@
   .session-work__side {
     row-gap: 24px;
   }
-  .session-work__editor:empty {
-    display: none;
-  }
   .session-work__roster {
     gap: 12px;
   }
@@ -92,8 +89,7 @@
     border-inline-start: 4px solid var(--accent);
     border-radius: 0 4px 4px 0;
   }
-  .roster-skates :where(.list-row:has([aria-current])) .jersey-disc,
-  .work-player[data-prominent] .jersey-disc {
+  .roster-skates :where(.list-row:has([aria-current])) .jersey-disc {
     background: var(--primary);
     border: 1px solid var(--primary-edge);
     color: var(--primary-ink);
@@ -194,9 +190,6 @@
       grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
       column-gap: clamp(24px, 3.2dvw, 46px);
     }
-    .session-work__roster {
-      --work-inline: 1;
-    }
     .session-work__side {
       gap: 36px;
     }
@@ -212,27 +205,6 @@
   }
 }
 @layer features {
-  .work-pane {
-    --work-inset: clamp(16px, 1.7dvw, 24px);
-    min-inline-size: 0;
-    padding: var(--work-inset);
-    border-radius: var(--radius-panel);
-    background: var(--surface);
-  }
-  .work-pane__heading {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    margin-block-start: calc(-1 * var(--work-inset));
-    margin-inline: calc(-1 * var(--work-inset));
-    padding: var(--work-inset);
-    padding-inline-end: var(--space-sm);
-    background: var(--raised);
-    border-start-start-radius: inherit;
-    border-start-end-radius: inherit;
-    overflow-wrap: anywhere;
-  }
-  .work-player:where([data-prominent]) strong,
   .work-hollow-pair dd {
     font: var(--display-weight) var(--text-xl) / 1.1 var(--font-display);
     font-stretch: var(--display-width);
@@ -283,6 +255,17 @@
   .work-form .muted {
     color: var(--dim);
     font-size: var(--text-sm);
+  }
+  .work-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) 12px;
+    min-inline-size: 0;
+  }
+  .work-who > .muted {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
   }
   .work-context {
     justify-content: space-between;
@@ -685,29 +668,6 @@
 }
 
 @layer features {
-  .work-sheet .scan-title {
-    flex: 1 1 auto;
-    min-inline-size: 0;
-    gap: var(--space-sm);
-    outline-offset: 4px;
-  }
-  .work-sheet .scan-title .work-player {
-    flex: 1;
-    gap: var(--space-sm);
-  }
-  .work-sheet .scan-title .work-player > div {
-    flex-basis: 6.5rem;
-  }
-  .work-sheet .scan-title .work-player strong {
-    font-size: clamp(1.25rem, 5.5dvw, 1.5rem);
-    line-height: 1.12;
-  }
-  .work-sheet .scan-title .work-player .muted {
-    padding-block-start: 3px;
-  }
-  .work-pane__heading {
-    gap: var(--space-sm);
-  }
   .work-form .pass-input {
     gap: 6px;
     background: transparent;
@@ -739,29 +699,6 @@
   }
   .work-hollows[open] > .stack {
     margin-block-start: var(--space-sm);
-  }
-  @container layer-screen (width < 18rem) {
-    .work-sheet .layer-heading {
-      align-items: start;
-    }
-    .work-sheet .scan-title:has(.work-player) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: start;
-    }
-    .work-sheet .scan-title .work-player {
-      display: contents;
-    }
-    .work-sheet .scan-title .jersey-disc {
-      --plate: min(3rem, 60px);
-      grid-area: 1 / 1;
-    }
-    .work-sheet .scan-title .icon-button {
-      grid-area: 1 / 2;
-    }
-    .work-sheet .scan-title .work-player > div {
-      grid-area: 2 / 1 / auto / -1;
-    }
   }
 }
 @layer features {

@@ -936,6 +936,8 @@ export async function open(
         json: { csrf: server.csrf, ...server.goalsHeld },
       });
     }
+    if (path === "/api/gameday/bench/joins")
+      return route.fulfill({ json: { requests: [], csrf: "csrf" } });
     if (path === "/api/gameday/bench/goals") {
       const payload = route.request().postDataJSON();
       benchWrites.push(payload);
@@ -1450,11 +1452,8 @@ export const closeList = async (t) => {
 /** One person's sheet with every mark, by "Find player". */
 export const findPlayer = async (t, name) => {
   await t.page.getByRole("button", { name: "Find player" }).click();
-  await t.page
-    .getByRole("dialog", { name: "Find player" })
-    .getByRole("button", { name })
-    .click();
-  const sheet = t.page.getByRole("dialog", { name });
+  await layer(t, "Find player").getByRole("button", { name }).click();
+  const sheet = layer(t, name);
   await sheet.waitFor();
   return sheet;
 };
