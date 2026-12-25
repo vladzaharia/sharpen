@@ -122,9 +122,35 @@ function requestId(sql: Sql, askId: string, discordId: string) {
 const DMS_PER_PERSON_DAY = 3;
 
 export const askEditPrefix = "sub-edit:";
+export const captainPrefix = "sub-cap:";
+
+/** The asker's own message of an ask: sent once, then edited. It never rings (`sub-captain.ts`). */
+export function queueCaptain(sql: Sql, askId: string) {
+  const to = sql
+    .exec<{ discord_id: string }>(
+      "SELECT r.discord_id FROM sub_asks a JOIN profiles r ON r.person_id = a.started_by WHERE a.id = ?",
+      askId,
+    )
+    .toArray()[0]?.discord_id;
+  if (to)
+    enqueueNotice(
+      { sql },
+      {
+        id: `${captainPrefix}${askId}`,
+        userId: to,
+        ring: "dm.night",
+        startsAt: null,
+        module: "team",
+        replace: true,
+        at: Date.now(),
+        message: {} as Message,
+      },
+    );
+}
 
 /** Rewrites what people already hold, to what now stands (`sub-messages.ts`). An edit never rings. */
 export function queueAskEdits(sql: Sql, askId: string, personId?: string) {
+  queueCaptain(sql, askId);
   for (const row of sql
     .exec<{ discord_id: string }>(
       `SELECT r.discord_id FROM sub_ask_people p JOIN profiles r ON r.person_id = p.person_id
@@ -269,6 +295,7 @@ export function undoDecline(
     personId,
     now,
   );
+  queueAskEdits(sql, askId);
 }
 
 /** The game a person said yes to as a sub that runs at the same hours as this one. */
@@ -332,6 +359,7 @@ export function forgetGameAsks(sql: Pick<SqlStorage, "exec">, gameId: string) {
     .toArray();
   for (const { id } of asks) {
     dropNotices(sql, noticePrefix(id));
+    dropNotices(sql, `${captainPrefix}${id}`);
     sql.exec("DELETE FROM sub_ask_people WHERE ask_id = ?", id);
   }
   sql.exec("DELETE FROM sub_ask_sends WHERE game_id = ?", gameId);
@@ -475,6 +503,8 @@ function askPerson(
         message: {} as Message,
       },
     );
+  // Whoever already holds one reads how many are asked now.
+  queueAskEdits(sql, ask.id);
   sql.exec("DELETE FROM sub_ask_sends WHERE at <= ?", now - 86_400);
   sql.exec(
     "INSERT OR REPLACE INTO sub_ask_sends (notice_id, game_id, person_id, at) VALUES (?, ?, ?, ?)",
@@ -1007,7 +1037,7 @@ export function replyAsk(
       askId,
       personId,
     );
-    if (by !== null) queueAskEdits(sql, askId, personId);
+    queueAskEdits(sql, askId);
     advanceAsk(sql, ask, now, quiet);
     return { state: "passed" };
   }

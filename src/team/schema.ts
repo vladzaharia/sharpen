@@ -2284,6 +2284,17 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           .toArray().length
       )
         sql.exec("ALTER TABLE sub_asks ADD COLUMN reopened INTEGER");
+      // Where the asker reads how it goes.
+      for (const column of ["captain_channel", "captain_message"])
+        if (
+          !sql
+            .exec(
+              "SELECT 1 FROM pragma_table_info('sub_asks') WHERE name = ?",
+              column,
+            )
+            .toArray().length
+        )
+          sql.exec(`ALTER TABLE sub_asks ADD COLUMN ${column} TEXT`);
     },
   },
 ];

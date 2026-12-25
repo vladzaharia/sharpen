@@ -225,7 +225,7 @@ describe("asks, at the same moment", () => {
     const id = await ask("g1", ["s1"]);
     await inServer((core, sql) => {
       const notice = sql
-        .exec<{ id: string }>("SELECT id FROM notices")
+        .exec<{ id: string }>("SELECT id FROM notices WHERE id LIKE 'sub:%'")
         .one().id;
       stopAsk(sql, cap, id, now());
       teamModule.noticeSent?.(core, notice, SUBS.s1, {

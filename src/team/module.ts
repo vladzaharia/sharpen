@@ -44,6 +44,7 @@ import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
 import { scheduleWakes, syncScheduleAlerts } from "./schedule-alerts";
 import { countEvenings, eveningWake } from "./season-goal-evenings";
 import { keepReachedGames } from "./season-goals-store";
+import { captainEdit, captainReady, captainSent } from "./sub-captain";
 import { askEdit, askEditReady } from "./sub-messages";
 import {
   askCaptains,
@@ -67,7 +68,12 @@ import {
   modelWake,
   refreshModels,
 } from "./smartmatch/store";
-import { askEditPrefix, keepSubAskMessage, recordSubAskSent } from "./sub-asks";
+import {
+  askEditPrefix,
+  captainPrefix,
+  keepSubAskMessage,
+  recordSubAskSent,
+} from "./sub-asks";
 import { subNoticeReady } from "./subs-discord";
 
 /** What the other parts of the module do when a game is called off, restored or moved: games.onChanged tells each one. */
@@ -226,9 +232,11 @@ export const teamModule: Module = {
           ? subNoticeReady(core, noticeId)
           : noticeId.startsWith(askEditPrefix)
             ? askEditReady(core, noticeId)
-            : isDisciplineNotice(noticeId)
-              ? disciplineNoticeReady(core, noticeId)
-              : noticeReady(core, noticeId),
+            : noticeId.startsWith(captainPrefix)
+              ? captainReady(core, noticeId)
+              : isDisciplineNotice(noticeId)
+                ? disciplineNoticeReady(core, noticeId)
+                : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => {
     movedManyDone(core, noticeId);
     answeredForDone(core, noticeId);
@@ -238,10 +246,13 @@ export const teamModule: Module = {
       ? finalSent(core, noticeId, sent)
       : noticeId.startsWith("sub:")
         ? subAskSent(core, noticeId, userId, sent)
-        : recordGameDayDm(core, noticeId, userId, sent),
+        : noticeId.startsWith(captainPrefix)
+          ? captainSent(core, noticeId, sent)
+          : recordGameDayDm(core, noticeId, userId, sent),
   noticeEdit: (core, noticeId) =>
     finalEdit(core, noticeId) ??
     askEdit(core, noticeId) ??
+    captainEdit(core, noticeId) ??
     gameDayEditTarget(core, noticeId),
   league: (core, jobId, response) => {
     scoutResponse(core, jobId, response);

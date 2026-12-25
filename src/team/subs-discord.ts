@@ -65,7 +65,7 @@ const CODES = ["s", "c", "w", "d", "g"] as const;
 type Code = (typeof CODES)[number];
 const codeOf = (value: string | undefined): Code =>
   CODES.find((code) => code === value) ?? "s";
-const codeFor = (kind: string, position: string | null): Code =>
+export const codeFor = (kind: string, position: string | null): Code =>
   kind === "goalie" ? "g" : codeOf(position?.toLowerCase());
 const positionOf = (code: Code) =>
   code === "s" || code === "g" ? undefined : code.toUpperCase();
@@ -82,7 +82,7 @@ const update = (message: Message) => ({
   data: { ...message, flags: (message.flags ?? 0) | 64 },
 });
 /** A control pressed in a private message edits it in place; anywhere else it opens a private one. */
-const show = (context: TeamContext, message: Message) =>
+export const show = (context: TeamContext, message: Message) =>
   (context.i.message?.flags ?? 0) & 64 || context.i.type === 3
     ? update(message)
     : privateMessage(message);
@@ -90,15 +90,15 @@ const denied = (error: unknown) => {
   if (!(error instanceof InputError)) throw error;
   return `${textEmoji("denied")} ${error.message}`;
 };
-const values = (context: TeamContext) =>
+export const values = (context: TeamContext) =>
   (context.i.data as { values?: string[] } | undefined)?.values ?? [];
 
-const findGame = (sql: Sql, gameId: string) =>
+export const findGame = (sql: Sql, gameId: string) =>
   sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
 
 type Allowed = { game: CardGame; seat: Standing } | { error: object };
 /** The game and the caller when they are a Captain or Alternate of its team; otherwise the refusal. */
-function allowed(context: TeamContext, gameId: string): Allowed {
+export function allowed(context: TeamContext, gameId: string): Allowed {
   const { core, access, actor } = context;
   const sql = core.storage.sql;
   const game = findGame(sql, gameId);
@@ -113,7 +113,7 @@ function allowed(context: TeamContext, gameId: string): Allowed {
 }
 
 /** Whom to ask: the engine's order, without anyone already asked for this game. */
-function askable(
+export function askable(
   sql: Sql,
   game: CardGame,
   code: Code,
