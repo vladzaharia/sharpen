@@ -314,6 +314,15 @@ function barInks() {
   });
 }
 
+/** What the bar goes by when it picks its ink, for the report of one that cannot be read. */
+function barState() {
+  const said = (selector) => {
+    const el = document.querySelector(selector);
+    return `${selector} ${el ? JSON.stringify({ ...el.dataset }) : "none"}`;
+  };
+  return `the bar stands at ${[".shell-shell", ".shell-header", "main [data-paint]"].map(said).join(", ")}`;
+}
+
 /** The bar's buttons whose words are too close to the colour painted behind them. */
 async function faint(page) {
   const spots = await page.evaluate(barInks);
@@ -577,8 +586,16 @@ async function visit(
             `${where}: ${point} [${width}x${height}${text > 1 ? " doubled text" : ""}]`,
           );
         // Once for the phone's bar and once for the desktop's: the paint is the same at every height.
-        if (text === 1 && height === 1000 && [390, 1440].includes(width))
-          lines = [...lines, ...(await faint(page))];
+        if (text === 1 && height === 1000 && [390, 1440].includes(width)) {
+          let pale = await faint(page);
+          // The bar takes its ink when the shell has heard of the new width: ask until it rests.
+          for (let asked = 0; pale.length && asked < 15; asked++) {
+            await page.waitForTimeout(300);
+            pale = await faint(page);
+          }
+          if (pale.length) pale.push(await page.evaluate(barState));
+          lines = [...lines, ...pale];
+        }
         for (const line of lines)
           failures.push({
             line: `${where}: ${line}`,
