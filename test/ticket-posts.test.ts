@@ -216,15 +216,18 @@ it("the same press delivered twice is one answer", async () => {
 it("an old message edited too often waits by itself and then shows the newest answers", async () => {
   expectLogs("discord_delivery_retry");
   await posted();
+  // The player's own games-to-answer message is edited too, and is not this one.
+  const ticket = () =>
+    edits().filter((one) => one.url.includes(`/channels/${channelId}/`));
   refusals = [say(429, 30046, { retry_after: 60, global: false })];
   await press(1, "in");
   await later(SETTLE_MS);
-  expect(edits()).toHaveLength(1);
+  expect(ticket()).toHaveLength(1);
   await press(2, "in");
   await later(SETTLE_MS);
   await later(120_000);
-  expect(edits()).toHaveLength(2);
-  expect(edits()[1]?.body).toContain("2 in");
+  expect(ticket()).toHaveLength(2);
+  expect(ticket()[1]?.body).toContain("2 in");
   expect(await post()).toMatchObject({ active: 1, lost: 0 });
 });
 

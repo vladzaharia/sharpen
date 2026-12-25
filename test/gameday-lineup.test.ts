@@ -1757,7 +1757,7 @@ describe("a manager acts on a team they hold no seat on", () => {
           )
           .one().message,
     );
-    expect(message).toContain("Boss (a manager) marked you Out");
+    expect(message).toContain("Boss marked you out");
     expect(message).not.toContain("Alternate");
     expect(await answers()).toEqual(before);
   });
