@@ -956,7 +956,9 @@ async function exactRanks(browser, origin, output) {
       await is("Defense", "No");
       await pick(page, "Wing", "No");
       await page.getByText("Pick a 1st choice").waitFor();
+      const goalie = actionDone(page, (body) => body.positions);
       await pick(page, "You play", "Goalie");
+      await goalie;
       assert.equal(state.actions.at(-1).positions.kind, "goalie");
       await pick(page, "You play", "Skater");
       await page.getByText("Pick a 1st choice").waitFor();
