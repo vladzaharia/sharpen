@@ -1,6 +1,7 @@
 /** A game's lines to its Captain: send them, swap two, rebuild. Once they are out, a change goes out as it is made. */
 
 import { lineWords } from "../../copy";
+import { gameDateTime, monthDay, weekdayOf } from "../../core/game-clock";
 import { runMutation } from "../../core/ledger";
 import type { Core } from "../../core/module";
 import {
@@ -9,6 +10,7 @@ import {
   form,
   name,
   type Part,
+  pick,
   press,
   row,
   text,
@@ -236,6 +238,7 @@ function secondChoices(
     : "";
 }
 
+/** More dressed than the maximum: who to offer for sitting out, the suggested ones first. */
 const overFact = (
   sql: SqlStorage,
   roster: Roster,
@@ -243,12 +246,23 @@ const overFact = (
 ) => {
   const over = overMaximum(sql, roster);
   if (!over) return undefined;
-  const people = over.suggested
-    .map((slot) =>
-      who(roster.slots.find((s) => s.slot === slot)?.personId ?? ""),
-    )
-    .join(", ");
-  return { ...over, people };
+  const guests = new Set(
+    answersFor(sql, roster.gameId)
+      .filter((one) => one.guest === 1)
+      .map((one) => one.person_id),
+  );
+  const dressed = roster.slots.filter(
+    (s) => s.personId && s.slot !== SCRATCH && s.slot !== SPARE,
+  );
+  const first = (s: RosterSlot) => Number(!over.suggested.includes(s.slot));
+  const options = dressed
+    .sort((a, b) => first(a) - first(b))
+    .map((s) => ({
+      label: who(s.personId),
+      value: s.slot,
+      ...(guests.has(s.personId as string) && { note: lineWords.sub }),
+    }));
+  return { ...over, options };
 };
 
 type Shown = { done?: string; refused?: boolean };
@@ -267,14 +281,21 @@ export function linesView(
   const out = roster.state === "published";
   const staged = out ? stagedChanges(roster) : 0;
   const unsent = out && (staged > 0 || roster.needsReview.length > 0);
+  const over = open ? overFact(sql, roster, who) : undefined;
   const head = !open
     ? lineWords.closed(when(game))
-    : out
-      ? lineWords.sent(when(game), channelOf(sql, game.team_id))
-      : placed
-        ? lineWords.ready(when(game))
-        : lineWords.nobody(when(game));
-  const over = overFact(sql, roster, who);
+    : over
+      ? lineWords.tooMany(
+          game.team_name,
+          over.limit + over.over,
+          over.limit,
+          weekdayOf(gameDateTime(game.starts_at, game.time_zone)),
+        )
+      : out
+        ? lineWords.sent(when(game), channelOf(sql, game.team_id))
+        : placed
+          ? lineWords.ready(when(game))
+          : lineWords.nobody(when(game));
   const short = lineupState(
     core,
     game,
@@ -291,9 +312,6 @@ export function linesView(
       (note) => `${textEmoji("warning")} ${name(note)}`,
     ),
     issuesLine(sql, game.id),
-    over
-      ? `${textEmoji("warning")} ${lineWords.over(over.over, over.limit)}`
-      : "",
   ].filter(Boolean);
   const rev = roster.revision;
   const send = !out || unsent;
@@ -319,16 +337,18 @@ export function linesView(
     ...(send || !moved ? [] : [rebuild]),
     press("moveplayers", webUrl(`/apps/gameday/${game.id}`)),
   ];
-  const second = [
-    ...(send && moved ? [{ ...rebuild, disabled: !placed }] : []),
-    ...(over
-      ? [
-          press("takeout", gid(game.id, `scratch:${rev}`), {
-            label: lineWords.takeOut(over.people),
-          }),
-        ]
-      : []),
-  ];
+  const second = send && moved ? [{ ...rebuild, disabled: !placed }] : [];
+  const sitting = over
+    ? [
+        pick(
+          gid(game.id, `sit:${rev}`),
+          lineWords.sit,
+          over.options,
+          undefined,
+          over.over,
+        ),
+      ]
+    : [];
   const buttons: Part[] = open
     ? [first, second]
         .filter((set) => set.length)
@@ -339,6 +359,7 @@ export function linesView(
     body: [
       text(`### ${head}${refused && done ? `\n${done}` : ""}`),
       ...(facts.length ? [text(facts.join("\n"))] : []),
+      ...sitting,
       ...buttons,
     ],
   });
@@ -628,8 +649,13 @@ const scratched = (noLines: NoLines) =>
     const sql = context.core.storage.sql;
     const roster = asShown(context, game, argOf(context));
     const who = named(sql, game.team_id);
-    const over = overFact(sql, roster, who);
+    const over = overMaximum(sql, roster);
     if (!over) return {};
+    const people = over.suggested
+      .map((slot) =>
+        who(roster.slots.find((s) => s.slot === slot)?.personId ?? ""),
+      )
+      .join(", ");
     scratchSlots(
       sql,
       game.id,
@@ -638,7 +664,27 @@ const scratched = (noLines: NoLines) =>
       over.suggested,
       now,
     );
-    return sendOn(context, game, seat, now, lineWords.takenOut(over.people));
+    return sendOn(context, game, seat, now, lineWords.takenOut(people));
+  });
+
+const sat = (noLines: NoLines) =>
+  write(noLines, (context, game, seat, now) => {
+    const sql = context.core.storage.sql;
+    const roster = asShown(context, game, argOf(context));
+    const who = named(sql, game.team_id);
+    const slots = (context.i.data as { values?: string[] }).values ?? [];
+    const names = roster.slots
+      .filter((s) => s.personId && slots.includes(s.slot))
+      .map((s) => who(s.personId ?? ""));
+    if (!names.length) return {};
+    scratchSlots(sql, game.id, seat.personId, roster.revision, slots, now);
+    return sendOn(
+      context,
+      game,
+      seat,
+      now,
+      lineWords.takenOut(names.join(", ")),
+    );
   });
 
 const askRebuild = (noLines: NoLines) =>
@@ -698,32 +744,50 @@ const openApprove =
     const ids = unlisted(sql, game.id).slice(0, 25);
     if (!ids.length) return show(context, noLines(context, game));
     const who = named(sql, game.team_id);
-    const season = sql
+    const found = sql
       .exec<{ season_ref: string | null }>(
         "SELECT season_ref FROM games WHERE id = ?",
         game.id,
       )
-      .toArray()[0]?.season_ref;
-    return form(gid(game.id, "approve-submit"), "Approve player", [
-      F.select(
-        "player",
-        "Player",
-        ids.map((id, at) => ({ label: who(id), value: id, on: !at })),
-      ),
-      F.select("scope", "For", [
-        { label: "This game", value: "game", on: true },
-        ...(season ? [{ label: "Rest of season", value: "season" }] : []),
-      ]),
-      F.write("note", "Note", {
-        about: "Captains, Alternates and managers see it",
-      }),
+      .toArray()[0];
+    const only = ids.length === 1 ? ids[0] : undefined;
+    const day = `${weekdayOf(gameDateTime(game.starts_at, game.time_zone))}, ${monthDay(game.starts_at, nowSeconds(), game.time_zone)}`;
+    const scope = F.choose("scope", lineWords.approveFor, [
+      {
+        label: game.opponent ? `${day} vs ${game.opponent}` : day,
+        value: "game",
+        on: true,
+      },
+      ...(found?.season_ref
+        ? [{ label: lineWords.forSeason, value: "season" }]
+        : []),
     ]);
+    const note = F.write("note", lineWords.note, {
+      max: 60,
+      hint: lineWords.noteHint,
+      about: lineWords.noteSeen,
+    });
+    return only
+      ? form(
+          gid(game.id, `approve-submit:${only}`),
+          lineWords.approveTitle(who(only)),
+          [scope, note],
+        )
+      : form(gid(game.id, "approve-submit"), lineWords.approveAny, [
+          F.select(
+            "player",
+            lineWords.player,
+            ids.map((id, at) => ({ label: who(id), value: id, on: !at })),
+          ),
+          scope,
+          note,
+        ]);
   };
 
 const submitApprove = (noLines: NoLines) =>
   write(noLines, (context, game) => {
     const { core } = context;
-    const personId = chosen(context, "player");
+    const personId = context.target.arg || chosen(context, "player");
     applyApprovalAction(
       { sql: core.storage.sql, who: whoOf(context), now: nowSeconds() },
       "approval-set",
@@ -786,6 +850,7 @@ export const lineHandlers = (
   },
   "swap-submit": swapped(noLines),
   scratch: scratched(noLines),
+  sit: sat(noLines),
   rebuild: askRebuild(noLines),
   "rebuild-confirm": rebuilt(noLines),
   approve: openApprove(noLines),

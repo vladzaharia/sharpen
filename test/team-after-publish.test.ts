@@ -524,8 +524,9 @@ describe("over the maximum", () => {
     const g = await game();
     await players(g, ...tenth);
     const tab = await send(click(`tm:game:${g}:lineup`));
-    expect(tab).toContain("2 more than the 7 allowed");
-    expect(tab).toContain(`tm:game:${g}:scratch:`);
+    expect(tab).toContain("9 on the sheet for");
+    expect(tab).toContain("the league takes 7. Who sits?");
+    expect(tab).toContain(`tm:game:${g}:sit:`);
     const r = await roster(g);
     const spares =
       r?.slots.filter((s) => s.slot.startsWith("S") && s.personId) ?? [];
@@ -1161,7 +1162,7 @@ describe("over the maximum, subs and stale views", () => {
         .one(),
     );
     expect(tab).toContain(guest.name);
-    expect(tab).toContain(`tm:game:${g}:scratch:`);
+    expect(tab).toContain(`tm:game:${g}:sit:`);
     await reply(g, ids[2] as string, "out");
     expect(await press(g, `scratch:${stale}`)).toContain("The lines changed");
     expect((await roster(g))?.slots.some((s) => s.slot.startsWith("SC"))).toBe(

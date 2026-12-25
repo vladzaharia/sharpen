@@ -103,7 +103,7 @@ import { enterResult, mayEnterResult, resultLineOf } from "./result";
 import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions } from "./smartmatch/method";
-import { subsRow } from "./subs-discord";
+import { openSubs } from "./subs-discord";
 import {
   benchCount,
   moveIn,
@@ -363,9 +363,6 @@ function gameTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
               ],
             },
           ]
-        : []),
-      ...(captainSeat(context, game.team_id) && game.status === "scheduled"
-        ? [subsRow(game.id)]
         : []),
       ...(syncRow.length ? [{ type: 1 as const, components: syncRow }] : []),
     ]),
@@ -1831,6 +1828,7 @@ export const MANAGE_HANDLERS: Partial<Record<string, TeamHandler>> = {
   part: (context) => {
     const chosen = picked(context);
     if (chosen === "duties") return openDuties()(context);
+    if (chosen === "subs") return openSubs(context);
     return chosen === "lines"
       ? openLines(noLines)(context)
       : tabHandler(

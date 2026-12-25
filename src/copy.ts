@@ -2244,6 +2244,7 @@ export const NOTE_OFFLINE = "No signal. Try again.";
 
 /** A Captain's game in Discord. */
 export const captainWords = {
+  subs: (day: string) => `Subs for ${day}`,
   head: (count: number, day: string, silent: number) =>
     `${count} in for ${day}${silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
   cancelled: (day: string) => `${day} is cancelled`,
@@ -2321,9 +2322,6 @@ export const lineWords = {
   moved: (who: string, where: string) => `${who} moved to ${where}`,
   out: (who: string) => `${who} is not playing`,
   pick: "Choose two different places",
-  over: (count: number, limit: number) =>
-    `${count} more than the ${limit} allowed`,
-  takeOut: (who: string) => `Take ${who} out`,
   takenOut: (who: string) => `${who} taken out`,
   delivered: "The lines are sent",
   updated: "The changes are sent",
@@ -2332,4 +2330,16 @@ export const lineWords = {
   changedBy: (who?: string) =>
     who ? `${who} changed the lines` : "The lines changed",
   approved: (who: string) => `${who} is approved`,
+  approveTitle: (who: string) => `Approve ${who}`,
+  approveAny: "Approve a sub",
+  forSeason: "The rest of the season",
+  player: "Player",
+  approveFor: "For",
+  note: "Note",
+  noteHint: "Who at the league said yes",
+  noteSeen: "Captains, Alternates and managers see it",
+  tooMany: (team: string, count: number, limit: number, day: string) =>
+    `${team}: ${count} on the sheet for ${day}, the league takes ${limit}. Who sits?`,
+  sit: "Pick who sits",
+  sub: "Sub",
 };

@@ -14,12 +14,20 @@ import { captainSeat, type standing } from "../game-discord";
 import { gameWho, mayWrite, type Who } from "../games";
 import { dayClock } from "../ticket/times";
 
-export const PARTS = ["roll", "lines", "duties", "after", "game"] as const;
+export const PARTS = [
+  "roll",
+  "lines",
+  "subs",
+  "duties",
+  "after",
+  "game",
+] as const;
 export type GamePart = (typeof PARTS)[number];
 
 const WORDS: Record<GamePart, string> = {
   roll: "Who's in",
   lines: "Lines",
+  subs: "Subs",
   duties: "Duties",
   after: "After the game",
   game: "Game",
@@ -82,6 +90,7 @@ export const parts = (sql: SqlStorage, game: CardGame, on: GamePart) =>
     PARTS.filter(
       (part) =>
         (part !== "lines" || game.lineup_enabled !== 0) &&
+        (part !== "subs" || game.status === "scheduled") &&
         (part !== "duties" || dutiesOn(sql, game.team_id).length > 0),
     ).map((value) => ({ value, label: WORDS[value] })),
     on,
