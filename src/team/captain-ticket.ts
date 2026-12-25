@@ -199,19 +199,17 @@ export function benchMessage(core: Core, game: Game): Message {
       ["answer_in", "In", answers(core, game)],
     ],
     buttons: [
-      [
-        ...(open
-          ? [
-              withoutEmoji({
-                type: 2,
-                style: 1,
-                label: ACTIONS.list[0],
-                custom_id: `tm:game:${game.id}:manage`,
-              }),
-            ]
-          : []),
-        press("lines", `tm:game:${game.id}:lineup`),
-      ],
+      open
+        ? [
+            withoutEmoji({
+              type: 2,
+              style: 1,
+              label: ACTIONS.list[0],
+              custom_id: `tm:game:${game.id}:manage`,
+            }),
+            press("lines", `tm:game:${game.id}:lineup`),
+          ]
+        : [press("lines", `tm:game:${game.id}:lineup`)],
     ],
   });
 }
