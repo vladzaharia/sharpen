@@ -200,12 +200,16 @@ export function benchMessage(core: Core, game: Game): Message {
     ],
     buttons: [
       [
-        withoutEmoji({
-          type: 2,
-          style: 1,
-          label: ACTIONS.list[0],
-          custom_id: `tm:game:${game.id}:manage`,
-        }),
+        ...(open
+          ? [
+              withoutEmoji({
+                type: 2,
+                style: 1,
+                label: ACTIONS.list[0],
+                custom_id: `tm:game:${game.id}:manage`,
+              }),
+            ]
+          : []),
         press("lines", `tm:game:${game.id}:lineup`),
       ],
     ],

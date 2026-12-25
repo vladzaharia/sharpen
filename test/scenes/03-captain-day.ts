@@ -96,7 +96,18 @@ export default [
     },
     true,
   ),
-  scene("Do all 4", doAll),
+  {
+    page: "03",
+    title: "Do all 4",
+    ...stored(listed, async (bench) => {
+      await doAll(bench);
+      return [...bench.out]
+        .reverse()
+        .find((out) =>
+          JSON.stringify(out.message).includes("nothing left for you"),
+        ) as Out;
+    }),
+  },
   scene("One ask is taken back", takenBack),
   {
     page: "03",
