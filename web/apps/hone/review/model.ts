@@ -23,6 +23,7 @@ import type {
 } from "../../../../src/team/coaching/topics";
 import type { HoneData, Recap } from "../../../../src/team/coaching/view";
 import type { Visit } from "../data";
+import type { DrillChoice } from "../practice/session";
 
 export {
   benchReads,
@@ -98,6 +99,8 @@ export type ReviewProps = {
     links?: { name: string; coaching?: boolean; go: () => void }[];
   };
   busy?: boolean;
+  /** No signal: nothing that saves is offered. */
+  offline?: boolean;
   onBack: () => void;
   resume?: ReviewReturn;
   openVisit?: (visit: Visit, from: ReviewReturn) => void;
@@ -198,6 +201,8 @@ export type Surface = Pick<
   replay?: (visit: PlayerReplay) => void;
   learn?: (detail: string) => void;
   practice: (drill: number, detail?: string) => void;
+  /** Takes a drill into the plan and opens it. */
+  work?: { disabled: boolean; add: (choice: DrillChoice) => void };
   open: (page: Page) => void;
   select: (page: Page, choice?: ObservationChoice) => void;
   /** Leaves a page without adding it to the way back. */

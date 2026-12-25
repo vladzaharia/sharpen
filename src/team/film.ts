@@ -4,6 +4,7 @@ import { InputError } from "../model";
 import { namesOf } from "../people/facts";
 import type { FilmSkip } from "./coaching/admission";
 import { sheetReview } from "./coaching/film-standing";
+import { checkForgotten } from "./coaching/forgotten";
 import { supersedeScrimmageLinks } from "./coaching/scrimmage-conflicts";
 import { disputeFilmConflicts } from "./coaching/storage";
 import { validFilmDetail } from "./film-detail";
@@ -149,6 +150,11 @@ export function saveFilm(
     jerseys.add(report.number);
     return { personId: entry.personId, report };
   });
+  checkForgotten(
+    sql,
+    actor,
+    rows.map((r) => ({ personId: r.personId, number: r.report.number })),
+  );
   // Retire links covered by a previous import even when the replacement is empty.
   if (kind === "scrimmage") supersedeScrimmageLinks(sql, game.team_id, game.id);
   sql.exec("DELETE FROM game_film WHERE game_id=?", game.id);

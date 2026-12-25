@@ -282,6 +282,9 @@ async function checks(name) {
       await page.getByText("Pride, all June").waitFor();
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.getByRole("main").getByRole("heading").first().waitFor();
+      // The line comes once the teams are read, after the heading: a page that is still
+      // reading would write its mark behind the cookie cleared below.
+      await page.waitForLoadState("networkidle");
       assert.deepEqual(await dress(page), { worn: "pride", day: "first" });
       assert.equal(await page.getByText("Pride, all June").count(), 0);
       await context.clearCookies({ name: "sharpen_holiday" });

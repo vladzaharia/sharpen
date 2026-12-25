@@ -30,6 +30,7 @@ import { Fixtures } from "./fixtures";
 import { DeskStack, Say, Under } from "./frame";
 import { History, inProgress } from "./history";
 import { ReplayColors } from "./replay-colors";
+import scoutCss from "./scout.css?url";
 import { Table } from "./table";
 import styles from "./video.css?url";
 
@@ -145,6 +146,7 @@ function Workspace({
     <div className="hone-video hone-desk hv-desk">
       <link rel="stylesheet" href={styles} precedence="hone-video" />
       <Styles href={css} />
+      <Styles href={scoutCss} />
       <PageBack onBack={onBack} disabled={busy}>
         <IconButton
           label="Back"

@@ -9,6 +9,7 @@ import { scrollerOf } from "../../scroller";
 import { stopPlayback } from "../lesson";
 import { reviewLink } from "../links";
 import { useHonePages } from "../pages";
+import { askPlan } from "../practice/asked";
 import { Prep } from "../prep";
 import prep from "../prep.css?url";
 import { MyPrep } from "../prep-mine";
@@ -366,6 +367,13 @@ function Workspace(props: ReviewProps & { allowed: boolean; scope: string }) {
     replay: visit,
     learn: visit ? (detail) => visit({ page: "focus", detail }) : undefined,
     practice: (drill, detail) => practice(drill, detail, leave()),
+    work: visit && {
+      disabled: !!(props.busy || props.offline),
+      add(choice) {
+        askPlan(choice);
+        visit({ page: "plan" });
+      },
+    },
     open,
     report,
     reported,
