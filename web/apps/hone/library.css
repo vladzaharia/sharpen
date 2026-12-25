@@ -123,6 +123,27 @@
   .hone-library__min {
     font: 750 var(--t-lead) / 1.1 var(--heading);
   }
+  .hone-library button.hone-library__cut--film > .hone-still {
+    position: absolute;
+    inset: 0;
+    inline-size: auto;
+    block-size: auto;
+  }
+  .hone-library__cut--film b {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: 0;
+    padding: 4px 18px 4px 10px;
+    background: var(--ink);
+    color: var(--snow);
+    font: 800 var(--t-small) / 1.2 var(--heading);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  }
+  .hone-library__saw {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
   .hone-library__first > .hone-library__ice {
     --h: 158px;
     margin: 12px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);

@@ -53,6 +53,8 @@ export type PlanActions = {
   toggle: (choice: DrillChoice) => void;
   open: OpenDrill;
   busy: boolean;
+  /** No plan, however long, can take this drill as well. */
+  full?: (drill: number) => boolean;
 };
 
 export function draftOf(
@@ -124,6 +126,12 @@ export function canBuild(setup: IceSetup) {
       (d, i) => d.minutes <= setup.minutes - 4 && fitsSession(i, setup),
     )
   );
+}
+
+/** The minutes a plan needs to take this drill too, when it has too few. */
+export function longer({ setup, drills: ids }: Draft, i: number) {
+  const needs = duration([...ids, i]) + 4;
+  return !ids.includes(i) && needs > setup.minutes ? needs : undefined;
 }
 
 // Keep earlier drills intact. If a new drill needs a different group or more time,

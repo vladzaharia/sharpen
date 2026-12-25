@@ -447,6 +447,11 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       return (
         <Practice
           learning={plus ? data.learning : undefined}
+          nextIce={
+            data.next ? { ...data.next, timeZone: data.timeZone } : undefined
+          }
+          now={data.now}
+          watch={(jump) => navigate(learningVisit(jump))}
           start={
             page === "goalies"
               ? detail === "basics"

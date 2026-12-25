@@ -1,8 +1,13 @@
 import { Play, Timer } from "lucide-react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { Band, Button, Poster, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { LOG, START_SESSION } from "../../../src/copy";
+import type {
+  Learning,
+  LearningJump,
+} from "../../../src/team/coaching/learning-types";
+import { filmClock } from "../../../src/team/film-facts";
 import { effortLabels, levels } from "../../../src/training/platform";
 import { ratingFor } from "../../../src/training/practice";
 import { goaliePace } from "../../../src/training/summary";
@@ -10,9 +15,17 @@ import { PageBack } from "../../shell/back";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
+import { FilmStill } from "./film";
 import css from "./library.css?url";
 import { Find, type Pick } from "./library-find";
 import { LogPage } from "./library-log";
+import {
+  type FilmNote,
+  filmNote,
+  iceLine,
+  type NextIce,
+  nextSession,
+} from "./library-next";
 import { PlanBar, useSide } from "./library-side";
 import { AddDrill, Cut, Strip } from "./library-strip";
 import {
@@ -28,6 +41,7 @@ import {
   skillRows,
   TIMES,
 } from "./library-words";
+import { PlusMark } from "./mark";
 import { lengths, type Selection, type TrainingPage } from "./practice/catalog";
 import {
   allDrills,
@@ -78,6 +92,11 @@ type Props = {
   setDrills: (next: Filters) => void;
   goalieReview?: () => void;
   offIce?: () => void;
+  nextIce?: NextIce;
+  /** What the film showed. Hone+ only. */
+  learning?: Learning;
+  now?: number;
+  watch?: (jump: LearningJump) => void;
 };
 
 /** The library of ice time: sessions, skills, drills and what was skated. */
@@ -145,8 +164,19 @@ function Sessions(props: View) {
   ).length;
   const looking = !!f.query?.trim() || narrow > 0;
   const planned = plan.drills.length > 0;
-  // Your own plan stands first. Without one, the list's own first session does.
-  const lead = planned ? undefined : sessionRows({}, goalie)[0];
+  // Your own plan stands first. Without one, the session for your next ice does.
+  const lead = planned
+    ? undefined
+    : nextSession(sessionRows({}, goalie), props.editor.state.priorities);
+  const ice = iceLine(props.nextIce, props.editor.staff);
+  const note =
+    lead &&
+    filmNote(
+      props.learning?.cards,
+      lead.session.drills,
+      props.now ?? 0,
+      props.nextIce?.timeZone,
+    );
   const shown = looking ? rows : rows.filter((row) => row.i !== lead?.i);
   const pick = (
     label: string,
@@ -203,10 +233,23 @@ function Sessions(props: View) {
               <Strip
                 drills={drillsOf(lead.session.drills, lead.session.setup)}
                 open={actions.open}
+                film={<FilmCut note={note} watch={props.watch} />}
               />
               <Poster
                 as="p"
-                lede={`${lead.minutes} min`}
+                lede={
+                  <>
+                    <span>{lead.minutes} min</span>
+                    {note ? (
+                      <small className="hone-library__saw">
+                        <PlusMark label="Hone+" />
+                        {note.words}
+                      </small>
+                    ) : (
+                      ice && <small>{ice}</small>
+                    )}
+                  </>
+                }
                 lines={posterLines(lead.title)}
                 cap={lead.title.length < 15 ? 0.25 : 0.2}
               />
@@ -302,6 +345,32 @@ function Sessions(props: View) {
         <SessionList rows={shown} openSession={props.openSession} />
       </Find>
     </>
+  );
+}
+
+/** The moment the words speak of, ahead of the session's drills. */
+function FilmCut({
+  note,
+  watch,
+}: {
+  note?: FilmNote;
+  watch?: (jump: LearningJump) => void;
+}) {
+  const jump = note?.jump;
+  if (!jump) return null;
+  const time = filmClock(jump.at);
+  return (
+    <button
+      type="button"
+      className="hone-library__cut hone-library__cut--film"
+      style={{ "--m": 8 } as CSSProperties}
+      aria-label={`Watch the clip, ${time}`}
+      onClick={() => watch?.(jump)}
+    >
+      <FilmStill film={{ id: jump.id }} at={jump.at} follows>
+        <b>{time}</b>
+      </FilmStill>
+    </button>
   );
 }
 
@@ -658,7 +727,7 @@ function DrillList({
               name={x.title}
               on={actions.plan.drills.includes(i)}
               going={actions.busy && pressed === i}
-              disabled={actions.busy}
+              disabled={actions.busy || !!actions.full?.(i)}
               press={() => {
                 press(i);
                 actions.toggle(choice);
