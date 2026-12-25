@@ -891,4 +891,43 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toMatch(/Start [A-Z][^<]*</);
     expect(html(p)).not.toContain("Look inside first.");
   });
+
+  it("gives each habit and each time the drill board where there is no film of it", () => {
+    const s = scrimmage(6, 0);
+    const p = props([s]);
+    const finding = (key: Finding["key"]): Finding => ({
+      key,
+      hits: 2,
+      seen: 3,
+      unclear: 0,
+      games: [
+        {
+          id: "game",
+          title: "Match",
+          at: s.startsAt,
+          hits: 2,
+          seen: 3,
+          unclear: 0,
+          clips: [],
+        },
+      ],
+    });
+    p.data.learning = { cards: [] };
+    p.data.evidence = {
+      personal: [],
+      team: [finding("press1"), finding("offside")],
+      players: [],
+      scouts: [],
+      matchups: [],
+    };
+    p.page = "coaching";
+    const screen = html(p);
+    const board = '<span class="hone-drills__still"';
+    // Two habits, and the one time the chosen habit came up.
+    expect(screen.split(`<span class="hf-still">${board}`)).toHaveLength(4);
+    expect(screen).toMatch(
+      /class="list-row__lead"><span class="hf-still"><span class="hone-drills__still"/,
+    );
+    expect(screen).not.toContain('<span class="hf-still"></span>');
+  });
 });

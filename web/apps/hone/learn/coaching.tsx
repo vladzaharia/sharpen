@@ -201,9 +201,11 @@ export function Row({
 function EveryTime({
   f,
   card,
+  drill,
   selection,
 }: {
   f: Finding;
+  drill: ReturnType<typeof drillOf>;
   card?: Opportunity;
   selection: Selection;
 }) {
@@ -231,7 +233,10 @@ function EveryTime({
       }
     >
       {games.length > 0 && (
-        <RowList label="Every time" cells={{ lead: true, last: true }}>
+        <RowList
+          label="Every time"
+          cells={{ lead: !!(card || drill), last: true }}
+        >
           {games.map((g) => {
             const seen = card && moments(data, card, g.id)[0];
             return (
@@ -239,10 +244,9 @@ function EveryTime({
                 key={g.id}
                 item={g.id}
                 lead={
-                  card &&
-                  seen && (
+                  (card || drill) && (
                     <span className="hf-still">
-                      <Still card={card} moment={seen} />
+                      <Still card={card} moment={seen} fallback={drill} />
                     </span>
                   )
                 }
@@ -402,7 +406,7 @@ function Habit({
         paint={plusPaint}
       >
         <div className="hl-side">
-          {f && <EveryTime f={f} card={card} selection={selection} />}
+          {f && <EveryTime f={f} card={card} drill={x} selection={selection} />}
           {path && (
             <Drills skill={path} current={i + detail} props={props}>
               <p>{measure ?? x.target}</p>
@@ -481,7 +485,12 @@ export function Coaching({
               const own = drillOf(item.setup.i, item.setup.detail);
               const card = opportunityFor(data, subject, key, date?.id);
               return (
-                <label className="hf-habit" key={key}>
+                <label
+                  className={
+                    card || own ? "hf-habit" : "hf-habit hl-habit--bare"
+                  }
+                  key={key}
+                >
                   <input
                     type="radio"
                     name="hone-habit"
@@ -490,14 +499,15 @@ export function Coaching({
                     disabled={busy}
                     onChange={() => change({ ...filters, topic: key })}
                   />
-                  <span className="hf-still">
-                    {card && (
+                  {(card || own) && (
+                    <span className="hf-still">
                       <Still
                         card={card}
-                        moment={moments(data, card, date?.id)[0]}
+                        moment={card && moments(data, card, date?.id)[0]}
+                        fallback={own}
                       />
-                    )}
-                  </span>
+                    </span>
+                  )}
                   <span className="hf-habit__words">
                     <b>{topics[key].name}</b>
                     {own && (

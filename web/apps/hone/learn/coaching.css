@@ -117,6 +117,11 @@
     grid-template-areas: "still words dot";
   }
   /* What is chosen is the page's own teal on black */
+  /* No picture, no place kept for one */
+  .hf-habit.hl-habit--bare {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "words fact dot";
+  }
   .hl-side .hf-habit:has(input:checked) b,
   .hl-side .hf-habit input:checked {
     color: var(--hone);
