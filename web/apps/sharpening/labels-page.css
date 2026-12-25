@@ -50,7 +50,7 @@
     block-size: 40px;
     border-radius: 6px;
   }
-  .grind-labels-page__who > i[data-open],
+  .grind-labels-page__who > i,
   .grind-labels-page__owner > i,
   .grind-labels-page__rows i {
     box-shadow: inset 0 0 0 2px var(--steel);
@@ -67,7 +67,7 @@
   .grind-labels-page__for > :first-child {
     flex: 1 1 12rem;
   }
-  .grind-labels-page__for > div:last-child {
+  .grind-labels-page__for > div:not(:first-child) {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -159,6 +159,21 @@
     color: var(--accent-text, var(--accent));
   }
 
+  .grind-labels-page__own {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-labels-page__own img {
+    display: block;
+    inline-size: clamp(132px, 38cqi, 208px);
+    block-size: auto;
+    background: var(--paper, #fff);
+  }
   .grind-labels-page__tools {
     display: flex;
     flex-wrap: wrap;
@@ -550,6 +565,18 @@
       display: block;
     }
   }
+  /* All four filters are in sight at once. */
+  @media (max-width: 500px) {
+    .grind-labels-page__tools > .ui-chips {
+      gap: 6px;
+    }
+    .grind-labels-page__tools .ui-chips__chip {
+      flex: 1 1 auto;
+      gap: 5px;
+      padding-inline: 8px;
+      font-size: var(--t-small);
+    }
+  }
   @media (max-width: 374px) {
     .grind-labels-page__list code {
       font-size: 0.75rem;
@@ -595,9 +622,24 @@
         flex-basis: 100%;
       }
     }
+    /* Names keep their line: the label goes under the name first, then the batch goes. */
+    @container (max-width: 720px) {
+      .grind-labels-page__list :is(th, td):nth-child(2) {
+        display: none;
+      }
+      .grind-labels-page__list :is(th, td):first-child {
+        inline-size: auto;
+      }
+      .grind-labels-page__who small {
+        display: block;
+      }
+    }
     @container (max-width: 560px) {
       .grind-labels-page__list :is(th, td):nth-child(4) {
         display: none;
+      }
+      .grind-labels-page__list code {
+        font-size: 0.8125rem;
       }
     }
   }

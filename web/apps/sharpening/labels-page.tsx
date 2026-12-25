@@ -66,11 +66,12 @@ import {
   Paper,
   PrintBatch,
 } from "./label-panes";
-import { batchStickers, usePrint } from "./label-paper";
+import { batchStickers, drawnSticker, usePrint } from "./label-paper";
 import css from "./labels-page.css?url";
 import { day } from "./ring-panes";
 import ringsCss from "./rings-page.css?url";
 import { StockPlace, Unread, wornWords } from "./stock-parts";
+import { StockScene } from "./stock-scene";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -254,8 +255,17 @@ function Inventory({ guild }: { guild: string }) {
         ? inOrder(data.labels)
         : data.labels;
   const known = [
-    ...(kept({})?.labels ?? []),
-    ...(!q && !state && !reading ? data.labels : []),
+    // A batch keeps its words and squares whatever is chosen below, so every answer still good is read, the newest last.
+    ...client
+      .getQueryCache()
+      .findAll({ queryKey: [...workspaceKey(guild), "labels"] })
+      .filter((query) => !query.state.isInvalidated)
+      .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt)
+      .flatMap(
+        (query) =>
+          (query.state.data as LabelInventory | undefined)?.labels ?? [],
+      ),
+    ...(reading ? [] : data.labels),
   ];
   const seenCodes = new Map(known.map((label) => [label.code, label]));
   const batches = data?.batches ?? [];
@@ -355,7 +365,7 @@ function Inventory({ guild }: { guild: string }) {
           </a>
         }
       >
-        You can’t open labels here any more
+        Sharpening access required
       </Empty>
     </div>
   ) : inventory.error && !data ? (
@@ -377,9 +387,9 @@ function Inventory({ guild }: { guild: string }) {
   ) : !data || (id && !player) ? (
     <Ghosts />
   ) : empty ? (
-    <Empty poster action={newBatch}>
-      No labels yet
-    </Empty>
+    <StockScene lines={["No labels", "yet"]} art="labels">
+      {newBatch}
+    </StockScene>
   ) : (
     <div className="grind-labels-page">
       {player ? (
@@ -394,6 +404,15 @@ function Inventory({ guild }: { guild: string }) {
               Add label
             </AddButton>
           </div>
+          {player.codes.length > 0 && (
+            <ul className="grind-labels-page__own">
+              {player.codes.map((item) => (
+                <li key={item.code}>
+                  <img src={drawnSticker(item.code, item.label)} alt="" />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       ) : (
         batches.length > 0 && (
@@ -522,7 +541,7 @@ function Inventory({ guild }: { guild: string }) {
         <Empty>{player.person?.name ?? "This player"} has no labels</Empty>
       ) : (
         <Empty action={<Button onClick={clear}>Clear filters</Button>}>
-          No matching labels
+          No labels match
         </Empty>
       )}
       {!reading &&
@@ -719,10 +738,7 @@ function List({
                 {number ? (
                   <Plate number={number} label={wornWords(number)} />
                 ) : (
-                  <i
-                    data-open={revoked ? undefined : true}
-                    aria-hidden="true"
-                  />
+                  <i aria-hidden="true" />
                 )}
                 <span>
                   {revoked ? (
