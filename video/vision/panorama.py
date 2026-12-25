@@ -39,6 +39,22 @@ def project(box: Box, source: tuple[int, int], target: tuple[int, int] = PANO_SI
     return left, top, round((x + w) * sx) - left, round((y + h) * sy) - top
 
 
+def _far_edge(sheet: Image) -> int:
+    # The ice of a whole rink never reaches the top of the picture. When the
+    # bright area does, a light roof has run into it, and the darker stands
+    # between them leave a neck. The ice starts below it, where the bright area
+    # has won back half of what it lost there. tiles() keeps headroom above that row.
+    wide = sheet.sum(axis=1, dtype=np.int64)
+    if not wide[0]:
+        return int(np.flatnonzero(wide)[0])
+    above, below = np.maximum.accumulate(wide), np.maximum.accumulate(wide[::-1])[::-1]
+    lost = np.minimum(above, below) - wide
+    neck = int(lost.argmax())
+    if lost[neck] < sheet.shape[1] / 10:
+        return 0
+    return neck + int(np.argmax(wide[neck:] >= wide[neck] + lost[neck] / 2))
+
+
 def _sheet(view: Image) -> tuple[Image, int] | None:
     # Find a broad, connected, bright playing surface on *this* exposure.
     # Small gaps in the ice can be paint. Disconnected advertising, roof
@@ -58,7 +74,8 @@ def _sheet(view: Image) -> tuple[Image, int] | None:
     if not candidates:
         return None
     i = max(candidates, key=lambda j: stats[j, cv.CC_STAT_AREA] * centers[j, 1])
-    return np.asarray(labels == i, dtype=np.uint8), int(stats[i, cv.CC_STAT_TOP])
+    sheet = np.asarray(labels == i, dtype=np.uint8)
+    return sheet, _far_edge(sheet)
 
 
 def _on_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:

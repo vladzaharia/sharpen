@@ -288,6 +288,37 @@ class PanoramaTests(unittest.TestCase):
         image.fill(32)
         self.assertFalse(players(detector, image, image, None))
 
+    def test_the_views_leave_out_a_roof_and_nothing_else(self) -> None:
+        detector = Detector()
+
+        def top(image: Image) -> int:
+            heights: list[int] = []
+
+            def observe(patch: Image) -> list[Any]:
+                heights.append(patch.shape[0])
+                return []
+
+            view = np.asarray(cv.resize(image, (1280, 640), interpolation=cv.INTER_AREA))
+            with patch.object(detector, "boxes", side_effect=observe):
+                players(detector, image, view, None)
+            self.assertEqual(len(set(heights)), 1)
+            return image.shape[0] - heights[0]
+
+        rink = np.full((1920, 3840, 3), 45, np.uint8)
+        rink[720:] = 225
+        self.assertEqual(top(rink), 480)
+        # A light roof that comes down to the ice at one side, with stands between.
+        roof = rink.copy()
+        roof[:500] = 225
+        roof[500:720, :900] = 225
+        self.assertAlmostEqual(top(roof), 480, delta=12)
+        # A dark band in the ice is no roof: skaters at the far boards stay in view.
+        band = rink.copy()
+        band[1000:1060, 600:3000] = 45
+        self.assertEqual(top(band), 480)
+        # Ice from edge to edge has no neck.
+        self.assertEqual(top(np.full_like(rink, 225)), 0)
+
     def test_one_wide_detection_cannot_inherit_either_nearby_track(self) -> None:
         def unknown(x: int, width: int) -> Player:
             box = (x, 90, width, 100)
