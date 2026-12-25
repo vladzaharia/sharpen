@@ -1585,6 +1585,9 @@ try {
             },
           },
         });
+      // The Hone+ addendum, already seen.
+      if (/^\/api\/(player|gameday)\/hone\/privacy$/.test(u.pathname))
+        return route.fulfill({ json: { version: 1, seen: 1, parts: [] } });
       // No tour is offered here: the tours have their own check.
       if (u.pathname === "/api/tours")
         return route.fulfill({

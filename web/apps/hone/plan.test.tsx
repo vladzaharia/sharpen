@@ -1,14 +1,17 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { stepsFor } from "../../../src/team/coaching/next-step";
 import type { IcePlan } from "../../../src/team/coaching/practice-api";
+import { stepDrills } from "../../../src/team/coaching/step-card";
 import { StageContext } from "../../shell/stage";
 import { LogPage } from "./library-log";
 import { fitting, PlanPage } from "./plan-page";
 import { SetupSide } from "./plan-setup";
 import { ownShare, ShareTask, sharedWith } from "./plan-share";
 import { SharedPage } from "./plan-shared";
-import { draftOf, type Editor } from "./practice/session";
+import { planDrill, StepsTask } from "./plan-steps";
+import { draftOf, type Editor, issue } from "./practice/session";
 
 vi.mock("./plan.css?url", () => ({ default: "/plan.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
@@ -170,6 +173,33 @@ describe("The plan", () => {
     const changed = render(editor(plan), true);
     expect(control(changed, "Save")).toContain("disabled");
     expect(control(changed, "Discard changes")).not.toContain("disabled");
+  });
+});
+
+describe("Steps for a team", () => {
+  const plan = draftOf(group, true);
+  it("offers each step with a drill that takes the group, or the one already in the plan", () => {
+    for (const place of ["forward", "defense", "goalie"] as const)
+      for (const step of stepsFor(place)) {
+        const drills = stepDrills(step);
+        const fits = drills.find(({ i }) => !issue(i, plan.setup));
+        expect(planDrill(step, { ...plan, drills: [] }).i).toBe(
+          (fits ?? drills[0])?.i,
+        );
+        const last = drills.at(-1)?.i as number;
+        expect(planDrill(step, { ...plan, drills: [last] }).i).toBe(last);
+      }
+  });
+  it("starts with the forwards and names nobody", () => {
+    const page = markup(
+      <StepsTask
+        actions={{ plan, open: noop, toggle: noop, busy: false }}
+        onClose={noop}
+      />,
+    );
+    for (const { name } of stepsFor("forward")) expect(page).toContain(name);
+    expect(page).not.toContain("Post play");
+    for (const { name } of roster) expect(page).not.toContain(name);
   });
 });
 

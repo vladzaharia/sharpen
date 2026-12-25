@@ -191,7 +191,7 @@ export function History({ desk }: { desk: Desk }) {
           </RowList>
         </section>
       )}
-      <section className="hv-stack">
+      <section className="hv-stack hv-past">
         <h2>Analysis history</h2>
         {jobs.length ? (
           <RowList

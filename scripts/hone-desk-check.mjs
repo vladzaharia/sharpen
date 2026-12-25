@@ -26,6 +26,75 @@ async function select(page, label, choice) {
   await page.getByRole("option", { name: choice, exact: true }).click();
 }
 
+/** The games sheet, opened from the game's title. @param {Page} page */
+async function gamesSheet(page) {
+  const sheet = page
+    .getByRole("dialog", { name: "Game film" })
+    .or(
+      page
+        .locator(".shell-side--task")
+        .and(page.getByRole("region", { name: "Game film" })),
+    );
+  const line = page
+    .locator(".hone-video .hv-fixtures .ui-strip__press")
+    .filter({ hasNotText: "Analysis history" });
+  for (let press = 0; press < 2 && !(await sheet.isVisible()); press++) {
+    await line.first().click();
+    await sheet.waitFor({ timeout: 3000 }).catch(() => {});
+  }
+  return sheet;
+}
+
+/** @param {Page} page @param {RegExp} name */
+async function choose(page, name) {
+  const sheet = await gamesSheet(page);
+  await sheet
+    .getByRole("list", { name: "Games" })
+    .getByRole("button", { name })
+    .click();
+  await sheet.waitFor({ state: "hidden" });
+}
+
+/** Opens a step by its line. @param {Page} page @param {"film"|"jerseys"|"numbers"|"send"|"scout"} id */
+async function step(page, id) {
+  const block = page.locator(`.hone-video [data-job="${id}"]`);
+  if ((await block.getAttribute("data-form")) !== "open")
+    await block.locator("button.ui-strip__press").click();
+}
+
+/** The open step's own button. @param {Page} page @param {string} name */
+const go = (page, name = "Check video") =>
+  button(page.locator('.hone-video [data-job][data-form="open"] .hv-go'), name);
+
+/** LiveBarn for this game, with its sheet typed. @param {Page} page @param {string} [venue] */
+async function liveBarn(page, venue) {
+  await step(page, "film");
+  await button(
+    page.locator('.hone-video [data-job="film"]'),
+    "LiveBarn",
+  ).click();
+  const task = page
+    .getByRole("dialog", { name: "LiveBarn" })
+    .or(
+      page
+        .locator(".shell-side--task")
+        .and(page.getByRole("region", { name: "LiveBarn" })),
+    );
+  if (venue !== undefined)
+    assert.equal(
+      await task.getByLabel("Venue", { exact: true }).inputValue(),
+      venue,
+    );
+  await task.getByLabel("Sheet", { exact: true }).fill("North");
+  if (venue !== undefined)
+    assert.equal(
+      await page.getByRole("radio", { name: /Panoramic|^Auto$/ }).count(),
+      0,
+    );
+  await button(task, "Save").click();
+  await task.waitFor({ state: "hidden" });
+}
+
 /** The cost, and what the team has before and after it, as a reader hears them.
  * @param {Locator} dialog @param {number} credits */
 async function costs(dialog, credits) {
@@ -46,7 +115,7 @@ async function costs(dialog, credits) {
 /** @param {Page} page */
 async function noPrices(page) {
   const screens = page.locator(
-    ".hone-video, .hone-review, .hone-prep, [role=dialog]",
+    ".hone-video, .hv-side, .hone-review, .hone-prep, .shell-side--task, [role=dialog]",
   );
   // Keep adjacent labels separate, even when their rendered text runs together.
   const copy = await screens.evaluateAll((roots) => {
@@ -97,7 +166,8 @@ async function capture({ page, output }, name) {
 async function depth(ctx, desk) {
   const video = ctx.page.locator(".hone-video");
   let calls = desk.calls;
-  await video.getByRole("radio", { name: "Scouting", exact: true }).check();
+  const sheet = await gamesSheet(ctx.page);
+  await sheet.getByRole("radio", { name: "Scouting", exact: true }).click();
   const levels = video.getByRole("group", { name: "Scouting depth" });
   const quick = levels.getByRole("radio", { name: /^Quick\b/ });
   const medium = levels.getByRole("radio", { name: /^Basic\b/ });
@@ -229,7 +299,7 @@ async function openDesk(ctx, desk) {
   else await visitHone(page, "Overview");
   assert.equal(desk.reads, 0, "Saved reports are read-only");
   await button(page, "Manage film").click();
-  const video = page.locator(".hone-video");
+  const video = page.locator(".hone-video, .hv-side");
   await video.getByText("Video analysis is unavailable.").waitFor();
   assert.equal(await video.locator("form,input[type=file]").count(), 0);
   const href = await video
@@ -241,6 +311,8 @@ async function openDesk(ctx, desk) {
   assert.ok(target.pathname.endsWith("/paper-home"));
   assert.equal(target.searchParams.get("tab"), "game");
   assert.equal(target.searchParams.get("team"), "t1");
+  const past = video.getByRole("button", { name: /^Analysis history/ });
+  if (await past.isVisible()) await past.click();
   await video.getByText("1:23 sampled · 2 clips · 3 observations").waitFor();
   await video
     .getByText("7 additional clips reviewed · 4 observations")
@@ -273,12 +345,15 @@ async function openDesk(ctx, desk) {
   await depth(ctx, desk);
   assert.equal(desk.previews.length, 0);
   desk.enabled = true;
+  if (await past.isVisible()) await past.click();
   await button(video, "Refresh").click();
-  await button(video, "Check video").waitFor();
-  assert.ok(await video.getByRole("radio", { name: "Team film" }).isChecked());
+  await video.getByRole("button", { name: /^Check video/ }).waitFor();
+  const picker = await gamesSheet(page);
+  assert.ok(await picker.getByRole("radio", { name: "Team film" }).isChecked());
+  await picker.getByRole("button", { name: "Close" }).click();
   assert.ok(await button(video, "Upload goalie clip").isVisible());
   assert.doesNotMatch(
-    (await video.textContent()) ?? "",
+    (await video.allTextContents()).join(" "),
     /\b(?:left|remaining|allowance|quota)\b/i,
   );
   // A missing SharpenUI files stylesheet exposes a second native picker.
@@ -287,7 +362,7 @@ async function openDesk(ctx, desk) {
     await inputs.evaluateAll((nodes) =>
       nodes.map((node) => getComputedStyle(node).opacity),
     ),
-    ["0", "0"],
+    ["0"],
     "The rink and goalie inputs must be invisible over their file buttons",
   );
   await capture(ctx, "film");
@@ -296,14 +371,17 @@ async function openDesk(ctx, desk) {
 /** @param {Context} ctx @param {Desk} desk */
 async function upload(ctx, desk) {
   const { page } = ctx;
+  await step(page, "jerseys");
   await kit(page, "Home · Blue Team", jerseys.home);
   await (await kit(page, "Away · Kites")).fill(kites);
   await page.getByRole("checkbox", { name: /Confirm sides/ }).check();
+  await step(page, "film");
   await page
     .locator('.hone-video input[type="file"]')
     .first()
     .setInputFiles(sample);
-  const check = button(page, "Upload and check video");
+  await step(page, "send");
+  const check = go(page, "Upload and check video");
   const transfer = page.getByRole("dialog", { name: "Upload video?" });
   await check.click();
   await transfer.getByText(sample.name, { exact: true }).waitFor();
@@ -331,7 +409,7 @@ async function upload(ctx, desk) {
 
   // Another captain started this game. Checking again reuses the upload.
   desk.requested.add(order.gameId);
-  await button(page, "Check video").click();
+  await go(page).click();
   const existing = page.getByRole("dialog", { name: "Already requested" });
   await existing.waitFor();
   assert.equal(await button(existing, "Start analysis").count(), 0);
@@ -345,19 +423,21 @@ async function upload(ctx, desk) {
 /** @param {Context} ctx @param {Desk} desk */
 async function practice(ctx, desk) {
   const { page } = ctx;
-  await select(page, "Game", /^Practice/);
+  await choose(page, /^Practice/);
+  await step(page, "film");
   const kind = page.getByRole("group", { name: "Practice review" });
   const session = kind.getByRole("radio", { name: "Team practice" });
   const reps = kind.getByRole("radio", { name: "Skill reps" });
   assert.ok(await session.isChecked());
-  await page.getByRole("switch", { name: "LiveBarn" }).check();
-  await page.getByLabel("Sheet", { exact: true }).fill("North");
+  await liveBarn(page);
   const dialog = page.getByRole("dialog", { name: "Start analysis?" });
   for (const skills of [false, true]) {
+    await step(page, "film");
     if (skills) await session.press("ArrowRight");
     assert.equal(await reps.isChecked(), skills);
     const before = desk.previews.length;
-    await button(page, "Check video").click();
+    await step(page, "send");
+    await go(page).click();
     await costs(dialog, skills ? 3 : 6);
     await noPrices(page);
     const order = desk.previews[before]?.[0];
@@ -385,13 +465,13 @@ async function practice(ctx, desk) {
 async function session(ctx, desk) {
   const { page } = ctx;
   const before = desk.previews.length;
-  await select(page, "Game", /^Scrimmage/);
+  await choose(page, /^Scrimmage/);
   assert.equal(
     await page.getByRole("radio", { name: "Skill reps" }).count(),
     0,
   );
-  await page.getByRole("switch", { name: "LiveBarn" }).check();
-  await page.getByLabel("Sheet", { exact: true }).fill("North");
+  await liveBarn(page);
+  await step(page, "numbers");
   await button(page, "Link player").click();
   await select(page, "Player 1", person.name);
   await page.getByRole("textbox", { name: "Number", exact: true }).fill("0");
@@ -399,7 +479,7 @@ async function session(ctx, desk) {
   assert.equal(await color.inputValue(), "");
   const confirm = page.getByRole("checkbox", { name: /Confirm these skaters/ });
   await confirm.check();
-  await button(page, "Check video").click();
+  await go(page).click();
   await page.getByText("Required.", { exact: true }).waitFor();
   assert.equal(desk.previews.length, before);
   await color.selectOption("11");
@@ -418,16 +498,17 @@ async function session(ctx, desk) {
   assert.equal(await second.inputValue(), "");
   await second.selectOption("14");
   await confirm.check();
-  await button(page, "Check video").click();
+  await go(page).click();
   await page
     .getByText("Use each number once per sweater color.", { exact: true })
     .waitFor();
   assert.equal(desk.previews.length, before);
+  await step(page, "numbers");
   await second.selectOption("11");
   assert.ok(!(await confirm.isChecked()));
   await confirm.check();
   await capture(ctx, "sweater");
-  await button(page, "Check video").click();
+  await go(page).click();
   const dialog = page.getByRole("dialog", { name: "Start analysis?" });
   await dialog.waitFor();
   const order = desk.previews[before]?.[0];
@@ -449,19 +530,12 @@ async function session(ctx, desk) {
 async function own(ctx, desk) {
   const { page } = ctx;
   const before = desk.previews.length;
-  await select(page, "Game", /^Cranes/);
+  await choose(page, /^Cranes/);
+  await step(page, "jerseys");
   await kit(page, "Away · Blue Team", jerseys.away);
   const opponent = await kit(page, "Home · Cranes");
-  await page.getByRole("switch", { name: "LiveBarn" }).check();
-  assert.equal(
-    await page.getByLabel("Venue", { exact: true }).inputValue(),
-    awayGame.rink,
-  );
-  await page.getByLabel("Sheet", { exact: true }).fill("North");
-  assert.equal(
-    await page.getByRole("radio", { name: /Panoramic|^Auto$/ }).count(),
-    0,
-  );
+  await liveBarn(page, awayGame.rink);
+  await step(page, "jerseys");
   await opponent.fill();
   const confirm = page.getByRole("checkbox", { name: /Confirm sides/ });
   await confirm.check();
@@ -470,17 +544,18 @@ async function own(ctx, desk) {
     !(await confirm.isChecked()),
     "Editing a kit invalidates confirmation",
   );
-  await button(page, "Check video").click();
+  await go(page).click();
   await page.getByText("Required.", { exact: true }).waitFor();
   assert.equal(desk.previews.length, before);
   await confirm.check();
+  await step(page, "numbers");
   await button(page, "Link player").click();
   await select(page, "Player 1", person.name);
   await page.getByRole("radio", { name: "Skater" }).check();
   await page.getByRole("checkbox", { name: /Confirm these players/ }).check();
   await capture(ctx, "jerseys");
   const dialog = page.getByRole("dialog", { name: "Start analysis?" });
-  await button(page, "Check video").click();
+  await go(page).click();
   await dialog.waitFor();
   assert.equal(desk.previews.length, before + 1);
   const order = desk.previews[before]?.[0];
@@ -508,7 +583,7 @@ async function own(ctx, desk) {
   await button(dialog, "Cancel").click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal(desk.runs.length, 0);
-  await button(page, "Check video").click();
+  await go(page).click();
   await dialog.waitFor();
   desk.allowRun = true;
   await button(dialog, "Start analysis").click();
@@ -574,13 +649,18 @@ async function chooseGames(ctx, desk) {
   );
   await capture(ctx, "games");
   await review.press("Enter");
+  // The page now holds the chosen games, so the keyboard starts at its top.
+  await page.waitForFunction(() =>
+    document.activeElement?.matches(".hone-video > h1"),
+  );
   const change = button(video, "Change games");
+  await step(page, "scout");
   await change.waitFor();
-  assert.ok(await change.evaluate((b) => b === document.activeElement));
   await change.press("Enter");
   await review.waitFor();
   assert.ok(await review.evaluate((b) => b === document.activeElement));
   await review.press("Enter");
+  await step(page, "scout");
   await change.waitFor();
   assert.ok(await video.getByRole("radio", { name: /^Deep\b/ }).isChecked());
   assert.equal(desk.previews.length, before);
@@ -591,10 +671,11 @@ async function chooseGames(ctx, desk) {
 /** @param {Context} ctx @param {Desk} desk */
 async function scout(ctx, desk) {
   const { page } = ctx;
-  const video = page.locator(".hone-video");
+  const video = page.locator(".hone-video, .hv-side");
   const before = desk.previews.length;
   const chosen = await chooseGames(ctx, desk);
   const expected = [];
+  await step(page, "jerseys");
   for (const [i, g] of chosen.entries()) {
     const {
       home,
@@ -625,10 +706,17 @@ async function scout(ctx, desk) {
     });
   }
   const dialog = page.getByRole("dialog", { name: "Start scouting?" });
-  const check = button(page, "Check video");
+  const check = {
+    async click() {
+      await step(page, "send");
+      await go(page).click();
+    },
+  };
   const run = button(dialog, "Start scouting");
+  await step(page, "scout");
   await video.getByRole("radio", { name: /^Basic\b/ }).check();
   await video.getByRole("radio", { name: /^Deep\b/ }).check();
+  await step(page, "jerseys");
   assert.equal(
     await video
       .getByRole("checkbox", { name: /Confirm sides/, checked: true })
@@ -691,6 +779,8 @@ async function scout(ctx, desk) {
   assert.ok(first);
   desk.requested.add(first);
   desk.downloads = 10;
+  const past = video.getByRole("button", { name: /^Analysis history/ });
+  if (await past.isVisible()) await past.click();
   await Promise.all([
     page.waitForResponse(
       (r) =>

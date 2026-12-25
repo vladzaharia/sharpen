@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map a rink</title>
+<style nonce="{{nonce}}">
+:root {
+  color-scheme: dark;
+  --back: #0c1013; --panel: #161c21; --raised: #222b32; --edge: #34414a;
+  --text: #eef2f4; --dim: #a3b0b8; --accent: #c9fa3d; --on-accent: #12180a; --bad: #ff8a80;
+  --control: 48px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--back); color: var(--text); font: 16px/1.4 system-ui, sans-serif; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 312px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; }
+button, select { font: inherit; color: inherit; height: var(--control); border-radius: 8px; border: 1px solid var(--edge); background: var(--raised); padding: 0 16px; cursor: pointer; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button:hover:not(:disabled), select:hover { border-color: var(--dim); }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 24px; padding: 10px 16px; min-height: 68px; }
+#result { font-weight: 600; font-variant-numeric: tabular-nums; }
+#count { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+#stage { position: relative; min-width: 0; min-height: 0; background: #000; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+canvas.drag { cursor: grabbing; }
+aside { min-height: 0; overflow: auto; background: var(--panel); padding: 0 16px 16px; }
+#rink { position: sticky; top: 0; padding: 16px 0; background: var(--panel); }
+svg { width: 100%; display: block; }
+#marks { display: grid; }
+#marks button { scroll-margin-top: 150px; height: 28px; border: 0; background: none; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 14px; }
+#marks button[aria-current] { background: var(--raised); box-shadow: inset 3px 0 var(--accent); }
+#marks span { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+#marks button.bad, #marks button.bad span { color: var(--bad); }
+footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; min-height: 72px; }
+footer label { display: flex; align-items: center; gap: 8px; color: var(--dim); }
+#note { font-weight: 600; margin-left: auto; }
+#note.bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="line">Loading</h1>
+  <span id="result" role="status"></span>
+  <span id="count"></span>
+</header>
+<div id="stage"><canvas id="picture" aria-label="Clear picture of the ice"></canvas></div>
+<aside>
+  <div id="rink"></div>
+  <div id="marks"></div>
+</aside>
+<footer>
+  <button type="button" id="remove" disabled>Remove</button>
+  <button type="button" id="whole">Whole picture</button>
+  <label>Benches <select id="bench"><option value="">Not set</option><option value="near">Near</option><option value="far">Far</option></select></label>
+  <span id="note" role="status"></span>
+  <button type="button" id="save" class="main" disabled>Save</button>
+</footer>
+<script nonce="{{nonce}}">
+"use strict";
+const $ = (id) => document.getElementById(id);
+const code = new URLSearchParams(location.search).get("code");
+history.replaceState(null, "", location.pathname);
+const NEED = 16;
+// Name, words, and where it is on the small rink: feet from the center dot.
+const MARKS = [];
+for (const [side, a] of [["left", -1], [null, 0], ["right", 1]]) {
+  if (!side) {
+    MARKS.push(["center-dot", "Center dot", 0, 0], ["center-line-far-end", "Center line at the far boards", 0, 42.5],
+      ["center-line-far", "Center line, far half", 0, 22], ["center-line-near", "Center line, near half", 0, -22]);
+    continue;
+  }
+  const Side = side === "left" ? "Left" : "Right";
+  for (const [part, words, x] of [["goal-line", "goal line", 89], ["end-dot", "end dot", 69], ["blue-line", "blue line", 25.5], ["neutral-dot", "neutral dot", 20]]) {
+    const half = part.endsWith("line") ? " half" : "";
+    if (part === "blue-line") MARKS.push([`${side}-${part}-far-end`, `${Side} ${words} at the far boards`, a * x, 42.5]);
+    for (const [end, y] of [["far", 22], ["near", -22]]) MARKS.push([`${side}-${part}-${end}`, `${Side} ${words}, ${end}${half}`, a * x, y]);
+  }
+}
+const words = new Map(MARKS.map(([name, text]) => [name, text]));
+
+const canvas = $("picture");
+const pen = canvas.getContext("2d");
+const placed = new Map(); // Name to [u, v] in the picture's pixels.
+let image = null;
+let view = { zoom: 1, x: 0, y: 0 }; // The picture's point in the middle.
+let at = MARKS[0][0]; // The mark the next click places.
+let last = null; // The mark the arrow keys move.
+let judged = null; // What the server says of the marks as they are now.
+let changed = 0, fitting = false, saved = false;
+
+async function ask(path, body) {
+  const sent = { headers: { "X-Code": code } };
+  if (body) Object.assign(sent, { method: "POST", body: JSON.stringify(body) });
+  const got = await fetch(path, sent);
+  if (!got.ok) throw new Error(path);
+  return got;
+}
+const body = () => ({ marks: [...placed].map(([name, [u, v]]) => ({ name, u, v })), bench: $("bench").value || null });
+
+function say(text, bad = false) {
+  $("note").textContent = text;
+  $("note").className = bad ? "bad" : "";
+}
+
+async function refit() {
+  if (fitting || placed.size < NEED) return;
+  fitting = true;
+  const was = changed;
+  $("result").textContent = "Fitting";
+  try {
+    const got = await (await ask("/fit", body())).json();
+    if (was === changed) judged = got;
+  } catch {
+    say("No answer. Is it still running?", true);
+  }
+  fitting = false;
+  if (was !== changed) return refit();
+  show();
+}
+
+function change() {
+  changed++;
+  judged = null;
+  saved = false;
+  say("");
+  show();
+  refit();
+}
+
+function show() {
+  const errors = judged?.errors;
+  $("result").textContent = errors
+    ? `Middle ${errors.middle?.toFixed(2)} ft of 0.5 · Ends ${errors.ends?.toFixed(2)} ft of 1.0`
+    : fitting ? "Fitting" : "";
+  $("count").textContent = placed.size < NEED ? `${placed.size} of ${NEED} marks` : `${placed.size} marks`;
+  if (saved === false) {
+    const bad = judged?.bad ?? [];
+    if (bad.length) say(`Click again: ${bad.slice(0, 3).map((name) => words.get(name)).join("; ")}`, true);
+    else if (judged && !judged.go) say("Mark more dots and both ends", true);
+  }
+  for (const row of $("marks").children) {
+    const name = row.dataset.name;
+    const error = judged?.each?.[name];
+    row.toggleAttribute("aria-current", name === at);
+    row.classList.toggle("bad", judged?.bad?.includes(name) ?? false);
+    row.lastChild.textContent = error != null ? `${error.toFixed(2)} ft` : placed.has(name) ? "Placed" : "";
+  }
+  for (const dot of $("rink").querySelectorAll("circle")) {
+    const name = dot.dataset.name;
+    dot.setAttribute("fill", name === at ? "#c9fa3d" : placed.has(name) ? "#eef2f4" : "#34414a");
+    dot.setAttribute("r", name === at ? 5 : 3);
+  }
+  $("line").textContent = `Click: ${words.get(at)}`;
+  $("remove").disabled = !placed.has(at);
+  $("save").disabled = !judged?.go;
+  draw();
+}
+
+function choose(name) {
+  at = name;
+  last = placed.has(name) ? name : null;
+  $("marks").querySelector(`[data-name="${name}"]`).scrollIntoView({ block: "nearest" });
+  show();
+}
+
+// The picture
+
+const scale = () => Math.min(canvas.clientWidth / image.width, canvas.clientHeight / image.height) * view.zoom;
+const toScreen = ([x, y]) => [(x - view.x) * scale() + canvas.clientWidth / 2, (y - view.y) * scale() + canvas.clientHeight / 2];
+const toPicture = (x, y) => [(x - canvas.clientWidth / 2) / scale() + view.x, (y - canvas.clientHeight / 2) / scale() + view.y];
+function keepIn() {
+  const wide = canvas.clientWidth / scale() / 2, tall = canvas.clientHeight / scale() / 2;
+  view.x = wide * 2 >= image.width ? image.width / 2 : Math.min(image.width - wide, Math.max(wide, view.x));
+  view.y = tall * 2 >= image.height ? image.height / 2 : Math.min(image.height - tall, Math.max(tall, view.y));
+}
+
+function draw() {
+  if (!image) return;
+  const dense = devicePixelRatio;
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+  canvas.width = Math.round(w * dense);
+  canvas.height = Math.round(h * dense);
+  pen.setTransform(dense, 0, 0, dense, 0, 0);
+  keepIn();
+  const [x, y] = toScreen([0, 0]);
+  pen.imageSmoothingQuality = "high";
+  pen.drawImage(image, x, y, image.width * scale(), image.height * scale());
+  for (const [name, point] of placed) {
+    const [a, b] = toScreen(point);
+    const color = judged?.bad?.includes(name) ? "#ff8a80" : name === last ? "#c9fa3d" : "#fff";
+    // A cross with an open middle, so the paint under it stays in sight.
+    for (const [ink, wide] of [["rgb(0 0 0 / .7)", 4], [color, 2]]) {
+      pen.strokeStyle = ink;
+      pen.lineWidth = wide;
+      pen.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        pen.moveTo(a + 4 * dx, b + 4 * dy);
+        pen.lineTo(a + 12 * dx, b + 12 * dy);
+      }
+      pen.stroke();
+    }
+    if (name !== last && !judged?.bad?.includes(name)) continue;
+    pen.font = "600 13px system-ui";
+    const wide = pen.measureText(words.get(name)).width + 10;
+    const from = Math.max(0, Math.min(w - wide, a + 10));
+    pen.fillStyle = "rgb(0 0 0 / .8)";
+    pen.fillRect(from, b - 28, wide, 18);
+    pen.fillStyle = color;
+    pen.fillText(words.get(name), from + 5, b - 15);
+  }
+}
+
+function place(point) {
+  if (point[0] < 0 || point[1] < 0 || point[0] > image.width - 1 || point[1] > image.height - 1) return;
+  placed.set(at, point);
+  last = at;
+  const from = MARKS.findIndex(([name]) => name === at);
+  const next = [...MARKS.slice(from + 1), ...MARKS].find(([name]) => !placed.has(name));
+  if (next) {
+    at = next[0];
+    $("marks").querySelector(`[data-name="${at}"]`).scrollIntoView({ block: "nearest" });
+  }
+  change();
+}
+
+let held = null;
+canvas.addEventListener("pointerdown", (event) => {
+  if (!image || event.button !== 0) return;
+  canvas.setPointerCapture(event.pointerId);
+  held = { x: event.offsetX, y: event.offsetY, moved: false };
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (!held) return;
+  const dx = event.offsetX - held.x, dy = event.offsetY - held.y;
+  if (!held.moved && Math.hypot(dx, dy) < 5) return;
+  view.x -= dx / scale();
+  view.y -= dy / scale();
+  held = { x: event.offsetX, y: event.offsetY, moved: true };
+  canvas.classList.add("drag");
+  draw();
+});
+canvas.addEventListener("pointerup", (event) => {
+  const was = held;
+  held = null;
+  canvas.classList.remove("drag");
+  if (was && !was.moved) place(toPicture(event.offsetX, event.offsetY));
+});
+canvas.addEventListener("wheel", (event) => {
+  if (!image) return;
+  event.preventDefault();
+  const under = toPicture(event.offsetX, event.offsetY);
+  view.zoom = Math.min(16, Math.max(1, view.zoom * Math.exp(-event.deltaY / 300)));
+  const now = toPicture(event.offsetX, event.offsetY);
+  view.x += under[0] - now[0];
+  view.y += under[1] - now[1];
+  draw();
+}, { passive: false });
+addEventListener("keydown", (event) => {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (!step || !placed.has(last) || event.target.tagName === "SELECT") return;
+  event.preventDefault();
+  const by = event.shiftKey ? 10 : 1;
+  const [u, v] = placed.get(last);
+  placed.set(last, [Math.min(image.width - 1, Math.max(0, u + by * step[0])), Math.min(image.height - 1, Math.max(0, v + by * step[1]))]);
+  change();
+});
+$("remove").onclick = () => {
+  placed.delete(at);
+  last = null;
+  change();
+};
+$("whole").onclick = () => {
+  view = { zoom: 1, x: 0, y: 0 };
+  draw();
+};
+$("bench").onchange = change;
+$("save").onclick = async () => {
+  $("save").disabled = true;
+  try {
+    const got = await (await ask("/save", body())).json();
+    saved = true;
+    const trouble = got.known ? "this rink has a map already" : got.found ? "" : "this rink is not found again";
+    say(trouble ? `Saved ${got.saved}, but ${trouble}` : `Saved ${got.saved}`, trouble !== "");
+  } catch {
+    say("Not saved", true);
+    $("save").disabled = false;
+  }
+};
+
+// The small rink, seen from above with the far boards at the top.
+const line = (x, color, wide) => `<line x1="${x}" x2="${x}" y1="-42" y2="42" stroke="${color}" stroke-width="${wide}"/>`;
+$("rink").innerHTML = `<svg viewBox="-101 -46 202 92" aria-hidden="true">
+  <rect x="-100" y="-42.5" width="200" height="85" rx="28" fill="none" stroke="#a3b0b8" stroke-width="1.5"/>
+  ${line(0, "#c0504d", 1.5)}${line(-25.5, "#4f7fd0", 1.5)}${line(25.5, "#4f7fd0", 1.5)}${line(-89, "#c0504d", 1)}${line(89, "#c0504d", 1)}
+  ${MARKS.map(([name, , x, y]) => `<circle data-name="${name}" cx="${x}" cy="${-y}" r="3"/>`).join("")}
+</svg>`;
+for (const [name, text] of MARKS) {
+  const row = document.createElement("button");
+  row.dataset.name = name;
+  row.append(text, document.createElement("span"));
+  row.onclick = () => choose(name);
+  $("marks").append(row);
+}
+show();
+new ResizeObserver(draw).observe(canvas);
+ask("/picture")
+  .then(async (got) => {
+    image = await createImageBitmap(await got.blob());
+    view = { zoom: 1, x: image.width / 2, y: image.height / 2 };
+    draw();
+  })
+  .catch(() => say("No picture. Is it still running?", true));
+</script>
+</body>
+</html>

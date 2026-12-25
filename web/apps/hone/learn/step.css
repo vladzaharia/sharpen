@@ -1,0 +1,189 @@
+@layer screens {
+  .hone-step {
+    --rise: calc(100cqi * var(--tan));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-inline-size: 0;
+  }
+  /* The exercise and the drill in one leaning picture */
+  .hone-step__twin {
+    --stage: 204px;
+    --mid: 40%;
+    --shear: 22px;
+    position: relative;
+    block-size: var(--stage);
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+    --focus: var(--film-ink);
+  }
+  .hone-step__twin > * {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: clip;
+    cursor: pointer;
+    outline-offset: -10px;
+  }
+  .hone-step__twin > .hone-step__gym {
+    right: calc(100% - var(--mid) - var(--shear));
+    padding: calc(var(--rise) + 10px) calc(var(--shear) * 2) 24px 14px;
+    background: var(--film-ice);
+    color: var(--film-ink);
+    clip-path: polygon(0 0, 100% 0, calc(100% - var(--shear) * 2) 100%, 0 100%);
+  }
+  .hone-step__twin > .hone-step__gym--moves {
+    padding: 0;
+  }
+  .hone-step__gym .hone-workouts__turntable {
+    --room-top: 34;
+    --room-foot: 44;
+    --room-right: 24;
+  }
+  .hone-step__gym > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hone-step__twin > .hone-step__ice {
+    left: calc(var(--mid) - var(--shear) + 5px);
+    background: var(--hone-ice);
+    clip-path: polygon(calc(var(--shear) * 2) 0, 100% 0, 100% 100%, 0 100%);
+    --focus: var(--film);
+  }
+  .hone-step__ice > .hone-drills__still {
+    position: absolute;
+    inset: 0;
+    inline-size: auto;
+    block-size: auto;
+    aspect-ratio: auto;
+    clip-path: none;
+    background: none;
+  }
+  .hone-step__ice > .hone-drills__still > svg {
+    --ground: var(--hone-ice);
+    inset: 0;
+    overflow: visible;
+    inline-size: 100%;
+    block-size: 100%;
+    transform: scale(1.12);
+    transition: scale 420ms var(--ease);
+  }
+  .hone-step__gym > svg {
+    transition: translate 420ms var(--ease);
+  }
+  @media (hover: hover) {
+    .hone-step__ice:hover svg {
+      scale: 1.05;
+    }
+    .hone-step__gym:hover svg {
+      translate: 0 -4px;
+    }
+  }
+  .hone-step__why {
+    margin: 0;
+    color: var(--dim);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-step__say {
+    display: grid;
+    gap: 6px;
+    margin-block-start: 6px;
+  }
+  .hone-step__say > p {
+    margin: 0;
+    max-inline-size: 52ch;
+    text-wrap: pretty;
+  }
+  .hone-step__say > .hone-step__cue {
+    font-weight: 700;
+  }
+  .hone-step__go {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-block-start: 14px;
+  }
+  .hone-step__go > * {
+    inline-size: 100%;
+  }
+  .hone-step__go + .ui-foot {
+    margin-block-start: 12px;
+  }
+  .hone-step__line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    inline-size: 100%;
+    text-align: start;
+  }
+  .hone-step__line > span,
+  .hone-step__line > b {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .hone-step__line > b {
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .hone-step__line svg {
+    flex: none;
+  }
+  .hone-step__list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--space) * 1.25);
+    min-inline-size: 0;
+  }
+  .hone-step__list {
+    --on: var(--hone);
+  }
+  @container (inline-size >= 36rem) {
+    .hone-step__twin {
+      --stage: 300px;
+      --shear: 32px;
+    }
+    .hone-step__ice > .hone-drills__still > svg {
+      transform: translateX(-3%);
+    }
+    .hone-step__gym .hone-workouts__turntable {
+      --room-top: 64;
+    }
+    .hone-step__go {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .hone-step__go > * {
+      flex: 1 1 auto;
+      inline-size: auto;
+    }
+    .hone-step__go > :first-child {
+      flex-grow: 3;
+    }
+    .hone-step__line {
+      white-space: nowrap;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-step__twin {
+      --stage: clamp(240px, 100dvh - 600px, 400px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-step__twin svg {
+      transition: none;
+    }
+  }
+}

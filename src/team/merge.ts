@@ -244,6 +244,12 @@ const ROWS: Spec[] = [
     remap: true,
   })),
   {
+    table: "hone_privacy_seen",
+    column: "person_id",
+    key: [],
+    newest: "version",
+  },
+  {
     table: "attendance",
     column: "person_id",
     key: ["game_id"],
@@ -330,6 +336,7 @@ const KIND_OF: Record<string, (typeof KINDS)[number][0]> = {
   join_requests: "joins",
   person_phones: "phones",
   player_prefs: "prefs",
+  hone_privacy_seen: "prefs",
 };
 /** "1 answer and 2 lineup spots were not restored." */
 export function notRestoredMessage(lost: Record<string, number>) {

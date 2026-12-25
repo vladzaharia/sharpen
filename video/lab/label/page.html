@@ -14,12 +14,11 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--back); color: var(--text); font: 16px/1.4 system-ui, sans-serif; display: grid; grid-template-rows: 1fr; }
-[hidden] { display: none !important; }
 h1 { font-size: 20px; font-weight: 600; margin: 0; text-wrap: balance; }
 button, input { font: inherit; color: inherit; height: var(--control); border-radius: 8px; border: 1px solid var(--edge); background: var(--raised); padding: 0 16px; }
 button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; white-space: nowrap; }
-button:hover:not(:disabled) { border-color: var(--dim); }
 button:disabled { opacity: .4; cursor: not-allowed; }
+button:hover:not(:disabled) { border-color: var(--dim); }
 button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -30,12 +29,12 @@ kbd { font: 600 13px/1 system-ui, sans-serif; min-width: 24px; padding: 5px 6px;
 #who { display: flex; gap: 12px; align-items: end; }
 #who label { display: grid; gap: 6px; color: var(--dim); }
 #who input { width: 112px; text-transform: uppercase; font-weight: 600; }
-#who div { display: flex; gap: 8px; margin-left: auto; }
+#who fieldset { display: flex; gap: 8px; min-width: 0; margin: 0 0 0 auto; padding: 0; border: 0; }
 #tasks { background: var(--panel); border-radius: 12px; overflow: hidden; }
 #tasks button { width: 100%; height: 60px; border: 0; border-radius: 0; background: none; justify-content: start; padding: 0 20px; gap: 16px; }
-#tasks button + button { border-top: 1px solid var(--edge); }
-#tasks button:hover:not(:disabled) { background: var(--raised); }
-#tasks button:focus-visible { outline-offset: -3px; }
+#tasks button:where(:not(:first-child)) { border-top: 1px solid var(--edge); }
+#tasks button:where(:hover:not(:disabled)) { background: var(--raised); }
+#tasks button:where(:focus-visible) { outline-offset: -3px; }
 #tasks span { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
 
 #work { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; min-height: 0; height: 100%; }
@@ -54,7 +53,7 @@ canvas.point { cursor: crosshair; }
 #colors button { justify-content: start; padding: 0 10px; gap: 8px; }
 #colors i ~ kbd { margin-left: auto; }
 #colors i { width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgb(255 255 255 / .35); flex: none; }
-#colors button:last-child { grid-column: 1 / -1; justify-content: center; }
+#colors button:where(:last-child) { grid-column: 1 / -1; justify-content: center; }
 #rink { position: sticky; top: -16px; padding: 16px 0; margin: -16px 0; background: var(--panel); }
 #marks { display: grid; }
 #marks button { scroll-margin-top: 140px; height: 28px; border: 0; background: none; justify-content: start; padding: 0 10px; font-size: 14px; }
@@ -62,6 +61,7 @@ canvas.point { cursor: crosshair; }
 #marks span { margin-left: auto; color: var(--dim); }
 svg { width: 100%; display: block; }
 #done { margin: auto; display: grid; gap: 20px; justify-items: center; }
+#start[hidden], #work[hidden], #side[hidden], #done[hidden] { display: none; }
 #problem { position: fixed; inset: auto 0 88px; margin: auto; width: fit-content; padding: 12px 20px; border-radius: 8px; background: #7c1f1f; color: #fff; }
 .c-white { background: #eee; } .c-black { background: #1a1a1c; } .c-gray { background: #808080; } .c-red { background: #cd282c; }
 .c-maroon { background: #681826; } .c-orange { background: #f07a1e; } .c-yellow { background: #f6d628; } .c-green { background: #1e843e; }
@@ -71,18 +71,18 @@ svg { width: 100%; display: block; }
 <body>
 <main id="start">
   <form id="who">
-    <label>Initials <input id="by" maxlength="4" autocomplete="off" spellcheck="false" autofocus></label>
-    <div role="group" aria-label="What to answer">
+    <label>Initials <input id="by" maxlength="4" autocomplete="off" spellcheck="false"></label>
+    <fieldset aria-label="What to answer">
       <button type="button" id="all" aria-pressed="true">Everything</button>
       <button type="button" id="second" aria-pressed="false">Second looks</button>
-    </div>
+    </fieldset>
   </form>
   <div id="tasks"></div>
 </main>
 <main id="work" hidden>
   <header id="top">
-    <button id="back"><kbd>Esc</kbd> Tasks</button>
-    <h1 id="line"></h1>
+    <button type="button" id="back"><kbd>Esc</kbd> Tasks</button>
+    <h1 id="line">Task</h1>
     <span id="count" role="status"></span>
   </header>
   <div id="stage"><canvas id="film"></canvas></div>
@@ -91,7 +91,7 @@ svg { width: 100%; display: block; }
 </main>
 <main id="done" hidden>
   <h1>Nothing left</h1>
-  <button class="main" id="home"><kbd>Enter</kbd> Tasks</button>
+  <button type="button" class="main" id="home"><kbd>Enter</kbd> Tasks</button>
 </main>
 <div id="problem" role="alert" hidden></div>
 <script nonce="{{nonce}}">
@@ -300,7 +300,7 @@ function draw() {
   }
   if (task[0] === "marks") {
     for (const at of Object.values(known?.marks ?? {})) if (at) ring(at, truth);
-    MARKS.forEach(([name], i) => value.marks[name] && ring(value.marks[name], { text: `${i + 1}`, radius: 8, wide: 2 }));
+    for (const [i, [name]] of MARKS.entries()) if (value.marks[name]) ring(value.marks[name], { text: `${i + 1}`, radius: 8, wide: 2 });
   }
   if (cursor) {
     const [cx, cy] = toScreen(cursor);
@@ -531,7 +531,10 @@ function undo() {
       value.dots = [];
       return controls();
     }
-    if (task[0] === "dots" && value.dots.pop()) return controls(), draw();
+    if (task[0] === "dots" && value.dots.pop()) {
+      controls();
+      return draw();
+    }
     if (task[0] === "follow" && value.points.length) {
       value.points.pop();
       return void show((value.points.length + 1) * item.ask.every).then(controls).catch(lost(film));
@@ -540,7 +543,8 @@ function undo() {
       const last = Object.keys(value.marks).at(-1);
       delete value.marks[last];
       mark = MARKS.findIndex(([name]) => name === last);
-      return controls(), draw();
+      controls();
+      return draw();
     }
   }
   alone(async () => {
@@ -647,7 +651,7 @@ function controls() {
   } else if (off) {
     // Only what was right, or the way on.
   } else if (kind === "dots") {
-    PEOPLE.forEach((name, i) => bar.push(button(`${i + 1}`, Name(name), () => person(name), { on: who === name })));
+    bar.push(...PEOPLE.map((name, i) => button(`${i + 1}`, Name(name), () => person(name), { on: who === name })));
     bar.push(Object.assign(document.createElement("span"), { textContent: plural(value.dots?.length ?? 0, "dot", "dots") }));
     bar.push(button("N", "Nobody here", nobody, { off: value.dots?.length > 0 }), button("X", "Can't tell", () => choose("dots", null), { on: value.dots === null }));
   } else if (kind === "follow") {
@@ -869,6 +873,7 @@ $("who").addEventListener("submit", (event) => {
 });
 $("back").addEventListener("click", home);
 $("home").addEventListener("click", home);
+$("by").focus();
 counts();
 </script>
 </body>

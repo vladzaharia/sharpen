@@ -22,6 +22,11 @@ export function checkTeaching(capture) {
     const lesson = page
       .locator(".hone-home__from")
       .filter({ hasText: "Completed pass" });
+    // A player's home opens on the next step, with the drill folded under it.
+    if (!staff)
+      await page
+        .locator('.hone-home [data-job="drill"] button.ui-strip__press')
+        .click();
     await lesson.waitFor();
     const body = (await lesson.textContent()) ?? "";
     assert.match(body, /Highlight/);
@@ -435,6 +440,12 @@ export function checkLearning(capture) {
       const desk = await mockDesk(page, new URL(page.url()).origin);
       try {
         await openDoor(page, "Manage film");
+        // With no room at its side, the desk keeps these under its history line.
+        if (page.viewportSize().width < 1100)
+          await page
+            .locator(".hv-desk")
+            .getByRole("button", { name: /^Analysis history/ })
+            .click();
         await heading("Replay colors");
         await page.getByRole("button", { name: /^Set colors for/ }).click();
         // At the side from 1100 px, a sheet below it.

@@ -47,6 +47,7 @@ export const MEANINGS = {
   people: "users",
   plan: "list-checks",
   posts: "send",
+  privacy: "lock-keyhole",
   profile: "user-round",
   replays: "tv",
   requests: "inbox",

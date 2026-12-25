@@ -962,9 +962,13 @@
     font-variant-numeric: tabular-nums;
   }
   .hone-prep__counted p > span,
-  .hone-prep__verdicts s {
+  .hone-prep__verdicts small {
     color: var(--dim);
     font-weight: 700;
+  }
+  .hone-prep__verdicts small {
+    display: block;
+    font-size: var(--size-small, 0.8125rem);
   }
   .hone-prep__verdicts {
     margin-block-start: 14px;

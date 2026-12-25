@@ -1,0 +1,54 @@
+"""Which rink a film shows, told from the paint on its clear picture alone.
+
+Each map is a file in rinks/: paint and camera, never a picture or a name. A new
+rink is a new file, made on the page in lab/rink. A wrong rink is worse than
+none, so two maps that fit about as well give none.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+import cv2 as cv
+import numpy as np
+
+from .media import Image
+from .rinkmap import Rink, read, seen
+
+MAPS = Path(__file__).with_name("rinks")
+# A share of the picture's width: how much less the right map's camera must have
+# moved than the next one that fits too. 4 pixels at 3840.
+_CLEAR = 0.001
+
+
+def maps(folder: Path = MAPS) -> list[Rink]:
+    """The newest map of each sheet that gives positions."""
+    newest: dict[str, Rink] = {}
+    for file in sorted(folder.glob("*.json")):
+        rink = read(file.read_bytes())
+        other = newest.get(rink.sheet_id)
+        if rink.go and (other is None or rink.version > other.version):
+            newest[rink.sheet_id] = rink
+    return list(newest.values())
+
+
+def find(picture: Image, known: Sequence[Rink] | None = None) -> Rink | None:
+    """The map of the sheet in this clear picture, its camera turned as the picture is."""
+    gray = np.asarray(cv.cvtColor(picture, cv.COLOR_BGR2GRAY), dtype=np.uint8)
+    fits = [got for rink in (maps() if known is None else known) if (got := seen(rink, gray))]
+    fits.sort(key=lambda got: got[1])
+    if not fits or (len(fits) > 1 and fits[1][1] - fits[0][1] < _CLEAR * picture.shape[1]):
+        return None
+    return fits[0][0]
+
+
+def text(rink: Rink) -> str:
+    """A map as its file holds it, laid out as the repository's formatter has JSON."""
+    raw = json.loads(rink.write())
+    short = {key: json.dumps(raw[key]) for key in ("picture", "freed")}
+    out = json.dumps({**raw, **{key: f"<{key}>" for key in short}}, indent=2)
+    for key, value in short.items():
+        out = out.replace(f'"<{key}>"', value)
+    return out + "\n"

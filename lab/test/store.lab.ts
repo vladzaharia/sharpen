@@ -1,0 +1,873 @@
+import {
+  env as bound,
+  reset,
+  runDurableObjectAlarm,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
+import { exports } from "cloudflare:workers";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import rules from "../bucket-rules.json";
+import list from "../leagues.json";
+import type { Env } from "../src/index";
+import { KEEP_DAYS, MAC_DAYS, SAVING_DAYS } from "../src/lab";
+import { KINDS } from "../src/shape";
+
+const env = bound as unknown as Env;
+const DAY = 86_400_000;
+const NOW = Date.parse("2026-12-29T20:00:00Z");
+const KEY = "test-only-lab-key-of-at-least-32-characters";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await reset();
+});
+
+const lab = () => env.HONE_LAB.getByName("lab");
+
+async function send(
+  path: string,
+  body: BodyInit,
+  method = "POST",
+  key = KEY,
+): Promise<Response> {
+  return SELF.fetch(`https://lab.test/${path}`, {
+    method,
+    body,
+    headers: { Authorization: `Bearer ${key}` },
+  });
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: answers are read field by field.
+async function call(action: string, body: unknown = {}): Promise<any> {
+  const response = await send(action, JSON.stringify(body));
+  return { status: response.status, ...(await response.json<object>()) };
+}
+
+const game = (number: number, more: object = {}) => ({
+  calendar: "kraken",
+  game: number,
+  type: "g",
+  sheet: 1,
+  start: "2026-12-10T20:00:00",
+  end: "2026-12-10T21:15:00",
+  home: { id: 11, name: "Shoresy's Six", division: 3216 },
+  away: { id: 12, name: "Hanson Bros", division: 3216 },
+  purpose: "training",
+  ...more,
+});
+
+const bytesOf = (text: string) => new TextEncoder().encode(text);
+async function sha(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function put(
+  film: string,
+  kind: string,
+  bytes = bytesOf(`${kind} of a drawn game`),
+  sha256?: string,
+) {
+  const listed = await call("file", {
+    film,
+    kind,
+    place: "bucket",
+    bytes: bytes.length,
+    sha256: sha256 ?? (await sha(bytes)),
+  });
+  if (listed.status !== 200) return listed;
+  const part = await send(`part/${film}/${listed.file}/1`, bytes, "PUT");
+  expect(part.status).toBe(200);
+  return {
+    ...(await call("finish", {
+      film,
+      file: listed.file,
+      parts: [await part.json()],
+    })),
+    file: listed.file,
+  };
+}
+
+async function saved(number: number, more: object = {}) {
+  const { film, status } = await call("begin", { game: game(number, more) });
+  expect(status).toBe(200);
+  const { file, status: stored } = await put(film, "film");
+  expect(stored).toBe(200);
+  return { film: film as string, file: file as string };
+}
+
+const inBucket = async (prefix = "") =>
+  (await env.FILMS.list({ prefix })).objects.map(({ key }) => key);
+
+async function rows(table: string) {
+  return runInDurableObject(lab(), (_, state) =>
+    state.storage.sql.exec(`SELECT * FROM ${table}`).toArray(),
+  );
+}
+
+describe("the way in", () => {
+  it("refuses every request without the credential, and shows no page", async () => {
+    for (const response of [
+      await SELF.fetch("https://lab.test/"),
+      await send(
+        "status",
+        "{}",
+        "POST",
+        "another-key-of-at-least-32-characters",
+      ),
+      await send("status", "{}", "POST", ""),
+    ]) {
+      expect(response.status).toBe(401);
+      expect(await response.text()).toBe("");
+    }
+    const page = await SELF.fetch("https://lab.test/", {
+      headers: { Authorization: `Bearer ${KEY}` },
+    });
+    expect(page.status).toBe(404);
+  });
+
+  it("refuses a body of another shape", async () => {
+    const wrong = [
+      { game: game(1, { player: "a name" }) },
+      { game: game(1, { start: "2026-02-30T20:00:00" }) },
+      { game: game(1, { purpose: "both" }) },
+      { game: game(1, { purpose: "scouting" }) },
+      { game: game(1, { purpose: undefined }) },
+      { game: game(1, { sheet: "1" }) },
+      { game: game(1), note: "x" },
+    ];
+    for (const body of wrong)
+      expect(await call("begin", body)).toMatchObject({
+        status: 400,
+        error: "bad_request",
+      });
+    expect(await rows("films")).toEqual([]);
+  });
+});
+
+describe("the allow-list", () => {
+  it("names only divisions whose players are 18 before their season starts", () => {
+    expect(list.divisions.length).toBe(
+      new Set(list.divisions.map(({ id }) => id)).size,
+    );
+    for (const { bornBy } of list.divisions)
+      expect(bornBy <= "2008-09-20").toBe(true);
+  });
+
+  it("refuses anything that is not on it", async () => {
+    const youth = { id: 12, name: "Mighty Ducks", division: 2999 };
+    const games = [
+      game(1),
+      game(2, { away: youth }),
+      game(3, { home: youth }),
+      game(4, { type: "yg" }),
+      game(5, { calendar: "sno-king" }),
+      game(6, { sheet: 11 }),
+    ];
+    const response = await send("check", JSON.stringify({ games }));
+    expect(await response.json()).toEqual([
+      null,
+      ...Array(5).fill("not_allowed"),
+    ]);
+    expect(await call("begin", { game: games[1] })).toMatchObject({
+      status: 409,
+      error: "not_allowed",
+    });
+  });
+
+  it("saves nothing before the first day", async () => {
+    vi.setSystemTime(Date.parse("2026-12-28T07:59:59Z"));
+    expect(await call("begin", { game: game(1) })).toMatchObject({
+      error: "too_early",
+    });
+    vi.setSystemTime(Date.parse("2026-12-28T08:00:00Z"));
+    expect((await call("begin", { game: game(1) })).status).toBe(200);
+  });
+});
+
+describe("the index", () => {
+  it("lists a film with its end date, and no name of a person", async () => {
+    const { film, file } = await saved(1);
+    const status = await call("status");
+    expect(status.films).toEqual([
+      {
+        id: film,
+        game: "kraken-1",
+        league: "kraken",
+        division: "3216",
+        season: "778",
+        sheet: 1,
+        start: "2026-12-10T20:00:00",
+        end: "2026-12-10T21:15:00",
+        home: "Shoresy's Six",
+        away: "Hanson Bros",
+        purpose: "training",
+        askedAt: NOW,
+        basis: "allow-list",
+        adult: 1,
+        state: "saved",
+        savedAt: NOW,
+        expiresAt: NOW + KEEP_DAYS * DAY,
+      },
+    ]);
+    expect(await inBucket()).toEqual([`${film}/${file}`]);
+  });
+
+  it("stores nothing that is not listed", async () => {
+    const stray = crypto.randomUUID();
+    expect((await put(stray, "film")).status).toBe(404);
+    const part = await send(
+      `part/${stray}/${crypto.randomUUID()}/1`,
+      "drawn",
+      "PUT",
+    );
+    expect(part.status).toBe(404);
+    // Nor a file made from a film that is not saved yet.
+    const { film } = await call("begin", { game: game(1) });
+    expect(await put(film, "crops")).toMatchObject({ error: "wrong_state" });
+    expect(await inBucket()).toEqual([]);
+  });
+
+  it("is not changed by asking for a saved game again", async () => {
+    await saved(1, { purpose: "test" });
+    for (const purpose of ["training", "test"])
+      expect(await call("begin", { game: game(1, { purpose }) })).toMatchObject(
+        { status: 409, error: "saved" },
+      );
+    expect((await call("status")).films).toMatchObject([{ purpose: "test" }]);
+  });
+
+  it("changes a purpose only when that is asked for, and writes it down", async () => {
+    const { film, file } = await saved(1, { purpose: "test" });
+    for (const purpose of [undefined, "scouting"])
+      expect(await call("change", { film, purpose })).toMatchObject({
+        error: "bad_request",
+      });
+    expect(await call("change", { film, purpose: "test" })).toMatchObject({
+      error: "same_purpose",
+    });
+    vi.setSystemTime(NOW + DAY);
+    const change = (purpose: string) => call("change", { film, purpose });
+    expect((await change("training")).status).toBe(200);
+    expect((await call("status")).films).toMatchObject([
+      { purpose: "training", askedAt: NOW + DAY },
+    ]);
+    const log = await send("log", "{}");
+    expect(await log.json()).toMatchObject([
+      { at: NOW + DAY, action: "change", reason: "training", film },
+    ]);
+    // Nobody has opened it, so it can still be a fair test. After that it cannot.
+    expect((await change("test")).status).toBe(200);
+    expect((await change("training")).status).toBe(200);
+    const opened = { film, file, reason: "train", purpose: "training" };
+    await (await send("open", JSON.stringify(opened))).text();
+    expect(await change("test")).toMatchObject({ error: "opened" });
+    expect((await call("status")).films).toMatchObject([
+      { purpose: "training" },
+    ]);
+  });
+
+  it("changes nothing of a game that is not saved or stays out", async () => {
+    const { film } = await call("begin", { game: game(1) });
+    expect(await call("change", { film, purpose: "test" })).toMatchObject({
+      error: "wrong_state",
+    });
+    const other = await saved(2);
+    await call("remove", { film: other.film, reason: "team_asked" });
+    expect(
+      await call("change", { film: other.film, purpose: "test" }),
+    ).toMatchObject({ error: "withdrawn" });
+  });
+
+  it("deletes a copy whose hash is another", async () => {
+    const { film } = await call("begin", { game: game(1) });
+    const wrong = await put(film, "film", bytesOf("cut short"), "0".repeat(64));
+    expect(wrong).toMatchObject({ status: 409, error: "bad_copy" });
+    expect(await inBucket()).toEqual([]);
+    expect(await rows("files")).toEqual([]);
+    // The same film can be sent again, and an answer asked for twice is the same.
+    const { file, expiresAt } = await put(film, "film");
+    expect(await call("finish", { film, file, parts: [] })).toMatchObject({
+      status: 200,
+      expiresAt,
+    });
+  });
+
+  it("writes down every opening with time and reason", async () => {
+    const { film, file } = await saved(1);
+    const opened = await send(
+      "open",
+      JSON.stringify({ film, file, reason: "label", purpose: "training" }),
+    );
+    expect(await opened.text()).toBe("film of a drawn game");
+    expect(
+      await call("open", { film, file, reason: "a name", purpose: "training" }),
+    ).toMatchObject({ error: "bad_request" });
+    const log = await send("log", "{}");
+    expect(await log.json()).toEqual([
+      { at: NOW, action: "open", reason: "label", film, file, files: null },
+    ]);
+  });
+});
+
+describe("the end date", () => {
+  it("is a rule of the bucket for everything in it, of the same length", () => {
+    const [everything] = rules.rules;
+    expect(everything).toMatchObject({
+      enabled: true,
+      conditions: { prefix: "" },
+      deleteObjectsTransition: {
+        condition: { type: "Age", maxAge: (KEEP_DAYS * DAY) / 1000 },
+      },
+    });
+  });
+
+  it("takes what was made later with the film", async () => {
+    const { film } = await saved(1);
+    vi.setSystemTime(NOW + 700 * DAY);
+    expect((await put(film, "labels")).status).toBe(200);
+    vi.setSystemTime(NOW + KEEP_DAYS * DAY);
+    await runDurableObjectAlarm(lab());
+    expect(await inBucket()).toEqual([]);
+    expect(await rows("files")).toEqual([]);
+    expect((await call("status")).films[0].state).toBe("expired");
+    expect(await put(film, "crops")).toMatchObject({ error: "expired" });
+  });
+
+  it("clears a saving that broke off, and the game can be saved again", async () => {
+    const { film } = await call("begin", { game: game(1) });
+    await call("file", {
+      film,
+      kind: "film",
+      place: "bucket",
+      bytes: 5,
+      sha256: "0".repeat(64),
+    });
+    // It may be taken up again for a week.
+    vi.setSystemTime(NOW + SAVING_DAYS * DAY - 1);
+    await runDurableObjectAlarm(lab());
+    expect((await rows("films")).length).toBe(1);
+    vi.setSystemTime(NOW + SAVING_DAYS * DAY);
+    await runDurableObjectAlarm(lab());
+    expect(await rows("films")).toEqual([]);
+    expect(await rows("files")).toEqual([]);
+    const again = await saved(1);
+    expect(await call("drop", { film: again.film })).toMatchObject({
+      error: "wrong_state",
+    });
+  });
+});
+
+describe("taking out", () => {
+  it("deletes one file of every kind, shown by listing the bucket", async () => {
+    const other = await saved(2);
+    const { film } = await saved(1);
+    for (const kind of KINDS.slice(1))
+      expect((await put(film, kind)).status).toBe(200);
+    // One the index does not know goes too.
+    await env.FILMS.put(`${film}/${crypto.randomUUID()}`, "stray");
+    const { file: copy } = await call("file", {
+      film,
+      kind: "film",
+      place: "mac",
+      bytes: 5,
+      sha256: "0".repeat(64),
+    });
+    expect((await inBucket(`${film}/`)).length).toBe(KINDS.length + 1);
+
+    const removed = await call("remove", { film, reason: "wrong_game" });
+    expect(
+      removed.deleted.map(({ kind }: { kind: string }) => kind).sort(),
+    ).toEqual([...KINDS, "unlisted"].sort());
+    expect(await inBucket()).toEqual([`${other.film}/${other.file}`]);
+    expect(removed.mac).toEqual([copy]);
+    await call("gone", { files: removed.mac });
+    expect((await rows("files")).filter((row) => row.film_id === film)).toEqual(
+      [],
+    );
+
+    // It cannot be read, added to, or saved a second time.
+    expect(await put(film, "crops")).toMatchObject({ error: "withdrawn" });
+    expect(await call("begin", { game: game(1) })).toMatchObject({
+      error: "withdrawn",
+    });
+    const log = await (await send("log", "{}")).json<{ action: string }[]>();
+    expect(log.map(({ action }) => action)).toEqual(["remove", "remove"]);
+  });
+
+  it("takes a person out of every game in the dates, and out of later ones", async () => {
+    const before = await saved(1, {
+      start: "2026-12-01T20:00:00",
+      end: "2026-12-01T21:15:00",
+    });
+    await saved(2);
+    // Another season gives the team another id and writes its name another way.
+    await saved(3, {
+      home: { id: 90, name: "Letterkenny", division: 3217 },
+      away: { id: 91, name: "HANSON  BROS.", division: 3217 },
+    });
+    const removed = await call("leave-out", {
+      team: "Hanson Bros",
+      number: "17",
+      from: "2026-12-02",
+      to: null,
+      reason: "person_asked",
+    });
+    expect(removed.known).toBe(true);
+    expect(removed.removed.map(({ game }: { game: string }) => game)).toEqual([
+      "kraken-2",
+      "kraken-3",
+    ]);
+    expect(await inBucket()).toEqual([`${before.film}/${before.file}`]);
+    const response = await send("check", JSON.stringify({ games: [game(4)] }));
+    expect(await response.json()).toEqual(["left_out"]);
+    // The list holds the team, the number and the dates, and the log not even those.
+    expect(await rows("left_out")).toEqual([
+      {
+        team: "Hanson Bros",
+        number: "17",
+        from_day: "2026-12-02",
+        to_day: null,
+      },
+    ]);
+    expect(JSON.stringify(await rows("log"))).not.toMatch(/Hanson|"17"/);
+  });
+
+  it("says when no saved game has the team", async () => {
+    expect(
+      await call("leave-out", {
+        team: "Nobody",
+        number: "9",
+        from: "2026-12-02",
+        to: "2026-12-03",
+        reason: "person_asked",
+      }),
+    ).toMatchObject({ known: false, teams: [], removed: [] });
+    await saved(1);
+    const near = {
+      team: "Shoresy's Six (5C)",
+      number: "69",
+      from: "2026-12-02",
+      to: null,
+      reason: "person_asked",
+    };
+    expect(await call("leave-out", near)).toMatchObject({
+      known: false,
+      teams: ["Hanson Bros", "Shoresy's Six"],
+      removed: [],
+    });
+  });
+
+  it("stops an upload that is under way", async () => {
+    const { film } = await call("begin", { game: game(1) });
+    const bytes = bytesOf("half a game");
+    const { file } = await call("file", {
+      film,
+      kind: "film",
+      place: "bucket",
+      bytes: bytes.length,
+      sha256: await sha(bytes),
+    });
+    const part = await send(`part/${film}/${file}/1`, bytes, "PUT");
+    const parts = [await part.json()];
+    const [finish] = await Promise.all([
+      call("finish", { film, file, parts }),
+      call("remove", { film, reason: "team_asked" }),
+    ]);
+    expect(await inBucket()).toEqual([]);
+    expect(await rows("files")).toEqual([]);
+    expect([200, 404, 409]).toContain(finish.status);
+    expect((await call("status")).films[0].state).toBe("withdrawn");
+  });
+
+  // League film is all there is to save, so a server's own film is made by hand here.
+  async function ownedBy(server: string, number: number) {
+    const { film } = await saved(number);
+    await runInDurableObject(lab(), (_, state) => {
+      state.storage.sql.exec(
+        `UPDATE films SET basis = 'server', server = ? WHERE id = ?`,
+        server,
+        film,
+      );
+    });
+    return film;
+  }
+  const server = "100000000000000001";
+  const { ServerRemoval } = exports as unknown as {
+    ServerRemoval: { remove(id: string): Promise<unknown> };
+  };
+  const removeServer = async (id: string) => await ServerRemoval.remove(id);
+
+  it("removes a server's own film with one file of every kind, shown by listing the bucket", async () => {
+    const league = await saved(1);
+    const other = await ownedBy("100000000000000002", 2);
+    const kept = await inBucket();
+    const film = await ownedBy(server, 3);
+    const second = await ownedBy(server, 4);
+    for (const kind of KINDS.slice(1))
+      expect((await put(film, kind)).status).toBe(200);
+    await env.FILMS.put(`${film}/${crypto.randomUUID()}`, "stray");
+    const { file: copy } = await call("file", {
+      film: second,
+      kind: "film",
+      place: "mac",
+      bytes: 5,
+      sha256: "0".repeat(64),
+    });
+
+    // Done once the bucket is empty. The copy on the Mac ends by itself on the day beside it.
+    const macUntil = "2027-01-28";
+    expect(await removeServer(server)).toEqual({
+      done: true,
+      deleted: KINDS.length + 2,
+      macUntil,
+    });
+    expect(await inBucket()).toEqual(kept);
+    expect(await removeServer(server)).toEqual({
+      done: true,
+      deleted: 0,
+      macUntil,
+    });
+    await call("gone", { files: [copy] });
+    const nothing = { done: true, deleted: 0, macUntil: null };
+    expect(await removeServer(server)).toEqual(nothing);
+    expect(await removeServer(server)).toEqual(nothing);
+    expect(await inBucket()).toEqual(kept);
+    expect((await rows("films")).map(({ id }) => id).sort()).toEqual(
+      [league.film, other].sort(),
+    );
+    expect(JSON.stringify(await rows("log"))).not.toContain(server);
+  });
+
+  it("finishes the removal of a server that was cut short", async () => {
+    const films = [await ownedBy(server, 1), await ownedBy(server, 2)];
+    await runInDurableObject(lab(), async (_, state) => {
+      state.storage.sql.exec(`UPDATE films SET state = 'withdrawn'`);
+      // The first one was already emptied.
+      state.storage.sql.exec(`DELETE FROM files WHERE film_id = ?`, films[0]);
+      await env.FILMS.delete(await inBucket(`${films[0]}/`));
+    });
+    await runDurableObjectAlarm(lab());
+    expect(await inBucket()).toEqual([]);
+    expect(await removeServer(server)).toMatchObject({ done: true });
+    expect(await rows("films")).toEqual([]);
+  });
+
+  it("removes nothing for an empty or wrong server, or one it never held", async () => {
+    await saved(1);
+    const kept = await inBucket();
+    for (const wrong of ["", "%", "1", `${server}/`])
+      await expect(removeServer(wrong)).rejects.toThrow("bad_request");
+    expect(await removeServer(server)).toEqual({
+      done: true,
+      deleted: 0,
+      macUntil: null,
+    });
+    expect(await inBucket()).toEqual(kept);
+  });
+
+  it("finishes a removal that was cut short", async () => {
+    const { film } = await saved(1);
+    await runInDurableObject(lab(), (_, state) => {
+      state.storage.sql.exec(
+        `UPDATE films SET state = 'withdrawn' WHERE id = ?`,
+        film,
+      );
+    });
+    await runDurableObjectAlarm(lab());
+    expect(await inBucket()).toEqual([]);
+    expect(await rows("files")).toEqual([]);
+  });
+
+  // The bucket answers every call of these names with an error until `work` is over.
+  async function without(names: string[], work: () => Promise<void>) {
+    const swap = (films: R2Bucket) =>
+      runInDurableObject(lab(), (instance) => {
+        const { env: known } = instance as unknown as { env: Env };
+        Object.defineProperty(instance, "env", {
+          value: { ...known, FILMS: films },
+          configurable: true,
+        });
+      });
+    const silence = vi.spyOn(console, "error").mockImplementation(() => {});
+    await swap(
+      new Proxy(env.FILMS, {
+        get(films, name) {
+          const found = Reflect.get(films, name);
+          if (names.includes(String(name)))
+            return async () => {
+              throw new Error("internal error (10001)");
+            };
+          return typeof found === "function" ? found.bind(films) : found;
+        },
+      }),
+    );
+    try {
+      await work();
+    } finally {
+      await swap(env.FILMS);
+      silence.mockRestore();
+    }
+  }
+  const next = () =>
+    runInDurableObject(lab(), (_, state) => state.storage.getAlarm());
+
+  it("says a game is not gone while its film is in the bucket, and takes it out when asked again", async () => {
+    const { film } = await saved(1);
+    await without(["list"], async () => {
+      const removed = await call("remove", { film, reason: "wrong_game" });
+      expect(removed).toMatchObject({ status: 200, done: false, deleted: [] });
+    });
+    expect((await inBucket()).length).toBe(1);
+    expect((await rows("files")).length).toBe(1);
+    expect(await next()).toBe(NOW + 60_000);
+    // Nothing was removed yet, so the log does not say so.
+    expect(await rows("log")).toEqual([]);
+    const again = await call("remove", { film, reason: "wrong_game" });
+    expect(again).toMatchObject({ status: 200, done: true });
+    expect(again.deleted.length).toBe(1);
+    expect(await inBucket()).toEqual([]);
+  });
+
+  it("names a withdrawn film that is still in the bucket when a person is taken out", async () => {
+    const first = await saved(1);
+    await saved(2);
+    const person = {
+      team: "Hanson Bros",
+      number: "17",
+      from: "2026-12-02",
+      to: null,
+      reason: "person_asked",
+    };
+    await without(["delete"], async () => {
+      const { film } = first;
+      await call("remove", { film, reason: "team_asked" });
+      const answer = await call("leave-out", person);
+      expect(answer.status).toBe(200);
+      expect(answer.removed.map(({ done }: { done: boolean }) => done)).toEqual(
+        [false, false],
+      );
+    });
+    expect((await inBucket()).length).toBe(2);
+    const { removed } = await call("leave-out", person);
+    expect(removed.map(({ done }: { done: boolean }) => done)).toEqual([
+      true,
+      true,
+    ]);
+    expect(await inBucket()).toEqual([]);
+    expect((await call("leave-out", person)).removed).toEqual([]);
+  });
+
+  it("tries again every minute while the bucket fails, and one film does not hold up another", async () => {
+    const { film } = await saved(1);
+    vi.setSystemTime(NOW + DAY);
+    await saved(2, { home: { id: 13, name: "Letterkenny", division: 3216 } });
+    const end = NOW + (KEEP_DAYS + 1) * DAY;
+    vi.setSystemTime(end);
+    await without(["list"], async () => {
+      for (let time = 0; time < 7; time++) await runDurableObjectAlarm(lab());
+      expect(await next()).toBe(end + 60_000);
+      expect((await rows("films")).map(({ state }) => state)).toEqual([
+        "expired",
+        "expired",
+      ]);
+    });
+    // Whatever goes wrong, the next time is already set.
+    await runInDurableObject(lab(), async (instance, state) => {
+      const broken = instance as unknown as { schedule(): Promise<void> };
+      broken.schedule = async () => {
+        throw new Error("no");
+      };
+      await state.storage.deleteAlarm();
+      await expect(instance.alarm()).rejects.toThrow("no");
+      expect(await state.storage.getAlarm()).toBe(end + 60_000);
+      Reflect.deleteProperty(broken, "schedule");
+    });
+    expect(await inBucket(film)).toEqual([]);
+    await runDurableObjectAlarm(lab());
+    expect(await inBucket()).toEqual([]);
+    expect(await next()).toBeNull();
+  });
+
+  it("does not call a server done, or forget a half saving, while the bucket fails", async () => {
+    const mine = await ownedBy(server, 1);
+    const { film } = await call("begin", { game: game(2) });
+    await without(["list"], async () => {
+      expect(await removeServer(server)).toMatchObject({ done: false });
+      expect(await call("drop", { film })).toMatchObject({
+        status: 409,
+        error: "not_empty",
+      });
+      expect((await rows("films")).length).toBe(2);
+    });
+    expect(await removeServer(server)).toMatchObject({ done: true });
+    await runDurableObjectAlarm(lab());
+    expect(await inBucket(mine)).toEqual([]);
+    expect(await rows("films")).toEqual([]);
+  });
+});
+
+describe("an upload that broke off", () => {
+  const listed = async (film: string, bytes: Uint8Array) =>
+    call("file", {
+      film,
+      kind: "film",
+      place: "bucket",
+      bytes: bytes.length,
+      sha256: await sha(bytes),
+    });
+
+  it("goes on where it stopped, and one that is over is begun again", async () => {
+    const { film, expiresAt } = await call("begin", { game: game(1) });
+    expect(expiresAt).toBe(NOW + SAVING_DAYS * DAY);
+    const bytes = bytesOf("one whole game");
+    const first = await listed(film, bytes);
+    await send(`part/${film}/${first.file}/1`, bytes, "PUT");
+    // Begun again: the first one is gone, and nothing of it can be joined.
+    const second = await listed(film, bytes);
+    expect((await rows("files")).map(({ id }) => id)).toEqual([second.file]);
+    const late = await send(`part/${film}/${first.file}/1`, bytes, "PUT");
+    expect(late.status).toBe(404);
+    // The bucket's rule ended the upload: a refusal, not a failure that may pass.
+    const [row] = await rows("files");
+    await env.FILMS.resumeMultipartUpload(
+      `${film}/${second.file}`,
+      String(row?.upload_id),
+    ).abort();
+    const over = await send(`part/${film}/${second.file}/1`, bytes, "PUT");
+    expect(over.status).toBe(409);
+    expect(await over.json()).toEqual({ error: "not_joined" });
+    expect((await put(film, "film", bytes)).status).toBe(200);
+    expect((await inBucket()).length).toBe(1);
+  });
+});
+
+describe("files on the Mac", () => {
+  const outside = (film: string, place: string, kind: string) =>
+    call("file", { film, kind, place, bytes: 5, sha256: "0".repeat(64) });
+
+  it("ends a copy after 30 days, or with its film", async () => {
+    const { film } = await saved(1);
+    expect((await outside(film, "mac", "film")).expiresAt).toBe(
+      NOW + MAC_DAYS * DAY,
+    );
+    vi.setSystemTime(NOW + (KEEP_DAYS - 3) * DAY);
+    expect((await outside(film, "mac", "film")).expiresAt).toBe(
+      NOW + KEEP_DAYS * DAY,
+    );
+  });
+
+  it("lists what the label page made of a game, and names it at the removal", async () => {
+    const { film } = await saved(1);
+    const made = [];
+    for (const kind of ["labels", "crops", "export"])
+      made.push((await outside(film, "label", kind)).file);
+    const { files } = await call("status");
+    expect(
+      files.filter(({ place }: { place: string }) => place === "label").length,
+    ).toBe(3);
+    const removed = await call("remove", { film, reason: "wrong_game" });
+    expect(removed).toMatchObject({ done: true, mac: [] });
+    expect(removed.label.sort()).toEqual(made.sort());
+    await call("gone", { files: made });
+    expect(await rows("files")).toEqual([]);
+  });
+
+  it("says whether a game may still be used, for the purpose it was asked for", async () => {
+    const usable = (number: number, purpose = "training") =>
+      call("usable", { game: `kraken-${number}`, purpose });
+    const no = { status: 200, usable: false };
+    expect(await usable(1)).toEqual(no);
+    const { film } = await saved(1, { purpose: "test" });
+    expect(await usable(1, "test")).toEqual({
+      status: 200,
+      usable: true,
+      film,
+      expiresAt: NOW + KEEP_DAYS * DAY,
+    });
+    expect(await usable(1, "training")).toEqual(no);
+    expect(await usable(1, "scouting")).toMatchObject({ status: 400 });
+    expect(await call("usable", { game: "kraken-1" })).toEqual({
+      status: 400,
+      error: "bad_request",
+    });
+    await call("begin", { game: game(2) });
+    expect(await usable(2)).toEqual(no);
+    await call("remove", { film, reason: "team_asked" });
+    expect(await usable(1, "test")).toEqual(no);
+    await saved(3);
+    expect((await usable(3)).usable).toBe(true);
+    expect(await usable(3, "test")).toEqual(no);
+    vi.setSystemTime(NOW + KEEP_DAYS * DAY);
+    expect(await usable(3)).toEqual(no);
+  });
+
+  it("opens a film only for the purpose it was asked for", async () => {
+    const training = await saved(1);
+    const test = await saved(2, { purpose: "test" });
+    const open = (film: object, reason: string, purpose?: string) =>
+      call("open", { ...film, reason, purpose });
+    for (const [film, reason, purpose] of [
+      [training, "check", "test"],
+      [training, "label", "test"],
+      [training, "test", "test"],
+      [training, "test", "training"],
+      [test, "check", "training"],
+      [test, "label", "training"],
+      [test, "train", "training"],
+      [test, "train", "test"],
+    ] as const)
+      expect(await open(film, reason, purpose)).toEqual({
+        status: 409,
+        error: "wrong_purpose",
+      });
+    expect(await open(training, "train")).toMatchObject({ status: 400 });
+    expect(await rows("log")).toEqual([]);
+  });
+
+  it("asks who stays out at every step, also when the list is newer than the film", async () => {
+    const { film, file } = await saved(1);
+    // As if the removal had not come to this film yet.
+    await runInDurableObject(lab(), (_, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO left_out (team, number, from_day) VALUES ('Hanson Bros', '17', '2026-12-01')`,
+      );
+    });
+    expect((await call("status")).films).toMatchObject([{ state: "saved" }]);
+    const ask = { purpose: "training" };
+    expect(await call("usable", { game: "kraken-1", ...ask })).toEqual({
+      status: 200,
+      usable: false,
+    });
+    for (const [action, body] of [
+      ["open", { film, file, reason: "label", ...ask }],
+      ["change", { film, purpose: "test" }],
+      ["begin", { game: game(2) }],
+    ] as const)
+      expect(await call(action, body)).toMatchObject({ error: "left_out" });
+    expect(await outside(film, "mac", "film")).toMatchObject({
+      error: "left_out",
+    });
+    const check = await send("check", JSON.stringify({ games: [game(2)] }));
+    expect(await check.json()).toEqual(["left_out"]);
+  });
+
+  it("holds a film without one of the two purposes for nobody", async () => {
+    const { film } = await saved(1);
+    for (const purpose of ["'scouting'", "''", "NULL"])
+      await runInDurableObject(lab(), (_, state) => {
+        expect(() =>
+          state.storage.sql.exec(
+            `UPDATE films SET purpose = ${purpose} WHERE id = ?`,
+            film,
+          ),
+        ).toThrow(/constraint/);
+      });
+  });
+});
