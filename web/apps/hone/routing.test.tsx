@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -311,7 +312,9 @@ describe("Hone navigation", () => {
         },
       };
       const html = renderToStaticMarkup(
-        <Fixtures scouting desk={desk} select={vi.fn()} camera={vi.fn()} />,
+        <QueryClientProvider client={new QueryClient()}>
+          <Fixtures scouting desk={desk} select={vi.fn()} camera={vi.fn()} />
+        </QueryClientProvider>,
       );
       expect(html).toContain("Scouting depth");
       const radios = [...html.matchAll(/<input\b[^>]*type="radio"[^>]*>/g)].map(

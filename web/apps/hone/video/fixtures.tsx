@@ -8,7 +8,13 @@ import {
   Film,
   Users,
 } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Action,
   Actions,
@@ -70,26 +76,12 @@ const change = (name: string) => (
   </>
 );
 
-function Recent({
-  desk,
-  opponent,
-  active,
-  picked,
-  pick,
-  review,
-}: {
-  desk: Desk;
-  opponent: string;
-  active: boolean;
-  picked: string[];
-  pick: (keys: string[]) => void;
-  review: (games: ScoutGame[]) => void;
-}) {
+/** The opponent's recent games. Read by the desk that stays, so that hiding the
+ * list for Quick or for the film does not ask for them again. */
+function useRecent(desk: Desk, opponent: string, active: boolean) {
   const {
     guild,
     data: { team },
-    busy,
-    options,
   } = desk;
   const attempts = useRef(0);
   const query = useQuery({
@@ -118,6 +110,25 @@ function Recent({
     attempts.current = 0;
     void query.refetch();
   };
+  return { query, again };
+}
+
+function Recent({
+  desk,
+  recent: { query, again },
+  picked,
+  pick,
+  review,
+  action,
+}: {
+  desk: Desk;
+  recent: ReturnType<typeof useRecent>;
+  picked: string[];
+  pick: (keys: string[]) => void;
+  review: (games: ScoutGame[]) => void;
+  action: Ref<HTMLButtonElement>;
+}) {
+  const { busy, options } = desk;
   if (query.error)
     return (
       <Failure
@@ -201,6 +212,7 @@ function Recent({
             : "No games selected"}
         </span>
         <Button
+          ref={action}
           variant="primary"
           size="big"
           disabled={busy || !chosen.length}
@@ -234,14 +246,22 @@ function Scout({
   const [manual, enter] = useState(false);
   const [picked, pick] = useState<string[]>([]);
   const [selected, review] = useState<ScoutGame[]>([]);
+  const action = useRef<HTMLButtonElement>(null);
   const previous = useRef(selected);
   useLayoutEffect(() => {
     if (previous.current === selected) return;
     previous.current = selected;
-    land?.();
+    // Back at the list, the keyboard is on the button that leaves it.
+    if (!selected.length && action.current) action.current.focus();
+    else land?.();
   }, [selected, land]);
   const team = options.teams.find((t) => t.id === opponent)?.name;
   const typed = manual || !options.teams.length;
+  const recent = useRecent(
+    desk,
+    opponent,
+    ready && !quick && !typed && !!opponent && !selected.length,
+  );
   const block: BlockProps = {
     id: "scout",
     paint: "plus",
@@ -294,8 +314,8 @@ function Scout({
                 <Recent
                   key={opponent}
                   desk={desk}
-                  opponent={opponent}
-                  active={!quick}
+                  recent={recent}
+                  action={action}
                   picked={picked}
                   pick={pick}
                   review={review}
