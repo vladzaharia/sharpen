@@ -477,6 +477,13 @@ export const waitlistLine = (place: number) => `Waitlist, ${ordinal(place)}`;
 /** A yes on such a line: "In", unless it waits for a seat. */
 export const inWord = (place: number | null | undefined) =>
   place ? waitlistLine(place) : "In";
+/** One skill to work on, with a drill and an exercise. */
+export const NEXT_STEP = "Next step";
+/** The steps a team can put in its practice plan. */
+export const STEPS = "Steps";
+export const PICK_STEP = "Pick a step";
+export const SUGGESTED_STEP = "Suggested";
+export const DONE_TODAY = "Done today";
 export const RANK_TWICE = "Use each rank once";
 export const NO_FIRST_CHOICE = "Pick a 1st choice";
 export const PLAYER_KIND_NAMES = {

@@ -31,9 +31,9 @@ export function checkGoalie(capture) {
     const submit = button("Upload and analyze");
     const add = button("Upload goalie clip");
     const id = staff ? "rally" : "stride";
-    const skills = page.getByRole("radiogroup", { name: "Skill to build" });
-    // The name of the skill being built.
-    const skill = skills.locator("label:has(input:checked) b");
+    // The step on the page, and the list to pick another from.
+    const skill = page.locator(".hl-step__cue");
+    const skills = page.locator(".hl-steps");
     // The skill plan stands behind the home's drill library.
     const skillPlan = async () => {
       await visitHone(page, "Overview");
@@ -46,7 +46,7 @@ export function checkGoalie(capture) {
       );
       assert.equal(await add.count(), 0);
       await skillPlan();
-      await heading("What to watch for");
+      await skill.waitFor();
       const skater = await skill.textContent();
       assert.equal(await add.count(), 0);
       await capture(t, "start-skater");
@@ -62,7 +62,9 @@ export function checkGoalie(capture) {
       assert.equal(await add.count(), 0);
       assert.equal(await button("Reviews").count(), 0);
       await skillPlan();
-      await skill.filter({ hasText: "Finding center" }).waitFor();
+      await skills
+        .getByRole("heading", { name: "Stance", exact: true })
+        .waitFor();
       assert.equal(await add.count(), 0);
       assert.equal(await button("Reviews").count(), 0);
       assert.notEqual(await skill.textContent(), skater);
@@ -70,13 +72,16 @@ export function checkGoalie(capture) {
         await visitHone(page, "TrainAway Training");
         await heading("Goalie workout");
         await skillPlan();
-        await skill.filter({ hasText: "Finding center" }).waitFor();
+        await skills
+          .getByRole("heading", { name: "Stance", exact: true })
+          .waitFor();
         assert.equal(await add.count(), 0);
       }
-      const second = skills.locator("label").nth(1);
-      const choice = await second.locator("b").textContent();
-      await second.click();
-      assert.ok(choice);
+      const second = skills
+        .getByRole("listitem")
+        .filter({ hasText: "Small shuffles" });
+      const choice = "Push with the trailing skate";
+      await second.getByRole("button").click();
       await skill.filter({ hasText: choice }).waitFor();
       await capture(t, "start-goalie");
       const title = (
@@ -103,12 +108,14 @@ export function checkGoalie(capture) {
       await capture(t, "goalie-home");
       await visitHone(page, "Reviews");
       await page.getByText(/No film\s*yet/).waitFor();
-      await heading("What to watch for");
+      await heading("Next step");
       assert.equal(await add.count(), 0);
       await capture(t, "start-findings");
       await setGoalie(page, false);
       await skillPlan();
-      await skill.filter({ hasText: "Stops and starts" }).waitFor();
+      await skills
+        .getByRole("heading", { name: "Skating", exact: true })
+        .waitFor();
       assert.equal(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
