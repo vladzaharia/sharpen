@@ -21,6 +21,7 @@ jobs:
     if: github.event_name == 'push'
     uses: ./.github/workflows/check.yml
     permissions:
+      actions: read
       contents: read
 
   deploy:

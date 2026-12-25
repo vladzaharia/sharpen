@@ -15,7 +15,6 @@
 .hits38 { padding: 18px var(--side) 48px; min-height: 40vh; } .hits38 .hits { max-width: 860px; }
 .hits a { display: flex; align-items: center; justify-content: space-between; gap: 6px 18px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--rule); color: inherit; text-decoration: none; } .hits b { font: 800 1.25rem/1.15 var(--heading); font-stretch: 82%; word-spacing: 0.06em; } .hits span { color: #b9c3c9; font-weight: 600; text-align: right; } .hits li:last-child a { border-bottom: 1px solid var(--rule); }
 .nohits { display: grid; justify-items: start; gap: 14px; padding-block: 14px; } .nohits p { display: flex; align-items: center; gap: 9px; font: 800 1.375rem/1.15 var(--heading); font-stretch: 80%; word-spacing: 0.06em; } .nohits--bad s-icon { color: var(--danger); }
-.lost38 { display: grid; align-content: start; gap: 16px; font-weight: 550; }
 
 /* ---------- The index: four roles, then the rest ---------- */
 .role h2 { display: flex; align-items: center; gap: 12px; font-size: 2.125rem; line-height: 1; font-weight: 900; font-stretch: 66%; } .role h2 .mk { font-size: 1.05em; }
@@ -98,7 +97,6 @@
 /* Large text: main counts in rem. */
 .foot-bar > * { font-size: min(1.0625rem, 5vw); } .foot-bar > :first-child { white-space: nowrap; }
 @container main (max-width: 19rem) { .emos { grid-template-columns: minmax(0, 1fr); } .code38 { flex-wrap: wrap; } .code38 pre { flex: 1 1 100%; } .crumb { flex-wrap: wrap; } .hits a { flex-wrap: wrap; } .hits span { text-align: left; } }
-@media (min-width: 768px) { .lost38 .btn { flex: 0 0 auto; min-width: 200px; } }
 
 /* ---------- What stands in the product ---------- */
 .top38 .big { --wide: var(--p); --cap: var(--pc); --lh: var(--pl); }

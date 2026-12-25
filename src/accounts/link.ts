@@ -315,6 +315,8 @@ const refused = (request: Request, status: 401 | 403) =>
         status === 401 ? "session" : "stale",
         status,
         new URL(request.url).origin,
+        undefined,
+        readAppearance(request),
       )
     : new Response(null, { status });
 

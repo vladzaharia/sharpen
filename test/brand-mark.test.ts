@@ -29,6 +29,7 @@ import { publicUrl } from "../src/hosts";
 import labelIcon from "../src/label-icon.json";
 import { qrSvg } from "../src/labels";
 import { CANONICAL_ORIGIN } from "../src/origin";
+import { SCENE_MARK } from "../src/scene-page";
 import {
   accessError,
   errorPage,
@@ -148,11 +149,15 @@ describe("brand mark", () => {
         ).text(),
       ],
     ] as const) {
-      // The sign-in stage draws its lock in the page; the older frame links it.
+      // A page that broke carries the one Sharpen mark on every host. The
+      // sign-in stage draws its lock in the page; the older frame links it.
+      const scene = html.includes('class="er"');
       expect(html).toContain(
-        html.includes('class="auth-stage"')
-          ? '<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">'
-          : `src="${interfaceMarkPath(app, "snow")}"`,
+        scene
+          ? SCENE_MARK
+          : html.includes('class="auth-stage"')
+            ? '<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">'
+            : `src="${interfaceMarkPath(app, "snow")}"`,
       );
       expect(html).toContain(`href="/app-icons/${app}/favicon.svg"`);
       expect(html).toContain(`href="/app-icons/${app}/16.png"`);
@@ -162,14 +167,15 @@ describe("brand mark", () => {
       );
       expect(
         html.includes('Sharpen <span class="entry-auth">Auth</span>'),
-      ).toBe(app === "auth" && !html.includes("auth-page"));
+      ).toBe(app === "auth" && !scene && !html.includes("auth-page"));
       if (app === "auth") {
         expect(html).toContain('data-app="auth"');
-        expect(html).toContain(
-          html.includes("auth-page")
-            ? '<div class="auth-emblem" aria-hidden="true">'
-            : '<image href="/app-icons/auth/snow.svg"',
-        );
+        if (!scene)
+          expect(html).toContain(
+            html.includes("auth-page")
+              ? '<div class="auth-emblem" aria-hidden="true">'
+              : '<image href="/app-icons/auth/snow.svg"',
+          );
         expect(html.includes('rel="manifest"')).toBe(Boolean(installable));
       }
     }

@@ -772,7 +772,6 @@ const beside = [
   { name: "privacy", title: "Privacy policy" },
   { name: "bot", title: "SharpenBot" },
   { name: "emojis", title: "Emojis" },
-  { name: "missing", title: "No such guide" },
 ];
 const besideScript = readFileSync(join(DIR, "../emojis.js"), "utf8");
 const besideHashes = {};
@@ -798,13 +797,6 @@ for (const { name, title } of beside) {
       cap: 15,
       body: gallery,
     });
-  else if (name === "missing")
-    whole = plain({
-      title: "No such|guide",
-      kind: "",
-      cap: 15,
-      body: '<div class="hits38 lost38"><p>It moved, or the link is old.</p><div class="btns"><a class="btn btn--main" href="/docs">All guides</a></div></div>',
-    });
   else {
     const { html, toc } = blocks(page, readFileSync(file, "utf8"));
     whole = plain({ title, body: html, toc, groups: navigation });
@@ -827,8 +819,6 @@ for (const { name, title } of beside) {
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
     theme: appGround("launcher"),
     shareImage: publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN),
-    robots:
-      name === "missing" ? '<meta name="robots" content="noindex">\n' : "",
     style,
     script: code,
     symbols: symbols(whole) + marks(whole),
