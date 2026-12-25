@@ -2,6 +2,7 @@ import { Minus, Plus } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { WasNow } from "../../../packages/ui/src";
 import { Button } from "../../../packages/ui/src/buttons";
+import { paintProps } from "../../../packages/ui/src/paint";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import {
   limits,
@@ -86,7 +87,8 @@ export function TravelTimes({
     >
       <div
         className="device-trip-settings__lead"
-        data-volume="working"
+        {...paintProps("accent")}
+        data-dress=""
         data-alone={hours.length ? undefined : ""}
       >
         {head}

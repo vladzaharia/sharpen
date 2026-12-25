@@ -63,7 +63,8 @@
 
   /* The field of the page. Its hours stay in sight while the minutes change. */
   .device-trip-settings__lead {
-    --focus: var(--on-accent);
+    --cut: -5deg;
+    --tan: 0.0875;
     --rise: calc(100cqi * var(--tan));
     position: sticky;
     z-index: 2;
@@ -73,9 +74,16 @@
     margin-inline: calc(var(--pad, 16px) * -1) calc(var(--pad-r, 16px) * -1);
     padding: calc(var(--head) + var(--safe-top) + 10px) var(--pad-r, 16px)
       calc(var(--rise) + 10px) var(--pad, 16px);
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--block);
+    color: var(--ink);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  /* A settings page keeps its paints quiet. This one field has the color, and a
+     theme that is worn dresses it. */
+  .device-trip-settings__lead:not(:where(:root[data-worn] *)) {
+    --block: var(--accent);
+    --ink: var(--on-accent);
+    --focus: var(--on-accent);
   }
   .device-trip-settings__hours {
     display: flex;
