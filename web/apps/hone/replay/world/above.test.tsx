@@ -109,6 +109,32 @@ describe("the view from above", () => {
     expect(own.find((tag) => tag.id === 1)?.mine).toBe(true);
   });
 
+  it("widens after a move until the player and the lines are whole", () => {
+    const stage = { w: 390, h: 300 };
+    // Down against the boards, far from where he was.
+    const page = draw({ size: stage, moved: [{ id: 1, at: [12, 1] }] });
+    const [, ox, oy, by] = (
+      page.match(/translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/) ?? []
+    ).map(Number);
+    const inside = (x: number, y: number, room: number) => {
+      const [px, py] = [ox + x * by, oy + y * by];
+      expect(px).toBeGreaterThanOrEqual(room);
+      expect(px).toBeLessThanOrEqual(stage.w - room);
+      expect(py).toBeGreaterThanOrEqual(room);
+      expect(py).toBeLessThanOrEqual(stage.h - room);
+    };
+    const found = scene({
+      ...props,
+      moved: [{ id: 1, at: [12, 1] }],
+    });
+    const him = found.skaters.find((one) => one.id === 1);
+    expect(him).toBeDefined();
+    if (him) inside(him.x, him.y, 16);
+    expect(found.lanes.length).toBeGreaterThan(0);
+    for (const lane of found.lanes)
+      for (const end of [lane.from, lane.end]) inside(end[0], end[1], 0);
+  });
+
   it("shows the outline, the feet and the lines after a move", () => {
     const moved = [{ id: 1, at: [40, 20] as [number, number] }];
     const page = draw({ moved });

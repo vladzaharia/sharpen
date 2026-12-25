@@ -312,6 +312,22 @@ export function playPart(skaters: Skater[]): Part | undefined {
   };
 }
 
+/** `part` widened until every one of the places is inside it, with air. */
+export function widen(part: Part, places: readonly XY[]): Part {
+  const xs = places.flatMap(([x]) => [x - air, x + air]);
+  const ys = places.flatMap(([, y]) => [y - air, y + air]);
+  const left = Math.min(part.x - part.w / 2, ...xs);
+  const right = Math.max(part.x + part.w / 2, ...xs);
+  const top = Math.min(part.y - part.h / 2, ...ys);
+  const bottom = Math.max(part.y + part.h / 2, ...ys);
+  return {
+    x: (left + right) / 2,
+    y: (top + bottom) / 2,
+    w: right - left,
+    h: bottom - top,
+  };
+}
+
 /** `from` on its way to `to`, `seconds` of film later: it eases, never jumps. */
 export function ease(from: Part, to: Part, seconds: number): Part {
   const by = 1 - Math.exp(-seconds);

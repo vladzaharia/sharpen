@@ -32,8 +32,9 @@ import {
   type Skater,
   scene,
   type Tag,
+  widen,
 } from "./seen";
-import type { Look, ViewProps } from "./view";
+import type { Look, Moved, ViewProps } from "./view";
 import "./world.css";
 
 const shirt =
@@ -360,32 +361,57 @@ export function Above(props: AboveProps) {
 
   const { length, width } = head.rink;
   const { w, h } = size;
+  // After a move the moved player and both ends of every line are to be seen.
+  const measured = !playing && moved.length > 0;
   const fit = Math.min(w / (length + 4), h / (width + 4));
+  // Far enough out that a sweater against the boards is still whole.
+  const roomy = Math.min(fit, (w - 44) / length, (h - 44) / width);
   // Close enough to fill the height; never so close that under 45 ft of ice
   // stand high or 60 ft wide.
   const least = Math.max(fit, h / (width + 4));
   const most = Math.max(least, Math.min(h / 45, w / 60));
   const closeness = (part: Part) =>
-    Math.min(most, Math.max(least, Math.min(w / part.w, h / part.h)));
+    Math.min(
+      most,
+      Math.max(measured ? roomy : least, Math.min(w / part.w, h / part.h)),
+    );
 
   // The view goes calmly with the play while it plays, goes there at once when
-  // the film is moved, and holds still otherwise, so nothing walks away under
-  // a finger.
-  const followed = useRef<Part & { now: number }>(undefined);
+  // the film is moved or a player has been, and holds still otherwise, so
+  // nothing walks away under a finger.
+  const followed = useRef<Part & { now: number; moved: Moved[] }>(undefined);
+  const holding = useRef(false);
+  const [, setLetGo] = useState(0);
   const had = followed.current;
-  if (!had || playing || had.now !== now) {
-    const want = playPart(found.skaters);
+  if (
+    !had ||
+    (!holding.current && (playing || had.now !== now || had.moved !== moved))
+  ) {
+    const play = playPart(found.skaters);
+    const want =
+      play && measured
+        ? widen(play, [
+            ...found.skaters
+              .filter((one) => one.moved)
+              .map((one): XY => [one.x, one.y]),
+            ...found.lanes.flatMap((lane) => [lane.from, lane.end]),
+            ...found.ghosts.map((one): XY => [one.x, one.y]),
+          ])
+        : play;
     if (want) {
       const step = had ? Math.abs(now - had.now) : 0;
       const next = had && playing && step < 2 ? ease(had, want, step) : want;
       // The chosen player never leaves the view.
-      const him = found.skaters.find((one) => one.chosen);
+      const him = measured
+        ? undefined
+        : found.skaters.find((one) => one.chosen);
       const by = closeness(next);
       const hold = (at: number, his: number, half: number) =>
         Math.min(his + half, Math.max(his - half, at));
       followed.current = {
         ...next,
         now,
+        moved,
         ...(him && {
           x: hold(next.x, him.x, Math.max(0, w / by / 2 - 6)),
           y: hold(next.y, him.y, Math.max(0, h / by / 2 - 6)),
@@ -396,15 +422,22 @@ export function Above(props: AboveProps) {
   const part = followed.current ?? { x: length / 2, y: width / 2, w: 0, h: 0 };
   const whole = camera.zoom < 1;
   const ppf = whole
-    ? fit
-    : Math.min(most * 4, Math.max(fit, closeness(part) * camera.zoom));
+    ? measured
+      ? roomy
+      : fit
+    : Math.min(
+        most * 4,
+        Math.max(measured ? roomy : fit, closeness(part) * camera.zoom),
+      );
   const narrowest =
     typeof window !== "undefined" && window.innerWidth >= 700 ? 34 : 32;
   const sweater = Math.max(narrowest, 3.9 * ppf);
+  // How far past the boards the view may go: a sweater's half.
+  const edge = Math.max(2, 22 / ppf);
   const centre = (want: number, view: number, long: number) =>
-    view >= long + 4
+    view >= long + 2 * edge
       ? long / 2
-      : Math.min(long + 2 - view / 2, Math.max(view / 2 - 2, want));
+      : Math.min(long + edge - view / 2, Math.max(view / 2 - edge, want));
   const cx = centre(part.x + camera.x, w / ppf, length);
   const cy = centre(part.y + camera.y, h / ppf, width);
   const [ox, oy] = [w / 2 - cx * ppf, h / 2 - cy * ppf];
@@ -418,6 +451,16 @@ export function Above(props: AboveProps) {
   const live = useRef({ props, found, ppf, screen, sweater, cx, cy, spot });
   live.current = { props, found, ppf, screen, sweater, cx, cy, spot };
 
+  /** Lets the view go to what is now to be seen. */
+  const reframe = () =>
+    setCamera((was) => (was.zoom < 1 ? was : { zoom: 1, x: 0, y: 0 }));
+  /** A finger has left the ice: after a drag the view widens. */
+  const letGo = () => {
+    if (!holding.current) return;
+    holding.current = false;
+    reframe();
+    setLetGo((was) => was + 1);
+  };
   const put = ({ rink }: SentHead, id: number, x: number, y: number) =>
     live.current.props.move({
       id,
@@ -447,6 +490,7 @@ export function Above(props: AboveProps) {
         const { found, ppf, props, spot } = live.current;
         const him = found.skaters.find((one) => one.id === id);
         if (!him || props.playing) return;
+        holding.current = true;
         if (taken.current?.id !== id) {
           // Taken where he is drawn, so he does not jump under the finger.
           const [x, y] = spot(him);
@@ -601,8 +645,14 @@ export function Above(props: AboveProps) {
         );
       }}
       onPointerMove={(event) => hand.move(event.pointerId, ...local(event))}
-      onPointerUp={(event) => hand.up(event.pointerId)}
-      onPointerCancel={(event) => hand.cancel(event.pointerId)}
+      onPointerUp={(event) => {
+        hand.up(event.pointerId);
+        letGo();
+      }}
+      onPointerCancel={(event) => {
+        hand.cancel(event.pointerId);
+        letGo();
+      }}
     >
       {/* Said by the buttons and the status below, not by the drawing. */}
       <svg aria-hidden="true">
@@ -735,11 +785,8 @@ export function Above(props: AboveProps) {
                 event.preventDefault();
                 const [fx, fy] = spot(one);
                 put(head, one.id, fx + by[0], fy + by[1]);
-                // The view goes along, so he keeps his button and the focus.
-                const [nx, ny] = screen(fx + by[0], fy + by[1]);
-                const dx = Math.min(w - 22, Math.max(22, nx)) - nx;
-                const dy = Math.min(h - 22, Math.max(22, ny)) - ny;
-                if (dx || dy) slide(dx, dy);
+                // The view widens to him, so he keeps his button and the focus.
+                reframe();
               }}
             />
           );
