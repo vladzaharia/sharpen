@@ -16,10 +16,14 @@ import {
   Stack,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { paintProps } from "../../../packages/ui/src/paint";
+import { media } from "../../../packages/ui/src/tokens";
 import { rinkPositionForSlot } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
+import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import { useStage, useTop } from "../../shell/stage";
+import { useMedia } from "../../shell/standing";
 import { Styles } from "../../shell/styles";
 import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
@@ -27,13 +31,21 @@ import { useWorkspace } from "../../workspace";
 import { HoneMark } from "../hone/mark";
 import { homeQuery, type PlayerAsk, type PlayerGameRow } from "./api";
 import { endedFor } from "./calendar-look";
+import { CenterIce } from "./game/center-ice";
 import { GameFace, ON_ICE, SeamClock } from "./game/face";
 import { forfeitWords } from "./game/final";
 import { LineBody } from "./game/line";
 import { ThemBody } from "./game/them";
 import { DetailsAction, PlaceFacts, TonightBody } from "./game/tonight";
 import { type GameView, useView } from "./game/view";
-import { dayLine, shifts, threat, unitName, untilLine } from "./game/words";
+import {
+  dayLine,
+  GAME_FAILED,
+  shifts,
+  threat,
+  unitName,
+  untilLine,
+} from "./game/words";
 import styles from "./game-before.css?url";
 import {
   ACTION,
@@ -161,18 +173,27 @@ export function Unread({
     home?.lastGame,
     ...(home?.stream ?? []).map((item) => ("game" in item ? item.game : null)),
   ].find((row) => row?.id === gameId);
+  // The server says why it refuses; when it breaks, there is only the fact.
+  const said =
+    error instanceof ApiError && error.status < 500
+      ? error.message
+      : GAME_FAILED;
+  if (!game || !home)
+    return (
+      <div
+        className="stride-game-before__unread"
+        data-failed={error ? "" : undefined}
+        {...paintProps(error ? "steel" : "black")}
+      >
+        <Styles href={styles} />
+        {error ? <Unreadable said={said} retry={retry} /> : <Pending page />}
+      </div>
+    );
   const rest = error ? (
-    <Failure error={error} retry={retry} />
+    <Failure error={said} retry={retry} />
   ) : (
     <Pending page />
   );
-  if (!game || !home)
-    return (
-      <div className="stride-game-before__unread">
-        <Styles href={styles} />
-        {rest}
-      </div>
-    );
   return (
     <Blocks
       chosen={chosen}
@@ -191,6 +212,18 @@ export function Unread({
         },
       ]}
     />
+  );
+}
+
+/** Nothing of the game is known, not even who plays: the ice waits without them. */
+function Unreadable({ said, retry }: { said: string; retry(): void }) {
+  // On a phone the bar keeps its own field, so the red line never runs through the team's name.
+  useTop(useMedia(media.side) ? "snow" : "steel");
+  return (
+    <>
+      <CenterIce />
+      <Failure poster error={said} retry={retry} />
+    </>
   );
 }
 
@@ -411,7 +444,7 @@ function calledOff(view: GameView): Part {
         </Climb>
         <PlaceFacts who={false} />
         <Foot className="stride-game-before__foot">
-          <ToResults />
+          {forfeit ? <ToResults /> : <ToCalendar main />}
           <Actions>
             <DirectionsAction rink={data.rink} />
             <DetailsAction />

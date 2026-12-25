@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
-import { Notice, toast } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
+import { Failure, toast } from "../../../packages/ui/src";
 import { yesWords } from "../../../src/copy";
 import { levelOf } from "../../../src/shell/level";
 import { ApiError } from "../../client";
@@ -23,6 +22,7 @@ import { useMatchup } from "./game/state";
 import { Story } from "./game/story";
 import { useView, ViewContext } from "./game/view";
 import { Who } from "./game/who";
+import { GAME_FAILED } from "./game/words";
 import { After } from "./game-after";
 import { Before, Unread } from "./game-before";
 import { useGameBack } from "./game-link";
@@ -66,7 +66,7 @@ export function GamePage() {
           gameId={gameId}
           error={
             game.isError || game.isPaused
-              ? (game.error ?? new Error("Couldn’t load the game."))
+              ? (game.error ?? new Error(GAME_FAILED))
               : null
           }
           retry={() => void game.refetch()}
@@ -80,16 +80,7 @@ export function GamePage() {
         data={read}
         wrong={
           game.isError && (
-            <Notice tone="error">
-              Couldn’t load the game.{" "}
-              <button
-                type="button"
-                className={buttonClass({ variant: "quiet" })}
-                onClick={() => void game.refetch()}
-              >
-                Try again
-              </button>
-            </Notice>
+            <Failure error={GAME_FAILED} retry={() => void game.refetch()} />
           )
         }
       />
@@ -187,7 +178,12 @@ function Sheets({ played }: { played: boolean }) {
       ) : null;
     case "note":
       return team && data.game.mine ? (
-        <NoteModal row={data.game} onClose={detail.close} addressed />
+        <NoteModal
+          row={data.game}
+          onClose={detail.close}
+          addressed
+          tonight={data.runningLate && data.game.mine.status === "in"}
+        />
       ) : null;
     default:
       return null;

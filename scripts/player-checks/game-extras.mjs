@@ -175,7 +175,7 @@ async function practiceEnd({ browser, origin, output }) {
     await over.waitFor();
     pending.resolve();
     // Wait until the delayed read has actually painted.
-    await link(page, data.rink).waitFor();
+    await link(page, "Iceplex, Rink 3").waitFor();
     await settle(page);
     await over.waitFor();
     const main = page.getByRole("main");
