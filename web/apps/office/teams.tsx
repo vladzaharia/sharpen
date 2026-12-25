@@ -411,9 +411,11 @@ function TeamList({
         }
         onClick={() => setDialog({ kind: missing, team })}
       >
-        Link
-        <span className="office-teams__what">
-          {missing === "roles" ? " roles" : " channel"}
+        <span>
+          Link
+          <span className="office-teams__what">
+            {missing === "roles" ? " roles" : " channel"}
+          </span>
         </span>
       </Button>
     ) : null;
