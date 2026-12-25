@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Shirt } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
 import { Failure, Group } from "../../../packages/ui/src";
 import { SUSPENDED } from "../../../src/copy";
 import type { GamedayPlayer } from "../../../src/team/gameday-home";
@@ -27,7 +27,7 @@ import { ReliabilityRows } from "./duties";
 import { PhoneRow } from "./phone";
 import { PlayerDiscipline } from "./player-discipline";
 import { RosterFrame, usePlayerLink } from "./roster";
-import { positionWords, rankWord } from "./roster-words";
+import { positionWords, rankWord, stripName } from "./roster-words";
 import { RemovePlayer } from "./team-ops";
 
 /** One player: how to reach them first, and what a Captain keeps about them beside it. */
@@ -200,6 +200,11 @@ export function PlayerPage({
               named={
                 <h2
                   className="stride-season__card-named"
+                  style={
+                    {
+                      "--long": player.name.length + (beside?.length ?? 0) * 0.6,
+                    } as CSSProperties
+                  }
                   ref={title}
                   tabIndex={-1}
                 >
@@ -232,7 +237,7 @@ export function PlayerPage({
               <Crew
                 mates={players.map((mate) => ({
                   personId: mate.personId,
-                  name: mate.personId === me ? "You" : mate.name,
+                  name: mate.personId === me ? "You" : stripName(mate, players),
                   numeral: mate.number,
                 }))}
                 current={id}

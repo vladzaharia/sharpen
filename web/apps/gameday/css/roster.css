@@ -179,6 +179,38 @@
       grid-auto-flow: row;
     }
   }
+  /* A long name gets smaller, then takes a second line. It ends inside the field. */
+  .rally-roster .stride-season__card-named {
+    inset-inline-end: var(--pad-r);
+    font-size: max(
+      1.5rem,
+      min(2.25rem, 17cqh, calc(84cqi / (var(--long) * 0.46)))
+    );
+    text-wrap: balance;
+    white-space: normal;
+  }
+  @media (min-width: 1100px) {
+    .rally-roster .stride-season__card-named {
+      font-size: max(
+        1.75rem,
+        min(3rem, 16cqh, calc(84cqi / (var(--long) * 0.46)))
+      );
+    }
+  }
+  /* First names on one line, each as wide as it needs. */
+  .rally-roster .stride-person__crew li {
+    flex: none;
+    min-inline-size: max(54px, 3.375rem);
+  }
+  .rally-roster .stride-person__crew a {
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
+  @media (min-width: 1100px) {
+    .rally-roster .stride-person__crew {
+      grid-auto-columns: minmax(max-content, 1fr);
+    }
+  }
   .rally-roster .stride-season__card-named:focus {
     outline: none;
   }

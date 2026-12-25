@@ -10,6 +10,19 @@ import type {
 
 export const firstName = (name: string) => name.split(" ")[0] ?? name;
 
+/** The one word under a sweater in the strip: the first name, or the whole one where two share it. */
+export const stripName = (
+  player: Pick<GamedayPlayer, "personId" | "name">,
+  players: readonly Pick<GamedayPlayer, "personId" | "name">[],
+) =>
+  players.some(
+    (mate) =>
+      mate.personId !== player.personId &&
+      firstName(mate.name) === firstName(player.name),
+  )
+    ? player.name
+    : firstName(player.name);
+
 export const rankWord = (player: Pick<GamedayPlayer, "rank">) =>
   player.rank && player.rank !== "player" ? RANK_NAMES[player.rank] : null;
 
