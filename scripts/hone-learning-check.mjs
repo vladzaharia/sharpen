@@ -47,8 +47,6 @@ export function checkTeaching(capture) {
       : page.getByRole("button", { name: "Back", exact: true })
     ).click();
     await hubHeading(page, "Hone+");
-    // The team's reviews open on its film. What follows must not add to that.
-    const seen = traffic.replays.length;
     await scrimmages.locator("button.ui-strip__press").click();
     await scrimmages
       .getByRole("button", { name: `View all ${dates.length}`, exact: true })
