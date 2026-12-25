@@ -149,7 +149,8 @@ function answers(core: Core, game: Game) {
   if (!waiting) return `${count}`;
   const by = sql
     .exec<{ by: string }>(
-      "SELECT by FROM nudges WHERE game_id = ? ORDER BY at DESC LIMIT 1",
+      // A reminder that went out by itself has no person to name.
+      "SELECT by FROM nudges WHERE game_id = ? AND by IN (SELECT person_id FROM profiles) ORDER BY at DESC LIMIT 1",
       game.id,
     )
     .toArray()[0]?.by;
