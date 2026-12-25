@@ -9,35 +9,13 @@ import {
 } from "lucide-react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import type { Agenda } from "../../../src/mobile/model";
-import { calendarKinds, type Preferences } from "../../../src/mobile/planner";
 import { ROW } from "../player/rows";
 import { widgetChoices } from "./bridge";
 import type { Phone } from "./context";
 import { menu, type useCommand } from "./phone";
 import { Refusal, SettingRow, SWITCHES } from "./setting-row";
+import { choiceWords } from "./trip-choices";
 import tripStyles from "./trip-settings.css?url";
-
-function choices(settings: Preferences, agenda: Agenda) {
-  const count = agenda.teams.filter(
-    (t) => settings.teamIds?.includes(t.id) ?? true,
-  ).length;
-  const teams =
-    settings.teamIds === null
-      ? "All teams"
-      : count === 1
-        ? "1 team"
-        : `${count} teams`;
-  const kinds = calendarKinds(agenda.app).filter((kind) =>
-    settings.kinds.includes(kind),
-  ).length;
-  return [
-    agenda.teams.length && teams,
-    kinds === 1 ? "1 event type" : `${kinds} event types`,
-    settings.confirmedOnly && "Confirmed only",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
 
 /** What the phone does for Rally, as rows. */
 export function PhoneOptions({
@@ -79,7 +57,7 @@ export function PhoneOptions({
             <ListRow
               lead={<Filter aria-hidden />}
               name={menu.filters}
-              meta={choices(settings, agenda)}
+              meta={choiceWords(settings, agenda)}
               open={
                 <button type="button" disabled={!!pending} onClick={filters} />
               }

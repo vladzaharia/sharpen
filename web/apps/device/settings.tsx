@@ -115,7 +115,7 @@ export default function PhoneSettings({
     page === "times"
       ? "Save times"
       : page === "filters" && loaded && !phone.failed
-        ? "Save calendar choices"
+        ? "Save choices"
         : undefined;
   return (
     <PageSheet

@@ -292,17 +292,9 @@
   .trip-result-count {
     margin-block-start: var(--space-sm);
   }
-  .trip-filters fieldset {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-    gap: 0 var(--space-sm);
-  }
-  .trip-filters fieldset:has(+ fieldset) {
-    border-block-end: 1px solid var(--line);
-    padding-block-end: var(--space-sm);
-  }
-  .trip-filters .ui-binary--switch {
-    border-block-start: 1px solid var(--line);
+  /* One choice a line, as Trip settings lists them. */
+  .trip-filters {
+    gap: 22px;
   }
   /* A sheet's rows run from edge to edge. */
   .phone-rows {
@@ -310,6 +302,8 @@
     grid-template-columns: minmax(0, 1fr);
     min-inline-size: 0;
     margin-inline: calc(-1 * var(--layer-start)) calc(-1 * var(--layer-end));
+    /* Its words start where the sheet's title does. */
+    --list-inset: var(--layer-start);
   }
   .phone-rows .list-rows + .list-rows {
     border-block-start: 1px solid var(--rule);
