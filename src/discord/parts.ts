@@ -765,14 +765,20 @@ export const F = {
     options: readonly Option[],
     must = true,
     hint = "",
+    /** A line above the list. */
+    about?: string,
   ) =>
-    field(label, {
-      type: 3,
-      custom_id: id,
-      required: must,
-      ...(hint && { placeholder: hint }),
-      options: options.slice(0, 25).map(option),
-    }),
+    field(
+      label,
+      {
+        type: 3,
+        custom_id: id,
+        required: must,
+        ...(hint && { placeholder: hint }),
+        options: options.slice(0, 25).map(option),
+      },
+      about,
+    ),
   person: (id: string, label: string, must = false) =>
     field(label, {
       type: 5,

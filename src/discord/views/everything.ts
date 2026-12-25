@@ -20,7 +20,13 @@ const VIEWS = [
   { value: "reminders", label: "Reminders", emoji: "reminder", team: true },
   { value: "duties", label: "Duties", emoji: "duty_beer", team: true },
   { value: "rules", label: "Rulebook", emoji: "rules", team: true },
-  // Listed only for a Captain or an Alternate: nobody else is given the action.
+  // Listed only for a Captain or an Alternate: nobody else is given these actions.
+  {
+    value: "own-game",
+    label: "Add a game or practice",
+    emoji: "game",
+    team: true,
+  },
   { value: "manage", label: "Manage", emoji: "settings", team: true },
 ] as const;
 const lastKey = (context: TeamContext) => `views:${context.actor.id}`;

@@ -520,10 +520,7 @@ export const teamOffRefusal = (broken: boolean) =>
   broken ? `${TEAMS_UNAVAILABLE}.` : `${MODULE_OFF.team}.`;
 
 /** What Discord says after a Captain or Alternate's game write. */
-export const GAME_ADDED = "Game added";
 export const GAME_SAVED = "Game saved";
-export const GAME_CANCEL_TELLS =
-  "The card shows Cancelled and players who are In or Maybe get a message";
 
 /** Refusals for answering a game. */
 export const PLAYER_NAME_MAX = 60;

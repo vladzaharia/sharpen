@@ -305,6 +305,31 @@ export function planGamePosts(core: Core, now: number): number {
   return created;
 }
 
+/** A game's card sent now instead of when it opens. False when the game has no card to send. */
+export function postGameNow(core: Core, gameId: string, now: number): boolean {
+  const game = candidates(core, now).find((one) => one.id === gameId);
+  if (!game?.channel_id) return false;
+  const { sql } = core.storage;
+  sql.exec(
+    "INSERT OR IGNORE INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+    cardPostId(game.id),
+    KIND,
+    game.channel_id,
+    game.starts_at * 1000,
+    now * 1000,
+    TEAM_KEY,
+    game.id,
+  );
+  return (
+    sql.exec(
+      "UPDATE posts SET active = 1, publish_at = ?, next_attempt = 0, channel_id = ?, revision = revision + 1 WHERE id = ? AND message_id IS NULL AND last_error IS NULL",
+      now * 1000,
+      game.channel_id,
+      cardPostId(game.id),
+    ).rowsWritten > 0
+  );
+}
+
 /** Epoch ms of the next planning: when the earliest unplanned card comes within the horizon; none when teams are not on. */
 export function nextPlanning(core: Core, now: number): number[] {
   const time = quietTimes(core);

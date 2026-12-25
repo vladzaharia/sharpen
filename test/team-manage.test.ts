@@ -444,8 +444,10 @@ describe("Dressed by", () => {
     await seed();
     const id = await game();
     const open = `tm:game:${id}:dress`;
-    expect(text(await send(click(open, player)))).not.toContain("dress-submit");
-    expect(text(await send(click(open)))).toContain("dress-submit");
+    expect(text(await send(click(open, player)))).not.toContain(
+      "change-submit",
+    );
+    expect(text(await send(click(open)))).toContain("change-submit");
     const submit = (value: string, member = captain) =>
       send(
         interaction({
@@ -455,7 +457,10 @@ describe("Dressed by", () => {
           data: {
             custom_id: `${open}-submit`,
             components: [
-              { type: 18, component: { type: 4, custom_id: "minutes", value } },
+              {
+                type: 18,
+                component: { type: 3, custom_id: "dressed", values: [value] },
+              },
             ],
           },
         }),
