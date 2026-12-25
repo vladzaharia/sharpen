@@ -252,7 +252,7 @@ const overFact = (
       .map((one) => one.person_id),
   );
   const dressed = roster.slots.filter(
-    (s) => s.personId && s.slot !== SCRATCH && s.slot !== SPARE,
+    (s) => s.personId && slotKind(s.slot) !== "scratch",
   );
   const first = (s: RosterSlot) => Number(!over.suggested.includes(s.slot));
   const options = dressed
