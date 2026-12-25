@@ -99,6 +99,23 @@ const NAMED: [table: string, where: string][] = [
   ],
 ];
 
+/** What an operator reads for each of those tables. A table with no word here counts as history. */
+export type FilmKind = "clips" | "sent" | "links" | "practice" | "history";
+const KINDS: Record<string, FilmKind> = {
+  hone_numbers: "links",
+  hone_film_sides: "links",
+  game_film: "links",
+  hone_scrimmage_links: "links",
+  hone_scrimmage_roster: "links",
+  hone_uploads: "links",
+  clip_sends: "sent",
+  hone_practice: "practice",
+  hone_focus: "practice",
+  hone_skates: "practice",
+  hone_skaters: "practice",
+};
+const ORDER: FilmKind[] = ["clips", "sent", "links", "practice", "history"];
+
 const tablesOf = (sql: Sql) =>
   new Set(
     sql
@@ -120,6 +137,35 @@ export function inFilm(sql: Sql, personId: string) {
         .exec(`SELECT 1 FROM ${table} WHERE ${where} LIMIT 1`, people)
         .toArray().length > 0,
   );
+}
+
+/** How much `forgetFilm` would clear, by kind, from the list `inFilm` asks and the clips that go with them. */
+export function filmCounts(sql: Sql, personId: string) {
+  const people = JSON.stringify(samePerson(sql, personId));
+  const tables = tablesOf(sql);
+  const wheres = new Map<string, string[]>();
+  for (const [table, where] of NAMED)
+    if (tables.has(table))
+      wheres.set(table, [...(wheres.get(table) ?? []), `(${where})`]);
+  const found = new Map<FilmKind, number>();
+  const add = (kind: FilmKind, count: number) =>
+    found.set(kind, (found.get(kind) ?? 0) + count);
+  // One row once, however many ways it names them.
+  for (const [table, any] of wheres)
+    add(
+      KINDS[table] ?? "history",
+      sql
+        .exec<{ n: number }>(
+          `SELECT count(*) n FROM ${table} WHERE ${any.join(" OR ")}`,
+          people,
+        )
+        .one().n,
+    );
+  if (tables.has("hone_numbers")) add("clips", onlyTheirs(sql, people).length);
+  return ORDER.flatMap((kind) => {
+    const count = found.get(kind);
+    return count ? [{ kind, count }] : [];
+  });
 }
 
 /**
