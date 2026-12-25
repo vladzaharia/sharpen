@@ -27,9 +27,6 @@
   .office-sessions__bar > :first-child {
     flex: 1 1 14em;
   }
-  .office-sessions__range {
-    flex: 0 0 auto;
-  }
   .office-sessions__table,
   .office-sessions__table :is(thead, tbody) {
     display: block;

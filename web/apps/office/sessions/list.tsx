@@ -8,14 +8,11 @@ import {
   Fault,
   Menu,
   MenuLink,
-  Segmented,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { Chips } from "../../../../packages/ui/src/chips";
 import { postFailedIn } from "../../../../src/copy";
-import {
-  clock,
-  gameDay,
-} from "../../../../src/core/game-clock";
+import { clock, gameDay } from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
 import {
   sessionEditBase,
@@ -51,8 +48,8 @@ import {
   type Session,
   type SessionChange,
 } from "../../sharpening/session-status";
-import { DayCell, dayCellCss } from "../day-cell";
 import paneCss from "../../sharpening/sessions.css?url";
+import { DayCell, dayCellCss } from "../day-cell";
 import { EmptyPage, LoadingRows, Read } from "../states";
 import css from "./sessions.css?url";
 import { SessionSide } from "./side";
@@ -71,7 +68,15 @@ function Ticks({ places, on }: { places: number; on: number }) {
   );
 }
 
-/** Front Office's sessions: what is ahead as a table, and what was sharpened under it. */
+type Range = "upcoming" | "past" | "cancelled";
+
+const RANGES: readonly { value: Range; label: string }[] = [
+  { value: "upcoming", label: "Coming up" },
+  { value: "past", label: "Past" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+/** Front Office's sessions: one table, narrowed to what is coming, past or cancelled. */
 export function SessionList({ data }: { data: Dashboard }) {
   const { guild, scheduler, serverClock } = useWorkspace();
   const isCurrent = useCurrentPage();
@@ -165,13 +170,28 @@ export function SessionList({ data }: { data: Dashboard }) {
   const refusal = (session: Session) =>
     repost?.session === session ? refused?.message : undefined;
 
-  const range =
-    search.range === "past" || search.range === "upcoming"
+  // Without a chip chosen, the list opens on the one holding the session beside it.
+  const chosen = data.sessions.find((item) => item.id === search.session);
+  const held = split(chosen ? [chosen] : [], now);
+  const range: Range =
+    search.range === "past" ||
+    search.range === "upcoming" ||
+    search.range === "cancelled"
       ? search.range
-      : "all";
+      : chosen?.cancelled
+        ? "cancelled"
+        : held.past.length > 0
+          ? "past"
+          : "upcoming";
   const listed = split(matching(data.sessions, term, zone, data.channels), now);
-  const coming = range === "past" ? [] : listed.ahead;
-  const gone = range === "upcoming" ? [] : listed.past;
+  const sets: Record<Range, Session[]> = {
+    upcoming: listed.ahead.filter((session) => !session.cancelled),
+    past: listed.past.filter((session) => !session.cancelled),
+    cancelled: [...listed.ahead, ...listed.past].filter(
+      (session) => session.cancelled,
+    ),
+  };
+  const rows = sets[range];
   const whole = data.sessions.length === 0;
   useTourPlan(
     "officeSessions",
@@ -188,9 +208,6 @@ export function SessionList({ data }: { data: Dashboard }) {
           ],
         },
   );
-  const ready = split(data.sessions, now).ahead.filter(
-    (session) => !session.cancelled,
-  ).length;
   const troubled = split(data.sessions, now).ahead.filter(
     (session) => pendingPost(session, now) === "failed",
   );
@@ -201,14 +218,11 @@ export function SessionList({ data }: { data: Dashboard }) {
     sessionStatus(session, now) === "scheduled" &&
     data.channels.some((item) => item.id !== session.channelId);
   const kept = scopedSearch(search, guild, {
-    range: range === "all" ? undefined : range,
+    range: range === "upcoming" ? undefined : range,
     q: term || undefined,
   });
 
-  const chosen = data.sessions.find((item) => item.id === search.session);
   const post = (session: Session) => {
-    if (session.cancelled)
-      return <span className="office-sessions__note">Cancelled</span>;
     const delivery = pendingPost(session, now);
     if (delivery === "failed")
       return <span className="office-sessions__bad">Post failed</span>;
@@ -232,97 +246,97 @@ export function SessionList({ data }: { data: Dashboard }) {
     return name ? <span>#{name}</span> : null;
   };
 
-  const table = (name: string, rows: Session[], past: boolean) => (
-    <table
-      className="office-sessions__table"
-      data-past={past || undefined}
-      aria-label={name}
-    >
-      <thead>
-        <tr>
-          <th scope="col">Day</th>
-          <th scope="col">Time</th>
-          <th scope="col">Name</th>
-          {past ? (
-            <th scope="col">Sharpened</th>
-          ) : (
-            <>
-              <th scope="col">Post</th>
-              <th scope="col">Booked</th>
-            </>
-          )}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((session) => (
-          <tr
-            key={session.id}
-            data-session={session.id}
-            data-tour={session.id === rows[0]?.id ? "session-first" : undefined}
-            data-cancelled={session.cancelled || undefined}
-            aria-current={search.session === session.id || undefined}
-          >
-            <td className="office-sessions__day">
-              <DayCell at={session.startsAt} now={now} zone={zone} />
-            </td>
-            <td className="office-sessions__time">
-              {clock(session.startsAt, zone)}
-            </td>
-            <td className="office-sessions__name">
-              <Link
-                to="/sessions"
-                search={{ ...kept, session: session.id }}
-                resetScroll={false}
-                data-session={session.id}
-              >
-                {session.description}
-              </Link>
-              {session.seriesId && (
-                <Repeat2 size={15} role="img" aria-label="Repeats" />
-              )}
-            </td>
+  const table = (name: string, rows: Session[], past: boolean) => {
+    const counted =
+      range !== "cancelled" || rows.some((session) => sharpened(session) > 0);
+    return (
+      <table
+        className="office-sessions__table"
+        data-past={past || undefined}
+        aria-label={name}
+      >
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col">Time</th>
+            <th scope="col">Name</th>
             {past ? (
-              <td className="office-sessions__done">
-                {session.cancelled && (
-                  <span className="office-sessions__note">Cancelled</span>
-                )}
-                {(!session.cancelled || sharpened(session) > 0) && (
-                  <>
-                    <Ticks
-                      places={session.reservations.length}
-                      on={sharpened(session)}
-                    />
-                    <span>
-                      {sharpened(session)} of {session.reservations.length}
-                      <span className="sr-only"> sharpened</span>
-                    </span>
-                  </>
-                )}
-              </td>
+              counted && <th scope="col">Sharpened</th>
             ) : (
               <>
-                <td className="office-sessions__post">{post(session)}</td>
-                <td className="office-sessions__booked">
-                  {!session.cancelled && (
-                    <>
-                      <Ticks
-                        places={session.capacity}
-                        on={session.reservations.length}
-                      />
-                      <span>
-                        {session.reservations.length} of {session.capacity}
-                        <span className="sr-only"> booked</span>
-                      </span>
-                    </>
-                  )}
-                </td>
+                <th scope="col">Post</th>
+                <th scope="col">Booked</th>
               </>
             )}
           </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+        </thead>
+        <tbody>
+          {rows.map((session) => (
+            <tr
+              key={session.id}
+              data-session={session.id}
+              data-tour={
+                session.id === rows[0]?.id ? "session-first" : undefined
+              }
+              data-cancelled={session.cancelled || undefined}
+              aria-current={search.session === session.id || undefined}
+            >
+              <td className="office-sessions__day">
+                <DayCell at={session.startsAt} now={now} zone={zone} />
+              </td>
+              <td className="office-sessions__time">
+                {clock(session.startsAt, zone)}
+              </td>
+              <td className="office-sessions__name">
+                <Link
+                  to="/sessions"
+                  search={{ ...kept, session: session.id }}
+                  resetScroll={false}
+                  data-session={session.id}
+                >
+                  {session.description}
+                </Link>
+                {session.seriesId && (
+                  <Repeat2 size={15} role="img" aria-label="Repeats" />
+                )}
+              </td>
+              {past ? (
+                <td className="office-sessions__done">
+                  {counted &&
+                    (!session.cancelled || sharpened(session) > 0) && (
+                      <>
+                        <Ticks
+                          places={session.reservations.length}
+                          on={sharpened(session)}
+                        />
+                        <span>
+                          {sharpened(session)} of {session.reservations.length}
+                          <span className="sr-only"> sharpened</span>
+                        </span>
+                      </>
+                    )}
+                </td>
+              ) : (
+                <>
+                  <td className="office-sessions__post">{post(session)}</td>
+                  <td className="office-sessions__booked">
+                    <Ticks
+                      places={session.capacity}
+                      on={session.reservations.length}
+                    />
+                    <span>
+                      {session.reservations.length} of {session.capacity}
+                      <span className="sr-only"> booked</span>
+                    </span>
+                  </td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  };
 
   const schedule = (primary: boolean) =>
     scheduler && (
@@ -378,7 +392,6 @@ export function SessionList({ data }: { data: Dashboard }) {
       low
       wide
       sign={<Sign of="sessions" />}
-      fact={on && ready > 0 && `${ready} ahead`}
       action={
         on && (
           <div className="office-sessions__head">
@@ -404,7 +417,7 @@ export function SessionList({ data }: { data: Dashboard }) {
             !data.sessions.some((item) => item.id === search.session) && (
               <Notice tone="warning">That session is no longer here.</Notice>
             )}
-          {range !== "past" && troubled.length > 0 && (
+          {range === "upcoming" && troubled.length > 0 && (
             <ul className="office-sessions__faults">
               {troubled.map((session) => (
                 <Fault
@@ -451,36 +464,36 @@ export function SessionList({ data }: { data: Dashboard }) {
             <>
               <div className="office-sessions__bar">
                 <SearchField
-                  label="Search sessions"
+                  label="Find a session"
                   hideLabel
-                  placeholder="Search sessions"
+                  placeholder="Find a session"
                   value={term}
                   onChange={(event) => setTerm(event.currentTarget.value)}
                 />
-                <Segmented
-                  className="office-sessions__range"
+                <Chips
+                  single
                   label="Session dates"
-                  hideLabel
-                  value={range}
-                  onValueChange={(value) =>
-                    void navigate({
-                      to: "/sessions",
-                      search: scopedSearch(search, guild, {
-                        range: value === "all" ? undefined : value,
-                        q: term || undefined,
-                        session: search.session,
-                      }),
-                      resetScroll: false,
-                    })
-                  }
-                  options={[
-                    { value: "all", label: "All" },
-                    { value: "upcoming", label: "Upcoming" },
-                    { value: "past", label: "Past" },
-                  ]}
+                  options={RANGES.map((option) => ({
+                    ...option,
+                    count: sets[option.value].length,
+                  }))}
+                  value={[range]}
+                  onChange={([next]) => {
+                    // The chosen chip stays chosen.
+                    if (next)
+                      void navigate({
+                        to: "/sessions",
+                        search: scopedSearch(search, guild, {
+                          range: next,
+                          q: term || undefined,
+                          session: search.session,
+                        }),
+                        resetScroll: false,
+                      });
+                  }}
                 />
               </div>
-              {coming.length + gone.length === 0 && (
+              {rows.length === 0 ? (
                 <Empty
                   action={
                     term.trim() ? (
@@ -490,22 +503,22 @@ export function SessionList({ data }: { data: Dashboard }) {
                 >
                   {term.trim()
                     ? "No matching sessions"
-                    : range === "past"
-                      ? "No past sessions"
-                      : "No upcoming sessions"}
+                    : {
+                        upcoming: "No sessions coming up",
+                        past: "No past sessions",
+                        cancelled: "No cancelled sessions",
+                      }[range]}
                 </Empty>
-              )}
-              {coming.length > 0 && (
-                <>
-                  <h2 className="office-sessions__phone">Coming up</h2>
-                  {table("Upcoming sessions", coming, false)}
-                </>
-              )}
-              {gone.length > 0 && (
-                <>
-                  <h2>Past</h2>
-                  {table("Past sessions", gone, true)}
-                </>
+              ) : (
+                table(
+                  {
+                    upcoming: "Upcoming sessions",
+                    past: "Past sessions",
+                    cancelled: "Cancelled sessions",
+                  }[range],
+                  rows,
+                  range !== "upcoming",
+                )
               )}
             </>
           )}
