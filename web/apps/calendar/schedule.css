@@ -892,4 +892,19 @@
   .calendar-schedule[data-folded] .calendar-week-board__fold {
     display: grid;
   }
+
+  /* The bench stands on the page's foot, however tall the page is. */
+  .calendar-schedule__days:has(.calendar-bench) .ui-stack,
+  .calendar-schedule__days:has(.calendar-bench) [data-form="open"] {
+    flex-grow: 1;
+  }
+  /* On a phone the ways on share one line, so that the bench is in the first look. */
+  @media (max-width: 68.74em) {
+    @container (min-width: 21rem) {
+      .calendar-schedule__days:has(.calendar-bench) .ui-foot {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+      }
+    }
+  }
 }

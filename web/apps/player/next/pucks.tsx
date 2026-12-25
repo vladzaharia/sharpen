@@ -25,7 +25,7 @@ export function Pucks() {
       <Styles href={floor} />
       <Styles href={styles} />
       <div
-        className="shell-floor player-pucks"
+        className="shell-floor stride-pucks"
         style={rinkInks as CSSProperties}
         aria-hidden="true"
       >

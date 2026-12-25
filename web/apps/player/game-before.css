@@ -24,7 +24,7 @@
     transform: skewY(var(--cut));
   }
   /* Nobody to play: the word stands where the other crest would. */
-  .ui-face-off__crest > .stride-game-before__practice {
+  .stride-game-before__practice {
     inline-size: auto;
     block-size: auto;
     font: 900 min(11.5cqi, 9rem) / 1 var(--heading);
@@ -34,7 +34,7 @@
   }
   @media (min-width: 68.75em) {
     @container (min-width: 900px) {
-      .ui-face-off__crest > .stride-game-before__practice {
+      .stride-game-before__practice {
         translate: 3.5cqi calc(100cqi * var(--tan) * -0.2);
       }
     }

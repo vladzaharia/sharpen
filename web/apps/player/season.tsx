@@ -58,12 +58,11 @@ export function SeasonPage() {
       of="me"
       title={MY_SEASON}
       view={view === "team" ? "team" : "me"}
+      paint={me.isError || me.isPaused ? "steel" : undefined}
       waits={!(me.isError && refused(me.error))}
     >
       {me.isError && refused(me.error) ? (
-        <div className="stride-season__none">
-          <Failure error={me.error} retry={() => void me.refetch()} />
-        </div>
+        <Failure error={me.error} retry={() => void me.refetch()} />
       ) : (
         <Waits
           // Without a signal the read waits rather than fails.
@@ -146,7 +145,13 @@ function Ready({
   if (!drawn && !quiet) setDrawn(true);
   if (quiet)
     return (
-      <SeasonFrame of="me" title={MY_SEASON} view="me" waits>
+      <SeasonFrame
+        of="me"
+        title={MY_SEASON}
+        view="me"
+        paint={retry ? "steel" : undefined}
+        waits
+      >
         <Waits retry={retry} />
       </SeasonFrame>
     );
@@ -203,9 +208,9 @@ function Ready({
         beside={inTeam || none ? undefined : beside}
         under={none && !inTeam ? beside : undefined}
         line={
-          inTeam ? (
-            <p>{mates.mates.length > 0 && "Played this season"}</p>
-          ) : (fresh && (!person.personId || !line)) || lone ? undefined : (
+          inTeam ||
+          (fresh && (!person.personId || !line)) ||
+          lone ? undefined : (
             <>
               {several ? (
                 <button
@@ -284,6 +289,7 @@ function Ready({
                 season={season}
                 line={line}
                 numeral={numeral}
+                told={best?.id}
                 onShare={() => setTask("share")}
                 strip={
                   goalsOf && (
@@ -349,6 +355,7 @@ function MyCard({
   season: { games, goalie, waiting },
   line,
   numeral,
+  told,
   strip,
   onShare,
 }: {
@@ -357,6 +364,8 @@ function MyCard({
   season: MySeason;
   line: NonNullable<MySeason["line"]>;
   numeral: string;
+  /** The night in the side. */
+  told?: string;
   /** Between the sweater and the sums. */
   strip?: ReactNode;
   onShare: () => void;
@@ -390,6 +399,8 @@ function MyCard({
               key={games.length}
               games={games}
               goalie={goalie}
+              played={line.games}
+              told={told}
               origin="profile"
             />
           ) : (

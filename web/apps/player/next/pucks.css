@@ -1,5 +1,5 @@
 @layer screens {
-  .shell-floor.player-pucks > [data-stick] {
+  .stride-pucks.shell-floor > [data-stick] {
     inset: auto 0 6% auto;
     inline-size: auto;
     block-size: 82%;
@@ -7,31 +7,31 @@
     max-inline-size: 97%;
     overflow: visible;
   }
-  .player-pucks :is([data-shaft], [data-tape], [data-shade], [data-wrap]) {
+  .stride-pucks :is([data-shaft], [data-tape], [data-shade], [data-wrap]) {
     fill: none;
   }
-  .player-pucks [data-shade] {
+  .stride-pucks [data-shade] {
     stroke: var(--on-ice);
     stroke-width: 13;
     opacity: 0.1;
   }
-  .player-pucks [data-shaft] {
+  .stride-pucks [data-shaft] {
     stroke: var(--on-ice);
     stroke-width: 13;
   }
-  .player-pucks [data-tape] {
+  .stride-pucks [data-tape] {
     stroke: var(--accent);
     stroke-width: 13;
   }
-  .player-pucks [data-blade] {
+  .stride-pucks [data-blade] {
     fill: var(--on-ice);
   }
-  .player-pucks [data-wrap] {
+  .stride-pucks [data-wrap] {
     stroke: var(--ice);
     stroke-width: 3;
     opacity: 0.55;
   }
-  .player-pucks [data-puck] {
+  .stride-pucks [data-puck] {
     fill: var(--on-ice);
     stroke: var(--mesh);
     stroke-width: 2;

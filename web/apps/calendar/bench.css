@@ -1,0 +1,55 @@
+@layer screens {
+  .calendar-bench.shell-floor {
+    --lean: calc(100cqi * var(--tan));
+    flex: 1 1 130px;
+    min-block-size: 130px;
+    background: var(--ground);
+  }
+  .calendar-bench.shell-floor > svg {
+    inset: calc(var(--lean) / -2) 0;
+    block-size: calc(100% + var(--lean));
+    overflow: visible;
+    transform: skewY(var(--slope));
+  }
+  .calendar-bench [data-part="wall"] {
+    --fill: var(--on-ice);
+  }
+  .calendar-bench [data-part="glass"] {
+    --fill: var(--mesh);
+    opacity: 0.22;
+  }
+  .calendar-bench [data-part="post"] {
+    --fill: var(--mesh);
+  }
+  .calendar-bench [data-part="boards"] {
+    --fill: var(--ice);
+  }
+  .calendar-bench [data-part="cap"] {
+    --fill: var(--accent);
+  }
+  .calendar-bench [data-part="kick"] {
+    --fill: var(--kick);
+  }
+  .calendar-bench [data-part="seam"] {
+    --ink: var(--mesh);
+    stroke-width: 2;
+  }
+  .calendar-bench :is([data-part="shaft"], [data-part="tape"]) {
+    stroke-width: 9;
+  }
+  .calendar-bench [data-part="shaft"] {
+    --ink: var(--mesh);
+  }
+  .calendar-bench [data-part="blade"] {
+    --fill: var(--ice);
+  }
+  .calendar-bench [data-part="tape"] {
+    --ink: var(--accent);
+  }
+  .calendar-bench [data-part="bottle"] {
+    --fill: var(--ice);
+  }
+  .calendar-bench [data-part="lid"] {
+    --fill: var(--mark);
+  }
+}

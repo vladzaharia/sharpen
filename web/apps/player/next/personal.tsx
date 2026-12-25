@@ -96,14 +96,14 @@ export function PersonalNext({
     <>
       <Styles href={styles} />
       {title}
-      <div className="player-personal">
-        <section {...paintProps("snow")} className="player-personal__head">
+      <div className="stride-personal">
+        <section {...paintProps("snow")} className="stride-personal__head">
           <Poster as="h2" cap={0.17} lines={["Coming up"]} />
         </section>
-        {trouble && <div className="player-personal__trouble">{trouble}</div>}
+        {trouble && <div className="stride-personal__trouble">{trouble}</div>}
         {plans ? (
           <div
-            className="player-personal__plans"
+            className="stride-personal__plans"
             onFocusCapture={(event) => {
               if (event.currentTarget.contains(event.target))
                 onFocus(event.target);
@@ -112,9 +112,9 @@ export function PersonalNext({
             {plans}
           </div>
         ) : (
-          busy && <div className="player-personal__wait">{busy}</div>
+          busy && <div className="stride-personal__wait">{busy}</div>
         )}
-        <section {...paintProps("snow")} className="player-personal__foot">
+        <section {...paintProps("snow")} className="stride-personal__foot">
           {way}
           <Pucks />
         </section>

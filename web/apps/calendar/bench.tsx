@@ -3,6 +3,7 @@ import { move, useMotion } from "../../../packages/ui/src";
 import floor from "../../shell/floor.css?url";
 import { rinkInks } from "../../shell/inks";
 import { Styles } from "../../shell/styles";
+import css from "./bench.css?url";
 
 const STICKS = [62, 106, 150, 194] as const;
 const BOTTLES = [254, 278, 302] as const;
@@ -25,6 +26,7 @@ export function Bench() {
   return (
     <>
       <Styles href={floor} />
+      <Styles href={css} />
       <div
         className="shell-floor calendar-bench"
         style={rinkInks as CSSProperties}
