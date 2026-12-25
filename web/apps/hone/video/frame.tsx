@@ -1,0 +1,102 @@
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useState,
+} from "react";
+import {
+  Block,
+  type BlockProps,
+  Poster,
+  Stack,
+} from "../../../../packages/ui/src";
+import { arrange, openOf } from "../../../../packages/ui/src/stack-state";
+import { StageContext, useTop } from "../../../shell/stage";
+import { Failure } from "../../../ui";
+
+/** What stands under the desk where there is no room at its side. */
+export const Under = createContext<BlockProps | undefined>(undefined);
+
+/** The desk: one job open, the rest one line each. */
+export function DeskStack({
+  blocks,
+  open: wish,
+  onOpen,
+  alone,
+}: {
+  blocks: BlockProps[];
+  open: string;
+  /** `null` is a press on the open one's own line. */
+  onOpen: (id: string | null) => void;
+  /** One job and no other: the stack itself opens what lies under the desk. */
+  alone?: boolean;
+}) {
+  const under = useContext(Under);
+  const all = under ? [...blocks, under] : blocks;
+  const [below, lay] = useState(false);
+  const down = !!alone && below && !!under;
+  const open = openOf(all, down ? under.id : wish);
+  const press = (id: string | null) => {
+    if (!alone) return onOpen(id);
+    if (under && id === under.id) return lay(true);
+    lay(false);
+    if (!down) onOpen(id);
+  };
+  const first = arrange(all, open)[0];
+  const lies = first?.id === open ? first : undefined;
+  useTop(lies ? lies.paint : "black", lies ? lies.quiet : false);
+  // The desk is also drawn where there is no shell.
+  const setLit = useContext(StageContext)?.setLit;
+  const quiet = all.find(({ id }) => id === open && !!id)?.quiet;
+  useLayoutEffect(() => {
+    setLit?.(quiet ? { paint: "black", quiet: true } : null);
+    return () => setLit?.(null);
+  }, [quiet, setLit]);
+  return (
+    <Stack label="Game film" open={open} onOpen={press} shuts>
+      {all.map((block) => (
+        <Block key={block.id} {...block} />
+      ))}
+    </Stack>
+  );
+}
+
+/** The one large word of a job, and its one main button under it. */
+export function Say({
+  lines,
+  of,
+  aside,
+}: {
+  lines: string[];
+  /** What the one number is a part of, small on its foot. */
+  of?: string;
+  aside?: ReactNode;
+}) {
+  return (
+    <div className="hv-say">
+      {of ? (
+        <p className="hv-total">
+          <b>{lines[0]}</b> <span>{of}</span>
+        </p>
+      ) : (
+        <Poster as="p" lines={lines} cap={0.13} aside={aside} />
+      )}
+    </div>
+  );
+}
+
+/** Something that went wrong, on the foot of the table, with the one way on. */
+export function Trouble({
+  error,
+  action,
+}: {
+  error: Error | string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="hv-trouble">
+      <Failure error={error} action={action} />
+    </div>
+  );
+}

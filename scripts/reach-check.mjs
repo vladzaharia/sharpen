@@ -14,6 +14,7 @@ import {
   PINNED_NOW,
   viewer,
 } from "./empty-team-fixture.mjs";
+import { awayGame, jerseys } from "./hone-desk-fixture.mjs";
 import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { planRead } from "./hone-plan-read.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
@@ -90,6 +91,7 @@ const rally = [
   "/team/hone?section=scrimmages",
   "/team/hone?section=watch",
   "/team/hone?section=ice",
+  "/team/hone?section=video",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
 const home = ["/apps", "/apps/me", "/apps?side=account"].map((path) => ({
   app: "home",
@@ -564,6 +566,24 @@ async function visit(
   else if (app === "grind") await grindReads(page);
   else
     await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
+  // The film desk reads its own games: none, or the one.
+  await page.route(`${origin}/api/gameday/hone/video?**`, (route) =>
+    route.fulfill({
+      json: {
+        teamId: new URL(route.request().url()).searchParams.get("team"),
+        month: new Date(PINNED_NOW * 1000).toISOString().slice(0, 7),
+        enabled: true,
+        used: { downloads: 0, downloadMinutes: 0, footageMinutes: 0 },
+        remaining: null,
+        livebarn: true,
+        upload: true,
+        colors: jerseys,
+        teams: [],
+        games: ahead ? [awayGame] : [],
+        jobs: [],
+      },
+    }),
+  );
   // Over the empty team's own answer: a plan and what was shared, or neither.
   if (plan)
     await page.route(

@@ -1,59 +1,88 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { useLayoutEffect, useRef, useState } from "react";
 import {
+  CalendarPlus,
+  ChevronDown,
+  ClipboardList,
+  Eye,
+  Film,
+  Users,
+} from "lucide-react";
+import {
+  type ReactNode,
+  type Ref,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  Action,
+  Actions,
+  type BlockProps,
   Button,
   CheckboxGroup,
+  DayBlock,
   Empty,
   InFlight,
+  ListRow,
   RadioGroup,
-  Segmented,
+  RowList,
   SelectField,
 } from "../../../../packages/ui/src";
+import { Slab } from "../../../../packages/ui/src/slab";
 import { UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
+import {
+  blockWeekday,
+  clock,
+  gameDateTime,
+  shortDay,
+} from "../../../../src/core/game-clock";
 import type {
   ScoutGame,
   ScoutSchedule,
 } from "../../../../src/team/coaching/scout";
+import { outcome } from "../../../../src/team/coaching/video-status";
 import { get } from "../../../client";
+import { Task } from "../../../shell/side";
 import { plural, stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
+import { scopedSearch } from "../../../workspace";
+import { GoalieMask } from "../../calendar/signs";
+import { calendarLink } from "../../gameday/calendar-search";
 import { gameLink } from "../../gameday/game-links";
+import { PlusMark } from "../mark";
 import { type Desk, failure, path, videoKey } from "./api";
 import { Editor } from "./editor";
-import { available, cameraGame, gameTitle, selectedGame } from "./model";
+import { DeskStack, Say } from "./frame";
+import {
+  available,
+  cameraGame,
+  type Game,
+  gameTitle,
+  selectedGame,
+} from "./model";
 import { type Depth, SavedReports, ScoutDepth } from "./scout-depth";
+import { Table } from "./table";
 import { FixtureVenue } from "./venue";
 
 const polls = 8;
 const count = 10;
-function Recent({
-  desk,
-  opponent,
-  depth,
-  active,
-}: {
-  desk: Desk;
-  opponent: string;
-  depth: Exclude<Depth, "quick">;
-  active: boolean;
-}) {
+
+/** The name of what is open, with the sign that it can be changed. */
+const change = (name: string) => (
+  <>
+    {name}
+    <ChevronDown aria-hidden />
+  </>
+);
+
+/** The opponent's recent games. Read by the desk that stays, so that hiding the
+ * list for Quick or for the film does not ask for them again. */
+function useRecent(desk: Desk, opponent: string, active: boolean) {
   const {
     guild,
     data: { team },
-    busy,
-    options,
   } = desk;
-  const [picked, pick] = useState<string[]>([]);
-  const [selected, review] = useState<ScoutGame[]>([]);
-  const action = useRef<HTMLButtonElement>(null);
-  const previous = useRef(selected);
-  useLayoutEffect(() => {
-    if (previous.current === selected) return;
-    previous.current = selected;
-    action.current?.focus({ preventScroll: true });
-    action.current?.scrollIntoView({ block: "center" });
-  }, [selected]);
   const attempts = useRef(0);
   const query = useQuery({
     queryKey: [...videoKey(guild, team), "opponent", opponent, count],
@@ -75,29 +104,31 @@ function Recent({
     retry: false,
     gcTime: 0,
     staleTime: 60_000,
-    enabled: active && !selected.length,
+    enabled: active,
   });
   const again = () => {
     attempts.current = 0;
     void query.refetch();
   };
-  if (selected.length)
-    return (
-      <>
-        <Button
-          ref={action}
-          variant="quiet"
-          disabled={busy}
-          onClick={() => review([])}
-        >
-          Change games
-        </Button>
-        <Editor
-          desk={desk}
-          targets={selected.map((recent) => ({ recent, depth }))}
-        />
-      </>
-    );
+  return { query, again };
+}
+
+function Recent({
+  desk,
+  recent: { query, again },
+  picked,
+  pick,
+  review,
+  action,
+}: {
+  desk: Desk;
+  recent: ReturnType<typeof useRecent>;
+  picked: string[];
+  pick: (keys: string[]) => void;
+  review: (games: ScoutGame[]) => void;
+  action: Ref<HTMLButtonElement>;
+}) {
+  const { busy, options } = desk;
   if (query.error)
     return (
       <Failure
@@ -183,6 +214,7 @@ function Recent({
         <Button
           ref={action}
           variant="primary"
+          size="big"
           disabled={busy || !chosen.length}
           onClick={() => review(chosen)}
         >
@@ -193,30 +225,61 @@ function Recent({
   );
 }
 
-function Scout({ desk }: { desk: Desk }) {
+function Scout({
+  desk,
+  change: other,
+  land,
+}: {
+  desk: Desk;
+  change: () => void;
+  land?: () => void;
+}) {
   const { options, busy } = desk;
+  const ready = available(options);
   const [depth, setDepth] = useState<Exclude<Depth, "quick">>("medium");
-  const [quick, saved] = useState(!available(options));
+  const [quick, saved] = useState(!ready);
   const chooseDepth = (level: Depth) => {
     if (level !== "quick") setDepth(level);
     saved(level === "quick");
   };
   const [opponent, choose] = useState("");
   const [manual, enter] = useState(false);
-  return (
-    <>
-      <ScoutDepth
-        desk={desk}
-        value={quick ? "quick" : depth}
-        change={chooseDepth}
-      />
-      {!available(options) && (
-        <p className="hv-meta">New video analysis is unavailable.</p>
-      )}
-      {quick && <SavedReports desk={desk} choose={chooseDepth} />}
-      {available(options) && (
-        <div hidden={quick}>
-          <div className="hv-stack">
+  const [picked, pick] = useState<string[]>([]);
+  const [selected, review] = useState<ScoutGame[]>([]);
+  const action = useRef<HTMLButtonElement>(null);
+  const previous = useRef(selected);
+  useLayoutEffect(() => {
+    if (previous.current === selected) return;
+    previous.current = selected;
+    // Back at the list, the keyboard is on the button that leaves it.
+    if (!selected.length && action.current) action.current.focus();
+    else land?.();
+  }, [selected, land]);
+  const team = options.teams.find((t) => t.id === opponent)?.name;
+  const typed = manual || !options.teams.length;
+  const recent = useRecent(
+    desk,
+    opponent,
+    ready && !quick && !typed && !!opponent && !selected.length,
+  );
+  const block: BlockProps = {
+    id: "scout",
+    paint: "plus",
+    shut: { sign: <Eye />, name: "Scouting", fact: team },
+    opened: { sign: <PlusMark tag />, name: change("Scouting"), fact: team },
+    children: (
+      <div className="hv-form">
+        <ScoutDepth
+          desk={desk}
+          value={quick ? "quick" : depth}
+          change={chooseDepth}
+        />
+        {!ready && (
+          <p className="hv-meta">New video analysis is unavailable.</p>
+        )}
+        {quick && <SavedReports desk={desk} choose={chooseDepth} />}
+        {ready && !quick && (
+          <>
             {!!options.teams.length && (
               <div className="hv-opponent">
                 {!manual && (
@@ -225,39 +288,212 @@ function Scout({ desk }: { desk: Desk }) {
                     value={opponent}
                     empty="Choose an opponent"
                     disabled={busy}
-                    onValueChange={choose}
+                    onValueChange={(id) => {
+                      choose(id);
+                      pick([]);
+                      review([]);
+                    }}
                     options={options.teams.map((t) => ({
                       value: t.id,
                       label: t.name,
                     }))}
                   />
                 )}
-                <Button
-                  disabled={busy}
-                  variant="quiet"
-                  onClick={() => enter(!manual)}
-                >
+                <Button disabled={busy} onClick={() => enter(!manual)}>
                   {manual ? "Use recent games" : "Enter a game"}
                 </Button>
               </div>
             )}
-            {manual || !options.teams.length ? (
-              <Editor desk={desk} targets={[{ depth }]} />
-            ) : (
-              opponent && (
+            {!typed &&
+              opponent &&
+              (selected.length ? (
+                <Button disabled={busy} onClick={() => review([])}>
+                  Change games
+                </Button>
+              ) : (
                 <Recent
                   key={opponent}
-                  depth={depth}
-                  active={!quick}
-                  opponent={opponent}
                   desk={desk}
+                  recent={recent}
+                  action={action}
+                  picked={picked}
+                  pick={pick}
+                  review={review}
                 />
-              )
-            )}
-          </div>
-        </div>
+              ))}
+          </>
+        )}
+      </div>
+    ),
+  };
+  if (!ready || (!typed && !selected.length))
+    return <DeskStack alone blocks={[block]} open="scout" onOpen={other} />;
+  const name = typed ? "Film" : (team ?? "Film");
+  return (
+    <Editor
+      key={typed ? "manual" : selected.map((g) => g.key).join()}
+      desk={desk}
+      targets={
+        typed ? [{ depth }] : selected.map((recent) => ({ recent, depth }))
+      }
+      name={name}
+      title={name}
+      fact={
+        typed
+          ? undefined
+          : selected.length === 1 && selected[0]
+            ? shortDay(selected[0].startsAt)
+            : plural(selected.length, "game")
+      }
+      onTitle={other}
+      lead={block}
+      only={quick}
+    />
+  );
+}
+
+/** Which game, or a team to scout. */
+function GamesTask({
+  desk,
+  game,
+  scouting,
+  canScout,
+  select,
+  mode,
+  onClose,
+}: {
+  desk: Desk;
+  game?: Game;
+  scouting: boolean;
+  canScout: boolean;
+  select: (id: string) => void;
+  mode: (scout: boolean) => void;
+  onClose: () => void;
+}) {
+  const { options, busy } = desk;
+  const now = Date.now() / 1000;
+  return (
+    <Task
+      title="Game film"
+      paint="plus"
+      sign={<PlusMark />}
+      onClose={onClose}
+      className="hone-desk hv-pick-game"
+    >
+      {canScout && (
+        <Slab
+          label="Analysis"
+          views
+          value={scouting ? "scout" : "own"}
+          disabled={busy}
+          options={[
+            { label: "Team film", value: "own" },
+            { label: "Scouting", value: "scout" },
+          ]}
+          onChange={(value) => {
+            mode(value === "scout");
+            if (value === "scout") onClose();
+          }}
+        />
       )}
-    </>
+      {/* The chosen game's rink, with the way to its guide. */}
+      {!scouting && game?.rink && <FixtureVenue game={game} />}
+      {options.games.length ? (
+        <RowList label="Games" cells={{ lead: true, fact: true }}>
+          {options.games.map((g) => {
+            const job = options.jobs.find(
+              (j) => j.gameId === g.id && !j.goalieCamera,
+            );
+            return (
+              <ListRow
+                key={g.id}
+                lead={
+                  <DayBlock
+                    weekday={blockWeekday(g.startsAt, now)}
+                    date={gameDateTime(g.startsAt).day}
+                  />
+                }
+                name={gameTitle(g)}
+                meta={[
+                  clock(g.startsAt),
+                  g.rink,
+                  `${Math.ceil((g.endsAt - g.startsAt) / 60)} min`,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                fact={job && outcome(job.state)}
+                open={
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-current={
+                      !scouting && g.id === game?.id ? "true" : undefined
+                    }
+                    onClick={() => {
+                      select(g.id);
+                      mode(false);
+                      onClose();
+                    }}
+                  />
+                }
+              />
+            );
+          })}
+        </RowList>
+      ) : (
+        <Empty>No games to review</Empty>
+      )}
+    </Task>
+  );
+}
+
+/** A desk with nothing to set up, in the drawn place. */
+function Bare({
+  word,
+  note,
+  name,
+  title,
+  fact,
+  when,
+  main,
+  onTitle,
+}: {
+  word: string;
+  note?: string;
+  name: string;
+  title: ReactNode;
+  fact?: string;
+  when?: Game;
+  main: ReactNode;
+  onTitle: () => void;
+}) {
+  return (
+    <DeskStack
+      alone
+      open="film"
+      onOpen={onTitle}
+      blocks={[
+        {
+          id: "film",
+          paint: "steel",
+          shut: { sign: <Film />, name, fact },
+          opened: { sign: <PlusMark tag />, name: title, fact },
+          children: (
+            <>
+              <Table
+                startsAt={when?.startsAt}
+                seconds={when && when.endsAt - when.startsAt}
+              />
+              <Say lines={[word]} />
+              <div className="hv-go">
+                {note && <p className="hv-note">{note}</p>}
+                {main}
+              </div>
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -267,12 +503,15 @@ export function Fixtures({
   gameId,
   select,
   camera,
+  land,
 }: {
   desk: Desk;
   scouting?: boolean;
   gameId?: string;
   select: (id: string) => void;
   camera: (id: string) => void;
+  /** Puts the keyboard back at the top of the desk. */
+  land?: () => void;
 }) {
   const { options, data, guild, busy } = desk;
   const search = useSearch({ strict: false });
@@ -286,86 +525,125 @@ export function Fixtures({
   const [first] = useState(options.games[0]?.id);
   // Back can change the requested game while this panel is still mounted.
   const [scoutFor, scout] = useState<{ gameId?: string } | null>(
-    gameId === undefined && (initialScout || !options.games.length) ? {} : null,
+    gameId === undefined && initialScout ? {} : null,
   );
   const scouting = scoutFor !== null && scoutFor.gameId === gameId;
   const game = selectedGame(options.games, gameId ?? first);
-  return (
-    <section className="hv-stack">
-      {canScout && (
-        <Segmented
-          label="Analysis"
-          hideLabel
-          value={scouting ? "scout" : "own"}
+  const [choosing, chooseGame] = useState(false);
+  const other = () => chooseGame(true);
+  const acts = game && (
+    <>
+      {options.upload && cameraGame(game) && (
+        <Action
+          sign={<GoalieMask />}
+          aria-label={UPLOAD_GOALIE_CLIP}
           disabled={busy}
-          options={[
-            { label: "Team film", value: "own" },
-            { label: "Scouting", value: "scout" },
-          ]}
-          onValueChange={(v) => scout(v === "scout" ? { gameId } : null)}
+          onClick={() => camera(game.id)}
+        >
+          Goalie clip
+        </Action>
+      )}
+      <Link
+        className="ui-actions-row__item"
+        aria-label="Import reports"
+        {...gameLink(search, guild, { id: game.id, teamId: data.team }, "game")}
+      >
+        <ClipboardList aria-hidden />
+        <span>Reports</span>
+      </Link>
+    </>
+  );
+  const choose = (word: string) => (
+    <Button variant="primary" size="big" disabled={busy} onClick={other}>
+      <Users aria-hidden />
+      {word}
+    </Button>
+  );
+  return (
+    <>
+      {canScout && scouting ? (
+        <Scout desk={desk} change={other} land={land} />
+      ) : !game ? (
+        <Bare
+          word={
+            // A game that was asked for and is gone is said, also in an empty calendar.
+            gameId !== undefined || options.games.length
+              ? "Game unavailable"
+              : "No games yet"
+          }
+          name="Game film"
+          title="Game film"
+          onTitle={other}
+          note={ready ? undefined : "Video analysis is unavailable."}
+          main={
+            options.games.length ? (
+              choose("Choose a game")
+            ) : (
+              <>
+                <Link
+                  className="button button--primary button--big"
+                  {...calendarLink(search, guild, data.team)}
+                >
+                  <CalendarPlus aria-hidden />
+                  Add a game
+                </Link>
+                <Actions>
+                  {canScout && (
+                    <Action sign={<Eye />} onClick={() => scout({ gameId })}>
+                      Scout a team
+                    </Action>
+                  )}
+                  <Link
+                    className="ui-actions-row__item"
+                    to="/apps/gameday/team/$view"
+                    params={{ view: "hone" }}
+                    search={scopedSearch(search, guild, {
+                      team: data.team,
+                      section: "plan",
+                    })}
+                  >
+                    <ClipboardList aria-hidden />
+                    <span>Practice plan</span>
+                  </Link>
+                </Actions>
+              </>
+            )
+          }
+        />
+      ) : !ready ? (
+        <Bare
+          word="No video source"
+          note="Video analysis is unavailable."
+          name={gameTitle(game)}
+          title={change(gameTitle(game))}
+          fact={shortDay(game.startsAt)}
+          when={game}
+          onTitle={other}
+          main={<Actions>{acts}</Actions>}
+        />
+      ) : (
+        <Editor
+          key={JSON.stringify([game, options.colors, data.practice.roster])}
+          desk={desk}
+          targets={[{ game }]}
+          name={gameTitle(game)}
+          title={change(gameTitle(game))}
+          fact={shortDay(game.startsAt)}
+          onTitle={other}
+          acts={acts}
         />
       )}
-      {canScout && scouting ? (
-        <Scout desk={desk} />
-      ) : (
-        <>
-          {!ready && <Empty>Video analysis is unavailable.</Empty>}
-          {options.games.length ? (
-            <SelectField
-              label="Game"
-              value={game?.id ?? ""}
-              required
-              empty="Game unavailable"
-              disabled={busy}
-              onValueChange={select}
-              options={options.games.map((g) => ({
-                value: g.id,
-                label: `${gameTitle(g)} · ${stamp(g.startsAt, Date.now() / 1000)} PT`,
-              }))}
-            />
-          ) : (
-            <Empty>
-              {gameId === undefined
-                ? "No games to review."
-                : "Game unavailable."}
-            </Empty>
-          )}
-          {game && (
-            <>
-              <div className="hv-line">
-                <FixtureVenue game={game} />
-                {options.upload && cameraGame(game) && (
-                  <Button disabled={busy} onClick={() => camera(game.id)}>
-                    {UPLOAD_GOALIE_CLIP}
-                  </Button>
-                )}
-                <Link
-                  className="button button--quiet"
-                  {...gameLink(
-                    search,
-                    guild,
-                    { id: game.id, teamId: data.team },
-                    "game",
-                  )}
-                >
-                  Import reports
-                </Link>
-              </div>
-              {ready && (
-                <Editor
-                  key={JSON.stringify([
-                    game,
-                    options.colors,
-                    data.practice.roster,
-                  ])}
-                  desk={desk}
-                  targets={[{ game }]}
-                />
-              )}
-            </>
-          )}
-        </>
+      {choosing && (
+        <GamesTask
+          desk={desk}
+          game={game}
+          scouting={!!canScout && scouting}
+          canScout={!!canScout}
+          select={select}
+          mode={(on) => scout(on ? { gameId } : null)}
+          onClose={() => chooseGame(false)}
+        />
       )}
-    </section>
+    </>
   );
 }
