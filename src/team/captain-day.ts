@@ -358,7 +358,7 @@ const discordOf = (core: Core, personId: string) =>
 
 const stillCaptain = (core: Core, row: Row) => {
   const settings = core.storage.kv.get<RankRoles>("settings");
-  if (!settings) return true;
+  if (!settings) return false;
   const rank = effectiveRank(
     core.storage.sql,
     settings,

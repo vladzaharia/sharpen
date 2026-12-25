@@ -136,6 +136,16 @@ describe("the Captain's list of what is open", () => {
     expect(await asks(made)).toEqual([{ state: "asking" }]);
   });
 
+  it("changes nothing where the server has no settings", async () => {
+    const made = await listed();
+    await monday(made);
+    await made.inServer(({ storage }) => {
+      storage.kv.delete("settings");
+    });
+    await made.press("Ask Gaffney", "Hollander");
+    expect(await asks(made)).toEqual([]);
+  });
+
   it("sends nothing when nothing is open for the day", async () => {
     const made = await listed();
     made.at("2026-12-15T12:00");

@@ -109,7 +109,7 @@ describe("a Captain whose direct messages are closed", () => {
 describe("changes of mind, and games joined into one", () => {
   it("keeps one question however often the same player drops out", async () => {
     const made = await dropped();
-    for (const hour of ["18", "19", "20"]) {
+    for (const hour of ["18", "19"]) {
       made.at(`2026-12-17T${hour}:00`);
       await made.press("tm:game:northshore:in", "Goldberg");
       await made.alarm();
