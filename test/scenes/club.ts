@@ -9,7 +9,7 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../../src/stick-puck/types";
-import type { Answer } from "../../src/team/availability";
+import { type Answer, requestReconfirm } from "../../src/team/availability";
 import { onChanged } from "../../src/team/games";
 import { planGamePosts } from "../../src/team/posts";
 import { admin, guildId, workshop } from "../helpers";
@@ -647,6 +647,22 @@ export const changeGame =
         id,
       );
       const now = Math.floor(Date.now() / 1000);
+      // The ticket reads its "Was" line from what a real edit records.
+      const record = (field: string, was: unknown, is: unknown) =>
+        sql.exec(
+          "INSERT INTO game_changes (game_id, at, source, field, before, after) VALUES (?, ?, 'person', ?, ?, ?)",
+          id,
+          now,
+          field,
+          String(was),
+          String(is),
+        );
+      if (starts !== Number(before.starts_at))
+        record("time", before.starts_at, starts);
+      if (rink !== undefined && rink !== before.rink)
+        record("rink", before.rink, rink);
+      // Another date starts the answers again.
+      if (date !== before.local_date) requestReconfirm(sql, id);
       if (starts !== Number(before.starts_at))
         sql.exec(
           "UPDATE games SET previous_starts_at = ?, moved_at = ? WHERE id = ?",
