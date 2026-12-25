@@ -778,6 +778,21 @@ describe("Hone+ video admission", () => {
       expect(estimate(named(18)).quote.totalMicros).toBeGreaterThan(0);
     }));
 
+  it("answers a repeated order with its receipt after its player was forgotten", () =>
+    run(({ sql, tx, reserve }) => {
+      const order = own();
+      const first = reserve(order).quote;
+      tx(() => {
+        sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES('t-a',1)");
+        forgetFilm(sql, "t-a", now);
+      });
+      expect(reserve(order).quote).toEqual({ ...first, duplicate: true });
+      expect(sql.exec("SELECT * FROM hone_numbers").toArray()).toEqual([]);
+      expect(() => reserve({ ...order, id: own().id })).toThrow(
+        "They asked to be left out of film.",
+      );
+    }));
+
   it("rejects reversed opposing kits before a quote or hold, independent of saved club kits", () =>
     run(({ sql, estimate, commit, budget }) => {
       const { home } = colors;

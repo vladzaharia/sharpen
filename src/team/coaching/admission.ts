@@ -254,7 +254,6 @@ function assignment(
     expectVideo(validColor(n.color), "Confirm each player’s sweater color.");
     return { ...link, color: n.color };
   });
-  checkForgotten(sql, a.userId, numbers);
   if (game.id && game.kind !== "scrimmage") {
     // A secondary view has its own receipt. Do not silently change the
     // goalie or reuse their sweater when the rink recording arrives later.
@@ -704,6 +703,8 @@ function consider(
       fixture,
     )
     .toArray()[0];
+  // The same order again gets its receipt, whoever was forgotten since.
+  if (old?.id !== input.id) checkForgotten(sql, a.userId, scope.numbers);
   if (old) {
     expectVideo(
       old.fixture === fixture && (!game.id || old.level === "own"),

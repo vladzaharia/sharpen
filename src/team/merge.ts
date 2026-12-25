@@ -8,6 +8,7 @@ import {
 import { InputError } from "../errors";
 import { namesOf, numbersOf } from "../people/facts";
 import { repointProfile } from "../profiles";
+import { forgetFilm } from "./coaching/forget";
 import {
   checkReviewJerseys,
   filmReceipt,
@@ -1032,6 +1033,18 @@ function mergePeople(
     : null;
   if (exists(sql, "person_phone_meta") && exists(sql, "person_phones"))
     settlePhones(sql, from, personId, dropped);
+  // Left out of film as either record means left out as both. Before the rows move, so none is kept to put back.
+  if (
+    exists(sql, "lineup_excluded") &&
+    sql
+      .exec(
+        "SELECT 1 FROM lineup_excluded WHERE person_id IN (?, ?)",
+        from,
+        personId,
+      )
+      .toArray().length
+  )
+    for (const id of [from, personId]) forgetFilm(sql, id, now);
   const scrimmageTeams = exists(sql, "hone_skates")
     ? withdrawSkates(sql, from, personId, discordId)
     : [];
