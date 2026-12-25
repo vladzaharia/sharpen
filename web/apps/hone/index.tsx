@@ -229,14 +229,16 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   // The addendum is a read of its own: it does not wait for the team’s page.
   if (page === "privacy")
     return (
-      <Suspense fallback={<Pending page />}>
-        <Privacy
-          guild={guild}
-          staff={staff}
-          csrf={query.data?.csrf}
-          onBack={back}
-        />
-      </Suspense>
+      <div className="hone-root">
+        <Suspense fallback={<Pending page />}>
+          <Privacy
+            guild={guild}
+            staff={staff}
+            csrf={query.data?.csrf}
+            onBack={back}
+          />
+        </Suspense>
+      </div>
     );
   if (query.error && !kept) {
     if (findings)
