@@ -409,6 +409,16 @@
   .hone-run__lines .hone-run__tiles button {
     min-block-size: 52px;
   }
+  .hone-run--routine .segmented {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+  .hone-run--routine .segmented > * {
+    min-inline-size: 48px;
+  }
+  .hone-run--routine .hone-run__form {
+    margin-block-start: 16px;
+  }
   .hone-run__named {
     display: grid;
     justify-items: start;
@@ -428,6 +438,9 @@
   }
 
   /* Done. */
+  .hone-run--done .hone-run__over > p {
+    margin-block-end: 20px;
+  }
   .hone-run--done .hone-run__over {
     justify-items: center;
     text-align: center;
@@ -450,9 +463,6 @@
     .hone-run__field:has(.hone-run__open) > .hone-run__top {
       grid-area: top;
     }
-    .hone-run__field .hone-run__deck > h2 {
-      margin-block-start: 28px;
-    }
     .hone-run__field > .hone-run__open {
       display: contents;
     }
@@ -462,6 +472,7 @@
     }
     .hone-run__field .hone-run__open .hone-run__deck {
       grid-area: deck;
+      padding-block-start: 48px;
     }
     .hone-run__field > .hone-run__strip {
       grid-area: strip;
