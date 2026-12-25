@@ -282,13 +282,10 @@ it("keeps no place of a player who asked to be forgotten", () =>
         { personId: "t-b", slot: "P1LD" },
       ]),
     );
-    // Also one whose sweater was disputed, and a goalie.
+    // A skater and a goalie.
     sql.exec(
       `INSERT INTO lineup_excluded(person_id,at)
        SELECT DISTINCT person_id,1 FROM hone_numbers WHERE job='game' AND number IN (85,99)`,
-    );
-    sql.exec(
-      "UPDATE hone_numbers SET disputed=1 WHERE job='game' AND number=85",
     );
     sql.exec("DELETE FROM hone_clips");
     deliver(sql, "game", clips);
@@ -298,6 +295,13 @@ it("keeps no place of a player who asked to be forgotten", () =>
       "press2 home game 0 unknown",
       "steer home game 0 goalie",
     ]);
+    // A clip with a disputed sweater is not kept at all.
+    sql.exec(
+      "UPDATE hone_numbers SET disputed=1 WHERE job='game' AND number=85",
+    );
+    sql.exec("DELETE FROM hone_clips");
+    deliver(sql, "game", clips);
+    expect(places(sql)).toEqual([]);
   }));
 
 it("keeps the pictures of a clip only when they fit it", () =>
