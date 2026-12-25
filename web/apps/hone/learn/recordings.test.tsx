@@ -925,6 +925,7 @@ describe("Findings and coaching from team film", () => {
     const board = '<span class="hone-drills__still"';
     // Two habits, and the one time the chosen habit came up.
     expect(screen.split(`<span class="hf-still">${board}`)).toHaveLength(4);
+    expect(screen).toMatch(/class="list-row__fact"[^>]*>[^<]*\d+ of \d+/);
     expect(screen).toMatch(
       /class="list-row__lead"><span class="hf-still"><span class="hone-drills__still"/,
     );

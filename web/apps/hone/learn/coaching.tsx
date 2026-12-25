@@ -235,7 +235,7 @@ function EveryTime({
       {games.length > 0 && (
         <RowList
           label="Every time"
-          cells={{ lead: !!(card || drill), last: true }}
+          cells={{ lead: !!(card || drill), fact: true, last: true }}
         >
           {games.map((g) => {
             const seen = card && moments(data, card, g.id)[0];
