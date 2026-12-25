@@ -14,6 +14,7 @@ import numpy as np
 
 from vision.end_motion import EndScan
 from vision.media import Image, VisionError, _Clock, _EndFrames, decode, probe
+from vision.shape import Shape
 
 
 def _tick(n: int, hz: int) -> int:
@@ -104,7 +105,7 @@ class EndCropTests(unittest.TestCase):
             raw = {"angle": "rink", "offset": offset, "path": str(path)}
             src = probe(0, raw, panorama=True)
             self.assertEqual(src.time_base, Fraction(1, hz))
-            self.assertEqual((src.panorama, src.fps), ((3840, 1920), 30))
+            self.assertEqual((src.panorama, src.fps), (Shape((3840, 1920)), 30))
             src.restrict(offset, 1)
             src.skip_opening_frame = skip
             src.end_scan = scan

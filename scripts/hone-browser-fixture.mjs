@@ -10,6 +10,7 @@ import { game, people, slots } from "./gameday-fixture.mjs";
 import { drawn } from "./hone-drawn-fixture.mjs";
 import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { filmPractice, focusChange } from "./hone-learning-fixture.mjs";
+import { honePrivacy } from "./hone-privacy-fixture.mjs";
 import {
   gameId,
   outlet,
@@ -361,9 +362,15 @@ function save(data, body, staff) {
   const change = body.change;
   if (staff)
     assert.ok(
-      ["build", "edit", "favorite", "copy", "share", "unshare"].includes(
-        change.op,
-      ),
+      [
+        "build",
+        "edit",
+        "favorite",
+        "copy",
+        "note",
+        "share",
+        "unshare",
+      ].includes(change.op),
     );
   switch (change.op) {
     case "position":
@@ -431,8 +438,13 @@ function save(data, body, staff) {
         }),
       };
       break;
+    case "note":
+      assert.ok(practice.plan);
+      practice.plan = { ...practice.plan, note: change.note.trim() };
+      break;
     case "edit":
       practice.plan = {
+        ...(practice.plan?.note && { note: practice.plan.note }),
         ...change.setup,
         drills: change.drills,
         participants: skaters(practice, change.participants),
@@ -1239,6 +1251,9 @@ export async function mockHone(
     if (!/^\/api\/[^/]+\/hone(?:\/|$)/.test(pathname)) return route.fallback();
     try {
       assert.equal(searchParams.get("guild"), guildId);
+      // The text belongs to the person, so its read names no team.
+      if (pathname === `${base}/privacy`)
+        return route.fulfill({ json: honePrivacy });
       if (starter && staff && pathname === `${base}/video`) {
         const meters = { downloads: 0, downloadMinutes: 0, footageMinutes: 0 };
         return route.fulfill({

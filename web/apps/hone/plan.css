@@ -497,7 +497,7 @@
     gap: 8px;
   }
   /* The sign stands as tall as the drawn ones beside it. */
-  .ui-actions-row__item > .hone-mark__plus {
+  .hone-plan .ui-actions-row__item > .hone-mark__plus {
     justify-content: center;
     margin-block: calc((22px - var(--mark) * (1 + 2 * var(--plus-room))) / 2);
   }
@@ -521,5 +521,13 @@
       animation: none;
       transition: none;
     }
+  }
+}
+
+@layer components {
+  .hone-plan__note {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
   }
 }

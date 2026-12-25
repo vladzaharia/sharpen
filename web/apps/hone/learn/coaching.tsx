@@ -637,7 +637,7 @@ export function FirstDrill({
       }
     >
       {page.choices}
-      <div className="hl-step" key={card.step.id}>
+      <div className="hone-step" key={card.step.id}>
         <StepTwin card={card} go={go} />
         <StepWords card={card} cap={wide ? 0.08 : 0.105} />
         <StepActs card={card} go={go} busy={busy} />

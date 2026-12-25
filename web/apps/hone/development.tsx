@@ -62,7 +62,7 @@ export function SkillPlan({
       }
     >
       <FilmStyles href={workouts} />
-      <div className="hl-step" key={card.step.id}>
+      <div className="hone-step" key={card.step.id}>
         <StepTwin
           card={card}
           go={go}

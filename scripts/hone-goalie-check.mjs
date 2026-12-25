@@ -32,8 +32,8 @@ export function checkGoalie(capture) {
     const add = button("Upload goalie clip");
     const id = staff ? "rally" : "stride";
     // The step on the page, and the list to pick another from.
-    const skill = page.locator(".hl-step__cue");
-    const skills = page.locator(".hl-steps");
+    const skill = page.locator(".hone-step__cue");
+    const skills = page.locator(".hone-step__list");
     // The skill plan stands behind the home's drill library.
     const skillPlan = async () => {
       await visitHone(page, "Overview");
@@ -86,7 +86,7 @@ export function checkGoalie(capture) {
       await capture(t, "start-goalie");
       const title = (
         await page
-          .locator(".hl-step__line > span:first-child")
+          .locator(".hone-step__line > span:first-child")
           .first()
           .textContent()
       )?.trim();
@@ -189,6 +189,7 @@ export function checkGoalie(capture) {
       await page
         .getByRole("option", { name: person.name, exact: true })
         .click();
+      await page.getByRole("button", { name: /^Away.*Change colors$/ }).click();
       const colors = page.getByRole("group", { name: /^Away/ });
       await colors
         .getByRole("textbox", { name: "Primary", exact: true })
@@ -196,6 +197,8 @@ export function checkGoalie(capture) {
       await colors
         .getByRole("textbox", { name: "Secondary", exact: true })
         .fill("#ffffff");
+      await button("Save").click();
+      await colors.waitFor({ state: "hidden" });
       await page.getByRole("checkbox", { name: /Confirm sides/ }).check();
     } else {
       assert.equal(await target.count(), 0);

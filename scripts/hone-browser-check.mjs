@@ -506,7 +506,7 @@ async function enter(t, options, traffic) {
     const action = lead
       .locator(".hone-home__duo .button")
       .or(lead.getByRole("button", { name: "Play", exact: true }))
-      .or(lead.locator(".hl-step__go .button").first())
+      .or(lead.locator(".hone-step__go .button").first())
       .last();
     const box = await action.boundingBox();
     const bar = await page.locator(".shell-bar").boundingBox();

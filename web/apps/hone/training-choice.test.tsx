@@ -29,6 +29,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useSearch: () => ({}),
   Link: () => null,
 }));
+vi.mock("./privacy-ways", () => ({ PrivacyFoot: () => null }));
 vi.mock("./hub/home.css?url", () => ({ default: "/home.css" }));
 vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("./film/gap.css?url", () => ({ default: "/gap.css" }));

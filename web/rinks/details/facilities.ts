@@ -416,12 +416,12 @@ const everettIce: Facilities = {
   access: [
     [
       "Step-free access",
-      "The Broadway entrance has stairs. Call the skate counter to arrange step-free access. The arena lists accessible spaces near Wall and Lombard and on Oakes.",
+      "The Broadway entrance has stairs. Call the skate counter to arrange step-free access. Accessible parking is near Wall and Lombard and on Oakes.",
       link("Arena access", everett.access),
     ],
     [
       "Changing",
-      "The youth club describes showers and washrooms in team rooms. Check keys and changing access with staff.",
+      "Team rooms have showers and washrooms. Check keys and changing access with staff.",
     ],
   ],
   hours: [

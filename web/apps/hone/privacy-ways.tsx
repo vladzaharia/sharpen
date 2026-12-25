@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
+import { useState } from "react";
 import { Button } from "../../../packages/ui/src";
 import { HONE_PRIVACY, HONE_PRIVACY_CHANGED, PRIVACY } from "../../../src/copy";
 import { playerPaths } from "../../routes";
@@ -42,6 +43,19 @@ export function PrivacyFoot({
   );
 }
 
+/** Whether it is known if Settings has this row, so that it is drawn with the others. Once known
+ * it stays so: a refusal that is asked for again takes no row away. */
+export function usePrivacyKnown(guild: string, staff: boolean, asks: boolean) {
+  const [known, setKnown] = useState(false);
+  const { isPending, isPaused, failureCount } = useQuery({
+    ...privacyQuery(guild, staff),
+    enabled: asks,
+  });
+  if (!known && asks && (!isPending || isPaused || failureCount > 0))
+    setKnown(true);
+  return known || !asks;
+}
+
 /** The row of Settings, in Stride and in Rally. */
 export function PrivacyRow({
   guild,
@@ -50,7 +64,11 @@ export function PrivacyRow({
   guild: string;
   staff: boolean;
 }) {
-  const { data } = useQuery(privacyQuery(guild, staff));
+  // `usePrivacyKnown` has asked: a refusal is not asked for again.
+  const { data } = useQuery({
+    ...privacyQuery(guild, staff),
+    retryOnMount: false,
+  });
   const current = useSearch({ strict: false });
   if (!data) return null;
   return (

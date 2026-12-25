@@ -24,7 +24,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
 import { tripsSide } from "../device/preference";
 import { Credits, useCreditsKnown, useCreditTeams } from "../hone/credits";
-import { PrivacyRow } from "../hone/privacy-ways";
+import { PrivacyRow, usePrivacyKnown } from "../hone/privacy-ways";
 import { PageSheet } from "../page-actions";
 import { meQuery } from "../player/api";
 import { levelName, Reminders, SubRequests } from "../player/preferences";
@@ -90,6 +90,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
     (asked === "blocked" && !inTeam) ||
     (own && !!read.data && !mine);
   const name = isPanel(asked) && !none ? asked : "settings";
+  const privacyKnown = usePrivacyKnown(guild, true, name === "settings");
   const onBack = useBackToSettings(name);
   const key = `${guild}:${mine?.personId}`;
   return (
@@ -131,7 +132,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
             error={read.error ?? new Error("Settings unavailable offline.")}
             retry={() => void read.refetch()}
           />
-        ) : !known || !settled || own ? (
+        ) : !known || !settled || !privacyKnown || own ? (
           <Pending />
         ) : (
           <SettingsList>
