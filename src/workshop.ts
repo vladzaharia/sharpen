@@ -200,6 +200,7 @@ import {
   recordPage,
   recordSummary,
   removedServers,
+  serverNames,
   stopDeletion,
   unchangedServers,
 } from "./core/platform";
@@ -1656,9 +1657,14 @@ export class Workshop extends DurableObject<Env> {
     const hold = this.ctx.storage.kv.get<DepartureHold>(DEPARTURE_HOLD);
     return {
       ...listServers(this.ctx.storage, after),
-      // The number only; nothing once an operator has answered.
+      // Nothing once an operator has answered.
       held:
-        hold && !hold.yes ? { gen: hold.gen, missing: hold.ids.length } : null,
+        hold && !hold.yes
+          ? {
+              gen: hold.gen,
+              missing: serverNames(this.ctx.storage, hold.ids),
+            }
+          : null,
     };
   }
   /** Directory side: one server, or null for an id the directory does not know. */

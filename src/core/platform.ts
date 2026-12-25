@@ -374,6 +374,22 @@ const asServer = (row: ServerRow): PlatformServer => ({
   summary: row.summary ? cleanSummary(JSON.parse(row.summary)) : null,
 });
 
+/** The names of these servers, in the order of the names; the id where none is kept. */
+export function serverNames(
+  storage: DurableObjectStorage,
+  ids: readonly string[],
+) {
+  return storage.sql
+    .exec<{ name: string }>(
+      `SELECT COALESCE(server.name, listed.value) AS name FROM json_each(?) listed
+       LEFT JOIN platform_servers server ON server.guild_id = listed.value
+       ORDER BY name COLLATE NOCASE`,
+      JSON.stringify(ids),
+    )
+    .toArray()
+    .map(({ name }) => name);
+}
+
 /** How many servers one page of the list holds. */
 export const SERVER_PAGE = 200;
 

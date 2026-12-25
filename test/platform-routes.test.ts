@@ -1244,7 +1244,7 @@ describe("saying that missing servers are really gone", () => {
     const headers = await asOperator();
     const listed = await get("/api/platform/servers", headers);
     expect(await listed.json()).toMatchObject({
-      held: { gen: 4, missing: 2 },
+      held: { gen: 4, missing: ["Harbor Hockey", "North Shore"] },
     });
     const other = await cookie(admin);
     expect((await post("/api/platform/gone", other, { gen: 4 })).status).toBe(

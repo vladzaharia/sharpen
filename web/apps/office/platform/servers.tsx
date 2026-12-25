@@ -52,7 +52,7 @@ type Servers = {
   servers: PlatformServer[];
   next: string | null;
   /** Servers the last pass of Discord's list could not account for. */
-  held?: { gen: number; missing: number } | null;
+  held?: { gen: number; missing: string[] } | null;
 };
 type Detail = {
   csrf: string;
@@ -408,24 +408,53 @@ function Missing({
   csrf: string;
 }) {
   const client = useQueryClient();
+  const [asked, setAsked] = useState(false);
   const confirm = useMutation({
     mutationFn: () =>
       post<unknown>("/api/platform/gone", "", csrf, { gen: held.gen }),
     onError: (error) => toast(error.message, "error", "platform:gone"),
-    onSettled: () => client.invalidateQueries({ queryKey: ["platform"] }),
+    onSettled: () => {
+      setAsked(false);
+      return client.invalidateQueries({ queryKey: ["platform"] });
+    },
   });
+  const count = counted(held.missing.length, "server");
   return (
-    <ul className="platform-faults">
-      <Fault
-        tone="warning"
-        name={`${counted(held.missing, "server")} missing from Discord`}
-        action={
-          <Button disabled={confirm.isPending} onClick={() => confirm.mutate()}>
-            Count as gone
-          </Button>
-        }
-      />
-    </ul>
+    <>
+      <ul className="platform-faults">
+        <Fault
+          tone="warning"
+          name={`${count} missing from Discord`}
+          since={named.format(held.missing)}
+          action={
+            <Button disabled={confirm.isPending} onClick={() => setAsked(true)}>
+              Count as gone
+            </Button>
+          }
+        />
+      </ul>
+      {asked && (
+        <ConfirmDialog
+          title={`Count ${count} as gone?`}
+          confirm="Count as gone"
+          tone="danger"
+          busy={confirm.isPending}
+          onConfirm={() => confirm.mutate()}
+          onClose={() => setAsked(false)}
+        >
+          <ul className="platform-missing">
+            {held.missing.map((name, index) => (
+              // Two servers may share a name, and the list does not change while asked.
+              // biome-ignore lint/suspicious/noArrayIndexKey: the order is the key
+              <li key={index}>
+                <bdi>{name}</bdi>
+              </li>
+            ))}
+          </ul>
+          <p>Their records are deleted after 90 days.</p>
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 
