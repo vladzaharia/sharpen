@@ -96,6 +96,8 @@ export function useJoinAsks(guild: string, team?: string, enabled = true) {
   }
   return {
     rows,
+    /** The first answer is still on its way: what stands around it waits. */
+    loading: read.isLoading,
     /** How a row ended, in words, or nothing while it is open. */
     said: (id: string) => {
       const state = ended[id]?.state;

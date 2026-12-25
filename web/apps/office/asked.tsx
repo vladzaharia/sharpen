@@ -10,18 +10,17 @@ import {
 } from "../../../src/copy";
 import { Styles } from "../../shell/styles";
 import { Button, SelectField } from "../../ui";
-import { askedWhen, useJoinAsks } from "../join-requests";
+import { askedWhen, type useJoinAsks } from "../join-requests";
 import css from "./asked.css?url";
 
 /** The requests to join, over the list of people. Only a manager sees them. */
 export function AskedToJoin({
-  guild,
+  asks,
   timeZone,
 }: {
-  guild: string;
+  asks: ReturnType<typeof useJoinAsks>;
   timeZone: string;
 }) {
-  const asks = useJoinAsks(guild);
   const [names, setNames] = useState<Record<string, string>>({});
   if (!asks.rows.length) return null;
   return (

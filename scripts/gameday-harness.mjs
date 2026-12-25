@@ -936,6 +936,8 @@ export async function open(
         json: { csrf: server.csrf, ...server.goalsHeld },
       });
     }
+    if (path === "/api/gameday/bench/joins")
+      return route.fulfill({ json: { requests: [], csrf: "csrf" } });
     if (path === "/api/gameday/bench/goals") {
       const payload = route.request().postDataJSON();
       benchWrites.push(payload);

@@ -62,7 +62,8 @@ export default function Players({ team, guild, today }: ViewProps) {
         </div>
       </RosterFrame>
     );
-  if (!read.data)
+  // The line says how many asked, and on a phone the page starts below it.
+  if (!read.data || asks.loading)
     return (
       <RosterFrame title={title} paint={list.hero}>
         <div className="stride-season__none">
