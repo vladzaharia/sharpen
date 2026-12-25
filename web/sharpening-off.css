@@ -1,0 +1,36 @@
+@layer components {
+  .sharpening-off {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 24px;
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 720px;
+    min-block-size: 70svh;
+    margin-inline: auto;
+    padding-block: 32px 16px;
+  }
+  .sharpening-off__art {
+    align-self: center;
+    justify-self: center;
+    inline-size: min(100%, 320px);
+    opacity: 0.3;
+  }
+  .sharpening-off__art > svg {
+    display: block;
+    inline-size: 100%;
+  }
+  /* The stall's floor belongs to My skates. */
+  .sharpening-off__art > .stride-skates-rest__floor {
+    display: none;
+  }
+  .sharpening-off__actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 10px;
+  }
+  .sharpening-off__actions > .button {
+    justify-content: center;
+  }
+}

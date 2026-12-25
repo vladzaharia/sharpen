@@ -9,6 +9,7 @@ import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
 import { teamField } from "../../../parts/season/results";
 import { SeasonPick } from "../../../parts/season/top";
+import { useTop } from "../../../shell/stage";
 import { Pending } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { scopedSearch } from "../../../workspace";
@@ -16,7 +17,6 @@ import { gamesQuery } from "../../player/api";
 import { gamesParams, keptResults } from "../../player/game-search";
 import { calendarLink } from "../calendar-search";
 import { readFailure, retryRead } from "../data";
-import { useFieldTop } from "../field-top";
 import { useOnline, type ViewProps } from "../gameday";
 import { privateGameUnavailable } from "../ops";
 import { ALL_SEASONS, rallySeasonLinks, useSeasonTabs } from "../season-tabs";
@@ -93,7 +93,7 @@ export default function Season({ team, guild }: ViewProps) {
   const tabs = useSeasonTabs(segment);
   const past = !!season && !!current && season !== current.id;
   const field = bare ? "steel" : fieldOf(team);
-  useFieldTop(field);
+  useTop(field);
   const failure = (read: typeof games, words: string) => {
     if (!read.error && (!read.isPaused || read.data)) return null;
     // The server's own word stays when it says who may read.

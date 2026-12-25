@@ -12,10 +12,10 @@ import { KnownFrom } from "../../parts/known-from";
 import { SeasonNone } from "../../parts/season/season-none";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
+import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import season from "../player/season.css?url";
 import { plural } from "../player/shared";
-import { useFieldTop } from "./field-top";
 import {
   countsLine,
   firstName,
@@ -54,7 +54,7 @@ export function RosterFrame({
   children: ReactNode;
 }) {
   const { pane } = useFrame();
-  useFieldTop(paint);
+  useTop(paint);
   return (
     <>
       <Styles href={season} />

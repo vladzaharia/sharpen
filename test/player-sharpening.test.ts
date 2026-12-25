@@ -191,6 +191,30 @@ describe("player sharpening read", () => {
     expect((await read(me)).appearances).toBeUndefined();
   });
 
+  it("shows the signed-in player the stickers on their own pairs only", async () => {
+    const me = await player();
+    const other = await player();
+    const bare = await player();
+    await inServer((sql) => {
+      for (const [code, label, who, revoked] of [
+        ["AAAAAAAAAAAA", "Skates", me, null],
+        ["BBBBBBBBBBBB", "Old pair", me, 1],
+        ["CCCCCCCCCCCC", "Spares", other, null],
+      ] as const)
+        sql.exec(
+          "INSERT INTO skate_labels (code, id, label, profile_id, created_at, batch_id, revoked_at) VALUES (?, ?, ?, ?, 1, 'b1', ?)",
+          code,
+          code,
+          label,
+          who.id,
+          revoked,
+        );
+    });
+    expect((await read(me)).stickers).toEqual(["Skates"]);
+    expect((await read(other)).stickers).toEqual(["Spares"]);
+    expect((await read(bare)).stickers).toEqual([]);
+  });
+
   it("identifies two sharpened pairs separately from the number of passes", async () => {
     const me = await player();
     await inServer((sql) => {

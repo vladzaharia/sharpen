@@ -54,6 +54,8 @@ export function BookFrame({
 }) {
   const { pane } = useFrame();
   const field = useId();
+  // A special theme dresses the app's own paint, and the header over it with it.
+  const dress = paint === "accent";
   // With no number to show, the topics are the page itself.
   const side = pane && view !== "topics";
   // The topics already stand beside the book.
@@ -68,6 +70,7 @@ export function BookFrame({
         <div
           className="stride-season__over parts-rulebook__over"
           {...paintProps(paint)}
+          data-dress={dress ? "flush" : undefined}
         >
           <search className="parts-rulebook__find">
             <Search aria-hidden />
@@ -130,7 +133,11 @@ export function BookFrame({
           </div>
         </div>
         {children && (
-          <div className="stride-season__hero" {...paintProps(paint)}>
+          <div
+            className="stride-season__hero"
+            {...paintProps(paint)}
+            data-dress={dress ? "" : undefined}
+          >
             {children}
           </div>
         )}
