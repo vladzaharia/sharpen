@@ -1,5 +1,5 @@
 import type { Paint } from "../../../../packages/ui/src/paint";
-import { NO_GOALIE, OPPONENT_FALLBACK } from "../../../../src/copy";
+import { OPPONENT_FALLBACK } from "../../../../src/copy";
 import { dayWord } from "../../../../src/core/game-clock";
 import type { Hero, PlayerGameRow } from "../api";
 import { clock, dayKey, myLineWords, plural, weekdayLong } from "../shared";
@@ -55,20 +55,7 @@ export function askWords(
   return { name: `${nameOf(game)}, in or out?`, fact: day };
 }
 
-export function whoWords(counts: Hero["counts"], open = false) {
-  if (!counts) return null;
-  const { skaters, goalies } = counts;
-  return [
-    plural(skaters.in, "skater"),
-    goalies.in
-      ? plural(goalies.in, "goalie")
-      : open
-        ? NO_GOALIE.toLowerCase()
-        : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
+export { benchWords as whoWords } from "../game/who-words";
 
 /** Whether nobody stands in the net of a game that is still ahead. */
 export const openNet = ({ counts, lineup }: Hero) =>
