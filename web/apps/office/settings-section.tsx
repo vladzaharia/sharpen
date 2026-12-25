@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { Empty, Pending } from "../../../packages/ui/src";
 import { SETTING_GROUP_NAMES } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
@@ -10,11 +11,13 @@ import {
 import { ownOf, type PageData } from "../../settings/data";
 import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
-import { SettingsForm } from "./form";
+import { type FormPart, SettingsForm } from "./form";
 import type { GroupView } from "./form-rows";
+import { LineupDefaults } from "./messages";
 import type { Entry } from "./settings-index";
 import { areaPicture } from "./settings-sections/area-map";
 import mapCss from "./settings-sections/area-map.css?url";
+import { BookingPanel } from "./settings-sections/booking-panel";
 import { LeagueComes, LeagueList } from "./settings-sections/league";
 import leagueCss from "./settings-sections/league.css?url";
 import { leagueSourcesQuery } from "./settings-sections/league-data";
@@ -27,7 +30,6 @@ import {
 import { sectionPicture } from "./settings-sections/pictures";
 import { ringsPicture, useRings } from "./settings-sections/rings";
 import ringsCss from "./settings-sections/rings.css?url";
-import { ServicePanel } from "./settings-sections/service-panel";
 import { benchPicture, useNextBench } from "./settings-sections/team-defaults";
 import benchCss from "./settings-sections/team-defaults.css?url";
 import { Read } from "./states";
@@ -137,57 +139,68 @@ export function SectionContent({
         return [group(visible)];
     }
   };
+  // Team defaults holds the server's lineup values too, saved by the same bar.
+  const withLineup = (form: (more?: FormPart) => ReactNode) =>
+    defaults && data.scope === "manager" && data.messageDefaults ? (
+      <LineupDefaults data={{ ...data, messageDefaults: data.messageDefaults }}>
+        {form}
+      </LineupDefaults>
+    ) : (
+      form()
+    );
   const noArea = ice && part === "posts" && !ownOf(data)[section]?.area;
   return (
     <>
       {sheet && <Styles href={sheet} />}
       {noArea && <NoArea />}
-      <SettingsForm
-        data={data}
-        section={SECTION_REGISTRY[section]}
-        title={label}
-        withPool={
-          part === "equipment" &&
-          data.scope === "manager" &&
-          !data.equipment.exclusive
-        }
-        groups={groups()}
-        picture={(values) =>
-          league
-            ? values.fetchScope === undefined
-              ? undefined
-              : {
-                  title: "Comes from the league",
-                  body: <LeagueComes level={String(values.fetchScope)} />,
-                  last: true,
-                }
-            : // The form never waits for its picture: only the picture's place is held.
-              nextWaits
-              ? // No words until the game is known: its title names the day and the team.
-                { title: "\u00a0", body: <Pending />, last: true }
-              : ringsWait
-                ? { title: "Rings", body: <Pending />, last: true }
-                : defaults
-                  ? benchPicture(bench ?? undefined, data, values)
-                  : equipment
-                    ? ringsPicture(stock, values)
-                    : ice && part === "rinks"
-                      ? areaPicture(data, values)
-                      : sectionPicture(data, values)
-        }
-      >
-        {league && (
-          <Read what="leagues" query={sources}>
-            {(items) => (
-              <LeagueList
-                key={String(data.paused)}
-                data={items}
-                paused={data.paused}
-              />
-            )}
-          </Read>
-        )}
-      </SettingsForm>
+      {withLineup((more) => (
+        <SettingsForm
+          more={more}
+          data={data}
+          section={SECTION_REGISTRY[section]}
+          title={label}
+          withPool={
+            part === "equipment" &&
+            data.scope === "manager" &&
+            !data.equipment.exclusive
+          }
+          groups={groups()}
+          picture={(values) =>
+            league
+              ? values.fetchScope === undefined
+                ? undefined
+                : {
+                    title: "Comes from the league",
+                    body: <LeagueComes level={String(values.fetchScope)} />,
+                  }
+              : // The form never waits for its picture: only the picture's place is held.
+                nextWaits
+                ? // No words until the game is known: its title names the day and the team.
+                  { title: "\u00a0", body: <Pending /> }
+                : ringsWait
+                  ? { title: "Rings", body: <Pending /> }
+                  : defaults
+                    ? benchPicture(bench ?? undefined, data, values)
+                    : equipment
+                      ? ringsPicture(stock, values)
+                      : ice && part === "rinks"
+                        ? areaPicture(data, values)
+                        : sectionPicture(data, values)
+          }
+        >
+          {league && (
+            <Read what="leagues" query={sources}>
+              {(items) => (
+                <LeagueList
+                  key={String(data.paused)}
+                  data={items}
+                  paused={data.paused}
+                />
+              )}
+            </Read>
+          )}
+        </SettingsForm>
+      ))}
       {part === "messages" &&
         data.scope === "manager" &&
         !data.messageDefaults && (
@@ -196,7 +209,7 @@ export function SectionContent({
       {section === "sharpening" && part === "posts" && (
         <div className="settings-main">
           <SessionLinks data={data} />
-          <ServicePanel key={String(data.paused)} data={data} />
+          <BookingPanel key={String(data.paused)} data={data} />
         </div>
       )}
       {section === "channels" &&

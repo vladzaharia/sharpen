@@ -43,7 +43,13 @@ const names = (who: typeof member, available = capabilities) => {
 };
 const path = (item: NavItem) =>
   item.section ? `/settings/${item.section}` : item.to;
-const server = ["Settings", "Sync history", "Roles", "Channels", "Time zone"];
+const server = [
+  "Settings",
+  "Sync history",
+  "Roles",
+  "Channels",
+  "Time zone and quiet hours",
+];
 const teams = [
   "People",
   "Teams",
@@ -293,7 +299,7 @@ describe("current destination", () => {
       "League and rinks",
     );
     expect(current("/settings/channels")).toBe("Channels");
-    expect(current("/settings/time")).toBe("Time zone");
+    expect(current("/settings/time")).toBe("Time zone and quiet hours");
     for (const path of ["/settings/channels", "/settings/time"]) {
       expect(
         currentDestination(officeNavigation(operator), path, {})?.label,

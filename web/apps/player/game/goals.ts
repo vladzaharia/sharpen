@@ -11,7 +11,10 @@ export type GoalStep = When & {
 };
 
 /** Both teams' goals as they fell. Without theirs, ours alone. */
-export function goalSteps({ goalRows = [], against = [] }: Played): GoalStep[] {
+export function goalSteps({
+  goalRows = [],
+  against = [],
+}: Pick<Played, "goalRows" | "against">): GoalStep[] {
   const steps: GoalStep[] = [];
   let them = 0;
   for (let us = 0; us <= goalRows.length; us++) {

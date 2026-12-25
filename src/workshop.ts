@@ -4304,6 +4304,7 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
       this.settings().timeZone,
       this.gamedayLinks(),
+      (teamId) => !!teamPostChannel({ storage: this.ctx.storage }, teamId),
     );
   }
   async teamGames(actor: Actor, filter: GameFilter) {
@@ -10567,6 +10568,7 @@ export class Workshop extends DurableObject<Env> {
     const health: Record<string, string> = {};
     const roles: Record<string, string> = {};
     const destinations: Record<string, string> = {};
+    const lacking: Record<string, string[]> = {};
     if (!replay) {
       if (wantsPanel)
         await this.assertPanelPermissions(guildId, String(panelChannel)).catch(
@@ -10585,7 +10587,9 @@ export class Workshop extends DurableObject<Env> {
         // A slot nothing resolves is missing; a set one is as healthy as Discord says.
         const channel = channelOf(resolveChannel(slotCore, slot.id));
         health[slot.id] = channel
-          ? await slotHealth(slotCore, slot.id, undefined, reads)
+          ? await slotHealth(slotCore, slot.id, undefined, reads, (names) => {
+              lacking[slot.id] = names;
+            })
           : "missing";
         if (channel && health[slot.id] === "cant-post")
           destinations[slot.id] = channel;
@@ -10678,6 +10682,7 @@ export class Workshop extends DurableObject<Env> {
         slots: health,
         roles,
         destinations,
+        lacking,
       });
       return { saved: true as const, failed };
     });

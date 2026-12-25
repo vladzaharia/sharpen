@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarClock, CalendarDays, Plus } from "lucide-react";
+import { CalendarClock, CalendarDays } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Button, Group } from "../../../packages/ui/src";
+import { AddButton, Group } from "../../../packages/ui/src";
 import {
   counted,
   MODULE_NAMES,
@@ -253,11 +253,7 @@ export function OfficeWeek() {
           name: session.description || MODULE_NAMES.sharpening,
           under: booked(session),
           open: (
-            <Link
-              to="/events/$eventId"
-              params={{ eventId: session.id }}
-              search={link}
-            />
+            <Link to="/sessions" search={{ ...link, session: session.id }} />
           ),
         })),
     });
@@ -323,35 +319,15 @@ export function OfficeWeek() {
         <Group
           name={UPCOMING}
           action={
-            <>
-              {group.games && (
-                <Link
-                  className="button button--secondary"
-                  to="/games"
-                  search={link}
-                >
-                  All games
-                </Link>
-              )}
-              {group.games && !!games.data?.teams.length && (
-                <Button
-                  disabled={form.isFetching}
-                  onClick={() => setAdding(true)}
-                >
-                  <Plus aria-hidden />
-                  Add
-                </Button>
-              )}
-              {access.sharpening && (
-                <Link
-                  className="button button--secondary"
-                  to="/sessions"
-                  search={link}
-                >
-                  Sessions
-                </Link>
-              )}
-            </>
+            group.games &&
+            !!games.data?.teams.length && (
+              <AddButton
+                disabled={form.isFetching}
+                onClick={() => setAdding(true)}
+              >
+                Add game
+              </AddButton>
+            )
           }
           none={!waiting && !lost && empty ? group.none : undefined}
         >
@@ -368,9 +344,34 @@ export function OfficeWeek() {
             </div>
           ) : (
             !empty && (
-              <Lanes lanes={lanes} today={today} now={now} zone={zone} />
+              <Lanes
+                lanes={lanes.filter((lane) => lane.items.length)}
+                today={today}
+                now={now}
+                zone={zone}
+              />
             )
           )}
+          <p className="office-week__all">
+            {group.games && (
+              <Link
+                className="button button--secondary"
+                to="/games"
+                search={link}
+              >
+                All games
+              </Link>
+            )}
+            {access.sharpening && (
+              <Link
+                className="button button--secondary"
+                to="/sessions"
+                search={link}
+              >
+                Sessions
+              </Link>
+            )}
+          </p>
         </Group>
       )}
       {adding && form.isError && (

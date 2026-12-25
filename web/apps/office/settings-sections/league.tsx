@@ -13,7 +13,6 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import {
   CAL_LINK_FAILED,
-  LEAGUE_EDIT,
   LEAGUE_FIELD,
   LEAGUE_NO_TEAMS,
   LEAGUE_NONE,
@@ -204,7 +203,7 @@ export function LeagueList({
           )?.failure;
           const calendar = item.source === data.linkSource?.id;
           return (
-            <li key={item.id}>
+            <li key={item.id} className="office-league__opens">
               <span className="office-league__sign">
                 <Crest
                   decorative
@@ -231,7 +230,9 @@ export function LeagueList({
                   item.linked && <small>{item.linked}</small>
                 )}
               </span>
-              <Button
+              <button
+                type="button"
+                className="office-league__open"
                 aria-label={leagueEditLabel(item.name)}
                 disabled={paused}
                 onClick={() => {
@@ -239,8 +240,8 @@ export function LeagueList({
                   setOpen(item.id);
                 }}
               >
-                {LEAGUE_EDIT}
-              </Button>
+                <ChevronRight aria-hidden size={18} />
+              </button>
             </li>
           );
         })}

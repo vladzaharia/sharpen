@@ -388,9 +388,9 @@ export async function profileRoute(
         });
       }
       if (url.pathname === "/api/team/suspensions") {
-        const suspended = await workshop.teamSuspensions(auth.actor);
-        if (!suspended) return jsonError("Only a manager can see this.", 403);
-        return Response.json({ suspended, guildId });
+        const page = await workshop.teamSuspensions(auth.actor);
+        if (!page) return jsonError("Only a manager can see this.", 403);
+        return Response.json({ ...page, guildId });
       }
       if (url.pathname === "/api/team/discipline") {
         const view = await workshop.teamDiscipline(auth.actor, team ?? "");

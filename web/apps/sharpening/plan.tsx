@@ -24,6 +24,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -33,7 +34,7 @@ import { ConfirmDialog, DateField, Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
-import { counted } from "../../../src/copy";
+import { ADD_SESSIONS_FROM_FILE, counted } from "../../../src/copy";
 import {
   clock,
   clockOfDay,
@@ -71,6 +72,7 @@ import {
 import { useCurrentPage } from "../../use-current-page";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { OfficePane } from "../office/parts/office-pane";
 import css from "./plan.css?url";
 import {
   dayNames,
@@ -146,7 +148,11 @@ export function Plan({ quiet = false }: { quiet?: boolean }) {
     ? search.view === "import"
     : pathname === grindPaths.import;
   const home = quiet ? "/sessions" : grindPaths.sessions;
-  const title = importing ? "Import schedule" : "Schedule";
+  const title = !importing
+    ? "Schedule"
+    : quiet
+      ? ADD_SESSIONS_FROM_FILE
+      : "Import schedule";
   const { data } = query;
   const refused = accessRefused(query.error);
   const allowed =
@@ -214,13 +220,36 @@ export function Plan({ quiet = false }: { quiet?: boolean }) {
   );
 }
 
+/** The same form beside Front Office's list, for whoever has the list. */
+export function PlanSide({
+  data,
+  importing,
+}: {
+  data: Dashboard;
+  importing: boolean;
+}) {
+  return (
+    <PlanForm
+      beside
+      quiet
+      data={data}
+      importing={importing}
+      receipt={0}
+      onStay={() => {}}
+    />
+  );
+}
+
 function PlanForm({
   data,
   importing,
   receipt,
   onStay,
   quiet,
+  beside = false,
 }: {
+  /** It stands at the side of the list, which asks before it closes. */
+  beside?: boolean;
   quiet: boolean;
   data: Dashboard;
   importing: boolean;
@@ -271,6 +300,7 @@ function PlanForm({
       const to = next.search as { guild?: string; view?: string };
       const from = current.search as { guild?: string; view?: string };
       return (
+        !beside &&
         unsaved &&
         !write.isPending &&
         !scheduled.current &&
@@ -467,6 +497,274 @@ function PlanForm({
         ? `${errors.length} things to fix`
         : errors[0]);
 
+  const name = !importing
+    ? "Schedule"
+    : quiet
+      ? ADD_SESSIONS_FROM_FILE
+      : "Import schedule";
+  const done = !importing ? "Schedule" : quiet ? "Add sessions" : "Import";
+  const blocked =
+    busy || (importing && (!lines?.good.length || lines.bad.length > 0));
+  const formId = useId();
+
+  const fields = (
+    <div className="grind-plan" ref={form}>
+      <Form
+        id={formId}
+        className="grind-plan__form"
+        data-import={importing || undefined}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        {importing && lines ? (
+          <>
+            <div className="grind-plan__paste">
+              <Field label="date | time | name | slots">
+                <textarea
+                  ref={paste}
+                  name="schedule"
+                  rows={7}
+                  value={input.schedule}
+                  spellCheck={false}
+                  placeholder="2027-01-05 | 18:00 | Winter skills | 8"
+                  aria-invalid={lines.bad.length > 0 || undefined}
+                  onChange={(event) =>
+                    update({ schedule: event.currentTarget.value })
+                  }
+                  disabled={busy}
+                />
+              </Field>
+              <FileChoice
+                disabled={busy}
+                onText={(schedule) => update({ schedule })}
+                onRefuse={setRefusal}
+              />
+            </div>
+            <div className="grind-plan__rest">
+              <Post
+                tour={quiet}
+                input={input}
+                update={update}
+                channels={channels}
+                problem={problem}
+                busy={busy}
+              />
+            </div>
+            <div className="grind-plan__dates" data-tour="grind-preview">
+              <Lines
+                good={lines.good}
+                bad={lines.bad}
+                zone={zone}
+                onFix={(line) => fix(line)}
+                onRemove={(line) =>
+                  update({ schedule: withoutLine(input.schedule, line) })
+                }
+                busy={busy}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <Field
+              label="Name players see"
+              className="grind-plan__name"
+              error={problem("description")}
+            >
+              <input
+                name="description"
+                maxLength={200}
+                value={input.description}
+                autoComplete="off"
+                aria-required
+                disabled={busy}
+                onChange={(event) =>
+                  update({ description: event.currentTarget.value })
+                }
+              />
+            </Field>
+            <Calendar
+              zone={zone}
+              now={now}
+              value={dated ? input.date : ""}
+              lit={(to) => litDays(input, repeat, zone, to)}
+              sessions={data.sessions}
+              onPick={pick}
+            />
+            <div className="grind-plan__rest" data-tour="grind-dates">
+              <div
+                className="grind-plan__two"
+                data-tour={quiet ? "office-schedule-date" : undefined}
+              >
+                <WhenFields
+                  date={input.date}
+                  time={input.time}
+                  zone={zone}
+                  onDate={pick}
+                  onTime={(time) => update({ time })}
+                  errors={{ date: problem("date"), time: problem("time") }}
+                  disabled={busy}
+                />
+              </div>
+              <div data-tour={quiet ? "office-schedule-slots" : undefined}>
+                <Count
+                  label="Slots"
+                  name="slots"
+                  value={input.slots}
+                  onChange={(value) => update({ slots: value })}
+                  min={1}
+                  max={settings.maxSlots}
+                  after={
+                    read?.plan?.dates[0]?.endsAt &&
+                    `Ends ${clock(read.plan.dates[0].endsAt, zone)}`
+                  }
+                  disabled={busy}
+                  error={problem("slots")}
+                />
+              </div>
+              <Rhythm
+                titled={quiet}
+                form={repeat}
+                date={dated ? input.date : ""}
+                onChange={(next) => {
+                  setRepeat((old) => ({ ...old, ...next }));
+                  setRefusal("");
+                }}
+                problem={problem}
+                busy={busy}
+              />
+              <h2>Post</h2>
+              <Post
+                tour={quiet}
+                input={input}
+                update={update}
+                channels={channels}
+                problem={problem}
+                busy={busy}
+              />
+              <details
+                className="grind-plan__fold"
+                open={priority}
+                onToggle={(event) => setPriority(event.currentTarget.open)}
+              >
+                <summary>
+                  <ChevronRight size={20} aria-hidden />
+                  Priority booking
+                </summary>
+                <div className="grind-plan__two">
+                  <Field label="Books first" error={problem("priorityRoleId")}>
+                    <Options
+                      name="priorityRoleId"
+                      value={input.priorityRoleId}
+                      onChange={(event) =>
+                        update({
+                          priorityRoleId: event.currentTarget.value,
+                        })
+                      }
+                      options={[{ id: "", name: "Nobody" }, ...roles]}
+                      disabled={busy}
+                    />
+                  </Field>
+                  <Field
+                    label={`Opens to everyone ${zoneLabel(zone, isDay(input.publicAt.slice(0, 10)) ? input.publicAt.slice(0, 10) : undefined)}`}
+                    error={problem("publicAt")}
+                  >
+                    <input
+                      type="datetime-local"
+                      name="publicAt"
+                      value={input.publicAt}
+                      onChange={(event) =>
+                        update({ publicAt: event.currentTarget.value })
+                      }
+                      disabled={busy}
+                    />
+                  </Field>
+                </div>
+              </details>
+            </div>
+            <div className="grind-plan__dates" data-tour="grind-preview">
+              {read?.plan && (
+                <Dates
+                  dates={read.plan.dates}
+                  form={repeat}
+                  total={total}
+                  zone={zone}
+                  now={now}
+                  close={settings.bookingCloseMinutes}
+                  sessions={data.sessions}
+                  rack={quiet && shelf}
+                />
+              )}
+            </div>
+          </>
+        )}
+        {!beside && (
+          <div className="grind-plan__foot" data-wrong={!!wrong || undefined}>
+            {wrong ? (
+              <p role="alert">
+                <CircleAlert size={18} aria-hidden />
+                {wrong}
+              </p>
+            ) : (
+              <p>{summary}</p>
+            )}
+            <div>
+              {quiet && !data.schedulingOnly ? (
+                <Link
+                  className={buttonClass({ variant: "secondary" })}
+                  to="/sessions"
+                  search={back}
+                >
+                  Cancel
+                </Link>
+              ) : !quiet && data.schedulingOnly ? (
+                <Link
+                  className={buttonClass({ variant: "secondary" })}
+                  {...other}
+                >
+                  {importing ? "Schedule" : "Import"}
+                </Link>
+              ) : null}
+              <Button variant="primary" type="submit" disabled={blocked}>
+                {done}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Form>
+    </div>
+  );
+  if (beside)
+    return (
+      <>
+        <Sheets />
+        <OfficePane
+          title={name}
+          onClose={leave}
+          busy={busy}
+          unsaved={unsaved && !scheduled.current}
+          className="grind-plan__side"
+          refusal={wrong}
+          footer={
+            <>
+              {!wrong && summary && <p>{summary}</p>}
+              <Button
+                variant="primary"
+                type="submit"
+                form={formId}
+                disabled={blocked}
+              >
+                {done}
+              </Button>
+            </>
+          }
+        >
+          {fields}
+        </OfficePane>
+      </>
+    );
+
   return (
     <>
       <Sheets />
@@ -482,7 +780,7 @@ function PlanForm({
       )}
       <Place
         id={importing ? "Import schedule" : "Schedule"}
-        title={importing ? "Import schedule" : "Schedule"}
+        title={name}
         paint={quiet ? "snow" : "accent"}
         low={quiet}
         sign={importing ? <Upload /> : <CalendarPlus />}
@@ -496,7 +794,11 @@ function PlanForm({
               ) : (
                 <Upload size={18} aria-hidden />
               )}
-              {importing ? "Schedule" : "Import"}
+              {importing
+                ? "Schedule"
+                : quiet
+                  ? ADD_SESSIONS_FROM_FILE
+                  : "Import"}
             </Link>
           )
         }
@@ -522,239 +824,7 @@ function PlanForm({
             {counted(receipt, "session")} scheduled
           </p>
         )}
-        <div className="grind-plan" ref={form}>
-          <Form
-            className="grind-plan__form"
-            data-import={importing || undefined}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit();
-            }}
-          >
-            {importing && lines ? (
-              <>
-                <div className="grind-plan__paste">
-                  <Field label="date | time | name | slots">
-                    <textarea
-                      ref={paste}
-                      name="schedule"
-                      rows={7}
-                      value={input.schedule}
-                      spellCheck={false}
-                      placeholder="2027-01-05 | 18:00 | Winter skills | 8"
-                      aria-invalid={lines.bad.length > 0 || undefined}
-                      onChange={(event) =>
-                        update({ schedule: event.currentTarget.value })
-                      }
-                      disabled={busy}
-                    />
-                  </Field>
-                  <FileChoice
-                    disabled={busy}
-                    onText={(schedule) => update({ schedule })}
-                    onRefuse={setRefusal}
-                  />
-                </div>
-                <div className="grind-plan__rest">
-                  <Post
-                    tour={quiet}
-                    input={input}
-                    update={update}
-                    channels={channels}
-                    problem={problem}
-                    busy={busy}
-                  />
-                </div>
-                <div className="grind-plan__dates" data-tour="grind-preview">
-                  <Lines
-                    good={lines.good}
-                    bad={lines.bad}
-                    zone={zone}
-                    onFix={(line) => fix(line)}
-                    onRemove={(line) =>
-                      update({ schedule: withoutLine(input.schedule, line) })
-                    }
-                    busy={busy}
-                  />
-                </div>
-              </>
-            ) : (
-              <>
-                <Field
-                  label="Name players see"
-                  className="grind-plan__name"
-                  error={problem("description")}
-                >
-                  <input
-                    name="description"
-                    maxLength={200}
-                    value={input.description}
-                    autoComplete="off"
-                    aria-required
-                    disabled={busy}
-                    onChange={(event) =>
-                      update({ description: event.currentTarget.value })
-                    }
-                  />
-                </Field>
-                <Calendar
-                  zone={zone}
-                  now={now}
-                  value={dated ? input.date : ""}
-                  lit={(to) => litDays(input, repeat, zone, to)}
-                  sessions={data.sessions}
-                  onPick={pick}
-                />
-                <div className="grind-plan__rest" data-tour="grind-dates">
-                  <div
-                    className="grind-plan__two"
-                    data-tour={quiet ? "office-schedule-date" : undefined}
-                  >
-                    <WhenFields
-                      date={input.date}
-                      time={input.time}
-                      zone={zone}
-                      onDate={pick}
-                      onTime={(time) => update({ time })}
-                      errors={{ date: problem("date"), time: problem("time") }}
-                      disabled={busy}
-                    />
-                  </div>
-                  <div data-tour={quiet ? "office-schedule-slots" : undefined}>
-                    <Count
-                      label="Slots"
-                      name="slots"
-                      value={input.slots}
-                      onChange={(value) => update({ slots: value })}
-                      min={1}
-                      max={settings.maxSlots}
-                      after={
-                        read?.plan?.dates[0]?.endsAt &&
-                        `Ends ${clock(read.plan.dates[0].endsAt, zone)}`
-                      }
-                      disabled={busy}
-                      error={problem("slots")}
-                    />
-                  </div>
-                  <Rhythm
-                    titled={quiet}
-                    form={repeat}
-                    date={dated ? input.date : ""}
-                    onChange={(next) => {
-                      setRepeat((old) => ({ ...old, ...next }));
-                      setRefusal("");
-                    }}
-                    problem={problem}
-                    busy={busy}
-                  />
-                  <h2>Post</h2>
-                  <Post
-                    tour={quiet}
-                    input={input}
-                    update={update}
-                    channels={channels}
-                    problem={problem}
-                    busy={busy}
-                  />
-                  <details
-                    className="grind-plan__fold"
-                    open={priority}
-                    onToggle={(event) => setPriority(event.currentTarget.open)}
-                  >
-                    <summary>
-                      <ChevronRight size={20} aria-hidden />
-                      Priority booking
-                    </summary>
-                    <div className="grind-plan__two">
-                      <Field
-                        label="Books first"
-                        error={problem("priorityRoleId")}
-                      >
-                        <Options
-                          name="priorityRoleId"
-                          value={input.priorityRoleId}
-                          onChange={(event) =>
-                            update({
-                              priorityRoleId: event.currentTarget.value,
-                            })
-                          }
-                          options={[{ id: "", name: "Nobody" }, ...roles]}
-                          disabled={busy}
-                        />
-                      </Field>
-                      <Field
-                        label={`Opens to everyone ${zoneLabel(zone, isDay(input.publicAt.slice(0, 10)) ? input.publicAt.slice(0, 10) : undefined)}`}
-                        error={problem("publicAt")}
-                      >
-                        <input
-                          type="datetime-local"
-                          name="publicAt"
-                          value={input.publicAt}
-                          onChange={(event) =>
-                            update({ publicAt: event.currentTarget.value })
-                          }
-                          disabled={busy}
-                        />
-                      </Field>
-                    </div>
-                  </details>
-                </div>
-                <div className="grind-plan__dates" data-tour="grind-preview">
-                  {read?.plan && (
-                    <Dates
-                      dates={read.plan.dates}
-                      form={repeat}
-                      total={total}
-                      zone={zone}
-                      now={now}
-                      close={settings.bookingCloseMinutes}
-                      sessions={data.sessions}
-                      rack={quiet && shelf}
-                    />
-                  )}
-                </div>
-              </>
-            )}
-            <div className="grind-plan__foot" data-wrong={!!wrong || undefined}>
-              {wrong ? (
-                <p role="alert">
-                  <CircleAlert size={18} aria-hidden />
-                  {wrong}
-                </p>
-              ) : (
-                <p>{summary}</p>
-              )}
-              <div>
-                {quiet && !data.schedulingOnly ? (
-                  <Link
-                    className={buttonClass({ variant: "secondary" })}
-                    to="/sessions"
-                    search={back}
-                  >
-                    Cancel
-                  </Link>
-                ) : !quiet && data.schedulingOnly ? (
-                  <Link
-                    className={buttonClass({ variant: "secondary" })}
-                    {...other}
-                  >
-                    {importing ? "Schedule" : "Import"}
-                  </Link>
-                ) : null}
-                <Button
-                  variant="primary"
-                  type="submit"
-                  disabled={
-                    busy ||
-                    (importing && (!lines?.good.length || lines.bad.length > 0))
-                  }
-                >
-                  {importing ? "Import" : "Schedule"}
-                </Button>
-              </div>
-            </div>
-          </Form>
-        </div>
+        {fields}
       </Place>
     </>
   );

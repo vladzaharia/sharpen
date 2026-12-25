@@ -163,7 +163,17 @@
     border-radius: 4px;
   }
   .office-game__goals > li {
-    padding-block: 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 56px;
+    padding-block: 6px;
+  }
+  .office-game__when {
+    flex: none;
+    min-inline-size: 2.75rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   .office-game__gone {
     display: flex;
@@ -177,6 +187,15 @@
   .office-game__form {
     display: grid;
     gap: 24px;
+  }
+
+  /* A score one can type stands in a field like any other. */
+  .office-game__form .ui-score-entry__field {
+    border: 1px solid var(--line-strong);
+    cursor: text;
+  }
+  .office-game__form .ui-score-entry__field:hover {
+    border-color: var(--snow);
   }
 
   .office-game__top {

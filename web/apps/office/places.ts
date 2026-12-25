@@ -49,7 +49,6 @@ const faces: Record<string, Face> = {
     words: "roster players members profiles",
   },
   "/teams": { group: "team", sign: signFor("teams") },
-  "roles/": { group: "team", sign: signFor("roles"), words: "permissions" },
   "/suspensions": {
     group: "team",
     sign: signFor("suspensions"),
@@ -79,24 +78,25 @@ const faces: Record<string, Face> = {
   "sharpening/booking": { group: "sharpening", sign: signFor("bookings") },
   "sharpening/equipment": { group: "sharpening", sign: signFor("equipment") },
   "offers/": { group: "sharpening", sign: signFor("offers") },
+  "sharpening/posts": { group: "sharpening", sign: signFor("posts") },
   "ice-times/rinks": { group: "ice", sign: signFor("rinks") },
   "ice-times/posts": { group: "ice", sign: signFor("weeklyPosts") },
-  "teams/messages": { group: "settings", sign: signFor("messages") },
-  "channels/": {
-    group: "settings",
-    sign: signFor("channels"),
-    words: "discord",
-  },
-  "sharpening/posts": { group: "sharpening", sign: signFor("posts") },
-  "teams/defaults": { group: "settings", sign: signFor("teamDefaults") },
-  "teams/league": { group: "settings", sign: signFor("feeds") },
-  "teams/rulebooks": { group: "settings", sign: signFor("rulebooks") },
   "/settings": {
     group: "settings",
     sign: signFor("settings"),
     words: "server modules",
   },
+  "roles/": { group: "settings", sign: signFor("roles"), words: "permissions" },
+  "channels/": {
+    group: "settings",
+    sign: signFor("channels"),
+    words: "discord",
+  },
   "time/": { group: "settings", sign: signFor("timeZone") },
+  "teams/league": { group: "settings", sign: signFor("feeds") },
+  "teams/rulebooks": { group: "settings", sign: signFor("rulebooks") },
+  "teams/defaults": { group: "settings", sign: signFor("teamDefaults") },
+  "teams/messages": { group: "settings", sign: signFor("messages") },
 };
 const order = Object.keys(faces);
 const keyOf = ({ to, section, part, view }: NavItem) =>
@@ -204,7 +204,8 @@ export function officePlaces(
   };
   return {
     entries,
-    bar: { next: (front ?? own).to, main: main ?? own },
+    // Its foot says the page's own name: "This week", never "Next".
+    bar: { first: front ?? own, next: (front ?? own).to, main: main ?? own },
   };
 }
 

@@ -18,7 +18,7 @@ import {
   statusPage,
 } from "./account-page";
 import { again, date, inboxRead, link, page, post, redirect } from "./forms";
-import type { SignedIn } from "./session";
+import { avatarHashOf, type SignedIn } from "./session";
 
 // A receipt reveals only the outcome. This must still work once sign-in is gone.
 async function status(request: Request, env: Env, code: string, back: string) {
@@ -86,11 +86,13 @@ export async function deleteAccount(
     )
       return again(request, DELETE_ACCOUNT);
     // A second tap or a second device must keep the original receipt and deadline.
-    await env.ACCOUNTS.prepare(`
+    await env.ACCOUNTS.prepare(
+      `
       INSERT INTO account_deletions (account_id, discord_id, receipt, requested_at)
       SELECT id, discordId, ?, ? FROM "user"
       WHERE id = ? AND discordId = ? AND kind = 'person' AND disabledAt IS NULL
-      ON CONFLICT(account_id) DO NOTHING`)
+      ON CONFLICT(account_id) DO NOTHING`,
+    )
       .bind(
         base64url(crypto.getRandomValues(new Uint8Array(16))),
         Date.now(),
@@ -150,10 +152,12 @@ export async function deletionRequests(
     )
       return again(request, DELETION_REQUESTS);
     // This only records an outcome. It cannot delete a user, session or team record.
-    const updated = await env.ACCOUNTS.prepare(`
+    const updated = await env.ACCOUNTS.prepare(
+      `
       UPDATE account_deletions SET account_id = NULL, discord_id = NULL, fulfilled_at = ?
       WHERE id = ? AND fulfilled_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM "user" WHERE id = account_deletions.account_id)`)
+        AND NOT EXISTS (SELECT 1 FROM "user" WHERE id = account_deletions.account_id)`,
+    )
       .bind(Date.now(), Number(id))
       .run();
     if (!updated.meta.changes)
@@ -166,15 +170,25 @@ export async function deletionRequests(
     return redirect(inbox);
   }
   if (!read) return appDocument(env, request, "dashboard");
-  return inboxRead<Omit<PlatformDeletion, "removed"> & { removed: number }>(
+  return inboxRead<
+    Omit<PlatformDeletion, "removed" | "avatar"> & {
+      removed: number;
+      image: string | null;
+    }
+  >(
     url,
     operator.csrf,
     "requests",
     env.ACCOUNTS.prepare(`
     SELECT d.id, d.account_id AS accountId, d.discord_id AS discordId,
-      d.requested_at AS requestedAt, u.id IS NULL AS removed
+      d.requested_at AS requestedAt, u.id IS NULL AS removed,
+        u.name AS name, u.image AS image
     FROM account_deletions d LEFT JOIN "user" u ON u.id = d.account_id
     WHERE d.fulfilled_at IS NULL ORDER BY d.requested_at, d.id LIMIT ? OFFSET ?`),
-    (row) => ({ ...row, removed: Boolean(row.removed) }),
+    ({ image, ...row }) => ({
+      ...row,
+      avatar: avatarHashOf(image) ?? null,
+      removed: Boolean(row.removed),
+    }),
   );
 }

@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import {
   Button,
   DateField,
@@ -13,7 +13,6 @@ import { SUSPENSION_NOTE_MAX } from "../../../src/team/limits";
 import { ApiError } from "../../client";
 import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
-import type { Form } from "./discipline";
 import css from "./discipline.css?url";
 import {
   type Action,
@@ -22,6 +21,7 @@ import {
   type View,
 } from "./discipline-data";
 import { OfficePane } from "./parts/office-pane";
+import type { Form } from "./suspension-side";
 
 /** A new suspension, or the length, date and note of one that stands. */
 export function SuspensionForm({
@@ -31,6 +31,7 @@ export function SuspensionForm({
   today,
   action,
   form,
+  lead,
   onClose,
 }: {
   data: View;
@@ -39,6 +40,8 @@ export function SuspensionForm({
   today: string;
   action: Action;
   form: Form;
+  /** Stands over the first field: the team, where it is not known yet. */
+  lead?: ReactNode;
   onClose: () => void;
 }) {
   const { busy, run, error, reset } = action;
@@ -86,7 +89,7 @@ export function SuspensionForm({
           yours: lengthOf(open ? null : Number(games)),
         },
         {
-          name: "Date",
+          name: "Date of the penalty",
           saved: day(current.onDate, clubToday()),
           yours: day(date, clubToday()),
         },
@@ -97,7 +100,7 @@ export function SuspensionForm({
   return (
     <OfficePane
       title={base ? `Edit ${base.name}’s suspension` : "Suspend a player"}
-      fact={teamName}
+      fact={lead ? undefined : teamName}
       onClose={onClose}
       busy={busy}
       unsaved={dirty}
@@ -185,6 +188,7 @@ export function SuspensionForm({
           );
         }}
       >
+        {lead}
         {!base && !form.personId && (
           <div>
             <SelectField
@@ -215,7 +219,7 @@ export function SuspensionForm({
           label="Length"
           options={[
             { value: "games", label: "Games" },
-            { value: "open", label: "Until the league rules" },
+            { value: "open", label: "Until the league decides" },
           ]}
           value={open ? "open" : "games"}
           onValueChange={(value) => {
@@ -242,7 +246,7 @@ export function SuspensionForm({
           />
         )}
         <DateField
-          label="Date"
+          label="Date of the penalty"
           value={date}
           max={today}
           disabled={busy}
@@ -253,7 +257,7 @@ export function SuspensionForm({
           }}
         />
         <TextArea
-          label="Note for managers, Captains and Alternates"
+          label="Note, seen by managers, Captains and Alternates"
           rows={2}
           maxLength={SUSPENSION_NOTE_MAX}
           value={note}

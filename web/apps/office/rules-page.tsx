@@ -83,20 +83,22 @@ function Frame({
   children: ReactNode;
 }) {
   return (
-    <Place
-      id="office-rules"
-      title={RULEBOOK}
-      paint="snow"
-      low
-      sign={<Sign of="rulebook" />}
-      fact={fact && <span className="office-rules-page__count">{fact}</span>}
-      action={action && <div className="office-rules-page__do">{action}</div>}
-      wide
-    >
-      <Styles href={css} />
-      <Styles href={paneCss} />
-      <div className="office-rules-page">{children}</div>
-    </Place>
+    <div className="office-rules-page__frame">
+      <Place
+        id="office-rules"
+        title={RULEBOOK}
+        paint="snow"
+        low
+        sign={<Sign of="rulebook" />}
+        fact={fact && <span className="office-rules-page__count">{fact}</span>}
+        action={action && <div className="office-rules-page__do">{action}</div>}
+        wide
+      >
+        <Styles href={css} />
+        <Styles href={paneCss} />
+        <div className="office-rules-page">{children}</div>
+      </Place>
+    </div>
   );
 }
 
@@ -440,11 +442,7 @@ function Rules({
       )}
       {mark && (
         <div className="office-rules-page__note">
-          <b>
-            {replaced?.league
-              ? `Draft of ${replaced.league.revision_label}`
-              : `Draft ${draft.revision_label}`}
-          </b>
+          <b>{`Draft ${(replaced?.league ?? draft).revision_label}`}</b>
           <span>Only administrators see it</span>
         </div>
       )}

@@ -220,4 +220,66 @@
     gap: 8px;
     padding-block: 12px;
   }
+  .office-discipline__jobs {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+  }
+  .office-discipline__teams {
+    margin-block-end: 8px;
+  }
+  .office-discipline__year {
+    margin-block-start: 28px;
+  }
+  .office-discipline__year > h2 {
+    margin: 0 0 4px;
+    font: inherit;
+    font-weight: 700;
+  }
+  .office-discipline__under-team {
+    display: block;
+  }
+  /* A deadline has no column of its own: it stays under the name at any width. */
+  .office-discipline__who .office-person__name > small:has(.appeal-deadline) {
+    display: block;
+  }
+  @container data-table (width > 40rem) {
+    .office-discipline__under-team {
+      display: none;
+    }
+  }
+  /* A column that stands says the team in words, beside its crest. */
+  .office-discipline__team {
+    display: contents;
+  }
+  .office-discipline__team .office-person__team > span > span:last-child {
+    position: static;
+    overflow: visible;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+  /* The title keeps its line, on a phone and beside a side; the button's whole name is still read out. */
+  @media (width < 30rem) {
+    .office-discipline__more {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  @media (30rem <= width < 80rem) {
+    .office-discipline__more[data-beside] {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
 }

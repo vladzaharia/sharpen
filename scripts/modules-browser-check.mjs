@@ -665,9 +665,14 @@ try {
           const main = page.getByRole("main");
           const description = main.locator('[name="description"]');
           await description.waitFor();
-          await main.getByRole("link", { name: "Import", exact: true }).click();
+          await main
+            .getByRole("link", {
+              name: "Add sessions from a file",
+              exact: true,
+            })
+            .click();
           const importing = page.getByRole("heading", {
-            name: "Import schedule",
+            name: "Add sessions from a file",
           });
           await importing.waitFor();
           await page.goBack();
@@ -758,7 +763,7 @@ try {
         await bar.waitFor();
         const server = await openOfficeGroup(page, "Server");
         const zone = server.getByRole("link", {
-          name: "Time zone",
+          name: "Time zone and quiet hours",
           exact: true,
         });
         assert.equal(
@@ -1015,10 +1020,10 @@ try {
             "Sync history",
             // Teams keeps its place while it is off.
             "Teams",
+            "Settings",
             "Roles",
             "Channels",
-            "Settings",
-            "Time zone",
+            "Time zone and quiet hours",
           ]);
         }
         assert.ok(!reads.includes("/api/dashboard"));
@@ -1440,10 +1445,10 @@ try {
           "This week",
           "Sync history",
           "Teams",
+          "Settings",
           "Roles",
           "Channels",
-          "Settings",
-          "Time zone",
+          "Time zone and quiet hours",
         ]);
         await shot("overview");
         await page
