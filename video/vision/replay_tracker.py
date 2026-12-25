@@ -410,7 +410,7 @@ class ReplayTracker:
         source.measured_plane = False
         self.survey = (
             Survey(source.window.end_us)
-            if source.replay_tracking and source.window and source.panorama == (3840, 1920)
+            if source.replay_tracking and source.window and source.panorama.measured
             else None
         )
         source.transits = []
@@ -419,7 +419,7 @@ class ReplayTracker:
             if self.survey and source.angle == "rink" and 29.9 <= source.fps <= 30.1
             else None
         )
-        self.size = source.panorama
+        self.size = source.panorama.size
         self.segment = Segment(source.index, self.size, observe)
         self.direct = source.review_prints
         self.tick = 0

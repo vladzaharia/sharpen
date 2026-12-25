@@ -12,7 +12,7 @@ from reviewer.contract import LIMITS, Record
 from reviewer.frames import numeric
 from vision import MAX_INPUTS
 from vision.index import master_priority
-from vision.media import _LOCAL, MAX_BYTES, MAX_FEED_MS, Source, probe
+from vision.media import MAX_BYTES, MAX_FEED_MS, Source, probe
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
 from .contract import JobError, own_replay, require
@@ -62,7 +62,7 @@ def _packets(source: Source) -> tuple[list[tuple[int, int]], int | None]:
             "ffprobe",
             "-v",
             "error",
-            *_LOCAL,
+            *source.local,
             "-select_streams",
             "v:0",
             "-read_intervals",
@@ -146,7 +146,8 @@ def _clocks(inputs: list[Record], job: Record) -> list[Clock]:
         if recording and i >= uploads and recording["view"] != "pano":
             continue
         marked = i >= uploads or (i < len(feeds) and feeds[i].get("panorama") is True)
-        source = probe(i, raw, panorama=marked)
+        ordered = bool(recording) and i >= uploads
+        source = probe(i, raw, panorama=marked, ordered=ordered)
         size += source.path.stat().st_size
         elapsed += source.duration_ms
         require(size <= MAX_BYTES and elapsed <= MAX_FEED_MS, "input_limit")
