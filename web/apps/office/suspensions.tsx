@@ -155,16 +155,15 @@ export function SuspensionsPage() {
       <PersonCellStyles />
       {!scope.manager ? (
         <EmptyPage sign={<Sign of="suspensions" />}>{MANAGERS_ONLY}</EmptyPage>
-      ) : !data ? (
-        query.isError ? (
-          <FailedRead
-            what="suspensions"
-            error={query.error}
-            retry={() => void query.refetch()}
-          />
-        ) : (
-          <LoadingRows what="suspensions" />
-        )
+      ) : !data && query.isError ? (
+        <FailedRead
+          what="suspensions"
+          error={query.error}
+          retry={() => void query.refetch()}
+        />
+      ) : !data || overview.isLoading ? (
+        // The teams to choose from stand above the list: they come with it, not after it.
+        <LoadingRows what="suspensions" />
       ) : (
         <>
           {(changes.length > 0 || likely.length > 0) && (
