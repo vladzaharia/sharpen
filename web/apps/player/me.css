@@ -51,6 +51,14 @@
   .stride-me__card.stride-me__card > .ui-sweater {
     inline-size: min(56cqi, 20dvh);
   }
+  @media (max-width: 47.99em) {
+    .stride-me__card > .ui-poster[data-lines] {
+      --tall: 0.19;
+    }
+    .stride-me__card.stride-me__card > .ui-sweater {
+      inline-size: min(56cqi, 17.5dvh);
+    }
+  }
   @media (min-width: 1100px) {
     .stride-me__card.stride-me__card > .ui-sweater {
       inline-size: min(38cqi, 50dvh);
@@ -86,6 +94,11 @@
     align-items: center;
     gap: 12px;
     min-block-size: 56px;
+  }
+  @media (max-width: 47.99em) {
+    .stride-me__teams li {
+      min-block-size: 48px;
+    }
   }
   .stride-me__teams li + li {
     --line: color-mix(in srgb, var(--ink) 24%, transparent);
