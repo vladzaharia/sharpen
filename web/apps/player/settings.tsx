@@ -1,16 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect } from "react";
 import { Failure } from "../../../packages/ui/src";
 import { SUB_REQUESTS } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded, framed } from "../../client";
-import { accountHref, appWindow } from "../../hosts";
+import { appWindow } from "../../hosts";
+import { homeAccountHref } from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { BlockedPeople, useBlockedCount } from "../../shell/account/block";
 import { needsSignal } from "../../shell/account/phone";
 import { SideLink, type SideProps, useSide } from "../../shell/area";
+import { useLinking } from "../../shell/linking";
 import { Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
@@ -105,7 +107,7 @@ function Rows({ me }: { me: Read<PlayerMe> }) {
               appWindow() ? undefined : (
                 // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
                 <a
-                  href={accountHref(guild)}
+                  href={homeAccountHref(guild)}
                   onClick={needsSignal("Account needs a signal")}
                 />
               )
@@ -175,7 +177,8 @@ function TeamCredits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
 /** The old address: the same settings, beside the first page. While a sign-in is being linked
  * the person stands here, and the frame draws the account over the first page. */
 export function SettingsPage() {
-  const linking = useRouterState({ select: (s) => s.location.state.linking });
+  const linking = useLinking(playerPaths.settings);
+  if (linking === undefined) return null;
   return linking ? <HomePage /> : <Elsewhere />;
 }
 

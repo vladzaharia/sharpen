@@ -15,8 +15,11 @@ export const GRIND_PAGES = {
     "apps/sharpening/bench/pair.tsx",
     "apps/sharpening/bench/sessions.tsx",
     "apps/sharpening/pair.tsx",
+    "apps/sharpening/pair-page.tsx",
     "apps/sharpening/pair-parts.tsx",
+    "apps/sharpening/holes.tsx",
     "apps/sharpening/receipt.tsx",
+    "apps/sharpening/session-page.tsx",
     "apps/sharpening/bench/walk-in.tsx",
     "apps/sharpening/scan-setup.tsx",
     "apps/sharpening/frame.tsx",
@@ -26,10 +29,16 @@ export const GRIND_PAGES = {
     ...workViews,
     "apps/sharpening/bench/walk-in.tsx",
     "apps/sharpening/pair.tsx",
+    "apps/sharpening/pair-page.tsx",
     "apps/sharpening/pair-parts.tsx",
+    "apps/sharpening/holes.tsx",
     "apps/sharpening/receipt.tsx",
   ],
-  [history]: rosterViews,
+  [history]: [
+    ...rosterViews,
+    "apps/sharpening/receipt.tsx",
+    "apps/sharpening/session-page.tsx",
+  ],
 } as const;
 
 const operator = {

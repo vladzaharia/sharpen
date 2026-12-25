@@ -85,7 +85,8 @@ import { HomeProfile } from "./me";
 import { homeSide, homeSides, noSides, preloadAccount } from "./sides";
 import { Back } from "./sweater";
 
-type State = "loading" | "apps" | "none" | "unavailable" | "error" | "wait";
+type State =
+  "loading" | "apps" | "none" | "unavailable" | "error" | "lost" | "wait";
 
 const MINUTE = 60_000;
 /** The share of the screen's height a big word may take. */
@@ -95,6 +96,7 @@ const POSTERS: Partial<
   none: { lines: ["No apps for", "this account"], cap: 0.24 },
   unavailable: { lines: ["Server", "unavailable"], cap: 0.27 },
   error: { lines: ["Your apps", "didn’t load"], cap: 0.27 },
+  lost: { lines: ["No", "signal"], cap: 0.27 },
   wait: { lines: ["Your apps", "didn’t load"], cap: 0.27 },
 };
 
@@ -156,8 +158,11 @@ export function MyApps() {
   const kit = backKit(theme.choice, known?.identity?.jersey);
   // My profile is not the list of apps, so it carries the way to them that the apps have.
   const chooser = useAppChooser(undefined, theme, guild ?? "");
-  const state: State =
-    target || signedOut || (!list && !error)
+  // Without a list and without a signal there is nothing to wait for.
+  const lost = !signal.on && !target && !list && status === undefined;
+  const state: State = lost
+    ? "lost"
+    : target || signedOut || (!list && !error)
       ? "loading"
       : error
         ? status === 429
@@ -184,7 +189,7 @@ export function MyApps() {
       : undefined;
 
   // What did not load for want of a signal loads when there is one.
-  const failed = state === "error";
+  const failed = !!error && status !== 429;
   const held = useRef(false);
   useEffect(() => {
     if (!signal.on) held.current = failed;
@@ -196,12 +201,13 @@ export function MyApps() {
 
   const side = useSide().name;
   // A page that could not be read has nothing beside it.
-  const sided = state !== "error" && state !== "wait";
+  const sided = state !== "error" && state !== "lost" && state !== "wait";
   const sides = state === "apps" || state === "loading" ? homeSides : noSides;
   // My profile always holds the room beside it: whether this server has a team module is read after
   // the header is drawn, and releasing the room then would move the header.
+  const [unread, setUnread] = useState(false);
   const beside = mine
-    ? state === "loading" || state === "apps"
+    ? (state === "loading" || state === "apps") && !unread
     : Object.hasOwn(sides, side) && sided;
   const go = (id: string) => {
     rememberServer(id);
@@ -245,10 +251,13 @@ export function MyApps() {
               }
             : undefined
         }
-        signal={strip}
+        signal={
+          // Said once: the page itself says that it has no signal.
+          unread || lost ? { ...strip, on: true, savedAt: undefined } : strip
+        }
         server={
           // The line is held while the list loads, so the name does not move when it arrives.
-          !list && !error ? (
+          !list && !error && !lost ? (
             <span />
           ) : (
             clubs.length > 0 && (
@@ -311,7 +320,7 @@ export function MyApps() {
         {/* The slot is held while the list loads, so the header does not move when it arrives. */}
         {!embedded && !target && (
           <div className="home-apps__me">
-            {(list || error) && (
+            {(list || error || lost) && (
               <HomeAccount
                 clubs={clubs}
                 selected={selected}
@@ -327,6 +336,7 @@ export function MyApps() {
           <HomeProfile
             guild={guild ?? ""}
             saved={() => void client.invalidateQueries({ queryKey: ["apps"] })}
+            onUnread={setUnread}
           />
         ) : mine && state === "loading" ? (
           <div className="home-me" aria-busy="true">
@@ -344,7 +354,7 @@ export function MyApps() {
             requested={requested}
             choice={clubs.length > 0}
             installUrl={list?.installUrl}
-            retry={refresh}
+            retry={lost ? signal.retry : refresh}
           />
         )}
         {/* Nothing is dropped from the address before the list has answered. */}
@@ -398,10 +408,13 @@ function Page({
   requested?: string;
   choice: boolean;
   installUrl?: string;
-  retry: () => void;
+  retry: () => unknown;
 }) {
   const root: { current: HTMLDivElement | null } = useArrival("apps", MY_APPS);
-  const busy = useIsFetching({ queryKey: ["apps"] }) > 0;
+  const asking = useIsFetching({ queryKey: ["apps"] }) > 0;
+  // Without a signal the first request can still be out: only what was pressed counts.
+  const [pressed, setPressed] = useState(false);
+  const busy = state === "lost" ? pressed : asking;
   const poster = POSTERS[state];
   // The answer to "Try again" is where the reader goes on: the first app, or the words that stayed.
   const asked = useRef<"pressed" | "sent">(undefined);
@@ -431,7 +444,8 @@ function Page({
   }, [poster, root]);
   const again = () => {
     asked.current = "pressed";
-    retry();
+    setPressed(true);
+    void Promise.resolve(retry()).finally(() => setPressed(false));
   };
   const loading = state === "loading";
   // The same sweater stays through the wait and after it: only what is sewn on arrives.
@@ -448,11 +462,18 @@ function Page({
       <div className="home-apps__plane">
         <Cloth waiting={loading} />
         {loading ? (
-          <div className="home-apps__you" />
-        ) : poster ? (
-          <div className="home-apps__says">
-            <Poster {...poster} />
+          <div className="home-apps__you">
+            <Back />
           </div>
+        ) : poster ? (
+          <>
+            <div className="home-apps__you home-apps__blank">
+              <Back />
+            </div>
+            <div className="home-apps__says">
+              <Poster {...poster} />
+            </div>
+          </>
         ) : (
           <>
             <h1 className="sr-only" tabIndex={-1}>
@@ -483,14 +504,12 @@ function Page({
             Register
           </Link>
         )}
-        {loading || (state === "apps" && club) ? (
+        {loading && !outline?.rows.length ? (
+          <Stitching />
+        ) : loading || (state === "apps" && club) ? (
           <Hem club={club} outline={outline} />
         ) : (
-          <div className="home-apps__hem" data-bare="" aria-hidden="true">
-            {["a", "b", "c", "d"].map((line) => (
-              <span key={line} className="home-apps__stripe" />
-            ))}
-          </div>
+          <Stitching bare />
         )}
       </div>
       {poster && (
@@ -540,6 +559,29 @@ function Poster({ lines, cap }: { lines: [string, string]; cap: number }) {
       <span>{lines[0]} </span>
       <span>{lines[1]}</span>
     </h1>
+  );
+}
+
+const STITCHED = ["player", "gameday", "sharpening", "dashboard"] as const;
+
+/** Where four apps would run round the sweater: only their stitching. `bare` is the page that has
+ * none, where it lies low under the words; while it loads it stands where the apps will. */
+function Stitching({ bare }: { bare?: boolean }) {
+  return (
+    <div
+      className="home-apps__hem"
+      data-stitched=""
+      data-bare={bare ? "" : undefined}
+      aria-hidden="true"
+    >
+      {STITCHED.map((app) => (
+        <span
+          key={app}
+          className="home-apps__stripe"
+          style={{ "--own": APP_DEFAULT_ACCENTS[app] } as CSSProperties}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -669,7 +711,8 @@ function Waiting({ context }: { context: string }) {
     <span className="home-apps__fact">
       {fact.about && <small>{fact.about}</small>}
       <span>
-        {fact.words} {fact.clock && <Clock {...fact.clock} />}
+        <span className="home-apps__words">{fact.words}</span>{" "}
+        {fact.clock && <Clock {...fact.clock} />}
       </span>
     </span>
   );
@@ -704,9 +747,11 @@ function Foot({
   const why =
     state === "none"
       ? "Ask your captain or manager for a role in Discord."
-      : waiting
-        ? ACCESS_ERRORS.limited
-        : said;
+      : lost
+        ? "Sharpen isn’t in this server, or you have no role there."
+        : waiting
+          ? ACCESS_ERRORS.limited
+          : said;
   return (
     <div className="home-apps__foot" data-why={why ? "" : undefined}>
       {why && (

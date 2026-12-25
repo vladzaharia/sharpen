@@ -282,7 +282,10 @@ try {
         // Nothing stands for the account until it can be opened.
         assert.equal(await myAccount(page).count(), 0);
         assert.equal(await accountLink(page).count(), 0);
-        assert.equal(await back(page).count(), 0);
+        // The number's place is dashed: no digit and no name before the server has said whose it is.
+        assert.equal(await back(page).locator(".home-apps__place").count(), 2);
+        assert.equal(await back(page).locator(".home-apps__face").count(), 0);
+        assert.equal((await back(page).textContent()).trim(), "");
         assert.equal(await appList(page).count(), 0);
         pending.resolve();
         await heading.waitFor();
@@ -550,7 +553,11 @@ try {
           .waitFor();
         assert.equal(await appList(page).count(), 0);
         assert.equal(await profileLink(page).count(), 0);
-        assert.equal(await back(page).count(), 0);
+        // Only the marked-out places are left: no name and no number.
+        assert.equal(
+          await back(page).locator("text, .home-apps__number").count(),
+          0,
+        );
         await page.keyboard.press("Enter");
         await profile.waitFor({ state: "attached" });
         assert.equal(await picker(page).count(), 0);
@@ -609,7 +616,12 @@ try {
           route.fulfill({ contentType: "text/html", body }),
         );
         await page.goto(target);
-        await page.getByRole("heading", { name: "Morgan Lee" }).waitFor();
+        await page
+          .getByRole("heading", { name: "Account", exact: true })
+          .waitFor();
+        await page
+          .getByText(/^Signed in as Morgan Lee/)
+          .waitFor({ state: "attached" });
         const auth = await entryHeader(page, "Sharpen");
         // Nothing on the account page hides behind its last line.
         const footer = page.locator(".entry-footer");
@@ -896,14 +908,23 @@ async function checkHomeSide(size, viewport) {
         .click();
     };
     const asking = page.getByRole("dialog", { name: "Discard changes?" });
-    await toHarbor();
+    // As a sheet the edit covers the header, so it is the sheet that is left and asks.
+    const covered = (await switcher(page).count()) === 0;
+    const leaving = covered
+      ? () => page.keyboard.press("Escape")
+      : () => toHarbor();
+    await leaving();
     await asking.getByRole("button", { name: "Cancel" }).click();
     await asking.waitFor({ state: "detached" });
     assert.equal(new URL(page.url()).searchParams.get("guild"), first);
     assert.equal(await name.inputValue(), "Kim Two");
     scoped.length = 0;
-    await toHarbor();
+    await leaving();
     await asking.getByRole("button", { name: "Discard" }).click();
+    if (covered) {
+      await name.waitFor({ state: "hidden" });
+      await toHarbor();
+    }
     await page.waitForURL(
       (url) =>
         url.searchParams.get("guild") === second && url.pathname === "/apps/me",
@@ -1040,14 +1061,19 @@ async function checkHomeSide(size, viewport) {
     if (title === "My profile") await openGroup(page, "Hollow");
     await page.getByRole("combobox", { name: label }).click();
     await page.getByRole("option").last().click();
-    await kept(() => toApps.click());
+    // As a sheet the edit covers the header, so the sheet's own ways out ask.
+    const covered = (await toApps.count()) === 0;
+    await kept(() =>
+      covered ? page.keyboard.press("Escape") : toApps.click(),
+    );
     await kept(() => page.goBack());
-    await kept(async () => {
-      await switcher(page).click();
-      await picker(page)
-        .getByRole("button", { name: /Harbor Hockey/ })
-        .click();
-    });
+    if (!covered)
+      await kept(async () => {
+        await switcher(page).click();
+        await picker(page)
+          .getByRole("button", { name: /Harbor Hockey/ })
+          .click();
+      });
     assert.equal(new URL(page.url()).searchParams.get("guild"), first);
   }
 
@@ -1595,7 +1621,31 @@ async function checkChooser(size, viewport) {
   await context.close();
 }
 
+/** The words of an app stand in the middle of its band, not on its lower edge. */
+async function checkBands(page, name) {
+  const off = await page.locator(".home-apps__in").evaluateAll((bands) =>
+    bands
+      .map((band) => {
+        const words = [...band.children].filter(
+          (part) => !part.matches(".home-apps__mark"),
+        );
+        const top = Math.min(...words.map((part) => part.offsetTop));
+        const end = Math.max(
+          ...words.map((part) => part.offsetTop + part.offsetHeight),
+        );
+        const start = words[0].offsetParent === band ? 0 : band.offsetTop;
+        return {
+          app: words[0].textContent,
+          by: Math.round((top + end) / 2 - start - band.offsetHeight / 2),
+        };
+      })
+      .filter(({ by }) => Math.abs(by) > 2),
+  );
+  assert.deepEqual(off, [], `${name} has its words in the middle of the bands`);
+}
+
 async function checkLargeText(page, selector, name) {
+  if (selector === ".home-apps") await checkBands(page, name);
   for (const percent of [150, 200]) {
     await setTextScale(page, percent);
     await page.evaluate(() => document.fonts.ready);
@@ -1615,6 +1665,17 @@ async function checkLargeText(page, selector, name) {
         .map((node) => node.textContent),
     );
     assert.deepEqual(clipped, [], `${name} fits at ${percent}% text`);
+    // The bar keeps its height, so its name stays on one line.
+    if (selector === ".home-apps")
+      assert.equal(
+        await page.locator(".shell-door__name > b").evaluate((node) => {
+          const text = document.createRange();
+          text.selectNodeContents(node);
+          return text.getClientRects().length;
+        }),
+        1,
+        `${name} keeps the name whole at ${percent}% text`,
+      );
     await page.screenshot({ path: `${output}/${name}-${percent}.png` });
   }
   await setTextScale(page, null);

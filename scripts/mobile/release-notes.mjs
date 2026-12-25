@@ -2,9 +2,9 @@
 // information or publish a change on a live team.
 const tests = {
   Stride: {
-    plan: "In Travel times, change your drive by 10 minutes. In Upcoming trips, check that your departure moves by 10 minutes and puck drop stays put. Restore your usual drive.",
+    plan: "In Trip settings, change your drive by 10 minutes. In Upcoming trips, check that your departure moves by 10 minutes and puck drop stays put. Restore your usual drive.",
     end: "Sign out. Check that the game disappears from the widget and that opening an old reminder asks you to sign in.",
-    play: "Resize the Next game widget. Sample game should disappear. Check your jersey in My kit. Try Schedule and Training.\nFollow trip, then Unpin. Add 10 min in Settings → Travel times. Check you leave earlier and puck drop stays put. Restore it.",
+    play: "Resize the Next game widget. Sample game should disappear. Check your jersey in My kit. Try Schedule and Training.\nFollow trip, then Unpin. Add 10 min in Settings → Trip settings. Check you leave earlier and puck drop stays put. Restore it.",
   },
   Rally: {
     plan: "In Calendar sync, use a spare calendar. Refresh twice. Check that the next game appears once, with the right time and rink.",
@@ -156,7 +156,7 @@ Add Next game to your Home screen. The sample should disappear. Open a game in t
 
 ## Choose a widget
 
-In Settings, open Phone features. Pick a widget and tap Add widget. You can also use the Home screen picker.
+In Stride, open Settings, Trip settings, Widgets and tap Add. In Rally, open Settings, Phone features, pick a widget and tap Add widget. You can also use the Home screen picker.
 
 • Open Schedule and tap a date. Add Training in Stride or Practice in Rally. Choose a team and try Next up, Ice plan or Favorite drill.
 • In Stride, use My kit to check your jersey and duties, then open the bag list or rink details.
@@ -184,7 +184,7 @@ Pride is always available. Each new edition unlocks two weeks before its event a
 
 • Tap Follow trip on a confirmed game. Check the next deadline in your notifications, from packing to heading home.
 • Open the bag checklist, directions or rink details for that game. Unpin to stop following.
-• Set driving and changing time in Settings → Travel times. Check your departure and puck drop in Upcoming trips.
+• Set driving and changing time in Settings → Trip settings. Check your departure and puck drop in Upcoming trips.
 
 ## Rally
 

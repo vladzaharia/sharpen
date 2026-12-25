@@ -618,10 +618,7 @@ export const moves: Moves = {
     const w = k.wide ? 24 : 15;
     const period = height * 1.62;
     const box = height + 26;
-    const middle = Math.min(
-      k.height * 0.72,
-      Math.max(k.height * 0.22, k.from.y + k.from.height / 2),
-    );
+    const middle = k.middle(0.22, 0.72);
     const left = middle + (width * k.tan) / 2;
     const band = k.part({
       left: "0",

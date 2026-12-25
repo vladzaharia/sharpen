@@ -34,9 +34,7 @@ async function accountDuringLoad(page, url) {
   );
   try {
     await page.goto(`${url}&tab=account`);
-    await page
-      .getByRole("heading", { name: "Sign-in and account", exact: true })
-      .waitFor();
+    await page.getByRole("heading", { name: "Account", exact: true }).waitFor();
     await button(page, "Add email").waitFor();
     assert.equal(await button(page, "History").count(), 0);
     // The rows are drawn once the credits are known.
@@ -342,7 +340,7 @@ export async function run(h, size) {
       .getByRole("link", { name: "Calendar sync" })
       .click();
     await button(local, "Calendar choices").click();
-    await button(local, "Save calendar choices").waitFor();
+    await button(local, "Save choices").waitFor();
     for (const kind of ["Games", "Practices", "Team events"])
       await local.getByText(kind, { exact: true }).waitFor();
     for (const kind of ["Public ice", "Sharpening", "Confirmed plans only"])
@@ -540,7 +538,7 @@ export async function run(h, size) {
       });
       const rows = web.page.locator(".stride-settings .list-row__name");
       await web.page.goto(settings);
-      await rows.getByText("Sign-in and account").waitFor();
+      await rows.getByText("Account", { exact: true }).waitFor();
       assert.equal(await rows.getByText("Trips and alarms").count(), 0);
       await web.page.goto(`${settings}&tab=account`);
       await button(web.page, "Add email").waitFor();
@@ -562,7 +560,7 @@ export async function run(h, size) {
       await web.page.goto(settings);
       for (const width of [741, 740, 741]) {
         await web.page.setViewportSize({ width, height: 820 });
-        await rows.getByText("Sign-in and account").waitFor();
+        await rows.getByText("Account", { exact: true }).waitFor();
       }
       await web.page.setViewportSize(desktop);
       await web.page.goto(`${settings}&tab=account`);

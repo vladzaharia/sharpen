@@ -92,9 +92,6 @@ export function Positions({
   };
   return (
     <>
-      <span className="sr-only" role="status">
-        {said}
-      </span>
       <Slab
         label="You play"
         options={(["skater", "goalie"] as const).map((value) => ({
@@ -127,6 +124,9 @@ export function Positions({
           ))}
         </ul>
       </Reveal>
+      <p className="stride-settings__said" role="status">
+        {said}
+      </p>
       {error && (
         <p
           className="field-error stride-settings__error"

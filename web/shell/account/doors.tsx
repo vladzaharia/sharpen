@@ -3,8 +3,9 @@ import { LogOut, Smartphone, Tablet } from "lucide-react";
 import type { ReactElement } from "react";
 import { MY_PROFILE } from "../../../src/copy";
 import { embedded } from "../../client";
-import { accountHref, appWindow } from "../../hosts";
+import { appWindow } from "../../hosts";
 import {
+  homeAccountHref,
   ownProfileDoor,
   personalHref,
   useOwnProfilePath,
@@ -115,7 +116,7 @@ export function AccountPageDoor({
   return (
     <a
       className={door}
-      href={accountHref(guild)}
+      href={homeAccountHref(guild)}
       onClick={needsSignal("Account needs a signal")}
     >
       {face}

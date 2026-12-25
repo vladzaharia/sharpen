@@ -2,7 +2,9 @@
 // after scrolling to it, its centre and the points near its four corners answer with the control
 // itself. Also: nothing is wider than the window. WebKit and Chromium, five widths, two heights,
 // and doubled text on a phone and a desktop. The bar's words can be read on the paint behind them.
+
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import { chromium, webkit } from "./browsers.mjs";
 import {
@@ -25,6 +27,7 @@ import {
   seasons,
 } from "./player-checks/fixture.mjs";
 import { goalsPayload } from "./season-goals-fixture.mjs";
+import { staffProfile } from "./staff-fixture.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
@@ -56,6 +59,7 @@ const stride = [
   "/settings",
   "/hone",
   "/hone?section=findings",
+  "/hone?section=coaching",
   "/hone?section=focus",
   "/hone?section=scrimmages",
   "/hone?section=watch",
@@ -79,6 +83,7 @@ const rally = [
   "/team/hone",
   "/team/hone?section=findings",
   "/team/hone?section=team",
+  "/team/hone?section=coaching",
   "/team/hone?section=focus",
   "/team/hone?section=scrimmages",
   "/team/hone?section=watch",
@@ -95,7 +100,12 @@ const training = (app, state) => ({
   app,
   ahead: false,
   plan: state,
-  places: ["plan", "shared", ...(state === "full" ? ["plan!run"] : [])]
+  places: [
+    "plan",
+    "shared",
+    ...(app === "stride" ? ["away&detail=routines"] : []),
+    ...(state === "full" ? ["plan!run"] : []),
+  ]
     .map(
       (section) =>
         `${app === "rally" ? "/apps/gameday/team" : "/apps/player"}/hone?section=${section}`,
@@ -125,6 +135,121 @@ const seasonGoals = (app, goals) => ({
       : `/apps/player/profile?view=goals&team=${honeRead.team}`,
   ].filter((path) => !only || path.includes(only)),
 });
+// Every page of Grind, for a sharpener who may also schedule.
+const grindGuild = "100000000000000002";
+const grindSession = "100000000000000020";
+const grind = [
+  "",
+  `/history?event=${grindSession}`,
+  "/sessions",
+  "/schedule",
+  "/import",
+  "/labels",
+  "/requests",
+  "/hollows",
+  "/reports",
+  "/walk-in",
+  "?scan=find",
+].map(
+  (path) =>
+    `/apps/sharpening${path}${path.includes("?") ? "&" : "?"}guild=${grindGuild}`,
+);
+
+/** One session tonight with two pairs booked, one of them done, and a batch of labels. */
+async function grindReads(page) {
+  const dashboard = JSON.parse(
+    await readFile(
+      new URL("../test/fixtures/dashboard.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const grants = {
+    administrator: false,
+    operator: true,
+    manager: false,
+    scheduler: true,
+  };
+  const session = {
+    id: grindSession,
+    description: "Saturday skate",
+    startsAt: PINNED_NOW - 60,
+    endsAt: PINNED_NOW + 3600,
+    timeZone: "America/Los_Angeles",
+  };
+  const skaters = [
+    ["Sam Chen", "9"],
+    ["Priya Shah", "41"],
+  ].map(([name, number], index) => ({
+    user_id: `10000000000000011${index}`,
+    name,
+    number,
+    slot: 3 + index,
+    hollow_id: "radius-1_2",
+    hollow_change: 0,
+    completed_at: index ? PINNED_NOW * 1000 : null,
+    outcome: index ? "sharpened" : null,
+    session_id: session.id,
+    description: session.description,
+    session_starts_at: session.startsAt,
+    starts_at: session.startsAt + (3 + index) * 300,
+  }));
+  const reads = {
+    "/api/dashboard": dashboard,
+    "/api/servers": {
+      servers: [{ id: grindGuild, name: "North Shore", ...grants }],
+    },
+    "/api/apps": {
+      apps: [{ id: "sharpening", servers: [{ guildId: grindGuild }] }],
+    },
+    "/api/tours": { progress: {}, available: [], csrf: dashboard.csrf },
+    "/api/sharpening-events": {
+      operatorId: "100000000000000010",
+      timeZone: session.timeZone,
+      events: [session],
+    },
+    "/api/event-roster": {
+      ...session,
+      slotMinutes: 5,
+      capacity: 8,
+      workOpen: true,
+      status: "scheduled",
+      offers: { sent: 0, reserved: 0, open: 0 },
+      reservations: skaters,
+      walkups: [],
+      walkIns: [],
+      order: [skaters[0].user_id],
+    },
+    "/api/labels": {
+      csrf: dashboard.csrf,
+      timeZone: session.timeZone,
+      labels: [],
+      total: 0,
+      batches: [
+        { batch_id: "winter", created_at: PINNED_NOW * 1000, count: 30 },
+      ],
+    },
+    "/api/profiles": { profiles: [], total: 0 },
+    "/api/sharpening-counts": { toGo: 1, requests: dashboard.requests.length },
+    "/api/report": {
+      hollows: dashboard.hollows.map(({ id, reserved, completed }) => ({
+        id,
+        reserved,
+        completed,
+      })),
+      people: dashboard.people,
+      completed: dashboard.stats.completed,
+    },
+  };
+  await page.route(
+    (url) => url.origin === origin && url.pathname in reads,
+    (route) =>
+      route.fulfill({ json: reads[new URL(route.request().url()).pathname] }),
+  );
+  await page.route(`${origin}/api/profile?**`, (route) =>
+    staffProfile(route, ["sharpening"], grants),
+  );
+}
+
 const aheadOnly = [
   { app: "stride", path: "/apps/player/games/u1" },
   ...["game", "lineup", "roll", "after"].map((tab) => ({
@@ -196,6 +321,18 @@ function blocked() {
       !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
     )
       continue;
+    // The label's picture input is hidden on purpose: Scan opens the scanner whose Photo opens it.
+    if (
+      el.matches('input.sr-only[type="file"][aria-label="Scan label image"]') &&
+      [...document.querySelectorAll("a[href], button")].some(
+        (way) =>
+          way.checkVisibility() &&
+          /^Scan\b/.test(
+            (way.getAttribute("aria-label") || way.textContent).trim(),
+          ),
+      )
+    )
+      continue;
     el.scrollIntoView({
       block: "center",
       inline: "center",
@@ -255,7 +392,9 @@ function blocked() {
         hit &&
         (el === hit ||
           el.contains(hit) ||
-          [...(el.labels ?? [])].some((label) => label.contains(hit)));
+          [...(el.labels ?? [])].some((label) => label.contains(hit)) ||
+          // The keypad's keys lie over its field by design: a tap on them types into it.
+          (el.matches(".ui-keypad__field") && el.parentElement.contains(hit)));
       if (own) continue;
       // A corner a cut shape leaves out: the ground shows there, or whatever lies beside it, and
       // the control is not under the point at all. One that is only covered still is.
@@ -312,6 +451,15 @@ function barInks() {
         }
       : [];
   });
+}
+
+/** What the bar goes by when it picks its ink, for the report of one that cannot be read. */
+function barState() {
+  const said = (selector) => {
+    const el = document.querySelector(selector);
+    return `${selector} ${el ? JSON.stringify({ ...el.dataset }) : "none"}`;
+  };
+  return `the bar stands at ${[".shell-shell", ".shell-header", "main [data-paint]"].map(said).join(", ")}`;
 }
 
 /** The bar's buttons whose words are too close to the colour painted behind them. */
@@ -376,6 +524,7 @@ async function visit(
   );
   if (app === "office") await officeReads(page);
   else if (app === "operator") await operatorReads(page);
+  else if (app === "grind") await grindReads(page);
   else
     await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
   // Over the empty team's own answer: a plan and what was shared, or neither.
@@ -577,8 +726,16 @@ async function visit(
             `${where}: ${point} [${width}x${height}${text > 1 ? " doubled text" : ""}]`,
           );
         // Once for the phone's bar and once for the desktop's: the paint is the same at every height.
-        if (text === 1 && height === 1000 && [390, 1440].includes(width))
-          lines = [...lines, ...(await faint(page))];
+        if (text === 1 && height === 1000 && [390, 1440].includes(width)) {
+          let pale = await faint(page);
+          // The bar takes its ink when the shell has heard of the new width: ask until it rests.
+          for (let asked = 0; pale.length && asked < 15; asked++) {
+            await page.waitForTimeout(300);
+            pale = await faint(page);
+          }
+          if (pale.length) pale.push(await page.evaluate(barState));
+          lines = [...lines, ...pale];
+        }
         for (const line of lines)
           failures.push({
             line: `${where}: ${line}`,
@@ -636,6 +793,11 @@ for (const [engine, type] of engines) {
     places: office
       .map((place) => place.path)
       .filter((path) => !only || path.includes(only)),
+  });
+  jobs.push({
+    app: "grind",
+    ahead: false,
+    places: grind.filter((path) => !only || path.includes(only)),
   });
   for (const app of ["stride", "rally"])
     for (const state of ["empty", "full"]) jobs.push(training(app, state));

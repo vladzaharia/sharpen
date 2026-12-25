@@ -12,11 +12,13 @@ import { RULEBOOK, SUB_REQUESTS } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { appHref, embedded } from "../../client";
-import { accountHref, appWindow } from "../../hosts";
+import { appWindow } from "../../hosts";
+import { homeAccountHref } from "../../own-profile";
 import type { Search } from "../../router";
 import { BlockedPeople, useBlockedCount } from "../../shell/account/block";
 import { needsSignal } from "../../shell/account/phone";
 import type { SideProps } from "../../shell/area";
+import { useLinking } from "../../shell/linking";
 import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
@@ -200,7 +202,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
                     ) : (
                       // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
                       <a
-                        href={accountHref(guild)}
+                        href={homeAccountHref(guild)}
                         onClick={needsSignal("Account needs a signal")}
                       />
                     )
@@ -256,8 +258,9 @@ export function Settings() {
   const router = useRouter();
   const search = useSearch({ strict: false });
   const state = useRouterState({ select: (s) => s.location.state });
-  if (search.tab !== "account" && !state.linking)
-    return <ToSide to={fromRallySettings} />;
+  const linking = useLinking("/apps/gameday/team/settings");
+  if (search.tab !== "account" && !linking)
+    return linking === false ? <ToSide to={fromRallySettings} /> : null;
   const own = scopedSearch(search, guild, { team: search.team });
   return (
     <>
@@ -276,11 +279,16 @@ export function Settings() {
               replace: true,
             }))
         }
-        // Back, Escape and Close lead where the person came from.
+        // Back, Escape and Close lead where the person came from. Linking takes
+        // the arrow away, so then they lead to the list of settings.
         onClose={() =>
-          router.history.canGoBack()
+          !linking && router.history.canGoBack()
             ? router.history.back()
-            : void navigate({ to: "/apps/gameday", search: own, replace: true })
+            : void navigate({
+                to: "/apps/gameday",
+                search: linking ? { ...own, side: "settings" } : own,
+                replace: true,
+              })
         }
       >
         <PanelBody>

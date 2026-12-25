@@ -18,6 +18,7 @@ import {
 import { ApiError, post } from "../../client";
 import { Task } from "../../shell/side";
 import { Button, Form, Notice, TextField, toast } from "../../ui";
+import { SHARED } from "../page-actions";
 import { useTeamText } from "../team-text";
 import { todayKey } from "./game-actions";
 
@@ -99,6 +100,7 @@ export function AddPlayer({
   const typed = !!(name.trim() || jersey || phone);
   return (
     <Task
+      {...SHARED}
       title={PLAYER_ADD}
       paint="accent"
       busy={busy}

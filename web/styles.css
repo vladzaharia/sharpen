@@ -142,19 +142,6 @@
   .record-value > .actions {
     justify-content: flex-end;
   }
-  .reservation-entry {
-    flex: 1 1 12rem;
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-    min-inline-size: 0;
-    min-block-size: var(--control-height);
-    color: inherit;
-    text-decoration: none;
-  }
-  :where(.reservation-entry:hover) strong {
-    text-decoration: underline;
-  }
   .reservation-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -926,6 +913,13 @@
   .choice-dialog .choice-wait {
     --row: max(var(--choice-row), 1lh + 20px);
     min-block-size: calc(var(--rows) * (var(--row) + 1px) - 1px);
+  }
+  .choice-dialog .choice-wait.choice-stopped {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .choice-stopped > :is(.empty, .failure) {
+    padding: var(--space) var(--space-sm);
   }
   .choice-wait > .pending {
     min-block-size: var(--row);

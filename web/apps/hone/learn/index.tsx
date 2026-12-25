@@ -3,7 +3,7 @@ import { REVIEWS } from "../../../../src/copy";
 import { sample } from "../../../../src/team/coaching/practice-reads";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { skills } from "../../../../src/training/skills";
-import { Development } from "../development";
+import { SkillPlan } from "../development";
 import { Heading } from "../practice/drill";
 import practice from "../practice/practice.css?url";
 import { useOrigin } from "../return";
@@ -12,7 +12,7 @@ import { SkillDrill } from "../review/drill";
 import type { ReviewProps } from "../review/model";
 import { SkillDetail } from "./ice";
 import style from "./learn.css?url";
-import { Reports, reportScope } from "./reports";
+import { CoachingPage, Reports, reportScope } from "./reports";
 import { TeamFilm } from "./team-film-page";
 import type { Props } from "./types";
 import { Video } from "./video";
@@ -67,6 +67,17 @@ export function Learn({
     });
   }
   if (page === "watch" && plus) return <Video {...props} root={ref} />;
+  if (page === "coaching" && report)
+    return (
+      <CoachingPage
+        {...props}
+        root={ref}
+        scope={report}
+        positions={reviewPositions}
+      />
+    );
+  if (page === "development" && plus && !staff)
+    return <SkillPlan {...props} root={ref} />;
   const { game, topic } = props.filters;
   if (
     page === "findings" &&
@@ -131,11 +142,6 @@ export function Learn({
         />
       ) : (
         heading
-      )}
-      {page === "development" && plus && !staff && (
-        <div className="hone-column">
-          <Development {...props} />
-        </div>
       )}
       {page === "path" && <SkillDetail {...props} skill={skill} />}
     </div>

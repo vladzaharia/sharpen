@@ -39,6 +39,7 @@ import { gameSearch, useScheduleWrite } from "../../team/schedule";
 import { useTourPlan } from "../../tour/context";
 import { usePageChange } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
+import { SHARED } from "../page-actions";
 import css from "./game.css?url";
 import { GameFace } from "./game-face";
 import { EditGame, ScorePane } from "./game-forms";
@@ -132,6 +133,7 @@ export function GamePanel({ id }: { id: string }) {
         />
       ) : (
         <OfficePane
+          {...SHARED}
           title={
             listed && !gone
               ? listed.kind === "practice"
@@ -311,6 +313,7 @@ function Game({
     );
   const inner = (name: string, children: React.ReactNode, fact = team) => (
     <OfficePane
+      {...SHARED}
       key={name}
       title={name}
       fact={fact}
@@ -364,6 +367,7 @@ function Game({
   const confirm = { busy: write.isPending, error: write.error };
   return (
     <OfficePane
+      {...SHARED}
       key="game"
       title={title}
       fact={`${team}, ${day}`}

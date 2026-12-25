@@ -10,6 +10,7 @@ import { Task } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import { Button } from "../../../ui";
 import { ExternalLink } from "../../../workspace";
+import { SHARED } from "../../page-actions";
 import { messageLink } from "../../sharpening/session-panes";
 import { Rack } from "../../sharpening/session-parts";
 import {
@@ -69,6 +70,7 @@ export function SessionSide({
           : posts;
   return (
     <Task
+      {...SHARED}
       title={session.description}
       onClose={onClose}
       busy={busy}

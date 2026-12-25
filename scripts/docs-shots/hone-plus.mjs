@@ -106,7 +106,7 @@ export async function run(browser) {
   // A player with a reviewed game.
   await scene(browser, "phone", "coaching", {}, async (page) => {
     await visitHone(page, "Overview");
-    await button(page, "Open drill").waitFor();
+    await page.getByRole("button", { name: /^Start / }).waitFor();
   });
   // A game with this player's shifts beside the film, stopped on the second.
   await scene(browser, "desktop", "replay", { archive: true }, async (page) => {

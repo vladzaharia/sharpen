@@ -2,7 +2,7 @@ import { appDocument } from "../app-install";
 import { loginSession, secretMatches } from "../auth";
 import { base64url } from "../bytes";
 import { REPORT_ABUSE, USER_REPORTS } from "../core/app-head";
-import { gameDateTime, monthOf } from "../core/game-clock";
+import { dayLabel } from "../core/game-clock.ts";
 import type { PlatformReport } from "../core/platform";
 import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
@@ -41,18 +41,13 @@ async function history(env: Env, accountId: string): Promise<PastReport[]> {
     WHERE reporter_id = ? ORDER BY submitted_at DESC, rowid DESC LIMIT 5`)
     .bind(accountId)
     .all<Receipt>();
-  const thisYear = gameDateTime(Date.now() / 1000).year;
-  return results.map((row) => {
-    const sent = gameDateTime(row.submitted_at / 1000);
-    return {
-      id: row.id,
-      kind: kindLabel(row.kind),
-      day: String(sent.day),
-      month: `${monthOf(sent)}${sent.year === thisYear ? "" : ` ${sent.year}`}`,
-      date: new Date(row.submitted_at).toISOString(),
-      reviewed: row.resolved_at !== null,
-    };
-  });
+  return results.map((row) => ({
+    id: row.id,
+    kind: kindLabel(row.kind),
+    day: dayLabel(row.submitted_at / 1000, Date.now() / 1000),
+    date: new Date(row.submitted_at).toISOString(),
+    reviewed: row.resolved_at !== null,
+  }));
 }
 
 function field(form: URLSearchParams, name: string, multiline = false) {

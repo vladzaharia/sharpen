@@ -30,9 +30,9 @@ const { DEMO_TOUR, KNOWN_TOURS, tourProblems } = await import(
 
 const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../web"));
 const ATTRIBUTE = /"data-tour":\s*((?:[^,}"]|"[^"]*")*)/g;
-// The `tour="..."` prop of a ListRow, FilterBar, DateField, GameHero, CalendarHead or Block draws the same attribute.
+// The `tour="..."` prop of a ListRow, FilterBar, DateField, GameHero, CalendarHead, Block or MainButton draws the same attribute.
 const PROP =
-  /\b(?:ListRow|FilterBar|DateField|GameHero|CalendarHead|Block),\s*\{(?:(?!\b(?:ListRow|FilterBar|DateField|GameHero|CalendarHead|Block),)[\s\S]){0,800}?(?<=[{,\s])tour:\s*((?:[^,}"]|"[^"]*")*)/g;
+  /\b(?:ListRow|FilterBar|DateField|GameHero|CalendarHead|Block|MainButton),\s*\{(?:(?!\b(?:ListRow|FilterBar|DateField|GameHero|CalendarHead|Block|MainButton),)[\s\S]){0,800}?(?<=[{,\s])tour:\s*((?:[^,}"]|"[^"]*")*)/g;
 
 /** The `data-tour` values a file's JSX sets, literal or chosen by a condition. */
 function anchorsIn(source, loader = "tsx") {

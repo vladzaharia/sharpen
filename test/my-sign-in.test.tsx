@@ -189,7 +189,7 @@ describe("MySignInMethods", () => {
       // the way to link is Auth's account page.
       expect(hosted).not.toContain("<form");
       expect(hosted).toContain(
-        `href="https://auth.sharpen.here/?guild=1" aria-label="${LINK_CHOICE} ${label}">${LINK_CHOICE}</a>`,
+        `href="https://auth.sharpen.here/?guild=1#method-${id}" aria-label="${LINK_CHOICE} ${label}">${LINK_CHOICE}</a>`,
       );
       vi.stubGlobal("location", {
         origin: "https://sharpen.example",
@@ -294,7 +294,7 @@ describe("MySignInMethods", () => {
       refetch: () => undefined,
     };
     const out = html();
-    expect(out).toContain("Request failed.");
+    expect(out).toContain("Couldn’t load sign-in methods");
     expect(out).toContain("Try again");
   });
 });
@@ -305,7 +305,9 @@ describe("dialogs", () => {
       <RemoveEmail csrf="c" address="skater@example.com" onClose={() => {}} />,
     );
     expect(out).toContain("Remove email?");
-    expect(out).toContain("skater@example.com can no longer sign in.");
+    expect(out).toContain(
+      "You can’t sign in with skater@example.com until you add it again.",
+    );
     expect(out.indexOf("Cancel")).toBeLessThan(out.indexOf(">Remove<"));
   });
 });

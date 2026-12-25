@@ -517,10 +517,10 @@ export async function checkNative(browser, origin) {
       // Settings is a sheet, and Sign out is in its account view.
       await page
         .getByRole("dialog", { name: "Settings", exact: true })
-        .getByRole("link", { name: "Sign-in and account", exact: true })
+        .getByRole("link", { name: "Account", exact: true })
         .click();
       await page
-        .getByRole("dialog", { name: "Sign-in and account", exact: true })
+        .getByRole("dialog", { name: "Account", exact: true })
         .getByRole("button", { name: "Sign out", exact: true })
         .waitFor();
       assert.equal(
@@ -557,7 +557,7 @@ export async function checkNative(browser, origin) {
       // The account view takes the focus. It names no way back to Settings, which it did not
       // come from.
       const view = page.getByRole("dialog", {
-        name: "Sign-in and account",
+        name: "Account",
         exact: true,
       });
       await view.locator(":focus").waitFor();

@@ -47,6 +47,32 @@
   .stride-me__card {
     padding-block-end: calc(var(--rise) + 12px);
   }
+  /* The first lines to change stand in the first window, and the whole sweater above the cut. */
+  .stride-me__card.stride-me__card > .ui-sweater {
+    inline-size: min(56cqi, 20dvh);
+  }
+  @media (max-width: 47.99em) {
+    .stride-me__card > .ui-poster[data-lines] {
+      --tall: 0.19;
+    }
+    .stride-me__card.stride-me__card > .ui-sweater {
+      inline-size: min(56cqi, 17.5dvh);
+    }
+  }
+  @media (min-width: 1100px) {
+    .stride-me__card.stride-me__card > .ui-sweater {
+      inline-size: min(38cqi, 50dvh);
+    }
+  }
+  /* Who registers finds the form directly under the field. */
+  @media (max-width: 1099.98px) {
+    .stride-me__teams[data-registering] {
+      display: none;
+    }
+  }
+  .stride-me__links {
+    margin-block-start: 24px;
+  }
   .stride-me__plays {
     margin: 10px 0 0;
     font: 800 var(--t-lead) / 1.15 var(--heading);
@@ -68,6 +94,11 @@
     align-items: center;
     gap: 12px;
     min-block-size: 56px;
+  }
+  @media (max-width: 47.99em) {
+    .stride-me__teams li {
+      min-block-size: 48px;
+    }
   }
   .stride-me__teams li + li {
     --line: color-mix(in srgb, var(--ink) 24%, transparent);
@@ -93,6 +124,28 @@
   .stride-me__teams strong {
     min-inline-size: 2.4rem;
     text-align: end;
+  }
+
+  /* ---------- nobody read: the sweater is marked out, as the number is in My apps ---------- */
+  .stride-me__outline path {
+    fill: var(--block);
+    --edge: color-mix(in srgb, var(--ink) 62%, transparent);
+
+    stroke: var(--edge);
+    stroke-width: 2px;
+    stroke-dasharray: 7px 5px;
+    vector-effect: non-scaling-stroke;
+  }
+  .stride-me__hero:not([data-paint]) .stride-me__outline path {
+    fill: var(--black);
+  }
+  .stride-me__held {
+    visibility: hidden;
+  }
+  @media (min-width: 1100px) {
+    .stride-me__card > :is(.stride-me__held, .stride-me__said) {
+      grid-area: 2 / 1;
+    }
   }
 
   /* ---------- what can be changed: one group at a time ---------- */

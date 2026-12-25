@@ -439,9 +439,9 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("link", { name: "Open session", exact: true })
       .click();
-    // The session page records a pair in its own pane: what was done, then Complete.
+    // The session page records a pair in its own pane: what was done, then Sharpened.
     const complete = frame.getByRole("button", {
-      name: "Complete, Yuki",
+      name: "Sharpen, Yuki",
       exact: true,
     });
     const beforePicking = writes.length;
@@ -451,17 +451,14 @@ window.addEventListener('message', (event) => {
       .getByRole("dialog", { name: "Yuki", exact: true })
       .or(frame.getByRole("region", { name: "Yuki", exact: true }));
     await eventEditor
-      .getByRole("button", { name: "Complete", exact: true })
+      .getByRole("button", { name: "Sharpened", exact: true })
       .waitFor();
     assert.equal(
       await frame.locator(".grind-session-page__head h1").textContent(),
       game.description,
     );
     assert.equal(
-      await eventEditor
-        .getByRole("group", { name: "Hollow" })
-        .getByRole("button", { pressed: true })
-        .textContent(),
+      await eventEditor.locator(".grind-pair__cut strong").textContent(),
       fixture.hollows
         .find((h) => h.id === booking.hollow_id)
         .label.replace('"', "″"),
@@ -474,18 +471,19 @@ window.addEventListener('message', (event) => {
       .click();
     await eventEditor.waitFor({ state: "hidden" });
     await frame
-      .getByRole("button", { name: /^(Complete|Correct|Receipt), Yuki$/ })
+      .getByRole("button", { name: /^(Sharpen|Correct|Receipt), Yuki$/ })
       .waitFor();
     assert.equal(writes.length, beforePicking);
     await complete.click();
+    await frame.getByRole("button", { name: "Hollow", exact: true }).click();
     await frame.getByRole("button", { name: /^5\/8/ }).first().click();
-    await frame.getByRole("button", { name: "Complete", exact: true }).click();
+    await frame.getByRole("button", { name: "Sharpened", exact: true }).click();
     const sharpened = await written(() =>
       frame.getByRole("button", { name: "Confirm 5/8″", exact: true }).click(),
     );
     await frame
       .getByRole("status")
-      .filter({ hasText: "Sharpening saved." })
+      .filter({ hasText: "Yuki, sharpened" })
       .waitFor();
     assert.equal(sharpened.action, "profile-complete");
     assert.equal(sharpened.hollow, "radius-5_8");
@@ -562,9 +560,7 @@ window.addEventListener('message', (event) => {
     await pickHollow();
     await page.screenshot({ path: `${output}/activity-hollow-${name}.png` });
     const before = writes.length;
-    await frame
-      .getByRole("button", { name: "Close hollow", exact: true })
-      .click();
+    await frame.getByRole("button", { name: "Close", exact: true }).click();
     // A choice that was not saved is asked about before it goes.
     await frame.getByRole("button", { name: "Discard", exact: true }).click();
     assert.equal(writes.length, before);

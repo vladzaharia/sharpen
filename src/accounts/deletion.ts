@@ -24,10 +24,10 @@ import { avatarHashOf, type SignedIn } from "./session";
 async function status(request: Request, env: Env, code: string, back: string) {
   const result = /^[a-zA-Z0-9_-]{22}$/.test(code)
     ? await env.ACCOUNTS.prepare(
-        "SELECT fulfilled_at FROM account_deletions WHERE receipt = ?",
+        "SELECT requested_at, fulfilled_at FROM account_deletions WHERE receipt = ?",
       )
         .bind(code)
-        .first<{ fulfilled_at: number | null }>()
+        .first<{ requested_at: number; fulfilled_at: number | null }>()
     : null;
   const look = readAppearance(request);
   const { origin } = new URL(request.url);
@@ -42,6 +42,7 @@ async function status(request: Request, env: Env, code: string, back: string) {
     origin,
     look,
     back,
+    date(result.requested_at),
     result.fulfilled_at === null ? null : date(result.fulfilled_at),
   );
 }

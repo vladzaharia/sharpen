@@ -38,7 +38,7 @@ function Beside() {
         search={scopedSearch(search, guild)}
         sign={CircleDot}
       >
-        Rings
+        Hollows
       </Way>
       <Action sign={<CalendarClock aria-hidden />} onClick={bench.onSwitch}>
         Session

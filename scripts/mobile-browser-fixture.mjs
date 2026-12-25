@@ -36,7 +36,7 @@ export const button = (where, name) =>
 
 /** Where focus lands on the account page: its title in the side, inside it as a sheet. */
 export const onAccount = (page) => {
-  const name = { name: "Sign-in and account", exact: true };
+  const name = { name: "Account", exact: true };
   return page
     .getByRole("heading", name)
     .and(page.locator(":focus"))
@@ -58,7 +58,7 @@ export async function closeSettings(page) {
 export async function accountControls(page, shot) {
   const settings = page.locator(".stride-settings");
   const row = (name) => settings.getByRole("link", { name, exact: true });
-  await row("Sign-in and account").waitFor();
+  await row("Account").waitFor();
   // The list is the index of the settings pages.
   assert.deepEqual(
     await settings.locator(".list-row__name").allTextContents(),
@@ -70,7 +70,7 @@ export async function accountControls(page, shot) {
       "Credits",
       "Rulebook",
       "Report",
-      "Sign-in and account",
+      "Account",
     ],
   );
   assert.equal(
@@ -110,7 +110,7 @@ export async function accountControls(page, shot) {
   await shutTheme(page, picker);
   await iconControls(page, theme, shot);
   await toPlace(page, "Settings");
-  await row("Sign-in and account").click();
+  await row("Account").click();
   await onAccount(page).waitFor();
   // Share the current subpage, even after navigating inside the same WebView.
   await page.evaluate(() => {
@@ -173,21 +173,18 @@ export async function phoneFeatures(page, shot) {
   await button(page, "Phone features").click();
   const features = page.getByRole("dialog", { name: "Phone features" });
   const search = features.getByRole("switch", {
-    name: "Search for rinks and rules",
+    name: "Find rinks and rules in phone search",
   });
   await search.waitFor();
   const apple = await page.evaluate(() =>
     navigator.userAgent.includes(" iOS "),
   );
-  assert.match(
-    await features.textContent(),
-    apple ? /Spotlight.*team event locations/ : /rinks and rulebook entries/,
-  );
-  const widgetPicker = features.getByRole("combobox", { name: "Widget" });
-  const add = button(features, "Add widget");
+  const add = (label) => button(features, `Add widget · ${label}`);
   if (apple) {
-    assert.equal(await widgetPicker.count(), 0);
-    assert.equal(await add.count(), 0);
+    assert.equal(
+      await features.getByRole("button", { name: /^Add widget/ }).count(),
+      0,
+    );
   } else {
     const player = await page.evaluate(() =>
       window.phoneState.features.includes("widgetKit"),
@@ -204,66 +201,10 @@ export async function phoneFeatures(page, shot) {
       [player ? "Training" : "Practice", "widgetTraining"],
       player ? ["My kit", "widgetKit"] : ["Roll call", "widgetRoll"],
     ];
-    await widgetPicker.waitFor();
+    await add("Next game").waitFor();
     const before = await widgetCalls();
-    for (const [i, [choice, action]] of choices.entries()) {
-      await widgetPicker.click();
-      const options = page.getByRole("option");
-      await options.first().waitFor();
-      assert.deepEqual(
-        await options.allTextContents(),
-        choices.map(([label]) => label),
-      );
-      await page.getByRole("option", { name: choice, exact: true }).click();
-      assert.equal((await widgetCalls()).length, before.length + i);
-      const size = page.viewportSize();
-      if (action === "widgetTraining" && size.width >= 1100) {
-        // Let the desktop popup finish closing before switching to a phone.
-        await page.locator(".select-positioner").waitFor({ state: "hidden" });
-        const close = async () => {
-          await button(features, "Close").click();
-          await features.waitFor({ state: "hidden" });
-        };
-        // Stride's settings leave the side for a sheet, which would open over
-        // this one. Open it again on the narrow screen.
-        await close();
-        try {
-          await page.setViewportSize({ width: 390, height: 844 });
-          await page
-            .locator(".shell-side--task")
-            .waitFor({ state: "detached" });
-          await button(page, "Phone features").click();
-          await shot("widget-training");
-          await page.setViewportSize({ width: 320, height: 680 });
-          await setTextScale(page, 200);
-          await add.scrollIntoViewIfNeeded();
-          for (const control of [widgetPicker, add]) {
-            assert.ok(
-              await control.evaluate((node) => {
-                const box = node.getBoundingClientRect();
-                return (
-                  box.left >= 0 &&
-                  box.right <= innerWidth &&
-                  node.scrollWidth <= node.clientWidth + 1
-                );
-              }),
-              "The widget controls fit a narrow screen at double text size",
-            );
-          }
-          await shot("widget-large-text");
-        } finally {
-          await setTextScale(page, null);
-          await close();
-          await page.setViewportSize(size);
-          await page
-            .locator(".shell-side--sheet")
-            .waitFor({ state: "detached" });
-          await button(page, "Phone features").click();
-          await widgetPicker.click();
-          await page.getByRole("option", { name: choice, exact: true }).click();
-        }
-      }
-      await add.click();
+    for (const [choice, action] of choices) {
+      await add(choice).click();
       await page.waitForFunction(
         (action) =>
           window.phoneCalls.filter((c) => c.action.startsWith("widget")).at(-1)

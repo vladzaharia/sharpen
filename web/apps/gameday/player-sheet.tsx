@@ -9,6 +9,7 @@ import { clock } from "../../team/format";
 import { Button } from "../../ui";
 import { HoneLink } from "../hone/entry";
 import { HoneMark } from "../hone/mark";
+import { SHARED } from "../page-actions";
 import { ApprovedControl } from "./approval";
 import { boardOf, type Spot, spotName } from "./board/model";
 import { firstName, markLetter } from "./day/words";
@@ -147,6 +148,7 @@ export function PlayerSheet({
   online,
   onAnswer,
   onMove,
+  addressed,
   onRoll,
   onClose,
 }: {
@@ -167,6 +169,8 @@ export function PlayerSheet({
   onMove: (from: string, to: string) => void;
   onRoll?: () => void;
   onClose: () => void;
+  /** The player stands in the address. */
+  addressed?: boolean;
 }) {
   const answer = answers.get(person.id);
   const mark = effectiveMarks(game.attendance, ops, game.id, []).get(person.id);
@@ -176,6 +180,7 @@ export function PlayerSheet({
   const late = saved?.runningLateAt ? arrival(saved) : null;
   return (
     <Task
+      {...(addressed && SHARED)}
       title={person.name}
       fact={late ?? (slot && onIce(slot) ? slotTitle(slot) : undefined)}
       paint={paint}

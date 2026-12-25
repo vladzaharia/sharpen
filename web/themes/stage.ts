@@ -28,6 +28,10 @@ export type Tools = {
   tan: number;
   /** What it is for, as it stands on the page. */
   from: { x: number; y: number; width: number; height: number };
+  /** How high the middle of a piece that crosses the page stands: on what it is
+   * for, between two shares of the page. Along the lower edge of the field for
+   * a thing that stays whole. */
+  middle(least: number, most: number): number;
   wide: boolean;
   /** Half the pieces, on a page somebody works with. */
   working: boolean;
@@ -90,6 +94,25 @@ function raise() {
   return stage;
 }
 
+const tan = Math.tan((SLOPE * Math.PI) / 180);
+
+/** The page without the strip that `row` stands in, which climbs with the cut
+ * from one side to the other. */
+function around(row: Element, width: number, height: number) {
+  let top = Number.POSITIVE_INFINITY;
+  let foot = Number.NEGATIVE_INFINITY;
+  for (const part of row.children) {
+    const box = part.getBoundingClientRect();
+    if (!box.width || !box.height) continue;
+    top = Math.min(top, box.top + box.right * tan);
+    foot = Math.max(foot, box.bottom + box.left * tan + 8);
+  }
+  if (top >= foot) return "";
+  const at = (x: number, y: number) =>
+    `${x.toFixed(1)} ${(y - x * tan).toFixed(1)}`;
+  return `path(evenodd,"M0 0H${width}V${height}H0zM${at(0, top)}L${at(width, top)}L${at(width, foot)}L${at(0, foot)}z")`;
+}
+
 /** Plays one move over the page, once the press before it has been painted.
  * It takes no press and holds nothing up; the next press or key hurries it out. */
 export function perform(
@@ -144,11 +167,21 @@ export function perform(
     stage = root;
     const { innerWidth: width, innerHeight: height } = window;
     const animations: Animation[] = [];
+    const whole = element.closest("[data-whole]");
+    const field = whole?.closest(".ui-band")?.getBoundingClientRect();
+    if (whole) root.style.clipPath = around(whole, width, height);
     moves[occasion]({
       width,
       height,
-      tan: Math.tan((SLOPE * Math.PI) / 180),
+      tan,
       from: { x: box.x, y: box.y, width: box.width, height: box.height },
+      middle: (least, most) =>
+        field
+          ? Math.min(height, field.bottom - (width / 2 - field.left) * tan)
+          : Math.min(
+              height * most,
+              Math.max(height * least, box.y + box.height / 2),
+            ),
       wide: width >= 768,
       working: volumeOf(element) === "working",
       settle: springOf("--spring-settle"),

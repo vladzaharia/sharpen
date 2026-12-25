@@ -3,6 +3,7 @@ import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { displayRoom, RoomReport } from "../../../rinks/report";
 import { calendarRoom } from "../../../rinks/room";
 import { Task } from "../../../shell/side";
+import { SHARED } from "../../page-actions";
 import { type PlayerGame, playerKey, type Read } from "../api";
 import { useView } from "./view";
 
@@ -37,6 +38,7 @@ export function Room({ onClose }: { onClose(): void }) {
   const where = !room?.label && rinkGuideFor(data.game.rink)?.checkIn;
   return (
     <Task
+      {...SHARED}
       title="Locker room"
       paint="accent"
       onClose={() => {

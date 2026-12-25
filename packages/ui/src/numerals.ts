@@ -1,3 +1,6 @@
+/** Where a number will stand: the place of one, cut out. */
+export const PLACE = "M13 0H77L90 13V133L77 146H13L0 133V13Z";
+
 /** The block numerals of the sweaters, 90 by 146. A 1 is 80 wide. */
 export const cuts = [
   "M19 0H71L90 20V126L71 146H19L0 126V20ZM35 28L31 32V114L35 118H55L59 114V32L55 28Z",

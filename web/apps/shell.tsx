@@ -249,19 +249,25 @@ function AppChooser({
         </>
       }
     >
-      {error ? (
-        <Failure error={error} action={<MembershipActions retry={retry} />} />
-      ) : !list ? (
+      {error || !list || !club ? (
+        // Waiting, failed and gone stand as tall as the apps did, so nothing jumps.
         <div
-          className="choice-wait"
+          className={`choice-wait${error || list ? " choice-stopped" : ""}`}
           style={{ "--rows": pendingCount || 1 } as CSSProperties}
         >
-          <Pending />
+          {error ? (
+            <Failure
+              error={error}
+              action={<MembershipActions retry={retry} />}
+            />
+          ) : !list ? (
+            <Pending />
+          ) : (
+            <Empty action={<MembershipActions retry={retry} />}>
+              Server unavailable.
+            </Empty>
+          )}
         </div>
-      ) : !club ? (
-        <Empty action={<MembershipActions retry={retry} />}>
-          Server unavailable.
-        </Empty>
       ) : (
         <AppLinks
           club={club}
@@ -450,10 +456,12 @@ export function AppSignOut({ row = false }: { row?: boolean }) {
       name="Sign out"
       lead={<LogOut size={21} aria-hidden />}
       menu={false}
-      open={<button type="button" disabled={pending} onClick={signOut} />}
+      open={
+        <button type="button" disabled={pending} onClick={() => signOut()} />
+      }
     />
   ) : (
-    <Button variant="quiet" disabled={pending} onClick={signOut}>
+    <Button variant="quiet" disabled={pending} onClick={() => signOut()}>
       Sign out
     </Button>
   );

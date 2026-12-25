@@ -234,8 +234,7 @@ export function readLines(
 
 function lineWords(message: string, text: string, settings: Settings) {
   const [date = "", time = ""] = text.split("|").map((part) => part.trim());
-  if (message.startsWith("Use date |"))
-    return "Needs date, time, name and slots";
+  if (message.startsWith("Use date |")) return "Use date | time | name | slots";
   if (message.startsWith("Use a name")) return "Give it a name";
   if (message.startsWith("Choose between"))
     return `Slots go from 1 to ${settings.maxSlots}`;

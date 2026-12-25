@@ -547,10 +547,7 @@ function goal(k: Tools) {
   const t = k.wide ? 84 : 46;
   const r = k.wide ? 18 : 11;
   const W = k.width;
-  const mid = Math.min(
-    k.height * 0.7,
-    Math.max(k.height * 0.2, k.from.y + k.from.height / 2),
-  );
+  const mid = k.middle(0.2, 0.7);
   const tops = [-1.5, -0.5, 0.5, 1.5].map((n) => mid + n * (t + r));
   const bands = tops
     .map((centre, i) => {

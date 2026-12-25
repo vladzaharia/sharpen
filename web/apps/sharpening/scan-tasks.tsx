@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, Search } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -10,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Button, Plate } from "../../../packages/ui/src";
+import { Button, Plate, SearchField } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { playerHollow } from "../../../src/hollows";
@@ -272,15 +272,14 @@ export function FindTask({
             } else setCommitted(value);
           }}
         >
-          <Search aria-hidden />
-          <input
-            type="search"
+          <SearchField
+            hideLabel
             value={input}
             onChange={(event) => {
               setInput(event.target.value);
               setCommitted(undefined);
             }}
-            aria-label="Name, number or team"
+            label="Name, number or team"
             placeholder="Name, number or team"
             autoComplete="off"
             enterKeyHint="search"
@@ -289,11 +288,14 @@ export function FindTask({
         </form>
         {q && found.isPending && <Pending />}
         {found.error && (
-          <Failure error={found.error} retry={() => void found.refetch()} />
+          <Failure
+            error={new Error("Couldn’t load players")}
+            retry={() => void found.refetch()}
+          />
         )}
         {ready && q && found.data && !list.length && (
           <p className="grind-scan__none" role="status">
-            No players found
+            No players match
           </p>
         )}
         <ul>
@@ -458,7 +460,10 @@ export function ScanReview({
       })}
       stop={
         error
-          ? { said: "Not loaded", fix: { label: "Retry", run: retry } }
+          ? {
+              said: "Couldn’t load this pair",
+              fix: { label: "Try again", run: retry },
+            }
           : undefined
       }
       onDenied={() => {

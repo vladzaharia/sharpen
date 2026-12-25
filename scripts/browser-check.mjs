@@ -670,11 +670,7 @@ try {
       await reports.getByRole("radio", { name: group }).check({ force: true });
       await reports.getByRole("region", { name: label }).waitFor();
       await reports
-        .getByText(
-          group === "By hollow"
-            ? `${fixture.stats.completed} sharpened`
-            : `${served.length} people sharpened`,
-        )
+        .getByText(`${fixture.stats.completed} pairs sharpened`)
         .waitFor();
       assert.equal(await reports.locator("table").count(), 1);
       const chart = reports.getByRole("list", {
@@ -788,7 +784,7 @@ try {
       .getByRole("button", { name: "Record usage", exact: true })
       .click();
     await usage.getByRole("textbox", { name: "Pairs" }).fill("2");
-    const passes = usage.getByRole("textbox", { name: "Passes a blade" });
+    const passes = usage.getByRole("textbox", { name: "Passes per blade" });
     await passes.fill("1");
     // The lower limit disables the minus button, but the field label is still actionable.
     assert.equal(
@@ -1024,7 +1020,7 @@ try {
     await chip("Past");
     const closed = sessionRows.filter({ hasText: "Tuesday game" });
     await openSession(closed, "Tuesday game");
-    await detail.getByRole("link", { name: "Open session" }).waitFor();
+    await detail.getByRole("link", { name: "Go to bench" }).waitFor();
     assert.equal(await closed.getByText("Ended", { exact: true }).count(), 0);
     await detail.getByRole("link", { name: "Open in Discord" }).waitFor();
     assert.equal(
@@ -1044,10 +1040,10 @@ try {
     await screenshot("roster");
     // The session's own page does the work; grind-pair-check proves the pair form
     // it opens, with its hollow change, passes and ring.
-    await detail.getByRole("link", { name: "Open session" }).click();
+    await detail.getByRole("link", { name: "Go to bench" }).click();
     for (const booking of fixture.sessions[0].reservations)
       await page
-        .getByRole("button", { name: `Complete, ${booking.name}` })
+        .getByRole("button", { name: `Sharpen, ${booking.name}` })
         .or(page.getByRole("button", { name: `Correct, ${booking.name}` }))
         .waitFor();
     await screenshot("session-page");
@@ -1645,12 +1641,10 @@ try {
       route.fulfill({ contentType: "text/html", body: account }),
     );
     await page.goto(`${origin}/signin`);
-    // The name is on the sweater; the heading says it to a screen reader.
+    // The name is on the sweater; a line says it to a screen reader.
+    await page.getByRole("heading", { name: "Account", exact: true }).waitFor();
     await page
-      .getByRole("heading", {
-        name: "Signed in as Morgan Lee, 00",
-        exact: true,
-      })
+      .getByText("Signed in as Morgan Lee, 00", { exact: true })
       .waitFor();
     await page.getByRole("button", { name: "Sign out" }).waitFor();
     const apps = await page
@@ -1745,7 +1739,7 @@ try {
   const configured = callback.status() === 400;
   await page
     .getByRole("heading", {
-      name: configured ? "This link expired" : "Sign-in unavailable",
+      name: configured ? "Sign in again" : "Sign-in unavailable",
       exact: true,
     })
     .waitFor();

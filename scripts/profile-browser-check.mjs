@@ -1679,7 +1679,7 @@ try {
         await hollow.click();
         await own.getByText("Sharpeners see your hollow.").waitFor();
         await screenshot("profile-teams-off");
-        await own.getByRole("button", { name: "Close hollow" }).click();
+        await own.getByRole("button", { name: "Close" }).click();
         const controls = await openAccount(page);
         assert.equal(
           await controls.getByRole("button", { name: /^Switch club/ }).count(),

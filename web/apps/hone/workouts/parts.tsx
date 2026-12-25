@@ -82,6 +82,8 @@ export function Place({
   waiting,
   bare,
   paint = "plus",
+  low,
+  action,
   children,
 }: Pick<Room, "back" | "busy" | "browse"> & {
   title: string;
@@ -91,16 +93,20 @@ export function Place({
   /** Which of the four lists this is. */
   tab?: Tab;
   className?: string;
-  field: ReactNode;
+  field?: ReactNode;
   /** Nothing is read yet: the lists cannot be chosen. */
   waiting?: boolean;
   /** No name over the field: the chosen tab says it. */
   bare?: boolean;
   /** Another paint says another state, as a stopped clock does. */
   paint?: "plus" | "steel";
+  /** A list of one's own: a low head, and the page starts right under it. */
+  low?: boolean;
+  /** The one thing to do with the whole list. */
+  action?: ReactNode;
   children?: ReactNode;
 }) {
-  useTop(paint);
+  useTop(low ? null : paint);
   const stale = useContext(Stale);
   const running = useContext(Running);
   return (
@@ -138,7 +144,9 @@ export function Place({
       </PageBack>
       <Band
         paint={paint}
-        className="hone-workouts__place"
+        low={low}
+        action={action}
+        className={low ? "hone-workouts__head" : "hone-workouts__place"}
         sign={bare ? undefined : <HoneMark plus />}
         name={bare ? undefined : title}
         heading={named ? "p" : "h1"}

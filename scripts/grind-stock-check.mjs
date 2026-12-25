@@ -160,7 +160,7 @@ export async function checkGrindStock({
   const fill = async () => {
     await choose();
     await usage.getByRole("textbox", { name: "Pairs" }).fill("2");
-    await usage.getByRole("textbox", { name: "Passes a blade" }).fill("6");
+    await usage.getByRole("textbox", { name: "Passes per blade" }).fill("6");
   };
   await by("button", "Record usage").click();
   await fill();
@@ -289,8 +289,8 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   await by("group", "Hollow")
     .getByRole("button", { name: new RegExp(`^${cutWords(stocked)} `) })
     .click();
-  await page.getByText("No matching requests", { exact: true }).waitFor();
-  await by("button", "Clear filter").click();
+  await page.getByText("No requests match", { exact: true }).waitFor();
+  await by("button", "Clear filters").click();
   assert.equal(await actions.count(), 3);
   await search.fill(first.name);
   const decide = async (request, choice) => {

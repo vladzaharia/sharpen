@@ -46,6 +46,12 @@ export async function mockAccount(page, origin, initial = {}) {
                   removable: false,
                   action: null,
                 },
+                ...["apple", "google"].map((id) => ({
+                  id,
+                  label: id === "apple" ? "Apple" : "Google",
+                  removable: true,
+                  action: state.providers.includes(id) ? "remove" : "add",
+                })),
                 {
                   id: "email",
                   label: "Email",
@@ -53,12 +59,6 @@ export async function mockAccount(page, origin, initial = {}) {
                   removable: true,
                   action: state.email ? "remove" : "add",
                 },
-                ...["apple", "google"].map((id) => ({
-                  id,
-                  label: id === "apple" ? "Apple" : "Google",
-                  removable: true,
-                  action: state.providers.includes(id) ? "remove" : "add",
-                })),
               ],
         },
       });
@@ -371,7 +371,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
     const confirm = page.getByRole("dialog", { name: "Remove email?" });
     await confirm.waitFor();
     await confirm
-      .getByText("skater@example.com can no longer sign in.")
+      .getByText(
+        "You can’t sign in with skater@example.com until you add it again.",
+      )
       .waitFor();
     const buttons = await confirm.getByRole("button").allTextContents();
     assert.ok(
@@ -474,7 +476,8 @@ export async function checkMySignIn(page, state, { surface, open }) {
       return panel()
         .locator(".my-methods")
         .evaluate((list) => {
-          const [discord, mail] = [...list.children];
+          const discord = list.firstElementChild;
+          const mail = list.lastElementChild;
           const value = mail.querySelector(".method-value");
           const box = (node) => {
             const { x, y, width, height } = node.getBoundingClientRect();

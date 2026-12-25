@@ -172,7 +172,7 @@ async function checkSections(page, payload) {
     /^Credits/,
     /^Blocked people/,
     "Report",
-    "Sign-in and account",
+    "Account",
   ])
     await rows.getByRole("link", { name }).waitFor();
   await rows.getByText("Any team", { exact: true }).waitFor();
@@ -570,7 +570,7 @@ export default async function ({ browser, origin, output }) {
   await phone.fill("2065550142");
   assert.equal(await phone.getAttribute("aria-invalid"), null);
   // A typed number is not dropped without asking.
-  await button(page, "Close phone").click();
+  await button(page, "Close").click();
   const discard = page.getByRole("dialog", { name: "Discard changes?" });
   await discard.waitFor();
   await button(discard, "Cancel").click();

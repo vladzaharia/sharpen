@@ -120,14 +120,18 @@ export function Filters({
     >
       {agenda.teams.length > 0 && (
         <Fieldset label="Teams">
-          <Checkbox
-            checked={selected.length === all.length}
-            indeterminate={selected.length > 0 && selected.length < all.length}
-            label="All teams"
-            onCheckedChange={(on) =>
-              change({ ...prefs, teamIds: on ? null : [] })
-            }
-          />
+          {all.length > 1 && (
+            <Checkbox
+              checked={selected.length === all.length}
+              indeterminate={
+                selected.length > 0 && selected.length < all.length
+              }
+              label="All teams"
+              onCheckedChange={(on) =>
+                change({ ...prefs, teamIds: on ? null : [] })
+              }
+            />
+          )}
           {agenda.teams.map(({ id, name }) => (
             <Checkbox
               key={id}

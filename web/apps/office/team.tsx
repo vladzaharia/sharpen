@@ -45,6 +45,7 @@ import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import mark from "../hone/mark.css?url";
+import { SHARED } from "../page-actions";
 import { DisciplineFact, TeamDiscipline } from "./discipline";
 import { useDiscipline } from "./discipline-data";
 import { fetchLeague } from "./league-changes";
@@ -106,6 +107,7 @@ export function TeamPane({
     );
   return (
     <OfficePane
+      {...SHARED}
       // Blank until the team is known, so that no other title stands there first.
       title={
         !known
@@ -565,7 +567,12 @@ function Team({
       : onClose;
 
   return (
-    <OfficePane title={name} onClose={leave} className="office-team">
+    <OfficePane
+      {...SHARED}
+      title={name}
+      onClose={leave}
+      className="office-team"
+    >
       <Styles href={css} />
       <link rel="stylesheet" href={mark} precedence="hone-mark" />
       <RosterStyles />

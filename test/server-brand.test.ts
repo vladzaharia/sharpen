@@ -100,7 +100,7 @@ describe("a signed server's sign-in jersey", () => {
     expect(response.headers.get("content-security-policy")).toContain(
       `'nonce-${nonce}'`,
     );
-    expect(html).toContain(`--sweater-fabric:${kit.home.primary}`);
+    expect(html).toContain(`--cloth:${kit.home.primary}`);
     expect(html).toContain(kit.home.secondary);
     expect(html).not.toMatch(
       /private-team-id|Private name|Private opponent|2030-01-01/,
@@ -111,9 +111,7 @@ describe("a signed server's sign-in jersey", () => {
         "UPDATE games SET status='cancelled' WHERE id='next'",
       );
     });
-    expect((await page()).html).toContain(
-      `--sweater-fabric:${kit.away.primary}`,
-    );
+    expect((await page()).html).toContain(`--cloth:${kit.away.primary}`);
     await runInDurableObject(workshop, (_, state) => {
       state.storage.sql.exec(
         "UPDATE teams SET jerseys=?",

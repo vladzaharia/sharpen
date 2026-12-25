@@ -60,7 +60,8 @@
     --thumb-ink: var(--hone-ink);
     border: 3px solid var(--film);
   }
-  .hone-workouts__place .ui-band__sign {
+  .hone-workouts__place .ui-band__sign,
+  .hone-workouts__head .ui-band__sign {
     display: grid;
     place-items: center;
     align-self: end;
@@ -133,6 +134,10 @@
     font-stretch: 82%;
     transform: skewY(var(--slope));
     transform-origin: 0 0;
+  }
+  /* It climbs to the right, into the note over it. */
+  .hone-workouts__toscale + .hone-workouts__stopped {
+    margin-block-start: calc(var(--rise) + 10px);
   }
   .hone-workouts__said b {
     font-weight: 900;
@@ -1203,6 +1208,142 @@
     }
     .hone-workouts__player > .hone-workouts__deck {
       margin: 0;
+    }
+  }
+
+  /* One's own routines: a low head, and posters under it. */
+  .hone-workouts__head {
+    --band-top: calc(var(--head) + var(--safe-top));
+    --band-min: calc(var(--head) + var(--safe-top) + 64px);
+  }
+  .hone-workouts__head,
+  .hone-workouts__head ~ .hone-workouts__page {
+    --on: var(--hone);
+    --on-ink: var(--hone-ink);
+  }
+  .hone-workouts__head .ui-band__sign {
+    align-self: center;
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hone-workouts__head .ui-band__sign svg * {
+    fill: currentColor;
+  }
+  .hone-workouts__cards {
+    display: grid;
+    gap: 10px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-workouts__card {
+    --bleed: 0px;
+    container-type: inline-size;
+  }
+  .hone-workouts__poster {
+    --climb: calc(100cqi * var(--tan));
+    position: relative;
+    display: grid;
+    grid-template-rows: 172px auto;
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: var(--film-ice);
+    color: var(--film-ink);
+    text-align: start;
+    cursor: pointer;
+    clip-path: polygon(
+      0 var(--climb),
+      100% 0,
+      100% calc(100% - var(--climb)),
+      0 100%
+    );
+    --focus: var(--film-ink);
+    outline-offset: -10px;
+  }
+  .hone-workouts__bodies {
+    position: relative;
+    margin: calc(var(--climb) * 0.9 + 8px) 20px 8px;
+  }
+  .hone-workouts__bodies > svg {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hone-workouts__words {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-block-size: 54px;
+    padding: 8px 16px;
+    background: var(--film-key);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+    font: 850 1.75rem / 1 var(--heading);
+    font-stretch: 72%;
+  }
+  .hone-workouts__words > b {
+    min-inline-size: 0;
+    font-weight: inherit;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .hone-workouts__words > small {
+    flex: none;
+    font-size: var(--t-lead);
+    font-style: normal;
+  }
+  .hone-workouts__does {
+    display: flex;
+    gap: 0 4px;
+    margin-block-start: 2px;
+  }
+  .hone-workouts__does > .button {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    min-block-size: 52px;
+    padding-inline: 6px;
+    gap: 8px;
+    font: 750 1.0625rem / 1 var(--heading);
+    font-stretch: 86%;
+  }
+  .hone-workouts__does > .button > svg {
+    inline-size: 19px;
+    block-size: 19px;
+    stroke-width: 2.5;
+  }
+  .hone-workouts__does > .hone-workouts__go {
+    --button-ink: var(--hone);
+  }
+  .hone-workouts__go > svg {
+    fill: currentColor;
+  }
+  @media (hover: hover) {
+    .hone-workouts__poster:hover > .hone-workouts__words {
+      background: var(--film-empty);
+    }
+  }
+  @media (max-width: 767px) {
+    .hone-workouts__count > span {
+      display: none;
+    }
+  }
+  @media (max-width: 380px) {
+    .hone-workouts__count {
+      display: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .hone-workouts__poster {
+      grid-template-rows: 276px auto;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-workouts__head {
+      --band-top: 12px;
+      --band-min: calc(68px + 20px * var(--lip));
     }
   }
 }
