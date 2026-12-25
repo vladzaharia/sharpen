@@ -98,6 +98,8 @@ async function bench(browser, width) {
       (s) => s.user_id === id,
     );
     if (!person) return route.fulfill({ status: 404, json: {} });
+    // The player's own read can come after the list, still with the booking as it was.
+    const booked = state.behind ?? person;
     return json(route, {
       guildId: guild,
       ...grants,
@@ -125,7 +127,7 @@ async function bench(browser, width) {
         person: { name: person.name, number: person.number },
         preferred_hollow: person.hollow_id,
         current_hollow: person.current ?? person.hollow_id,
-        reservations: state.skaters.includes(person) ? [person] : [],
+        reservations: state.skaters.includes(person) ? [booked] : [],
         history: [],
       },
     });
@@ -155,10 +157,10 @@ async function bench(browser, width) {
       workOpen: true,
       status: "scheduled",
       offers: { sent: 0, reserved: 0, open: 0 },
-      reservations: state.skaters,
+      reservations: state.listed ?? state.skaters,
       walkups: state.walkups,
       walkIns: state.walkIns,
-      order: [...state.skaters, ...state.walkIns]
+      order: [...(state.listed ?? state.skaters), ...state.walkIns]
         .filter((s) => !s.completed_at)
         // The server's order, where a case says it is not this one.
         .sort((a, b) => (a.place ?? 0) - (b.place ?? 0))
@@ -283,6 +285,41 @@ const checks = {
     await t.page.waitForTimeout(500);
     assert.equal(t.state.sent[0].hollow, "radius-5_8");
     assert.equal(t.state.sent[0].cyclesPerBlade, 14);
+  },
+  async "a pair just sharpened is never said to have changed"(t) {
+    await t.page.evaluate(() => {
+      window.said = [];
+      new MutationObserver(() => {
+        if (document.body.innerText.includes("reservation changed"))
+          window.said.push("changed");
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    // The player is read as done while the list still has the pair waiting.
+    t.state.listed = t.state.skaters.map((skater) => ({ ...skater }));
+    const read = t.page.waitForResponse(
+      async (response) =>
+        response.url().includes("/api/profile?") &&
+        (await response.text()).includes('"outcome":"sharpened"'),
+    );
+    await t.click("Sharpened", t.front);
+    await t.page.locator(".grind-bench__sparks").waitFor({ state: "attached" });
+    await read;
+    await t.page.waitForTimeout(300);
+    t.state.listed = undefined;
+    await t.refresh();
+    await t.front.getByText("Priya Shah").first().waitFor();
+    assert.deepEqual(await t.page.evaluate(() => window.said), []);
+  },
+  async "a reservation moved before the press is said"(t) {
+    t.state.behind = { ...t.state.skaters[0] };
+    t.state.skaters[0].starts_at += 300;
+    t.state.skaters[0].slot += 5;
+    await t.refresh();
+    await t.front.getByText("This reservation changed").waitFor();
+    assert.equal(
+      await t.by("button", "Sharpened", t.front).getAttribute("aria-disabled"),
+      "true",
+    );
   },
   async "a booked hollow change says its extra passes"(t) {
     // Books 5/8" and skates on 1/2".

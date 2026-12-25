@@ -157,6 +157,28 @@
     stroke-width: 13;
     opacity: 0;
   }
+  .grind-bench__sparks {
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: calc(var(--d) * 1cqi);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  /* A still frame of the flight, for who asked for less motion. */
+  .grind-bench__sparks i {
+    position: absolute;
+    block-size: 7px;
+    background: var(--snow);
+    translate: var(--fly);
+    rotate: var(--turn);
+  }
+  .grind-bench__sparks i:nth-child(3n + 2) {
+    background: var(--accent);
+  }
+  .grind-bench__sparks i:nth-child(3n) {
+    background: var(--frost);
+  }
   .grind-bench__work {
     position: relative;
     display: flex;
@@ -950,6 +972,9 @@
     .grind-bench__pair[data-flash] .grind-bench__hollow svg {
       animation: grind-spin 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
     }
+    .grind-bench__sparks i {
+      animation: grind-spark 420ms cubic-bezier(0.1, 0.7, 0.4, 1) both;
+    }
   }
 }
 @keyframes grind-flash {
@@ -960,6 +985,32 @@
   to {
     clip-path: inset(-20px -25% -20px 100%);
     opacity: 1;
+  }
+}
+@keyframes grind-spark {
+  from {
+    translate: 0 0;
+    rotate: 0deg;
+    scale: 0.2 1;
+    opacity: 0;
+  }
+  4% {
+    translate: 0 0;
+    rotate: 0deg;
+    scale: 0.5 1;
+    opacity: 1;
+  }
+  70% {
+    translate: var(--fly);
+    rotate: var(--turn);
+    scale: 1;
+    opacity: 1;
+  }
+  to {
+    translate: var(--fall);
+    rotate: calc(var(--turn) - 40deg);
+    scale: 1;
+    opacity: 0;
   }
 }
 @keyframes grind-spin {

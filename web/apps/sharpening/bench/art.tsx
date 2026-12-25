@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { hollowLabel } from "../../../../src/hollows";
 
 /** A hollow as it is said on the bench, with the sign for inches. */
@@ -20,12 +20,61 @@ function arch(id: string) {
   return `M0 0Q50 ${2 * y} 100 0`;
 }
 
+/** Points along that arch, from one end to the other. */
+function along(id: string, count: number) {
+  const curves = isFire(id)
+    ? [
+        [0, 0, 14, 72, 18, 72, 26, 72],
+        [26, 72, 42, 72, 58, 72, 74, 72],
+        [74, 72, 82, 72, 86, 72, 100, 0],
+      ]
+    : [[0, 0, 100 / 3, 96, 200 / 3, 96, 100, 0]];
+  return Array.from({ length: count }, (_, i) => {
+    const t = (i / (count - 1)) * curves.length;
+    const part = Math.min(Math.floor(t), curves.length - 1);
+    const u = t - part;
+    const v = 1 - u;
+    const at = (axis: 0 | 1) => {
+      const [a = 0, b = 0, c = 0, d = 0] = (curves[part] ?? []).filter(
+        (_, place) => place % 2 === axis,
+      );
+      return v ** 3 * a + 3 * v ** 2 * u * b + 3 * v * u ** 2 * c + u ** 3 * d;
+    };
+    return { x: at(0), y: at(1) * depthOf(id) };
+  });
+}
+
+/** Steel off the edge, once, as the wheel runs along it. */
+const Sparks = ({ hollow }: { hollow: string }) => (
+  <div className="grind-bench__sparks" aria-hidden="true">
+    {along(hollow, 22).map(({ x, y }, i) => (
+      <i
+        key={x}
+        style={
+          {
+            insetInlineStart: `${x}%`,
+            insetBlockStart: `${y}%`,
+            inlineSize: 14 + ((i * 17) % 34),
+            animationDelay: `${x * 2}ms`,
+            "--fly": `${-30 - ((i * 31) % 90)}px ${-60 - ((i * 43) % 120)}px`,
+            "--fall": `${-70 - ((i * 31) % 110)}px ${-10 - ((i * 23) % 40)}px`,
+            "--turn": `${-20 - i * 5}deg`,
+          } as CSSProperties
+        }
+      />
+    ))}
+  </div>
+);
+
 /** The skate blade seen from its end. Its arch is the hollow, and what is done stands in it. */
 export function Blade({
   hollow,
+  struck,
   children,
 }: {
   hollow: string;
+  /** The pair on it has just been sharpened. */
+  struck?: boolean;
   children: ReactNode;
 }) {
   const edge = arch(hollow);
@@ -42,6 +91,7 @@ export function Blade({
         </g>
       </svg>
       <div className="grind-bench__work">{children}</div>
+      {struck && <Sparks hollow={hollow} />}
     </div>
   );
 }

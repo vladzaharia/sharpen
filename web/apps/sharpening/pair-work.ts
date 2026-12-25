@@ -17,6 +17,7 @@ import {
   type Attempt,
   lostAnswer,
   MOST_PASSES,
+  movedUnder,
   type PairSet,
   passRule,
   recordInput,
@@ -136,6 +137,17 @@ export function usePairWork({
     void work.profile.refetch();
   };
   const retry = { label: "Try again", run: reread };
+  const sent = write.isPending || saved;
+  // A read that failed or waits for a signal says nothing of the hollows.
+  const unread =
+    !sent && (!!work.profile.error || (rereading && work.profile.isPaused));
+  const moved = movedUnder({
+    sent,
+    gone,
+    reservation: !!work.changed || !work.confirmed,
+    ring: ringChanged,
+    hollows: hollowsChanged && !unread,
+  });
   const trouble: Trouble | undefined = unconfirmed
     ? {
         said: "Couldn’t save",
@@ -145,15 +157,15 @@ export function usePairWork({
       ? { said: "Session expired.", fix: "sign-in" }
       : stop
         ? stop
-        : gone
+        : moved === "gone"
           ? // Moved or cancelled: reading again cannot bring it back.
             { said: "This reservation changed" }
-          : work.changed || !work.confirmed
+          : moved === "reservation"
             ? {
                 said: "This reservation changed",
                 fix: { label: "Use latest", run: reread },
               }
-            : ringChanged
+            : moved === "ring"
               ? {
                   said: "Ring changed",
                   fix: {
@@ -164,10 +176,9 @@ export function usePairWork({
                     },
                   },
                 }
-              : // A read that failed or waits for a signal says nothing of the hollows.
-                work.profile.error || (rereading && work.profile.isPaused)
+              : unread
                 ? { said: "Couldn’t load this pair", fix: retry }
-                : hollowsChanged
+                : moved === "hollows"
                   ? {
                       said: "Hollows changed",
                       fix: {
@@ -185,7 +196,7 @@ export function usePairWork({
                         fix: FINAL.test(refused.message) ? undefined : retry,
                       }
                     : undefined;
-  const locked = write.isPending || saved || rereading || !!trouble;
+  const locked = sent || rereading || !!trouble;
 
   const here = useRef(true);
   useEffect(() => {
@@ -204,10 +215,10 @@ export function usePairWork({
     sending.current = true;
     let tried: Attempt | undefined;
     try {
-      const sent = requestOf(tries?.get(player), outcome, name, input);
-      tried = sent.tried ?? tries?.get(player);
-      if (sent.tried) tries?.set(player, sent.tried);
-      const result = (await write.mutateAsync(sent.input)) as {
+      const request = requestOf(tries?.get(player), outcome, name, input);
+      tried = request.tried ?? tries?.get(player);
+      if (request.tried) tries?.set(player, request.tried);
+      const result = (await write.mutateAsync(request.input)) as {
         completedAt?: number;
         profile?: ProfileContext["profile"];
       };
