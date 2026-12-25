@@ -48,7 +48,7 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;36.0.0"
       - name: Test the app flavors, build unsigned APKs and check both Play bundles
         env:
           CODE: ${{ inputs.code || '1' }}
@@ -93,7 +93,7 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;36.0.0"
       - name: Give the runner access to KVM
         run: sudo chown "$(id -u)" /dev/kvm
       - name: Test Stride Direct and Rally Play on one offline emulator
