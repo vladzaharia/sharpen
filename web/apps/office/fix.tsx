@@ -3,6 +3,8 @@ import {
   CalendarClock,
   CalendarSync,
   CircleDot,
+  ClipboardPen,
+  Hash,
   Inbox,
   LayoutGrid,
   MapPin,
@@ -15,9 +17,14 @@ import {
 } from "lucide-react";
 import type { ReactElement } from "react";
 import { Fault, WasNow } from "../../../packages/ui/src";
-import { counted, MODULE_NAMES, SESSION_POSTS } from "../../../src/copy";
-import { dayLabel } from "../../../src/core/game-clock";
-import { hollowSize } from "../../../src/hollows";
+import {
+  counted,
+  MODULE_NAMES,
+  NO_CHANNEL,
+  POST_FAILED_LABEL,
+  resultAction,
+} from "../../../src/copy";
+import { clock, dayLabel } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
 import { stamp } from "../../team/format";
 import { useScheduleWrite } from "../../team/schedule";
@@ -28,6 +35,9 @@ import { dayName } from "./lanes";
 import { changeOf, type Held, type LeagueData } from "./league-changes";
 import { tellsLine } from "./told";
 import type { WeekGame, WeekTeam } from "./week";
+
+/** The pinned message people book from. */
+const BOOKING_PANEL = "Booking panel";
 
 export type OfficeJob = Job<Held, WeekGame>;
 
@@ -117,7 +127,15 @@ export function Fixes({
         return {
           name: `${MODULE_NAMES[job.module]} is unavailable`,
           sign: <Unplug />,
-          action: go("Settings", <Link to="/settings" search={link} />, first),
+          action: go(
+            "Settings",
+            <Link
+              to="/settings/$section"
+              params={{ section: job.module === "team" ? "teams" : job.module }}
+              search={link}
+            />,
+            first,
+          ),
         };
       case "sync": {
         const { source } = job;
@@ -187,10 +205,80 @@ export function Fixes({
           ),
         };
       }
-      case "session-posts":
+      case "session-post": {
+        const { session } = job;
         return {
-          name: SESSION_POSTS,
-          since: counted(job.count, "post failed", "posts failed"),
+          name: session.description || `${MODULE_NAMES.sharpening} session`,
+          since: `${POST_FAILED_LABEL} · ${stamp(session.startsAt, Date.now() / 1000, zone)}`,
+          sign: <MessageSquareWarning />,
+          action: go(
+            "Open session",
+            <Link
+              to="/events/$eventId"
+              params={{ eventId: session.id }}
+              search={link}
+            />,
+            first,
+          ),
+        };
+      }
+      case "result": {
+        const [game] = job.games;
+        const one = job.games.length === 1 ? game : undefined;
+        const name = (of: typeof game) =>
+          of ? gameName(team(of.teamId)?.name, of.opponent) : "";
+        return {
+          name: one
+            ? name(one)
+            : counted(
+                job.games.length,
+                "game without a score",
+                "games without a score",
+              ),
+          since: one
+            ? `No score · ${stamp(one.startsAt, Date.now() / 1000, zone)}`
+            : named(job.games.map(name)),
+          sign: one ? (
+            crest(team(one.teamId), <ClipboardPen />)
+          ) : (
+            <ClipboardPen />
+          ),
+          action: one
+            ? go(
+                resultAction(false),
+                <Link
+                  to="/games/$gameId"
+                  params={{ gameId: one.id }}
+                  search={{ ...link, range: "past", action: "result" }}
+                />,
+                first,
+              )
+            : go(
+                "Open games",
+                <Link to="/games" search={{ ...link, range: "past" }} />,
+                first,
+              ),
+        };
+      }
+      case "no-channel":
+        return {
+          name: job.team.name,
+          since: NO_CHANNEL,
+          sign: crest(team(job.team.id), <Hash />),
+          action: go(
+            "Choose channel",
+            <Link
+              to="/teams/$teamId"
+              params={{ teamId: job.team.id }}
+              search={{ ...link, action: "channel" }}
+            />,
+            first,
+          ),
+        };
+      case "booking-panel":
+        return {
+          name: BOOKING_PANEL,
+          since: POST_FAILED_LABEL,
           sign: <MessageSquareWarning />,
           action: go(
             "Open posts",
@@ -203,14 +291,30 @@ export function Fixes({
           ),
         };
       case "change": {
-        const words = changeOf(job.change, zone);
+        const { change } = job;
+        const words = changeOf(change, zone);
+        // A new time is the news: the game by name, and when it is now.
+        const moved =
+          change.kind === "edited" &&
+          change.field === "time" &&
+          change.leagueAt != null
+            ? `${change.opponent || "Practice"} moved to ${clock(change.leagueAt, zone)}, ${dayLabel(change.leagueAt, Date.now() / 1000, zone)}`
+            : undefined;
         const tells =
           answeredHere(job.change) && job.change.tells
             ? tellsLine(job.change.tells, true)
             : "";
         return {
-          name: words.title,
-          since: words.now ? (
+          name: moved ?? words.title,
+          since: moved ? (
+            [
+              change.startsAt != null &&
+                `Was ${stamp(change.startsAt, Date.now() / 1000, zone)}`,
+              tells,
+            ]
+              .filter(Boolean)
+              .join(". ")
+          ) : words.now ? (
             <>
               <WasNow was={words.was} now={words.now} />
               {answeredHere(job.change) &&
@@ -280,11 +384,10 @@ export function Fixes({
           action: go(
             "Review",
             <Link
-              to="/teams/$teamId"
-              params={{ teamId: warning.teamId }}
+              to="/suspensions"
               search={{
                 ...link,
-                part: "discipline",
+                team: warning.teamId,
                 player: warning.personId,
               }}
             />,
@@ -309,12 +412,7 @@ export function Fixes({
         };
       case "requests":
         return {
-          name: job.hollow
-            ? `${job.count} ${job.count === 1 ? "wants" : "want"} a ${hollowSize(job.hollow)} hollow`
-            : counted(
-                job.count,
-                job.more ? "more hollow request" : "hollow request",
-              ),
+          name: counted(job.count, "hollow request"),
           since:
             job.names && job.since
               ? `${named(job.names)} · since ${dayLabel(job.since / 1000, Date.now() / 1000, zone)}`
@@ -339,13 +437,21 @@ export function Fixes({
         return {
           name: "No teams",
           sign: <Shield />,
-          action: go("Add team", <Link to="/teams" search={link} />, first),
+          action: go(
+            "Add team",
+            <Link to="/teams" search={{ ...link, action: "add-team" }} />,
+            first,
+          ),
         };
       case "no-sessions":
         return {
           name: "No sessions",
           sign: <CalendarClock />,
-          action: go("Schedule", <Link to="/sessions" search={link} />, first),
+          action: go(
+            "Schedule",
+            <Link to="/sessions" search={{ ...link, view: "schedule" }} />,
+            first,
+          ),
         };
       case "no-rinks":
         return {
