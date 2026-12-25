@@ -258,8 +258,9 @@ def process(
     For Medium, reviewClips restricts selection for the current review.
     Only nearby candidates for a later review can fill the remaining slots.
     The export size limit can shorten this list without changing scan coverage.
-    Per-input panorama flags override the global default for exact 2:1 rink
-    inputs. providerStart is the first appended provider master, if any.
+    Per-input panorama flags override the global default for wide rink
+    inputs (see shape.py). providerStart is the first appended provider
+    panorama, if any. Only from there on may a film be larger than an upload.
     observe(index, at, tracks, cut) receives every sampled rink frame before
     selection. Rows are [source-local id, x, y, w, h] on a 3840x1920 canvas.
     Private, scheduled own-game Pano rows can append [back, ahead, jersey,
@@ -303,8 +304,10 @@ def process(
                 else "No home or away labels in practice."
             )
         panorama = options.get("panorama") is True
+        first = options.get("providerStart", len(inputs))
+        marked = [raw.get("panorama", panorama) for raw in inputs]
         sources = [
-            probe(i, raw, panorama=raw.get("panorama", panorama))
+            probe(i, raw, panorama=marked[i], ordered=marked[i] and i >= first)
             for i, raw in enumerate(inputs)
         ]
         # An explicit empty roster is still authorized own-team footage.
@@ -346,7 +349,8 @@ def process(
                     kind == "scrimmage"
                     and options.get("level", "own") == "own"
                     and maximum >= 5
-                    and source.panorama == (3840, 1920)
+                    and source.panorama is not None
+                    and source.panorama.measured
                     and source.angle == "rink"
                     and 29.9 <= source.fps <= 30.1
                 ):

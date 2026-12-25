@@ -16,6 +16,7 @@ from vision.end_motion import EndScan
 from vision.goal_frame import goal_frame, same_goal
 from vision.media import Source
 from vision.tracking import scan
+from vision.shape import Shape
 
 
 def _frame(
@@ -45,7 +46,7 @@ def _frame(
 class GoalFrameTests(unittest.TestCase):
     def test_proven_posts_leave_tracking_but_keep_the_puck_mask(self) -> None:
         src = Source(0, Path("unused"), "rink", 0, 4800, 640, 320, Fraction(1, 1000), 30, 0)
-        src.panorama = (3840, 1920)
+        src.panorama = Shape((3840, 1920))
         src.gaps[4400] = 4300
         img = np.full((1920, 3840, 3), 190, np.uint8)
         img[816:1016, 496:816] = _frame()[:, :, None]

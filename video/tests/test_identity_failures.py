@@ -16,6 +16,7 @@ from vision.contacts import Contact
 from vision.digits import Guess
 from vision.media import Image, Source
 from vision.replay_tracker import ReplayTracker
+from vision.shape import Shape
 
 Sample = tuple[Image, list[Contact], list[Guess | None]]
 WIDE = Contact((142, 170, 140, 200), 0.95, True, False)
@@ -76,7 +77,7 @@ class IdentityTests(unittest.TestCase):
             Fraction(1, 30),
             30,
             0,
-            panorama=(1024, 512),
+            panorama=Shape((1024, 512)),
         )
         labels: list[list[int]] = []
 

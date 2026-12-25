@@ -81,7 +81,8 @@ def _candidates(
         report, clips = cache.unpack(raw / "cache", work, job, scope)
         return report, clips, None
     inputs.extend(acquire(job, raw, usage, gate))
-    pano.update(cameras(job, inputs))
+    whole, lens = cameras(job, inputs)
+    pano.update(lens)
     archive.prepare(inputs, job, gate, usage.downloads)
     options = {k: job[k] for k in VISION_FIELDS if k in job}
     # The signed offset locates the first video exposure. Only the job's
@@ -96,19 +97,19 @@ def _candidates(
         options["coverage"] = "full"
         if job["recording"]["view"] == "pano":
             options["providerStart"] = len(job["feeds"])
-    if pano:
-        # A mixed job can have unmarked 2:1 uploads. Only cameras verified
-        # for the replay may use native panorama detection.
-        if len(pano) == len(inputs):
+    if whole:
+        # A mixed job can have unmarked 2:1 uploads. Only cameras known to
+        # show the whole rink may use native panorama detection.
+        if len(whole) == len(inputs):
             options["panorama"] = True
         else:
-            inputs = [{**raw, "panorama": i in pano} for i, raw in enumerate(inputs)]
+            inputs = [{**raw, "panorama": i in whole} for i, raw in enumerate(inputs)]
 
     def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
         if index in pano and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
 
-    hooks: Record = {"observe": observe} if pano else {}
+    hooks: Record = {"observe": observe} if whole else {}
     receipt = None
     if "screenWindows" in job:
         until = _review_until(job, deadline, archive, job["maxClips"])
