@@ -966,6 +966,9 @@
     gap: 4px;
     margin-left: auto;
   }
+  .hone-room__moved p {
+    padding-bottom: 0;
+  }
   .hone-room__moved button {
     min-height: 44px;
     padding: 0 14px;

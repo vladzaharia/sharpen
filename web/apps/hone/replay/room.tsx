@@ -878,7 +878,7 @@ export function Room({
             <>
               <p
                 className="hone-room__word"
-                style={{ "--n": 5 } as React.CSSProperties}
+                style={{ "--n": 12 } as React.CSSProperties}
               >
                 Moved
               </p>
