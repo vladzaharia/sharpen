@@ -18,7 +18,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button, MenuItem, Segmented, Switch } from "../../../packages/ui/src";
 import {
@@ -244,6 +244,7 @@ export function PersonMenuItems({
 
 /** One player of the list, beside it. */
 export function PersonPane({
+  step,
   row,
   state,
   data,
@@ -265,6 +266,7 @@ export function PersonPane({
   run: (payload: object, done?: () => void) => void;
   onJoin: () => void;
   onClose: () => void;
+  step?: string;
 }) {
   const [intent, setIntent] = useState<Intent>();
   const { guild } = useWorkspace();
@@ -282,6 +284,21 @@ export function PersonPane({
     setIntent(next);
   };
   const close = () => ask();
+  const unlinked = !row.discord;
+  useEffect(() => {
+    if (step === "link" && unlinked) setIntent({ kind: "account" });
+    if (step !== "match" && step !== "keep") return;
+    const at = document.querySelector<HTMLElement>(
+      step === "match"
+        ? '[data-tour="office-match-evidence"]'
+        : '.office-person-pane [role="switch"]',
+    );
+    at?.scrollIntoView({ block: "center" });
+    (at?.matches("button, [role=switch]")
+      ? at
+      : at?.querySelector<HTMLElement>("button, a")
+    )?.focus({ preventScroll: true });
+  }, [step, unlinked]);
   // The question goes first: one that is still busy would hold the side open.
   const done = () => {
     flushSync(() => setIntent(undefined));

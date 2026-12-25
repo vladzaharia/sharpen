@@ -326,6 +326,34 @@ export function PeoplePage() {
         replace: true,
       });
   }, [named, navigate]);
+  /** A word in a row names something to do: pressing it opens that step. */
+  const wordStep = ({ ref, state }: PeopleRow) => {
+    const player = records.get(ref);
+    if (state === "suspended" || state === "likely")
+      return player?.personId && player.teams[0]
+        ? () =>
+            void navigate({
+              to: "/suspensions",
+              search: (now: Record<string, unknown>) =>
+                ({
+                  ...now,
+                  side: undefined,
+                  show: undefined,
+                  team: player.teams[0],
+                  player: player.personId,
+                }) as never,
+            })
+        : undefined;
+    const step =
+      state === "review" || state === "waiting" || state === "conflict"
+        ? "match"
+        : state === "not-on-league"
+          ? "keep"
+          : state === "unlinked"
+            ? "link"
+            : undefined;
+    return step && (() => open(`${ref}/${step}`));
+  };
   const catalog = useQuery({
     ...directoryQuery(guild),
     enabled: sharpening && !access.teams,
@@ -382,12 +410,13 @@ export function PeoplePage() {
             person.number ? `${person.name}, ${person.number}` : person.name
           }
         />
-        <Letters letters={person.letters} />
       </span>,
       <NameCell
         key="name"
         name={person.name}
         word={word || null}
+        mark={<Letters letters={person.letters} />}
+        onWord={wordStep(person)}
         under={under(
           several
             ? on.length
