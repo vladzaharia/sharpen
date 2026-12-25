@@ -83,7 +83,7 @@ const rates: BudgetConfig = {
   perDownloadMicros: 0,
   perFeedHourMicros: 400000,
   perIngestMicros: 5000,
-  perAttemptMicros: 75000,
+  perAttemptMicros: 2_440_000,
   footageMinutes: 240,
   downloads: 3,
   downloadMinutes: 90,
@@ -273,7 +273,7 @@ describe("Prepaid video staging", () => {
         const hold = storage.transactionSync(() =>
           holdBudget(sql, job, now, config),
         );
-        expect(hold.totalMicros).toBe(122_501);
+        expect(hold.totalMicros).toBe(3_670_001);
         const calls = [start("own"), start("medium")];
         await Promise.all(calls.map((body) => send(storage, body, service)));
         expect(mock.createMultipartUpload).toHaveBeenCalledTimes(2);
@@ -523,7 +523,7 @@ describe("Upload lifecycle", () => {
         id: crypto.randomUUID(),
         gameId: "game",
         level: "own",
-        feeds: [{ id, angle: "rink", offset: 0, seconds: 3600 }],
+        feeds: [{ id, angle: "rink", offset: 0, seconds: 2700 }],
         assignment: {
           expectedSide: "home",
           numbers: [],
@@ -546,7 +546,7 @@ describe("Upload lifecycle", () => {
           ),
         );
       const { quote } = order();
-      expect(quote).toMatchObject({ downloads: 0, processingMicros: 600_000 });
+      expect(quote).toMatchObject({ downloads: 0, processingMicros: 450_000 });
       expect(getBudget(sql, teamId, now, rates)).toMatchObject({
         spentMicros: 7500,
         heldMicros: 0,
@@ -563,7 +563,7 @@ describe("Upload lifecycle", () => {
       expect(getBudget(sql, teamId, now, rates)).toMatchObject({
         spentMicros: quote.totalMicros + 7500,
         heldMicros: 0,
-        spent: { processingMicros: 607500, footageMinutes: 60, downloads: 0 },
+        spent: { processingMicros: 457500, footageMinutes: 45, downloads: 0 },
       });
     }));
 

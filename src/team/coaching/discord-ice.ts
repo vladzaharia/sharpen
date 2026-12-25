@@ -44,7 +44,7 @@ function picker(c: Training, events: IceSession[]) {
     label: `${KIND_NAMES[s.kind]} · ${dayLabel(s.startsAt, Date.now() / 1000)} · ${clock(s.startsAt)}–${clock(s.endsAt)} PT`,
     description: [
       s.going && GOING,
-      s.status && outcome(s.status),
+      s.status && outcome(s.status, s),
       s.venue,
       s.surface,
     ]
@@ -123,7 +123,7 @@ function session(
   const links = [c.open("Open session", { ice: s.id })];
   if (s.replay)
     links.push(c.open("Watch replay", { reel: s.replay, replay: 0 }));
-  if (s.status) lines.push(outcome(s.status));
+  if (s.status) lines.push(outcome(s.status, s));
   if (s.status && s.paid) lines.push(payerName(s.paid));
   const review = [
     s.reviewed !== undefined && counted(s.reviewed, "clip"),

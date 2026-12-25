@@ -261,7 +261,7 @@ it("keeps Going private and optional across both recent session kinds and both a
     );
     expect(page.type).toBe(7);
     expect(page.text).toContain(
-      `<t:${iceNow - 17100}:f> to <t:${iceNow - 12600}:t>`,
+      `<t:${iceNow - 15300}:f> to <t:${iceNow - 12600}:t>`,
     );
     expect(page.text.includes("Going")).toBe(staff);
     expect(page.has("Review request")).toBe(true);
@@ -385,11 +385,11 @@ const ask = async (actor = me, scope = train) =>
   click((await session(actor, scope)).id("Review request"), actor);
 
 it.each([
-  { actor: me, scope: train, kind: KIND_NAMES["stick-puck"], minutes: 60 },
-  { actor: alternate, scope: group, kind: KIND_NAMES["drop-in"], minutes: 75 },
+  { actor: me, scope: train, kind: KIND_NAMES["stick-puck"], own: true },
+  { actor: alternate, scope: group, kind: KIND_NAMES["drop-in"], own: false },
 ])(
   "reserves $kind once after consent and eviction",
-  async ({ actor, scope, kind, minutes }) => {
+  async ({ actor, scope, kind, own }) => {
     const selected = await session(actor, scope, kind);
     const sessionId = selected.url("Open session").searchParams.get("detail");
     const preview = press(selected.id("Review request"), actor);
@@ -398,11 +398,11 @@ it.each([
       "whole team can watch the recording and see the shared review",
     );
     expect(first.text).toContain("Captains and Alternates");
-    expect(first.text).toContain(`${minutes} min of video`);
+    expect(first.text).toContain("45 min of video");
     expect(first.text).toContain(
-      minutes === 60 ? "6 credits · Your credits" : "15 credits",
+      own ? "6 credits · Your credits" : "15 credits",
     );
-    expect(first.has("Credits from")).toBe(minutes !== 60);
+    expect(first.has("Credits from")).toBe(!own);
     const order = await db((sql) => {
       const row = sql
         .exec<{ result: string }>(
@@ -445,9 +445,9 @@ it.each([
           .toArray(),
       ).toEqual([
         {
-          account: minutes === 60 ? actor.user.id : "",
-          amount: minutes === 60 ? 6 : 15,
-          feature: minutes === 60 ? "stickPuck" : "dropIn",
+          account: own ? actor.user.id : "",
+          amount: own ? 6 : 15,
+          feature: own ? "stickPuck" : "dropIn",
           state: "reserved",
         },
       ]);
@@ -648,6 +648,26 @@ it("pages the whole listing, rejects multi-select and offers refresh when no ses
   expect(empty.has("Refresh")).toBe(true);
   expect(empty.has("Choose a session")).toBe(false);
   await noHold();
+});
+
+it("says when a session waits and when only some of its plays were reviewed", async () => {
+  await recorded();
+  const page = async (change: string) => {
+    await db((sql) => {
+      sql.exec(`UPDATE hone_jobs SET ${change}`);
+    });
+    return session();
+  };
+  expect(
+    (await page("coverage=json_set(coverage,'$.offered',5)")).text,
+  ).toContain("Partly reviewed");
+  expect(
+    (
+      await page(
+        "state='running',coverage=NULL,request=json_set(request,'$.waiting',1)",
+      )
+    ).text,
+  ).toContain("Waiting");
 });
 
 // Publish synthetic metadata on the actual request. Never dispatch a runner,

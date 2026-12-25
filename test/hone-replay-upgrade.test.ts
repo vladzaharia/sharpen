@@ -65,7 +65,7 @@ const runtime: Runtime = {
       perDownloadMicros: 2000,
       perFeedHourMicros: 400000,
       perIngestMicros: 5000,
-      perAttemptMicros: 75000,
+      perAttemptMicros: 2_440_000,
       openaiMicros: 100000000,
       footageMinutes: 240,
       downloads: 4,
@@ -102,7 +102,7 @@ afterEach(() => expect(outbound).not.toHaveBeenCalled());
 
 const manifest: ReplayManifest = {
   version: 1,
-  seconds: 3600,
+  seconds: 2700,
   lens: [-1, 20, 0.5],
   // Medium has two adjacent retained windows [100,230) and [230,360).
   parts: [
@@ -159,7 +159,7 @@ function start(sql: SqlStorage, level: "medium" | "deep", time: number) {
       home: "Green",
       away: "Red",
       startsAt: now - 2 * day,
-      minutes: 60,
+      minutes: 45,
       key: "fixture",
     },
     assignment: {
@@ -194,8 +194,8 @@ function start(sql: SqlStorage, level: "medium" | "deep", time: number) {
     const medium = level === "medium";
     expect(quote).toMatchObject({
       profile: medium ? "balanced" : "detailed",
-      screenWindows: 450,
-      openaiMicros: 113 * (medium ? 16_500 : 30_000) + quote.clips * 69_000,
+      screenWindows: 338,
+      openaiMicros: 85 * (medium ? 16_500 : 30_000) + quote.clips * 69_000,
     });
   }
   const first = update(sql, quote.jobId, { action: "begin" }, time).dispatch;
@@ -219,16 +219,16 @@ function receipt(
       coverage: {
         complete: false,
         mode: "clips",
-        seconds: 3600,
+        seconds: 2700,
         sampledFrames: 18000,
-        intervals: [{ start: 0, end: 3600 }],
+        intervals: [{ start: 0, end: 2700 }],
       },
       reviewed,
       verificationMicros,
       ...(!q.upgrade && {
         screening: {
-          windows: 450,
-          frames: 3600,
+          windows: 338,
+          frames: 2700,
           audited: 0,
           reviewedFrames: 5 * reviewed,
           reviewedSeconds: 10 * reviewed,
@@ -350,8 +350,8 @@ describe("Mapped scouting upgrades", () => {
         complete: false,
         mode: "clips",
         sampledFrames: 18000,
-        seconds: 3600,
-        intervals: [{ start: 0, end: 3600 }],
+        seconds: 2700,
+        intervals: [{ start: 0, end: 2700 }],
       });
       expect(gameReplays(sql, actor)).toEqual([]);
       for (const job of [medium, deep.jobId]) {
@@ -366,7 +366,7 @@ describe("Mapped scouting upgrades", () => {
     await db((sql) => {
       expect(locate(sql, id)).toEqual({
         prefix,
-        seconds: 3600,
+        seconds: 2700,
         window: { start: 130, end: 230 },
         expected: mapped,
         required,
@@ -541,7 +541,7 @@ describe("Original context authorization", () => {
       const loc = locate(sql, clip);
       expect(loc).toEqual({
         prefix: archivePrefix(guildId, teamId, q.jobId, false),
-        seconds: 3600,
+        seconds: 2700,
         window: { start: 130, end: 260 },
         required: { start: 190, end: 200 },
         expected: mapped,

@@ -121,7 +121,7 @@ def _candidates(
     receipt = None
     # Leaving waits for the recording, so it also survives a failed search.
     with ThreadPoolExecutor(max_workers=1) as beside:
-        master = beside.submit(archive.prepare, films, job, gate, usage.downloads)
+        master = beside.submit(archive.prepare, films, job, gate, usage.downloads, deadline)
         if "screenWindows" in job:
             screening = Screening(work, job, usage, options.get("providerStart"), until)
             with closing(screening.frames):
@@ -233,6 +233,7 @@ def _run(
         **({"highlights": moments} if moments else {}),
         **({"puckPaths": paths} if paths else {}),
         "reviewed": result["reviewed"],
+        **({"offered": result["offered"]} if "offered" in result else {}),
         "verificationMicros": result["verificationMicros"],
         **({"crossChecks": result["crossChecks"]} if "crossChecks" in result else {}),
         **({"screening": receipt} if receipt is not None else {}),

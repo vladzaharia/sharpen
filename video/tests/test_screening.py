@@ -517,7 +517,8 @@ class ScreenedHTTPTests(Offline):
             if result["state"] == "failed":
                 self.assertEqual(
                     set(result),
-                    {"state", "error", "committed", "uncertain", "downloads", "openaiMicros"},
+                    {"state", "error", "committed", "uncertain", "downloads", "openaiMicros"}
+                    | {"protocol"},
                 )
             return result
 

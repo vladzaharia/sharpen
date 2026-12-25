@@ -407,7 +407,7 @@ it("keeps a listed sheet without a recording match unavailable even on a direct 
           ref: "ubc",
           rinkId,
           surface: "Father Bauer Arena",
-          startsAt: iceNow - 6300,
+          startsAt: iceNow - 5400,
           endsAt: iceNow - 2700,
         },
       ],
@@ -454,7 +454,7 @@ it("offers a single shared review to any member with no RSVP or staff approval",
       clips: 144,
       credits: 6,
       payer: "player",
-      minutes: 60,
+      minutes: 45,
       duplicate: false,
     });
     expect(b).toMatchObject({ payer: "team", credits: 6 });

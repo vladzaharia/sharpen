@@ -9,7 +9,7 @@ import shutil
 import struct
 import sys
 
-# Virtual memory for one tool: room for a 4K transcode, half of the instance.
+# Virtual memory for one tool: room for a 4K transcode, a third of the instance.
 MAX_ADDRESS = 4 * 1024**3
 # No tool writes a file larger than the largest film a job accepts.
 MAX_WRITE = 8 * 1024**3

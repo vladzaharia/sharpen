@@ -173,7 +173,8 @@ class Server(ThreadingHTTPServer):
 
     def start(self, job: Record) -> int:
         def process() -> None:
-            result = execute(self.root, job, self)
+            # Newer Worker code can collect this answer after a deploy.
+            result = {**execute(self.root, job, self), "protocol": 3}
             with self.lock:
                 self.status = result
                 self.lock.notify_all()

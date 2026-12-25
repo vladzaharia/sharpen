@@ -244,6 +244,14 @@ describe("Open ice film", () => {
     expect(of(read)).toBe("Which one is you?");
     expect(rowState(ice)).toBeUndefined();
     expect(rowState({ ...ice, status: "failed" })).toBe("Failed");
+    const waiting = { status: "running", waiting: true } as const;
+    expect(of(waiting)).toBe("Waiting");
+    expect(rowState({ ...ice, ...waiting })).toBe("Waiting");
+    const partial = { ...replay, partial: true as const };
+    expect(rowState(partial)).toBe("Partly reviewed");
+    expect(of({ ...partial, prints: [], observations: 0 })).toBe(
+      "Partly reviewed",
+    );
     expect(rowState(replay)).toBe("Reviewed");
   });
   it("lifts my own and the reviewed sessions above the days, newest first", () => {

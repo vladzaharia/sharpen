@@ -55,12 +55,13 @@ def review(
     result: list[Record] = []
     highlights: list[Record] = []
     reviewed = 0
+    offered = 0
     measurements: list[tuple[str, int]] = []
     seen: set[str] = set()
     try:
         scope = batch_scope(scope, clips[:maximum])
         root = Path(output_dir).resolve()
-        for clip in clips[:maximum]:
+        for place, clip in enumerate(clips[:maximum]):
             if not eligible(clip) or clip["id"] in seen:
                 continue
             seen.add(clip["id"])
@@ -89,6 +90,8 @@ def review(
             )
             if until is not None and monotonic() + 195 > until:
                 if reviewed:
+                    rest = {c["id"] for c in clips[place + 1 : maximum] if eligible(c)}
+                    offered = reviewed + 1 + len(rest - seen)
                     break
                 raise ReviewError("timeout")
             answers = meters.ask(
@@ -120,6 +123,8 @@ def review(
         "clips": result,
         **({"highlights": highlights} if highlights else {}),
         "reviewed": reviewed,
+        # Only when time ended before every offered play was reviewed.
+        **({"offered": offered} if offered else {}),
         **({"crossChecks": meters.checks} if meters.checks != reviewed else {}),
         **({"measurements": measurements} if options.get("measureReview") is True else {}),
         "openaiMicros": meters.openai,

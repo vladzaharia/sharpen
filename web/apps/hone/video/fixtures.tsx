@@ -421,7 +421,7 @@ function GamesTask({
                 ]
                   .filter(Boolean)
                   .join(", ")}
-                fact={job && outcome(job.state)}
+                fact={job && outcome(job.state, job)}
                 open={
                   <button
                     type="button"

@@ -20,6 +20,12 @@ import {
   priorAlias,
   quoteBudget,
 } from "./budget";
+import {
+  priceBudget,
+  processingWindow,
+  rinkFilmSeconds,
+  tooLong,
+} from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import { gameFacts, type Missing, sheetJerseys } from "./film-facts";
 import { filmPlans } from "./film-limits";
@@ -859,6 +865,33 @@ function consider(
   expectVideo(quote.clips > 0, "No new clips qualify for review.");
   expectVideo(!old || (quote.upgrade && quote.clips <= old.cache));
   if (quote.duplicate) return { quote };
+  // The size is known only for the whole rink's film. The hold above is taken
+  // back with the caller's transaction.
+  const rinkFilm = feeds.reduce(
+    (total, f) => total + (f.panorama ? f.seconds : 0),
+    recording ? seconds : 0,
+  );
+  const fits = (film: number, q: BudgetQuote) =>
+    rinkFilmSeconds(film) * 1000 <= processingWindow(q);
+  if (rinkFilm && !fits(rinkFilm, quote)) {
+    let minutes = Math.ceil(rinkFilm / 60) - 1;
+    while (
+      minutes > 0 &&
+      !fits(
+        60 * minutes,
+        priceBudget(
+          { ...billing, minutes, screenWindows: Math.ceil((60 * minutes) / 8) },
+          null,
+          config,
+        ),
+      )
+    )
+      minutes--;
+    expectVideo(
+      false,
+      minutes ? tooLong(minutes) : "Video processing is unavailable.",
+    );
+  }
   const charge = filmCharge(a, quote, {
     kind: game.kind,
     skills: input.skills,

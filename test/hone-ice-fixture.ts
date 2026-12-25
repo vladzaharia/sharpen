@@ -24,7 +24,7 @@ export function icePolicy(guildId: string, teamId: string) {
         perGameMicros: 10000,
         perDownloadMicros: 2000,
         perIngestMicros: 5000,
-        perAttemptMicros: 75000,
+        perAttemptMicros: 2_440_000,
         perFeedHourMicros: 400000,
         openaiMicros: 100000000,
         downloads: 24,
@@ -52,7 +52,7 @@ export function iceSchedule(core: Core, adjust?: (s: Session[]) => Session[]) {
       ref: "p",
       rinkId: "kraken",
       surface: "Rink 2",
-      startsAt: iceNow - 6300,
+      startsAt: iceNow - 5400,
       endsAt: iceNow - 2700,
     },
     {
@@ -61,7 +61,7 @@ export function iceSchedule(core: Core, adjust?: (s: Session[]) => Session[]) {
       name: "Lunch hockey",
       rinkId: "kraken",
       surface: "Rink 2",
-      startsAt: iceNow - 17100,
+      startsAt: iceNow - 15300,
       endsAt: iceNow - 12600,
     },
   ];

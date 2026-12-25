@@ -17,7 +17,7 @@ import {
   recordBudgetUsage,
   settleBudget,
 } from "./budget";
-import { emptyUsage } from "./budget-pricing";
+import { emptyUsage, tooLong } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { filmLimits } from "./film-limits";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
@@ -57,6 +57,7 @@ import type {
   VideoJob,
   VideoOptions,
 } from "./video-api";
+import { runDetail, runDetailSql } from "./video-status";
 import { type CoachingActor, gameTitle } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -89,6 +90,7 @@ export type Dispatch = VideoDispatch & {
 export type Update =
   | { action: "begin" }
   | { action: "check"; delivery?: true }
+  | { action: "wait"; waiting: boolean }
   | { action: "meter"; usage: BudgetUsage }
   | {
       action: "failed";
@@ -185,12 +187,15 @@ export function jobs(sql: Sql, teamId: string) {
         paid: number | null;
         additional: number | null;
         camera_session: string | null;
+        waiting: number;
+        partial: number;
         clips: number;
         seen: number;
       }
     >(
       `SELECT j.*,json_extract(b.actual,'$.totalMicros') paid,
       CASE WHEN j.game_id IS NULL AND j.level='own' THEN j.request->>'$.cameraSession.id' END camera_session,
+      ${runDetailSql},
       CASE WHEN j.level='deep' AND j.state='complete' AND b.completed=1
         AND json_type(b.actual,'$.upgrade')='true'
         AND json_type(b.actual,'$.clips')='integer'
@@ -215,6 +220,7 @@ export function jobs(sql: Sql, teamId: string) {
         : r.our_side === "away"
           ? r.home_name
           : `${r.away_name} at ${r.home_name}`,
+    ...runDetail(r),
     ...(cameraJob(r) && { goalieCamera: true as const }),
     ...(r.camera_session && { cameraSessionId: r.camera_session }),
     ...(standalone(r) && { replayOnly: true as const }),
@@ -241,6 +247,8 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       gameId,
       title,
       state,
+      waiting,
+      partial,
       level,
       startsAt,
       created,
@@ -257,6 +265,8 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       gameId,
       title,
       state,
+      ...(waiting && { waiting }),
+      ...(partial && { partial }),
       level,
       startsAt,
       created,
@@ -360,6 +370,7 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
   const {
     previous: pinned,
     replayParent: _replayParent,
+    waiting: _waiting,
     ...request
   } = JSON.parse(j.request) as StoredRequest & VideoDispatch["request"];
   // A reservation can outlive the client that requested provider Auto.
@@ -423,10 +434,7 @@ const failures = new Map([
     "invalid_video",
     "This film can’t be read. Export it as MP4 and upload it again.",
   ],
-  [
-    "too_long",
-    "This rink’s film is too large for a session this long. Choose 35 minutes or less.",
-  ],
+  ["too_long", tooLong(35)],
   ["timeout", "Analysis time ran out."],
 ]);
 const failure = (code?: string, recording = false) =>
@@ -563,13 +571,18 @@ export function lifecycle(
     (settings.honePlusGranted && !settings.honePlusEnabled);
   if (changed && !j.team_changed && j.state === "running")
     sql.exec("UPDATE hone_jobs SET team_changed=1 WHERE id=?", j.id);
-  const settle = (delivered: boolean, paid = false) =>
+  const settle = (
+    delivered: boolean,
+    paid = false,
+    part?: { done: number; of: number },
+  ) =>
     settleCredits(
       sql,
       t.teamId,
       filmReference(j.id),
       delivered || (changed && paid),
       now,
+      part,
     );
   const active =
     allowed &&
@@ -619,6 +632,13 @@ export function lifecycle(
     if (j.state === "reserved" && dispatch.previous)
       pinParent(sql, t.teamId, j.id, dispatch.previous, now);
     return { state: "running", allowed: true, dispatch };
+  }
+  if (update.action === "wait") {
+    sql.exec(
+      `UPDATE hone_jobs SET request=${update.waiting ? "json_set(request,'$.waiting',1)" : "json_remove(request,'$.waiting')"} WHERE id=? AND state='running'`,
+      j.id,
+    );
+    return { state: j.state };
   }
   expectVideo(j.state === "running");
   if (update.action === "meter") {
@@ -719,6 +739,7 @@ export function lifecycle(
       now,
     );
     if (screening) coverage.screening = screening;
+    if (result.offered !== undefined) coverage.offered = result.offered;
   }
   settleBudget(
     sql,
@@ -734,7 +755,13 @@ export function lifecycle(
     },
     now,
   );
-  settle(usable, paidWork(result.usage));
+  settle(
+    usable,
+    paidWork(result.usage),
+    result.offered === undefined
+      ? undefined
+      : { done: result.reviewed, of: result.offered },
+  );
   sql.exec(
     `UPDATE hone_jobs SET state=?,active=?,updated=?,cache=?,coverage=?,error=? WHERE id=?`,
     state,

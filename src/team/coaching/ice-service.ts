@@ -25,6 +25,7 @@ import { allowances } from "./resources";
 import { reviewOrder } from "./review-order";
 import { isMetric, topics } from "./topics";
 import type { RunStatus, VideoDispatch } from "./video-api";
+import { runDetail, runDetailSql } from "./video-status";
 import type { CoachingActor } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -35,6 +36,8 @@ type Job = {
   ends_at: number;
   revision: number;
   state: RunStatus;
+  waiting: number;
+  partial: number;
   active: number;
   playable: number;
   reviewed: number | null;
@@ -55,7 +58,7 @@ const digest = (data: unknown) =>
 function records(sql: Sql, a: CoachingActor, session?: string) {
   return sql
     .exec<Job>(
-      `SELECT j.id,j.request,j.starts_at,j.ends_at,j.revision,j.state,j.active,
+      `SELECT j.id,j.request,j.starts_at,j.ends_at,j.revision,j.state,j.active,${runDetailSql},
     CASE WHEN ${publishedReplay("?2")} AND ((j.state='complete' AND j.active=1) OR
       (j.state IN ('failed','uncertain') AND j.active=0 AND json_type(j.coverage,'$.replayOnly')='true')) THEN 1 ELSE 0 END playable,
     CASE WHEN json_valid(j.coverage) THEN json_extract(j.coverage,'$.screening.reviewed') END reviewed,
@@ -102,6 +105,7 @@ function detail(a: CoachingActor, j: Job, links: Link[]): IceSession {
     going: false,
     requestable: false,
     status: j.state,
+    ...runDetail(j),
     // Nobody learns that another player paid.
     ...(j.account === "" && { paid: "team" as const }),
     ...(j.account === a.userId && { paid: "player" as const }),

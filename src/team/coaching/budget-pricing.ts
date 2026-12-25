@@ -117,6 +117,26 @@ export const filmProtocol = 3;
 export const computeMicrosPerSecond = (3 * 112) / 2;
 export const shutdownSeconds = 60;
 
+/** How long a job may work, in milliseconds. */
+export function processingWindow(q: BudgetQuote) {
+  // A missing compute tariff must not turn into a zero-second deadline.
+  const maximum = 6 * 3600;
+  if (q.providerMetered) return maximum * 1000;
+  const seconds = Math.floor(
+    (q.processingMicros + q.attemptMicros) / computeMicrosPerSecond,
+  );
+  return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * 1000;
+}
+
+/** The longest that film of the whole rink can take, in seconds: a minute to
+ * start, up to 65 minutes to cut the first half hour, then 460 minutes for each
+ * 75 of film. Upper ends from drawn film, with export and review scaled by length. */
+export const rinkFilmSeconds = (film: number) =>
+  60 + (Math.min(film, 1800) * 13) / 6 + (film * 92) / 15;
+
+export const tooLong = (minutes: number) =>
+  `This rink’s film is too large for a session this long. Choose ${minutes} ${minutes === 1 ? "minute" : "minutes"} or less.`;
+
 // Keep in sync with processor/job.py and processor/screening.py. Even a
 // short recording needs time for one screening batch, a close review and
 // delivery. A cached upgrade has already screened and retained the film.

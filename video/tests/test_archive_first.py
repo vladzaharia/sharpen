@@ -131,6 +131,7 @@ class ArchiveFirstTests(Offline):
                 "uncertain": uncertain,
                 "downloads": downloads,
                 "openaiMicros": total,
+                "protocol": 3,
                 **({"replay": result["replay"]} if archived else {}),
             },
         )
@@ -356,6 +357,7 @@ class ArchiveFirstTests(Offline):
                 self.subTest(early=early),
                 self.service() as api,
                 patch("processor.job.monotonic", return_value=1000),
+                patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
                 patch("reviewer.monotonic", return_value=now),
             ):
                 transport = self.use_transport()
@@ -382,6 +384,7 @@ class ArchiveFirstTests(Offline):
         with (
             self.service() as api,
             patch("processor.job.monotonic", return_value=1000),
+            patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
             patch("reviewer.monotonic", side_effect=[1055, 1055, 1055, 1055, 1056]) as clock,
         ):
             transport = self.use_transport()
@@ -392,6 +395,7 @@ class ArchiveFirstTests(Offline):
             self.assertEqual(clock.call_count, 5)
             self.assertEqual(transport.call_count, 4)
             self.assertEqual((result["reviewed"], len(result["clips"])), (1, 1))
+            self.assertEqual(result["offered"], 2)
             self.assertEqual(
                 (result["openaiMicros"], result["verificationMicros"]), (5700, 1900)
             )
