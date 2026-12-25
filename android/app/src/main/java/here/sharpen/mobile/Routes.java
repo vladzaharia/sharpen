@@ -50,8 +50,9 @@ final class Routes {
         return "https://" + host + path;
     }
 
+    /** The server reads the build to ask an app that is too old to update. */
     String agent(String channel) {
-        return "SharpenAuth/2 SharpenNative/1 Android "
+        return "SharpenBuild/" + BuildConfig.VERSION_CODE + " SharpenAuth/2 SharpenNative/1 Android "
                 + product.substring(0, 1).toUpperCase(Locale.ROOT) + product.substring(1) + " " + channel;
     }
 

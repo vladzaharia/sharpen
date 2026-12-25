@@ -24,7 +24,11 @@ struct Product: Sendable {
     }()
 
     var id: String { name.lowercased() }
-    var userAgent: String { "SharpenAuth/2 SharpenNative/1 iOS \(name)" }
+    /// The server reads the build to ask an app that is too old to update.
+    var userAgent: String {
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return "SharpenBuild/\(build) SharpenAuth/2 SharpenNative/1 iOS \(name)"
+    }
     var home: URL { publicURL("/") }
 
     func publicURL(_ path: String) -> URL {

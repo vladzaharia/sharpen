@@ -571,7 +571,7 @@ export function filmHandler(context: TeamContext) {
       type: 1,
       components: [
         statsButton(
-          "My review",
+          "Reviews",
           `tm:me:${team.id}:train-review${review ? `:${keyOf(review.gameId)}` : ""}`,
         ),
         statsButton("Drill library", `tm:me:${team.id}:train-library`),

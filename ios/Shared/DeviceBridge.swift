@@ -74,14 +74,18 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         if request.action == "clear" {
-            var site = clear(
-                signedOut: request.signedOut == true, revoked: request.revoked == true, scope: request.scope)
-            if site == nil, request.otherPerson == true { site = AppWebSession.clearSiteData() }
-            if request.signedOut == true { owner?.signedOut() }
             // The reply waits for the site's data, so it cannot take what the page writes next.
-            Task {
-                await site?.value
-                replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
+            let answer: @MainActor () -> Void = { replyHandler(try? DeviceReply(id: request.id).encoded(), nil) }
+            let signedOut = request.signedOut == true
+            clear(
+                signedOut: signedOut, revoked: request.revoked == true, scope: request.scope,
+                cleared: signedOut ? answer : nil)
+            if signedOut {
+                owner?.signedOut()
+            } else if request.otherPerson == true {
+                AppWebSession.clearSiteData(then: answer)
+            } else {
+                answer()
             }
             return
         }
@@ -111,14 +115,16 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    /// Returns the removal of the site's data, where one was started.
-    @discardableResult
-    func clear(signedOut: Bool = false, revoked: Bool = false, scope: String? = nil) -> Task<Void, Never>? {
+    /// Calls back once the site's data is gone, where a sign-out removes it.
+    func clear(
+        signedOut: Bool = false, revoked: Bool = false, scope: String? = nil,
+        cleared: (@MainActor () -> Void)? = nil
+    ) {
         let current = store.activeScope
         let affected = scope ?? current
         store.disconnect(scope: affected, revoked: revoked, signedOut: signedOut)
-        let site = signedOut ? AppWebSession.clearSiteData() : nil
-        if !signedOut, let current, let affected, current != affected { return site }
+        if signedOut { AppWebSession.clearSiteData(then: cleared ?? {}) }
+        if !signedOut, let current, let affected, current != affected { return }
         generation += 1
         dismiss()
         #if STRIDE
@@ -134,7 +140,6 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         #endif
         store.clear()
         PlanNotifications.clear()
-        return site
     }
 
     #if STRIDE
