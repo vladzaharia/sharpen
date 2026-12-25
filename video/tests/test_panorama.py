@@ -263,7 +263,7 @@ class PanoramaTests(unittest.TestCase):
         self.assertEqual(person.box, project((x, y, 96, 170), (3840, 1920), (1280, 640)))
         self.assertEqual((person.number, person.side), ("37", "home"))
 
-    def test_ice_support_follows_the_scene_and_unclear_bodies_are_withheld(self) -> None:
+    def test_ice_support_follows_the_scene_and_touching_bodies_both_stay(self) -> None:
         image = np.full((960, 1920, 3), 40, np.uint8)
         image[420:, 32:-32] = 232
         image[510:620, 430:550] = 40
@@ -274,14 +274,17 @@ class PanoramaTests(unittest.TestCase):
             (470, 240, 42, 88),  # No support below the feet.
             (90, 140, 16, 16),  # Too small.
             (300, 250, 60, 130),
-            (320, 255, 65, 120),  # Occlusion.
+            (320, 255, 65, 120),  # Somebody right beside them.
             (490, 654, 32, 78),  # Cut off at the bottom.
         ]
         detector = Detector()
         view: Image = np.asarray(cv.resize(image, (1280, 640)), dtype=np.uint8)
         with patch.object(detector, "boxes", side_effect=[candidates, [], []]):
-            (person,) = players(detector, image, view, None)
-        self.assertEqual(person.pano_box, (132, 904, 60, 124))
+            found = players(detector, image, view, None)
+        self.assertEqual(
+            [p.pano_box for p in found],
+            [(640, 990, 130, 240), (600, 980, 120, 260), (132, 904, 60, 124)],
+        )
         image.fill(32)
         self.assertFalse(players(detector, image, image, None))
 

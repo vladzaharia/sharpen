@@ -70,32 +70,19 @@ def _on_ice(box: Box, size: tuple[int, int], ice: Image) -> bool:
     return bool(support.size and support.mean() >= 0.40)
 
 
-def _distinct(candidates: list[tuple[int, int, Box]]) -> list[Box]:
-    # Prefer the view with more context on both sides of a seam. Only
-    # suppress near-identical *cross-tile* boxes. If two bodies still
-    # obscure each other, withhold both rather than link a combined shirt.
-    kept: list[tuple[int, Box]] = []
-    obscured: set[Box] = set()
-    for _, tile, box in sorted(candidates, reverse=True):
+def _distinct(candidates: list[tuple[float, int, Box]]) -> list[Box]:
+    # Two boxes on one body are one player, whether a seam or a second guess
+    # made them: keep the surer. Two bodies that touch stay two players.
+    kept: list[Box] = []
+    for _, _, box in sorted(candidates, reverse=True):
         x, y, w, h = box
-        for other_tile, prior in kept:
-            a, b, u, v = prior
-            overlap = max(0, min(x + w, a + u) - max(x, a)) * max(
-                0, min(y + h, b + v) - max(y, b)
-            )
-            if overlap < 0.40 * min(w * h, u * v):
-                continue
-            if (
-                tile != other_tile
-                and overlap >= 0.45 * (w * h + u * v - overlap)
-                and abs(x + w / 2 - a - u / 2) <= 0.30 * min(w, u)
-                and abs(y + h - b - v) <= 0.16 * min(h, v)
-            ):
+        for a, b, u, v in kept:
+            both = max(0, min(x + w, a + u) - max(x, a)) * max(0, min(y + h, b + v) - max(y, b))
+            if both >= 0.45 * (w * h + u * v - both) or both >= 0.70 * min(w * h, u * v):
                 break
-            obscured.update((box, prior))
         else:
-            kept.append((tile, box))
-    return [box for _, box in kept if box not in obscured][:24]
+            kept.append(box)
+    return kept[:24]
 
 
 def players(
@@ -116,12 +103,14 @@ def players(
     candidates = []
     for left in lefts:
         patch = image[y0:, left : left + width]
-        if proposals is None or detector.net is None:
+        scored: list[Scored] = []
+        if detector.net is None:
             boxes = detector.boxes(patch)
         else:
-            scored: list[Scored] = []
             boxes = detector.boxes(patch, proposals=scored)
-            proposals.tiles.append(_Tile(left, y0, width, ice, scored))
+            if proposals is not None:
+                proposals.tiles.append(_Tile(left, y0, width, ice, scored))
+        scores = dict(scored)
         for a, b, bw, bh in boxes[:64]:
             room = min(a, width - a - bw)
             if (
@@ -135,7 +124,7 @@ def players(
                 continue
             box = left + a, y0 + b, bw, bh
             if _on_ice(box, (w, h), ice):
-                candidates.append((room, left, box))
+                candidates.append((scores.get((a, b, bw, bh), 0.0), room, box))
 
     out = []
     for box in _distinct(candidates):

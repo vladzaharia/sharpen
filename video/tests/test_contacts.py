@@ -53,7 +53,7 @@ class ContactsTests(unittest.TestCase):
         self.detector.grid = np.zeros((110, 2), np.int64)
         self.detector.strides = np.ones((110, 1), np.int64)
 
-    def test_one_forward_per_tile_preserves_seam_choice_and_numerical_thresholds(self) -> None:
+    def test_one_forward_per_tile_keeps_the_surer_box_at_a_seam_and_its_thresholds(self) -> None:
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
         native[:720] = 36
         shirt = native[815:985, 1267:1363]
@@ -79,18 +79,18 @@ class ContactsTests(unittest.TestCase):
                 ((700, 330, 60, 120), 0.04),
                 ((702, 331, 60, 120), 0.05),
             ),
-            # More confidence but less context at this seam.
+            # The same skater again, surer, from the other side of the seam.
             _output(1440, ((68, 337, 95, 171), 0.9)),
             _output(1440),
         ]
         self.net.forward.side_effect = tiles
         with patch.object(cv.dnn, "NMSBoxes", wraps=cv.dnn.NMSBoxes) as nms:
             original = panorama.players(self.detector, native, view, colors)
-            self.assertEqual([call.args[2:] for call in nms.call_args_list], [(0.30, 0.50)] * 2)
+            self.assertEqual([call.args[2:] for call in nms.call_args_list], [(0.032, 0.50)] * 2)
         self.assertEqual(
-            [p.pano_box for p in original], [(300, 810, 60, 120), (1267, 815, 96, 170)]
+            [p.pano_box for p in original], [(1268, 817, 95, 171), (300, 810, 60, 120)]
         )
-        self.assertEqual((original[1].number, original[1].side), ("37", "home"))
+        self.assertEqual((original[0].number, original[0].side), ("37", "home"))
 
         self.net.reset_mock()
         self.net.forward.side_effect = tiles
@@ -107,7 +107,7 @@ class ContactsTests(unittest.TestCase):
         self.assertEqual(
             found,
             [
-                Contact((1267, 815, 96, 170), 0.5, True, True),
+                Contact((1268, 817, 95, 171), float(np.float32(0.9)), True, True),
                 Contact((300, 810, 60, 120), above, True, True),
                 Contact((100, 810, 60, 120), float(np.float32(0.30)), True, False),
                 Contact((702, 811, 60, 120), float(np.float32(0.05)), True, False),
@@ -172,12 +172,12 @@ class ContactsTests(unittest.TestCase):
                     found, [Contact((width - tile + x, y, w, h), 0.125, True, False)]
                 )
 
-    def test_obscured_boxes_stay_out_of_review_even_when_replay_keeps_a_contact(self) -> None:
+    def test_two_boxes_on_one_body_are_one_player_and_touching_bodies_stay_two(self) -> None:
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
         self.net.forward.side_effect = [
             _output(
                 1920,
-                # Overlap, containment and two distinct centers.
+                # Two bodies that touch, one box inside another, and two bodies again.
                 ((120, 600, 100, 200), 0.75),
                 ((160, 600, 100, 200), 0.5),
                 ((440, 600, 120, 230), 0.75),
@@ -191,8 +191,10 @@ class ContactsTests(unittest.TestCase):
         originals, reviewed, found = collect(
             self.detector, native, _view(native), None, None, 0
         )
-        self.assertEqual((originals, reviewed), ([], []))
-        self.assertFalse(any(c.primary for c in found))
+        self.assertEqual(originals, reviewed)
+        lefts = [p.native_box[0] for p in originals if p.native_box]
+        self.assertEqual(lefts, [900, 440, 120, 950, 160])
+        self.assertTrue(all(c.primary for c in found))
         self.assertEqual([c.box[0] for c in found], [120, 440, 900, 950])
 
     def test_bounds_apply_only_to_replay_and_equal_scores_use_geometry(self) -> None:
