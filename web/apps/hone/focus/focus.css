@@ -308,22 +308,24 @@
   }
 }
 
-/* In Hone+ what is chosen is its own teal, over the app's colour: as on Reviews. */
-@layer screens {
+@layer features {
   /* The page takes the focus on arrival; the whole of it needs no ring. */
   .hone-film-focus:focus-visible {
     outline: 0;
   }
+  /* In Hone+ what is chosen is its own teal, as on Reviews */
   .hf-finder {
     --on: var(--hone);
     --accent: var(--hone);
     --accent-tint: color-mix(in srgb, var(--hone) 18%, transparent);
   }
-  .hf-finder .ui-slab {
-    --thumb-fill: var(--hone);
-    --thumb-ink: var(--black);
-  }
   .hf-finder .list-row:has([aria-current="true"]) {
     background: var(--accent-tint);
   }
+}
+
+/* Outside the layers: the bar on paint sets its thumb in a later layer. */
+.hf-finder .ui-slab {
+  --thumb-fill: var(--hone);
+  --thumb-ink: var(--black);
 }

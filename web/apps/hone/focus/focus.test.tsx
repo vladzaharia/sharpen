@@ -32,6 +32,8 @@ vi.mock("./moments", () => ({
   moments: () => [],
 }));
 vi.mock("./focus.css?url", () => ({ default: "/focus.css" }));
+vi.mock("../review/frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../practice/practice.css?url", () => ({ default: "/practice.css" }));
 
 const at = Date.parse("2030-01-06T17:00:00-08:00") / 1000;
