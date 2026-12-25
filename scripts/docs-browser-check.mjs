@@ -406,6 +406,18 @@ try {
             );
           });
           assert.ok(inView, `${where}: current guide in the sidebar`);
+          const cut = await page.evaluate(() => {
+            const edge = document
+              .querySelector(".rail38 .seek38")
+              .getBoundingClientRect().bottom;
+            return [...document.querySelectorAll(".rail38 .tree :is(h3, a)")]
+              .filter((line) => {
+                const box = line.getBoundingClientRect();
+                return box.top < edge - 1 && box.bottom > edge + 1;
+              })
+              .map((line) => line.textContent.trim());
+          });
+          assert.deepEqual(cut, [], `${where}: whole lines in the sidebar`);
         }
         if (!reduce) {
           if (shoot) {

@@ -245,6 +245,12 @@
         $(".rail38__in", rail).style.paddingBottom = `${under}px`;
         rail.scrollTop += under;
       }
+      // No line stands half under the search box: go back to its top edge.
+      const edge = $(".seek38", rail).getBoundingClientRect().bottom + 8;
+      const cut = $$(".tree :is(h3, a)", rail)
+        .map((line) => line.getBoundingClientRect())
+        .find((line) => line.bottom > edge);
+      if (cut && cut.top < edge) rail.scrollTop -= edge - cut.top;
     }
   }
 
