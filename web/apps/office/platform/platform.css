@@ -446,6 +446,10 @@
   .office-platform .platform-balance meter::-webkit-meter-optimum-value {
     background: currentcolor;
   }
+  /* A minimum with its day is a sentence: it wraps before the table grows out of the page. */
+  .office-platform .platform-versions tbody :is(th, td) {
+    white-space: normal;
+  }
   /* No picture stands before an app, so its lines start where its name does. */
   @media (width < 48em) {
     .office-platform .platform-versions tbody td {

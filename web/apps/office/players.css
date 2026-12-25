@@ -306,7 +306,7 @@
     list-style: none;
   }
 
-  /* The word is a press of its own, as large as a finger where one points. */
+  /* The word is a press of its own. It grows only to its sides: a name stands above and below. */
   .office-players .office-person__word {
     position: relative;
     min-block-size: 0;
@@ -323,6 +323,6 @@
   .office-players .office-person__word::after {
     content: "";
     position: absolute;
-    inset: -8px -4px;
+    inset: 0 -4px;
   }
 }

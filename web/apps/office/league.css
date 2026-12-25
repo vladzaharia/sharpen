@@ -320,31 +320,3 @@
     }
   }
 }
-@layer screens {
-  .office-league__opens {
-    position: relative;
-  }
-  .office-league__open {
-    display: grid;
-    place-content: center;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    cursor: pointer;
-  }
-  /* The whole row is pressed. */
-  .office-league__open::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  .office-league__open:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-  .office-league__open:focus-visible::after {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-}

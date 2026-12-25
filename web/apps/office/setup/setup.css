@@ -463,6 +463,7 @@
         inset-inline-start: 0;
         width: 9px;
         background: var(--accent);
+        pointer-events: none;
       }
       li[data-line]::after {
         content: "";
@@ -503,6 +504,7 @@
         inset-block-end: 0;
         height: 5px;
         background: var(--accent);
+        pointer-events: none;
       }
       button {
         padding: 0;
