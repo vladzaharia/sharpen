@@ -41,12 +41,10 @@ export function areaPicture(
     const pin = REGION.wide.pins.find((one) => one.id === guide);
     return point && pin ? [{ pin, point, on }] : [];
   });
-  const regions = byRegion(rinks);
-  if (!pins.length && !regions.length) return;
+  if (!pins.length) return;
   return {
     title: CHOICES.area?.[area] ?? "Rinks",
-    body: pins.length ? <Chart pins={pins} /> : <Regions regions={regions} />,
-    last: true,
+    body: <Chart pins={pins} />,
   };
 }
 
@@ -58,14 +56,6 @@ function packRinks(pack: NonNullable<ReturnType<typeof packOf>>): AreaRink[] {
     region: regions?.find(({ id }) => id === rink.region)?.name,
     on: followed.some(({ id }) => id === rink.id),
   }));
-}
-
-function byRegion(rinks: AreaRink[]) {
-  const regions = new Map<string, AreaRink[]>();
-  for (const rink of rinks)
-    if (rink.region)
-      regions.set(rink.region, [...(regions.get(rink.region) ?? []), rink]);
-  return [...regions];
 }
 
 /** The checked boxes beside it say the same in words. */
@@ -105,26 +95,5 @@ function Chart({
         })}
       </svg>
     </div>
-  );
-}
-
-function Regions({ regions }: { regions: [string, AreaRink[]][] }) {
-  return (
-    <ul className="office-area-map office-area-map__regions">
-      {regions.map(([name, rinks]) => {
-        const chosen = rinks.filter(({ on }) => on).length;
-        return (
-          <li key={name} data-on={chosen > 0 || undefined}>
-            <b>{name}</b>
-            <span>{chosen ? `${chosen} of ${rinks.length}` : "None"}</span>
-            <span className="office-area-map__dots" aria-hidden="true">
-              {rinks.map(({ id, on }) => (
-                <i key={id} data-on={on || undefined} />
-              ))}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
   );
 }

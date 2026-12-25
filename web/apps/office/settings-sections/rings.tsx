@@ -64,6 +64,5 @@ export function ringsPicture(
         })}
       </ul>
     ),
-    last: true,
   };
 }

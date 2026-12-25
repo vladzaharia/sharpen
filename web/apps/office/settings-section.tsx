@@ -12,9 +12,11 @@ import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { SettingsForm } from "./form";
 import type { GroupView } from "./form-rows";
+import { LineupDefaults } from "./messages";
 import type { Entry } from "./settings-index";
 import { areaPicture } from "./settings-sections/area-map";
 import mapCss from "./settings-sections/area-map.css?url";
+import { BookingPanel } from "./settings-sections/booking-panel";
 import { LeagueComes, LeagueList } from "./settings-sections/league";
 import leagueCss from "./settings-sections/league.css?url";
 import { leagueSourcesQuery } from "./settings-sections/league-data";
@@ -27,7 +29,6 @@ import {
 import { sectionPicture } from "./settings-sections/pictures";
 import { ringsPicture, useRings } from "./settings-sections/rings";
 import ringsCss from "./settings-sections/rings.css?url";
-import { ServicePanel } from "./settings-sections/service-panel";
 import { benchPicture, useNextBench } from "./settings-sections/team-defaults";
 import benchCss from "./settings-sections/team-defaults.css?url";
 import { Read } from "./states";
@@ -159,14 +160,13 @@ export function SectionContent({
               : {
                   title: "Comes from the league",
                   body: <LeagueComes level={String(values.fetchScope)} />,
-                  last: true,
                 }
             : // The form never waits for its picture: only the picture's place is held.
               nextWaits
               ? // No words until the game is known: its title names the day and the team.
-                { title: "\u00a0", body: <Pending />, last: true }
+                { title: "\u00a0", body: <Pending /> }
               : ringsWait
-                ? { title: "Rings", body: <Pending />, last: true }
+                ? { title: "Rings", body: <Pending /> }
                 : defaults
                   ? benchPicture(bench ?? undefined, data, values)
                   : equipment
@@ -188,6 +188,13 @@ export function SectionContent({
           </Read>
         )}
       </SettingsForm>
+      {defaults && data.scope === "manager" && data.messageDefaults && (
+        <div className="settings-main">
+          <LineupDefaults
+            data={{ ...data, messageDefaults: data.messageDefaults }}
+          />
+        </div>
+      )}
       {part === "messages" &&
         data.scope === "manager" &&
         !data.messageDefaults && (
@@ -196,7 +203,7 @@ export function SectionContent({
       {section === "sharpening" && part === "posts" && (
         <div className="settings-main">
           <SessionLinks data={data} />
-          <ServicePanel key={String(data.paused)} data={data} />
+          <BookingPanel key={String(data.paused)} data={data} />
         </div>
       )}
       {section === "channels" &&

@@ -80,7 +80,6 @@ export function benchPicture(
         goalies={[bench.goalies, maximum("maxGoalies", "max_goalies", 4)]}
       />
     ),
-    last: true,
   };
 }
 
