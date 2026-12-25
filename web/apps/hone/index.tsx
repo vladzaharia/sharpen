@@ -26,6 +26,7 @@ import {
 import { keyOf } from "../../../src/team/coaching/report-key";
 import { isMetric } from "../../../src/team/coaching/topics";
 import { ApiError, endpoint, post, request } from "../../client";
+import { useSignal } from "../../offline/signal";
 import { PageBack } from "../../shell/back";
 
 import { clock } from "../../team/format";
@@ -113,6 +114,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
   const phone = usePhone();
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
+  const signal = useSignal();
   const { visit, navigate, select, back, pane, origin, nested } =
     useHoneHistory(guild, team, query.data?.practice.self?.id);
   setClubZone(query.data?.timeZone);
@@ -387,6 +389,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
             : undefined
       }
       busy={busy}
+      offline={!signal.on}
       clip={clip}
       onBack={back}
       resume={resume}

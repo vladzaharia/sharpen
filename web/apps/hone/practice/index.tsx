@@ -29,6 +29,7 @@ import { keptSession } from "../runner-keep";
 import { readOptions } from "../runner-options";
 import { wakeWhistle } from "../runner-whistle";
 import { setupCode } from "../training-choice";
+import { askedDrill } from "./asked";
 import type { Selection, TrainingPage } from "./catalog";
 import { allDrills } from "./library";
 import styles from "./practice.css?url";
@@ -322,6 +323,14 @@ function Workspace(props: Props) {
     else update(added(choice));
   }
   const full = (i: number) => (longer(plan, i) ?? 0) > 120;
+  // Another page's "Work on it": added as a drill page adds, never taken out.
+  const taking = useRef(() => {});
+  taking.current = () => {
+    const choice = askedDrill();
+    if (choice && !plan.drills.includes(choice.i) && !full(choice.i))
+      toggle(choice);
+  };
+  useEffect(() => taking.current(), []);
   const actions = { plan, open: go, toggle, busy, full };
   const planName = staff ? "Group plan" : "My plan";
   const side = (
