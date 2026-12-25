@@ -167,10 +167,11 @@ const accountPage = async (page) => {
 };
 const jersey = async (page, name, number) => {
   await playerName(page, name, number).waitFor();
-  assert.equal(
-    await back(page).locator("text").textContent(),
-    name.toUpperCase(),
-  );
+  // Until its lettering is loaded the plate measures wider letters and may cut the name.
+  await back(page)
+    .locator("text")
+    .filter({ hasText: new RegExp(`^${name.toUpperCase()}$`) })
+    .waitFor();
   assert.deepEqual(
     await back(page)
       .locator(".home-apps__number")
