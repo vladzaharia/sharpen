@@ -142,7 +142,7 @@ async function seed(kind = "game") {
 }
 const viewer = (personId: string | null, staff = false) => ({
   ...{ teamId: "t", guildId, now, admin: false, review: false },
-  ...{ staff, personId },
+  ...{ staff, personId: personId ?? undefined },
 });
 const granted = (sql: SqlStorage, who: string | null, staff = false) =>
   recordGrant(sql, viewer(who, staff), "game-first") as RecordGrant;
@@ -178,7 +178,11 @@ function hidden(sql: SqlStorage, drawn: Drawn, id = "game-first") {
     ["t-b", true],
   ] as const) {
     const grant = recordGrant(sql, viewer(who, staff), id);
-    if (grant) expect(counted(grant, drawn)).not.toHaveProperty("1");
+    if (!grant) continue;
+    const seen = counted(grant, drawn);
+    expect(seen).not.toHaveProperty("1");
+    // The rest of the team is still there.
+    if (staff) expect(seen).toHaveProperty("8");
   }
 }
 
@@ -430,6 +434,7 @@ describe("no way back in", () => {
         sql.exec("UPDATE hone_jobs SET active=0 WHERE id='first'");
         job(sql, "again", "first", { state });
         writeNumbers(sql, "t", "game-elsewhere", read, drawn);
+        colors(sql, "again", 1, 6);
         if (state === "complete")
           writeNumbers(sql, "t", "game-again", read, drawn);
         forgetFilm(sql, "t-a", now);
@@ -457,6 +462,7 @@ describe("no way back in", () => {
       await db((_, ctx) => drainReplayCleanup(ctx.storage, HONE_FILM, guildId));
     await db((sql) => {
       job(sql, "again", "first");
+      colors(sql, "again", 1, 6);
       expect(writeNumbers(sql, "t", "game-again", read, drawn)).toBe(true);
       hidden(sql, drawn, "game-again");
     });
