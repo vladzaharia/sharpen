@@ -20,12 +20,7 @@ export const JOIN_PAUSE = 14 * 86400;
 export const JOIN_PER_DAY = 3;
 
 export type JoinState =
-  | "asked"
-  | "taken-back"
-  | "accepted"
-  | "not-accepted"
-  | "run-out"
-  | "on-team";
+  "asked" | "taken-back" | "accepted" | "not-accepted" | "run-out" | "on-team";
 export type JoinRow = {
   id: string;
   person_id: string;

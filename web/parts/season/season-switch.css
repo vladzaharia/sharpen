@@ -42,7 +42,7 @@
     text-overflow: ellipsis;
   }
   /* A count stays on one line; on a narrow screen the actions go under it. */
-  .parts-season-switch__row:has(> p:not(:has(> span))) {
+  .parts-season-switch__row:has(> p):not(:has(> p > span)) {
     flex-wrap: wrap;
   }
   .parts-season-switch__row > p:not(:has(> span)) {

@@ -23,8 +23,8 @@ import {
 } from "../src/copy";
 import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
-import { removable, removeManualPlayer } from "../src/team/manual-player";
 import { joinMessage } from "../src/team/join-post";
+import { removable, removeManualPlayer } from "../src/team/manual-player";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
