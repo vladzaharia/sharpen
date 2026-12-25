@@ -11,10 +11,9 @@ from math import ceil
 from pathlib import Path
 from typing import Any
 
-from test_camera_director import manifest
-
 from processor.director import Observation, direct_replay
 from processor.replay_plan import Clock, _split
+from test_camera_director import manifest
 from vision.media import Source
 
 
@@ -49,14 +48,13 @@ class DirectedTracks(unittest.TestCase):
             for tick in json.loads((self.dest / f"{part}.json").read_bytes())
         ]
 
-    def test_only_the_matched_source_receives_rink_positions(self) -> None:
+    def test_feet_stay_unplaced_and_hints_are_counted_per_path(self) -> None:
         mark = [1, 1900, 810, 50, 100, 1, 1, 0, 2, 14]
-        rows: list[Observation] = [(i // 6, i / 5, [mark.copy()], False) for i in range(12)]
-        index = manifest((0, 2.4))
-        direct_replay(index, rows, self.dest, pano=True, planes=frozenset({0}))
+        rows: list[Observation] = [(0, i / 5, [[*mark, 3 if i else 1]], False) for i in range(6)]
+        index = manifest((0, 1.2))
+        self.assertEqual(direct_replay(index, rows, self.dest, pano=True), {1: [0, 1, 0, 5]})
         marks = [t[4][0] for t in json.loads((self.dest / "0.json").read_bytes())]
-        self.assertEqual([m[5:7] for m in marks], [[-12, -5]] * 6 + [[None, None]] * 6)
-        self.assertTrue(all(m[8] == 14 and m[14] == 0 for m in marks))
+        self.assertTrue(all(m[5:7] == [None, None] and m[8] == 14 for m in marks))
 
     def test_legacy_rows_keep_their_exact_shape_and_streaks(self) -> None:
         raw = box()[:5]
@@ -330,7 +328,7 @@ class DirectedTracks(unittest.TestCase):
         self.assertNotEqual(c[0], ticks[0][4][1][0])
 
     def test_bad_extended_fields_fail_before_any_map_is_published(self) -> None:
-        bad: list[list[Any]] = [box()[:-1], box() + [0, 0]]
+        bad: list[list[Any]] = [box()[:-1], box() + [0, 0, 0], [*box(), 0, 4], [*box(), 0, True]]
         for color in [True, -1, 17, 2.0, "2", None]:
             bad.append([*box(), color])
         limits = [-1, 3840, 1920, 3840, 1920, 13, 13, 100, 3]

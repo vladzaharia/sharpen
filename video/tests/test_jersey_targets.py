@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -318,6 +319,10 @@ class JerseyTargets(unittest.TestCase):
             for i in range(3)
         ]
 
+        # A record that has everybody somewhere on the ice.
+        record = SimpleNamespace(judge=lambda *_: (0.0, 0.0))
+        self.enterContext(patch("processor.located._places", return_value=record))
+
         def check(expected: int | None) -> None:
             annotate(
                 clips, [self.original], self.scope, self.replay, self.sources, self.pano, root
@@ -337,7 +342,6 @@ class JerseyTargets(unittest.TestCase):
         for index, value in [
             (0, 7),
             (1, 807),
-            (5, None),
             (7, 1),
             (8, 0),
             (8, 4),
@@ -359,6 +363,10 @@ class JerseyTargets(unittest.TestCase):
             check(None)
             frames[i][4][0][8] = 4
         write()
+        check(9)
+        # A skater the record cannot place gives no color.
+        with patch.object(record, "judge", return_value=None):
+            check(None)
         check(9)
         clips[0]["samples"] = [{"number": 0, "start": 0.4, "end": 0.799999}]
         check(None)

@@ -11,9 +11,10 @@ from typing import Any
 
 from ..media import Record
 from ..rinkmap import Rink
-from .form import RATE, Head, Made, PathMinute, PathRow, RinkForm, made, pack, read_maps
+from .form import RATE, Head, Made, RinkForm, made, pack, read_maps
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
+from .paths import paths
 
 # path, number, color, reads, how sure, first and last moment.
 NumberRow = tuple[int, int, int, int, int, int, int]
@@ -42,17 +43,6 @@ def _rink(rink: Rink) -> RinkForm:
     }
 
 
-def _paths(places: list[list[PathMinute]]) -> list[PathRow]:
-    """Every path with what is told of it so far: when it is there."""
-    spans: dict[int, list[int]] = {}
-    for minute, rows in enumerate(places):
-        for row in rows:
-            first = minute * 60 * RATE + row["from"]
-            span = spans.setdefault(row["id"], [first, first])
-            span[1] = first + len(row["how"]) - 1
-    return [(ident, "unknown", 0, None, 0, a, b) for ident, (a, b) in sorted(spans.items())]
-
-
 def build(
     index: Record,
     folder: Path,
@@ -68,10 +58,12 @@ def build(
     are the paths of forgotten players: no number may reach them.
     """
     seconds = ceil(index["seconds"])
-    moments = solve(read_maps(index, folder), rink, seconds)
+    looks = read_maps(index, folder)
+    moments = solve(looks, rink, seconds)
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
     places = place_rows(moments, rink)
+    rows, sides = paths(looks, places, hints, rink.sheet.length, rink.sheet.width)
     out = folder / "record"
     parts: dict[str, Made] = {}
 
@@ -85,7 +77,11 @@ def build(
     write("places", places, {})
     after = {"places": parts["places"]["make"]}
     write("movement", move_rows(moments), after)
-    write("paths", [_paths(places)], after)
+    write("paths", [rows], after)
+    # chain: which paths are one player is worked out here, from places and rows.
+    # shifts: write "shifts" here, from the joined paths and reads, never onto closed.
+    # clock: write "clock" here, from the places.
+    # puck: write "puck" here, after the clock.
     camera = rink.camera
     head: Head = {
         "v": 1,
@@ -104,7 +100,7 @@ def build(
             "roll": camera.roll,
             "off": 1.0,
         },
-        "sides": {"a": None, "b": None},
+        "sides": {"a": sides["a"], "b": sides["b"]},
         "parts": parts,
     }
     (out / "head.json").write_text(json.dumps(head, separators=(",", ":"), allow_nan=False))

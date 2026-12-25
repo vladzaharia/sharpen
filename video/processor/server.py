@@ -21,6 +21,7 @@ from . import weights
 from .cache import CACHE_BYTES
 from .contract import NAME, JobError, decode
 from .evidence import listed
+from .game_record import record_path
 from .job import execute
 
 RECORDING_TIMEOUT = 180
@@ -320,7 +321,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         key = self.path.removeprefix("/clip/")
         replay = re.fullmatch(r"/replay/(0|[1-9][0-9]{0,3})\.(mp4|json)", self.path)
-        if replay:
+        record = re.fullmatch(r"/record/([a-z]{1,16})/(0|[1-9][0-9]{0,2})", self.path)
+        if record:
+            name = record_path(status, record[1], int(record[2]))
+            if name is None:
+                self._reply(404)
+                return
+            path = self.server.root / "out" / "replay" / "record" / name
+            mime = "application/gzip"
+        elif replay:
             meta = status.get("replay") or status.get("master", {})
             motion = replay[2] == "json"
             if (
