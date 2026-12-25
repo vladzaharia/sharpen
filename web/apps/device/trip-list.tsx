@@ -1,9 +1,9 @@
 import { CalendarDays, Goal, IceSkate, TrafficCone } from "lucide-react";
 import { ListRow } from "../../../packages/ui/src";
+import { dayLabel } from "../../../src/core/game-clock";
 import type { Plan } from "../../../src/mobile/model";
 import { dayWord } from "../player/next/words";
 import { clock } from "./timeline";
-import { short } from "./trip-words";
 
 const SIGN = {
   game: Goal,
@@ -21,6 +21,12 @@ export const planName = (plan: Pick<Plan, "kind" | "title" | "opponent">) =>
       ? `vs ${plan.opponent}`
       : plan.title;
 
+/** "Tonight", or "Sat Dec 12": the day a trip is on. */
+export function dayOf({ start, zone }: Plan, now: number) {
+  const word = dayWord(start / 1000, now / 1000, zone);
+  return /^To/.test(word) ? word : dayLabel(start / 1000, now / 1000, zone);
+}
+
 export function TripRow({
   plan,
   now,
@@ -32,10 +38,10 @@ export function TripRow({
   choose: (id: string) => void;
   disabled?: boolean;
 }) {
-  const day = dayWord(plan.start / 1000, now / 1000, plan.zone);
+  const day = dayOf(plan, now);
   const ways = [
-    plan.leave !== undefined && `leave ${short(plan, plan.leave)}`,
-    plan.back !== undefined && `home ${short(plan, plan.back)}`,
+    plan.leave !== undefined && `leave ${clock(plan, plan.leave)}`,
+    plan.back !== undefined && `home ${clock(plan, plan.back)}`,
   ].filter(Boolean);
   return (
     <ListRow

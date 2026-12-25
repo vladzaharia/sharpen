@@ -61,7 +61,7 @@
   }
   @media (min-width: 1100px) {
     .stride-me__card.stride-me__card > .ui-sweater {
-      inline-size: min(38cqi, 50dvh);
+      inline-size: min(44cqi, 62dvh);
     }
   }
   /* Who registers finds the form directly under the field. */
@@ -80,7 +80,9 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
+  /* From the edge, whatever the words of the field do. */
   .stride-me__teams {
+    text-align: start;
     margin-block-start: calc(var(--rise) * -1);
   }
   .stride-me__teams ul {
@@ -168,7 +170,9 @@
     gap: 12px;
     min-inline-size: 0;
     min-block-size: inherit;
+    padding-inline: 0;
     color: inherit;
+    text-align: start;
     text-decoration: none;
   }
   .stride-me__teams li > a > svg:last-child {

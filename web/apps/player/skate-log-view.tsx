@@ -5,7 +5,7 @@ import { wearOf } from "../../../packages/ui/src/wear";
 import { passes } from "../../../src/copy";
 import { Ring } from "../../hollows/ring";
 import { Task } from "../../shell/side";
-import { clock, dayNumber, monthName, plural } from "./shared";
+import { clock, dateShort, plural } from "./shared";
 import { type SkateEntry, type SkateLog, writeSkates } from "./skate-log";
 import { hollowWords } from "./skates/blade";
 import { entryName, type Sheet, useSkates } from "./skates/context";
@@ -84,7 +84,7 @@ function LogList({
         {cut && <Ring id={cut.hollow} />}
         <span>
           {cut ? hollowWords(cut.hollow) : "Sharpened"},{" "}
-          {monthName(entry.at, zone)} {dayNumber(entry.at, zone)}
+          {dateShort(entry.at, zone)}
         </span>
         {cut?.passes != null && <em>{passes(cut.passes)}</em>}
       </button>,

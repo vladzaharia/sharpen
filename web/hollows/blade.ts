@@ -30,7 +30,8 @@ export function arch(hollow: string, u: number): number {
 export function hollowWords(hollow: string): string {
   return hollow
     .replace(/^(\d+)-(\d)/, "$1 $2")
-    .replace(/^([\d/ ]*\d)(?:["″])?/, "$1″");
+    .replace(/^([\d/ ]*\d)(?:["″])?/, "$1″")
+    .replace(/"/g, "″");
 }
 
 export const hollowSize = (hollow: string) =>

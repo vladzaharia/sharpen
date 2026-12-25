@@ -538,7 +538,7 @@ export function SettingsTools({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Leaving the account. Blocked people and Report stand in Settings. */
+/** Leaving the account. Blocked people and Report abuse stand in Settings. */
 export function AccountSettings() {
   if (embedded) return null;
   return (

@@ -395,6 +395,8 @@ function MvpBody({
         <ConfirmDialog
           title="Clear MVP?"
           confirm="Clear MVP"
+          cancel="Keep MVP"
+          tone="danger"
           onClose={() => setClear(false)}
           onConfirm={() => {
             setClear(false);

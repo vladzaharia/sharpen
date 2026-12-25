@@ -23,6 +23,22 @@
     content: "";
     transform: skewY(var(--cut));
   }
+  /* Nobody to play: the word stands where the other crest would. */
+  .stride-game-before__practice {
+    inline-size: auto;
+    block-size: auto;
+    font: 900 min(11.5cqi, 9rem) / 1 var(--heading);
+    font-stretch: 65%;
+    letter-spacing: -0.01em;
+    transform: skewY(var(--cut));
+  }
+  @media (min-width: 68.75em) {
+    @container (min-width: 900px) {
+      .stride-game-before__practice {
+        translate: 3.5cqi calc(100cqi * var(--tan) * -0.2);
+      }
+    }
+  }
   .stride-game-before__plus {
     display: inline-flex;
     gap: 8px;
@@ -44,10 +60,23 @@
   .stride-game-before__sub > .ui-climb {
     font: 850 var(--t-lead) / 1.1 var(--heading);
   }
+  .stride-game-before__bench {
+    display: grid;
+    row-gap: 12px;
+  }
+  .stride-game-before__bench > p {
+    margin: 0;
+    font: 850 min(2.25rem, 9cqi) / 1 var(--heading);
+    font-stretch: 72%;
+    letter-spacing: -0.01em;
+  }
+  .stride-game-before__bench > small {
+    font: 800 var(--t-body) / 1.2 var(--heading);
+  }
   .stride-game-before__counts {
-    display: flex;
-    justify-content: space-between;
-    margin: 10px 0 14px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 14px 0;
   }
   .stride-game-before__counts dt {
     font-size: var(--t-small);
@@ -57,10 +86,6 @@
   .stride-game-before__counts dd {
     margin: 0;
     font: 850 var(--t-title) / 1.1 var(--heading);
-  }
-  .stride-game-before__open {
-    margin: 0;
-    font: 800 var(--t-body) / 1.2 var(--heading);
   }
   .stride-game-before__tonight,
   .stride-game-before__sub,
@@ -172,10 +197,13 @@
   .stride-game-before__named {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
     align-items: baseline;
     column-gap: 4px;
     max-width: 100%;
+  }
+  /* Under a sweater it stands in the middle, in a list on the edge of every name. */
+  .stride-game-before__who .stride-game-before__named {
+    justify-content: center;
   }
   /* A name is never cut: the position drops under it, a long one breaks at its hyphen. */
   .stride-game-before__named > span:first-child {
@@ -248,8 +276,8 @@
     align-items: center;
     gap: 10px;
   }
-  .stride-game-before__room p {
-    margin: 0 0 14px;
+  .stride-game-before__room > p {
+    margin: 14px 0;
     font: 850 var(--t-lead) / 1.1 var(--heading);
   }
   .stride-game-before__more {
@@ -272,6 +300,15 @@
         height: 50px;
       }
     }
+  }
+  /* Five words need the whole width, under the answer. */
+  .stride-game-before__foot[data-late] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* How late takes two lines at most, and they are kept: the row stays as high as it is. */
+  .stride-game-before__foot[data-late] > .ui-actions-row > :first-child {
+    flex: 0 0 max(7.1em, calc(20% - 4px));
+    min-block-size: calc(37px + 2.2em);
   }
   /* The page's own width: an open side takes some of the window. */
   @container shell-main (min-width: 50em) {
@@ -313,5 +350,55 @@
     min-height: 100dvh;
     box-sizing: border-box;
     padding: calc(var(--head) + 24px) var(--gutter, 16px) 24px;
+    background: var(--block);
+    color: var(--ink);
+  }
+  /* The ice as deep as the two teams would stand on it, the words under it. */
+  .stride-game-before__unread[data-failed] {
+    container-type: inline-size;
+    grid-template-rows: auto auto;
+    align-content: start;
+    gap: 28px;
+    padding: 0 0 24px;
+  }
+  .stride-game-before__center {
+    display: block;
+    inline-size: 100%;
+    block-size: clamp(340px, 54dvh, 600px);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+    forced-color-adjust: none;
+  }
+  /* On a phone the bar names the team: it keeps a field of its own, clear of the red line. */
+  @media not (min-width: 51.2em) {
+    .stride-game-before__center {
+      margin-block-start: var(--head);
+      block-size: clamp(320px, 48dvh, 560px);
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan)),
+        100% 0,
+        100% calc(100% - 100cqi * var(--tan)),
+        0 100%
+      );
+    }
+  }
+  .stride-game-before__unread .failure-poster {
+    display: grid;
+    grid-template: auto / minmax(0, 1fr);
+    gap: 28px;
+    align-content: start;
+    min-block-size: 0;
+    padding: 0 var(--gutter, 16px);
+  }
+  @container (min-width: 50em) {
+    .stride-game-before__unread .failure-poster {
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      gap: 56px;
+      align-items: center;
+    }
   }
 }

@@ -1,33 +1,30 @@
-import { Inbox, Undo2 } from "lucide-react";
 import { useEffect } from "react";
-import { Action, Actions, Button } from "../../../../packages/ui/src";
+import { Button } from "../../../../packages/ui/src";
 import { HOLLOW_CHANGE_PASSES, passesPerBlade } from "../../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
 import type { SharpeningReservation } from "../api";
 import { useNeedsSignal } from "../next/signal";
-import { clock, dayNumber, weekday } from "../shared";
+import { clock, dateShort } from "../shared";
 import { hollowWords } from "./blade";
-import { firstSlot, useSkates } from "./context";
+import { firstSlot, useHeld, useSkates } from "./context";
 import { Curves, Elsewhere, OnSkatesNow, Refused } from "./deck-parts";
-import { requestable } from "./request";
 import { useReserve } from "./use-reserve";
 
 export function ChangeDeck({
   sessionId,
   slot,
-  from,
 }: {
   sessionId: string;
   slot: SharpeningReservation | null;
-  from?: "reserve";
 }) {
   const skates = useSkates();
-  const { data, zone, available, onSkates, told, want, setWant, go } = skates;
+  const { data, zone, available, onSkates, told, want, setWant } = skates;
   const { refusal, setRefusal } = useSkates();
   const noSignal = useNeedsSignal(
     slot ? "Changing a slot needs a signal" : "Reserving needs a signal",
   );
   const { reserve, busy } = useReserve();
+  useHeld(busy);
   const session = data.sessions.find(({ id }) => id === sessionId);
   const chosen = HOLLOW_CATALOG.find(({ id }) => id === want);
   const gone = available.some(({ id }) => id === want) ? undefined : chosen?.id;
@@ -65,7 +62,6 @@ export function ChangeDeck({
         );
       }}
     >
-      <h2 className="sr-only">Change hollow</h2>
       <Curves
         label="Hollow, deepest first"
         options={options}
@@ -79,7 +75,7 @@ export function ChangeDeck({
       <OnSkatesNow />
       <p className="stride-skates__sum is-wide">
         <span>
-          {weekday(at ?? starts, zone)} {dayNumber(at ?? starts, zone)}
+          {dateShort(at ?? starts, zone)}
           {at && (!slot || want === slot.hollowId) && `, ${clock(at, zone)}`}
           {slot && moved !== null && moved !== slot.at && (
             <>
@@ -116,24 +112,6 @@ export function ChangeDeck({
         {slot ? "Save" : "Reserve"} {words}
         {!slot && at ? ` at ${clock(at, zone)}` : ""}
       </Button>
-      <Actions>
-        {requestable(skates).length > 0 && (
-          <Action
-            sign={<Inbox aria-hidden />}
-            disabled={busy}
-            onClick={() => go({ is: "request" })}
-          >
-            Request hollow
-          </Action>
-        )}
-        <Action
-          sign={<Undo2 aria-hidden />}
-          disabled={busy}
-          onClick={() => go(from ? { is: from, sessionId } : { is: "home" })}
-        >
-          Go back
-        </Action>
-      </Actions>
     </form>
   );
 }

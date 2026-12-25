@@ -220,7 +220,7 @@ export default async function ({ browser, origin, output }) {
     // Passing is for good, so it is asked about first. Back sends nothing.
     const dialog = page.getByRole("dialog");
     await button("Can’t play").tap();
-    await dialog.getByRole("button", { name: "Back", exact: true }).tap();
+    await dialog.getByRole("button", { name: "Keep spot", exact: true }).tap();
     await dialog.waitFor({ state: "detached" });
     assert.equal(state.actions.length, 0);
     await button("Can’t play").tap();
@@ -246,12 +246,7 @@ export default async function ({ browser, origin, output }) {
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
       await button("I’m in").waitFor();
-      await page
-        .getByText(
-          poster(path) ? "Answer by 12:05 PM" : "Answer by 12:05 PM PT",
-          { exact: true },
-        )
-        .waitFor();
+      await page.getByText("Answer by 12:05 PM", { exact: true }).waitFor();
       assert.equal(
         await page.locator(".player-ask .calendar-visitor").count(),
         0,
@@ -337,7 +332,7 @@ export default async function ({ browser, origin, output }) {
             .waitFor();
         } else
           for (const words of [
-            /^Answer by 9:03\sPM$/,
+            /^Answer by 9:03\sPM\sPT$/,
             // Next says both on one line; the calendar writes the puck drop its
             // way, as it does for any game.
             ...(path === ""
@@ -353,7 +348,7 @@ export default async function ({ browser, origin, output }) {
           ])
             await page.getByText(words).waitFor();
         if (path === "/games") {
-          const puck = page.locator(".player-tv__when");
+          const puck = page.locator(".player-lead");
           await puck.getByText("9:33 PM PT", { exact: true }).waitFor();
           await puck.getByText("Fri 12:33 AM EST", { exact: true }).waitFor();
         }
@@ -452,7 +447,7 @@ export default async function ({ browser, origin, output }) {
     await goto("");
     await button("Can't play").tap();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Back" }).tap();
+    await dialog.getByRole("button", { name: "Keep spot" }).tap();
     await dialog.waitFor({ state: "detached" });
     assert.equal(state.actions.length, 0);
     await button("Can't play").tap();

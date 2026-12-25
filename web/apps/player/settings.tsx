@@ -5,7 +5,7 @@ import { Failure } from "../../../packages/ui/src";
 import { SUB_REQUESTS } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
-import { ApiError, appHref, embedded, framed } from "../../client";
+import { appHref, embedded, framed, isRefusal } from "../../client";
 import { appWindow } from "../../hosts";
 import { homeAccountHref } from "../../own-profile";
 import { playerPaths } from "../../routes";
@@ -97,7 +97,7 @@ function Rows({ me }: { me: Read<PlayerMe> }) {
         />
         <PrivacyRow guild={guild} staff={false} />
         <SettingsRow
-          name="Report"
+          name="Report abuse"
           sign="complaints"
           open={<a href={appHref(REPORT_ABUSE)} />}
         />
@@ -270,12 +270,8 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
           <Mine name={name} me={me} rest={rest} />
         ) : (
           <Failure
-            error={
-              read.error instanceof ApiError &&
-              ![401, 403].includes(read.error.status)
-                ? new ApiError("Settings not loaded.", read.error.status)
-                : (read.error ?? new Error("Settings unavailable offline."))
-            }
+            error={isRefusal(read.error) ? read.error : undefined}
+            what={isRefusal(read.error) ? undefined : "settings"}
             retry={() => void read.refetch()}
           />
         )}

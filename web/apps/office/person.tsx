@@ -429,6 +429,7 @@ export function PersonPane({
             onClose={() => ask({ kind: "league" })}
             title={`${UNLINK_LEAGUE} ${name} from the league?`}
             confirm={UNLINK_LEAGUE}
+            cancel="Keep link"
             tone="danger"
             onConfirm={() =>
               run(
@@ -1039,6 +1040,7 @@ export function PersonPane({
           {...confirmProps}
           title={removePlayerTitle(name)}
           confirm={PLAYER_REMOVE}
+          cancel="Keep player"
           tone="danger"
           onConfirm={() =>
             run(
@@ -1094,7 +1096,8 @@ export function PersonPane({
           onClose={() => setClearing(undefined)}
           title={`Clear ${name}'s rank?`}
           confirm="Clear letter"
-          cancel="Keep it"
+          cancel="Keep letter"
+          tone="danger"
           onConfirm={() =>
             run(rankWrite(clearing.team, personId as string), () =>
               setClearing(undefined),

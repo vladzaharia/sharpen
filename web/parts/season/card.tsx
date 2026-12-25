@@ -90,20 +90,33 @@ export const lineWords = (game: SeasonGame) =>
 const whenWords = (game: SeasonGame) =>
   `${game.opponent.name}, ${dateShort(game.startsAt, game.zone)}`;
 
+/** A season is at least this long: what is still to play keeps its place on the line. */
+const SEASON_PLACES = 16;
+
+/** The game it opens on. The best one stands in the side, so it is not told twice. */
+function opensAt(games: SeasonGame[], told?: string) {
+  if (!told) return Math.max(0, bestAt(games));
+  const last = games.findLastIndex(({ id }) => id !== told);
+  return Math.max(0, last);
+}
+
 /** The season under a thumb: one control, a game a step, and the game it stands on. */
 export function Scrub({
   games,
   goalie,
   played,
+  told,
   origin = "profile",
 }: {
   played?: number;
+  /** The game that stands beside the card already. */
+  told?: string;
   games: SeasonGame[];
   goalie: boolean;
   origin?: "profile";
 }) {
   const { Game } = useSeasonLinks();
-  const [at, setAt] = useState(() => Math.max(0, bestAt(games)));
+  const [at, setAt] = useState(() => opensAt(games, told));
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const held = useRef(false);
@@ -111,6 +124,8 @@ export function Scrub({
   if (!game) return null;
   const { max, bars } = barsOf(games, goalie);
   const streak = streakOf(games, played);
+  // Every bar is as wide in November as in March.
+  const places = Math.max(games.length, played ?? 0, SEASON_PLACES);
   const choose = (next: number) => {
     const to = Math.min(games.length - 1, Math.max(0, next));
     if (to === at) return;
@@ -119,7 +134,7 @@ export function Scrub({
   };
   const point = (x: number) => {
     const row = box.current?.getBoundingClientRect();
-    if (row) choose(Math.floor(((x - row.left) / row.width) * games.length));
+    if (row) choose(Math.floor(((x - row.left) / row.width) * places));
   };
   return (
     <>
@@ -127,8 +142,10 @@ export function Scrub({
         ref={box}
         className="stride-season__card-scrub"
         data-streak={streak ? true : undefined}
-        data-many={games.length > 24 || undefined}
-        style={{ "--max": max, "--n": games.length } as CSSProperties}
+        data-many={places > 24 || undefined}
+        style={
+          { "--max": max, "--n": places, "--g": games.length } as CSSProperties
+        }
         onPointerDown={(event) => {
           held.current = true;
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -148,6 +165,7 @@ export function Scrub({
         {streak && (
           <p
             className="stride-season__card-streak"
+            data-early={games.length * 2 < places || undefined}
             style={{ "--k": streak.count } as CSSProperties}
           >
             <b>{streak.words}</b>
@@ -163,6 +181,10 @@ export function Scrub({
               <Blocks bar="assist" value={bar.assists} />
               <Blocks bar="goal" value={bar.goals} />
             </li>
+          ))}
+          {Array.from({ length: places - games.length }, (_, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: places with nothing in them.
+            <li key={index} data-open />
           ))}
         </ol>
         <input

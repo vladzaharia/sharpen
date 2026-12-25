@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { endSession } from "../src/accounts/session";
 import { DOWNLOADS_URL, TESTFLIGHT } from "../src/core/downloads";
 import {
+  finishGeneration,
   listServers,
   markRemoved,
   openGeneration,
@@ -212,6 +213,8 @@ describe("platform routes answer only operators", () => {
         "film",
         "credits",
         "hone",
+        "hold",
+        "release",
       ]) {
         // A valid origin and token do not change the answer; nor does a missing one.
         await same(
@@ -558,6 +561,9 @@ describe("an operator's pages and API", () => {
     ]);
     const north = body.servers.find((s) => s.id === A);
     expect(north).toEqual({
+      deletedAt: null,
+      deletionHold: null,
+      deletionWaitingAt: null,
       id: A,
       name: "North Shore",
       icon: `/guild-icons/${A}/${"a".repeat(32)}.png`,
@@ -587,6 +593,7 @@ describe("an operator's pages and API", () => {
       "csrf",
       "league",
       "live",
+      "recordsDue",
       "server",
     ]);
     expect(detail.league).toEqual([
@@ -845,6 +852,81 @@ describe("an operator's writes", () => {
     );
     expect(await response.json()).toEqual({ removed: true });
     expect((await server(B))?.removed_at).toBeGreaterThan(0);
+  });
+
+  it("holds a departed server's records for a reason and lets them go, both audited", async () => {
+    await seed();
+    const leftAt = await runInDurableObject(directory(), (_, state) => {
+      const now = Date.now();
+      finishGeneration(state.storage, 1, now);
+      const gen = openGeneration(state.storage, now);
+      recordPage(
+        state.storage,
+        gen,
+        [{ id: B, name: "Harbor Hockey", icon: null }],
+        now,
+      );
+      markRemoved(state.storage, A, now);
+      finishGeneration(state.storage, gen, now);
+      return now;
+    });
+    const may = () => directory().platformDeletionAsk(A, leftAt, false);
+    const hold = `/api/platform/servers/${A}/hold`;
+    const release = `/api/platform/servers/${A}/release`;
+    const why = { reason: " Open report " };
+    for (const id of [
+      admin,
+      "100000000000000902", // a manager
+      "100000000000000903", // a player
+    ])
+      for (const path of [hold, release]) {
+        const headers = await cookie(id);
+        const unknown = await post("/api/nothing-here", headers, why);
+        expect((await post(path, headers, why)).status).toBe(unknown.status);
+      }
+    const headers = await asOperator();
+    expect((await post(hold, headers, { reason: "  " })).status).toBe(400);
+    expect((await post(hold, headers)).status).toBe(400);
+    // A server the bot is still in has nothing to hold.
+    expect(
+      (await post(`/api/platform/servers/${B}/hold`, headers, why)).status,
+    ).toBe(404);
+    expect(await auditRows()).toEqual([]);
+    expect(await may()).toBe(true);
+    expect((await post(hold, headers, why)).status).toBe(200);
+    expect(await may()).toBe(false);
+    expect((await post(release, headers)).status).toBe(200);
+    expect(await may()).toBe(true);
+    await runInDurableObject(directory(), (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE platform_servers SET deleted_at = ? WHERE guild_id = ?",
+        leftAt,
+        A,
+      );
+    });
+    const late = await post(hold, headers, why);
+    expect(late.status).toBe(400);
+    expect(await late.json()).toMatchObject({
+      error: "Too late to hold. Records are already being deleted.",
+    });
+    expect(
+      await rows(
+        "SELECT operator_id, action, guild_id, detail FROM platform_audit ORDER BY id",
+      ),
+    ).toEqual([
+      {
+        operator_id: operator,
+        action: "deletion-hold",
+        guild_id: A,
+        detail: "Open report",
+      },
+      {
+        operator_id: operator,
+        action: "deletion-release",
+        guild_id: A,
+        detail: null,
+      },
+    ]);
   });
 
   it("lists the audit with operator ids and server names only", async () => {
@@ -1175,7 +1257,7 @@ describe("saying that missing servers are really gone", () => {
     const headers = await asOperator();
     const listed = await get("/api/platform/servers", headers);
     expect(await listed.json()).toMatchObject({
-      held: { gen: 4, missing: 2 },
+      held: { gen: 4, missing: ["Harbor Hockey", "North Shore"] },
     });
     const other = await cookie(admin);
     expect((await post("/api/platform/gone", other, { gen: 4 })).status).toBe(

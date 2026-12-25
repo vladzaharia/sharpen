@@ -1509,6 +1509,11 @@ async function checkChooser(size, viewport) {
   if (viewport.width <= 390) {
     await checkLargeText(page, ".choice-dialog", `chooser-${size}`);
     await focused(current);
+    // The larger text moved the page itself, which stood at its end.
+    await page.waitForFunction((top) => {
+      document.scrollingElement.scrollTop = top;
+      return document.scrollingElement.scrollTop === top;
+    }, position);
   }
   await page.keyboard.press("ArrowUp");
   await focused(rows.last());
@@ -2113,8 +2118,7 @@ async function checkThemeAccess() {
       for (const control of [
         "header button:has(.shell-header__mark)",
         ".choice-heading .server-switch",
-        // The rulebook's topic control, which stands where a select did.
-        ".parts-rulebook__over button:has([data-chevron])",
+        "header button:has(.lucide-bell)",
       ]) {
         const icon = page.locator(`${control} .lucide`);
         assert.ok(

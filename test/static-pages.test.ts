@@ -4,6 +4,7 @@ import index from "../index.html?raw";
 import { stageMarkup } from "../src/accounts/pages";
 import { HOLLOW_CATALOG } from "../src/hollows";
 import { barePage, errorPage, signInPage } from "../src/web-routes";
+import teamText from "../web/apps/team-text.tsx?raw";
 import bot from "../web/generated/bot.html?raw";
 import emojis from "../web/generated/emojis.html?raw";
 import privacy from "../web/generated/privacy.html?raw";
@@ -20,6 +21,12 @@ const headlineOf = (html: string) =>
   html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, "");
 
 describe("static and access pages", () => {
+  it("asks for a yes to the terms of the day both pages name", () => {
+    const day = (html: string) => html.match(/<time datetime="([^"]+)"/)?.[1];
+    expect(day(terms)).toMatch(/^\d{4}-\d\d-\d\d$/);
+    expect(day(privacy)).toBe(day(terms));
+    expect(teamText.match(/`terms\.([\d-]+)\./)?.[1]).toBe(day(terms));
+  });
   it("serves the not-found page in the brand with one link home", async () => {
     const response = await SELF.fetch(`${origin}/no-such-page`, {
       headers: { Accept: "text/html" },

@@ -22,6 +22,7 @@ import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { type Paint, paintProps } from "../../../../packages/ui/src/paint";
 import { APP_NAMES } from "../../../../src/core/app-names";
 import { sideOfRink } from "../../../rinks/browse";
+import { placeWords } from "../../../rinks/short";
 import { playerPaths } from "../../../routes";
 import { SideLink } from "../../../shell/area";
 import type { Turn } from "../../../shell/next";
@@ -346,7 +347,8 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
           <li
             key={game.id}
             {...paintProps(
-              index ? deepOf(myPaint(game, me)) : myPaint(game, me),
+              // Two teams stand apart by their own colors.
+              index && !teams ? deepOf(myPaint(game, me)) : myPaint(game, me),
             )}
           >
             <Crest team={ownTeam(game)} size={44} decorative />
@@ -358,7 +360,13 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
                     ? game.teamName
                     : `vs ${opponentOf(game)}`}
               </b>
-              {game.place && <small>{game.place}</small>}
+              {/* Two teams are told apart by name, so the other side stands below. */}
+              {teams && !isPractice(game) && (
+                <small>vs {opponentOf(game)}</small>
+              )}
+              {game.place && (
+                <small>{placeWords(game.rink ?? game.place)}</small>
+              )}
             </GameDetailsLink>
             <span>
               <PlainTime at={game.startsAt} zone={zone} />
