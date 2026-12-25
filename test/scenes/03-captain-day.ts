@@ -42,7 +42,7 @@ const last = (bench: Bench, sent: boolean) =>
     .find(
       (out) =>
         !(sent && out.edited) &&
-        JSON.stringify(out.message).includes("### Ice Owls: "),
+        JSON.stringify(out.message).includes("### Ice"),
     ) as Out;
 const scene = (
   title: string,
@@ -56,28 +56,72 @@ const scene = (
     return last(bench, sent);
   }),
 });
+/** Presses by the start of a label: a typed name in it is not the cast's. */
+const pressFrom = (bench: Bench, start: string) => {
+  const wanted = new RegExp(`"label":"(${start}[^"]*)"`);
+  const label = [...bench.out]
+    .reverse()
+    .map((out) => JSON.stringify(out.message).match(wanted)?.[1])
+    .find(Boolean);
+  return bench.press(label ? JSON.parse(`"${label}"`) : start, "Hollander");
+};
 const monday = async (bench: Bench) => {
   bench.at("2026-12-14T18:00");
   await bench.alarm();
+};
+
+const doAll = async (bench: Bench) => {
+  await monday(bench);
+  await pressFrom(bench, "Do all");
+  await bench.alarm();
+};
+const takenBack = async (bench: Bench) => {
+  await doAll(bench);
+  await pressFrom(bench, "Stop asking Gaf");
 };
 
 export default [
   scene("Everything that is open, in one message", monday),
   scene("One is settled, its line is gone", async (bench) => {
     await monday(bench);
-    await bench.press("Ask Gaffney", "Hollander");
+    await pressFrom(bench, "Ask Gaf");
     await bench.alarm();
   }),
   scene(
     "Tuesday, only what is new",
     async (bench) => {
       await monday(bench);
-      await bench.press("Ask Gaffney", "Hollander");
+      await pressFrom(bench, "Ask Gaf");
       bench.at("2026-12-15T12:00");
       await bench.alarm();
     },
     true,
   ),
+  scene("Do all 4", doAll),
+  scene("One ask is taken back", takenBack),
+  {
+    page: "03",
+    title: "What Gaffney sees then",
+    ...stored(listed, async (bench) => {
+      await takenBack(bench);
+      await bench.alarm();
+      return [...bench.out]
+        .reverse()
+        .find((out) =>
+          JSON.stringify(out.message).includes("never mind"),
+        ) as Out;
+    }),
+  },
+  {
+    page: "03",
+    title: "Dolo was asked as well",
+    ...stored(listed, async (bench) => {
+      await doAll(bench);
+      return [...bench.out]
+        .reverse()
+        .find((out) => JSON.stringify(out.message).includes("did all")) as Out;
+    }),
+  },
   scene("The day of the game, only if something is open", async (bench) => {
     bench.at("2026-12-17T12:00");
     // The reminders of the whole week are due as well, and go out first.

@@ -316,8 +316,8 @@ export default [
     ),
   ),
   scene(
-    "01",
-    "Somebody deletes the ticket twice",
+    "06",
+    "Somebody deletes the ticket a second time",
     show(
       up(
         gone,
@@ -332,7 +332,7 @@ export default [
         [...bench.out]
           .reverse()
           .find((out) =>
-            JSON.stringify(out.message ?? "").includes("deleted twice"),
+            JSON.stringify(out.message ?? "").includes("deleted again"),
           ) as Out,
     ),
   ),

@@ -86,6 +86,12 @@ type Item = {
   game: Game;
 };
 
+type Who = Parameters<typeof stopAsk>[1];
+/** A line with its own press. */
+const allBy = (rowId: string) => `cap-all:${rowId}`;
+const pressed = (item: Item) =>
+  item.action === "ask" || item.action === "remind" || item.action === "give";
+
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const short = (value: string) =>
   sha256Hex(new TextEncoder().encode(value)).slice(0, 8);
@@ -119,6 +125,17 @@ const upcoming = (core: Core, teamId: string, now: number) =>
       teamId,
       now,
       now + 14 * DAY,
+    )
+    .toArray();
+
+/** Who the Captain stopped asking since `since`: not proposed again on the same list. */
+const letGo = (core: Core, gameId: string, since: number) =>
+  core.storage.sql
+    .exec<{ kind: "skater" | "goalie"; person_id: string }>(
+      `SELECT a.kind, p.person_id FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id
+       WHERE a.game_id = ? AND a.state = 'stopped' AND a.ended_at >= ? ORDER BY p.seq`,
+      gameId,
+      since,
     )
     .toArray();
 
@@ -159,12 +176,16 @@ function goalieItem(
   game: Game,
   discordId: string,
   now: number,
+  dropped: string[],
 ): Item | undefined {
   const { sql } = core.storage;
   if (benchCount(sql, game.id).goalies.in) return;
   if (asking(core, game.id).some((one) => one.kind === "goalie")) return;
   const day = dayName(game, now);
-  const [one] = free(core, game, "goalie", discordId, now);
+  const [one] = free(core, game, "goalie", discordId, now).filter(
+    (id) => !dropped.includes(id),
+  );
+  const gone = dropped.map((id) => first(core, id));
   const head = `no goalie for ${dayClock(game.starts_at, game.time_zone)}`;
   const key = `goalie|${game.id}`;
   if (!one)
@@ -182,7 +203,9 @@ function goalieItem(
     game,
     head,
     say: `${first(core, one)} is free in goal`,
-    note: `No goalie is in ${day}`,
+    note: gone.length
+      ? `${list(gone)} ${gone.length === 1 ? "is" : "are"} no longer asked`
+      : `No goalie is in ${day}`,
     action: "ask",
     label: `Ask ${first(core, one)}`,
     people: [one],
@@ -194,6 +217,7 @@ function skaterItem(
   game: Game,
   discordId: string,
   now: number,
+  dropped: string[],
 ): Item | undefined {
   const { sql } = core.storage;
   const inCount = benchCount(sql, game.id).skaters.in;
@@ -201,10 +225,9 @@ function skaterItem(
   if (missing <= 0) return;
   if (asking(core, game.id).some((one) => one.kind === "skater")) return;
   const day = dayName(game, now);
-  const people = free(core, game, "skater", discordId, now).slice(
-    0,
-    Math.min(missing, 2),
-  );
+  const people = free(core, game, "skater", discordId, now)
+    .filter((id) => !dropped.includes(id))
+    .slice(0, Math.min(missing, 2));
   const names = people.map((id) => first(core, id));
   const say = `${day} is ${missing} short`;
   const item = { key: `skater|${game.id}`, game, head: say, say };
@@ -249,8 +272,11 @@ function openThings(core: Core, row: Row, discordId: string, now: number) {
   const items: (Item | undefined)[] = [];
   for (const [index, game] of games.entries()) {
     const near = row.kind === "day" || index === 0;
-    items.push(goalieItem(core, game, discordId, now));
-    items.push(skaterItem(core, game, discordId, now));
+    const gone = letGo(core, game.id, row.made_at);
+    const without = (kind: "goalie" | "skater") =>
+      gone.filter((one) => one.kind === kind).map((one) => one.person_id);
+    items.push(goalieItem(core, game, discordId, now, without("goalie")));
+    items.push(skaterItem(core, game, discordId, now, without("skater")));
     if (!near) continue;
     const day = dayName(game, now);
     const waiting = unanswered(core, game, row.made_at);
@@ -295,7 +321,7 @@ function openThings(core: Core, row: Row, discordId: string, now: number) {
         game,
         head: `${day} has no lines yet`,
         say: `${day} has no lines yet`,
-        note: `${count} skaters are in`,
+        note: count === 1 ? "1 skater is in" : `${count} skaters are in`,
         action: "open",
         label: "Lineup",
       });
@@ -342,6 +368,15 @@ const weekSeen = (core: Core, row: Row) =>
       .toArray()[0]?.seen ?? "[]",
   ) as string[];
 
+/** One ask that still waits for its answer. */
+type Waiting = {
+  askId: string;
+  say: string;
+  who: string;
+  many: boolean;
+  until?: string;
+};
+
 /** What became of the lines this message showed, and of what is being waited for. */
 function doneNotes(core: Core, row: Row, games: Game[], now: number) {
   const { sql } = core.storage;
@@ -350,16 +385,27 @@ function doneNotes(core: Core, row: Row, games: Game[], now: number) {
     ...(row.kind === "new" ? weekSeen(core, row) : []),
   ]);
   const notes: string[] = [];
-  const stops: { askId: string; who: string }[] = [];
+  const waiting: Waiting[] = [];
+  const gone: string[] = [];
   for (const game of games) {
     const day = dayName(game, now);
-    for (const one of asking(core, game.id)) {
-      const who = first(core, one.person_id);
-      stops.push({ askId: one.id, who });
-      notes.push(
-        `${who} is asked${one.until ? `, until ${dayClock(one.until, game.time_zone)}` : ""}`,
-      );
+    const asked = asking(core, game.id);
+    for (const askId of new Set(asked.map((one) => one.id))) {
+      const of = asked.filter((one) => one.id === askId);
+      const until = of[0]?.until;
+      waiting.push({
+        askId,
+        say: `${of[0]?.kind === "goalie" ? "Goalie" : "Skater"} ${day}`,
+        who: list(of.map((one) => first(core, one.person_id))),
+        many: of.length > 1,
+        until: until ? `until ${dayClock(until, game.time_zone)}` : undefined,
+      });
     }
+    gone.push(
+      ...letGo(core, game.id, row.made_at).map((one) =>
+        first(core, one.person_id),
+      ),
+    );
     for (const { duty, personId } of gameDuties(sql, game.id))
       if (personId && seen.has(`duty:${duty}|${game.id}`))
         notes.push(
@@ -373,7 +419,11 @@ function doneNotes(core: Core, row: Row, games: Game[], now: number) {
         `${list(reminded)} ${reminded.length === 1 ? "is" : "are"} reminded`,
       );
   }
-  return { notes, stops };
+  if (gone.length)
+    notes.unshift(
+      `${list(gone)} ${gone.length === 1 ? "knows" : "know"} you have it`,
+    );
+  return { notes, waiting, stopped: gone.length > 0 };
 }
 
 /** The skater who was in and said Out on the day of the game, the newest first. */
@@ -558,9 +608,25 @@ function view(core: Core, row: Row, now: number) {
   const found = openThings(core, row, discordId, now);
   const before = row.kind === "new" ? new Set(weekSeen(core, row)) : undefined;
   const items = found.items.filter((item) => !before?.has(item.key));
-  const { notes, stops } = doneNotes(core, row, found.games, now);
+  const { notes, waiting, stopped } = doneNotes(core, row, found.games, now);
   const game = found.games[0];
   if (!game) return;
+  // The other Captain did everything: this list says so until it is asked for.
+  const other = core.storage.kv.get<{ by: string; n: number }>(allBy(row.id));
+  if (other && !items.length)
+    return {
+      message: sentence({
+        mark: "complete",
+        say: `${name(team.name)}: ${other.by} did all ${other.n}. Nothing left for you`,
+        buttons: [
+          press("list", dmId(guildId, `${row.id}-all`, "list-show"), {
+            label: "Show me",
+          }),
+        ],
+      }),
+      keys: [],
+      items,
+    };
   const link = (of: Game) => webUrl(gameRinkPath(of.id), guildId);
   const count = items.length;
   const things = `${count} ${count === 1 ? "thing" : "things"} open for tonight`;
@@ -569,7 +635,7 @@ function view(core: Core, row: Row, now: number) {
     !count
       ? row.kind === "day"
         ? "nothing open for tonight"
-        : notes.length
+        : waiting.length || notes.length
           ? "nothing left for you until somebody answers"
           : "nothing left to settle"
       : row.kind === "day"
@@ -579,37 +645,63 @@ function view(core: Core, row: Row, now: number) {
   const to = (action: string, item: Item) =>
     dmId(guildId, `${row.id}-${short(item.key)}`, action);
   const button = (item: Item): Button =>
-    item.action === "ask" || item.action === "remind" || item.action === "give"
+    pressed(item)
       ? press("ask", to(`list-${item.action}`, item), {
           label: item.label,
           look: "plain",
         })
       : press("open", link(item.game), { label: item.label });
+  const stop = (one: Waiting) =>
+    press("stop", dmId(guildId, `${one.askId}.${row.id}`, "list-stop"), {
+      label: `Stop asking ${one.who}`.slice(0, 80),
+    });
+  // With nothing else to press, or after a stop, each waiting ask is its own line.
+  const lined = !count || stopped;
+  // One press for every line with its own press, from two lines on.
+  const open = items.filter(pressed).length;
   const ways = [
-    ...stops.slice(0, 2).map((stop) =>
-      press("stop", dmId(guildId, `${stop.askId}.${row.id}`, "list-stop"), {
-        label: `Stop asking ${stop.who}`,
-      }),
-    ),
+    ...(open > 1
+      ? [
+          press("doall", dmId(guildId, `${row.id}-all`, "list-all"), {
+            label: `Do all ${open}`,
+            look: "main",
+          }),
+        ]
+      : []),
+    ...(lined ? [] : waiting.slice(0, 2).map(stop)),
     // Not twice: a line may be the way to the lineup itself.
     items.some((item) => item.label === "Lineup")
       ? press("open", webUrl("/", guildId), { label: "Open Sharpen" })
       : press("open", link(game), { label: "Lineup" }),
   ] as unknown as Buttons;
-  const note = notes.length
-    ? `${textEmoji("complete")} ${notes.join(". ")}`
+  const said = [
+    ...notes,
+    ...(lined
+      ? []
+      : waiting.map(
+          (one) =>
+            `${one.who} ${one.many ? "are" : "is"} asked${one.until ? `, ${one.until}` : ""}`,
+        )),
+  ];
+  const note = said.length
+    ? `${textEmoji("complete")} ${said.join(". ")}`
     : undefined;
-  const message = count
-    ? jobs({
-        say,
-        note,
-        items: items.map((item) => ({
-          say: item.say,
-          note: item.note,
-          button: button(item),
-        })),
-        buttons: ways,
-      })
+  const lines = [
+    ...items.map((item) => ({
+      say: item.say,
+      note: item.note,
+      button: button(item),
+    })),
+    ...(lined
+      ? waiting.slice(0, 8).map((one) => ({
+          say: one.say,
+          note: one.until ? `${one.who}, ${one.until}` : one.who,
+          button: stop(one),
+        }))
+      : []),
+  ];
+  const message = lines.length
+    ? jobs({ say, note, items: lines, buttons: ways })
     : sentence({ mark: "complete", say, note, buttons: ways });
   return { message, keys: items.map((item) => item.key), items };
 }
@@ -750,7 +842,13 @@ export function sweepCaptainDay(core: Core, now: number) {
   if (!quiet || !installed(sql)) return;
   const zone = quiet.timeZone;
   const today = zoned(now, zone).toPlainDate();
-  sql.exec("DELETE FROM captain_lists WHERE made_at < ?", now - 8 * DAY);
+  for (const { id } of sql
+    .exec<{ id: string }>(
+      "DELETE FROM captain_lists WHERE made_at < ? RETURNING id",
+      now - 8 * DAY,
+    )
+    .toArray())
+    core.storage.kv.delete(allBy(id));
   askCaptain(core, now);
   for (const { team, one } of captains(core))
     for (const kind of Object.keys(HOURS) as Kind[]) {
@@ -816,16 +914,19 @@ export function captainDayWakes(core: Core, now: number): number[] {
   return times.length ? [Math.min(...times)] : [];
 }
 
-/** What another Captain was sent about the same team, brought up to date at once. */
-function redrawOthers(core: Core, row: Row, now: number) {
-  for (const other of core.storage.sql
+const othersOf = (core: Core, row: Row, now: number) =>
+  core.storage.sql
     .exec<Row>(
       "SELECT * FROM captain_lists WHERE team_id = ? AND person_id <> ? AND message_id IS NOT NULL AND made_at > ?",
       row.team_id,
       row.person_id,
       now - 7 * DAY,
     )
-    .toArray()) {
+    .toArray();
+
+/** What another Captain was sent about the same team, brought up to date at once. */
+function redrawOthers(core: Core, row: Row, now: number) {
+  for (const other of othersOf(core, row, now)) {
     const drawn = view(core, other, now);
     const discordId = discordOf(core, other.person_id);
     if (drawn && discordId && JSON.stringify(drawn.message) !== other.shown)
@@ -886,6 +987,48 @@ const privately = (say: string) => ({
   ),
 });
 
+/** What a line's own button does, by the same rules as anywhere else. False when nobody could be reached. */
+function run(core: Core, me: Who, item: Item, now: number) {
+  const { sql } = core.storage;
+  const quiet = quietTimes(core);
+  const gameId = item.game.id;
+  if (item.action === "ask" && quiet)
+    startAsk(
+      sql,
+      me,
+      gameId,
+      {
+        kind: item.key.startsWith("goalie") ? "goalie" : "skater",
+        mode: (item.people?.length ?? 0) > 1 ? "all" : "order",
+        personIds: item.people ?? [],
+      },
+      now,
+      quiet,
+    );
+  else if (item.action === "remind")
+    return queueNudge(core, gameId, me.personId, item.people, now).queued;
+  else if (item.action === "give" && item.duty)
+    setDuty(sql, me, gameId, item.duty, item.people?.[0] ?? null, now);
+  return true;
+}
+
+/** The message as it stands after a press, with the other Captain's brought up to date. */
+function afterPress(
+  { core, i }: Parameters<TeamHandler>[0],
+  row: Row,
+  now: number,
+) {
+  const after = view(core, row, now);
+  if (!after) return privately("This request is out of date");
+  core.storage.sql.exec(
+    "UPDATE captain_lists SET shown = ? WHERE id = ?",
+    JSON.stringify(after.message),
+    row.id,
+  );
+  redrawOthers(core, row, now);
+  return { type: 7, data: redrawn(after.message, i.message) };
+}
+
 /** A press on a line. Who may is asked again every time, and a line that is settled says so. */
 const line =
   (action: "ask" | "remind" | "give" | "stop"): TeamHandler =>
@@ -922,49 +1065,76 @@ const line =
         personId,
         rank: (team: string) => found.seat.who.rank(team),
       };
-      const quiet = quietTimes(core);
       try {
         if (action === "stop") stopAsk(sql, me, ref, now);
         else if (!item || item.action !== action)
           return privately("That is already settled");
-        else if (action === "ask" && quiet) {
-          const kind = item.key.startsWith("goalie") ? "goalie" : "skater";
-          startAsk(
-            sql,
-            me,
-            gameId,
-            {
-              kind,
-              mode: (item.people?.length ?? 0) > 1 ? "all" : "order",
-              personIds: item.people ?? [],
-            },
-            now,
-            quiet,
-          );
-        } else if (action === "remind") {
-          const sent = queueNudge(core, gameId, personId, item.people, now);
-          if (!sent.queued) return privately("Nobody could be reminded");
-        } else if (action === "give" && item.duty)
-          setDuty(sql, me, gameId, item.duty, item.people?.[0] ?? null, now);
+        else if (!run(core, me, item, now))
+          return privately("Nobody could be reminded");
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
         return privately(error.message);
       }
-      const after = view(core, row, now);
-      if (!after) return privately("This request is out of date");
-      sql.exec(
-        "UPDATE captain_lists SET shown = ? WHERE id = ?",
-        JSON.stringify(after.message),
-        row.id,
-      );
-      redrawOthers(core, row, now);
-      return { type: 7, data: redrawn(after.message, i.message) };
+      return afterPress(context, row, now);
     });
   };
+
+/** Every open line at once. Each is read again before its turn, so what somebody else settled stays as it is. */
+const all: TeamHandler = (context) => {
+  const { core, i, target } = context;
+  const [rowId = ""] = target.subject.split("-");
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const row = rowOf(core, rowId);
+    const personId = personOf(core.storage.sql, context.actor.id);
+    if (!row || row.person_id !== personId || !stillCaptain(core, row))
+      return privately("This request is out of date");
+    const now = nowSeconds();
+    let done = 0;
+    for (const { key } of view(core, row, now)?.items.filter(pressed) ?? []) {
+      const item = view(core, row, now)?.items.find((one) => one.key === key);
+      const found = item && allowed(context, item.game.id);
+      if (!item || !found || "error" in found) continue;
+      if (found.game.team_id !== row.team_id) continue;
+      const me = {
+        personId,
+        rank: (team: string) => found.seat.who.rank(team),
+      };
+      try {
+        // A line that is refused leaves nothing half done and stays open.
+        if (core.storage.transactionSync(() => run(core, me, item, now)))
+          done++;
+      } catch (error) {
+        if (!(error instanceof InputError)) throw error;
+      }
+    }
+    if (done > 1)
+      for (const other of othersOf(core, row, now))
+        core.storage.kv.put(allBy(other.id), {
+          by: first(core, personId),
+          n: done,
+        });
+    return afterPress(context, row, now);
+  });
+};
+
+const show: TeamHandler = (context) => {
+  const { core, i, target } = context;
+  const [rowId = ""] = target.subject.split("-");
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+    const row = rowOf(core, rowId);
+    const personId = personOf(core.storage.sql, context.actor.id);
+    if (!row || row.person_id !== personId || !stillCaptain(core, row))
+      return privately("This request is out of date");
+    core.storage.kv.delete(allBy(row.id));
+    return afterPress(context, row, nowSeconds());
+  });
+};
 
 export const DM_DAY_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "list-ask": line("ask"),
   "list-remind": line("remind"),
   "list-give": line("give"),
   "list-stop": line("stop"),
+  "list-all": all,
+  "list-show": show,
 };

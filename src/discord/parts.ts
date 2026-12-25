@@ -132,6 +132,8 @@ export const ACTIONS = {
   askmore: ["Ask more", "plain"],
   else: ["Someone else", "plain"],
   stop: ["Stop asking", "plain"],
+  doall: ["Do all", "plain"],
+  list: ["Show me", "plain"],
   reopen: ["Open it again", "main"],
   leavelist: ["Leave the waitlist", "plain"],
   stats: ["Game stats", "plain"],

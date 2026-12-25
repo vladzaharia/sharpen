@@ -128,3 +128,47 @@ describe("the Captain's list of what is open", () => {
     expect(JSON.stringify(lists(made))).toContain("open for tonight");
   });
 });
+
+describe("Do all", () => {
+  const texts = (made: Bench) => JSON.stringify(lists(made).at(-1)?.message);
+  it("does every open line once when two Captains press together", async () => {
+    const made = await listed();
+    await monday(made);
+    const label = texts(made).match(/Do all \d+/)?.[0] ?? "";
+    await Promise.all([
+      made.press(label, "Hollander"),
+      made.press(label, "Dolo"),
+    ]);
+    const rows = await made.inServer((_, sql) =>
+      sql
+        .exec<{ n: number; holes: number }>(
+          "SELECT COUNT(*) AS n, COUNT(DISTINCT game_id || kind) AS holes FROM sub_asks",
+        )
+        .one(),
+    );
+    expect(rows.n).toBeGreaterThan(0);
+    expect(rows.n).toBe(rows.holes);
+    const twice = await made.inServer((_, sql) =>
+      sql
+        .exec(
+          "SELECT person_id FROM sub_ask_people GROUP BY ask_id, person_id HAVING COUNT(*) > 1",
+        )
+        .toArray(),
+    );
+    expect(twice).toEqual([]);
+    // What one press did is done: nothing is left to press twice.
+    expect(texts(made)).not.toContain("Do all");
+    // The other Captain's list says who did it, with no press of their own.
+    expect(JSON.stringify(lists(made).map((out) => out.message))).toContain(
+      "Nothing left for you",
+    );
+    const nudges = await made.inServer((_, sql) =>
+      sql
+        .exec<{ n: number; people: number }>(
+          "SELECT COUNT(*) AS n, COUNT(DISTINCT game_id || person_id) AS people FROM nudges",
+        )
+        .one(),
+    );
+    expect(nudges.n).toBe(nudges.people);
+  });
+});

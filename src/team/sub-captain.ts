@@ -212,7 +212,8 @@ export function captainView(core: Core, askId: string): Message | undefined {
   if (newerAsk(sql, ask.id)) return sentence({ say: `${team}: ${said}` });
   if (!others.length)
     return sentence({
-      say: `${team}: ${said}. Nobody else is free`,
+      say: `${team}: ${said}`,
+      note: "Nobody else is free",
       buttons: [open],
     });
   const offer = goalie ? others.slice(0, 1) : others.slice(0, 2);
