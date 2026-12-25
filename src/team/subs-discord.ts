@@ -7,6 +7,7 @@ import {
   askAvailable,
   CA_ONLY,
   POSITION_NAMES,
+  REQUEST_OUT_OF_DATE,
   SUB_ASK_ENDED,
   SUB_ASK_GONE,
   SUB_LIST,
@@ -15,7 +16,6 @@ import {
   TEAMS_UNAVAILABLE,
   WAITLIST,
   WRITE_REFUSAL,
-  REQUEST_OUT_OF_DATE,
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";

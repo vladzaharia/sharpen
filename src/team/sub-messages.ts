@@ -17,8 +17,8 @@ import { gamePicture, yoursPicture } from "../pictures/game";
 import type { GameSpec } from "../pictures/spec";
 import type { Message } from "../protocol";
 import { cannotContact } from "./contact";
-import { meId } from "./my-games";
 import { teamMembership } from "./league/matching";
+import { meId } from "./my-games";
 import { effectiveRank, type RankRoles } from "./ranks";
 import { askEditPrefix, canUndo, subbingThen } from "./sub-asks";
 import { clock, dayClock } from "./ticket/times";
@@ -77,7 +77,8 @@ export function askView(
     (sql
       .exec("SELECT * FROM games WHERE id = ?", ask.game_id)
       .toArray()[0] as unknown as
-      Parameters<typeof gamePicture>[1] | undefined);
+      | Parameters<typeof gamePicture>[1]
+      | undefined);
   if (!guildId || !ask || !game) return;
   const team =
     sql

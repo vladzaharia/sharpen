@@ -1,5 +1,6 @@
 /** What the Captain or Alternate who asked reads: one message of an ask, edited as it goes. */
 
+import { REQUEST_OUT_OF_DATE, SPOT_TAKEN } from "../copy";
 import { gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
@@ -14,7 +15,6 @@ import {
   sentence,
 } from "../discord/parts";
 import { webUrl } from "../discord-layout";
-import { REQUEST_OUT_OF_DATE, SPOT_TAKEN } from "../copy";
 import { InputError } from "../errors";
 import { nameOf } from "../people/facts";
 import { gamePicture } from "../pictures/game";
@@ -114,7 +114,8 @@ export function captainView(core: Core, askId: string): Message | undefined {
     (sql
       .exec("SELECT * FROM games WHERE id = ?", ask.game_id)
       .toArray()[0] as unknown as
-      (Parameters<typeof gamePicture>[1] & { status: string }) | undefined);
+      | (Parameters<typeof gamePicture>[1] & { status: string })
+      | undefined);
   if (!guildId || !ask || !game) return;
   const settings = kv.get<RankRoles>("settings");
   if (settings) {
