@@ -2333,4 +2333,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           sql.exec(`ALTER TABLE sub_asks ADD COLUMN ${column} TEXT`);
     },
   },
+  {
+    // The newest Hone+ addendum each person has seen.
+    name: "team-0093-hone-privacy",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS hone_privacy_seen (person_id TEXT PRIMARY KEY, version INTEGER NOT NULL)",
+      );
+    },
+  },
 ];

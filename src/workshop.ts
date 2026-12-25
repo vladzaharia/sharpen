@@ -554,6 +554,7 @@ import { levelSends } from "./team/reminders";
 import { lineupSettings } from "./team/smartmatch/method";
 import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
+import { honePrivacy, privacyReader } from "./team/coaching/privacy";
 import { saveDefault, serverDefault } from "./team/defaults";
 import {
   applyGamedayOp,
@@ -2967,6 +2968,25 @@ export class Workshop extends DurableObject<Env> {
           },
         ),
       } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /** The Hone+ addendum, for a person of a team with Hone+; a body marks it seen. */
+  honePrivacy(
+    actor: Actor,
+    surface: "player" | "gameday",
+    body?: Record<string, unknown>,
+  ) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const { sql } = this.ctx.storage;
+      const person = privacyReader(sql, this.teamGamesWho(actor), surface);
+      denied = false;
+      return { result: honePrivacy(sql, person, body) } as const;
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
