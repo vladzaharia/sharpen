@@ -150,4 +150,107 @@
   .parts-signal__beside .parts-signal__cases {
     margin-inline: 0;
   }
+
+  .parts-signal__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .parts-signal__head button {
+    flex: none;
+    min-block-size: 44px;
+    padding-inline: 16px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    box-shadow: inset 0 0 0 2px currentcolor;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .parts-signal__head button[aria-pressed="true"] {
+    background: var(--black);
+    color: var(--white);
+  }
+  .parts-signal__groups {
+    display: grid;
+    gap: 28px;
+  }
+  .parts-signal__groups + * {
+    margin-block-start: 28px;
+  }
+  .parts-signal__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    column-gap: 28px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .parts-signal__list li {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-content: start;
+    align-items: center;
+    column-gap: 16px;
+    padding-block: 10px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .parts-signal__pic {
+    grid-area: 1 / 1;
+    inline-size: 112px;
+    block-size: 112px;
+    padding: 9px 6px;
+    border: 0;
+    background: var(--rink-floor);
+    color: var(--black);
+    cursor: pointer;
+    outline-offset: -6px;
+    clip-path: polygon(0 9px, 100% 0, 100% calc(100% - 9px), 0 100%);
+  }
+  .parts-signal__pic .parts-signal {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .parts-signal__words,
+  .parts-signal__ask {
+    grid-area: 1 / 2;
+  }
+  .parts-signal__words {
+    display: grid;
+    align-content: center;
+    min-block-size: 112px;
+    overflow-wrap: anywhere;
+    color: inherit;
+    text-decoration: none;
+  }
+  .parts-signal__words b {
+    font: 850 var(--t-lead) / 1.08 var(--heading);
+    font-stretch: 84%;
+    text-wrap: balance;
+  }
+  .parts-signal__words small {
+    margin-block-start: 5px;
+    color: var(--muted);
+    font-size: 0.9375rem;
+    line-height: 1.35;
+    text-wrap: pretty;
+  }
+  .parts-signal__ask {
+    justify-self: start;
+    min-block-size: 44px;
+  }
+  .parts-signal__list li[data-hidden] .parts-signal__words {
+    visibility: hidden;
+  }
+  @media (hover: hover) {
+    a.parts-signal__words:hover b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
 }

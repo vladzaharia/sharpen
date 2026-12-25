@@ -15,6 +15,7 @@ import {
   Mail,
   Map as MapIcon,
   Shield,
+  Shirt,
   Slash,
   Swords,
   Timer,
@@ -24,13 +25,14 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { Group, ListRow, RowList } from "../../../packages/ui/src";
-import { NEEDS_SIGNAL, ruleTopicName } from "../../../src/copy";
+import { NEEDS_SIGNAL, ruleTopicName, SIGNALS_TITLE } from "../../../src/copy";
 import { ruleKey } from "../../../src/mobile/model";
 import type { RuleLink } from "../../../src/team/rules/catalogue";
 import type { RuleFacts } from "../../../src/team/rules/facts";
 import type { RuleTopic } from "../../../src/team/rules/seed/types";
 import { plural } from "../../apps/player/shared";
 import { needsSignal } from "../../shell/account/phone";
+import { SIGNAL_COUNT } from "./signals";
 import { markedParts, sentenceOf } from "./words";
 
 /** A rule as either app reads it. */
@@ -194,16 +196,39 @@ export function Topics({
   rules,
   topic,
   choose,
+  signals,
 }: {
   topics: readonly RuleTopic[];
   rules: Rule[];
   topic: string;
   choose: (topic: string) => void;
+  /** Given where the book has signals: whether their page is the one open. */
+  signals?: { open: boolean };
 }) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys move between buttons that work without them.
     <div className="parts-rulebook__topics" onKeyDown={walk}>
       <RowList label="Topics" cells={{ lead: true, fact: true }}>
+        {signals && (
+          <ListRow
+            name={
+              signals.open ? (
+                <span className="parts-rulebook__open">{SIGNALS_TITLE}</span>
+              ) : (
+                SIGNALS_TITLE
+              )
+            }
+            lead={<Shirt size={20} aria-hidden />}
+            fact={SIGNAL_COUNT}
+            open={
+              <button
+                type="button"
+                aria-current={signals.open ? "true" : undefined}
+                onClick={() => choose(signals.open ? "" : "signals")}
+              />
+            }
+          />
+        )}
         {topics.map((one) => {
           const Icon = ICONS[one];
           const count = rules.filter((rule) => rule.topic === one).length;
