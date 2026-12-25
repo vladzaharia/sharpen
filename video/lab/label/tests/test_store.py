@@ -114,8 +114,9 @@ class AnswersTest(Folder):
         )
 
     def test_empty_ice_and_an_unclear_picture_are_answers(self) -> None:
-        for value in ({"dots": []}, {"dots": None}):
-            self.assertEqual(tasks.check(tasks.DOTS, value, (100, 100)), value)
+        answers: list[list[object] | None] = [[], None]
+        for dots in answers:
+            self.assertEqual(tasks.check(tasks.DOTS, {"dots": dots}, (9, 9)), {"dots": dots})
 
     def test_the_folder_must_be_outside_a_repository(self) -> None:
         (self.root / ".git").mkdir()
