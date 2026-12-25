@@ -437,10 +437,28 @@
     align-items: center;
     gap: 10px;
   }
-  .rally-game__room {
+  .rally-game__report {
     display: grid;
     justify-items: start;
     gap: 12px;
+  }
+  /* The room is what somebody looks up in the hallway. */
+  .rally-game__room {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    margin: 0 0 16px;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+  }
+  .rally-game__room > b {
+    font: 900 var(--t-title) / 1 var(--heading);
+    font-stretch: 76%;
+    overflow-wrap: anywhere;
+  }
+  .rally-game__room > b[data-short] {
+    font-size: 8rem;
+    line-height: 0.78;
+    font-variant-numeric: lining-nums;
   }
   /* Large text: fewer, larger sweaters, so that a mark leaves the number seen. */
   @container (max-width: 16rem) {
