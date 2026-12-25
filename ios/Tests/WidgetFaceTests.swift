@@ -8,7 +8,7 @@ import XCTest
     @testable import Rally
 #endif
 
-/// Draws every Home Screen face. Set FACES (TEST_RUNNER_FACES for xcodebuild) to keep the pictures.
+/// Draws every Home Screen face and Lock Screen slot. Set FACES (TEST_RUNNER_FACES for xcodebuild) to keep the pictures.
 @MainActor
 final class WidgetFaceTests: XCTestCase {
     private struct Size {
@@ -19,7 +19,17 @@ final class WidgetFaceTests: XCTestCase {
 
     private let now = PhoneFixture.now
     private let hour: Int64 = 3_600_000
-    private let kinds: [HockeyWidgetKind] = [.next, .schedule, .training]
+    #if STRIDE
+        private let own = HockeyWidgetKind.kit
+    #else
+        private let own = HockeyWidgetKind.roll
+    #endif
+    private var kinds: [HockeyWidgetKind] { [.next, .schedule, .training, own] }
+    private let slots = [
+        Size(name: "circle", family: .accessoryCircular, size: CGSize(width: 72, height: 72)),
+        Size(name: "box", family: .accessoryRectangular, size: CGSize(width: 156, height: 72)),
+        Size(name: "line", family: .accessoryInline, size: CGSize(width: 234, height: 26)),
+    ]
     private var sizes: [Size] {
         var sizes = [
             Size(name: "small", family: .systemSmall, size: CGSize(width: 158, height: 158)),
@@ -36,7 +46,16 @@ final class WidgetFaceTests: XCTestCase {
 
     func testEveryKindAndSizeDrawsInEveryMode() throws {
         for kind in kinds {
-            let entry = NextGameEntry(at: now.date, kind: kind, card: card())
+            var plans = schedule()
+            #if RALLY
+                // Only a Captain has a roll call.
+                if kind == own {
+                    for index in plans.plans.indices { plans.plans[index].captain = true }
+                    plans.plans[0].roll = .init(
+                        expected: 11, arrived: 0, goalies: 1, missing: 1, active: false, short: 0, goaliesHere: 0)
+                }
+            #endif
+            let entry = NextGameEntry(at: now.date, kind: kind, card: plans.glance(at: now))
             for size in sizes {
                 let light = try picture(entry, size, scheme: .light, name: "light")
                 XCTAssertEqual(light, try picture(entry, size, name: "dark"), "\(kind) \(size.name)")
@@ -72,6 +91,84 @@ final class WidgetFaceTests: XCTestCase {
         one.plans = [one.plans[0]]
         let entry = NextGameEntry(at: now.date, kind: .schedule, card: one.glance(at: now))
         for size in sizes { try picture(entry, size, name: "one") }
+    }
+
+    func testTheKitAndTheRollDraw() throws {
+        let start = now + 8 * hour
+        #if STRIDE
+            let kits: [(String, String?, [String], Int64)] = [
+                ("light", "light", ["Beer"], now), ("custom", "Third jersey", ["Beer"], now),
+                ("no-jersey", nil, ["Pucks", "Beer"], now), ("no-duty", "dark", [], now), ("bare", nil, [], now),
+                ("tomorrow", "dark", ["Beer"], now - 14 * hour), ("rink", "dark", ["Beer"], start - 20 * 60_000),
+            ]
+            for (name, jersey, duties, at) in kits {
+                var schedule = schedule()
+                schedule.plans[0].jersey = jersey
+                schedule.plans[0].duties = duties
+                schedule.at = at
+                schedule.expires = at + 36 * hour
+                let entry = NextGameEntry(at: at.date, kind: .kit, card: schedule.glance(at: at))
+                for size in sizes { try picture(entry, size, name: "kit-\(name)") }
+                for size in slots { try picture(entry, size, mode: .bare, name: "kit-\(name)") }
+                try picture(entry, sizes[2], mode: .tinted, name: "kit-\(name)-tinted")
+                try picture(entry, sizes[2], mode: .bare, name: "kit-\(name)-standby")
+            }
+        #else
+            // The counts are written at the first time and read at the second.
+            let rolls: [(String, Int64, Int64, PhonePlan.Roll)] = [
+                ("before", -300, 0, .init(expected: 11, arrived: 0, goalies: 1, missing: 1, active: false, short: 0, goaliesHere: 0)),
+                ("replies", -120, 0, .init(expected: 11, arrived: 0, goalies: 1, missing: 1, active: false, short: 0, goaliesHere: 0)),
+                ("here", -40, 0, .init(expected: 11, arrived: 9, goalies: 1, missing: 0, active: true, short: 0, goaliesHere: 1)),
+                ("short", -12, 0, .init(expected: 11, arrived: 8, goalies: 1, missing: 1, active: true, short: 1, goaliesHere: 0)),
+                ("old-before", -300, 20, .init(expected: 11, arrived: 0, goalies: 1, missing: 1, active: false, short: 0, goaliesHere: 0)),
+                ("old", -40, 20, .init(expected: 11, arrived: 9, goalies: 1, missing: 0, active: true, short: 0, goaliesHere: 1)),
+                ("after", 80, 0, .init(expected: 11, arrived: 11, goalies: 1, missing: 0, active: false, short: 0, goaliesHere: 1)),
+            ]
+            for (name, minutes, wait, roll) in rolls {
+                var schedule = schedule()
+                let at = start + minutes * 60_000
+                schedule.at = at
+                schedule.expires = at + 36 * hour
+                for index in schedule.plans.indices { schedule.plans[index].captain = true }
+                schedule.plans[0].roll = roll
+                let seen = at + wait * 60_000
+                for kind in [HockeyWidgetKind.roll, .next] {
+                    let entry = NextGameEntry(at: seen.date, kind: kind, card: schedule.glance(at: at))
+                    for size in sizes { try picture(entry, size, name: "roll-\(name)") }
+                    for size in slots {
+                        let locked = NextGameEntry(at: seen.date, accessory: true, kind: kind, card: schedule.glance(at: at))
+                        try picture(locked, size, mode: .bare, name: "roll-\(name)")
+                    }
+                    try picture(entry, sizes[1], mode: .tinted, name: "roll-\(name)-tinted")
+                    try picture(entry, sizes[1], type: .accessibility3, name: "roll-\(name)-text")
+                }
+            }
+        #endif
+    }
+
+    func testEverySlotDraws() throws {
+        let start = now + 8 * hour
+        let moments: [(String, Int64)] = [("day", now), ("pack", start - 100 * 60_000), ("soon", start - 50 * 60_000), ("days", now - 40 * hour)]
+        for kind in kinds {
+            for size in slots {
+                for (name, at) in moments {
+                    let entry = NextGameEntry(at: at.date, accessory: true, kind: kind, card: card(at: at))
+                    try picture(entry, size, mode: .bare, name: name)
+                    // The system sets the size of the line above the clock.
+                    if size.family != .accessoryInline {
+                        try picture(entry, size, mode: .bare, type: .accessibility3, name: "\(name)-text")
+                    }
+                }
+                try picture(NextGameEntry(at: now.date, accessory: true, kind: kind, card: nil), size, mode: .bare, name: "nothing")
+            }
+        }
+    }
+
+    func testEverySignExists() {
+        let signs = kinds.map(\.symbol) + [
+            "person.badge.minus", "person.badge.plus", "mappin.and.ellipse", "bell", "list.bullet", "list.clipboard",
+        ]
+        for sign in signs { XCTAssertNotNil(UIImage(systemName: sign), sign) }
     }
 
     func testPagesOpenWithoutAGame() throws {
@@ -153,12 +250,13 @@ final class WidgetFaceTests: XCTestCase {
             .frame(width: size.size.width, height: size.size.height)
             .background {
                 switch mode {
-                case .full: WidgetBackground(entry: entry, family: size.family)
+                case .full: FaceStyle.ground
                 case .tinted: Color(red: 0.07, green: 0.16, blue: 0.25)
                 case .bare: Color.black
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .clipShape(RoundedRectangle(cornerRadius: size.family.homeBoard ? 24 : 0))
+            .foregroundStyle(size.family.homeBoard ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.white))
             .tint(mode == .tinted ? Color(red: 0.61, green: 0.8, blue: 0.93) : nil)
             .environment(\.colorScheme, scheme)
             .environment(\.dynamicTypeSize, type)

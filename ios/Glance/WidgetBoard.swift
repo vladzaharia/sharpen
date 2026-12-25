@@ -110,7 +110,7 @@ struct NextGameEntry: Sendable {
         game = accessory ? selected?.lockScreen : selected
         selectedKey = selected?.key
         if kind == .schedule {
-            schedule = accessory ? upcoming.prefix(2).map(\.lockScreen) : upcoming
+            schedule = accessory ? upcoming.prefix(3).map(\.lockScreen) : upcoming
         } else {
             schedule = accessory ? [] : Array(upcoming.dropFirst().prefix(3))
         }

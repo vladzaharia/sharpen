@@ -156,8 +156,8 @@ targetTemplates:
           - NextFace.swift
           - ScheduleView.swift
           - Training*.swift
-          - DayView.swift
-          - RollView.swift
+          - KitFace.swift
+          - Sweater.swift
           - GameBoardView.swift
           - HockeyAccessory.swift
           - HoneGlyph.swift

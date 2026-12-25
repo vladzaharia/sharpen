@@ -61,7 +61,7 @@ private struct GameWidgetView: View {
             .privacySensitive()
             .widgetURL(entry.destination)
             .containerBackground(for: .widget) {
-                if family.homeBoard { WidgetBackground(entry: entry, family: family) }
+                if family.homeBoard { FaceStyle.ground }
             }
     }
 }

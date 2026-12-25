@@ -92,7 +92,7 @@ final class WidgetCollectionTests: XCTestCase {
         XCTAssertTrue(filtered.schedule.allSatisfy { $0.teamID == teamKey })
         XCTAssertTrue(NextGameEntry(at: card.expires, kind: .schedule, card: card).schedule.isEmpty)
         let lock = NextGameEntry(at: now.date, accessory: true, kind: .schedule, card: card)
-        XCTAssertEqual(lock.schedule.count, 2)
+        XCTAssertEqual(lock.schedule.count, 3)
         XCTAssertTrue(lock.schedule.allSatisfy { $0.team == nil && $0.dutyNames == nil && $0.jersey == nil && $0.opponent == nil })
         XCTAssertNil(all.training)
     }

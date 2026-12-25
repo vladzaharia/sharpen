@@ -10,13 +10,14 @@ enum FaceMode: Sendable {
 
 enum FacePaint: Sendable {
     /// No paint: the words stand on the ground over one line.
-    case accent, plan, workout, steel, bare
+    case accent, plan, workout, snow, steel, bare
 
     var color: Color {
         switch self {
         case .accent, .bare: FaceStyle.accent
         case .plan: Color(red: 127 / 255, green: 214 / 255, blue: 247 / 255)
         case .workout: Color(red: 18 / 255, green: 235 / 255, blue: 201 / 255)
+        case .snow: FaceStyle.words
         case .steel: Color(red: 29 / 255, green: 37 / 255, blue: 42 / 255)
         }
     }
@@ -231,20 +232,21 @@ private struct Outline: Shape {
 // MARK: - Signs
 
 enum Sign: String, Sendable {
-    case puck, cone, goalie, plus
-    case clock, calendar, people, reply, shirt, car, home, place, duty, flag, bag
+    case puck, cone, goalie, place, plus
+    case clock, calendar, people, missing, reply, check, shirt, car, home, duty, flag, bag
 
     fileprivate var symbol: String? {
         switch self {
-        case .puck, .cone, .goalie, .plus: nil
+        case .puck, .cone, .goalie, .place, .plus: nil
         case .clock: "clock"
         case .calendar: "calendar"
         case .people: "person.2"
+        case .missing: "person.badge.minus"
         case .reply: "bell"
+        case .check: "checklist"
         case .shirt: "tshirt"
         case .car: "car"
         case .home: "house"
-        case .place: "mappin.and.ellipse"
         case .duty: "list.clipboard"
         case .flag: "flag.checkered"
         case .bag: "bag"
@@ -272,7 +274,7 @@ struct SignView: View {
         .accessibilityHidden(true)
     }
 
-    /// The puck, the cone and the mask of the other apps' widgets, on a 24 point square.
+    /// The puck, the cone, the pin and the mask of the other apps' widgets, on a 24 point square.
     private struct Drawn: Shape {
         let sign: Sign
 
@@ -298,6 +300,13 @@ struct SignView: View {
                 path.addLine(to: point(19, 21))
                 rule(8.3, 10, 15.7)
                 rule(6.5, 16, 17.5)
+            case .place:
+                path.move(to: point(12, 22))
+                path.addCurve(to: point(4, 10), control1: point(10, 20.6), control2: point(4, 15.2))
+                path.addArc(center: point(12, 10), radius: 8, startAngle: .degrees(180), endAngle: .zero, clockwise: false)
+                path.addCurve(to: point(12, 22), control1: point(20, 15.2), control2: point(14, 20.6))
+                path.closeSubpath()
+                path.addEllipse(in: CGRect(x: 9, y: 7, width: 6, height: 6))
             default:
                 path.move(to: point(12, 2))
                 path.addCurve(to: point(4, 10.5), control1: point(7, 2), control2: point(4, 5.6))
@@ -450,13 +459,21 @@ struct ClockRow: View {
     let scale: FaceScale
 
     var body: some View {
+        // Long names at a large text size do not fit side by side.
+        ViewThatFits(in: .horizontal) {
+            row(scale)
+            row(FaceScale(unit: scale.unit, type: .large))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(_ scale: FaceScale) -> some View {
         HStack(alignment: .top, spacing: 10 * scale.unit) {
             ForEach(Array(clocks.enumerated()), id: \.offset) { index, clock in
                 if index > 0 { Spacer(minLength: 0) }
                 ClockColumn(clock: clock, scale: scale, trailing: index > 0 && index == clocks.count - 1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

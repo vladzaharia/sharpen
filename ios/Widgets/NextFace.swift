@@ -2,6 +2,7 @@ import SwiftUI
 import WidgetKit
 
 /// The next deadline of the game, or for a Captain the count that decides it.
+/// The roll call is the second half of that on its own.
 struct NextFace: View {
     let entry: NextGameEntry
     let game: GlanceGame
@@ -20,7 +21,7 @@ struct NextFace: View {
             } else {
                 trip(board)
             }
-            if layout.form == .tall, !entry.schedule.isEmpty {
+            if layout.form == .tall || layout.form == .wide && entry.kind.counts, !entry.schedule.isEmpty {
                 ScheduleList(entry: entry, games: entry.schedule, layout: layout, first: false)
                     .padding(.top, 6 * layout.unit)
             }
@@ -37,6 +38,8 @@ struct NextFace: View {
         case .task(let headline): glance = task(headline, day)
         }
         glance.doors = doors(board, day)
+        let room = layout.form == .wide || layout.form == .tall && entry.kind.counts ? 3 : 2
+        glance.doors = Array(glance.doors.prefix(room))
         return glance
     }
 
@@ -83,7 +86,9 @@ struct NextFace: View {
             glance = Glance(paint: .accent, lede: "Expected", word: Phrase("\(expected) of \(all)"))
             glance.facts = [
                 goalies(roll, here: false),
-                waiting > 0 ? Fact(sign: .reply, text: "\(waiting) to reply") : nil, opponent, stamp,
+                waiting > 0 ? Fact(sign: .reply, text: "\(waiting) to reply") : nil,
+                state.sameDay(state.start, now) ? nil : Fact(sign: .calendar, text: state.widgetDate(state.start)),
+                opponent, stamp,
             ].compactMap { $0 }
             if waiting > 0 {
                 glance.smallLede = "To reply"
@@ -96,7 +101,12 @@ struct NextFace: View {
         case .arrivals(let here, let expected):
             glance = Glance(paint: .accent, lede: "Here", word: Phrase("\(here) of \(expected)"))
             glance.smallWord = Phrase("\(here)/\(expected)")
-            glance.facts = [goalies(roll, here: true), stamp, opponent, club].compactMap { $0 }
+            // The widest size counts them under the slats.
+            let away = layout.form == .large || layout.form == .tall ? max(0, expected - here) : 0
+            glance.facts = [
+                goalies(roll, here: true), away > 0 ? Fact(sign: .missing, text: "\(away) missing") : nil,
+                stamp, opponent, club,
+            ].compactMap { $0 }
             let slats = Glance.Foot.slats(Slats.count(here, of: expected))
             glance.side = slats
             glance.foot = slats
@@ -118,23 +128,26 @@ struct NextFace: View {
     private func task(_ headline: String, _ day: TeamDay?) -> Glance {
         let stamp = day?.stamp.map { Fact(sign: .clock, text: $0) }
         let goalie = headline == "No goalie confirmed"
-        let note = Fact(sign: goalie ? .goalie : .people, text: headline)
+        let sign: Sign = goalie ? .goalie : headline == "Check replies" ? .reply : headline == "Check arrivals" ? .check : .people
+        let note = Fact(sign: sign, text: headline)
         if day?.phase == .after {
             let word = headline == "Choose MVP" ? "MVP" : headline == "Confirm attendance" ? "Attendance" : "Review"
             return Glance(
                 paint: .accent, lede: TeamDay.Phase.after.rawValue, word: Phrase(word),
                 facts: [opponent, club, stamp].compactMap { $0 }, foot: .fact(name))
         }
+        let opens = entry.kind.counts && day?.phase == .replies
         let step = now < state.start
-            ? GameDay.Step(target: .start, time: state.start) : GameDay.Step(target: .end, time: state.end)
-        var glance = Glance(paint: .accent, lede: name(step.target), word: Phrase(state, step.time))
+            ? GameDay.Step(target: .start, time: opens ? state.rollCall : state.start)
+            : GameDay.Step(target: .end, time: state.end)
+        var glance = Glance(paint: .accent, lede: opens ? "Roll call" : name(step.target), word: Phrase(state, step.time))
         glance.facts = [state.rinkChanged == true ? Fact(sign: .place, text: "Rink changed") : nil,
             goalie ? note : opponent, goalie ? opponent : note, club, stamp].compactMap { $0 }
         if !state.sameDay(step.time, now) {
             glance.smallLede = state.widgetDate(step.time)
             glance.facts.insert(Fact(sign: .calendar, text: state.widgetDate(step.time)), at: 0)
         }
-        glance.foot = .fact(state.rinkChanged == true ? glance.facts[0] : goalie ? note : name)
+        glance.foot = .fact(state.rinkChanged == true ? glance.facts[0] : goalie || entry.kind.counts ? note : name)
         return glance
     }
 
@@ -171,8 +184,7 @@ struct NextFace: View {
             if layout.form == .medium { return [action].compactMap { $0 } }
             let bag = entry.kitTarget == .bag && now < state.end && state.final != true
                 ? GlanceDoor(title: GameDay.Shortcut.bag.label, url: entry.url(.bag)) : nil
-            let list = [bag, action, event].compactMap { $0 }
-            return layout.form == .wide ? list : Array(list.prefix(2))
+            return [bag, action, event].compactMap { $0 }
         #else
             func open(_ task: GameDay.Shortcut) -> GlanceDoor {
                 GlanceDoor(

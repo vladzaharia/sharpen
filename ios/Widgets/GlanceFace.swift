@@ -72,6 +72,8 @@ struct Glance: Sendable {
     var smallLede: String?
     var smallWord: Phrase?
     var facts: [Fact] = []
+    /// Stands behind the word, in the place of the facts.
+    var sweater: HockeyJersey.Tone?
     var foot: Foot?
     /// Beside a button in the medium size.
     var side: Foot?
@@ -191,7 +193,8 @@ struct GlanceFace<Low: View>: View {
     }
 
     private var letter: CGFloat {
-        switch layout.form {
+        if glance.sweater != nil, layout.form != .medium { return (small ? 42 : layout.form == .wide ? 130 : 82) * unit }
+        return switch layout.form {
         case .small: 60 * unit
         case .medium: (glance.doors.isEmpty ? 82 : 58) * unit
         case .wide: 154 * unit
@@ -210,7 +213,18 @@ struct GlanceFace<Low: View>: View {
         return Array(glance.facts.prefix(most))
     }
 
+    /// The sweater hangs from the top right corner, larger than its place.
+    private var art: CGRect {
+        switch layout.form {
+        case .small: CGRect(x: 80 * unit, y: 4 * unit, width: 126 * unit, height: 126 * unit)
+        case .medium: CGRect(x: layout.size.width - 160 * unit, y: -14 * unit, width: 126 * unit, height: 126 * unit)
+        case .wide: CGRect(x: layout.pane - 247 * unit, y: -14 * unit, width: 206 * unit, height: 206 * unit)
+        default: CGRect(x: layout.size.width - 198 * unit, y: -4 * unit, width: 196 * unit, height: 196 * unit)
+        }
+    }
+
     private var room: CGFloat {
+        if glance.sweater != nil, layout.form != .wide { return art.minX - layout.inset + (small ? 3 : 0) * unit }
         if layout.form == .wide { return layout.pane - layout.lean - layout.inset - 14 * unit }
         let taken = facts.map { $0.width(scale) }.max()
         return layout.size.width - layout.inset - (taken.map { min($0, layout.size.width * 0.5) + 24 * unit } ?? layout.inset)
@@ -219,6 +233,13 @@ struct GlanceFace<Low: View>: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             PaintField(paint: glance.paint, layout: layout, height: field) {
+                if let tone = glance.sweater {
+                    Sweater(tone: tone, mode: layout.mode)
+                        .frame(width: art.width, height: art.height)
+                        .offset(x: art.minX, y: art.minY)
+                        .frame(width: layout.form == .wide ? layout.pane : layout.size.width, height: field, alignment: .topLeading)
+                        .clipShape(layout.form == .wide ? AnyShape(Pane(lean: layout.lean)) : AnyShape(Cut()))
+                }
                 words
                 factList
             }
@@ -299,7 +320,7 @@ struct GlanceFace<Low: View>: View {
                 .padding(.leading, 392 / 715 * layout.size.width).padding(.trailing, 22 * unit)
                 .padding(.top, 22 * unit).padding(.bottom, 20 * unit)
         default:
-            LowPart(doors: Array(glance.doors.prefix(2)), layout: layout, content: low)
+            LowPart(doors: Array(glance.doors.prefix(layout.form == .tall ? 3 : 2)), layout: layout, content: low)
                 .padding(.horizontal, 16 * unit).padding(.bottom, 14 * unit)
                 .padding(.top, field + 12 * unit)
         }
