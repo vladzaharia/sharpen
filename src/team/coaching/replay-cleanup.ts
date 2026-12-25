@@ -77,6 +77,22 @@ function scope(sql: Sql, guild: string, item: Removal) {
       },
     };
   }
+  // One clip, cut only for a player who asked to be forgotten.
+  const [job, source, ...rest] = target.split("/");
+  if (source !== undefined) {
+    if (!jobKey(job) || !jobKey(source) || rest.length) return;
+    return {
+      prefixes: [`clips/${keyOf(guild, team)}/${job}/${source}.`],
+      retained: () =>
+        !!sql
+          .exec(
+            "SELECT 1 FROM hone_clips WHERE job=? AND source=?",
+            job,
+            source,
+          )
+          .toArray().length,
+    };
+  }
   if (!jobKey(target)) return;
   const root = `${keyOf(guild, team)}/${target}/`;
   // The scouting replay is nested in the job's clip directory. Team film

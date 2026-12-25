@@ -496,6 +496,7 @@ import { dismissAnnouncement } from "./team/announcements";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
 import { autoFilmWake, runAutoFilm } from "./team/coaching/auto-film";
+import { forgetFilm, samePerson } from "./team/coaching/forget";
 import { iceCatalog, iceChange } from "./team/coaching/ice-service";
 import { suggestSweater } from "./team/coaching/ice-source";
 import {
@@ -1825,7 +1826,7 @@ export class Workshop extends DurableObject<Env> {
     await this.schedule();
     return { retried };
   }
-  /** An operator's deletion on request: the person's lineup ratings and pair scores go and they count as having no stats from now on. */
+  /** An operator's deletion on request: the person's lineup ratings, pair scores and film links go and they count as having no stats from now on. */
   async platformForget(personId: string, operatorId: string) {
     if (typeof personId !== "string" || !personId)
       throw new InputError("Choose a player.");
@@ -1837,10 +1838,17 @@ export class Workshop extends DurableObject<Env> {
     const guildId = this.serverId();
     // The deletion runs first; the audit row records only one that happened, naming the person by id.
     const forgotten = this.ctx.storage.transactionSync(() => {
-      forgetKeptFor(this.leagueCore(), personId);
-      return forgetLineupRows(sql, personId, Math.floor(Date.now() / 1000));
+      const now = Math.floor(Date.now() / 1000);
+      for (const id of samePerson(sql, personId)) {
+        forgetKeptFor(this.leagueCore(), id);
+        if (!forgetLineupRows(sql, id, now)) return false;
+      }
+      forgetFilm(sql, personId, now);
+      return true;
     });
     if (!forgotten) throw new InputError("Nothing to forget here.");
+    // Clips cut only for them leave in the alarm, even when the audit row fails.
+    await this.schedule();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
       { operatorId, action: "forget", guildId, detail: personId },
     );
@@ -1852,7 +1860,6 @@ export class Workshop extends DurableObject<Env> {
         guild: guildId,
       }),
     );
-    await this.schedule();
     return { forgotten: true };
   }
   /** A write of a paused server is refused before it reads or stores anything. */
