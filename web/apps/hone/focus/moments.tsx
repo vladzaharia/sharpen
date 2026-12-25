@@ -7,7 +7,7 @@ import type {
   Opportunity,
 } from "../../../../src/team/coaching/learning-types";
 import type { HoneData } from "../../../../src/team/coaching/view";
-import { previewDrill } from "../../../../src/training/practice";
+import { type Activity, previewDrill } from "../../../../src/training/practice";
 import {
   DrillReel,
   DrillRuler,
@@ -77,13 +77,16 @@ function drillOf(card: Opportunity) {
   return previewDrill(card.lesson.ice.i, card.lesson.ice);
 }
 
-/** One small picture of the habit: a moment of film, or else its drill board. */
+/** One small picture of the habit: a moment of film, or else its drill board,
+ * or the board of the drill named where the habit is not one of the cards. */
 export function Still({
   card,
   moment,
+  fallback,
 }: {
-  card: Opportunity;
+  card?: Opportunity;
   moment?: Moment;
+  fallback?: Activity | null;
 }) {
   if (moment)
     return (
@@ -91,7 +94,7 @@ export function Still({
         {replayClock(moment.at)}
       </FilmStill>
     );
-  const drill = drillOf(card);
+  const drill = card ? drillOf(card) : fallback;
   return drill ? <DrillStill drill={drill} /> : null;
 }
 

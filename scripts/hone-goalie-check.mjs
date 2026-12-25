@@ -31,7 +31,9 @@ export function checkGoalie(capture) {
     const submit = button("Upload and analyze");
     const add = button("Upload goalie clip");
     const id = staff ? "rally" : "stride";
-    const skill = page.getByRole("combobox", { name: "Skill to build" });
+    const skills = page.getByRole("radiogroup", { name: "Skill to build" });
+    // The name of the skill being built.
+    const skill = skills.locator("label:has(input:checked) b");
     // The skill plan stands behind the home's drill library.
     const skillPlan = async () => {
       await visitHone(page, "Overview");
@@ -71,14 +73,18 @@ export function checkGoalie(capture) {
         await skill.filter({ hasText: "Finding center" }).waitFor();
         assert.equal(await add.count(), 0);
       }
-      await skill.click();
-      const second = page.getByRole("option").nth(1);
-      const choice = await second.textContent();
+      const second = skills.locator("label").nth(1);
+      const choice = await second.locator("b").textContent();
       await second.click();
       assert.ok(choice);
       await skill.filter({ hasText: choice }).waitFor();
       await capture(t, "start-goalie");
-      const title = await page.locator(".hone-lead h2").textContent();
+      const title = (
+        await page
+          .getByRole("button", { name: /^Start / })
+          .locator(".hl-two > span")
+          .textContent()
+      )?.replace(/^\s*Start /, "");
       assert.ok(title);
       await page.goto(playerUrl(origin));
       await page

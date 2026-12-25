@@ -42,6 +42,7 @@ import {
   toast,
 } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
+import { SHARED } from "../../page-actions";
 import { readFailure } from "../data";
 import { firstName, teamPaint } from "../day/words";
 import { useOnline, type ViewProps } from "../gameday";
@@ -177,6 +178,7 @@ export default function Subs({ team, guild }: ViewProps) {
 
   const page = (children: ReactNode, footer?: ReactNode, over?: ReactNode) => (
     <Task
+      {...SHARED}
       title={SUB_LIST}
       paint={teamPaint(team.color)}
       onClose={close}
@@ -292,6 +294,7 @@ function Person({
   const [sure, setSure] = useState(false);
   return (
     <Task
+      {...SHARED}
       title={sub.name}
       onClose={onClose}
       footer={
@@ -367,6 +370,7 @@ function AddSub({
       : (picked?.positions[0] ?? "W");
   return (
     <Task
+      {...SHARED}
       title={picked ? picked.name : SUB_ADD}
       onClose={onClose}
       unsaved={false}

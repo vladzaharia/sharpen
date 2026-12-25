@@ -104,7 +104,7 @@ async function device({ page, go, server, shot }) {
   await page.keyboard.press("Escape");
   await button(page, "Calendar sync").click();
   await button(trip, "Calendar choices").click();
-  await button(trip, "Save calendar choices").waitFor();
+  await button(trip, "Save choices").waitFor();
   await shot("mobile-choices", sheet);
 }
 

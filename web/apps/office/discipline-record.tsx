@@ -29,6 +29,7 @@ import { RosterStyles } from "../../office-roster";
 import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { SHARED } from "../page-actions";
 import type { Form } from "./discipline";
 import css from "./discipline.css?url";
 import { LeagueChanges } from "./discipline-changes";
@@ -184,6 +185,7 @@ export function RecordPane({
 
   return (
     <OfficePane
+      {...SHARED}
       title={owed ? `${name} sits out` : name}
       titleLink={
         // The record closes as the person opens, in one step of the address.
