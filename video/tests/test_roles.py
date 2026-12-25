@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 import numpy as np
 from vision import roles
@@ -33,6 +34,11 @@ class Hint(unittest.TestCase):
     def test_a_plain_shirt_the_finder_calls_official_says_nothing(self) -> None:
         self.assertEqual(_hint(_shirt(False), 2), roles.NOTHING)
         self.assertEqual(_hint(_shirt(False, (20, 20, 20)), 2), roles.NOTHING)
+
+    def test_weaker_stripes_count_only_where_the_finder_agrees(self) -> None:
+        with mock.patch.object(roles, "_striped", return_value=0.6):
+            self.assertEqual(_hint(_shirt(True), 2), roles.STRIPED)
+            self.assertEqual(_hint(_shirt(True), 0), roles.PLAIN)
 
     def test_a_plain_shirt_is_a_skaters(self) -> None:
         self.assertEqual(_hint(_shirt(False), 0), roles.PLAIN)
