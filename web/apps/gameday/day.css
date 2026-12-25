@@ -270,7 +270,11 @@
   }
   /* A fact that is still being read keeps its room. */
   .rally-day__later {
+    display: block;
     visibility: hidden;
+  }
+  .rally-day__later > svg {
+    display: block;
   }
   /* Each number is a tile to press. While somebody is marked, the tiles are what is asked for. */
   .rally-day__pick .ui-board__slot,

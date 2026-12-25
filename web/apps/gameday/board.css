@@ -738,7 +738,12 @@
   }
   .rally-board__panel .rally-board__ice {
     inline-size: 100%;
+    margin: 0;
     overflow-x: clip;
+  }
+  /* It stands under its own heading, not in the head of the pane. */
+  .rally-board__panel .rally-board__ice .ui-iced {
+    margin: 0;
   }
 
   @media (max-width: 767px) {
