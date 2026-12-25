@@ -18,7 +18,7 @@ import type {
 } from "../../../../../src/team/coaching/record/form";
 import { replayClock } from "../clock";
 import { crease, Spots } from "./markings";
-import { fingers, playing as plays, step } from "./move";
+import { fingers, step } from "./move";
 import {
   apart,
   type Box,
