@@ -116,9 +116,13 @@ export function TonightBody() {
   // A tapped reminder asks by itself: one set of answers at a time.
   const alerted = useAlerted();
   const started = state === "started";
-  const answer = row.mine?.status;
+  // The saved answer, which the game itself learns with the next read.
+  const answer = answerer.value;
   const gap = team && !isPractice(game) ? data.whoIsIn.gap : null;
   const asks = team && !started;
+  // It keeps its place whatever I answer, so nothing moves when I do.
+  const lateTonight = asks && !!answer && data.hero.stage === "day";
+  const canBeLate = data.runningLate && answer === "in";
   const answers = (
     <GameAnswer row={game} now={view.now} answerer={answerer} full={full} />
   );
@@ -158,7 +162,10 @@ export function TonightBody() {
           }}
         />
       ) : (
-        <Foot className="stride-game-before__foot">
+        <Foot
+          className="stride-game-before__foot"
+          data-late={lateTonight || undefined}
+        >
           {asks && (
             <>
               <AlertReply
@@ -171,14 +178,15 @@ export function TonightBody() {
             </>
           )}
           <Actions>
-            {asks && data.runningLate && answer === "in" && (
+            {lateTonight && (
               <Action
-                data-tour="player-late"
+                data-tour={canBeLate ? "player-late" : undefined}
+                disabled={!canBeLate}
                 ref={back.opener}
                 sign={<AlarmClock aria-hidden />}
                 onClick={() => setLate(true)}
               >
-                {lateNow(row)
+                {answer === "in" && lateNow(row)
                   ? runningLateWords(row.mine?.runningLate?.minutes)
                   : RUNNING_LATE}
               </Action>

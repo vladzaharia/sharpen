@@ -37,32 +37,36 @@ async function checkNoteLayout(page) {
       height,
     );
     await settle(page);
-    const { field, text, select, footer } = await sheet.evaluate((dialog) => {
-      const box = (selector) =>
-        dialog.querySelector(selector).getBoundingClientRect().toJSON();
-      return {
-        field: box("textarea"),
-        text: box("#pgame-who-sees"),
-        select: box(".pgame-note__timing"),
-        footer: box(".layer-footer"),
-      };
-    });
+    const { body, field, text, select, footer } = await sheet.evaluate(
+      (dialog) => {
+        const box = (selector) =>
+          dialog.querySelector(selector).getBoundingClientRect().toJSON();
+        return {
+          body: box(".pgame-note__body"),
+          field: box("textarea"),
+          text: box("#pgame-who-sees"),
+          select: box(".pgame-note__timing"),
+          footer: box(".layer-footer"),
+        };
+      },
+    );
     assert.ok(
       [field, text, select, footer].every((box) => box.width && box.height) &&
         Math.max(field.bottom, text.bottom) < footer.top &&
         footer.bottom <= height,
       "The note and its audience must be visible above Save",
     );
-    return { field, text, select };
+    return { body, field, text, select };
   };
   const wide = await layout();
-  assert.ok(Math.abs(wide.select.top - wide.field.top) < 1);
+  // The two columns start on one line: the controls have no label of their own.
+  assert.ok(Math.abs(wide.select.top - wide.body.top) < 1);
   assert.ok(wide.text.top > wide.field.bottom);
   await timing.click();
   assert.deepEqual((await layout()).field, wide.field);
   await page.setViewportSize({ width: 667, height: 320 });
   const short = await layout();
-  assert.ok(Math.abs(short.select.top - short.field.top) < 1);
+  assert.ok(Math.abs(short.select.top - short.body.top) < 1);
   assert.ok(short.text.bottom < short.field.top);
   await page.setViewportSize({ width: 390, height: 844 });
   const compact = await layout();
@@ -192,7 +196,7 @@ export default async function decisions({ browser, origin, output }) {
   state.hold = pending.promise;
   await answers.waitFor();
   // Where the answers and the note stand on the page, wherever it has scrolled to.
-  // Running late and Directions take each other's place, so they are not among them.
+  // Running late keeps its place too: it is only there to press when I am in.
   const targets = async () => {
     const origin = await main.boundingBox();
     return Promise.all(
