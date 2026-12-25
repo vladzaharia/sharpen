@@ -12,8 +12,6 @@ import { readDay } from "../../discord/views/calendar";
 import { under } from "../../discord/views/private";
 import { modalValue, privateReply } from "../../discord-ui";
 import { InputError, SkippedHour } from "../../errors";
-import { gamePicture } from "../../pictures/game";
-import { orWords } from "../../pictures/post";
 import type { Message } from "../../protocol";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { answerCounts } from "../availability";
@@ -207,8 +205,7 @@ function cardOut(context: TeamContext, game: CardGame) {
 function panel(context: TeamContext, game: CardGame, done?: string): Message {
   const out = cardOut(context, game);
   const open = isOpen(game, nowSeconds());
-  const picture = orWords(() => gamePicture(context.core, game));
-  const shown = {
+  return view({
     done,
     body: [
       text(
@@ -240,8 +237,7 @@ function panel(context: TeamContext, game: CardGame, done?: string): Message {
         : []),
     ],
     ways: under(context, "everything"),
-  };
-  return picture ? view({ ...shown, picture }) : view(shown);
+  });
 }
 
 /** A refusal that keeps what was typed, with the way back to the form. */
