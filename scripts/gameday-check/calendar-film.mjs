@@ -221,11 +221,9 @@ async function checkEntry(h, t, staff) {
       const camera = page.getByRole("button", { name: UPLOAD_GOALIE_CLIP });
       const view = async (name) => {
         // While scouting, the game's line lies under the scouted team's.
-        const line = page
-          .locator(".hv-fixtures .ui-strip__press")
-          .filter({
-            hasText: name === "Scouting" ? item.opponent : "Scouting",
-          });
+        const line = page.locator(".hv-fixtures .ui-strip__press").filter({
+          hasText: name === "Scouting" ? item.opponent : "Scouting",
+        });
         for (let press = 0; press < 2 && !(await list.isVisible()); press++)
           await line.first().click();
         await list.getByRole("radio", { name, exact: true }).click();
