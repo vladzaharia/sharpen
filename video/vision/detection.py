@@ -7,6 +7,7 @@ import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import cv2 as cv
 import numpy as np
@@ -23,6 +24,12 @@ _REVIEW_SCORE_F32 = float(np.float32(_REVIEW_SCORE))
 # OpenCV Zoo object_detection_yolox, 640px COCO, class 0 only. Never request
 # a model from the network or use a network specified by an upload.
 _MODEL_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+
+
+class Found(NamedTuple):
+    box: Box
+    score: float
+    kind: str
 
 
 @dataclass(slots=True)
@@ -68,7 +75,8 @@ class Detector:
         self.grid = np.concatenate(grids)
         self.strides = np.concatenate(strides)
 
-    def _people(self, image: Image, proposals: list[Scored] | None = None) -> list[Box]:
+    def find(self, image: Image, floor: float) -> list[Found]:
+        """Everybody in one picture, surest first. A new finder replaces only this and its model."""
         assert self.net is not None
         h, w = image.shape[:2]
         scale = 640 / max(h, w)
@@ -78,29 +86,28 @@ class Detector:
         self.net.setInput(cv.dnn.blobFromImage(padded, swapRB=True))
         raw = self.net.forward()[0]
         confidence = raw[:, 4] * raw[:, 5]
-        threshold = _REVIEW_SCORE if proposals is None else 0.032
-        keep = confidence >= threshold
+        keep = confidence >= floor
         if not keep.any():
             return []
         size = np.exp(raw[keep, 2:4]) * self.strides[keep] / scale
         corner = (raw[keep, :2] + self.grid[keep]) * self.strides[keep] / scale - size / 2
         boxes = np.column_stack((corner, size)).round().astype(int).tolist()
         scores = confidence[keep].tolist()
-        indices = cv.dnn.NMSBoxes(boxes, scores, threshold, 0.50)
-        if proposals is not None:
-            # NMS visits high scores first. Later, weaker boxes cannot suppress
-            # them. Bound only the replay proposals, never the review result.
-            proposals.extend((tuple(boxes[i]), scores[i]) for i in indices[:96])
-            return [tuple(boxes[i]) for i in indices if scores[i] > _REVIEW_SCORE_F32]
-        return [tuple(boxes[i]) for i in indices]
+        indices = cv.dnn.NMSBoxes(boxes, scores, floor, 0.50)
+        # This model knows a person, not a goalie or an official.
+        return [Found(tuple(boxes[i]), scores[i], "person") for i in indices]
 
     def boxes(
         self, image: Image, gray: Image | None = None, *, proposals: list[Scored] | None = None
     ) -> list[Box]:
         if self.net is not None:
-            return (
-                self._people(image, proposals) if proposals is not None else self._people(image)
-            )
+            if proposals is None:
+                return [one.box for one in self.find(image, _REVIEW_SCORE)]
+            found = self.find(image, 0.032)
+            # NMS visits high scores first. Later, weaker boxes cannot suppress
+            # them. Bound only the replay proposals, never the review result.
+            proposals.extend((one.box, one.score) for one in found[:96])
+            return [one.box for one in found if one.score > _REVIEW_SCORE_F32]
         if gray is None:
             gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), dtype=np.uint8)
         return _silhouettes(image, gray)

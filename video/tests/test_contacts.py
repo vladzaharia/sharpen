@@ -114,6 +114,17 @@ class ContactsTests(unittest.TestCase):
             ],
         )
 
+    def test_the_finder_says_box_score_and_kind(self) -> None:
+        self.net.forward.return_value = _output(
+            1440, ((100, 330, 60, 120), 0.25), ((300, 330, 60, 120), 0.5)
+        )
+        native: Image = np.full((1440, 1440, 3), 225, np.uint8)
+        self.assertEqual(
+            self.detector.find(native, 0.125),
+            [((300, 330, 60, 120), 0.5, "person"), ((100, 330, 60, 120), 0.25, "person")],
+        )
+        self.assertEqual([one.score for one in self.detector.find(native, 0.375)], [0.5])
+
     def test_weak_skate_support_only_supplies_a_link_and_no_ice_abstains(self) -> None:
         native: Image = np.full((1920, 3840, 3), 225, np.uint8)
         native[810:1080, 600:660] = 23
