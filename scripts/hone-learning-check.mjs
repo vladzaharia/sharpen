@@ -124,17 +124,11 @@ export function checkTeaching(capture) {
       await back.click();
       assert.equal(await picker.textContent(), selected);
     }
-    // The scrimmage has its film in the page; the practice made from it has none.
-    const read = traffic.replays.length;
+    // The practice made from it shows the play on film.
     await resources.getByRole("button", { name: "Practice from film" }).click();
     await page
       .getByRole("heading", { name: outlet.title, exact: true })
       .waitFor();
-    assert.deepEqual(
-      traffic.replays.slice(read),
-      [],
-      "Training never loads the film itself",
-    );
     await back.click();
     await resources.getByRole("button", { name: "Watch 0:34" }).click();
     await checkAutoplay(page, outlet.start);
@@ -289,7 +283,15 @@ export function checkLearning(capture) {
       page.getByRole("button", { name: label, exact: true });
     /** @param {string} title */
     const heading = (title) =>
-      page.getByRole("heading", { name: title, exact: true }).waitFor();
+      page
+        .getByRole(
+          "heading",
+          // The strip says the page's name, then who sees it.
+          /^(My|Game) focus$/.test(title)
+            ? { name: new RegExp(title) }
+            : { name: title, exact: true },
+        )
+        .waitFor();
     const focus = staff ? "Game focus" : "My focus";
     const name = staff ? "outlet" : "entry";
     const screen = page.locator(".hone-film-focus");
@@ -302,7 +304,10 @@ export function checkLearning(capture) {
     await entry.click();
     await heading(focus);
     await screen
-      .getByText(staff ? "Outlet support" : "On-time entries", { exact: true })
+      .getByRole("heading", {
+        name: staff ? "Outlet support" : "On-time entries",
+        exact: true,
+      })
       .waitFor();
     await capture(t, `${name}-focus`);
     assert.deepEqual(traffic.clips, []);
@@ -311,7 +316,9 @@ export function checkLearning(capture) {
       [],
     );
     if (staff) {
-      await button("Set game focus").click();
+      await page
+        .getByRole("button", { name: /^Set (game focus|for tonight)$/ })
+        .click();
       const confirmation = page.getByRole("dialog", {
         name: "Set game focus?",
       });
@@ -319,7 +326,9 @@ export function checkLearning(capture) {
       await capture(t, "focus-confirm");
       await confirmation.getByRole("button", { name: "Cancel" }).click();
       assert.deepEqual(traffic.writes, []);
-      await button("Set game focus").click();
+      await page
+        .getByRole("button", { name: /^Set (game focus|for tonight)$/ })
+        .click();
       await confirmation.getByRole("button", { name: "Share focus" }).click();
       await button("Clear focus").waitFor();
       assert.deepEqual(
@@ -338,8 +347,11 @@ export function checkLearning(capture) {
       await button("Back").click();
       await heading(focus);
     }
-    const drill = screen.getByRole("button", { name: /^OnIce ·/ });
-    const title = (await drill.getAttribute("aria-label"))?.split(" · ")[1];
+    const drill = screen
+      .locator(".hf-training")
+      .getByRole("button", { name: /^Start /, exact: false })
+      .first();
+    const title = (await drill.textContent())?.slice("Start ".length);
     assert.ok(title);
     await drill.click();
     await heading(title);
@@ -378,14 +390,17 @@ export function checkLearning(capture) {
       await button("Back").click();
       await heading(focus);
     }
-    await button("Browse examples").click();
-    const list = page.getByRole("dialog", { name: "Browse examples" });
-    await list.getByLabel("Search examples").fill("Pass");
+    // Beside the page from 1100 px, below that a sheet.
+    const finder = page.locator(".hf-finder");
+    if (!(await finder.isVisible())) await button("Find a play").click();
+    await finder.getByLabel("Search plays").fill("Pass");
     await capture(t, `${name}-examples`);
-    await list.getByRole("button", { name: /^Pass ·/ }).click();
+    await finder.getByRole("button", { name: /^Pass ·/ }).click();
     await screen.getByRole("heading", { name: "Pass", exact: true }).waitFor();
     if (!staff) {
-      await button("Set my focus").click();
+      await page
+        .getByRole("button", { name: /^Set (my focus|for tonight)$/ })
+        .click();
       await button("Clear focus").waitFor();
       assert.deepEqual(
         traffic.writes.map((w) => w.action === "focus" && w.id),

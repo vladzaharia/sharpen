@@ -247,6 +247,10 @@ const stridePages = [
     mock: rostered("plus"),
     edit: { hone: "plus" },
   }).map((entry) => filmed(entry, "player")),
+  stride("focus", "/hone?section=focus", {
+    mock: rostered("plus"),
+    edit: { hone: "plus" },
+  }),
   // The training plan, what is shared and a session on the ice.
   ...training.map(([name, section, plan, run]) =>
     stride(name, `/hone?section=${section}`, {
@@ -356,6 +360,9 @@ const rallyPages = [
     },
   }),
   rally("open ice", "/team/hone?section=ice"),
+  rally("focus", "/team/hone?section=focus", {
+    film: { tier: "plus", drawn: true, learning: true },
+  }),
   rally("team findings", "/team/hone?team=t1&section=team", {
     film: { tier: "plus", drawn: true },
   }),

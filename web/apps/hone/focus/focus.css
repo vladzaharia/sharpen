@@ -115,7 +115,7 @@
   .hf-habit__words small,
   .hf-meta,
   .hf-history {
-    color: var(--muted);
+    color: var(--dim, var(--muted));
     font-size: var(--text-sm);
   }
   .hf-habit em {

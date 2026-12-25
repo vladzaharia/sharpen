@@ -300,7 +300,6 @@ export const WAITING = {
     "web/apps/hone/away/sets.tsx": 2,
     "web/apps/hone/credits.tsx": 1,
     "web/apps/hone/draft.tsx": 1,
-    "web/apps/hone/focus/chooser.tsx": 1,
     "web/apps/hone/ice/session.tsx": 1,
     "web/apps/hone/video/replay-colors.tsx": 1,
     "web/apps/page-actions.tsx": 1,
