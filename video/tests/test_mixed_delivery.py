@@ -87,8 +87,8 @@ class MixedDeliveryTests(Offline):
         pano = synthetic(self.root / "pano.mp4", 30, "5", first=1000)
         inputs = [feed(flat), feed(pano, 4), feed(pano, 127)]
         work = job(140, "medium", feeds=[{}, {"panorama": True}, {"panorama": True}])
-        verified = cameras(work, inputs)
-        self.assertEqual(verified, {1, 2})
+        whole, verified = cameras(work, inputs)
+        self.assertEqual((whole, verified), ({1, 2}, {1, 2}))
         rows: list[Observation] = [
             (source, i / 5, group(500 * (source + 1) + i), False)
             for source in range(3)
@@ -123,7 +123,7 @@ class MixedDeliveryTests(Offline):
         film = synthetic(self.root / "film.mp4", 20, "5")
         inputs = [feed(film), feed(film, 65)]
         work = job(100, "deep", feeds=[{}, {"panorama": True}])
-        index, sources = deliver(inputs, work, [clip(1, 3)], self.dest, cameras(work, inputs), [])
+        index, sources = deliver(inputs, work, [clip(1, 3)], self.dest, cameras(work, inputs)[1], [])
         self.assertEqual(
             index, {"version": 1, "seconds": 100, "parts": [{"start": 0, "seconds": 4}]}
         )
@@ -135,7 +135,7 @@ class MixedDeliveryTests(Offline):
         pano = synthetic(self.root / "pano.mp4", 6, "5")
         inputs = [feed(film), feed(pano, 1)]
         work = job(4, feeds=[{}, {"panorama": True}])
-        index, sources = deliver(inputs, work, [], self.dest, cameras(work, inputs), [])
+        index, sources = deliver(inputs, work, [], self.dest, cameras(work, inputs)[1], [])
         expected = manifest((0, 1), (1, 1.2), (2.2, 1.8))
         expected["lens"] = list(DEFAULT_LENS)
         for i in (0, 2):

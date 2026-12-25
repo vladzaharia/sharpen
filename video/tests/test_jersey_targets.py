@@ -107,7 +107,7 @@ class JerseyTargets(unittest.TestCase):
             TemporaryDirectory() as folder,
             patch("processor.job.validate", return_value=self.scope),
             patch("processor.job.acquire", return_value=[{"angle": "rink"}]),
-            patch("processor.job.cameras", return_value=self.pano),
+            patch("processor.job.cameras", return_value=(self.pano, self.pano)),
             patch("processor.job.vision.process", return_value=proposal),
             patch("processor.job.reviewer.review", return_value=self.result),
             patch("processor.job.deliver", return_value=(self.replay, self.sources)),

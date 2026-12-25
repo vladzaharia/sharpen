@@ -332,7 +332,7 @@ class Publication(unittest.TestCase):
             patch("socket.socket", side_effect=AssertionError("offline")),
             patch("processor.job.validate", side_effect=settings),
             patch("processor.job.acquire", return_value=[{"angle": "rink"}] * 2),
-            patch("processor.job.cameras", return_value=set() if flat else {0, 1}),
+            patch("processor.job.cameras", return_value=(set(), set()) if flat else ({0, 1}, {0, 1})),
             patch("processor.replay_delivery.build_replay", side_effect=build),
             patch("vision.process", side_effect=scan),
             patch("reviewer.review", partial(review, transport=transport)),

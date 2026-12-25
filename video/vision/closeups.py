@@ -25,9 +25,8 @@ def layouts(proposal: Proposal) -> Layout:
         or not src.window
         or src.angle != "rink"
         or not src.panorama
-        or src.panorama[0] <= 1280
-        or src.panorama[1] % 2 != 0
-        or (src.width, src.height) != (1280, 640)
+        or src.panorama.size[0] <= 1280
+        or src.panorama.size[1] % 2 != 0
     ):
         return {}
     result: Layout = {}
@@ -46,15 +45,18 @@ def layouts(proposal: Proposal) -> Layout:
     return result
 
 
-def compose(native: Pixels, boxes: list[Box], targets: set[Box]) -> Pixels:
-    """Keep the full 2:1 view. A centered tick aligns each crop under its source."""
+def compose(native: Pixels, boxes: list[Box], targets: set[Box]) -> Pixels | None:
+    """Keep the full view. A centered tick aligns each crop under its source.
+
+    A review picture is at most 1280x720 and the strip takes 80 rows. A picture
+    higher than 2:1 is made narrower to leave them, and stands in the middle."""
     height, width = native.shape[:2]
-    wide = np.asarray(
-        cv.resize(native, (1280, 640), interpolation=cv.INTER_AREA), dtype=np.uint8
-    )
+    fit = min(1280 / width, 640 / height)
+    cols, rows = round(width * fit), round(height * fit)
+    margin = (1280 - cols) // 2
     result = None
     ordered = sorted(
-        (round((x + w / 2) * 1280 / width), (x, y, w, h)) for x, y, w, h in targets
+        (margin + round((x + w / 2) * cols / width), (x, y, w, h)) for x, y, w, h in targets
     )
     for i, (center, box) in enumerate(ordered):
         x, y, w, h = box
@@ -70,7 +72,7 @@ def compose(native: Pixels, boxes: list[Box], targets: set[Box]) -> Pixels:
         # Two players on the same vertical can look like a single target
         # from below the picture. Omit the detail if either could own it.
         if any(
-            abs((u + a / 2) - (x + w / 2)) < max(3 * width / 1280, 0.4 * max(a, w))
+            abs((u + a / 2) - (x + w / 2)) < max(3 * width / cols, 0.4 * max(a, w))
             for u, v, a, b in boxes
             if (u, v, a, b) != box
         ):
@@ -82,25 +84,29 @@ def compose(native: Pixels, boxes: list[Box], targets: set[Box]) -> Pixels:
             continue
         top, bottom = y + round(0.12 * h), y + round(0.535 * h)
         scale = min(72 / (bottom - top), 2 * room / w)
-        if scale <= 1280 / width or scale * (bottom - top) < 28:
+        if scale <= cols / width or scale * (bottom - top) < 28:
             continue
         pw, ph = 2 * int(w * scale / 2), round((bottom - top) * scale)
         if pw < 2:
             continue
         if result is None:
-            result = np.zeros((720, 1280, 3), np.uint8)
-            result[:640] = wide
+            result = np.zeros((rows + 80, 1280, 3), np.uint8)
+            result[:rows, margin : margin + cols] = cv.resize(
+                native, (cols, rows), interpolation=cv.INTER_AREA
+            )
         left = center - pw // 2
-        result[646 : 646 + ph, left : left + pw] = cv.resize(
+        result[rows + 6 : rows + 6 + ph, left : left + pw] = cv.resize(
             native[top:bottom, x : x + w],
             (pw, ph),
             interpolation=cv.INTER_AREA if scale < 1 else cv.INTER_LINEAR,
         )
-        result[641:645, center - 1 : center + 1] = 220
-    return wide if result is None else result
+        result[rows + 1 : rows + 5, center - 1 : center + 1] = 220
+    return result
 
 
-def stills(raw: Path, size: tuple[int, int], pts: list[int], layout: Layout) -> bool:
+def stills(
+    raw: Path, size: tuple[int, int], view: tuple[int, int], pts: list[int], layout: Layout
+) -> bool:
     """Consume one native I420 picture at a time. Do not retain the intermediate."""
     w, h = size
     stride = w * h * 3 // 2
@@ -112,7 +118,12 @@ def stills(raw: Path, size: tuple[int, int], pts: list[int], layout: Layout) -> 
             planar = np.frombuffer(film.read(stride), np.uint8).reshape(h * 3 // 2, w)
             picture = np.asarray(cv.cvtColor(planar, cv.COLOR_YUV2BGR_I420), dtype=np.uint8)
             frame = compose(picture, *layout.get(t, ([], set())))
-            used |= frame.shape[0] == 720
+            if frame is None:
+                frame = np.asarray(
+                    cv.resize(picture, view, interpolation=cv.INTER_AREA), dtype=np.uint8
+                )
+            else:
+                used = True
             if not cv.imwrite(
                 str(raw.parent / f"frame-{i}.jpg"), frame, [cv.IMWRITE_JPEG_QUALITY, 95]
             ):
