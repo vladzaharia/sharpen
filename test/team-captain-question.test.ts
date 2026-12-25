@@ -204,6 +204,55 @@ describe("a Captain's question", () => {
       expect(await questions(bench)).toHaveLength(10);
     }));
 
+  it("counts one form delivered twice against the three, also at the last place", () =>
+    run(async (bench) => {
+      for (let n = 1; n <= 2; n++) await ask(bench, { q: `Question ${n}` });
+      await bench.pressDirect(id("question"), "Hollander");
+      const open = bench.out.at(-1)?.form;
+      const given: Record<string, string> = {
+        q: "Question 3",
+        a: ANSWERS.join("\n"),
+        end: "game",
+      };
+      const { id: user, roles } = PEOPLE.Hollander;
+      const delivered = interaction({
+        type: 5,
+        channel_id: CHANNELS["ice-owls"],
+        data: {
+          custom_id: open?.custom_id,
+          components: open?.components.flatMap(({ type, component }) =>
+            component?.custom_id
+              ? [
+                  {
+                    type,
+                    component: {
+                      type: component.type,
+                      custom_id: component.custom_id,
+                      ...(component.type === 4
+                        ? { value: given[component.custom_id] }
+                        : { values: [given[component.custom_id] ?? ""] }),
+                    },
+                  },
+                ]
+              : [],
+          ),
+        },
+        member: {
+          user: { id: user, username: "Hollander" },
+          roles,
+          permissions: "0",
+        },
+      });
+      const first = await workshop().handle(delivered);
+      // The repeat is answered as the first was: not as a fourth one refused.
+      expect(await workshop().handle(delivered)).toEqual(first);
+      expect((await questions(bench)).map(({ text }) => text)).toEqual([
+        "Question 1",
+        "Question 2",
+        "Question 3",
+      ]);
+    }));
+
   it("closes once at puck drop, after a restart, and then refuses", () =>
     run(async (bench) => {
       await posted(bench);

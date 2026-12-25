@@ -22,6 +22,7 @@ import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
 import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
+import { press, row, sentence } from "../discord/parts";
 import { refuse, says } from "../discord/refusals";
 import type { NoticeRing, PostRing } from "../discord/rings";
 import {
@@ -2834,6 +2835,11 @@ function captainAlert<T>(
   });
 }
 
+/** The way on from an answered alert: the game's panel, which checks the seat again. */
+const manageRows = (gameId: string): MessageRows => [
+  row([press("manage", `tm:game:${gameId}:manage`)]),
+];
+
 /**
  * Use sheet or Keep ours on a Game sheet differs alert (`tm:alert:<ref>:use-sheet|keep-mine`): the mark follows the
  * sheet, or stays and is recorded as checked; either resolves the alert. Only the team's Captain or Alternate.
@@ -2879,7 +2885,7 @@ export const alertSheet: TeamHandler = (context) => {
             ? `${textEmoji("complete")} Mark kept`
             : `${textEmoji(done === "here" ? "roll_here" : "roll_noshow")} Marked ${done === "here" ? "here" : "no-show"}`,
           [],
-          [],
+          manageRows(gameId),
           [],
           GREY,
         ),
@@ -2909,14 +2915,13 @@ export const alertRetry: TeamHandler = (context) => {
           return privateReply(error.message, refusalRows(context.dm));
         throw error;
       }
+      // A sentence, not a heading: the words name a card and carry an emoji.
       return privateMessage(
-        richMessage(
-          `${textEmoji("sync")} Posting the Who's in card again`,
-          [],
-          [],
-          [],
-          GREY,
-        ),
+        sentence({
+          mark: "sync",
+          say: "Posting the Who's in card again",
+          buttons: [press("manage", `tm:game:${gameId}:manage`)],
+        }),
       );
     },
   );
