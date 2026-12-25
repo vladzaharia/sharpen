@@ -7,6 +7,7 @@ import {
   LINEUP_METHOD_LABEL,
   LINEUP_METHODS,
   MESSAGE_CHOICE,
+  FIELD_LABELS,
   SKATER_LINES,
 } from "../../../src/copy";
 import { LineupOptions } from "../../team/lineup-options";
@@ -124,6 +125,52 @@ export function TeamLineups({
               )}
             </li>
           ))}
+        {settings &&
+          (
+            [
+              ["max_skaters", FIELD_LABELS.maxSkaters, range(1, 40)],
+              ["max_goalies", FIELD_LABELS.maxGoalies, range(1, 4)],
+            ] as const
+          ).map(([key, label, of]) => {
+            const most = settings[key];
+            const own = data.messages?.overrides.includes(key);
+            return (
+              <li key={key} className="office-team__fact">
+                {editable ? (
+                  <SelectField
+                    label={label}
+                    value={own ? String(most) : ""}
+                    disabled={busy}
+                    options={[
+                      {
+                        value: "",
+                        label: own
+                          ? "Team default"
+                          : `Team default: ${most ?? "none"}`,
+                      },
+                      ...of.map((n) => ({
+                        value: String(n),
+                        label: String(n),
+                      })),
+                    ]}
+                    onValueChange={(next) => {
+                      if (next !== (own ? String(most) : ""))
+                        void act({
+                          action: "settings-team",
+                          patch: { [key]: next ? Number(next) : null },
+                          base: settings,
+                        });
+                    }}
+                  />
+                ) : (
+                  <>
+                    <span className="office-team__name">{label}</span>
+                    <span className="office-team__end">{most ?? "None"}</span>
+                  </>
+                )}
+              </li>
+            );
+          })}
       </ul>
     </div>
   );
