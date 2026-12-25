@@ -24,12 +24,13 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { Group, ListRow, RowList } from "../../../packages/ui/src";
-import { ruleTopicName } from "../../../src/copy";
+import { NEEDS_SIGNAL, ruleTopicName } from "../../../src/copy";
 import { ruleKey } from "../../../src/mobile/model";
 import type { RuleLink } from "../../../src/team/rules/catalogue";
 import type { RuleFacts } from "../../../src/team/rules/facts";
 import type { RuleTopic } from "../../../src/team/rules/seed/types";
 import { plural } from "../../apps/player/shared";
+import { needsSignal } from "../../shell/account/phone";
 import { markedParts, sentenceOf } from "./words";
 
 /** A rule as either app reads it. */
@@ -250,7 +251,14 @@ export function Books({ data }: { data: RuleBook }) {
               "rule",
             )}
             fact={<ExternalLink size={18} aria-hidden />}
-            open={<a href={book.url} target="_blank" rel="noreferrer" />}
+            open={
+              <a
+                href={book.url}
+                target="_blank"
+                rel="noreferrer"
+                onClick={needsSignal(NEEDS_SIGNAL)}
+              />
+            }
           />
         ))}
       </RowList>

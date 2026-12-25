@@ -1,0 +1,153 @@
+/* Referee signals: the empty sweater, its figure on a rule's page, and the list of all of them. */
+@layer screens {
+  .parts-signal {
+    --sig-accent: var(--blue);
+    overflow: visible;
+  }
+  .parts-signal :is(.sg-case, .sg-line) {
+    fill: none;
+    stroke-linejoin: round;
+  }
+  .parts-signal .sg-case {
+    stroke: var(--white);
+    stroke-width: 9;
+  }
+  .parts-signal .sg-line {
+    stroke: var(--black);
+    stroke-width: 4.6;
+  }
+  .parts-signal .sg-butt {
+    stroke-linecap: butt;
+  }
+  .parts-signal .sg-w {
+    fill: var(--white);
+  }
+  .parts-signal .sg-shade {
+    fill: color-mix(in srgb, var(--black) 10%, var(--white));
+  }
+  .parts-signal :is(.sg-k, .sg-in) {
+    fill: var(--black);
+  }
+  .parts-signal .sg-soft {
+    fill: color-mix(in srgb, var(--black) 75%, var(--white));
+  }
+  .parts-signal .sg-edge {
+    stroke: var(--black);
+    stroke-width: 2.2;
+    fill: color-mix(in srgb, var(--black) 75%, var(--white));
+  }
+  .parts-signal :is(.sg-trail, .sg-arrow) {
+    fill: var(--sig-accent);
+  }
+  .parts-signal .sg-arrow-case {
+    fill: var(--black);
+    stroke: var(--black);
+    stroke-width: 6;
+    stroke-linejoin: round;
+  }
+  .parts-signal :is(.sg-hit, .sg-hit-case) {
+    fill: none;
+    stroke: var(--black);
+    stroke-width: 9;
+    stroke-linecap: butt;
+  }
+  .parts-signal .sg-hit {
+    stroke: var(--sig-accent);
+    stroke-width: 5;
+  }
+  .parts-signal .sg-thing {
+    stroke: var(--white);
+    stroke-width: 2.4;
+    paint-order: stroke;
+  }
+  .parts-signal :is(.sg-post, .sg-mesh-case) {
+    fill: none;
+    stroke: var(--ice-red);
+    stroke-width: 6;
+    stroke-linejoin: round;
+  }
+  .parts-signal .sg-mesh-case {
+    fill: var(--white);
+  }
+  .parts-signal .sg-mesh {
+    fill: none;
+    stroke: color-mix(in srgb, var(--black) 45%, var(--white));
+    stroke-width: 1.6;
+  }
+  .parts-signal .sg-blue {
+    fill: var(--rink-blue);
+  }
+
+  .parts-signal__ice {
+    position: relative;
+    flex: 1 1 auto;
+    inline-size: 100%;
+    min-block-size: clamp(270px, 36dvh, 480px);
+    padding: 0;
+    border: 0;
+    background: var(--rink-floor);
+    color: var(--black);
+    cursor: pointer;
+    overflow: clip;
+    outline-offset: -8px;
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .parts-signal__ice::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 50%;
+    inset-block-end: -14%;
+    inline-size: 118%;
+    aspect-ratio: 3.1;
+    translate: -50% 0;
+    border: 7px solid color-mix(in srgb, var(--ice-red) 48%, var(--white));
+    border-radius: 50%;
+  }
+  .parts-signal__ice .parts-signal {
+    position: absolute;
+    inset-block-start: calc(var(--rise) * 0.5 + 10px);
+    inset-inline-start: 12px;
+    inline-size: calc(100% - 24px);
+    block-size: calc(100% - var(--rise) - 20px);
+  }
+  .parts-signal__cases {
+    align-self: start;
+    max-inline-size: calc(100% - var(--pad) - var(--pad-r));
+    margin: 14px var(--pad-r) 0 var(--pad);
+    flex-wrap: wrap;
+  }
+  .parts-signal__beside {
+    margin-block-start: 14px;
+  }
+  .parts-signal__beside > button {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    font: 850 var(--t-lead) / 1.08 var(--heading);
+    font-stretch: 84%;
+    text-align: start;
+  }
+  .parts-signal__beside .parts-signal {
+    box-sizing: content-box;
+    inline-size: 100px;
+    block-size: 94px;
+    padding: 9px 6px;
+    background: var(--rink-floor);
+    color: var(--black);
+    overflow: clip;
+    clip-path: polygon(0 9px, 100% 0, 100% calc(100% - 9px), 0 100%);
+  }
+  .parts-signal__beside .parts-signal__cases {
+    margin-inline: 0;
+  }
+}
