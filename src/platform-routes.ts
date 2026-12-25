@@ -390,6 +390,14 @@ export async function platformRoute(
       await jsonObject(request, 1024).catch(() => null),
     );
   }
+  if (request.method === "POST" && url.pathname === "/api/platform/gone") {
+    if (!(await validJsonWrite(request, env, session.csrf)))
+      return Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 });
+    const body = await jsonObject(request, 1024).catch(() => null);
+    return (await directory.platformGone(Number(body?.gen), session.id))
+      ? json({ ok: true })
+      : refused(APP_REFUSED.changed);
+  }
   const accountWrite = ACCOUNT.exec(url.pathname);
   if (request.method === "POST" && accountWrite?.[2] === "/remove") {
     if (!(await validJsonWrite(request, env, session.csrf)))

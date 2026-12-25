@@ -25,7 +25,7 @@ const SIDES = [
 const PLACES = ["/schedule", "/games", "/games/g1", "/hone"];
 // The sides' own reads. Notices are made of the player's own summary, `/api/player`.
 const OWN =
-  /\/api\/(player$|player\/(me|credits|action|home)|account|people\/blocks|profile)/;
+  /\/api\/(player$|player\/(me|credits|action|home|hone\/privacy)|account|people\/blocks|profile)/;
 
 const state = (page) =>
   page.evaluate(() => ({

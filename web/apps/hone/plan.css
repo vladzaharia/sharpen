@@ -496,6 +496,20 @@
     flex-wrap: wrap;
     gap: 8px;
   }
+  /* The sign stands as tall as the drawn ones beside it. */
+  .hone-plan .ui-actions-row__item > .hone-mark__plus {
+    justify-content: center;
+    margin-block: calc((22px - var(--mark) * (1 + 2 * var(--plus-room))) / 2);
+  }
+  .hone-plan__steps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--space) * 1.25);
+  }
+  .hone-plan__steps .hone-library__row:hover b {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   @media (min-width: 48em) {
     .hone-plan__shared > .hone-library__ice {
       --h: 150px;

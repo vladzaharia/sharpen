@@ -1,0 +1,57 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  /* A page to read: one measure, the parts told apart by their headings. */
+  .hone-privacy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--space) * 1.75);
+    max-inline-size: 38rem;
+    padding: var(--space) var(--pad-r)
+      calc(var(--nav, 0px) + var(--safe-bottom, 0px) + var(--space) * 2)
+      var(--pad);
+    overflow-wrap: anywhere;
+  }
+  .hone-privacy section {
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .hone-privacy h2 {
+    margin: 0;
+    font: 850 var(--t-title) / 1.05 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-privacy p {
+    margin: 0;
+    max-inline-size: 65ch;
+    line-height: 1.55;
+    text-wrap: pretty;
+  }
+}
+@layer features {
+  .hone-privacy-way {
+    display: grid;
+    justify-items: start;
+    min-block-size: 44px;
+  }
+  .hone-privacy-way__link {
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .hone-privacy-way__changed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) var(--space);
+  }
+  .hone-privacy-way__changed p {
+    margin: 0;
+    font-weight: 700;
+  }
+}

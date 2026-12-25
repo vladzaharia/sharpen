@@ -45,6 +45,8 @@ const server = async (id: string) =>
 const listing = (...pages: (string[] | Error)[]) => {
   let page = 0;
   outbound.mockImplementation(async (input) => {
+    if (String(input).endsWith("/applications/@me"))
+      return Response.json({ id: "100000000000000001" });
     if (!String(input).includes("/users/@me/guilds"))
       return new Response("{}", { status: 404 });
     const next = pages[Math.min(page++, pages.length - 1)];
@@ -223,8 +225,12 @@ describe("removal detection", () => {
     expect(await brand(A)).toBeUndefined();
     expect((await server(A))?.last_seen_gen).toBe(2);
     // A new name reaches it.
-    outbound.mockImplementation(async () =>
-      Response.json([{ id: A, name: "Renamed", icon: null }]),
+    outbound.mockImplementation(async (input) =>
+      Response.json(
+        String(input).endsWith("/applications/@me")
+          ? { id: "100000000000000001" }
+          : [{ id: A, name: "Renamed", icon: null }],
+      ),
     );
     await pass();
     expect((await brand(A))?.name).toBe("Renamed");
@@ -232,11 +238,15 @@ describe("removal detection", () => {
     listing([B]);
     await pass();
     listing([A, B]);
-    outbound.mockImplementation(async () =>
-      Response.json([
-        { id: A, name: "Renamed", icon: null },
-        { id: B, name: `Club ${B}`, icon: null },
-      ]),
+    outbound.mockImplementation(async (input) =>
+      Response.json(
+        String(input).endsWith("/applications/@me")
+          ? { id: "100000000000000001" }
+          : [
+              { id: A, name: "Renamed", icon: null },
+              { id: B, name: `Club ${B}`, icon: null },
+            ],
+      ),
     );
     await forget(A);
     await pass();
@@ -648,6 +658,7 @@ describe("a paused server", () => {
     bootstrapGuildDirectory: "platform: the directory's own pass",
     ensureBootstrapped: "platform: records the server's own id",
     forgetServer: "platform: the bot left",
+    platformGone: "platform: the directory's write",
     reportSummary: "platform: the directory's write",
     recordPlatformAction: "platform: the directory's write",
     recordOperatorAdmin: "platform: the directory's write",

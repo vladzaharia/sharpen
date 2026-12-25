@@ -9,7 +9,7 @@ import {
   Target,
   Timer,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import {
   Action,
   Actions,
@@ -20,8 +20,8 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
-import { MANAGE_FILM, REVIEWS } from "../../../../src/copy";
-import { development } from "../../../../src/team/coaching/development";
+import { paintProps } from "../../../../packages/ui/src/paint";
+import { MANAGE_FILM, NEXT_STEP, REVIEWS } from "../../../../src/copy";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
 import {
   exampleFor,
@@ -31,6 +31,7 @@ import {
   trainingPosition,
 } from "../../../../src/team/coaching/practice-reads";
 import { count } from "../../../../src/team/coaching/reads";
+import { stepCard } from "../../../../src/team/coaching/step-card";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { exercise } from "../../../../src/training/away/session";
@@ -56,6 +57,14 @@ import { useWide } from "../replay/use-wide";
 import { Rink } from "../review/band";
 import { coachingSetup } from "../training-choice";
 import { COACHING, DrillPlay, Frame } from "./frame";
+import {
+  PickAction,
+  StepActs,
+  StepDrills,
+  StepPicker,
+  StepTwin,
+  StepWords,
+} from "./step";
 import type { Props } from "./types";
 
 export type Selection = ReturnType<typeof sample> & {
@@ -557,7 +566,7 @@ export function Bare({
   );
 }
 
-/** Before the first film: a drill to start with. */
+/** Before the first film: a step to start with. */
 export function FirstDrill({
   props,
   goalie,
@@ -565,11 +574,11 @@ export function FirstDrill({
 }: Page & { props: Props; goalie: boolean }) {
   const { data, staff, go, busy, onBack } = props;
   const wide = useWide();
-  const path = development(
-    data.practice,
+  const [picking, setPicking] = useState(false);
+  const card = stepCard(
+    data,
     goalie ? "goalie" : trainingPosition(data, staff),
   );
-  const x = path && previewDrill(path.step.i, path.step);
   const onward = (
     <>
       <Action
@@ -594,7 +603,7 @@ export function FirstDrill({
     </>
   );
   const none = goalie ? "No goalie footage reviewed" : "No film of you yet";
-  if (!x || !path)
+  if (!card)
     return (
       <Bare
         {...page}
@@ -603,43 +612,53 @@ export function FirstDrill({
         action={<Actions>{onward}</Actions>}
       />
     );
-  const { step, skill } = path;
   const drills = (
-    <Drills skill={skill} current={step.i + step.detail} props={props} />
+    <div className="hl-side">
+      <StepDrills data={data} card={card} go={go} />
+      <div className="hf-rows">
+        <Row onPress={() => go("development")}>Skill plan</Row>
+      </div>
+    </div>
   );
   return (
     <Frame
       root={page.root}
       head={COACHING}
-      name="Start with a drill"
-      fact={`${x.minutes} min`}
+      name={NEXT_STEP}
+      fact={<small>{none}</small>}
       busy={busy}
       onBack={onBack}
+      below={
+        !wide && (
+          <div {...paintProps("black")} className="hl-ground">
+            {drills}
+          </div>
+        )
+      }
     >
       {page.choices}
-      <DrillPlay key={step.i + step.detail} x={x} />
-      <div className="hl-ask">
-        <span className="hf-meta">{none}</span>
-        <Poster lines={broken(x.pair.show.title)} cap={wide ? 0.05 : 0.09} />
+      <div className="hone-step" key={card.step.id}>
+        <StepTwin card={card} go={go} />
+        <StepWords card={card} cap={wide ? 0.08 : 0.105} />
+        <StepActs card={card} go={go} busy={busy} />
       </div>
       <Foot>
-        <div className="hl-stand">
-          <StartDrill i={step.i} detail={step.detail} props={props} />
-          <Actions>{onward}</Actions>
-        </div>
+        <Actions>
+          <PickAction busy={busy} onClick={() => setPicking(true)} />
+          {onward}
+        </Actions>
       </Foot>
-      {wide ? (
+      {wide && (
         <Touches
           beside
           of="hone.coaching:first"
-          title={skill.title}
+          title={card.step.name}
           paint={plusPaint}
         >
-          <div className="hl-side">{drills}</div>
+          {drills}
         </Touches>
-      ) : (
-        drills
       )}
+      {picking && <StepPicker {...props} onClose={() => setPicking(false)} />}
     </Frame>
   );
 }
