@@ -23,6 +23,9 @@ export const states: States = {
       No games yet
     </Empty>
   ),
+  "Failed page": () => (
+    <Failure poster error="Couldn’t load the hollows" retry={nothing} />
+  ),
   "Failure above content": () => (
     <>
       <Failure

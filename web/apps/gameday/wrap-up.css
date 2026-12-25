@@ -185,6 +185,63 @@
   .rally-wrap-up__goals small {
     display: none;
   }
+  /* Who scored: the goals over the plates, one place for each. */
+  .rally-wrap-up__strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-wrap-up__strip button {
+    --plate: 2.375rem;
+    display: grid;
+    place-items: center;
+    padding: 4px;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    border: 0;
+    border-block-end: 3px solid transparent;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .rally-wrap-up__strip button[aria-current] {
+    border-block-end-color: var(--accent);
+  }
+  /* A named goal and a chosen player light up alike. */
+  .rally-wrap-up__strip .ui-plate:not([data-state="open"]),
+  .rally-wrap-up__strip
+    ~ .rally-wrap-up__picks
+    [aria-pressed="true"]
+    .ui-plate {
+    --plate-face: var(--snow);
+    --plate-ink: var(--ground);
+  }
+  /* By number, in columns: the last row stands under the first. */
+  .rally-wrap-up__strip ~ .rally-wrap-up__picks .ui-board__places {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
+  }
+  .rally-wrap-up__strip ~ .rally-wrap-up__picks .ui-board__places > * {
+    min-inline-size: 0;
+  }
+  .rally-wrap-up__strip ~ .rally-wrap-up__picks .ui-board__name {
+    overflow-wrap: anywhere;
+  }
+  .rally-wrap-up__strip-nobody {
+    inline-size: 100%;
+    margin-block-start: 14px;
+  }
+  .rally-wrap-up__strip-nobody[aria-pressed="true"] {
+    border-color: currentcolor;
+  }
+  .rally-wrap-up__strip-refused {
+    flex: 1 0 100%;
+    margin: 0;
+    font-weight: 700;
+  }
   /* The rows stand on the block itself. */
   .rally-wrap-up__penalties .player-panel {
     background: none;

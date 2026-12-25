@@ -6,13 +6,9 @@ import { COMPONENTS_V2, messageSize, webUrl } from "../src/discord-layout";
 import { jerseyEmoji } from "../src/emojis";
 import type { Interaction, Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
-import {
-  type CardGame,
-  calledOffCard,
-  cardMessage,
-  GAME_SQL,
-} from "../src/team/card";
+import { type CardGame, cardMessage, GAME_SQL } from "../src/team/card";
 import { parseTeamId } from "../src/team/discord";
+import { calledOffTicket } from "../src/team/ticket/changed";
 import { finalTicket } from "../src/team/ticket/final";
 import { expectRich } from "./discord-expect";
 import {
@@ -198,7 +194,7 @@ const card = () =>
     const game = sql.exec<CardGame>(`${GAME_SQL} WHERE games.id='g1'`).one();
     const core = { storage };
     if (game.status === "cancelled" || game.status === "postponed")
-      return calledOffCard(core, game);
+      return calledOffTicket(core, game);
     if (game.status === "final") {
       const finished = finalTicket(core, game);
       if (!finished) throw new Error("Expected a finished game card");
@@ -212,7 +208,10 @@ async function entry() {
   expect(messageViolations(message)).toEqual([]);
   expectRich({
     ...message,
-    components: message.components?.filter((part) => part.type === 17),
+    // A called-off ticket stands in the message without a box.
+    components: message.components?.some((part) => part.type === 17)
+      ? message.components.filter((part) => part.type === 17)
+      : message.components,
   });
   const { controls } = partsOf(message);
   const button = controls.find((c) => c.label === extrasLabel);

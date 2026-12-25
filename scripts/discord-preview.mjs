@@ -217,6 +217,8 @@ function builtScenes() {
     "vitest",
     "run",
     "test/discord-scenes",
+    "--mode=preview",
+    "--testTimeout=60000",
     "--reporter=default",
     "--reporter=./scripts/scene-reporter.mjs",
   ]);

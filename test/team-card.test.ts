@@ -773,8 +773,8 @@ describe("the card", () => {
     });
     expect(JSON.stringify(card)).toContain("Cancelled");
     expect(JSON.stringify(card)).not.toContain(`tm:game:${id}:in`);
-    // Only My games: the profile control belongs to My games alone.
-    expect(JSON.stringify(card)).toContain("My games");
+    // Only the calendar: the profile control belongs to My games alone.
+    expect(JSON.stringify(card)).toContain("tm:me:-:calendar");
     expect(JSON.stringify(card)).not.toContain("profile:activity");
   });
 });
@@ -851,7 +851,7 @@ describe("a card's picture", () => {
     expect(text(card)).not.toContain('"accessory":{"type":11');
   });
 
-  it("is not on a cancelled game's card", async () => {
+  it("says so on a cancelled game's card", async () => {
     await seed();
     const id = await game(nowSeconds() + DAY);
     await plan();
@@ -860,9 +860,6 @@ describe("a card's picture", () => {
     });
     const card = await rendered();
     expect(text(card)).toContain("Cancelled");
-    expect(card?.pictures).toBeUndefined();
-    expect((card?.components ?? []).some((part) => part.type === 12)).toBe(
-      false,
-    );
+    expect(card?.pictures).toMatchObject([{ face: "cancelled" }]);
   });
 });

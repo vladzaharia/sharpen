@@ -9,6 +9,7 @@ import {
   Pencil,
   Shield,
   ShieldAlert,
+  Siren,
   Tally5,
   Trophy,
   Users,
@@ -70,7 +71,9 @@ import {
 import { against, firstName, isPractice, markLetter } from "./day/words";
 import { useDuties } from "./duties";
 import type { ScreenProps } from "./frame";
+import { GoalsBody } from "./goals";
 import type { DayGame } from "./jobs";
+import { goalsToName } from "./night-goals";
 import {
   effectiveMvp,
   type MvpPayload,
@@ -86,7 +89,7 @@ import { Players, RollMarks } from "./roll";
 import styles from "./wrap-up.css?url";
 
 type Ended = "REG" | "OT" | "SO";
-type Job = "result" | "mvp" | "roll" | "penalties" | "final";
+type Job = "result" | "goals" | "mvp" | "roll" | "penalties" | "final";
 const ENDED = [
   { value: "REG", label: "Regulation" },
   { value: "OT", label: "Overtime" },
@@ -617,6 +620,7 @@ function FinalBody({
 export function WrapUp(props: ScreenProps) {
   const { game, guild, ops, send, online, time } = props;
   const roll = useAttendance(props);
+  const colors = useKit(props);
   /** The number a new penalty was started from, or none yet. */
   const [adding, setAdding] = useState<string | null>(null);
   const [passed, setPassed] = useState<Set<Job>>(new Set());
@@ -629,8 +633,14 @@ export function WrapUp(props: ScreenProps) {
     ["here", "late"].includes(roll.statusOf(id) ?? ""),
   ).length;
   const came = `${here} of ${roll.ids.length} ${practice ? "came" : "played"}`;
+  const decidedIn = queued?.decidedIn ?? saved?.decidedIn;
+  const goals = score ? goalsToName(score, decidedIn) : 0;
+  // Our goals, said here until the league says them. Without one of ours there is nothing to say.
+  const naming = may && !!game.nightGoals?.open && goals > 0;
+  const named = game.goalRows?.length ?? 0;
   const done: Record<Job, boolean> = {
     result: Boolean(score) || !may,
+    goals: !naming || named >= goals || passed.has("goals"),
     mvp: Boolean(mvp) || passed.has("mvp"),
     roll: roll.confirmed || !roll.ids.length,
     penalties: true,
@@ -638,15 +648,25 @@ export function WrapUp(props: ScreenProps) {
   };
   const jobs: Job[] = practice
     ? ["roll", "final"]
-    : ["result", "roll", "mvp", "penalties", "final"];
+    : [
+        "result",
+        ...(naming || (score && named > 0) ? ["goals" as const] : []),
+        "roll",
+        "mvp",
+        "penalties",
+        "final",
+      ];
   const first = (after: Set<Job>, just?: Job) =>
     jobs.find((job) => job !== just && !done[job] && !after.has(job)) ??
     "final";
   const [open, setOpen] = useState<Job | null>(() => first(passed));
+  // A saved score brings its goals with it, so what comes next is asked of the page as it is then.
+  const latest = useRef(first);
+  latest.current = first;
   const go = (job: Job) => {
     const after = new Set(passed).add(job);
     setPassed(after);
-    setOpen(first(after, job));
+    setOpen(latest.current(after, job));
   };
   // The same marks stand here, but nobody arrives any more.
   useTourPlan("rallyRoll", { steps: [] });
@@ -701,6 +721,13 @@ export function WrapUp(props: ScreenProps) {
         fact: playedOn(game),
       }),
     },
+    goals: {
+      paint: "steel",
+      Icon: Siren,
+      name: "Goals",
+      fact: naming && named < goals ? `${named} of ${goals}` : named,
+      opened: lineOf(props, { name: "Goals", fact: facts || undefined }),
+    },
     mvp: {
       paint: team,
       Icon: Trophy,
@@ -751,6 +778,18 @@ export function WrapUp(props: ScreenProps) {
           <Quiet props={props} />
         </>
       ),
+    goals: () => (
+      <GoalsBody
+        props={props}
+        score={score}
+        decidedIn={decidedIn}
+        naming={naming}
+        colors={colors}
+        onDone={() => go("goals")}
+      >
+        <Quiet props={props} />
+      </GoalsBody>
+    ),
     mvp: () => (
       <MvpBody
         props={props}

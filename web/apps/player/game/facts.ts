@@ -6,7 +6,7 @@ import { scoreOf } from "../next/words";
 import { dateShort, opponentTeam, ownTeam } from "../shared";
 import type { Facts } from "./cards";
 import { beyond, numeralOf } from "./final";
-import { goalSteps } from "./goals";
+import { goalSteps, isNamed } from "./goals";
 import { isWhole } from "./lead";
 import { useView } from "./view";
 
@@ -52,7 +52,11 @@ export function factsOf(
     decidedIn: beyond(game.result?.decidedIn),
     steps,
     scorers: [
-      ...new Set(all.flatMap(({ ours }) => (ours ? [ours.scorer] : []))),
+      ...new Set(
+        all.flatMap(({ ours }) =>
+          ours && isNamed(ours.scorer) ? [ours.scorer] : [],
+        ),
+      ),
     ],
     me: {
       first: me?.name?.split(" ")[0],

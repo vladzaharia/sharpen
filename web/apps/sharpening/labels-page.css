@@ -412,9 +412,9 @@
     padding-inline: 10px;
     white-space: nowrap;
   }
-  /* Height and copies stand with the buttons, in reach on a short sheet. */
+  /* Height and copies scroll with the label, so the foot covers nothing of it. */
   .grind-labels-page__print {
-    margin-block-end: 12px;
+    margin-block-start: 18px;
   }
   .grind-labels-page__design > :first-child {
     grid-column: 1 / -1;

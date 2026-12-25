@@ -14,9 +14,9 @@ import { useWorkspace } from "../../workspace";
 import { gameQuery, type PlayerMe } from "./api";
 import { iceColors } from "./game/card-parts";
 import { beyond } from "./game/final";
-import { clothOf } from "./game/flow";
+import { clothOf, Periods } from "./game/flow";
 import flow from "./game/flow.css?url";
-import { type GoalStep, goalSteps } from "./game/goals";
+import { type GoalStep, goalSteps, isTimed } from "./game/goals";
 import { isWhole, leadOf } from "./game/lead";
 import { GameDetailsLink } from "./game-link";
 import { scoreOf } from "./next/words";
@@ -104,15 +104,7 @@ function Strip({ steps, game }: { steps: GoalStep[]; game: SeasonGame }) {
       }
     >
       <div className="stride-flow__ice">
-        {["1st", "2nd", "3rd"].map((period, third) => (
-          <span
-            key={period}
-            className="stride-flow__period"
-            style={{ "--x": (88 / 3) * third } as CSSProperties}
-          >
-            {period}
-          </span>
-        ))}
+        {isTimed(steps) && <Periods />}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <path className="stride-flow__lead" d={area} />
           <path

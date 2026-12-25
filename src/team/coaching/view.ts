@@ -12,6 +12,7 @@ import { lineupSettings } from "../smartmatch/method";
 import { type DraftRoster, draftLabels } from "../smartmatch/reasons";
 import { type GameLine, gameLines } from "../stats";
 import { fixtureHome, opponentMark, teamMarks } from "../team-marks";
+import { type ClipCue, clipSends } from "./clip-sends";
 import { type Evidence, reviewEvidence } from "./evidence";
 import { type FilmSide, filmSides } from "./film-sides";
 import { iceReviewSql } from "./ice-sql";
@@ -65,6 +66,10 @@ export type Recap = Review & {
   official: GameLine | null;
 };
 export type HoneData = {
+  /** Clips sent to this viewer. */
+  cues?: ClipCue[];
+  /** For a Captain or Alternate: "player.clip" for every clip already sent. */
+  sent?: string[];
   eventAction?: { game: string; section: "video" | "camera" };
   learning?: Learning;
   studyKits?: StudyKits[];
@@ -403,6 +408,7 @@ export function honeView(
     if (a.personId) data.filmSides = filmSides(sql, a);
     data.evidence = report;
     data.reviews = reviews;
+    if (report) Object.assign(data, clipSends(sql, a, report));
     if (!a.review) {
       if (
         a.staff &&

@@ -410,17 +410,6 @@ export const calledOffStatus = (game: Pick<CardGame, "status">) =>
     ? "Postponed"
     : `${textEmoji("game_cancelled")} Cancelled`;
 
-/** A called-off game has no game answers. Its team events can still be on. */
-export function calledOffCard(core: Core, game: CardGame): Message {
-  return richMessage(
-    gameName(game),
-    [`${calledOffStatus(game)} · <t:${game.starts_at}:F>`],
-    [myGamesRow(), ...gameExtrasRows(core, game.id)],
-    [],
-    GREY,
-  );
-}
-
 /** The Who's in card (design 8.5), open before the game and without answer buttons once it starts. */
 export function cardMessage(
   core: Core,

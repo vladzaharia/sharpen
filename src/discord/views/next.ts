@@ -48,6 +48,7 @@ import {
   spotsKey,
 } from "../../team/game-discord";
 import { clashWith } from "../../team/my-games";
+import { leagueOnly } from "../../team/night-goals";
 import { withSharpening } from "../../team/offer-discord";
 import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
 import { resultGame, scoreWords } from "../../team/result";
@@ -381,10 +382,10 @@ function played(context: TeamContext, mine: Seat, game: CardGame) {
   const result = resultGame(sql, game.id);
   const score = result && scoreWords(result);
   const goals =
-    gameStats(sql, game.id).skaters.find(
+    gameStats(leagueOnly(sql), game.id).skaters.find(
       (one) => one.personId === mine.personId,
     )?.g ?? 0;
-  const season = myStats(sql, mine.personId, {
+  const season = myStats(leagueOnly(sql), mine.personId, {
     teamId: game.team_id,
     seasonId: currentSeason(sql, game.team_id),
   });

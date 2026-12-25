@@ -13,7 +13,7 @@ import {
   UserPlus,
   UserRoundX,
 } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import {
   Action,
   ListRow,
@@ -229,6 +229,7 @@ export function BlockButton({
   onBlocked,
   onUndone,
   more,
+  also,
 }: {
   guild: string;
   target: BlockSource;
@@ -238,6 +239,8 @@ export function BlockButton({
   onUndone?: () => void;
   /** In an actions row, behind "More". */
   more?: boolean;
+  /** Further items of that menu. */
+  also?: ReactNode;
 }) {
   const [selection, choose] = useState<Selection>();
   const client = useQueryClient();
@@ -262,6 +265,7 @@ export function BlockButton({
           label="More"
           trigger={<Action sign={<Ellipsis aria-hidden />}>More</Action>}
         >
+          {also}
           <MenuItem destructive onClick={ask}>
             <UserRoundX aria-hidden />
             {label}

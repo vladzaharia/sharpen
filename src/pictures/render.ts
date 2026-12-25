@@ -11,6 +11,7 @@ import { clip } from "./faces/clip";
 import { final } from "./faces/final";
 import { moved } from "./faces/moved";
 import { filled, hole, room, started, time } from "./faces/night";
+import { cancelled, postponed } from "./faces/off";
 import { season } from "./faces/season";
 import { pair, rack, ring, swap } from "./faces/sharpening";
 import { sweaterBack } from "./faces/sweater";
@@ -165,6 +166,10 @@ function drawn(
       );
     case "moved":
       return moved(game, spec.alt);
+    case "cancelled":
+      return cancelled(game, spec.alt);
+    case "postponed":
+      return postponed(game, spec.alt);
     case "announced":
       return announced(game, spec.alt);
     case "time":
