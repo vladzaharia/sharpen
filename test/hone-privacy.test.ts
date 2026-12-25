@@ -127,6 +127,63 @@ describe("the Hone+ privacy addendum", () => {
     expect(await rows()).toEqual([]);
   });
 
+  const recording = () =>
+    db((sql) =>
+      sql.exec(
+        "INSERT INTO hone_scrimmages(team_id,local_date,report) VALUES('t','2026-01-02',?)",
+        JSON.stringify({
+          date: "2026-01-02",
+          startsAt: 1,
+          endsAt: 2,
+          skaters: [],
+          video: {
+            follow: { id: "follow", start: 0 },
+            rink: { id: "rink", start: 0 },
+          },
+        }),
+      ),
+    );
+  const review = (coverage: object | null, state = "complete") =>
+    db((sql) =>
+      sql.exec(
+        `INSERT INTO hone_jobs(id,team_id,fixture,level,kind,owner,state,created,updated,starts_at,
+          home_ref,away_ref,home_name,away_name,request,quote,coverage)
+         VALUES('j','t','f','own','game','o',?,0,0,0,'h','a','Blues','Reds','{}','{}',?)`,
+        state,
+        coverage && JSON.stringify(coverage),
+      ),
+    );
+
+  it.each([
+    ["a scrimmage recording", recording],
+    ["a game replay", () => review({ replay: { parts: 1, mapped: true } })],
+  ])("lets a team without Hone+ read while it keeps %s", async (_, film) => {
+    const { read, call } = await setup({ plus: false });
+    await refused(await call(player));
+    await film();
+    expect((await read()).seen).toBeNull();
+    await db((sql) => sql.exec("UPDATE teams SET archived_at=1"));
+    expect((await call(player, { version: 1 })).status).toBe(200);
+  });
+
+  it("does not count a review with no film, a withdrawn one or an archived team", async () => {
+    const { call, rows } = await setup({ plus: false });
+    await review(null);
+    await refused(await call(player));
+    await db((sql) =>
+      sql.exec(
+        `UPDATE hone_jobs SET state='withdrawn', coverage='{"replay":{"parts":1,"mapped":true}}'`,
+      ),
+    );
+    await refused(await call(player));
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=1");
+      sql.exec("UPDATE teams SET archived_at=1");
+    });
+    await refused(await call(player));
+    expect(await rows()).toEqual([]);
+  });
+
   it("refuses someone on no team, another server and a signed-out caller", async () => {
     const { call, as, rows } = await setup({ plus: true });
     for (const reply of [

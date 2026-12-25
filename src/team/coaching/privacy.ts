@@ -3,6 +3,7 @@ import { coachingSeat } from "../gameday";
 import type { Who } from "../games";
 import { personOf } from "../positions";
 import { lineupSettings } from "../smartmatch/method";
+import { hasRecording, withdrawnFilm } from "./storage";
 
 /** The Hone+ addendum to the privacy policy. Only a team with Hone+ is sent it; a new text takes a new version. */
 export const HONE_PRIVACY = {
@@ -41,9 +42,25 @@ export const HONE_PRIVACY = {
   ],
 };
 
+/** A scrimmage's recording, a game's replay or a cut of film that has not run out. */
+function keepsFilm(sql: Pick<SqlStorage, "exec">, team: string) {
+  return !!sql
+    .exec(
+      `SELECT 1 FROM hone_scrimmages s WHERE s.team_id=?1 AND ${hasRecording("s")}
+       UNION ALL SELECT 1 FROM hone_jobs j WHERE j.team_id=?1 AND NOT ${withdrawnFilm("j")}
+         AND (EXISTS (SELECT 1 FROM hone_clips c WHERE c.job=j.id AND c.expires>?2)
+           OR (j.level='own' AND CASE WHEN json_valid(j.coverage)
+             THEN json_type(j.coverage,'$.replay.parts')='integer' ELSE 0 END))
+       LIMIT 1`,
+      team,
+      Math.floor(Date.now() / 1000),
+    )
+    .toArray().length;
+}
+
 /**
- * Who may read the addendum: a person of a team with Hone+. Anyone else is refused as by any other
- * read, so the refusal says nothing of the text.
+ * Who may read the addendum: a person of a team with Hone+, or of one whose film is still kept.
+ * Anyone else is refused as by any other read, so the refusal says nothing of the text.
  */
 export function privacyReader(
   sql: Pick<SqlStorage, "exec">,
@@ -51,15 +68,18 @@ export function privacyReader(
   surface: "player" | "gameday",
 ) {
   const person = personOf(sql, who.actorId);
-  const plus = sql
-    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+  const may = sql
+    .exec<{ id: string; archived_at: number | null }>(
+      "SELECT id, archived_at FROM teams",
+    )
     .toArray()
     .some(
-      ({ id }) =>
+      ({ id, archived_at }) =>
         (surface === "gameday" ? coachingSeat(who, id) : who.rank(id)) &&
-        lineupSettings(sql, id).honePlusEnabled,
+        ((archived_at === null && lineupSettings(sql, id).honePlusEnabled) ||
+          keepsFilm(sql, id)),
     );
-  if (!person || !plus) throw new InputError("Team unavailable.");
+  if (!person || !may) throw new InputError("Team unavailable.");
   return person;
 }
 
