@@ -149,3 +149,53 @@ export const counted = (page, name, count) =>
     .filter({ has: page.getByRole("heading", { name, exact: true }) })
     .getByText(String(count), { exact: true })
     .waitFor();
+
+/** One set's tile in the running workout.
+ * @param {import("playwright").Page} page @param {number} set @param {string} title */
+export const setTile = (page, set, title) =>
+  page
+    .locator(".hone-workout__tiles button")
+    .and(
+      page.getByRole("button", { name: new RegExp(`^Set ${set} · ${title}`) }),
+    );
+
+/** Marks the set that is on as done, having read that it is the one named.
+ * @param {import("playwright").Page} page @param {number} set @param {string} title */
+export async function setDone(page, set, title) {
+  await setTile(page, set, title)
+    .and(page.locator('[aria-current="step"]'))
+    .waitFor();
+  await page.getByRole("button", { name: "Set done", exact: true }).click();
+}
+
+/** One of the actions that stand behind the running workout's More.
+ * @param {import("playwright").Page} page @param {string} name */
+export async function inMore(page, name) {
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page
+    .locator(".hone-workout__more")
+    .getByRole("button", { name, exact: true })
+    .click();
+}
+
+/** Waits for the keyboard to stand on the button that says this.
+ * @param {import("playwright").Page} page @param {string} name */
+export const focusOn = (page, name) =>
+  page.waitForFunction(
+    (said) => document.activeElement?.textContent?.trim() === said,
+    name,
+  );
+
+/** Puts one exercise into the workout from its picker: a sheet, or the side of a wide screen.
+ * @param {import("playwright").Page} page @param {string} title */
+export async function addExercise(page, title) {
+  await page.getByRole("button", { name: "Add exercise", exact: true }).click();
+  const picker = page
+    .getByRole("dialog", { name: "Add exercise", exact: true })
+    .or(page.getByRole("region", { name: "Add exercise", exact: true }));
+  await picker.getByRole("searchbox").fill(title);
+  await picker
+    .getByRole("button", { name: `Add ${title}`, exact: true })
+    .click();
+  await picker.waitFor({ state: "detached" });
+}
