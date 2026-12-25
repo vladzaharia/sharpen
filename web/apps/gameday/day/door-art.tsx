@@ -30,8 +30,11 @@ const locker = (
 /** No teams: a sweater without a crest on the hook. */
 const sweater = (
   <>
-    <path className="rally-day__ink" d="M44 -286H2400v16H44z" />
-    <path className="rally-day__mark" d="M336 -270v18q0 12 12 12" />
+    <path className="rally-day__ink" d="M24 -286H366v16H24z" />
+    <path
+      className="rally-day__mark"
+      d="M62 -270v18q0 12 12 12M310 -270v18q0 12 12 12"
+    />
     <path
       className="rally-day__hook"
       d="M186 -270v20q0 10 -10 12l-46 22M186 -240l56 24"

@@ -568,9 +568,12 @@
     .rally-day [data-job="gate"] .ui-strip__press {
       margin-block-start: calc(var(--rise) * 0.4 - 8px);
     }
-    .rally-day__word,
-    .rally-day .rally-day__word + .facts-row {
+    .rally-day__word {
       padding-inline-end: 46%;
+    }
+    /* With a pane open beside it the facts take the whole width. */
+    .rally-day .rally-day__word + .facts-row {
+      padding-inline-end: clamp(0px, 100% - 30rem, 46%);
     }
     /* Beside the word there is room for it: the whole height over the floor. */
     .rally-day__call {
