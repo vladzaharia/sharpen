@@ -1,10 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import {
-  CalendarClock,
-  CalendarDays,
-  CalendarPlus,
-  ChartColumn,
-} from "lucide-react";
+import { CalendarClock, CalendarDays } from "lucide-react";
 import {
   Actions,
   Button,
@@ -167,14 +162,6 @@ export function SessionTask({
           <Way to={grindPaths.sessions} search={kept} sign={CalendarDays}>
             Sessions
           </Way>
-          <Way to={grindPaths.reports} search={kept} sign={ChartColumn}>
-            Reports
-          </Way>
-          {scheduler && (
-            <Way to={grindPaths.schedule} search={kept} sign={CalendarPlus}>
-              Schedule
-            </Way>
-          )}
         </Actions>
       </div>
     </Task>

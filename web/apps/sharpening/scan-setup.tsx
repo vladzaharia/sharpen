@@ -197,7 +197,10 @@ export function Scanner() {
   );
 }
 
-const MAIN = buttonClass({ variant: "primary", size: "big", wide: true });
+const MAIN = buttonClass(
+  { variant: "primary", size: "big", wide: true },
+  "grind-bench__done",
+);
 
 function LoadingBench({ name = "Session" }: { name?: string }) {
   return (
@@ -232,7 +235,7 @@ function FailedBench({
   return (
     <BenchState name={name}>
       {said && <Fault said={said} />}
-      <Bare lines={["Not loaded"]}>
+      <Bare lines={["Couldn’t load the bench"]}>
         {denied && signIn ? (
           <a className={MAIN} href={signIn}>
             Sign in
@@ -370,7 +373,7 @@ function NoSession({
               </Way>
             )}
             <Way to={grindPaths.history} search={kept} sign={History}>
-              Past sessions
+              Sessions
             </Way>
           </Glove>
         </Bare>

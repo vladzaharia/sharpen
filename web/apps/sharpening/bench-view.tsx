@@ -202,7 +202,10 @@ export function BenchView({
         now: readAt,
         canWork,
         fault: error ? (
-          <Fault said="Not loaded" fix={<Retry onClick={retry} />} />
+          <Fault
+            said="Couldn’t load the bench"
+            fix={<Retry onClick={retry} />}
+          />
         ) : !canWork ? (
           <Fault said="This session is closed" />
         ) : undefined,
@@ -352,7 +355,10 @@ export function BenchView({
           }
           stop={
             error
-              ? { said: "Not loaded", fix: { label: "Retry", run: retry } }
+              ? {
+                  said: "Couldn’t load this pair",
+                  fix: { label: "Try again", run: retry },
+                }
               : canWork
                 ? undefined
                 : { said: "This session is closed" }

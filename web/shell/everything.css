@@ -152,6 +152,11 @@
   .shell-everything__first {
     margin-block-end: 4px;
   }
+  @media (min-width: 48em) {
+    .shell-everything__first[data-once] {
+      display: none;
+    }
+  }
   .shell-everything[data-view="pane"] .shell-everything__name {
     color: var(--frost);
     font-weight: 500;

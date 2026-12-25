@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeftRight,
@@ -23,13 +23,13 @@ import {
 import {
   Action,
   Actions,
+  Badge,
   Button,
   Clock,
   ConfirmDialog,
   IconButton,
   Menu,
   MenuItem,
-  MenuLink,
   Plate,
   Poster,
   toast,
@@ -43,24 +43,21 @@ import {
   NOT_ON_OFFER,
   PASSES,
   PASSES_PER_BLADE,
-  SESSION_POSTS,
   WALK_IN,
 } from "../../../../src/copy";
-import { officeAccess } from "../../../../src/core/office";
 import { reservationArrival } from "../../../../src/session-state";
 import { DEFAULT_SETTINGS } from "../../../../src/settings";
 import { ringCycles } from "../../../../src/sharpening/work";
 import {
   ApiError,
-  appHref,
+  dashboardQuery,
   type EventRoster,
-  embedded,
   type Hollow,
   type ProfileContext,
   workspaceKey,
 } from "../../../client";
 import { grindPaths, routePaths } from "../../../routes";
-import { HollowConfirmation, WorkStyles } from "../../../sharpening";
+import { WorkStyles } from "../../../sharpening";
 import { Task } from "../../../shell/side";
 import { useWrite } from "../../../use-write";
 import { scopedSearch, signInUrl, useWorkspace } from "../../../workspace";
@@ -81,11 +78,12 @@ import {
   type Waiting,
 } from "../jobs";
 import { useWorkProfile } from "../player-query";
-import { shelf } from "../stock";
+import { life, shelf } from "../stock";
 import { Blade, inches, isFire } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
 import { Jot } from "./jot";
 import { Ring } from "./ring";
+import { ShortRing } from "./short-ring";
 import { Fault } from "./state";
 
 const changes = (pair: Waiting) => Boolean(pair.hollow_change);
@@ -174,8 +172,7 @@ export function PairBody({
   pair: Waiting;
 }) {
   const bench = useBenchState();
-  const scope = useWorkspace();
-  const { guild } = scope;
+  const { guild } = useWorkspace();
   const navigate = useNavigate();
   const player = pair.user_id;
   const work = useWorkProfile(guild, player, event, pair.booked);
@@ -190,7 +187,7 @@ export function PairBody({
   const [saved, setSaved] = useState(false);
   const [opened] = useState(() => {
     const found = draftFor(bench.drafts.get(player), pair.hollow_id);
-    // A stale draft stays until Retry, so coming back still says it changed.
+    // A stale draft stays until Try again, so coming back still says it changed.
     if (!found.changed) bench.drafts.set(player, found.draft);
     return found;
   });
@@ -240,7 +237,9 @@ export function PairBody({
   const valid =
     Number.isInteger(passes) && passes >= least && passes <= MOST_PASSES;
   const ring = context?.equipment?.rings?.find(({ id }) => id === hollow);
-  const left = ring && ring.remaining - ringCycles(passes || 0);
+  const needed = ringCycles(passes || 0);
+  const left = ring && ring.remaining - needed;
+  const short = !!ring && (ring.remaining <= 0 || ring.remaining < needed);
 
   const fresh = context && snapshotOf(context);
   const ringChanged =
@@ -284,7 +283,7 @@ export function PairBody({
     void work.profile.refetch();
   };
   const trouble: Trouble | undefined = unconfirmed
-    ? { said: "Not saved" }
+    ? { said: "Couldn’t save" }
     : denied
       ? {
           said: "Sharpening access required",
@@ -300,7 +299,10 @@ export function PairBody({
       : context && pair.booked && !booking
         ? { said: "This reservation is no longer available" }
         : stale || work.changed || (context && !work.confirmed)
-          ? { said: "This reservation changed", fix: again("Retry", reread) }
+          ? {
+              said: "This reservation changed",
+              fix: again("Try again", reread),
+            }
           : ringChanged
             ? {
                 said: "Ring changed",
@@ -318,12 +320,25 @@ export function PairBody({
                   }),
                 }
               : work.profile.error
-                ? { said: "Not loaded", fix: again("Retry", reread) }
+                ? {
+                    said: "Couldn’t load this pair",
+                    fix: again("Try again", reread),
+                  }
                 : write.error
-                  ? { said: write.error.message, fix: again("Retry", reread) }
+                  ? {
+                      said: write.error.message,
+                      fix: again("Try again", reread),
+                    }
                   : undefined;
   const gone = !!context && pair.booked && !booking;
   const locked = write.isPending || saved || !!trouble || !!bench.fault;
+  // A ring that was short and has been replaced is the one to record on.
+  const wasShort = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the ring moves
+  useEffect(() => {
+    if (!ringChanged) wasShort.current = short;
+    else if (wasShort.current && !short) setSeen(fresh);
+  }, [short, ringChanged]);
 
   // A second press can come before the first has locked the buttons.
   const sending = useRef(false);
@@ -472,7 +487,7 @@ export function PairBody({
       <div
         className="grind-bench__hollow"
         data-changed={was ? "" : undefined}
-        data-long={inches(hollow).length > 5 ? "" : undefined}
+        data-long={inches(hollow).length > 4 ? "" : undefined}
         data-tour="grind-requested"
       >
         <Poster
@@ -554,13 +569,17 @@ export function PairBody({
                 <Plus aria-hidden />
               </IconButton>
             </div>
-            <p className="grind-bench__left" data-tour="grind-usage">
-              {left === undefined
-                ? "\u00a0"
-                : left >= 0
-                  ? `${cycles(left)} left after`
-                  : `${cycles(-left)} past its life`}
-            </p>
+            {short && ring ? (
+              <ShortRing
+                hollow={hollow}
+                left={ring.remaining}
+                needed={needed}
+              />
+            ) : (
+              <p className="grind-bench__left" data-tour="grind-usage">
+                {left === undefined ? "\u00a0" : `${cycles(left)} left after`}
+              </p>
+            )}
             {isChange && (
               <p className="grind-bench__left">
                 {passes <= least ? HOLLOW_CHANGE_NEEDS : "\u00a0"}
@@ -607,8 +626,7 @@ export function PairBody({
                 }
                 onClick={() => {
                   if (locked || !context || !valid || !bench.canWork) return;
-                  if (changed) setLayer("changed");
-                  else finish(false);
+                  finish(false);
                 }}
               >
                 {draft.hollow && draft.hollow !== pair.hollow_id
@@ -631,6 +649,15 @@ export function PairBody({
           )}
           <Glove>
             <Action
+              className="grind-bench__scan"
+              data-tour="grind-menu-scan"
+              sign={<ScanLine aria-hidden />}
+              disabled={!bench.canWork || !!bench.fault}
+              onClick={bench.onScan}
+            >
+              Scan
+            </Action>
+            <Action
               data-tour="grind-actual"
               sign={<Disc3 aria-hidden />}
               disabled={locked || !rings.length}
@@ -651,7 +678,7 @@ export function PairBody({
                 })
               }
             >
-              Rings
+              Hollows
             </Action>
             {pair.booked && (
               <Action
@@ -672,7 +699,7 @@ export function PairBody({
                   sign={<Ellipsis aria-hidden />}
                   disabled={gone}
                 >
-                  <span data-tour="grind-menu-scan">More</span>
+                  More
                 </Action>
               }
             >
@@ -685,25 +712,6 @@ export function PairBody({
               >
                 Take off the bench
               </MenuItem>
-              <MenuItem
-                disabled={!bench.canWork || !!bench.fault}
-                onClick={bench.onScan}
-              >
-                Scan
-              </MenuItem>
-              <MenuItem onClick={bench.onFind}>Find player</MenuItem>
-              <MenuItem onClick={bench.onSwitch}>Switch session</MenuItem>
-              <MenuItem onClick={bench.onCode}>Enter code</MenuItem>
-              <MenuItem onClick={bench.onImage}>Scan image</MenuItem>
-              {!embedded && officeAccess(scope).sharpening && (
-                <MenuLink
-                  href={appHref(
-                    `/settings/sharpening?${new URLSearchParams({ guild, part: "posts" })}`,
-                  )}
-                >
-                  {SESSION_POSTS}
-                </MenuLink>
-              )}
             </Menu>
           </Glove>
         </div>
@@ -720,19 +728,6 @@ export function PairBody({
         </Task>
       )}
       {isChange && <WorkStyles />}
-      {layer === "changed" && (
-        <HollowConfirmation
-          name={pair.name}
-          number={pair.number}
-          booked={booking?.hollow_id}
-          actual={hollow}
-          passes={passes}
-          busy={write.isPending}
-          error={null}
-          onConfirm={() => finish(false)}
-          onClose={() => setLayer(undefined)}
-        />
-      )}
       {layer === "leave" && (
         <ConfirmDialog
           title="Not sharpened?"
@@ -742,7 +737,7 @@ export function PairBody({
           onConfirm={() => finish(true)}
           onClose={() => setLayer(undefined)}
         >
-          {`${pair.name}’s pair comes off the bench.`}
+          {`${pair.name} gets a message.`}
         </ConfirmDialog>
       )}
       {layer === "remove" && (
@@ -770,7 +765,9 @@ export function PairBody({
           }
           onClose={() => setLayer(undefined)}
         >
-          {pair.booked && "This cancels the reservation."}
+          {pair.booked
+            ? `Cancels the reservation. ${pair.name} gets a message.`
+            : `${pair.name} gets no message.`}
         </ConfirmDialog>
       )}
     </div>
@@ -810,6 +807,13 @@ export function Picks({
   tour?: string;
   legend?: string;
 }): ReactElement {
+  const { guild } = useWorkspace();
+  // The life of each ring, as the Hollows page counts it.
+  const { data: stock } = useQuery(dashboardQuery(guild));
+  const spent = (id: string) => {
+    const ring = stock?.hollows.find((one) => one.id === id && one.enabled);
+    return ring && life(ring, stock!.settings).status;
+  };
   const { owned, rest } = shelf(catalog, rings);
   const extra = rest.filter(({ id }) => id === booked || id === value);
   const others = rest.filter((item) => !extra.includes(item));
@@ -825,6 +829,11 @@ export function Picks({
       <Ring id={item.id} />
       {inches(item.id)}
       {rest.includes(item) && <small>{NOT_ON_OFFER}</small>}
+      {spent(item.id) && (
+        <Badge fill={spent(item.id) === "empty" ? "danger" : "warning"}>
+          {spent(item.id) === "empty" ? "Empty" : "Low"}
+        </Badge>
+      )}
     </button>
   );
   return (

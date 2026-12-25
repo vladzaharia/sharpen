@@ -171,8 +171,9 @@ try {
   await heading(current);
   await by("button", "My account, Jamie 00").waitFor();
   const controls = await openAccount(page);
-  await controls.getByRole("link", { name: /^Hollows/ }).waitFor();
-  await controls.getByRole("link", { name: "Labels", exact: true }).waitFor();
+  // Hollows and Labels are places of the menu, not of the account.
+  for (const name of [/^Hollows/, /^Labels$/])
+    assert.equal(await controls.getByRole("link", { name }).count(), 0);
   assert.equal(
     await controls.getByRole("link", { name: "Server settings" }).count(),
     0,
@@ -673,10 +674,15 @@ try {
     });
   });
   const noel = by("dialog", "Noel Lewis");
+  // Entering a code and reading a photo are the scanner's.
+  const openScanner = () =>
+    by("button", "Scan").or(by("link", "Scan")).first().click();
+  const inScanner = (name) =>
+    page.getByRole("button", { name }).filter({ visible: true }).first();
   const lookUpNoel = async () => {
     await page.goto(grind);
-    await click("More");
-    await by("menuitem", "Enter code").click();
+    await openScanner();
+    await inScanner(/^(Enter code|Code)$/).click();
     const typed = by("dialog", "Enter code");
     await typed.getByRole("textbox").fill(code);
     await click("Look up", typed);
@@ -741,6 +747,9 @@ try {
   assert.equal(corrections[0].correct, true);
   assert.equal(corrections[0].hollowChangeConfirmed, true);
   await asks.waitFor({ state: "hidden" });
+  // The scanner it was entered from is still open beneath.
+  await fixing.waitFor({ state: "hidden" });
+  await click("Stop");
   // Its sheets shut by steps back, which would cancel a goto begun before they land.
   await page.waitForFunction(
     () => !history.state?.layers && !history.state?.workDialog,
@@ -800,7 +809,7 @@ try {
   await page.context().setOffline(true);
   sent.length = 0;
   await sharpened.click();
-  await page.getByText("Not saved", { exact: true }).waitFor();
+  await page.getByText("Couldn’t save", { exact: true }).waitFor();
   assert.equal(sent.length, 1);
   down = false;
   await page.context().setOffline(false);
@@ -859,17 +868,12 @@ try {
   await page.waitForTimeout(400);
   await hollows.getByRole("button", { name: /^5\/8/ }).first().click();
   await hollows.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: /^Sharpened at 5\/8/ }).click();
-  const changed = by("dialog", "Hollow changed");
-  await changed.waitFor();
-  assert.equal(writes.length, 0);
+  // One press records another hollow, and nothing is asked.
   await Promise.all([
     page.waitForResponse("**/api/profile-action**"),
-    changed.getByRole("button", { name: /^Confirm .+″$/ }).click(),
+    page.getByRole("button", { name: /^Sharpened at 5\/8/ }).click(),
   ]);
   assert.equal(writes[0].hollowChangeConfirmed, true);
-  // The question takes its history entry with it; a page read before that is cut off.
-  await changed.waitFor({ state: "hidden" });
 
   // A walk-in is the open pair once added, however slowly the roster answers.
   reset();
@@ -936,30 +940,22 @@ try {
 
   // A label opened by its address, with a session behind: each button opens what it says.
   const labelled = publicUrl(`/s/${code}?guild=${guild}`, preview.origin);
-  const labelMenu = async () => {
+  const scanner = async () => {
     // A session once taken is remembered, and the page would no longer ask.
     await page.evaluate(() => {
       sessionStorage.clear();
       localStorage.clear();
     });
-    await page.goto(labelled);
-    // The first pair is shut until pressed, or comes back open.
-    const shut = page.getByRole("button", { name: /Sam Chen/ });
-    await shut
-      .or(by("button", "More"))
-      .filter({ visible: true })
-      .first()
-      .waitFor();
-    if (!(await by("button", "More").count())) await shut.click();
-    await click("More");
+    await page.goto(grind);
+    await openScanner();
   };
-  await labelMenu();
-  await by("menuitem", "Enter code").click();
+  await scanner();
+  await inScanner(/^(Enter code|Code)$/).click();
   await by("dialog", "Enter code").getByRole("textbox").waitFor();
-  await labelMenu();
+  await scanner();
   const [chosen] = await Promise.all([
     page.waitForEvent("filechooser"),
-    by("menuitem", "Scan image").click(),
+    inScanner(/^(Photo|Scan image|Image)$/).click(),
   ]);
   assert.ok(chosen);
 

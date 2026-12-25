@@ -565,12 +565,8 @@ const checks = {
     await t.page.locator('[data-job^="pair-"]').first().waitFor();
     // It is off until somebody asks for it.
     assert.equal(await t.page.evaluate(() => !!window.testCamera), false);
-    // In the bar on a phone, in the bench's own menu beside the wide one.
-    if (t.width === PHONE) await t.by("link", "Scan").click();
-    else {
-      await t.click("More");
-      await t.by("menuitem", "Scan").click();
-    }
+    // In the bar on a phone, among the bench's tools beside the wide one.
+    await t.by(t.width === PHONE ? "link" : "button", "Scan").click();
     const video = t.page.locator(".grind-scan__cam[data-ready] video");
     await video.waitFor();
     // The picture fills the frame it is in.
