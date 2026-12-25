@@ -1982,6 +1982,12 @@ try {
         assert.equal(await team.isChecked(), true);
         // So does a place beside the page, which a sheet covers.
         if (!(await page.locator(".shell-side--sheet").count())) {
+          // People stands in a group of the menu that is closed here.
+          const team = page.locator(
+            '.shell-everything__group[data-group="team"] .shell-everything__fold',
+          );
+          if ((await team.getAttribute("aria-expanded")) === "false")
+            await team.click();
           await page
             .locator(".shell-everything a")
             .filter({ has: page.getByText("People", { exact: true }) })
