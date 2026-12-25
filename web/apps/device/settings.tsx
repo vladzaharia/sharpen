@@ -228,11 +228,9 @@ export default function PhoneSettings({
               <PhoneOptions
                 phone={phone}
                 agenda={agenda}
-                plan={plan}
                 page={page}
                 command={command}
                 blocked={blocked}
-                save={save}
                 filters={() => move("filters")}
               />
             ) : null}

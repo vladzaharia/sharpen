@@ -1,7 +1,7 @@
 import { ArrowUpRight, CalendarPlus, Radio, RefreshCw } from "lucide-react";
-import { Fragment } from "react";
+import { ListRow, RowList } from "../../../packages/ui/src";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
-import { Button, InFlight } from "../../ui";
+import { ROW } from "../player/rows";
 import type { Phone } from "./context";
 import type { useCommand } from "./phone";
 import { canFollow, followLabel } from "./plans";
@@ -41,68 +41,63 @@ export function Trips({
   const { pending, run, setProblem } = command;
   const follows = !!plan && status?.following === plan.id;
   const active = plan && !plan.final && plan.end > snapshot.at;
+  const save =
+    active && supports("save") && (!status?.calendar || !plan.include);
+  const button = (act: () => void) => (
+    <button type="button" disabled={blocked} onClick={act} />
+  );
   return (
     <>
       {plan && (
-        <Fragment key={plan.id}>
-          <Timeline
-            plan={plan}
-            now={snapshot.at}
-            gameDay={supports("gameDay")}
-            dropOff={dropOff(plan, agenda)}
-          />
-          <div className="trip-actions">
-            {canFollow(plan, snapshot, phone) && (
-              <Button
-                disabled={blocked}
-                onClick={() =>
-                  void run("follow", { plan: plan.id, enabled: !follows })
-                }
-              >
-                <Radio size={17} aria-hidden />
-                {follows ? "Stop following" : followLabel(phone, plan)}
-              </Button>
-            )}
-            {active && plan.place && supports("directions") && (
-              <Button
-                disabled={blocked}
-                onClick={() => void run("directions", { plan: plan.id })}
-              >
-                Directions <ArrowUpRight size={16} aria-hidden />
-              </Button>
-            )}
-          </div>
-          {active &&
-            supports("save") &&
-            (!status?.calendar || !plan.include) && (
-              <Button
-                disabled={blocked}
-                onClick={() => void run("save", { plan: plan.id })}
-              >
-                <CalendarPlus size={17} aria-hidden />
-                Add to calendar
-              </Button>
-            )}
-        </Fragment>
+        <Timeline
+          key={plan.id}
+          plan={plan}
+          now={snapshot.at}
+          gameDay={supports("gameDay")}
+          dropOff={dropOff(plan, agenda)}
+        />
       )}
-      <div className="trip-actions trip-manage">
-        <Button
-          variant="quiet"
-          disabled={!!pending || phone.refreshing}
-          onClick={() => {
-            setProblem("");
-            phone.refresh();
-          }}
-        >
-          {phone.refreshing ? (
-            <InFlight>Refresh</InFlight>
-          ) : (
-            <>
-              <RefreshCw size={16} aria-hidden />
-              Refresh
-            </>
+      <div className="phone-rows">
+        <RowList label="Trip" cells={ROW}>
+          {plan && canFollow(plan, snapshot, phone) && (
+            <ListRow
+              lead={<Radio aria-hidden />}
+              name={follows ? "Stop following" : followLabel(phone, plan)}
+              open={button(
+                () => void run("follow", { plan: plan.id, enabled: !follows }),
+              )}
+            />
           )}
-        </Button>
+          {active && plan.place && supports("directions") && (
+            <ListRow
+              lead={<ArrowUpRight aria-hidden />}
+              name="Directions"
+              open={button(() => void run("directions", { plan: plan.id }))}
+            />
+          )}
+          {save && (
+            <ListRow
+              lead={<CalendarPlus aria-hidden />}
+              name="Add to calendar"
+              open={button(() => void run("save", { plan: plan.id }))}
+            />
+          )}
+          <ListRow
+            lead={<RefreshCw aria-hidden />}
+            name="Refresh"
+            open={
+              <button
+                type="button"
+                aria-busy={phone.refreshing || undefined}
+                disabled={!!pending || phone.refreshing}
+                onClick={() => {
+                  setProblem("");
+                  phone.refresh();
+                }}
+              />
+            }
+          />
+        </RowList>
       </div>
     </>
   );

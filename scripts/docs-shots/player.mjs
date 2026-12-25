@@ -196,11 +196,11 @@ export async function run(browser, kinds) {
         await shot("device-calendar", sheet);
         await setting("Notifications");
         await enable("Trip alerts");
-        await enable("Add my duties to Reminders");
+        await enable("Duties in Reminders");
         await shot("device-alerts", sheet);
         await setting("Phone features");
-        await enable("Refresh in the background");
-        await enable("Search for rinks and rules");
+        await enable("Update in the background");
+        await enable("Find rinks and rules in phone search");
         await shot("device-options", sheet);
         await setting("Upcoming trips");
         await modal

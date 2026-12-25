@@ -44,7 +44,6 @@
   }
   .preference-links .list-row__meta,
   .trip-explanation,
-  .trip-options small,
   .trip-dates span,
   .trip-event span,
   .trip-allowance,
@@ -60,14 +59,12 @@
     container: trip / inline-size;
   }
   .trip-stack,
-  .trip-options,
   .trip-place,
   .trip-event,
   .trip-timeline,
   .trip-dates,
   .trip-window,
-  .drive-comparison,
-  .trip-option-action {
+  .drive-comparison {
     display: grid;
     min-inline-size: 0;
     grid-template-columns: minmax(0, 1fr);
@@ -89,14 +86,6 @@
   .trip-actions > .button {
     flex: 1 1 auto;
     min-inline-size: 0;
-  }
-  .trip-manage {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space-sm);
-  }
-  .trip-manage > .button {
-    flex: 0 1 auto;
-    padding-inline: var(--space-sm);
   }
   .trip-event,
   .trip-dates,
@@ -315,25 +304,15 @@
   .trip-filters .ui-binary--switch {
     border-block-start: 1px solid var(--line);
   }
-  .trip-options {
-    gap: 0;
+  /* A sheet's rows run from edge to edge. */
+  .phone-rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    margin-inline: calc(-1 * var(--layer-start)) calc(-1 * var(--layer-end));
   }
-  .trip-options > * {
-    padding-block: var(--space-sm);
-  }
-  .trip-options > * + * {
-    border-block-start: 1px solid var(--line);
-    margin-block-start: var(--space-sm);
-  }
-  .trip-options :where(.ui-binary) + small {
-    margin-block-start: calc(-1 * var(--space-sm));
-  }
-  .trip-option-action {
-    gap: var(--space-xs);
-    margin-block-start: var(--space-sm);
-  }
-  .trip-option-action small {
-    text-align: center;
+  .phone-rows .list-rows + .list-rows {
+    border-block-start: 1px solid var(--rule);
   }
   .trip-timeline {
     grid-template-columns: minmax(0, 1fr) auto;
