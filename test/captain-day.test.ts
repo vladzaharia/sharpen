@@ -86,6 +86,31 @@ describe("the Captain's list of what is open", () => {
     expect(await asks(made)).toEqual([{ state: "asking" }]);
   });
 
+  it("asks nobody else than its button named, and draws the list again", async () => {
+    const made = await listed();
+    await made.inServer((_, sql) => {
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = 'Belchior'");
+      sql.exec(
+        "INSERT INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES (?, 'Belchior', 'G', 9, 'Hollander', 0)",
+        TEAM,
+      );
+    });
+    await monday(made);
+    const id = JSON.stringify(lists(made).at(-1)?.message).match(
+      /tm:dm:[^"]+:list-ask/,
+    )?.[0] as string;
+    await made.inServer((_, sql) =>
+      sql.exec("DELETE FROM team_subs WHERE person_id = 'Gaffney'"),
+    );
+    const answer = await made.pressDirect(id, "Hollander");
+    expect(JSON.stringify(answer?.message)).toContain(
+      "That is already settled",
+    );
+    expect(await asks(made)).toEqual([]);
+    await made.alarm();
+    expect(JSON.stringify(made.out.at(-1)?.message)).toContain("Ask Belchior");
+  });
+
   it("changes nothing for another person", async () => {
     const made = await listed();
     await monday(made);

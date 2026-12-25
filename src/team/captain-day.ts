@@ -95,6 +95,12 @@ const pressed = (item: Item) =>
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const short = (value: string) =>
   sha256Hex(new TextEncoder().encode(value)).slice(0, 8);
+/**
+ * What a button says it will do, to whom. The people are read again at the press: one that no
+ * longer matches is settled, so nobody else is reached than the label named.
+ */
+const mark = (item: Item) =>
+  short([item.key, item.action, ...(item.people ?? [])].join("|"));
 const first = (core: Core, personId: string) =>
   name(nameOf(core.storage.sql, personId).split(" ")[0] ?? "");
 const installed = (sql: SqlStorage) =>
@@ -493,7 +499,7 @@ function question(
   const dropped = trouble(core, game, kind);
   const asks = asking(core, game.id).filter((one) => one.kind === kind);
   const to = (action: string, ref: string) =>
-    dmId(guildId, `${row.id}-${short(ref)}`, action);
+    dmId(guildId, `${row.id}-${ref}`, action);
   const link = webUrl(gameRinkPath(game.id), guildId);
   const open = press("open", webUrl("/", guildId), { label: "Open Sharpen" });
   const items: Item[] = [];
@@ -528,16 +534,17 @@ function question(
           list(ids.slice(0, 3).map((id) => first(core, id))),
         ] as const)
       : undefined;
-  const item = (action: "ask" | "open", ref: string, person?: string) => {
-    items.push({
-      key: ref,
+  const item = (action: "ask" | "open", key: string, person?: string) => {
+    const made: Item = {
+      key,
       game,
       head: "",
       say: "",
       action,
       people: person ? [person] : [],
-    });
-    return to(`list-${action}`, ref);
+    };
+    items.push(made);
+    return to(`list-${action}`, mark(made));
   };
   const out = first(core, dropped.person_id);
   if (asks.length) {
@@ -643,7 +650,7 @@ function view(core: Core, row: Row, now: number) {
         : `${items[0]?.head}${rest ? `, and ${rest} more to settle` : ""}`
   }`;
   const to = (action: string, item: Item) =>
-    dmId(guildId, `${row.id}-${short(item.key)}`, action);
+    dmId(guildId, `${row.id}-${mark(item)}`, action);
   const button = (item: Item): Button =>
     pressed(item)
       ? press("ask", to(`list-${item.action}`, item), {
@@ -1047,7 +1054,13 @@ const line =
         return privately("This request is out of date");
       const now = nowSeconds();
       const drawn = view(core, row, now);
-      const item = drawn?.items.find((one) => short(one.key) === ref);
+      const item = drawn?.items.find((one) => mark(one) === ref);
+      /** The list names something else by now: it is drawn again. */
+      const settled = () => {
+        const discordId = discordOf(core, row.person_id);
+        if (row.message_id && discordId) send(core, row, discordId);
+        return privately("That is already settled");
+      };
       const gameId =
         item?.game.id ??
         sql
@@ -1057,7 +1070,7 @@ const line =
           )
           .toArray()[0]?.game_id;
       const found = gameId ? allowed(context, gameId) : undefined;
-      if (!gameId || !found) return privately("That is already settled");
+      if (!gameId || !found) return settled();
       if ("error" in found) return found.error;
       if (found.game.team_id !== row.team_id)
         return privately("This request is out of date");
@@ -1067,8 +1080,7 @@ const line =
       };
       try {
         if (action === "stop") stopAsk(sql, me, ref, now);
-        else if (!item || item.action !== action)
-          return privately("That is already settled");
+        else if (!item || item.action !== action) return settled();
         else if (!run(core, me, item, now))
           return privately("Nobody could be reminded");
       } catch (error) {
