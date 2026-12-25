@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace as change
 from fractions import Fraction
 from pathlib import Path as FilePath
-from unittest.mock import patch
+from typing import Any
+from unittest.mock import Mock, patch
 
 import numpy as np
 
-from vision import garment
+from vision import contacts, garment, impressions, joins, panorama, tracking
 from vision import replay_tracker as replay
 from vision.contacts import Contact
 from vision.detection import Player
 from vision.digits import Guess
 from vision.jersey_anchor import Reading
+from vision.joins import End
 from vision.media import Image, Source
 from vision.panorama import PANO_SIZE
 from vision.paths import ContactPoint, Path
@@ -82,6 +85,89 @@ class SegmentTests(ReplayTests):
                 row,
                 [[serial, 500 + i, 820, 60, 120, int(i > 0), int(i < 35), -1, 2, 0]],
             )
+
+    def test_every_path_ends_once_and_names_who_may_go_on(self) -> None:
+        # The first window emits ticks 0..33 and the next examines 20..67.
+        self.enterContext(patch.object(replay, "_BLOCK", 48))
+        self.enterContext(patch.object(replay, "_CONTEXT", 14))
+        # Lost just before the seam. Two may be the same skater after it, and one
+        # of them stays until the film is over.
+        for i in range(80):
+            # Two numbers on one path: neither is believed, both are told.
+            read = i if i in (4, 25) else None
+            row = [point(i, 500 + 6 * i, read)] if i <= 30 else []
+            if i >= 36:
+                row.append(point(i, 480 + 6 * i))
+            if 36 <= i < 50:
+                row.append(point(i, 530 + 6 * i))
+            self.segment.add(i / 5, i == 0, row)
+        self.segment.finish()
+        self.segment.finish()
+        last = {
+            spot[0]: at
+            for (_, at, _), row in zip(self.events, self.rows, strict=True)
+            for spot in row
+        }
+        ends = {end.path: end for end in self.segment.ends}
+        self.assertEqual(len(ends), len(self.segment.ends))
+        self.assertEqual({path: end.at for path, end in ends.items()}, last)
+        lost, (stays, leaves) = self.rows[0][0][0], (spot[0] for spot in self.rows[36])
+        self.assertEqual([k[:2] for k in ends[lost].on], [(lost, stays), (lost, leaves)])
+        self.assertGreater(ends[lost].on[0].sure, ends[lost].on[1].sure)
+        self.assertEqual([ends[k].why for k in (lost, leaves, stays)], ["lost", "lost", "film"])
+        self.assertEqual(ends[stays].on, ())
+        self.assertEqual(ends[lost].reads, ((0.8, 4), (5.0, 25)))
+        self.assertEqual(ends[stays].reads, ())
+
+    def test_a_join_only_the_block_past_the_seam_is_sure_of_is_made_or_named(self) -> None:
+        # The first window emits ticks 0..33 and the next examines 20..67.
+        self.enterContext(patch.object(replay, "_BLOCK", 48))
+        self.enterContext(patch.object(replay, "_CONTEXT", 14))
+        solve = joins.solve
+
+        def later(by_tick: Any, rows: list[list[ContactPoint]], width: int) -> list[joins.Join]:
+            # One of the two who may go on is sure, but only past the seam.
+            past = min(p.tick for row in rows for p in row) >= 20
+            return [
+                change(j, outcome="sure" if past and j.after.point.box[2] == 60 else "likely")
+                for j in solve(by_tick, rows, width)
+            ]
+
+        for last in (30, 26):
+            back = last + 6
+            with self.subTest(last=last), patch.object(joins, "solve", side_effect=later):
+                self.rows.clear()
+                segment = Segment(7, PANO_SIZE, self.observe)
+                for i in range(80):
+                    row = [point(i, 500 + 6 * i)] if i <= last else []
+                    if i >= back:
+                        other = point(i, 530 + 6 * i)
+                        row = [point(i, 480 + 6 * i), change(other, box=(*other.box[:2], 62, 120))]
+                    segment.add(i / 5, i == 0, row)
+                segment.finish()
+                (lost,), (found, _) = self.rows[last], self.rows[back]
+                self.assertEqual({row[0][0] for row in self.rows[: last + 1]}, {lost[0]})
+                first = segment.ends[0]
+                if last == 30:
+                    # Past the seam nobody was shown yet, so the path goes on.
+                    self.assertEqual((lost[6], found[5]), (6, 6))
+                    self.assertEqual(len(segment.ends), 2)
+                    self.assertEqual({e.why for e in segment.ends}, {"film"})
+                else:
+                    # Both were shown apart already. It is said, not made.
+                    self.assertEqual((lost[6], found[5]), (0, 0))
+                    self.assertEqual((first.path, first.why), (lost[0], "lost"))
+                    self.assertIn((lost[0], found[0]), [link[:2] for link in first.on])
+
+    def test_only_a_path_seen_in_the_last_look_ends_with_the_film(self) -> None:
+        for looks, seen, why in ((300, 20, "lost"), (20, 19, "lost"), (20, 20, "film")):
+            with self.subTest(looks=looks, seen=seen):
+                segment = Segment(7, PANO_SIZE, self.observe)
+                for i in range(looks):
+                    segment.add(i / 5, i == 0, [point(i)] if i < seen else [])
+                segment.finish()
+                (end,) = segment.ends
+                self.assertEqual((end.at, end.why), ((seen - 1) / 5, why))
 
     def test_only_mutually_confirmed_edges_survive_a_revised_crossing(self) -> None:
         self.small_windows()
@@ -331,6 +417,61 @@ class TrackerTests(ReplayTests):
                 tracker.add(self.native, self.gray, [self.contact, other], [], i / 5, False)
             tracker.finish()
         self.assertEqual([[p[7] for p in row] for row in self.rows], [[37, -1]] * 8)
+
+    def test_a_box_that_may_hold_two_bodies_is_no_evidence_anywhere(self) -> None:
+        shared = Contact((420, 120, 40, 80), 0.99, True, True, shared=True)
+        sure = Vote((37, True), 1.2, True, 0.99, 0.5, 0.3, 5)
+        self.source.review_prints = True
+        with (
+            patch.object(replay, "Reader"),
+            patch.object(replay, "read_box") as read,
+            patch.object(replay, "vote", return_value=sure) as seen,
+        ):
+            tracker = ReplayTracker(self.source, self.observe)
+            told = tracker.add(self.native, self.gray, [self.contact, shared], [], 0, False)
+        self.assertEqual(list(told), [self.contact.box])
+        for calls in (seen, read):
+            self.assertEqual([c.args[1] for c in calls.call_args_list], [self.contact.box])
+
+        # Practice has no replay, and its own reader for the review.
+        self.source.restrict(0, 60)
+        for mixed in (False, True):
+            player = Player((50, 60, 20, 40), (30, 50, 60), None, None, 1.0, shared=mixed)
+            player.native_box = self.contact.box
+            film = iter([(0, self.native)])
+            with (
+                self.subTest(mixed=mixed),
+                patch.object(tracking, "Reader") as reader,
+                patch.object(impressions, "read_box", return_value=None),
+                patch.object(impressions, "vote", return_value=sure),
+                patch.object(tracking, "decode", return_value=(frame for frame in film)),
+                patch.object(panorama, "players", return_value=[player]),
+            ):
+                reader.return_value.predict.side_effect = lambda _, boxes: [None] * len(boxes)
+                (sample,) = tracking.scan(self.source, Mock(), None)
+                numbers = [p.number for p in sample.players.values()]
+                self.assertEqual(numbers, [None if mixed else "37"])
+
+    def test_a_scan_hands_out_the_ends_of_its_paths_when_the_film_is_over(self) -> None:
+        self.source.replay_tracking = True
+        self.source.restrict(0, 60)
+        told: list[tuple[int, list[End]]] = []
+        film = iter([(i * 6, self.native) for i in range(8)])
+        with (
+            patch.object(replay, "Reader", side_effect=ValueError),
+            patch.object(tracking, "decode", return_value=(frame for frame in film)),
+            patch.object(contacts, "collect", return_value=([], [], [self.contact])),
+        ):
+            for _ in tracking.scan(
+                self.source,
+                Mock(),
+                None,
+                self.observe,
+                ended=lambda index, ends: told.append((index, ends)),
+            ):
+                self.assertEqual(told, [])
+        self.assertEqual(len(self.events), 8)
+        self.assertEqual(told, [(3, [End(self.rows[-1][0][0], 1.4, "film", (), ())])])
 
     def test_flow_and_callbacks_reset_on_cuts_clock_breaks_and_finish(self) -> None:
         times = [5.0, 5.2, 5.4, 9.0, 9.0, 7.0, 7.2, 7.4, 7.6]

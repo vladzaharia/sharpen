@@ -7,22 +7,41 @@ import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import cv2 as cv
 import numpy as np
+from numpy.typing import NDArray
+from processor import weights
 
 from .jersey import Colour, Palette, appearance, read_number
 from .media import Image, VisionError
 
 Box = tuple[int, int, int, int]
 Point = tuple[float, float]
-Scored = tuple[Box, float]
 _REVIEW_SCORE = 0.30
+_REPLAY_SCORE = 0.032
+# Two boxes that overlap this far, of all they cover, are one body.
+ONE_BODY = 0.75
+# From here on a dropped box counts as another body.
+_ANOTHER = 0.10
 # OpenCV compares scores strictly above its single-precision threshold.
 _REVIEW_SCORE_F32 = float(np.float32(_REVIEW_SCORE))
 # OpenCV Zoo object_detection_yolox, 640px COCO, class 0 only. Never request
 # a model from the network or use a network specified by an upload.
 _MODEL_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+# HockeyMON small, a finder for hockey that takes the whole rink in one look, and
+# was measured on nothing else. Its file is private: `ready` hands it over checked,
+# or says that there is none.
+_WHOLE_INPUT = 1984, 736
+_WHOLE_OUTPUT = 1, 29_946, 6
+
+
+class Found(NamedTuple):
+    box: Box
+    score: float
+    kind: str
+    shared: bool = False  # It dropped a box that may be another body.
 
 
 @dataclass(slots=True)
@@ -39,11 +58,17 @@ class Player:
     native_box: Box | None = None
     stamp: int | None = None
     ink: bool | None = None
+    # The box may hold two bodies, so no number read in it is anybody's.
+    shared: bool = False
 
 
 class Detector:
+    _whole: cv.dnn.Net | None = None
+    _asked = False  # for the finder of the whole rink
+    _named = False
+
     def __init__(self) -> None:
-        self.net = None
+        self.net: cv.dnn.Net | None = None
         model = os.environ.get("HONE_YOLOX_PATH")
         if not model:
             return
@@ -68,7 +93,8 @@ class Detector:
         self.grid = np.concatenate(grids)
         self.strides = np.concatenate(strides)
 
-    def _people(self, image: Image, proposals: list[Scored] | None = None) -> list[Box]:
+    def find(self, image: Image, floor: float) -> list[Found]:
+        """Everybody in one picture, surest first."""
         assert self.net is not None
         h, w = image.shape[:2]
         scale = 640 / max(h, w)
@@ -77,30 +103,48 @@ class Detector:
         padded[:dh, :dw] = cv.resize(image, (dw, dh))
         self.net.setInput(cv.dnn.blobFromImage(padded, swapRB=True))
         raw = self.net.forward()[0]
+        if not self._named:
+            self._named = True
+            weights.opened("finder", None)
         confidence = raw[:, 4] * raw[:, 5]
-        threshold = _REVIEW_SCORE if proposals is None else 0.032
-        keep = confidence >= threshold
+        keep = confidence >= floor
         if not keep.any():
             return []
         size = np.exp(raw[keep, 2:4]) * self.strides[keep] / scale
         corner = (raw[keep, :2] + self.grid[keep]) * self.strides[keep] / scale - size / 2
         boxes = np.column_stack((corner, size)).round().astype(int).tolist()
         scores = confidence[keep].tolist()
-        indices = cv.dnn.NMSBoxes(boxes, scores, threshold, 0.50)
-        if proposals is not None:
-            # NMS visits high scores first. Later, weaker boxes cannot suppress
-            # them. Bound only the replay proposals, never the review result.
-            proposals.extend((tuple(boxes[i]), scores[i]) for i in indices[:96])
-            return [tuple(boxes[i]) for i in indices if scores[i] > _REVIEW_SCORE_F32]
-        return [tuple(boxes[i]) for i in indices]
+        indices = cv.dnn.NMSBoxes(boxes, scores, floor, 0.50)
+        # This model knows a person, not a goalie or an official.
+        return [Found(tuple(boxes[i]), scores[i], "person") for i in indices]
+
+    def rink(self, image: Image) -> list[Found] | None:
+        """Everybody on a whole rink in one look. None: `boxes` finds them in closer views."""
+        if self.net is None:
+            return None
+        if not self._asked:
+            self._asked = True
+            self._whole = _whole_rink()
+        if self._whole is None:
+            return None
+        try:
+            return _find_whole(self._whole, image)
+        except (cv.error, VisionError):
+            # A model's file never ends a review. The other finder takes over.
+            self._whole = None
+            return None
 
     def boxes(
-        self, image: Image, gray: Image | None = None, *, proposals: list[Scored] | None = None
+        self, image: Image, gray: Image | None = None, *, proposals: list[Found] | None = None
     ) -> list[Box]:
         if self.net is not None:
-            return (
-                self._people(image, proposals) if proposals is not None else self._people(image)
-            )
+            if proposals is None:
+                return [one.box for one in self.find(image, _REVIEW_SCORE)]
+            found = self.find(image, _REPLAY_SCORE)
+            # NMS visits high scores first. Later, weaker boxes cannot suppress
+            # them. Bound only the replay proposals, never the review result.
+            proposals.extend(found[:96])
+            return strong(found)
         if gray is None:
             gray = np.asarray(cv.cvtColor(image, cv.COLOR_BGR2GRAY), dtype=np.uint8)
         return _silhouettes(image, gray)
@@ -124,6 +168,77 @@ class Detector:
             if len(out) >= 24:
                 break
         return out
+
+
+def strong(found: list[Found]) -> list[Box]:
+    return [one.box for one in found if one.score > _REVIEW_SCORE_F32]
+
+
+def _whole_rink() -> cv.dnn.Net | None:
+    folder = os.environ.get("HONE_MODELS")
+    model = weights.ready(Path(folder).parent, "finder") if folder else None
+    if model is None:
+        return None
+    try:
+        net = cv.dnn.readNetFromONNX(np.frombuffer(model.data, np.uint8), cv.dnn.ENGINE_CLASSIC)
+        net.enableWinograd(True)
+        # Some files open and fail only at their first look. Let that one be blank.
+        _find_whole(net, np.zeros((*_WHOLE_INPUT[::-1], 3), np.uint8))
+    except (cv.error, VisionError):
+        return None
+    weights.opened("finder", model.sha)
+    return net
+
+
+def _find_whole(net: cv.dnn.Net, image: Image) -> list[Found]:
+    h, w = image.shape[:2]
+    width, height = _WHOLE_INPUT
+    scale = min(width / w, height / h)
+    dw, dh = round(w * scale), round(h * scale)
+    left, top = (width - dw) // 2, (height - dh) // 2
+    padded = np.zeros((height, width, 3), np.uint8)
+    padded[top : top + dh, left : left + dw] = cv.resize(image, (dw, dh))
+    net.setInput(cv.dnn.blobFromImage(padded, 1 / 255, swapRB=True))
+    raw = net.forward()
+    if raw.shape != _WHOLE_OUTPUT or not np.isfinite(raw).all():
+        raise VisionError("invalid_model")
+    rows = raw[0]
+    # Its sureties run higher than the other finder's. On public pictures this
+    # line gives as many extra boxes at 0.30 and 0.032 as that one does there.
+    sure = np.exp(0.8817 * np.log(np.clip(rows[:, 4], 1e-9, 1)) - 0.7237)
+    keep = sure >= _REPLAY_SCORE
+    # Corners in its own picture. A box may reach past the edge, and must still say
+    # so: whoever is cut by the edge is left out. The limit only bounds the numbers.
+    ends = (rows[keep, :4] - (left, top, left, top)) * (w / dw, h / dh, w / dw, h / dh)
+    ends = np.clip(ends.round(), (-w, -h, -w, -h), (2 * w, 2 * h, 2 * w, 2 * h)).astype(int)
+    boxes = np.column_stack((ends[:, :2], ends[:, 2:] - ends[:, :2]))
+    solid = (boxes[:, 2:] > 0).all(axis=1)
+    # It also tells goalies and officials, but not yet well enough on our film.
+    return _apart(boxes[solid], sure[keep][solid])
+
+
+def _apart(boxes: NDArray[np.int64], scores: NDArray[np.floating]) -> list[Found]:
+    """One box for each body, surest first. A box that drops another body says so."""
+    limit = 0.45
+    if not len(boxes):
+        return []
+    found, sure = boxes.tolist(), scores.tolist()
+    kept = np.asarray(cv.dnn.NMSBoxes(found, sure, _REPLAY_SCORE, limit), dtype=int)
+    start, size = boxes[:, :2], boxes[:, 2:]
+    area = size.prod(axis=1)
+    side = np.minimum((start + size)[kept, None], start + size) - np.maximum(
+        start[kept, None], start
+    )
+    both = side.clip(0).prod(axis=2)
+    overlap = both / (area[kept, None] + area - both)
+    # A dropped box that is nearly some kept one is that body again, not another.
+    # A very weak one is mostly nobody, and would hide numbers for nothing.
+    other = (overlap > limit) & ~(overlap >= ONE_BODY).any(axis=0) & (scores >= _ANOTHER)
+    shared = (other & (scores[kept, None] >= scores)).any(axis=1)
+    return [
+        Found(tuple(found[i]), sure[i], "person", bool(two))
+        for i, two in zip(kept, shared, strict=True)
+    ]
 
 
 def describe(image: Image, box: Box, colors: Palette | None) -> Player:
