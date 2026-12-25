@@ -362,7 +362,7 @@ function save(data, body, staff) {
   const change = body.change;
   if (staff)
     assert.ok(
-      ["build", "edit", "favorite", "copy", "share", "unshare"].includes(
+      ["build", "edit", "favorite", "copy", "note", "share", "unshare"].includes(
         change.op,
       ),
     );
@@ -432,8 +432,13 @@ function save(data, body, staff) {
         }),
       };
       break;
+    case "note":
+      assert.ok(practice.plan);
+      practice.plan = { ...practice.plan, note: change.note.trim() };
+      break;
     case "edit":
       practice.plan = {
+        ...(practice.plan?.note && { note: practice.plan.note }),
         ...change.setup,
         drills: change.drills,
         participants: skaters(practice, change.participants),
