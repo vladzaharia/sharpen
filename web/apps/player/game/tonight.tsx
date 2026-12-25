@@ -177,7 +177,7 @@ export function TonightBody() {
             </>
           )}
           <Actions>
-            {asks && data.runningLate && answer === "in" ? (
+            {asks && data.runningLate && answer === "in" && (
               <Action
                 data-tour="player-late"
                 ref={back.opener}
@@ -188,9 +188,8 @@ export function TonightBody() {
                   ? runningLateWords(row.mine?.runningLate?.minutes)
                   : RUNNING_LATE}
               </Action>
-            ) : (
-              <DirectionsAction rink={data.rink} />
             )}
+            <DirectionsAction rink={data.rink} />
             {asks && answer && (
               <Action
                 sign={<SquarePen aria-hidden />}

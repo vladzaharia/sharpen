@@ -291,6 +291,10 @@
       grid-column: 2;
       margin-top: calc(var(--rise, 0px) * -0.42);
     }
+    /* Five words need the whole width of the half, under the answer. */
+    .stride-game-before__foot:has(> .ui-actions-row > :nth-child(5)) {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .stride-game-before__lines[data-ice] {
       grid-template-columns: 1.2fr 1fr;
       gap: 36px;
