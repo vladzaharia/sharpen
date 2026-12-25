@@ -156,7 +156,7 @@ export const SECTION_NAMES = {
   switches: "Modules",
   roles: "Roles",
   channels: "Channels",
-  time: "Time",
+  time: "Time zone and quiet hours",
   teams: "League and messages",
   sharpening: "Sharpening",
   offers: "Offers",
@@ -293,6 +293,8 @@ export const PLACE_GROUP_NAMES = {
   platform: "Platform",
 } as const;
 export const TRAINING = "Training";
+/** The pinned Discord message players book from. */
+export const BOOKING_PANEL = "Booking panel";
 /** Channel slots: the label and what the slot receives (`src/core/module-registry.ts`, settings design 3.2). */
 export const SLOT_COPY = {
   "core.announcements": {
@@ -300,7 +302,10 @@ export const SLOT_COPY = {
     receives: "Posts without their own channel",
   },
   "sharpening.sessions": { label: "Sessions", receives: SESSION_POSTS },
-  "sharpening.panel": { label: "Service panel", receives: "The booking panel" },
+  "sharpening.panel": {
+    label: BOOKING_PANEL,
+    receives: "Pinned, to book a sharpening",
+  },
   "team.channel": { label: "Team channel", receives: "Game cards and results" },
   "team.games": {
     label: "Game posts",

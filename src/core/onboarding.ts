@@ -206,7 +206,7 @@ export type StepView = {
 };
 export type SetupView = {
   paused: boolean;
-  /** The actual service panel destination, including a fallback chosen earlier. */
+  /** The actual booking panel destination, including a fallback chosen earlier. */
   panelChannelId: string | null;
   /** Send the person to setup: nothing was saved yet, or setup is under way. */
   offered: boolean;

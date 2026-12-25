@@ -1,5 +1,4 @@
 import {
-  FIELD_LABELS,
   HOLLOW_REQUESTS,
   MODULE_NAMES,
   RULEBOOK,
@@ -123,7 +122,7 @@ export function officeNavigation(
         items: [
           section("roles", SECTION_NAMES.roles),
           section("channels", SECTION_NAMES.channels),
-          section("time", FIELD_LABELS.timeZone),
+          section("time", SECTION_NAMES.time),
         ],
       },
     });

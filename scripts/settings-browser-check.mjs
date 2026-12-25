@@ -1257,7 +1257,7 @@ try {
       assert.deepEqual(saved.values, { maxSlots: 12 });
       assert.deepEqual(Object.keys(saved.base), ["maxSlots"]);
       await open("/sharpening?part=posts");
-      await page.getByRole("button", { name: "Post service panel" }).waitFor();
+      await page.getByRole("button", { name: "Post booking panel" }).waitFor();
       await shot("session-posts");
       await layout("session-posts");
       await panel()
@@ -1733,7 +1733,7 @@ try {
       await locked(panel(), "announcementDaysBefore", "Post", "3 days before");
       assert.equal(
         await t.page
-          .getByRole("button", { name: "Post service panel" })
+          .getByRole("button", { name: "Post booking panel" })
           .count(),
         0,
       );
@@ -1755,28 +1755,22 @@ try {
       async ({ page, open, shot, writes, written }) => {
         await open("/sharpening?part=posts");
         const posts = page.locator("main");
-        await posts.getByRole("button", { name: "Post service panel" }).click();
-        const modal = task(page, "Post service panel");
+        await posts.getByRole("button", { name: "Post booking panel" }).click();
+        const modal = task(page, "Post booking panel");
         const submit = modal.getByRole("button", { name: "Post and pin" });
         await submit.waitFor();
-        assert.equal(
-          await modal.getByLabel("Channel").inputValue(),
-          CHANNELS[0].id,
-        );
-        await modal.getByLabel("Channel").selectOption(CHANNELS[2].id);
+        // The channel is chosen on Channels; this side shows it and only posts.
+        const channel = modal.getByRole("link", { name: /^Channel/ });
+        assert.match(await channel.innerText(), new RegExp(CHANNELS[0].name));
+        assert.equal(await modal.getByRole("combobox").count(), 0);
         await modal.getByRole("button", { name: "Close", exact: true }).click();
         await modal.waitFor({ state: "hidden" });
         assert.equal(writes.length, 0);
-        await posts.getByRole("button", { name: "Post service panel" }).click();
-        assert.equal(
-          await modal.getByLabel("Channel").inputValue(),
-          CHANNELS[0].id,
-        );
-        await modal.getByLabel("Channel").selectOption(CHANNELS[1].id);
+        await posts.getByRole("button", { name: "Post booking panel" }).click();
         await shot("panel");
         const payload = await written(() => submit.click());
         assert.equal(payload.action, "panel");
-        assert.equal(payload.channelId, CHANNELS[1].id);
+        assert.equal(payload.channelId, CHANNELS[0].id);
         await modal.waitFor({ state: "hidden" });
       },
     );
@@ -1847,7 +1841,7 @@ try {
       assert.equal(await posts.getByRole("heading").count(), 0);
       assert.equal(
         await t.page
-          .getByRole("button", { name: "Post service panel" })
+          .getByRole("button", { name: "Post booking panel" })
           .count(),
         0,
       );
@@ -2102,7 +2096,7 @@ try {
         await open("/sharpening?part=posts");
         assert.equal(
           await page
-            .getByRole("button", { name: "Post service panel" })
+            .getByRole("button", { name: "Post booking panel" })
             .isDisabled(),
           true,
         );

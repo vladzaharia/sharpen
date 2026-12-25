@@ -15,6 +15,7 @@ import type { GroupView } from "./form-rows";
 import type { Entry } from "./settings-index";
 import { areaPicture } from "./settings-sections/area-map";
 import mapCss from "./settings-sections/area-map.css?url";
+import { BookingPanel } from "./settings-sections/booking-panel";
 import { LeagueComes, LeagueList } from "./settings-sections/league";
 import leagueCss from "./settings-sections/league.css?url";
 import { leagueSourcesQuery } from "./settings-sections/league-data";
@@ -27,7 +28,6 @@ import {
 import { sectionPicture } from "./settings-sections/pictures";
 import { ringsPicture, useRings } from "./settings-sections/rings";
 import ringsCss from "./settings-sections/rings.css?url";
-import { ServicePanel } from "./settings-sections/service-panel";
 import { benchPicture, useNextBench } from "./settings-sections/team-defaults";
 import benchCss from "./settings-sections/team-defaults.css?url";
 import { Read } from "./states";
@@ -196,7 +196,7 @@ export function SectionContent({
       {section === "sharpening" && part === "posts" && (
         <div className="settings-main">
           <SessionLinks data={data} />
-          <ServicePanel key={String(data.paused)} data={data} />
+          <BookingPanel key={String(data.paused)} data={data} />
         </div>
       )}
       {section === "channels" &&
