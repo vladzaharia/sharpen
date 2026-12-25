@@ -91,6 +91,8 @@
   .er__btn[aria-disabled="true"] { background: color-mix(in srgb, var(--ink) 22%, var(--field)); color: color-mix(in srgb, var(--ink) 74%, var(--field)); }
   .er__foot :focus-visible { outline-color: var(--ink); }
 }
+/* Nothing fits the headline to its room without the script: it stays short of the way on. */
+@media (scripting: none) { @container (min-aspect-ratio: 1.15) and (max-height: 599.98px) { .er__page.er__page { --type: min(40cqi / (var(--n) * .405), 15cqh); } } }
 @container (min-aspect-ratio: 1.15) and (max-height: 599.98px) { @media (hover: hover) { .er__btn:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--ink) 84%, var(--field)); } } }
 
 .er[data-scheme="light"] { --ground: #fff; --text: #0d1113; --snow: #0d1113; }
@@ -192,10 +194,19 @@
 
 /* A full page raised by the web app stands over its frame. */
 .er-cover { position: fixed; inset: 0; z-index: 100; overflow: auto; background: #000; }
+.er-cover--guard { z-index: 200; }
+
+/* In the app's frame: under its bar, above its bottom bar, over the main and side area together. */
+.er[data-frame] { box-sizing: border-box; height: calc(var(--screen, 100dvh) - var(--nav, 0px) - var(--safe-bottom, 0px)); padding-top: calc(var(--head, 56px) + var(--safe-top, 0px)); }
+.er[data-frame] .er__page.er__page { --head: 0px; --drop: 0px; }
+.er[data-frame] .er__head { visibility: hidden; overflow: hidden; }
+.er .er__title:focus { outline: none; }
+.shell-shell__main:has(.er[data-frame]) { grid-column-end: -1; }
+.shell-shell:has(.shell-shell__main .er[data-frame]) > :is(.shell-shell__side, .shell-shell__lit) { display: none; }
 
 /* A server page's own body, and the button that starts Discord sign-in. */
 body.er-body { margin: 0; background: #000; }
-.er .er__btn.er__btn--discord { gap: 10px; background: #5865f2; color: #fff; }
+.er .er__btn.er__btn--discord { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #5865f2; color: #fff; }
 .er__btn--discord svg { width: 20px; height: 20px; flex: none; }
 
 /* ---------- 4 a holiday ----------

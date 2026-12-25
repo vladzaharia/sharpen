@@ -1,6 +1,7 @@
 import {
   Fragment,
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -9,6 +10,7 @@ import { createPortal } from "react-dom";
 import type { SceneName, SceneWords } from "../../src/copy";
 import { SCENE_ART } from "../../src/scene-art";
 import { SCENE_MARK, sceneMeasure } from "../../src/scene-page";
+import { FrameContext } from "./frame";
 
 type Engine = {
   mount(root: Element): void;
@@ -42,7 +44,8 @@ const cover = (by: number) => {
   if (app) app.inert = covering > 0;
 };
 
-/** One error scene: the whole window, or a card where a part of a page failed.
+/** One error scene: in the app's frame where that stands, else the whole window, or a card where
+ * a part of a page failed.
  * The same tree as `sceneMarkup` in src/scene-page.ts. */
 export function Scene({
   scene,
@@ -60,6 +63,8 @@ export function Scene({
   more?: ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
+  // The app's own bar and places stay and work around a scene that stands in its frame.
+  const framed = useContext(FrameContext) !== null && !card;
   const { n, m } = sceneMeasure(words.title);
   const heading = words.title.join(" ");
   useEffect(() => {
@@ -79,12 +84,16 @@ export function Scene({
   useLayoutEffect(() => {
     if (card) return;
     document.title = `${heading} · Sharpen`;
+    root.current
+      ?.querySelector<HTMLElement>("h1")
+      ?.focus({ preventScroll: true });
+    if (framed) return;
     cover(1);
     return () => cover(-1);
-  }, [card, heading]);
+  }, [card, framed, heading]);
   const Heading = card ? "h2" : "h1";
   const title = (
-    <Heading className="er__title">
+    <Heading className="er__title" tabIndex={-1}>
       {words.title.map((text, line) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: two fixed lines
         <Fragment key={line}>
@@ -113,6 +122,7 @@ export function Scene({
       data-n={n}
       data-m={m}
       data-form={card ? "card" : undefined}
+      data-frame={framed || undefined}
       data-scheme={light ? "light" : undefined}
     >
       <link rel="stylesheet" href="/scenes.css" precedence="default" />
@@ -145,6 +155,6 @@ export function Scene({
       </div>
     </section>
   );
-  if (card || typeof document === "undefined") return page;
+  if (card || framed || typeof document === "undefined") return page;
   return createPortal(<div className="er-cover">{page}</div>, document.body);
 }

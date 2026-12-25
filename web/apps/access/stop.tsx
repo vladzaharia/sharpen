@@ -12,6 +12,7 @@ import {
 import {
   type CSSProperties,
   type ReactNode,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -25,6 +26,7 @@ import { DISCORD_PATH } from "../../../src/core/discord-mark";
 import paths from "../../../src/core/mark-paths.json";
 import { ApiError, appHref, embedded, type Server } from "../../client";
 import { ThemeButton } from "../../shell/account/theme-button";
+import { FrameContext } from "../../shell/frame";
 import { Styles } from "../../shell/styles";
 import { useProductTheme } from "../../theme";
 import { Button, useRecoveryFocus } from "../../ui";
@@ -222,6 +224,9 @@ export function StopWays({
 }: {
   account: { pending: boolean; signOut: () => void };
 }) {
+  // In the app's frame these stand where they always do: the menu and the account.
+  const framed = useContext(FrameContext) !== null;
+  if (framed) return null;
   return (
     <>
       <a href={appHref(REPORT_ABUSE)} aria-label={REPORT_LABEL}>
