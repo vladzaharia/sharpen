@@ -52,7 +52,9 @@ jobs:
             if [[ -n "$open" ]]; then gh issue close "$open" --comment "All green again: $RUN"; fi
             exit 0
           fi
-          red=$(gh run view "$ID" --json jobs --jq '.jobs[] | select(.conclusion == "failure") | "- " + .name')
+          red=$(gh run view "$ID" --json jobs --jq '.jobs[]
+            | select(.conclusion | IN("success", "skipped", "", null) | not)
+            | "- \(.name): \(.conclusion | gsub("_"; " "))"')
           body=$(printf '%s\n\n%s\n' "$RUN" "$red")
           if [[ -n "$open" ]]; then
             gh issue comment "$open" --body "$body"
