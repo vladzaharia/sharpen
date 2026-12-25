@@ -1,6 +1,5 @@
 import {
   BufferGeometry,
-  CanvasTexture,
   Color,
   CylinderGeometry,
   DirectionalLight,
@@ -8,6 +7,8 @@ import {
   Float32BufferAttribute,
   Group,
   HemisphereLight,
+  LineBasicMaterial,
+  LineSegments,
   type Material,
   Matrix4,
   Mesh,
@@ -19,7 +20,6 @@ import {
   Scene,
   Shape,
   ShapeGeometry,
-  SRGBColorSpace,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -201,52 +201,157 @@ function wall(points: XY[], low: number, high: number) {
   return g;
 }
 
-function markings(rink: SentHead["rink"]): HTMLCanvasElement | null {
-  if (typeof document === "undefined") return null;
-  const c = document.createElement("canvas");
-  const px = 10;
-  c.width = rink.length * px;
-  c.height = rink.width * px;
-  const g = c.getContext("2d");
-  if (!g) return null;
-  g.fillStyle = "#e6f2f7";
-  g.fillRect(0, 0, c.width, c.height);
-  g.scale(px, -px);
-  g.translate(0, -rink.width);
-  const line = (x: number, width: number, color: string) => {
-    g.fillStyle = color;
-    g.fillRect(x - width / 2, 0, width, rink.width);
+/** Flat paint on the ice: triangles of one color each, in one piece. */
+function paint(rink: SentHead["rink"]) {
+  const position: number[] = [];
+  const colors: number[] = [];
+  const tri = (color: Color, ...points: XY[]) => {
+    for (const [x, y] of points) {
+      position.push(x, 0, -y);
+      colors.push(color.r, color.g, color.b);
+    }
   };
-  const ring = (x: number, y: number, r: number, color: string) => {
-    g.strokeStyle = color;
-    g.lineWidth = 0.35;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.stroke();
+  const quad = (color: Color, a: XY, b: XY, c: XY, d: XY) => {
+    tri(color, a, b, c);
+    tri(color, a, c, d);
   };
-  const disc = (x: number, y: number, r: number, color: string) => {
-    g.fillStyle = color;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
+  const box = (color: Color, x: number, y: number, w: number, h: number) =>
+    quad(color, [x, y], [x + w, y], [x + w, y + h], [x, y + h]);
+  // A ring, or with no inside a disc, from one degree to another.
+  const arc = (
+    color: Color,
+    [x, y]: XY,
+    inside: number,
+    outside: number,
+    from = 0,
+    to = 360,
+  ) => {
+    const steps = Math.ceil(Math.abs(to - from) / 4);
+    const at = (r: number, i: number): XY => {
+      const a = ((from + ((to - from) * i) / steps) * Math.PI) / 180;
+      return [x + r * Math.cos(a), y + r * Math.sin(a)];
+    };
+    for (let i = 0; i < steps; i++)
+      if (inside)
+        quad(
+          color,
+          at(inside, i),
+          at(outside, i),
+          at(outside, i + 1),
+          at(inside, i + 1),
+        );
+      else tri(color, [x, y], at(outside, i), at(outside, i + 1));
   };
-  for (const [i, [x, y]] of rink.goals.entries()) {
-    g.fillStyle = "#9fd2ee";
-    g.beginPath();
-    g.arc(x, y, 6, -Math.PI / 2, Math.PI / 2, i === 1);
-    g.fill();
-    line(x, 0.3, RED);
+  const [red, blue, pale] = [
+    new Color(RED),
+    new Color(BLUE),
+    new Color("#a6d5ef"),
+  ];
+  for (const [i, goal] of rink.goals.entries()) {
+    const [x, y] = goal;
+    const [from, to] = i ? [90, 270] : [-90, 90];
+    arc(pale, goal, 0, 6, from, to);
+    arc(red, goal, 5.85, 6.15, from, to);
+    // The goal line stops where the boards turn in.
+    const end = Math.min(x, rink.length - x);
+    const inset =
+      end < CORNER ? CORNER - Math.sqrt(CORNER ** 2 - (CORNER - end) ** 2) : 0;
+    box(red, x - 0.1, inset, 0.2, rink.width - 2 * inset);
+    box(red, x - 0.1, y - 3, 0.2, 6);
   }
-  for (const x of rink.blue) line(x, 1, BLUE);
-  line(rink.length / 2, 1, RED);
-  for (const [x, y] of rink.dots) {
+  for (const x of rink.blue) box(blue, x - 0.5, 0, 1, rink.width);
+  box(red, rink.length / 2 - 0.5, 0, 1, rink.width);
+  for (const dot of rink.dots) {
+    const [x, y] = dot;
     const neutral = x > rink.blue[0] && x < rink.blue[1];
-    const middle = neutral && Math.abs(x - rink.length / 2) < 1;
-    if (middle) ring(x, y, 15, BLUE);
-    else if (!neutral) ring(x, y, 15, RED);
-    disc(x, y, middle ? 0.6 : 1, middle ? BLUE : RED);
+    if (neutral && Math.abs(x - rink.length / 2) < 1) {
+      arc(blue, dot, 14.82, 15.18);
+      arc(blue, dot, 0, 0.6);
+      continue;
+    }
+    arc(red, dot, 0, 1);
+    if (neutral) continue;
+    arc(red, dot, 14.82, 15.18);
+    for (const sx of [-1, 1])
+      for (const sy of [-1, 1]) {
+        // The hash marks outside the circle, and the corners by the dot.
+        box(
+          red,
+          x + sx * 2.9 - 0.12,
+          y + sy * 14.9 - (sy < 0 ? 2 : 0),
+          0.24,
+          2,
+        );
+        const [cx, cy] = [x + sx * 2, y + sy * 0.9];
+        box(red, sx < 0 ? cx - 4 : cx, cy - 0.12, 4, 0.24);
+        box(red, cx - 0.12, sy < 0 ? cy - 3 : cy, 0.24, 3);
+      }
   }
-  return c;
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(position, 3));
+  g.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  return g;
+}
+
+/** Both nets' posts and mesh, each in one piece. */
+function goals(rink: SentHead["rink"]) {
+  const posts: number[] = [];
+  const cords: number[] = [];
+  for (const [i, [x, y]] of rink.goals.entries()) {
+    const back = x + (i ? 3.2 : -3.2);
+    const at = (bx: number, h: number, side: number): V3 => [
+      bx,
+      h,
+      -(y + side),
+    ];
+    const bar = (a: V3, b: V3) => {
+      const from = new Vector3(...a);
+      const way = new Vector3(...b).sub(from);
+      const post = new CylinderGeometry(0.16, 0.16, way.length(), 8);
+      post.applyQuaternion(
+        new Quaternion().setFromUnitVectors(
+          new Vector3(0, 1, 0),
+          way.clone().normalize(),
+        ),
+      );
+      const middle = from.addScaledVector(way, 0.5);
+      post.translate(middle.x, middle.y, middle.z);
+      const flat = post.toNonIndexed();
+      posts.push(...(flat.getAttribute("position").array as Float32Array));
+      flat.dispose();
+      post.dispose();
+    };
+    for (const side of [-3, 3]) {
+      bar(at(x, 0, side), at(x, 4, side));
+      bar(at(x, 4, side), at(back, 2.8, side));
+      bar(at(back, 2.8, side), at(back, 0, side));
+      bar(at(x, 0.1, side), at(back, 0.1, side));
+    }
+    bar(at(x, 4, -3), at(x, 4, 3));
+    bar(at(back, 2.8, -3), at(back, 2.8, 3));
+    bar(at(back, 0.1, -3), at(back, 0.1, 3));
+    // Cords over the top, down the back and across both sides.
+    const cord = (a: V3, b: V3) => cords.push(...a, ...b);
+    for (let s = -3; s <= 3; s += 0.5) {
+      cord(at(x, 4, s), at(back, 2.8, s));
+      cord(at(back, 2.8, s), at(back, 0, s));
+    }
+    for (let t = 0.2; t < 1; t += 0.2) {
+      const bx = x + (back - x) * t;
+      cord(at(bx, 4 - 1.2 * t, -3), at(bx, 4 - 1.2 * t, 3));
+      for (const s of [-3, 3]) cord(at(bx, 0, s), at(bx, 4 - 1.2 * t, s));
+    }
+    for (let h = 0.55; h < 2.8; h += 0.55) {
+      cord(at(back, h, -3), at(back, h, 3));
+      for (const s of [-3, 3]) cord(at(x, h, s), at(back, h, s));
+    }
+  }
+  const of = (points: number[]) => {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(points, 3));
+    return g;
+  };
+  return { posts: of(posts), cords: of(cords) };
 }
 
 /** The ice, the boards and the nets, in the rink's own feet. */
@@ -264,24 +369,26 @@ function sheet(rink: SentHead["rink"]) {
   };
   const points = edge(rink.length, rink.width);
   const shape = new Shape(points.map(([x, y]) => new Vector2(x, y)));
-  const picture = markings(rink);
-  let map: CanvasTexture | null = null;
-  if (picture) {
-    map = own(new CanvasTexture(picture));
-    map.colorSpace = SRGBColorSpace;
-    map.anisotropy = 8;
-    // The shape's own coordinates are feet.
-    map.repeat.set(1 / rink.length, 1 / rink.width);
-  }
   const ice = add(
     new ShapeGeometry(shape),
-    new MeshBasicMaterial({ color: map ? "#ffffff" : "#e6f2f7", map }),
+    new MeshBasicMaterial({ color: "#e6f2f7" }),
   );
   ice.rotation.x = -Math.PI / 2;
-  ice.renderOrder = -5;
+  ice.renderOrder = -6;
+  // Painted straight over the ice, in order, so that nothing flickers.
+  const lines = add(
+    paint(rink),
+    new MeshBasicMaterial({
+      vertexColors: true,
+      side: DoubleSide,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  lines.renderOrder = -5;
   for (const [low, high, color, opacity] of [
-    [0, 0.8, "#e0a800", 1],
-    [0.8, 3.5, "#d9e4ea", 1],
+    [0, 0.45, "#e0a800", 1],
+    [0.45, 3.5, "#d9e4ea", 1],
     [3.5, 4, "#263f54", 1],
     [4, 8, "#bcd6e6", 0.1],
   ] as const)
@@ -294,70 +401,13 @@ function sheet(rink: SentHead["rink"]) {
         depthWrite: opacity === 1,
       }),
     );
-  for (const [i, [x, y]] of rink.goals.entries()) {
-    const back = x + (i ? 3.2 : -3.2);
-    const bar = (a: V3, b: V3) => {
-      const from = new Vector3(...a);
-      const way = new Vector3(...b).sub(from);
-      const post = add(
-        new CylinderGeometry(0.14, 0.14, way.length(), 8),
-        new MeshBasicMaterial({ color: "#d62c3f" }),
-      );
-      post.position.copy(from).addScaledVector(way, 0.5);
-      post.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), way.normalize());
-    };
-    for (const side of [-3, 3]) {
-      bar([x, 0, -(y + side)], [x, 4, -(y + side)]);
-      bar([x, 4, -(y + side)], [back, 2.8, -(y + side)]);
-      bar([back, 2.8, -(y + side)], [back, 0, -(y + side)]);
-    }
-    bar([x, 4, -(y - 3)], [x, 4, -(y + 3)]);
-    bar([back, 2.8, -(y - 3)], [back, 2.8, -(y + 3)]);
-    const net = new BufferGeometry();
-    const corner = (bx: number, h: number, side: number) => [
-      bx,
-      h,
-      -(y + side),
-    ];
-    const quad = (a: number[], b: number[], c: number[], d: number[]) => [
-      ...a,
-      ...b,
-      ...c,
-      ...a,
-      ...c,
-      ...d,
-    ];
-    net.setAttribute(
-      "position",
-      new Float32BufferAttribute(
-        [
-          ...quad(
-            corner(x, 4, -3),
-            corner(x, 4, 3),
-            corner(back, 2.8, 3),
-            corner(back, 2.8, -3),
-          ),
-          ...quad(
-            corner(back, 2.8, -3),
-            corner(back, 2.8, 3),
-            corner(back, 0, 3),
-            corner(back, 0, -3),
-          ),
-        ],
-        3,
-      ),
-    );
-    add(
-      net,
-      new MeshBasicMaterial({
-        color: "#ffffff",
-        transparent: true,
-        opacity: 0.55,
-        side: DoubleSide,
-        depthWrite: false,
-      }),
-    );
-  }
+  const nets = goals(rink);
+  add(nets.posts, new MeshBasicMaterial({ color: "#d62c3f" }));
+  const cords = new LineSegments(
+    own(nets.cords),
+    own(new LineBasicMaterial({ color: "#8c9ca6" })),
+  );
+  group.add(cords);
   return {
     group,
     dispose() {
@@ -367,48 +417,51 @@ function sheet(rink: SentHead["rink"]) {
   };
 }
 
-/** A flat strip on the ice from one place to another. */
-function ribbon(
-  into: Group,
-  a: XY,
-  b: XY,
-  half: number,
-  color: string,
-  order: number,
-) {
-  const long = distance(a, b);
-  if (long < 0.05) return;
-  const [nx, ny] = [
-    (-(b[1] - a[1]) / long) * half,
-    ((b[0] - a[0]) / long) * half,
-  ];
-  const at = (p: XY, side: number) => [
-    p[0] + nx * side,
-    0.08 + order * 0.01,
-    -(p[1] + ny * side),
-  ];
-  const g = new BufferGeometry();
-  g.setAttribute(
-    "position",
-    new Float32BufferAttribute(
-      [
+/** Flat strips on the ice, gathered by color so that each is drawn once. */
+function strips() {
+  const all = new Map<string, { order: number; position: number[] }>();
+  return {
+    strip(a: XY, b: XY, half: number, color: string, order: number) {
+      const long = distance(a, b);
+      if (long < 0.05) return;
+      const [nx, ny] = [
+        (-(b[1] - a[1]) / long) * half,
+        ((b[0] - a[0]) / long) * half,
+      ];
+      const at = (p: XY, side: number) => [
+        p[0] + nx * side,
+        0.08 + order * 0.01,
+        -(p[1] + ny * side),
+      ];
+      const one = all.get(color) ?? { order, position: [] };
+      all.set(color, one);
+      one.position.push(
         ...at(a, 1),
         ...at(a, -1),
         ...at(b, -1),
         ...at(a, 1),
         ...at(b, -1),
         ...at(b, 1),
-      ],
-      3,
-    ),
-  );
-  const m = new Mesh(
-    g,
-    new MeshBasicMaterial({ color, side: DoubleSide, depthWrite: false }),
-  );
-  m.name = "line";
-  m.renderOrder = order - 4;
-  into.add(m);
+      );
+    },
+    into(group: Group) {
+      for (const [color, { order, position }] of all) {
+        const g = new BufferGeometry();
+        g.setAttribute("position", new Float32BufferAttribute(position, 3));
+        const m = new Mesh(
+          g,
+          new MeshBasicMaterial({
+            color,
+            side: DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        m.name = "line";
+        m.renderOrder = order - 4;
+        group.add(m);
+      }
+    },
+  };
 }
 
 const empty = (group: Group) => {
@@ -420,8 +473,9 @@ const empty = (group: Group) => {
 };
 
 /**
- * The lanes from a moved player: open ones whole, closed ones dashed and barred
- * short of the opponent in the way.
+ * The lanes from a moved player to the other's feet: open ones whole, closed
+ * ones dashed and barred short of the opponent in the way. `px` is how many
+ * feet one pixel of the picture is at the moved player.
  */
 export function lanes(
   into: Group,
@@ -429,35 +483,38 @@ export function lanes(
   around: Around,
   where: (id: number) => XY | undefined,
   others: XY[],
+  px = 0.1,
 ) {
+  const { strip, into: done } = strips();
   for (const lane of around.lanes) {
     const to = where(lane.to);
     if (!to) continue;
     const long = distance(from, to);
-    if (long < 5) continue;
+    if (long < 4) continue;
     const u: XY = [(to[0] - from[0]) / long, (to[1] - from[1]) / long];
     const at = (d: number): XY => [from[0] + u[0] * d, from[1] + u[1] * d];
-    const start = 2.4;
+    const start = 1.6;
+    let stop = long - 1.6;
     if (lane.open) {
-      ribbon(into, at(start), at(long - 2.4), 0.45, "#000000", 1);
-      ribbon(into, at(start), at(long - 2.4), 0.26, TEAL, 2);
+      strip(at(start), at(stop), px * 4, "#05080a", 1);
+      strip(at(start), at(stop), px * 2.3, TEAL, 2);
       continue;
     }
-    let stop = long - 2.4;
     for (const p of others) {
       const [dx, dy] = [p[0] - from[0], p[1] - from[1]];
       const along = dx * u[0] + dy * u[1];
       if (along > start && Math.abs(dx * u[1] - dy * u[0]) <= 4)
         stop = Math.min(stop, Math.max(start + 1, along - 1.6));
     }
-    for (let d = start; d < stop; d += 2.2)
-      ribbon(into, at(d), at(Math.min(stop, d + 1.3)), 0.18, "#49555c", 1);
+    for (let d = start; d < stop; d += px * 13)
+      strip(at(d), at(Math.min(stop, d + px * 7)), px * 1.5, "#333f46", 1);
     const bar = (side: number): XY => {
       const [x, y] = at(stop);
       return [x - u[1] * side, y + u[0] * side];
     };
-    ribbon(into, bar(-1.1), bar(1.1), 0.25, "#14191d", 2);
+    strip(bar(-px * 9), bar(px * 9), px * 1.6, "#14191d", 3);
   }
+  done(into);
 }
 
 type Drag = { as: "turn"; x: number; y: number } | { as: "player"; id: number };
@@ -548,9 +605,9 @@ export function open3d(
     const view = top();
     const perFoot =
       size.h / (2 * view.pos[1] * Math.tan((view.fov * Math.PI) / 360));
-    // Pixels wide; a shirt is about 3.2 ft across.
-    const across = size.w < 700 ? 20 : 31;
-    return 1 + (clamp(across / (perFoot * 3.2), 1, 4) - 1) * lie;
+    // Pixels wide; a sweater is about 4.8 ft across.
+    const across = size.w < 700 ? 24 : 36;
+    return 1 + (clamp(across / (perFoot * 4.8), 1, 4) - 1) * lie;
   }
 
   function stand() {
@@ -619,6 +676,12 @@ export function open3d(
           f.dispose();
           map.delete(id);
         }
+  }
+
+  // The lanes are as wide in the picture as the drawing's, so they are laid
+  // once the camera stands.
+  function lay() {
+    const { now } = props;
     empty(marks);
     const last = props.moved.at(-1);
     if (last && props.around && !lie) {
@@ -634,6 +697,10 @@ export function open3d(
             return side !== null && side !== me;
           })
           .map(([, p]) => p),
+        (2 *
+          camera.position.distanceTo(new Vector3(...ofRink(last.at, rink, 0))) *
+          Math.tan((camera.fov * Math.PI) / 360)) /
+          size.h,
       );
     }
   }
@@ -649,11 +716,11 @@ export function open3d(
         : { x: ((v.x + 1) / 2) * size.w, y: ((1 - v.y) / 2) * size.h };
     };
     for (const p of places.values()) {
-      const low = screen(p, 0.8);
-      const high = screen(p, 4);
+      const low = screen(p, 0.6);
+      const high = screen(p, 4.5);
       if (low && high) {
         const h = Math.max(12, low.y - high.y);
-        taken.push([low.x - h / 2, high.y, low.x + h / 2, low.y]);
+        taken.push([low.x - h * 0.62, high.y, low.x + h * 0.62, low.y]);
       }
     }
     // The corner of the button that goes back, once it is there.
@@ -667,17 +734,21 @@ export function open3d(
       text: string,
       up = 2.4,
     ) => {
-      const c = screen(p, up);
-      if (!c) return;
+      const [at, low, high] = [screen(p, up), screen(p, 0.6), screen(p, 4.5)];
+      if (!at || !low || !high) return;
+      const tall = Math.max(12, low.y - high.y);
+      const c = { ...at, tall, half: tall * 0.62 };
       const w = text.length * 8 + (kind === "net" ? 34 : 16);
       const h = 22;
       const tries: [number, number][] = [];
-      for (const far of [34, 52, 74])
+      // Beside the sweater first, so that a tag stands over nobody.
+      const beside = c.half + w / 2 + 4;
+      for (const far of [0, 26, 52])
         tries.push(
-          [c.x, c.y + far],
-          [c.x + far + w / 2 - 10, c.y],
-          [c.x - far - w / 2 + 10, c.y],
-          [c.x, c.y - far],
+          [c.x + beside + far, c.y],
+          [c.x - beside - far, c.y],
+          [c.x, c.y + c.tall / 2 + 16 + far],
+          [c.x, c.y - c.tall / 2 - 16 - far],
         );
       const inside = ([x, y]: [number, number]): [number, number] => [
         clamp(x, w / 2 + 2, size.w - w / 2 - 2),
@@ -700,7 +771,7 @@ export function open3d(
     if (!props.playing && props.chosen !== undefined && mine) {
       const going = props.record.movement(props.chosen, props.now);
       if (going && !props.moved.some((m) => m.id === props.chosen))
-        put("speed", mine, "speed", `${Math.round(going.speed * MPH)} mph`, 0);
+        put("speed", mine, "speed", `${Math.round(going.speed * MPH)} mph`);
     }
     const last = props.moved.at(-1);
     if (last && props.around) {
@@ -770,6 +841,7 @@ export function open3d(
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld(true);
     }
+    lay();
     renderer.render(scene, camera);
     out.tags(tags());
     if (rising || back) invalidate();
@@ -886,7 +958,7 @@ export function open3d(
     }
     fingers.set(e.pointerId, p);
     if (drag.as === "player") {
-      const at = iceAt(p, 2.2);
+      const at = iceAt(p, 2.6);
       if (at) props.move({ id: drag.id, at });
       return;
     }

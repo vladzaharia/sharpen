@@ -7,9 +7,10 @@ import {
   type Material,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   type Object3D,
+  PlaneGeometry,
   RingGeometry,
+  ShaderMaterial,
   Shape,
   ShapeGeometry,
 } from "three";
@@ -18,7 +19,7 @@ import type {
   Side,
   XY,
 } from "../../../../../src/team/coaching/record/form";
-import { clothOf, faces, HEIGHT, inkOn, padded } from "./sweater";
+import { body, clothOf, print, SIZE, trimOf } from "./sweater";
 
 // The only place that knows how a player looks. A later form reads `body`,
 // `stick` and `facing`; everything that touches a player uses `hull`.
@@ -52,8 +53,73 @@ export interface PlayerFigure {
 export const TEAL = "#12e8ca";
 const ICE = "#e6f2f7";
 const EDGE = "#14191d";
-const STANDING = 1 + HEIGHT / 2;
-const FLAT = 0.6;
+/** How high the middle of the sweater stands, and lies. */
+const STANDING = { skater: 2.45, goalie: 3 };
+const FLAT = 0.66;
+
+// Soft light that follows the eye, so that white stays white.
+const SKIN = `
+attribute vec2 zone;
+attribute vec3 at;
+uniform float grow;
+varying vec2 vZone;
+varying vec3 vAt;
+varying vec3 vNormal;
+void main() {
+  vZone = zone;
+  vAt = at;
+  vNormal = normalize(normalMatrix * normal);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position + normal * grow, 1.0);
+}`;
+// Bands on sleeves and hem, the dark neck, an official's stripes, pads.
+const CLOTHED = `
+uniform vec3 cloth;
+uniform vec3 trim;
+uniform vec3 neck;
+uniform vec3 pad;
+uniform float striped;
+varying vec2 vZone;
+varying vec3 vAt;
+varying vec3 vNormal;
+void main() {
+  vec3 color = cloth;
+  float t = vZone.y;
+  bool band = vZone.x < 0.5
+    ? (t > 1.52 && t < 1.82) || (t > 1.93 && t < 2.02)
+    : vZone.x < 1.5 && ((t > 0.66 && t < 0.9) || (t > 1.64 && t < 1.86));
+  if (striped > 0.5) {
+    if (fract(vAt.y / 0.52 + 0.25) < 0.5) color = trim;
+  } else if (vZone.x > 1.5) {
+    color = abs(t - 0.55) < 0.12 ? trim : pad;
+  } else if (band) color = trim;
+  float open = length(vec2(vAt.y / 0.4, vAt.x / 0.3));
+  if (vAt.z > 4.36 && open < 1.3) color = open < 1.0 ? neck : trim;
+  float lit = max(dot(vNormal, normalize(vec3(-0.35, 0.6, 0.72))), 0.0);
+  float face = clamp(vNormal.z, 0.0, 1.0);
+  gl_FragColor = vec4(color * (0.42 + 0.2 * face + 0.4 * lit), 1.0);
+  #include <colorspace_fragment>
+}`;
+// The edge: the skin grown a little, seen from behind. Broken when dashed.
+const EDGED = `
+uniform vec3 color;
+uniform float dash;
+void main() {
+  if (dash > 0.0 && mod(gl_FragCoord.x + gl_FragCoord.y, dash) > dash * 0.62) discard;
+  gl_FragColor = vec4(color, 1.0);
+  #include <colorspace_fragment>
+}`;
+const SOFT = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const SHADE = `
+varying vec2 vUv;
+void main() {
+  float r = length(vUv - 0.5) * 2.0;
+  gl_FragColor = vec4(0.03, 0.07, 0.1, 0.42 * (1.0 - smoothstep(0.25, 1.0, r)));
+}`;
 
 export function playerFigure(): PlayerFigure {
   const root = new Group();
@@ -71,13 +137,14 @@ export function playerFigure(): PlayerFigure {
     return thing;
   };
   const hull = new Mesh(
-    padded(0.03),
+    body("skater"),
     new MeshBasicMaterial({ visible: false }),
   );
   hull.name = "hull";
+  let shape: "skater" | "goalie" = "skater";
 
   const pose = () => {
-    stand.position.y = STANDING + (FLAT - STANDING) * lying;
+    stand.position.y = STANDING[shape] + (FLAT - STANDING[shape]) * lying;
     // Lying, everybody turns the same way, so that numbers read upright.
     const short = Math.atan2(Math.sin(-turn), Math.cos(-turn));
     stand.rotation.set((-Math.PI / 2) * lying, turn + short * lying, 0, "YXZ");
@@ -123,11 +190,26 @@ export function playerFigure(): PlayerFigure {
     m.position.y = y;
     return m;
   };
-  const edge = (grow: number, color: string, name: string, order: number) =>
+  const edge = (
+    grow: number,
+    color: string,
+    name: string,
+    order: number,
+    dash = 0,
+  ) =>
     mesh(
       stand,
-      padded(grow),
-      new MeshBasicMaterial({ color, side: BackSide }),
+      body(shape),
+      new ShaderMaterial({
+        vertexShader: SKIN,
+        fragmentShader: EDGED,
+        uniforms: {
+          grow: { value: grow },
+          color: { value: new Color(color) },
+          dash: { value: dash },
+        },
+        side: BackSide,
+      }),
       name,
       order,
     );
@@ -140,90 +222,98 @@ export function playerFigure(): PlayerFigure {
     const color = striped ? 1 : other ? null : look.color;
     const worked = look.as === "worked";
     const tint = (c: string) =>
-      worked ? `#${new Color(c).lerp(new Color(ICE), 0.3).getHexString()}` : c;
-    stand.scale.set(goalie ? 1.2 : 1, 1, goalie ? 1.2 : 1);
+      worked ? new Color(c).lerp(new Color(ICE), 0.3) : new Color(c);
+    const next = goalie ? "goalie" : "skater";
+    if (next !== shape) {
+      shape = next;
+      hull.geometry.dispose();
+      hull.geometry = body(shape);
+    }
+    stand.scale.setScalar(striped ? 0.88 : 1);
     stand.add(hull);
 
     if (look.as === "hollow") {
       // Depth alone first, so that only the rim of the edge behind it shows.
       mesh(
         stand,
-        padded(),
+        body(shape),
         new MeshBasicMaterial({ colorWrite: false }),
         "gap",
         1,
       );
       const moved = look.mark === "moved";
-      edge(moved ? 0.16 : 0.13, moved ? TEAL : clothOf(color), "hollow", 2);
-      // A white team's outline needs its own edge to show on the ice.
-      edge(moved ? 0.26 : 0.19, EDGE, "edge", 2);
+      edge(0.1, moved ? TEAL : "#5c6a72", "hollow", 2, moved ? 16 : 12);
     } else {
       mesh(
         stand,
-        padded(),
-        new MeshLambertMaterial({ color: tint(clothOf(color)) }),
+        body(shape),
+        new ShaderMaterial({
+          vertexShader: SKIN,
+          fragmentShader: CLOTHED,
+          uniforms: {
+            grow: { value: 0 },
+            cloth: { value: tint(clothOf(color)) },
+            trim: { value: tint(striped ? "#15181b" : trimOf(color)) },
+            neck: { value: tint("#0a1116") },
+            pad: { value: tint("#f1f4f5") },
+            striped: { value: striped ? 1 : 0 },
+          },
+        }),
         "shirt",
         1,
       );
       if (look.mark === "moved") {
-        edge(0.18, TEAL, "moved", 0);
-        edge(0.28, EDGE, "edge", 0);
-      } else edge(0.07, worked ? "#6d777d" : EDGE, "edge", 0);
-      // A collar, open and dark.
-      const collar = mesh(
-        stand,
-        new CircleGeometry(0.36, 20),
-        flat(tint(inkOn(color ?? 0) === "#ffffff" ? "#05080c" : "#4a555c")),
-        "collar",
-      );
-      collar.rotation.x = -Math.PI / 2;
-      collar.scale.y = 0.62;
-      collar.position.y = HEIGHT / 2 - 0.1;
+        edge(0.13, TEAL, "moved", 0);
+        edge(0.18, EDGE, "edge", 0);
+      } else edge(0.055, worked ? "#8b959b" : "#3c4a53", "edge", 0);
     }
 
-    // Stripes and number; a hollow one keeps only a number that was read.
-    if (look.as !== "hollow" || look.number !== null) {
-      const print = own(
-        faces({
-          color: look.as === "hollow" ? 1 : color,
-          number: striped ? null : look.number,
-          faint: look.faint === true,
-          striped,
-          bare: look.as === "hollow",
+    // The number; a hollow one that was moved has none.
+    const ghost = look.as === "hollow" && look.mark === "moved";
+    if (look.number !== null && !striped && !ghost) {
+      const number = print({
+        color: look.as === "hollow" ? 1 : (color ?? 0),
+        number: look.number,
+        faint: look.faint === true,
+      });
+      if (number) {
+        own(number);
+        stand.add(number.mesh);
+      }
+    }
+
+    if (look.as !== "hollow") {
+      const shadow = onIce(
+        new PlaneGeometry(2 * SIZE * (goalie ? 2.1 : 1.8), 2 * SIZE * 1.5),
+        new ShaderMaterial({
+          vertexShader: SOFT,
+          fragmentShader: SHADE,
+          transparent: true,
+          depthWrite: false,
         }),
+        "shadow",
+        0.02,
+        -3,
       );
-      if (print.meshes.length) stand.add(...print.meshes);
+      shadow.position.x = 0.25;
+      shadow.position.z = 0.15;
     }
-
-    if (look.as !== "hollow")
-      for (const [r, alpha] of [
-        [1.5, 0.07],
-        [1.15, 0.09],
-        [0.8, 0.11],
-      ] as const)
-        onIce(
-          new CircleGeometry(r, 28),
-          flat("#31434f", alpha),
-          "shadow",
-          0.02,
-          -3,
-        ).scale.y = 0.6;
 
     if (look.mark === "chosen") {
-      onIce(new RingGeometry(1.72, 2.3, 48), flat("#000000"), "ring", 0.05, -2);
-      onIce(new RingGeometry(1.86, 2.16, 48), flat(TEAL), "ring", 0.06, -1);
-      onIce(new CircleGeometry(1.72, 48), flat(TEAL, 0.18), "ring", 0.04, -2);
+      onIce(new RingGeometry(1.96, 2.5, 48), flat("#000000"), "ring", 0.05, -2);
+      onIce(new RingGeometry(2.1, 2.36, 48), flat(TEAL), "ring", 0.06, -1);
+      onIce(new CircleGeometry(1.96, 48), flat(TEAL, 0.16), "ring", 0.04, -2);
     }
 
     if (look.heading !== null && !goalie && look.as !== "hollow") {
       const tip = new Shape();
-      tip.moveTo(3.3, 0);
-      tip.lineTo(2.35, 0.55);
-      tip.lineTo(2.35, -0.55);
+      tip.moveTo(2.9, 0);
+      tip.lineTo(1.85, 0.62);
+      tip.lineTo(1.85, -0.62);
       tip.closePath();
       wedge = onIce(
         new ShapeGeometry(tip),
-        flat("#1b242a", worked ? 0.55 : 0.9),
+        flat("#121a1f", worked ? 0.55 : 0.92),
         "wedge",
         0.07,
         -1,

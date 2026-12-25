@@ -66,8 +66,10 @@ describe("player", () => {
       figure.root.traverse((o) => {
         if (o instanceof Mesh && o.name === "shirt")
           shirt = (
-            o.material as unknown as { color: { getHexString(): string } }
-          ).color.getHexString();
+            o.material as unknown as {
+              uniforms: { cloth: { value: { getHexString(): string } } };
+            }
+          ).uniforms.cloth.value.getHexString();
       });
       return { shirt, names };
     };
@@ -77,6 +79,8 @@ describe("player", () => {
     for (const solid of ["shirt", "shadow", "wedge"])
       expect(hollow).not.toContain(solid);
     written.length = 0;
+    drawn({ as: "hollow", mark: "moved" });
+    expect(written).toEqual([]);
     drawn({ as: "hollow", number: null });
     expect(written).toEqual([]);
   });
@@ -111,7 +115,7 @@ describe("player", () => {
         .setFromObject(figure.hull, true)
         .expandByScalar(0.01);
       figure.root.traverse((o) => {
-        if (o instanceof Mesh && ["shirt", "print", "collar"].includes(o.name))
+        if (o instanceof Mesh && ["shirt", "print"].includes(o.name))
           expect(hull.containsBox(new Box3().setFromObject(o, true))).toBe(
             true,
           );

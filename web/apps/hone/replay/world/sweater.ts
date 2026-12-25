@@ -1,20 +1,17 @@
 import {
+  BufferAttribute,
+  BufferGeometry,
   CanvasTexture,
-  ExtrudeGeometry,
   Mesh,
   MeshBasicMaterial,
-  PlaneGeometry,
-  Shape,
   SRGBColorSpace,
 } from "three";
 
-// The sweater itself: its cloth, its edge and what is printed on it. Feet.
-const UNIT = 3.4 / 50;
-export const HEIGHT = 37 * UNIT;
-const DEPTH = 0.5;
-const PAD = 0.2;
-/** Half the thickness from the centre to either printed face. */
-const FACE = DEPTH / 2 + PAD + 0.012;
+// The sweater itself: its cloth and what is printed on it. It is the redesign
+// drawing's: rounded shoulders, long bent sleeves, a neck and a hem, built of
+// balls joined into one skin. In the drawing's feet, z is up and f is ahead.
+export const SIZE = 1.16;
+export type Shape = "skater" | "goalie";
 
 /** The team colors by number, 1 to 16. */
 export const CLOTH = [
@@ -41,117 +38,260 @@ export const inkOn = (color: number) =>
   PALE.has(color) ? "#101820" : "#ffffff";
 export const clothOf = (color: number | null) => CLOTH[color ?? 0] ?? CLOTH[0];
 
-// Drawn in the units of the team shirts, y down, and turned over here.
-function outline(): Shape {
-  const at = (x: number, y: number): [number, number] => [
-    x * UNIT,
-    (-0.5 - y) * UNIT,
-  ];
-  const s = new Shape();
-  s.moveTo(...at(-6, -19));
-  s.quadraticCurveTo(...at(0, -14), ...at(6, -19));
-  s.lineTo(...at(16, -15));
-  s.quadraticCurveTo(...at(18, -14), ...at(19, -11));
-  for (const [x, y] of [
-    [25, 5],
-    [17, 9],
-    [14, 2],
-    [15, 18],
-    [-15, 18],
-    [-14, 2],
-    [-17, 9],
-    [-25, 5],
-    [-19, -11],
-  ] as const)
-    s.lineTo(...at(x, y));
-  s.quadraticCurveTo(...at(-18, -14), ...at(-16, -15));
-  s.closePath();
-  return s;
+/** The second color, of the bands. The record has one color for a side. */
+export const trimOf = (color: number | null) =>
+  color === 11 ? "#8fd8f4" : color === 1 ? "#1c2127" : inkOn(color ?? 0);
+
+type P = [number, number, number];
+type Limb = { a: P; b: P; ra: number; rb: number; part: number; from: number };
+
+// Sleeves from shoulder to elbow to hand, and a goalie's pads. [f, side, z].
+function limbs(shape: Shape): Limb[] {
+  const wide = shape === "goalie" ? 1.22 : 1;
+  const list: Limb[] = [];
+  for (const q of [1, -1]) {
+    const a: P = [0, q * 0.98 * wide, 4.1];
+    const e: P = [0.1, q * 1.62 * wide, 3.05];
+    const h: P = [0.22, q * 1.78 * wide, 2.2];
+    list.push({ a, b: e, ra: 0.42, rb: 0.36, part: 1, from: 0 });
+    list.push({ a: e, b: h, ra: 0.36, rb: 0.31, part: 1, from: 1 });
+    if (shape === "goalie")
+      list.push({
+        a: [0.12, q * 0.56, 0.78],
+        b: [0.12, q * 0.46, 1.9],
+        ra: 0.42,
+        rb: 0.4,
+        part: 2,
+        from: 0,
+      });
+  }
+  return list;
 }
 
-/** The padded shape, `grow` feet larger all round. */
-export function padded(grow = 0): ExtrudeGeometry {
-  const g = new ExtrudeGeometry(outline(), {
-    depth: DEPTH,
-    bevelThickness: PAD + grow,
-    bevelSize: 0.1 + grow,
-    bevelOffset: -0.06,
-    bevelSegments: 3,
-    curveSegments: 6,
-  });
-  g.translate(0, 0, -DEPTH / 2);
+/** The distance to the skin, and which piece is nearest. */
+function field(shape: Shape) {
+  const all = limbs(shape);
+  const half = shape === "goalie" ? 0.9 : 0.73;
+  return (f: number, s: number, z: number) => {
+    const cs = Math.max(-half, Math.min(half, s));
+    const cz = Math.max(1.78, Math.min(4.12, z));
+    let d = Math.hypot(f, s - cs, z - cz) - 0.5;
+    let part = 0;
+    let along = z;
+    let near = d;
+    for (const l of all) {
+      const [x, y, w] = [l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]];
+      const t = Math.max(
+        0,
+        Math.min(
+          1,
+          ((f - l.a[0]) * x + (s - l.a[1]) * y + (z - l.a[2]) * w) /
+            (x * x + y * y + w * w),
+        ),
+      );
+      const e =
+        Math.hypot(f - l.a[0] - x * t, s - l.a[1] - y * t, z - l.a[2] - w * t) -
+        (l.ra + (l.rb - l.ra) * t);
+      if (e < near) {
+        near = e;
+        part = l.part;
+        along = l.from + t;
+      }
+      const k = Math.max(0, 0.1 - Math.abs(d - e)) / 0.1;
+      d = Math.min(d, e) - k * k * 0.025;
+    }
+    return { d, part, along };
+  };
+}
+
+type Skin = {
+  position: Float32Array;
+  normal: Float32Array;
+  zone: Float32Array;
+  at: Float32Array;
+  index: Uint16Array;
+};
+const skins = new Map<Shape, Skin>();
+const STEP = 0.09;
+
+// Surface nets: one corner in every cell the skin crosses, a face between the
+// four cells around every edge it crosses. Worked out once for each shape.
+function skin(shape: Shape): Skin {
+  const made = skins.get(shape);
+  if (made) return made;
+  const of = field(shape);
+  const low = [-0.75, -2.75, 0.2] as const;
+  const n = [18, 62, 53] as const;
+  const [nf, ns, nz] = [n[0] + 1, n[1] + 1, n[2] + 1];
+  const values = new Float32Array(nf * ns * nz);
+  const id = (i: number, j: number, k: number) => i + nf * (j + ns * k);
+  for (let k = 0; k < nz; k++)
+    for (let j = 0; j < ns; j++)
+      for (let i = 0; i < nf; i++)
+        values[id(i, j, k)] = of(
+          low[0] + i * STEP,
+          low[1] + j * STEP,
+          low[2] + k * STEP,
+        ).d;
+  const value = (i: number, j: number, k: number) =>
+    values[id(i, j, k)] as number;
+  const corner = new Int32Array(nf * ns * nz).fill(-1);
+  const position: number[] = [];
+  const normal: number[] = [];
+  const zone: number[] = [];
+  const at: number[] = [];
+  const index: number[] = [];
+  for (let k = 0; k < n[2]; k++)
+    for (let j = 0; j < n[1]; j++)
+      for (let i = 0; i < n[0]; i++) {
+        let [count, x, y, w] = [0, 0, 0, 0];
+        for (let e = 0; e < 8; e++)
+          for (const axis of [1, 2, 4]) {
+            if (e & axis) continue;
+            const o = e | axis;
+            const a = value(i + (e & 1), j + ((e >> 1) & 1), k + (e >> 2));
+            const b = value(i + (o & 1), j + ((o >> 1) & 1), k + (o >> 2));
+            if (a < 0 === b < 0) continue;
+            const t = a / (a - b);
+            x += (e & 1) + (axis === 1 ? t : 0);
+            y += ((e >> 1) & 1) + (axis === 2 ? t : 0);
+            w += (e >> 2) + (axis === 4 ? t : 0);
+            count++;
+          }
+        if (!count) continue;
+        const f = low[0] + (i + x / count) * STEP;
+        const s = low[1] + (j + y / count) * STEP;
+        const z = low[2] + (k + w / count) * STEP;
+        const h = 0.02;
+        const gf = of(f + h, s, z).d - of(f - h, s, z).d;
+        const gs = of(f, s + h, z).d - of(f, s - h, z).d;
+        const gz = of(f, s, z + h).d - of(f, s, z - h).d;
+        const g = Math.hypot(gf, gs, gz) || 1;
+        const here = of(f, s, z);
+        corner[id(i, j, k)] = position.length / 3;
+        // The picture's own axes: the side, up, and ahead.
+        position.push(s * SIZE, (z - 3) * SIZE, f * SIZE);
+        normal.push(gs / g, gz / g, gf / g);
+        zone.push(here.part, here.along);
+        at.push(f, s, z);
+      }
+  const step = [1, nf, nf * ns];
+  for (let k = 1; k < n[2]; k++)
+    for (let j = 1; j < n[1]; j++)
+      for (let i = 1; i < n[0]; i++)
+        for (let axis = 0; axis < 3; axis++) {
+          const here = id(i, j, k);
+          const a = values[here] as number;
+          const b = values[here + (step[axis] as number)] as number;
+          if (a < 0 === b < 0) continue;
+          const u = step[(axis + 1) % 3] as number;
+          const v = step[(axis + 2) % 3] as number;
+          const q = [here - u - v, here - v, here, here - u].map(
+            (c) => corner[c] as number,
+          ) as [number, number, number, number];
+          // Wound to face out of the sweater.
+          if (a < 0) index.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+          else index.push(q[0], q[2], q[1], q[0], q[3], q[2]);
+        }
+  const done = {
+    position: new Float32Array(position),
+    normal: new Float32Array(normal),
+    zone: new Float32Array(zone),
+    at: new Float32Array(at),
+    index: new Uint16Array(index),
+  };
+  skins.set(shape, done);
+  return done;
+}
+
+/** The sweater's skin. Each call is its own to dispose of. */
+export function body(shape: Shape): BufferGeometry {
+  const s = skin(shape);
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(s.position, 3));
+  g.setAttribute("normal", new BufferAttribute(s.normal, 3));
+  g.setAttribute("zone", new BufferAttribute(s.zone, 2));
+  g.setAttribute("at", new BufferAttribute(s.at, 3));
+  g.setIndex(new BufferAttribute(s.index, 1));
   return g;
 }
 
 export type Print = {
-  color: number | null;
-  number: number | null;
+  color: number;
+  number: number;
   faint: boolean;
-  /** An official's stripes. */
-  striped: boolean;
-  /** No stripes of any kind, so that a hollow one does not read as a shirt. */
-  bare?: boolean;
 };
 
 const canvas = () =>
   typeof document === "undefined" ? null : document.createElement("canvas");
 
-// One face: the waist stripes and the number. 10 pixels to a unit.
 function art(p: Print): HTMLCanvasElement | null {
   const c = canvas();
   if (!c) return null;
-  c.width = 260;
-  c.height = 270;
+  c.width = 256;
+  c.height = 256;
   const g = c.getContext("2d");
   if (!g) return null;
-  if (p.bare && p.number === null) return null;
-  if (p.striped && !p.bare) {
-    g.fillStyle = "#101214";
-    for (let x = 10; x < 260; x += 56) g.fillRect(x, 0, 28, 270);
-    return c;
-  }
-  const ink = inkOn(p.color ?? 0);
-  g.fillStyle = ink;
-  if (!p.bare) {
-    g.fillRect(0, 214, 260, 16);
-    g.globalAlpha = 0.6;
-    g.fillRect(0, 238, 260, 10);
-  }
-  if (p.number === null) return c;
+  g.fillStyle = inkOn(p.color);
   g.globalAlpha = p.faint ? 0.45 : 1;
-  g.translate(130, 110);
+  g.translate(128, 132);
   g.scale(0.82, 1);
-  g.font = "900 190px Archivo, system-ui, sans-serif";
+  g.font = "900 210px Archivo, system-ui, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillText(String(p.number), 0, 8, 310);
+  g.fillText(String(p.number), 0, 8, 300);
   return c;
 }
 
-/** The two printed faces, front and back. Nothing where there is no canvas. */
-export function faces(p: Print): { meshes: Mesh[]; dispose(): void } {
+// The front and the back in one piece.
+function sheets(): BufferGeometry {
+  const half = 0.86 * SIZE;
+  const [low, high] = [(2.02 - 3) * SIZE, (3.98 - 3) * SIZE];
+  const out = 0.5 * SIZE + 0.008;
+  const position: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  for (const side of [1, -1]) {
+    const from = position.length / 3;
+    for (const [u, v] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ] as const) {
+      position.push(side * half * (2 * u - 1), v ? high : low, side * out);
+      uv.push(u, v);
+    }
+    index.push(from, from + 1, from + 2, from, from + 2, from + 3);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array(position), 3),
+  );
+  g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2));
+  g.setIndex(index);
+  return g;
+}
+
+/** The number, front and back. Nothing where there is no canvas. */
+export function print(p: Print): { mesh: Mesh; dispose(): void } | null {
   const picture = art(p);
-  if (!picture) return { meshes: [], dispose() {} };
+  if (!picture) return null;
   const map = new CanvasTexture(picture);
   map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 4;
-  const geometry = new PlaneGeometry(26 * UNIT, 27 * UNIT);
+  map.anisotropy = 8;
+  const geometry = sheets();
   const material = new MeshBasicMaterial({
     map,
     transparent: true,
     depthWrite: false,
   });
-  const meshes = [1, -1].map((side) => {
-    const m = new Mesh(geometry, material);
-    m.name = "print";
-    // The shirt runs from 17.5 units up to 19.5 down; this covers its body.
-    m.position.set(0, -4 * UNIT, side * FACE);
-    if (side < 0) m.rotation.y = Math.PI;
-    m.renderOrder = 3;
-    return m;
-  });
+  const mesh = new Mesh(geometry, material);
+  mesh.name = "print";
+  mesh.renderOrder = 3;
   return {
-    meshes,
+    mesh,
     dispose() {
       geometry.dispose();
       material.dispose();
