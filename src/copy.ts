@@ -1646,6 +1646,10 @@ export const RULES_FILE_CHANGED = "League rules file changed";
 export const RULES_OPEN_FILE = "Open file";
 export const RULES_NONE_FOUND = "No rules found.";
 export const RULES_EDITED = "Edited";
+export const NEEDS_SIGNAL = "Needs a signal";
+export const SIGNALS_TITLE = "Signals";
+export const HIDE_NAMES = "Hide names";
+export const SHOW_NAME = "Show name";
 export const RULES_ALL_TOPICS = "All";
 export const rulesPublishTitle = (revision: string) => `Publish ${revision}?`;
 /** A rule topic as a heading or chip. */

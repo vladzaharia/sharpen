@@ -537,6 +537,9 @@
       clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     }
   }
+  .parts-rulebook__rule[data-signalled] {
+    padding-block-start: 20px;
+  }
   .parts-rulebook__rule[data-played] {
     padding-block-start: 34px;
   }
