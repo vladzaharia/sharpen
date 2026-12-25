@@ -1,10 +1,10 @@
 import { Check, ClipboardList, Repeat } from "lucide-react";
 import {
-  type ComponentProps,
   type CSSProperties,
   type ReactNode,
   useEffect,
   useRef,
+  useState,
 } from "react";
 import {
   Action,
@@ -21,16 +21,17 @@ import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { DrillStill } from "./film";
 import { SaveWorkout } from "./health";
+import { HowFields, useRemark } from "./how";
 import css from "./library.css?url";
 import { drillsOf, posterLines } from "./library-words";
-import type { Skate } from "./practice/session";
+import type { Editor, Skate } from "./practice/session";
 
 /** The session that was just put in the log. */
 export function RunnerDone({
   skate,
   finished,
   done = skate.drills.length,
-  entry,
+  editor,
   side,
   back,
   again,
@@ -40,13 +41,21 @@ export function RunnerDone({
   finished: number;
   /** How many of its drills, from the first. */
   done?: number;
-  entry?: ComponentProps<typeof SaveWorkout>["entry"];
+  editor: Editor;
   side: ReactNode;
   back: () => void;
   again: () => void;
   log: () => void;
 }) {
   useTop("snow");
+  // The one just logged, held: another may be logged elsewhere meanwhile.
+  const [id] = useState(() => editor.state.log[0]?.id);
+  const entry = editor.state.log.find((session) => session.id === id);
+  const how = useRemark(editor, entry);
+  // A refused write stays here, with the words still in the fields.
+  const leave = async (next: () => void) => {
+    if (await how.save()) next();
+  };
   const drills = drillsOf(skate.drills.slice(0, done), skate);
   const session = quickSessions.find(
     (s) => String(s.drills) === String(skate.drills),
@@ -95,18 +104,25 @@ export function RunnerDone({
             ))}
           </ol>
         </div>
+        {entry && <HowFields how={how} />}
         <div className="hone-library__foot">
-          <Button size="big" variant="primary" wide onClick={back}>
+          <Button
+            size="big"
+            variant="primary"
+            wide
+            disabled={editor.busy}
+            onClick={() => void leave(back)}
+          >
             <Check aria-hidden />
             Done
           </Button>
           {entry && <SaveWorkout kind="hockey" entry={entry} />}
         </div>
         <Actions>
-          <Action sign={<Repeat />} onClick={again}>
+          <Action sign={<Repeat />} onClick={() => void leave(again)}>
             Again
           </Action>
-          <Action sign={<ClipboardList />} onClick={log}>
+          <Action sign={<ClipboardList />} onClick={() => void leave(log)}>
             Log
           </Action>
         </Actions>

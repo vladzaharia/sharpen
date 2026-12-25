@@ -35,7 +35,13 @@ export type SharedSkate = IcePlan & {
   /** What the owner wrote to everybody in the plan. */
   note?: string;
 };
-export type PracticeLog = {
+/** How a logged session went, told to its owner alone. */
+export type Remark = {
+  /** `FEELS` in the shared words. */
+  feel?: 1 | 2 | 3;
+  note?: string;
+};
+export type PracticeLog = Remark & {
   started?: number;
   pauses?: [number, number][];
   counts?: number[];
@@ -81,7 +87,7 @@ export type PracticeChange =
   | { op: "share"; participants?: string[]; note?: string }
   | { op: "unshare"; id: string }
   | { op: "copy"; id: string }
-  | {
+  | (Remark & {
       op: "complete";
       elapsed?: number;
       /** Seconds since the session stopped, when it is logged later. */
@@ -89,7 +95,9 @@ export type PracticeChange =
       drills: number[];
       people: number;
       goalie: boolean;
-    }
+    })
+  /** The entry says exactly this from now on: what is left out is cleared. */
+  | (Remark & { op: "remark"; id: string })
   | { op: "forget"; id: string }
   | { op: "forget-rally"; kind: "ice" | "away"; revision: number; id: string };
 export type PracticeActor = {

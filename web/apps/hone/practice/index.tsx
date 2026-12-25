@@ -390,7 +390,7 @@ function Workspace(props: Props) {
             skate={skate}
             finished={finished}
             done={done}
-            entry={state.log[0]}
+            editor={editor}
             side={beside}
             back={back}
             again={() => go(skate, "replace")}

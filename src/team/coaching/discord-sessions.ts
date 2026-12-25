@@ -2,10 +2,17 @@ import {
   CheckboxGroupBuilder,
   LabelBuilder,
   ModalBuilder,
+  RadioGroupBuilder,
   TextInputBuilder,
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
-import { counted } from "../../copy";
+import {
+  counted,
+  FEELS,
+  HOW_IT_WENT,
+  LOG_NOTE_MAX,
+  ONLY_YOU_SEE_IT,
+} from "../../copy";
 import { clock } from "../../core/game-clock";
 import { cut, fact, pick, press, text } from "../../discord/parts";
 import { local } from "../../discord/views/private";
@@ -296,9 +303,15 @@ function history(
       : shared
         ? "Shared plans"
         : count(c, entries),
-    lines: items
-      .slice(0, 5)
-      .map((item) => `${c.day(item.at)}: ${escapeMarkdown(item.about)}`),
+    lines: items.slice(0, 5).map((item) =>
+      [
+        `${c.day(item.at)}: ${escapeMarkdown(item.about)}`,
+        // Only the reader's own log carries these.
+        ...(shared
+          ? []
+          : said((ice.find((x) => x.id === item.id) ?? {}) as PracticeLog)),
+      ].join("\n"),
+    ),
     body: [
       items.length > 0 &&
         pick(
@@ -374,6 +387,7 @@ function entry(c: Training, action: string) {
     "owner" in item ? `Shared by ${escapeMarkdown(sessionLabel(item))}` : "",
     "note" in item && item.note ? `**Note:** ${escapeMarkdown(item.note)}` : "",
     ...setupLines(item),
+    ...(shared ? [] : said(item as PracticeLog)),
   ];
   const confirm =
     action === "copy" || action === "unshare" || action === "forget";
@@ -597,7 +611,8 @@ function logForm(c: Training, drills: number[], ran = drills.length) {
   const modal = new ModalBuilder()
     .setTitle(`Log ${c.weekday(c.data.now)}`)
     .setCustomId(c.id("logged", c.stamp()));
-  // A checkbox group holds ten.
+  // A checkbox group holds ten, and a form five fields: the longest plan
+  // takes three, which leaves room for the two below.
   for (let at = 0; at < drills.length; at += 10)
     modal.addLabelComponents(
       new LabelBuilder()
@@ -616,7 +631,38 @@ function logForm(c: Training, drills: number[], ran = drills.length) {
             ),
         ),
     );
+  modal.addLabelComponents(
+    new LabelBuilder().setLabel(HOW_IT_WENT).setRadioGroupComponent(
+      new RadioGroupBuilder()
+        .setCustomId("feel")
+        .setRequired(false)
+        .addOptions(
+          ([3, 2, 1] as const).map((n) => ({
+            label: FEELS[n],
+            value: String(n),
+          })),
+        ),
+    ),
+    new LabelBuilder()
+      .setLabel("Note")
+      .setDescription(ONLY_YOU_SEE_IT)
+      .setTextInputComponent(
+        new TextInputBuilder()
+          .setCustomId("note")
+          .setStyle(2)
+          .setMaxLength(LOG_NOTE_MAX)
+          .setRequired(false),
+      ),
+  );
   return { type: 9, data: modal.toJSON() };
+}
+
+/** What the owner said of a logged session, for their own private message. */
+function said({ feel, note }: PracticeLog) {
+  return [
+    feel ? `**${HOW_IT_WENT}:** ${FEELS[feel]}` : "",
+    note ? `**Note:** ${escapeMarkdown(note)}` : "",
+  ].filter(Boolean);
 }
 
 function logged(c: Training) {
@@ -628,7 +674,16 @@ function logged(c: Training) {
   const drills = plan.drills.filter((i) => picked.includes(String(i)));
   check(drills.length, "Choose what you did.");
   const { people, goalie } = plan;
-  c.change({ op: "complete", people, goalie, drills });
+  const feel = Number(modalValue(c.context.i, "feel")?.value) || undefined;
+  const note = modalValue(c.context.i, "note")?.value;
+  c.change({
+    op: "complete",
+    people,
+    goalie,
+    drills,
+    feel: feel as PracticeLog["feel"],
+    note,
+  });
   return history(c, false, 0, `${c.weekday(c.data.now)} is logged`, "p");
 }
 

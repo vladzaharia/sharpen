@@ -1,0 +1,20 @@
+/* How a logged session went: two fields, on the done page and in the log. */
+@layer components {
+  .hone-how {
+    display: grid;
+    gap: 14px;
+    max-inline-size: 36rem;
+    inline-size: 100%;
+  }
+  .hone-how fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  .hone-how legend {
+    margin-block-end: 6px;
+    padding: 0;
+    font-weight: 700;
+  }
+}
