@@ -1256,6 +1256,26 @@ export async function officeReads(page) {
     "/api/team/players": () => ({
       ...playersFixture,
       ...times,
+      // The same teams as everywhere else, so a team's row counts what its side lists.
+      teams: [
+        ...teams.map(({ id, name }) => ({ id, name, logo_emoji_id: null })),
+        ...playersFixture.teams,
+      ],
+      players: [
+        ...teamMembers
+          .filter((member) => !member.inactive)
+          .map((member) => ({
+            ...playersFixture.players[1],
+            key: member.personId,
+            personId: member.personId,
+            name: member.name,
+            number: member.number,
+            // The team read answers these members for either team.
+            teams: teams.map(({ id }) => id),
+            leagueTeams: teams.map(({ id }) => id),
+          })),
+        ...playersFixture.players,
+      ],
       league: { roster: true },
       matchReview: { matches: reviewMatches, revision: "r1" },
     }),

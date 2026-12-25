@@ -298,6 +298,20 @@ function Team({
 
   const link = teams && team && linkOf(teams, team);
   const dialog = (kind: "roles" | "channel") => team && setOpen({ kind, team });
+  // This week asks for a team's channel by its address.
+  const asked = search.action === "channel" && link;
+  const opened: Open | "upload" | undefined =
+    open ?? (asked && team ? { kind: "channel", team } : undefined);
+  const shut = () => {
+    close();
+    if (asked)
+      void navigate({
+        to: "/teams/$teamId",
+        params: { teamId: id },
+        search: scopedSearch(search, guild, { action: undefined }),
+        replace: true,
+      });
+  };
   const channelId = link?.channelId ?? link?.effective?.channelId;
   const channel = teams && channelName(teams, channelId ?? "");
   const kit = team && jerseySettings(team)?.jerseyColors;
@@ -602,12 +616,12 @@ function Team({
           {parts[shown]()}
         </>
       )}
-      {open && open !== "upload" && teams && (
+      {opened && opened !== "upload" && teams && (
         <TeamDialog
           data={teams}
-          dialog={open}
+          dialog={opened}
           retry={retry}
-          onClose={close}
+          onClose={shut}
           onDeleted={() =>
             void navigate({
               to: "/teams",

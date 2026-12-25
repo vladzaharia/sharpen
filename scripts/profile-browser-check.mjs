@@ -2302,13 +2302,16 @@ try {
         await back();
         await view("Lineups");
         assert.equal(await method.count(), 0);
-        // Nothing waits on a ruling for somebody who cannot give one.
+        // Suspensions are a manager's: nobody else is shown the row.
+        const suspensionsRow = teamRows.getByRole("link", {
+          name: /^Suspensions/,
+        });
         await view("Team");
-        await teamRows.getByRole("button", { name: /^Suspensions/ }).waitFor();
-        assert.equal(
-          await teamPane.locator(".office-discipline__fact").count(),
-          0,
-        );
+        await teamRows.waitFor();
+        assert.equal(await suspensionsRow.count(), 0);
+        teamAccess = { administrator: false, manager: true };
+        await page.reload();
+        await suspensionsRow.waitFor();
         teamAccess = null;
         await page.reload();
         await openMembers();
