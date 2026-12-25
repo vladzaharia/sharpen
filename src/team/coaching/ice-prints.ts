@@ -160,6 +160,13 @@ export function settleIcePrints(
       })),
     ]).map((p) => [printKey(p.number, p.color), p.personId]),
   );
+  // Somebody can ask to be forgotten while their session is being reviewed.
+  const forgotten = new Set(
+    sql
+      .exec<{ person_id: string }>("SELECT person_id FROM lineup_excluded")
+      .toArray()
+      .map((row) => row.person_id),
+  );
   const inks: IceInk[] = [];
   const keys = new Map<number, boolean>();
   for (const candidate of candidates) {
@@ -175,7 +182,7 @@ export function settleIcePrints(
     // a file boundary can supply both jumps from the same look. For
     // map-only matches require a full part of elapsed time between them.
     const separated = Math.round(last * 1000) - Math.round(at * 1000) >= 20_000;
-    if (person && (reviewed || separated)) {
+    if (person && !forgotten.has(person) && (reviewed || separated)) {
       sql.exec(
         "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,?,?,0,?)",
         job,

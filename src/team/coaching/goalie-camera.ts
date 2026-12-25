@@ -10,6 +10,7 @@ import type { BudgetRequest } from "./budget";
 import { inSession } from "./camera-clock";
 import { expectVideo } from "./evidence";
 import { filmPlans } from "./film-limits";
+import { checkForgotten } from "./forgotten";
 import { gameJerseys, jerseyRecords, visiblePlayers } from "./game-jerseys";
 import {
   goalieKind,
@@ -305,6 +306,7 @@ export function cameraInput(
       (practice ? validColor(input.color) : input.color === undefined),
     "Check the goalie sweater.",
   );
+  checkForgotten(sql, a.userId, [{ personId, number }]);
   const colors = practice ? undefined : jerseyColors(input.colors);
   expectVideo(
     practice

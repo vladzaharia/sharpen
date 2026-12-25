@@ -1,5 +1,6 @@
 import { sha256Hex } from "../../sha256";
 import { refreshHone } from "../hone";
+import { filmFolder, forgottenIn, withoutForgotten } from "./forgotten";
 import { assignedNumbers } from "./identity";
 import {
   type Observations,
@@ -98,6 +99,20 @@ function location(
   if (loc && !loc.master && !loc.replayOnly && (loc.history || loc.fullGame))
     return loc;
 }
+
+// Read the marks at the write itself: a player can be forgotten during a read.
+const keep = (
+  sql: Sql,
+  team: string,
+  loc: ReplayLocation,
+  read: Partial<Parameters<typeof withoutForgotten>[1]>,
+) =>
+  withoutForgotten(forgottenIn(sql, team, filmFolder(loc.prefix)), {
+    motion: null,
+    lessons: null,
+    progress: null,
+    ...read,
+  });
 
 // Treat invalid content as missing. Required manifests and maps still fail
 // validation, while each optional annotation can be omitted independently.
@@ -323,10 +338,11 @@ export async function drainStudies(
           );
           if (!result || !live()) return;
           if (result.progress !== null) {
+            const { progress } = keep(sql, check.team_id, loc, result);
             sql.exec(
               `UPDATE hone_studies SET cursor=?,progress=?,check_at=? WHERE id=? AND lease=?`,
               result.end,
-              result.progress,
+              progress,
               clock() + 250,
               check.id,
               check.lease,
@@ -341,6 +357,7 @@ export async function drainStudies(
           }
           if (final.observations !== snapshot?.observations)
             throw new InterruptedRead();
+          const kept = keep(sql, check.team_id, loc, result);
           // The extra route examples are for review only. Never recalculate
           // draft weights or replace confirmed pairs during a review upgrade.
           sql.exec(
@@ -348,8 +365,8 @@ export async function drainStudies(
             motion=json_patch(motion,json_object('routes',json(?)->'$.routes')),check_at=?
             WHERE id=? AND lease=?`,
             result.end,
-            result.lessons,
-            result.motion,
+            kept.lessons,
+            kept.motion,
             clock() + checkAfter,
             check.id,
             check.lease,
@@ -375,9 +392,11 @@ export async function drainStudies(
           if (final.observations !== snapshot.observations)
             throw new InterruptedRead();
           sql.exec(
-            `UPDATE hone_studies SET lessons=json_patch(lessons,json_object('observations',json(?))),check_at=?
+            `UPDATE hone_studies SET lessons=json_patch(lessons,json(?)),check_at=?
             WHERE id=? AND lease=?`,
-            JSON.stringify(observations ?? null),
+            keep(sql, check.team_id, loc, {
+              lessons: JSON.stringify({ observations: observations ?? null }),
+            }).lessons,
             clock() + checkAfter,
             check.id,
             check.lease,
@@ -464,12 +483,13 @@ export async function drainStudies(
         throw new InterruptedRead();
     }
     storage.transactionSync(() => {
+      const kept = keep(sql, work.team_id, loc, result);
       if (result.progress !== null) {
         sql.exec(
           `UPDATE hone_studies SET manifest=?,progress=?,cursor=?,due=?,attempts=0
           WHERE id=? AND lease=?`,
           result.manifest,
-          result.progress,
+          kept.progress,
           result.end,
           clock() + 250,
           work.id,
@@ -482,8 +502,8 @@ export async function drainStudies(
         WHERE id=? AND lease=?`,
         result.manifest,
         result.end,
-        result.motion,
-        result.lessons,
+        kept.motion,
+        kept.lessons,
         loc.history ? clock() + checkAfter : null,
         work.id,
         work.lease,
@@ -509,7 +529,7 @@ export async function drainStudies(
           GROUP BY f.game_id,c.color HAVING count(DISTINCT f.person_id)>=2 LIMIT 1`,
             work.team_id,
             work.source,
-            result.motion,
+            kept.motion,
             MIN_CONNECTED_SECONDS,
           )
           .toArray().length
