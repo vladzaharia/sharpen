@@ -432,9 +432,7 @@ describe("Game-day messages", () => {
     const changed = await ready(player);
     expect(changed?.target).toEqual(sent);
     expectRich(changed?.message as Message);
-    expect(JSON.stringify(changed?.message)).toMatch(
-      /room 9.*Room from Bo/,
-    );
+    expect(JSON.stringify(changed?.message)).toMatch(/room 9.*Room from Bo/);
     expect(JSON.stringify(changed?.message)).toContain(":gd:g1:late");
     const late = press(player, `tm:dm:${guildId}:gd:g1:out`);
     const updated = JSON.stringify(await dm(player, late));
