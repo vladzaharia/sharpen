@@ -25,6 +25,7 @@ import {
   KHL_LEAGUE_REF,
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
+import { nightGoalsSchema } from "./night-goals";
 import { checkValue, keysOf } from "./rules/values";
 import { timeAwaySchema } from "./time-away";
 
@@ -2333,4 +2334,5 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           sql.exec(`ALTER TABLE sub_asks ADD COLUMN ${column} TEXT`);
     },
   },
+  { name: "team-0089-night-goals", run: nightGoalsSchema },
 ];

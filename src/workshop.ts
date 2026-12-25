@@ -677,6 +677,7 @@ import {
 } from "./team/message";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
+import { forgetNightGoals } from "./team/night-goals";
 import { forgetKeptFor } from "./team/nudges";
 import {
   declineOffer,
@@ -1275,6 +1276,7 @@ export class Workshop extends DurableObject<Env> {
       if (!named) return;
     } else this.ctx.storage.kv.put("absent-since", Date.now());
     joins.endAllJoins(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+    forgetNightGoals(this.ctx.storage.sql);
     await this.schedule();
   }
   /** Gives a departed server's emojis back to the shared application, or makes them again once it returns. */

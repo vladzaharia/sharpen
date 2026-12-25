@@ -8,6 +8,7 @@ import type { PictureSpec } from "../../pictures/spec";
 import type { MessageRows } from "../../protocol";
 import { filmClock, filmFacts } from "../film-facts";
 import type { Film } from "../film-types";
+import { leagueOnly } from "../night-goals";
 import { resultLineOf } from "../result";
 import { gameStats } from "../stats";
 import { check, keyOf, row, type Training } from "./discord-controls";
@@ -290,7 +291,7 @@ function clipScreen(c: Training, given: ClipScreen) {
         })
       : c.open("Watch it", "review", date.id)
   ) as { url: string };
-  const sheet = gameStats(c.sql, date.id);
+  const sheet = gameStats(leagueOnly(c.sql), date.id);
   const buttons = [
     press("watch", link.url),
     ...(sheet.skaters.length + sheet.goalies.length

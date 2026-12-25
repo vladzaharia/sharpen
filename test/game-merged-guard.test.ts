@@ -111,6 +111,7 @@ describe("tables that follow a merged game", () => {
         "gameday_redirect",
         "league_approvals",
         "league_review",
+        "night_goals",
         "notices",
         "nudges",
         "penalties",
