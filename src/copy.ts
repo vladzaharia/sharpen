@@ -2431,3 +2431,30 @@ export const SCORE_WORDS = {
   whoSees: "Captains and managers see it",
   rollSaved: "Attendance saved",
 } as const;
+
+/** The league's sheet against ours, to the Captain. */
+export const SHEET_WORDS = {
+  ask: (team: string, n: number, day: string) =>
+    `${team}: the league changed ${n === 1 ? "1 line" : `${n} lines`} of ${day}’s sheet. Take ${n === 1 ? "it" : "them"}?`,
+  take: (n: number) => (n === 1 ? "Take it" : `Take all ${n}`),
+  open: "Open the sheet",
+  goal: (period: string, clock: string) =>
+    `Goal, ${period === "OT" ? "overtime" : `period ${period}`} ${clock}`,
+  tally: (goals: number, assists: number, minutes: number) => [
+    `${goals} ${goals === 1 ? "goal" : "goals"}`,
+    `${assists} ${assists === 1 ? "assist" : "assists"}`,
+    `${minutes} penalty ${minutes === 1 ? "minute" : "minutes"}`,
+  ],
+  against: (n: number) => `${n} against`,
+  in: "on the sheet",
+  was: (now: string | undefined, before: string | undefined) =>
+    now === undefined
+      ? `taken off, was ${before}`
+      : before === undefined
+        ? `${now}, added`
+        : `${now}, was ${before}`,
+  taken: "The league’s sheet is in",
+  stays: "Our sheet stays",
+  answered: (who: string, took: boolean) =>
+    `${who} ${took ? "took the league’s sheet" : "kept our sheet"}`,
+} as const;

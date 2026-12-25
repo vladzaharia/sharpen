@@ -4,6 +4,7 @@
  */
 
 import { Temporal } from "@js-temporal/polyfill";
+import { SHEET_WORDS } from "../../copy";
 import { enqueueNotice } from "../../core/delivery";
 import { runMutation } from "../../core/ledger";
 import type { Core } from "../../core/module";
@@ -29,6 +30,7 @@ import {
   own,
   saveScore,
 } from "../captain/score";
+import { sheetChanges, sheetQuestion } from "../captain/sheet";
 import type { CardGame } from "../card";
 import { GAME_SQL } from "../card";
 import type { TeamHandler } from "../discord";
@@ -238,6 +240,29 @@ function asks(core: Core, now: number): Ask[] {
         }),
     });
   }
+  for (const row of sql
+    .exec<{ id: string; game_id: string; detail: string; updated_at: number }>(
+      "SELECT id, game_id, detail, updated_at FROM league_review WHERE kind = 'sheet' AND decision IS NULL AND json_extract(detail, '$.superseded') IS NULL",
+    )
+    .toArray()) {
+    const game = gameOf(core, row.game_id);
+    if (!game || game.ends_at <= now - OVER) continue;
+    const detail = JSON.parse(row.detail);
+    if (!sheetChanges(detail).length) continue;
+    out.push({
+      id: `final:review:${row.id}:${row.updated_at}`,
+      at: now,
+      ring: "captain.question",
+      game,
+      message: (guildId) =>
+        sheetQuestion(
+          game,
+          (action) => `tm:dm:${guildId}:${row.id}:${action}`,
+          detail,
+          row.updated_at,
+        ),
+    });
+  }
   return out;
 }
 
@@ -279,11 +304,13 @@ const reviewRow = (core: Core, id: string) =>
   core.storage.sql
     .exec<{
       game_id: string;
+      kind: string;
       detail: string;
+      updated_at: number;
       decision: string | null;
       decided_by: string | null;
     }>(
-      "SELECT game_id, detail, decision, decided_by FROM league_review WHERE id = ?",
+      "SELECT game_id, kind, detail, updated_at, decision, decided_by FROM league_review WHERE id = ?",
       id,
     )
     .toArray()[0];
@@ -323,6 +350,11 @@ function answer(core: Core, kind: string, subject: string) {
       score.goals_for === null || score.goals_against === null
         ? undefined
         : `${score.goals_for}–${score.goals_against}`;
+    if (row?.kind === "sheet" && row.decision)
+      return SHEET_WORDS.answered(
+        who(row.decided_by),
+        row.decision === "apply",
+      );
     if (row?.decision === "apply" || row?.decision === "keep")
       return `${who(row.decided_by)} ${row.decision === "apply" ? "took" : "kept"} ${now}`;
     if (kind === "mvp") {
@@ -602,10 +634,35 @@ const decide = (decision: "apply" | "keep") =>
       : "Our score stays";
   });
 
+/** The sheet's own buttons: the one shown is the one decided, or nothing is. */
+const decideSheet = (decision: "apply" | "keep") =>
+  write((context, seat, now) => {
+    const id = context.target.subject;
+    const row = reviewRow(context.core, id);
+    if (row && String(row.updated_at) !== context.target.arg)
+      throw new InputError("That changed. Look again.");
+    decideReview(
+      context.core.storage.sql,
+      {
+        actorId: context.actor.id,
+        access: context.access,
+        rank: seat.who.rank,
+      },
+      now,
+      id,
+      decision,
+      undefined,
+      context.core,
+    );
+    return decision === "apply" ? SHEET_WORDS.taken : SHEET_WORDS.stays;
+  });
+
 export const DM_FINAL_HANDLERS: Partial<Record<string, TeamHandler>> = {
   score: openScore,
   "score-submit": submitScore,
   "mvp-pick": pickMvp,
   "result-use": decide("apply"),
   "result-keep": decide("keep"),
+  "sheet-use": decideSheet("apply"),
+  "sheet-keep": decideSheet("keep"),
 };
