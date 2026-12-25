@@ -138,6 +138,7 @@ let shown = 0; // Which picture.
 let playing = 0; // Changes when the film starts or stops.
 let film = null;
 let busy = false;
+let picture = "loading"; // Then "drawn", or "failed". Only a drawn one is answered.
 let began = 0, spent = 0; // The clock stops while the page is hidden.
 let view = { zoom: 1, x: 0, y: 0 }; // The picture's point in the middle.
 let cursor = null; // Set by the arrow keys, in the picture's pixels.
@@ -157,6 +158,10 @@ async function ask(path, body) {
 const get = async (path, fields) => (await ask(`${path}?${new URLSearchParams(fields)}`)).json();
 const post = async (path, body) => (await ask(path, body)).json();
 
+function trouble() {
+  $("problem").textContent = "That did not work. Try again.";
+  $("problem").hidden = false;
+}
 /** One thing at a time, so a key pressed twice answers once. */
 async function alone(work) {
   if (busy) return;
@@ -165,8 +170,7 @@ async function alone(work) {
     await work();
     $("problem").hidden = true;
   } catch {
-    $("problem").textContent = "That did not work. Try again.";
-    $("problem").hidden = false;
+    trouble();
   } finally {
     busy = false;
   }
@@ -285,7 +289,7 @@ function draw() {
   const truth = { color: "#fff", dashed: true, radius: 20 };
   if (task[0] === "dots") {
     for (const dot of known?.dots ?? []) ring(dot.at, truth);
-    for (const dot of value.dots) ring(dot.at, { text: dot.who === "skater" ? "" : dot.who === "goalie" ? "G" : "R" });
+    for (const dot of value.dots ?? []) ring(dot.at, { text: dot.who === "skater" ? "" : dot.who === "goalie" ? "G" : "R" });
   }
   if (task[0] === "follow") {
     const at = Math.round(shown / item.ask.every);
@@ -437,6 +441,7 @@ async function open(next, was) {
   known = null;
   cursor = null;
   shown = 0;
+  picture = "loading";
   $("work").hidden = !item;
   $("done").hidden = !!item;
   $("start").hidden = true;
@@ -449,47 +454,65 @@ async function open(next, was) {
   controls();
   const [w, h] = size();
   view = { zoom: 1, x: w / 2, y: h / 2 };
-  await film.at(0);
-  if (task[0] === "number") await Promise.all(item.ask.pictures.map((_, i) => film.at(i)));
+  draw(); // Nothing of the last picture stays.
+  const reel = film;
+  const first = task[0] === "number" ? item.ask.pictures.keys() : task[0] === "same" ? [0, item.ask.split] : [0];
+  try {
+    await Promise.all([...first].map((i) => reel.at(i)));
+  } catch {
+    return lost(reel)();
+  }
+  if (reel !== film) return;
+  draw();
+  picture = "drawn";
   began = performance.now();
   spent = 0;
   if (task[0] === "follow") {
     look(2.2, item.ask.start);
-    if (!was) {
+    if (value.points.length < SECONDS) {
       const mine = playing;
-      wait(900).then(() => mine === playing && toStop().catch(broken));
-    }
-    else await show(SECONDS * item.ask.every);
-  } else if (task[0] === "same") loopBoth().catch(broken);
-  else if (task[0] === "answerable") play(0, item.ask.pictures.length - 1).catch(broken);
-  else draw();
+      wait(900).then(() => mine === playing && toStop().catch(lost(reel)));
+    } else show(SECONDS * item.ask.every).catch(lost(reel));
+  } else if (task[0] === "same") loopBoth().catch(lost(reel));
+  else if (task[0] === "answerable") play(0, item.ask.pictures.length - 1).catch(lost(reel));
 }
-const broken = () => alone(() => Promise.reject());
+/** A picture of this film cannot be shown. */
+const lost = (reel) => () => {
+  if (reel !== film) return;
+  stop();
+  picture = "failed";
+  controls();
+  setTimeout(trouble); // After whatever is under way has cleared the last one.
+};
 async function forward() {
   const got = await get("/next", { task: task[0], by: by(), second: second ? 1 : 0 });
   left = got.left;
   await open(got.item);
 }
 function ready() {
+  if (picture !== "drawn") return false;
   if (task[0] === "number") return value.number !== undefined && value.number !== "" && value.color !== undefined;
-  if (task[0] === "dots") return value.dots.length > 0;
+  if (task[0] === "dots") return value.dots === null || value.dots.length > 0;
   if (task[0] === "follow") return value.points.length === SECONDS;
   if (task[0] === "marks") return MARKS.every(([name]) => name in value.marks);
   return !!(value.can ?? value.same);
 }
+async function send() {
+  const seconds = (spent + (document.hidden ? 0 : performance.now() - began)) / 1000;
+  const got = await post("/answer", { item: item.id, by: by(), seconds: Math.min(3600, seconds), value });
+  left--;
+  if (!got.known) return forward();
+  known = got;
+  Object.assign(known, got.known);
+  if (task[0] === "follow") look(1);
+  controls();
+  draw();
+}
 const enter = () =>
   alone(async () => {
     if (known) return forward();
-    if (!ready()) return;
-    const seconds = (spent + (document.hidden ? 0 : performance.now() - began)) / 1000;
-    const got = await post("/answer", { item: item.id, by: by(), seconds: Math.min(3600, seconds), value });
-    left--;
-    if (!got.known) return forward();
-    known = got;
-    Object.assign(known, got.known);
-    if (task[0] === "follow") look(1);
-    controls();
-    draw();
+    if (picture === "failed") return open(item, value);
+    if (ready()) await send();
   });
 /** Takes back the last click, or the last answer when there is none. */
 function undo() {
@@ -504,10 +527,14 @@ function undo() {
       value.number = undefined;
       return controls();
     }
+    if (task[0] === "dots" && value.dots === null) {
+      value.dots = [];
+      return controls();
+    }
     if (task[0] === "dots" && value.dots.pop()) return controls(), draw();
     if (task[0] === "follow" && value.points.length) {
       value.points.pop();
-      return void show((value.points.length + 1) * item.ask.every).then(controls).catch(broken);
+      return void show((value.points.length + 1) * item.ask.every).then(controls).catch(lost(film));
     }
     if (task[0] === "marks" && Object.keys(value.marks).length) {
       const last = Object.keys(value.marks).at(-1);
@@ -524,25 +551,25 @@ function undo() {
   });
 }
 function place(at) {
-  if (known || busy || !inside(at)) return;
+  if (known || busy || picture !== "drawn" || !inside(at)) return;
   const spot = at.map((v) => Math.round(v * 10) / 10);
-  if (task[0] === "dots" && value.dots.length < 60) value.dots.push({ at: spot, who });
+  if (task[0] === "dots") value.dots = [...(value.dots ?? []), { at: spot, who }].slice(0, 60);
   else if (task[0] === "follow") return followed(spot);
   else if (task[0] === "marks") return marked(spot);
   controls();
   draw();
 }
 function followed(at) {
-  if (!stopped() || known) return;
+  if (!stopped() || known || picture !== "drawn") return;
   value.points.push(at);
   if (at) [view.x, view.y] = at;
   cursor = null;
   keepIn();
   draw();
-  toStop().catch(broken);
+  toStop().catch(lost(film));
 }
 function marked(at) {
-  if (mark >= MARKS.length || known) return;
+  if (mark >= MARKS.length || known || busy || picture !== "drawn") return;
   delete value.marks[MARKS[mark][0]]; // So that undo takes back the newest.
   value.marks[MARKS[mark][0]] = at;
   const next = MARKS.findIndex(([name]) => !(name in value.marks));
@@ -551,9 +578,23 @@ function marked(at) {
   draw();
 }
 function choose(field, said) {
-  if (known || busy) return;
+  if (known || busy || picture !== "drawn") return;
   value = { [field]: said };
-  enter();
+  alone(send);
+}
+const nobody = () => !value.dots?.length && choose("dots", []);
+/** The answer when a picture cannot be shown: what was said before it, and nothing for the rest. */
+function cannotTell() {
+  if (known || busy || picture !== "failed") return;
+  value = {
+    number: () => ({ number: null, color: null }),
+    dots: () => ({ dots: null }),
+    follow: () => ({ points: [...value.points, ...Array(SECONDS - value.points.length).fill(null)] }),
+    marks: () => ({ marks: Object.fromEntries(MARKS.map(([name]) => [name, value.marks[name] ?? null])) }),
+    same: () => ({ same: "unsure" }),
+    answerable: () => ({ can: "unsure" }),
+  }[task[0]]();
+  alone(send);
 }
 
 // The controls
@@ -583,8 +624,10 @@ function controls() {
   const kind = task[0];
   $("count").textContent = `${item.practice ? "Practice, " : ""}${left} left`;
   const bar = [], side = [];
-  const off = !!known;
+  const failed = !known && picture === "failed";
+  const off = !!known || failed;
   if (known) bar.push(Object.assign(document.createElement("span"), { id: "note", textContent: said() }));
+  if (failed) bar.push(button("X", "Can't tell", cannotTell));
   if (kind === "number") {
     const shirt = document.createElement("div");
     shirt.id = "shirt";
@@ -597,15 +640,16 @@ function controls() {
       button("U", "Can't tell the color", () => color(null), { on: value.color === null, off }),
     );
     side.push(shirt, button("X", "Can't read the number", noNumber, { on: value.number === null, off }), colors);
-    bar.push(button("←", "Previous look", () => turn(-1)), button("→", "Next look", () => turn(1)));
+    if (!failed) bar.push(button("←", "Previous look", () => turn(-1)), button("→", "Next look", () => turn(1)));
   } else if (kind === "marks") {
-    if (!known) bar.push(button("X", "Not on the picture", () => marked(null), { off: mark >= MARKS.length }));
+    if (!off) bar.push(button("X", "Not on the picture", () => marked(null), { off: mark >= MARKS.length }));
     side.push(rink(), names());
-  } else if (known) {
-    // Only what was right.
+  } else if (off) {
+    // Only what was right, or the way on.
   } else if (kind === "dots") {
     PEOPLE.forEach((name, i) => bar.push(button(`${i + 1}`, Name(name), () => person(name), { on: who === name })));
-    bar.push(Object.assign(document.createElement("span"), { textContent: plural(value.dots.length, "dot", "dots") }));
+    bar.push(Object.assign(document.createElement("span"), { textContent: plural(value.dots?.length ?? 0, "dot", "dots") }));
+    bar.push(button("N", "Nobody here", nobody, { off: value.dots?.length > 0 }), button("X", "Can't tell", () => choose("dots", null), { on: value.dots === null }));
   } else if (kind === "follow") {
     bar.push(button("X", "Out of sight", () => followed(null), { off: !stopped() }), button("W", "Watch again", again, { off: !stopped() }));
     bar.push(Object.assign(document.createElement("span"), { textContent: `${value.points.length} of ${SECONDS}` }));
@@ -619,13 +663,14 @@ function controls() {
   end.className = "end";
   end.append(button("⌫", "Undo", undo, { off: kind === "follow" && moving() }));
   if (known) end.append(button("Enter", "Next", enter, { main: true }));
+  else if (failed) end.append(button("Enter", "Try again", enter, { main: true }));
   else if (!["same", "answerable"].includes(kind)) end.append(button("Enter", "Done", enter, { main: true, off: !ready() }));
   bar.push(end);
   $("bar").replaceChildren(...bar);
   $("side").replaceChildren(...side);
   $("side").querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   $("side").hidden = !["number", "marks"].includes(kind);
-  canvas.classList.toggle("point", ["dots", "follow", "marks"].includes(kind) && !known);
+  canvas.classList.toggle("point", ["dots", "follow", "marks"].includes(kind) && !off);
 }
 function rink() {
   const at = MARKS[mark];
@@ -652,10 +697,12 @@ function names() {
   return list;
 }
 function color(name) {
+  if (picture !== "drawn") return;
   value.color = name;
   controls();
 }
 function noNumber() {
+  if (picture !== "drawn") return;
   value.number = null;
   controls();
 }
@@ -668,8 +715,8 @@ function turn(by) {
   draw();
 }
 function again() {
-  if (task[0] === "answerable") return void play(0, item.ask.pictures.length - 1).catch(broken);
-  if (stopped()) toStop().catch(broken);
+  if (task[0] === "answerable") return void play(0, item.ask.pictures.length - 1).catch(lost(film));
+  if (stopped()) toStop().catch(lost(film));
 }
 
 // Keys and pointer
@@ -708,6 +755,8 @@ document.addEventListener("keydown", (event) => {
     if (points && key === "0") return look(1);
     if (kind === "number" && step?.[0]) return turn(step[0]);
     if (known || event.repeat) return;
+    if (picture === "failed" && key === "x") return cannotTell();
+    if (picture !== "drawn") return;
     if (kind === "number") {
       if (/^[0-9]$/.test(key)) {
         value.number = `${(value.number ?? "").length === 2 ? "" : (value.number ?? "")}${key}`;
@@ -719,6 +768,8 @@ document.addEventListener("keydown", (event) => {
       if (key === "u") return color(null);
     }
     if (kind === "dots" && /^[1-3]$/.test(key)) return person(PEOPLE[key - 1]);
+    if (kind === "dots" && key === "n") return nobody();
+    if (kind === "dots" && key === "x") return choose("dots", null);
     if (kind === "follow" && key === "x") return followed(null);
     if (kind === "marks" && key === "x") return marked(null);
     if (["follow", "answerable"].includes(kind) && key === "w") return again();
@@ -807,11 +858,11 @@ const pick = (which) => {
   second = which;
   $("all").setAttribute("aria-pressed", !which);
   $("second").setAttribute("aria-pressed", which);
-  counts().catch(broken);
+  counts().catch(trouble);
 };
 $("all").addEventListener("click", () => pick(false));
 $("second").addEventListener("click", () => pick(true));
-$("by").addEventListener("input", () => counts().catch(broken));
+$("by").addEventListener("input", () => counts().catch(trouble));
 $("who").addEventListener("submit", (event) => {
   event.preventDefault();
   $("by").blur();
