@@ -449,6 +449,7 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
       return (
         <Practice
           learning={plus ? data.learning : undefined}
+          steps={plus && staff}
           nextIce={
             data.next ? { ...data.next, timeZone: data.timeZone } : undefined
           }
