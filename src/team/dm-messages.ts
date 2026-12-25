@@ -134,8 +134,11 @@ export type AnsweredLine = {
   place?: number | null;
 };
 
-const gameWhen = (game: CardGame) =>
-  `${dayClock(game.starts_at, game.time_zone)} vs ${name(game.opponent)}`;
+const gameWhen = (game: CardGame) => {
+  const time = dayClock(game.starts_at, game.time_zone);
+  if (game.kind === "practice") return `Practice ${time}`;
+  return `${time} ${versus({ opponent: name(game.opponent), kind: game.kind })}`;
+};
 
 /** Games to answer, all in one message: a stub less with each answer, then the calendar. */
 export function toAnswerMessage(

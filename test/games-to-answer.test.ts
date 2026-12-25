@@ -246,4 +246,27 @@ describe("games to answer", () => {
     expect(sent).not.toContain("secret");
     expect(sent).not.toContain(":ga:");
   });
+
+  it("heads one club by its name and names each game's club when there are two", async () => {
+    await seed({ t1: "ice owls", t2: "barn owls" });
+    await game("g1", "t1", now() + 3 * DAY);
+    await game("h1", "t2", now() + 4 * DAY);
+    expect(await shown(["g1"])).toContain("ice owls: 1 game to answer");
+    const both = await shown(["g1", "h1"]);
+    expect(both).toContain("### 2 games to answer");
+    expect(both).toContain("**ice owls, Fri 12:00 PM vs Wolves**");
+    expect(both).toContain("**barn owls, Sat 12:00 PM vs Wolves**");
+  });
+
+  it("writes a practice by its word and a game against nobody without vs", async () => {
+    await seed();
+    await game("g1", "t1", now() + 3 * DAY, { opponent: "", kind: "practice" });
+    await game("g2", "t1", now() + 4 * DAY, {
+      opponent: "",
+      kind: "scrimmage",
+    });
+    const message = await shown(["g1", "g2"]);
+    expect(message).toContain("**Practice Fri 12:00 PM**");
+    expect(message).toContain("**Sat 12:00 PM scrimmage**");
+  });
 });
