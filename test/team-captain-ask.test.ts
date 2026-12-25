@@ -4,12 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core } from "../src/core/module";
 import { teamModule } from "../src/team/module";
 import { startAsk } from "../src/team/sub-asks";
-import { askView } from "../src/team/sub-messages";
 import {
   captainEdit,
   captainReady,
   captainSent,
 } from "../src/team/sub-captain";
+import { askView } from "../src/team/sub-messages";
 import { guildId, interaction, userId, workshop } from "./helpers";
 import { allowNoControl, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";

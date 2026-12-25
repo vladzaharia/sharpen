@@ -117,11 +117,31 @@ const no = async (bench: Bench) => {
 export default [
   scene("Hollander, while Gaffney thinks", one, /is asked until/),
   scene("Two are asked", two, /are asked until/),
-  scene(
-    "Gaffney reads that she is not alone any more",
-    two,
-    /Belchior[^"]*(too|also)|not the only|first yes/i,
-  ),
+  {
+    page: "01",
+    title: "Ask more",
+    ...stored(listed, async (bench) => {
+      await bench.inServer((_, sql) => {
+        for (const [seq, person] of ["Braden", "Conway"].entries()) {
+          sql.exec(
+            "UPDATE profiles SET roles = '[]' WHERE person_id = ?",
+            person,
+          );
+          sql.exec(
+            "INSERT INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES (?, ?, 'G', ?, 'Hollander', 0)",
+            TEAM,
+            person,
+            seq + 3,
+          );
+        }
+      });
+      await ask(bench, "goalie", ["Gaffney"]);
+      const asker = last(bench, /is asked until/);
+      await bench.press("Ask more", "Hollander");
+      return [asker, last(bench, /cap-pick/)];
+    }),
+  },
+  scene("Gaffney reads that she is not alone any more", two, /2 are asked/),
   scene(
     "Hollander has a goalie",
     two,
