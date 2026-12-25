@@ -89,7 +89,11 @@
     border-inline-start: 4px solid var(--accent);
     border-radius: 0 4px 4px 0;
   }
-  .roster-skates :where(.list-row:has([aria-current])) .jersey-disc,
+  .roster-skates :where(.list-row:has([aria-current])) .jersey-disc {
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
+    color: var(--primary-ink);
+  }
   .roster-skates .list-row__open:disabled {
     cursor: not-allowed;
     color: var(--muted);
@@ -201,22 +205,469 @@
   }
 }
 @layer features {
+  .work-hollow-pair dd {
+    font: var(--display-weight) var(--text-xl) / 1.1 var(--font-display);
+    font-stretch: var(--display-width);
+  }
+  .work-hollow-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+    gap: var(--space-sm) 0;
+    border-block-end: 1px solid var(--line);
+    padding-block-end: var(--space);
+    overflow-wrap: anywhere;
+  }
+  .work-hollow-pair dt {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .work-hollow-pair dd {
+    margin-block-start: var(--space-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  @container work-form (min-width: 14rem) {
+    .work-hollow-pair > div + div {
+      padding-inline-start: var(--space);
+      border-inline-start: 1px solid var(--line);
+    }
+  }
+  .work-usage {
+    font-variant-numeric: tabular-nums;
+  }
+  .work-player,
+  .work-context,
+  .work-facts > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) 12px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .work-player > div {
+    flex: 1 1 8rem;
+  }
+  .work-player strong {
+    font-weight: var(--display-weight);
+  }
+  .work-player .muted,
+  .work-context,
+  .work-form .muted {
+    color: var(--dim);
+    font-size: var(--text-sm);
+  }
+  .work-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) 12px;
+    min-inline-size: 0;
+  }
+  .work-who > .muted {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+  }
+  .work-context {
+    justify-content: space-between;
+  }
+  .work-context strong {
+    color: var(--ink);
+  }
+  .work-facts > div {
+    min-block-size: var(--control-height);
+    padding-block: var(--space-sm);
+    justify-content: space-between;
+  }
+  .work-facts > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .work-facts dt {
+    color: var(--dim);
+  }
+  .work-facts dd {
+    font-weight: var(--weight-strong);
+    font-size: var(--text-lg);
+    font-variant-numeric: tabular-nums;
+  }
+  .work-form,
+  .work-controls {
+    min-inline-size: 0;
+    container: work-form / inline-size;
+  }
+  .work-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .work-controls .work-facts {
+    border-block-start: 1px solid var(--line);
+  }
+  .pass-input {
+    display: grid;
+    grid-template-columns: var(--control-height) minmax(0, 1fr) var(
+        --control-height
+      );
+    align-items: stretch;
+    min-inline-size: 0;
+    background: var(--well);
+    border-radius: var(--radius-control);
+  }
+  .pass-input > :focus-visible {
+    z-index: 1;
+  }
+  .pass-input > .button {
+    padding: 0;
+  }
+  .pass-input input {
+    padding-inline: var(--space-xs);
+    text-align: center;
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+    appearance: textfield;
+  }
+  .pass-input input::-webkit-inner-spin-button,
+  .pass-input input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+  .work-hollows summary {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    cursor: pointer;
+    list-style: none;
+    font-weight: var(--weight-strong);
+  }
+  .work-hollows summary::-webkit-details-marker {
+    display: none;
+  }
+  .work-hollows summary::after {
+    content: "";
+    margin-inline-start: auto;
+    inline-size: 16px;
+    block-size: 16px;
+    background: var(--chevron) center no-repeat;
+  }
+  .work-hollows[open] summary::after {
+    rotate: 180deg;
+  }
+  .work-controls .hollow-value,
+  .work-form .scan-hollows .hollow-value {
+    white-space: normal;
+  }
+  .work-controls .hollow-value > span,
+  .work-form .scan-hollows .hollow-value > span {
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  @container work-form (min-width: 20rem) {
+    .work-controls:not(.work-hollow-pair + .work-controls) > .field {
+      grid-template-columns: minmax(0, 1fr) minmax(10.5rem, 52%);
+      align-items: center;
+      row-gap: var(--space-xs);
+    }
+    .work-controls .field-error {
+      grid-column: 1 / -1;
+    }
+  }
+  @container work-form (max-width: 19rem) {
+    .work-form .scan-hollows .hollow-value img {
+      display: none;
+    }
+  }
+  @container work-form (max-width: 16rem) {
+    .work-form .form-grid.scan-hollows {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  /* Match the single-column field layout. At normal phone widths the
+     hollow and ring still have room for the full workbench sizes. */
+  @container work-form (width < 20rem) {
+    .work-form .scan-ring img {
+      inline-size: max(36px, 2.25rem);
+    }
+    .work-form .scan-ring > span {
+      flex: 1 1 0;
+      min-inline-size: 0;
+    }
+    .work-form .scan-ring strong {
+      font-size: 1.625rem;
+    }
+  }
+  @container work-form (max-width: 10rem) {
+    .pass-input {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .pass-input input {
+      grid-area: 1 / 1 / auto / -1;
+    }
+  }
+}
+@layer features {
+  .scan-ring {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .scan-ring img {
+    flex: none;
+    inline-size: max(56px, 3.5rem);
+    block-size: auto;
+  }
+  .scan-ring strong {
+    display: block;
+    font: var(--display-weight) 2.5rem / 1 var(--font-display);
+    font-stretch: var(--display-width);
+    font-variant-numeric: tabular-nums;
+  }
+  .scan-ring > span > span {
+    display: block;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  @container work-form (min-width: 20rem) {
+    .work-form .work-controls:has(.scan-ring) > .field {
+      grid-template-columns: minmax(0, 1fr) minmax(12.5rem, 55%);
+    }
+  }
+  .work-form > fieldset.stack {
+    gap: 12px;
+  }
+}
+@layer features {
+  /* In short landscape the date and action sit beside the session, clear
+     of both pinned bars. Very narrow text columns stack in reading order. */
+}
+
+@layer features {
+  .grind-preview > summary,
+  .grind-timing__start,
+  .grind-preview__facts > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    justify-content: space-between;
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  .grind-timing,
+  .grind-dates {
+    padding-inline: var(--space);
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    container-type: inline-size;
+  }
+  .grind-timing__start {
+    padding-block: 16px;
+    font-size: var(--text-lg);
+  }
+  .grind-timing__start .nr-seg {
+    --reading: min(3rem, 20cqi);
+  }
+  .grind-preview__facts > div {
+    border-block-start: 1px solid var(--line);
+    padding-block: 12px;
+    font-size: var(--text-sm);
+  }
+  .grind-preview__facts dt {
+    color: var(--muted);
+  }
+  .grind-preview__facts dd {
+    font-weight: var(--weight-strong);
+    margin-inline-start: auto;
+  }
+  .grind-preview {
+    border-block-start: 1px solid var(--line);
+  }
+  .grind-preview > summary {
+    padding-block: 12px;
+    min-block-size: var(--control-height);
+    list-style: none;
+  }
+  .grind-preview > summary::-webkit-details-marker {
+    display: none;
+  }
+  .grind-preview > summary > strong {
+    font: var(--display-weight) 1.2rem / 1.2 var(--font-display);
+    font-stretch: var(--display-width);
+  }
+  .grind-preview > summary > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--accent-ink);
+    font-weight: var(--weight-strong);
+    font-size: var(--text-sm);
+  }
+  .grind-preview[open] .disclosure-icon {
+    rotate: 90deg;
+  }
+  .grind-preview > :is(h2, h3) {
+    margin-block: 16px 12px;
+  }
+  .grind-dates h3,
+  .grind-dates h4 {
+    padding-block-start: 14px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .grind-dates li {
+    display: grid;
+    align-items: center;
+    gap: 14px;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-block: 10px;
+    overflow-wrap: anywhere;
+  }
+  .grind-dates li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .grind-dates li > span:last-child {
+    display: grid;
+    gap: 3px;
+  }
+  .grind-dates .muted {
+    font-size: var(--text-sm);
+  }
+  .sched-grid .grind-preview > summary > span {
+    flex-wrap: wrap;
+    justify-content: end;
+    margin-inline-start: auto;
+  }
+  .sched-grid .grind-preview > :is(.grind-timing, .grind-dates) {
+    padding-inline: 0;
+    background: none;
+  }
+}
+
+@layer features {
+  .schedule-start {
+    display: flex;
+    flex-wrap: wrap;
+    gap: max(24px, var(--space));
+    align-items: start;
+  }
+  .schedule-start > .panel {
+    flex: 1.5 1 26rem;
+  }
+  .schedule-posting {
+    container: schedule-post / inline-size;
+    flex: 1 1 18rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  @container (min-width: 20.125rem) {
+    .schedule-start .repeat-fields:has(> .field:only-child) {
+      grid-column: 2;
+    }
+  }
+  /* The select queries .repeat-fields itself, half the width of the panel. */
+  @container (max-width: 12rem) {
+    .schedule-start .repeat-fields select {
+      padding-inline: 6px 1.5rem;
+      background-position: right 4px center;
+    }
+  }
+  @container schedule-post (min-width: 20rem) and (max-width: 25rem) {
+    .schedule-options.stack {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .schedule-options > details {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 48rem) {
+    .schedule-start,
+    .schedule-start > .panel,
+    .schedule-start .sched-grid,
+    .schedule-posting.stack,
+    .schedule-options.stack {
+      gap: var(--space-sm);
+    }
+    .schedule-posting > h2 {
+      display: none;
+    }
+    .schedule-start .schedule-days .button {
+      padding-block: 5px;
+    }
+  }
+  .schedule-posting .sched-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .schedule-days,
+  .repeat-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .schedule-days .button {
+    padding: var(--space-sm) 0;
+    min-inline-size: 0;
+  }
+  .schedule-days .button[aria-pressed="true"] {
+    background: var(--primary);
+    border: 1px solid var(--primary-edge);
+    color: var(--primary-ink);
+  }
+  .schedule-days .button[aria-pressed="true"] :is(.nr-day, b) {
+    color: var(--primary-ink);
+  }
+  .schedule-start .field-suffix,
+  #schedule-form .field-suffix,
+  #import-form .field-suffix {
+    white-space: normal;
+    padding-inline: var(--space-sm);
+    max-inline-size: 60%;
+  }
+  #schedule-form .schedule-posting .field-suffix {
+    font-size: var(--text-sm);
+  }
+  /* Seven 44px targets and six 3px gaps. */
+  @container (width < 326px) or (width < 20.375rem) {
+    .schedule-days,
+    .repeat-days {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  @container (max-width: 12rem) {
+    .schedule-days,
+    .repeat-days {
+      grid-template-columns: repeat(
+          auto-fit,
+          minmax(min(100%, max(44px, 2.75rem)), 1fr)
+        );
+    }
+  }
+  @container (width < 20.125rem) {
+    .schedule-start .sched-grid,
+    .schedule-start .repeat-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .schedule-start .sched-grid .repeat-fields {
+      grid-column: 1 / -1;
+    }
+  }
+  @container layer-screen (max-width: 22rem) {
+    :is(#schedule-form, #import-form, #edit-session-form)
+      :is(.repeat-fields, .sched-grid),
+    :is(#schedule-form, #import-form, #edit-session-form).sched-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+@layer features {
+  .request-count {
+    font-size: var(--text-sm);
+  }
   .request-count > span {
     color: var(--muted);
   }
 }
 
 @layer features {
-  .work-who {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-  }
-  .work-who > .muted {
-    flex: 1 1 8rem;
-    min-inline-size: 0;
-  }
   .work-form .pass-input {
     gap: 6px;
     background: transparent;

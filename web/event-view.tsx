@@ -770,9 +770,7 @@ function UnsharpenedWalkIn({
         name: work.name,
         number: work.number,
         // The head says nothing of a Walk-in, so the first line does.
-        detail: [WALK_IN, skateQualifier(event, work)]
-          .filter(Boolean)
-          .join(" · "),
+        detail: skateQualifier(event, work) ?? WALK_IN,
         outcome: bookingOutcome(work),
       }}
     >
