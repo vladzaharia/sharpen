@@ -790,7 +790,7 @@ try {
       .getByRole("button", { name: "Record usage", exact: true })
       .click();
     await usage.getByRole("textbox", { name: "Pairs" }).fill("2");
-    const passes = usage.getByRole("textbox", { name: "Passes a blade" });
+    const passes = usage.getByRole("textbox", { name: "Passes per blade" });
     await passes.fill("1");
     // The lower limit disables the minus button, but the field label is still actionable.
     assert.equal(

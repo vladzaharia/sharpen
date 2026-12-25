@@ -16,6 +16,10 @@
     min-block-size: min(66svh, 560px);
     padding-block: 12px 20px;
   }
+  /* The slanted headline stays off the period above it. */
+  .grind-rings-page__scene[data-art="reports"] {
+    padding-block-start: 48px;
+  }
   .grind-rings-page__scene > svg {
     flex: 1 1 0;
     align-self: center;

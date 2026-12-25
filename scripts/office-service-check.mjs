@@ -370,8 +370,8 @@ async function checkStock({
   );
   await page.getByText("Of the latest 200").waitFor();
   await search.fill("No such name");
-  await page.getByText("No matching requests").waitFor();
-  await button("Clear filter").tap();
+  await page.getByText("No requests match").waitFor();
+  await button("Clear filters").tap();
   await page.getByText("Latest 200 requests").waitFor();
   assert.equal(await search.inputValue(), "");
   assert.equal(writes.length, before + 1);
@@ -421,7 +421,7 @@ async function checkLabels(page, origin, by, button) {
   await by("link", `Unassigned, ${inventory[0].code}`).waitFor();
   const search = by("searchbox", "Search labels");
   await search.fill("no such code");
-  await page.getByText("No matching labels", { exact: true }).waitFor();
+  await page.getByText("No labels match", { exact: true }).waitFor();
   await button("Clear filters").tap();
   await page.getByText("1–100 of 101").waitFor();
   assert.equal(await search.inputValue(), "");
