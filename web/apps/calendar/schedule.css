@@ -86,7 +86,8 @@
     white-space: normal;
     text-wrap: balance;
   }
-  .calendar-schedule__head-days > button {
+  .calendar-schedule__head-days > button:not(.calendar-schedule__head-name) {
+    flex: none;
     white-space: nowrap;
   }
   .calendar-schedule__head-name svg {
