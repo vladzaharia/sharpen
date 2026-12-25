@@ -306,10 +306,14 @@ function history(
     lines: items.slice(0, 5).map((item) =>
       [
         `${c.day(item.at)}: ${escapeMarkdown(item.about)}`,
-        // Only the reader's own log carries these.
+        // Only the reader's own log carries these. The list shows how a note
+        // begins, so that five of them fit in one message; its own page has all.
         ...(shared
           ? []
-          : said((ice.find((x) => x.id === item.id) ?? {}) as PracticeLog)),
+          : said(
+              (ice.find((x) => x.id === item.id) ?? {}) as PracticeLog,
+              NOTE_START,
+            )),
       ].join("\n"),
     ),
     body: [
@@ -657,11 +661,17 @@ function logForm(c: Training, drills: number[], ran = drills.length) {
   return { type: 9, data: modal.toJSON() };
 }
 
+/** How much of a note the list of sessions shows. */
+const NOTE_START = 100;
+
 /** What the owner said of a logged session, for their own private message. */
-function said({ feel, note }: PracticeLog) {
+function said({ feel, note = "" }: PracticeLog, most = LOG_NOTE_MAX) {
+  const text = [...note];
   return [
     feel ? `**${HOW_IT_WENT}:** ${FEELS[feel]}` : "",
-    note ? `**Note:** ${escapeMarkdown(note)}` : "",
+    text.length
+      ? `**Note:** ${escapeMarkdown(text.slice(0, most).join("").trim())}${text.length > most ? "…" : ""}`
+      : "",
   ].filter(Boolean);
 }
 

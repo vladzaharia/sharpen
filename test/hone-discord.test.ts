@@ -8,7 +8,7 @@ import { parseLocalTime } from "../src/local-time";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Interaction, Message, ModalComponent } from "../src/protocol";
 import { keyOf } from "../src/team/coaching/discord-controls";
-import { practiceState } from "../src/team/coaching/practice";
+import { applyPractice, practiceState } from "../src/team/coaching/practice";
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { topics } from "../src/team/coaching/topics";
 import { parseTeamId } from "../src/team/discord";
@@ -95,18 +95,17 @@ async function seed() {
     }
   });
 }
+const reader = (member = me, staff = false) => ({
+  rankRoles: { captainRoleId: captainRole, alternateRoleId: alternateRole },
+  teamId: team,
+  userId: member.user.id,
+  personId: member === peer ? "p1" : "p0",
+  staff,
+  now: current(),
+  priorities: [],
+});
 const state = (member = me, staff = false) =>
-  db((sql) =>
-    practiceState(sql, {
-      rankRoles: { captainRoleId: captainRole, alternateRoleId: alternateRole },
-      teamId: team,
-      userId: member.user.id,
-      personId: member === peer ? "p1" : "p0",
-      staff,
-      now: current(),
-      priorities: [],
-    }),
-  );
+  db((sql) => practiceState(sql, reader(member, staff)));
 type Option = { label: string; value: string; description?: string };
 type Control = {
   label?: string;
@@ -638,6 +637,27 @@ describe("Private training in Discord", () => {
       "No sessions logged",
     );
     expect((await state()).log).toHaveLength(0);
+  });
+  it("starts five long notes in one list and shows a whole one on its own page", async () => {
+    await seed();
+    const note = "*".repeat(300);
+    await db((sql) => {
+      for (let n = 0; n < 6; n++)
+        applyPractice(sql, reader(), n, {
+          op: "complete",
+          people: 1,
+          goalie: false,
+          drills: [8],
+          feel: 1,
+          note,
+        });
+    });
+    // `handle` holds every message to what Discord takes.
+    const list = await click(`${personal}-log`);
+    expect(list.text.match(/Ask me again next week/g)).toHaveLength(5);
+    expect(list.text).toContain(`${"\\*".repeat(100)}…`);
+    const entry = await choose(list, "Open one");
+    expect(entry.text).toContain("\\*".repeat(300));
   });
 });
 
