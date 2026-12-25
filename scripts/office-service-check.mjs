@@ -232,6 +232,13 @@ export async function checkOfficeService(browser, origin, fixture, output) {
     const lines = importing.locator("textarea");
     const event = "2030-02-08 | 18:30 | Friday skate | 4";
     await lines.fill(`${event}\n2030-02-10 | 20:00 | Sunday practice | 999`);
+    // Something typed asks before the side closes.
+    await button("Close", importing).tap();
+    const discard = by("alertdialog", "Discard changes?").or(
+      by("dialog", "Discard changes?"),
+    );
+    await button("Cancel", discard).tap();
+    await discard.waitFor({ state: "hidden" });
     // A line that cannot be read is listed, and nothing can be sent until it is fixed.
     await button("Fix line 2", importing).waitFor();
     await by("heading", "To fix", importing).waitFor();

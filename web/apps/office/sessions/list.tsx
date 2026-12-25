@@ -24,6 +24,7 @@ import { matching, sharpened, split } from "../../sharpening/session-facts";
 import { pendingPost, type Session } from "../../sharpening/session-status";
 import paneCss from "../../sharpening/sessions.css?url";
 import { DayCell, dayCellCss } from "../day-cell";
+import { OfficePane } from "../parts/office-pane";
 import { EmptyPage, LoadingRows, Read } from "../states";
 import { useSessionActions } from "./actions";
 import css from "./sessions.css?url";
@@ -497,6 +498,8 @@ export function ListPage() {
     ...dashboardQuery(guild),
     refetchOnWindowFocus: "always",
   });
+  const { view } = useSearch({ strict: false });
+  const navigate = useNavigate();
   const content = (
     <Read what="sessions" query={query}>
       {(data) => <SessionList key={guild} data={data} />}
@@ -530,6 +533,22 @@ export function ListPage() {
       }
     >
       <Styles href={css} />
+      {/* A side asked for by its address keeps its room while the list is read. */}
+      {query.isPending &&
+        scheduler &&
+        (view === "schedule" || view === "import") && (
+          <OfficePane
+            title={view === "import" ? ADD_SESSIONS_FROM_FILE : "Schedule"}
+            onClose={() =>
+              void navigate({
+                to: "/sessions",
+                search: (last) => ({ ...last, view: undefined }),
+              })
+            }
+          >
+            <LoadingRows what="sessions" />
+          </OfficePane>
+        )}
       {query.isPending ? <LoadingRows what="sessions" /> : content}
     </Place>
   );
