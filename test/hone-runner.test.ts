@@ -5708,6 +5708,14 @@ describe("What made a review", () => {
     "keeps no evidence with a player forgotten %s",
     async (when) => {
       const h = await setup();
+      // Forgetting writes its audit row in the directory, and the alarm clears the files.
+      const { WORKSHOPS, HONE_FILM } = env as Env;
+      await runInDurableObject(workshop(), (instance, { storage }) => {
+        Object.assign(instance, {
+          env: { ...h.host.runtime, WORKSHOPS, HONE_FILM },
+        });
+        storage.kv.delete("member-sync");
+      });
       const forget = () =>
         workshop().platformForget(skater.personId ?? "", userId);
       if (when === "before the review") await forget();
