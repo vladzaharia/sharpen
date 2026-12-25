@@ -89,5 +89,6 @@
   }
   .stride-duties__pass {
     width: 100%;
+    margin-block-start: 14px;
   }
 }

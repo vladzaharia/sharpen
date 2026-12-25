@@ -491,7 +491,7 @@ export async function run(h, size) {
       .click();
     await page
       .getByRole("region", { name: "Days" })
-      .getByText("Bye week")
+      .getByText("Nothing on")
       .waitFor();
     assert.equal(params(page).mode, "mine");
     assert.deepEqual(t.errors, []);

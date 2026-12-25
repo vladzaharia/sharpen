@@ -1,10 +1,12 @@
-import { ChevronDown, Search, X } from "lucide-react";
+import { useLocation } from "@tanstack/react-router";
+import { ArrowLeft, ChevronDown, Search, X } from "lucide-react";
 import { type ComponentType, type ReactNode, type Ref, useId } from "react";
 import { Failure, Net, Poster } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { FIND_RULE, RULEBOOK } from "../../../src/copy";
 import season from "../../apps/player/season.css?url";
+import { SIDE } from "../../shell/area";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -43,7 +45,7 @@ export function BookFrame({
   seek?: Seek;
   /** Leads back to the whole book. */
   here?: () => void;
-  /** The way back to the game it was opened from, where the header has none. */
+  /** The way back to where it was opened from, on the front only. */
   back?: ReactNode;
   topic?: string;
   onTopics?: () => void;
@@ -53,14 +55,13 @@ export function BookFrame({
   under?: ReactNode;
   children?: ReactNode;
 }) {
-  const { pane } = useFrame();
+  const pane = useBeside();
+  const { pane: wide } = useFrame();
   const field = useId();
   // A special theme dresses the app's own paint, and the header over it with it.
   const dress = paint === "accent";
-  // With no number to show, the topics are the page itself.
-  const side = pane && view !== "topics";
-  // The topics already stand beside the book.
-  const topics = onTopics && !(pane && view !== "rule");
+  // The topics are in view on the front, and beside every list of a wide screen.
+  const topics = onTopics && (view === "rule" || (view === "list" && !pane));
   return (
     <Frame paint={paint}>
       <Styles href={season} />
@@ -68,7 +69,11 @@ export function BookFrame({
       <Styles href={front} />
       <Styles href={play} />
       <Styles href={signals} />
-      <div className="stride-season parts-rulebook" data-view={view}>
+      <div
+        className="stride-season parts-rulebook"
+        data-view={view}
+        data-taken={wide && !pane ? "" : undefined}
+      >
         <div
           className="stride-season__over parts-rulebook__over"
           {...paintProps(paint)}
@@ -115,19 +120,14 @@ export function BookFrame({
           <div className="stride-season__row">
             {here ? (
               <button type="button" onClick={here}>
+                <ArrowLeft aria-hidden />
                 {RULEBOOK}
               </button>
             ) : (
-              <p>{RULEBOOK}</p>
+              back && <span className="parts-rulebook__back">{back}</span>
             )}
-            {back && <span className="parts-rulebook__back">{back}</span>}
-            {(topics || !seek) && !(pane && view === "none") && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                disabled={!onTopics}
-                onClick={onTopics}
-              >
+            {topics && (
+              <button type="button" aria-haspopup="dialog" onClick={onTopics}>
                 {topic || "All topics"}
                 <ChevronDown data-chevron aria-hidden />
               </button>
@@ -144,17 +144,27 @@ export function BookFrame({
           </div>
         )}
         {under && <div className="parts-rulebook__under">{under}</div>}
-        {beside && !side && (
+        {beside && !pane && (
           <div className="stride-season__rest">{beside.body}</div>
         )}
       </div>
-      {beside && side && (
+      {beside && pane && (
         <Touches of={of ?? view} title={beside.title} paint="black">
           <div>{beside.body}</div>
         </Touches>
       )}
     </Frame>
   );
+}
+
+/** The room beside the book. A place that is open there has it, as Settings does when the
+ * book was opened from it: then the topics stand under the page. */
+export function useBeside() {
+  const { pane } = useFrame();
+  const taken = useLocation({
+    select: ({ search }) => !!(search as Record<string, unknown>)[SIDE],
+  });
+  return taken ? null : pane;
 }
 
 /** The ice where nothing stands: a blue line and a circle, seen low. */
@@ -172,7 +182,7 @@ export function Nothing({
   action,
   plain = false,
 }: {
-  lines: string[];
+  lines?: string[];
   says?: string;
   trouble?: string;
   action?: { name: string; act: () => void };
@@ -192,7 +202,7 @@ export function Nothing({
         data-plain={plain || undefined}
         {...paintProps("black")}
       >
-        <Poster as="h2" lines={lines} cap={0.2} />
+        {lines && <Poster as="h2" lines={lines} cap={0.2} />}
         {says && <p>{says}</p>}
         {action && (
           <button

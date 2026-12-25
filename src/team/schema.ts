@@ -3,8 +3,9 @@ import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
-import { initForgotten } from "./coaching/forgotten";
+import { initForgotten, marksOfGames } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
+import { initNumbers } from "./coaching/record/numbers";
 import {
   chartNumber,
   legacyScrimmageEligible,
@@ -2380,6 +2381,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       initForgotten(sql);
       leaveOutForgotten(sql);
       sql.exec(confirmedScrimmages(scrimmageEligible, "scrimmage_assignments"));
+    },
+  },
+  {
+    // Which path of a film wore which number, and marks that last as long as the game.
+    name: "team-0095-film-numbers",
+    run(sql) {
+      marksOfGames(sql);
+      initNumbers(sql);
     },
   },
 ];

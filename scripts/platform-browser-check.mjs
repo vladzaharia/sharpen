@@ -40,6 +40,9 @@ const servers = [
     icon: serverIcon,
     installedAt: now - day * 30,
     removedAt: null,
+    deletedAt: null,
+    deletionHold: null,
+    deletionWaitingAt: null,
     suspendedAt: null,
     lastActivityAt: now - hour,
     summary: summary({
@@ -55,6 +58,9 @@ const servers = [
     icon: null,
     installedAt: now - day * 10,
     removedAt: null,
+    deletedAt: null,
+    deletionHold: null,
+    deletionWaitingAt: null,
     suspendedAt: now - 600_000,
     lastActivityAt: now - day,
     summary: summary({ modulesBroken: ["sharpening"], failedPosts: 14 }),
@@ -65,6 +71,9 @@ const servers = [
     icon: null,
     installedAt: now - day * 90,
     removedAt: now - day,
+    deletedAt: null,
+    deletionHold: null,
+    deletionWaitingAt: null,
     suspendedAt: null,
     lastActivityAt: now - day * 2,
     summary: null,
@@ -77,6 +86,9 @@ const calm = (id, name, suspendedAt) => ({
   icon: null,
   installedAt: now - day * 5,
   removedAt: null,
+  deletedAt: null,
+  deletionHold: null,
+  deletionWaitingAt: null,
   suspendedAt,
   lastActivityAt: now - hour,
   summary: summary({ modulesBroken: [] }),
@@ -91,6 +103,9 @@ const later = {
   icon: null,
   installedAt: now - day,
   removedAt: null,
+  deletedAt: null,
+  deletionHold: null,
+  deletionWaitingAt: null,
   suspendedAt: null,
   lastActivityAt: now - hour,
   summary: summary(),
@@ -800,7 +815,7 @@ try {
       await openAction("Remove Sharpen");
       await page
         .getByText(
-          "The server is paused and Sharpen leaves. Its data is kept. Add Sharpen again, then resume.",
+          "The server is paused and Sharpen leaves. Its records are deleted after 90 days. Add Sharpen again before then, then resume.",
         )
         .waitFor();
       await noOverflow("remove dialog");

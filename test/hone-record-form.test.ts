@@ -94,6 +94,7 @@ describe("the form of a record", () => {
       places: { files: 2 },
       movement: { files: 2 },
       paths: { files: 1 },
+      shifts: { files: 1 },
       clock: { files: 1 },
       plays: { files: 1 },
     });
@@ -236,6 +237,21 @@ describe("what a record answers", () => {
       }
     }
     expect(moved).toBeGreaterThan(30);
+  });
+
+  it("refuses shifts of paths there are not", async () => {
+    const { paths, shifts } = await parts();
+    const rows = (paths?.[0] ?? []) as unknown[][];
+    openRecord(head, { paths, shifts });
+    for (const some of [
+      rows.slice(1),
+      rows.map((row) => (row[0] === 1 ? [...row.slice(0, 5), 51, 690] : row)),
+      rows.map((row) => (row[0] === 1 ? [...row.slice(0, 5), 50, 689] : row)),
+    ])
+      expect(() => openRecord(head, { paths: { 0: some }, shifts })).toThrow(
+        "do not fit",
+      );
+    expect(() => openRecord(head, { shifts })).toThrow("do not fit");
   });
 
   it("refuses what does not belong", async () => {

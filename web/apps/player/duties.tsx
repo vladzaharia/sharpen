@@ -182,7 +182,7 @@ export function Duties({
         <ConfirmDialog
           title={`Can’t do ${dutyName(passing).toLowerCase()}?`}
           confirm="Can’t do it"
-          cancel="I’ve got it"
+          cancel="Keep duty"
           onClose={() => setPassing(null)}
           onConfirm={async () => {
             const duty = passing;

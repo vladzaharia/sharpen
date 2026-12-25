@@ -11,7 +11,7 @@ import { Failure } from "../../../packages/ui/src";
 import { RULEBOOK, SUB_REQUESTS } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
-import { appHref, embedded } from "../../client";
+import { appHref, embedded, isRefusal } from "../../client";
 import { appWindow } from "../../hosts";
 import { homeAccountHref } from "../../own-profile";
 import type { Search } from "../../router";
@@ -129,7 +129,8 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
           <Reminders key={key} data={mine} />
         ) : own && settled && !read.data ? (
           <Failure
-            error={read.error ?? new Error("Settings unavailable offline.")}
+            error={isRefusal(read.error) ? read.error : undefined}
+            what={isRefusal(read.error) ? undefined : "settings"}
             retry={() => void read.refetch()}
           />
         ) : !known || !settled || !privacyKnown || own ? (
@@ -181,7 +182,7 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
             <SettingsGroup label="Account">
               <PrivacyRow guild={guild} staff />
               <SettingsRow
-                name="Report"
+                name="Report abuse"
                 sign="complaints"
                 open={<a href={appHref(REPORT_ABUSE)} />}
               />

@@ -456,6 +456,8 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
                 : `${ASK_STOP}?`
           }
           confirm={ASK_STOP}
+          cancel="Keep asking"
+          tone="danger"
           onConfirm={() => {
             setSure(false);
             void subs.run({ action: "ask-stop", askId: live.askId });

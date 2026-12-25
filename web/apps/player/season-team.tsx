@@ -2,13 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { Failure, Sweater } from "../../../packages/ui/src";
+import { Poster } from "../../../packages/ui/src/poster";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
 import { useWorkspace } from "../../workspace";
 import { gamesQuery, type MyTeam } from "./api";
-import { clubSearch } from "./shared";
+import { clubSearch, plural } from "./shared";
 
 export type Mate = {
   personId: string;
@@ -54,7 +55,20 @@ export function useMates(team: string | undefined) {
 }
 export type Mates = ReturnType<typeof useMates>;
 
-/** The sweaters on the rail. */
+/** As even as they go: eight are four and four, never seven and one. */
+export function racksOf<T>(all: T[], many: number): T[][] {
+  const count = Math.ceil(all.length / many);
+  const small = Math.floor(all.length / count);
+  const larger = all.length % count;
+  let from = 0;
+  return Array.from({ length: count }, (_, at) => {
+    const rack = all.slice(from, from + small + (at < larger ? 1 : 0));
+    from += rack.length;
+    return rack;
+  });
+}
+
+/** How many played, and their sweaters on the rail. */
 export function TeamRail({
   team,
   mates: { mates, read },
@@ -66,33 +80,43 @@ export function TeamRail({
   const wide = !!useFrame().pane;
   const many = wide ? 7 : 4;
   if (read.isError && !read.data)
-    return (
-      <div className="stride-season__rail">
-        <Failure error={read.error} retry={() => void read.refetch()} />
-      </div>
-    );
-  const racks = Array.from(
-    { length: Math.ceil(mates.length / many) },
-    (_, at) => mates.slice(at * many, (at + 1) * many),
-  );
+    return <Failure error={read.error} retry={() => void read.refetch()} />;
+  const racks = racksOf(mates, many);
   return (
     <div
       className="stride-season__rail"
       aria-busy={read.isLoading || undefined}
+      style={
+        {
+          "--per": racks[0]?.length ?? many,
+          "--racks": racks.length,
+        } as CSSProperties
+      }
     >
+      {mates.length > 0 && (
+        <Poster
+          as="h2"
+          lede="Played this season"
+          lines={[plural(mates.length, "player")]}
+          cap={wide ? 0.12 : 0.19}
+        />
+      )}
       {racks.map((rack, row) => (
         <ul
           key={rack[0]?.personId}
           className="stride-season__rail-rack"
           data-plain=""
-          style={{ "--n": many } as CSSProperties}
+          style={{ "--n": rack.length } as CSSProperties}
         >
           {rack.map((mate, column) => (
             <li
               key={mate.personId}
               data-wear={wearOf(mate.personId)}
               style={
-                { "--i": column, "--at": row * many + column } as CSSProperties
+                {
+                  "--i": column,
+                  "--at": row * (racks[0]?.length ?? 0) + column,
+                } as CSSProperties
               }
             >
               <Link

@@ -17,7 +17,7 @@ it("restores just the current Games filters", () => {
     }),
   ).toEqual({
     to: playerPaths.games,
-    label: "Games",
+    label: "Results",
     search: filters,
   });
   expect(gamesSearch(gamesParams({ ...filters, segment: "upcoming" }))).toEqual(
@@ -75,7 +75,7 @@ it("uses local fallbacks for a fresh game, malformed origin or missing person", 
   ])
     expect(gameDestination({ origin, team: "t1" })).toEqual({
       to: playerPaths.games,
-      label: "Games",
+      label: "Upcoming",
       search: {},
     });
   expect(gameDestination({ origin: "profile", person: "../other" }).to).toBe(

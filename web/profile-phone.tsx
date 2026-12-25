@@ -142,6 +142,7 @@ export function PhoneEditor({
           <ConfirmDialog
             title="Clear phone number?"
             confirm={PHONE_CLEAR}
+            cancel="Keep number"
             tone="danger"
             onClose={() => setClearing(false)}
             busy={busy}

@@ -23,7 +23,7 @@
     transform-origin: 0 100%;
   }
 
-  .calendar-results__hero:is([data-record], [data-none]) {
+  .calendar-results__hero:is([data-record], [data-none], [data-lead]) {
     --cut-rise: calc(100cqi * var(--tan));
     padding-block-end: calc(var(--cut-rise) + 12px);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut-rise)), 0 100%);
@@ -33,6 +33,13 @@
     flex: 1;
     align-content: start;
     min-block-size: calc(100dvh - var(--nav) - var(--safe-bottom));
+  }
+  .calendar-results__hero[data-none]:has(+ .player-no-team:not(:empty)) {
+    flex: none;
+    min-block-size: 0;
+  }
+  .calendar-results__list.player-no-team:empty {
+    display: none;
   }
   /* The record's right end stands higher than its left: the room it climbs into is its own, so
      it never lies over the views above it. */

@@ -173,7 +173,7 @@ async function remove(sql: Sql, bucket: Bucket, guild: string, item: Removal) {
       await bucket.delete(objects.map((o) => o.key));
     }
   }
-  // The film can be back since the last list. Then its marks stay with it.
+  // The film can be back since the last list. Then its marks stay with it, as a game's do.
   if (target.film && !target.retained())
     dropMarks(sql, item.team_id, target.film);
 }
