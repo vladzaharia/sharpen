@@ -31,6 +31,7 @@ import { WorkoutPage } from "../workouts/workout";
 import { Gone, Stopped, Workouts } from "../workouts/workouts";
 import { Editor, type RoutineDraft } from "./editor";
 import { type Ending, Finished } from "./finished";
+import type { Submit } from "./tools";
 
 type Tab = Exclude<TrainingPage, "log">;
 type View = Origin & { key?: string; tab: TrainingPage };
@@ -45,7 +46,11 @@ type Props = {
   busy: boolean;
   detail?: string;
   role?: "goalie" | "skater";
-  send: (change: PracticeChange) => Promise<boolean>;
+  send: (
+    change: PracticeChange,
+    id?: string,
+    says?: Parameters<Submit>[1],
+  ) => Promise<boolean>;
   onBack: () => void;
   resume?: AwayReturn;
   stale?: ReactNode;
@@ -168,7 +173,7 @@ export function TrainAway({
       busy,
       open,
       back,
-      send,
+      send: (change, says) => send(change, undefined, says),
       editRoutine: (sheet: Workout, id?: string) => {
         editSheet({ sheet, id });
         open("editor");
