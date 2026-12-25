@@ -1,5 +1,6 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { JOIN_LEFT_OUT } from "../src/copy";
 import type { Env } from "../src/env";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import {
@@ -7,7 +8,7 @@ import {
   clipStills,
   saveEvidence,
 } from "../src/team/coaching/evidence";
-import { forgetFilm, LEFT } from "../src/team/coaching/forget";
+import { forgetFilm, inFilm, LEFT } from "../src/team/coaching/forget";
 import { applyPractice, practiceState } from "../src/team/coaching/practice";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import { historyPrefix } from "../src/team/coaching/replays";
@@ -16,7 +17,7 @@ import { initScrimmageRoster } from "../src/team/coaching/scrimmage-roster";
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
 import { drainStudies } from "../src/team/coaching/study-index";
 import type { Read, ReviewedClip } from "../src/team/coaching/video-api";
-import { applyMergeAction } from "../src/team/merge";
+import { applyMergeAction, joinPreview } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { admin, guildId, userId, workshop } from "./helpers";
@@ -284,6 +285,15 @@ const mentions = (...ids: string[]) =>
     for (const entry of ctx.storage.kv.list()) if (has(entry)) found.add("kv");
     return [...found].sort();
   });
+const rowsOf = (sql: SqlStorage) =>
+  Object.fromEntries(
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE '\\_cf%' ESCAPE '\\' AND name NOT LIKE 'sqlite%'",
+      )
+      .toArray()
+      .map(({ name }) => [name, sql.exec(`SELECT * FROM "${name}"`).toArray()]),
+  );
 /** What stays: who they are on the team and in its games, which the film is not. */
 const roster = [
   "forgotten_league_players",
@@ -443,58 +453,149 @@ it.each(["the player", "the merged account"])(
   },
 );
 
-it.each([
+/** What else changes with the film of a player. It names nobody by itself. */
+const besides = [
+  "games",
+  "hone_clips",
+  "hone_forgotten",
+  "hone_reads",
+  "hone_replay_cleanup",
+  "hone_scrimmages",
+  "notices",
+];
+it("counts everything that forgetting clears as film of the player", async () => {
+  await seed();
+  await db((sql, ctx) => {
+    sql.exec(
+      `INSERT INTO player_merges(id,from_person,to_person,discord_id,actor_id,at,fields,moved,dropped)
+        VALUES ('merge','t-a','t-d',?,?,1,'{}','[{"table":"hone_numbers"}]','[]')`,
+      userId,
+      admin.id,
+    );
+    // Rows of somebody else that name them in one place only.
+    for (const query of [
+      `INSERT INTO hone_uploads(id,team_id,owner,created,bytes,goalie_camera) VALUES ('camera','t',?,1,1,'{"personId":"t-a","number":85}')`,
+      `INSERT INTO hone_skates(id,team_id,owner,owner_person,staff,plan,at) VALUES ('skate','t',?,'t-b',0,'{"participants":["t-b","t-a"],"binding":""}',1)`,
+      `INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES ('t',?,1,1,'{"plan":{"participants":["t-b","t-a"]}}')`,
+      `UPDATE hone_practice SET data='{"otherPlan":{"participants":["t-b","t-a"]}}' WHERE owner=? AND staff=0`,
+    ])
+      sql.exec(query, OTHER);
+    const undone = new Error("undone");
+    const trial = (run: () => void) =>
+      expect(() =>
+        ctx.storage.transactionSync(() => {
+          sql.exec("PRAGMA defer_foreign_keys=ON");
+          run();
+          throw undone;
+        }),
+      ).toThrow(undone);
+    const before = rowsOf(sql);
+    let cleared: [string, Record<string, SqlStorageValue>][] = [];
+    trial(() => {
+      forgetFilm(sql, "t-a", now);
+      expect(inFilm(sql, "t-a")).toBe(false);
+      const after = rowsOf(sql);
+      cleared = Object.keys(before)
+        .filter((table) => !besides.includes(table))
+        .flatMap((table) => {
+          const left = new Set(after[table]?.map((row) => JSON.stringify(row)));
+          return (before[table] ?? [])
+            .filter((row) => !left.has(JSON.stringify(row)))
+            .map((row): (typeof cleared)[number] => [table, row]);
+        });
+    });
+    expect(cleared.map(([table]) => table)).toEqual(
+      expect.arrayContaining(["hone_scrimmage_roster", "player_merges"]),
+    );
+    // Each row is enough by itself.
+    for (const [table, row] of cleared)
+      trial(() => {
+        forgetFilm(sql, "t-a", now);
+        sql.exec(`DELETE FROM ${table}`);
+        const columns = Object.keys(row);
+        sql.exec(
+          `INSERT INTO ${table}(${columns}) VALUES (${columns.map(() => "?")})`,
+          ...Object.values(row),
+        );
+        expect(inFilm(sql, "t-a"), `${table} ${JSON.stringify(row)}`).toBe(
+          true,
+        );
+      });
+  });
+});
+
+/** A forgotten player, t-a, and a second record, "old". For a link, `drop` has the account. */
+async function duplicate(how: string, drop: string) {
+  await seed();
+  await forget();
+  await drain();
+  await db((sql) => sql.exec("DELETE FROM profiles WHERE person_id='t-a'"));
+  await db((sql) => {
+    sql.exec(
+      "INSERT INTO people(id,name,number) VALUES ('old','Shoresy','85')",
+    );
+    if (how === "link")
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id,roles) VALUES (?,?,'[]')",
+        userId,
+        drop,
+      );
+  });
+}
+const joining = (how: string, keep: string, drop: string) =>
+  merging(
+    how === "join"
+      ? { action: "player-join", keepId: keep, dropId: drop }
+      : { action: "player-merge", personId: keep, discordId: userId },
+  );
+const ways = [
   ["join", "the forgotten record", "t-a", "old"],
   ["join", "the duplicate", "old", "t-a"],
   ["link", "the forgotten record", "t-a", "old"],
   ["link", "the duplicate", "old", "t-a"],
-])(
-  "leaves a joined record out of the film: a %s that keeps %s",
-  async (how, _, keep, drop) => {
-    await seed();
-    await db((sql) => sql.exec("DELETE FROM profiles WHERE person_id='t-a'"));
-    await forget();
-    await drain();
-    // Staff name a second record of the same player in films of its own.
-    await db((sql) => {
-      sql.exec(
-        "INSERT INTO people(id,name,number) VALUES ('old','Shoresy','85')",
-      );
-      if (how === "link")
-        sql.exec(
-          "INSERT INTO profiles(discord_id,person_id,roles) VALUES (?,?,'[]')",
-          userId,
-          drop,
-        );
-      review(sql, "third", 6, "old");
-      for (const query of [
-        `INSERT INTO game_film(game_id,person_id,report) VALUES ('third','old','{"number":85,"role":"skater"}')`,
-        "INSERT INTO hone_film_sides(team_id,game,person_id,side) VALUES ('t','third','old','left')",
-        "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES ('t','2030-01-01',85,'old')",
-        `INSERT INTO hone_uploads(id,team_id,owner,created,bytes,goalie_camera) VALUES ('camera-old','t','gone',1,1,'{"personId":"old","number":85}')`,
-        "INSERT INTO clip_sends(team_id,person_id,clip_id,id,game_id,habit,words,sender_person,refused,created_at) SELECT 't','old',id,'again','third','press2','Nice.','t-d',0,1 FROM hone_clips WHERE job='third' AND source='play-1'",
-      ])
-        sql.exec(query);
-    });
-    const teammate = await filmOf("t-b", OTHER);
+] as const;
 
-    await merging(
-      how === "join"
-        ? { action: "player-join", keepId: keep, dropId: drop }
-        : { action: "player-merge", personId: keep, discordId: userId },
-    );
-    // The join itself is written down; it holds nothing of the film.
+it.each(ways)(
+  "refuses a %s that keeps %s while the other record is in the film, and changes nothing",
+  async (how, _, keep, drop) => {
+    await duplicate(how, drop);
+    await db((sql) => review(sql, "third", 6, "old"));
+    const before = await db(rowsOf);
+    await expect(joining(how, keep, drop)).rejects.toThrow(JOIN_LEFT_OUT);
+    if (how === "join")
+      await db((sql) =>
+        expect(() => joinPreview(sql, keep, drop)).toThrow(JOIN_LEFT_OUT),
+      );
+    expect(await db(rowsOf)).toEqual(before);
+
+    // The way out: the other record is left out as well.
+    await forget("old");
+    await joining(how, keep, drop);
     expect(
-      (await mentions("t-a", "old")).filter(
-        (name) =>
-          ![
-            ...roster,
-            "lineup_excluded_via",
-            "player_merges",
-            "team_audit",
-          ].includes(name),
-      ),
-    ).toEqual([]);
+      await all("SELECT 1 yes FROM lineup_excluded WHERE person_id=?", keep),
+    ).toEqual([{ yes: 1 }]);
+    expect(await inTheFilm()).toEqual([]);
+  },
+);
+
+/** What names either record besides the roster and the written join. */
+const inTheFilm = async () =>
+  (await mentions("t-a", "old")).filter(
+    (name) =>
+      ![
+        ...roster,
+        "lineup_excluded_via",
+        "player_merges",
+        "team_audit",
+      ].includes(name),
+  );
+
+it.each(ways)(
+  "lets a %s that keeps %s through when the other record has no film",
+  async (how, _, keep, drop) => {
+    await duplicate(how, drop);
+    await joining(how, keep, drop);
+    expect(await inTheFilm()).toEqual([]);
     expect(
       await all(
         "SELECT value->>'$.table' name FROM player_merges,json_each(moved) WHERE name LIKE 'hone%' OR name IN ('game_film','clip_sends')",
@@ -503,23 +604,52 @@ it.each([
     expect(
       await all("SELECT 1 yes FROM lineup_excluded WHERE person_id=?", keep),
     ).toEqual([{ yes: 1 }]);
-    expect(
-      await all("SELECT number FROM hone_forgotten WHERE film='game-third'"),
-    ).toEqual([{ number: 85 }]);
-    expect(
-      await all("SELECT source FROM hone_clips WHERE job='third'"),
-    ).toEqual([{ source: "play-1" }]);
-    expect(await filmOf("t-b", OTHER)).toEqual(teammate);
-
     if (how === "join") return;
-    // Taking the account back brings nothing of the film back.
+
+    // Taking the account back leaves the mark with the player who asked, and with nobody else.
     await merging({ action: "player-account-unlink", discordId: userId });
-    for (const table of ["hone_numbers", "game_film", "hone_film_sides"])
-      expect(
-        await all(`SELECT * FROM ${table} WHERE person_id IN ('t-a','old')`),
-      ).toEqual([]);
+    expect(
+      await all(
+        "SELECT person_id FROM lineup_excluded WHERE person_id IN ('t-a','old')",
+      ),
+    ).toEqual([{ person_id: "t-a" }]);
+    expect(await inTheFilm()).toEqual([]);
   },
 );
+
+it("counts a mark that came with an earlier link", async () => {
+  await duplicate("link", "t-a");
+  await joining("link", "old", "t-a");
+  expect(
+    await all("SELECT inherited FROM lineup_excluded WHERE person_id='old'"),
+  ).toEqual([{ inherited: 1 }]);
+  await db((sql) => {
+    sql.exec("INSERT INTO people(id,name) VALUES ('third','Shoresy')");
+    review(sql, "third", 6, "third");
+  });
+  const join = { action: "player-join", keepId: "old", dropId: "third" };
+  await expect(merging(join)).rejects.toThrow(JOIN_LEFT_OUT);
+  await forget("third");
+  await merging(join);
+});
+
+it.each([
+  [
+    "a practice plan",
+    `INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES ('t',?,0,1,'{"plan":null}')`,
+  ],
+  [
+    "a focus",
+    "INSERT INTO hone_focus(team_id,owner,revision,selection,at) VALUES ('t',?,1,NULL,1)",
+  ],
+])("refuses to link an account with %s", async (_, query) => {
+  await duplicate("link", "old");
+  await db((sql) => sql.exec(query, userId));
+  await expect(joining("link", "t-a", "old")).rejects.toThrow(JOIN_LEFT_OUT);
+  expect(
+    await all("SELECT person_id FROM profiles WHERE discord_id=?", userId),
+  ).toEqual([{ person_id: "old" }]);
+});
 
 const nobody = { number: undefined, unit: undefined };
 /** One game in two reviews. The names say who may play a cut before: everybody, its player, or nobody at all. */

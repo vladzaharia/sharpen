@@ -34,6 +34,93 @@ export const samePerson = (sql: Sql, personId: string) =>
     .toArray()
     .map((row) => row.id);
 
+const THEIRS = "IN (SELECT value FROM json_each(?1))";
+const ACCOUNTS = `IN (SELECT discord_id FROM profiles WHERE person_id ${THEIRS})`;
+const FILM_SUBJECTS =
+  "('film','film-auto','film-correction','film-withdrawal','scrimmage-link','smartmatch-inputs')";
+/** Rows that are only about them, and go as they are. */
+const OWN: [table: string, where: string][] = [
+  ["hone_film_sides", `person_id ${THEIRS}`],
+  ["game_film", `person_id ${THEIRS}`],
+  ["hone_practice", `owner ${ACCOUNTS}`],
+  ["hone_focus", `owner ${ACCOUNTS}`],
+  ["hone_skates", `owner ${ACCOUNTS}`],
+  [
+    "hone_scrimmage_roster",
+    `EXISTS (SELECT 1 FROM player_league_links k WHERE k.person_id ${THEIRS}
+      AND hone_scrimmage_roster.slot->>0=k.provider AND hone_scrimmage_roster.slot->>1=k.league_ref
+      AND hone_scrimmage_roster.slot->>4=k.player_ref)`,
+  ],
+  [
+    "team_audit",
+    `person_id ${THEIRS} AND subject IN ('film-correction','scrimmage-link')`,
+  ],
+];
+/** Who ordered a review, sent film or changed a choice. The row stays without them. */
+const ACTED: [table: string, column: string, where: string][] = [
+  ["hone_jobs", "owner", `owner ${ACCOUNTS}`],
+  ["hone_uploads", "owner", `owner ${ACCOUNTS}`],
+  ["hone_options", "actor", `actor ${ACCOUNTS}`],
+  [
+    "team_audit",
+    "actor_id",
+    `actor_id ${ACCOUNTS} AND subject IN ${FILM_SUBJECTS}`,
+  ],
+];
+const LINKED = {
+  hone_numbers: `person_id ${THEIRS}`,
+  hone_scrimmage_links: `person_id ${THEIRS}`,
+  clip_sends: `person_id ${THEIRS} OR sender_person ${THEIRS}`,
+  hone_uploads: `goalie_camera->>'$.personId' ${THEIRS}`,
+};
+/** Everything `forgetFilm` clears that names them. What it learns to clear belongs in one of these lists. */
+const NAMED: [table: string, where: string][] = [
+  ...OWN,
+  ...ACTED.map(([table, , where]): [string, string] => [table, where]),
+  ...Object.entries(LINKED),
+  // Cleared by `leaveSkates`.
+  ["hone_skaters", `person_id ${THEIRS}`],
+  [
+    "hone_skates",
+    `owner_person ${THEIRS} OR EXISTS (SELECT 1 FROM json_each(plan,'$.participants') WHERE value ${THEIRS})`,
+  ],
+  [
+    "hone_practice",
+    `EXISTS (SELECT 1 FROM json_each(data,'$.plan.participants') WHERE value ${THEIRS})
+      OR EXISTS (SELECT 1 FROM json_each(data,'$.otherPlan.participants') WHERE value ${THEIRS})`,
+  ],
+  // A merge without film in its saved rows brings none back.
+  [
+    "player_merges",
+    `(from_person ${THEIRS} OR to_person ${THEIRS}) AND EXISTS (
+      SELECT 1 FROM (SELECT value FROM json_each(moved) UNION ALL SELECT value FROM json_each(dropped))
+      WHERE value->>'$.table' LIKE 'hone%' OR value->>'$.table' IN ('game_film','clip_sends'))`,
+  ],
+];
+
+const tablesOf = (sql: Sql) =>
+  new Set(
+    sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_schema WHERE type='table'",
+      )
+      .toArray()
+      .map((row) => row.name),
+  );
+
+/** Whether `forgetFilm` would find anything of this person. */
+export function inFilm(sql: Sql, personId: string) {
+  const people = JSON.stringify(samePerson(sql, personId));
+  const tables = tablesOf(sql);
+  return NAMED.some(
+    ([table, where]) =>
+      tables.has(table) &&
+      sql
+        .exec(`SELECT 1 FROM ${table} WHERE ${where} LIMIT 1`, people)
+        .toArray().length > 0,
+  );
+}
+
 /**
  * Takes a person out of the team's film. Call it inside a transaction, before their accounts or merges go, and
  * together with the mark in `lineup_excluded`, which keeps a running or later review from matching them again.
@@ -44,16 +131,7 @@ export const samePerson = (sql: Sql, personId: string) =>
 export function forgetFilm(sql: Sql, personId: string, now: number) {
   const ids = samePerson(sql, personId);
   const people = JSON.stringify(ids);
-  const theirs = "IN (SELECT value FROM json_each(?1))";
-  const tables = new Set(
-    sql
-      .exec<{ name: string }>(
-        "SELECT name FROM sqlite_schema WHERE type='table'",
-      )
-      .toArray()
-      .map((row) => row.name),
-  );
-  const accounts = `IN (SELECT discord_id FROM profiles WHERE person_id ${theirs})`;
+  const tables = tablesOf(sql);
   const teams = new Set<string>();
   const film = tables.has("hone_numbers");
   const unclear = film ? unclearLinks(sql) : [];
@@ -63,7 +141,7 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
   if (tables.has("hone_scrimmage_links"))
     for (const { team_id, local_date } of sql
       .exec<{ team_id: string; local_date: string }>(
-        `DELETE FROM hone_scrimmage_links WHERE person_id ${theirs} RETURNING team_id,local_date`,
+        `DELETE FROM hone_scrimmage_links WHERE ${LINKED.hone_scrimmage_links} RETURNING team_id,local_date`,
         people,
       )
       .toArray()) {
@@ -79,7 +157,7 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
   if (tables.has("clip_sends"))
     for (const { id } of sql
       .exec<{ id: string }>(
-        `DELETE FROM clip_sends WHERE person_id ${theirs} OR sender_person ${theirs} RETURNING id`,
+        `DELETE FROM clip_sends WHERE ${LINKED.clip_sends} RETURNING id`,
         people,
       )
       .toArray())
@@ -89,7 +167,7 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
     for (const link of sql
       .exec<Link>(
         `SELECT n.job,n.number,n.color,j.team_id FROM hone_numbers n
-          JOIN hone_jobs j ON j.id=n.job WHERE n.person_id ${theirs}`,
+          JOIN hone_jobs j ON j.id=n.job WHERE n.person_id ${THEIRS}`,
         people,
       )
       .toArray()) {
@@ -97,54 +175,25 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
       forgetNumber(sql, link);
     }
   }
-  for (const table of ["hone_film_sides", "game_film"])
-    if (tables.has(table))
-      sql.exec(`DELETE FROM ${table} WHERE person_id ${theirs}`, people);
-  for (const table of ["hone_practice", "hone_focus", "hone_skates"])
-    if (tables.has(table))
-      sql.exec(`DELETE FROM ${table} WHERE owner ${accounts}`, people);
   if (tables.has("hone_uploads"))
     sql.exec(
       `UPDATE hone_uploads SET goalie_camera=json_remove(goalie_camera,'$.personId','$.number')
-        WHERE goalie_camera->>'$.personId' ${theirs}`,
+        WHERE ${LINKED.hone_uploads}`,
       people,
     );
-  if (tables.has("hone_scrimmage_roster"))
-    sql.exec(
-      `DELETE FROM hone_scrimmage_roster AS s WHERE EXISTS (
-        SELECT 1 FROM player_league_links k WHERE k.person_id ${theirs}
-          AND s.slot->>0=k.provider AND s.slot->>1=k.league_ref AND s.slot->>4=k.player_ref)`,
-      people,
-    );
-  sql.exec(
-    `DELETE FROM team_audit WHERE person_id ${theirs} AND subject IN ('film-correction','scrimmage-link')`,
-    people,
-  );
-  // Who ordered a review, sent film or changed a choice.
-  for (const [table, column] of [
-    ["hone_jobs", "owner"],
-    ["hone_uploads", "owner"],
-    ["hone_options", "actor"],
-  ] as const)
+  for (const [table, where] of OWN)
     if (tables.has(table))
-      sql.exec(
-        `UPDATE ${table} SET ${column}=?2 WHERE ${column} ${accounts}`,
-        people,
-        LEFT,
-      );
-  sql.exec(
-    `UPDATE team_audit SET actor_id=?2 WHERE actor_id ${accounts} AND subject IN
-      ('film','film-auto','film-correction','film-withdrawal','scrimmage-link','smartmatch-inputs')`,
-    people,
-    LEFT,
-  );
+      sql.exec(`DELETE FROM ${table} WHERE ${where}`, people);
+  for (const [table, column, where] of ACTED)
+    if (tables.has(table))
+      sql.exec(`UPDATE ${table} SET ${column}=?2 WHERE ${where}`, people, LEFT);
   // An undone merge would put the links back from its saved rows.
   sql.exec(
-    `DELETE FROM player_merges WHERE from_person ${theirs} OR to_person ${theirs}`,
+    `DELETE FROM player_merges WHERE from_person ${THEIRS} OR to_person ${THEIRS}`,
     people,
   );
   if (film) {
-    sql.exec(`DELETE FROM hone_numbers WHERE person_id ${theirs}`, people);
+    sql.exec(`DELETE FROM hone_numbers WHERE ${LINKED.hone_numbers}`, people);
     // Without their records a teammate's unclear link can look settled. It stays hidden until staff settle it.
     const still = new Set(unclearLinks(sql).map((n) => `${n.job}/${n.key}`));
     for (const { job, key } of unclear)
@@ -173,12 +222,11 @@ const unclearLinks = (sql: Sql) =>
  * read there. Everything read from the film later asks for the marks. Returns the teams. It runs before the links go.
  */
 function markFilms(sql: Sql, people: string, now: number) {
-  const theirs = "IN (SELECT value FROM json_each(?1))";
   const sweaters = [
     ...sql
       .exec<{ team_id: string; source: string; number: number; color: number }>(
         `SELECT j.team_id,'game-'||n.job source,n.number,n.color FROM hone_numbers n
-          JOIN hone_jobs j ON j.id=n.job WHERE n.person_id ${theirs}`,
+          JOIN hone_jobs j ON j.id=n.job WHERE n.person_id ${THEIRS}`,
         people,
       )
       .toArray()
@@ -193,9 +241,9 @@ function markFilms(sql: Sql, people: string, now: number) {
       }>(
         `SELECT s.team_id,'scrimmage-'||s.local_date source,n.number,coalesce(c.color,0) color,s.report
           FROM hone_scrimmages s JOIN (
-            SELECT team_id,local_date,number FROM hone_scrimmage_links WHERE person_id ${theirs}
+            SELECT team_id,local_date,number FROM hone_scrimmage_links WHERE person_id ${THEIRS}
             UNION SELECT r.team_id,r.local_date,r.number FROM hone_scrimmage_roster r JOIN player_league_links k
-              ON r.slot->>0=k.provider AND r.slot->>1=k.league_ref AND r.slot->>4=k.player_ref WHERE k.person_id ${theirs}
+              ON r.slot->>0=k.provider AND r.slot->>1=k.league_ref AND r.slot->>4=k.player_ref WHERE k.person_id ${THEIRS}
           ) n USING(team_id,local_date) LEFT JOIN hone_scrimmage_colors c USING(team_id,local_date,number)
           WHERE ${hasRecording("s")}`,
         people,
