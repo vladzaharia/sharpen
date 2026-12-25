@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { History, QrCode, X } from "lucide-react";
+import { QrCode, X } from "lucide-react";
 import {
   type MouseEvent,
   type ReactNode,
@@ -11,13 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Action,
-  Actions,
-  Button,
-  ConfirmDialog,
-  Failure,
-} from "../../../packages/ui/src";
+import { ConfirmDialog, Failure } from "../../../packages/ui/src";
 import { SCAN_STICKER, SCAN_STICKER_OTHER } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
@@ -60,8 +54,9 @@ import {
   SkatesProvider,
 } from "./skates/context";
 import { Elsewhere, FormRefused } from "./skates/deck-parts";
-import { Bare, Hero } from "./skates/hero";
+import { Hero } from "./skates/hero";
 import { HomeDeck } from "./skates/home";
+import { LostBlade } from "./skates/lost-blade";
 import { askingOf, RequestDeck } from "./skates/request";
 import { ReserveDeck } from "./skates/reserve";
 import { EverythingElse, PageRows, Stall } from "./skates/rest";
@@ -101,11 +96,7 @@ export function SharpeningPage() {
           <Loaded key={guild} data={data} />
         </GameClock>
       ) : query.isError ? (
-        <Unread
-          key={guild}
-          error={query.error}
-          retry={() => void query.refetch()}
-        />
+        <Unread key={guild} retry={() => void query.refetch()} />
       ) : (
         <Place id="skates" title={TITLE} paint="black" bare>
           {/* A bare place runs under the header, so the wait stands clear of it. */}
@@ -282,7 +273,7 @@ const nameOf = (el: Element) =>
   el.getAttribute("aria-label") ?? el.textContent ?? "";
 
 /** The first read failed. The log is on this device, so it stays usable. */
-function Unread({ retry, error }: { retry: () => void; error: Error }) {
+function Unread({ retry }: { retry: () => void }) {
   const { guild } = useWorkspace();
   const log = useSkateLog();
   const layer = useLogLayer(log);
@@ -332,48 +323,23 @@ function Unread({ retry, error }: { retry: () => void; error: Error }) {
   };
   return (
     <SkatesProvider value={skates}>
-      <Place id="skates" title={TITLE} paint="accent" bare>
-        <div className="stride-skates">
-          <Bare />
+      <Place id="skates" title={TITLE} paint="accent" wide>
+        <div className="stride-skates is-unread">
           <Sticker />
-          <Failure error={error} retry={retry} />
+          <Failure error="Couldn’t load My skates" retry={retry} />
+          <LostBlade />
           {log.log && (
-            <>
-              <div className="stride-skates__deck is-home">
-                <Button
-                  variant="primary"
-                  size="big"
-                  wide
-                  onClick={() =>
-                    layer.open(
-                      pairs.length
-                        ? { is: "skate" }
-                        : { is: "pair", next: "skate" },
-                    )
-                  }
-                >
-                  Log a skate
-                </Button>
-                <Actions>
-                  <Action
-                    sign={<History aria-hidden />}
-                    onClick={() => layer.open({ is: "log" })}
-                  >
-                    Skate log
-                  </Action>
-                </Actions>
-              </div>
-              <div className="stride-skates__page">
-                <EverythingElse />
-              </div>
-            </>
+            <div className="stride-skates__page">
+              <EverythingElse />
+            </div>
           )}
         </div>
       </Place>
-      <Beside>
-        <Stall />
-        {log.log && <EverythingElse />}
-      </Beside>
+      {log.log && (
+        <Beside>
+          <EverythingElse />
+        </Beside>
+      )}
       {layer.shown && log.log && (
         <SkateLogView {...layer} sheet={layer.shown} />
       )}

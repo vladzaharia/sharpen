@@ -60,29 +60,6 @@ function Holder({ cut }: { cut: string }) {
   );
 }
 
-/** The steel without a hollow, when there is none to show. */
-export function Bare() {
-  return (
-    <div
-      {...paintProps("accent")}
-      data-dress="flush"
-      className="stride-skates__hero"
-      aria-hidden
-    >
-      <div className="stride-skates__slope">
-        <div {...paintProps("black")} className="stride-skates__holder">
-          <span>
-            <IceSkate aria-hidden />
-            My skates
-          </span>
-        </div>
-        <Blade label="" blades={[{ hollow: FLAT, word: " " }]} />
-        <p {...paintProps("snow")} className="stride-skates__ice" />
-      </div>
-    </div>
-  );
-}
-
 /** The blade as it is under this pair, on the ice it stands on. */
 export function Hero({ asking }: { asking: string }) {
   const { data, zone, log, pairId, deck, want, told, onSkates, available } =

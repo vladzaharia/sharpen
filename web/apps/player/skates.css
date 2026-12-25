@@ -200,6 +200,81 @@
     letter-spacing: inherit;
   }
 
+  /* The page that could not be read: the skate over its own blade, down to the foot of the window. */
+  .stride-skates.is-unread {
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(100dvh - var(--head) - 9rem);
+  }
+  .stride-skates__lost {
+    position: relative;
+    flex: 1 0 auto;
+    display: grid;
+    align-items: center;
+    min-block-size: min(92cqi, 60dvh);
+    overflow: clip;
+    background: var(--block);
+    color: var(--ink);
+  }
+  .stride-skates__lost > svg {
+    display: block;
+    inline-size: min(100%, 86dvh);
+    margin-inline: auto;
+    overflow: visible;
+    transform: skewY(var(--cut));
+    pointer-events: none;
+  }
+  .stride-skates__lost-ice {
+    fill: var(--ink);
+    fill-opacity: 0.1;
+  }
+  .stride-skates__lost-boot {
+    fill: var(--ink);
+  }
+  .stride-skates__lost-seam {
+    fill: none;
+    stroke: var(--block);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+  }
+  .stride-skates__lost-sole {
+    fill: var(--ink);
+    stroke: var(--block);
+    stroke-width: 1.4;
+  }
+  .stride-skates__lost-holder {
+    fill: var(--accent);
+  }
+  .stride-skates__lost-gap {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.4;
+    stroke-dasharray: 5 3.4;
+  }
+  .stride-skates__lost-blade {
+    transform: translate(6px, 38px) rotate(3.4deg);
+    transform-origin: 120px 178px;
+  }
+  .stride-skates__lost-blade > path:first-child {
+    fill: var(--ink);
+  }
+  .stride-skates__lost-blade > path:last-child {
+    fill: none;
+    stroke: var(--block);
+    stroke-width: 1.8;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .stride-skates__lost-blade {
+      animation: stride-skates-drop 620ms 180ms cubic-bezier(0.5, 0, 0.9, 0.5)
+        backwards;
+    }
+  }
+  @keyframes stride-skates-drop {
+    from {
+      transform: none;
+    }
+  }
+
   /* What stands under the ice. */
   .stride-skates__deck {
     display: grid;
