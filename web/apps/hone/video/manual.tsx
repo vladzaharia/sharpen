@@ -2,6 +2,8 @@ import { useId } from "react";
 import { DateField, Field, TextField } from "../../../../packages/ui/src";
 import type { VideoOptions } from "../../../../src/team/coaching/video-api";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
+import { Styles } from "../../../shell/styles";
+import css from "./kits.css?url";
 import type { Draft, Edit } from "./model";
 
 export function Manual({
@@ -30,8 +32,9 @@ export function Manual({
       },
     });
   return (
-    <>
-      <div className="hv-pair">
+    <div className="hone-kits kt-byhand">
+      <Styles href={css} />
+      <div className="kt-teams">
         <TextField
           required
           label="Home team"
@@ -54,7 +57,7 @@ export function Manual({
           <option key={t.id} value={t.name} />
         ))}
       </datalist>
-      <div className="hv-pair">
+      <div className="kt-when">
         <DateField
           label="Game date"
           value={draft.date}
@@ -81,6 +84,6 @@ export function Manual({
           />
         </Field>
       </div>
-    </>
+    </div>
   );
 }
