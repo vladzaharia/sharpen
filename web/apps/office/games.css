@@ -118,6 +118,8 @@
         input:placeholder-shown {
         color: transparent;
         cursor: pointer;
+        min-inline-size: 0;
+        padding-inline-end: 0;
       }
       .office-games__filters
         > :first-child:not(:focus-within)
