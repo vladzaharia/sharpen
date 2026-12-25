@@ -1,0 +1,123 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Bench, type Out } from "./scenes/bench";
+import { answers, club, game, TEAM } from "./scenes/club";
+
+let bench: Bench | undefined;
+afterEach(() => {
+  for (const undo of bench?.undo ?? []) undo();
+  bench = undefined;
+  vi.useRealTimers();
+});
+
+const seed = club(
+  "2026-12-14T17:00",
+  game(),
+  answers({
+    Moreau: "in",
+    Germaine: "in",
+    Hollander: "in",
+    Dolo: "in",
+    Dunlop: "in",
+    Mendoza: "in",
+  }),
+);
+/** A club with three subs on the list, one of them a goalie. */
+async function listed() {
+  const made = new Bench();
+  bench = made;
+  await made.hold();
+  await seed(made);
+  await made.inServer((_, sql) => {
+    for (const [seq, person, position] of [
+      [1, "Gaffney", "G"],
+      [2, "Braden", "W"],
+      [3, "Conway", "W"],
+    ] as const) {
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE person_id = ?", person);
+      sql.exec(
+        "INSERT INTO team_subs (team_id, person_id, position, seq, added_by, added_at) VALUES (?, ?, ?, ?, 'Hollander', 0) ON CONFLICT DO NOTHING",
+        TEAM,
+        person,
+        position,
+        seq,
+      );
+    }
+  });
+  return made;
+}
+const monday = async (made: Bench) => {
+  made.at("2026-12-14T18:00");
+  await made.alarm();
+};
+const lists = (made: Bench) =>
+  made.out.filter((out: Out) =>
+    JSON.stringify(out.message).includes("Ice Owls: "),
+  );
+const asks = (made: Bench) =>
+  made.inServer((_, sql) =>
+    sql.exec<{ state: string }>("SELECT state FROM sub_asks").toArray(),
+  );
+describe("the Captain's list of what is open", () => {
+  it("goes out once on Monday, and not again after a restart", async () => {
+    const made = await listed();
+    await monday(made);
+    const rows = () =>
+      made.inServer((_, sql) =>
+        sql
+          .exec<{ person_id: string }>(
+            "SELECT person_id FROM captain_lists ORDER BY person_id",
+          )
+          .toArray()
+          .map((row) => row.person_id),
+      );
+    expect(await rows()).toEqual(["Dolo", "Hollander"]);
+    const sent = lists(made).length;
+    await made.alarm(3);
+    expect(lists(made)).toHaveLength(sent);
+  });
+
+  it("asks once when a line is pressed twice at once", async () => {
+    const made = await listed();
+    await monday(made);
+    await Promise.all([
+      made.press("Ask Gaffney", "Hollander"),
+      made.press("Ask Gaffney", "Hollander"),
+    ]);
+    expect(await asks(made)).toEqual([{ state: "asking" }]);
+  });
+
+  it("changes nothing for another person", async () => {
+    const made = await listed();
+    await monday(made);
+    const id = JSON.stringify(lists(made).at(-1)?.message).match(
+      /tm:dm:[^"]+:list-ask/,
+    )?.[0] as string;
+    await made.pressDirect(id, "Moreau");
+    expect(await asks(made)).toEqual([]);
+  });
+
+  it("changes nothing for a former Captain, on a new ask or a waiting one", async () => {
+    const made = await listed();
+    await monday(made);
+    await made.press("Ask Gaffney", "Hollander");
+    await made.alarm();
+    await made.inServer((_, sql) =>
+      sql.exec(
+        "INSERT OR REPLACE INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES (?, 'Hollander', 'player', 'test', 0)",
+        TEAM,
+      ),
+    );
+    await made.press("Stop asking Gaffney", "Hollander");
+    expect(await asks(made)).toEqual([{ state: "asking" }]);
+  });
+
+  it("sends nothing when nothing is open for the day", async () => {
+    const made = await listed();
+    made.at("2026-12-15T12:00");
+    await made.inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'cancelled'"),
+    );
+    await made.alarm();
+    expect(lists(made)).toHaveLength(0);
+  });
+});
