@@ -30,23 +30,30 @@ function Count({
   min: number;
   max: number;
   disabled: boolean;
-  onCount: (next: number | null) => void;
+  onCount: (next: number | null) => Promise<void> | undefined;
 }) {
   const [draft, setDraft] = useState<string>();
-  const commit = useRef<() => void>(undefined);
-  commit.current = () => {
-    if (draft === undefined) return;
-    const next = draft === "" ? null : Number(draft);
-    setDraft(undefined);
+  const saving = useRef(false);
+  const commit = useRef<(typed?: string) => Promise<void>>(undefined);
+  commit.current = async (typed = draft) => {
+    // While another count is saved this one waits for its turn.
+    if (typed === undefined || disabled || saving.current) return;
+    const next = typed === "" ? null : Number(typed);
     const fits =
       next === null || (Number.isInteger(next) && next >= min && next <= max);
-    if (fits && next !== value) onCount(next);
+    saving.current = true;
+    // The number stays the one typed until the saved one is back.
+    if (fits && next !== value) await onCount(next);
+    saving.current = false;
+    setDraft(undefined);
   };
   useEffect(() => {
-    if (draft === undefined) return;
-    const settle = setTimeout(() => commit.current?.(), 700);
+    if (draft === undefined || disabled) return;
+    const settle = setTimeout(() => void commit.current?.(), 700);
     return () => clearTimeout(settle);
-  }, [draft]);
+  }, [draft, disabled]);
+  // A tab left before the number has settled saves it too.
+  useEffect(() => () => void commit.current?.(), []);
   return (
     <span className="office-team__count">
       <NumberField
@@ -59,7 +66,7 @@ function Count({
         disabled={disabled}
         value={draft ?? (value === null ? "" : String(value))}
         onChange={(event) => setDraft(event.currentTarget.value)}
-        onBlur={() => commit.current?.()}
+        onBlur={(event) => void commit.current?.(event.currentTarget.value)}
       />
     </span>
   );
@@ -157,14 +164,15 @@ export function TeamLineups({
                     min={Math.min(...of)}
                     max={Math.max(...of, Number(settings[key]))}
                     disabled={busy}
-                    onCount={(next) => {
-                      if (next !== null)
-                        void act({
-                          action: "settings-team",
-                          patch: { [key]: next },
-                          base: settings,
-                        });
-                    }}
+                    onCount={(next) =>
+                      next === null
+                        ? undefined
+                        : act({
+                            action: "settings-team",
+                            patch: { [key]: next },
+                            base: settings,
+                          })
+                    }
                   />
                 </>
               ) : (
@@ -187,7 +195,7 @@ export function TeamLineups({
             const most = settings[key];
             const own = data.messages?.overrides.includes(key);
             const save = (next: number | null) =>
-              void act({
+              act({
                 action: "settings-team",
                 patch: { [key]: next },
                 base: settings,
@@ -202,7 +210,7 @@ export function TeamLineups({
                       <Button
                         variant="quiet"
                         disabled={busy}
-                        onClick={() => save(null)}
+                        onClick={() => void save(null)}
                       >
                         Use team default
                       </Button>
@@ -218,9 +226,7 @@ export function TeamLineups({
                       min={1}
                       max={limit}
                       disabled={busy}
-                      onCount={(next) => {
-                        if (next !== most || (next === null && own)) save(next);
-                      }}
+                      onCount={save}
                     />
                   </>
                 ) : (
