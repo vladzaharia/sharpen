@@ -1097,7 +1097,8 @@ describe("Player API reads", () => {
       });
     const { count, rows } = await queries(la("2026-12-15", "09:00"));
     expect(rows).toBe(60);
-    expect(count).toBeLessThanOrEqual(12);
+    // Two of them ask whether a Captain named any goals, however many games there are.
+    expect(count).toBeLessThanOrEqual(14);
   });
 
   it("the game view lists duties with holders and lets the holder pass their own", async () => {
@@ -2113,7 +2114,7 @@ describe("Player app fields", () => {
       expect(list.games).toHaveLength(60);
       return calls;
     });
-    expect(count).toBeLessThanOrEqual(12);
+    expect(count).toBeLessThanOrEqual(14);
   });
 });
 
