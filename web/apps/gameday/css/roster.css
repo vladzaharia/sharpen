@@ -87,17 +87,6 @@
       display: none;
     }
   }
-  /* What scrolls ends under the views' whole bar, not behind its middle. */
-  @media (min-width: 1100px) {
-    .rally-roster:is(.shell-shell__main[data-scrolled] *)::before {
-      content: "";
-      position: fixed;
-      z-index: 3;
-      inset: 0 0 auto;
-      block-size: 76px;
-      background: var(--black);
-    }
-  }
   /* ---------- the season's goals on a phone ---------- */
   .rally-roster__aims {
     padding: 8px var(--pad-r) 20px var(--pad);

@@ -275,7 +275,7 @@
     /* What scrolls ends behind the views, not above them. */
     .shell-shell:has(> .shell-shell__views > *)
       > .shell-shell__main[data-scrolled] {
-      --line: calc(44px + var(--safe-top) + var(--head) - var(--head-own));
+      --line: calc(76px + var(--safe-top) + var(--head) - var(--head-own));
       clip-path: inset(var(--line) 0 0);
     }
     .shell-shell:is([data-wing="beside"], [data-wing="over"]):has(
