@@ -1093,7 +1093,7 @@ describe("DM answer buttons", () => {
     expect(text(next?.lines)).toContain("1st on the waitlist");
     expect(text(next?.lines)).not.toContain("You're in");
     for (const message of [
-      movedMessage(dmGame, "1", true, undefined, {
+      movedMessage(dmGame, "1", true, {
         status: "in",
         reconfirm: 0,
         place: 1,
@@ -1814,7 +1814,6 @@ describe("moves and cancellations", () => {
             } as Parameters<typeof movedMessage>[0],
             "1",
             true,
-            undefined,
             { status, reconfirm: 1 },
           ),
         ).matchAll(/"label":"([^"]+)","custom_id":"[^"]*:([a-z-]+)"/g),
@@ -1823,10 +1822,12 @@ describe("moves and cancellations", () => {
       ["I’m in", "in"],
       ["Still maybe", "maybe"],
       ["Out", "out"],
+      ["Calendar", "calendar"],
     ]);
     expect(buttons("in")).toEqual([
       ["Confirm I’m in", "still-in"],
       ["Out", "out"],
+      ["Calendar", "calendar"],
     ]);
   });
 
@@ -1843,7 +1844,7 @@ describe("moves and cancellations", () => {
     expect(await mine()).toEqual([same]);
     expect(await ready(same)).toBe("send");
     const first = await messageOf(same);
-    expect(first).toContain(`Moved to <t:${GAME + 3600}:F>`);
+    expect(first).toContain("You are in until you say otherwise");
     expect(first).toContain(`${ask}:sub-decline`);
     expect(first).not.toContain("sub-accept");
     await moveTo(g, GAME + 86400, "2030-01-04");
@@ -1949,7 +1950,7 @@ describe("moves and cancellations", () => {
     expect(await messageOf(id)).not.toContain("marked you");
   });
 
-  it("links the team's channel for a player and never for a sub", async () => {
+  it("links no channel from the moved message", async () => {
     await seed();
     const g = await game(GAME);
     await answerAll(g);
@@ -1957,13 +1958,10 @@ describe("moves and cancellations", () => {
     await insertCard(g, "555");
     await moveTo(g, GAME + 3600, "2030-01-03");
     const link = `https://discord.com/channels/${guildId}/c/555`;
-    for (const [who, linked] of [
-      [pc, true],
-      [guest, false],
-    ] as const) {
+    for (const who of [pc, guest]) {
       const id = movedId(g, GAME + 3600, "s", who);
       expect(await held(id)).toBe("send");
-      expect((await messageOf(id)).includes(link)).toBe(linked);
+      expect(await messageOf(id)).not.toContain(link);
     }
   });
 
@@ -2062,9 +2060,8 @@ describe("moves and cancellations", () => {
     await callOff(g, "postponed");
     await restore(g, GAME + 86400 * 20, "2030-01-23");
     expect(await reconfirm(g)).toEqual([1, 1, 1]);
-    expect(await dms()).toContain(
-      `game:${g}:moved:${GAME + 86400 * 20}:r:${pc.discord}`,
-    );
+    // The channel's new message asks the team for the new date; nobody gets a second one.
+    expect((await dms()).filter((id) => id.includes(":moved:"))).toEqual([]);
     // The stopped card is planned again for the new date, not re-activated with its old time.
     expect(await planned(g)).toEqual([]);
   });
@@ -2428,6 +2425,13 @@ describe("game-day DM edits", () => {
     await inServer((_, sql) =>
       sql.exec(
         "INSERT OR REPLACE INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+        pc.discord,
+      ),
+    );
+    // A teammate who was told of the first move has that message edited; theirs is not the matter here.
+    await inServer((_, sql) =>
+      sql.exec(
+        "DELETE FROM person_messages WHERE kind = 'change' AND user_id != ?",
         pc.discord,
       ),
     );

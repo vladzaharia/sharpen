@@ -8,6 +8,7 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { autoPublish, autoPublishWakes } from "./auto-publish";
+import { changeTick, changeWake } from "./change-notices";
 import { deliverReserved, reservedWake } from "./coaching/jobs";
 import { scoutResponse } from "./coaching/scout";
 import {
@@ -41,6 +42,7 @@ import {
   planNotices,
   prunePicks,
   recordGameDayDm,
+  unreachedIds,
 } from "./nudges";
 import { editEndedOffers, editEphemeralOffers } from "./offer-discord";
 import { offerTick, offerWakes, withdrawGameOffers } from "./offer-store";
@@ -140,6 +142,10 @@ export const teamModule: Module = {
       () => reservedWake(core.storage.sql),
       () => rinkWake(core),
       () => modelWake(core, Date.now()),
+      () => {
+        const at = changeWake(core.storage.sql);
+        return at === null ? [] : [at];
+      },
     ]) {
       try {
         times.push(...source());
@@ -223,6 +229,9 @@ export const teamModule: Module = {
       syncScheduleAlerts(core, Math.floor(Date.now() / 1000));
       return dispatchAlerts(core, Math.floor(Date.now() / 1000));
     });
+    await runModuleStep(core.storage, "team", "tick:changes", () =>
+      changeTick(core, unreachedIds),
+    );
     await runModuleStep(core.storage, "team", "tick:offer-edits", () =>
       (async () => {
         await editEndedOffers(core);

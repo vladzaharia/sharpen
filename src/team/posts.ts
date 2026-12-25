@@ -39,7 +39,7 @@ import {
   ticketFacts,
   ticketState,
 } from "./ticket/state";
-import { gameDayFrom } from "./ticket/times";
+import { gameDayFrom, sameEvening } from "./ticket/times";
 import { weekTicket } from "./ticket/week";
 import { quietAdjust } from "./timing";
 import { whoIsIn } from "./whos-in";
@@ -394,7 +394,7 @@ export function gameTicket(
   const facts = factsOf(core, game, now);
   const state = ticketState(facts, now);
   if (state === "cancelled" || state === "postponed")
-    return calledOffTicket(core, game);
+    return calledOffTicket(core, game, now);
   if (state === "final" || state === "sheet") return finalTicket(core, game);
   if (isNight(facts, now) && NIGHT_STATES.has(state))
     return nightTicket(core, game, facts, state, now);
@@ -411,7 +411,12 @@ export function gameTicket(
         ? lineupLines(publishedShown(roster), markPerson(core, game.team_id))
         : undefined,
     face: orWords(() =>
-      state === "moved_time"
+      state === "moved_time" &&
+      sameEvening(
+        facts.moved?.from ?? game.starts_at,
+        game.starts_at,
+        game.time_zone,
+      )
         ? movedPicture(core, game)
         : state === "moved_rink" && game.rink.trim()
           ? movedPicture(core, game, game.rink.trim())

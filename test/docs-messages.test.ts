@@ -10,12 +10,7 @@ import { renderSession } from "../src/sharpening/discord-session";
 import { renderPanel } from "../src/sharpening/discord-slot";
 import { arenaMessage } from "../src/stick-puck/render";
 import { ALERT_POSTS, type AlertKind, alertMessage } from "../src/team/alerts";
-import {
-  calledOffCard,
-  calledOffStatus,
-  cardMessage,
-  versus,
-} from "../src/team/card";
+import { calledOffStatus, cardMessage, versus } from "../src/team/card";
 import {
   answeredForMessage,
   cancelledMessage,
@@ -38,6 +33,7 @@ import { savePositions } from "../src/team/positions";
 import { syncScheduleAlerts } from "../src/team/schedule-alerts";
 import { seasonAlertMessage } from "../src/team/season";
 import { askMessage } from "../src/team/sub-messages";
+import { calledOffTicket } from "../src/team/ticket/changed";
 import { finalTicket } from "../src/team/ticket/final";
 import examples from "../web/docs/discord-examples.json" with { type: "json" };
 import { channelId, guildId, userId, workshop } from "./helpers";
@@ -362,7 +358,7 @@ const team = () =>
     const captains = captainPosts(core, at, names);
     const lines = guideMessage(cardMessage(core, game, at), at, names);
     const calledOff = guideMessage(
-      calledOffCard(core, { ...game, status: "cancelled" }),
+      calledOffTicket(core, { ...game, status: "cancelled" }),
       at,
       names,
     );
@@ -459,7 +455,7 @@ function reminders() {
       at,
     ),
     moved: guideMessage(
-      movedMessage(moving, guildId, true, card, { status: "in", reconfirm: 1 }),
+      movedMessage(moving, guildId, true, { status: "in", reconfirm: 1 }),
       starts - day * 3,
     ),
     schedule: guideMessage(

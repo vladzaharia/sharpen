@@ -86,6 +86,8 @@ export type GameSpec = {
   face:
     | "announced"
     | "moved"
+    | "cancelled"
+    | "postponed"
     | "clash"
     | "yours"
     | "time"
