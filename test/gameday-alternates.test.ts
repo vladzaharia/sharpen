@@ -123,6 +123,20 @@ const rankOf = async (personId: string) =>
     .find((row) => row.personId === personId)?.rank;
 
 describe("a Captain names Alternates", () => {
+  it("off and on again leaves the Alternate to the Discord role", async () => {
+    expect(await rankOf("alt")).toBe("alternate");
+    await name(captain, "alt", "player");
+    await name(captain, "alt");
+    expect(await rankOf("alt")).toBe("alternate");
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'alt'",
+        JSON.stringify([teamRole]),
+      ),
+    );
+    expect(await rankOf("alt")).toBe("player");
+  });
+
   it("names one and takes it back, recorded as a manager's change is, once per op", async () => {
     const once = crypto.randomUUID();
     expect(await changed(name(captain, "ply", "alternate", "t1", once))).toBe(
@@ -143,7 +157,7 @@ describe("a Captain names Alternates", () => {
       {
         person_id: "ply",
         before: "alternate",
-        after: "player",
+        after: null,
         actor_id: captain.id,
         timed: 1,
       },

@@ -52,7 +52,8 @@ export function applyAlternateOp(
       { administrator: false, manager: true },
       teamId,
       personId,
-      rank,
+      // What the roles already give is stored as no letter, so it follows them.
+      rank === detail.fromRoles ? null : rank,
       caller.discordId,
       undefined,
       caller.settings,
