@@ -226,7 +226,13 @@ describe("every place that lists pages", () => {
     ).map((file) => file.replace("../public/", ""));
     expect(real).toContain("hone/early.mp4");
     const folder = await mkdtemp(path.join(tmpdir(), "plus-offline-"));
-    for (const file of [...real, "asset-guard.js"]) {
+    const loose = [
+      "asset-guard.js",
+      "asset-scenes.js",
+      "scenes.css",
+      "scenes.js",
+    ];
+    for (const file of [...real, ...loose]) {
       await mkdir(path.dirname(path.join(folder, file)), { recursive: true });
       await writeFile(path.join(folder, file), file);
     }

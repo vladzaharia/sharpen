@@ -12,6 +12,8 @@ import {
   MAX_FILES,
 } from "../scripts/asset-generations.ts";
 import { carryInto } from "../scripts/carry-assets.ts";
+import { SCENES } from "../src/copy";
+import { sceneMarkup } from "../src/scene-page";
 
 const origin = "https://live.test";
 const open = () => new AbortController().signal;
@@ -305,7 +307,12 @@ describe("carrying into a build directory", () => {
 describe("asset guard", () => {
   function run(
     stored?: string,
-    { app = "player", theme = "team", cloth = null as string | null } = {},
+    {
+      app = "player",
+      theme = "team",
+      cloth = null as string | null,
+      refused = false,
+    } = {},
   ) {
     const kept: Record<string, string> = {};
     const listeners: Record<string, (event: unknown) => void> = {};
@@ -313,6 +320,8 @@ describe("asset guard", () => {
       ? { "asset-reload": stored }
       : {};
     let reloads = 0;
+    const timers: { run: () => void; ms: number }[] = [];
+    const added: Record<string, string>[] = [];
     new Function(
       "addEventListener",
       "sessionStorage",
@@ -320,12 +329,16 @@ describe("asset guard", () => {
       "Date",
       "document",
       "localStorage",
+      "setTimeout",
       guard,
     )(
       (type: string, listener: (event: unknown) => void) =>
         (listeners[type] = listener),
       {
-        getItem: (k: string) => store[k] ?? null,
+        getItem: (k: string) => {
+          if (refused) throw new Error("refused");
+          return store[k] ?? null;
+        },
         setItem: (k: string, v: string) => (store[k] = v),
       },
       {
@@ -335,6 +348,11 @@ describe("asset guard", () => {
       },
       { now: () => 1_000_000 },
       {
+        createElement: () => ({}),
+        head: {
+          appendChild: (one: Record<string, string>) => added.push(one),
+        },
+        body: {},
         documentElement: {
           dataset: { app, theme },
           style: {
@@ -343,8 +361,10 @@ describe("asset guard", () => {
         },
       },
       { getItem: (key: string) => (key === "sharpen-cloth" ? cloth : null) },
+      (run: () => void, ms: number) => timers.push({ run, ms }),
     );
-    return { listeners, reloads: () => reloads, kept };
+    const scripts = () => added.map((one) => one.src ?? one.href);
+    return { listeners, reloads: () => reloads, kept, timers, scripts, store };
   }
   const failed = (tagName: string, src: string) => ({
     target: { tagName, src },
@@ -355,6 +375,68 @@ describe("asset guard", () => {
     page.listeners.error?.(failed("SCRIPT", "/assets/index-x.js"));
     page.listeners.error?.(failed("SCRIPT", "/assets/index-x.js"));
     expect(page.reloads()).toBe(1);
+  });
+
+  const chunk = failed("SCRIPT", "/assets/index-x.js");
+
+  it("waits 4 and then 12 seconds under the update scene, then gives up", () => {
+    for (const [had, ms] of [
+      [1, 4000],
+      [2, 12000],
+    ]) {
+      const page = run(`${had} 999000`);
+      page.listeners.error?.(chunk);
+      page.listeners.error?.(chunk);
+      expect(page.reloads()).toBe(0);
+      expect(page.scripts()).toEqual([
+        "/scenes.css",
+        "/scenes.js",
+        "/asset-scenes.js",
+      ]);
+      expect(page.timers.map((timer) => timer.ms)).toEqual([ms]);
+      page.timers[0]?.run();
+      expect(page.reloads()).toBe(1);
+    }
+    const last = run("3 999000");
+    last.listeners.error?.(chunk);
+    expect([last.reloads(), last.timers.length]).toEqual([0, 0]);
+    expect(last.scripts()).toHaveLength(3);
+    expect(last.store["asset-reload"]).toBe("3 999000");
+  });
+
+  it("forgets the count after two minutes", () => {
+    const page = run("3 1000");
+    page.listeners.error?.(chunk);
+    expect(page.reloads()).toBe(1);
+    expect(page.store["asset-reload"]).toBe("1 1000000");
+  });
+
+  it("waits for a press where nothing can be counted or typing would be lost", () => {
+    const refused = run(undefined, { refused: true });
+    refused.listeners.error?.(chunk);
+    const typing = run();
+    typing.listeners.input?.({ target: { isConnected: true, value: "Ana" } });
+    typing.listeners.error?.(chunk);
+    for (const page of [refused, typing]) {
+      expect([page.reloads(), page.timers.length]).toEqual([0, 0]);
+      expect(page.scripts()).toHaveLength(3);
+    }
+  });
+
+  it("keeps the two scenes it raises equal to the shared ones", async () => {
+    const stills = Object.fromEntries(
+      (["update", "broke"] as const).map((scene) => [
+        scene,
+        sceneMarkup({
+          scene,
+          words: SCENES[scene],
+          acts: `<button type="button" class="er__btn" data-reload>${scene === "update" ? SCENES.update.action : SCENES.broke.action}</button>`,
+        }),
+      ]),
+    );
+    await expect(
+      `// Written by "vitest -u" on test/asset-generations.test.ts; asset-guard.js raises these.\nglobalThis.GuardScenes = ${JSON.stringify(stills)};\n`,
+    ).toMatchFileSnapshot("../public/asset-scenes.js");
   });
 
   it("hangs up the kept sweater of My apps, and takes nothing but colors", () => {
@@ -398,8 +480,8 @@ describe("asset guard", () => {
     expect(page.reloads()).toBe(0);
   });
 
-  it("does not reload within the limit", () => {
-    const page = run(String(1_000_000 - 1000));
+  it("does not reload after the third try", () => {
+    const page = run("3 999000");
     page.listeners.error?.(failed("LINK", "/assets/index-x.css"));
     expect(page.reloads()).toBe(0);
   });
@@ -410,7 +492,7 @@ describe("asset guard", () => {
     const page = run();
     page.listeners["vite:preloadError"]?.(event);
     expect([page.reloads(), prevented]).toEqual([1, 1]);
-    const limited = run(String(1_000_000 - 1000));
+    const limited = run("3 999000");
     limited.listeners["vite:preloadError"]?.(event);
     expect([limited.reloads(), prevented]).toEqual([0, 1]);
   });

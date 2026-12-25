@@ -1,4 +1,5 @@
 import { CODE_SLOTS, type Emblem, type Piece, sign } from "./accounts/art.ts";
+import { SIGN_IN_WAIT_SECONDS } from "./accounts/lifetimes.ts";
 import {
   DISCORD_METHOD,
   SIGN_IN_METHODS,
@@ -33,7 +34,9 @@ import {
   linkContinueTitle,
   linkEmailTitle,
   linkProviderTitle,
+  nextTry,
   OPEN_WHERE_ASKED,
+  oldScene,
   PAGE_OUT_OF_DATE,
   PASSWORD_LABEL,
   PASSWORD_WRONG,
@@ -41,9 +44,9 @@ import {
   providerNotLinked,
   RELOAD,
   SCAN_STICKER,
+  SCENES,
   SEND_AGAIN,
   SIGN_IN,
-  SIGN_IN_AGAIN,
   SIGN_IN_HERE,
   SIGN_IN_OR,
   SKATE_LABEL,
@@ -95,6 +98,7 @@ import {
 import type { Env } from "./env.ts";
 import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
+import { type ScenePage, sceneMarkup } from "./scene-page.ts";
 import { cleanServerName } from "./server-name.ts";
 import { pageLook } from "./shell/look.ts";
 import { themeLink, themeSheet } from "./shell/theme-sheet.ts";
@@ -397,6 +401,56 @@ function themePicker(theme: Theme, action?: string, back = "") {
 }
 
 /** Sign out on a stage: a sign over its word. */
+/** A way on in an error page; a quieter one goes in `moreActs`. */
+const sceneLink = (href: string, label: string, extra = "") =>
+  `<a class="er__btn${extra}" href="${escapeHtml(href)}">${label}</a>`;
+const moreActs = (html: string) =>
+  html && `<div class="er__more">${html}</div>`;
+const signOutForm = (token?: string) =>
+  token
+    ? `<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button type="submit">Sign out</button></form>`
+    : "";
+
+/** A page for a failure: public/scenes.css dresses it and public/scenes.js moves it, and it reads without either. */
+function scenePage({
+  title,
+  status,
+  theme: shown = "app",
+  app,
+  brand = "auth",
+  ...scene
+}: ScenePage & {
+  title: string;
+  status: number;
+  theme?: Shown;
+  app?: Parameters<typeof pageLook>[0] | null;
+  brand?: "auth" | "launcher";
+}) {
+  const { attributes, ground } = pageLook(app ?? brand, "loud", shown, null);
+  return new Response(
+    `<!doctype html><html lang="en" ${Object.entries(attributes)
+      .map(([name, value]) => `${name}="${value}"`)
+      .join(
+        " ",
+      )}><head><meta charset="utf-8"><meta name="referrer" content="same-origin"><meta name="robots" content="noindex">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="${attributes["data-scheme"] ?? "dark"}">
+    <meta name="theme-color" content="${ground}"><title>${escapeHtml(title)} · Sharpen</title>
+    ${productHead(brand, undefined)}
+    <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/scenes.css">${themeLink(attributes["data-worn"])}<script defer src="/scenes.js"></script></head>
+    <body class="er-body"><main>${sceneMarkup(scene)}</main></body></html>`,
+    {
+      status,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    },
+  );
+}
+
 const signOutAct = (token?: string) =>
   token
     ? `<div class="auth-acts"><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button type="submit">${sign("logout")}<span>Sign out</span></button></form></div>`
@@ -409,8 +463,6 @@ const methodAction = (
   sheet?: string,
 ) =>
   `<a class="${method.button.className}" href="${method.start}?next=${encodeURIComponent(next)}${sheet ? `&amp;sheet=${encodeURIComponent(sheet)}` : ""}">${method.button.mark}${label ?? method.button.text}</a>`;
-const discordAction = (next: string, label?: string) =>
-  methodAction(DISCORD_METHOD, next, label);
 /** One address on one line: it shortens with an ellipsis and its full value is the title. */
 const addressLine = (address: string, before = "") =>
   `<p class="auth-said" role="status">${sign("mail")}<span class="address-line">${before ? `<span>${before}</span> ` : ""}<bdi title="${escapeHtml(address)}">${escapeHtml(address)}</bdi></span></p>`;
@@ -435,7 +487,11 @@ export type SignInStep =
       /** The eight digits that did not work, to put right instead of typing again. */
       code?: string;
     }
-  | { kind: "password"; address: string; error?: "wrong" | "limited" };
+  | {
+      kind: "password";
+      address: string;
+      error?: "wrong" | "limited";
+    };
 
 const stepError = (id: string, message: string | undefined) =>
   message
@@ -607,6 +663,28 @@ export function signInPage(
           )
         : undefined
       : undefined;
+  // A refused "Send again" keeps the code page: the code already sent still works there.
+  if (step.error === "limited" && step.kind !== "code") {
+    const restart = `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`;
+    const at = (path: string) => (origin ? publicUrl(path, origin) : path);
+    // A typed address is asked for again in one press; a password is not kept.
+    const acts =
+      step.kind === "email" && step.typed
+        ? `<form method="post" action="${escapeHtml(at(sheet ? `/signin?sheet=${encodeURIComponent(sheet)}` : "/signin"))}"><input type="hidden" name="next" value="${escapeHtml(next)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(step.typed)}"><button type="submit" class="er__btn" data-wait-for>${SCENES.limited.action}</button></form>${moreActs(`<a href="${escapeHtml(at(restart))}">${USE_ANOTHER_EMAIL}</a>`)}`
+        : `<a class="er__btn" data-wait-for href="${escapeHtml(at(restart))}">${SCENES.limited.action}</a>`;
+    return scenePage({
+      title,
+      theme,
+      app,
+      status: 429,
+      brand: "auth",
+      scene: "limited",
+      words: SCENES.limited,
+      line: nextTry(SIGN_IN_WAIT_SECONDS),
+      wait: SIGN_IN_WAIT_SECONDS,
+      acts,
+    });
+  }
   return shell({
     title,
     theme,
@@ -697,6 +775,36 @@ export function emailLinkPage(
     },
   }[page.kind] as { heading: string; lines: string[]; emblem: Emblem };
   const signIn = publicUrl("/signin", origin);
+  if (page.kind === "expired" || page.kind === "out-of-date") {
+    const next = page.kind === "out-of-date" ? page.next : undefined;
+    const again = (label: string) =>
+      sceneLink(
+        publicUrl(
+          `/signin${next ? `?next=${encodeURIComponent(next)}` : ""}`,
+          origin,
+        ),
+        label,
+      );
+    // An app's sheet has nowhere to go on to.
+    const acts =
+      page.kind === "expired"
+        ? again(SCENES.expired.action)
+        : page.sheet
+          ? ""
+          : page.email
+            ? // The typed address goes along, so one press asks for its code.
+              `<form method="post" action="${escapeHtml(signIn)}"><input type="hidden" name="next" value="${escapeHtml(page.next ?? DEFAULT_RETURN)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(page.email)}"><button type="submit" class="er__btn">${CONTINUE}</button></form>${moreActs(`<bdi>${escapeHtml(page.email)}</bdi>`)}`
+            : again(RELOAD);
+    return scenePage({
+      title: page.kind === "expired" ? heading : PAGE_OUT_OF_DATE,
+      ...appearance,
+      status: page.kind === "expired" ? 400 : page.status,
+      brand: "auth",
+      scene: "expired",
+      words: SCENES.expired,
+      acts,
+    });
+  }
   const linkAction =
     signIn === "/signin" ? "/auth/email" : new URL("/auth/email", signIn).href;
   const actions =
@@ -704,27 +812,14 @@ export function emailLinkPage(
       ? `<form method="post" action="${escapeHtml(linkAction)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><button type="submit" class="button button--primary">${CONTINUE}</button></form>`
       : page.kind === "elsewhere"
         ? again(SIGN_IN, page.next)
-        : page.kind === "expired"
-          ? again(SIGN_IN_AGAIN)
-          : page.kind === "in-app"
-            ? again(SIGN_IN_HERE)
-            : page.kind === "not-linked"
-              ? `<p class="auth-why">${OPEN_WHERE_ASKED}</p>`
-              : page.kind === "out-of-date" && !page.sheet
-                ? page.email
-                  ? // The typed address goes along, so one press asks for its code.
-                    `${addressLine(page.email)}<form class="stack sign-in-form" method="post" action="${escapeHtml(signIn)}"><input type="hidden" name="next" value="${escapeHtml(page.next ?? DEFAULT_RETURN)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(page.email)}"><button type="submit" class="button button--primary">${CONTINUE}</button></form>`
-                  : again(RELOAD, page.next)
-                : "";
+        : page.kind === "in-app"
+          ? again(SIGN_IN_HERE)
+          : page.kind === "not-linked"
+            ? `<p class="auth-why">${OPEN_WHERE_ASKED}</p>`
+            : "";
   return shell({
     title: heading,
     ...appearance,
-    status:
-      page.kind === "out-of-date"
-        ? page.status
-        : page.kind === "expired"
-          ? 400
-          : 200,
     themeAction: signIn,
     app: app ?? undefined,
     stage: { step: "say", lines, emblem },
@@ -922,30 +1017,29 @@ export function handoffPage(
 
 export { signedInPage } from "./accounts/account-page.ts";
 
-const homeAction = (origin?: string, tone = "primary") =>
-  `<a class="button button--${tone}" href="${origin ? publicUrl("/", origin) : "/"}">${sign("house", "")}Home</a>`;
-/** An empty address asks for this same page again. */
-const againAction = (href = "") =>
-  `<a class="button button--primary" href="${escapeHtml(href)}">${sign("refresh-cw", "")}Try again</a>`;
-
 // The public site and app hosts also use these two error pages.
 const errorBrand = (origin?: string) =>
   origin && hostRole(new URL(origin).hostname) === "auth" ? "auth" : "launcher";
 
+/** An empty address asks for this same page again. */
+const againAction = (href = "") =>
+  `<a class="button button--primary" href="${escapeHtml(href)}">${sign("refresh-cw", "")}Try again</a>`;
+
 /** The page for a failure nobody planned for. */
 export function errorPage(origin?: string, appearance?: Appearance) {
-  return shell({
+  return scenePage({
     title: "Something went wrong",
     ...appearance,
     status: 500,
     brand: errorBrand(origin),
-    stage: {
-      step: "say",
-      lines: ["Something", "went wrong"],
-      emblem: { app: "auth", state: "loose" },
-    },
-    actions: `${againAction()}${homeAction(origin, "secondary")}`,
-    origin,
+    scene: "down",
+    words: SCENES.down,
+    // An empty address asks for this same page again.
+    acts:
+      sceneLink("", SCENES.down.action) +
+      moreActs(
+        `<a href="${escapeHtml(origin ? publicUrl("/", origin) : "/")}">Home</a>`,
+      ),
   });
 }
 export function accessError(
@@ -960,71 +1054,80 @@ export function accessError(
   // The way that was being signed in with, so that it is the one named and offered again.
   const method =
     SIGN_IN_METHODS.find((each) => each.id === methodId) ?? DISCORD_METHOD;
+  const docs =
+    kind === "missing" &&
+    origin !== undefined &&
+    hostRole(new URL(origin).hostname) === "docs";
+  if (kind === "missing" || kind === "expired")
+    return scenePage({
+      title: kind === "missing" ? "Page not found" : "Sign in again",
+      ...appearance,
+      status,
+      brand: kind === "missing" ? errorBrand(origin) : "auth",
+      app: entryApp(next),
+      scene: kind,
+      words: SCENES[kind],
+      acts:
+        (kind === "missing"
+          ? // Somebody lost among the guides goes back to them first.
+            docs
+            ? sceneLink(publicUrl("/docs", origin), "Guides")
+            : sceneLink(
+                origin ? publicUrl("/", origin) : "/",
+                SCENES.missing.action,
+              )
+          : // The pages' Discord button: Discord's own mark and colour.
+            sceneLink(
+              login(next),
+              `${DISCORD_METHOD.button.mark}Sign in with Discord`,
+              " er__btn--discord",
+            )) +
+        moreActs(
+          (docs
+            ? `<a href="${escapeHtml(publicUrl("/", origin))}">${SCENES.missing.action}</a>`
+            : "") + signOutForm(signOutToken),
+        ),
+    });
   const title = {
-    expired: "Sign in again",
     cancelled: `${method.label} sign-in cancelled`,
     discord: `${method.label} sign-in failed`,
     setup: "Sign-in unavailable",
-    missing: "Page not found",
   }[kind];
   const action =
-    kind === "missing"
-      ? homeAction(origin)
-      : kind === "setup"
-        ? againAction(login(next))
-        : kind === "expired"
-          ? discordAction(next, "Sign in with Discord")
-          : methodAction(method, next, "Try again");
+    kind === "setup"
+      ? againAction(login(next))
+      : methodAction(method, next, "Try again");
   return shell({
     title,
     ...appearance,
     status,
-    brand: kind === "missing" ? errorBrand(origin) : "auth",
+    brand: "auth",
     app: entryApp(next),
     stage:
-      kind === "missing"
+      kind === "setup"
         ? {
             step: "say",
-            lines: ["Page", "not found"],
-            emblem: { name: "", number: "404" },
+            lines: ["Sign-in", "unavailable"],
+            emblem: { app: "auth", state: "loose" },
           }
-        : kind === "setup"
-          ? {
-              step: "say",
-              lines: ["Sign-in", "unavailable"],
-              emblem: { app: "auth", state: "loose" },
-            }
-          : {
-              step: "say",
-              lines:
-                kind === "expired"
-                  ? ["Sign in", "again"]
-                  : [
-                      `${method.label} sign-in`,
-                      kind === "cancelled" ? "cancelled" : "failed",
-                    ],
-              emblem:
-                kind === "expired"
-                  ? { app: "auth" }
-                  : joined(
-                      method.id,
-                      "auth",
-                      kind === "cancelled" ? "open" : "torn",
-                    ),
-            },
+        : {
+            step: "say",
+            lines: [
+              `${method.label} sign-in`,
+              kind === "cancelled" ? "cancelled" : "failed",
+            ],
+            emblem: joined(
+              method.id,
+              "auth",
+              kind === "cancelled" ? "open" : "torn",
+            ),
+          },
     actions: action + signOutAct(signOutToken),
     origin,
   });
 }
 
 const BARE = {
-  stale: {
-    lines: ["This page is", "out of date"],
-    emblem: { sign: "clock" },
-    way: "Reload",
-    icon: "refresh-cw",
-    href: "/",
-  },
   session: {
     lines: ["Check your", "sign-in"],
     emblem: { sign: "key-round" },
@@ -1066,27 +1169,42 @@ export function updatePage(
   account?: string,
 ) {
   const name = APP_NAMES[app];
-  const { origin } = new URL(request.url);
   const href = updateHref(request, app);
-  return shell({
+  const words = oldScene(name);
+  return scenePage({
     title: `Update ${name}`,
     status: 426,
-    stage: { step: "say", lines: ["Update", name], emblem: { app } },
-    actions: `<a class="button button--primary" href="${escapeHtml(href)}">${sign("smartphone", "")}Update</a>${account ? `<div class="auth-acts"><a href="${escapeHtml(account)}">${sign("logout")}<span>Sign out</span></a></div>` : ""}`,
     theme: readWorn(request),
     app,
-    origin,
+    scene: "old",
+    words,
+    acts:
+      sceneLink(href, escapeHtml(words.action)) +
+      moreActs(
+        (account ? `<a href="${escapeHtml(account)}">Sign out</a> ` : "") +
+          '<a href="mailto:support@sharpen.here">support@sharpen.here</a>',
+      ),
   });
 }
 
 /** A refusal that answers a form or an app's sheet: a whole page with one way on.
  * `token` is the sign-out's own, so that trying again posts it once more. */
 export function barePage(
-  kind: keyof typeof BARE,
+  kind: keyof typeof BARE | "stale",
   status: number,
   origin: string,
   token?: string,
+  appearance?: Appearance,
 ) {
+  if (kind === "stale")
+    return scenePage({
+      title: PAGE_OUT_OF_DATE,
+      ...appearance,
+      status,
+      scene: "expired",
+      words: SCENES.expired,
+      acts: sceneLink(publicUrl("/", origin), RELOAD),
+    });
   const { lines, emblem, way, icon, href } = BARE[kind];
   const label = `${sign(icon, "")}${way}`;
   return shell({
