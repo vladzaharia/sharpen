@@ -131,7 +131,8 @@ const maxPaths = 20_000;
 const maxPlays = 2_000;
 const maxStops = 400;
 const maxPeriods = 8;
-const maxId = 2 ** 31 - 1;
+/** The largest number a path can have. */
+export const maxId = 2 ** 31 - 1;
 
 const KINDS = ["skater", "goalie", "official", "other", "unknown"] as const;
 const WHY = ["goal", "offside", "icing", "frozen", "period", "other"] as const;

@@ -4,6 +4,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   MINUTE,
+  maxId,
   RATE,
   type SentHead,
   unpackPart,
@@ -50,7 +51,7 @@ function validNumbers(v: unknown, seconds: number): v is NumberRow[] {
       (row: unknown) =>
         Array.isArray(row) &&
         row.length === 6 &&
-        whole(row[0], 0, 1_000_000) &&
+        whole(row[0], 1, maxId) &&
         whole(row[1], 0, 99) &&
         whole(row[2], 1, 16) &&
         whole(row[4], 0, last) &&
@@ -63,7 +64,7 @@ function validNumbers(v: unknown, seconds: number): v is NumberRow[] {
 /** Whose paths: everybody, or a list. Anything else is nobody. */
 function whose(v: unknown): Whose {
   if (v === "all") return v;
-  return Array.isArray(v) && v.every((id) => whole(id, 1, 1_000_000))
+  return Array.isArray(v) && v.every((id) => whole(id, 1, maxId))
     ? (v as number[])
     : [];
 }
