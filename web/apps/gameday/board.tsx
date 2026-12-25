@@ -29,7 +29,7 @@ import { scopedSearch } from "../../workspace";
 import { BenchPage, ChangeGame, paintOf, Queue, Ways } from "./bench";
 import { LineBench, RestBench } from "./board/bench";
 import { EmptyIce, LineIce } from "./board/ice";
-import { nextOf, statusOf, swapsOf } from "./board/model";
+import { nextOf, quietOf, statusOf, swapsOf } from "./board/model";
 import { chipOf, LineupPeople } from "./board/people";
 import { issuesOf, PostsTo, PublishSheet, SwapsInBar } from "./board/publish";
 import { LineupSetup } from "./board/setup";
@@ -76,9 +76,9 @@ export function Lineup(props: ScreenProps) {
   );
   const up = board.lines[at];
   const others = [...board.lines.slice(at + 1), ...board.lines.slice(0, at)];
-  const swaps = isPublished
-    ? swapsOf(board, game.roster?.published?.slots ?? [])
-    : [];
+  const sent = game.roster?.published?.slots ?? [];
+  const swaps = isPublished ? swapsOf(board, sent) : [];
+  const quiet = isPublished ? quietOf(board, sent, swaps) : [];
   const issues = enabled && beforeStart ? issuesOf(game.people) : [];
   const show = (value?: string) => update({ show: value });
 
@@ -150,9 +150,11 @@ export function Lineup(props: ScreenProps) {
   const publish = async () => {
     if (await it.run(isPublished ? "roster-update" : "roster-publish")) shut();
   };
-  const noSignal = online ? undefined : "Publishing needs a signal";
+  const noSignal = online
+    ? undefined
+    : `${isPublished ? "Updating" : "Publishing"} needs a signal`;
   const locked = beforeStart && !lineupOpen && enabled;
-  const inBar = layer === "publish" && wide && swaps.length < 3;
+  const inBar = layer === "publish" && wide && swaps.length + quiet.length < 3;
 
   const main = locked ? (
     <Button variant="primary" disabled>
@@ -287,6 +289,7 @@ export function Lineup(props: ScreenProps) {
             <PublishSheet
               game={game}
               swaps={swaps}
+              quiet={quiet}
               people={people}
               busy={it.busy}
               blocked={!it.ready}
@@ -302,7 +305,6 @@ export function Lineup(props: ScreenProps) {
             <PublishSheet
               game={game}
               title={plural(issues.length, "issue")}
-              swaps={[]}
               people={people}
               busy={it.busy}
               onPick={({ id }) => {
@@ -324,11 +326,7 @@ export function Lineup(props: ScreenProps) {
             />
           )}
           {chip === "waitlist" && (
-            <Task
-              title="Waitlist"
-              paint="black"
-              onClose={() => show(undefined)}
-            >
+            <Task title="Waitlist" onClose={() => show(undefined)}>
               <WaitlistPanel
                 game={game}
                 online={online}
@@ -539,7 +537,7 @@ export function Lineup(props: ScreenProps) {
           {!inBar && <Ways props={props} tabs={["roll", "after"]} />}
           {inBar ? (
             <>
-              <SwapsInBar swaps={swaps} people={people} />
+              <SwapsInBar swaps={swaps} quiet={quiet} people={people} />
               <PostsTo game={game} />
               <Button onClick={shut}>Cancel</Button>
               <Button
@@ -547,7 +545,7 @@ export function Lineup(props: ScreenProps) {
                 disabled={!it.ready}
                 onClick={() => void publish()}
               >
-                Publish
+                Update
               </Button>
             </>
           ) : (

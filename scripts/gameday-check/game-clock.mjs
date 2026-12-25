@@ -547,7 +547,7 @@ export async function run(h, size) {
     const update = t.answered((body) => body.action === "roster-update");
     await p.getByRole("button", { name: "Update lineup" }).click();
     // What changes is said before it goes out, in a sheet or in the bar.
-    await p.getByRole("button", { name: "Publish", exact: true }).click();
+    await p.getByRole("button", { name: "Update", exact: true }).click();
     assert.equal((await update).status(), 200);
     assert.equal(t.writes.length, 2);
     assert.deepEqual(t.errors, []);

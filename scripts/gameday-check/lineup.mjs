@@ -244,11 +244,10 @@ export async function run(h, size) {
     );
     // Update goes out after everything before it, on the revision the two answers left (each moves it).
     await t.page.getByText("Saving…").waitFor({ state: "detached" });
-    // What goes out is shown first; Publish sends it.
+    // What goes out is shown first; Update sends it.
     await t.page.getByRole("button", { name: "Update lineup" }).click();
     const update = await t.written(
-      () =>
-        t.page.getByRole("button", { name: "Publish", exact: true }).click(),
+      () => t.page.getByRole("button", { name: "Update", exact: true }).click(),
       (p) => p.action === "roster-update",
     );
     assert.equal(update.expectedRevision, 7);
@@ -521,15 +520,15 @@ export async function run(h, size) {
     await page.getByRole("link", { name: "Change game, Wolves" }).waitFor();
     if (size[0] !== "desktop")
       await page.getByRole("button", { name: "Details" }).click();
-    const own = page.locator(".rally-day__menu");
+    const own = page.locator(".rally-day__pane .more-actions--row");
     await own.getByRole("link", { name: "Game details" }).waitFor();
     assert.deepEqual(await own.locator("a, button").allInnerTexts(), [
       "Game details",
       "Edit game",
-      "Cancel game",
       "More",
     ]);
     await own.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Cancel game" }).waitFor();
     await page.getByRole("menuitem", { name: "Add game" }).click();
     await layer(t, "Add game").waitFor();
     await noOverflow(t, "game's own buttons");
