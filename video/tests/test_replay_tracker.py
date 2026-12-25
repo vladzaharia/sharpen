@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace as change
 from fractions import Fraction
 from pathlib import Path as FilePath
+from typing import Any
 from unittest.mock import Mock, patch
 
 import numpy as np
 
-from vision import contacts, garment, impressions, panorama, tracking
+from vision import contacts, garment, impressions, joins, panorama, tracking
 from vision import replay_tracker as replay
 from vision.contacts import Contact
 from vision.detection import Player
@@ -116,6 +118,56 @@ class SegmentTests(ReplayTests):
         self.assertEqual(ends[stays].on, ())
         self.assertEqual(ends[lost].reads, ((0.8, 4), (5.0, 25)))
         self.assertEqual(ends[stays].reads, ())
+
+    def test_a_join_only_the_block_past_the_seam_is_sure_of_is_made_or_named(self) -> None:
+        # The first window emits ticks 0..33 and the next examines 20..67.
+        self.enterContext(patch.object(replay, "_BLOCK", 48))
+        self.enterContext(patch.object(replay, "_CONTEXT", 14))
+        solve = joins.solve
+
+        def later(by_tick: Any, rows: list[list[ContactPoint]], width: int) -> list[joins.Join]:
+            # One of the two who may go on is sure, but only past the seam.
+            past = min(p.tick for row in rows for p in row) >= 20
+            return [
+                change(j, outcome="sure" if past and j.after.point.box[2] == 60 else "likely")
+                for j in solve(by_tick, rows, width)
+            ]
+
+        for last in (30, 26):
+            back = last + 6
+            with self.subTest(last=last), patch.object(joins, "solve", side_effect=later):
+                self.rows.clear()
+                segment = Segment(7, PANO_SIZE, self.observe)
+                for i in range(80):
+                    row = [point(i, 500 + 6 * i)] if i <= last else []
+                    if i >= back:
+                        other = point(i, 530 + 6 * i)
+                        row = [point(i, 480 + 6 * i), change(other, box=(*other.box[:2], 62, 120))]
+                    segment.add(i / 5, i == 0, row)
+                segment.finish()
+                (lost,), (found, _) = self.rows[last], self.rows[back]
+                self.assertEqual({row[0][0] for row in self.rows[: last + 1]}, {lost[0]})
+                first = segment.ends[0]
+                if last == 30:
+                    # Past the seam nobody was shown yet, so the path goes on.
+                    self.assertEqual((lost[6], found[5]), (6, 6))
+                    self.assertEqual(len(segment.ends), 2)
+                    self.assertEqual({e.why for e in segment.ends}, {"film"})
+                else:
+                    # Both were shown apart already. It is said, not made.
+                    self.assertEqual((lost[6], found[5]), (0, 0))
+                    self.assertEqual((first.path, first.why), (lost[0], "lost"))
+                    self.assertIn((lost[0], found[0]), [link[:2] for link in first.on])
+
+    def test_only_a_path_seen_in_the_last_look_ends_with_the_film(self) -> None:
+        for looks, seen, why in ((300, 20, "lost"), (20, 19, "lost"), (20, 20, "film")):
+            with self.subTest(looks=looks, seen=seen):
+                segment = Segment(7, PANO_SIZE, self.observe)
+                for i in range(looks):
+                    segment.add(i / 5, i == 0, [point(i)] if i < seen else [])
+                segment.finish()
+                (end,) = segment.ends
+                self.assertEqual((end.at, end.why), ((seen - 1) / 5, why))
 
     def test_only_mutually_confirmed_edges_survive_a_revised_crossing(self) -> None:
         self.small_windows()
