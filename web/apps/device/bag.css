@@ -43,6 +43,18 @@
   .device-night__field[data-kind="bag"] > svg {
     padding: 8px 20px;
   }
+  /* Low enough for the button under it to be in sight. */
+  @media (min-width: 1100px) {
+    .device-night {
+      gap: 14px;
+    }
+    .device-night__field {
+      block-size: clamp(240px, 38svh, 560px);
+    }
+    .device-night__field[data-kind="bag"] > svg {
+      padding-block: 30px;
+    }
+  }
   .device-night__field .dn-black {
     fill: var(--black);
   }
