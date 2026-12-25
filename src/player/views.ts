@@ -504,6 +504,8 @@ export type PlayerProfile = GameDayFlag & {
   } | null;
   /** A direct message can reach them. */
   canMessage: boolean;
+  /** Discord's direct message may be opened; absent when it may not. */
+  messageable?: true;
   /** Profile fields: the time zone dates are read in. */
   timeZone?: string;
 };
@@ -597,6 +599,7 @@ export type PlayerMe = GameDayFlag & {
     subVersion?: number;
     subAvailableUntil?: number;
     reminders: string;
+    discordMessages?: boolean;
   };
   /** My own discipline; null when there is nothing to show or the Team module is off. Never anyone else's. */
   discipline?: OwnDiscipline | null;

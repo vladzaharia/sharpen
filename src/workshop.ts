@@ -665,6 +665,12 @@ import {
   joinCandidates,
   joinPreview,
 } from "./team/merge";
+import {
+  forgetOldMessages,
+  oldMessagesWake,
+  pressMessage,
+  setMessages,
+} from "./team/message";
 import { teamMessages } from "./team/messages";
 import { meView } from "./team/my-games";
 import {
@@ -3201,6 +3207,7 @@ export class Workshop extends DurableObject<Env> {
         sharpeningOn: this.sharpeningOn(),
         teamOn,
         iceOn: enabled.has("stick-puck"),
+        review: !!this.review,
       },
       view,
       params,
@@ -3546,6 +3553,9 @@ export class Workshop extends DurableObject<Env> {
       },
       memberships,
     );
+    const saved = personOf(this.ctx.storage.sql, actor.id);
+    if (saved && action.discordMessages !== undefined)
+      setMessages(this.ctx.storage.sql, saved, action.discordMessages);
     return { saved: true };
   }
   /** The appeal sent for the session's own suspension: the same own-only write Discord's Record appeal button makes. */
@@ -3997,6 +4007,24 @@ export class Workshop extends DurableObject<Env> {
       if (error instanceof InputError) return { phone: null };
       throw error;
     }
+  }
+  /** A press of Message on a teammate's page: their Discord id, or the same null for every refusal. */
+  async messageTeammate(actor: Actor, input: { person: unknown }) {
+    if (this.suspended() || this.teamOff() !== null || this.review)
+      return { discordId: null };
+    const { address, first } = this.ctx.storage.transactionSync(() => {
+      this.profiles.ensure(actor);
+      return pressMessage(this.ctx.storage.sql, {
+        actorId: actor.id,
+        me: personOf(this.ctx.storage.sql, actor.id) ?? "",
+        them: typeof input.person === "string" ? input.person : "",
+        now: Date.now(),
+        zone: this.settings().timeZone,
+      });
+    });
+    // The day's first press sets the alarm that forgets it.
+    if (first) await this.schedule();
+    return { discordId: address };
   }
   async playerReliability(
     actor: Actor,
@@ -11685,6 +11713,8 @@ export class Workshop extends DurableObject<Env> {
     if (!teamBroken({ storage: this.ctx.storage }))
       forgetOldTrips(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
     forgetOldMarks(this.ctx.storage.kv, Date.now());
+    if (!teamBroken({ storage: this.ctx.storage }))
+      forgetOldMessages(this.ctx.storage.sql, Date.now());
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -13142,6 +13172,11 @@ export class Workshop extends DurableObject<Env> {
     const next = oldMarksWake(this.ctx.storage.kv);
     return next === null ? [] : [Math.max(now + 100, next)];
   }
+  private oldMessagesDue(now: number): number[] {
+    if (teamBroken({ storage: this.ctx.storage })) return [];
+    const next = oldMessagesWake(this.ctx.storage.sql);
+    return next === null ? [] : [Math.max(now + 100, next)];
+  }
   private async schedule(): Promise<void> {
     if (this.review) return;
     const cleanup = this.serverIdOrNull()
@@ -13157,6 +13192,7 @@ export class Workshop extends DurableObject<Env> {
         ...this.heldWake(Date.now()),
         ...this.oldTripsDue(Date.now()),
         ...this.oldMarksDue(Date.now()),
+        ...this.oldMessagesDue(Date.now()),
       );
       if (wake.length)
         return this.ctx.storage.setAlarm(
@@ -13170,6 +13206,7 @@ export class Workshop extends DurableObject<Env> {
       ...this.heldWake(now),
       ...this.oldTripsDue(now),
       ...this.oldMarksDue(now),
+      ...this.oldMessagesDue(now),
     ];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {

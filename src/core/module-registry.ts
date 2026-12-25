@@ -584,6 +584,7 @@ const CALLS: Record<string, Owner> = {
     "gamedayEventAction",
     "player",
     "playerPhone",
+    "messageTeammate",
     "personPhone",
     "savePlayerPhone",
     "playerReliability",

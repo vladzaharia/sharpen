@@ -17,7 +17,9 @@ export async function playerActionRoute(
   const url = new URL(request.url);
   const dismiss = url.pathname === "/api/announcements/dismiss";
   const blocks = url.pathname === "/api/people/blocks";
-  if (!blocks && !dismiss && url.pathname !== "/api/player/action") return null;
+  const message = url.pathname === "/api/player/message";
+  if (!blocks && !dismiss && !message && url.pathname !== "/api/player/action")
+    return null;
   if (request.method !== "POST" && !(blocks && request.method === "GET"))
     return jsonError("Method not allowed.", 405);
   const auth = await authenticate(request, env, url, false, () =>
@@ -38,7 +40,10 @@ export async function playerActionRoute(
     return jsonError("This page is out of date.", 403);
   let body: Record<string, unknown>;
   try {
-    body = await jsonObject(request, dismiss || blocks ? 2048 : BODY_LIMIT);
+    body = await jsonObject(
+      request,
+      dismiss || blocks || message ? 2048 : BODY_LIMIT,
+    );
   } catch (error) {
     return jsonError(
       error instanceof InputError
@@ -48,6 +53,12 @@ export async function playerActionRoute(
   }
   const workshop = sessionWorkshop(env, auth.session, guildId);
   await workshop.bootstrap(guildId);
+  // Answered for one person on a press, never part of a page read or a stored copy.
+  if (message)
+    return Response.json(
+      await workshop.messageTeammate(auth.actor, { person: body.person }),
+      { headers: { "Cache-Control": "no-store" } },
+    );
   if (blocks) {
     const outcome = await workshop.peopleBlocks(auth.actor, body);
     return "error" in outcome
