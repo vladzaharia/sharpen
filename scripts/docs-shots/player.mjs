@@ -11,8 +11,19 @@ const sheet = { selector: "[role=dialog]", pad: 0 };
 async function trips(page) {
   await button(page, "Phone").click();
   await page.getByText("Trips and alarms").click();
-  await page.getByText("Travel times").waitFor();
+  await page.getByText("Trip settings").waitFor();
 }
+// Every phone setting of Stride is a group on the Trip settings place.
+async function tripSettings(page) {
+  await page.goto(playerUrl(origin, "/settings"));
+  await trips(page);
+  await row(page, "Trip settings").click();
+  await page.getByRole("heading", { name: "Travel times" }).waitFor();
+}
+const group = (label) => ({
+  selector: `section:has([aria-label="${label}"])`,
+  pad: 0,
+});
 const row = (page, name) =>
   page
     .getByRole("button", { name: new RegExp(`^${name}`) })
@@ -175,42 +186,39 @@ export async function run(browser, kinds) {
       { trips: true },
       async (page, shot) => {
         const modal = dialog(page);
-        const setting = async (name) => {
-          await page.goto(playerUrl(origin, "/settings"));
-          await trips(page);
-          await row(page, name).click();
-          await page.waitForTimeout(400);
-        };
         const enable = (name) =>
-          modal.getByRole("switch", { name, exact: true }).click();
-        await setting("Calendar sync");
-        await button(modal, "Calendar choices").click();
+          page.getByRole("switch", { name, exact: true }).click();
+        await tripSettings(page);
+        await enable("Keep my calendar up to date");
+        await row(page, "What goes in").click();
         await enable("Block travel and changing as busy");
         await modal.locator('dl[aria-label="Busy blocks"]').waitFor();
         await shot("device-choices", sheet);
-        await button(modal, "Save calendar choices").click();
-        await enable("Keep my calendar updated");
-        await enable("Check private calendar conflicts");
-        await modal.getByText(/^Calendar conflict/).waitFor();
+        await button(modal, "Save choices").click();
+        await modal.waitFor({ state: "detached" });
+        await enable("Check my private calendar");
+        await page.getByText(/^(Calendar conflict|No conflict)$/).waitFor();
         await page.locator(".toast").waitFor({ state: "detached" });
-        await shot("device-calendar", sheet);
-        await setting("Notifications");
+        await shot("device-calendar", group("Calendar"));
         await enable("Trip alerts");
         await enable("Duties in Reminders");
-        await shot("device-alerts", sheet);
-        await setting("Phone features");
+        await shot("device-alerts", group("Alerts"));
         await enable("Update in the background");
         await enable("Find rinks and rules in phone search");
-        await shot("device-options", sheet);
-        await setting("Upcoming trips");
-        await modal
+        await shot("device-options", group("On this phone"));
+        await shot("device-times", {
+          selector: '[aria-label="Travel times"]',
+          pad: 0,
+        });
+        await page.goto(playerUrl(origin, "/settings"));
+        await trips(page);
+        await row(page, "Upcoming trips").click();
+        await page
           .getByRole("term")
           .filter({ hasText: /^Leave$/ })
+          .first()
           .waitFor();
-        await shot("device-trip", sheet);
-        await setting("Travel times");
-        await button(modal, "Save times").waitFor();
-        await shot("device-times", sheet);
+        await shot("device-trip");
       },
     );
     await open(
@@ -219,13 +227,11 @@ export async function run(browser, kinds) {
       { trips: "reminder" },
       async (page, shot, replyLink) => {
         await trips(page);
-        await row(page, "Calendar sync").click();
-        await dialog(page)
-          .getByRole("switch", { name: "Check private calendar conflicts" })
+        await row(page, "Trip settings").click();
+        await page
+          .getByRole("switch", { name: "Check my private calendar" })
           .click();
-        await dialog(page)
-          .getByText(/^Calendar conflict/)
-          .waitFor();
+        await page.getByText("Calendar conflict", { exact: true }).waitFor();
         await page.goto(replyLink, { waitUntil: "domcontentloaded" });
         await page
           .getByText("Your calendar is busy during this trip.", { exact: true })
