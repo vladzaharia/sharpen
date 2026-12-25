@@ -1,10 +1,6 @@
 // Moving a player, measuring from where he now stands, and the fingers on the
 // ice. All of it stays in the page: nothing is asked for, kept or written down.
-import type {
-  Kind,
-  Side,
-  XY,
-} from "../../../../../src/team/coaching/record/form";
+import type { Kind, XY } from "../../../../../src/team/coaching/record/form";
 import type { GameRecord } from "../../../../../src/team/coaching/record/judge";
 import type { Look, Moved } from "./view";
 

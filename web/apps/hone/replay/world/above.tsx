@@ -17,6 +17,7 @@ import type {
   XY,
 } from "../../../../../src/team/coaching/record/form";
 import { replayClock } from "../clock";
+import { crease, Spots } from "./markings";
 import { fingers, playing as plays, step } from "./move";
 import {
   type Box,
@@ -36,6 +37,8 @@ const shirt =
 const trim = "M-6-18Q0-11 6-18M-22 1l6 3M22 1l-6 3M-13.6 13H13.6";
 /** Width of the shirt in the units it is drawn in. */
 const units = 50;
+/** Below this a number is drawn faint and said to be unsure. */
+const sureEnough = 95;
 
 const Rink = memo(function Rink({
   length,
@@ -63,10 +66,7 @@ const Rink = memo(function Rink({
           stroke={ICE.red}
           strokeWidth=".35"
         >
-          <path
-            fill={ICE.crease}
-            d="M11 38.5H15.5Q17.2 39.8 17.2 42.5T15.5 46.5H11Z"
-          />
+          <path fill={ICE.crease} d={crease} />
           {/* The net behind the goal line: netting, then its red frame. */}
           <g data-net>
             <path
@@ -85,14 +85,7 @@ const Rink = memo(function Rink({
             />
             <path strokeWidth=".7" d="M11 39.5V45.5" />
           </g>
-          {[20.5, 64.5].map((y) => (
-            <g key={y} transform={`translate(31 ${y})`}>
-              <circle r="15" />
-              <circle r="1" fill={ICE.red} />
-              <circle cx="49" r="1" fill={ICE.red} />
-              <path d="M-2-14.87v-2M2-14.87v-2M-2 14.87v2M2 14.87v2M-6-1.5h4v-3M6-1.5h-4v-3M-6 1.5h4v3M6 1.5h-4v3" />
-            </g>
-          ))}
+          <Spots dot={ICE.red} />
         </g>
       ))}
       <circle
@@ -154,7 +147,7 @@ const Shirt = memo(function Shirt({
           y="11"
           className="hone-world__number"
           fill={hollow ? "#0b1013" : ink}
-          opacity={sure >= 95 ? 1 : 0.65}
+          opacity={sure >= sureEnough ? 1 : 0.65}
         >
           {number}
         </text>
@@ -289,26 +282,33 @@ function Tags({
   });
 }
 
-const who = (one: Skater) =>
-  one.look.kind === "official"
-    ? "Official"
-    : one.look.number === null
-      ? "Player"
-      : String(one.look.number);
+/** A player in words: whose he is, and his number as sure as it was read. */
+function who(one: Skater, ours?: "a" | "b" | null) {
+  const { kind, side, number, sure } = one.look;
+  if (kind === "official") return "Official";
+  const name = number === null ? "Player" : String(number);
+  const whose = !side
+    ? ""
+    : ours
+      ? side === ours
+        ? ", ours"
+        : ", theirs"
+      : `, side ${side === "a" ? 1 : 2}`;
+  const doubt = number !== null && sure < sureEnough ? ", number not sure" : "";
+  return `${name}${whose}${doubt}`;
+}
 
 /** What the last move changed, said once for a screen reader. */
-function said(found: Scene, last?: Skater) {
+function said(found: Scene, ours?: "a" | "b" | null, last?: Skater) {
   if (!last) return "";
   const name = (id: number) =>
-    who(found.skaters.find((one) => one.id === id) ?? last);
+    who(found.skaters.find((one) => one.id === id) ?? last, ours);
   return [
     ...found.tags.map((tag) =>
-      tag.net
-        ? `Net ${tag.text} ft.`
-        : `${name(tag.id)} is ${tag.text} ft away.`,
+      tag.net ? `Net ${tag.text} ft.` : `${name(tag.id)}: ${tag.text} ft away.`,
     ),
     ...found.lanes.map(
-      (lane) => `Line to ${name(lane.to)} ${lane.open ? "open" : "closed"}.`,
+      (lane) => `Line to ${name(lane.to)}: ${lane.open ? "open" : "closed"}.`,
     ),
   ].join(" ");
 }
@@ -408,6 +408,16 @@ export function Above(props: AboveProps) {
     live.current.props.choose(
       id === live.current.props.chosen ? undefined : id,
     );
+  /** Slides the ice under the view, from where it stands, so a slide past the
+   * boards is not kept. */
+  const slide = (dx: number, dy: number) => {
+    const { ppf, cx, cy } = live.current;
+    setCamera((was) => ({
+      ...was,
+      x: cx - (followed.current?.x ?? cx) - dx / ppf,
+      y: cy - (followed.current?.y ?? cy) - dy / ppf,
+    }));
+  };
   const taken = useRef<{ id: number; x: number; y: number }>(undefined);
   const [hand] = useState(() =>
     fingers({
@@ -424,15 +434,7 @@ export function Above(props: AboveProps) {
           taken.current.y + dy / ppf,
         );
       },
-      pan(dx, dy) {
-        const { ppf, cx, cy } = live.current;
-        // From where the view stands, so a slide past the boards is not kept.
-        setCamera((was) => ({
-          ...was,
-          x: cx - (followed.current?.x ?? cx) - dx / ppf,
-          y: cy - (followed.current?.y ?? cy) - dy / ppf,
-        }));
-      },
+      pan: slide,
       zoom(factor) {
         setCamera((was) => ({
           ...was,
@@ -490,18 +492,19 @@ export function Above(props: AboveProps) {
 
   const gap = found.skaters.length === 0;
   const hollow = found.skaters.some((one) => one.known === "hollow");
-  const until = useRef<number>(undefined);
-  if (!gap) until.current = undefined;
-  else if (until.current === undefined || until.current <= now)
+  // Looked for again when the film has passed it, or has gone back.
+  const until = useRef<{ from: number; at: number }>(undefined);
+  const known = until.current;
+  if (!gap || (known && (now < known.from || now >= known.at)))
+    until.current = undefined;
+  if (gap && !until.current)
     for (let t = 1; t <= ahead * 2; t++)
       if (record.present(now + t / 2).ids.length) {
-        until.current = now + t / 2;
+        until.current = { from: now, at: now + t / 2 };
         break;
       }
   const line = gap
-    ? until.current === undefined
-      ? undefined
-      : `Only film until ${replayClock(until.current)}`
+    ? until.current && `Only film until ${replayClock(until.current.at)}`
     : hollow
       ? "Hollow: not seen"
       : undefined;
@@ -547,6 +550,11 @@ export function Above(props: AboveProps) {
         h: 10,
       });
   }
+  // Who is lower on the ice lies on top; the chosen over all. Drawn and taken
+  // in this order.
+  const order = [...found.skaters].sort(
+    (a, b) => +a.chosen - +b.chosen || a.y - b.y,
+  );
   const lastMoved = found.skaters.find((one) => one.id === moved.at(-1)?.id);
 
   return (
@@ -570,7 +578,8 @@ export function Above(props: AboveProps) {
       onPointerUp={(event) => hand.up(event.pointerId)}
       onPointerCancel={(event) => hand.cancel(event.pointerId)}
     >
-      <svg role="img" aria-label="The rink from above">
+      {/* Said by the buttons and the status below, not by the drawing. */}
+      <svg aria-hidden="true">
         <defs>
           <pattern
             id={stripes}
@@ -584,8 +593,9 @@ export function Above(props: AboveProps) {
         </defs>
         <g transform={`translate(${ox} ${oy}) scale(${ppf})`}>
           <Rink length={length} width={width} />
-          {found.trail.map((piece) => (
-            <g key={piece.points[0]?.join()} className="hone-world__trail">
+          {found.trail.map((piece, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a player standing still gives two stretches the same points
+            <g key={i} className="hone-world__trail">
               <polyline data-age={piece.age} points={piece.points.join(" ")} />
             </g>
           ))}
@@ -627,28 +637,25 @@ export function Above(props: AboveProps) {
               <path d={shirt} />
             </g>
           ))}
-          {[...found.skaters]
-            // Who is lower on the ice lies on top; the chosen over all.
-            .sort((a, b) => +a.chosen - +b.chosen || a.y - b.y)
-            .map((one) => (
-              <Player
-                key={one.id}
-                id={one.id}
-                x={one.x}
-                y={one.y}
-                k={k}
-                side={one.look.side}
-                color={one.look.color}
-                number={one.look.number}
-                sure={one.look.sure}
-                kind={one.look.kind}
-                known={one.known}
-                chosen={one.chosen}
-                moved={one.moved}
-                heading={one.heading}
-                stripes={stripes}
-              />
-            ))}
+          {order.map((one) => (
+            <Player
+              key={one.id}
+              id={one.id}
+              x={one.x}
+              y={one.y}
+              k={k}
+              side={one.look.side}
+              color={one.look.color}
+              number={one.look.number}
+              sure={one.look.sure}
+              kind={one.look.kind}
+              known={one.known}
+              chosen={one.chosen}
+              moved={one.moved}
+              heading={one.heading}
+              stripes={stripes}
+            />
+          ))}
         </g>
         <Tags
           tags={found.tags}
@@ -662,17 +669,25 @@ export function Above(props: AboveProps) {
         <div className="hone-world__hidden">{found.hidden} hidden</div>
       )}
       {!playing &&
+        // Listed by player so the tab order holds; stacked as drawn.
         found.skaters.map((one) => {
           const [x, y] = screen(one.x, one.y);
-          if (x < -22 || x > w + 22 || y < -22 || y > h + 22) return null;
+          const gone = x < -22 || x > w + 22 || y < -22 || y > h + 22;
+          if (gone) return null;
+          const speed = found.tags.find(
+            (tag) => tag.id === one.id && tag.unit === "mph",
+          );
           return (
             <button
               key={one.id}
               type="button"
               data-id={one.id}
               className="hone-world__grab"
-              style={{ transform: `translate(${x - 22}px, ${y - 22}px)` }}
-              aria-label={`${who(one)}${one.known === "hollow" ? ", not seen" : ""}. Move`}
+              style={{
+                transform: `translate(${x - 22}px, ${y - 22}px)`,
+                zIndex: order.indexOf(one) + 1,
+              }}
+              aria-label={`${who(one, ours)}${one.known === "hollow" ? ", not seen" : ""}${speed ? `, ${speed.text} mph` : ""}. Move`}
               aria-pressed={one.chosen}
               // A press of the keyboard; fingers are read above.
               onClick={(event) => event.detail === 0 && pick(one.id)}
@@ -681,12 +696,17 @@ export function Above(props: AboveProps) {
                 if (!by) return;
                 event.preventDefault();
                 put(head, one.id, one.x + by[0], one.y + by[1]);
+                // The view goes along, so he keeps his button and the focus.
+                const [nx, ny] = screen(one.x + by[0], one.y + by[1]);
+                const dx = Math.min(w - 22, Math.max(22, nx)) - nx;
+                const dy = Math.min(h - 22, Math.max(22, ny)) - ny;
+                if (dx || dy) slide(dx, dy);
               }}
             />
           );
         })}
       <p className="hone-world__said" role="status">
-        {said(found, lastMoved)}
+        {said(found, ours, lastMoved)}
       </p>
     </div>
   );
