@@ -2653,7 +2653,7 @@ describe("games to answer, all in one message", () => {
     expect(posts()).toHaveLength(0);
   });
 
-  it("waits out the night, except within 12 hours of the game", async () => {
+  it("waits out the night", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     // 11 pm in Los Angeles.
     vi.setSystemTime(new Date("2030-01-02T07:00:00Z"));
