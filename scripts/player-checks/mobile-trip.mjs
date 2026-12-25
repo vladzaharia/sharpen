@@ -417,7 +417,7 @@ async function trip(t, platform) {
   await driveField.waitFor();
   assert.equal(await drive.count(), 0);
   await snap(t, "travel");
-  const save = button(page, "Save times");
+  const save = button(page, "Save");
   await driveField.fill("361");
   await save.click();
   assert.ok(
@@ -1100,7 +1100,7 @@ async function calendarSearch(options) {
     let hours = await openHours(page);
     await button(hours, "Travel times").click();
     await button(dialog, "Increase Drive to the rink by 5 min").click();
-    await button(dialog, "Save times").click();
+    await button(dialog, "Save").click();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     await openIce(page, /Drop-in/);

@@ -8,8 +8,7 @@
     min-height: calc(100svh - var(--nav) - var(--safe-bottom));
     background: var(--ground);
     color: var(--ink);
-    padding: calc(var(--head) + var(--safe-top) + 4px) var(--pad-r, 16px) 32px
-      var(--pad, 16px);
+    padding: 0 var(--pad-r, 16px) 32px var(--pad, 16px);
   }
   /* A part that folds away has the line of the list around it. */
   .device-trip-settings :is(.list-rows, .ui-reveal) + .list-rows,
@@ -34,10 +33,16 @@
   }
   .device-trip-settings__title {
     margin: 0;
-    font: 850 var(--t-title) / 1.1 var(--heading);
-    font-size: 1.5rem;
-    font-stretch: 82%;
+    font: 850 1.25rem / 1.1 var(--heading);
+    font-stretch: 80%;
     letter-spacing: -0.01em;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .device-trip-settings__lead[data-alone] .device-trip-settings__title {
+    font-size: min(3.5rem, 13cqi);
+    font-stretch: 68%;
+    padding-block: 10px 6px;
   }
   .device-trip-settings > form {
     container-type: inline-size;
@@ -47,8 +52,8 @@
     min-width: 0;
   }
   .device-trip-settings > form > button {
-    justify-self: start;
-    margin-block-start: 16px;
+    inline-size: min(100%, 26rem);
+    margin-block-start: 18px;
   }
   .device-trip-settings__head {
     margin: 18px 0 4px;
@@ -56,18 +61,33 @@
     font-stretch: 82%;
   }
 
-  /* The four hours stay in sight while the minutes under them change. */
-  .device-trip-settings__hours {
+  /* The field of the page. Its hours stay in sight while the minutes change. */
+  .device-trip-settings__lead {
+    --focus: var(--on-accent);
+    --rise: calc(100cqi * var(--tan));
     position: sticky;
     z-index: 2;
-    inset-block-start: 0;
+    inset-block-start: calc(var(--head) * -1 - 24px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: calc(var(--pad, 16px) * -1) calc(var(--pad-r, 16px) * -1);
+    padding: calc(var(--head) + var(--safe-top) + 10px) var(--pad-r, 16px)
+      calc(var(--rise) + 10px) var(--pad, 16px);
+    background: var(--accent);
+    color: var(--on-accent);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .device-trip-settings__hours {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 8px;
-    margin: 0;
-    padding-block: calc(var(--safe-top) + 12px) 12px;
-    background: var(--ground);
+    gap: 14px 28px;
+    margin: 12px 0 0;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    margin-block-start: calc(100cqi * var(--tan) * 0.5 + 6px);
+  }
+  .device-trip-settings__hours > :first-child {
+    flex: 1 0 100%;
   }
   .device-trip-settings__hours dt {
     font: 650 var(--t-small) / 1.3 var(--body);
@@ -78,8 +98,16 @@
     font-stretch: 70%;
     font-variant-numeric: tabular-nums;
   }
-  .device-trip-settings__hours [data-new] dd {
-    color: var(--warning);
+  .device-trip-settings__hours > :first-child dt {
+    font: 850 1.5rem / 1.1 var(--heading);
+    font-stretch: 80%;
+  }
+  .device-trip-settings__hours > :first-child dd {
+    font-size: min(8.5rem, 29cqi);
+    font-stretch: 64%;
+    line-height: 0.92;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
   }
 
   .device-trip-settings__minutes {
@@ -337,7 +365,10 @@
   @media (min-width: 68.75em) {
     .device-trip-settings {
       min-height: 100svh;
-      padding-block-start: 72px;
+    }
+    .device-trip-settings__lead {
+      inset-block-start: -56px;
+      padding-block-start: 64px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
