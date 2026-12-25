@@ -201,7 +201,7 @@ type Detail = {
   /** Set when a person's decision ended the alert: the same cause is then not raised again. A cause that went away leaves it unset. */
   ended?: "person";
 };
-type AlertRow = {
+export type AlertRow = {
   id: string;
   team_id: string;
   game_id: string | null;
@@ -728,6 +728,22 @@ function lateButtons(
   return [...move, button("Manage game", "manage")];
 }
 
+/**
+ * Who the thread names. A goalie dropping out is asked about in a direct message,
+ * so only a Captain whose direct messages are closed is named for it.
+ */
+const mentionedCa = (core: Core, alert: AlertRow) =>
+  currentCa(core, alert.team_id).filter(
+    (ca) =>
+      alert.kind !== "goalie-out" ||
+      core.storage.sql
+        .exec(
+          "SELECT 1 FROM dm_channels WHERE user_id = ? AND blocked_at IS NOT NULL",
+          ca.discordId,
+        )
+        .toArray().length > 0,
+  );
+
 /** The alert as a message: in the Captains thread (`dm` false), or in a direct message, where only links work. */
 export function alertMessage(
   core: Core,
@@ -909,7 +925,7 @@ export function alertMessage(
     resolved ? GREY : AMBER,
   );
   if (!alert.mention || dm || resolved) return message;
-  const users = currentCa(core, alert.team_id).map((c) => `<@${c.discordId}>`);
+  const users = mentionedCa(core, alert).map((c) => `<@${c.discordId}>`);
   if (!users.length) return message;
   return {
     ...message,
@@ -957,7 +973,7 @@ const alertPost: PostKind = {
     if (!alert?.mention) return { parse: [] };
     return {
       parse: [],
-      users: currentCa(core, alert.team_id).map((c) => c.discordId),
+      users: mentionedCa(core, alert).map((c) => c.discordId),
     };
   },
 };
@@ -1114,8 +1130,7 @@ export function detectAlerts(core: Core, now: number) {
         raiseAlert(core, {
           ...base,
           kind: "goalie-out",
-          // The Captain gets the question as a direct message; the thread only keeps the record.
-          mention: false,
+          mention: true,
           title: `Goalie out · ${vs}`,
           lines: [
             `${textEmoji("goalie_start")} ${goalie.number ? `${jerseyEmoji(goalie.number)} ` : ""}${escapeMarkdown(goalie.name)} dropped out · <t:${goalie.at}:t>`,

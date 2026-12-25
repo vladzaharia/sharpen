@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Core } from "../src/core/module";
+import { type AlertRow, alertMessage } from "../src/team/alerts";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { Bench } from "./scenes/bench";
 import { answers, club, crests, game, positions, TEAM } from "./scenes/club";
@@ -73,6 +75,34 @@ describe("a goalie drops out", () => {
       sql.exec("SELECT state FROM sub_asks").toArray(),
     );
     expect(asks).toEqual([{ state: "asking" }]);
+  });
+});
+
+describe("a Captain whose direct messages are closed", () => {
+  it("is still named in the thread when a goalie drops out, and nobody else is", async () => {
+    const made = await dropped();
+    await made.inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO dm_channels (user_id, checked_at, blocked_at) SELECT discord_id, 0, 1 FROM profiles WHERE person_id = 'Dolo' ON CONFLICT(user_id) DO UPDATE SET blocked_at = 1",
+      );
+    });
+    const named = await made.inServer(({ storage }, sql) => {
+      const [alert] = sql
+        .exec<AlertRow>("SELECT * FROM ca_alerts WHERE kind = 'goalie-out'")
+        .toArray();
+      return JSON.stringify(
+        alert && alertMessage({ storage } as Core, alert, false),
+      );
+    });
+    const ids = await made.inServer((_, sql) =>
+      sql
+        .exec<{ person_id: string; discord_id: string }>(
+          "SELECT person_id, discord_id FROM profiles WHERE person_id IN ('Dolo', 'Hollander')",
+        )
+        .toArray(),
+    );
+    for (const { person_id, discord_id } of ids)
+      expect(named.includes(`<@${discord_id}>`)).toBe(person_id === "Dolo");
   });
 });
 
