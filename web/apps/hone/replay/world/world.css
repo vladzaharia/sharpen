@@ -24,7 +24,7 @@
     font-stretch: 82%;
   }
   .hone-world__number {
-    font-size: 21px;
+    font-size: 24px;
     text-anchor: middle;
   }
   .hone-world__teal {
@@ -101,6 +101,35 @@
   .hone-world__ghost[data-ghost] path:last-child {
     stroke: var(--hone);
     stroke-width: 2px;
+  }
+  .hone-world__lead path {
+    fill: none;
+    stroke: var(--black);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+  }
+  .hone-world__lead circle {
+    fill: var(--black);
+  }
+  .hone-world__all {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    height: 32px;
+    min-height: 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: var(--black);
+    color: var(--white);
+    font: 800 0.9375rem var(--heading);
+    font-stretch: 82%;
+    box-shadow: none;
+    cursor: pointer;
+    z-index: 100;
+  }
+  .hone-world__all:focus-visible {
+    outline: 3px solid var(--hone);
   }
   .hone-world__hidden {
     position: absolute;
