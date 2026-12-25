@@ -15,7 +15,9 @@ from unittest.mock import Mock, patch
 import cv2 as cv
 import numpy as np
 import vision
-from livebarn import Block
+from livebarn import Block, Quote, plan_blocks
+from processor import media
+from processor.contract import JobError
 from processor.director import direct_replay
 from processor.job import execute
 from processor.media import _encoded_ms, _trim
@@ -395,6 +397,80 @@ class ShapeTests(unittest.TestCase):
         with self.assertRaises(VisionError):
             # The same file from a view that is not the panorama.
             _trim(recording(path, Block(0, 3000, 0, 3000)), self.root / "no.mp4", 0, MAX_BYTES)
+
+    def order(
+        self, seconds: int, size: tuple[int, int] | None, window: int = 21_600, view: str = "pano"
+    ) -> None:
+        """Acquire a recording from a rink that the directory lists with this size."""
+        start = 1_800_000_000
+        end = start + seconds
+        blocks = plan_blocks(start * 1000, end * 1000)
+        job = {
+            "recording": {"venue": "rink", "surface": "ice", "view": view},
+            "feeds": [],
+            "startsAt": start,
+            "endsAt": end,
+            "downloads": len(blocks),
+            "footageMinutes": 240,
+            "windowSeconds": window,
+            "livebarnEmail": "fixture",
+            "livebarnPassword": "fixture",
+        }
+        raw = Path(tempfile.mkdtemp(dir=self.root))
+        renditions = [{"width": size[0], "height": size[1]}] if size else None
+        other = {"id": 7, "renditions": [{"width": LARGEST[0], "height": LARGEST[1]}]}
+        self.usage, self.gate = media.Usage(), Mock()
+        self.gate.request_recording.return_value = True
+        with (
+            patch.object(media, "sign_in"),
+            patch.object(media, "LiveBarn") as adapter,
+            patch.object(media, "Transport") as directory,
+        ):
+            directory.return_value.api.return_value = [
+                {"surfaces": None},
+                {"surfaces": [other, {"id": 2, "renditions": renditions}]},
+            ]
+            self.client, self.directory = adapter.return_value, directory
+            self.client.quote.return_value = Quote(
+                1, 2, view, blocks, 300, start * 1000, end * 1000
+            )
+            self.client.download.side_effect = lambda *_, **__: (
+                recording(film(raw / "0.mp4", "7552:3776", count=15), blocks[0]),
+            )
+            media.acquire(job, raw, self.usage, self.gate)
+
+    def test_large_film_too_long_for_its_window_is_refused_before_it_is_ordered(self) -> None:
+        for seconds, window in ((75 * 60, 21_600), (40 * 60 + 1, 21_600), (600, 5399)):
+            with self.subTest(seconds=seconds), self.assertRaisesRegex(JobError, "^duration$"):
+                self.order(seconds, LARGEST, window)
+            self.gate.request_recording.assert_not_called()
+            self.client.download.assert_not_called()
+            self.assertEqual(self.usage, media.Usage())
+
+    def test_other_film_is_ordered_as_before(self) -> None:
+        for seconds, size, view, reads in (
+            (75 * 60, CANVAS, "pano", 1),
+            (75 * 60, (4080, 1360), "pano", 1),
+            (75 * 60, None, "pano", 1),
+            (75 * 60, LARGEST, "auto", 0),
+            (40 * 60, LARGEST, "pano", 0),
+        ):
+            with (
+                self.subTest(size=size, view=view),
+                patch.object(media, "_validate_blocks", side_effect=JobError("reached")),
+                self.assertRaisesRegex(JobError, "reached"),
+            ):
+                self.order(seconds, size, view=view)
+            self.assertEqual(self.directory.call_count, reads)
+
+    def test_large_film_from_a_rink_listed_smaller_stops_before_the_work(self) -> None:
+        with (
+            patch.object(media, "_video", side_effect=AssertionError("work")),
+            self.assertRaisesRegex(JobError, "^duration$"),
+        ):
+            self.order(3, CANVAS, window=20)
+        self.gate.downloaded.assert_called_once_with(1)
+        self.assertEqual((self.usage.downloads, self.usage.openai), (1, 0))
 
 
 class ShapeDeliveryTests(Offline):
