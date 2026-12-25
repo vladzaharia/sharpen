@@ -8,6 +8,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.text.Spanned;
 import android.view.Gravity;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import here.sharpen.mobile.WidgetBoard.Lettering;
@@ -66,7 +67,16 @@ final class WidgetLayout {
 
     /** The size in sp at which plain words fit a width in dp. */
     private float plain(String value, float size, float room) {
-        return value.isEmpty() ? size : Math.min(size, (room / scale - 2) * size / WidgetBoard.plain(value, size));
+        if (value.isEmpty()) return size;
+        float fitted = Math.min(size, (room / scale - 2) * size / WidgetBoard.plain(value, size));
+        // Large text does not grow evenly, so ask what the size comes to.
+        while (fitted > 1 && WidgetBoard.plain(value, dp(fitted)) + 2 > room) fitted -= 0.25f;
+        return fitted;
+    }
+
+    private float dp(float sp) {
+        var metrics = context.getResources().getDisplayMetrics();
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density;
     }
 
     RemoteViews fit(Page page, Look asked, Bitmap diagram) {
@@ -260,7 +270,7 @@ final class WidgetLayout {
         Summary summary = page.summary();
         boolean sentence = look.paint() == R.color.widget_quiet;
         float top = tiny ? 6 : field < 110 ? 10 : 14, size = tiny ? 10 : 15, gap = tiny ? 1 : 5;
-        float each = size * 1.17f * scale + gap;
+        float each = dp(size) * 1.17f + gap;
 
         // A jersey, or the app's mark where there is no plan.
         int shirt = tiny || height < 100 ? 0 : look.mark() ? R.drawable.widget_mark : figure.sweater(), side = 0;
@@ -288,11 +298,23 @@ final class WidgetLayout {
                 : team.tier().equals("hone") ? R.drawable.widget_hone : 0;
         if (!training && feed.game() != null && !feed.game().team().isEmpty()
                 && plain(lines[0], size, signRoom) < 11) lines[0] = feed.game().team();
+        // With large text a sign may be set smaller, and a wide card gives a fact the width it needs.
+        float least = 11 * Math.min(1, 1.3f / scale);
+        for (int i : signs) {
+            if (wide && !tiny && i > 0) signRoom = Math.max(signRoom,
+                    Math.min(WidgetBoard.plain(lines[i], dp(least)) + 2 * scale, width - 2 * inset - shirtRoom - 24));
+        }
+        // A date or a time is whole or left out, and stays in the spoken words. Names may be shortened.
+        float floor = tiny ? 5 : Math.min(11, 11 / scale);
+        for (int n = signs.size() - 1; n >= 0; --n) {
+            int i = signs.get(n);
+            if (i >= 2 && plain(lines[i], size, signRoom) < floor) signs.remove(n);
+        }
         float[] sizes = new float[5], wides = new float[5];
         for (int i : signs) {
             float marked = i == 0 && mark != 0 ? 36 : 0;
-            sizes[i] = Math.max(tiny ? 5 : 11, plain(lines[i], size, signRoom - marked));
-            wides[i] = Math.min(signRoom, WidgetBoard.plain(lines[i], sizes[i]) * scale + marked) + (tiny ? 0 : 24);
+            sizes[i] = Math.max(floor, plain(lines[i], size, signRoom - marked));
+            wides[i] = Math.min(signRoom, WidgetBoard.plain(lines[i], dp(sizes[i])) + marked) + (tiny ? 0 : 24);
         }
 
         // A drill's diagram stands under the signs when there is no list for it to stand beside.
@@ -330,7 +352,7 @@ final class WidgetLayout {
         for (int i = 0; i < limits.length; ++i) {
             float widest = WidgetBoard.largest(context, ways.get(i), room, !sentence);
             spans[i] = room / widest;
-            float high = field - bottom - head - (tiny ? 4 : 8) - inset * SLOPE;
+            float high = field - bottom - head - (tiny ? lede > 0 ? 10 : 4 : 8) - inset * SLOPE; // clear of a cell's round corner
             limits[i] = Math.max(6, Math.min(Math.min(most, widest), high / (cap(ways.get(i)) + spans[i] * SLOPE)));
             free = Math.max(free, limits[i]);
         }
@@ -343,7 +365,7 @@ final class WidgetLayout {
             if (kept > 0 && !tiny && top + kept * each - gap / 2 > edge - 3) {
                 top = Math.min(top, 10);
                 gap = Math.min(gap, 2);
-                each = size * 1.17f * scale + gap;
+                each = dp(size) * 1.17f + gap;
                 if (top + kept * each - gap / 2 > edge - 3) continue;
             }
             float reach = shirt != 0 && !wide || look.mark() ? side : 0;
@@ -403,10 +425,10 @@ final class WidgetLayout {
     /** The coming plans, one row each, with the calendar at the side or below. */
     private void agenda(RemoteViews root, Page page, boolean controls) {
         int base = controls ? BUTTONS : 0, space = height - base - 8;
-        int least = Math.round(49 * Math.min(scale, 1.35f));
+        int rail = controls ? 0 : 64;
+        int least = Math.round(Math.max(49 * Math.min(scale, 1.35f), stack((width - rail) / scale < 200) + 8));
         int count = Math.max(1, Math.min(page.rows().size(), space / least));
         int line = Math.max(Math.min(least, space), Math.min(Math.round(least * 1.2f), space / count));
-        int rail = controls ? 0 : 64;
         root.setInt(R.id.widget_lines, "setGravity", Gravity.TOP);
         root.setViewPadding(R.id.widget_lines, 0, px(4), px(rail), 0);
         for (int i = 0; i < count; ++i) root.addView(R.id.widget_lines, appointment(page.rows().get(i), line, width - rail));
@@ -415,6 +437,11 @@ final class WidgetLayout {
         text(root, R.id.widget_rail, label, plain(label, 13, rail - 4));
         root.setViewPadding(R.id.widget_rail, 0, px(height / 2f - 20), 0, 0);
         if (!example) root.setOnClickPendingIntent(R.id.widget_rail, page.secondary().tap());
+    }
+
+    /** How tall an appointment's words stand: two lines when it is narrow. */
+    private float stack(boolean narrow) {
+        return narrow ? (dp(15) + dp(13)) * 1.17f + 2 : 36 * Math.min(scale, 1.35f);
     }
 
     private RemoteViews strip(List<Row> rows, int height) {
@@ -441,7 +468,7 @@ final class WidgetLayout {
         String title = row.title();
         String team = feed.game().team();
         if (narrow && !team.isEmpty() && title.startsWith(team + " ")) title = title.substring(team.length() + 1);
-        float edge = Math.max(0, (height - 36 * Math.min(scale, 1.35f)) / 2), size = 20 * Math.min(scale, 1.2f);
+        float edge = Math.max(0, (height - stack(narrow)) / 2), size = 20 * Math.min(scale, 1.2f);
         item.setViewPadding(R.id.widget_row, px(inset - 2), px(edge), px(inset - 2), px(edge));
         item.setViewVisibility(R.id.widget_date, narrow ? View.GONE : View.VISIBLE);
         item.setImageViewResource(R.id.widget_row_sign, row.icon());
@@ -477,7 +504,7 @@ final class WidgetLayout {
         if (size < 11 && training && key.equals(context.getString(R.string.widget_equipment))) key = "";
         size = share(row.title(), key, value, room);
         if (size < 11 && training) value = "";
-        size = Math.max(9, share(row.title(), key, value, room));
+        size = Math.max(Math.min(9, 11 / scale), share(row.title(), key, value, room));
         text(item, R.id.widget_key, key, size);
         text(item, R.id.widget_metric, value, size);
         text(item, R.id.widget_text, row.title(), size);

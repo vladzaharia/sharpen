@@ -210,10 +210,10 @@ public class WidgetPicturesTest {
             try {
                 draw("dark", look(true, 1), kinds);
                 draw("light", look(false, 1), kinds);
-                draw("large-text", look(true, 1.5f), kinds);
+                draw("large-text", look(true, 2), kinds);
                 draw("long-names", look(true, 1), extended);
                 draw("states", look(true, 1), states);
-                draw("states-large-text", look(true, 1.5f), states);
+                draw("states-large-text", look(true, 2), states);
             } catch (Exception problem) {
                 failed[0] = problem;
             }

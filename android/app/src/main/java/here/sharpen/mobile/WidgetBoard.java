@@ -66,7 +66,8 @@ final class WidgetBoard {
 
     /** The width of the plain words on signs, rows and buttons. */
     static float plain(String value, float size) {
-        return width(value, size, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        // Measured large: at a few pixels the advances round and the words come out short.
+        return width(value, size * 10, Typeface.create("sans-serif-medium", Typeface.NORMAL)) / 10;
     }
 
     private static float width(String value, float size, Typeface face) {
