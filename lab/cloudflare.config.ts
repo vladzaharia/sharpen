@@ -18,7 +18,7 @@ export default defineConfig({
         exportName: "HoneLab",
       }),
       FILMS: bindings.r2({ name: "sharpen-hone-training" }),
-      // The one credential, made by `python3 -m lab.films key`. Without it every request is refused.
+      // The one credential, made by `python -m lab.films key`. Without it every request is refused.
       LAB_KEY: bindings.secret(),
     },
     observability: {

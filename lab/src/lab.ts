@@ -54,6 +54,8 @@ type LeftOut = {
   to_day: string | null;
 };
 type Removed = { kind: string; place: string; file: string; bytes: number };
+/** `left` counts the films a copy of which is still on the Mac. */
+export type ServerRemoved = { done: boolean; deleted: number; left: number };
 type Answer = { status: number; body: unknown };
 
 /** The index of the films kept for teaching and testing, and of every file made from them. */
@@ -79,6 +81,7 @@ export class HoneLab extends DurableObject<Env> {
         away TEXT NOT NULL,
         role TEXT NOT NULL CHECK (role IN ('training', 'test')),
         basis TEXT NOT NULL,
+        server TEXT CHECK ((server IS NULL) = (basis = 'allow-list')),
         adult INTEGER NOT NULL CHECK (adult = 1),
         state TEXT NOT NULL CHECK (state IN ('saving', 'saved', 'withdrawn', 'expired')),
         saved_at INTEGER,
@@ -490,6 +493,39 @@ export class HoneLab extends DurableObject<Env> {
         .toArray()
         .map((row) => row.id),
     };
+  }
+
+  /**
+   * Everything made from one server's own film. Its corrections and rosters are only ever stored with a film of
+   * that server, so they go too. It can be asked for again at any time, and is done once nothing is listed.
+   */
+  async removeServer(server: string): Promise<ServerRemoved> {
+    // All at once and before the first wait: a removal cut short is finished by the alarm.
+    this.sql.exec(
+      `UPDATE films SET state = 'withdrawn' WHERE server = ?`,
+      server,
+    );
+    const films = this.sql
+      .exec<FilmRow>(
+        `SELECT id, game, home, away, starts_at, state, expires_at FROM films WHERE server = ?`,
+        server,
+      )
+      .toArray();
+    let deleted = 0;
+    for (const film of films)
+      deleted += (await this.withdraw(film, "server_gone")).deleted.length;
+    // A copy on the Mac is gone when the program there says so. Until then its film stays listed.
+    this.sql.exec(
+      `DELETE FROM films WHERE server = ? AND state = 'withdrawn' AND id NOT IN (SELECT film_id FROM files)`,
+      server,
+    );
+    const { left } = this.sql
+      .exec<{ left: number }>(
+        `SELECT count(*) AS left FROM films WHERE server = ?`,
+        server,
+      )
+      .one();
+    return { done: left === 0, deleted, left };
   }
 
   /** From now on, and for every game already saved. Only the team, the number and the dates are kept. */

@@ -1,5 +1,6 @@
-import { HoneLab } from "./lab";
-import { id, Refusal, whole } from "./shape";
+import { WorkerEntrypoint } from "cloudflare:workers";
+import { HoneLab, type ServerRemoved } from "./lab";
+import { id, Refusal, serverId, whole } from "./shape";
 
 export { HoneLab };
 
@@ -7,6 +8,13 @@ export interface Env {
   HONE_LAB: DurableObjectNamespace<HoneLab>;
   FILMS: R2Bucket;
   LAB_KEY: string;
+}
+
+/** What the app calls when it deletes a server. A binding to this can delete and nothing else: it reads no film. */
+export class ServerRemoval extends WorkerEntrypoint<Env> {
+  async remove(server: string): Promise<ServerRemoved> {
+    return this.env.HONE_LAB.getByName("lab").removeServer(serverId(server));
+  }
 }
 
 const MAX_JSON = 100_000;

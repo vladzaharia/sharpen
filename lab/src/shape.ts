@@ -72,6 +72,7 @@ export function several(value: unknown, max: number): unknown[] {
 
 export const id = (value: unknown) =>
   text(value, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+export const serverId = (value: unknown) => text(value, /^\d{17,20}$/);
 export const hash = (value: unknown) => text(value, /^[0-9a-f]{64}$/);
 
 function real(value: string, moment: string): string {

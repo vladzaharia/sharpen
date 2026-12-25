@@ -5,6 +5,7 @@ import {
   runInDurableObject,
   SELF,
 } from "cloudflare:test";
+import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import rules from "../bucket-rules.json";
 import list from "../leagues.json";
@@ -419,6 +420,91 @@ describe("taking out", () => {
     expect(await rows("files")).toEqual([]);
     expect([200, 404, 409]).toContain(finish.status);
     expect((await call("status")).films[0].state).toBe("withdrawn");
+  });
+
+  // League film is all there is to save, so a server's own film is made by hand here.
+  async function ownedBy(server: string, number: number) {
+    const { film } = await saved(number);
+    await runInDurableObject(lab(), (_, state) => {
+      state.storage.sql.exec(
+        `UPDATE films SET basis = 'server', server = ? WHERE id = ?`,
+        server,
+        film,
+      );
+    });
+    return film;
+  }
+  const server = "100000000000000001";
+  const { ServerRemoval } = exports as unknown as {
+    ServerRemoval: { remove(id: string): Promise<unknown> };
+  };
+  const removeServer = async (id: string) => await ServerRemoval.remove(id);
+
+  it("removes a server's own film with one file of every kind, shown by listing the bucket", async () => {
+    const league = await saved(1);
+    const other = await ownedBy("100000000000000002", 2);
+    const kept = await inBucket();
+    const film = await ownedBy(server, 3);
+    const second = await ownedBy(server, 4);
+    for (const kind of KINDS.slice(1))
+      expect((await put(film, kind)).status).toBe(200);
+    await env.FILMS.put(`${film}/${crypto.randomUUID()}`, "stray");
+    const { file: copy } = await call("file", {
+      film: second,
+      kind: "film",
+      place: "mac",
+      bytes: 5,
+      sha256: "0".repeat(64),
+    });
+
+    // Not done while a copy is on the Mac, however often it is asked for.
+    expect(await removeServer(server)).toEqual({
+      done: false,
+      deleted: KINDS.length + 2,
+      left: 1,
+    });
+    expect(await inBucket()).toEqual(kept);
+    expect(await removeServer(server)).toEqual({
+      done: false,
+      deleted: 0,
+      left: 1,
+    });
+    await call("gone", { files: [copy] });
+    const nothing = { done: true, deleted: 0, left: 0 };
+    expect(await removeServer(server)).toEqual(nothing);
+    expect(await removeServer(server)).toEqual(nothing);
+    expect(await inBucket()).toEqual(kept);
+    expect((await rows("films")).map(({ id }) => id).sort()).toEqual(
+      [league.film, other].sort(),
+    );
+    expect(JSON.stringify(await rows("log"))).not.toContain(server);
+  });
+
+  it("finishes the removal of a server that was cut short", async () => {
+    const films = [await ownedBy(server, 1), await ownedBy(server, 2)];
+    await runInDurableObject(lab(), async (_, state) => {
+      state.storage.sql.exec(`UPDATE films SET state = 'withdrawn'`);
+      // The first one was already emptied.
+      state.storage.sql.exec(`DELETE FROM files WHERE film_id = ?`, films[0]);
+      await env.FILMS.delete(await inBucket(`${films[0]}/`));
+    });
+    await runDurableObjectAlarm(lab());
+    expect(await inBucket()).toEqual([]);
+    expect(await removeServer(server)).toMatchObject({ done: true });
+    expect(await rows("films")).toEqual([]);
+  });
+
+  it("removes nothing for an empty or wrong server, or one it never held", async () => {
+    await saved(1);
+    const kept = await inBucket();
+    for (const wrong of ["", "%", "1", `${server}/`])
+      await expect(removeServer(wrong)).rejects.toThrow("bad_request");
+    expect(await removeServer(server)).toEqual({
+      done: true,
+      deleted: 0,
+      left: 0,
+    });
+    expect(await inBucket()).toEqual(kept);
   });
 
   it("finishes a removal that was cut short", async () => {
