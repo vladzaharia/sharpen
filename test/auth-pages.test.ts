@@ -88,6 +88,22 @@ describe("what a refusal says, and its way on", () => {
       expect(html).toMatch(new RegExp(`class="er__btn" [^>]*>${way}<`));
     }
   });
+  it("draws each cause its own picture", async () => {
+    const drawn = async (page: Response) =>
+      (await page.text()).match(/data-scene="([^"]+)"/)?.[1];
+    expect(
+      await Promise.all([
+        drawn(emailLinkPage({ kind: "expired" }, ORIGIN)),
+        drawn(emailLinkPage({ kind: "sign-in-again" }, ORIGIN)),
+        drawn(accessError("expired", 400, NEXT, undefined, ORIGIN)),
+        drawn(barePage("stale", 403, ORIGIN)),
+        drawn(
+          accessError("link", 400, NEXT, undefined, ORIGIN, undefined, "apple"),
+        ),
+        drawn(accessError("missing", 404, NEXT, undefined, ORIGIN)),
+      ]),
+    ).toEqual(["expired", "denied", "denied", "old", "label", "missing"]);
+  });
   it("names a sign-out that failed and tries it again", async () => {
     const html = await barePage("signout", 503, ORIGIN, "token").text();
     expect(html).toContain("<title>Couldn’t sign out · Sharpen</title>");

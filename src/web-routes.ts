@@ -752,11 +752,11 @@ export function emailLinkPage(
     page.kind === "sign-in-again" ||
     page.kind === "out-of-date"
   ) {
-    const words = {
-      expired: SCENES.expired,
-      "sign-in-again": SIGN_IN_AGAIN_SCENE,
-      "out-of-date": OUT_OF_DATE_SCENE,
-    }[page.kind];
+    const { scene, words } = {
+      expired: { scene: "expired", words: SCENES.expired },
+      "sign-in-again": { scene: "denied", words: SIGN_IN_AGAIN_SCENE },
+      "out-of-date": { scene: "old", words: OUT_OF_DATE_SCENE },
+    }[page.kind] as Pick<ScenePage, "scene" | "words">;
     const next = page.kind === "out-of-date" ? page.next : undefined;
     const again = (label: string) =>
       sceneLink(
@@ -784,7 +784,7 @@ export function emailLinkPage(
       ...appearance,
       status: page.kind === "out-of-date" ? page.status : 400,
       brand: "auth",
-      scene: "expired",
+      scene,
       words,
       line:
         page.kind !== "out-of-date"
@@ -1052,11 +1052,11 @@ export function accessError(
     origin !== undefined &&
     hostRole(new URL(origin).hostname) === "docs";
   if (kind === "missing" || kind === "expired" || kind === "link") {
-    const words = {
-      missing: SCENES.missing,
-      expired: SIGN_IN_AGAIN_SCENE,
-      link: linkFailedScene(method.label),
-    }[kind];
+    const { scene, words } = {
+      missing: { scene: "missing", words: SCENES.missing },
+      expired: { scene: "denied", words: SIGN_IN_AGAIN_SCENE },
+      link: { scene: "label", words: linkFailedScene(method.label) },
+    }[kind] as Pick<ScenePage, "scene" | "words">;
     return scenePage({
       origin,
       title: kind === "missing" ? "Page not found" : words.title.join(" "),
@@ -1064,7 +1064,7 @@ export function accessError(
       status,
       brand: kind === "missing" ? errorBrand(origin) : "auth",
       app: entryApp(next),
-      scene: kind === "missing" ? "missing" : "expired",
+      scene,
       words,
       acts:
         (kind === "missing"
@@ -1213,7 +1213,7 @@ export function barePage(
       title: PAGE_OUT_OF_DATE,
       ...appearance,
       status,
-      scene: "expired",
+      scene: "old",
       words: OUT_OF_DATE_SCENE,
       acts: sceneLink(publicUrl("/", origin), RELOAD),
     });

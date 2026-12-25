@@ -2074,6 +2074,7 @@ export type SceneWords = {
   action: string;
   press: string; // what a press on the picture does
 };
+const DUST_OFF = "Blow the dust off";
 export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
   missing: {
     title: ["Page not", "found"],
@@ -2130,17 +2131,25 @@ export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
     press: "Sound the horn",
   },
 };
-/** The horn's other pages: nothing expired there, so each says what happened. */
-const horn = (first: string, second: string, action: string): SceneWords => ({
-  title: [first, second],
+/** Each failed sign-in step has its own drawing: the door, the old film and the label that fell off. */
+export const SIGN_IN_AGAIN_SCENE: SceneWords = {
+  title: ["Sign in", "again"],
   line: "",
-  action,
-  press: SCENES.expired.press,
+  action: SIGN_IN,
+  press: SCENES.denied.press,
+};
+export const OUT_OF_DATE_SCENE: SceneWords = {
+  title: ["This page is", "out of date"],
+  line: "",
+  action: RELOAD,
+  press: DUST_OFF,
+};
+export const linkFailedScene = (label: string): SceneWords => ({
+  title: ["Couldn’t", `link ${label}`],
+  line: "",
+  action: BACK_TO_ACCOUNT,
+  press: SCENES.label.press,
 });
-export const SIGN_IN_AGAIN_SCENE = horn("Sign in", "again", SIGN_IN);
-export const OUT_OF_DATE_SCENE = horn("This page is", "out of date", RELOAD);
-export const linkFailedScene = (label: string) =>
-  horn("Couldn’t", `link ${label}`, BACK_TO_ACCOUNT);
 // A part of a page that the server did not answer, on its card.
 export const PART_DOWN: SceneWords = {
   ...SCENES.broke,
@@ -2150,7 +2159,7 @@ export const oldScene = (app: string): SceneWords => ({
   title: [`${app} is`, "out of date"],
   line: "Old-time hockey.",
   action: `Update ${app}`,
-  press: "Blow the dust off",
+  press: DUST_OFF,
 });
 // public/scenes.js writes the same two lines as the time runs out.
 export const nextTry = (seconds: number) =>
