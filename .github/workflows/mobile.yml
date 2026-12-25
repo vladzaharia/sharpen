@@ -2,17 +2,18 @@ name: Native apps
 on:
   pull_request:
   workflow_dispatch:
+  # A release names its platform, version and code. Without them every app is tested, as the weekly check does.
   workflow_call:
     inputs:
       platform:
         type: string
-        required: true
+        required: false
       version:
         type: string
-        required: true
+        required: false
       code:
         type: string
-        required: true
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -20,7 +21,7 @@ concurrency:
   group: native-${{ github.event.pull_request.number || format('{0}-{1}', github.run_id, inputs.platform) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # On a pull request, only the apps whose own files changed since they last passed. A release does everything.
+  # On a pull request, only the apps whose own files changed since they last passed. A release and the weekly check do everything.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -61,7 +62,7 @@ jobs:
         run: bash scripts/mobile/android.sh
       # A lock that no longer installs fails here, before a release needs it.
       - uses: ./.github/actions/fdroid-tools
-        if: github.event_name == 'pull_request'
+        if: ${{ !inputs.platform }}
       - name: Say how to refresh the dependency checksums
         if: failure()
         run: echo "If Gradle reported a dependency verification failure, run bash android/update-verification.sh and commit android/gradle/verification-metadata.xml."
@@ -84,9 +85,9 @@ jobs:
             android/app/build/outputs/bundle/rallyPlayRelease/app-rally-play-release.aab
           if-no-files-found: error
           retention-days: 1
-      # Only a pull request also installs the F-Droid lock above.
+      # A release does not install the F-Droid lock above, so its pass is no record.
       - uses: ./.github/actions/passed
-        if: github.event_name == 'pull_request'
+        if: ${{ !inputs.platform }}
         with:
           key: ${{ fromJSON(needs.changes.outputs.run).android }}
   android-instrumented:
