@@ -5,11 +5,12 @@
   flex: none;
 }
 .auth .site-lockup small {
-  display: block;
   overflow: hidden;
   max-inline-size: var(--lock-words);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* A long club name takes a second line before it is narrowed or cut. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font: 700 0.8125rem / 1.2 var(--body);
   letter-spacing: -0.018em;
   word-spacing: 0.1em;
@@ -21,11 +22,6 @@
     font: 650 0.8125rem / 1.1 var(--heading);
     font-stretch: 78%;
     word-spacing: 0;
-    /* A long club name takes a second line before its letters are narrowed or cut. */
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
   }
 }
 .auth-me {
