@@ -1,8 +1,11 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clock, shortDay, weekdayOf } from "../../../src/core/game-clock";
 import { deviceKey } from "../../../src/mobile/model";
+import { gameLook } from "../player/calendar-look";
+import { calendarDay } from "./dates";
+import { eventLook } from "./event-sheet";
 import { FIRST, hourOf } from "./ice-board";
-import type { CalendarItem } from "./model";
+import type { CalendarItem, DayLook } from "./model";
 import type { BoardDay, Mark } from "./week-board";
 
 /** A thing that does not say when it ends takes an hour. */
@@ -70,9 +73,80 @@ export function planId({
   return key;
 }
 
+/** What a plate is drawn from. */
+export type Plan = Pick<
+  CalendarItem,
+  "key" | "startsAt" | "endsAt" | "timeZone"
+> & { look: Pick<DayLook, "name" | "sign" | "paint"> };
+
+/** A game as the Calendar plates it. */
+export const gamePlan = (
+  game: Parameters<typeof gameLook>[0],
+  now: number,
+): Plan => ({
+  key: `game-${game.id}`,
+  startsAt: game.startsAt,
+  timeZone: game.timeZone,
+  endsAt:
+    game.state === "scheduled" || game.state === "started"
+      ? game.endsAt
+      : undefined,
+  look: gameLook(game, now),
+});
+
+/** A team event as the Calendar plates it. */
+export const eventPlan = (
+  event: Parameters<typeof eventLook>[0] & {
+    id: string;
+    timeZone?: string;
+  },
+  now: number,
+): Plan => ({
+  key: `event-${event.id}`,
+  startsAt: event.startsAt,
+  timeZone: event.timeZone,
+  endsAt: event.cancelled ? undefined : event.endsAt,
+  look: eventLook(event, now),
+});
+
+const over = ({ startsAt, endsAt }: Plan, now: number) =>
+  (endsAt ?? startsAt + HOUR) <= now;
+
+/** Whether a plan stands on a day of the week that begins on `first`. Last night's, still on, is
+ * on the first row. */
+export function onDay(plan: Plan, day: string, first: string, zone: string) {
+  const own = calendarDay(plan.startsAt, plan.timeZone ?? zone);
+  return own === day || (day === first && own < day);
+}
+
+/** The week above a list: seven days from today, or from the next thing when those are free.
+ * With nothing ahead there is none. */
+export function weekAhead(plans: Plan[], now: number, zone: string) {
+  const today = calendarDay(now, zone);
+  const dayOf = (plan: Plan) =>
+    calendarDay(plan.startsAt, plan.timeZone ?? zone);
+  const held = plans.filter((plan) => dayOf(plan) >= today || !over(plan, now));
+  const ahead = held.filter((plan) => !over(plan, now));
+  if (!ahead.length) return null;
+  const week = boardDays(today);
+  const first = held.some((plan) => dayOf(plan) <= (week[6] as string))
+    ? today
+    : (ahead.map(dayOf).sort()[0] as string);
+  const days = boardDays(first).map((day) =>
+    boardDay(
+      day,
+      today,
+      held
+        .filter((plan) => onDay(plan, day, first, zone))
+        .map((plan) => planMark(plan, day, zone)),
+    ),
+  );
+  return { first, days };
+}
+
 /** A plan as a plate, between the way there and back where the phone knows them. */
 export function planMark(
-  item: CalendarItem,
+  item: Plan,
   day: string,
   timeZone: string,
   trip?: { leave?: number; back?: number },
