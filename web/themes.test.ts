@@ -125,6 +125,7 @@ describe("a name somebody typed", () => {
           height: 844,
           tan: 0.09,
           from: { x: 0, y: 0, width: 100, height: 40 },
+          middle: () => 0,
           wide: false,
           working: false,
           settle: "ease",

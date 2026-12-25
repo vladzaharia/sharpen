@@ -514,10 +514,7 @@ function goal(k: Tools) {
   const c = day().pie;
   const L = k.width * (k.working ? 0.6 : k.wide ? 0.62 : 1.25);
   const half = k.wide ? 0.36 : 0.42;
-  const y = min(
-    k.height * 0.62,
-    max(k.height * 0.36, k.from.y + k.from.height / 2),
-  );
+  const y = k.middle(0.36, 0.62);
   const d = L * sin(half) + 30;
   const piece = k.part({
     position: "absolute",

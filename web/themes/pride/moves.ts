@@ -163,11 +163,7 @@ export const moves: Moves = {
   goal(k) {
     const stripe = k.wide ? 22 : 13;
     const long = k.width * 1.1;
-    const middle = k.from.y + k.from.height / 2;
-    const top =
-      Math.max(k.height * 0.24, Math.min(k.height * 0.72, middle)) +
-      k.width * k.tan * 0.5 -
-      stripe * 3;
+    const top = k.middle(0.24, 0.72) + k.width * k.tan * 0.5 - stripe * 3;
     const run = along(k, top, stripe * 6, "-5vw");
     SIX.forEach((color, i) => {
       const line = k.part(
