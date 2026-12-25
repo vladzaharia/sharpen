@@ -294,6 +294,7 @@ const RUN: Record<Exclude<Step, "store">, (work: Work) => Promise<boolean>> = {
       ),
     };
     // Kept before the call: its answer can be lost.
+    const before = state.recorded;
     state.recorded = true;
     kv.put("deletion", state);
     const credits = sql
@@ -311,8 +312,11 @@ const RUN: Record<Exclude<Step, "store">, (work: Work) => Promise<boolean>> = {
         ...state.counts,
         credits,
       }))
-    )
+    ) {
+      // Nothing was recorded now; an earlier call whose answer was lost may have been.
+      if (!before) delete state.recorded;
       throw new Error("The directory did not take it");
+    }
     return true;
   },
 };
