@@ -91,6 +91,8 @@ export type CostSheetProps = {
   /** One line for each part, where there are several. */
   children?: ReactNode;
   busy?: boolean;
+  /** What to know before spending. */
+  note?: string;
   /** Why it cannot be done any more. Nothing is spent, and this sheet cannot spend. */
   refusal?: string;
   /** Without a signal nothing can be spent. */
@@ -299,6 +301,9 @@ function Fare(props: Shown) {
           </span>
         )}
         {props.children}
+        {props.note && !refusal && (
+          <p className="hone-cost-sheet__note">{props.note}</p>
+        )}
         {refusal && (
           <p className="hone-cost-sheet__refusal" role="alert">
             <CircleAlert aria-hidden="true" />

@@ -6,6 +6,8 @@ import json
 import tempfile
 from functools import partial
 from pathlib import Path
+from threading import Event
+from typing import Any
 from unittest.mock import DEFAULT, Mock, patch
 
 import vision
@@ -13,6 +15,7 @@ from livebarn import Quote, Recording
 from processor.contract import JobError
 from processor.director import Observation
 from processor.replay import _verify
+from processor.replay_delivery import OwnArchive
 from processor.replay_plan import Part
 from processor.report import publish
 from reviewer import review
@@ -23,6 +26,7 @@ from test_processor import COUNT, FEED, SOL, START, TERRA, Local, Offline, answe
 from test_processor_charges import authorize, pending, quoted, recording
 from test_replay_encoder import decode, inspect, synthetic
 from vision.index import coverage
+from vision.tracking import Observer
 
 PANO = {**FEED, "panorama": True}
 MASTER = {"version": 1, "seconds": 60, "parts": [{"start": 0, "seconds": 4}]}
@@ -127,6 +131,7 @@ class ArchiveFirstTests(Offline):
                 "uncertain": uncertain,
                 "downloads": downloads,
                 "openaiMicros": total,
+                "protocol": 3,
                 **({"replay": result["replay"]} if archived else {}),
             },
         )
@@ -145,12 +150,26 @@ class ArchiveFirstTests(Offline):
             for clip in self.review.call_args.args[0]:
                 self.assertEqual(api.call("GET", "/clip/" + clip["id"]), (404, b""))
 
-    def test_master_is_readable_before_vision_and_immutable_until_complete(self) -> None:
+    def published(self) -> Event:
+        """Set once the recording can be played, while the search is still held open."""
+        kept = Event()
+        prepare = OwnArchive.prepare
+
+        def publish(*args: Any) -> None:
+            prepare(*args)
+            kept.set()
+
+        self.enterContext(patch.object(OwnArchive, "prepare", publish))
+        return kept
+
+    def test_master_is_readable_beside_vision_and_immutable_until_complete(self) -> None:
         # The worker is suspended inside each hook while a separate HTTP
         # handler serves the reader. No polling or timing assumptions.
         snapshots = []
+        kept = self.published()
 
         def observe(*args: object, **kwargs: object) -> object:
+            self.assertTrue(kept.wait(60))
             snapshots.append(
                 (
                     playback(api),
@@ -172,6 +191,7 @@ class ArchiveFirstTests(Offline):
                 patch("vision.process", wraps=vision.process) as scan,
             ):
                 snapshots.clear()
+                kept.clear()
                 scan.side_effect = self.review.side_effect = observe
                 job = request(archiveFirst=True, kind=kind, feeds=[feed])
                 result = self.upload(api, job, film)
@@ -209,8 +229,10 @@ class ArchiveFirstTests(Offline):
     def test_vision_failure_keeps_exact_authorized_recording_and_block_debit(self) -> None:
         job = recording(archiveFirst=True, kind="scrimmage")
         snapshots = []
+        kept = self.published()
 
         def fail(*args: object, **kwargs: object) -> None:
+            self.assertTrue(kept.wait(60))
             snapshots.append(playback(api))
             raise vision.VisionError("decode_failed")
 
@@ -335,6 +357,7 @@ class ArchiveFirstTests(Offline):
                 self.subTest(early=early),
                 self.service() as api,
                 patch("processor.job.monotonic", return_value=1000),
+                patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
                 patch("reviewer.monotonic", return_value=now),
             ):
                 transport = self.use_transport()
@@ -350,6 +373,30 @@ class ArchiveFirstTests(Offline):
                 if early:
                     self.assert_replay(api, result, mapped=False)
 
+    def test_a_search_that_outlasts_the_window_ends_with_a_known_cost(self) -> None:
+        goalie = {**FEED, "angle": "goalie"}
+        for name, feed, film, archived in (
+            ("marked", PANO, self.pano, True),
+            ("unmarked", FEED, self.film, True),
+            ("goalie", goalie, self.film, False),
+        ):
+            # The second picture comes after the last moment to stop, 1000 + 400 - 150.
+            now = Mock(side_effect=[1000, 1249, 1250])
+            job = request(feeds=[feed], windowSeconds=400)
+            if archived:
+                job["archiveFirst"] = True
+            with (
+                self.subTest(name),
+                self.service() as api,
+                patch("processor.job.monotonic", now),
+                patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
+            ):
+                result = self.upload(api, job, film)
+                # Known, so nothing is held, and the recording is kept.
+                self.assert_failed(api, result, "search_timeout", archived=archived)
+                self.assertEqual(now.call_count, 3)
+                self.review.assert_not_called()
+
     def test_exactly_one_pair_fits_then_retains_both_recorded_intervals(self) -> None:
         job = request(
             archiveFirst=True,
@@ -361,6 +408,7 @@ class ArchiveFirstTests(Offline):
         with (
             self.service() as api,
             patch("processor.job.monotonic", return_value=1000),
+            patch("processor.replay.time", Mock(monotonic=Mock(return_value=1000))),
             patch("reviewer.monotonic", side_effect=[1055, 1055, 1055, 1055, 1056]) as clock,
         ):
             transport = self.use_transport()
@@ -371,6 +419,7 @@ class ArchiveFirstTests(Offline):
             self.assertEqual(clock.call_count, 5)
             self.assertEqual(transport.call_count, 4)
             self.assertEqual((result["reviewed"], len(result["clips"])), (1, 1))
+            self.assertEqual(result["offered"], 2)
             self.assertEqual(
                 (result["openaiMicros"], result["verificationMicros"]), (5700, 1900)
             )
@@ -433,20 +482,27 @@ class ArchiveFirstTests(Offline):
             staged.append((path.name, path.is_file(), api.status(), api.call("GET", MOVIE)))
             raise JobError("invalid_video")
 
+        def search(*args: object, observe: Observer, **kwargs: object) -> None:
+            # Hold the search open until the recording beside it has failed.
+            for _ in range(60_000):
+                observe(0, 0.0, [], False)
+                Event().wait(0.001)
+
         job = request(archiveFirst=True, feeds=[PANO])
-        with patch("vision.process") as scan:
+        with patch("vision.process", side_effect=search) as scan:
             with self.service() as api:
                 result = self.upload(api, job, self.pano[:32])
                 self.assert_failed(
                     api, result, "invalid_video", archived=False, committed=False
                 )
+            scan.assert_not_called()
             with self.service() as api, patch("processor.replay._verify", side_effect=reject):
                 split = request(archiveFirst=True, feeds=[PANO, {**FEED, "offset": 10}])
                 self.assertEqual(api.call("PUT", "/input/1", self.film), (204, b""))
                 result = self.upload(api, split, self.pano)
                 self.assertEqual(staged, [("1.mp4", True, {"state": "running"}, (404, b""))])
                 self.assert_failed(api, result, "invalid_video", archived=False)
-            scan.assert_not_called()
+            scan.assert_called_once()
             self.review.assert_not_called()
 
     def test_no_master_for_goalie_only_or_rink_starting_at_final_boundary(self) -> None:

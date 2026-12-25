@@ -115,7 +115,7 @@ class RoutingTests(TestCase):
         usage = Usage()
         group = tuple((picture(i),) for i in range(3))
         with TemporaryDirectory() as folder, ThreadPoolExecutor(1) as pool:
-            screen = Screening(Path(folder), order(), usage, None, None)
+            screen = Screening(Path(folder), order(), usage, None, lambda: None)
             self.addCleanup(screen.frames.close)
             submit = pool.submit
 
@@ -136,6 +136,34 @@ class RoutingTests(TestCase):
             self.assertEqual((attempts.call_count, sent.call_count), (2, 1))
             self.assertTrue(usage.uncertain)
             self.assertEqual(usage.openai, 51 + 91)
+            self.assertIsNone(screen.receipt)
+
+    def test_no_time_left_after_the_search_ends_it_before_any_paid_reading(self) -> None:
+        usage = Usage()
+        batch = [picture(0)]
+        report = {
+            "mode": "full",
+            "seconds": 8,
+            "sampledFrames": 40,
+            "complete": False,
+            "intervals": [{"start": 0, "end": 8}],
+        }
+        with TemporaryDirectory() as folder:
+            job = order(screenWindows=1, endsAt=START + 8)
+            screen = Screening(Path(folder), job, usage, None, lambda: 1_000.0)
+            self.addCleanup(screen.frames.close)
+            times = tuple(s.at_us for s in batch[0].stills)
+            with (
+                patch.object(screen.frames, "times", return_value=times),
+                patch.object(screen.frames, "windows", return_value=iter(batch)),
+                patch("processor.screening.monotonic", return_value=1_000.0),
+                patch("processor.screening.route") as sent,
+                self.assertRaisesRegex(ReviewError, "^search_timeout$"),
+            ):
+                screen.rank(report)
+            sent.assert_not_called()
+            self.assertFalse(usage.uncertain)
+            self.assertEqual(usage.openai, 0)
             self.assertIsNone(screen.receipt)
 
     def test_window_relative_evidence_and_blind_first_pass(self) -> None:
@@ -432,7 +460,7 @@ class RoutingTests(TestCase):
                     order(screenWindows=13, endsAt=START + 104, openaiMicros=81_000),
                     usage,
                     None,
-                    None,
+                    lambda: None,
                 )
                 self.addCleanup(screen.frames.close)
                 batch = [picture(i) for i in range(13)]
@@ -517,7 +545,8 @@ class ScreenedHTTPTests(Offline):
             if result["state"] == "failed":
                 self.assertEqual(
                     set(result),
-                    {"state", "error", "committed", "uncertain", "downloads", "openaiMicros"},
+                    {"state", "error", "committed", "uncertain", "downloads", "openaiMicros"}
+                    | {"protocol"},
                 )
             return result
 
