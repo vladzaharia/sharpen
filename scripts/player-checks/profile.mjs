@@ -422,7 +422,7 @@ export default async function ({ browser, origin, output }) {
       } else if (kind === "loading")
         await page.locator('[aria-busy="true"]').first().waitFor();
       else {
-        await page.getByText("Couldn’t load your season.").waitFor();
+        await page.getByText("Couldn’t load your season").waitFor();
         await page
           .getByRole("alert")
           .getByRole("button", { name: "Try again" })
@@ -531,7 +531,9 @@ export default async function ({ browser, origin, output }) {
   await page.waitForURL(/[?&]side=settings/);
   assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
   // My profile is a page of its own and stands in no list of Settings.
-  await task(page, "Settings").getByRole("link", { name: "Report" }).waitFor();
+  await task(page, "Settings")
+    .getByRole("link", { name: "Report abuse" })
+    .waitFor();
   await task(page, "Settings")
     .getByRole("link", { name: /^Blocked people/ })
     .waitFor();
@@ -610,7 +612,7 @@ async function unreadSeason(browser, origin, output) {
   const address = new URL(playerUrl(origin, "/profile"));
   address.searchParams.set("season", "s1");
   await page.goto(address.href, { waitUntil: "domcontentloaded" });
-  const failed = page.getByText("Couldn’t load your season.");
+  const failed = page.getByText("Couldn’t load your season");
   const again = page.getByRole("button", { name: "Try again" });
   await failed.waitFor();
   await again.waitFor();

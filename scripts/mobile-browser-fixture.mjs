@@ -79,12 +79,12 @@ export async function accountControls(page, shot) {
       "Trips and alarms",
       "Credits",
       "Rulebook",
-      "Report",
+      "Report abuse",
       "Account",
     ],
   );
   assert.equal(
-    await row("Report").evaluate((link) => link.href),
+    await row("Report abuse").evaluate((link) => link.href),
     new URL(
       publicUrl("/signin?report=abuse", new URL(page.url()).origin),
       new URL(page.url()).origin,

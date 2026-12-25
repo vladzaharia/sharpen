@@ -1218,7 +1218,7 @@ async function playerControls(t, shot) {
         .evaluate((node) => node.href),
       new URL(publicUrl(path, origin), origin).href,
     );
-  await external("Report", "/signin?report=abuse");
+  await external("Report abuse", "/signin?report=abuse");
   await page.getByRole("link", { name: "Blocked people" }).first().waitFor();
   // The row under Settings: from 1100 px the menu beside it names the same door.
   await page
