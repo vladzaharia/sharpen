@@ -4,7 +4,6 @@ import { lineWords } from "../../copy";
 import { runMutation } from "../../core/ledger";
 import type { Core } from "../../core/module";
 import {
-  alert,
   F,
   fact,
   form,
@@ -364,54 +363,57 @@ function openIssues(
   const sub = !lines.length && waiting.length === 1 ? waiting[0] : undefined;
   const roster = readRoster(sql, game.id);
   const theirs = roster?.slots.find((s) => s.personId === sub);
-  return show(
-    context,
-    alert({
-      say: sub
-        ? lineWords.unapproved(who(sub))
-        : count > 1
-          ? lineWords.open(count)
-          : lineWords.anyway,
-      facts: sub
-        ? [
-            fact("elig_approved", "", lineWords.approval),
-            ...(theirs && roster
-              ? lineFacts(
-                  roster.slots.filter(
-                    (s) =>
-                      slotKind(s.slot) === slotKind(theirs.slot) &&
-                      s.line === theirs.line,
-                  ),
-                  who,
-                )
-              : []),
-          ]
-        : [
-            ...lines.map((line) => line.text),
-            ...(waiting.length
-              ? [
-                  fact(
-                    "elig_approved",
-                    waiting.map(who).join(", "),
-                    lineWords.approval,
-                  ),
-                ]
-              : []),
-          ],
-      buttons: [
-        ...(first
+  const facts = sub
+    ? [
+        fact("elig_approved", "", lineWords.approval),
+        ...(theirs && roster
+          ? lineFacts(
+              roster.slots.filter(
+                (s) =>
+                  slotKind(s.slot) === slotKind(theirs.slot) &&
+                  s.line === theirs.line,
+              ),
+              who,
+            )
+          : []),
+      ]
+    : [
+        ...lines.map((line) => line.text),
+        ...(waiting.length
           ? [
-              press("approvesub", gid(game.id, "approve"), {
-                label: lineWords.approve(who(first)),
-              }),
+              fact(
+                "elig_approved",
+                waiting.map(who).join(", "),
+                lineWords.approval,
+              ),
             ]
           : []),
-        press(
-          "sendanyway",
-          gid(game.id, `publish-anyway:${revision}.${error.hash}`),
-        ),
-        press("back", gid(game.id, "lineup")),
-      ] as unknown as Parameters<typeof row>[0],
+      ];
+  const head = sub
+    ? lineWords.unapproved(who(sub))
+    : count > 1
+      ? lineWords.open(count)
+      : lineWords.anyway;
+  return show(
+    context,
+    partView(context, game, "lines", {
+      body: [
+        text(`### ${head}`),
+        text(facts.join("\n")),
+        row([
+          ...(first
+            ? [
+                press("approvesub", gid(game.id, "approve"), {
+                  label: lineWords.approve(who(first)),
+                }),
+              ]
+            : []),
+          press(
+            "sendanyway",
+            gid(game.id, `publish-anyway:${revision}.${error.hash}`),
+          ),
+        ] as unknown as Parameters<typeof row>[0]),
+      ],
     }),
   );
 }

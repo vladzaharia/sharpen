@@ -2249,6 +2249,8 @@ export const captainWords = {
     kind === "suspended"
       ? `${who} is suspended`
       : `${who} is not on the league's roster`,
+  ask: (who: string, kind?: string) =>
+    `${captainWords.issue(who, kind)}. In anyway?`,
   forfeit: "Counts as a forfeit if the league checks",
   markIn: (who: string) => `Mark ${who} in`,
   leaveOut: (who: string) => `Leave ${who} out`,

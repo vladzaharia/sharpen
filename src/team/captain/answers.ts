@@ -1,7 +1,6 @@
 /** Who's in for one game, as its Captain reads it: the roll, a reminder to the silent, and an answer for somebody. */
 
 import {
-  ANSWER_IN_ANYWAY_ASK,
   ANSWER_WORDS,
   ANSWERS_CLOSED,
   captainWords,
@@ -10,7 +9,6 @@ import {
 import { answerWord } from "../../core/answers";
 import { runMutation } from "../../core/ledger";
 import {
-  alert,
   fact,
   list,
   name,
@@ -23,18 +21,22 @@ import {
 import { webUrl } from "../../discord-layout";
 import { privateReply } from "../../discord-ui";
 import { InputError } from "../../errors";
+import { ruleKey } from "../../mobile/model";
 import type { Message } from "../../protocol";
 import { answerForPlayer } from "../answer-for";
 import { type Answer, answersFor, noReply } from "../availability";
 import { type CardGame, people, rankRoles, teamMemberIds } from "../card";
 import { contactLimits } from "../contact";
 import type { TeamContext, TeamHandler } from "../discord";
-import { AnswerAnywayError, suspendedAmong } from "../eligibility";
+import { AnswerAnywayError, eligibility, suspendedAmong } from "../eligibility";
 import { captainSeat, standing } from "../game-discord";
 import { removable } from "../manual-player";
 import { lastNudges, nudgeable, queueNudge } from "../nudges";
 import { phoneFor } from "../phone";
 import { gameSeasonStarted } from "../posts";
+import { rulebooksOn } from "../rules/books/team";
+import { seasonKey } from "../rules/resolve";
+import { boundSets, listRules, rulesReady } from "../rules/store";
 import { benchCount } from "../waitlist";
 import { allowed, gid, isOpen, nowSeconds, partView, show, when } from "./part";
 
@@ -97,6 +99,39 @@ function remindable(context: TeamContext, game: CardGame, silent: string[]) {
   };
 }
 
+/** The list to answer for somebody, the silent first. */
+function answerForPick(
+  context: TeamContext,
+  game: CardGame,
+  roll: ReturnType<typeof read>,
+): Part[] {
+  const pickable = roll.members
+    .filter((id) =>
+      standing(context, context.actor)?.who.onTeam(game.team_id, id),
+    )
+    .sort(
+      (a, b) =>
+        RANK[roll.status(a)] - RANK[roll.status(b)] ||
+        roll.who(a).localeCompare(roll.who(b)),
+    );
+  return pickable.length
+    ? [
+        pick(
+          gid(game.id, "for"),
+          captainWords.answerFor,
+          pickable.map((id) => ({
+            label: roll.who(id),
+            value: id,
+            note:
+              roll.status(id) === "none"
+                ? captainWords.silent
+                : ANSWER_WORDS[roll.status(id) as Answer],
+          })),
+        ),
+      ]
+    : [];
+}
+
 /** The roll: the counts, who is where, one reminder for the silent, and the list to answer for somebody. */
 export function rollView(
   context: TeamContext,
@@ -140,15 +175,6 @@ export function rollView(
     roll.suspended.size &&
       fact("susp_active", "Suspended", named([...roll.suspended])),
   ].filter((one): one is string => !!one);
-  const pickable = roll.members
-    .filter((id) =>
-      standing(context, context.actor)?.who.onTeam(game.team_id, id),
-    )
-    .sort(
-      (a, b) =>
-        RANK[roll.status(a)] - RANK[roll.status(b)] ||
-        roll.who(a).localeCompare(roll.who(b)),
-    );
   const extra = open ? seats?.(context, game) : undefined;
   return partView(context, game, "roll", {
     done,
@@ -169,22 +195,7 @@ export function rollView(
             ]),
           ]
         : []),
-      ...(open && pickable.length
-        ? [
-            pick(
-              gid(game.id, "for"),
-              captainWords.answerFor,
-              pickable.map((id) => ({
-                label: roll.who(id),
-                value: id,
-                note:
-                  roll.status(id) === "none"
-                    ? captainWords.silent
-                    : ANSWER_WORDS[roll.status(id) as Answer],
-              })),
-            ),
-          ]
-        : []),
+      ...(open ? answerForPick(context, game, roll) : []),
       ...(extra ? [extra] : []),
     ],
   });
@@ -201,7 +212,13 @@ export function playerView(
   const current = roll.rows.find((r) => r.person_id === personId);
   const choose = (action: "in" | "maybe" | "out") =>
     press(action, gid(game.id, `${action}:${personId}`), {
-      look: current?.status === action ? "main" : "plain",
+      look: current
+        ? current.status === action
+          ? "main"
+          : "plain"
+        : action === "in"
+          ? "yes"
+          : "plain",
     });
   const remind =
     isOpen(game, nowSeconds()) &&
@@ -222,10 +239,12 @@ export function playerView(
             row([
               press("remind", gid(game.id, `nudge-send:${personId}`), {
                 label: captainWords.remindOne,
+                look: "plain",
               }),
             ]),
           ]
         : []),
+      ...(isOpen(game, nowSeconds()) ? answerForPick(context, game, roll) : []),
       ...(remove
         ? [
             row([
@@ -246,6 +265,61 @@ const anywayKey = (gameId: string, userId: string, personId: string) =>
 const refusedBack = (gameId: string, why: string) =>
   privateReply(why, [row([press("back", gid(gameId, "manage"))])]);
 
+/** The rule behind a doubt, when a book the server enabled has it. */
+function ruleLink(sql: SqlStorage, gameId: string, kind: string) {
+  if (!rulesReady(sql) || !rulebooksOn(sql).length) return [];
+  const season = sql
+    .exec<{
+      provider: string | null;
+      league_ref: string | null;
+      season_ref: string | null;
+    }>(
+      "SELECT t.provider, t.league_ref, g.season_ref FROM games g JOIN teams t ON t.id = g.team_id WHERE g.id = ?",
+      gameId,
+    )
+    .toArray()[0];
+  const key =
+    kind === "suspended" ? "suspension-and-forfeits" : "ineligible-player";
+  const rule = listRules(sql, boundSets(sql, season && seasonKey(season))).find(
+    (one) => one.key === key,
+  );
+  return rule
+    ? [press("therule", webUrl(`/apps/player/rules?rule=${ruleKey(rule)}`))]
+    : [];
+}
+
+/** The question before an In the league may not like, with the game's parts under it. */
+function askAnyway(
+  context: TeamContext,
+  game: CardGame,
+  personId: string,
+  who: string,
+  kind: string,
+  changed = false,
+) {
+  return show(
+    context,
+    partView(context, game, "roll", {
+      body: [
+        text(
+          `### ${changed ? captainWords.changed : captainWords.ask(who, kind)}`,
+        ),
+        text(fact("elig_roster", "", captainWords.forfeit)),
+        row([
+          press("markin", gid(game.id, `in-anyway:${personId}`), {
+            label: captainWords.markIn(who),
+            look: "main",
+          }),
+          press("leaveout", gid(game.id, "back"), {
+            label: captainWords.leaveOut(who),
+          }),
+          ...ruleLink(context.core.storage.sql, game.id, kind),
+        ] as unknown as Parameters<typeof row>[0]),
+      ],
+    }),
+  );
+}
+
 /** An answer for somebody; one the league may not like is asked about first. */
 export const answerFor =
   (status: Answer, seats: Seats, anyway = false): TeamHandler =>
@@ -261,6 +335,22 @@ export const answerFor =
           "Player",
       );
       const key = anywayKey(game.id, context.actor.id, target.arg ?? "");
+      // Off the league's list stops nothing, so it is asked here and nowhere else.
+      const person = target.arg ?? "";
+      if (
+        status === "in" &&
+        !anyway &&
+        isOpen(game, nowSeconds()) &&
+        seat.who.onTeam(game.team_id, person) &&
+        read(context, game).status(person) !== "in"
+      ) {
+        const issues = eligibility(core.storage.sql, game.id, person);
+        if (
+          issues.some((one) => one.kind === "not-on-roster") &&
+          !issues.some((one) => one.kind === "suspended")
+        )
+          return askAnyway(context, game, person, who, "not-on-roster");
+      }
       try {
         const shown = anyway ? core.storage.kv.get<string>(key) : undefined;
         const result = answerForPlayer(core, seat.who, game, nowSeconds(), {
@@ -284,22 +374,13 @@ export const answerFor =
       } catch (error) {
         if (error instanceof AnswerAnywayError) {
           core.storage.kv.put(key, error.hash);
-          return show(
+          return askAnyway(
             context,
-            alert({
-              say: error.stale ? captainWords.changed : ANSWER_IN_ANYWAY_ASK,
-              note: captainWords.issue(who, error.issues[0]?.kind),
-              facts: [fact("elig_roster", "", captainWords.forfeit)],
-              buttons: [
-                press("markin", gid(game.id, `in-anyway:${target.arg}`), {
-                  label: captainWords.markIn(who),
-                }),
-                press("leaveout", gid(game.id, "back"), {
-                  label: captainWords.leaveOut(who),
-                }),
-                press("rally", webUrl(`/apps/gameday/${game.id}`)),
-              ],
-            }),
+            game,
+            target.arg ?? "",
+            who,
+            error.issues[0]?.kind ?? "suspended",
+            error.stale,
           );
         }
         if (!(error instanceof InputError)) throw error;

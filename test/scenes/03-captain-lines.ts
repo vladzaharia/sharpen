@@ -40,6 +40,23 @@ const placed = (places: Place[]) => async (bench: Bench) => {
   bench.out.length = 0;
 };
 
+/** Each of them plays where the drawing stands them. */
+const posted = (places: Place[]) => (bench: Bench) =>
+  bench.inServer((_, sql) => {
+    for (const [, person, played] of places)
+      if (played !== "G")
+        sql.exec(
+          "INSERT OR REPLACE INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES (?, ?, 1, 'self', 'test', 0)",
+          person,
+          played,
+        );
+      else
+        sql.exec(
+          "INSERT OR REPLACE INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES (?, '', 'goalie', 'self', 'test', 0)",
+          person,
+        );
+  });
+
 const lines = (
   places = PLACES,
   ...adds: ((bench: Bench) => Promise<unknown>)[]
@@ -55,6 +72,7 @@ const lines = (
       },
       WED,
     ),
+    posted(places),
     ...adds,
     placed(places),
   );

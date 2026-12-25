@@ -89,6 +89,8 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
   session: "blade",
   askhollow: "request",
   openclip: "film",
+  moveplayers: "positions",
+  therule: "rules",
   report: false,
 };
 /** The presses whose emoji their custom id does not tell, or that carry none:
@@ -112,6 +114,9 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   browse: "radius_ring",
   create: "sharpening",
   keepit: false,
+  markin: false,
+  leaveout: false,
+  approvesub: false,
   bench: false,
   byoverview: false,
   byhollow: false,
@@ -300,6 +305,7 @@ export const ACTIONS = {
   approvesub: ["Approve", "main"],
   giveto: ["Give it", "main"],
   rally: ["Open in Rally", "plain"],
+  therule: ["The rule", "plain"],
   moveplayers: ["Move players in Rally", "plain"],
   askdone: ["Done", "yes"],
   askno: ["Dismiss", "plain"],

@@ -7,7 +7,14 @@ import {
   answerCounts,
   requestReconfirm,
 } from "../src/team/availability";
-import { cardMessage, lineupLines, rowName } from "../src/team/card";
+import {
+  type CardGame,
+  cardMessage,
+  GAME_SQL,
+  lineupLines,
+  lineupState,
+  rowName,
+} from "../src/team/card";
 import {
   type DmGame,
   lineupChangedMessage,
@@ -1089,4 +1096,27 @@ describe("positions import and lineups", () => {
     expect((await post(g)).revision).toBe(before + 1);
     expect((await post(other)).revision).toBe(otherBefore);
   });
+});
+
+it("never calls a spot short while somebody stands in it", async () => {
+  await seed();
+  const g = await game();
+  await players(g, W, W, W, W, W, W, D, D, D, D);
+  const said = await inServer((sql, core) => {
+    // Somebody in goal who never named it as a position.
+    sql.exec("INSERT INTO people (id, name) VALUES ('p-any', 'Any')");
+    sql.exec(
+      "INSERT INTO roster_slots (game_id, slot, person_id, position, line, rank_used) VALUES (?, 'G1', 'p-any', 'G', 1, 1)",
+      g,
+    );
+    const card = sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, g).one();
+    const rows = sql
+      .exec<{ person_id: string; first_set_at: number }>(
+        "SELECT person_id, first_set_at FROM availability WHERE game_id = ?",
+        g,
+      )
+      .toArray();
+    return lineupState(core, card, rows as never).text;
+  });
+  expect(said).not.toContain("Short");
 });
