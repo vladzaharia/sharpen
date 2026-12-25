@@ -124,12 +124,27 @@
   .office-extra__spine span {
     color: var(--muted);
   }
+  .office-extra__session {
+    margin: 0;
+    font-weight: 700;
+  }
   .office-extra__rack {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
-    gap: 3px;
+    grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+    gap: 8px 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
   }
-  .office-extra__rack > span {
+  .office-extra__rack > li {
+    display: grid;
+    gap: 4px;
+  }
+  .office-extra__rack > li > span {
     block-size: 30px;
     border-radius: 3px;
     background: var(--raised);
