@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import unittest
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -12,6 +13,7 @@ from unittest.mock import Mock, patch
 import cv2 as cv
 import numpy as np
 from numpy.typing import NDArray
+from processor import weights
 
 from vision import detection, panorama
 from vision.contacts import collect
@@ -130,31 +132,48 @@ class WholeFinderTests(unittest.TestCase):
 
 
 class WholeFinderFileTests(unittest.TestCase):
-    def test_only_the_very_file_is_opened_and_anything_else_leaves_the_other_finder(self) -> None:
-        folder = Path(self.enterContext(TemporaryDirectory()))
-        file, good = folder / "finder-hockeymon-s.onnx", b"made up, not a model"
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        folder = self.root / "weights"
         self.enterContext(patch.dict(os.environ, HONE_YOLOX_PATH="", HONE_MODELS=str(folder)))
-        self.enterContext(patch.object(detection, "_WHOLE_BYTES", len(good)))
-        digest = hashlib.sha256(good).hexdigest()
-        self.enterContext(patch.object(detection, "_WHOLE_SHA256", digest))
-        with patch.object(cv.dnn, "readNetFromONNX") as load:
-            for data in (None, b"", good[:-1], good + b"!", b"M" + good[1:]):
-                with self.subTest(data=data):
-                    if data is not None:
-                        file.write_bytes(data)
-                    detector = Detector()
-                    self.assertEqual((detector.net, detector.whole), (None, False))
-            load.assert_not_called()
-            file.write_bytes(good)
-            detector = Detector()
-            self.assertIs(detector.net, load.return_value)
-            self.assertTrue(detector.whole)
-            ((data, engine),) = (call.args for call in load.call_args_list)
-            self.assertEqual((data.tobytes(), engine), (good, cv.dnn.ENGINE_CLASSIC))
-            load.side_effect = cv.error("no")
+        self.load = self.enterContext(patch.object(cv.dnn, "readNetFromONNX"))
+        self.addCleanup(weights.forget)
+        weights.forget()
+
+    def hand_over(self) -> tuple[Path, str]:
+        # An empty graph and its set of operators: the least the store takes.
+        data = b"\x3a\x00\x42\x00"
+        digest = hashlib.sha256(data).hexdigest()
+        file = "finder-of-today.onnx"
+        taken = weights.take(self.root, BytesIO(data), len(data), digest, "finder", file)
+        self.assertEqual(taken, 204)
+        return self.root / "weights" / file, digest
+
+    def test_the_file_the_store_names_is_opened_and_named_in_the_review(self) -> None:
+        path, digest = self.hand_over()
+        detector = Detector()
+        self.assertIs(detector.net, self.load.return_value)
+        self.assertTrue(detector.whole)
+        self.load.assert_called_once_with(str(path), cv.dnn.ENGINE_CLASSIC)
+        self.assertEqual(weights.ran(), {"finder": digest})
+
+    def test_without_a_whole_file_the_other_finder_works_and_is_the_one_named(self) -> None:
+        self.assertFalse(Detector().whole)
+        path, _ = self.hand_over()
+        path.write_bytes(b"\x3a\x00\x42\x01")
+        self.assertFalse(Detector().whole)
+        with patch.dict(os.environ):
+            del os.environ["HONE_MODELS"]
             self.assertFalse(Detector().whole)
-            with patch.dict(os.environ, HONE_MODELS=""):
-                self.assertFalse(Detector().whole)
+        self.load.assert_not_called()
+        self.assertEqual(weights.ran(), {})
+
+    def test_a_whole_file_that_does_not_open_stops_the_review(self) -> None:
+        self.hand_over()
+        self.load.side_effect = cv.error("no")
+        with self.assertRaises(VisionError) as raised:
+            Detector()
+        self.assertEqual(raised.exception.code, "invalid_model")
 
 
 if __name__ == "__main__":
