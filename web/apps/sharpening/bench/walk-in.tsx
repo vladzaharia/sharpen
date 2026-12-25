@@ -210,7 +210,7 @@ export function WalkInBody({
   const refused =
     write.error instanceof ApiError && write.error.status < 500
       ? write.error.message
-      : "Not saved";
+      : "Couldn’t save";
   return (
     <div className="grind-bench__walkin">
       {bench.fault ??
