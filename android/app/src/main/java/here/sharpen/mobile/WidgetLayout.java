@@ -334,7 +334,7 @@ final class WidgetLayout {
         float bottom = tiny ? 8 : !wide ? 14 : Math.max(15, Math.min(22, field * 0.11f));
         // A launcher may declare a card some 10dp taller than it draws it (Pixel does), and the word stands
         // on the bottom edge while the signs hang from the top. Short cards have none to give.
-        float drawn = field - (height < 150 ? 0 : 10);
+        float drawn = field - (height < 180 ? 0 : 10);
         float space = tiny ? 4 : !wide ? 7 : large ? 11 : 8, lede = 0, head = 0, ledeWide = 0;
         if (!figure.label().isEmpty()) {
             float widest = WidgetBoard.largest(context, figure.label(), room, false);
