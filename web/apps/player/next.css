@@ -572,10 +572,13 @@
       inset-inline-start: 54%;
     }
     .stride-next__ice > .stride-next__gate > [data-at="0"] {
-      inset-inline-start: 42cqi;
+      inset-inline-start: 45cqi;
     }
     .stride-next__ice > .stride-next__gate > [data-at="1"] {
-      inset-inline-start: 13cqi;
+      inset-inline-start: 18cqi;
+    }
+    .stride-next__ice > .stride-next__gate > hr {
+      inline-size: 20cqi;
     }
     .stride-next__foot:has(> .stride-next__leave) {
       grid-template-columns: minmax(0, 1fr);
