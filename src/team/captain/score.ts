@@ -22,6 +22,7 @@ import { numberOf } from "../../people/facts";
 import type { Message } from "../../protocol";
 import type { CardGame } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
+import { refusalRows } from "../dm";
 import {
   applyGamedayOp,
   type GamedayCaller,
@@ -92,7 +93,7 @@ const HOW: readonly [How, string][] = [
 const scoreKey = (sql: SqlStorage, gameId: string) => {
   const g = resultGame(sql, gameId);
   return g && g.goals_for !== null && g.goals_against !== null
-    ? `${g.goals_for}.${g.goals_against}.${g.decided_in ?? "REG"}`
+    ? `${g.goals_for}.${g.goals_against}.${(g.decided_in ?? "REG").toLowerCase()}`
     : "-";
 };
 
@@ -103,7 +104,8 @@ export function scoreForm(
   game: CardGame,
   typed = "",
 ) {
-  const [ours = "", theirs = "", how = "REG"] = typed.split(".");
+  // A custom id takes no capitals.
+  const [ours = "", theirs = "", how = "reg"] = typed.split(".");
   return form(`${id}:${scoreKey(sql, game.id)}`, SCORE_WORDS.enter, [
     F.write("goalsFor", game.team_name.slice(0, 45), {
       must: true,
@@ -120,7 +122,11 @@ export function scoreForm(
     F.choose(
       "decidedIn",
       "Ended in",
-      HOW.map(([value, label]) => ({ value, label, on: value === how })),
+      HOW.map(([value, label]) => ({
+        value,
+        label,
+        on: value.toLowerCase() === how,
+      })),
     ),
   ]);
 }
@@ -161,7 +167,13 @@ export function saveScore(
   const how = sent(context, "decidedIn") || "REG";
   const digits = /^\d{1,2}$/.test(ours) && /^\d{1,2}$/.test(theirs);
   const no = (words: string, to?: string, note?: string) => ({
-    refusal: refused(words, to ? [row([press("reopen", to)])] : [], note),
+    refusal: refused(
+      words,
+      to
+        ? [row([press("reopen", to)])]
+        : refusalRows(formId.startsWith("tm:dm:")),
+      note,
+    ),
   });
   const current = resultGame(sql, game.id);
   if (current?.result_source === "league")
@@ -171,7 +183,7 @@ export function saveScore(
   const now = scoreKey(sql, game.id);
   const same =
     now.startsWith(`${Number(ours)}.${Number(theirs)}.`) &&
-    (Number(ours) === Number(theirs) || now.endsWith(`.${how}`));
+    (Number(ours) === Number(theirs) || now.endsWith(`.${how.toLowerCase()}`));
   if (seen && digits && now !== seen && now !== "-" && !same) {
     const entered = sql
       .exec<{ by: string | null }>(
@@ -186,7 +198,7 @@ export function saveScore(
         by ? written(by) : "Somebody",
         `${current?.goals_for}–${current?.goals_against}`,
       ),
-      `${open}:${ours}.${theirs}.${how}`,
+      `${open}:${ours}.${theirs}.${how.toLowerCase()}`,
       SCORE_WORDS.kept(`${ours}–${theirs}`),
     );
   }
