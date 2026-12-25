@@ -31,6 +31,7 @@ import { type CardGame, lineupState, people } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
 import {
   applyApprovalAction,
+  issuesHash,
   type PublishGate,
   PublishIssuesError,
   publishIssues,
@@ -300,6 +301,8 @@ export function linesView(
   const rebuild = press("rebuild", gid(game.id, `rebuild:${rev}`), {
     look: "plain",
   });
+  // Rebuild throws away moves made by hand; with none there is nothing for it to do.
+  const moved = roster.slots.some((slot) => slot.locked && slot.personId);
   // Three to a row, so that each keeps its emoji on a phone: with Send first, Rebuild moves down.
   const first = [
     ...(send
@@ -314,11 +317,11 @@ export function linesView(
         ]
       : []),
     { ...press("swaptwo", gid(game.id, `swap:${rev}`)), disabled: !placed },
-    ...(send ? [] : [rebuild]),
+    ...(send || !moved ? [] : [rebuild]),
     press("moveplayers", webUrl(`/apps/gameday/${game.id}`)),
   ];
   const second = [
-    ...(send ? [{ ...rebuild, disabled: !placed }] : []),
+    ...(send && moved ? [{ ...rebuild, disabled: !placed }] : []),
     ...(over
       ? [
           press("takeout", gid(game.id, `scratch:${rev}`), {
@@ -353,9 +356,12 @@ function openIssues(
   const who = named(sql, game.team_id);
   const first = unlisted(sql, game.id)[0];
   const lines = issueLines(sql, error.issues);
-  const only = lines.length === 1 ? error.issues[0] : undefined;
-  const sub =
-    only?.kind === "not-on-roster" && only.personId ? only.personId : undefined;
+  // Not being on the league's list stops nothing, but it is one of the things asked about.
+  const waiting = error.issues.flatMap((issue) =>
+    issue.kind === "not-on-roster" && issue.personId ? [issue.personId] : [],
+  );
+  const count = lines.length + waiting.length;
+  const sub = !lines.length && waiting.length === 1 ? waiting[0] : undefined;
   const roster = readRoster(sql, game.id);
   const theirs = roster?.slots.find((s) => s.personId === sub);
   return show(
@@ -363,8 +369,8 @@ function openIssues(
     alert({
       say: sub
         ? lineWords.unapproved(who(sub))
-        : lines.length > 1
-          ? lineWords.open(lines.length)
+        : count > 1
+          ? lineWords.open(count)
           : lineWords.anyway,
       facts: sub
         ? [
@@ -380,7 +386,18 @@ function openIssues(
                 )
               : []),
           ]
-        : lines.map((line) => line.text),
+        : [
+            ...lines.map((line) => line.text),
+            ...(waiting.length
+              ? [
+                  fact(
+                    "elig_approved",
+                    waiting.map(who).join(", "),
+                    lineWords.approval,
+                  ),
+                ]
+              : []),
+          ],
       buttons: [
         ...(first
           ? [
@@ -500,6 +517,15 @@ const send = (anyway: boolean) => (noLines: NoLines) =>
       !standing.needsReview.length
     )
       return { done: lineWords.same };
+    // A player who is not on the league's list is asked about, though nothing stops the send.
+    const sql = context.core.storage.sql;
+    if (!anyway && unlisted(sql, game.id).length) {
+      const issues = publishIssues(sql, game.id).filter(
+        (issue) => issue.hard || issue.kind === "not-on-roster",
+      );
+      const ask = new PublishIssuesError(issues, issuesHash(issues), false);
+      return { message: openIssues(context, game, ask, revision) };
+    }
     let result: ReturnType<typeof publishLineup>;
     try {
       result = publishLineup(
@@ -617,19 +643,20 @@ const askRebuild = (noLines: NoLines) =>
   write(noLines, (context, game) => {
     const roster = asShown(context, game, argOf(context));
     const moved = roster.slots.filter((s) => s.locked && s.personId).length;
+    const yes = gid(game.id, `rebuild-confirm:${roster.revision}`);
     return {
-      message: partView(context, game, "lines", {
-        body: [
-          text(`### ${lineWords.rebuild(Math.ceil(moved / 2))}`),
-          row([
-            press(
-              "rebuild",
-              gid(game.id, `rebuild-confirm:${roster.revision}`),
-            ),
-            press("keepmine", gid(game.id, "lineup")),
-          ]),
-        ],
-      }),
+      message: show(
+        context,
+        partView(context, game, "lines", {
+          body: [
+            text(`### ${lineWords.rebuild(Math.ceil(moved / 2))}`),
+            row([
+              press("rebuild", yes),
+              press("keepmine", gid(game.id, "lineup")),
+            ]),
+          ],
+        }),
+      ),
     };
   });
 

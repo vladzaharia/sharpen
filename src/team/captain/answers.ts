@@ -78,14 +78,22 @@ function remindable(context: TeamContext, game: CardGame, silent: string[]) {
   const sql = context.core.storage.sql;
   const self = standing(context, context.actor)?.personId;
   const limited = contactLimits(sql, context.actor.id).people;
+  // Their messages are closed to us: a reminder would not arrive.
+  const closed = new Set(
+    sql
+      .exec<{ person_id: string }>(
+        "SELECT p.person_id FROM profiles p JOIN dm_channels d ON d.user_id = p.discord_id WHERE d.blocked_at IS NOT NULL",
+      )
+      .toArray()
+      .map((row) => row.person_id),
+  );
+  const deaf = (id: string) => limited.has(id) || closed.has(id);
   const reached = new Set(nudgeable(sql, game.id, game.team_id));
   const sent = lastNudges(sql, game.id);
   const others = silent.filter((id) => id !== self);
   return {
-    ready: others.filter(
-      (id) => reached.has(id) && !limited.has(id) && !sent.has(id),
-    ),
-    unreachable: others.filter((id) => !reached.has(id) || limited.has(id)),
+    ready: others.filter((id) => reached.has(id) && !deaf(id) && !sent.has(id)),
+    unreachable: others.filter((id) => !reached.has(id) || deaf(id)),
   };
 }
 
