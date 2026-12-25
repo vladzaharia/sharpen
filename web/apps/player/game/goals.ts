@@ -1,3 +1,4 @@
+import { NOBODY_NAMED } from "../../../../src/copy";
 import type { PlayerGame } from "../api";
 
 type Played = NonNullable<PlayerGame["played"]>;
@@ -29,12 +30,23 @@ export function goalSteps({ goalRows = [], against = [] }: Played): GoalStep[] {
   return steps;
 }
 
+/** Whether the scorer is a person. A sheet and a Captain may both leave the name out. */
+export const isNamed = (scorer: string) =>
+  scorer !== "Unknown" && scorer !== NOBODY_NAMED;
+
+/** Whether any goal says when it fell. Goals entered on the night never do. */
+export const isTimed = (steps: readonly When[]) =>
+  steps.some(({ period, overtime, time }) => !!(period || overtime || time));
+
 export const periodWords = ({ period, overtime }: When) =>
   overtime ? "OT" : period ? (["1st", "2nd", "3rd"][period - 1] ?? "") : "";
 
 /** From the left edge to the right one, in percent. A sheet says only when a goal
- * fell inside its period, so the goals of a period share its width in turn. */
+ * fell inside its period, so the goals of a period share its width in turn. Goals without
+ * any period share the whole night. */
 export function spread(steps: GoalStep[]) {
+  if (!isTimed(steps))
+    return steps.map((_, i) => ((i + 1) / (steps.length + 1)) * 88);
   const third = (step: GoalStep) =>
     step.overtime ? 2 : Math.max(0, (step.period ?? 1) - 1);
   const least = Math.min(13.6, 86 / Math.max(1, steps.length));
