@@ -8,6 +8,7 @@ import {
   Empty,
 } from "../../../../packages/ui/src";
 import { wearOf } from "../../../../packages/ui/src/wear";
+import { GO_TO_BENCH } from "../../../../src/copy";
 import { dayLabel } from "../../../../src/core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import { grindPaths } from "../../../routes";
@@ -67,7 +68,7 @@ export function SessionBody({
         wide
         onClick={() => onChoose(session.id)}
       >
-        Open session
+        {GO_TO_BENCH}
       </Button>
     </div>
   );

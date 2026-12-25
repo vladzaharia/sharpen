@@ -675,7 +675,7 @@ try {
         .getByText(
           group === "By hollow"
             ? `${fixture.stats.completed} sharpened`
-            : `${served.length} people sharpened`,
+            : `${fixture.stats.completed} pairs sharpened`,
         )
         .waitFor();
       assert.equal(await reports.locator("table").count(), 1);

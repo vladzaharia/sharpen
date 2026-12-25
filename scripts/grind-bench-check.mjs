@@ -213,7 +213,7 @@ async function bench(browser, width) {
     if (!(await by("button", "Hollow", front).isVisible()))
       return front.getByRole("button", { name }).first().click();
     await click("Hollow", front);
-    const hollows = task("Hollow");
+    const hollows = task(/’s hollow$/);
     // The sheet takes no press in the first moment it opens.
     await page.waitForTimeout(400);
     await hollows.getByRole("button", { name }).first().click();

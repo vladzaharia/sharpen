@@ -717,7 +717,10 @@ export function PairBody({
         </div>
       </Blade>
       {layer === "hollow" && (
-        <Task title="Hollow" onClose={() => setLayer(undefined)}>
+        <Task
+          title={`${pair.name}’s hollow`}
+          onClose={() => setLayer(undefined)}
+        >
           <Picks
             catalog={rings}
             rings={context?.equipment?.rings}

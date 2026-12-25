@@ -138,7 +138,7 @@ export function usePairWork({
   const retry = { label: "Try again", run: reread };
   const trouble: Trouble | undefined = unconfirmed
     ? {
-        said: "Not saved.",
+        said: "Couldn’t save",
         fix: { label: "Try again", run: () => void again() },
       }
     : refused?.status === 401

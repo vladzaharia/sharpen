@@ -1,4 +1,10 @@
 @layer screens {
+  .grind-requests-page__bare {
+    flex: none;
+    inline-size: 28px;
+    block-size: 28px;
+    box-shadow: inset 0 0 0 2px var(--line-strong);
+  }
   .grind-requests-page__want .hollows-ring,
   .grind-requests-page__record .hollows-ring {
     display: block;

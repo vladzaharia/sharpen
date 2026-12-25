@@ -1,6 +1,5 @@
 @layer screens {
-  .grind-rings-page__bare,
-  .grind-requests-page__bare {
+  .grind-rings-page__bare {
     flex: none;
     inline-size: 28px;
     block-size: 28px;

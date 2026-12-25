@@ -172,7 +172,6 @@
     display: block;
     inline-size: clamp(132px, 38cqi, 208px);
     block-size: auto;
-    background: var(--paper, #fff);
   }
   .grind-labels-page__tools {
     display: flex;

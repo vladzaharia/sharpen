@@ -47,6 +47,7 @@ import css from "./session-page.css?url";
 import { Rack } from "./session-parts";
 import sessions from "./sessions.css?url";
 import { cutWords, StockPlace, Unread } from "./stock-parts";
+import { StockScene } from "./stock-scene";
 
 const SIGN = <Sign of="sessions" />;
 
@@ -134,20 +135,19 @@ export function SessionPage({
             }
           />
         ) : missing ? (
-          <Empty
-            poster
-            action={
-              <Link
-                className={buttonClass({ variant: "secondary" })}
-                to={grindPaths.sessions}
-                search={scopedSearch(search, guild)}
-              >
-                Sessions
-              </Link>
-            }
-          >
-            Session not found
-          </Empty>
+          <StockScene lines={["Session", "not found"]} art="requests">
+            <Link
+              className={buttonClass({
+                variant: "primary",
+                size: "big",
+                wide: true,
+              })}
+              to={grindPaths.sessions}
+              search={scopedSearch(search, guild)}
+            >
+              Sessions
+            </Link>
+          </StockScene>
         ) : (
           <Unread
             said="Couldn’t load this session"

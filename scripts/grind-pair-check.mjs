@@ -510,6 +510,7 @@ const checks = {
     await t.page.getByText("1/4", { exact: true }).first().waitFor();
     await t.page
       .getByText(/13 passes, was 1\/2/)
+      .filter({ visible: true })
       .first()
       .waitFor();
     await t.shot("done");
@@ -749,7 +750,12 @@ const checks = {
       "Jordan Lee",
       "Sam Chen",
     ]);
-    await rows.first().getByText("13 passes, was 1/2").waitFor();
+    await rows
+      .first()
+      .getByText("13 passes, was 1/2")
+      .filter({ visible: true })
+      .first()
+      .waitFor();
     await t.shot("session");
     // A number is matched whole: 0 is not 00.
     const box = t.page.getByRole("searchbox", { name: "Name or number" });
