@@ -137,6 +137,36 @@ export class Bench {
     });
   }
 
+  /** Holds a message down and picks the entry with this name; `message` is what somebody wrote. */
+  held(
+    name: string,
+    message: { author: Person; content: string },
+    who: Person = "Moreau",
+    channel: Channel = "ice-owls",
+  ) {
+    const target = String(nextId());
+    return this.handle(who, CHANNELS[channel], {
+      type: 2,
+      data: {
+        name,
+        type: 3,
+        target_id: target,
+        resolved: {
+          messages: {
+            [target]: {
+              content: message.content,
+              author: {
+                id: PEOPLE[message.author].id,
+                username: message.author,
+              },
+              timestamp: new Date().toISOString(),
+            },
+          },
+        },
+      } as NonNullable<Interaction["data"]>,
+    });
+  }
+
   /** Presses the button, or chooses in the select, that has this label, custom id or beginning of one ("sharpen:reserve"), on the newest message that has it. */
   press(name: string, who: Person = "Moreau", values?: string[]) {
     for (const on of [...this.out].reverse()) {

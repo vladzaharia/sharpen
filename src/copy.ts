@@ -2352,8 +2352,8 @@ export const lineWords = {
   note: "Note",
   noteHint: "Who at the league said yes",
   noteSeen: "Captains, Alternates and managers see it",
-  tooMany: (team: string, count: number, limit: number, day: string) =>
-    `${team}: ${count} on the sheet for ${day}, the league takes ${limit}. Who sits?`,
+  tooMany: (count: number, limit: number, day: string) =>
+    `${count} on the sheet for ${day}, the league takes ${limit}. Who sits?`,
   sit: "Pick who sits",
   sub: "Sub",
 };

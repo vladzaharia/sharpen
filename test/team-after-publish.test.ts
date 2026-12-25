@@ -1665,11 +1665,10 @@ describe("gates that ask first", () => {
     );
     await suspend(p as string);
     const asked = await send(click(`tm:game:${g}:in:${p}`));
-    expect(asked).toContain("Answer in anyway?");
+    expect(asked).toContain("is suspended. In anyway?");
     expect(asked).toContain(`tm:game:${g}:in-anyway:${p}`);
-    // The captain may leave the player out, or look at why in Rally.
+    // The captain may leave the player out.
     expect(asked).toContain(`tm:game:${g}:back`);
-    expect(asked).toContain(`/apps/gameday/${g}`);
     expect(asked).toContain("forfeit");
     expect(await inServer((sql) => answerOf(sql, g, p as string))).toBeNull();
     await send(click(`tm:game:${g}:in-anyway:${p}`));

@@ -1,6 +1,6 @@
 /** The lines of Wednesday's game, to the Captain: ready, swapped, open, rebuilt and sent. */
 
-import { fogHawks, id, onTeam, WED } from "./03-captain-answers";
+import { fogHawks, id, leagueWithout, onTeam, WED } from "./03-captain-answers";
 import { type Bench, stored } from "./bench";
 import { answers, club, type Person, TEAM } from "./club";
 import type { Scene } from "./scene";
@@ -82,26 +82,6 @@ const swap = async (bench: Bench, one: string, two: string) => {
   await bench.submit({ one, two }, "Hollander");
 };
 
-/** The league lists everybody on the lines but Wu. */
-const leagueWithout = (missing: Person, players: Person[]) => (bench: Bench) =>
-  bench.inServer((_, sql) => {
-    sql.exec(
-      "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '1', '1', '1', 'test', 0)",
-      TEAM,
-    );
-    players.forEach((person, at) => {
-      sql.exec(
-        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '1', ?, 'test', 0)",
-        person,
-        `${at}`,
-      );
-      if (person !== missing)
-        sql.exec(
-          "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '1', '1', '1', ?, 0, 0)",
-          `${at}`,
-        );
-    });
-  });
 const withWu = PLACES.map(
   ([slot, person, ...rest]): Place => [
     slot,
@@ -158,6 +138,51 @@ export default [
       await open(b);
       await b.press(id("publish"), "Hollander");
       await swap(b, "l2w2", "l1w2");
+    }),
+  },
+  {
+    page: "03",
+    title: "Approve a sub",
+    ...stored(
+      lines(
+        withWu,
+        onTeam(...PLAYERS, "Goldberg", "Wu"),
+        leagueWithout("Wu", [...PLAYERS, "Wu"]),
+        (bench) =>
+          bench.inServer((_, sql) => {
+            sql.exec("UPDATE games SET season_ref = '1' WHERE id = ?", WED);
+          }),
+      ),
+      async (b) => {
+        await open(b);
+        await b.press(id("publish"), "Hollander");
+        await b.press(id("approve"), "Hollander");
+      },
+    ),
+  },
+  {
+    page: "03",
+    title: "One too many",
+    ...stored(
+      lines(PLACES, (bench) =>
+        bench.inServer((_, sql) => {
+          sql.exec(
+            "INSERT INTO team_game_settings (team_id, max_dressed, goalies, max_skaters) VALUES (?, 16, 1, 8)",
+            TEAM,
+          );
+        }),
+      ),
+      async (b) => {
+        await open(b);
+      },
+    ),
+  },
+  {
+    page: "03",
+    title: "Subs for a game",
+    ...stored(lines(), async (b) => {
+      await open(b);
+      await b.press(id("part"), "Hollander", ["subs"]);
     }),
   },
 ] satisfies Scene[];

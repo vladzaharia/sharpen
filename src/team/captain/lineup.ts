@@ -286,7 +286,6 @@ export function linesView(
     ? lineWords.closed(when(game))
     : over
       ? lineWords.tooMany(
-          game.team_name,
           over.limit + over.over,
           over.limit,
           weekdayOf(gameDateTime(game.starts_at, game.time_zone)),
@@ -752,16 +751,19 @@ const openApprove =
       .toArray()[0];
     const only = ids.length === 1 ? ids[0] : undefined;
     const day = `${weekdayOf(gameDateTime(game.starts_at, game.time_zone))}, ${monthDay(game.starts_at, nowSeconds(), game.time_zone)}`;
-    const scope = F.choose("scope", lineWords.approveFor, [
-      {
-        label: game.opponent ? `${day} vs ${game.opponent}` : day,
-        value: "game",
-        on: true,
-      },
-      ...(found?.season_ref
-        ? [{ label: lineWords.forSeason, value: "season" }]
-        : []),
-    ]);
+    // Discord takes no list of one: without a season the approval is for this game.
+    const scope = found?.season_ref
+      ? [
+          F.choose("scope", lineWords.approveFor, [
+            {
+              label: game.opponent ? `${day} vs ${game.opponent}` : day,
+              value: "game",
+              on: true,
+            },
+            { label: lineWords.forSeason, value: "season" },
+          ]),
+        ]
+      : [];
     const note = F.write("note", lineWords.note, {
       max: 60,
       hint: lineWords.noteHint,
@@ -771,7 +773,7 @@ const openApprove =
       ? form(
           gid(game.id, `approve-submit:${only}`),
           lineWords.approveTitle(who(only)),
-          [scope, note],
+          [...scope, note] as unknown as Parameters<typeof form>[2],
         )
       : form(gid(game.id, "approve-submit"), lineWords.approveAny, [
           F.select(
@@ -779,9 +781,9 @@ const openApprove =
             lineWords.player,
             ids.map((id, at) => ({ label: who(id), value: id, on: !at })),
           ),
-          scope,
+          ...scope,
           note,
-        ]);
+        ] as unknown as Parameters<typeof form>[2]);
   };
 
 const submitApprove = (noLines: NoLines) =>
@@ -794,7 +796,7 @@ const submitApprove = (noLines: NoLines) =>
       {
         gameId: game.id,
         personId,
-        scope: chosen(context, "scope"),
+        scope: chosen(context, "scope") || "game",
         note: (modalValue(context.i, "note")?.value ?? "").trim(),
       },
     );

@@ -37,7 +37,9 @@ export const waitlisted = (
   only(
     sentence({
       mark: "waitlist",
-      say: `${nets ? `${captainWords.netsFull(nets.max)}. ` : ""}You are ${nth(place)} on the waitlist for ${gameDay(game)}`,
+      say: nets
+        ? `${captainWords.netsFull(nets.max)}. You are ${nth(place)} on the waitlist`
+        : `You are ${nth(place)} on the waitlist for ${gameDay(game)}`,
       note: nets
         ? captainWords.haveNets(
             list(nets.names),

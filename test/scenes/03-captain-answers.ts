@@ -75,7 +75,7 @@ const unreachable = (bench: Bench) =>
  * A button that names a player takes the lower-case id an account has; the cast's ids are names.
  * It runs before anything else refers to the player.
  */
-const lowerId = (person: Person) => (bench: Bench) =>
+export const lowerId = (person: Person) => (bench: Bench) =>
   bench.inServer((_, sql) => {
     const low = person.toLowerCase();
     sql.exec(
@@ -108,6 +108,27 @@ const answerFor = async (bench: Bench, person: string) => {
   await bench.press(id("for"), "Hollander", [person]);
 };
 
+/** The league lists everybody named but one. */
+export const leagueWithout =
+  (missing: Person, players: Person[]) => (bench: Bench) =>
+    bench.inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '1', '1', '1', 'test', 0)",
+        TEAM,
+      );
+      players.forEach((person, at) => {
+        sql.exec(
+          "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '1', ?, 'test', 0)",
+          person,
+          `${at}`,
+        );
+        if (person !== missing)
+          sql.exec(
+            "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, first_seen, last_seen) VALUES ('khl', '1', '1', '1', ?, 0, 0)",
+            `${at}`,
+          );
+      });
+    });
 export default [
   {
     page: "03",
@@ -153,6 +174,23 @@ export default [
       ),
       async (b) => {
         // A suspended player is not in the list: the question comes from their own view's button.
+        await b.pressDirect(id("in:reed"), "Hollander");
+      },
+    ),
+  },
+  {
+    page: "03",
+    title: "Not on the league's roster",
+    ...stored(
+      club(
+        "2026-12-21T18:10",
+        lowerId("Reed"),
+        team,
+        fogHawks,
+        answered,
+        leagueWithout("reed" as Person, ["reed" as Person, "Hollander"]),
+      ),
+      async (b) => {
         await b.pressDirect(id("in:reed"), "Hollander");
       },
     ),
