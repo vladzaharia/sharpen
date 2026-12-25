@@ -127,7 +127,13 @@ export function TeamPane({
           }
         />
       ) : (
-        <LoadingRows what="the team" />
+        <>
+          {/* The sweaters' place, so that nothing below moves when they come. */}
+          <div className="office-team__sweaters">
+            <Sweater side="front" />
+          </div>
+          <LoadingRows what="the team" />
+        </>
       )}
     </OfficePane>
   );

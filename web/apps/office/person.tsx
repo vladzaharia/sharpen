@@ -988,7 +988,6 @@ export function PersonPane({
             />
             {part === "team" && (
               <>
-                {ranks.pending && <LoadingRows what="roles" rows={2} />}
                 {ranks.failed && (
                   <FailedRead
                     what="roles"
@@ -996,7 +995,12 @@ export function PersonPane({
                     retry={() => void ranks.failed?.refetch()}
                   />
                 )}
-                <PaneRows label="Team" rows={teamRows} />
+                {/* The rows wait for the roles, so that none moves under a hand. */}
+                {ranks.pending || (discord && person.read.isPending) ? (
+                  <LoadingRows what="roles" rows={teamRows.length || 2} />
+                ) : (
+                  <PaneRows label="Team" rows={teamRows} />
+                )}
               </>
             )}
             {part === "skates" && (
@@ -1175,7 +1179,10 @@ export function ProfilePane({
     >
       <PersonStyles />
       {read.isPending ? (
-        <LoadingRows what="the profile" />
+        <>
+          <PersonCard name="" number="" facts={[]} />
+          <LoadingRows what="the profile" />
+        </>
       ) : read.isError ? (
         <FailedRead
           what="the profile"

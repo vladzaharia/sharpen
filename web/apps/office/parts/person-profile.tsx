@@ -152,16 +152,16 @@ export function PersonCard({
 }) {
   return (
     <div className="office-person-pane__card">
-      {number && (
-        <Sweater
-          side="back"
-          colors={colors}
-          name={name}
-          number={number}
-          letter={letter}
-          label={`Jersey ${number}`}
-        />
-      )}
+      {/* Always drawn: without a number the back carries the name alone, and
+          the head keeps its height while the facts are read. */}
+      <Sweater
+        side="back"
+        colors={colors}
+        name={name}
+        number={number}
+        letter={letter}
+        label={number ? `Jersey ${number}` : "No number"}
+      />
       {facts.length > 0 && (
         <dl>
           {facts.map((fact) => (
