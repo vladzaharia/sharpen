@@ -7,6 +7,7 @@ export const suites = [
   "brand-kit-check",
   "apps-browser-check",
   "hone-browser-check",
+  "hone-views-check",
   "hosts-browser-check",
   "email-sign-in-browser-check",
   "sign-in-methods-browser-check",

@@ -307,15 +307,17 @@ export function NoFilm({
   );
 }
 
-/** How far the last player was moved, and the way back. */
-function Back({ text, back }: { text: string; back(): void }) {
+/** The way back after a move. */
+function Back({ back }: { back(): void }) {
   return (
-    <div className="hone-room__moved">
-      <p className="hone-room__live-who">{text}</p>
-      <button type="button" onClick={back}>
-        Put everybody back
-      </button>
-    </div>
+    <button
+      type="button"
+      className="hone-room__back"
+      aria-label="Put everybody back"
+      onClick={back}
+    >
+      Put back
+    </button>
   );
 }
 
@@ -783,7 +785,12 @@ export function Room({
           {pictures.over && (
             <div className="hone-room__over">
               {pictures.over}
-              {desk.wide && pictures.field && <Back {...pictures.field} />}
+              {desk.wide && pictures.field && (
+                <div className="hone-room__moved">
+                  <p className="hone-room__live-who">{pictures.field.text}</p>
+                  <Back back={pictures.field.back} />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -878,11 +885,13 @@ export function Room({
             <>
               <p
                 className="hone-room__word"
-                style={{ "--n": 12 } as React.CSSProperties}
+                style={
+                  { "--n": pictures.field.text.length } as React.CSSProperties
+                }
               >
-                Moved
+                {pictures.field.text}
               </p>
-              <Back {...pictures.field} />
+              <Back back={pictures.field.back} />
             </>
           ) : aside && mapped && way === "heat" ? (
             <div className="hone-rink__live" ref={setZone} />

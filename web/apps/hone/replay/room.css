@@ -82,7 +82,9 @@
     .hone-room__panel--live {
       container-type: inline-size;
     }
-    .hone-room__word:has(+ .hone-room__live-who:not(:empty)) {
+    .hone-room__word:has(
+      + :is(.hone-room__live-who:not(:empty), .hone-room__back)
+    ) {
       flex: none;
       font-size: min(var(--word), 56cqi / (0.36 * var(--n, 5)));
     }
@@ -580,6 +582,9 @@
       --under: 184px;
       --pic: calc(100dvh - 58px - 184px - 138px);
     }
+    .hone-room__over .hone-world:is(.hone-room:not([data-full]) *) {
+      --safe-x: var(--lean);
+    }
     .hone-room {
       display: grid;
       grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) calc(
@@ -932,6 +937,7 @@
   }
   .hone-room__over .hone-world {
     min-height: 0;
+    --safe-y: var(--r);
   }
   .hone-room__over .hone-world__all,
   .hone-room__over .hone-world__hidden,
@@ -944,6 +950,10 @@
   .hone-room__over:is(.hone-room[data-full] *) {
     bottom: var(--under);
     clip-path: none;
+  }
+  .hone-room__over .hone-world:is(.hone-room[data-full] *) {
+    --safe-x: 0px;
+    --safe-y: 0px;
   }
   .hone-room__over:is(.hone-room[data-full] *) .hone-world__all,
   .hone-room__over:is(.hone-room[data-full] *) .hone-world__hidden,
@@ -960,16 +970,20 @@
   }
   .hone-room__moved {
     display: flex;
-    flex: none;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
-    margin-left: auto;
+    align-items: center;
+    gap: 12px;
   }
   .hone-room__moved p {
     padding-bottom: 0;
   }
-  .hone-room__moved button {
+  /* The title after a move starts where an event's title does, however tall
+     the button beside it is. */
+  .hone-room__word:has(+ .hone-room__back),
+  .hone-room__back {
+    align-self: flex-start;
+  }
+  .hone-room__back {
+    flex: none;
     min-height: 44px;
     padding: 0 14px;
     border: 2px solid currentcolor;
@@ -977,10 +991,11 @@
     color: inherit;
     font: 800 var(--t-body) / 1 var(--heading);
     font-stretch: 82%;
+    white-space: nowrap;
     cursor: pointer;
   }
-  .hone-room__moved button:focus-visible {
-    outline: 3px solid var(--white);
+  .hone-room__back:focus-visible {
+    outline: 3px solid currentcolor;
     outline-offset: 2px;
   }
   .hone-room__pictures {
@@ -1070,6 +1085,15 @@
   @keyframes hone-room-picture {
     from {
       opacity: 0;
+    }
+  }
+  /* The row of views takes its height from the picture, so what is under the
+     title stays where it is without them, clear of the bar. */
+  @media (max-width: 47.99em) {
+    .hone-room:not([data-full])
+      .hone-room__view:has(.hone-room__pictures)
+      .hone-glass__stage {
+      height: calc(var(--pic) - 44px);
     }
   }
 }

@@ -24,7 +24,7 @@
     font-stretch: 82%;
   }
   .hone-world__number {
-    font-size: 24px;
+    font-size: 27px;
     text-anchor: middle;
   }
   .hone-world__teal {
@@ -166,6 +166,13 @@
   .hone-world__grab:focus-visible {
     outline: 3px solid var(--black);
     box-shadow: 0 0 0 6px var(--hone);
+  }
+  .hone-world__safe {
+    position: absolute;
+    top: var(--safe-y, 0);
+    right: var(--safe-x, 0);
+    visibility: hidden;
+    pointer-events: none;
   }
   .hone-world__said {
     position: absolute;

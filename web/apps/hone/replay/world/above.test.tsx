@@ -59,7 +59,8 @@ describe("the view from above", () => {
     const page = draw();
     expect(count(page, /data-s="/)).toBe(record.present(20).ids.length);
     expect(page).toContain(">18</text>");
-    expect(page).toMatch(/opacity="0.65">44</);
+    // Read, but not surely: still in full colour.
+    expect(page).toContain('fill="#0b1013">44</text>');
     // The official stands outside the part opened on: no button for him there.
     expect(count(page, /data-id="/)).toBe(record.present(20).ids.length - 1);
   });

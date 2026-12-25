@@ -257,10 +257,26 @@ export function place(
   sweater: number,
   stage: { w: number; h: number },
   taken: Box[],
-): Box {
+): Box;
+export function place(
+  at: XY,
+  size: { w: number; h: number },
+  sweater: number,
+  stage: { w: number; h: number },
+  taken: Box[],
+  hard: Box[],
+): Box | undefined;
+export function place(
+  at: XY,
+  size: { w: number; h: number },
+  sweater: number,
+  stage: { w: number; h: number },
+  taken: Box[],
+  hard: Box[] = [],
+): Box | undefined {
   const [x, y] = at;
   // Beside him first, then under and over, then a step further out.
-  const tries: XY[] = [1, 1.7, 2.5].flatMap((far): XY[] => {
+  const tries: XY[] = [1, 1.7, 2.5, 3.4].flatMap((far): XY[] => {
     const side = (sweater / 2 + 2) * far + size.w / 2;
     const down = (sweater / 2 + 2) * far + size.h / 2;
     return [
@@ -282,11 +298,12 @@ export function place(
       y: Math.min(stage.h - size.h, Math.max(0, y + dy - size.h / 2)),
       ...size,
     };
+    if (hard.some((other) => overlap(box, other) > 0)) continue;
     const cost = taken.reduce((sum, other) => sum + overlap(box, other), 0);
     if (cost < worst) [best, worst] = [box, cost];
     if (!cost) break;
   }
-  return best as Box;
+  return best;
 }
 
 /** Below this a number is drawn faint and said to be unsure. */

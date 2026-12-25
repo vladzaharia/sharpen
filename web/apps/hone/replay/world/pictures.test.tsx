@@ -10,7 +10,7 @@ import {
 } from "../../../../../src/team/coaching/record/form";
 import { openRecord } from "../../../../../src/team/coaching/record/judge";
 import madeUp from "../../../../../test/fixtures/record/made-up.json";
-import { movedBy, Switch } from "./pictures";
+import { movedBy, movedTitle, Switch } from "./pictures";
 
 const head = sentHead(madeUp.head as unknown as Head);
 const read = async () => {
@@ -76,5 +76,12 @@ describe("the three pictures of a replay", () => {
     if (!spot) throw new Error("Nobody to move.");
     const at = [spot.x + 3, spot.y + 4] as [number, number];
     expect(movedBy(record, 5, { id, at })).toBe(5);
+  });
+});
+
+describe("the title after a move", () => {
+  it("leads with the number, and never with how far alone", () => {
+    expect(movedTitle(44, 34)).toBe("44 moved 34 ft");
+    expect(movedTitle(null, 34)).toBe("Moved 34 ft");
   });
 });

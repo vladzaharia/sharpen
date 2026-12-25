@@ -26,6 +26,12 @@ function drawable() {
 }
 
 /** Feet a moved player stands from where the record has him. */
+/** The title after a move. */
+export const movedTitle = (number: number | null | undefined, far: number) =>
+  number === null || number === undefined
+    ? `Moved ${far} ft`
+    : `${number} moved ${far} ft`;
+
 export function movedBy(record: GameRecord, now: number, one: Moved) {
   const spot = record.show(one.id, now);
   if (spot)
@@ -174,7 +180,7 @@ export function usePictures({
     far === undefined
       ? undefined
       : {
-          text: number === null ? `by ${far} ft` : `${number}, by ${far} ft`,
+          text: movedTitle(number, far),
           back: () => place(undefined),
         };
 
