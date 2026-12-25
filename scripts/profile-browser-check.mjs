@@ -96,6 +96,7 @@ let unadded = [];
 let unadded2 = [];
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let sittingOut = [];
+let leagueChanges = [];
 let teamsManager = true;
 // Each staff destination marks exactly one place. The bottom bar of a phone lights only its
 // own places, so the whole list is what says where a person is.
@@ -904,7 +905,11 @@ try {
         });
       if (u.pathname === "/api/team/suspensions")
         return route.fulfill({
-          json: { suspended: sittingOut, guildId: "guild" },
+          json: {
+            suspended: sittingOut,
+            changes: leagueChanges,
+            guildId: "guild",
+          },
         });
       if (u.pathname === "/api/people/join-requests")
         return route.fulfill({ json: { requests: [], csrf: "fixture-csrf" } });
@@ -2413,6 +2418,17 @@ try {
         // Suspensions: its row says what waits and leads to the Suspensions page of the team.
         await back();
         const teamAddress = new URL(page.url());
+        leagueChanges = [
+          {
+            id: "r1",
+            teamId: team.id,
+            teamIds: [team.id],
+            team: "Ice Owls",
+            personId: "p4",
+            name: "Grace Liu",
+          },
+        ];
+        await page.reload();
         await teamRows
           .getByRole("link", { name: /^Suspensions.*(Appeal|league change)/ })
           .click();
@@ -2421,6 +2437,10 @@ try {
             url.pathname === "/suspensions" &&
             url.searchParams.get("team") === team.id,
         );
+        await page
+          .getByText("Grace Liu: league change", { exact: true })
+          .waitFor();
+        leagueChanges = [];
         const suspensions = (player) =>
           `${origin}/suspensions?guild=${guildId}&team=${team.id}&player=${player}`;
         // A link to a player who is not suspended yet opens that player all the same.
