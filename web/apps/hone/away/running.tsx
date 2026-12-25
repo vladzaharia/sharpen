@@ -88,6 +88,29 @@ export function useWorkoutClock(
   };
 }
 
+/** The main action is disabled while it saves, which drops the keyboard to the page. A press
+ * made from it gives the focus back to it, or to the action that has taken its place. */
+function useMainFocus(off: boolean, line: string | undefined) {
+  const field = useRef<HTMLDivElement>(null);
+  const held = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another exercise brings another button
+  useEffect(() => {
+    if (off || !held.current || document.activeElement !== document.body)
+      return;
+    field.current
+      ?.querySelector<HTMLButtonElement>(".hone-workout__main .button:enabled")
+      ?.focus({ preventScroll: true });
+  }, [off, line]);
+  return {
+    ref: field,
+    onClickCapture() {
+      held.current = !!document.activeElement?.matches(
+        ".hone-workout__main .button",
+      );
+    },
+  };
+}
+
 const CHANGE = 5;
 type Side = "one" | "change" | "two";
 /** A hold counted to a wall-clock end; with two sides there is a moment to change. */
@@ -194,6 +217,7 @@ export function RunningWorkout({
   const at = line ? sheet.lines.indexOf(line) : -1;
   const current = line?.sets.findIndex((s) => !s.order) ?? -1;
   const total = setCount(sheet);
+  const main = useMainFocus(off, line?.id);
   // On a wide screen the exercises run on sideways: the one that is on is in view.
   const strip = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -218,7 +242,7 @@ export function RunningWorkout({
       fact={fact}
       {...{ back, browse, busy }}
       field={
-        <div className="hone-workout__field">
+        <div className="hone-workout__field" {...main}>
           {line ? (
             <Exercise
               key={line.id}

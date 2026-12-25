@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Poster, toast } from "../../../../packages/ui/src";
 import {
   measure,
@@ -8,6 +8,7 @@ import {
   type Workout,
 } from "../../../../src/training/away/workout";
 import { useTop } from "../../../shell/stage";
+import { focusAfterDialog } from "../../../ui";
 import { FilmStyles } from "../film/styles";
 import type { Room } from "../workouts/model";
 import { Pic, Place } from "../workouts/parts";
@@ -39,6 +40,14 @@ export function Finished({
 }) {
   useTop("snow");
   const [kept, keep] = useState(false);
+  // The action that finished the workout is gone: the keyboard goes on to the next one.
+  const foot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (document.activeElement !== document.body) return;
+    return focusAfterDialog(
+      () => foot.current?.querySelector("button") ?? null,
+    );
+  }, []);
   const count = sheet.lines.flatMap((l) => l.sets).filter((s) => s.order);
   const minutes =
     seconds === undefined ? undefined : Math.max(1, Math.round(seconds / 60));
@@ -79,7 +88,7 @@ export function Finished({
                 );
               })}
             </ul>
-            <div className="hone-workout__foot">
+            <div ref={foot} className="hone-workout__foot">
               <Button variant="primary" size="big" wide onClick={done}>
                 <Check aria-hidden />
                 Done
