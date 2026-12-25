@@ -183,10 +183,16 @@ async function discordSays(env: Env, serverId: string) {
   }
 }
 
-type Work = DeletionHost & { state: Deletion; away(): boolean };
+type Work = DeletionHost & {
+  state: Deletion;
+  away(): boolean;
+  /** Still away, and the directory still lets the records go. */
+  may(): Promise<boolean>;
+};
 
 /** Lists each folder until it is empty. False when there is more than one turn's work. */
-async function clearTeamFilm({ storage, env, serverId, state, away }: Work) {
+async function clearTeamFilm(work: Work) {
+  const { storage, env, serverId, state, away, may } = work;
   let pages = 0;
   for (const team of teamIdsOf(storage.sql))
     for (const folder of FILM_FOLDERS) {
@@ -205,7 +211,7 @@ async function clearTeamFilm({ storage, env, serverId, state, away }: Work) {
           objects.some((object) => !object.key.startsWith(prefix))
         )
           throw new Error("Incomplete film cleanup");
-        if (pages++ >= FILM_PAGES || !away()) return false;
+        if (pages++ >= FILM_PAGES || !(await may())) return false;
         previous = first;
         await env.HONE_FILM.delete(objects.map((object) => object.key));
         state.files += objects.length;
@@ -346,6 +352,10 @@ export async function continueDeletion(host: DeletionHost): Promise<boolean> {
   if (since === undefined) return false;
   const state: Deletion = kept ?? { since, files: 0, next: 0 };
   const away = () => stillAway(kv, since);
+  const may = async () =>
+    away() &&
+    (await directory(env).platformDeletionAsk(serverId, since, false)) &&
+    away();
   /** Kept only while this departure is the current one. */
   const save = (change: Partial<Deletion>) => {
     Object.assign(state, change);
@@ -357,11 +367,7 @@ export async function continueDeletion(host: DeletionHost): Promise<boolean> {
   };
   try {
     // A server that is held or waits for a pass costs Discord no question.
-    if (
-      !away() ||
-      !(await directory(env).platformDeletionAsk(serverId, since, false))
-    )
-      return later();
+    if (!(await may())) return later();
     const answer = await discordSays(env, serverId);
     if (answer === "here") {
       if (kv.get("absent-since") === since) await host.returned();
@@ -383,14 +389,16 @@ export async function continueDeletion(host: DeletionHost): Promise<boolean> {
       throw new Error("The team records did not start");
     // Written down before anything goes.
     save({ step: state.step ?? STEPS[0], next: 0 });
-    while (state.step && state.step !== "store") {
-      const step = state.step;
-      const done = await RUN[step]({ ...host, state, away });
+    for (;;) {
+      const step = state.step ?? STEPS[0];
+      // An operator can hold it between two steps too.
+      if (!(await may())) return later();
+      if (step === "store") return true;
+      const done = await RUN[step]({ ...host, state, away, may });
       if (!away()) return later();
       if (!done) return later(100);
       save({ step: STEPS[STEPS.indexOf(step) + 1] });
     }
-    return true;
   } catch (error) {
     failed(state.step ?? "questions", error);
     return later();

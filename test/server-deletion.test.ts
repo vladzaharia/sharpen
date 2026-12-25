@@ -616,6 +616,65 @@ describe("the deletion", () => {
     expect(may({})).toBe(false);
   });
 
+  const hold = (reason: string | null) =>
+    directory().platformHoldDeletion({
+      guildId: left,
+      operatorId: operator,
+      reason,
+    });
+
+  it("stops at the next step when an operator holds it, and goes on when let go", async () => {
+    await server();
+    const pool = env.EQUIPMENT_POOLS.getByName(`private:${left}`);
+    const rings = () =>
+      runInDurableObject(
+        pool,
+        (_, { storage: { sql } }) =>
+          sql.exec("SELECT id FROM rings").toArray().length,
+      );
+    await runInDurableObject(pool, (_, { storage: { sql } }) => {
+      sql.exec(
+        "INSERT OR REPLACE INTO pool (id, owner, revision) VALUES (1, ?, 1)",
+        left,
+      );
+      sql.exec("INSERT OR IGNORE INTO members VALUES (?)", left);
+      sql.exec("INSERT INTO rings (id, enabled) VALUES ('half', 1)");
+    });
+    TEACHING_STORES.push(async () => {
+      await hold("A question");
+    });
+    await due();
+    await alarm();
+    expect((await read()).state?.step).toBe("logos");
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await alarm();
+    expect((await read()).state?.step).toBe("logos");
+    expect(await rings()).toBe(1);
+    await hold(null);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await alarm();
+    expect(await gone()).toBe(true);
+    expect(await rings()).toBe(0);
+  });
+
+  it("stops at the next page of film when an operator holds it", async () => {
+    await server();
+    await due();
+    const remove = env.HONE_FILM.delete.bind(env.HONE_FILM);
+    const spy = vi
+      .spyOn(env.HONE_FILM, "delete")
+      .mockImplementationOnce(async (keys) => {
+        await remove(keys);
+        await hold("A question");
+      });
+    await alarm();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect((await read()).state?.step).toBe("film");
+    expect(
+      await kept([...film(left, removedTeam), ...film(left, "team-now")]),
+    ).toBe(2 * FILM_FOLDERS.length - 1);
+  });
+
   it("stops the film jobs still at work", async () => {
     await server();
     await runInDurableObject(
