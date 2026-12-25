@@ -443,8 +443,6 @@ export type Verdict = {
   /** Whether the habit is the other club's. */
   scout: boolean;
   before?: { hits: number; seen: number; at: number };
-  /** Whether it moved our way, when there is a game before. */
-  better?: boolean;
 };
 
 /** Each cue of a played game beside the last game before it that shows it. */
@@ -467,19 +465,6 @@ export function verdicts(
           competitive(g) && g.seen && g.at < game.startsAt && g.id !== game.id,
       )
       .toSorted((a, b) => b.at - a.at)[0];
-    if (!before) return { finding, scout };
-    // Fewer is better for their habits, and for our own slips.
-    const down = scout || isRisk(finding.key);
-    const rate = (f: { hits: number; seen: number }) =>
-      down ? 1 - f.hits / f.seen : f.hits / f.seen;
-    return {
-      finding,
-      scout,
-      before,
-      // The same share as before is neither better nor a miss.
-      ...((rate(finding) !== rate(before) || rate(finding) === 1) && {
-        better: rate(finding) > rate(before) || rate(finding) === 1,
-      }),
-    };
+    return { finding, scout, ...(before && { before }) };
   });
 }

@@ -357,10 +357,11 @@ async function enter(t, options, traffic) {
       blocks.map((block) => block.getAttribute("data-job")),
     );
   if (options.starter && !staff) {
-    await drill
-      .getByRole("button", { name: "Start drill", exact: true })
-      .waitFor();
-    assert.deepEqual(jobs, ["drill"]);
+    // One step stands open, and the drills under it.
+    const step = hub.locator('[data-job="step"]');
+    await step.getByRole("button", { name: /\d min$/ }).waitFor();
+    await step.getByRole("button", { name: "Pick a step" }).waitFor();
+    assert.deepEqual(jobs, ["step", "drill"]);
     assert.equal(await button(page, "Reviews").count(), 0);
     assert.equal(await button(page, "Manage film").count(), 0);
     return;
@@ -497,7 +498,7 @@ async function enter(t, options, traffic) {
   if (options.archive) {
     assert.ok(jobs.includes("scrimmages"));
     assert.equal(jobs.includes("clips"), false);
-    assert.equal(jobs[0], "drill");
+    assert.equal(jobs[0], staff ? "drill" : "step");
   } else assert.equal(jobs[0], plus ? "clips" : "drill");
   if (plus && t.size[0] === "phone") {
     const lead = hub.locator("[data-job]").first();
@@ -505,6 +506,7 @@ async function enter(t, options, traffic) {
     const action = lead
       .locator(".hone-home__duo .button")
       .or(lead.getByRole("button", { name: "Play", exact: true }))
+      .or(lead.locator(".hl-step__go .button").first())
       .last();
     const box = await action.boundingBox();
     const bar = await page.locator(".shell-bar").boundingBox();

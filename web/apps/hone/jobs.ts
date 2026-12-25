@@ -1,6 +1,7 @@
 /** What stands on Hone's home, in rank. */
 export type HoneJob =
   | "clips"
+  | "step"
   | "drill"
   | "prep"
   | "plan"
@@ -14,6 +15,8 @@ export type Has = {
   plus: boolean;
   staff: boolean;
   clips: boolean;
+  /** One skill to work on, for a player. */
+  step: boolean;
   drill: boolean;
   next: boolean;
   plan: boolean;
@@ -29,6 +32,7 @@ export function honeJobs(has: Has): { id: HoneJob }[] {
   const order: [HoneJob, boolean][] = plus
     ? [
         ["clips", has.clips],
+        ["step", !staff && has.step],
         ["drill", has.drill],
         ["prep", has.next],
         ["plan", has.plan],

@@ -3152,7 +3152,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     ]);
     expect(
       (await choose(home, "Drills and my plan", me, "develop")).text,
-    ).toContain("Stops and starts");
+    ).toContain("Stay out of the crowd");
     const net = await choose(
       await drillsOf(home),
       "Coaching view",
@@ -3178,12 +3178,11 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       me,
       "develop",
     );
-    expect(plan.text).toContain("Finding center");
-    expect(plan.text).toContain("What to watch for");
+    expect(plan.text).toContain("Next step");
+    expect(plan.text).toContain("A good next step for goalies.");
     expect(plan.has("Upload goalie clip")).toBe(false);
-    const next = await choose(plan, "Skill to build", me, "g-short-side");
-    expect(next.text).toContain("Short-side seal");
-    expect(next.text).toContain("0 of 3 drills practiced");
+    const next = await choose(plan, "Pick a step", me, "g-short-side");
+    expect(next.text).toContain("Your pick");
     expect((await click(next.id("Open drill"))).text).toContain(
       summaries[55]?.title,
     );
@@ -3219,7 +3218,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
           "develop",
         )
       ).text,
-    ).toContain("Stops and starts");
+    ).toContain("Stay out of the crowd");
     expect(skater.has("Goalie sessions")).toBe(false);
   });
   // Each select is a self-contained journey. Open every entry through that
