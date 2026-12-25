@@ -65,10 +65,13 @@ function Who({ row, onOpen }: { row: Row; onOpen: () => void }) {
 }
 
 const crest = (row: Row) => (
-  <TeamCell
-    key="team"
-    teams={[{ id: row.teamId, name: row.team, logo_emoji_id: row.logoEmojiId }]}
-  />
+  <span key="team" className="office-discipline__team">
+    <TeamCell
+      teams={[
+        { id: row.teamId, name: row.team, logo_emoji_id: row.logoEmojiId },
+      ]}
+    />
+  </span>
 );
 
 /** Every suspension, whichever team it is on. A row opens the player's record at the side. */
