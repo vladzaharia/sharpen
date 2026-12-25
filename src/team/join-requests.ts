@@ -59,6 +59,16 @@ const openJoins = (sql: Sql) =>
         .toArray()
     : [];
 
+/** The open requests whose message in the team's thread was never planned. */
+export const joinsToPost = (sql: Sql) =>
+  installed(sql)
+    ? sql
+        .exec<JoinRow>(
+          "SELECT * FROM join_requests WHERE state = 'asked' AND NOT EXISTS (SELECT 1 FROM posts WHERE posts.id = 'join:' || join_requests.id)",
+        )
+        .toArray()
+    : [];
+
 const accountOf = (sql: Sql, personId: string) =>
   sql
     .exec<{ discord_id: string }>(
