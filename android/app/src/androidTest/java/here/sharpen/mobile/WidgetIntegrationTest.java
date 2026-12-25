@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.SystemClock;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -424,8 +425,10 @@ public class WidgetIntegrationTest {
                 assertFalse(all(role).contains("Short to start"));
                 assertTrue(all(role).replace('\n', ' ').contains("Check arrivals"));
                 View tiny = show(widget(WORKOUT, WidgetKind.NEXT, stale, 56, 56, WIDGET_CATEGORY_HOME_SCREEN));
-                assertEquals(2, text(tiny, R.id.widget_number).split("\n").length);
-                assertEquals("Check arrivals", text(tiny, R.id.widget_number).replace('\n', ' '));
+                assertEquals("Check arrivals", text(tiny, R.id.widget_number));
+                // Two words on two lines: on one the cut letters would be far wider than tall.
+                Drawable task = ((ImageView) tiny.findViewById(R.id.widget_number)).getDrawable();
+                assertTrue(task.getIntrinsicWidth() < 2 * task.getIntrinsicHeight());
             }
             for (WidgetKind kind : WidgetKind.values()) {
                 View hidden = show(widget(WORKOUT, kind, fresh, 368, 310, WIDGET_CATEGORY_KEYGUARD));

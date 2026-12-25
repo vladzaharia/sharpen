@@ -275,7 +275,9 @@ final class WidgetLayout {
         boolean footed = !large && !controls && !tiny && height >= 100 && !wide && look.bar() == null && look.foot() == null;
         List<Integer> signs = new ArrayList<>();
         boolean counted = look.bar() != null && look.bar().progress();
-        for (int i : tiny ? counted ? new int[]{4} : new int[0] : wide ? new int[]{0, 1, 4, 2, 3} : new int[]{4, 0, 1, 2, 3}) {
+        // One cell holds one short fact: an arrival count, or a note still readable at that width.
+        boolean noted = counted || !lines[4].isEmpty() && plain(lines[4], size, width - 2 * inset) >= 8;
+        for (int i : tiny ? noted ? new int[]{4} : new int[0] : wide ? new int[]{0, 1, 4, 2, 3} : new int[]{4, 0, 1, 2, 3}) {
             if (!lines[i].isEmpty() && !(footed && i == 0)) signs.add(i);
         }
         float shirtRoom = shirt != 0 && !look.mark() && wide ? side + 12 : 0, signRoom = wide
@@ -337,7 +339,13 @@ final class WidgetLayout {
         for (; kept >= 0; --kept) {
             // The signs stand on the paint, clear of the slope below them.
             float edge = tiny || height < 100 ? field : field - (width - inset - shirtRoom) * SLOPE;
-            if (kept > 0 && !tiny && top + kept * each > edge - 3) continue;
+            // Rows that reach the slope are closed up before a fact is given up.
+            if (kept > 0 && !tiny && top + kept * each - gap / 2 > edge - 3) {
+                top = Math.min(top, 10);
+                gap = Math.min(gap, 2);
+                each = size * 1.17f * scale + gap;
+                if (top + kept * each - gap / 2 > edge - 3) continue;
+            }
             float reach = shirt != 0 && !wide || look.mark() ? side : 0;
             float down = top + (reach > 0 ? side : kept * each);
             for (int i = 0; i < kept; ++i) reach = Math.max(reach, wides[signs.get(i)]);
