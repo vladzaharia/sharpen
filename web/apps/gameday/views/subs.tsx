@@ -328,7 +328,7 @@ function Person({
         </Foot>
       }
     >
-      <div className="layer-fill">
+      <div className="layer-fill rally-subs__fill">
         <div className="rally-subs__card" {...paintProps(look.hero)}>
           <p>
             Asked <b>{ordinal(sub.place)}</b>{" "}

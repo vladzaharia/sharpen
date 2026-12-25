@@ -38,6 +38,17 @@
     color: var(--paint-ink);
     container: rally-sub / size;
   }
+  /* The pane beside the page: the colour runs from under its head to both edges. */
+  @media (min-width: 68.75em) {
+    .rally-subs__fill {
+      margin: calc(-15px - 100cqi * var(--tan)) calc(var(--layer-end) * -1) 0
+        calc(var(--layer-start) * -1);
+    }
+    .rally-subs__card {
+      block-size: clamp(340px, 54dvh, 560px);
+      padding-block-start: calc(15px + 100cqi * var(--tan));
+    }
+  }
   .rally-subs__card > p {
     position: relative;
     z-index: 1;
