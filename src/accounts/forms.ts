@@ -6,6 +6,8 @@ import { publicUrl } from "../hosts";
 import { bodyText } from "../request-body";
 import { escapeHtml, shell } from "../web-routes";
 import { DEFAULT_TIMEZONE } from "../zones";
+import { type Emblem, sign } from "./art";
+import { breakLines } from "./pages";
 
 /** A day on a page about deleting an account, always with its year: read against 1970. */
 export const date = (ms: number) => dayLabel(ms / 1000, 0, DEFAULT_TIMEZONE);
@@ -17,9 +19,11 @@ export function page(
   title: string,
   actions: string,
   status = 200,
+  emblem: Emblem = { app: "auth" },
 ) {
   return shell({
     title,
+    stage: { step: "say", lines: breakLines(title), emblem },
     actions,
     status,
     customize: false,
@@ -32,8 +36,13 @@ export const again = (request: Request, route: string) =>
   page(
     request,
     "Check your sign-in",
-    link(publicUrl(route, new URL(request.url).origin), "Try again", "primary"),
+    link(
+      publicUrl(route, new URL(request.url).origin),
+      `${sign("refresh-cw", "")}Try again`,
+      "primary",
+    ),
     403,
+    { sign: "key-round" },
   );
 export const redirect = (to: string) =>
   new Response(null, { status: 303, headers: { Location: to } });

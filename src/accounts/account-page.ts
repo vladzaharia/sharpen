@@ -100,7 +100,7 @@ function own(
   actions: string,
   { status, theme, stage }: Look & { status?: number; stage?: Partial<Stage> },
 ) {
-  const { identity, guild, server } = person.account ?? {};
+  const { identity, server } = person.account ?? {};
   return shell({
     title: escapeHtml(heading),
     actions,
@@ -108,7 +108,6 @@ function own(
     theme,
     jerseyHint: server?.jersey,
     origin,
-    guild,
     server,
     identity,
     customize: false,
@@ -414,9 +413,8 @@ export const reportSignInPage = (origin: string, look: Look) =>
     title: "Sign in to report",
     actions: button(
       publicUrl(`/signin?next=${encodeURIComponent(REPORT_ABUSE)}`, origin),
-      "Account",
+      "Sign in",
       "primary",
-      "key-round",
     ),
     status: 403,
     origin,

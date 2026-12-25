@@ -751,9 +751,7 @@
   background: #000;
   color: #f3f7f8;
 }
-/* One line there: what went wrong takes the place of where it went. */
-.auth-poster:has([aria-invalid="true"], [aria-describedby="sign-in-error"])
-  > .auth-said,
+/* Where it went stays above the code; what went wrong stands under it. */
 .auth-poster:not(
     :has([aria-invalid="true"], [aria-describedby="sign-in-error"])
   )

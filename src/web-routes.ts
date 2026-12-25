@@ -1,3 +1,4 @@
+import { accountUrl } from "./accounts/account-page.ts";
 import { CODE_SLOTS, type Emblem, type Piece, sign } from "./accounts/art.ts";
 import { SIGN_IN_WAIT_SECONDS } from "./accounts/lifetimes.ts";
 import {
@@ -14,9 +15,12 @@ import {
 } from "./accounts/pages.ts";
 import {
   ADD,
+  BACK_TO_ACCOUNT,
   CLOSE,
+  CLOSE_AND_RETRY,
   CODE_EXPIRED,
   CODE_LABEL,
+  CODE_SENT_AGAIN,
   CODE_SENT_TO,
   CODE_WRONG,
   CONTINUE,
@@ -33,9 +37,12 @@ import {
   LINK_WITH_DISCORD,
   linkContinueTitle,
   linkEmailTitle,
+  linkFailedScene,
+  linkInAccount,
   linkProviderTitle,
   nextTry,
   OPEN_WHERE_ASKED,
+  OUT_OF_DATE_SCENE,
   oldScene,
   PAGE_OUT_OF_DATE,
   PASSWORD_LABEL,
@@ -43,19 +50,19 @@ import {
   PROVIDER_TAKEN,
   providerNotLinked,
   RELOAD,
-  SCAN_STICKER,
   SCENES,
   SEND_AGAIN,
+  SEND_CODE,
   SIGN_IN,
+  SIGN_IN_AGAIN,
+  SIGN_IN_AGAIN_SCENE,
   SIGN_IN_HERE,
   SIGN_IN_OR,
-  SKATE_LABEL,
   UNKNOWN_EMAIL_HEADING,
   USE_ANOTHER_EMAIL,
   USE_ANOTHER_WAY,
 } from "./copy.ts";
 import { productHead } from "./core/app-head.ts";
-import { interfaceMark } from "./core/app-icons.ts";
 import {
   APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
@@ -76,15 +83,7 @@ import {
   nativeClient,
   nativeUpdateHref,
 } from "./core/native-client.ts";
-import {
-  chooseJersey,
-  entryApp,
-  plateName,
-  SWEATER,
-  type SweaterProps,
-  sweaterFor,
-  sweaterStyle,
-} from "./core/sweater.ts";
+import { chooseJersey, entryApp, plateName } from "./core/sweater.ts";
 import {
   type Appearance,
   readWorn,
@@ -181,29 +180,14 @@ const entryServer = (server: ServerBrand | undefined, crest = false) => {
         : "";
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
-type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
-function sweaterFace(art: ReturnType<typeof sweaterFor>) {
-  const detail =
-    art.side === "front"
-      ? `<image href="${art.mark}" x="160" y="219" width="128" height="128"/>`
-      : `<text x="224" y="193" clip-path="url(#cut)"${art.width ? ` textLength="${art.width}"` : ""} lengthAdjust="spacingAndGlyphs">${escapeHtml(art.label)}</text>${art.digits.map(({ x, href }) => `<use href="${href}" x="${x}" y="218"/>`).join("")}`;
-  return `<g class="sweater-${art.side}"><use href="${SWEATER}#${art.side}"/>
-    <g class="sweater-stitches">${detail}</g></g>`;
-}
-/** The older frame's sweater on its hanger. */
-function sweater(props: SweaterProps) {
-  const art = sweaterFor(props);
-  return `<div class="sweater-rack"><svg class="sweater" data-kit="${art.kit}" viewBox="0 0 448 480" aria-hidden="true">
-    <defs>
-      <clipPath id="cut"><use href="${SWEATER}#fabric"/></clipPath>
-    </defs>
-    <use href="${SWEATER}#body"/>
-    <use class="sweater-body" href="${SWEATER}#fabric"/>
-    <g clip-path="url(#cut)"><use href="${SWEATER}#panels"/></g>
-    ${sweaterFace(art)}
-  </svg></div>`;
-}
-
+type AccessError =
+  | "expired"
+  | "cancelled"
+  | "discord"
+  | "setup"
+  | "missing"
+  /** Apple or Google answered a link with an error. */
+  | "link";
 // Bind the one generated stylesheet to this response. No arbitrary inline
 // styles or scripts, and no team data in stylesheet URLs or shared caches.
 export const accessStyleNonce = new WeakMap<Response, string>();
@@ -216,7 +200,6 @@ export function shell({
   title,
   actions,
   status = 200,
-  heading = `<h1>${title}</h1>`,
   origin,
   server,
   theme: shown = "app",
@@ -229,12 +212,14 @@ export function shell({
   customize = true,
   stage,
   person,
-  ...art
-}: SweaterProps & {
+  identity,
+}: {
+  /** The app whose colours the page wears. */
+  app?: Parameters<typeof pageLook>[0];
+  identity?: PlayerIdentity;
   title: string;
   actions: string;
   status?: number;
-  heading?: string;
   origin?: string;
   server?: ServerBrand;
   theme?: Shown;
@@ -244,8 +229,7 @@ export function shell({
   /** Where Cancel leads without scripts, when this page's own address is not the way back. */
   themeBack?: string;
   customize?: boolean;
-  /** The "one thing on a page" face; without it the older wardrobe frame. */
-  stage?: Stage;
+  stage: Stage;
   /** Whose page this is: their number leads to their account, and their club is named under ours. */
   person?: { name: string; number?: string; club?: string };
   brand?: "auth" | "launcher";
@@ -253,7 +237,7 @@ export function shell({
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
   // A step that went wrong keeps the header it had.
   const settings = customize && (status === 200 || themeAction !== undefined);
-  const hint = art.identity?.jersey ?? jerseyHint;
+  const hint = identity?.jersey ?? jerseyHint;
   const jersey = chooseJersey(hint);
   const team = jersey
     ? { color: jersey.primary, jerseyColors: jerseyColors(hint?.jerseyColors) }
@@ -263,13 +247,12 @@ export function shell({
   const scheme = attributes["data-scheme"];
   // A handoff that stays on this origin lands on a page without the transition
   // opt-in, and Chrome then throws on the page being left.
-  const steps =
-    stage && !(onward && origin && new URL(onward, origin).origin === origin);
-  const logo = interfaceMark(brand, theme, team);
+  const steps = !(
+    onward &&
+    origin &&
+    new URL(onward, origin).origin === origin
+  );
   const nonce = jersey ? crypto.randomUUID() : undefined;
-  const kit = Object.entries(sweaterStyle(jersey) ?? {})
-    .map(([key, value]) => `${key}:${value}`)
-    .join(";");
   // A theme is tried on before it is kept.
   const worn = [
     ...new Set<Theme>(
@@ -277,11 +260,11 @@ export function shell({
     ),
   ];
   const style = nonce
-    ? `<style nonce="${nonce}">.access-surface .sweater{${kit}}.auth{--shackle:var(--auth-mark)}
+    ? `<style nonce="${nonce}">.auth{--shackle:var(--auth-mark)}
     @media screen and (forced-colors:none) {
       ${worn.map((mode) => `:root[data-app][data-theme="${mode}"]{${themeCss(app, mode, team)};${mode === "team-light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}`).join("")}
       ${settings && jersey ? `.me-theme{--team:${jersey.secondary};--team-cloth:${jersey.primary}}` : ""}
-      ${stage && jersey ? `:root[data-theme="app"] .auth{${clubCloth(jersey)}}` : ""}
+      ${jersey ? `:root[data-theme="app"] .auth{${clubCloth(jersey)}}` : ""}
     }</style>`
     : "";
   const tabs = productHead(
@@ -290,27 +273,14 @@ export function shell({
       ? !!origin && hostMode(new URL(origin).hostname) !== "single"
       : undefined,
   );
-  const name =
-    brand === "auth" && !stage
-      ? 'Sharpen <span class="entry-auth">Auth</span>'
-      : "Sharpen";
-  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}">${stage ? stageLock : `<img src="${logo}" alt="" width="30" height="30">`}<span>${name}${person?.club ? `<small>${escapeHtml(person.club)}</small>` : ""}</span></a>${stage ? "" : entryServer(server)}${settings ? (onward ? waitingThemeButton : themeButton) : ""}${person ? ownPlate(person, site("/signin")) : ""}</header>`;
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}">${stageLock}<span>Sharpen${person?.club ? `<small>${escapeHtml(person.club)}</small>` : ""}</span></a>${settings ? (onward ? waitingThemeButton : themeButton) : ""}${person ? ownPlate(person, site("/signin")) : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   const skip = `<a class="skip-link" href="#main">Skip to content</a>`;
-  const body = stage
-    ? `<body class="access-page auth-page">${skip}
+  const body = `<body class="access-page auth-page">${skip}
     <div class="auth">${header}
       <main id="main" tabindex="-1">${stageMarkup(stage, person ? "" : entryServer(server, true))}
         <div class="auth-panel" data-step="${stage.step}">${actions}${settings ? themePicker(theme, themeAction, themeBack) : ""}${settings || person ? SAID : ""}</div></main>
       ${footer}
-    </div>`
-    : `<body class="access-page">${skip}
-    <div class="access-surface">
-      <div class="wardrobe">${header}${sweater({ app, ...art, jersey })}</div>
-      <div class="entry-content">
-        <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
-        ${footer}
-      </div>
     </div>`;
   const response = new Response(
     `<!doctype html><html lang="en" ${Object.entries(attributes)
@@ -325,8 +295,8 @@ export function shell({
     ${tabs}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/access.css">${themeLink(attributes["data-worn"])}${steps ? '<link rel="stylesheet" href="/entry/steps.css">' : ""}${style}${stage && !onward ? `<script defer src="/entry/sign-in.js"></script>${person || settings ? '<script defer src="/entry/theme.js"></script>' : ""}${person ? '<script defer src="/entry/account.js"></script>' : ""}` : ""}</head>
-    ${body}${settings && !stage ? themePicker(theme, themeAction, themeBack) : ""}</body></html>`,
+    <link rel="stylesheet" href="/access.css">${themeLink(attributes["data-worn"])}${steps ? '<link rel="stylesheet" href="/entry/steps.css">' : ""}${style}${!onward ? `<script defer src="/entry/sign-in.js"></script>${person || settings ? '<script defer src="/entry/theme.js"></script>' : ""}${person ? '<script defer src="/entry/account.js"></script>' : ""}` : ""}</head>
+    ${body}</body></html>`,
     {
       status,
       headers: {
@@ -481,6 +451,8 @@ export type SignInStep =
   | {
       kind: "code";
       address: string;
+      /** Asked for once more, whoever the address belongs to. */
+      again?: boolean;
       request: string;
       /** "limited" is a refused Send again: the field is not at fault. */
       error?: "wrong" | "limited";
@@ -557,19 +529,14 @@ function emailForm(
         <input id="sign-in-email" type="email" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="go"${step.typed ? ` value="${escapeHtml(step.typed.slice(0, 254))}"` : ""}${failed ? ' autofocus aria-describedby="sign-in-error"' : ""}${step.error === "invalid" ? ' aria-invalid="true"' : ""} required>
         ${field ? error("sign-in-error") : ""}
       </div>`,
-    CONTINUE,
+    step.error === "expired" ? SEND_CODE : CONTINUE,
     hidden("step", "email"),
     "secondary",
   );
 }
 
 /** What the stage says at each step. The code's field stands on it, under the words. */
-function stepStage(
-  app: ReturnType<typeof entryApp>,
-  step: SignInStep,
-  /** Signing in from a skate sticker. */
-  sticker = false,
-): Stage {
+function stepStage(app: ReturnType<typeof entryApp>, step: SignInStep): Stage {
   const emblem = { app: app ?? "auth" } as const;
   if (step.kind === "password")
     return {
@@ -583,14 +550,7 @@ function stepStage(
       step: "code",
       lines: ["Enter", "your code"],
       emblem,
-      below: `<div class="auth-code"${step.code ? ` data-wrong="${escapeHtml(step.code)}"` : ""}><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 \\-]{8,20}" maxlength="20" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error"' : ""}${step.error === "wrong" ? ' aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error && (step.error === "wrong" ? CODE_WRONG : EMAIL_LIMITED))}${addressLine(step.address, CODE_SENT_TO)}`,
-    };
-  if (sticker)
-    return {
-      step: "signin",
-      lines: SKATE_LABEL.split(" "),
-      emblem,
-      below: `<p class="auth-why">${SCAN_STICKER}</p>`,
+      below: `${addressLine(step.address, step.again ? CODE_SENT_AGAIN : CODE_SENT_TO)}<div class="auth-code"${step.code ? ` data-wrong="${escapeHtml(step.code)}"` : ""}><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 \\-]{8,20}" maxlength="20" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error"' : ""}${step.error === "wrong" ? ' aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error && (step.error === "wrong" ? CODE_WRONG : EMAIL_LIMITED))}`,
     };
   return {
     step: "signin",
@@ -647,12 +607,7 @@ export function signInPage(
   env?: Env,
 ) {
   const app = entryApp(next);
-  const sticker = step.kind === "email" && /^\/s\//i.test(next);
-  const title = sticker
-    ? SKATE_LABEL
-    : app
-      ? `Sign in to ${APP_NAMES[app]}`
-      : "Sign in";
+  const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
   // After an unsuccessful POST the destination came from the form body.
   const posted =
     step.kind !== "email" || step.error
@@ -698,7 +653,7 @@ export function signInPage(
           : step.error
             ? 400
             : 200,
-    stage: stepStage(app, step, sticker),
+    stage: stepStage(app, step),
     server,
     actions: signInActions(next, origin, step, userAgent, sheet, env),
     themeAction: posted,
@@ -715,8 +670,8 @@ const joined = (
   seam: "open" | "torn" | "sewn" = "open",
 ): Emblem => ({ from, to, seam });
 /** Back to every way to sign in. */
-const anotherWay = (next: string, origin: string) =>
-  `<a class="button button--secondary" href="${escapeHtml(publicUrl(`/signin?next=${encodeURIComponent(next)}`, origin))}">${USE_ANOTHER_WAY}</a>`;
+const anotherWay = (next: string, origin?: string) =>
+  `<a class="button button--secondary" href="${escapeHtml(origin ? publicUrl(`/signin?next=${encodeURIComponent(next)}`, origin) : `/signin?next=${encodeURIComponent(next)}`)}">${USE_ANOTHER_WAY}</a>`;
 
 /** The pages a mailed link opens on the auth host. Nothing here loads from another origin or sends a referrer. */
 export type EmailLinkPage =
@@ -724,6 +679,8 @@ export type EmailLinkPage =
   | { kind: "in-app" }
   | { kind: "elsewhere"; next: string }
   | { kind: "expired" }
+  /** A link step of the account that can no longer be taken. */
+  | { kind: "sign-in-again" }
   | { kind: "not-linked" }
   /** A step the server no longer takes. An app's sheet has nowhere to go on to. */
   | {
@@ -732,6 +689,8 @@ export type EmailLinkPage =
       next?: string;
       email?: string;
       sheet?: boolean;
+      /** Ends an app's sheet, while its sign-in is still the one that waits. */
+      close?: string;
     };
 export function emailLinkPage(
   page: EmailLinkPage,
@@ -763,6 +722,11 @@ export function emailLinkPage(
       lines: ["This link", "has expired"],
       emblem: "clock",
     },
+    "sign-in-again": {
+      heading: SIGN_IN_AGAIN,
+      lines: ["Sign in", "again"],
+      emblem: { sign: "key-round" },
+    },
     "not-linked": {
       heading: UNKNOWN_EMAIL_HEADING,
       lines: UNKNOWN_EMAIL_LINES,
@@ -775,7 +739,16 @@ export function emailLinkPage(
     },
   }[page.kind] as { heading: string; lines: string[]; emblem: Emblem };
   const signIn = publicUrl("/signin", origin);
-  if (page.kind === "expired" || page.kind === "out-of-date") {
+  if (
+    page.kind === "expired" ||
+    page.kind === "sign-in-again" ||
+    page.kind === "out-of-date"
+  ) {
+    const words = {
+      expired: SCENES.expired,
+      "sign-in-again": SIGN_IN_AGAIN_SCENE,
+      "out-of-date": OUT_OF_DATE_SCENE,
+    }[page.kind];
     const next = page.kind === "out-of-date" ? page.next : undefined;
     const again = (label: string) =>
       sceneLink(
@@ -785,23 +758,33 @@ export function emailLinkPage(
         ),
         label,
       );
-    // An app's sheet has nowhere to go on to.
+    // An app's sheet has nowhere to go on to, and goes back to the app.
     const acts =
-      page.kind === "expired"
-        ? again(SCENES.expired.action)
+      page.kind !== "out-of-date"
+        ? again(words.action)
         : page.sheet
-          ? ""
+          ? page.close
+            ? sceneLink(page.close, CLOSE)
+            : ""
           : page.email
             ? // The typed address goes along, so one press asks for its code.
-              `<form method="post" action="${escapeHtml(signIn)}"><input type="hidden" name="next" value="${escapeHtml(page.next ?? DEFAULT_RETURN)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(page.email)}"><button type="submit" class="er__btn">${CONTINUE}</button></form>${moreActs(`<bdi>${escapeHtml(page.email)}</bdi>`)}`
+              `<form method="post" action="${escapeHtml(signIn)}"><input type="hidden" name="next" value="${escapeHtml(page.next ?? DEFAULT_RETURN)}"><input type="hidden" name="step" value="email"><input type="hidden" name="email" value="${escapeHtml(page.email)}"><button type="submit" class="er__btn">${CONTINUE}</button></form>`
             : again(RELOAD);
     return scenePage({
-      title: page.kind === "expired" ? heading : PAGE_OUT_OF_DATE,
+      title: heading,
       ...appearance,
-      status: page.kind === "expired" ? 400 : page.status,
+      status: page.kind === "out-of-date" ? page.status : 400,
       brand: "auth",
       scene: "expired",
-      words: SCENES.expired,
+      words,
+      line:
+        page.kind !== "out-of-date"
+          ? undefined
+          : page.sheet
+            ? page.close
+              ? undefined
+              : CLOSE_AND_RETRY
+            : page.email,
       acts,
     });
   }
@@ -815,7 +798,7 @@ export function emailLinkPage(
         : page.kind === "in-app"
           ? again(SIGN_IN_HERE)
           : page.kind === "not-linked"
-            ? `<p class="auth-why">${OPEN_WHERE_ASKED}</p>`
+            ? `<p class="auth-why">${OPEN_WHERE_ASKED}</p>${again(USE_ANOTHER_WAY)}`
             : "";
   return shell({
     title: heading,
@@ -877,7 +860,7 @@ export function unknownProviderPage(
     },
     themeAction: publicUrl("/signin", origin),
     actions: sheet
-      ? `<p class="me-why">Sign in with Discord, then link ${escapeHtml(label)} in Account.</p>${methodAction(DISCORD_METHOD, next, undefined, sheet)}<a class="button button--secondary" href="${escapeHtml(publicUrl(`/signin?next=${encodeURIComponent(next)}&sheet=${encodeURIComponent(sheet)}`, origin))}">${USE_ANOTHER_WAY}</a>`
+      ? `<p class="me-why">${escapeHtml(linkInAccount(label))}</p>${methodAction(DISCORD_METHOD, next, undefined, sheet)}<a class="button button--secondary" href="${escapeHtml(publicUrl(`/signin?next=${encodeURIComponent(next)}&sheet=${encodeURIComponent(sheet)}`, origin))}">${USE_ANOTHER_WAY}</a>`
       : `<a class="${DISCORD_METHOD.button.className}" href="${escapeHtml(authAction(interactive, origin))}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</a>${anotherWay(next, origin)}`,
     origin,
   });
@@ -982,7 +965,7 @@ export function linkNoticePage(
         "sewn",
       ),
     },
-    actions: `<a class="button button--primary" href="${escapeHtml(at.close ?? loginReturnUrl(next, origin))}">${at.close ? CLOSE : CONTINUE}</a>`,
+    actions: `<a class="button button--primary" href="${escapeHtml(at.close ?? accountUrl(origin))}">${at.close ? CLOSE : BACK_TO_ACCOUNT}</a>`,
     origin,
   });
 }
@@ -1038,7 +1021,7 @@ export function errorPage(origin?: string, appearance?: Appearance) {
     acts:
       sceneLink("", SCENES.down.action) +
       moreActs(
-        `<a href="${escapeHtml(origin ? publicUrl("/", origin) : "/")}">Home</a>`,
+        `<a href="${escapeHtml(origin ? publicUrl("/", origin) : "/")}">${SCENES.missing.action}</a>`,
       ),
   });
 }
@@ -1058,15 +1041,20 @@ export function accessError(
     kind === "missing" &&
     origin !== undefined &&
     hostRole(new URL(origin).hostname) === "docs";
-  if (kind === "missing" || kind === "expired")
+  if (kind === "missing" || kind === "expired" || kind === "link") {
+    const words = {
+      missing: SCENES.missing,
+      expired: SIGN_IN_AGAIN_SCENE,
+      link: linkFailedScene(method.label),
+    }[kind];
     return scenePage({
-      title: kind === "missing" ? "Page not found" : "Sign in again",
+      title: kind === "missing" ? "Page not found" : words.title.join(" "),
       ...appearance,
       status,
       brand: kind === "missing" ? errorBrand(origin) : "auth",
       app: entryApp(next),
-      scene: kind,
-      words: SCENES[kind],
+      scene: kind === "missing" ? "missing" : "expired",
+      words,
       acts:
         (kind === "missing"
           ? // Somebody lost among the guides goes back to them first.
@@ -1076,11 +1064,18 @@ export function accessError(
                 origin ? publicUrl("/", origin) : "/",
                 SCENES.missing.action,
               )
-          : // The pages' Discord button: Discord's own mark and colour.
-            sceneLink(
-              login(next),
-              `${DISCORD_METHOD.button.mark}Sign in with Discord`,
-              " er__btn--discord",
+          : sceneLink(
+              kind === "link"
+                ? origin
+                  ? accountUrl(origin)
+                  : "/signin"
+                : origin
+                  ? publicUrl(
+                      `/signin?next=${encodeURIComponent(next)}`,
+                      origin,
+                    )
+                  : `/signin?next=${encodeURIComponent(next)}`,
+              words.action,
             )) +
         moreActs(
           (docs
@@ -1088,6 +1083,7 @@ export function accessError(
             : "") + signOutForm(signOutToken),
         ),
     });
+  }
   const title = {
     cancelled: `${method.label} sign-in cancelled`,
     discord: `${method.label} sign-in failed`,
@@ -1122,7 +1118,10 @@ export function accessError(
               kind === "cancelled" ? "open" : "torn",
             ),
           },
-    actions: action + signOutAct(signOutToken),
+    actions:
+      action +
+      (kind === "setup" ? "" : anotherWay(next, origin)) +
+      signOutAct(signOutToken),
     origin,
   });
 }
@@ -1136,7 +1135,7 @@ const BARE = {
     href: "/",
   },
   signout: {
-    lines: ["Couldn’t sign", "you out"],
+    lines: ["Couldn’t", "sign out"],
     emblem: { sign: "logout" },
     way: "Try again",
     icon: "refresh-cw",
@@ -1202,7 +1201,7 @@ export function barePage(
       ...appearance,
       status,
       scene: "expired",
-      words: SCENES.expired,
+      words: OUT_OF_DATE_SCENE,
       acts: sceneLink(publicUrl("/", origin), RELOAD),
     });
   const { lines, emblem, way, icon, href } = BARE[kind];

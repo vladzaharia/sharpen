@@ -394,7 +394,6 @@ export const RULEBOOK_NAMES: Record<BookId, string> = {
 };
 /** What a skate sticker says to somebody who is not there to sharpen. */
 export const SKATE_LABEL = "Skate label";
-export const SCAN_STICKER = "Sharpeners scan this sticker.";
 export const SCAN_STICKER_OTHER = "Not yours. Sharpeners scan it.";
 /** The Sharpening switch: the refusal while it is off, and the one it answers while a session runs. */
 export const SHARPENING_OFF = `${MODULE_NAMES.sharpening} is off`;
@@ -1926,6 +1925,8 @@ export const codeSentTo = (address: string) =>
   `${CODE_SENT_BEFORE}${address}${CODE_SENT_AFTER}`;
 /** Before the address on the sign-in page itself. */
 export const CODE_SENT_TO = "Sent to";
+/** The same line after Send again, for every address alike. */
+export const CODE_SENT_AGAIN = "New code sent to";
 /** The word between the sign-in buttons and the email field. */
 export const SIGN_IN_OR = "or";
 export const USE_ANOTHER_EMAIL = "Use another email";
@@ -1958,6 +1959,12 @@ export const SIGN_IN = "Sign in";
 export const SIGN_IN_AGAIN = "Sign in again";
 export const PAGE_OUT_OF_DATE = "This page is out of date";
 export const RELOAD = "Reload";
+export const BACK_TO_ACCOUNT = "Back to account";
+/** An app's sheet that has nothing left to finish. */
+export const CLOSE_AND_RETRY = "Close this and sign in again in the app.";
+/** In an app's sheet an unknown Apple or Google account cannot be linked on the spot. */
+export const linkInAccount = (label: string) =>
+  `Sign in with Discord, then link ${label} in Account.`;
 export const SIGN_IN_HERE = "Sign in here";
 export const CONTINUE = "Continue";
 export const EMAIL_TAKEN = "This email is on another account";
@@ -2122,6 +2129,17 @@ export const SCENES: Record<Exclude<SceneName, "old">, SceneWords> = {
     press: "Sound the horn",
   },
 };
+/** The horn's other pages: nothing expired there, so each says what happened. */
+const horn = (first: string, second: string, action: string): SceneWords => ({
+  title: [first, second],
+  line: "",
+  action,
+  press: SCENES.expired.press,
+});
+export const SIGN_IN_AGAIN_SCENE = horn("Sign in", "again", SIGN_IN);
+export const OUT_OF_DATE_SCENE = horn("This page is", "out of date", RELOAD);
+export const linkFailedScene = (label: string) =>
+  horn("Couldn’t", `link ${label}`, BACK_TO_ACCOUNT);
 // A part of a page that the server did not answer, on its card.
 export const PART_DOWN: SceneWords = {
   ...SCENES.broke,

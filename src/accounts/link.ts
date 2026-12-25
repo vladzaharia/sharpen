@@ -83,7 +83,11 @@ const noStore = (response: Response) => {
 const expired = (request: Request, clear = false) => {
   const url = new URL(request.url);
   const response = noStore(
-    emailLinkPage({ kind: "expired" }, url.origin, readAppearance(request)),
+    emailLinkPage(
+      { kind: "sign-in-again" },
+      url.origin,
+      readAppearance(request),
+    ),
   );
   if (clear) response.headers.append("Set-Cookie", LINK_CLEAR);
   return response;
@@ -539,8 +543,10 @@ export async function linkedRoute(
         { method: link?.method === "email" ? undefined : link?.method },
       ),
     );
-  if (error === "access_denied")
-    return refuse(await accessPage(request, env, "cancelled", 400, next));
+  if (error && (link?.method === "apple" || link?.method === "google"))
+    return refuse(
+      await accessPage(request, env, "link", 400, next, link.method),
+    );
   if (error || !session || session.audience || session.method !== "discord")
     return refuse(await accessPage(request, env, "expired", 400, next));
   return onward(env, session, next);
