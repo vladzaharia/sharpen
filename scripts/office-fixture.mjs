@@ -1039,8 +1039,25 @@ export const gameDetail = (id) => {
               "1st period 5:12 Jane Doe (Sam Roe)",
               "Overtime 2:01 Sam Roe",
             ],
+            goalRows: [
+              {
+                period: 1,
+                time: "05:12",
+                scorer: "Jane Doe",
+                numeral: "9",
+                assists: ["Sam Roe"],
+              },
+              {
+                period: null,
+                overtime: true,
+                time: "02:01",
+                scorer: "Sam Roe",
+                numeral: "31",
+                assists: [],
+              },
+            ],
           }
-        : { mvp: null, goals: [] }),
+        : { mvp: null, goals: [], goalRows: [] }),
     },
     changes: [],
     posts: [

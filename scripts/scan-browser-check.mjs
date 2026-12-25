@@ -174,7 +174,7 @@ try {
   await controls.getByRole("link", { name: /^Hollows/ }).waitFor();
   await controls.getByRole("link", { name: "Labels", exact: true }).waitFor();
   assert.equal(
-    await controls.getByRole("link", { name: "Server settings" }).count(),
+    await controls.getByRole("link", { name: "Settings", exact: true }).count(),
     0,
   );
   await page.keyboard.press("Escape");

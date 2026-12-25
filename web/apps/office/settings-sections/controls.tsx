@@ -1,13 +1,17 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import {
   Button,
   Checkbox,
+  Empty,
+  Field,
   Fieldset,
   Segmented,
 } from "../../../../packages/ui/src";
 import { KIND_NAMES, WEEKDAY_NAMES } from "../../../../src/copy";
-import { CHOICES, type ControlProps } from "../../../settings/fields";
+import { DEFAULT_TIMEZONE, zoneLabel } from "../../../../src/zones";
+import { CHOICES, type ControlProps, ZONES } from "../../../settings/fields";
+import { Task } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import css from "./extra.css?url";
 import { rinkCount } from "./reads";
@@ -225,9 +229,86 @@ function Answers({
 }
 
 /** The controls of this page's own settings; nothing for every other one. */
+/** The zone as a row that opens a searched list, as Setup asks it. */
+function Zone({ label, draft, onChange, disabled, error }: ControlProps) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const id = useId();
+  const value = String(draft ?? "") || DEFAULT_TIMEZONE;
+  const wanted = query.trim().toLocaleLowerCase();
+  const shown = ZONES.filter((zone) =>
+    zone.name.toLocaleLowerCase().includes(wanted),
+  );
+  const close = () => {
+    setOpen(false);
+    setQuery("");
+  };
+  return (
+    <>
+      <button
+        type="button"
+        className="office-form__choose"
+        aria-haspopup="dialog"
+        aria-label={label}
+        aria-describedby={`${id}-value${error ? ` ${id}-error` : ""}`}
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
+        <span id={`${id}-value`}>{zoneLabel(value)}</span>
+        <ChevronRight aria-hidden />
+      </button>
+      {error && (
+        <p className="field-error" id={`${id}-error`}>
+          {error}
+        </p>
+      )}
+      {open && !disabled && (
+        <Task title={label} onClose={close}>
+          <Field label="Find a time zone">
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </Field>
+          {shown.length ? (
+            <div className="setting-choices">
+              {shown.map((zone) => (
+                <label className="check-row" key={zone.id}>
+                  <input
+                    type="radio"
+                    name={id}
+                    value={zone.id}
+                    checked={zone.id === value}
+                    onChange={() => onChange(zone.id)}
+                    // Arrow keys also click a radio, with no detail; only a press closes.
+                    onClick={(event) => event.detail && close()}
+                    onKeyDown={(event) => event.key === "Enter" && close()}
+                  />
+                  <span>{zone.name}</span>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <Empty
+              action={
+                <Button onClick={() => setQuery("")}>Clear search</Button>
+              }
+            >
+              No matches.
+            </Empty>
+          )}
+        </Task>
+      )}
+    </>
+  );
+}
+
 export function sectionControl(props: ControlProps) {
   const { field, draft } = props;
   switch (field.id) {
+    case "timeZone":
+      return <Zone {...props} />;
     case "follow":
       return <Follow {...props} />;
     case "groups":

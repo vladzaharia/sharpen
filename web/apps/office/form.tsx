@@ -298,7 +298,6 @@ export function SettingsForm({
       {picture && <BesideStyles />}
       <Lost diffs={lost} />
       {before}
-      {drawn && !drawn.last && <Beside {...drawn} />}
       {!editable && !data.access.administrator && (
         <p className="office-settings__locked office-form__locked">
           <Lock aria-hidden />
@@ -377,7 +376,7 @@ export function SettingsForm({
                     row={row}
                     error={
                       (seen.has(id) && problems.get(id)) ||
-                      (refused === id ? failure?.message : undefined)
+                      (refused === id && !stale ? failure?.message : undefined)
                     }
                     onBlur={() =>
                       problems.has(id) &&
@@ -412,13 +411,14 @@ export function SettingsForm({
         )}
       </Form>
       {children}
-      {drawn?.last && <Beside {...drawn} />}
+      {drawn && <Beside {...drawn} />}
       {(dirty || busy) && (
         <SaveBar
           diffs={diffs}
           form={formId}
           busy={busy}
           stale={!!stale}
+          counts={section.id === "ice-times"}
           failure={busy || stale ? undefined : failure}
           reset={edited}
           refresh={refresh}
