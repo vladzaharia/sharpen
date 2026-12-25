@@ -1015,13 +1015,13 @@
 @keyframes grind-spark {
   from {
     translate: 0 0;
-    rotate: 0deg;
+    rotate: none;
     scale: 0.2 1;
     opacity: 0;
   }
   4% {
     translate: 0 0;
-    rotate: 0deg;
+    rotate: none;
     scale: 0.5 1;
     opacity: 1;
   }
@@ -1033,7 +1033,7 @@
   }
   to {
     translate: var(--fall);
-    rotate: calc(var(--turn) - 40deg);
+    rotate: var(--rest);
     scale: 1;
     opacity: 0;
   }

@@ -62,6 +62,7 @@ const Sparks = ({ hollow }: { hollow: string }) => (
             "--fly": `${-30 - ((i * 31) % 90)}px ${-60 - ((i * 43) % 120)}px`,
             "--fall": `${-70 - ((i * 31) % 110)}px ${-10 - ((i * 23) % 40)}px`,
             "--turn": `${-20 - i * 5}deg`,
+            "--rest": `${-60 - i * 5}deg`,
           } as CSSProperties
         }
       />

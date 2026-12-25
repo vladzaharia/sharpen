@@ -220,7 +220,7 @@
   }
   /* On the bench and in the sheet. */
   /* As tall as the line it replaces, so nothing under it moves. */
-  .grind-short {
+  .grind-pair__short {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 12px;
@@ -234,21 +234,21 @@
     color: var(--ground);
     font-weight: 750;
   }
-  .grind-short:not(:has(button)) {
+  .grind-pair__short:not(:has(button)) {
     justify-content: center;
     padding-inline-end: 12px;
   }
-  .grind-short p {
+  .grind-pair__short p {
     margin: 0;
   }
-  .grind-short button {
+  .grind-pair__short button {
     min-block-size: 40px;
     border: 2px solid var(--ground);
     background: transparent;
     color: var(--ground);
   }
   /* With the air under it, as tall as the bar and the line it replaces. */
-  .grind-pair .grind-short {
+  .grind-pair .grind-pair__short {
     margin-block-end: 16px;
   }
 
