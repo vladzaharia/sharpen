@@ -113,7 +113,7 @@ describe("what a refusal says, and its way on", () => {
     for (const kind of ["session", "signout"] as const)
       expect(
         await barePage(kind, 503, ORIGIN, undefined, {
-          theme: { theme: "holidays", scheme: "dark" },
+          theme: { theme: "holidays", scheme: "dark", tell: false },
         }).text(),
       ).toContain('data-theme="holidays"');
   });
