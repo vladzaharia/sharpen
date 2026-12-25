@@ -16,6 +16,7 @@ import {
   captainDayWakes,
   sweepCaptainDay,
 } from "./captain-day";
+import { BENCH_POST, benchPost, benchWakes, planBench } from "./captain-ticket";
 import { deliverReserved, reservedWake } from "./coaching/jobs";
 import { scoutResponse } from "./coaching/scout";
 import {
@@ -124,6 +125,7 @@ export const teamModule: Module = {
     "game-week": gameWeek,
     "league-alert": leagueAlert,
     ...ALERT_POSTS,
+    [BENCH_POST]: benchPost,
     [JOIN_POST]: joinPost,
   },
   wake: (core) => {
@@ -144,6 +146,7 @@ export const teamModule: Module = {
       () => autoPublishWakes(core, Math.floor(Date.now() / 1000)),
       () => askWakes(core, Math.floor(Date.now() / 1000)),
       () => captainDayWakes(core, Math.floor(Date.now() / 1000)),
+      () => benchWakes(core, Math.floor(Date.now() / 1000)),
       () => gamedayWake(core.storage.sql),
       () => eveningWake(core, Math.floor(Date.now() / 1000)),
       () => reservedWake(core.storage.sql),
@@ -234,6 +237,7 @@ export const teamModule: Module = {
     });
     await runModuleStep(core.storage, "team", "tick:captain-day", async () => {
       sweepCaptainDay(core, Math.floor(Date.now() / 1000));
+      planBench(core, Math.floor(Date.now() / 1000));
     });
     await runModuleStep(core.storage, "team", "tick:offer-edits", () =>
       (async () => {

@@ -49,6 +49,7 @@ import type {
 } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import { answerCounts, lastGoalieOut } from "./availability";
+import { benchChannel } from "./captain-ticket";
 import {
   type CardGame,
   calledOffStatus,
@@ -2321,6 +2322,8 @@ function pending(core: Core, now: number): Map<string, Work> {
   for (const game of upcoming(core, now))
     if (
       game.status === "scheduled" &&
+      // The Captains channel has the game's ticket instead.
+      !benchChannel(core) &&
       game.starts_at > now &&
       sql
         .exec("SELECT 1 FROM posts WHERE id = ?", cardPostId(game.id))
