@@ -246,9 +246,27 @@
       display: none;
     }
   }
-  /* The title keeps its line on a phone; the button's whole name is still read out. */
+  /* A column that stands says the team in words, beside its crest. */
+  .ui-data-table__extra .office-person__team > span > span:last-child {
+    position: static;
+    overflow: visible;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+  /* The title keeps its line, on a phone and beside a side; the button's whole name is still read out. */
   @media (width < 30rem) {
     .office-discipline__more {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  @media (30rem <= width < 80rem) {
+    .office-discipline__more[data-beside] {
       position: absolute;
       inline-size: 1px;
       block-size: 1px;

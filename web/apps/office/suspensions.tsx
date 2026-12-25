@@ -124,7 +124,14 @@ export function SuspensionsPage() {
     >
       <Plus aria-hidden />
       <span>
-        Suspend<span className="office-discipline__more"> a player</span>
+        Suspend
+        <span
+          className="office-discipline__more"
+          data-beside={beside || undefined}
+        >
+          {" "}
+          a player
+        </span>
       </span>
     </Button>
   );

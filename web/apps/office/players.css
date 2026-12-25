@@ -123,6 +123,12 @@
   .office-players__table td {
     vertical-align: middle;
   }
+  /* Beside the menu of a small desktop, the name keeps its line before the numbers. */
+  @container office-players (40rem < inline-size <= 56rem) {
+    .office-players__table :is(th, td).ui-data-table__extra {
+      display: none;
+    }
+  }
   .office-players__plate {
     display: inline-flex;
     align-items: center;
