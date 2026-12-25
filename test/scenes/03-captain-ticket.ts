@@ -22,7 +22,7 @@ const seed = async (bench: Bench) => {
 const ticket = (bench: Bench) =>
   bench.out
     .filter((out: Out) =>
-      JSON.stringify(out.message).includes("vs Fog Hawks: "),
+      /things? open|nothing open/.test(JSON.stringify(out.message)),
     )
     .slice(-1);
 

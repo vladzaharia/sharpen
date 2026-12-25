@@ -195,7 +195,7 @@ export function benchMessage(core: Core, game: Game): Message {
       [
         withoutEmoji({
           type: 2,
-          style: 2,
+          style: 1,
           label: ACTIONS.list[0],
           custom_id: `tm:game:${game.id}:manage`,
         }),

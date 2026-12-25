@@ -37,13 +37,12 @@ const listed = async (bench: Bench) => {
 };
 /** The newest list, whoever it is for; `sent` leaves out an older one brought up to date. */
 const last = (bench: Bench, sent: boolean) =>
-  [...bench.out]
-    .reverse()
-    .find(
-      (out) =>
-        !(sent && out.edited) &&
-        JSON.stringify(out.message).includes("### Ice"),
-    ) as Out;
+  [...bench.out].reverse().find(
+    (out) =>
+      !(sent && out.edited) &&
+      // A player's reminder ("1 game to answer") is not a Captain's list.
+      /### Ice(?![^"]*(to answer|skate ))/.test(JSON.stringify(out.message)),
+  ) as Out;
 const scene = (
   title: string,
   act: (bench: Bench) => Promise<unknown>,
