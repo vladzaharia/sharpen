@@ -97,7 +97,9 @@ const parts = {
         mark,
       );
     const tone = (word) =>
-      list.getByText(word, { exact: true }).getAttribute("data-tone");
+      list
+        .getByText(word, { exact: true })
+        .evaluate((mark) => mark.closest("[data-tone]")?.dataset.tone ?? null);
     assert.equal(await tone("Post failed"), "danger");
     assert.equal(await tone("League change"), "warning");
     assert.equal(await tone("Cancelled"), "quiet");

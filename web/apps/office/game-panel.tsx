@@ -280,14 +280,14 @@ function Game({
       ),
     );
   }, [part]);
-  // The list beside it turns to the half that holds the game, once: its switch stays the reader's.
+  // The list beside a past game turns to Played, once: its switch stays the reader's.
   const turned = useRef<string>(undefined);
   const past = now > data.ends_at;
   useEffect(() => {
     if (turned.current === data.id) return;
     turned.current = data.id;
-    if (past !== (search.range === "past"))
-      change({ range: past ? "past" : undefined, page: undefined }, true);
+    if (past && search.range !== "past")
+      change({ range: "past", page: undefined }, true);
   }, [data.id, past, search.range, change]);
   const back = () => change({ part: undefined, line: undefined }, true);
   // Called off or played while its form is open: the form stays and says why.

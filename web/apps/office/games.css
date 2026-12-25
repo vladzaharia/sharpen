@@ -32,7 +32,7 @@
     margin-block-end: 10px;
   }
   .office-games__filters > :has(> input, input[type="search"]) {
-    flex: 1 1 140px;
+    flex: 1 0 176px;
     min-inline-size: 0;
     margin: 0;
   }
@@ -93,6 +93,40 @@
       /* Room for the ring of the first and the last. */
       margin-inline: -4px;
       padding: 4px;
+    }
+  }
+  /* Beside an open game the search is its sign until it is used, so the row stays one line. */
+  @media (min-width: 1100px) {
+    @container office-games (inline-size <= 620px) {
+      .office-games__filters {
+        flex-direction: row;
+        align-items: center;
+      }
+      .office-games__filters > :has(> input, input[type="search"]) {
+        flex: 0 0 44px;
+        overflow: hidden;
+      }
+      .office-games__filters
+        > :has(> input, input[type="search"]):is(
+          :focus-within,
+          :has(input:not(:placeholder-shown))
+        ) {
+        flex-basis: 176px;
+      }
+      .office-games__filters
+        > :has(input[type="search"]):not(:focus-within)
+        input:placeholder-shown {
+        color: transparent;
+        cursor: pointer;
+      }
+      .office-games__filters
+        > :has(input[type="search"]):not(:focus-within)
+        input::placeholder {
+        color: transparent;
+      }
+      .office-games__when {
+        flex-wrap: nowrap;
+      }
     }
   }
 
