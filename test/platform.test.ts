@@ -683,6 +683,9 @@ describe("a paused server", () => {
     logoRelease: "gives back a place this server already held",
     submitTour: "one person's tour state",
     leagueResponse: "data the server holds for the league feed",
+    joinView:
+      "read; creates only the asker's own empty profile and ends run-out requests",
+    joinRequests: "read; ends run-out requests",
   };
   /** Gated, but a pause is a quiet no-op rather than an error. */
   const QUIET: Record<string, string> = {

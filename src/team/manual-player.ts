@@ -104,16 +104,18 @@ export function addManualPlayer(
 }
 
 /** Whether the player was added by hand to this team and has no Discord account: the only players Remove from team takes off. */
-export const removable = (sql: Sql, teamId: string, personId: string) =>
-  sql
-    .exec(
-      `SELECT 1 FROM team_players JOIN people ON people.id = team_players.person_id
-       WHERE team_players.team_id = ? AND team_players.person_id = ? AND people.merged_into IS NULL AND people.origin = 'manual'
-         AND NOT EXISTS (SELECT 1 FROM profiles WHERE profiles.person_id = people.id)`,
+export const removable = (sql: Sql, teamId: string, personId: string) => {
+  const row = sql
+    .exec<{ by_hand: number }>(
+      `SELECT people.origin = 'manual' AND NOT EXISTS (SELECT 1 FROM profiles WHERE profiles.person_id = people.id) AS by_hand
+       FROM team_players JOIN people ON people.id = team_players.person_id
+       WHERE team_players.team_id = ? AND team_players.person_id = ? AND people.merged_into IS NULL`,
       teamId,
       personId,
     )
-    .toArray().length > 0;
+    .toArray()[0];
+  return !!row && (row.by_hand === 1 || joinedByRequest(sql, teamId, personId));
+};
 
 /**
  * Takes a player added by hand off a team: the place on the team and that team's Skater or Goalie answer, in one

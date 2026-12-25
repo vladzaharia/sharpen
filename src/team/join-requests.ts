@@ -232,7 +232,7 @@ export function askToJoin(
   settleJoins(sql, now);
   const holdsRole = sql
     .exec<{ role_id: string }>(
-      "SELECT role_id FROM team_roles JOIN teams ON teams.id = team_id WHERE archived_at IS NULL",
+      "SELECT team_roles.role_id AS role_id FROM team_roles JOIN teams ON teams.id = team_roles.team_id WHERE archived_at IS NULL",
     )
     .toArray()
     .some((row) => discordRoles.includes(row.role_id));

@@ -318,6 +318,7 @@ const INTERACTIONS: Record<string, Owner> = {
     "tm:me",
     "tm:dm",
     "tm:sub",
+    "tm:join",
   ]),
   ...owned("offers", ["tm:offer"]),
   ...owned("sharpening", [
@@ -563,6 +564,10 @@ const CALLS: Record<string, Owner> = {
     "honeLifecycle",
     "dismissAnnouncement",
     "peopleBlocks",
+    "joinView",
+    "joinAction",
+    "joinRequests",
+    "joinAnswer",
     "submitGameday",
     "gamedayToday",
     "gamedayGame",
@@ -619,6 +624,7 @@ const POSTS: Record<string, Owner> = {
     "ca-alert",
     "ca-moved",
     "ca-status",
+    "join-ask",
   ]),
 };
 
