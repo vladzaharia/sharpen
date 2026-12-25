@@ -67,7 +67,7 @@
     text-decoration-thickness: 2px;
     text-underline-offset: 3px;
   }
-  .rally-roster__mark[data-mark="contact"] {
+  .rally-roster__mark:not([data-mark="suspended"]) {
     text-decoration-style: dotted;
   }
 

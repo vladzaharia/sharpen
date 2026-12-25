@@ -31,10 +31,11 @@ export const positionWords = (player: Pick<GamedayPlayer, "positions">) =>
 
 /** What keeps a player from a game or from a message: each is said. */
 export const marksOf = (
-  player: Pick<GamedayPlayer, "suspended" | "hasContact">,
+  player: Pick<GamedayPlayer, "suspended" | "hasContact" | "known">,
 ) => [
   ...(player.suspended ? (["suspended"] as const) : []),
   ...(player.hasContact ? [] : (["contact"] as const)),
+  ...(player.known.missing ? [player.known.missing] : []),
 ];
 
 /** "Centers 2, Wings 5": who has not answered is counted by the total alone. */
