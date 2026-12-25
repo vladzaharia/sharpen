@@ -144,6 +144,7 @@ export function TeamPane({
         />
       ) : (
         <>
+          <Styles href={css} />
           {/* The sweaters' place, so that nothing below moves when they come. */}
           <div className="office-pane__card office-team__card">
             <div className="office-team__sweaters">
