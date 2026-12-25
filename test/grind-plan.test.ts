@@ -166,7 +166,7 @@ describe("a pasted schedule", () => {
       [1, "Winter skills"],
     ]);
     expect(bad.map((x) => [x.line, x.error])).toEqual([
-      [3, "Needs date, time, name and slots"],
+      [3, "Use date | time | name | slots"],
       [4, "Slots go from 1 to 20"],
       [5, "No such date"],
       [6, "No such time"],

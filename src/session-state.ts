@@ -45,6 +45,11 @@ export function workOpen(
 ): boolean {
   return !session.cancelled && now < workEndsAt(session);
 }
+/** How many sessions are still to come or running. The page, its chip and the menu say this one. */
+export const sessionsAhead = (
+  sessions: readonly Parameters<typeof workOpen>[0][],
+  now: number,
+) => sessions.filter((session) => workOpen(session, now)).length;
 type Settled = { completed_at?: number | null };
 /** A session can be cancelled while it takes work, unless every pair on it is settled: that one is over. */
 export function cancellable(

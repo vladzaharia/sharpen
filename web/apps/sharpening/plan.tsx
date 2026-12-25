@@ -98,7 +98,9 @@ import {
   type ScheduleInput,
   schedulePlan,
 } from "./schedule-model";
+import { ChannelField, WhenFields } from "./session-fields";
 import { split12 } from "./session-panes";
+import { Shelf } from "./session-parts";
 import sessions from "./sessions.css?url";
 import { Count, StockPlace, Unread } from "./stock-parts";
 
@@ -426,6 +428,16 @@ function PlanForm({
     count >= 1 && count <= settings.maxSlots ? count : settings.maxSlots;
   const minutes = settings.slotMinutes;
 
+  const shelf = (
+    <Shelf slots={slots}>
+      {(slot) =>
+        start && minutes
+          ? split12(clock(start + slot * minutes * 60, zone)).hour12
+          : slot + 1
+      }
+    </Shelf>
+  );
+
   const big: [string, string] = importing
     ? [
         lines?.good.length ? counted(lines.good.length, "session") : "Paste it",
@@ -463,6 +475,7 @@ function PlanForm({
           title="Discard changes?"
           tone="danger"
           confirm="Discard"
+          cancel="Keep editing"
           onConfirm={question.proceed}
           onClose={question.reset}
         />
@@ -498,14 +511,7 @@ function PlanForm({
                 {big[0]}
                 {big[1] && <small>{big[1]}</small>}
               </p>
-              {!importing && (
-                <Rack
-                  places={slots}
-                  start={start}
-                  minutes={minutes}
-                  zone={zone}
-                />
-              )}
+              {!importing && shelf}
             </div>
           )
         }
@@ -528,7 +534,7 @@ function PlanForm({
             {importing && lines ? (
               <>
                 <div className="grind-plan__paste">
-                  <Field label="One session a line: date, time, name, slots">
+                  <Field label="date | time | name | slots">
                     <textarea
                       ref={paste}
                       name="schedule"
@@ -604,23 +610,13 @@ function PlanForm({
                     className="grind-plan__two"
                     data-tour={quiet ? "office-schedule-date" : undefined}
                   >
-                    <DateField
-                      label="Day"
-                      name="date"
-                      value={input.date}
-                      onValueChange={pick}
-                      error={problem("date")}
-                      disabled={busy}
-                    />
-                    <DateField
-                      label={`Time ${zoneLabel(zone, dated ? input.date : undefined)}`}
-                      name="time"
-                      type="time"
-                      value={input.time}
-                      onValueChange={(time) => update({ time })}
+                    <WhenFields
                       date={input.date}
-                      timeZone={zone}
-                      error={problem("time")}
+                      time={input.time}
+                      zone={zone}
+                      onDate={pick}
+                      onTime={(time) => update({ time })}
+                      errors={{ date: problem("date"), time: problem("time") }}
                       disabled={busy}
                     />
                   </div>
@@ -713,16 +709,7 @@ function PlanForm({
                       now={now}
                       close={settings.bookingCloseMinutes}
                       sessions={data.sessions}
-                      rack={
-                        quiet && (
-                          <Rack
-                            places={slots}
-                            start={start}
-                            minutes={minutes}
-                            zone={zone}
-                          />
-                        )
-                      }
+                      rack={quiet && shelf}
                     />
                   )}
                 </div>
@@ -773,39 +760,6 @@ function PlanForm({
   );
 }
 
-/** The session's slots on their shelf, at their times once it has a start. */
-function Rack({
-  places,
-  start,
-  minutes,
-  zone,
-}: {
-  places: number;
-  start?: number;
-  minutes?: number;
-  zone: string;
-}) {
-  return (
-    <ol
-      className="grind-sessions__rack grind-plan__rack"
-      aria-hidden="true"
-      style={{ "--places": places } as CSSProperties}
-    >
-      {Array.from({ length: places }, (_, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its number
-        <li key={index} data-open>
-          <i />
-          <time>
-            {start && minutes
-              ? split12(clock(start + index * minutes * 60, zone)).hour12
-              : index + 1}
-          </time>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 /** "18:00" as "6:00 PM". */
 const clockOf = (time: string) => {
   const [hour = 0, minute = 0] = time.split(":").map(Number);
@@ -843,22 +797,13 @@ function Post({
   return (
     <div className="grind-plan__post" data-tour="grind-announcement">
       <div data-tour={tour ? "office-schedule-channel" : undefined}>
-        <Field label="Channel" error={problem("channelId")}>
-          <Options
-            name="channelId"
-            value={input.channelId}
-            onChange={(event) =>
-              update({ channelId: event.currentTarget.value })
-            }
-            options={[
-              ...(input.channelId
-                ? []
-                : [{ id: "", name: "Choose a channel" }]),
-              ...channels.map((item) => ({ ...item, name: `#${item.name}` })),
-            ]}
-            disabled={busy}
-          />
-        </Field>
+        <ChannelField
+          value={input.channelId}
+          channels={channels}
+          onChange={(channelId) => update({ channelId })}
+          error={problem("channelId")}
+          disabled={busy}
+        />
       </div>
       <div data-tour={tour ? "office-schedule-post" : undefined}>
         <Field
@@ -1354,9 +1299,7 @@ function Lines({
     <>
       {bad.length > 0 && (
         <section>
-          <h2>
-            To fix <small>{bad.length}</small>
-          </h2>
+          <h2>To fix</h2>
           <ul className="grind-plan__bad">
             {bad.map((item) => (
               <li key={item.line}>
@@ -1388,7 +1331,7 @@ function Lines({
         </section>
       )}
       <section>
-        <h2>Sessions {good.length > 0 && <small>{good.length}</small>}</h2>
+        <h2>Sessions</h2>
         {good.length ? (
           <ul className="grind-plan__list">
             {good.map((date) => (

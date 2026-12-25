@@ -406,6 +406,7 @@ import {
   reservationArrival,
   sessionLifecycle,
   sessionStatus,
+  sessionsAhead,
   WORK_GRACE_SECONDS,
   workEndsAt,
   workOpen,
@@ -5211,7 +5212,7 @@ export class Workshop extends DurableObject<Env> {
             left: Math.max(0, ring.cycle_capacity - ring.cycles_used),
           }
         : null,
-      ahead: sessions.filter((s) => s.startsAt > now).length,
+      ahead: sessionsAhead(sessions, now),
     };
   }
 

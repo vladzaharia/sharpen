@@ -10,12 +10,7 @@ import {
   Timer,
 } from "lucide-react";
 import { type ChangeEvent, useState } from "react";
-import {
-  Clock,
-  ConfirmDialog,
-  DateField,
-  Facts,
-} from "../../../packages/ui/src";
+import { Clock, ConfirmDialog, Facts } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
 import { counted, OPEN_IN_DISCORD } from "../../../src/copy";
@@ -31,11 +26,11 @@ import {
 } from "../../../src/session-state";
 import type { Dashboard } from "../../client";
 import { grindPaths, routePaths } from "../../routes";
-import { zoneLabel } from "../../team/format";
 import { Button, Field, Form, Notice, Options } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
 import { PageSheet, PageTools } from "../page-actions";
 import { cancels, dayName, sharpened } from "./session-facts";
+import { ChannelField, WhenFields } from "./session-fields";
 import { Rack } from "./session-parts";
 import {
   PostIssue,
@@ -43,7 +38,7 @@ import {
   type Session,
   type SessionChange,
 } from "./session-status";
-import { Pane, Refusal } from "./stock-parts";
+import { Count, Pane, Refusal } from "./stock-parts";
 
 type Common = { data: Dashboard; zone: string; now: number; busy: boolean };
 
@@ -55,22 +50,23 @@ export const messageLink = (session: Session) =>
 export function OpenSession({
   session,
   now,
-  children,
+  quiet,
 }: {
   session: Session;
   now: number;
-  children?: string;
+  /** Something else on the page comes first. */
+  quiet?: boolean;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const live = workOpen(session, now);
   return (
     <Link
-      className={buttonClass({ variant: "primary" })}
+      className={buttonClass({ variant: quiet ? "secondary" : "primary" })}
       to={live ? routePaths.scan : grindPaths.history}
       search={scopedSearch(search, guild, { event: session.id })}
     >
-      {children ?? (live ? "Open session" : "Results")}
+      {live ? "Go to bench" : "Results"}
     </Link>
   );
 }
@@ -112,15 +108,17 @@ export function DetailsPane({
       busy={busy}
       footer={
         <>
+          {!session.cancelled && (
+            <OpenSession session={session} now={now} quiet={failed} />
+          )}
           {failed && (
-            <Button disabled={busy} onClick={() => onRepost(session)}>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => onRepost(session)}
+            >
               Repost
             </Button>
-          )}
-          {!session.cancelled && (
-            <OpenSession session={session} now={now}>
-              {workOpen(session, now) ? "Go to bench" : undefined}
-            </OpenSession>
           )}
         </>
       }
@@ -148,7 +146,7 @@ export function DetailsPane({
             )}
           </p>
         </div>
-        <Rack session={session} zone={zone} plate={36} />
+        <Rack session={session} zone={zone} />
         <Facts
           items={[
             {
@@ -294,7 +292,7 @@ export function EditPane({
   const few = Boolean(draft.slots) && slots < occupied;
   const slotIssue = few
     ? `Slot ${occupied} is booked, so ${occupied} is the least`
-    : draft.slots && (slots < 1 || slots > maxSlots)
+    : slots < 1 || slots > maxSlots
       ? `Slots go from 1 to ${maxSlots}`
       : undefined;
   // What is wrong stands at its field; the foot has what the save was refused for.
@@ -345,6 +343,7 @@ export function EditPane({
           variant="primary"
           type="submit"
           form="edit-session-form"
+          className="grind-sessions__save"
           disabled={locked || !touched}
         >
           Save
@@ -356,7 +355,7 @@ export function EditPane({
         className="grind-sessions__edit"
         onSubmit={(event) => {
           event.preventDefault();
-          if (locked || !touched || few) return;
+          if (locked || !touched || slotIssue) return;
           try {
             parseLocalTime(`${draft.date} ${draft.time}`, zone);
           } catch (failure) {
@@ -408,53 +407,38 @@ export function EditPane({
             required
           />
         </Field>
-        <DateField
-          label="Date"
-          name="date"
-          value={draft.date}
-          onValueChange={(date) => update("date", date)}
-          disabled={busy}
-          required
-        />
-        <DateField
-          label={`Time ${zoneLabel(zone, draft.date || undefined)}`}
-          name="time"
-          value={draft.time}
-          onValueChange={(time) => update("time", time)}
-          error={timeIssue}
-          type="time"
+        <WhenFields
           date={draft.date}
-          timeZone={zone}
+          time={draft.time}
+          zone={zone}
+          onDate={(date) => update("date", date)}
+          onTime={(time) => update("time", time)}
+          errors={{ time: timeIssue }}
           disabled={busy}
           required
         />
-        <Field label="Slots" error={slotIssue}>
-          <input
-            {...control("slots")}
-            type="number"
-            inputMode="numeric"
+        <div data-wide>
+          <Count
+            label="Slots"
+            name="slots"
+            value={draft.slots}
+            onChange={(value) => update("slots", value)}
             min={Math.max(1, occupied)}
             max={maxSlots}
             disabled={busy}
-            required
+            error={slotIssue}
           />
-        </Field>
-        <Field label="Channel" error={channelIssue}>
-          <Options
-            {...control("channelId")}
-            options={
-              channel
-                ? data.channels
-                : [
-                    { id: latest.channelId, name: "Current channel" },
-                    ...data.channels,
-                  ]
-            }
+        </div>
+        <div data-wide>
+          <ChannelField
             value={latest.messageId ? latest.channelId : draft.channelId}
+            channels={data.channels}
+            gone={channel ? undefined : latest.channelId}
+            onChange={(channelId) => update("channelId", channelId)}
+            error={channelIssue}
             disabled={busy || !!latest.messageId}
-            required
           />
-        </Field>
+        </div>
         {issue && (
           <div data-wide>
             <Refusal>{issue}</Refusal>
@@ -590,6 +574,7 @@ export function ChannelPane({
           variant="primary"
           type="submit"
           form="channel-form"
+          className="grind-sessions__save"
           disabled={busy || !channelId}
         >
           Post there
@@ -616,9 +601,9 @@ export function ChannelPane({
           <Options
             name="channelId"
             disabled={busy}
-            options={data.channels.filter(
-              (channel) => channel.id !== session.channelId,
-            )}
+            options={data.channels
+              .filter((channel) => channel.id !== session.channelId)
+              .map((item) => ({ ...item, name: `#${item.name}` }))}
             empty="Choose a channel"
             value={channelId}
             onChange={(event) => setChannel(event.currentTarget.value)}
