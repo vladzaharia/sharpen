@@ -272,6 +272,32 @@
   .rally-day__pane .ui-iced:first-child:not(.layer-fill > *) {
     margin-block-start: 0;
   }
+  /* Each number is a tile to press. While somebody is marked, the tiles are what is asked for. */
+  .rally-day__pick .ui-board__slot,
+  .rally-day__foot .ui-actions-row__item[aria-pressed="true"] {
+    position: relative;
+    isolation: isolate;
+  }
+  .rally-day__pick .ui-board__slot::before,
+  .rally-day__foot .ui-actions-row__item[aria-pressed="true"]::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0.12;
+    content: "";
+    pointer-events: none;
+  }
+  .rally-day__pick[data-asked] .ui-board__slot::before,
+  .rally-day__foot .ui-actions-row__item[aria-pressed="true"]::before {
+    opacity: 0.24;
+  }
+  @media (hover: hover) {
+    .rally-day__pick .ui-board__slot:hover::before {
+      opacity: 0.32;
+    }
+  }
   .rally-day__pane .list-rows[data-beside] .list-row__end {
     justify-content: flex-end;
   }

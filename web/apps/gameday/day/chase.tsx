@@ -6,7 +6,7 @@ import {
   Megaphone,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Action,
   Actions,
@@ -148,17 +148,28 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
   useReplyTour(game, online, now);
   const one = alone(job);
   const [picked, setPicked] = useState<Unanswered>();
+  /** Mark in or Mark out was pressed with nobody chosen: the next press on a player answers it. */
+  const [asked, setAsked] = useState<"in" | "out">();
+  const board = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (asked) board.current?.querySelector("button")?.focus();
+  }, [asked]);
+  const answer = (status: "in" | "out") =>
+    chosen
+      ? mark(chosen.id, status)
+      : setAsked(asked === status ? undefined : status);
   const { target, gone } = nudgeAim(people, count, picked);
   /** Who can still be called or marked. */
   const chosen = gone ? undefined : target;
   // A pick that is gone keeps the board up, so that another can be made.
   const alone1 = picked ? undefined : one;
+  const asks = asked && !alone1 ? `Who is ${asked}?` : NO_REPLY;
   return (
     <>
       <div className="rally-day__first" data-tour="gd-who">
         <div data-tour="gd-reply-counts">
           <Poster
-            lede={NO_REPLY}
+            lede={asks}
             lines={[alone1 ? firstName(alone1.name) : plural(count, "player")]}
           />
         </div>
@@ -180,30 +191,40 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           />
         </div>
       ) : (
-        <Board
-          size="big"
-          label={NO_REPLY}
-          lines={[
-            {
-              places: people.map(({ id, name, number }) => ({
-                id,
-                name: sweaterNameAmong(
-                  name,
-                  people.map((one) => one.name),
-                ),
-                number,
-                pressed: id === picked?.id,
-              })),
-            },
-          ]}
-          onPress={(id) =>
-            setPicked(
-              id === picked?.id
-                ? undefined
-                : people.find((person) => person.id === id),
-            )
-          }
-        />
+        <div
+          ref={board}
+          className="rally-day__pick"
+          data-asked={asked || undefined}
+        >
+          <Board
+            size="big"
+            label={asks}
+            lines={[
+              {
+                places: people.map(({ id, name, number }) => ({
+                  id,
+                  name: sweaterNameAmong(
+                    name,
+                    people.map((one) => one.name),
+                  ),
+                  number,
+                  pressed: id === picked?.id,
+                })),
+              },
+            ]}
+            onPress={(id) => {
+              if (asked) {
+                mark(id, asked);
+                return setAsked(undefined);
+              }
+              setPicked(
+                id === picked?.id
+                  ? undefined
+                  : people.find((person) => person.id === id),
+              );
+            }}
+          />
+        </div>
       )}
       <Foot className="rally-day__foot">
         <Button
@@ -235,15 +256,17 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           )}
           <Action
             sign={<Check aria-hidden />}
-            disabled={!chosen}
-            onClick={() => chosen && mark(chosen.id, "in")}
+            disabled={gone}
+            aria-pressed={alone1 || chosen ? undefined : asked === "in"}
+            onClick={() => answer("in")}
           >
             Mark in
           </Action>
           <Action
             sign={<X aria-hidden />}
-            disabled={!chosen}
-            onClick={() => chosen && mark(chosen.id, "out")}
+            disabled={gone}
+            aria-pressed={alone1 || chosen ? undefined : asked === "out"}
+            onClick={() => answer("out")}
           >
             Mark out
           </Action>
