@@ -202,7 +202,10 @@ export async function checkGrindTools(browser, origin, fixture) {
       return { created: 5 };
     };
     await create.click();
-    await by("heading", "Sessions").waitFor();
+    await page
+      .getByRole("heading", { name: /^Sessions/ })
+      .first()
+      .waitFor();
     await page.getByText("5 sessions scheduled.", { exact: true }).waitFor();
     assert.deepEqual(writes[0], writes[1]);
     await page.getByText("Open skate", { exact: true }).first().waitFor();
@@ -289,7 +292,46 @@ export async function checkGrindTools(browser, origin, fixture) {
     await page.goto(url("sessions"));
     // The next session stands on the page's face; the rest are listed under it.
     const band = page.locator(".grind-sessions__next");
-    await band.getByText("Friday practice", { exact: true }).waitFor();
+    // Its name and day are the page's name, its figure stands right under them.
+    await page
+      .locator("h1")
+      .filter({ hasText: /^Friday practice/ })
+      .waitFor();
+    // One number of sessions ahead, wherever it is written.
+    const written = await page
+      .getByRole("heading", { name: /^Sessions \d+ ahead$/ })
+      .innerText();
+    const chip = await page
+      .getByRole("button", { name: /^Upcoming/ })
+      .innerText();
+    assert.equal(written.match(/\d+/)[0], chip.match(/\d+/)[0]);
+    // Import stands beside Schedule, with no menu to open first.
+    assert.equal(await by("button", "Session tools").count(), 0);
+    const tools = page.locator(".grind-sessions__tools");
+    assert.ok(
+      (await by("link", "Import", tools).getAttribute("href")).includes(
+        "/import",
+      ),
+    );
+    assert.equal(await by("link", "Schedule", tools).count(), 1);
+    // A peg shows a number or a hollow, never a dash, and none is cut off.
+    const rack = band.locator(".grind-sessions__rack");
+    assert.doesNotMatch(await rack.innerText(), /[–—]/);
+    assert.ok(
+      await rack.evaluate((list) => list.scrollWidth <= list.clientWidth),
+    );
+    assert.equal(
+      new URL(
+        await by("link", "Scan", band).getAttribute("href"),
+        page.url(),
+      ).searchParams.get("scan"),
+      "1",
+    );
+    await by("button", "More", band).click();
+    await by("menuitem", "Edit session").waitFor();
+    assert.equal(await by("menuitem", "Details").count(), 0);
+    await page.keyboard.press("Escape");
+    await by("menuitem", "Edit session").waitFor({ state: "hidden" });
     await checkUnreadRefresh(page, "Couldn’t load sessions", band);
     const upcoming = page.locator(".grind-sessions__columns section");
     await upcoming.first().waitFor();
@@ -298,7 +340,10 @@ export async function checkGrindTools(browser, origin, fixture) {
       "Holiday skate",
     ]);
     await page.getByRole("button", { name: /^Past/ }).click();
-    await by("heading", "Sessions").waitFor();
+    await page
+      .getByRole("heading", { name: /^Sessions/ })
+      .first()
+      .waitFor();
     await page.getByText("Sunday night", { exact: true }).waitFor();
     await page.getByText("Called off", { exact: true }).waitFor({
       state: "hidden",
@@ -327,6 +372,12 @@ export async function checkGrindTools(browser, origin, fixture) {
     await by("button", "Details", band).click();
     const details = by("dialog", "Friday practice");
     await details.waitFor();
+    // While a post failed, posting it again is what the pane is for.
+    assert.ok(
+      await by("button", "Repost", details).evaluate((button) =>
+        button.classList.contains("button--primary"),
+      ),
+    );
     const selected = page.url();
     assert.equal(new URL(selected).searchParams.get("session"), session.id);
     await page.goBack();
@@ -519,8 +570,12 @@ export async function checkGrindTools(browser, origin, fixture) {
     await page.waitForURL(
       (target) => target.searchParams.get("guild") === other,
     );
-    await by("heading", "Sessions").waitFor();
-    await page.getByText("No sessions", { exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: /^Sessions/ })
+      .first()
+      .waitFor();
+    await page.getByText("None yet", { exact: true }).waitFor();
+    await by("link", "Import").waitFor();
     assert.equal(await page.getByText("Winter skate").count(), 0);
     assert.equal(await page.evaluate(() => window.doubled), 0);
     await by("link", "Schedule").click();

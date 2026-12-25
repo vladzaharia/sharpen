@@ -422,7 +422,7 @@ try {
   await heading(current);
   for (const [label, path, title] of [
     ["Hollows", "hollows", "Hollows"],
-    [/^Sessions( \d+ ahead)?$/, "sessions", "Sessions"],
+    [/^Sessions( \d+ ahead)?$/, "sessions", /^Sessions/],
     ["Reports", "reports", "Reports"],
     ["Hollow requests", "requests", "Hollow requests"],
   ]) {
@@ -766,7 +766,7 @@ try {
   await page.goto(grind);
   await click("Everything", places);
   await by("link", /^Sessions( \d+ ahead)?$/, everything).click();
-  await by("heading", "Sessions").waitFor();
+  await by("heading", /^Sessions/).first().waitFor();
 
   // A refused Undo says so.
   for (const skater of skaters)
