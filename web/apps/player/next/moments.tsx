@@ -347,7 +347,8 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
           <li
             key={game.id}
             {...paintProps(
-              index ? deepOf(myPaint(game, me)) : myPaint(game, me),
+              // Two teams stand apart by their own colors.
+              index && !teams ? deepOf(myPaint(game, me)) : myPaint(game, me),
             )}
           >
             <Crest team={ownTeam(game)} size={44} decorative />
@@ -359,6 +360,10 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
                     ? game.teamName
                     : `vs ${opponentOf(game)}`}
               </b>
+              {/* Two teams are told apart by name, so the other side stands below. */}
+              {teams && !isPractice(game) && (
+                <small>vs {opponentOf(game)}</small>
+              )}
               {game.place && (
                 <small>{placeWords(game.rink ?? game.place)}</small>
               )}
