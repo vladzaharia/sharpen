@@ -238,7 +238,9 @@ function privacyWay(c: Training) {
     if (error instanceof InputError) return [];
     throw error;
   }
-  return [row([c.open(PRIVACY, "privacy")] as unknown as Buttons)];
+  const way = c.open(PRIVACY, "privacy") as { url: string };
+  const emoji = componentEmoji(linkEmoji(way.url));
+  return [row([{ ...way, emoji }] as unknown as Buttons)];
 }
 
 /**

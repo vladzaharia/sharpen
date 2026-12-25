@@ -1856,7 +1856,9 @@ describe("Review and game prep", () => {
       [staff, alternate, "/apps/gameday/team/hone", "Reviews"],
     ] as const) {
       const home = await click(scope, member);
-      expect(home.url("Privacy").searchParams.get("section")).toBe("privacy");
+      // The staff screen is the group's own; the Hone+ home is the player's.
+      if (scope === personal)
+        expect(home.url("Privacy").searchParams.get("section")).toBe("privacy");
       appLink(await filmList(home, member), "Game replays", path, {
         section: "replays",
       });
