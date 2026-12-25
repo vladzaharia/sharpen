@@ -22,6 +22,11 @@ export function checkTeaching(capture) {
     const lesson = page
       .locator(".hone-home__from")
       .filter({ hasText: "Completed pass" });
+    // A player's home opens on the next step, with the drill folded under it.
+    if (!staff)
+      await page
+        .locator('.hone-home [data-job="drill"] button.ui-strip__press')
+        .click();
     await lesson.waitFor();
     const body = (await lesson.textContent()) ?? "";
     assert.match(body, /Highlight/);
