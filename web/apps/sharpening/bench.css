@@ -914,6 +914,14 @@
     .grind-bench__work > .grind-bench__fault {
       margin-block: -28px 56px;
     }
+    /* A name takes a second line before its climb leaves the window. */
+    .grind-bench
+      [data-job^="pair-"]
+      .ui-strip[data-form="open"]:has([data-long])
+      .ui-strip__name {
+      max-inline-size: 8.5em;
+      text-wrap: balance;
+    }
     /* The hollow keeps clear of the time above it. */
     .grind-bench__hollow {
       min-block-size: 190px;
@@ -941,7 +949,8 @@
     .grind-bench__last {
       display: block;
       position: absolute;
-      inset: 28px 0 auto auto;
+      /* From its foot up: a long name grows away from the curved edge. */
+      inset: auto 0 78px auto;
       inline-size: 33%;
     }
     .grind-bench__fault strong {
