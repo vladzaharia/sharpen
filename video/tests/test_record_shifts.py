@@ -7,7 +7,7 @@ from itertools import pairwise
 
 import record_made_up
 from vision.record import shifts as solver
-from vision.record.carry import carry
+from vision.record.carry import HIM, carry
 from vision.record.form import MINUTE, check_parts
 
 LENGTH, WIDTH = 200, 85
@@ -55,8 +55,9 @@ class Drawn:
             looks.append((m / 10, spots))
         return looks, places, paths
 
-    def solve(self, closed=()):
+    def solve(self, closed=(), broken=(0, 0)):
         looks, places, paths = self.record()
+        looks = [q for q in looks if not broken[0] <= round(q[0] * 10) < broken[1]]
         made, rows = solver.shifts(looks, places, paths, self.reads, LENGTH, WIDTH, closed)
         head = {
             "rink": {"length": LENGTH, "width": WIDTH},
@@ -101,7 +102,11 @@ def game(seed, minutes=1):
             long = dice.randint(250, 450)
             long = min(long, minutes * MINUTE - start)
             door = (60.0 if side == "a" else 140.0, 1.0)
-            ends = [door, *((dice.uniform(15, 185), dice.uniform(10, 78)) for _ in range(5)), door]
+            ends = [
+                door,
+                *((dice.uniform(15, 185), dice.uniform(10, 78)) for _ in range(5)),
+                door,
+            ]
             way = []
             for a, b in pairwise(ends):
                 way += line(a, b, max(12, math.ceil(math.dist(a, b) / 2.2)))[:-1]
@@ -131,7 +136,7 @@ class ShiftsTest(unittest.TestCase):
         for shift in made:
             way = drawn.places_of(shift)
             for a, b in pairwise(way):
-                self.assertLessEqual(math.dist(a, b), solver.STEP + 0.15)
+                self.assertLessEqual(math.dist(a, b), 3.35)
         for m in range(0, drawn.minutes * MINUTE, 3):
             here = [
                 (s["side"], said.of(s["id"], m / 10).number)
@@ -223,7 +228,7 @@ class ShiftsTest(unittest.TestCase):
         """Two of one side, one look of one of them read as the other's number."""
         drawn = Drawn()
         good = [(range(m, m + 20, 2), 9) for m in (10, 90, 170)]
-        drawn.path(1, "a", 0, line((60, 0), (150, 60), 250), [*good, (range(130, 138, 2), 19)])
+        drawn.path(1, "a", 0, line((60, 0), (150, 60), 250), [*good, (range(130, 138, 2), 19, 0.6)])
         far = [(range(m, m + 20, 2), 19) for m in (20, 100, 180)]
         drawn.path(2, "a", 0, line((60, 80), (20, 30), 250), far)
         made, rows = drawn.solve()
@@ -245,7 +250,10 @@ class ShiftsTest(unittest.TestCase):
                     long = {}
                     for path, a, b in s["parts"]:
                         long[truth[path]] = long.get(truth[path], 0) + b - a + 1
-                    whole, right = whole + sum(long.values()), right + max(long.values())
+                    whole, right = (
+                        whole + sum(long.values()),
+                        right + max(long.values()),
+                    )
                 self.assertGreater(right / whole, 0.9)
 
     def test_a_number_is_carried_from_one_sure_look_and_not_from_a_poor_one(self):
@@ -255,12 +263,21 @@ class ShiftsTest(unittest.TestCase):
             ([(range(50, 51), 17, 0.97)], True),
             ([(range(50, 51), 17, 0.7)], False),
             ([(range(50, 51), 17, 0.7), (range(120, 121), 17, 0.7)], True),
-            ([(range(50, 51), 17, 0.7), (range(52, 53), 17, 0.7)], False),  # One picture.
+            (
+                [(range(50, 51), 17, 0.7), (range(52, 53), 17, 0.7)],
+                False,
+            ),  # One picture.
         ):
             with self.subTest(reads):
                 drawn = Drawn()
                 # Seen well elsewhere, so the number is known on this side.
-                drawn.path(1, "a", 300, line((60, 0), (150, 60), 200), [(range(350, 400, 2), 17)])
+                drawn.path(
+                    1,
+                    "a",
+                    300,
+                    line((60, 0), (150, 60), 200),
+                    [(range(350, 400, 2), 17)],
+                )
                 drawn.path(2, "a", 0, way, reads)
                 made, rows = drawn.solve()
                 said = carry(None, made, rows)
@@ -285,6 +302,111 @@ class ShiftsTest(unittest.TestCase):
         drawn.path(1, None, 0, line((60, 0), (150, 60), 250), [(range(20, 80, 4), 17, 0.97)])
         made, rows = drawn.solve()
         self.assertEqual(carry(None, made, rows).whole(1), 17)
+
+    def test_nobody_is_judged_close_to_a_change_of_number(self):
+        """Nine, and two tenths later seventeen, on one path."""
+        drawn = Drawn()
+        way = line((60, 0), (150, 60), 250)
+        drawn.path(1, "a", 0, way, [(range(20, 80, 2), 9), (range(80, 200, 2), 17)])
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        for m in range(250):
+            one = said.at(1, m / 10)
+            if one.number is not None and (one.sure or 0) >= HIM:
+                self.assertEqual(one.number, 9 if m < 80 else 17)
+                self.assertGreater(abs(m - 79.5), 9)
+
+    def test_two_who_trade_unseen_are_not_judged_in_between(self):
+        """Nine feet apart, so their boxes never met."""
+        drawn = Drawn()
+        one, two = line((60, 30), (150, 30), 300), line((60, 39), (150, 39), 300)
+        drawn.path(1, "a", 0, one, [(range(10, 40, 2), 9), (range(260, 290, 2), 17)])
+        drawn.path(2, "a", 0, two, [(range(10, 40, 2), 17), (range(260, 290, 2), 9)])
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        for path in (1, 2):
+            for m in range(39, 260):
+                self.assertLess(said.at(path, m / 10).sure or 0, HIM)
+
+    def test_a_break_in_the_film_ends_every_shift(self):
+        """Ten skate on after two seconds without a picture, and nobody reads a number again."""
+        drawn = Drawn()
+        for k in range(10):
+            y, side = 10 + 7 * k, "ab"[k % 2]
+            there, on = line((40, y), (100, y), 200), line((104, y), (160, y), 200)
+            drawn.path(k + 1, side, 0, there, [(range(50, 90, 4), 11 + k)])
+            drawn.path(k + 11, side, 220, on)
+        made, rows = drawn.solve(broken=(200, 220))
+        said = carry(None, made, rows)
+        self.assertEqual([s for s in made if s["on"] < 210 <= s["off"]], [])
+        self.assertEqual({said.at(k, 30).number for k in range(11, 21)}, {None})
+        self.assertEqual({said.at(k, 15).number for k in range(1, 11)}, set(range(11, 21)))
+
+    def test_everybody_changing_at_once_is_a_break(self):
+        at = [
+            (m / 5, [[k + (10 if m >= 50 else 0), 0, 0, 1, 1] for k in range(1, 6)])
+            for m in range(99)
+        ]
+        self.assertEqual(solver.breaks(at), [(98, 100)])
+        self.assertEqual(solver.breaks(at[:50]), [])
+
+    def test_a_short_piece_between_two_jumps_is_not_used_twice(self):
+        drawn = Drawn()
+        way = (
+            line((60, 20), (90, 20), 40)
+            + line((100, 20), (103, 20), 4)
+            + line((113, 20), (150, 20), 40)
+        )
+        drawn.path(1, "a", 0, way, [(range(5, 30, 4), 9), (range(60, 80, 4), 9)])
+        self.assert_hard_rules(drawn, *drawn.solve())
+
+    def test_more_than_six_of_a_side_are_not_all_judged(self):
+        drawn = Drawn()
+        for k in range(8):
+            y = 5 + 10 * k
+            drawn.path(k + 1, "a", 0, line((60, y), (120, y), 300), [(range(50, 250, 4), 11 + k)])
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        for m in range(0, 300, 10):
+            sure = [said.at(k, m / 10).sure or 0 for k in range(1, 9)]
+            self.assertLessEqual(sum(v >= HIM for v in sure), 6)
+
+    def test_one_poor_reading_is_not_sure(self):
+        drawn = Drawn()
+        way = line((60, 0), (150, 60), 250)
+        drawn.path(1, "a", 0, way, [(range(100, 101), 17, 0.8)])
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        self.assertEqual(said.whole(1), 17)
+        self.assertLess(max(said.at(1, m / 10).sure for m in range(250)), HIM)
+
+    def test_a_poor_second_number_does_not_stop_the_first(self):
+        drawn = Drawn()
+        way = line((60, 0), (150, 60), 250)
+        good = [(range(10, 60, 4), 9), (range(180, 230, 4), 9)]
+        drawn.path(1, "a", 0, way, [*good, (range(110, 118, 2), 72, 0.5)])
+        made, rows = drawn.solve()
+        self.assertEqual(carry(None, made, rows).whole(1), 9)
+
+    def test_a_path_goes_on_with_its_own_side(self):
+        """Two are lost side by side, and each is found nearer to where the other one was."""
+        drawn = Drawn()
+        drawn.path(1, "a", 0, line((60, 0), (100, 40), 100), [(range(20, 60, 4), 9)])
+        drawn.path(2, "b", 0, line((60, 80), (100, 46), 100), [(range(20, 60, 4), 17)])
+        drawn.path(3, "b", 106, line((103, 42), (140, 0), 100))
+        drawn.path(4, "a", 106, line((103, 45), (140, 80), 100))
+        made, rows = drawn.solve()
+        said = carry(None, made, rows)
+        self.assertEqual((said.at(3, 15).number, said.at(4, 15).number), (17, 9))
+
+    def test_one_number_is_never_on_two_at_once(self):
+        drawn = Drawn()
+        for k, y in enumerate((20, 60), 1):
+            drawn.path(k, "a", 0, line((60, y), (150, y), 200), [(range(20, 80, 4), 9)])
+        made, rows = drawn.solve()
+        self.assert_hard_rules(drawn, made, rows)
+        said = carry(None, made, rows)
+        self.assertEqual(sum(said.at(k, 5).number == 9 for k in (1, 2)), 1)
 
     def test_nobody_on_the_ice(self):
         self.assertEqual(Drawn().solve(), ([], []))

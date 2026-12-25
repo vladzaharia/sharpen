@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import gzip
 import json
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 from collections.abc import Callable
 from math import pi
 from pathlib import Path
@@ -13,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from vision.record import form
 from vision.record.build import build
 from vision.record.carry import carry
 from vision.record.form import Look, read_head, record_file, unpack
@@ -356,6 +359,11 @@ class FormTests(unittest.TestCase):
             self.assertEqual(numbers, [])
             self.assertNotEqual(again["parts"]["shifts"], head["parts"]["shifts"])
             self.assertEqual(again["parts"]["places"], head["parts"]["places"])
+            # Over a limit of the form nothing at all is written.
+            shutil.rmtree(out)
+            with mock.patch.object(form, "MAX_STRETCHES", 3), self.assertRaises(ValueError):
+                build(index, folder, _rink(), of, {}, reads)
+            self.assertFalse(out.exists())
 
 
 if __name__ == "__main__":
