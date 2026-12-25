@@ -5,7 +5,12 @@ import { HONE_PRIVACY } from "../../../src/copy";
 import { ApiError, post } from "../../client";
 import { Frame } from "./learn/frame";
 import style from "./privacy.css?url";
-import { type HonePrivacy, privacyPath, privacyQuery } from "./privacy-read";
+import {
+  type HonePrivacy,
+  markPrivacySeen,
+  privacyPath,
+  privacyQuery,
+} from "./privacy-read";
 
 const HEAD = { id: "hone.privacy", title: HONE_PRIVACY };
 
@@ -26,23 +31,18 @@ export function PrivacyPage({
   const options = privacyQuery(guild, staff);
   const query = useQuery(options);
   const sent = useRef(0);
-  const unseen =
-    query.data && (query.data.seen ?? 0) < query.data.version
-      ? query.data.version
-      : 0;
+  const data = query.data;
   useEffect(() => {
-    if (!unseen || !csrf || sent.current === unseen || !navigator.onLine)
-      return;
-    sent.current = unseen;
-    post<HonePrivacy>(privacyPath(staff), guild, csrf, {
-      version: unseen,
-    }).then(
-      (saved) =>
-        client.setQueryData(privacyQuery(guild, staff).queryKey, saved),
-      // Not marked, so the notice stays and the next visit sends it again.
-      () => {},
-    );
-  }, [unseen, csrf, guild, staff, client]);
+    if (!csrf || !navigator.onLine) return;
+    markPrivacySeen(data, sent, (version) => {
+      post<HonePrivacy>(privacyPath(staff), guild, csrf, { version }).then(
+        (saved) =>
+          client.setQueryData(privacyQuery(guild, staff).queryKey, saved),
+        // Not marked, so the notice stays and the next visit sends it again.
+        () => {},
+      );
+    });
+  }, [data, csrf, guild, staff, client]);
   const refused =
     query.error instanceof ApiError &&
     query.error.status >= 400 &&

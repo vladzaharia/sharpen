@@ -41,3 +41,15 @@ export const privacyQuery = (guild: string, staff: boolean) =>
 /** A newer text than the one they saw. Someone who saw none has nothing that changed. */
 export const privacyChanged = (data: HonePrivacy) =>
   data.seen !== null && data.seen < data.version;
+
+/** Marks the version on the screen as seen, once. `sent` holds the last one sent. */
+export function markPrivacySeen(
+  data: HonePrivacy | undefined,
+  sent: { current: number },
+  send: (version: number) => void,
+) {
+  if (!data || (data.seen ?? 0) >= data.version) return;
+  if (sent.current === data.version) return;
+  sent.current = data.version;
+  send(data.version);
+}
