@@ -285,7 +285,6 @@ export const WAITING = {
     "web/rinks/shelf.ts": 1,
   },
   layers: {
-    "web/apps/calendar/filters.tsx": 1,
     "web/apps/calendar/head.tsx": 1,
     "web/apps/calendar/training.tsx": 1,
     "web/apps/device/phone.tsx": 2,
@@ -306,7 +305,6 @@ export const WAITING = {
     "web/apps/hone/video/replay-colors.tsx": 1,
     "web/apps/page-actions.tsx": 1,
     "web/apps/shell.tsx": 1,
-    "web/sharpening.tsx": 1,
     "web/shell/account/center.tsx": 1,
     "web/staff-profile-edit.tsx": 2,
   },
