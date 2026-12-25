@@ -35,6 +35,7 @@ import { jerseySettings } from "../../../src/core/jerseys";
 import { appHref, embedded, openOutside, type Teams } from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { personalLink, useOwnProfilePath } from "../../own-profile";
+import { accessRefused } from "../../query-client";
 import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { describe } from "../../team/messages";
@@ -120,18 +121,20 @@ export function TeamPane({
           what="the team"
           error={query.error}
           retry={() => void query.refetch()}
-          accessAction={
-            <Link
-              className="button"
-              {...(manager
-                ? { to: "/teams", search: scopedSearch(search, guild) }
-                : personalLink(guild, pathname, {
-                    to: mine,
-                    search: scopedSearch(search, guild),
-                  }))}
-            >
-              {manager ? "Teams" : "My profile"}
-            </Link>
+          action={
+            accessRefused(query.error) && (
+              <Link
+                className="button"
+                {...(manager
+                  ? { to: "/teams", search: scopedSearch(search, guild) }
+                  : personalLink(guild, pathname, {
+                      to: mine,
+                      search: scopedSearch(search, guild),
+                    }))}
+              >
+                {manager ? "Teams" : "My profile"}
+              </Link>
+            )
           }
         />
       ) : (

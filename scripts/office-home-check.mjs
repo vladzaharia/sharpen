@@ -149,7 +149,9 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     // A failed refetch must remove its previous result. History is independent.
     fail = "sync";
     await refresh();
-    const failure = main.getByRole("alert").filter({ hasText: "Read failed." });
+    const failure = main
+      .getByRole("alert")
+      .filter({ hasText: "Couldn’t load sync history" });
     await failure.waitFor();
     assert.equal(await failed.count(), 0);
     await main.getByText("1 low ring").waitFor();

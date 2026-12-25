@@ -59,7 +59,8 @@ export function LoadingRows({
   );
 }
 
-/** A read that brought nothing: one line with "Try again". A refusal keeps the server's own words. */
+/** A read that brought nothing: one line with "Try again". A refusal keeps the server's own words. `action` is the way on; a session that ended
+ * offers Sign in instead of it, unless `accessAction` says otherwise. */
 export function FailedRead({
   what,
   error,

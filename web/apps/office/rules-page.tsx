@@ -567,16 +567,14 @@ function Rules({
         <Empty
           action={
             <>
-              {true && (
-                <Button
-                  onClick={() => {
-                    setOnly(false);
-                    link.clear();
-                  }}
-                >
-                  {RULES_CLEAR}
-                </Button>
-              )}
+              <Button
+                onClick={() => {
+                  setOnly(false);
+                  link.clear();
+                }}
+              >
+                {RULES_CLEAR}
+              </Button>
               {others}
             </>
           }
