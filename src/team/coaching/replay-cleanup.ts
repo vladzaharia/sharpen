@@ -1,4 +1,5 @@
 import { jobKey } from "./evidence";
+import { dropMarks, filmFolder } from "./forgotten";
 import { replayPartLimit } from "./replay-format";
 import { archivePrefix, historyPrefix } from "./replays";
 import { keyOf } from "./resources";
@@ -59,6 +60,7 @@ function scope(sql: Sql, guild: string, item: Removal) {
     const prefix = historyPrefix(guild, team, old);
     return {
       prefixes: [prefix],
+      film: filmFolder(prefix),
       retained: () => {
         const current = sql
           .exec<{ report: string }>(
@@ -102,6 +104,7 @@ function scope(sql: Sql, guild: string, item: Removal) {
     prefixes.unshift(archivePrefix(guild, team, target, true));
   return {
     prefixes,
+    film: `game-${target}`,
     retained: () =>
       !!sql
         .exec(
@@ -153,6 +156,9 @@ async function remove(sql: Sql, bucket: Bucket, guild: string, item: Removal) {
       await bucket.delete(objects.map((o) => o.key));
     }
   }
+  // The film can be back since the last list. Then its marks stay with it.
+  if (target.film && !target.retained())
+    dropMarks(sql, item.team_id, target.film);
 }
 
 /** Acknowledge only after listing every directory empty. A crash during R2

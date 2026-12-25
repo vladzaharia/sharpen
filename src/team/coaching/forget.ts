@@ -1,7 +1,11 @@
 import { refreshHone } from "../hone";
+import { filmFolder, forgottenIn, withoutForgotten } from "./forgotten";
 import { assignedNumbers } from "./identity";
 import { leaveSkates } from "./practice";
 import { printKey } from "./replay-print";
+import { historyPrefix } from "./replays";
+import type { ScrimmageReport } from "./scrimmage-types";
+import { hasRecording } from "./storage";
 import type { ControlSample } from "./video-api";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -54,6 +58,8 @@ export function forgetFilm(sql: Sql, personId: string, now: number) {
   const film = tables.has("hone_numbers");
   const unclear = film ? unclearLinks(sql) : [];
   if (tables.has("hone_skates")) leaveSkates(sql, ids);
+  if (tables.has("hone_forgotten"))
+    for (const team of markFilms(sql, people, now)) teams.add(team);
   if (tables.has("hone_scrimmage_links"))
     for (const { team_id, local_date } of sql
       .exec<{ team_id: string; local_date: string }>(
@@ -161,6 +167,81 @@ const unclearLinks = (sql: Sql) =>
         AND NOT EXISTS (SELECT 1 FROM valid v WHERE v.job=n.job AND v.number=n.number+100*n.color)`,
     )
     .toArray();
+
+/**
+ * Leaves a mark in every film they had a number in, without saying whose it was, and clears that sweater from what was
+ * read there. Everything read from the film later asks for the marks. Returns the teams. It runs before the links go.
+ */
+function markFilms(sql: Sql, people: string, now: number) {
+  const theirs = "IN (SELECT value FROM json_each(?1))";
+  const sweaters = [
+    ...sql
+      .exec<{ team_id: string; source: string; number: number; color: number }>(
+        `SELECT j.team_id,'game-'||n.job source,n.number,n.color FROM hone_numbers n
+          JOIN hone_jobs j ON j.id=n.job WHERE n.person_id ${theirs}`,
+        people,
+      )
+      .toArray()
+      .map((s) => ({ ...s, film: s.source })),
+    ...sql
+      .exec<{
+        team_id: string;
+        source: string;
+        number: number;
+        color: number;
+        report: string;
+      }>(
+        `SELECT s.team_id,'scrimmage-'||s.local_date source,n.number,coalesce(c.color,0) color,s.report
+          FROM hone_scrimmages s JOIN (
+            SELECT team_id,local_date,number FROM hone_scrimmage_links WHERE person_id ${theirs}
+            UNION SELECT r.team_id,r.local_date,r.number FROM hone_scrimmage_roster r JOIN player_league_links k
+              ON r.slot->>0=k.provider AND r.slot->>1=k.league_ref AND r.slot->>4=k.player_ref WHERE k.person_id ${theirs}
+          ) n USING(team_id,local_date) LEFT JOIN hone_scrimmage_colors c USING(team_id,local_date,number)
+          WHERE ${hasRecording("s")}`,
+        people,
+      )
+      .toArray()
+      .map(({ report, ...s }) => ({
+        ...s,
+        // The folder's own name does not depend on the server.
+        film: filmFolder(
+          historyPrefix("", s.team_id, JSON.parse(report) as ScrimmageReport),
+        ),
+      })),
+  ];
+  for (const { team_id, film, number, color } of sweaters)
+    sql.exec(
+      "INSERT OR IGNORE INTO hone_forgotten(team_id,film,number,color,at) VALUES (?,?,?,?,?)",
+      team_id,
+      film,
+      number,
+      color,
+      now,
+    );
+  for (const { team_id, source, film } of sweaters)
+    for (const { id, ...study } of sql
+      .exec<{
+        id: number;
+        motion: string | null;
+        lessons: string | null;
+        progress: string | null;
+      }>(
+        "SELECT id,motion,lessons,progress FROM hone_studies WHERE team_id=? AND source=?",
+        team_id,
+        source,
+      )
+      .toArray()) {
+      const kept = withoutForgotten(forgottenIn(sql, team_id, film), study);
+      sql.exec(
+        "UPDATE hone_studies SET motion=?,lessons=?,progress=? WHERE id=?",
+        kept.motion,
+        kept.lessons,
+        kept.progress,
+        id,
+      );
+    }
+  return new Set(sweaters.map((s) => s.team_id));
+}
 
 type Clip = { id: string; job: string; source: string; team_id: string };
 

@@ -3,6 +3,7 @@ import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
+import { initForgotten } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import {
   chartNumber,
@@ -2354,9 +2355,10 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     run: initClipSends,
   },
   {
-    name: "team-0094-forgotten-charts",
+    name: "team-0094-forgotten-film",
     run(sql) {
       sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");
+      initForgotten(sql);
       leaveOutForgotten(sql);
       sql.exec(confirmedScrimmages(scrimmageEligible, "scrimmage_assignments"));
     },

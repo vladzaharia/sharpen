@@ -7,16 +7,20 @@ import {
   clipStills,
   saveEvidence,
 } from "../src/team/coaching/evidence";
-import { LEFT } from "../src/team/coaching/forget";
+import { forgetFilm, LEFT } from "../src/team/coaching/forget";
 import { applyPractice, practiceState } from "../src/team/coaching/practice";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
+import { historyPrefix } from "../src/team/coaching/replays";
 import { clipPath, stillsPath } from "../src/team/coaching/resources";
 import { initScrimmageRoster } from "../src/team/coaching/scrimmage-roster";
+import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
+import { drainStudies } from "../src/team/coaching/study-index";
 import type { Read, ReviewedClip } from "../src/team/coaching/video-api";
 import { applyMergeAction } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { admin, guildId, userId, workshop } from "./helpers";
+import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -813,7 +817,7 @@ it("does not match them on a later scrimmage chart, in a store from before too",
   expect(await matched()).toEqual([{ person_id: "t-a" }, { person_id: "t-b" }]);
   await db((sql) =>
     TEAM_SCHEMA_MIGRATIONS.find(
-      (step) => step.name === "team-0094-forgotten-charts",
+      (step) => step.name === "team-0094-forgotten-film",
     )?.run(sql),
   );
   expect(await matched()).toEqual([{ person_id: "t-b" }]);
@@ -842,4 +846,290 @@ it("puts one word for everybody in place of who did it, which owns nothing", asy
     ),
   ).toEqual([]);
   expect(await mentions(OTHER)).not.toContain("hone_uploads");
+});
+
+const day = "2030-01-08";
+const recorded = (id: string): ScrimmageReport => {
+  const report = scrimmageFixture(day);
+  return { ...report, video: { ...report.video, follow: { id, start: 12 } } };
+};
+const blue = recorded("test-blue01");
+const again = recorded("test-blue02");
+const white = recorded("test-white1");
+const folder = (report: ScrimmageReport, team = "t") =>
+  historyPrefix(guildId, team, report).split("/").at(-2);
+const importDay = (report: ScrimmageReport, team = "t") =>
+  db((sql) =>
+    sql.exec(
+      "INSERT OR REPLACE INTO hone_scrimmages(team_id,local_date,report) VALUES(?,?,?)",
+      team,
+      day,
+      JSON.stringify(report),
+    ),
+  );
+const marks = () =>
+  all(
+    "SELECT team_id,film,number,color,at>0 at FROM hone_forgotten ORDER BY team_id,film,number,color",
+  );
+const cleanUp = async () => {
+  for (let i = 0; i < 6; i++) await drain();
+};
+/** What a study holds of the sweaters: 8 is theirs, 0 is a teammate's, and 8 in color 3 is on somebody else. */
+const studied = () => ({
+  motion: {
+    jerseys: [
+      { number: 0, color: 9, seconds: 60, at: 30 },
+      { number: 8, color: 9, seconds: 50, at: 25 },
+      { number: 8, color: 3, seconds: 40, at: 20 },
+    ],
+    pairs: [
+      { a: 0, b: 8, color: 9, seconds: 40, at: 20 },
+      { a: 8, b: 17, color: 9, seconds: 40, at: 20 },
+      { a: 0, b: 17, color: 9, seconds: 40, at: 20 },
+      { a: 0, b: 8, color: 3, seconds: 30, at: 20 },
+    ],
+    routes: [
+      { number: 0, color: 9 },
+      { number: 8, color: 9 },
+      { number: 8, color: 3 },
+    ],
+  },
+  lessons: {
+    plays: [{ at: 1 }],
+    highlights: [],
+    observations: {
+      positions: [
+        { number: 8, color: 9 },
+        { number: 0, color: 9 },
+      ],
+    },
+  },
+  progress: {
+    next: 1,
+    end: 2,
+    live: [{ key: 908 }, { key: 900 }],
+    reads: { 1: { number: 8, color: 9 }, 2: { number: 0, color: 9 } },
+    jerseys: { size: 3, rows: { 900: [1], 908: [2], 308: [3] } },
+    pairs: { size: 3, rows: { 90008: [1], 90817: [2], 90017: [3] } },
+  },
+});
+const setStudy = (team: string, source: string) =>
+  db((sql) => {
+    const { motion, lessons, progress } = studied();
+    sql.exec(
+      "DELETE FROM hone_studies WHERE team_id=? AND source=?",
+      team,
+      source,
+    );
+    sql.exec(
+      "INSERT INTO hone_studies(team_id,source,due,motion,lessons,progress) VALUES (?,?,1,?,?,?)",
+      team,
+      source,
+      ...[motion, lessons, progress].map((value) => JSON.stringify(value)),
+    );
+  });
+const studyOf = (team: string, source: string) =>
+  db((sql) => {
+    const row = sql
+      .exec<{ motion: string; lessons: string; progress: string | null }>(
+        "SELECT motion,lessons,progress FROM hone_studies WHERE team_id=? AND source=?",
+        team,
+        source,
+      )
+      .one();
+    return {
+      motion: JSON.parse(row.motion),
+      lessons: JSON.parse(row.lessons),
+      progress: JSON.parse(row.progress ?? "null"),
+    };
+  });
+/** Two teams on one day, each with its own recording and somebody in 8. */
+async function twoTeams() {
+  await seed();
+  await db((sql) => {
+    sql.exec("UPDATE team_hone SET enabled=1");
+    sql.exec("INSERT INTO teams(id,name) VALUES ('u','White')");
+    sql.exec(
+      "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES ('u',1,1,1)",
+    );
+  });
+  await importDay(blue);
+  await importDay(white, "u");
+  await db((sql) => {
+    for (const [team, number, person] of [
+      ["t", 8, "t-a"],
+      ["t", 0, "t-b"],
+      ["u", 8, "t-d"],
+    ] as const) {
+      sql.exec(
+        "INSERT INTO hone_scrimmage_links(team_id,local_date,number,person_id) VALUES (?,?,?,?)",
+        team,
+        day,
+        number,
+        person,
+      );
+      sql.exec(
+        "INSERT OR REPLACE INTO hone_scrimmage_colors(team_id,local_date,number,color) VALUES (?,?,?,9)",
+        team,
+        day,
+        number,
+      );
+    }
+  });
+}
+
+it("leaves a mark in the film they were in, not in another team's of the same day", async () => {
+  await twoTeams();
+  await setStudy("t", `scrimmage-${day}`);
+  await setStudy("u", `scrimmage-${day}`);
+  await forget();
+  const left = [
+    { team_id: "t", film: "game-first", number: 85, color: 0, at: 1 },
+    { team_id: "t", film: folder(blue), number: 8, color: 9, at: 1 },
+  ];
+  expect(await marks()).toEqual(left);
+  expect(await studyOf("u", `scrimmage-${day}`)).toEqual(studied());
+
+  // The sweater is gone alone and in every pair. Nothing else is.
+  const { motion, lessons, progress } = studied();
+  const cleared = {
+    motion: {
+      jerseys: [motion.jerseys[0], motion.jerseys[2]],
+      pairs: [motion.pairs[2], motion.pairs[3]],
+      routes: [motion.routes[0], motion.routes[2]],
+    },
+    lessons: {
+      ...lessons,
+      observations: { positions: [{ number: 0, color: 9 }] },
+    },
+    progress: {
+      ...progress,
+      live: [{ key: 900 }],
+      reads: { 2: { number: 0, color: 9 } },
+      jerseys: { size: 2, rows: { 900: [1], 308: [3] } },
+      pairs: { size: 1, rows: { 90017: [3] } },
+    },
+  };
+  expect(await studyOf("t", `scrimmage-${day}`)).toEqual(cleared);
+
+  await forget();
+  expect(await marks()).toEqual(left);
+  expect(await studyOf("t", `scrimmage-${day}`)).toEqual(cleared);
+});
+
+it("clears a number of no known color in every color", async () => {
+  await twoTeams();
+  await db((sql) => sql.exec("DELETE FROM hone_scrimmage_colors"));
+  await setStudy("t", `scrimmage-${day}`);
+  await forget();
+  expect(await marks()).toContainEqual({
+    team_id: "t",
+    film: folder(blue),
+    number: 8,
+    color: 0,
+    at: 1,
+  });
+  const { motion } = await studyOf("t", `scrimmage-${day}`);
+  expect(motion.jerseys).toEqual([studied().motion.jerseys[0]]);
+  expect(motion.pairs).toEqual([studied().motion.pairs[2]]);
+});
+
+/** Both sweaters skate for two seconds in the film. */
+async function putReplay(report: ScrimmageReport) {
+  const prefix = historyPrefix(guildId, "t", report);
+  const tick = [
+    0,
+    18,
+    56,
+    90,
+    [
+      [1, 900, 730, 40, 70, 0, 0, 2, 9, 1, 0, 0, 1, 1, 0],
+      [2, 1300, 720, 40, 70, 70, 60, 2, 9, 1, 0, 0, 1, 1, 8],
+    ],
+  ];
+  await film().put(
+    `${prefix}index.json`,
+    JSON.stringify({
+      version: 1,
+      seconds: report.endsAt - report.startsAt,
+      lens: [0, 18, 0],
+      parts: [{ start: 0, seconds: 2 }],
+    }),
+  );
+  await film().put(
+    `${prefix}0.json`,
+    JSON.stringify(Array.from({ length: 10 }, () => tick)),
+  );
+}
+const study = (onRead = (_key: string, _sql: SqlStorage) => {}) =>
+  db(async (_, { storage }) => {
+    storage.sql.exec(
+      "DELETE FROM hone_studies WHERE team_id<>'t' OR source<>?",
+      `scrimmage-${day}`,
+    );
+    await drainStudies(
+      storage,
+      {
+        async get(key: string) {
+          const body = await film().get(key);
+          onRead(key, storage.sql);
+          return body;
+        },
+      } as Pick<R2Bucket, "get">,
+      guildId,
+      () => true,
+      now * 1000,
+    );
+    const { status, motion } = storage.sql
+      .exec<{ status: string; motion: string }>(
+        "SELECT status,motion FROM hone_studies",
+      )
+      .one();
+    expect(status).toBe("ready");
+    const { jerseys, pairs } = JSON.parse(motion);
+    return [
+      jerseys.map((j: { number: number }) => j.number),
+      pairs.map((p: { a: number; b: number }) => [p.a, p.b]),
+    ];
+  });
+
+it("keeps them out of a film that is being read, and of the same film read again", async () => {
+  await twoTeams();
+  await putReplay(blue);
+  let forgotten = false;
+  expect(
+    await study((key, sql) => {
+      if (!key.endsWith("/0.json")) return;
+      forgotten = true;
+      forgetFilm(sql, "t-a", now);
+    }),
+  ).toEqual([[0], []]);
+  expect(forgotten).toBe(true);
+  await importDay(blue);
+  await cleanUp();
+  expect((await marks()).map((m) => m.film)).toContain(folder(blue));
+  await putReplay(blue);
+  expect(await study()).toEqual([[0], []]);
+});
+
+it("does not carry the mark to another recording of the same day", async () => {
+  await twoTeams();
+  await forget();
+  await importDay(again);
+  await putReplay(again);
+  expect(await study()).toEqual([[0, 8], [[0, 8]]]);
+  await cleanUp();
+  // It went with its own film.
+  expect((await marks()).map((m) => m.film)).toEqual(["game-first"]);
+});
+
+it("takes the marks away with a withdrawn game", async () => {
+  await seed();
+  await forget();
+  expect(await marks()).toHaveLength(1);
+  await db((sql) =>
+    sql.exec("UPDATE hone_jobs SET state='withdrawn' WHERE id='first'"),
+  );
+  await cleanUp();
+  expect(await marks()).toEqual([]);
 });
