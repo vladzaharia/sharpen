@@ -71,10 +71,10 @@ export function RoutineSheet({
   return (
     <Place
       title={title}
-      className="hone-run hone-run--routine"
+      className="hone-workout hone-workout--routine"
       {...{ back, browse, busy }}
       field={
-        <div className="hone-run__over">
+        <div className="hone-workout__over">
           {sheet.lines.length ? (
             <Lineup
               sheet={sheet}
@@ -84,7 +84,7 @@ export function RoutineSheet({
             <Poster as="h2" lines={["Nothing added"]} cap={0.12} />
           )}
           <TextField
-            className="hone-run__name"
+            className="hone-workout__name"
             label="Routine name"
             required
             maxLength={limits.name}
@@ -103,7 +103,7 @@ export function RoutineSheet({
             <Save aria-hidden />
             Save routine
           </Button>
-          <div className="hone-run__small">
+          <div className="hone-workout__small">
             <Button variant="quiet" disabled={busy} onClick={back}>
               Cancel
             </Button>
@@ -117,7 +117,7 @@ export function RoutineSheet({
         action={units}
       >
         {sheet.lines.length > 0 && (
-          <ul className="hone-run__lines">
+          <ul className="hone-workout__lines">
             {sheet.lines.map((line, i) => {
               const x = movementFor(line.id);
               const options = `Options · ${x.title}`;
@@ -125,7 +125,7 @@ export function RoutineSheet({
               return (
                 <li key={line.id} aria-label={x.title}>
                   <Pic id={line.id} />
-                  <div className="hone-run__named">
+                  <div className="hone-workout__named">
                     <button type="button" onClick={() => open("guide", x.id)}>
                       {x.title}
                     </button>
@@ -198,7 +198,7 @@ export function RoutineSheet({
         )}
         {more}
       </Group>
-      <div className="hone-run__form">
+      <div className="hone-workout__form">
         <TextField
           label="Note"
           maxLength={limits.note}
@@ -206,7 +206,7 @@ export function RoutineSheet({
           disabled={busy}
           onChange={(e) => rename({ note: e.currentTarget.value })}
         />
-        <p className="hone-run__safety">{safety}</p>
+        <p className="hone-workout__safety">{safety}</p>
       </div>
     </Place>
   );

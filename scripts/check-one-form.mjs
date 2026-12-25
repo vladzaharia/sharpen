@@ -296,8 +296,6 @@ export const WAITING = {
     "web/apps/gameday/review.tsx": 1,
     "web/apps/header-menu.tsx": 1,
     "web/apps/home/sign-in.tsx": 1,
-    "web/apps/hone/away/options.tsx": 2,
-    "web/apps/hone/away/sets.tsx": 2,
     "web/apps/hone/credits.tsx": 1,
     "web/apps/hone/draft.tsx": 1,
     "web/apps/hone/focus/chooser.tsx": 1,
@@ -309,9 +307,7 @@ export const WAITING = {
     "web/shell/account/center.tsx": 1,
     "web/staff-profile-edit.tsx": 2,
   },
-  words: {
-    "web/apps/hone/away/editor.tsx": 1,
-  },
+  words: {},
   segmented: {
     "web/apps/hone/away/editor.tsx": 1,
     "web/apps/hone/lesson/lesson.tsx": 1,

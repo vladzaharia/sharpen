@@ -1,16 +1,16 @@
 @import "../workouts/workouts.css";
 
 @layer screens {
-  .hone-run__field,
-  .hone-run__over {
+  .hone-workout__field,
+  .hone-workout__over {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
-  .hone-run__over {
+  .hone-workout__over {
     justify-items: stretch;
   }
-  .hone-run__top {
+  .hone-workout__top {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -19,7 +19,7 @@
     font-variant-numeric: tabular-nums;
     font-weight: 700;
   }
-  .hone-run__time {
+  .hone-workout__time {
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -28,18 +28,18 @@
     color: var(--film-ink);
     font-size: var(--t-lead);
   }
-  .hone-run__time svg {
+  .hone-workout__time svg {
     inline-size: 1em;
     block-size: 1em;
   }
-  .hone-run__open {
+  .hone-workout__open {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 
   /* The movement, on black. */
-  .hone-run__stage {
+  .hone-workout__stage {
     position: relative;
     overflow: hidden;
     block-size: clamp(170px, 24svh, 340px);
@@ -49,16 +49,16 @@
     --stage-night: var(--film-ice);
     transition: background-color 0.25s;
   }
-  .hone-run__stage > button:first-child {
+  .hone-workout__stage > button:first-child {
     display: block;
     inline-size: 100%;
     block-size: 100%;
   }
-  .hone-run__stage[data-rest] {
+  .hone-workout__stage[data-rest] {
     background: var(--film-ink);
     color: var(--film);
   }
-  .hone-run__count {
+  .hone-workout__count {
     position: absolute;
     inset-block-start: 14px;
     inset-inline-end: -4px;
@@ -69,25 +69,25 @@
     background: var(--film);
     color: var(--film-ink);
     font-size: clamp(44px, 14cqi, 76px);
-    rotate: -4deg;
+    rotate: var(--cut);
     --clock: var(--film-ink);
     pointer-events: none;
-    animation: hone-run-in 0.25s ease-out;
+    animation: hone-workout-in 0.25s ease-out;
   }
-  .hone-run__count b {
+  .hone-workout__count b {
     font-size: var(--t-lead);
   }
-  .hone-run__rested {
+  .hone-workout__rested {
     position: absolute;
     inset-block-start: 10px;
     inset-inline-start: 10px;
     padding: 3px 10px;
     background: var(--hone);
     color: var(--hone-ink);
-    animation: hone-run-in 0.25s ease-out;
+    animation: hone-workout-in 0.25s ease-out;
   }
-  .hone-run__play,
-  .hone-run__turn {
+  .hone-workout__play,
+  .hone-workout__turn {
     position: absolute;
     inset-block-end: 8px;
     display: grid;
@@ -99,20 +99,20 @@
     color: var(--film-ink);
     cursor: pointer;
   }
-  .hone-run__play {
+  .hone-workout__play {
     inset-inline-start: 8px;
   }
-  .hone-run__turn {
+  .hone-workout__turn {
     inset-inline-end: 8px;
   }
-  .hone-run__play svg,
-  .hone-run__turn svg,
-  .hone-run__undo svg {
+  .hone-workout__play svg,
+  .hone-workout__turn svg,
+  .hone-workout__undo svg {
     inline-size: 20px;
     block-size: 20px;
   }
 
-  .hone-run__deck {
+  .hone-workout__deck {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -120,7 +120,7 @@
     gap: 10px;
     min-inline-size: 0;
   }
-  .hone-run__about {
+  .hone-workout__about {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -129,7 +129,7 @@
     margin: 0;
     font-weight: 600;
   }
-  .hone-run__about button {
+  .hone-workout__about button {
     min-block-size: 32px;
     padding: 0 10px;
     border: 2px solid currentColor;
@@ -138,30 +138,33 @@
     font: inherit;
     cursor: pointer;
   }
-  .hone-run__note,
-  .hone-run__last,
-  .hone-run__safety,
-  .hone-run__invalid {
+  .hone-workout__note,
+  .hone-workout__last,
+  .hone-workout__safety,
+  .hone-workout__invalid {
     margin: 0;
   }
-  .hone-run__invalid {
+  .hone-workout__invalid {
     font-weight: 700;
   }
-  .hone-run__safety {
+  .hone-workout__safety {
     font-size: var(--t-small, 13px);
     opacity: 0.8;
   }
 
   /* The band inks its main button for teal; stopped, the button is light. */
-  [data-paint="steel"] .hone-run__main .button.button--primary {
+  .hone-workout
+    [data-paint="steel"]
+    .hone-workout__main
+    .button.button--primary {
     --button-ink: var(--on-ink);
   }
-  .hone-run__deck > h2 {
+  .hone-workout__deck > h2 {
     margin-block-start: 8px;
   }
 
   /* A tile a set. */
-  .hone-run__tiles {
+  .hone-workout__tiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
     gap: 8px;
@@ -169,7 +172,7 @@
     padding: 0 6px;
     list-style: none;
   }
-  .hone-run__tiles button {
+  .hone-workout__tiles button {
     display: grid;
     place-items: center;
     align-content: center;
@@ -178,54 +181,54 @@
     border: 3px solid currentColor;
     background: transparent;
     color: inherit;
-    transform: skewX(-6deg);
+    transform: skewX(var(--cut));
     cursor: pointer;
     transition:
       background-color 0.2s,
       color 0.2s;
   }
-  .hone-run__tiles b {
+  .hone-workout__tiles b {
     font-size: 26px;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
-  .hone-run__tiles small {
+  .hone-workout__tiles small {
     font-weight: 600;
   }
-  .hone-run__tiles svg {
+  .hone-workout__tiles svg {
     inline-size: 18px;
     block-size: 18px;
   }
-  .hone-run__tiles button[aria-current] {
+  .hone-workout__tiles button[aria-current] {
     border-color: var(--film);
     background: var(--film-ink);
     color: var(--film);
   }
-  .hone-run__tiles button[data-done] {
+  .hone-workout__tiles button[data-done] {
     border-color: var(--film);
     background: var(--film);
     color: var(--film-ink);
   }
-  .hone-run__tiles button:disabled,
-  .hone-run__dial button:disabled,
-  .hone-run__dial input:disabled,
-  .hone-run__undo:disabled,
-  .hone-run__about button:disabled {
+  .hone-workout__tiles button:disabled,
+  .hone-workout__dial button:disabled,
+  .hone-workout__dial input:disabled,
+  .hone-workout__undo:disabled,
+  .hone-workout__about button:disabled {
     cursor: default;
     opacity: 0.45;
   }
 
-  .hone-run__dials {
+  .hone-workout__dials {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
     gap: 8px;
   }
-  .hone-run__dial {
+  .hone-workout__dial {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     grid-template-rows: 48px;
   }
-  .hone-run__dial button {
+  .hone-workout__dial button {
     display: grid;
     place-items: center;
     border: 3px solid currentColor;
@@ -233,7 +236,7 @@
     color: inherit;
     cursor: pointer;
   }
-  .hone-run__dial label {
+  .hone-workout__dial label {
     display: flex;
     align-items: baseline;
     justify-content: center;
@@ -243,7 +246,7 @@
     font-weight: 800;
     white-space: nowrap;
   }
-  .hone-run__dial input {
+  .hone-workout__dial input {
     inline-size: 3ch;
     min-inline-size: 0;
     padding: 0;
@@ -256,13 +259,13 @@
     text-align: end;
   }
 
-  .hone-run__main {
+  .hone-workout__main {
     display: grid;
     grid-template-columns: 56px minmax(0, 1fr);
     gap: 8px;
     align-items: stretch;
   }
-  .hone-run__undo {
+  .hone-workout__undo {
     display: grid;
     place-items: center;
     min-block-size: 56px;
@@ -271,12 +274,12 @@
     color: inherit;
     cursor: pointer;
   }
-  .hone-run__small {
+  .hone-workout__small {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
   }
-  .hone-run__small button {
+  .hone-workout__small button {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
@@ -286,7 +289,7 @@
   }
 
   /* The other exercises. */
-  .hone-run__strip {
+  .hone-workout__strip {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(104px, 1fr);
@@ -298,7 +301,7 @@
     background: var(--film);
     color: var(--film-ink);
   }
-  .hone-run__strip button {
+  .hone-workout__strip button {
     display: grid;
     justify-items: center;
     align-content: start;
@@ -314,44 +317,44 @@
     cursor: pointer;
     --sweater: var(--film-ink);
   }
-  .hone-run__strip button[aria-current] {
+  .hone-workout__strip button[aria-current] {
     border-color: var(--hone);
     background: var(--film-key);
   }
-  .hone-run__strip .hone-workouts__pic {
+  .hone-workout__strip .hone-workouts__pic {
     inline-size: 52px;
     block-size: 60px;
   }
-  .hone-run__strip b {
+  .hone-workout__strip b {
     font-size: 13px;
     line-height: 1.2;
   }
-  .hone-run__strip span,
-  .hone-run__ticks {
+  .hone-workout__strip span,
+  .hone-workout__ticks {
     display: flex;
     gap: 3px;
   }
-  .hone-run__strip i,
-  .hone-run__ticks i {
+  .hone-workout__strip i,
+  .hone-workout__ticks i {
     inline-size: 14px;
     block-size: 5px;
     background: currentColor;
     opacity: 0.28;
   }
-  .hone-run__strip i[data-done],
-  .hone-run__ticks i[data-done] {
+  .hone-workout__strip i[data-done],
+  .hone-workout__ticks i[data-done] {
     opacity: 1;
   }
 
   /* Tasks. */
-  .hone-run__form {
+  .hone-workout__form {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     --accent: var(--hone);
     --on-accent: var(--hone-ink);
   }
-  .hone-run__more fieldset {
+  .hone-workout__more fieldset {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 8px;
@@ -359,71 +362,71 @@
     padding: 0;
     border: 0;
   }
-  .hone-run__map {
+  .hone-workout__map {
     display: flex;
     justify-content: center;
     block-size: 150px;
   }
   @media (max-width: 599px) {
-    .hone-run__form > .ui-chips {
+    .hone-workout__form > .ui-chips {
       flex-wrap: nowrap;
       overflow-x: auto;
     }
-    .hone-run__form > .ui-chips > * {
+    .hone-workout__form > .ui-chips > * {
       flex: none;
     }
   }
-  .hone-run__map svg {
+  .hone-workout__map svg {
     block-size: 100%;
   }
-  .hone-run__steps {
+  .hone-workout__steps {
     margin: 0;
     padding-inline-start: 1.3em;
   }
 
   /* The routine. */
-  .hone-run__name input {
+  .hone-workout__name input {
     font-size: 24px;
     font-weight: 800;
   }
-  .hone-run__lines {
+  .hone-workout__lines {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .hone-run__lines > li {
+  .hone-workout__lines > li {
     display: grid;
     grid-template-columns: 48px minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 8px;
     padding-block: 12px;
-    border-block-end: 1px solid var(--line, rgb(128 128 128 / 0.35));
+    border-block-end: 1px solid var(--line);
   }
-  .hone-run__lines .hone-workouts__pic {
+  .hone-workout__lines .hone-workouts__pic {
     inline-size: 48px;
     block-size: 56px;
   }
-  .hone-run__lines .hone-run__tiles {
+  .hone-workout__lines .hone-workout__tiles {
     grid-column: 1 / -1;
   }
-  .hone-run__lines .hone-run__tiles button {
+  .hone-workout__lines .hone-workout__tiles button {
     min-block-size: 52px;
   }
-  .hone-run--routine .segmented {
+  .hone-workout--routine .segmented {
     display: flex;
     flex-wrap: nowrap;
   }
-  .hone-run--routine .segmented > * {
+  .hone-workout--routine .segmented > * {
     min-inline-size: 48px;
   }
-  .hone-run--routine .hone-run__form {
+  .hone-workout--routine .hone-workout__form {
     margin-block-start: 16px;
   }
-  .hone-run__named {
+  .hone-workout__named {
     display: grid;
     justify-items: start;
   }
-  .hone-run__named button {
+  .hone-workout__named button {
     padding: 0;
     border: 0;
     background: transparent;
@@ -433,25 +436,25 @@
     text-align: start;
     cursor: pointer;
   }
-  .hone-run__tile-add {
-    border-style: dashed !important;
+  .hone-workout__lines .hone-workout__tiles button.hone-workout__tile-add {
+    border-style: dashed;
   }
 
   /* Done. */
-  .hone-run--done .hone-run__over > p {
+  .hone-workout--done .hone-workout__over > p {
     margin-block-end: 20px;
   }
-  .hone-run--done .hone-run__over {
+  .hone-workout--done .hone-workout__over {
     justify-items: center;
     text-align: center;
   }
-  .hone-run--done .hone-run__over > * {
+  .hone-workout--done .hone-workout__over > * {
     max-inline-size: 420px;
     inline-size: 100%;
   }
 
   @media (min-width: 900px) {
-    .hone-run__field:has(.hone-run__open) {
+    .hone-workout__field:has(.hone-workout__open) {
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
       grid-template-areas:
         "top top"
@@ -460,39 +463,39 @@
       grid-template-rows: auto auto 1fr;
       column-gap: 24px;
     }
-    .hone-run__field:has(.hone-run__open) > .hone-run__top {
+    .hone-workout__field:has(.hone-workout__open) > .hone-workout__top {
       grid-area: top;
     }
-    .hone-run__field > .hone-run__open {
+    .hone-workout__field > .hone-workout__open {
       display: contents;
     }
-    .hone-run__field .hone-run__stage {
+    .hone-workout__field .hone-workout__stage {
       grid-area: stage;
       block-size: clamp(280px, 52svh, 560px);
     }
-    .hone-run__field .hone-run__open .hone-run__deck {
+    .hone-workout__field .hone-workout__open .hone-workout__deck {
       grid-area: deck;
       padding-block-start: 48px;
     }
-    .hone-run__field > .hone-run__strip {
+    .hone-workout__field > .hone-workout__strip {
       grid-area: strip;
       align-self: start;
     }
   }
 
-  @keyframes hone-run-in {
+  @keyframes hone-workout-in {
     from {
       opacity: 0;
       scale: 0.92;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .hone-run__count,
-    .hone-run__rested {
+    .hone-workout__count,
+    .hone-workout__rested {
       animation: none;
     }
-    .hone-run__stage,
-    .hone-run__tiles button {
+    .hone-workout__stage,
+    .hone-workout__tiles button {
       transition: none;
     }
   }

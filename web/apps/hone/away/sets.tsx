@@ -1,6 +1,6 @@
 import { Check, Minus, Plus, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
-import { Button, TextField } from "../../../../packages/ui/src";
+import { Button, Segmented, TextField } from "../../../../packages/ui/src";
 import type {
   Exercise,
   ExerciseId,
@@ -23,7 +23,6 @@ import {
   weightText,
 } from "../../../../src/training/away/workout";
 import { Task } from "../../../shell/side";
-import { Segmented } from "../../../team/segmented";
 
 type Fields = { load: string; value: string; kind: SetKind };
 export type Changes = Record<
@@ -141,7 +140,7 @@ export function Dial({
   const to = (by: number) =>
     change(String(Math.max(0, Math.round((number + by) * 100) / 100)));
   return (
-    <div className="hone-run__dial">
+    <div className="hone-workout__dial">
       <button
         type="button"
         aria-label={`Less ${says}`}
@@ -197,7 +196,7 @@ export function Tiles({
   const x = movementFor(line.id);
   const { timed, sides } = measure(x);
   return (
-    <ol className="hone-run__tiles" aria-label={`Sets, ${x.title}`}>
+    <ol className="hone-workout__tiles" aria-label={`Sets, ${x.title}`}>
       {line.sets.map((attempt, set) => {
         const fields =
           edits[`${x.id}-${set}`]?.fields ?? display(attempt, unit);
@@ -242,7 +241,7 @@ export function Tiles({
         <li>
           <button
             type="button"
-            className="hone-run__tile-add"
+            className="hone-workout__tile-add"
             aria-label={`Add set, ${x.title}`}
             disabled={busy || line.sets.length >= limits.sets}
             onClick={add}
@@ -327,7 +326,7 @@ export function SetTask({
         </Button>
       }
     >
-      <div className="hone-run__form">
+      <div className="hone-workout__form">
         <TextField
           label={timed ? "Seconds" : "Reps"}
           aria-label={`${name} · ${timed ? "seconds" : "reps"}`}
@@ -348,20 +347,16 @@ export function SetTask({
           onChange={(e) => patch({ load: e.currentTarget.value })}
         />
         {sides && <strong>Each side</strong>}
-        <Segmented label="Set type" hideLabel fill>
-          {kinds.map((kind) => (
-            <Button
-              key={kind}
-              aria-pressed={kind === fields.kind}
-              disabled={busy}
-              onClick={() => patch({ kind })}
-            >
-              {kind}
-            </Button>
-          ))}
-        </Segmented>
+        <Segmented
+          label="Set type"
+          hideLabel
+          options={kinds.map((kind) => ({ value: kind, label: kind }))}
+          value={fields.kind}
+          disabled={busy}
+          onValueChange={(kind) => patch({ kind: kind as typeof fields.kind })}
+        />
         {previous && (
-          <p className="hone-run__last">
+          <p className="hone-workout__last">
             Last time{" "}
             <b>
               {[weightText(previous.grams, unit), previous.value]

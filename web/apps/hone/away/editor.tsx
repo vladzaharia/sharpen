@@ -224,7 +224,7 @@ export function Editor(props: Props) {
           unsaved={false}
           onClose={close}
         >
-          <div className="hone-run__form hone-run__more">
+          <div className="hone-workout__form hone-workout__more">
             {line && id && (
               <fieldset>
                 <legend className="sr-only">Exercise</legend>
@@ -314,7 +314,7 @@ export function Editor(props: Props) {
               </Button>
             </fieldset>
             {units}
-            <p className="hone-run__safety">{safety}</p>
+            <p className="hone-workout__safety">{safety}</p>
           </div>
         </Task>
       )}

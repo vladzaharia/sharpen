@@ -52,11 +52,11 @@ export function Finished({
       <FilmStyles href={styles} />
       <Place
         title={sheet.name || "Workout"}
-        className="hone-run hone-run--done"
+        className="hone-workout hone-workout--done"
         fact="In the log"
         {...{ back, browse, busy }}
         field={
-          <div className="hone-run__over">
+          <div className="hone-workout__over">
             {minutes !== undefined && <p>{minutes} min</p>}
             <Poster
               as="h2"
@@ -96,7 +96,7 @@ export function Finished({
                   lead={<Pic id={l.id} />}
                   name={x.title}
                   meta={
-                    <span className="hone-run__ticks" aria-hidden>
+                    <span className="hone-workout__ticks" aria-hidden>
                       {l.sets.map((s, i) => (
                         // biome-ignore lint/suspicious/noArrayIndexKey: a set is its place
                         <i key={i} data-done={!!s.order || undefined} />

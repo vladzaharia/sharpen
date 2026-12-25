@@ -196,16 +196,16 @@ export function RunningWorkout({
   return (
     <Place
       title={sheet.name || "Workout"}
-      className={`hone-run${paused ? " hone-run--paused" : ""}`}
+      className={`hone-workout${paused ? " hone-workout--paused" : ""}`}
       paint={paused ? "steel" : "plus"}
       fact={fact}
       {...{ back, browse, busy }}
       field={
-        <div className="hone-run__field">
-          <div className="hone-run__top">
+        <div className="hone-workout__field">
+          <div className="hone-workout__top">
             {elapsed !== undefined && (
               <strong
-                className="hone-run__time"
+                className="hone-workout__time"
                 role="timer"
                 aria-label="Workout time"
               >
@@ -247,7 +247,7 @@ export function RunningWorkout({
               note={[sheet.note, line.note].filter(Boolean).join(" · ")}
             />
           ) : (
-            <div className="hone-run__deck hone-run__deck--empty">
+            <div className="hone-workout__deck hone-workout__deck--empty">
               <Poster as="h2" lines={["Nothing added"]} cap={0.12} />
               <Button
                 variant="primary"
@@ -259,7 +259,7 @@ export function RunningWorkout({
                 <Plus aria-hidden />
                 Add exercise
               </Button>
-              <div className="hone-run__small">
+              <div className="hone-workout__small">
                 <Button variant="quiet" onClick={() => more()}>
                   <Ellipsis aria-hidden />
                   More
@@ -268,7 +268,7 @@ export function RunningWorkout({
             </div>
           )}
           {sheet.lines.length > 1 && (
-            <ul className="hone-run__strip" aria-label="Exercises">
+            <ul className="hone-workout__strip" aria-label="Exercises">
               {sheet.lines.map((l) => (
                 <li key={l.id}>
                   <button
@@ -359,9 +359,9 @@ function Exercise({
   const name = `Set ${(set ?? 0) + 1} · ${x.title}`;
   const seconds = Number(state?.fields.value);
   return (
-    <div className="hone-run__open">
+    <div className="hone-workout__open">
       <div
-        className="hone-run__stage"
+        className="hone-workout__stage"
         data-rest={resting || undefined}
         data-hold={hold?.side}
       >
@@ -376,7 +376,7 @@ function Exercise({
           press={() => player.play(!player.playing)}
         />
         {hold ? (
-          <div className="hone-run__count">
+          <div className="hone-workout__count">
             <Clock
               time={clock(Math.ceil(hold.left / 1000))}
               running
@@ -391,20 +391,20 @@ function Exercise({
             </b>
           </div>
         ) : resting ? (
-          <div className="hone-run__count">
+          <div className="hone-workout__count">
             <Clock time={clock(left)} running label="Rest" />
             <b>Rest</b>
           </div>
         ) : (
           rested && (
-            <b className="hone-run__rested" role="status">
+            <b className="hone-workout__rested" role="status">
               Rest complete
             </b>
           )
         )}
         <button
           type="button"
-          className="hone-run__play"
+          className="hone-workout__play"
           aria-label={
             player.playing ? "Pause the movement" : "Play the movement"
           }
@@ -414,7 +414,7 @@ function Exercise({
         </button>
         <button
           type="button"
-          className="hone-run__turn"
+          className="hone-workout__turn"
           aria-label="Turn the figure"
           aria-pressed={turned}
           onClick={() => {
@@ -425,13 +425,13 @@ function Exercise({
           <RotateCcw aria-hidden />
         </button>
       </div>
-      <div className="hone-run__deck">
+      <div className="hone-workout__deck">
         <Poster
           as="h2"
           lines={x.title.length > 18 ? linesOf(x.title) : [x.title]}
           cap={0.1}
         />
-        <p className="hone-run__about">
+        <p className="hone-workout__about">
           <span>
             {[
               equipmentLabel(x.equipment),
@@ -445,9 +445,9 @@ function Exercise({
             Rest {line.rest}s
           </button>
         </p>
-        {note && <p className="hone-run__note">{note}</p>}
+        {note && <p className="hone-workout__note">{note}</p>}
         {previous && (
-          <p className="hone-run__last">
+          <p className="hone-workout__last">
             Last{" "}
             <b>
               {[previous.value, weightText(previous.grams, unit)]
@@ -463,7 +463,7 @@ function Exercise({
           pick={(i) => openSet(x.id, i)}
         />
         {state && (
-          <div className="hone-run__dials">
+          <div className="hone-workout__dials">
             <Dial
               label={`${name} · ${label}`}
               says={label}
@@ -485,14 +485,14 @@ function Exercise({
           </div>
         )}
         {state?.invalid && (
-          <p className="hone-run__invalid" role="alert">
+          <p className="hone-workout__invalid" role="alert">
             {state.invalid}
           </p>
         )}
-        <div className="hone-run__main">
+        <div className="hone-workout__main">
           <button
             type="button"
-            className="hone-run__undo"
+            className="hone-workout__undo"
             aria-label={`Undo set ${last + 1} · ${x.title}`}
             disabled={off || last < 0}
             onClick={() =>
@@ -565,7 +565,7 @@ function Exercise({
             </Button>
           )}
         </div>
-        <div className="hone-run__small">
+        <div className="hone-workout__small">
           {state && timed && !paused && !resting && !hold && (
             <Button
               variant="quiet"

@@ -72,7 +72,7 @@ export function PickExercise({
       fact={`${sheet.lines.length} of ${limits.exercises}`}
       onClose={close}
     >
-      <div className="hone-run__form">
+      <div className="hone-workout__form">
         <SearchField
           label="Search exercises"
           hideLabel
@@ -80,7 +80,7 @@ export function PickExercise({
           value={query}
           onChange={(e) => search(e.currentTarget.value)}
         />
-        <div className="hone-run__map">
+        <div className="hone-workout__map">
           <BodyMap
             chosen={chosen}
             press={(part) =>
@@ -175,7 +175,7 @@ export function SetupLine({
         <Button
           variant="primary"
           type="submit"
-          form="hone-run-setup"
+          form="hone-workout-setup"
           disabled={!valid || busy}
         >
           Save
@@ -183,8 +183,8 @@ export function SetupLine({
       }
     >
       <form
-        id="hone-run-setup"
-        className="hone-run__form"
+        id="hone-workout-setup"
+        className="hone-workout__form"
         onSubmit={async (e) => {
           e.preventDefault();
           if (
@@ -239,7 +239,7 @@ export function WorkoutName({ sheet, busy, apply, close }: Form) {
       footer={
         <Button
           type="submit"
-          form="hone-run-name"
+          form="hone-workout-name"
           variant="primary"
           disabled={!name.trim() || busy}
         >
@@ -248,8 +248,8 @@ export function WorkoutName({ sheet, busy, apply, close }: Form) {
       }
     >
       <form
-        id="hone-run-name"
-        className="hone-run__form"
+        id="hone-workout-name"
+        className="hone-workout__form"
         onSubmit={async (e) => {
           e.preventDefault();
           if (await apply({ move: "name", name, note })) close();
@@ -284,11 +284,11 @@ export function ViewExercise({
   const player = usePlayer();
   return (
     <Task title={x.title} paint="plus" onClose={close} unsaved={false}>
-      <div className="hone-run__form">
+      <div className="hone-workout__form">
         <Demo x={x} player={player} />
         <Group name="Steps">
           <p>{x.setup}</p>
-          <ol className="hone-run__steps">
+          <ol className="hone-workout__steps">
             {x.steps.map((step) => (
               <li key={step}>{step}</li>
             ))}
