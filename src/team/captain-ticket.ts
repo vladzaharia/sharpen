@@ -207,10 +207,13 @@ export function benchMessage(core: Core, game: Game): Message {
 
 export const benchPost: PostKind = {
   ring: "captain.jobs",
-  // From the start of the game the message stays as it is.
+  // From the start of the game the message stays as it is, and so it does
+  // once the channel it is in is no longer this team's Captains' own.
   render(core, post) {
     const game = gameOf(core, post.id);
-    return game?.status === "scheduled" && game.starts_at > Date.now() / 1000
+    return game?.status === "scheduled" &&
+      game.starts_at > Date.now() / 1000 &&
+      benchChannel(core) === post.channel_id
       ? benchMessage(core, game)
       : null;
   },

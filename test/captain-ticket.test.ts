@@ -72,4 +72,21 @@ describe("the game's ticket in the Captains channel", () => {
     await bench.alarm(2);
     expect(await posts()).toEqual([]);
   });
+
+  it("is edited no more once a second team's Captains read the channel", async () => {
+    await listed(CHANNELS.captains);
+    bench.at("2026-12-15T09:00");
+    await bench.alarm(2);
+    await bench.inServer((_, sql) => {
+      sql.exec(
+        "INSERT INTO teams (id, name, label_color, jerseys) SELECT ? || '2', 'Ice Bears', label_color, jerseys FROM teams WHERE id = ?",
+        TEAM,
+        TEAM,
+      );
+    });
+    const sent = tickets().length;
+    await answers({ Moreau: "in" })(bench);
+    await bench.alarm(2);
+    expect(tickets()).toHaveLength(sent);
+  });
 });
