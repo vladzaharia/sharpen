@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { Mail } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -19,6 +20,7 @@ import {
   CODE_SENT_BEFORE,
   CONTINUE,
   EMAIL_ADDED,
+  EMAIL_INVALID,
   EMAIL_LABEL,
   EMAIL_REMOVED,
   LINK_CANCEL,
@@ -39,11 +41,13 @@ import {
 import { nativeClient } from "../../../src/core/native-client";
 import { internalPath, publicUrl } from "../../../src/hosts";
 import { embedded, framed, get, post } from "../../client";
+import placesCss from "../../code-places.css?url";
 import { accountHref } from "../../hosts";
 import { ProfileFormStyles } from "../../profile-form";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
 import { Task } from "../../shell/side";
+import { Styles } from "../../shell/styles";
 import staffStyles from "../../staff-profile.css?url";
 import {
   Button,
@@ -57,6 +61,7 @@ import {
   toast,
 } from "../../ui";
 import { signInUrl, useSignOut } from "../../workspace";
+import { CODE_DIGITS, CodePlaces } from "./code-places";
 import { MethodMark } from "./method-mark";
 import styles from "./sign-in.css?url";
 
@@ -566,7 +571,7 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
     <Task
       title={ADD_EMAIL}
       back={{ to: "Account", onClick: onClose }}
-      className="shell-side--tall"
+      className="shell-side--tall my-email-side"
       onClose={onClose}
       busy={busy}
       footer={
@@ -580,6 +585,7 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
         </>
       }
     >
+      <Styles href={placesCss} />
       <Form
         id={form}
         className="my-method-add"
@@ -590,19 +596,20 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
       >
         {codeStep ? (
           <>
-            <Notice>
+            <p className="my-code-to" role="status">
+              <Mail size={20} strokeWidth={2.4} aria-hidden />
               <span className="address-line">
                 <span>{CODE_SENT_BEFORE}</span>
                 <bdi title={address.trim()}>{address.trim()}</bdi>
                 <span>{CODE_SENT_AFTER}</span>
               </span>
-            </Notice>
+            </p>
             <Field
               label={CODE_LABEL}
               className="code-field"
               error={(verify.error ?? send.error)?.message}
             >
-              <input
+              <CodePlaces
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -613,7 +620,9 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
                 disabled={busy}
                 onChange={(event) => {
                   verify.reset();
-                  setCode(event.target.value.replace(/\D/g, "").slice(0, 8));
+                  setCode(
+                    event.target.value.replace(/\D/g, "").slice(0, CODE_DIGITS),
+                  );
                 }}
               />
             </Field>
@@ -633,6 +642,7 @@ function AddEmail({ csrf, onClose }: { csrf: string; onClose: () => void }) {
             <input
               type="email"
               autoComplete="email"
+              data-invalid={EMAIL_INVALID}
               required
               value={address}
               disabled={busy}

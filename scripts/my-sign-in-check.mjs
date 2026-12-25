@@ -184,7 +184,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await shot("address");
     await address.fill("not-an-address");
     await send.click();
-    await dialog.getByText("Invalid format.").waitFor();
+    await dialog.getByText("Enter an email address.").waitFor();
     assert.equal(state.writes.length, 0);
     await shot("address-invalid");
     await address.fill("limited@example.com");
@@ -202,9 +202,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
     assert.ok(box && box.x >= 0 && box.x + box.width <= width + 0.5);
     await shot("code");
 
-    // The address notice: one, one line, informational; a long address shortens and nothing moves.
+    // The address: one, one line; a long address shortens and nothing moves.
     const noticeAt = async (value) => {
-      const notices = dialog.locator(".notice");
+      const notices = dialog.locator(".my-code-to");
       assert.equal(await notices.count(), 1, `${surface} ${width}: one notice`);
       const notice = notices.first();
       await notice.locator("bdi").waitFor();
@@ -220,16 +220,12 @@ export async function checkMySignIn(page, state, { surface, open }) {
         ),
       );
       const found = await notice.evaluate((node) => {
-        const style = getComputedStyle(node);
         const bdi = node.querySelector("bdi");
         const tops = [...node.querySelectorAll(".address-line > *")].map((el) =>
           Math.round(el.getBoundingClientRect().top),
         );
         return {
           role: node.getAttribute("role"),
-          neutral: node.classList.contains("notice--neutral"),
-          filled: !/rgba\(.*,\s*0\)$|transparent/.test(style.backgroundColor),
-          rule: style.borderInlineStartWidth,
           oneLine: new Set(tops).size === 1,
           title: bdi.getAttribute("title"),
           cut: bdi.scrollWidth > bdi.clientWidth,
@@ -239,10 +235,6 @@ export async function checkMySignIn(page, state, { surface, open }) {
       });
       const where = `${surface} ${width}`;
       assert.equal(found.role, "status", `${where}: notice is a status`);
-      assert.ok(
-        found.neutral && found.filled && found.rule === "3px",
-        `${where}: informational styling`,
-      );
       assert.ok(found.oneLine, `${where}: notice on one line`);
       assert.equal(found.title, value, `${where}: full address in the title`);
       assert.equal(

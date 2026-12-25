@@ -28,7 +28,7 @@ import {
   rememberServer,
   workspaceKey,
 } from "../../client";
-import { accountPath } from "../../hosts";
+import { homeAccountHref } from "../../own-profile";
 import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
 import { GrindAccount } from "../../shell/account/grind";
@@ -150,9 +150,9 @@ export function GrindFrame() {
           path +
           router.options.stringifySearch({ ...JSON.parse(kept), ...values }),
         bench?.event,
-        { posts, account: embedded ? undefined : accountPath() },
+        { posts, account: embedded ? undefined : homeAccountHref(guild) },
       ),
-    [kept, router, bench?.event, posts],
+    [kept, router, bench?.event, posts, guild],
   );
   const on = moduleOn(scope, "sharpening");
   // One small read for what no page at hand says. Every save of the server reads it again.

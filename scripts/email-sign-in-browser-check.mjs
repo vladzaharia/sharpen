@@ -402,7 +402,7 @@ try {
       document.documentElement.style.fontSize = "200%";
     });
     assert.deepEqual(
-      await page.locator(".auth-about bdi").evaluate((address) => {
+      await page.locator(".auth-said bdi").evaluate((address) => {
         const box = address.parentElement;
         const cut = [...address.getClientRects()].some(
           (line) => line.left < 0 || line.right > innerWidth,

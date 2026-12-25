@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from "react";
+import { COLLAR } from "../../../src/core/collar";
 import { SIX_STOPS } from "../../../src/core/six-stops";
 
 /** When the wait under way began. The page before any script, the frame and My apps each draw the
@@ -80,6 +81,12 @@ export function Cloth({ waiting = false }: { waiting?: boolean }) {
           shoulders="M-2 -400H102V96.4L100 97C82 97 62 86 47 89S16 100 0 71L-2 68Z"
           pipe="M100 97C82 97 62 86 47 89S16 100 0 71"
         />
+        <svg className="cloth-collar" viewBox="0 0 150 46" aria-hidden="true">
+          <path className="hole" d={COLLAR.hole} />
+          <path className="tag" d={COLLAR.tag} />
+          <path className="rib" d={COLLAR.rib} />
+          <path className="ribs" d={COLLAR.ribs} />
+        </svg>
       </div>
     </div>
   );

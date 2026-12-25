@@ -22,6 +22,7 @@ import {
 import { Crest, Poster } from "../../../packages/ui/src";
 import { ACCESS_ERRORS, REPORT_LABEL } from "../../../src/copy";
 import { DELETE_ACCOUNT, REPORT_ABUSE } from "../../../src/core/app-head";
+import { COLLAR } from "../../../src/core/collar";
 import { DISCORD_PATH } from "../../../src/core/discord-mark";
 import paths from "../../../src/core/mark-paths.json";
 import { ApiError, appHref, embedded, type Server } from "../../client";
@@ -199,16 +200,10 @@ function Cloth() {
         viewBox="0 0 150 46"
         aria-hidden="true"
       >
-        <path className="access-stop__hole" d="M10 0H140L130 21Q75 32 20 21Z" />
-        <path className="access-stop__tag" d="M63 6H87V22H63Z" />
-        <path
-          className="access-stop__rib"
-          d="M0 0H13L24 17Q75 28 126 17L137 0H150L136 31Q75 46 14 31Z"
-        />
-        <path
-          className="access-stop__ribs"
-          d="M9 14 24 9M17 27 29 16M31 33 38 21M47 36 51 23M65 39 66 25M85 39 84 25M103 36 99 23M119 33 112 21M133 27 121 16M141 14 126 9"
-        />
+        <path className="access-stop__hole" d={COLLAR.hole} />
+        <path className="access-stop__tag" d={COLLAR.tag} />
+        <path className="access-stop__rib" d={COLLAR.rib} />
+        <path className="access-stop__ribs" d={COLLAR.ribs} />
       </svg>
     </div>
   );

@@ -28,7 +28,7 @@ import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { nativeAppAt } from "../native-apps";
 import { bodyText, jsonObject } from "../request-body";
-import { barePage, shell } from "../web-routes";
+import { addressLine, barePage, shell } from "../web-routes";
 import { hasEmail, type MethodRow, methodRows } from "./directory";
 import {
   askToAdd,
@@ -327,7 +327,7 @@ const PAGE_HEADERS = {
 function page(
   origin: string,
   title: string,
-  stage: Pick<Stage, "lines" | "emblem">,
+  stage: Pick<Stage, "lines" | "emblem" | "below">,
   actions: string,
   status = 200,
 ): Response {
@@ -393,8 +393,12 @@ export async function addEmailLink(
     return page(
       url.origin,
       addContinue(found.address),
-      { lines: ["Add this email?"], emblem: { sign: "mail" } },
-      `<p class="auth-about">${escapeHtml(found.address)}</p><form method="post" action="${escapeHtml(url.pathname)}"><input type="hidden" name="token" value="${token}"><input type="hidden" name="csrf" value="${escapeHtml(session.csrf)}"><button class="button button--primary" type="submit">${escapeHtml(ADD)}</button></form>`,
+      {
+        lines: ["Add this email?"],
+        emblem: { sign: "mail" },
+        below: addressLine(found.address),
+      },
+      `<form method="post" action="${escapeHtml(url.pathname)}"><input type="hidden" name="token" value="${token}"><input type="hidden" name="csrf" value="${escapeHtml(session.csrf)}"><button class="button button--primary" type="submit">${escapeHtml(ADD)}</button></form>`,
     );
   }
   if (request.method !== "POST")

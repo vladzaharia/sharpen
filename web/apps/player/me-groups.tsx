@@ -17,7 +17,6 @@ import {
   ListRow,
   RowList,
 } from "../../../packages/ui/src";
-import { paintProps } from "../../../packages/ui/src/paint";
 import { moduleOn } from "../../../src/core/module-registry";
 import { playerPaths } from "../../../src/core/player-paths";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
@@ -32,7 +31,6 @@ import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Crest, RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import { HoneLink } from "../hone/entry";
 import type { PlayerMe, Read } from "./api";
 import { Claims } from "./claim";
 import { useNeedsSignal } from "./next/signal";
@@ -44,6 +42,8 @@ import settingsCss from "./settings.css?url";
 import { usePhone } from "./settings-phone";
 import { clubSearch } from "./shared";
 import { useSuspension } from "./suspension";
+import { profileTeams } from "./teams";
+import { TrainingLink } from "./training-link";
 
 /** What is typed into the name form, for the sweater beside it. */
 export type Draft = { name: string; number: string };
@@ -125,9 +125,9 @@ export function Register({
       <section
         className={`stride-me__open stride-register ${form.stale ? "stride-register--stale" : ""}`}
       >
-        <header {...paintProps("accent")}>
-          <h2 id={name}>Register</h2>
-        </header>
+        <h2 id={name} className="sr-only">
+          Register
+        </h2>
         <Form
           id={FORM}
           aria-labelledby={name}
@@ -147,7 +147,9 @@ export function Register({
             <p className="field-hint">{form.seen}</p>
           </div>
           {form.failure}
-          <RegistrationFoot form={form} label="Register" />
+          <div className="stride-register__foot">
+            <RegistrationFoot form={form} label="Register" />
+          </div>
         </Form>
         <Leaving unsaved={form.unsaved && !form.working} />
       </section>
@@ -409,6 +411,9 @@ export function Groups({
       !!kept?.played ||
       !!me.discipline?.threePenalty ||
       !!me.discipline?.majors);
+  // A team under the name leads to its training from there.
+  const told = new Set(profileTeams(me).map(({ id }) => id));
+  const untold = me.teams.filter(({ id }) => !told.has(id));
   // On Home the account is in the header, beside the number.
   const account = season && (embedded || !framed);
   // Without the team module no menu of Stride's need be in reach: the skates are led to.
@@ -439,26 +444,19 @@ export function Groups({
       <Fragment key={open}>
         {parts.find(({ id }) => id === open)?.body()}
       </Fragment>
-      {me.teams.length > 0 && (
+      {untold.length > 0 && (
         <Group name="Training">
           <RowList label="Training" cells={LINKS}>
-            {me.teams.map((team) => (
+            {untold.map((team) => (
               <ListRow
                 key={team.id}
                 lead={<Crest team={clubCrest(team)} size={32} decorative />}
                 open={
-                  season ? (
-                    <HoneLink team={team.id} section="hub">
-                      {null}
-                    </HoneLink>
-                  ) : (
-                    // biome-ignore lint/a11y/useAnchorContent: the row puts its name in it
-                    <a
-                      href={appHref(
-                        `${playerPaths.hone}?${new URLSearchParams({ guild: scope.guild, team: team.id, section: "hub" })}`,
-                      )}
-                    />
-                  )
+                  <TrainingLink
+                    team={team.id}
+                    guild={scope.guild}
+                    season={season}
+                  />
                 }
                 name={team.name}
                 meta={team.hone === "plus" ? "Personal coaching" : undefined}

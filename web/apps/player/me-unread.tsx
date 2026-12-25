@@ -11,6 +11,12 @@ import { lookOf } from "../../parts/season/look";
 /** The field of a person who has no team, and of one who could not be read. */
 export const BARE = lookOf(undefined, true).hero;
 
+/** The back of the sweater as Home draws it: the page is its cloth, and name and number are sewn on. */
+export type Sewn = {
+  cloth(waiting?: boolean): ReactNode;
+  back(who?: { name?: string; number?: string }): ReactNode;
+};
+
 type Answer = {
   error: Error | null;
   isError: boolean;
@@ -23,10 +29,12 @@ type Answer = {
  * while it waits, and says in the name's place that it did not load. */
 export function Unread({
   read,
+  sewn,
   onPaint,
   onUnread,
 }: {
   read: Answer;
+  sewn?: Sewn;
   /** The field it stands on; none while it waits. */
   onPaint?(paint: Paint | undefined): void;
   onUnread?(unread: boolean): void;
@@ -42,13 +50,13 @@ export function Unread({
   const [last, setLast] = useState(now);
   if (now && now !== last) setLast(now);
   const state = now ?? last;
-  const paint = state ? BARE : undefined;
+  const paint = state && !sewn ? BARE : undefined;
   useEffect(() => {
     onPaint?.(paint);
-    if (!paint) return;
+    if (!state) return;
     onUnread?.(true);
     return () => onUnread?.(false);
-  }, [paint, onPaint, onUnread]);
+  }, [state, paint, onPaint, onUnread]);
   const refused =
     read.error instanceof ApiError &&
     read.error.status < 500 &&
@@ -80,12 +88,18 @@ export function Unread({
       className="stride-season__hero stride-me__hero"
       {...(paint && paintProps(paint))}
       data-unread={state ?? "wait"}
+      data-sewn={sewn && ""}
       aria-busy={!state}
     >
-      <div className="stride-season__none stride-me__card">
-        <Outline />
-        {words}
-      </div>
+      {sewn?.cloth(!state)}
+      {sewn && !state ? (
+        <div className="stride-me__back">{sewn.back()}</div>
+      ) : (
+        <div className="stride-season__none stride-me__card">
+          <Outline />
+          {words}
+        </div>
+      )}
       {state ? (
         <div
           className="stride-season__card-foot stride-me__teams"
