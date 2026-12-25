@@ -568,6 +568,7 @@ const CALLS: Record<string, Owner> = {
     "filmAutoSwitch",
     "honePanel",
     "honeMedia",
+    "honeRecord",
     "honeVideo",
     "honeIce",
     "honePrivacy",

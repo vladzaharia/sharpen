@@ -532,6 +532,7 @@ import {
   filmStatus,
   reconcileFilm,
 } from "./team/coaching/reconciliation";
+import { recordGrant } from "./team/coaching/record/grant";
 import {
   drainReplayCleanup,
   replayCleanupWake,
@@ -3226,6 +3227,22 @@ export class Workshop extends DurableObject<Env> {
           },
         ),
       } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  /** What this person may see of a full replay's record and numbers. Nothing: none of it. */
+  honeRecord(actor: Actor, surface: HoneSurface, team: unknown, id: string) {
+    let denied = true;
+    try {
+      this.pauseRefusal();
+      const who = this.honeActor(actor, surface, team);
+      denied = false;
+      if (who.admin || who.review)
+        throw new InputError("Game film is unavailable.");
+      return { result: recordGrant(this.ctx.storage.sql, who, id) } as const;
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;

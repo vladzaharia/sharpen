@@ -10,6 +10,8 @@ import { movieResponse, replayResponse } from "./replay-route";
 import { jsonObject } from "./request-body";
 import { sessionWorkshop } from "./review/access";
 import { stillsResponse } from "./stills-route";
+import type { RecordGrant } from "./team/coaching/record/grant";
+import { recordResponse } from "./team/coaching/record/serve";
 import type { HoneSurface } from "./team/coaching/service";
 import { stillAsks } from "./team/coaching/stills";
 
@@ -99,17 +101,33 @@ export async function coachingRoute(
     ? null
     : request.headers.get("Range");
   if (resource === "replay") {
+    const query = url.searchParams;
+    const id = query.get("id") ?? "";
+    // The call's own types widen a row to a plain list.
+    const granted = async () =>
+      (await workshop.honeRecord(actor, surface, team, id)).result as
+        | RecordGrant
+        | undefined;
+    if (query.has("record") || query.has("minute"))
+      return recordResponse(env.HONE_FILM, await granted(), query);
     const reply = await workshop.honeMedia(actor, surface, team, {
       kind: "replay",
-      id: url.searchParams.get("id") ?? "",
+      id,
     });
-    return replayResponse(
-      env.HONE_FILM,
+    const loc =
       reply.result && "replay" in reply.result
         ? reply.result.replay
-        : undefined,
-      url.searchParams,
+        : undefined;
+    const grant =
+      loc && ["tracks", "motion", "sightings"].some((k) => query.has(k))
+        ? await granted()
+        : undefined;
+    return replayResponse(
+      env.HONE_FILM,
+      loc,
+      query,
       range,
+      grant?.prefix === loc?.prefix ? grant : undefined,
     );
   }
   if (resource === "stills") {

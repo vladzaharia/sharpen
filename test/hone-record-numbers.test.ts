@@ -150,7 +150,7 @@ const granted = (sql: SqlStorage, who: string | null, staff = false) =>
 function counted(
   grant: Pick<RecordGrant, "figures" | "numbers">,
   { record, shifts }: Drawn,
-  carried: Carried = carry(record, shifts, grant.numbers),
+  carried: Carried = carry(record, shifts, grant.numbers ?? []),
 ) {
   const out: Record<number, [first: number, last: number, many: number]> = {};
   for (const { id } of shifts)
@@ -191,7 +191,7 @@ describe("9 leaves a path to 17", () => {
     await seed();
     await db((sql) => {
       const { numbers } = granted(sql, "t-c");
-      expect(numbers.filter((r) => r[0] === 1)).toEqual([nine, seventeen]);
+      expect(numbers?.filter((r) => r[0] === 1)).toEqual([nine, seventeen]);
       expect(nine[6]).toBeLessThan(madeUp.change);
       expect(seventeen[5]).toBeGreaterThan(madeUp.change);
     });
@@ -300,7 +300,7 @@ describe("whose figures", () => {
     const drawn = await seed();
     await db((sql) => {
       const { numbers } = granted(sql, null, true);
-      const carried = carry(drawn.record, drawn.shifts, numbers);
+      const carried = carry(drawn.record, drawn.shifts, numbers ?? []);
       expect(carried.of(9, 54)).toMatchObject({ number: 10, color: 6 });
       expect(carried.himself(9, 54)).not.toBeNull();
       for (const grant of [
@@ -342,7 +342,7 @@ describe("whose figures", () => {
     const drawn = await seed();
     await db((sql) => {
       for (const grant of [granted(sql, null, true), granted(sql, "t-a")]) {
-        const all = carry(drawn.record, drawn.shifts, grant.numbers);
+        const all = carry(drawn.record, drawn.shifts, grant.numbers ?? []);
         let changed = 0;
         const nonsense: Carried = {
           ...all,

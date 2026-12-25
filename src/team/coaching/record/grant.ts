@@ -1,8 +1,10 @@
+import { hiddenIn, type Mark } from "../forgotten";
 import { assignedNumbers } from "../identity";
 import { printColor, printNumber, validColor } from "../replay-print";
 import { replayLocation } from "../replays";
 import type { CoachingActor } from "../view";
-import type { Carried, NumberRow } from "./carry";
+import { type Carried, him, type NumberRow } from "./carry";
+import type { Shift } from "./form";
 import type { Spot } from "./judge";
 import { filmOf, numbersOf } from "./numbers";
 
@@ -13,17 +15,25 @@ type Viewer = Pick<
 >;
 /** Null: any. */
 type Sweater = { number: number | null; color: number | null };
+/**
+ * Whose figures. Sealed: a path is not one person, so nobody reads it by itself. `figureAt` asks it by shift and
+ * moment, `theirs` by path and moment, `pathsOf` for paths that are one person's from end to end.
+ */
+export type Figures = { readonly sealed: never };
+const seal = (some: Sweater[]) => some as unknown as Figures;
+const open = (some: Figures) => some as unknown as Sweater[];
 
 /** What one viewer gets of one film. */
 export type RecordGrant = {
   prefix: string;
   seconds: number;
-  /** The numbers the page may show, each on its stretch of a path. */
-  numbers: NumberRow[];
-  /** The sweaters whose figures they may see. Ask `figureAt`, never this alone: a path is not one person. */
-  figures: Sweater[];
+  /** The numbers the page may show, each on its stretch of a path. Nothing: not written yet. */
+  numbers: NumberRow[] | undefined;
+  /** The sweaters nobody is told of in this film: forgotten, or left out by now. */
+  marks: Mark[];
+  figures: Figures;
   /** The heat map, the skate line and the time by zone, as they are open to everybody today. */
-  today: "all";
+  today: "all" | Figures;
 };
 
 /** What we wear in a game: both teams' colors as staff set them, or the one color read on our side and never on theirs. */
@@ -119,15 +129,25 @@ export function recordGrant(
     loc.required
   )
     return;
-  const numbers = numbersOf(sql, viewer.teamId, filmOf(loc.prefix)) ?? [];
+  const film = filmOf(loc.prefix);
+  const numbers = numbersOf(sql, viewer.teamId, film);
   return {
     prefix: loc.prefix,
     seconds: loc.seconds,
     numbers,
-    figures: figures(sql, viewer, id, numbers),
+    marks: hiddenIn(sql, viewer.teamId, film),
+    figures: seal(figures(sql, viewer, id, numbers ?? [])),
     today: "all",
   };
 }
+
+const among = (some: Figures, number: number | null, color: number | null) =>
+  number !== null &&
+  open(some).some(
+    (s) =>
+      (s.number === null || s.number === number) &&
+      (s.color === null || s.color === color),
+  );
 
 /** The one way to a figure: where this shift counts at this moment, for a viewer who may see whose it is then. */
 export function figureAt(
@@ -137,12 +157,60 @@ export function figureAt(
   at: number,
 ): Spot | null {
   const { number, color } = carried.of(shift, at);
-  return number !== null &&
-    grant.figures.some(
-      (s) =>
-        (s.number === null || s.number === number) &&
-        (s.color === null || s.color === color),
-    )
+  return among(grant.figures, number, color)
     ? carried.himself(shift, at)
     : null;
 }
+
+/** Whether this moment of a path is surely somebody whose figures the viewer may see. */
+export function theirs(
+  grant: Pick<RecordGrant, "figures">,
+  carried: Carried,
+  path: number,
+  at: number,
+): boolean {
+  const { number, color, sure } = carried.at(path, at);
+  return sure !== null && sure >= him && among(grant.figures, number, color);
+}
+
+/**
+ * The paths that are such a person's from end to end, for the page. Every number on the path and on the shifts it is
+ * in has to be theirs, so a path that changes hands is nobody's here.
+ */
+export function pathsOf(
+  figures: Figures,
+  carried: Carried,
+  shifts: readonly Shift[],
+  rows: readonly NumberRow[],
+): number[] {
+  const on = new Map<number, NumberRow[]>();
+  for (const row of rows) on.set(row[0], [...(on.get(row[0]) ?? []), row]);
+  const all = new Map(
+    [...on].map(([path, some]) => [path, { rows: [...some], known: true }]),
+  );
+  for (const { id, parts } of shifts) {
+    const near = parts.flatMap(([path]) => on.get(path) ?? []);
+    for (const [path] of parts) {
+      const one = all.get(path) ?? { rows: [], known: false };
+      one.rows.push(...near);
+      one.known ||= carried.whole(id) !== null;
+      all.set(path, one);
+    }
+  }
+  return [...all]
+    .filter(
+      ([path, one]) =>
+        path > 0 &&
+        one.known &&
+        one.rows.every((r) => among(figures, r[1], r[2])),
+    )
+    .map(([path]) => path)
+    .sort((a, b) => a - b);
+}
+
+/** Whether today's heat map, skate line and time by zone of one sweater are open to the viewer. */
+export const todayFor = (
+  grant: Pick<RecordGrant, "today">,
+  number: number,
+  color: number,
+) => grant.today === "all" || among(grant.today, number, color);

@@ -7,12 +7,12 @@ import {
   observationSource,
   parseObservations,
 } from "./observations";
+import { mapReader, type Told } from "./record/feet";
+import { filmOf, numbersOf } from "./record/numbers";
 import {
   manifestBytes,
-  mapBytes,
   type ReplayIndex,
   validReplayManifest,
-  validReplayMap,
 } from "./replay-format";
 import {
   highlightBytes,
@@ -68,6 +68,15 @@ export type StudyLessons = {
   observations?: Observations & { tag: string };
 };
 const batch = 8;
+
+/** The numbers a study counts. Whoever is left out by now is left out again where it is read. */
+function toldOf(sql: Sql, team: string, prefix: string): Told {
+  const film = filmOf(prefix);
+  return {
+    rows: numbersOf(sql, team, film),
+    marks: forgottenIn(sql, team, film),
+  };
+}
 
 // Confirm a private import or withdrawal without logging film, dates or jerseys.
 function reportObservations(data: Observations | undefined) {
@@ -212,6 +221,7 @@ async function examine(
   live: () => boolean,
   yieldBatch: () => boolean,
   edition: StudyInventory | undefined,
+  told: Told,
   coverage?: ReturnType<typeof chartCoverage>,
 ) {
   const raw = await read(bucket, `${loc.prefix}index.json`, manifestBytes);
@@ -238,6 +248,9 @@ async function examine(
   let end = index.lens
     ? Math.min(work.cursor + batch, index.parts.length)
     : index.parts.length;
+  const readMap = mapReader(bucket, loc.prefix, told, (key, limit) =>
+    read(bucket, key, limit),
+  );
   // Arrays can hold many small detections. Never decode a whole game at once.
   if (index.lens)
     for (let i = work.cursor; i < end; i += 2) {
@@ -251,21 +264,18 @@ async function examine(
       const parts = index.parts.slice(i, Math.min(i + 2, end));
       const maps = await Promise.all(
         parts.map((p) =>
-          p.plain ? [] : read(bucket, `${loc.prefix}${p.index}.json`, mapBytes),
+          // A file out of form reads as nothing: what throws is the storage.
+          p.plain
+            ? []
+            : readMap(p).catch(() => {
+                throw new InterruptedRead();
+              }),
         ),
       );
       for (const [k, p] of parts.entries()) {
         const ticks = maps[k];
-        if (!validReplayMap(ticks, p) && !p.plain)
-          throw new Error("Incomplete map");
-        addMotion(
-          motion,
-          index,
-          p,
-          p.plain ? [] : (ticks as Parameters<typeof addMotion>[3]),
-          coverage?.pairs,
-          coverage?.window,
-        );
+        if (!ticks) throw new Error("Incomplete map");
+        addMotion(motion, index, p, ticks, coverage?.pairs, coverage?.window);
       }
     }
   if (!live()) return;
@@ -334,6 +344,7 @@ export async function drainStudies(
             live,
             () => clock() >= nowMs + 5000,
             snapshot,
+            toldOf(sql, check.team_id, loc.prefix),
             chartCoverage(sql, check.team_id, check.source),
           );
           if (!result || !live()) return;
@@ -469,6 +480,7 @@ export async function drainStudies(
       live,
       () => clock() >= nowMs + 5000,
       snapshot,
+      toldOf(sql, work.team_id, loc.prefix),
       chartCoverage(sql, work.team_id, work.source),
     );
     if (!result || !live()) return;
