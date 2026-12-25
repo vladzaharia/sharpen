@@ -112,6 +112,27 @@ Play = TypedDict(
     },
 )
 
+# A way nobody saw. Tenths of a foot: the first whole, then steps.
+Fill = TypedDict("Fill", {"from": int, "x": list[int], "y": list[int]})
+
+
+class Shift(TypedDict):
+    """One person from stepping on to stepping off: stretches of paths, and the way between.
+
+    Every moment from on to off lies in one part or in one fill.
+    """
+
+    id: int
+    side: Side
+    kind: Kind
+    on: int
+    off: int
+    parts: list[list[int]]  # Path, first and last moment of the game.
+    # How sure, 0 to 100, and for how many moments. Nothing: not told.
+    sure: list[list[int]]
+    fill: list[Fill]
+
+
 RATE = 10
 MINUTE = 60 * RATE
 HEAD_BYTES = 16 * 1024
@@ -124,6 +145,10 @@ MAX_VALUES = 30_000  # Moments, over all paths of a minute.
 MAX_PATHS = 20_000
 MAX_PLAYS = 2_000
 MAX_STOPS = 400
+MAX_SHIFTS = 4_000
+MAX_IN_SHIFT = 1_000  # Stretches of paths in a shift, and ways between.
+MAX_OF_PATH = 400  # Stretches of one path.
+MAX_STRETCHES = 20_000
 MAX_PERIODS = 8
 MAX_ID = 2**31 - 1
 
@@ -421,6 +446,85 @@ def _paths(v: object, head: Head) -> bool:
     )
 
 
+def _apart(spans: list[tuple[int, int]]) -> bool:
+    """No two at one moment."""
+    return all(a[1] < b[0] for a, b in pairwise(sorted(spans)))
+
+
+def _shift(v: object, head: Head) -> bool:
+    if (
+        not _fields(v, "id", "side", "kind", "on", "off", "parts", "sure", "fill")
+        or not _int(v["id"], 1, MAX_ID)
+        or not _side(v["side"])
+        or not _one_of(v["kind"], KINDS)
+        or not _int(v["off"], 0, _moments(head) - 1)
+        or not _int(v["on"], 0, v["off"])
+        or not _rows(v["parts"], MAX_IN_SHIFT)
+        or not v["parts"]
+        or not _rows(v["fill"], MAX_IN_SHIFT)
+    ):
+        return False
+    on, off, size = v["on"], v["off"], v["off"] - v["on"] + 1
+    if not all(
+        _line(part, 3, 0, MAX_ID) and part[0] >= 1 and on <= part[1] <= part[2] <= off
+        for part in v["parts"]
+    ) or not all(
+        _fields(way, "from", "x", "y")
+        and _int(way["from"], on, off)
+        and _rows(way["x"], off - way["from"] + 1)
+        and way["x"]
+        and _steps(way["x"], len(way["x"]), head["rink"]["length"])
+        and _steps(way["y"], len(way["x"]), head["rink"]["width"])
+        for way in v["fill"]
+    ):
+        return False
+    spans = [(first, last) for _, first, last in v["parts"]]
+    spans += [(way["from"], way["from"] + len(way["x"]) - 1) for way in v["fill"]]
+    return (
+        _apart(spans)
+        and sum(b - a + 1 for a, b in spans) == size
+        and _rows(v["sure"], size)
+        and all(
+            _rows(run, 2) and len(run) == 2 and _int(run[0], 0, 100) and _int(run[1], 1, size)
+            for run in v["sure"]
+        )
+        and (not v["sure"] or sum(n for _, n in v["sure"]) == size)
+    )
+
+
+def _stretches(shifts: list[Shift]) -> dict[int, list[tuple[int, int]]]:
+    of: dict[int, list[tuple[int, int]]] = {}
+    for shift in shifts:
+        for path, first, last in shift["parts"]:
+            of.setdefault(path, []).append((first, last))
+    return of
+
+
+def _shifts(v: object, head: Head) -> bool:
+    if (
+        not _rows(v, MAX_SHIFTS)
+        or not all(_shift(row, head) for row in v)
+        or not _once([row["id"] for row in v])
+    ):
+        return False
+    of = _stretches(v).values()
+    # A moment of a path is in one shift.
+    return sum(map(len, of)) <= MAX_STRETCHES and all(
+        len(spans) <= MAX_OF_PATH and _apart(spans) for spans in of
+    )
+
+
+def _shifts_fit(files: Mapping[int, Any], parts: Loaded) -> bool:
+    """Stretches of paths there are, inside their first and last moment."""
+    rows: Any = parts.get("paths", {}).get(0, [])
+    ends = {row[0]: (row[5], row[6]) for row in rows}
+    return all(
+        path in ends and all(ends[path][0] <= a and b <= ends[path][1] for a, b in spans)
+        for shifts in files.values()
+        for path, spans in _stretches(shifts).items()
+    )
+
+
 def _span(row: dict[str, Any], head: Head) -> bool:
     return _int(row["to"], 0, _moments(head)) and _int(row["from"], 0, row["to"])
 
@@ -496,6 +600,7 @@ PARTS: Mapping[PartName, Part] = {
     "places": Part(True, _places),
     "movement": Part(True, _movement, _movement_fits),
     "paths": Part(False, _paths),
+    "shifts": Part(False, _shifts, _shifts_fit),
     "clock": Part(False, _clock),
     "plays": Part(False, _plays),
 }

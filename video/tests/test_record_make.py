@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import gzip
 import json
+import shutil
 import tempfile
 import unittest
+from unittest import mock
 from collections.abc import Callable
 from math import pi
 from pathlib import Path
@@ -13,7 +15,9 @@ from typing import Any
 
 import numpy as np
 
+from vision.record import form
 from vision.record.build import build
+from vision.record.carry import carry
 from vision.record.form import Look, read_head, record_file, unpack
 from vision.record.judge import open_record
 from vision.record.make import places
@@ -309,10 +313,10 @@ class FormTests(unittest.TestCase):
                     for at, spots in looks[100 * n : 100 * n + 100]
                 ]
                 (folder / f"{n}.json").write_text(json.dumps(ticks))
-            reads = {1: [(12.345, 97, 0.9)]}
+            reads = {1: [(12.345 + 0.2 * n, 97, 0.96) for n in range(9)]}
             head, numbers = build(index, folder, _rink(), of, {}, reads)
             out = folder / "record"
-            self.assertEqual(numbers, [])
+            self.assertEqual(numbers, [(1, 97, 1, 5, 99, 123, 139)])
             # The single readings are for the shifts and stay out of the files.
             for file in out.rglob("*.gz"):
                 self.assertNotIn(b"12.345", gzip.decompress(file.read_bytes()))
@@ -321,7 +325,7 @@ class FormTests(unittest.TestCase):
                 (head["v"], head["seconds"], head["rate"], head["looks"]), (1, 120, 10, 5)
             )
             self.assertIn([100, 42.5], head["rink"]["dots"])
-            self.assertEqual(set(head["parts"]), {"places", "movement", "paths"})
+            self.assertEqual(set(head["parts"]), {"places", "movement", "paths", "shifts"})
             self.assertEqual(head["parts"]["places"]["files"], 2)
             # The form takes every file, and reads them together.
             read: dict[str, dict[int, Any]] = {}
@@ -340,10 +344,26 @@ class FormTests(unittest.TestCase):
             size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
             self.assertLess(size * 75 / 2, 4 * 1024 * 1024)
 
+            # The number is carried over the whole of its path, and is not in the file.
+            [mine] = [s for s in read["shifts"][0] if s["parts"][0][0] == 1]
+            self.assertNotIn("number", mine)
+            said = carry(record, read["shifts"][0], numbers)
+            self.assertEqual({said.at(1, at).number for at in (0, 50, 119)}, {97})
+
             before = {f.relative_to(out): f.read_bytes() for f in out.rglob("*") if f.is_file()}
             build(index, folder, _rink(), of, {}, reads)
             after = {f.relative_to(out): f.read_bytes() for f in out.rglob("*") if f.is_file()}
             self.assertEqual(before, after)
+            # Somebody forgotten: other shifts, in another place, and no number.
+            again, numbers = build(index, folder, _rink(), of, {}, reads, closed=[1])
+            self.assertEqual(numbers, [])
+            self.assertNotEqual(again["parts"]["shifts"], head["parts"]["shifts"])
+            self.assertEqual(again["parts"]["places"], head["parts"]["places"])
+            # Over a limit of the form nothing at all is written.
+            shutil.rmtree(out)
+            with mock.patch.object(form, "MAX_STRETCHES", 3), self.assertRaises(ValueError):
+                build(index, folder, _rink(), of, {}, reads)
+            self.assertFalse(out.exists())
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+from vision.record.carry import NumberRow, carry
 from vision.record.form import MINUTE, PARTS, made, pack
 from vision.record.judge import open_record
 
@@ -56,6 +57,40 @@ SKATERS: list[tuple[int, str, int, str | None, int, Way, int, int, list[tuple[in
     (10, "unknown", 40, None, 30, loop(150, 8, 6, 3, 8), 120, 160, []),
     # Ends just before the minute does.
     (11, "skater", 92, "b", 89, loop(80, 60, 30, 15, 19, 5), 500, 598, []),
+]
+
+
+# id, side, kind, first and last moment, the stretches of paths, how sure.
+SHIFTS: list[tuple[int, str | None, str, int, int, list[list[int]], list[list[int]]]] = [
+    # One path that goes on with somebody else at CHANGE: 9 before, 17 after.
+    (1, "a", "skater", 50, 690, [[1, 50, 450], [1, 490, 690]], [[93, 300], [55, 341]]),
+    (2, "a", "skater", 0, 350, [[2, 0, 350]], [[70, 20], [97, 281], [89, 30], [90, 20]]),
+    # Read too seldom to be carried.
+    (3, "b", "skater", 0, 500, [[3, 0, 500]], [[40, 501]]),
+    # Somebody who was forgotten.
+    (4, "b", "skater", 100, 480, [[4, 100, 480]], [[96, 381]]),
+    (5, "a", "goalie", 0, 698, [[5, 0, 698]], [[95, 699]]),
+    (6, "b", "goalie", 0, 698, [[6, 0, 698]], [[95, 699]]),
+    (7, None, "official", 0, 698, [[7, 0, 698]], [[90, 699]]),
+    # Read only on the second path, and carried back to the first.
+    (8, "a", "skater", 0, 460, [[8, 0, 250], [9, 270, 460]], [[88, 251], [60, 19], [96, 191]]),
+    (9, "b", "skater", 500, 598, [[11, 500, 598]], [[94, 99]]),
+]
+CHANGE = 330
+NUMBERS = [
+    NumberRow(0, None, None, 0, 0, 0, 0),
+    NumberRow(1, 9, 1, 31, 94, 60, 200),
+    NumberRow(1, 17, 1, 28, 94, 500, 680),
+    NumberRow(2, 10, 1, 40, 94, 20, 300),
+    NumberRow(3, 4, 6, 3, 72, 90, 96),
+    NumberRow(4, None, None, 0, 0, 0, 0),
+    NumberRow(5, 30, 1, 20, 94, 10, 400),
+    NumberRow(9, 22, 1, 12, 92, 300, 330),
+    # On no shift, and 10 stands on shift 2 at that time.
+    NumberRow(10, 10, 1, 5, 86, 125, 150),
+    NumberRow(8, 22, 1, 2, 55, 40, 44),
+    # The other side has a 10 of its own.
+    NumberRow(11, 10, 6, 9, 92, 520, 560),
 ]
 
 
@@ -155,6 +190,23 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
             "seen": 88,
         },
     ]
+    shifts = []
+    for id, side, kind, on, off, parts, sure in SHIFTS:
+        fill = []
+        for (a, _, last), (b, first, _) in pairwise(parts):
+            (x0, y0), (x1, y1) = (
+                next(s[5] for s in SKATERS if s[0] == path)(m / 10)
+                for path, m in ((a, last), (b, first))
+            )
+            part = [(m - last) / (first - last) for m in range(last + 1, first)]
+            x, y = ([round(10 * (p + f * (q - p))) for f in part] for p, q in ((x0, x1), (y0, y1)))
+            fill.append({"from": last + 1, "x": steps(x), "y": steps(y)})
+        shifts.append(
+            {
+                **{"id": id, "side": side, "kind": kind, "on": on, "off": off},
+                **{"parts": parts, "sure": sure, "fill": fill},
+            }
+        )
     of = {"code": "made-up-1"}
     sets = {"places": made(of, {}, FILES)}
 
@@ -164,6 +216,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
 
     after("movement", "places")
     after("paths", "places")
+    after("shifts", "places", "paths")
     after("clock", "places", "paths")
     after("plays", "places", "movement", "paths", "clock")
     head = {
@@ -188,7 +241,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, dict[int, Any]]]:
         "sides": {"a": 1, "b": 6},
         "parts": sets,
     }
-    rest = {"paths": {0: paths}, "clock": {0: clock}, "plays": {0: plays}}
+    rest = {"paths": {0: paths}, "shifts": {0: shifts}, "clock": {0: clock}, "plays": {0: plays}}
     return head, {"places": places, "movement": movement, **rest}
 
 
@@ -219,6 +272,26 @@ def answers(head: dict[str, Any], parts: dict[str, dict[int, Any]]) -> list[dict
             ]
             if any(of):
                 rows[-1]["of"][str(id)] = of
+    return rows
+
+
+def carried(head: dict[str, Any], parts: dict[str, dict[int, Any]]) -> list[dict[str, Any]]:
+    """Every question about whole shifts, and for one shift and one path nobody has."""
+    said = carry(open_record(head, parts), parts["shifts"][0], NUMBERS)  # type: ignore[arg-type]
+    rows = []
+    for at in [*TIMES, 4.2, 5.9, 6, 32.9, 33, 33.1, 45.5, 48.5]:
+        here = [s[0] for s in SHIFTS if said.of(s[0], at).shift]
+        rows.append(
+            {
+                "at": at,
+                "present": said.present(at),
+                "of": {id: said.of(id, at) for id in here},
+                "by": {s[0]: said.at(s[0], at) for s in SKATERS if any(said.at(s[0], at))},
+                "path": {id: said.path(id, at) for id in here},
+                "show": {id: said.show(id, at) for id in here},
+                "himself": {id: said.himself(id, at) for id in here},
+            }
+        )
     return rows
 
 
@@ -300,10 +373,10 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
         if name == "no clock":
             del value["parts"]["clock"], value["parts"]["plays"]
         out.append((name, good, json.dumps(value)))
-    for name, more in (("16 parts", 11), ("17 parts", 12)):
+    for name, more in (("16 parts", 10), ("17 parts", 11)):
         value = copy.deepcopy(head)
         value["parts"] |= {f"later{chr(97 + n)}": one for n in range(more)}
-        out.append((name, more == 11, json.dumps(value)))
+        out.append((name, more == 10, json.dumps(value)))
     text = json.dumps(head)
     out += [
         ("whole numbers written as 1.0", True, text.replace('"v": 1', '"v": 1.0')),
@@ -321,6 +394,9 @@ def head_cases(head: dict[str, Any]) -> list[tuple[str, bool, str]]:
 def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, bytes]]:
     clock, plays = parts["clock"][0], parts["plays"][0]
     who = parts["paths"][0]
+    shift = parts["shifts"][0][0]
+    bare = {"id": 1, "side": None, "kind": "unknown", "on": 0, "off": 1}
+    short = {**bare, "parts": [[1, 0, 1]], "sure": [[50, 2]], "fill": []}
     stop, period = clock["stops"][0], clock["periods"][0]
     back = [plays[1]]
     long = [500] + [1] * 2000
@@ -397,6 +473,65 @@ def file_cases(parts: dict[str, dict[int, Any]]) -> list[tuple[str, str, bool, b
         ("past the last moment", "paths", False, [changed(who[0], (6,), 1200)]),
         ("an id twice", "paths", False, [who[0], who[0]]),
         ("a value more", "paths", False, [[*who[0], "x"]]),
+        ("nobody told", "shifts", True, [{**shift, "sure": []}]),
+        ("a shift with a number", "shifts", False, [{**shift, "number": 9}]),
+        ("101 sure", "shifts", False, [changed(shift, ("sure", 0, 0), 101)]),
+        ("half sure", "shifts", False, [changed(shift, ("sure", 0, 0), 60.5)]),
+        ("sure of too few moments", "shifts", False, [changed(shift, ("sure", 0, 1), 299)]),
+        ("sure for no moment", "shifts", False, [{**short, "sure": [[1, 0], [2, 2]]}]),
+        ("no path at all", "shifts", False, [changed(shift, ("parts",), [])]),
+        ("two paths at one moment", "shifts", False, [changed(shift, ("parts", 0, 2), 451)]),
+        ("a moment nowhere", "shifts", False, [changed(shift, ("parts", 0, 2), 449)]),
+        ("a part past the shift", "shifts", False, [changed(shift, ("parts", 1, 2), 691)]),
+        ("a way over its limit", "shifts", False, [changed(shift, ("fill", 0, "x", 0), 2501)]),
+        ("a way of nothing", "shifts", False, [changed(shift, ("fill", 0, "y"), [])]),
+        ("path 0", "shifts", False, [{**short, "parts": [[0, 0, 1]]}]),
+        ("a shift past the end", "shifts", False, [{**short, "off": 1200}]),
+        ("a shift twice", "shifts", False, [short, {**short, "parts": [[2, 0, 1]]}]),
+        ("a moment of a path in two shifts", "shifts", False, [short, {**short, "id": 2}]),
+        (
+            "a path in two shifts, one after the other",
+            "shifts",
+            True,
+            [short, {**short, "id": 2, "on": 2, "off": 3, "parts": [[1, 2, 3]]}],
+        ),
+        (
+            "4,000 shifts",
+            "shifts",
+            True,
+            [{**short, "id": n, "parts": [[n, 0, 1]]} for n in range(1, 4001)],
+        ),
+        (
+            "4,001 shifts",
+            "shifts",
+            False,
+            [{**short, "id": n, "parts": [[n, 0, 1]]} for n in range(1, 4002)],
+        ),
+        *(
+            (
+                f"a path in {many} stretches",
+                "shifts",
+                many == 400,
+                [
+                    {**short, "id": n + 1, "on": 2 * n, "off": 2 * n + 1}
+                    | {"parts": [[1, 2 * n, 2 * n + 1]]}
+                    for n in range(many)
+                ],
+            )
+            for many in (400, 401)
+        ),
+        *(
+            (
+                f"{size} stretches in a shift",
+                "shifts",
+                size == 1000,
+                [
+                    {**short, "off": size - 1, "sure": [[50, size]]}
+                    | {"parts": [[1 + n % 9, n, n] for n in range(size)]}
+                ],
+            )
+            for size in (1000, 1001)
+        ),
         ("8 periods", "clock", True, {**clock, "periods": [period] * 8}),
         ("9 periods", "clock", False, {**clock, "periods": [period] * 9}),
         ("400 stops", "clock", True, {**clock, "stops": [stop] * 400}),
@@ -477,8 +612,9 @@ def files() -> dict[str, Any]:
         for name, minutes in parts.items()
     }
     return {
-        "made-up.json": {"head": head, "files": packed},
+        "made-up.json": {"head": head, "files": packed, "numbers": NUMBERS, "change": CHANGE},
         "answers.json": answers(head, parts),
+        "carried.json": carried(head, parts),
         "cases.json": {
             "heads": [{"name": n, "good": g, "text": t} for n, g, t in head_cases(head)],
             "files": [

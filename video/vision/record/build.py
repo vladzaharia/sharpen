@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from collections.abc import Collection
@@ -11,14 +12,28 @@ from typing import Any
 
 from ..media import Record
 from ..rinkmap import Rink
-from .form import RATE, Head, Made, PathMinute, PathRow, RinkForm, made, pack, read_maps
+from .carry import NumberRow
+from .form import (
+    RATE,
+    Head,
+    Made,
+    PathMinute,
+    PathRow,
+    RinkForm,
+    check_parts,
+    made,
+    pack,
+    read_maps,
+    record_file,
+    unpack,
+)
 from .make import LOOK, place_rows, solve
 from .movement import move_rows
+from .shifts import shifts
 
-# path, number, color, reads, how sure, first and last moment.
-NumberRow = tuple[int, int, int, int, int, int, int]
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
-Reads = dict[int, list[tuple[float, int, float]]]  # Path to (film seconds, number, certainty).
+# Path to (film seconds, number read, how sure the reader is, 0 to 1).
+Reads = dict[int, list[tuple[float, int, float]]]
 
 
 def _rink(rink: Rink) -> RinkForm:
@@ -68,24 +83,30 @@ def build(
     are the paths of forgotten players: no number may reach them.
     """
     seconds = ceil(index["seconds"])
-    moments = solve(read_maps(index, folder), rink, seconds)
+    looks = read_maps(index, folder)
+    moments = solve(looks, rink, seconds)
     if moments.dropped:
         print(f"record_paths_over_limit {moments.dropped}", file=sys.stderr)
     places = place_rows(moments, rink)
     out = folder / "record"
     parts: dict[str, Made] = {}
+    packed: dict[str, list[bytes]] = {}
 
-    def write(name: str, files: list[Any], from_: dict[str, str]) -> None:
-        parts[name] = made(of, from_, len(files))
-        into = out / f"{name}-{parts[name]['make']}"
-        into.mkdir(parents=True, exist_ok=True)
-        for n, rows in enumerate(files):
-            (into / f"{n}.gz").write_bytes(pack(rows))
+    def add(name: str, files: list[Any], from_: dict[str, str], **more: str) -> None:
+        parts[name] = made(of | more, from_, len(files))
+        packed[name] = [pack(rows) for rows in files]
 
-    write("places", places, {})
+    add("places", places, {})
     after = {"places": parts["places"]["make"]}
-    write("movement", move_rows(moments), after)
-    write("paths", [_paths(places)], after)
+    add("movement", move_rows(moments), after)
+    paths = _paths(places)
+    add("paths", [paths], after)
+    length, width = rink.sheet.length, rink.sheet.width
+    whole, numbers = shifts(looks, places, paths, reads, length, width, closed)
+    # Other readings, or somebody forgotten, make other shifts of the same paths.
+    asked = json.dumps([sorted(reads.items()), sorted(closed)])
+    told = hashlib.sha256(asked.encode()).hexdigest()[:12]
+    add("shifts", [whole], after | {"paths": parts["paths"]["make"]}, told=told)
     camera = rink.camera
     head: Head = {
         "v": 1,
@@ -107,5 +128,14 @@ def build(
         "sides": {"a": None, "b": None},
         "parts": parts,
     }
+    # Nothing is written that a reader would refuse.
+    check_parts(
+        {k: {n: unpack(k, data, head) for n, data in enumerate(v)} for k, v in packed.items()}, head
+    )
+    for name, blobs in packed.items():
+        for n, data in enumerate(blobs):
+            file = out / record_file(name, parts[name]["make"], n, len(blobs))
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
     (out / "head.json").write_text(json.dumps(head, separators=(",", ":"), allow_nan=False))
-    return head, []
+    return head, numbers
