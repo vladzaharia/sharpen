@@ -1,7 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { Check, X } from "lucide-react";
-import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { DayBlock, Plate } from "../../../packages/ui/src";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { counted } from "../../../src/copy";
@@ -16,15 +15,7 @@ import { cutWords } from "./stock-parts";
 const short = (seconds: number, zone: string) =>
   clock(seconds, zone).replace(/\s?[AP]M$/, "");
 
-function Hanger({
-  peg,
-  plate,
-  zone,
-}: {
-  peg: Peg;
-  plate: number;
-  zone: string;
-}) {
+function Hanger({ peg, zone }: { peg: Peg; zone: string }) {
   const { booking } = peg;
   const time = <time>{short(peg.startsAt, zone)}</time>;
   if (!booking)
@@ -36,10 +27,11 @@ function Hanger({
       </>
     );
   const outcome = bookingOutcome(booking);
+  const numbered = Boolean(booking.player_number);
   return (
     <>
       <b aria-hidden="true">
-        {booking.hollow_id && <Cut id={booking.hollow_id} />}
+        {numbered && booking.hollow_id && <Cut id={booking.hollow_id} />}
       </b>
       <span className="sr-only">
         {booking.name}
@@ -48,11 +40,20 @@ function Hanger({
         {outcome === "not-sharpened" && ", not sharpened"},
       </span>
       <span className="grind-sessions__plate" aria-hidden="true">
-        <Plate
-          number={booking.player_number ?? ""}
-          letter={booking.letter as never}
-          size={plate}
-        />
+        {numbered ? (
+          <Plate
+            number={booking.player_number}
+            letter={booking.letter as never}
+          />
+        ) : (
+          <span className="grind-sessions__cut">
+            {booking.hollow_id ? (
+              <Cut id={booking.hollow_id} />
+            ) : (
+              booking.name.slice(0, 1)
+            )}
+          </span>
+        )}
         {outcome && (
           <em>
             {outcome === "sharpened" ? (
@@ -78,46 +79,70 @@ function Cut({ id }: { id: string }) {
   );
 }
 
+/** How many slots stand side by side where there is little room and where there is plenty. */
+const across = (slots: number) =>
+  ({
+    "--few": slots > 8 ? 6 : 4,
+    "--many": slots > 12 ? Math.min(12, Math.ceil(slots / 2)) : slots,
+  }) as CSSProperties;
+
+/** The shelf before anybody is on it. */
+export function Shelf({
+  slots,
+  children,
+}: {
+  slots: number;
+  children?: (slot: number) => ReactNode;
+}) {
+  return (
+    <ol
+      className="grind-sessions__rack"
+      aria-hidden="true"
+      style={across(slots)}
+    >
+      {Array.from({ length: slots }, (_, slot) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a slot is its number
+        <li key={slot} data-open>
+          <i />
+          {children && <time>{children(slot)}</time>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** The skates of a session on their shelf, a slot to a place. */
 export function Rack({
   session,
   zone,
-  plate = 40,
   history = grindPaths.history,
+  plate,
 }: {
   session: Session;
   zone: string;
-  plate?: number;
   /** Where a pair opens; Front Office passes null for its own session page. */
   history?: typeof grindPaths.history | null;
+  /** The largest a number plate gets, in pixels; the rack's own size without it. */
+  plate?: number;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const list = pegs(session);
-  const rack = useRef<HTMLOListElement>(null);
-  const running = list.find(
-    (peg) => peg.booking && !peg.booking.completed_at,
-  )?.slot;
-  // A row wider than its place opens on the slot being worked.
-  useEffect(() => {
-    const row = rack.current;
-    const at = row?.querySelector("[data-running]");
-    if (running === undefined || !row || !at) return;
-    const box = at.getBoundingClientRect();
-    const view = row.getBoundingClientRect();
-    row.scrollLeft += box.left - view.left - (view.width - box.width) / 2;
-  }, [running]);
   return (
     <ol
-      ref={rack}
       className="grind-sessions__rack"
       aria-label={`${counted(list.length, "slot")}, ${session.reservations.length} booked`}
       data-part={list.some((peg) => peg.booking?.completed_at) || undefined}
+      style={
+        {
+          ...across(list.length),
+          ...(plate && { "--room": `${plate}px` }),
+        } as CSSProperties
+      }
     >
       {list.map((peg) => (
         <li
           key={peg.slot}
-          data-running={peg.slot === running || undefined}
           data-open={!peg.booking || undefined}
           data-done={peg.booking && bookingOutcome(peg.booking)}
         >
@@ -130,10 +155,10 @@ export function Rack({
                 reservation: peg.booking.user_id,
               })}
             >
-              <Hanger peg={peg} plate={plate} zone={zone} />
+              <Hanger peg={peg} zone={zone} />
             </Link>
           ) : (
-            <Hanger peg={peg} plate={plate} zone={zone} />
+            <Hanger peg={peg} zone={zone} />
           )}
         </li>
       ))}
