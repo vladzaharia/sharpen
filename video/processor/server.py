@@ -19,6 +19,7 @@ from vision.media import MAX_BYTES
 
 from .cache import CACHE_BYTES
 from .contract import NAME, JobError, decode
+from .evidence import listed
 from .job import execute
 
 RECORDING_TIMEOUT = 180
@@ -330,6 +331,11 @@ class Handler(BaseHTTPRequestHandler):
         ):
             path = self.server.root / "out" / "stills" / "clip" / pictured
             mime = "application/octet-stream"
+        elif self.path.startswith("/evidence/") and listed(
+            status, name := self.path.removeprefix("/evidence/")
+        ):
+            path = self.server.root / "out" / "evidence" / name
+            mime = "application/json"
         elif self.path == "/cache" and status.get("cache"):
             path = self.server.root / "packet"
             mime = "application/zip"

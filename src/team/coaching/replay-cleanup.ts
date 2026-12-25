@@ -3,14 +3,17 @@ import { dropMarks, filmFolder } from "./forgotten";
 import { replayPartLimit } from "./replay-format";
 import { archivePrefix, historyPrefix } from "./replays";
 import { keyOf } from "./resources";
+import { evidenceFiles, evidencePrefix, evidenceTarget } from "./run-evidence";
 import type { ScrimmageReport } from "./scrimmage-types";
 import { unpublishedFilm, withdrawnFilm } from "./storage";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Bucket = Pick<R2Bucket, "list" | "delete">;
 const pageSize = 500;
-// A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights and stills.
-const maxPages = Math.ceil((2 * replayPartLimit + 7) / pageSize);
+// A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights, stills and evidence.
+const maxPages = Math.ceil(
+  (2 * replayPartLimit + 7 + evidenceFiles) / pageSize,
+);
 type Removal = {
   id: number;
   team_id: string;
@@ -77,6 +80,20 @@ function scope(sql: Sql, guild: string, item: Removal) {
           historyPrefix(guild, team, report) === prefix
         );
       },
+    };
+  }
+  if (target.endsWith(evidenceTarget)) {
+    const job = target.slice(0, -evidenceTarget.length);
+    if (!jobKey(job)) return;
+    return {
+      prefixes: [evidencePrefix(guild, team, job, kind === "own")],
+      retained: () =>
+        !!sql
+          .exec(
+            "SELECT 1 FROM hone_runs WHERE job=? AND evidence='stored'",
+            job,
+          )
+          .toArray().length,
     };
   }
   // One clip, cut only for a player who asked to be forgotten.

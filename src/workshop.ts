@@ -1931,7 +1931,7 @@ export class Workshop extends DurableObject<Env> {
       return true;
     });
     if (!forgotten) throw new InputError("Nothing to forget here.");
-    // Clips cut only for them leave in the alarm, even when the audit row fails.
+    // Their files leave in the alarm, even when the audit row fails.
     await this.schedule();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
       { operatorId, action: "forget", guildId, detail: personId },
@@ -3194,7 +3194,8 @@ export class Workshop extends DurableObject<Env> {
     if (
       (result.state === "complete" &&
         studyAlarm(this.ctx.storage.sql) !== undefined) ||
-      ((result.state === "failed" ||
+      ((result.state === "complete" ||
+        result.state === "failed" ||
         result.state === "uncertain" ||
         result.state === "cancelled") &&
         replayCleanupWake(this.ctx.storage.sql) !== undefined)

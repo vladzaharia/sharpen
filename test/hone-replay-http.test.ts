@@ -741,6 +741,23 @@ describe("Replay motion", () => {
     await missing(replay(full, query));
   });
 
+  it("never serves what a review was unsure about", async () => {
+    const { replay } = await setup();
+    const { prefix } = await archive();
+    await film().put(`${prefix}evidence/reads-0.json`, "[]");
+    // An unknown word is read as no word: the index, as before.
+    const index = await json(replay(full, ""));
+    expect(await json(replay(full, "&evidence=reads-0"))).toEqual(index);
+    expect(JSON.stringify(index)).not.toContain("evidence");
+    for (const query of [
+      "&part=evidence/reads-0",
+      "&map=evidence/reads-0",
+      "&tracks=evidence%2Freads-0",
+      "&puck=evidence/reads-0",
+    ])
+      await missing(replay(full, query));
+  });
+
   it("binds a dated scrimmage to its calibrated source, without needing a roster link", async () => {
     const { replay, as } = await setup();
     const report = scrimmageFixture(date);
