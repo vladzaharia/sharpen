@@ -1,0 +1,59 @@
+{
+  "finder": {
+    "live": "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0",
+    "previous": null,
+    "versions": {
+      "c5cb9aa0f77e5413718be8597f0a07f6280583b0b057dd15ab42dd070684e6f0": {
+        "format": "onnx",
+        "bytes": 44607151,
+        "file": "finder-hockeymon-s.onnx",
+        "reads": "1x3x736x1984 RGB, 0 to 1",
+        "writes": "1x29946x6: corners, surety, kind"
+      }
+    }
+  },
+  "numbers-first": {
+    "live": "8952803cf6f344048a2d4b4950da86bcfcac4c07297054a3b639f704b77ce232",
+    "previous": null,
+    "versions": {
+      "8952803cf6f344048a2d4b4950da86bcfcac4c07297054a3b639f704b77ce232": {
+        "format": "onnx",
+        "bytes": 1074832,
+        "file": "numbers-first-look.onnx",
+        "reads": "8x3x112x128 BGR, 0 to 255",
+        "writes": "8x101 chances: the number, or nothing to read"
+      }
+    }
+  },
+  "numbers": {
+    "live": "1eecce6077ba547a7fbfb4548873f9f2427d7b94ee8dc9e1d1de67f06bb352f9",
+    "previous": null,
+    "versions": {
+      "1eecce6077ba547a7fbfb4548873f9f2427d7b94ee8dc9e1d1de67f06bb352f9": {
+        "format": "onnx",
+        "bytes": 23479815,
+        "file": "numbers-reader.onnx",
+        "reads": "8x3x112x128 BGR, 0 to 255",
+        "writes": "8x101 chances: the number, or nothing to read"
+      }
+    }
+  },
+  "puck-a": {
+    "live": null,
+    "previous": null,
+    "versions": {}
+  },
+  "puck-b": {
+    "live": "45f329af0c057210df83f5e4dc3794f0d04c839f0a6f077ecafe5b10693b9eb3",
+    "previous": null,
+    "versions": {
+      "45f329af0c057210df83f5e4dc3794f0d04c839f0a6f077ecafe5b10693b9eb3": {
+        "format": "onnx",
+        "bytes": 481850,
+        "file": "puck-small.onnx",
+        "reads": "five pictures around a proposed spot",
+        "writes": "whether the spot is the puck"
+      }
+    }
+  }
+}
