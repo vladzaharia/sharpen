@@ -95,7 +95,12 @@ const training = (app, state) => ({
   app,
   ahead: false,
   plan: state,
-  places: ["plan", "shared", ...(state === "full" ? ["plan!run"] : [])]
+  places: [
+    "plan",
+    "shared",
+    ...(app === "stride" ? ["away&detail=routines"] : []),
+    ...(state === "full" ? ["plan!run"] : []),
+  ]
     .map(
       (section) =>
         `${app === "rally" ? "/apps/gameday/team" : "/apps/player"}/hone?section=${section}`,

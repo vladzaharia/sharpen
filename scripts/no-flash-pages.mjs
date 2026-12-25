@@ -234,6 +234,10 @@ const stridePages = [
       "/api/player/hone/ice": () => iceCatalog().catalog,
     },
   }),
+  stride("my routines", "/hone?section=away&detail=routines", {
+    mock: rostered("plus"),
+    edit: { hone: "plus" },
+  }),
   stride("sharpening", "/sharpening"),
   stride("my season", "/profile", { mock: { meFields: {} } }),
   stride("my profile", "/me", { mock: { meFields: {} } }),
