@@ -202,10 +202,12 @@ def _verify(path: Path, part: Part) -> int:
     return size
 
 
-def _archive(parts: list[Part], folder: Path) -> None:
+def _archive(parts: list[Part], folder: Path, until: float | None) -> None:
     groups = _batches(parts)
     seconds = sum(p.end - p.start for p in parts) / US
-    deadline = time.monotonic() + min(6 * 3600, 120 + 2 * seconds)
+    # Beside the search an encode has no speed of its own to count on: only
+    # the job's deadline ends it.
+    deadline = time.monotonic() + min(6 * 3600, 120 + 2 * seconds) if until is None else until
     available = min(ARCHIVE_BYTES, shutil.disk_usage(folder).free - 512 * 1024**2)
     # One second of VBV per invocation, plus ten percent for mux overhead.
     rate = min(12_000_000, int(available * 0.9 * 8 / (seconds + len(groups))))
@@ -214,8 +216,10 @@ def _archive(parts: list[Part], folder: Path) -> None:
     for group in groups:
         remaining = math.floor(deadline - time.monotonic())
         require(remaining > 0, "time_limit")
-        length = (group[-1].end - group[0].start) / US
-        _encode(folder, index, group, rate, min(remaining, 60 + math.ceil(2 * length)))
+        if until is None:
+            length = (group[-1].end - group[0].start) / US
+            remaining = min(remaining, 60 + math.ceil(2 * length))
+        _encode(folder, index, group, rate, remaining)
         for p in group:
             require(time.monotonic() < deadline, "time_limit")
             available -= _verify(folder / f"{index}.mp4", p)
@@ -232,6 +236,7 @@ def build_replay(
     frames: object = None,
     *,
     sources: list[int] | None = None,
+    deadline: float | None = None,
 ) -> Record | None:
     """Return the manifest only after every file passes. Caller adds verified maps.
 
@@ -251,7 +256,7 @@ def build_replay(
         dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".replay-") as stage:
             folder = Path(stage)
-            _archive(parts, folder)
+            _archive(parts, folder, deadline)
             folder.replace(dest)
         if sources is not None:
             sources[:] = [p.clock.source.index for p in parts]

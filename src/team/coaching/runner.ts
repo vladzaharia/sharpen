@@ -1,13 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
-import type { BudgetQuote, BudgetUsage } from "./budget";
+import type { BudgetUsage } from "./budget";
 import {
-  computeMicrosPerSecond,
   emptyUsage,
   filmProtocol,
   minimumRunSeconds,
-  shutdownSeconds,
+  processingWindow,
 } from "./budget-pricing";
 import { canonicalBlocks, type RecordingQuote } from "./coordinator";
 import { expectVideo, jobKey } from "./evidence";
@@ -58,8 +57,10 @@ type Debits = {
 };
 type Complete = Debits & {
   state: "complete";
+  protocol?: number;
   screening?: ScreenReceipt;
   reviewed: number;
+  offered?: number;
   crossChecks?: number;
   verificationMicros?: number;
   clips: ReviewedClip[];
@@ -80,6 +81,7 @@ type Status =
   | Complete
   | (Debits & {
       state: "failed";
+      protocol?: number;
       error: string;
       uncertain: boolean;
       replay?: ReplayManifest;
@@ -107,6 +109,7 @@ type Run = {
   evidenceVersion?: string;
   expires?: number;
   receipt?: Update;
+  waiting?: boolean;
   admitted?: boolean;
   recorded?: number;
   partial?: Debits;
@@ -117,15 +120,6 @@ const IDLE = 45 * SECOND;
 // A complete receipt must fit atomically alongside the job and transfer
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
-export function processingWindow(q: BudgetQuote) {
-  // A missing compute tariff must not turn into a zero-second deadline.
-  const maximum = 6 * 3600;
-  if (q.providerMetered) return maximum * SECOND;
-  const seconds = Math.floor(
-    (q.processingMicros + q.attemptMicros) / computeMicrosPerSecond,
-  );
-  return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * SECOND;
-}
 export function meter(
   { quote: q, perDownloadMicros }: Dispatch,
   result: Debits,
@@ -319,7 +313,7 @@ export class HoneRunner extends DurableObject<Env> {
     // retry ever crosses the provider boundary.
     await this.next(run, 30000);
     await this.ctx.container?.destroy().catch(() => {});
-    if (run.admitted) {
+    if (run.admitted || run.waiting) {
       const debit =
         receipt.action === "complete"
           ? receipt.result.usage.downloads
@@ -408,7 +402,7 @@ export class HoneRunner extends DurableObject<Env> {
     if (!status?.ok) {
       if (Date.now() - (run.started ?? 0) < 90000 || run.launched)
         return this.next(run, 5000);
-      return this.finish(run, preflight(run, "timeout"));
+      return this.finish(run, preflight(run, "expired"));
     }
     const result = await status.json<Status>();
     if (!run.launched && result.state !== "empty")
@@ -483,7 +477,7 @@ export class HoneRunner extends DurableObject<Env> {
       }
       const remaining = Math.floor(((run.deadline ?? 0) - Date.now()) / SECOND);
       if (remaining < minimumRunSeconds(job.quote))
-        return this.finish(run, preflight(run, "timeout"));
+        return this.finish(run, preflight(run, "expired"));
       run.launched = true;
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
@@ -566,6 +560,15 @@ export class HoneRunner extends DurableObject<Env> {
       }
       return this.next(run, 9000);
     }
+    // A finished answer can come from a container that started before the last
+    // deploy: its form is the one before this one, which can carry no number.
+    if (
+      (result.state === "complete" || result.state === "failed") &&
+      result.protocol !== undefined &&
+      result.protocol !== filmProtocol &&
+      result.protocol !== filmProtocol - 1
+    )
+      return this.finish(run, unconfirmed);
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
@@ -696,6 +699,9 @@ export class HoneRunner extends DurableObject<Env> {
           result.coverage,
           result.clips,
           result.reviewed,
+          ...(result.offered === undefined
+            ? []
+            : [{ offered: result.offered }]),
           ...(result.crossChecks === undefined
             ? []
             : [{ crossChecks: result.crossChecks }]),
@@ -921,6 +927,7 @@ export class HoneRunner extends DurableObject<Env> {
           return run.pictured?.includes(clip.id) ? clip : rest;
         }),
         reviewed: result.reviewed,
+        ...(result.offered !== undefined && { offered: result.offered }),
         ...(result.verificationMicros !== undefined && {
           verificationMicros: result.verificationMicros,
         }),
@@ -962,12 +969,12 @@ export class HoneRunner extends DurableObject<Env> {
       return this.finish(run, preflight(run, "incompatible"));
     if (!run.admitted) {
       if (run.expires && Date.now() >= run.expires)
-        return this.finish(run, preflight(run, "timeout"));
+        return this.finish(run, preflight(run, "expired"));
       // Pin a proposed deadline *before* the lease call. A lost receipt
       // cannot extend an accepted lease. Rejection consumes no CPU budget.
       run.deadline ??= Date.now() + processingWindow(run.job.quote);
       if (run.deadline <= Date.now())
-        return this.finish(run, preflight(run, "timeout"));
+        return this.finish(run, preflight(run, "expired"));
       await this.next(run, 30000);
       const reserved = await this.coordinator().enter(
         this.ctx.id.toString(),
@@ -976,15 +983,22 @@ export class HoneRunner extends DurableObject<Env> {
       );
       if (!reserved) {
         run.deadline = undefined;
+        if (!run.waiting) {
+          await this.call(run, { action: "wait", waiting: true });
+          run.waiting = true;
+        }
         return this.next(run, 15000);
       }
+      // Always: a restart can lose the note that this job was shown as waiting.
+      await this.call(run, { action: "wait", waiting: false });
+      run.waiting = false;
       run.admitted = true;
     }
     const container = this.ctx.container;
     if (!container || !run.deadline || Date.now() >= run.deadline)
       return this.finish(
         run,
-        run.launched ? unconfirmed : preflight(run, "timeout"),
+        run.launched ? unconfirmed : preflight(run, "expired"),
       );
     // Ensure the persisted watchdog survives an eviction during staging.
     await this.next(run, 30000);

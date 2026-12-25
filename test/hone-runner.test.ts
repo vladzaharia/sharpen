@@ -28,7 +28,9 @@ import {
 } from "../src/team/coaching/budget";
 import {
   emptyUsage,
+  filmProtocol,
   openaiPacket,
+  processingWindow,
   screenRates,
   verificationPacket,
 } from "../src/team/coaching/budget-pricing";
@@ -66,7 +68,6 @@ import {
   uploadPath,
 } from "../src/team/coaching/resources";
 import { evidencePrefix } from "../src/team/coaching/run-evidence";
-import { processingWindow } from "../src/team/coaching/runner";
 import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { liveWeights } from "../src/team/coaching/weights";
@@ -521,7 +522,11 @@ describe("Hone+ runner", () => {
     expect(h.container.start).toHaveBeenCalledTimes(1);
     expect(h.host.checkpoint).toMatchObject({ launched: true, staged: 2 });
     expect(h.container.getTcpPort).toHaveBeenCalledWith(8080);
-    expect(h.updates).toEqual([{ action: "begin" }, { action: "check" }]);
+    expect(h.updates).toEqual([
+      { action: "begin" },
+      { action: "wait", waiting: false },
+      { action: "check" },
+    ]);
     expect(
       h.traffic.filter((r) => r.method === "PUT").map((r) => [r.path, r.body]),
     ).toEqual([
@@ -1286,12 +1291,13 @@ describe("Hone+ receipts and private media", () => {
     await h.step();
     expect(h.updates.map((u) => u.action)).toEqual([
       "begin",
+      "wait",
       "check",
       "meter",
       "complete",
       "complete",
     ]);
-    expect(h.updates[3]).toEqual(h.updates[4]);
+    expect(h.updates[4]).toEqual(h.updates[5]);
     expect(await storedExtras(h)).toBe(40);
     expect(h.traffic).toHaveLength(before);
     expect(h.posts()).toHaveLength(1);
@@ -4735,6 +4741,7 @@ describe("Hone+ processing costs", () => {
       expect(h.posts()).toEqual([]);
       expect(h.updates.map((u) => u.action)).toEqual([
         "begin",
+        "wait",
         "check",
         "failed",
       ]);
@@ -4769,7 +4776,7 @@ describe("Hone+ processing costs", () => {
       await h.step();
       expect(h.traffic).toEqual([]);
       expect(h.updates.at(-1)).toMatchObject({
-        error: mode === "rejected start" ? "stopped" : "timeout",
+        error: mode === "rejected start" ? "stopped" : "expired",
       });
       expect(await h.job()).toMatchObject({
         state: "failed",
@@ -4999,6 +5006,7 @@ describe("Hone+ delivery boundaries", () => {
       [guildId],
       [guildId],
       [guildId],
+      [guildId],
     ]);
     expect(await h.job()).toMatchObject({ state: "complete" });
     await closed(h);
@@ -5087,6 +5095,9 @@ describe("Recording balance and media delivery", () => {
       expect(queued.alarm).toBe(Date.now() + 15000);
       expect(h.traffic).toEqual([]);
       expect(h.container.start).not.toHaveBeenCalled();
+      const waits = () => h.updates.filter((u) => u.action === "wait");
+      expect(waits()).toEqual([{ action: "wait", waiting: true }]);
+      expect(await h.job()).toMatchObject({ state: "running", waiting: true });
       expect(await balance()).toMatchObject({
         heldMicros: h.quote.totalMicros,
         spentMicros: 0,
@@ -5105,12 +5116,21 @@ describe("Recording balance and media delivery", () => {
         expect(h.updates.at(-1)).toEqual({
           action: "failed",
           uncertain: false,
-          error: "timeout",
+          error: "expired",
           usage: emptyUsage(),
         });
       } else {
         const admitted = Date.now();
+        // A restart between the two notes loses this one.
+        await runInDurableObject(h.stub, (_, { storage }) => {
+          const kept = storage.kv.get<{ waiting?: boolean }>("run");
+          if (!kept) throw new Error("No run");
+          delete kept.waiting;
+          storage.kv.put("run", kept);
+        });
         await h.step();
+        expect(waits().at(-1)).toEqual({ action: "wait", waiting: false });
+        expect(await h.job()).not.toHaveProperty("waiting");
         expect((await h.snapshot()).run).toMatchObject({
           admitted: true,
           deadline: admitted + window,
@@ -5206,6 +5226,7 @@ describe("Recording balance and media delivery", () => {
         expect(h.posts()).toEqual([]);
         expect(h.updates).toMatchObject([
           { action: "begin" },
+          { action: "wait", waiting: false },
           { action: "check" },
           { action: "failed", error: "disabled" },
         ]);
@@ -5322,6 +5343,7 @@ describe("Recording balance and media delivery", () => {
     ).toEqual([true, false]);
     expect(await g.enter("upload", false, until)).toBe(true);
     expect(await g.enter("third", false, until)).toBe(false);
+    await g.release("third", null, true);
     expect(await g.authorize(first, pair)).toBe(true);
     await evictDurableObject(g);
     expect(await g.authorize(first, pair)).toBe(true);
@@ -5338,6 +5360,43 @@ describe("Recording balance and media delivery", () => {
     expect(await g.authorize(other, pair.slice(1))).toBe(false);
     expect(await g.authorize(other, pair.slice(0, 1))).toBe(false);
     await g.release(other, 0, true);
+  });
+  it("lets the job that waited longest in first and forgets one that left", async () => {
+    const g = gate(),
+      until = Date.now() + 600000;
+    const enter = (key: string, recording = true) =>
+      g.enter(key, recording, until);
+    // An upload works beside a recording.
+    expect(await enter("working")).toBe(true);
+    expect(await enter("upload", false)).toBe(true);
+    for (const key of ["oldest", "newest"])
+      expect(await enter(key)).toBe(false);
+    // Asking again keeps a job's place.
+    expect(await enter("oldest")).toBe(false);
+    await evictDurableObject(g);
+    await g.release("working", 0, true);
+    expect(await enter("newest")).toBe(false);
+    expect(await enter("oldest")).toBe(true);
+    await g.release("oldest", 0, true);
+    // One that stopped asking does not hold the others up.
+    expect(await enter("next")).toBe(false);
+    vi.setSystemTime(Date.now() + 120001);
+    expect(await enter("next")).toBe(true);
+    await g.release("next", 0, true);
+    await g.release("upload", null, true);
+  });
+  it.each([
+    ["before the last deploy", undefined, "complete"],
+    ["of the form before", filmProtocol - 1, "complete"],
+    ["of this form", filmProtocol, "complete"],
+    ["of an unknown form", filmProtocol + 1, "uncertain"],
+  ])("collects a finished answer %s", async (_, protocol, state) => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = { ...complete(), ...(protocol && { protocol }) };
+    await h.step();
+    expect(await h.job()).toMatchObject({ state });
+    await closed(h);
   });
   it("checks provider ids and exact UTC half hours again before authorizing any download", async () => {
     const h = await setup();
@@ -5414,6 +5473,7 @@ describe("Recording balance and media delivery", () => {
     expect(await h.job()).toMatchObject({ state: "failed", clips: 0 });
     expect(h.updates.map((x) => x.action)).toEqual([
       "begin",
+      "wait",
       "check",
       "meter",
       "failed",
@@ -5965,7 +6025,7 @@ describe("Open ice runner", () => {
       venue: "Kraken Community Iceplex",
       surface: "Rink 2",
       startsAt: iceNow - (practice ? 6300 : 17100),
-      endsAt: iceNow - (practice ? 2700 : 12600),
+      endsAt: iceNow - (practice ? 2700 : 13200),
     });
     const id = crypto.randomUUID();
     const order = { id, sessionId: event.id };

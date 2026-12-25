@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, suppress
 from functools import partial
 from pathlib import Path
@@ -82,9 +83,9 @@ def _candidates(
         report, clips = cache.unpack(raw / "cache", work, job, scope)
         return report, clips, None
     inputs.extend(acquire(job, raw, usage, gate))
+    films = inputs
     whole, lens = cameras(job, inputs)
     pano.update(lens)
-    archive.prepare(inputs, job, gate, usage.downloads)
     options = {k: job[k] for k in VISION_FIELDS if k in job}
     # The signed offset locates the first video exposure. Only the job's
     # schedule can authorize the interval scanned and sent for review.
@@ -107,20 +108,36 @@ def _candidates(
             inputs = [{**raw, "panorama": i in whole} for i, raw in enumerate(inputs)]
 
     def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
+        if master.done():
+            master.result()  # A recording that cannot be kept ends the search at once.
         if index in pano and 0 <= at < options["gameSeconds"]:
             observations.append((index, at, tracks, cut))
 
+    def check() -> None:
+        # End here, with the known cost, before the runner gives up on this job.
+        require(deadline is None or monotonic() < deadline - _DELIVERY, "search_timeout")
+
+    def until() -> float | None:
+        # The recording is kept, and its room in the window known, before any model call.
+        master.result()
+        return _review_until(job, deadline, archive, job["maxClips"])
+
     hooks: Record = {"observe": observe} if whole else {}
+    if deadline is not None:
+        hooks["check"] = check
     receipt = None
-    if "screenWindows" in job:
-        until = _review_until(job, deadline, archive, job["maxClips"])
-        screening = Screening(work, job, usage, options.get("providerStart"), until)
-        with closing(screening.frames):
-            proposal = vision.process(inputs, work, options, screening=screening, **hooks)
-        require(screening.receipt is not None, "invalid_coverage")
-        receipt = screening.receipt
-    else:
-        proposal = vision.process(inputs, work, options, **hooks)
+    # Leaving waits for the recording, so it also survives a failed search.
+    with ThreadPoolExecutor(max_workers=1) as beside:
+        master = beside.submit(archive.prepare, films, job, gate, usage.downloads, deadline)
+        if "screenWindows" in job:
+            screening = Screening(work, job, usage, options.get("providerStart"), until)
+            with closing(screening.frames):
+                proposal = vision.process(inputs, work, options, screening=screening, **hooks)
+            require(screening.receipt is not None, "invalid_coverage")
+            receipt = screening.receipt
+        else:
+            proposal = vision.process(inputs, work, options, **hooks)
+        master.result()
     if pano and own_replay(job):
         planes = proposal.get("icePlanes")
         if isinstance(planes, list):
@@ -228,6 +245,7 @@ def _run(
         **({"highlights": moments} if moments else {}),
         **({"puckPaths": paths} if paths else {}),
         "reviewed": result["reviewed"],
+        **({"offered": result["offered"]} if "offered" in result else {}),
         "verificationMicros": result["verificationMicros"],
         **({"crossChecks": result["crossChecks"]} if "crossChecks" in result else {}),
         **({"screening": receipt} if receipt is not None else {}),
