@@ -5,6 +5,7 @@ import random
 import unittest
 from itertools import pairwise
 
+import numpy as np
 import record_made_up
 from vision.record import shifts as solver
 from vision.record.carry import HIM, carry
@@ -183,6 +184,10 @@ class ShiftsTest(unittest.TestCase):
         self.assertEqual(said.at(1, 10).number, 17)
         self.assertEqual({p for s in made for p, *_ in s["parts"]}, {1, 2})
         self.assertEqual(len(made), 2)
+        for path in (1, 2):  # Where they trade, nobody is judged.
+            [end] = [b for s in made for p, a, b in s["parts"] if p == path and a == 0]
+            for m in range(end - 8, end + 10):
+                self.assertLess(said.at(path, m / 10).sure or 0, HIM)
         self.assert_hard_rules(drawn, made, rows)
 
     def test_nine_becomes_seventeen_on_one_path(self):
@@ -351,14 +356,18 @@ class ShiftsTest(unittest.TestCase):
         self.assertEqual(solver.breaks(at[:50]), [])
 
     def test_a_short_piece_between_two_jumps_is_not_used_twice(self):
-        drawn = Drawn()
-        way = (
-            line((60, 20), (90, 20), 40)
-            + line((100, 20), (103, 20), 4)
-            + line((113, 20), (150, 20), 40)
-        )
-        drawn.path(1, "a", 0, way, [(range(5, 30, 4), 9), (range(60, 80, 4), 9)])
-        self.assert_hard_rules(drawn, *drawn.solve())
+        def piece(on, a, b, moments):
+            x, y = np.linspace(a, b, moments), np.full(moments, 20.0)
+            return solver.Piece(0, on, on + moments - 1, x, y, "s" * moments, [])
+
+        for size in range(3, 12):
+            some = [piece(0, 60, 90, 40), piece(40, 100, 103, size), piece(40 + size, 113, 150, 40)]
+            for part in solver._whole([0, 1, 2], some, LENGTH, WIDTH):
+                own = [some[k] for k in part]
+                one = solver._Drawn("a", None, own, [0.9] * len(own), [1.0] * len(own))
+                one.draw(LENGTH, WIDTH)
+                way = [one.way[m][:2] for m in sorted(one.way)]
+                self.assertLessEqual(max(math.dist(a, b) for a, b in pairwise(way)), 3.35)
 
     def test_more_than_six_of_a_side_are_not_all_judged(self):
         drawn = Drawn()
@@ -407,6 +416,7 @@ class ShiftsTest(unittest.TestCase):
         self.assert_hard_rules(drawn, made, rows)
         said = carry(None, made, rows)
         self.assertEqual(sum(said.at(k, 5).number == 9 for k in (1, 2)), 1)
+        self.assertEqual(len({r.path for r in rows}), 1)  # The solver itself gives it to one.
 
     def test_nobody_on_the_ice(self):
         self.assertEqual(Drawn().solve(), ([], []))
