@@ -303,6 +303,30 @@ try {
     const filmPath = `/api/platform/servers/${servers[0].id}/film`;
     let filmReads = 0;
     let counted = false;
+    const forgetPath = `/api/platform/servers/${servers[0].id}/forget`;
+    const skater = (id, number, teams, account) => ({
+      id,
+      name: "Sam Reed",
+      number,
+      teams,
+      account,
+    });
+    const namesakes = [
+      skater("p1", "7", ["Blue Team"], true),
+      skater("p2", "19", [], false),
+    ];
+    let leftOut = false;
+    const look = () => ({
+      ...namesakes[0],
+      joined: ["Sammy Reed"],
+      out: leftOut,
+      counts: leftOut
+        ? []
+        : [
+            { kind: "lineups", count: 3 },
+            { kind: "clips", count: 12 },
+          ],
+    });
     await page.route(`${origin}/api/platform/**`, async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
@@ -317,6 +341,15 @@ try {
           json: {
             csrf: "csrf-token",
             reservations: counted ? [] : [filmCharge],
+          },
+        });
+      }
+      if (path === forgetPath && request.method() === "GET") {
+        const person = new URL(request.url()).searchParams.get("person");
+        return route.fulfill({
+          json: {
+            csrf: "csrf-token",
+            ...(person ? { person: look() } : { people: namesakes }),
           },
         });
       }
@@ -414,6 +447,10 @@ try {
           counted = true;
           return route.fulfill({ json: { status: "closed" } });
         }
+        if (path === forgetPath) {
+          leftOut = true;
+          return route.fulfill({ json: { forgotten: true, person: look() } });
+        }
         if (path.endsWith("/hone"))
           hone.set(target, request.postDataJSON().enabled);
         return route.fulfill({ json: { ok: true } });
@@ -507,7 +544,7 @@ try {
       await trigger();
       const failure = page
         .getByRole("alert")
-        .filter({ hasText: "Access changed." });
+        .filter({ hasText: "Access changed" });
       await failure.locator(":focus").waitFor();
       assert.equal(
         await failure
@@ -943,6 +980,55 @@ try {
       await page.getByText("Nothing to review").waitFor();
       await review.getByRole("button", { name: "Close" }).click();
       await review.waitFor({ state: "hidden" });
+
+      const beforeLeaving = writes.length;
+      const leaving = page
+        .getByRole("dialog", { name: "Leave a person out" })
+        .or(page.getByRole("region", { name: "Leave a person out" }));
+      const leaveShot = async (label) => {
+        await noOverflow(`leave out, ${label}`);
+        await page.screenshot({
+          path: `${output}/leave-${label}-${name}.png`,
+        });
+      };
+      await paneButton("Leave a person out").click();
+      const find = leaving.getByRole("button", { name: "Find" });
+      assert.ok(await find.isDisabled());
+      await leaving.getByLabel("Discord ID or name").fill("sam reed");
+      await find.click();
+      await leaving.getByRole("button", { name: /Sam Reed · #19/ }).waitFor();
+      await leaveShot("found");
+      await leaving.getByRole("button", { name: /Sam Reed · #7/ }).click();
+      await leaving.getByText("Stays on Blue Team").waitFor();
+      await leaveShot("chosen");
+      await button("Leave out").click();
+      const theirName = page.getByLabel("Their name");
+      const leave = page
+        .getByRole("alertdialog")
+        .or(page.getByRole("dialog", { name: "Leave Sam Reed out?" }))
+        .getByRole("button", { name: "Leave out" });
+      await theirName.fill("Sam");
+      assert.ok(await leave.last().isDisabled());
+      await theirName.fill("Sam Reed");
+      await leaveShot("ask");
+      await leave.last().click();
+      await leaving.getByText("Nothing left").waitFor();
+      await leaveShot("done");
+      assert.deepEqual(writes.slice(beforeLeaving), [
+        {
+          path: forgetPath,
+          body: {
+            personId: "p1",
+            name: "Sam Reed",
+            counts: [
+              { kind: "lineups", count: 3 },
+              { kind: "clips", count: 12 },
+            ],
+          },
+        },
+      ]);
+      await leaving.getByRole("button", { name: "Close" }).click();
+      await leaving.waitFor({ state: "hidden" });
 
       for (const [id, title, shot] of [
         [

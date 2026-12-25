@@ -135,14 +135,14 @@ const status = (id: string) =>
         .exec<{ status: string }>("SELECT status FROM games WHERE id = ?", id)
         .one().status,
   );
-const discord = (n: Name, customId: string) =>
+const discord = (n: Name, customId: string, values?: string[]) =>
   workshop().handle(
     interaction({
       member: member(n),
       channel_id: channelId,
       type: 3,
       message: { id: "100000000000000050", flags: 64 },
-      data: { custom_id: customId },
+      data: { custom_id: customId, ...(values ? { values } : {}) },
     }),
   );
 const web = async (n: Name, body: Record<string, unknown>) => {
@@ -230,11 +230,13 @@ describe("a manager without a rank, through Manage game", () => {
     const panel = text(await discord("manager", `tm:game:${id}:manage`));
     expect(panel).toContain(`/games/${id}`);
     for (const hidden of [
+      "part",
+      "nudge-send",
+      "for",
       "answers",
       "lineup",
       "game",
       "nudge",
-      "for",
       "settings",
     ])
       expect(panel).not.toContain(control(id, hidden));
@@ -255,7 +257,14 @@ describe("a manager without a rank, through Manage game", () => {
       await discord("manager", `tm:game:${id}:restore-confirm`),
     );
     expect(await status(id)).toBe("scheduled");
-    for (const hidden of ["answers", "lineup", "nudge", "for"])
+    for (const hidden of [
+      "part",
+      "nudge-send",
+      "for",
+      "answers",
+      "lineup",
+      "nudge",
+    ])
       expect(after).not.toContain(control(id, hidden));
   });
 
@@ -269,6 +278,9 @@ describe("a manager without a rank, through Manage game", () => {
       for (const action of ["manage", "after"]) {
         const panel = text(await discord("manager", `tm:game:${id}:${action}`));
         for (const hidden of [
+          "part",
+          "nudge-send",
+          "for",
           "answers",
           "lineup",
           "after",
@@ -301,13 +313,53 @@ describe("a manager without a rank, through Manage game", () => {
       "rebuild-confirm",
       "scratch",
       "for",
-      "nudge",
+      "names:0",
       "nudge-send",
+      "nudge-send:player",
+      "late-anyway:player",
+      "duty",
+      "set-duty:beer",
+      "sit:0",
+      "swap:0",
+      "swap-submit:0",
+      "publish-anyway:0.x",
+      "approve",
+      "approve-submit",
     ])
       expect(
         text(await discord("manager", `tm:game:${id}:${action}`)),
         action,
       ).toContain("Captains and Alternates only");
+    for (const part of ["lines", "duties", "subs"])
+      expect(
+        text(await discord("manager", `tm:game:${id}:part`, [part])),
+        part,
+      ).toContain("Captains and Alternates only");
+    const typed = await workshop().handle(
+      interaction({
+        member: member("manager"),
+        channel_id: channelId,
+        type: 5,
+        message: { id: "100000000000000050", flags: 64 },
+        data: {
+          custom_id: `tm:game:${id}:take-submit:player`,
+          components: [
+            {
+              type: 18,
+              component: { type: 3, custom_id: "a", values: ["in"] },
+            },
+          ],
+        },
+      }),
+    );
+    expect(text(typed), "take-submit").toContain(
+      "Captains and Alternates only",
+    );
+    // An older message's Nudge opens the game a manager always had, without a Captain's controls.
+    const old = text(await discord("manager", `tm:game:${id}:nudge`));
+    expect(old).toContain(`/games/${id}`);
+    for (const hidden of ["part", "nudge-send", "for"])
+      expect(old).not.toContain(control(id, hidden));
     expect(await status(id)).toBe("scheduled");
     expect(await snapshot()).toEqual(before);
     expect(outbound).not.toHaveBeenCalled();
@@ -317,7 +369,7 @@ describe("a manager without a rank, through Manage game", () => {
     await seed();
     const id = await game();
     const panel = text(await discord("captain", `tm:game:${id}:manage`));
-    expect(panel).toContain(control(id, "lineup"));
+    expect(panel).toContain(control(id, "part"));
   });
 });
 

@@ -2,6 +2,7 @@ import {
   createExecutionContext,
   env,
   evictDurableObject,
+  listDurableObjectIds,
   runDurableObjectAlarm,
   runInDurableObject,
   SELF,
@@ -138,6 +139,8 @@ const apiPaths = [
   `/api/platform/servers/${A}/film`,
   `/api/platform/servers/${A}/credits`,
   `/api/platform/servers/${A}/people`,
+  `/api/platform/servers/${A}/forget?find=ab`,
+  `/api/platform/servers/${A}/forget?person=p1`,
   "/api/platform/gone",
 ];
 const pagePaths = [
@@ -215,6 +218,7 @@ describe("platform routes answer only operators", () => {
         "hone",
         "hold",
         "release",
+        "forget",
       ]) {
         // A valid origin and token do not change the answer; nor does a missing one.
         await same(
@@ -1195,14 +1199,35 @@ describe("an operator's writes", () => {
           "INSERT INTO lineup_ratings (team_id, person_id, role, mu, n_eff) VALUES ('t1', 'p1', 'F', 0.1, 9), ('t1', 'p2', 'F', 0.1, 9)",
         );
       });
-      for (const body of [{}, { personId: 7 }, { personId: "nobody" }]) {
+      const look = (await (await get(`${path}?person=p1`, headers)).json()) as {
+        person: { counts: unknown[] };
+      };
+      expect(look.person.counts).toEqual([{ kind: "lineups", count: 1 }]);
+      const shown = { personId: "p1", name: "P", counts: look.person.counts };
+      for (const body of [
+        {},
+        { personId: 7 },
+        { personId: "p1" },
+        { ...shown, personId: "nobody" },
+      ]) {
         expect((await post(path, headers, body)).status).toBe(400);
       }
       expect(await auditRows()).toEqual([]);
       expect(await stored()).toEqual(["p1", "p2"]);
-      const response = await post(path, headers, { personId: "p1" });
+      const wrong = await post(path, headers, { ...shown, name: "Q" });
+      expect(wrong.status).toBe(400);
+      expect(await wrong.json()).toMatchObject({ error: "Type their name." });
+      const stale = await post(path, headers, { ...shown, counts: [] });
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toMatchObject({ code: "stale" });
+      expect(await auditRows()).toEqual([]);
+      expect(await stored()).toEqual(["p1", "p2"]);
+      const response = await post(path, headers, shown);
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ forgotten: true });
+      expect(await response.json()).toMatchObject({
+        forgotten: true,
+        person: { out: true, counts: [] },
+      });
       expect(await auditRows()).toEqual([
         { operator_id: operator, action: "forget", guild_id: A },
       ]);
@@ -1210,6 +1235,8 @@ describe("an operator's writes", () => {
         await rows<{ detail: string }>("SELECT detail FROM platform_audit"),
       ).toEqual([{ detail: "p1" }]);
       expect(await stored()).toEqual(["p2"]);
+      const again = await (await get(`${path}?person=p1`, headers)).json();
+      expect(again).toMatchObject({ person: { out: true, counts: [] } });
     } finally {
       restore();
     }
@@ -1227,8 +1254,118 @@ describe("an operator's writes", () => {
     });
     const response = await post(`/api/platform/servers/${A}/forget`, headers, {
       personId: "p1",
+      name: "P",
+      counts: [],
     });
     expect(response.status).toBe(400);
+    expect(await auditRows()).toEqual([]);
+  });
+
+  it("finds two of one name apart, a joined record as the one that stayed, and records each search", async () => {
+    await seed();
+    const headers = await asOperator();
+    const path = `/api/platform/servers/${A}/forget`;
+    await runInDurableObject(namespace().getByName(A), (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t1', 'Blue Team')");
+      sql.exec(
+        "INSERT INTO people (id, name, number, team_id, merged_into) VALUES ('p1', 'Sam Reed', '7', 't1', NULL), ('p2', 'Sam Reed', '19', NULL, NULL), ('p3', 'Sammy Old', '', NULL, 'p2')",
+      );
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id) VALUES ('100000000000000777', 'p1')",
+      );
+    });
+    const find = async (word: string) =>
+      (
+        (await (
+          await get(`${path}?find=${encodeURIComponent(word)}`, headers)
+        ).json()) as { people: unknown[] }
+      ).people;
+    for (const word of ["", "s", "7 "]) expect(await find(word)).toEqual([]);
+    expect(await find("sam reed")).toEqual(
+      expect.arrayContaining([
+        {
+          id: "p1",
+          name: "Sam Reed",
+          number: "7",
+          teams: ["Blue Team"],
+          account: true,
+        },
+        {
+          id: "p2",
+          name: "Sam Reed",
+          number: "19",
+          teams: [],
+          account: false,
+        },
+      ]),
+    );
+    expect(await find("Sammy")).toMatchObject([{ id: "p2" }]);
+    expect(await find("100000000000000777")).toMatchObject([{ id: "p1" }]);
+    expect(await find("100000000000000778")).toEqual([]);
+    const look = await (await get(`${path}?person=p3`, headers)).json();
+    expect(look).toMatchObject({
+      person: { id: "p2", joined: ["Sammy Old"] },
+    });
+    const audited = await rows<{ action: string; detail: string | null }>(
+      "SELECT action, detail FROM platform_audit",
+    );
+    expect(audited).toHaveLength(7);
+    for (const row of audited) {
+      expect(row.action).toBe("find-player");
+      expect(row.detail || null).toBeNull();
+    }
+  });
+
+  it("answers 404 for a deleted server without waking it, and refuses one whose deletion has begun", async () => {
+    await seed();
+    const headers = await asOperator();
+    const gone = "100000000000000013";
+    await runInDurableObject(directory(), (_, state) => {
+      const gen = openGeneration(state.storage, 2000);
+      recordPage(
+        state.storage,
+        gen,
+        [{ id: gone, name: "Gone", icon: null }],
+        2000,
+      );
+      state.storage.sql.exec(
+        "UPDATE platform_servers SET deleted_at = 1 WHERE guild_id = ?",
+        gone,
+      );
+    });
+    const body = { personId: "p1", name: "P", counts: [] };
+    for (const query of ["find=sam", "person=p1"])
+      expect(
+        (await get(`/api/platform/servers/${gone}/forget?${query}`, headers))
+          .status,
+      ).toBe(404);
+    expect(
+      (await post(`/api/platform/servers/${gone}/forget`, headers, body))
+        .status,
+    ).toBe(404);
+    const woken = (await listDurableObjectIds(env.WORKSHOPS)).map(String);
+    expect(woken).not.toContain(String(env.WORKSHOPS.idFromName(gone)));
+    await runInDurableObject(namespace().getByName(A), (_, state) =>
+      state.storage.kv.put("deletion", {
+        since: 0,
+        step: "files",
+        files: 0,
+        next: Number.MAX_SAFE_INTEGER,
+      }),
+    );
+    expectLogs("request_failed:input");
+    const path = `/api/platform/servers/${A}/forget`;
+    for (const response of [
+      await get(`${path}?find=sam`, headers),
+      await get(`${path}?person=p1`, headers),
+      await post(path, headers, body),
+    ]) {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: "This server’s records are being deleted.",
+      });
+    }
     expect(await auditRows()).toEqual([]);
   });
 });

@@ -273,7 +273,7 @@ jobs:
         with:
           playwright: "true"
           firefox: ${{ matrix.group == 'firefox' }}
-          webkit: ${{ matrix.group == 'reach' || matrix.group == 'hone-1' }}
+          webkit: ${{ contains(fromJSON('["reach", "holidays", "hone-1"]'), matrix.group) }}
       - run: node scripts/build-client.mjs
       - name: Browser checks against the local preview
         run: |

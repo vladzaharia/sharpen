@@ -686,7 +686,12 @@ export default async function check({ browser, origin, output }) {
     const read = Promise.withResolvers();
     held = read.promise;
     game.state = "scheduled";
-    game.guest = { state: "accepted", seat: "goalie", position: null };
+    game.guest = {
+      state: "accepted",
+      askId: "ask-1",
+      seat: "goalie",
+      position: null,
+    };
     data.whoIsIn.viewerIsSub = true;
     data.now = now;
     data.hero.stage = "day";

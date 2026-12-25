@@ -86,6 +86,17 @@ describe("the Captain's list of what is open", () => {
     expect(await asks(made)).toEqual([{ state: "asking" }]);
   });
 
+  it("writes a name on its button as it is, without escapes", async () => {
+    const made = await listed();
+    await made.inServer((_, sql) =>
+      sql.exec("UPDATE people SET name = 'g_ney' WHERE id = 'Gaffney'"),
+    );
+    await monday(made);
+    expect(JSON.stringify(lists(made).at(-1)?.message)).toContain(
+      '"Ask g_ney"',
+    );
+  });
+
   it("asks nobody else than its button named, and draws the list again", async () => {
     const made = await listed();
     await made.inServer((_, sql) => {

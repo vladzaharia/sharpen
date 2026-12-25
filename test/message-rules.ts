@@ -32,6 +32,8 @@ const PROPER = new Set([
   // Teams the tests register players on.
   "Independent",
   "Owls",
+  // The Captains' web app.
+  "Rally",
   "Nik",
   "Captain",
   "Captains",

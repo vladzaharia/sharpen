@@ -31,7 +31,13 @@ import { SUSPENSIONS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { dayLabel } from "../../../src/core/game-clock";
 import { jerseySettings } from "../../../src/core/jerseys";
-import { appHref, embedded, openOutside, type Teams } from "../../client";
+import {
+  ApiError,
+  appHref,
+  embedded,
+  openOutside,
+  type Teams,
+} from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { personalLink, useOwnProfilePath } from "../../own-profile";
 import { accessRefused } from "../../query-client";
@@ -48,7 +54,7 @@ import { SHARED } from "../page-actions";
 import { fetchLeague } from "./league-changes";
 import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
-import { FailedRead, LoadingRows } from "./states";
+import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { SuspensionsFact } from "./suspension-side";
 import { leagueState } from "./sync-words";
 import css from "./team.css?url";
@@ -100,29 +106,37 @@ export function TeamPane({
         onClose={onClose}
       />
     );
+  const gone = query.error instanceof ApiError && query.error.status === 404;
+  const back = manager
+    ? { to: "/teams", search: scopedSearch(search, guild) }
+    : personalLink(guild, pathname, {
+        to: mine,
+        search: scopedSearch(search, guild),
+      });
   return (
     <OfficePane
       {...SHARED}
       // Blank until the team is known, so that no other title stands there first.
-      title={!known ? "\u00a0" : known.name}
+      title={gone ? "Team not found" : (known?.name ?? "\u00a0")}
       onClose={onClose}
     >
-      {query.isError ? (
+      {gone ? (
+        <EmptyPage
+          sign={<Sign of="teams" />}
+          action={
+            <Link className="button" {...back}>
+              {manager ? "All teams" : "My profile"}
+            </Link>
+          }
+        />
+      ) : query.isError ? (
         <FailedRead
           what="the team"
           error={query.error}
           retry={() => void query.refetch()}
           action={
             accessRefused(query.error) && (
-              <Link
-                className="button"
-                {...(manager
-                  ? { to: "/teams", search: scopedSearch(search, guild) }
-                  : personalLink(guild, pathname, {
-                      to: mine,
-                      search: scopedSearch(search, guild),
-                    }))}
-              >
+              <Link className="button" {...back}>
                 {manager ? "Teams" : "My profile"}
               </Link>
             )
@@ -130,9 +144,12 @@ export function TeamPane({
         />
       ) : (
         <>
+          <Styles href={css} />
           {/* The sweaters' place, so that nothing below moves when they come. */}
-          <div className="office-team__sweaters">
-            <Sweater side="front" />
+          <div className="office-pane__card office-team__card">
+            <div className="office-team__sweaters">
+              <Sweater side="front" />
+            </div>
           </div>
           <LoadingRows what="the team" />
         </>
@@ -229,7 +246,9 @@ function Team({
   const close = () => setOpen(undefined);
   const { id, name } = data.team;
   const team = manager ? teams?.teams.find((one) => one.id === id) : undefined;
-  const game = useNextGames(manager)?.get(id);
+  const games = useNextGames(manager);
+  const game = games?.get(id);
+  const record = teams?.records?.[id];
   // As the League column of Teams: a manager's read, only for a confirmed link.
   const league = useQuery({ ...fetchLeague(guild), enabled: manager }).data
     ?.teams;
@@ -364,7 +383,6 @@ function Team({
           <Line
             sign={<Sign of="people" />}
             name="Players"
-            end={active.length}
             onClick={() => go("members")}
           />
           {feed && (
@@ -393,23 +411,6 @@ function Team({
                   <div>{body}</div>
                 )
               }
-            />
-          )}
-          {game && (
-            <Line
-              sign={<Sign of="games" />}
-              name={game.opponent || "Practice"}
-              under="Next game"
-              end={gameTime(game.startsAt, data.timeZone)}
-              render={(body) => (
-                <Link
-                  to="/games/$gameId"
-                  params={{ gameId: game.id }}
-                  search={scopedSearch(search, guild)}
-                >
-                  {body}
-                </Link>
-              )}
             />
           )}
           {manager && (
@@ -558,7 +559,6 @@ function Team({
     <OfficePane
       {...SHARED}
       title={name}
-      fact={teams?.records?.[id]}
       onClose={leave}
       className="office-team"
     >
@@ -585,9 +585,42 @@ function Team({
         </section>
       ) : (
         <>
-          <div className="office-team__sweaters">
-            <Sweater side="front" colors={kit?.home} crest={crest} />
-            {kit && <Sweater side="front" colors={kit.away} crest={crest} />}
+          <div className="office-pane__card office-team__card">
+            <div className="office-team__sweaters">
+              <Sweater side="front" colors={kit?.home} crest={crest} />
+              {kit && <Sweater side="front" colors={kit.away} crest={crest} />}
+            </div>
+            <dl>
+              <div>
+                <dt>Players</dt>
+                <dd>{active.length}</dd>
+              </div>
+              {record && (
+                <div>
+                  <dt>Record</dt>
+                  <dd>{record}</dd>
+                </div>
+              )}
+              {games && (
+                <div className="office-team__next">
+                  <dt>Next game</dt>
+                  <dd>
+                    {game ? (
+                      <Link
+                        to="/games/$gameId"
+                        params={{ gameId: game.id }}
+                        search={scopedSearch(search, guild)}
+                      >
+                        <b>{game.opponent || "Practice"}</b>
+                        <small>{gameTime(game.startsAt, data.timeZone)}</small>
+                      </Link>
+                    ) : (
+                      "None"
+                    )}
+                  </dd>
+                </div>
+              )}
+            </dl>
           </div>
           <div data-tour="office-membership">
             <Slab<Tab>
@@ -614,7 +647,7 @@ function Team({
             />
           </div>
           {failed && (shown === "team" || shown === "discord") && (
-            <FailedRead what="teams" error={failed} retry={retry} />
+            <FailedRead strip what="teams" error={failed} retry={retry} />
           )}
           {parts[shown]()}
         </>

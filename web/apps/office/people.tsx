@@ -33,6 +33,7 @@ import type { PlayerRow } from "../../../src/team/players";
 import { ApiError, directoryQuery, workspaceKey } from "../../client";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { KnownFrom } from "../../parts/known-from";
+import { accessRefused } from "../../query-client";
 import { RowMenu } from "../../row-menu";
 import { useSide } from "../../shell/area";
 import { Place } from "../../shell/place";
@@ -498,6 +499,9 @@ export function PeoplePage() {
     setPicked(new Set());
     to({ show: undefined, known: undefined, team: undefined, q: undefined });
   };
+  // Whatever stands at the side has the one lime button.
+  const beside = !!(pane || ref || joining);
+  const refused = accessRefused(query.error ?? roster.error);
   const blank = !!data && !people.length && !text.trim() && !narrowed;
   return (
     <Place
@@ -544,14 +548,19 @@ export function PeoplePage() {
               )}
             </Menu>
           )}
-          {!blank && manager && (record?.teams.length ?? 0) > 0 && (
-            <AddButton
-              variant={pane ? "secondary" : "primary"}
-              onClick={() => show("add")}
-            >
-              {PLAYER_ADD}
-            </AddButton>
-          )}
+          {/* In its place from the first moment, dimmed until the list is there. */}
+          {!blank &&
+            manager &&
+            !refused &&
+            (!record || record.teams.length > 0) && (
+              <AddButton
+                variant={beside ? "secondary" : "primary"}
+                disabled={!data || !record}
+                onClick={() => show("add")}
+              >
+                {PLAYER_ADD}
+              </AddButton>
+            )}
         </div>
       }
       wide
@@ -655,7 +664,7 @@ export function PeoplePage() {
                   </Button>
                 ) : manager && (record?.teams.length ?? 0) > 0 ? (
                   <AddButton
-                    variant={pane ? "secondary" : "primary"}
+                    variant={beside ? "secondary" : "primary"}
                     onClick={() => show("add")}
                   >
                     {PLAYER_ADD}
@@ -729,7 +738,7 @@ export function PeoplePage() {
                         {DIFFERENT_PEOPLE}
                       </Button>
                       <Button
-                        variant={pane ? "secondary" : "primary"}
+                        variant={beside ? "secondary" : "primary"}
                         disabled={write.isPending || chosen.every(conflicted)}
                         onClick={() => batch("player-link")}
                       >
@@ -756,18 +765,21 @@ export function PeoplePage() {
             />
           </div>
         )}
-        {data && people.length < data.total && (
-          <div className="office-players__more">
-            <Button
-              disabled={query.isPlaceholderData}
-              onClick={() =>
-                to({ offset: String(offset + PEOPLE_PAGE) }, true, false)
-              }
-            >
-              Load more
-            </Button>
-          </div>
-        )}
+        {data &&
+          !query.isError &&
+          !roster.isError &&
+          people.length < data.total && (
+            <div className="office-players__more">
+              <Button
+                disabled={query.isPlaceholderData}
+                onClick={() =>
+                  to({ offset: String(offset + PEOPLE_PAGE) }, true, false)
+                }
+              >
+                Load more
+              </Button>
+            </div>
+          )}
         {pane === "import" && record && (
           <ImportPositions
             guild={guild}
