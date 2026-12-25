@@ -13,6 +13,7 @@ import { SharedPage } from "./plan-shared";
 import { planDrill, StepsTask } from "./plan-steps";
 import { draftOf, type Editor, issue } from "./practice/session";
 
+vi.mock("./how.css?url", () => ({ default: "/how.css" }));
 vi.mock("./plan.css?url", () => ({ default: "/plan.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
@@ -364,5 +365,16 @@ describe("Session history", () => {
     expect(html).toContain("14 min of drills · 4 min for warm-up");
     expect(html.match(/Stop sharing/g)).toHaveLength(1);
     expect(html.match(/Copy to plan/g)).toHaveLength(2);
+  });
+});
+
+describe("A note for next time", () => {
+  it("stands on a saved plan and says who sees it", () => {
+    const e = editor({ ...group, drills: [7], note: "Bring more pucks" });
+    const html = render(e);
+    expect(html).toContain("Bring more pucks");
+    expect(html).toContain("Only you see it");
+    e.state.plan = null;
+    expect(render(e)).not.toContain("Note for next time");
   });
 });

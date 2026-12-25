@@ -837,4 +837,31 @@ describe("Withdrawal when someone blocks a teammate", () => {
       blockThenUndo(sql, "a", "b");
       expect(sql.exec("SELECT 1 FROM person_blocks").toArray()).toEqual([]);
     }));
+  it("keeps a note for next time through every change, for its writer alone", () =>
+    run((sql) => {
+      grant(sql, "c", "captain");
+      const owner = user("c", true);
+      let state = applyPractice(sql, owner, 0, group);
+      const send = (change: object) => {
+        state = applyPractice(sql, owner, state.revision, change);
+        return state.plan?.note;
+      };
+      expect(send({ op: "note", note: " Bring more pucks " })).toBe(
+        "Bring more pucks",
+      );
+      expect(() => send({ op: "note", note: "x".repeat(301) })).toThrow();
+      expect(send(group)).toBe("Bring more pucks");
+      expect(send({ ...group, op: "edit", drills: state.plan?.drills })).toBe(
+        "Bring more pucks",
+      );
+      expect(send({ op: "share", participants: group.participants })).toBe(
+        "Bring more pucks",
+      );
+      const share = state.shared.find((entry) => entry.mine);
+      expect(share).not.toHaveProperty("note");
+      const reader = practiceState(sql, user("a"));
+      expect(JSON.stringify(reader)).not.toContain("Bring more pucks");
+      expect(send({ op: "copy", id: share?.id })).toBe("Bring more pucks");
+      expect(send({ op: "note", note: "" })).toBeUndefined();
+    }));
 });

@@ -1,15 +1,19 @@
 import { jobKey } from "./evidence";
+import { dropMarks, filmFolder } from "./forgotten";
 import { replayPartLimit } from "./replay-format";
 import { archivePrefix, historyPrefix } from "./replays";
 import { keyOf } from "./resources";
+import { evidenceFiles, evidencePrefix, evidenceTarget } from "./run-evidence";
 import type { ScrimmageReport } from "./scrimmage-types";
 import { unpublishedFilm, withdrawnFilm } from "./storage";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Bucket = Pick<R2Bucket, "list" | "delete">;
 const pageSize = 500;
-// A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights and stills.
-const maxPages = Math.ceil((2 * replayPartLimit + 7) / pageSize);
+// A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights, stills and evidence.
+const maxPages = Math.ceil(
+  (2 * replayPartLimit + 7 + evidenceFiles) / pageSize,
+);
 type Removal = {
   id: number;
   team_id: string;
@@ -59,6 +63,7 @@ function scope(sql: Sql, guild: string, item: Removal) {
     const prefix = historyPrefix(guild, team, old);
     return {
       prefixes: [prefix],
+      film: filmFolder(prefix),
       retained: () => {
         const current = sql
           .exec<{ report: string }>(
@@ -77,6 +82,36 @@ function scope(sql: Sql, guild: string, item: Removal) {
       },
     };
   }
+  if (target.endsWith(evidenceTarget)) {
+    const job = target.slice(0, -evidenceTarget.length);
+    if (!jobKey(job)) return;
+    return {
+      prefixes: [evidencePrefix(guild, team, job, kind === "own")],
+      retained: () =>
+        !!sql
+          .exec(
+            "SELECT 1 FROM hone_runs WHERE job=? AND evidence='stored'",
+            job,
+          )
+          .toArray().length,
+    };
+  }
+  // One clip, cut only for a player who asked to be forgotten.
+  const [job, source, ...rest] = target.split("/");
+  if (source !== undefined) {
+    if (!jobKey(job) || !jobKey(source) || rest.length) return;
+    return {
+      prefixes: [`clips/${keyOf(guild, team)}/${job}/${source}.`],
+      retained: () =>
+        !!sql
+          .exec(
+            "SELECT 1 FROM hone_clips WHERE job=? AND source=?",
+            job,
+            source,
+          )
+          .toArray().length,
+    };
+  }
   if (!jobKey(target)) return;
   const root = `${keyOf(guild, team)}/${target}/`;
   // The scouting replay is nested in the job's clip directory. Team film
@@ -86,6 +121,7 @@ function scope(sql: Sql, guild: string, item: Removal) {
     prefixes.unshift(archivePrefix(guild, team, target, true));
   return {
     prefixes,
+    film: `game-${target}`,
     retained: () =>
       !!sql
         .exec(
@@ -137,6 +173,9 @@ async function remove(sql: Sql, bucket: Bucket, guild: string, item: Removal) {
       await bucket.delete(objects.map((o) => o.key));
     }
   }
+  // The film can be back since the last list. Then its marks stay with it.
+  if (target.film && !target.retained())
+    dropMarks(sql, item.team_id, target.film);
 }
 
 /** Acknowledge only after listing every directory empty. A crash during R2

@@ -16,6 +16,7 @@ import {
 } from "vitest";
 import type { Env } from "../src/env";
 import { replayResponse } from "../src/replay-route";
+import { sha256Hex } from "../src/sha256";
 import { admit } from "../src/team/coaching/admission";
 import {
   type BudgetConfig,
@@ -33,6 +34,7 @@ import {
 } from "../src/team/coaching/budget-pricing";
 import { canonicalBlocks } from "../src/team/coaching/coordinator";
 import type { FilmProfile } from "../src/team/coaching/film-limits";
+import { forgetFilm } from "../src/team/coaching/forget";
 import type { IcePrint, IceSession } from "../src/team/coaching/ice-api";
 import {
   type Dispatch,
@@ -43,6 +45,7 @@ import {
   videoJobs,
   withdraw,
 } from "../src/team/coaching/jobs";
+import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type {
   ReplayManifest,
   ReplaySpot,
@@ -62,10 +65,12 @@ import {
   type Runtime,
   uploadPath,
 } from "../src/team/coaching/resources";
+import { evidencePrefix } from "../src/team/coaching/run-evidence";
 import { processingWindow } from "../src/team/coaching/runner";
 import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { teamModule } from "../src/team/module";
+import { forget as forgetLineupRows } from "../src/team/smartmatch/store";
 import { guildId, userId, workshop } from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { outbound } from "./setup";
@@ -847,8 +852,18 @@ async function closed(h: Harness) {
   expect(h.traffic).toHaveLength(before);
 }
 
+/** What an operator's deletion does to the lineup and the film, in one transaction. */
+const forget = (person: string) =>
+  runInDurableObject(workshop(), (_, { storage }) =>
+    storage.transactionSync(() => {
+      const at = Math.floor(Date.now() / 1000);
+      forgetLineupRows(storage.sql, person, at);
+      forgetFilm(storage.sql, person, at);
+    }),
+  );
+
 describe("Hone+ receipts and private media", () => {
-  it.each(["unchanged", "dispute", "absence and lost receipt"])(
+  it.each(["unchanged", "dispute", "forgotten", "absence and lost receipt"])(
     "keeps only personal clips accepted by Workshop at settlement (%s)",
     async (change) => {
       const h = await setup();
@@ -892,6 +907,7 @@ describe("Hone+ receipts and private media", () => {
             skater.personId,
           );
       });
+      if (change === "forgotten") await forget(skater.personId);
       if (change === "absence and lost receipt") {
         h.host.loseAck = true;
         await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
@@ -920,6 +936,17 @@ describe("Hone+ receipts and private media", () => {
         { source: team.id },
       ]);
       expect(!!(await film.head(privateKey))).toBe(kept);
+      if (change === "forgotten")
+        expect(
+          await db((sql) =>
+            sql
+              .exec(
+                "SELECT job FROM hone_numbers WHERE person_id=?",
+                skater.personId,
+              )
+              .toArray(),
+          ),
+        ).toEqual([]);
       expect((await film.head(teamKey))?.version).toBe(stored?.version);
       expect(await locateGame(h, skater)).toMatchObject({
         expected: { parts: 5, mapped: false },
@@ -5490,6 +5517,306 @@ describe("Still pictures", () => {
   });
 });
 
+describe("What made a review", () => {
+  const hash = (c: string) => c.repeat(64);
+  const versions = {
+    finder: hash("a"),
+    numbers: hash("b"),
+    prompts: hash("c"),
+    topics: hash("d"),
+    rules: hash("e"),
+    reader: "gpt-6.2-sol",
+    checker: "gpt-6.1-terra",
+  };
+  const clipId = "rink-1-10000-0123456789abcdef";
+  const table = (
+    row: unknown[] = [clipId, "t1-4", 0, 2.5, 9, "home", 12, null],
+  ) =>
+    JSON.stringify({
+      format: 1,
+      part: "clip-tracks",
+      columns: "clip track first last seen side number color".split(" "),
+      rows: [row],
+    });
+  const entry = (body: string, name = "clip-tracks-0") => ({
+    name,
+    bytes: body.length,
+    sha256: sha256Hex(new TextEncoder().encode(body)),
+  });
+  const asked = (h: Harness) =>
+    h.traffic.filter((t) => t.path.startsWith("/evidence/")).map((t) => t.path);
+  const kept = async (h: Harness) =>
+    (await replayKeys(ownPrefix(h))).filter((k) => k.startsWith("evidence/"));
+  const receipt = (h: Harness) => {
+    const done = h.updates.findLast((u) => u.action === "complete");
+    return done?.action === "complete" ? done.receipt : undefined;
+  };
+  const run = (h: Harness) =>
+    db(
+      (sql) =>
+        sql
+          .exec("SELECT * FROM hone_runs WHERE job=?", h.ticket.id)
+          .toArray()[0],
+    );
+  const offer = (h: Harness, evidence: unknown, body?: string) => {
+    h.host.status = {
+      ...complete(),
+      versions,
+      evidence,
+    } as typeof h.host.status;
+    if (body !== undefined)
+      h.host.responses.set("/evidence/clip-tracks-0", () =>
+        mediaResponse(body),
+      );
+  };
+
+  it("keeps the versions and the evidence with the film across eviction, and takes them back with it", async () => {
+    const h = await setup();
+    await launch(h);
+    const body = table();
+    offer(h, [entry(body)], body);
+    h.host.loseAck = true;
+    await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+    await evictDurableObject(h.stub);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(asked(h)).toEqual(["/evidence/clip-tracks-0"]);
+    expect(await kept(h)).toEqual(["evidence/clip-tracks-0.json"]);
+    expect(receipt(h)).toMatchObject({
+      versions,
+      settings: expect.stringMatching(/^[0-9a-f]{64}$/),
+      evidence: "stored",
+      files: 1,
+      bytes: body.length,
+      digest: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    const saved = receipt(h);
+    expect(await run(h)).toEqual({
+      job: h.ticket.id,
+      mode: "film",
+      kind: "game",
+      versions: JSON.stringify(versions),
+      settings: saved?.settings,
+      commit_sha: null,
+      seconds: saved?.seconds,
+      evidence: "stored",
+      files: 1,
+      bytes: body.length,
+      digest: saved?.digest,
+      at: expect.any(Number),
+      expires: null,
+    });
+    await closed(h);
+    await clearFilm(film, await db((sql) => withdraw(sql, actor, h.ticket.id)));
+    await runInDurableObject(workshop(), (_, ctx) =>
+      drainReplayCleanup(ctx.storage, film, guildId),
+    );
+    expect(await kept(h)).toEqual([]);
+    expect(await run(h)).toBeUndefined();
+  });
+
+  const body = table();
+  type Refused = { evidence: unknown; sent: string | undefined; asks: number };
+  const refused = (
+    evidence: unknown,
+    sent: string | undefined,
+    asks: number,
+  ): Refused => ({ evidence, sent, asks });
+  it.each<[string, Refused]>([
+    ["no list", refused(undefined, undefined, 0)],
+    [
+      "too many files",
+      refused(
+        Array.from({ length: 33 }, (_, i) => entry(body, `tracks-${i}`)),
+        undefined,
+        0,
+      ),
+    ],
+    [
+      "a file over its limit",
+      refused([{ ...entry(body), bytes: 512 * 1024 + 1 }], undefined, 0),
+    ],
+    ["a path for a name", refused([entry(body, "../film")], undefined, 0)],
+    [
+      "an unknown field",
+      refused([{ ...entry(body), path: "x" }], undefined, 0),
+    ],
+    ["the same file twice", refused([entry(body), entry(body)], undefined, 0)],
+    ["another size", refused([entry(body)], `${body} `, 1)],
+    ["other content", refused([entry(body)], body.replace("12", "13"), 1)],
+    [
+      "a missing file",
+      refused([entry(body), entry(body, "tracks-0")], body, 2),
+    ],
+    ...(
+      [
+        ["an account id", ["123456789012345678"]],
+        ["words in a number's place", [clipId, "t1-4", "someone"]],
+        ["a sentence", [clipId, "a b"]],
+        ["a name for a clip", ["Shoresy"]],
+        ["a name for a track", [clipId, "Shoresy"]],
+      ] as const
+    ).map(([name, row]) => {
+      const bad = table([...row, ...Array(8 - row.length).fill(null)]);
+      return [name, refused([entry(bad)], bad, 1)] as [string, Refused];
+    }),
+  ])("publishes the review without evidence: %s", async (_, bad) => {
+    const h = await setup();
+    await launch(h);
+    offer(h, bad.evidence, bad.sent);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(receipt(h)).toMatchObject({
+      versions,
+      evidence: "missing",
+      files: 0,
+      bytes: 0,
+      digest: null,
+    });
+    expect(await run(h)).toMatchObject({
+      versions: JSON.stringify(versions),
+      evidence: "missing",
+      files: 0,
+      digest: null,
+    });
+    expect(asked(h)).toHaveLength(bad.asks);
+    expect(await kept(h)).toEqual([]);
+    await closed(h);
+  });
+
+  it("keeps only the checked rows of a file that has them twice", async () => {
+    const h = await setup();
+    await launch(h);
+    const clean = table();
+    const body = clean.replace('"rows"', '"rows":[["Shoresy, 12"]],"rows"');
+    offer(h, [entry(body)], body);
+    await h.step();
+    const saved = await film.get(`${ownPrefix(h)}evidence/clip-tracks-0.json`);
+    expect(await saved?.text()).toBe(clean);
+    expect(await run(h)).toMatchObject({
+      evidence: "stored",
+      bytes: clean.length,
+      digest: sha256Hex(
+        new TextEncoder().encode(
+          JSON.stringify([["clip-tracks-0", entry(clean).sha256]]),
+        ),
+      ),
+    });
+    await closed(h);
+  });
+
+  it.each(["before the review", "while it runs"])(
+    "keeps no evidence with a player forgotten %s",
+    async (when) => {
+      // Forgetting writes its audit row in the directory, and the alarm clears the files.
+      const { WORKSHOPS, HONE_FILM } = env as Env;
+      await runInDurableObject(workshop(), (instance, { storage }) => {
+        Object.assign(instance, { env: { ...runtime, WORKSHOPS, HONE_FILM } });
+        storage.kv.delete("member-sync");
+      });
+      const forget = () =>
+        workshop().platformForget(skater.personId ?? "", userId);
+      const req = request();
+      if (when === "before the review") {
+        // Only an earlier try at the game named them.
+        await db((sql) => {
+          sql.exec(
+            `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
+             VALUES('earlier',?,'private-game','["earlier"]','own','game',?,'failed',1,1,?,'t','x','Us','Them','away','{}','{}',0)`,
+            teamId,
+            userId,
+            startsAt,
+          );
+          sql.exec(
+            "INSERT INTO hone_numbers(job,number,person_id,goalie) VALUES('earlier',18,?,0)",
+            skater.personId,
+          );
+        });
+        await forget();
+        if (req.assignment) req.assignment.numbers = [];
+      }
+      const h = await setup(req);
+      await launch(h);
+      if (when === "while it runs") await forget();
+      const body = table();
+      offer(h, [entry(body)], body);
+      await h.step();
+      expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+      expect(asked(h)).toHaveLength(1);
+      expect(await run(h)).toMatchObject({
+        evidence: "none",
+        files: 0,
+        bytes: 0,
+        digest: null,
+      });
+      // The review's own reply sets the wake that clears the files.
+      await runDurableObjectAlarm(workshop());
+      await vi.waitFor(async () => expect(await kept(h)).toEqual([]));
+      await closed(h);
+    },
+  );
+
+  it.each([
+    ["another list", { evidence: [entry(table(), "clip-tracks-1")] }],
+    ["a list it does not take", { evidence: [{ name: "Shoresy" }] }],
+    ["neither list nor versions", { evidence: undefined, versions: undefined }],
+  ])("publishes a review whose restart finds %s", async (_, later) => {
+    const h = await setup(request("medium"));
+    await launch(h);
+    const result = { ...complete(10), versions, evidence: [entry(table())] };
+    h.host.status = result;
+    await h.step();
+    // What a try leaves that was cut off after it wrote a file.
+    const key = `${evidencePrefix(guildId, teamId, h.ticket.id, false)}clip-tracks-0.json`;
+    await film.put(key, table());
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<{ stored: string[] }>("run");
+      run?.stored.push(key);
+      storage.kv.put("run", run);
+    });
+    await evictDurableObject(h.stub);
+    h.host.status = { ...result, ...later };
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 10 });
+    expect(asked(h)).toEqual([]);
+    expect(await run(h)).toMatchObject({ evidence: "missing", files: 0 });
+    expect(await film.head(key)).toBeNull();
+    await closed(h);
+  });
+
+  it("publishes a review of a game whose lineup cannot be read", async () => {
+    const h = await setup();
+    await launch(h);
+    await db((sql) => {
+      sql.exec(
+        `INSERT INTO rosters(game_id,state,published_slots,updated_at) VALUES('private-game','published','[',1)
+         ON CONFLICT(game_id) DO UPDATE SET state='published',published_slots='['`,
+      );
+    });
+    const body = table();
+    offer(h, [entry(body)], body);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(await run(h)).toMatchObject({ evidence: "stored" });
+    await closed(h);
+  });
+
+  it("publishes a review that kept no evidence or sent unknown versions", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = {
+      ...complete(),
+      versions: { ...versions, rules: "yesterday's" },
+      evidence: [],
+    } as typeof h.host.status;
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(receipt(h)).toMatchObject({ versions: null, evidence: "none" });
+    expect(await run(h)).toMatchObject({ versions: null, evidence: "none" });
+    await closed(h);
+  });
+});
+
 describe("Open ice runner", () => {
   const role = "100000000000000038";
   const captainRoleId = "100000000000000039";
@@ -5862,6 +6189,15 @@ describe("Open ice runner", () => {
     expect(claimed.prints).toStrictEqual([
       { number: 0, color: 14, at: 0.285, mine: "manual" },
     ]);
+  });
+
+  it("does not match a player forgotten while their session is reviewed", async () => {
+    const { h } = await review("drop-in", 1);
+    tracks(h, 0, [0, 14]);
+    await forget(`${teamId}-a`);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete" });
+    expect(await links()).toEqual([]);
   });
 
   it.each(["stick-puck", "drop-in"] as const)(

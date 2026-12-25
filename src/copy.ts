@@ -550,6 +550,9 @@ export const JOIN_TWO_ACCOUNTS =
   "Both players have a Discord account. Only one of them can stay linked.";
 export const JOIN_KEEP_ACCOUNT =
   "Keep the record with the Discord account and join the other into it.";
+/** One of the two is left out of game film and the other is in it. Support leaves a player out. */
+export const JOIN_LEFT_OUT =
+  "First email support@sharpen.here to leave both records out of game film, then try again.";
 export const JOIN_BOTH = "Both have a Discord account";
 export const JOIN_KEEP = "Keep";
 export const JOIN_ACTION = "Join";
@@ -2220,4 +2223,5 @@ export const FEELS = {
 export const ONLY_YOU_SEE_IT = "Only you see it";
 /** The longest note a logged session keeps. */
 export const LOG_NOTE_MAX = 300;
+export const NOTE_NEXT = "Note for next time";
 export const NOTE_OFFLINE = "No signal. Try again.";

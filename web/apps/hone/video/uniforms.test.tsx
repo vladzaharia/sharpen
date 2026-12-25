@@ -1,8 +1,9 @@
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { shirtColors } from "../../../../src/team/coaching/replay-print";
 import { type Draft, kits, type Player } from "./model";
-import { PlayerLinks, Uniforms } from "./uniforms";
+import { PlayerForm, PlayerLinks, Uniforms } from "./uniforms";
 
 const roster = [
   { id: "one", name: "First", number: "0" },
@@ -13,7 +14,7 @@ const players: Player[] = [
   { personId: "two", role: "skater", number: "7", color: 14 },
 ];
 
-function form(kind: string, links = players) {
+function form(kind: string, links = players, open?: number) {
   const game = {
     id: "g",
     kind,
@@ -39,10 +40,36 @@ function form(kind: string, links = players) {
   return renderToStaticMarkup(
     <>
       <Uniforms {...props} team="Team" />
-      <PlayerLinks {...props} roster={roster} />
+      <PlayerLinks {...props} roster={roster} open={open} onOpen={vi.fn()} />
+      {links.map((player, i) => (
+        <PlayerForm
+          key={player.personId}
+          id={player.personId}
+          place={i + 1}
+          people={roster}
+          game={game}
+          player={player}
+          set={vi.fn()}
+          onSave={vi.fn()}
+        />
+      ))}
     </>,
   );
 }
+
+vi.mock("./kits.css?url", () => ({ default: "/kits.css" }));
+
+type Around = ReactElement<{
+  children: ReactElement;
+  onSubmit: (event: { stopPropagation: () => void }) => void;
+}>;
+const { opened } = vi.hoisted(() => ({ opened: vi.fn() }));
+vi.mock("../../../shell/side", () => ({
+  Task: ({ children }: { children: ReactElement }) => {
+    opened(children);
+    return children;
+  },
+}));
 
 describe("Rally sweater choices", () => {
   it.each(["practice", "scrimmage"])(
@@ -81,5 +108,22 @@ describe("Rally sweater choices", () => {
     const html = form(kind);
     expect(html).toContain("Game jerseys");
     expect(html).not.toContain("Sweater color");
+  });
+
+  it("keeps a player without a sweater color inside the task", () => {
+    opened.mockClear();
+    const html = form("scrimmage", [players[0] as Player], 0);
+    // The empty choice holds the save back, and the page's own form, which
+    // orders the film, never hears of it.
+    expect(html).toMatch(
+      /Sweater color<\/label><select[^>]*required[^>]*><option value="" selected="">/,
+    );
+    const around = opened.mock.lastCall?.[0] as Around;
+    const drawn = (around.type as (props: Around["props"]) => Around)(
+      around.props,
+    );
+    const stopPropagation = vi.fn();
+    drawn.props.onSubmit({ stopPropagation });
+    expect(stopPropagation).toHaveBeenCalledOnce();
   });
 });

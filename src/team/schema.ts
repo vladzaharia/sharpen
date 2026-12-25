@@ -3,20 +3,26 @@ import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { initBudget } from "./coaching/budget";
 import { initClipSends } from "./coaching/clip-sends";
+import { initForgotten } from "./coaching/forgotten";
 import { initPractice } from "./coaching/practice";
 import {
   chartNumber,
   legacyScrimmageEligible,
   scrimmageEligible,
 } from "./coaching/scrimmage-conflicts";
-import { initScrimmageRoster } from "./coaching/scrimmage-roster";
+import {
+  initScrimmageRoster,
+  leaveOutForgotten,
+} from "./coaching/scrimmage-roster";
 import { initSweaters } from "./coaching/scrimmage-sweaters";
 import {
   filmEndTriggers,
   initAnalysis,
   initClipStills,
+  initPlayKinds,
   initReplayCleanup,
   initReviewedFrames,
+  initRuns,
   initSweaterColors,
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
@@ -2350,6 +2356,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0091-clip-sends",
     run: initClipSends,
   },
+  // What made each review.
+  {
+    name: "team-0092-review-runs",
+    run(sql) {
+      initRuns(sql);
+      initPlayKinds(sql);
+    },
+  },
   {
     // The newest Hone+ addendum each person has seen.
     name: "team-0093-hone-privacy",
@@ -2357,6 +2371,15 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       sql.exec(
         "CREATE TABLE IF NOT EXISTS hone_privacy_seen (person_id TEXT PRIMARY KEY, version INTEGER NOT NULL)",
       );
+    },
+  },
+  {
+    name: "team-0094-forgotten-film",
+    run(sql) {
+      sql.exec("DROP VIEW IF EXISTS confirmed_scrimmage_film");
+      initForgotten(sql);
+      leaveOutForgotten(sql);
+      sql.exec(confirmedScrimmages(scrimmageEligible, "scrimmage_assignments"));
     },
   },
 ];

@@ -7,6 +7,7 @@ import { scrimmageSource } from "../scrimmage-source";
 import { lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
 import { chartColors } from "./chart-colors";
+import { checkForgotten } from "./forgotten";
 import { type Observations, positionEnd } from "./observations";
 import { onSheet } from "./replay-motion";
 import { validColor } from "./replay-print";
@@ -522,6 +523,7 @@ export function linkScrimmage(
         !scrimmageConflict(sql, a.teamId, session.date, number, person),
         "Check attendance and the game’s existing jersey reports.",
       );
+      checkForgotten(sql, a.userId, [{ personId: person, number }]);
       return { date: session.date, owner: person };
     }
     check(current);

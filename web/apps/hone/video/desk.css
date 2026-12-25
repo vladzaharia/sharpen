@@ -117,6 +117,24 @@
     .hv-done > :not(.hv-say) {
       padding: 18px var(--pad-r) 0 var(--pad);
     }
+    /* Which game the pair under it wore, on the slant of that pair. */
+    .hv-versus {
+      margin: 14px 0 0;
+      padding-inline: var(--pad) var(--pad-r);
+      font-size: 1.125rem;
+      font-weight: 800;
+      transform: skewY(var(--cut));
+      transform-origin: 0 100%;
+      time {
+        margin-inline-start: 10px;
+        font-stretch: 88%;
+        font-weight: 650;
+        white-space: nowrap;
+      }
+    }
+    .hone-kits + .hv-versus {
+      margin-block-start: 28px;
+    }
     .hv-form {
       container: hone-video hv-fixtures / inline-size;
       display: grid;
