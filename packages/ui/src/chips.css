@@ -12,6 +12,7 @@
     --chip-on: var(--snow);
     --chip-on-ink: var(--ground);
     --chip-edge: transparent;
+    --chip-line: transparent;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -26,7 +27,9 @@
     background: var(--chip) padding-box;
     color: var(--chip-ink);
     /* Black, or snow where black is lost: it holds the chip on its field. */
-    box-shadow: inset 0 0 0 3px var(--chip-edge);
+    box-shadow:
+      inset 0 0 0 2px var(--chip-line),
+      inset 0 0 0 3px var(--chip-edge);
     font: 700 var(--t-body) / 1.1 var(--body);
     text-align: start;
     overflow-wrap: anywhere;
@@ -34,13 +37,19 @@
     touch-action: manipulation;
     transition: background-color var(--time-fade);
   }
+  /* On paint the ground's ink says how light the field is, a theme's and a
+     team's too. Light ink: black bodies, the chosen one filled with snow. Dark
+     ink: the others are open and outlined, the chosen one is filled with it. */
   .ui-chips__chip:where([data-paint] *) {
-    --chip: var(--solid);
-    --chip-ink: var(--solid-ink);
-    --chip-on: var(--solid-ink);
-    --chip-on-ink: var(--solid);
-    --chip-edge: var(--solid-edge);
-    --focus: var(--solid-ink);
+    --chip: oklch(from var(--ink) 0 0 0 / clamp(0, (l - 0.6) * 1000, 1));
+    --chip-ink: var(--ink);
+    --chip-on: var(--ink);
+    --chip-on-ink: oklch(from var(--ink) clamp(0, (0.6 - l) * 1000, 0.975) 0 0);
+    --chip-edge: oklch(
+      from var(--solid-edge) l c h / clamp(0, (l - 0.6) * 1000, 1)
+    );
+    --chip-line: oklch(from var(--ink) l c h / clamp(0, (0.6 - l) * 1000, 1));
+    --focus: var(--ink);
     outline-offset: -9px;
   }
   .ui-chips__chip:where([data-volume="calm"] *) {
@@ -49,6 +58,7 @@
     --chip-on: var(--steel);
     --chip-on-ink: var(--snow);
     --chip-edge: transparent;
+    --chip-line: transparent;
     border-width: 0;
     outline-offset: -2px;
     border-radius: var(--radius);
@@ -91,6 +101,7 @@
     --chip-on: var(--off);
     --chip-on-ink: var(--dim);
     --chip-edge: transparent;
+    --chip-line: transparent;
   }
   @media (hover: hover) {
     .ui-chips__chip:not(
