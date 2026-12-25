@@ -8,7 +8,7 @@ import type { ProfileContext } from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
 import { activeReservations } from "../../player";
 import { serverNowMs } from "../../server-clock";
-import type { WorkTarget } from "../../sharpening";
+import { WorkStyles, type WorkTarget } from "../../sharpening";
 import { type Leaving, Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Failure, Pending, toast } from "../../ui";
@@ -71,6 +71,7 @@ export function PairFor({
     : undefined;
   const styles = (
     <>
+      <WorkStyles />
       <Styles href={pair} />
       <Styles href={receipt} />
     </>

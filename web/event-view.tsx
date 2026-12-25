@@ -54,7 +54,10 @@ export type SessionParts = {
     canScan: boolean;
     onSelect: (id: string) => void;
   }) => ReactNode;
-  Side: (props: { review: ReturnType<typeof sessionReview> }) => ReactNode;
+  Side: (props: {
+    event: EventRoster;
+    review: ReturnType<typeof sessionReview>;
+  }) => ReactNode;
   /** The pair that is open: to be sharpened, or its receipt. */
   Player: (props: PairProps) => ReactNode;
 };
@@ -296,7 +299,7 @@ export function SessionWork({
                   <Empty>Pair not found</Empty>
                 </Task>
               ))}
-            <page.Side review={review} />
+            <page.Side event={event} review={review} />
           </div>
         </div>
       </div>
