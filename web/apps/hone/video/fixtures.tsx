@@ -541,7 +541,12 @@ export function Fixtures({
         <Scout desk={desk} change={other} land={land} />
       ) : !game ? (
         <Bare
-          word={options.games.length ? "Game unavailable" : "No games yet"}
+          word={
+            // A game that was asked for and is gone is said, also in an empty calendar.
+            gameId !== undefined || options.games.length
+              ? "Game unavailable"
+              : "No games yet"
+          }
           name="Game film"
           title="Game film"
           onTitle={other}
