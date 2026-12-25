@@ -82,6 +82,7 @@ function world(over: Partial<SpaceProps> = {}, reduced = false) {
     look: (id) => ({
       side: id === 1 ? "a" : "b",
       kind: "skater",
+      kindSure: 100,
       color: 1,
       number: id,
       sure: 100,
@@ -325,6 +326,7 @@ describe("3D view", () => {
       look: () => ({
         side: null,
         kind: "skater",
+        kindSure: 100,
         color: null,
         number: null,
         sure: 0,

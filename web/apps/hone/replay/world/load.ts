@@ -227,6 +227,7 @@ export function looks(game: Game) {
     return {
       side,
       kind: path?.[1] ?? "unknown",
+      kindSure: path?.[2] ?? 0,
       color: worn?.[2] ?? (side ? shirts[side === "a" ? 0 : 1] : null),
       number: worn?.[1] ?? null,
       sure: worn?.[5] ?? 0,
@@ -238,6 +239,7 @@ const nobody: Whose = [];
 const nothing = (): Look => ({
   side: null,
   kind: "unknown",
+  kindSure: 0,
   color: null,
   number: null,
   sure: 0,

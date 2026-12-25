@@ -5,38 +5,34 @@ from __future__ import annotations
 import gzip
 import json
 import unittest
-from math import cos, pi, sin
+from math import cos, sin
 from typing import Any
 
 import numpy as np
 
 from vision.plays import HZ, RULES, Game, Play, find_plays, write
+from vision.record.form import Clock
 from vision.rinkmap import Camera, Rink, Sheet
 
 Path = list[tuple[float, float, float]]  # Seconds, x, y.
+ONE_PERIOD: Clock = {"periods": [{"from": 0, "to": 9000, "left": "a"}], "stops": []}
 
 
 class Drawing:
     """Side 0 defends the left end. Two minutes, with four of each side going in circles."""
 
-    def __init__(
-        self, seconds: int = 120, circles: bool = True, flip: float | None = None
-    ) -> None:
+    def __init__(self) -> None:
         self.rows: list[tuple[int, int, int, float, float]] = []
         self.rng = np.random.default_rng(3)
-        self.seconds = seconds
-        for i in range(8 if circles else 0):
+        for i in range(8):
             side = i % 2
             x, y = (-12 if side == 0 else 12), (-34, -22, -10, 34)[i // 2]
             places: Path = []
-            for t in np.arange(0, seconds, 1 / HZ):
-                where = -x if flip is not None and t >= flip else x
-                places.append((t, where + 5 * cos(2 * t + i), y + 5 * sin(2 * t + i)))
+            for t in np.arange(0, 120, 1 / HZ):
+                places.append((t, x + 5 * cos(2 * t + i), y + 5 * sin(2 * t + i)))
             self.skate(100 + i, side, places)
 
-    def skate(
-        self, track: int, side: int, path: Path, lost: tuple[float, float] = (0, 0)
-    ) -> None:
+    def skate(self, track: int, side: int, path: Path, lost: tuple[float, float] = (0, 0)) -> None:
         t, x, y = (np.array(c, float) for c in zip(*path, strict=True))
         for look in range(round(t[0] * HZ), round(t[-1] * HZ) + 1):
             at = look / HZ
@@ -48,8 +44,8 @@ class Drawing:
     def columns(self) -> Any:
         return tuple(np.array(c) for c in zip(*self.rows, strict=True))
 
-    def find(self, **more: Any) -> Game:
-        return find_plays(*self.columns(), **more)
+    def find(self, clock: Clock = ONE_PERIOD, **more: Any) -> Game:
+        return find_plays(*self.columns(), clock=clock, **more)
 
     def plays(self, kind: str, **more: Any) -> list[Play]:
         return [p for p in self.find(**more).plays if p.kind == kind]
@@ -61,69 +57,6 @@ def _rush(drawing: Drawing, way: int = 1, side: int = 0, at: float = 60) -> None
         start = at + late
         path = [(start - 2, -15.0, y), (start + 2.5, 75.0, y), (start + 5, 20.0, y)]
         drawing.skate(track, side, [(t, x * way, y) for t, x, y in path])
-
-
-class EndTests(unittest.TestCase):
-    def test_the_side_that_sits_deeper_defends(self) -> None:
-        end = Drawing().find().ends[0]
-        self.assertEqual(end.right, 1)
-        self.assertEqual((end.toward(0), end.toward(1)), (1, -1))
-        self.assertAlmostEqual(end.lean_ft or 0, -24, delta=1)
-
-    def test_a_change_of_ends_is_found_without_a_clock(self) -> None:
-        ends = Drawing(960, flip=500).find().ends
-        self.assertEqual([e.right for e in ends], [1, 0])
-        self.assertAlmostEqual(ends[0].end / HZ, 500, delta=2)
-
-    def test_it_says_when_it_cannot_tell(self) -> None:
-        turned = Drawing(480, flip=240).find(periods=[(0, 480 * HZ)]).ends[0]
-        self.assertIsNone(turned.right)
-        level = Drawing(circles=False)
-        for i in range(8):
-            level.skate(i, i % 2, [(0, 0, i * 5 - 20), (60, 20, i * 5 - 20), (119, 0, 0)])
-        self.assertEqual(level.find().ends[0].reason, "neither side sits deeper")
-        self.assertEqual(Drawing(30).find().ends[0].reason, "sides not seen long enough")
-
-    def test_a_goalie_at_the_other_end_is_a_doubt(self) -> None:
-        for x, right in ((-88, 1), (88, None)):
-            drawing = Drawing()
-            drawing.skate(50, 0, [(0, x, 0), (119, x, 1)])
-            self.assertEqual(drawing.find().ends[0].right, right)
-
-
-class StateTests(unittest.TestCase):
-    def test_warmup_play_stoppage_and_faceoff(self) -> None:
-        drawing = Drawing(circles=False)
-        for i in range(20):
-            side, a = i % 2, 2 * pi * i / 20
-            home = -50 if side == 0 else 50
-            drawing.skate(
-                200 + i,
-                side,
-                [
-                    (t, home + 25 * cos(t / 2 + a), 25 * sin(t / 2 + a))
-                    for t in np.arange(0, 60, 0.2)
-                ],
-            )
-        for i in range(10):
-            side = i % 2
-            sign = -1 if side == 0 else 1
-            y = (0, -22, 22, -10, 10)[i // 2]
-            x = sign * (2 if i < 2 else 8 if i < 6 else 25)
-            circle = [(t, x + 5 * cos(2 * t), y + 5 * sin(2 * t)) for t in np.arange(65, 90, 0.2)]
-            stop = [(92, x + sign * 12, y), (100, x + sign * 11, y), (102, x, y), (106, x, y)]
-            drawing.skate(i, side, [*circle, *stop, (108, x + 30, y), (112, x - 30, y)])
-        game = drawing.find()
-        at = {
-            t: next(s.kind for s in game.states if s.start <= t * HZ < s.end)
-            for t in (30, 80, 97, 104, 109)
-        }
-        self.assertEqual(
-            at, {30: "warmup", 80: "play", 97: "stoppage", 104: "faceoff", 109: "play"}
-        )
-        faceoff = next(p for p in game.plays if p.kind == "faceoff")
-        self.assertEqual((faceoff.measures["dot_x"], faceoff.measures["dot_y"]), (0, 0))
-        self.assertLess(faceoff.measures["off_ft"], 1)
 
 
 class AttackTests(unittest.TestCase):
@@ -174,13 +107,19 @@ class AttackTests(unittest.TestCase):
         self.assertEqual((attack.measures["defenders"], attack.reason), (0, "no defender seen"))
 
     def test_with_no_end_known_it_is_only_a_crossing(self) -> None:
-        drawing = Drawing(600, flip=420)
+        drawing = Drawing()
         _rush(drawing)
-        game = drawing.find(periods=[(0, 600 * HZ)])
-        kinds = {p.kind for p in game.plays}
-        self.assertNotIn("attack", kinds)
-        crossing = next(p for p in game.plays if p.kind == "crossing")
-        self.assertEqual(crossing.reason, "the sides change ends inside the period")
+        game = drawing.find({"periods": [{"from": 0, "to": 1200, "left": None}], "stops": []})
+        self.assertEqual({p.kind for p in game.plays}, {"crossing"})
+        self.assertEqual(game.plays[0].reason, "ends not known")
+
+    def test_there_is_no_play_in_a_stop_or_outside_a_period(self) -> None:
+        drawing = Drawing()
+        _rush(drawing)
+        stop: Any = {"from": 590, "to": 610, "dot": 4, "why": None, "sure": 90}
+        self.assertEqual(drawing.find({**ONE_PERIOD, "stops": [stop]}).plays, ())
+        late: Clock = {"periods": [{"from": 700, "to": 1200, "left": "a"}], "stops": []}
+        self.assertEqual(drawing.find(late).plays, ())
 
 
 class OtherPlayTests(unittest.TestCase):
@@ -248,7 +187,7 @@ class RecordTests(unittest.TestCase):
         record = json.loads(gzip.decompress(packed))
         self.assertEqual(
             set(record),
-            {"kind", "version", "sheet", "hz", "rules", "ends", "states", "plays", "tracks"},
+            {"kind", "version", "sheet", "hz", "rules", "plays", "tracks"},
         )
         self.assertEqual(record["rules"], {name: rule.version for name, rule in RULES.items()})
         track, side, looks, x, y = next(t for t in record["tracks"] if t[0] == 1)
@@ -260,7 +199,8 @@ class RecordTests(unittest.TestCase):
 
     def test_bad_places_are_refused_and_no_places_are_no_plays(self) -> None:
         nobody: list[float] = []
-        self.assertEqual(find_plays(nobody, nobody, nobody, nobody, nobody), Game((), (), ()))
+        columns = [nobody] * 5
+        self.assertEqual(find_plays(*columns, clock=ONE_PERIOD), Game(()))
         for row in (
             ([0], [1], [2], [0.0], [0.0]),
             ([-1], [1], [0], [0.0], [0.0]),
@@ -269,9 +209,7 @@ class RecordTests(unittest.TestCase):
             ([0], [1], [0], [0.0, 1.0], [0.0]),
         ):
             with self.subTest(row=row), self.assertRaises(ValueError):
-                find_plays(*row)
-        with self.assertRaises(ValueError):
-            Drawing(20).find(periods=[(0, 50), (40, 90)])
+                find_plays(*row, clock=ONE_PERIOD)
 
     def test_no_usual_number_is_made_up(self) -> None:
         self.assertTrue(all(not rule.usual for rule in RULES.values()))

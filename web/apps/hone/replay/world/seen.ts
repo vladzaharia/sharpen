@@ -1,5 +1,6 @@
 // What the view from above shows at one moment, worked out from the record
 // alone: no element, no pixel. The page only paints it.
+
 import type {
   SentHead,
   XY,
@@ -8,6 +9,7 @@ import type {
   GameRecord,
   Known,
 } from "../../../../../src/team/coaching/record/judge";
+import { countsAs } from "../../../../../src/team/coaching/record/judge";
 import { replayClock } from "../clock";
 import { type Around, around, playing } from "./move";
 import type { Look, ViewProps } from "./view";
@@ -210,7 +212,8 @@ export function scene(input: SceneInput): Scene {
   } else if (!input.playing && !moved.length)
     for (const one of skaters) {
       // Speeds over time: only for those this reader may have figures of.
-      if (!may(figures, one.id) || !playing(one.look.kind)) continue;
+      const kind = countsAs(one.look.kind, one.look.kindSure);
+      if (!may(figures, one.id) || !playing(kind)) continue;
       const own = one.id === input.mine;
       // Never an opponent's, and nobody's while our side is not known.
       if (!input.ours || one.look.side !== input.ours) continue;
@@ -332,4 +335,77 @@ export function note(found: Scene, until?: number) {
       : `Only film until ${replayClock(until)}`;
   if (found.skaters.some((one) => one.known === "hollow"))
     return "Hollow: not seen";
+}
+
+/** A part of the rink to show: its middle and how much it holds, in feet. */
+export type Part = { x: number; y: number; w: number; h: number };
+
+/** Feet of ice left around the outermost skater. */
+const air = 8;
+
+/** The part that holds the skaters. A goalie or an official does not widen it;
+ * with no skater drawn it holds whoever there is. */
+export function playPart(skaters: Skater[]): Part | undefined {
+  const some = skaters.filter(
+    (one) => one.look.kind !== "goalie" && one.look.kind !== "official",
+  );
+  const among = some.length ? some : skaters;
+  if (!among.length) return;
+  const xs = among.map((one) => one.x);
+  const ys = among.map((one) => one.y);
+  const [left, right] = [Math.min(...xs), Math.max(...xs)];
+  const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+  return {
+    x: (left + right) / 2,
+    y: (top + bottom) / 2,
+    w: right - left + 2 * air,
+    h: bottom - top + 2 * air,
+  };
+}
+
+/** `from` on its way to `to`, `seconds` of film later: it eases, never jumps. */
+export function ease(from: Part, to: Part, seconds: number): Part {
+  const by = 1 - Math.exp(-seconds);
+  const between = (a: number, b: number) => a + (b - a) * by;
+  return {
+    x: between(from.x, to.x),
+    y: between(from.y, to.y),
+    w: between(from.w, to.w),
+    h: between(from.h, to.h),
+  };
+}
+
+/** How far apart two sweaters stand when both numbers can be read, in sweater
+ * widths: across and down. */
+const across = 0.68;
+const down = 0.66;
+
+/** Where each sweater is drawn: pushed off the others until the numbers can be
+ * read. A moved one stays where it was put. `size`: a sweater's width in feet. */
+export function apart(skaters: Skater[], size: number): Map<number, XY> {
+  const all = [...skaters]
+    .sort((a, b) => a.id - b.id)
+    .map((one) => ({ id: one.id, x: one.x, y: one.y, held: one.moved }));
+  const [a, b] = [across * size, down * size];
+  for (let pass = 0; pass < 12; pass++) {
+    let pushed = false;
+    for (const [i, one] of all.entries())
+      for (const other of all.slice(i + 1)) {
+        if (one.held && other.held) continue;
+        const [u, v] = [(other.x - one.x) / a, (other.y - one.y) / b];
+        const far = Math.hypot(u, v);
+        if (far >= 0.999) continue;
+        pushed = true;
+        // On one spot: side by side.
+        const [ux, uy] = far > 1e-6 ? [u / far, v / far] : [1, 0];
+        const [dx, dy] = [ux * a * (1 - far), uy * b * (1 - far)];
+        const share = one.held ? 0 : other.held ? 1 : 0.5;
+        one.x -= dx * share;
+        one.y -= dy * share;
+        other.x += dx * (1 - share);
+        other.y += dy * (1 - share);
+      }
+    if (!pushed) break;
+  }
+  return new Map(all.map((one) => [one.id, [one.x, one.y]]));
 }
