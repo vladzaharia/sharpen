@@ -357,7 +357,7 @@ function Workspace({
                   )
                 }
               >
-                {personal ? REVIEWS : "Team findings"}
+                {REVIEWS}
               </Button>
             }
             numbers={

@@ -17,7 +17,7 @@ import type {
 } from "../../../src/player/views";
 import type { Duty } from "../../../src/team/duties";
 import type { SubWindow } from "../../../src/team/player-prefs";
-import { ApiError, get, workspaceKey } from "../../client";
+import { ApiError, get, post, workspaceKey } from "../../client";
 import { read, readPart } from "../../offline/read";
 import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
@@ -347,6 +347,7 @@ export type Actions = {
       customTeam?: string;
       expectedMemberships: { id: string; numeral: string }[];
       hollow?: string | null;
+      discordMessages?: boolean;
     };
     result: { saved: true };
   };
@@ -466,3 +467,12 @@ export function useAct(guild: string) {
     [send, answers],
   );
 }
+
+/** Asked on the press: the teammate's Discord id is kept nowhere and every refusal is null. */
+export const askToMessage = (guild: string, person: string) =>
+  post<{ discordId: string | null }>(
+    "/api/player/message",
+    guild,
+    csrfFor.get(guild) ?? "",
+    { person },
+  );

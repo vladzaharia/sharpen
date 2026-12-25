@@ -53,17 +53,27 @@ enum AppWebSession {
     /// For a sign-out on purpose or another person only. A session that just expired
     /// keeps it: unsent changes wait there.
     /// Owed until it finishes, and the next start repeats one that is still owed.
-    @discardableResult
-    static func clearSiteData() -> Task<Void, Never> {
+    /// Calls back once the data is gone. Only WebKit is waited for, so shared threads that are
+    /// held up do not hold up the answer to the page, and with it the next person.
+    static func clearSiteData(then done: @escaping @MainActor () -> Void) {
         let hosts = [Product.current.host, Product.current.auth]
         UserDefaults.standard.set(true, forKey: owed)
-        return Task {
-            let records = await store.dataRecords(ofTypes: siteData).filter { record in
+        store.fetchDataRecords(ofTypes: siteData) { found in
+            let records = found.filter { record in
                 hosts.contains { covers(record: record.displayName, host: $0) }
             }
-            await store.removeData(ofTypes: siteData, for: records)
-            settleClear()
+            store.removeData(ofTypes: siteData, for: records) {
+                settleClear()
+                done()
+            }
         }
+    }
+
+    @discardableResult
+    static func clearSiteData() -> Task<Void, Never> {
+        let (ended, end) = AsyncStream<Void>.makeStream()
+        clearSiteData { end.finish() }
+        return Task { for await _ in ended {} }
     }
 }
 

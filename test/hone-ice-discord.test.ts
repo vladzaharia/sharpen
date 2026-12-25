@@ -199,9 +199,17 @@ function link(
     ...params,
   });
 }
+/** Opens a level of "More from Hone+", for a page that has it. */
+const under = async (page: Page, what: string, actor = me) =>
+  page.has("More from Hone+") &&
+  page.options("More from Hone+").some((o) => o.label.startsWith(what))
+    ? pick(page, "More from Hone+", what, actor)
+    : page;
+const more = (page: Page) =>
+  page.has("Drills and my plan") ? "Drills and my plan" : "More training";
 const list = async (actor = me, scope = train) => {
-  const home = await click(scope, actor);
-  // With no ice coming, a goalie's home keeps it in "More training".
+  const home = await under(await click(scope, actor), "Open ice and", actor);
+  // With no ice coming, a goalie's home keeps it under "More".
   return home.has("More training")
     ? pick(home, "More training", "Open ice", actor)
     : click(home.id("Open ice"), actor);
@@ -285,13 +293,22 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
   });
   const choose = "Choose a game or practice";
   const dates = "Games and practices";
-  // A goalie finds the same page in "More training" on their own home.
+  // A goalie finds the same page in their own drills list.
   const camera = "Net camera";
-  const offers = (page: Page) =>
-    page.has(dates) ||
-    (page.has("More training") &&
-      page.options("More training").some((o) => o.label === camera));
-  const open = async () => pick(await click(train), "More training", camera);
+  const offers = async (page: Page, actor = me) => {
+    const listed = await under(page, "Drills and", actor);
+    return (
+      page.has(dates) ||
+      (listed.has(more(listed)) &&
+        listed.options(more(listed)).some((o) => o.label === camera))
+    );
+  };
+  const drills = async (actor = me, scope = train) =>
+    under(await click(scope, actor), "Drills and", actor);
+  const open = async () => {
+    const page = await drills();
+    return pick(page, more(page), camera);
+  };
   for (const [actor, staff] of [
     [me, false],
     [captain, true],
@@ -301,13 +318,16 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
     expect(home.has("Upload goalie clip")).toBe(false);
     const menu = staff
       ? await click(home.id(dates), actor)
-      : await pick(home, "More training", camera, actor);
+      : await (async () => {
+          const page = await under(home, "Drills and", actor);
+          return pick(page, more(page), camera, actor);
+        })();
     expect(menu.has("Upload goalie clip")).toBe(false);
     const panel = await pick(menu, choose, "Wolves", actor);
     link(panel, "Upload goalie clip", staff, { section: "camera", game: id });
     expect(panel.text).toContain(`<t:${iceNow - 7200}:f>`);
   }
-  expect(offers(await click(train, peer))).toBe(false);
+  expect(await offers(await click(train, peer), peer)).toBe(false);
   const menu = await open();
   await db((sql) =>
     sql.exec("UPDATE games SET kind='practice',opponent='' WHERE id=?", id),
@@ -326,7 +346,7 @@ it("opens a goalie clip only after choosing a finished game or practice", async 
   expect(
     (await pick(fresh, choose, "Practice")).has("Upload goalie clip"),
   ).toBe(false);
-  expect(offers(await click(train))).toBe(false);
+  expect(await offers(await click(train))).toBe(false);
   await noHold();
 });
 
@@ -719,9 +739,10 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
   });
   const before = await wearer();
   const home = await click(train);
-  expect(home.has("My review")).toBe(false);
-  const control = home.id("Skater reviews");
-  const report = await click(control);
+  expect(home.has("Reviews")).toBe(false);
+  const reviews = () => pick(home, "More from Hone+", "Skater reviews");
+  const clips = await reviews();
+  const report = await pick(clips, "More", "Game notes");
   expect(report.text).toContain("Wall receptions");
   expect(report.text).not.toMatch(/Goalie|Player 2/);
   const choices = report.options("My open ice");
@@ -745,7 +766,7 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
   expect((await click(confirm.id("Report mismatch"))).text).toContain(
     "Review unavailable",
   );
-  const film = await click(control);
+  const film = await reviews();
   expect(film.has("Wrong player?")).toBe(false);
   expect(film.options("My open ice")).toEqual(choices);
   expect(film.has("Choose a game")).toBe(false);
@@ -753,12 +774,12 @@ it("keeps a goalie's matched drop-in reachable with or without a personal read",
   expect(film.text).not.toContain("Wall receptions");
   expect(await wearer()).toEqual(before);
   await db((sql) => sql.exec("DELETE FROM hone_numbers WHERE person_id='p0'"));
-  expect((await click(control)).has("My open ice")).toBe(false);
+  expect((await reviews()).has("My open ice")).toBe(false);
   expect(
     (await click(report.id("My open ice"), me, entry.value)).text,
   ).not.toContain("Your jersey");
   await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
-  expect((await click(control)).has("Game replays")).toBe(false);
+  expect((await reviews()).has("Game replays")).toBe(false);
   expect(
     (await click(report.id("My open ice"), me, entry.value)).has(
       "Watch replay",

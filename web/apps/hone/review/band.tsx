@@ -9,12 +9,13 @@ import { iceStyle } from "../lesson/ice";
 import { PlusMark } from "../mark";
 import css from "./frame.css?url";
 
-type Paint = "plus" | "steel";
+export type Paint = "plus" | "steel" | "accent";
 
 /** Which of the two pages of findings this is. */
 export type Head = { id: string; title: string };
 export const MINE: Head = { id: "hone.reviews", title: REVIEWS };
-export const TEAM: Head = { id: "hone.team", title: "Team findings" };
+export const TEAM: Head = { id: "hone.team", title: "Reviews" };
+export const CLIPS: Head = { id: "hone.watch", title: "Reviewed clips" };
 
 /** The shell learns the page's name and the color under its header. */
 function Told({ head: { id, title }, paint }: { head: Head; paint: Paint }) {
@@ -36,14 +37,17 @@ function Topped({ paint }: { paint: Paint }) {
  * while the page is still on its way. */
 export function Band({
   head,
+  name = head.title,
   paint,
   fact,
   waiting = false,
   children,
 }: {
   head: Head;
+  /** Stands in the line in place of the page's own name. */
+  name?: ReactNode;
   paint: Paint;
-  fact?: string;
+  fact?: ReactNode;
   waiting?: boolean;
   children: ReactNode;
 }) {
@@ -65,6 +69,11 @@ export function Band({
         shut={{
           sign: <PlusMark label="Hone+" tag />,
           name: head.title,
+          fact,
+        }}
+        opened={{
+          sign: <PlusMark label="Hone+" tag />,
+          name,
           fact,
         }}
       >

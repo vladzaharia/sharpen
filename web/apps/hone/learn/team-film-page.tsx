@@ -103,7 +103,7 @@ export function TeamFilm({
                 disabled={busy}
                 onClick={() => go("team", scrimmageKey(session.date))}
               >
-                Team findings
+                Team reviews
               </Action>
             }
           />

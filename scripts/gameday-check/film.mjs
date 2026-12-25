@@ -71,6 +71,7 @@ export async function run(h, size) {
     })),
   };
   const native = size[0] !== "desktop";
+  let failing = false;
   const setup = (s) => {
     s.games = [
       game("g1", {
@@ -80,7 +81,7 @@ export async function run(h, size) {
         endsAt: now - 1800,
         film,
       }),
-      game("g2", { film }),
+      game("g2", { film: { ...film, missing: "opponent" } }),
       // An old fixture can retain film after access has been withdrawn.
       game("g3", { film, method: "smart" }),
       game("g4", {
@@ -103,6 +104,11 @@ export async function run(h, size) {
       g.team.hone = "plus";
     }
     s.action = (route, p) => {
+      if (p.action === "film-save" && failing)
+        return route.fulfill({
+          status: 500,
+          json: { error: "Couldn’t save reports. Try again." },
+        });
       if (p.action === "film-save")
         return route.fulfill({
           json: {
@@ -132,6 +138,11 @@ export async function run(h, size) {
     });
   });
 
+  // A task is a sheet, or above 1100 px the side.
+  const task = (name) =>
+    p
+      .getByRole("dialog", { name })
+      .or(p.getByRole("region", { name, exact: true }));
   const button = (name) => p.getByRole("button", { name, exact: true });
   const go = async (id) => {
     await p.goto(`${url(`/${id}`)}&tab=game`);
@@ -141,47 +152,68 @@ export async function run(h, size) {
   };
   await go("g1");
   const panel = p.locator(".gd-film");
+  const notes = task("Player notes");
   await panel
     .getByText(/Review your longest shift/)
     .first()
+    .waitFor();
+  await panel
+    .getByRole("list", { name: "Skaters" })
+    .getByRole("button")
+    .first()
     .click();
-  await panel.getByText("League stats").waitFor();
-  assert.match(await panel.textContent(), /31% offensive/);
-  assert.match(await panel.textContent(), /27% neutral/);
-  assert.match(await panel.textContent(), /Located time 78%/);
-  assert.match(await panel.textContent(), /1 estimated start or end/);
-  assert.match(await panel.textContent(), /0:57 · 0:56 · 0:59 · 1:22/);
-  await button("Before").click();
-  await panel
-    .getByText(/Agree on a change/)
-    .first()
-    .waitFor();
-  await button("During").click();
-  await panel
-    .getByText(/Change when/)
-    .first()
-    .waitFor();
-  await panel.getByRole("combobox").click();
+  await notes.getByText("League stats").waitFor();
+  assert.match(await notes.textContent(), /31% offensive/);
+  assert.match(await notes.textContent(), /27% neutral/);
+  assert.match(await notes.textContent(), /Located time 78%/);
+  assert.match(await notes.textContent(), /1 estimated start or end/);
+  assert.match(await notes.textContent(), /0:57 · 0:56 · 0:59 · 1:22/);
+  await notes.getByRole("button", { name: "Before", exact: true }).click();
+  await notes.getByRole("heading", { name: /Agree on a change/ }).waitFor();
+  await notes.getByRole("button", { name: "During", exact: true }).click();
+  await notes.getByRole("heading", { name: /Change when/ }).waitFor();
+  await shot(t, "film-player");
+  await noOverflow(t, "player notes");
+  await notes.getByRole("button", { name: "Close", exact: true }).click();
+  await notes.waitFor({ state: "detached" });
+  await panel.getByRole("button", { name: /Video notes/ }).click();
+  const video = task("Video notes");
+  await video.getByRole("combobox").click();
   await p.getByRole("option", { name: "Last game with notes" }).click();
-  await panel.getByText(/Pressure high/).waitFor({ state: "detached" });
+  await video.getByText(/Pressure high/).waitFor({ state: "detached" });
+  await shot(t, "film-video-notes");
+  await video.getByRole("button", { name: "Close", exact: true }).click();
+  await video.waitFor({ state: "detached" });
   await panel.evaluate((el) => el.scrollIntoView());
   await shot(t, "film-plan");
   await noOverflow(t, "film");
   await button("Edit reports").click();
-  const dialog = p.getByRole("dialog", { name: "This game’s reports" });
+  const dialog = task("Game reports");
   await dialog.waitFor();
+  const rows = dialog.getByRole("list", { name: "Reports" });
+  // One report is a task that stands over the game's reports.
+  const report1 = p
+    .locator(".sheet, .shell-side--task")
+    .filter({ has: p.getByLabel("Focus for player") });
+  const openReport = () => rows.getByRole("button").first().click();
+  const done = async () => {
+    await report1.getByRole("button", { name: "Done", exact: true }).click();
+    await report1.waitFor({ state: "detached" });
+  };
   assert.equal(await dialog.locator(".film-jerseys .sweater").count(), 2);
   assert.equal(await dialog.getByText(/Scheduled/).count(), 0);
   assert.equal(await button("Add goalie").count(), 0);
-  assert.equal(await dialog.getByRole("combobox").count(), 1);
+  await openReport();
+  assert.equal(await report1.getByRole("combobox").count(), 1);
   await button("Remove Skater #19").click();
   await p.route(/gameday\/game\?.*film=skyblue/, (route) =>
     route.fulfill({ json: { reports: [report] } }),
   );
   await dialog
-    .getByLabel("Scrimmage report URL")
+    .getByLabel("Scrimmage report link")
     .fill("https://skyblue-hockey.pages.dev/2026-12-13/");
   await button("Import report").click();
+  await openReport();
   await button("Remove Skater #19").click();
   const upload = (data) =>
     dialog.locator("input[type=file]").setInputFiles({
@@ -191,16 +223,23 @@ export async function run(h, size) {
     });
   await upload([{ ...report, role: "goalie", url: "" }]);
   await dialog.getByText(/Choose valid skater/).waitFor();
+  await shot(t, "film-refused-file");
   await upload([report]);
   await button("Save reports").click();
   await dialog.getByText(/Match each jersey/).waitFor();
-  await dialog.getByRole("combobox").click();
+  await shot(t, "film-refused-match");
+  await noOverflow(t, "refused");
+  await openReport();
+  await report1.getByRole("combobox").click();
   await p.getByRole("option", { name: /Sam Ortiz/ }).click();
-  const focus = dialog.getByLabel("Focus for player");
+  const focus = p.getByLabel("Focus for player");
   await focus.fill("Claim free Nitro https://example.org");
+  await done();
   await button("Save reports").click();
   await p.getByText("Remove threats or spam before sharing.").first().waitFor();
+  await openReport();
   await focus.fill("Call for the pass.");
+  await done();
   // A failure receipt stays until it is put away, over the foot of the sheet.
   const receipt = p.locator(".toast-viewport");
   await receipt.getByRole("button", { name: "Dismiss", exact: true }).click();
@@ -214,7 +253,11 @@ export async function run(h, size) {
     await shot(t, "film-sharing");
     await button("Not now").click();
     await terms.waitFor({ state: "hidden" });
+    await openReport();
     assert.equal(await focus.inputValue(), "Call for the pass.");
+    await shot(t, "film-report");
+    await noOverflow(t, "report");
+    await done();
   }
   const body = await t.written(
     async () => {
@@ -232,6 +275,11 @@ export async function run(h, size) {
   await go("g2");
   await panel.waitFor();
   assert.equal(await button("Edit reports").count(), 0);
+  await panel.getByText("The opponent is missing.").waitFor();
+  await panel.getByRole("link", { name: "Order film" }).waitFor();
+  await panel.evaluate((el) => el.scrollIntoView());
+  await shot(t, "film-missing");
+  await noOverflow(t, "missing");
   await go("g3");
   assert.equal(await panel.count(), 0);
   await go("g4");
@@ -247,19 +295,33 @@ export async function run(h, size) {
   }
   await shot(t, "film-jerseys");
   await button("Add goalie").click();
-  await dialog.getByRole("combobox").click();
+  await report1.getByRole("combobox").click();
   await p.getByRole("option", { name: /Dana Cruz/ }).click();
   for (const [label, value] of [
     ["Jersey", 1],
-    ["Ice time (sec)", 1200],
-    ["Longest (sec)", 1200],
+    ["Ice time", "20:00"],
+    ["Longest", "20:00"],
     ["Shifts", 1],
     ["Goals for", 2],
     ["Goals against", 1],
   ])
-    await dialog.getByLabel(label, { exact: true }).fill(String(value));
+    await report1.getByLabel(label, { exact: true }).fill(String(value));
+  // Half-typed seconds are no time, and a whole time is written out.
+  const ice = report1.getByLabel("Ice time", { exact: true });
+  await ice.fill("20");
+  await ice.blur();
+  assert.equal(await ice.inputValue(), "20:00");
+  // Done points at a time that is none, and keeps what was typed.
+  await ice.fill("14:5");
+  await report1.getByRole("button", { name: "Done", exact: true }).click();
+  await p.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-invalid") === "true",
+  );
+  assert.equal(await ice.inputValue(), "14:5");
+  await ice.fill("20:00");
   await shot(t, "film-goalie");
   await noOverflow(t, "goalie");
+  await done();
   const manual = await t.written(
     () => button("Save reports").click(),
     (p) => p.action === "film-save",
@@ -303,5 +365,19 @@ export async function run(h, size) {
     );
     assert.equal(await panel.count(), 0);
   }
+  // A save that fails says so over the foot, and offline nothing can be sent.
+  access = { hone: true, plus: true };
+  await go("g4");
+  await button("Edit reports").click();
+  await dialog.getByLabel("Notes on Wolves").fill("Cover the slot.");
+  failing = true;
+  await button("Save reports").click();
+  // The terms were accepted by the save above.
+  await dialog.getByRole("alert").waitFor();
+  await shot(t, "film-save-failed");
+  await t.context.setOffline(true);
+  await button("Save reports").and(p.locator(":disabled")).waitFor();
+  await shot(t, "film-offline");
+  await t.context.setOffline(false);
   await t.context.close();
 }

@@ -1,4 +1,134 @@
 @layer features {
+  .gd-film,
+  .gd-film-notes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space);
+    min-inline-size: 0;
+  }
+  .gd-film {
+    grid-column: 1 / -1;
+  }
+  .gd-film p,
+  .gd-film h3,
+  .gd-film-notes p,
+  .gd-film-notes h3 {
+    margin: 0;
+  }
+  .gd-film-missing {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .gd-film-cue {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-sm);
+  }
+  .gd-film-cue > div {
+    min-inline-size: 0;
+  }
+  .gd-film-cue p,
+  .gd-film-seen {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-film-facts {
+    margin: 0;
+  }
+  .gd-film-facts > div {
+    border-block-start: 1px solid var(--line);
+    padding-block: var(--space-sm);
+  }
+  .gd-film-facts dt {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .gd-film-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .gd-film-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-sm);
+  }
+  .gd-film-who {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 84px;
+    align-items: end;
+    gap: var(--space-sm);
+  }
+  .gd-film-numbers {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--space-sm);
+  }
+  .gd-film-numbers > * {
+    grid-column: span 3;
+  }
+  .gd-film-numbers > :nth-child(-n + 3) {
+    grid-column: span 2;
+  }
+  .gd-film-who input,
+  .gd-film-numbers input {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+  .gd-film-adds {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-xs);
+  }
+  .gd-film-link {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-xs);
+  }
+  /* A refusal is the slanted red strip above the foot. */
+  .gd-film-task--refused .layer-footer {
+    --rise: 12px;
+    position: relative;
+    z-index: 1;
+    flex-wrap: wrap;
+    margin-block-start: calc(var(--rise) * -1);
+    padding-block-start: calc(var(--rise) + 14px);
+    background: var(--ground);
+    color: var(--snow);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .gd-film-task--refused .layer-footer::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: calc(var(--rise) + 5px);
+    background: var(--danger);
+    clip-path: polygon(0 calc(100% - 5px), 100% 0, 100% 5px, 0 100%);
+  }
+  .gd-film-problem {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: flex-start;
+    gap: 10px;
+    min-block-size: 34px;
+    margin: 0;
+    padding-block-start: 4px;
+    font-weight: 700;
+    line-height: 1.3;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .gd-film-problem svg {
+    flex: none;
+    color: var(--danger);
+  }
+  .gd-film-seen {
+    margin: var(--space-xs) 0 0;
+  }
   .film-jerseys figure,
   .film-jerseys h3 {
     margin: 0;
@@ -14,48 +144,5 @@
   }
   .film-jerseys figcaption {
     font-size: var(--text-sm);
-  }
-  .gd-film {
-    grid-column: 1 / -1;
-    display: grid;
-    gap: var(--space-sm);
-  }
-  .gd-film-missing {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-  }
-  .gd-film p,
-  .gd-film h3 {
-    margin: 0;
-  }
-  .gd-film details {
-    border-block-start: 1px solid var(--line);
-  }
-  .gd-film summary {
-    cursor: pointer;
-    padding-block: var(--space-sm);
-    min-height: var(--control-height);
-  }
-  .gd-film-plan {
-    display: grid;
-    gap: var(--space-xs);
-    padding-block-end: var(--space-sm);
-  }
-  .gd-film-phase,
-  .gd-film-fields {
-    display: grid;
-    gap: var(--space-xs);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .gd-film-phase {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    max-width: 28rem;
-  }
-  .gd-film-fields input {
-    min-width: 0;
-    width: 100%;
   }
 }

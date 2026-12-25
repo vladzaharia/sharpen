@@ -20,7 +20,7 @@ import {
 import type { NoticeRing } from "../../discord/rings";
 import { forServer } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
-import { componentEmoji, type EmojiName } from "../../emojis";
+import { componentEmoji, jerseyChoiceEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { nameOf, numberOf } from "../../people/facts";
 import { currentCa } from "../alerts";
@@ -99,12 +99,9 @@ function mvpOptions(core: Core, game: CardGame) {
     .map((id) => {
       const line = lines.get(id);
       const note = tallyOf(line);
-      const number = numberOf(sql, id, game.team_id);
       const emoji = line?.goalie
         ? componentEmoji("pos_g")
-        : /^[1-9]\d?$/.test(number)
-          ? componentEmoji(`number_${number.padStart(2, "0")}` as EmojiName)
-          : undefined;
+        : jerseyChoiceEmoji(numberOf(sql, id, game.team_id));
       return {
         label: nameOf(sql, id).slice(0, 100),
         value: id,

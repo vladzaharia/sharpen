@@ -224,7 +224,7 @@ function Gone() {
       what="Game"
       action={
         <Link
-          className={buttonClass({ variant: "primary", size: "big" })}
+          className="er__btn"
           to={back.to}
           params={back.params}
           search={back.search}

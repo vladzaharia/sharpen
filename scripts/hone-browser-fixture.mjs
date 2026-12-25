@@ -1211,6 +1211,17 @@ export async function mockHone(
   film?.dress(data, saves, alone);
   // Which way the viewer's team shoots: asked until it is answered.
   if (ends) data.filmSides = {};
+  // Safari keeps a sent file's bytes from the check, so the page says how many
+  // it hands to each request.
+  await page.addInitScript(() => {
+    const send = window.fetch;
+    window.fetch = (input, init) => {
+      if (!(init?.body instanceof Blob)) return send(input, init);
+      const headers = new Headers(init.headers);
+      headers.set("X-Sent-Bytes", String(init.body.size));
+      return send(input, { ...init, headers });
+    };
+  });
   await page.route("**/*", async (route) => {
     const req = route.request();
     const { origin: host, pathname, searchParams } = new URL(req.url());
@@ -1306,7 +1317,7 @@ export async function mockHone(
           assert.equal(searchParams.get("team"), team.id);
           assert.equal(searchParams.get("id"), id);
           assert.equal(searchParams.get("part"), "1");
-          assert.ok((req.postDataBuffer()?.length ?? 0) > 1024);
+          assert.ok(Number(req.headers()["x-sent-bytes"]) > 1024);
           camera.push("part");
         } else {
           const body = req.postDataJSON();

@@ -63,7 +63,7 @@ const logos = (page) =>
 async function save(page, name) {
   await settle(page);
   if (
-    (await page.getByText("Something went wrong").count()) ||
+    (await page.getByText("This page broke").count()) ||
     (await page.locator(".failure, .notice--error").count())
   )
     throw new Error(`${name}: the page shows an error`);

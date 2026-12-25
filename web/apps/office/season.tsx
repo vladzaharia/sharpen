@@ -582,7 +582,12 @@ function Deleted({
           ["Team links", teamLinks(removal)],
           [
             "Deleted",
-            seasonDates(removal.deletedAt, removal.deletedAt, timeZone),
+            [
+              seasonDates(removal.deletedAt, removal.deletedAt, timeZone),
+              removal.deletedBy && `by ${removal.deletedBy}`,
+            ]
+              .filter(Boolean)
+              .join(" "),
           ],
           [
             "Schedule",

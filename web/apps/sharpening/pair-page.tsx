@@ -396,7 +396,6 @@ export function PairPage({
       )}
       {layer === "changed" && (
         <HollowConfirmation
-          quiet={quiet}
           name={name}
           number={number}
           booked={booking?.hollow_id ?? work.holes.current}

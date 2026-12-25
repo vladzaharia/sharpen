@@ -566,14 +566,7 @@ function Side({
           <li key={ring.hollow}>
             {ring.hollow && <Ring id={ring.hollow} />}
             <strong>
-              {ring.hollow ? (
-                <>
-                  {!quiet && <Drawn id={ring.hollow} small />}{" "}
-                  {cutWords(ring.hollow)}
-                </>
-              ) : (
-                "Unknown hollow"
-              )}
+              {ring.hollow ? <>{cutWords(ring.hollow)}</> : "Unknown hollow"}
               <small>
                 {ring.entries
                   .map((work) =>

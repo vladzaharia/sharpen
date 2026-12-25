@@ -4,6 +4,7 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import {
   afterAll,
   beforeAll,
@@ -19,6 +20,7 @@ import { recordVerified } from "../src/core/slots";
 import { TeamLogos } from "../src/core/team-logos";
 import { press, text, view } from "../src/discord/parts";
 import { privateMessage } from "../src/discord-ui";
+import type { Env } from "../src/env";
 import { SEND_MESSAGES, VIEW_CHANNEL } from "../src/install-permissions";
 import {
   contrast,
@@ -366,6 +368,25 @@ describe("drawing a picture", () => {
       );
   });
 
+  it("keeps no drawing of a clip, and keeps the others", async () => {
+    const still = decode(LOGOS.jpeg);
+    await (env as unknown as Env).HONE_FILM.put("still", still);
+    const clip = await runInDurableObject(workshop(), (_, state) =>
+      picture(
+        { storage: state.storage, env } as unknown as Core,
+        {
+          face: "clip",
+          alt: "A clip",
+          data: { still: { key: "still", offset: 0, bytes: still.length } },
+        },
+        state.exports.Pictures as unknown as Painter,
+      ),
+    );
+    expect(clip.bytes.length).toBeGreaterThan(0);
+    expect(await kept()).toEqual([]);
+    const { key } = await drawn(spec());
+    expect((await kept()).map((row) => row.key)).toEqual([key]);
+  });
   it("forgets a picture unused for three days and the oldest beyond the limit", {
     timeout: 60_000,
   }, async () => {

@@ -245,6 +245,8 @@ describe("Front Office season removal", () => {
       deletedSeasons: [{ key: season }],
     });
     const removed = await preview();
+    // Who deleted it goes to administrators; a manager is told nothing of a deleted season.
+    expect(removed.deletedBy).toBe(admin.name);
     expect(
       await submit(removed.token, { action: "season-restore", requestId }),
     ).toHaveProperty("error");

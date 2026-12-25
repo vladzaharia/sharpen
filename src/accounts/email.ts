@@ -2,7 +2,11 @@ import { constantTimeEqual, generateRandomString } from "better-auth/crypto";
 import { base64url, hex } from "../bytes";
 import type { Env } from "../env";
 import { originOf, ownerOf } from "../hosts";
-import { EMAIL_REQUEST_SECONDS, OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
+import {
+  EMAIL_REQUEST_SECONDS,
+  OAUTH_PLACEHOLDER_SUFFIX,
+  SIGN_IN_WAIT_SECONDS,
+} from "./lifetimes";
 import { type Mail, sendMail } from "./mail";
 
 /** Holds the asking browser's nonce: 43 base64url characters, Max-Age 600. Only its SHA-256 is stored. */
@@ -31,7 +35,7 @@ export type Taken = { request: EmailRequest } | { error: "wrong" | "expired" };
 
 const MINUTE_MS = 60_000;
 const LIMITS = {
-  addressShort: { count: 3, ms: 15 * MINUTE_MS },
+  addressShort: { count: 3, ms: SIGN_IN_WAIT_SECONDS * 1000 },
   addressDay: { count: 10, ms: EMAIL_REQUEST_KEEP_MS },
   ip: { count: 20, ms: 10 * MINUTE_MS },
   networkDay: { count: 100, ms: EMAIL_REQUEST_KEEP_MS },

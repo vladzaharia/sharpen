@@ -2244,6 +2244,24 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0084-message-teammate",
+    run(sql) {
+      const has = sql
+        .exec(
+          "SELECT 1 FROM pragma_table_info('player_prefs') WHERE name = 'discord_messages'",
+        )
+        .toArray().length;
+      if (!has)
+        sql.exec(
+          "ALTER TABLE player_prefs ADD COLUMN discord_messages INTEGER NOT NULL DEFAULT 1 CHECK (discord_messages IN (0,1))",
+        );
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS message_days (day TEXT PRIMARY KEY, salt TEXT NOT NULL, ends_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS message_marks (day TEXT NOT NULL, asker TEXT NOT NULL, person TEXT NOT NULL, PRIMARY KEY (day, asker, person));
+      `);
+    },
+  },
+  {
     // Every message sent to one person that is edited later, by what it is about: `night` (which replaces the game-day DM
     // records) and `answer` (games to answer, one row for each game of the one message). `place` is what a `night` row
     // shows, or the answer an `answer` row was last drawn with; `asked` is the answer a game had when it was asked about.

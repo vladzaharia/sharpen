@@ -10,7 +10,12 @@ import { filmClock } from "../film-facts";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import { drillValue } from "./discord-library";
 import { observationButtons } from "./discord-observations";
-import { canShareFocus, currentFocus, gameFocus } from "./focus-cues";
+import {
+  canShareFocus,
+  currentFocus,
+  gameFocus,
+  suggestedMoment,
+} from "./focus-cues";
 import { applyFocus } from "./learning";
 import type {
   Focus,
@@ -29,11 +34,19 @@ import type { HoneGame } from "./view";
 const unavailable = "Focus unavailable.";
 const changed = "Focus changed. Open it again.";
 const name = (c: Training) => (c.staff ? "Game focus" : "My focus");
+/** The moment a player is shown first: the focus opens on it. */
+export function suggestedFocus(c: Training) {
+  const { cards, dates, latest } = focusOptions(c);
+  const suggested = !c.actor.review && suggestedMoment(c.data, c.staff);
+  return suggested && (dates.has(suggested) || !cards.includes(suggested))
+    ? latest
+    : suggested;
+}
 export const focusButton = (c: Training, id = "") =>
   c.button("focus", name(c), id);
 
 const sources = {
-  personal: "My review",
+  personal: "Reviews",
   report: "My report",
   team: "Team",
   opponent: "Opponent",

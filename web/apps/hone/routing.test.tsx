@@ -40,6 +40,8 @@ vi.mock("./film/still", async (original) => ({
   FilmStill: () => null,
 }));
 vi.mock("./review/frame.css?url", () => ({ default: "/frame.css" }));
+vi.mock("./review/finding.css?url", () => ({ default: "/finding.css" }));
+vi.mock("./review/bench.css?url", () => ({ default: "/bench.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
 vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
