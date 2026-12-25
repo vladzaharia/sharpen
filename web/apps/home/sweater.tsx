@@ -9,12 +9,20 @@ const LINE = 26;
 /** The smallest letters of a plate. A name that is still too long ends in an ellipsis. */
 const SMALLEST = 17;
 
-/** A long double name takes two lines and breaks at its hyphen. */
+/** A long double name takes two lines and breaks at its hyphen, or three where its first half
+ * is long on its own. */
 function linesOf(plate?: string) {
   const at = plate?.indexOf("-") ?? -1;
-  return plate && plate.length > 13 && at > 0 && at < plate.length - 1
-    ? [plate.slice(0, at + 1), plate.slice(at + 1)]
-    : [plate ?? ""];
+  if (!plate || plate.length <= 13 || at <= 0 || at === plate.length - 1)
+    return [plate ?? ""];
+  const first = plate.slice(0, at + 1);
+  const space = first.lastIndexOf(" ");
+  return [
+    ...(first.length > 20 && space > 0
+      ? [first.slice(0, space), first.slice(space + 1)]
+      : [first]),
+    plate.slice(at + 1),
+  ];
 }
 
 /** The plate takes the room there is: its letters narrow first, down to 62, and only then shrink. */
