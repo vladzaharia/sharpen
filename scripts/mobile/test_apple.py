@@ -2,13 +2,16 @@
 
 import io
 import plistlib
+import re
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from apple import verify_health, verify_plans, verify_watch, verify_widget, xcode
+from apple import (
+    HEALTH_UNREAD, PROJECT, verify_health, verify_plans, verify_watch, verify_widget, xcode,
+)
 
 
 @patch.dict("os.environ", clear=True)
@@ -71,16 +74,34 @@ class WorkoutAccess(unittest.TestCase):
         enabled = {"com.apple.developer.healthkit": True}
         write = {"NSHealthUpdateUsageDescription": "Save workout"}
         read = {"NSHealthShareUsageDescription": "Read workouts"}
+        unread = {"NSHealthShareUsageDescription": HEALTH_UNREAD}
         stride, rally = "here.sharpen.stride", "here.sharpen.rally"
-        verify_health(stride, write, enabled)
+        verify_health(stride, {**write, **unread}, enabled)
         verify_health(rally, {}, {})
         for bundle, info, entitlements in (
-            (stride, {}, enabled), (stride, write, {}), (stride, {**write, **read}, enabled),
-            (rally, write, {}), (rally, {}, enabled), (rally, read, {}),
+            (stride, {}, enabled), (stride, write, enabled), (stride, unread, enabled),
+            (stride, {**write, **unread}, {}), (stride, {**write, **read}, enabled),
+            (rally, write, {}), (rally, {}, enabled), (rally, read, {}), (rally, unread, {}),
         ):
             with self.subTest(bundle=bundle, info=info, entitlements=entitlements):
                 with self.assertRaises(SystemExit):
                     verify_health(bundle, info, entitlements)
+
+    def test_no_code_asks_to_read_health(self):
+        with (PROJECT.parent / "Stride/Info.plist").open("rb") as file:
+            self.assertEqual(plistlib.load(file)["NSHealthShareUsageDescription"], HEALTH_UNREAD)
+        requests = 0
+        for path in PROJECT.parent.rglob("*.swift"):
+            if "Tests" in path.parts:
+                continue
+            source = path.read_text()
+            if "import HealthKit" not in source:
+                continue
+            for call in re.findall(r"requestAuthorization\((.*?)\)", source, re.DOTALL):
+                requests += 1
+                self.assertRegex(call, r"^toShare: \[type\], read: \[\]$")
+            self.assertIsNone(re.search(r"HK\w*Query|\.execute\(|earliestPermitted|HKObjectType\.(?!workoutType\(\))", source))
+        self.assertEqual(requests, 1)
 
 
 class PlanAccess(unittest.TestCase):
