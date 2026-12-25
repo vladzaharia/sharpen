@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from hashlib import sha256
 from io import BufferedIOBase
 from pathlib import Path
+from typing import NamedTuple
 
 MAX_BYTES = 120_000_000
 PARTS = ("finder", "numbers-first", "numbers", "puck-a", "puck-b")
@@ -29,6 +30,11 @@ _LISTED = (
     b"org.pytorch.aten",
 )
 _ran: dict[str, str] = {}
+
+
+class Model(NamedTuple):
+    data: bytes
+    sha: str
 
 
 class Refused(ValueError):
@@ -53,6 +59,9 @@ def _fields(data: memoryview) -> Iterator[tuple[int, int | memoryview]]:
     at = 0
     while at < len(data):
         key, at = _number(data, at)
+        # The runtime drops the bits above 32 and would see another field than we do.
+        if key > 0xFFFFFFFF:
+            raise Refused("not_onnx")
         field, kind = key >> 3, key & 7
         if not field or kind not in (0, 1, 2, 5):
             raise Refused("not_onnx")
@@ -150,25 +159,29 @@ def take(root: Path, body: BufferedIOBase, size: int, digest: str, name: str, fi
     return 204
 
 
-def ready(root: Path, name: str) -> Path | None:
-    """The part's checked file, or None: use the model in the image, or do without."""
+def ready(root: Path, name: str) -> Model | None:
+    """The part's checked bytes, or None: use the model in the image, or do without."""
     if name not in PARTS:
         return None
     folder = root / "weights"
     try:
         note = json.loads((folder / f"{name}.json").read_bytes())
-        path = folder / note["file"]
-        with path.open("rb") as file:
+        with (folder / note["file"]).open("rb") as file:
             data = file.read(MAX_BYTES + 1)
         check(data, note["bytes"], note["sha256"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    _ran[name] = note["sha256"]
-    return path
+    return Model(data, note["sha256"])
+
+
+def opened(name: str, sha: str | None) -> None:
+    """Said by the one that opened a model, after its first good look. None: the image's."""
+    if name in PARTS and sha:
+        _ran[name] = sha
 
 
 def ran() -> dict[str, str]:
-    """For a review's versions: the handed-over files that were asked for and given."""
+    """For a review's versions: the handed-over files that ran."""
     return dict(_ran)
 
 
