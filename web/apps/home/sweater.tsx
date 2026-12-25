@@ -138,7 +138,8 @@ export function Back({
     : [90, 90];
   const wide =
     widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * GAP;
-  const width = Math.max(wide, 128) + 20;
+  // A name has the room of a two-digit sweater, whatever its number.
+  const width = Math.max(wide, plate ? 2 * 90 + GAP : 128) + 20;
   const top = plate ? (1 - lines.length) * LINE : 42;
   const bottom = 208;
   const at = widths.map(

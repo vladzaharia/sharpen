@@ -476,7 +476,8 @@ export async function checkMySignIn(page, state, { surface, open }) {
       return panel()
         .locator(".my-methods")
         .evaluate((list) => {
-          const [discord, mail] = [...list.children];
+          const discord = list.firstElementChild;
+          const mail = list.lastElementChild;
           const value = mail.querySelector(".method-value");
           const box = (node) => {
             const { x, y, width, height } = node.getBoundingClientRect();

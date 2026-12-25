@@ -377,9 +377,6 @@
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  .home-apps__fact > small {
-    -webkit-line-clamp: 1;
-  }
   .home-apps__fact {
     display: grid;
     justify-items: end;
@@ -405,6 +402,7 @@
     font: 700 0.875rem / 1.1 var(--body);
     letter-spacing: 0;
     word-spacing: 0;
+    -webkit-line-clamp: 3;
   }
   .home-apps__fact .ui-segment {
     color: inherit;
