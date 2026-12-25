@@ -552,7 +552,8 @@ function TeamList({
       .flatMap(({ key }, index) => (keys.includes(key) ? [index + 1] : []))
       .join(" ") || undefined;
 
-  const addTeam = (
+  // Teams off refuses a new team, so only its switch stands.
+  const addTeam = data.manager && moduleOn(scope, "team") && (
     <AddButton
       variant={pane ? "secondary" : "primary"}
       data-tour="teams-add"
@@ -564,18 +565,12 @@ function TeamList({
   return (
     <Frame
       fact={data.teams.length || undefined}
-      action={
-        // Teams off refuses a new team, so only its switch stands.
-        data.manager &&
-        moduleOn(scope, "team") &&
-        data.teams.length > 0 &&
-        addTeam
-      }
+      action={data.teams.length > 0 && addTeam}
     >
       <RosterStyles />
       {data.manager && <ModuleOffSwitch id="team" />}
       {data.teams.length === 0 && (
-        <EmptyPage sign={<Sign of="teams" />} action={manager && addTeam}>
+        <EmptyPage sign={<Sign of="teams" />} action={addTeam}>
           No teams yet
         </EmptyPage>
       )}

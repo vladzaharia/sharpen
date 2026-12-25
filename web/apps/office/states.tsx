@@ -59,6 +59,16 @@ export function LoadingRows({
   );
 }
 
+/** Around a whole page whose name is not known before its read: a bone stands in the heading's
+ * place, so that no other name is there first. */
+export function NameComing({ children }: { children: ReactNode }) {
+  return (
+    <div className="office-states__coming" aria-busy="true">
+      {children}
+    </div>
+  );
+}
+
 /** A read that brought nothing: one line with "Try again". A refusal keeps the server's own words. `action` is the way on; a session that ended
  * offers Sign in instead of it, unless `accessAction` says otherwise. */
 export function FailedRead({

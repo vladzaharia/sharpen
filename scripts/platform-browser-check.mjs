@@ -1054,7 +1054,7 @@ try {
         await resume();
         const failure = page
           .getByRole("alert")
-          .filter({ hasText: "Access changed." });
+          .filter({ hasText: "Couldn’t load the server" });
         await failure.first().waitFor();
         assert.equal(await dialog.count(), 0);
         // The list beside the pane keeps the name; the retired detail does not.

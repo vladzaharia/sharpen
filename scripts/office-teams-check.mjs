@@ -225,7 +225,7 @@ export async function checkTeamEditors({
     await page.getByRole("option", { name: "ice_owls" }).click();
     refusal = stale;
     await button(edit, "Save").click();
-    await edit.getByText("Unable to refresh this team.").waitFor();
+    await edit.getByText("Couldn’t load the team").waitFor();
     assert.equal(writes.at(-1).expectedTeam.name, "Ice Owls");
     assert.equal(writes.at(-1).logoEmojiId, team.logo_emoji_id);
     assert.equal(await draft.inputValue(), "New Owls");
@@ -267,7 +267,7 @@ export async function checkTeamEditors({
     await draft.fill("Another name");
     refusal = stale;
     await button(edit, "Save").click();
-    await edit.getByText("Unable to refresh this team.").waitFor();
+    await edit.getByText("Couldn’t load the team").waitFor();
     readError = undefined;
     await button(edit, "Try again").click();
     await button(edit, "Use saved").click();

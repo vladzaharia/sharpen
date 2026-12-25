@@ -53,7 +53,7 @@ import { useMutationPost } from "../../../use-write";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { MyAppsLink } from "../../directory";
 import { problemOf } from "../form-fields";
-import { FailedRead, LoadingRows } from "../states";
+import { FailedRead, LoadingRows, NameComing } from "../states";
 import { AnswerPane, type Ask, Picks } from "./answers";
 import {
   entryOf,
@@ -105,9 +105,11 @@ export function SetupPage() {
   });
   if (query.isPending)
     return (
-      <SetupPlace id="loading" title="Setup">
-        <LoadingRows what="setup" />
-      </SetupPlace>
+      <NameComing>
+        <SetupPlace id="loading" title="Setup">
+          <LoadingRows what="setup" />
+        </SetupPlace>
+      </NameComing>
     );
   const retry = () => void query.refetch();
   const failure = (

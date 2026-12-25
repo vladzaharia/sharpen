@@ -60,6 +60,11 @@
       animation: office-states__rows 1.6s ease-in-out infinite alternate;
     }
   }
+  .office-states__coming h1 {
+    min-inline-size: min(8ch, 100%);
+    background: linear-gradient(var(--raised) 0 0) 0 50% / 100% 0.8em no-repeat;
+    color: transparent;
+  }
   @media (forced-colors: active) {
     .office-states__row i {
       forced-color-adjust: none;

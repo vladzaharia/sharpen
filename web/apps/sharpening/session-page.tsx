@@ -30,7 +30,7 @@ import { Sign } from "../../shell/sign";
 import { Styles } from "../../shell/styles";
 import { Button, SearchField, toast } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
-import { FailedRead, LoadingRows, NotHere } from "../office/states";
+import { FailedRead, LoadingRows, NameComing, NotHere } from "../office/states";
 import { PairWork } from "./pair";
 import pair from "./pair.css?url";
 import receipt from "./receipt.css?url";
@@ -103,20 +103,27 @@ export function SessionPage({
         Session not found
       </NotHere>
     );
+  if (quiet && query.isPending)
+    return (
+      <>
+        {styles}
+        <NameComing>
+          <StockPlace id="session" title="Session" sign={SIGN}>
+            <LoadingRows what="the session" />
+          </StockPlace>
+        </NameComing>
+      </>
+    );
   if (quiet)
     return (
       <>
         {styles}
         <StockPlace id="session" title="Session" sign={SIGN}>
-          {query.isPending ? (
-            <LoadingRows what="the session" />
-          ) : (
-            <FailedRead
-              what="the session"
-              error={query.error}
-              retry={() => void query.refetch()}
-            />
-          )}
+          <FailedRead
+            what="the session"
+            error={query.error}
+            retry={() => void query.refetch()}
+          />
         </StockPlace>
       </>
     );
