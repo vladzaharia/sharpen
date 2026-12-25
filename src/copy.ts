@@ -2223,4 +2223,5 @@ export const FEELS = {
 export const ONLY_YOU_SEE_IT = "Only you see it";
 /** The longest note a logged session keeps. */
 export const LOG_NOTE_MAX = 300;
+export const NOTE_NEXT = "Note for next time";
 export const NOTE_OFFLINE = "No signal. Try again.";

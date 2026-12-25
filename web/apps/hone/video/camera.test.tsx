@@ -23,6 +23,7 @@ vi.mock("../../../offline/signal", async (original) => ({
   ...(await original<typeof import("../../../offline/signal")>()),
   useSignal: () => signal,
 }));
+vi.mock("./kits.css?url", () => ({ default: "/kits.css" }));
 vi.mock("./video.css?url", () => ({ default: "/video.css" }));
 vi.mock("../cost-sheet.css?url", () => ({ default: "/cost-sheet.css" }));
 
