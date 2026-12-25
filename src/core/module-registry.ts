@@ -470,6 +470,7 @@ const CALLS: Record<string, Owner> = {
     "profileModules",
     "dashboard",
     "sharpenerDashboard",
+    "sharpeningReport",
     "settingsRead",
     "postExample",
     "officeHome",
