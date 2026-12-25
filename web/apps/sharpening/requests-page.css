@@ -45,6 +45,10 @@
     /* The ring and who wants it stand clear of the button. */
     margin-block-end: max(0px, 136px - 0.86em);
   }
+  /* With large text the ring and who wants it still stand clear of the button. */
+  .grind-requests-page__want h2:not(:has(small)) {
+    margin-block-end: max(0px, 96px + var(--t-lead) * 1.1 - 0.86em);
+  }
   .grind-requests-page__want figure {
     position: absolute;
     inset: 0 0 auto auto;

@@ -162,7 +162,9 @@
     font: 900 var(--t-title) / 1.05 var(--heading);
     font-stretch: 74%;
   }
+  /* Over the box of the time, which leans down towards the rack. */
   .grind-sessions__work {
+    position: relative;
     margin-block-start: 22px;
   }
   /* Before the first one */

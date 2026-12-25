@@ -25,7 +25,8 @@
     inline-size: 100%;
     max-inline-size: none;
     margin: 0;
-    padding: 0 var(--pad-r, 20px) 32px var(--pad, 20px);
+    padding: 0 var(--pad-r, 20px) calc(32px + var(--nav) + var(--safe-bottom))
+      var(--pad, 20px);
   }
   .grind-session-page .session-work__columns {
     display: grid;

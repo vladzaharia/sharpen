@@ -963,3 +963,31 @@
     transform: rotate(1.5turn);
   }
 }
+
+@layer screens {
+  /* The open job's strip ends before the header's button, where that lies over it. */
+  @media (max-width: 47.99em) {
+    .grind-bench .ui-stack__block[data-first] .ui-strip__press {
+      inline-size: auto;
+      margin-inline-end: calc(
+        max(8px, env(safe-area-inset-right)) + min(2rem, 38px) + 16px
+      );
+    }
+  }
+  @media (min-width: 68.75em) {
+    .grind-bench:where(
+        .shell-shell:is(:not([data-wing]), [data-wing="none"]) *
+      )
+      .ui-stack__block[data-first]
+      .ui-strip__press {
+      inline-size: auto;
+      margin-inline-end: calc(
+        max(16px, env(safe-area-inset-right)) + min(2rem, 38px) + 16px
+      );
+    }
+  }
+  /* With large text a tool is as wide as its words, and the row wraps. */
+  .grind-bench__glove > * > span {
+    min-inline-size: auto;
+  }
+}
