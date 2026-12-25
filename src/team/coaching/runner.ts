@@ -49,7 +49,7 @@ import {
 import { checkedScreening } from "./screening";
 import { clipStillBytes, clipStillLimit, validStills } from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
-import { handWeights } from "./weights";
+import { type Handover, handover, handWeights } from "./weights";
 
 type Debits = {
   openaiMicros: number;
@@ -92,8 +92,8 @@ type Run = {
   started?: number;
   launched?: boolean;
   staged: number;
-  // How far through the model files the handover has come.
-  weighed?: number;
+  // The model files already tried, and until when more may be.
+  weights?: Handover;
   received: number;
   stored: string[];
   // Clips whose stills were written, and whether to stop trying for them.
@@ -436,12 +436,19 @@ export class HoneRunner extends DurableObject<Env> {
         run.staged++;
         return this.next(run, 1);
       }
-      const weighed = job.quote.upgrade
-        ? undefined
-        : await handWeights(this.env.HONE_WEIGHTS, fetch, run.weighed);
-      if (weighed !== undefined) {
-        run.weighed = weighed;
-        return this.next(run, 1);
+      if (!job.quote.upgrade) {
+        run.weights ??= handover(
+          (run.deadline ?? 0) -
+            Date.now() -
+            minimumRunSeconds(job.quote) * SECOND,
+        );
+        const more = await handWeights(
+          this.env.HONE_WEIGHTS,
+          fetch,
+          run.weights,
+          () => this.ctx.storage.kv.put("run", run),
+        );
+        if (more) return this.next(run, 1);
       }
       const check = await this.call(run, { action: "check" });
       if (!check.allowed) return this.finish(run, preflight(run, "disabled"));

@@ -10,12 +10,11 @@ export type Weight = {
   bytes: number;
   file: string;
 };
-// A model that takes longer than this to arrive is done without.
-const patience = 120_000;
+// The longest all the files together may take.
+const patience = 30_000;
+export type Handover = { until: number; tried: string[] };
 
-export function liveWeights(
-  parts: Record<string, Part> = manifest as Record<string, Part>,
-): Weight[] {
+export function liveWeights(parts: Record<string, Part> = manifest): Weight[] {
   return Object.entries(parts).flatMap(([part, { live, versions }]) => {
     const version = live ? versions[live] : undefined;
     return live && version
@@ -25,41 +24,66 @@ export function liveWeights(
 }
 
 /**
- * Hands the container the next model file the store holds, one a call, and says
- * where to go on from. Undefined when there was nothing left to hand over. A
- * model that does not arrive never stops a review: the image's runs instead.
+ * One time limit for every file of a review, and never more than half of what
+ * the job has to spare over the least time it needs.
+ */
+export function handover(spare: number): Handover {
+  const allowed = Math.max(0, Math.min(patience, spare / 2));
+  return { until: Date.now() + allowed, tried: [] };
+}
+
+async function send(
+  bucket: R2Bucket,
+  fetch: (path: string, init: RequestInit) => Promise<Response>,
+  { part, sha256, bytes, file }: Weight,
+  signal: AbortSignal,
+) {
+  const found = bucket.get(sha256);
+  const late = new Promise<null>((resolve) =>
+    signal.addEventListener("abort", () => resolve(null)),
+  );
+  const object = await Promise.race([found, late]);
+  if (!object) {
+    // Let go of one that arrives after all.
+    void found.then((o) => o?.body.cancel()).catch(() => {});
+    return;
+  }
+  if (object.size !== bytes) return object.body.cancel();
+  const reply = await fetch(`/weights/${sha256}`, {
+    method: "PUT",
+    headers: {
+      "Content-Length": String(bytes),
+      "Content-Type": "application/octet-stream",
+      "X-Hone-Part": part,
+      "X-Hone-File": file,
+    },
+    body: object.body,
+    signal,
+  });
+  await reply.body?.cancel();
+}
+
+/**
+ * Hands the container one more model file, and says whether to come back for the
+ * next. A model that does not arrive never stops a review: the image's runs
+ * instead. `save` keeps the part's name before it is sent, so none is sent twice.
  */
 export async function handWeights(
   bucket: R2Bucket | undefined,
   fetch: (path: string, init: RequestInit) => Promise<Response>,
-  from = 0,
+  state: Handover,
+  save: () => unknown,
   list = liveWeights(),
-): Promise<number | undefined> {
-  if (!bucket) return;
-  for (const [index, { part, sha256, bytes, file }] of list.entries()) {
-    if (index < from) continue;
-    const object = await bucket.get(sha256).catch(() => null);
-    if (!object) continue;
-    if (object.size !== bytes) {
-      await object.body.cancel();
-      continue;
-    }
-    try {
-      const reply = await fetch(`/weights/${sha256}`, {
-        method: "PUT",
-        headers: {
-          "Content-Length": String(bytes),
-          "Content-Type": "application/octet-stream",
-          "X-Hone-Part": part,
-          "X-Hone-File": file,
-        },
-        body: object.body,
-        signal: AbortSignal.timeout(patience),
-      });
-      await reply.body?.cancel();
-    } catch {
-      // The container checks what it was given. Nothing here depends on it.
-    }
-    return index + 1;
+): Promise<boolean> {
+  const left = state.until - Date.now();
+  const next = list.find(({ part }) => !state.tried.includes(part));
+  if (!bucket || !next || left <= 0) return false;
+  state.tried.push(next.part);
+  await save();
+  try {
+    await send(bucket, fetch, next, AbortSignal.timeout(left));
+  } catch {
+    // The container checks what it was given. Nothing here depends on it.
   }
+  return true;
 }
