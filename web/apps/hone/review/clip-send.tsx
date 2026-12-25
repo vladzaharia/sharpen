@@ -24,7 +24,7 @@ import { BlockButton } from "../../../shell/account/block";
 import { Task } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import { clipKey, keepClipWords, keptClipWords } from "../clip-keep";
-import { momentStills } from "../film";
+import { momentStills, plusPaint } from "../film";
 import { Still } from "../replay/clips-list";
 import css from "./clip-send.css?url";
 import { counter, observationTime, type Subject, type Surface } from "./model";
@@ -164,6 +164,7 @@ function Sheet({
   return (
     <Task
       title={`Send to ${name}`}
+      paint={plusPaint}
       onClose={onClose}
       busy={busy}
       unsaved={false}
