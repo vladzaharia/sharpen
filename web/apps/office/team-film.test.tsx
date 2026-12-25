@@ -117,7 +117,7 @@ describe("Front Office team analysis", () => {
   });
 
   it("keeps prior usage when analysis is off and hides stale sources", () => {
-    expect(renderUsage()).toContain("Monthly usage unavailable");
+    expect(renderUsage()).toContain("load video usage");
     const html = renderUsage({ ...usage, enabled: false });
     expect(html).toContain("Video analysis is off");
     expect(html).not.toMatch(/Comes from|Uploads|LiveBarn/);
