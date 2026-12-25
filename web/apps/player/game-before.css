@@ -317,5 +317,42 @@
     min-height: 100dvh;
     box-sizing: border-box;
     padding: calc(var(--head) + 24px) var(--gutter, 16px) 24px;
+    background: var(--block);
+    color: var(--ink);
+  }
+  /* The ice as deep as the two teams would stand on it, the words under it. */
+  .stride-game-before__unread[data-failed] {
+    container-type: inline-size;
+    grid-template-rows: auto auto;
+    align-content: start;
+    gap: 28px;
+    padding: 0 0 24px;
+  }
+  .stride-game-before__center {
+    display: block;
+    inline-size: 100%;
+    block-size: clamp(340px, 54dvh, 600px);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+    forced-color-adjust: none;
+  }
+  .stride-game-before__unread .failure-poster {
+    display: grid;
+    grid-template: auto / minmax(0, 1fr);
+    gap: 28px;
+    align-content: start;
+    min-block-size: 0;
+    padding: 0 var(--gutter, 16px);
+  }
+  @container (min-width: 50em) {
+    .stride-game-before__unread .failure-poster {
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      gap: 56px;
+      align-items: center;
+    }
   }
 }

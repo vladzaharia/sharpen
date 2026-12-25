@@ -3,6 +3,9 @@ import type { Hero, PlayerGame, PlayerGameRow } from "../api";
 import { dayWord, leftWords, whoWords } from "../next/words";
 import { monthDay, plural, weekday } from "../shared";
 
+/** The game could not be read, whether anything of it stands or not. */
+export const GAME_FAILED = "Couldn’t load this game";
+
 /** "Tonight, Thu Dec 17", "Sun Dec 13". */
 export function dayLine(
   { startsAt, timeZone }: Pick<PlayerGameRow, "startsAt" | "timeZone">,
