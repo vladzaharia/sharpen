@@ -1292,6 +1292,8 @@ export const CLAIM_TAKEN = "Linked to someone else";
 export const NO_THANKS = "No thanks";
 /** The rules lookup, as the Player app names it in its menus. */
 export const RULEBOOK = "Rulebook";
+/** A team, a season or the server that plays by none. */
+export const NO_RULEBOOK = "No rulebook";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
 /** The button that sends it, on Discord and on the web. */
