@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from contextlib import closing, suppress
@@ -15,7 +16,7 @@ from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
 
-from . import cache, evidence, stills
+from . import cache, evidence, stills, weights
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -217,6 +218,9 @@ def _run(
         out, clips, offered, moments, replay, sources, pano, job["upgrade"], deadline
     )
     kept = evidence.record(out, job, result, offered, candidates, clips, observations)
+    # A handed-over file that ran takes the place of the image's hash for its part.
+    if "versions" in kept and not job["upgrade"]:
+        kept["versions"].update(weights.ran())
     return {
         "state": "complete",
         "coverage": report,
@@ -239,6 +243,8 @@ def _run(
 def execute(root: Path, job: Record, gate: RecordingGate | None = None) -> Record:
     usage = Usage()
     archive = OwnArchive(root / "out" / "replay")
+    weights.forget()
+    os.environ["HONE_MODELS"] = str(root / "weights")
     try:
         return _run(root, job, usage, gate, archive)
     except (JobError, LiveBarnError, reviewer.ReviewError, vision.VisionError) as failure:
