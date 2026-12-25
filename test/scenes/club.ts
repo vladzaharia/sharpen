@@ -10,6 +10,7 @@ import {
   type WeekSnapshot,
 } from "../../src/stick-puck/types";
 import type { Answer } from "../../src/team/availability";
+import { onChanged } from "../../src/team/games";
 import { planGamePosts } from "../../src/team/posts";
 import { admin, guildId, workshop } from "../helpers";
 import { fakeRinks } from "../stick-puck-fixtures";
@@ -616,3 +617,54 @@ export const changed: Add = async (bench) => {
     core.storage.kv.put(`views:${PEOPLE.Moreau.id}`, ["stats", "sub-prefs"]);
   });
 };
+
+/** A game changed as an edit on the dashboard changes it; nothing is sent until the alarm. */
+export const changeGame =
+  (
+    id: string,
+    {
+      at,
+      rink,
+      status = "scheduled",
+    }: { at?: string; rink?: string; status?: string },
+  ): Add =>
+  (bench) =>
+    bench.inServer((_, sql) => {
+      const before = sql.exec("SELECT * FROM games WHERE id = ?", id).one();
+      const starts = at ? clock(at) : Number(before.starts_at);
+      const [date, time] = at?.split("T") ?? [
+        before.local_date,
+        before.local_time,
+      ];
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ?, local_date = ?, local_time = ?, rink = ?, status = ? WHERE id = ?",
+        starts,
+        starts + 75 * 60,
+        date,
+        time,
+        rink ?? before.rink,
+        status,
+        id,
+      );
+      const now = Math.floor(Date.now() / 1000);
+      if (starts !== Number(before.starts_at))
+        sql.exec(
+          "UPDATE games SET previous_starts_at = ?, moved_at = ? WHERE id = ?",
+          before.starts_at,
+          now,
+          id,
+        );
+      onChanged(sql, id, before as never, now);
+    });
+
+/** These people take no direct messages. */
+export const closed =
+  (...people: Person[]): Add =>
+  (bench) =>
+    bench.inServer((_, sql) => {
+      for (const name of people)
+        sql.exec(
+          "INSERT OR REPLACE INTO dm_channels (user_id, channel_id, blocked_at, checked_at) VALUES (?, NULL, 1, 1)",
+          PEOPLE[name].id,
+        );
+    });
