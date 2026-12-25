@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { validVersions } from "../src/team/coaching/run-evidence";
 import { handWeights, liveWeights } from "../src/team/coaching/weights";
 import manifest from "../video/weights.json";
 
@@ -48,6 +49,17 @@ describe("handing model files to the container", () => {
       "puck-a",
       "puck-b",
     ]);
+  });
+
+  it("lets a review name the file that ran for any part, and no other", () => {
+    const image = Object.fromEntries(
+      ["prompts", "topics", "rules"].map((k) => [k, "0".repeat(64)]),
+    );
+    const versions = { ...image, reader: "a", checker: "b" };
+    expect(validVersions(versions)).toBe(true);
+    for (const part of Object.keys(manifest))
+      expect(validVersions({ ...versions, [part]: "1".repeat(64) })).toBe(true);
+    expect(validVersions({ ...versions, other: "1".repeat(64) })).toBe(false);
   });
 
   it("sends one file a call, under its hash", async () => {

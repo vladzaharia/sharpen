@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import sys
 import unittest
@@ -56,6 +57,13 @@ class CheckTests(unittest.TestCase):
         listed = onnx.load_from_string(GOOD)
         listed.opset_import.add(domain="com.microsoft", version=1)
         weights.check_onnx(listed.SerializeToString())
+        listed.opset_import.add(domain="com.example", version=1)
+        with self.assertRaisesRegex(weights.Refused, "custom_operator"):
+            weights.check_onnx(listed.SerializeToString())
+
+    def test_the_container_knows_the_parts_weights_json_names(self) -> None:
+        manifest = json.loads((Path(__file__).parents[1] / "weights.json").read_text())
+        self.assertEqual(tuple(manifest), weights.PARTS)
 
     def test_only_a_whole_plain_onnx_file_of_the_known_hash_and_size_passes(self) -> None:
         function = onnx.load_from_string(GOOD)
@@ -124,8 +132,7 @@ class HandoverTests(unittest.TestCase):
             assert path is not None
             self.assertEqual(path, self.server.root / "weights" / f"{part}.onnx")
             self.assertEqual(path.read_bytes(), GOOD)
-        # The puck's key is not one a review's versions may hold yet.
-        self.assertEqual(weights.ran(), {"finder": digest(GOOD)})
+        self.assertEqual(weights.ran(), {"finder": digest(GOOD), "puck-b": digest(GOOD)})
         self.assertEqual((self.server.size, self.server.staging), (0, set()))
 
     def test_a_wrong_file_is_not_kept_and_a_changed_one_is_not_given(self) -> None:

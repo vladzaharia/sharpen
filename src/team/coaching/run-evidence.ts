@@ -1,3 +1,4 @@
+import weights from "../../../video/weights.json";
 import { hex } from "../../bytes";
 import { sha256Hex } from "../../sha256";
 import { filmFolder, forgottenIn } from "./forgotten";
@@ -51,8 +52,8 @@ const ids: Record<string, RegExp> = {
 const sha = /^[0-9a-f]{64}$/;
 const model = /^[a-z0-9][a-z0-9.-]{0,39}$/;
 const versionParts: Record<string, RegExp> = {
-  finder: sha,
-  numbers: sha,
+  // Every part the store may hand a model to, as weights.json names them.
+  ...Object.fromEntries(Object.keys(weights).map((part) => [part, sha])),
   prompts: sha,
   topics: sha,
   rules: sha,

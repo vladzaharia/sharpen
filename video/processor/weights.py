@@ -15,8 +15,19 @@ FILE = re.compile(r"[a-z0-9][a-z0-9-]{0,60}\.onnx")
 SHA = re.compile(r"[0-9a-f]{64}")
 # The only parts `src/team/coaching/run-evidence.ts` accepts in a review's versions.
 # It refuses them all for one it does not know.
-_IN_EVIDENCE = ("finder", "numbers")
 _DOMAINS = (b"", b"ai.onnx")
+# The sets a file may list without using them: what our exporter writes, and no other.
+_LISTED = (
+    *_DOMAINS,
+    b"ai.onnx.ml",
+    b"ai.onnx.training",
+    b"ai.onnx.preview",
+    b"ai.onnx.preview.training",
+    b"com.microsoft",
+    b"com.microsoft.experimental",
+    b"com.microsoft.nchwc",
+    b"org.pytorch.aten",
+)
 _ran: dict[str, str] = {}
 
 
@@ -60,7 +71,7 @@ def _fields(data: memoryview) -> Iterator[tuple[int, int | memoryview]]:
 
 # For each message, the fields that lead to a node or a tensor.
 _INSIDE: dict[str, dict[int, str]] = {
-    "model": {7: "graph"},
+    "model": {7: "graph", 8: "opset"},
     "graph": {1: "node", 5: "tensor", 15: "sparse"},
     "node": {5: "attribute"},
     "attribute": {
@@ -73,6 +84,7 @@ _INSIDE: dict[str, dict[int, str]] = {
     },
     "sparse": {1: "tensor", 2: "tensor"},
     "tensor": {},
+    "opset": {},
 }
 
 
@@ -83,7 +95,11 @@ def _walk(kind: str, data: memoryview, depth: int) -> None:
         # Training graphs and local functions are operators of the file's own.
         if kind == "model" and field in (20, 25):
             raise Refused("custom_operator")
-        # An exporter may list sets of operators it never uses. Only a node's own counts.
+        # A node may use ONNX's own operators only, whatever else the file lists.
+        if (kind, field) == ("opset", 1) and (
+            not isinstance(value, memoryview) or bytes(value) not in _LISTED
+        ):
+            raise Refused("custom_operator")
         if (kind, field) == ("node", 7) and (
             not isinstance(value, memoryview) or bytes(value) not in _DOMAINS
         ):
@@ -153,7 +169,7 @@ def ready(root: Path, name: str) -> Path | None:
 
 def ran() -> dict[str, str]:
     """For a review's versions: the handed-over files that were asked for and given."""
-    return {name: digest for name, digest in _ran.items() if name in _IN_EVIDENCE}
+    return dict(_ran)
 
 
 def forget() -> None:
