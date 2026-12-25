@@ -2221,3 +2221,44 @@ export const ONLY_YOU_SEE_IT = "Only you see it";
 /** The longest note a logged session keeps. */
 export const LOG_NOTE_MAX = 300;
 export const NOTE_OFFLINE = "No signal. Try again.";
+
+/** A Captain's game in Discord. */
+export const captainWords = {
+  head: (count: number, day: string, silent: number) =>
+    `${count} in for ${day}${silent ? `. ${silent} ${silent === 1 ? "has" : "have"} not answered` : ""}`,
+  cancelled: (day: string) => `${day} is cancelled`,
+  silent: "Not answered",
+  unreachable: (who: string) => `${who} cannot be reached here`,
+  call: (who: string, phone: string) => `Call ${who}: ${phone}`,
+  goalies: (count: number) =>
+    count ? `${count} ${count === 1 ? "goalie" : "goalies"} in` : "No goalie",
+  remind: (count: number) =>
+    count === 1 ? "Send a reminder" : `Remind all ${count}`,
+  remindOne: "Send a reminder",
+  already: "Already reminded",
+  answerFor: "Answer for somebody",
+  one: (who: string, answer: string, day: string) =>
+    answer === "No reply"
+      ? `${who} has not answered for ${day}`
+      : `${who} is ${answer} for ${day}`,
+  answered: (who: string, changed: boolean, word: string, day: string) =>
+    `${who} ${changed ? "is" : "is already"} ${word} on ${day}`,
+  changed: "The reason changed. In anyway?",
+  issue: (who: string, kind?: string) =>
+    kind === "suspended"
+      ? `${who} is suspended`
+      : `${who} is not on the league's roster`,
+  forfeit: "Counts as a forfeit if the league checks",
+  markIn: (who: string) => `Mark ${who} in`,
+  leaveOut: (who: string) => `Leave ${who} out`,
+  seasonNotStarted: "Season not started",
+  quiet: "Not sent. Quiet hours, and the game is too close to wait",
+  nobody: "Nobody to remind",
+  held: (at: number) => `Reminder held until <t:${at}:t>`,
+  reminded: (who: string[]) =>
+    who.length === 2
+      ? `${who.join(" and ")} are reminded`
+      : who.length === 1
+        ? `${who[0]} is reminded`
+        : `${who.length} players are reminded`,
+};
