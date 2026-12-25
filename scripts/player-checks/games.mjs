@@ -40,6 +40,9 @@ const listed = (page, list, hasText) =>
     .getByRole("listitem")
     .filter({ hasText });
 const upcoming = (page, hasText) => listed(page, "Upcoming games", hasText);
+/** The next game: it leads the page on its own field, before the rows. */
+const lead = (page, name) =>
+  page.getByRole("region", { name: new RegExp(`^vs ${name}, `) });
 const result = (page, hasText) => listed(page, "Results", hasText);
 const season = (page) => page.getByRole("button", { name: /^Season, / });
 
@@ -71,9 +74,12 @@ export default async function ({ browser, origin, output }) {
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
       else if (name === "no-team") {
-        await page.getByText("No team on this server.").waitFor();
-        await page.getByRole("link", { name: "Open my profile" }).waitFor();
-        assert.equal(await segments(page).count(), 0);
+        await page.getByRole("heading", { name: "No team yet" }).waitFor();
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "Calendar" })
+          .waitFor();
+        await segments(page).waitFor();
       } else {
         await segments(page).waitFor();
         if (segment !== "Upcoming") await show(page, segment);
@@ -214,19 +220,21 @@ export default async function ({ browser, origin, output }) {
   await settle(page);
   const waiting = upcoming(page, "Waitlist, 2nd");
   assert.equal(
-    await waiting.getByRole("radio", { name: "In", exact: true }).isChecked(),
-    true,
+    await waiting
+      .getByRole("button", { name: "In", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
   );
   assert.equal(
-    await waiting.getByRole("radio", { name: "Out", exact: true }).isEnabled(),
+    await waiting.getByRole("button", { name: "Out", exact: true }).isEnabled(),
     true,
   );
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
-  // The rail at the left, or the bar at the right, marks exactly what waits on
-  // my answer: Bears and the moved Hawks, not Owls.
-  const marked = ".player-game--rail, .player-game[data-bar]";
+  // The bar at the right marks exactly what waits on my answer: Bears and the
+  // moved Hawks, not Owls.
+  const marked = ".player-game[data-bar]";
   const bears = upcoming(page, "Bears");
   const marks = (row) => row.evaluate((el, at) => el.matches(at), marked);
   assert.equal(await marks(bears), true);
@@ -295,17 +303,15 @@ export default async function ({ browser, origin, output }) {
   );
   await pickTeam(page, "All teams");
   await upcoming(page, "Wolves").waitFor();
-  // The listing shows both crests: a logo is plain, the opponent without one is lettered.
-  assert.ok((await page.locator(".player-tv img.crest--logo").count()) > 0);
-  assert.ok(
-    (await page.locator(".player-tv .crest:not(.crest--logo)").count()) > 0,
-  );
-  await page.getByText("Iceplex Rink 2").first().waitFor();
+  // An opponent without a logo is lettered, on the lead and in the rows.
+  for (const at of [".player-lead", ".player-game"])
+    await page.locator(`${at} .crest:not(.crest--logo)`).first().waitFor();
+  await page.getByText("Iceplex, Rink 2").first().waitFor();
   // The rink guide returns to the same list, with focus on the rink it left from.
   await page.getByRole("button", { name: "Skip games" }).waitFor();
   const teamList = page.url();
-  const venue = upcoming(page, "Ice Hogs").getByRole("link", {
-    name: "Rink guide, Iceplex Rink 2",
+  const venue = lead(page, "Ice Hogs").getByRole("link", {
+    name: "Rink guide, Iceplex, Rink 2",
   });
   const ahead = `${origin}/api/player/games/u1?*`;
   await page.route(ahead, (route) => {
@@ -417,9 +423,9 @@ export default async function ({ browser, origin, output }) {
   await page.getByText(/2 shutouts/).waitFor();
   await page.getByRole("button", { name: /^All \d+ skaters$/ }).click();
   await page.getByText("Dana Cruz").waitFor();
-  // Me and Team are on the season page; a row of All games opens the game.
+  // My season and Team are on the season page; a row of All games opens the game.
   const all = new URL(page.url());
-  for (const view of ["Me", "Team"]) {
+  for (const view of ["My season", "Team"]) {
     // The season page takes over, so the tab is pressed, not checked.
     await segments(page).getByRole("radio", { name: view }).click();
     await page.waitForURL(/\/apps\/player\/profile/);
@@ -428,7 +434,7 @@ export default async function ({ browser, origin, output }) {
     await tabs.getByRole("radio", { name: "Upcoming" }).waitFor();
     assert.deepEqual((await tabs.innerText()).split("\n"), [
       "Upcoming",
-      "Me",
+      "My season",
       "Results",
       "Leaders",
       "Team",
@@ -438,13 +444,13 @@ export default async function ({ browser, origin, output }) {
   }
   all.searchParams.delete("segment");
   await page.goto(all.href);
-  await upcoming(page, "Ice Hogs")
+  await lead(page, "Ice Hogs")
     .getByRole("link", { name: /Ice Hogs/ })
     .click();
   await page.waitForURL(/\/apps\/player\/games\/u1/);
   await page.getByRole("heading", { name: "Game not found" }).waitFor();
   // The empty page offers its own way back, at every width.
-  const backToList = page.getByRole("link", { name: "Back to Games" });
+  const backToList = page.getByRole("link", { name: "Back to Upcoming" });
   assert.equal(
     new URL(await backToList.getAttribute("href"), origin).searchParams.get(
       "team",

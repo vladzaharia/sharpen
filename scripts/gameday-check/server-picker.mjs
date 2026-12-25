@@ -122,7 +122,7 @@ export async function run(h, size) {
   try {
     const start = `${h.url("/team/calendar")}&team=t1&day=2026-12-09&view=month&mode=mine`;
     await page.goto(start);
-    await page.locator(".calendar-schedule [data-job]").first().waitFor();
+    await page.locator(".calendar-schedule [data-day]").first().waitFor();
     const previous = await saved();
     const center = await openAccount(page);
     await teamChoice(page, /Blue Team/)

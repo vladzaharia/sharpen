@@ -9,7 +9,6 @@ import {
 import {
   DUTY_NAMES,
   lateMinutesWords,
-  NO_GOALIE,
   RUNNING_LATE,
 } from "../../../../src/copy";
 import type { WhosIn } from "../../../../src/team/whos-in";
@@ -21,6 +20,7 @@ import { ROW } from "../rows";
 import { clubSearch, ordinal, plural } from "../shared";
 import { Named } from "./named";
 import { useView } from "./view";
+import { benchWords, goalieWords } from "./who-words";
 import { replyGroups } from "./words";
 
 type Row = WhosIn["groups"][number]["rows"][number];
@@ -48,33 +48,33 @@ export function Who({ onClose }: { onClose(): void }) {
   const { skaters, goalies } = who.header;
   const count = (name: string) =>
     replyGroups(who).find((group) => group.name === name)?.rows.length ?? 0;
-  const open = skaters.max ? skaters.max - skaters.in : 0;
-  const net = data.hero.counts?.goalies.max;
-  const counts: [string, number | string][] = [
-    ["Skaters", skaters.in],
-    [
-      (net || goalies) === 1 ? "Goalie" : "Goalies",
-      net ? `${goalies} of ${net}` : goalies,
-    ],
+  const open = (max: number | null | undefined, taken: number, what: string) =>
+    max && max > taken ? plural(max - taken, `${what} spot`) : null;
+  const spots = [
+    open(skaters.max, skaters.in, "skater"),
+    open(data.hero.counts?.goalies.max, goalies, "goalie"),
+  ].filter(Boolean);
+  const counts: [string, number][] = [
     ["Maybe", count("Maybe")],
     ["Out", count("Out")],
     ["No reply", count("No reply")],
   ];
   return (
-    <Task
-      {...SHARED}
-      title="Who’s in"
-      paint="accent"
-      fact={skaters.max ? `${skaters.in} of ${skaters.max}` : `${skaters.in}`}
-      onClose={onClose}
-    >
-      {skaters.max && (
-        <div className="stride-after__ticks" aria-hidden="true">
-          {Array.from({ length: skaters.max }, (_, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a place in a row of ticks
-            <i key={index} data-on={index < skaters.in || undefined} />
-          ))}
-        </div>
+    <Task {...SHARED} title="Who’s in" paint="accent" onClose={onClose}>
+      <div className="stride-game-before__bench">
+        <p>{benchWords({ skaters, goalies: { in: goalies } }, !who.gap)}</p>
+        {skaters.max && (
+          <div className="stride-after__ticks" aria-hidden="true">
+            {Array.from({ length: skaters.max }, (_, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a place in a row of ticks
+              <i key={index} data-on={index < skaters.in || undefined} />
+            ))}
+          </div>
+        )}
+        {spots.length > 0 && <small>{spots.join(", ")} open</small>}
+      </div>
+      {who.gap && (
+        <Notice tone="error">{goalieWords(who.gap.maybeName)}</Notice>
       )}
       <dl className="stride-game-before__counts">
         {counts.map(([name, many]) => (
@@ -84,17 +84,6 @@ export function Who({ onClose }: { onClose(): void }) {
           </div>
         ))}
       </dl>
-      {skaters.max ? (
-        <p className="stride-game-before__open">
-          {open > 0 ? `${plural(open, "skater spot")} open` : "Full bench"}
-        </p>
-      ) : null}
-      {who.gap && (
-        <Notice tone="error">
-          {NO_GOALIE}
-          {who.gap.maybeName && `, maybe ${who.gap.maybeName}`}
-        </Notice>
-      )}
       {replyGroups(who).map(({ name, rows }) => (
         <Group key={name} name={name} fact={rows.length}>
           <RowList label={name} cells={ROW}>

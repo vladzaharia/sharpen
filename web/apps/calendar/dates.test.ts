@@ -109,9 +109,19 @@ it("shows an overnight end and the traveller's day, suppressing matching clocks"
     "11:35 PM – Wed 12:55 AM PT",
   );
   expect(label.visitor?.replaceAll("\u00a0", " ")).toBe("Wed 2:35–3:55 AM EST");
-  expect(calendarTime({ ...trip, deviceZone: "America/Tijuana" }).visitor).toBe(
-    null,
-  );
+  const home = calendarTime({ ...trip, deviceZone: "America/Tijuana" });
+  expect(home.visitor).toBe(null);
+  expect(home.local.replaceAll("\u00a0", " ")).toBe("11:35 PM – Wed 12:55 AM");
+});
+
+it("says a full hour with its minutes", () => {
+  expect(
+    calendarTime({
+      startsAt: epoch("2026-12-23T20:00Z"),
+      timeZone: "America/Los_Angeles",
+      deviceZone: "America/Los_Angeles",
+    }).local.replaceAll("\u00a0", " "),
+  ).toBe("12:00 PM");
 });
 
 it("distinguishes both occurrences of a repeated hour even for a traveller starting at the same offset", () => {

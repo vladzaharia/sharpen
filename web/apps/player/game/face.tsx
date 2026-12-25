@@ -46,7 +46,11 @@ export function GameFace({
         home={side(ownTeam(game))}
         away={
           isPractice(game)
-            ? { name: "Practice", team: NO_COLOR }
+            ? {
+                name: "",
+                team: NO_COLOR,
+                crest: <b className="stride-game-before__practice">Practice</b>,
+              }
             : side(opponentTeam(game))
         }
       >

@@ -106,7 +106,13 @@ describe("the summary has no member field", () => {
   it("keeps the table to the server's own facts", async () => {
     const columns = Object.fromEntries(
       await Promise.all(
-        ["platform_servers", "platform_sync", "platform_audit"].map(
+        [
+          "platform_servers",
+          "platform_sync",
+          "platform_audit",
+          "platform_deletions",
+          "platform_credits",
+        ].map(
           async (table) =>
             [
               table,
@@ -123,6 +129,11 @@ describe("the summary has no member field", () => {
     );
     expect(columns).toEqual({
       platform_servers: [
+        "deleted_at",
+        "deletion_hold_at",
+        "deletion_hold_by",
+        "deletion_hold_reason",
+        "deletion_waiting_at",
         "guild_id",
         "icon",
         "installed_at",
@@ -144,6 +155,16 @@ describe("the summary has no member field", () => {
         "id",
         "operator_id",
       ],
+      platform_deletions: [
+        "deleted_at",
+        "files",
+        "granted_at",
+        "guild_id",
+        "left_at",
+        "rows",
+        "tables",
+      ],
+      platform_credits: ["granted", "guild_id", "left_at", "month", "used"],
     });
   });
   it("drops anything a caller adds", async () => {
@@ -178,7 +199,7 @@ describe("the summary has no member field", () => {
     await workshop().bootstrap(guildId);
     const summary = await workshop().platformSummary();
     expect(Object.keys(summary).sort()).toEqual(
-      [...SUMMARY_KEYS, "suspended", "honeEnabled"].sort(),
+      [...SUMMARY_KEYS, "suspended", "honeEnabled", "deletionDue"].sort(),
     );
     expect(
       summary.modulesOn.every((id) =>
@@ -659,6 +680,12 @@ describe("a paused server", () => {
     ensureBootstrapped: "platform: records the server's own id",
     forgetServer: "platform: the bot left",
     platformGone: "platform: the directory's write",
+    platformPaused: "platform: the directory's answer to a server",
+    platformDeletionAsk: "platform: the directory's answer to a server",
+    platformDeleted: "platform: the directory's write",
+    platformDeletionStopped: "platform: the directory's write",
+    platformHoldDeletion: "platform: the directory's write",
+    forgetLabels: "label routing lives in the label object, not a server",
     reportSummary: "platform: the directory's write",
     recordPlatformAction: "platform: the directory's write",
     recordOperatorAdmin: "platform: the directory's write",

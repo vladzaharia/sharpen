@@ -1,6 +1,12 @@
-import { Link2, Plus, QrCode } from "lucide-react";
+import { History, Link2, Plus, QrCode } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Group } from "../../../../packages/ui/src";
+import {
+  AddButton,
+  Badge,
+  Button,
+  ConfirmDialog,
+  Group,
+} from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { wearOf } from "../../../../packages/ui/src/wear";
 import { passes, WALK_IN } from "../../../../src/copy";
@@ -9,16 +15,16 @@ import { usePlayerIdentity } from "../app";
 import { GameDetailsLink } from "../game-link";
 import { useNeedsSignal } from "../next/signal";
 import { dayInWords } from "../next/words";
-import { clock, dayNumber, monthName, plural, useWrite } from "../shared";
+import { clock, dateShort, plural, useWrite } from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
-import { bookable, nextOpening, sessionName, useSkates } from "./context";
+import { bookable, sessionName, useSkates } from "./context";
 import { steelOf, usedOf } from "./cycle";
 import { Elsewhere } from "./deck-parts";
 import { Day } from "./marks";
 import { requestable } from "./request";
 import { SessionMark, sessionStatus } from "./reserve";
-import { SkateArt } from "./skate-art";
+import { NoSkateArt, SkateArt } from "./skate-art";
 
 const SHOWN = 12;
 
@@ -51,12 +57,12 @@ function AlsoBooked() {
                 {slot.canChange && (
                   <Button
                     blocked={changing}
-                    aria-label={`Change ${day}`}
+                    aria-label={`Change hollow, ${day}`}
                     onClick={() =>
                       go({ is: "change", sessionId: slot.sessionId, slot })
                     }
                   >
-                    Change
+                    Change hollow
                   </Button>
                 )}
                 {slot.canCancel && (
@@ -65,7 +71,7 @@ function AlsoBooked() {
                     aria-label={`Cancel slot, ${day}`}
                     onClick={() => cancel(slot)}
                   >
-                    Cancel
+                    Cancel slot
                   </Button>
                 )}
               </span>
@@ -157,7 +163,9 @@ function Pairs() {
     <Group
       name="Pairs"
       className="stride-skates__pairs"
-      action={<Button onClick={() => open({ is: "pair" })}>Add pair</Button>}
+      action={
+        <AddButton onClick={() => open({ is: "pair" })}>Add pair</AddButton>
+      }
     >
       {!!data.stickers?.length && (
         <p className="stride-skates-rest__stickers">
@@ -196,7 +204,7 @@ function Pairs() {
                 <small>
                   {used} of {plural(pair.interval, "skate")}
                   {steel.hollow && steel.cutAt !== null
-                    ? `, ${hollowWords(steel.hollow)} on ${monthName(steel.cutAt, zone)} ${dayNumber(steel.cutAt, zone)}`
+                    ? `, ${hollowWords(steel.hollow)} on ${dateShort(steel.cutAt, zone)}`
                     : ""}
                 </small>
               </div>
@@ -216,6 +224,11 @@ function Pairs() {
           <Button onClick={() => open({ is: "skate" })}>
             <Plus aria-hidden /> Log a skate
           </Button>
+          {!data.history.length && own.entries.length > 0 && (
+            <Button onClick={() => open({ is: "log" })}>
+              <History aria-hidden /> Skate log
+            </Button>
+          )}
           {linkable && (
             <Button onClick={() => open({ is: "link" })}>
               <Link2 aria-hidden /> Link sharpening
@@ -232,10 +245,11 @@ function Requested() {
   const { data, now, zone, go } = skates;
   const noSignal = useNeedsSignal("Requesting needs a signal");
   const { write, isBusy } = useWrite();
+  const [asked, setAsked] = useState<string>();
+  const [error, setError] = useState<Error>();
+  const leaving = data.requests.find(({ hollowId }) => hollowId === asked);
   const more = requestable(skates).length > 0;
-  // The deck above asks for a hollow itself unless it reserves a slot.
-  const asks = more && !skates.booked.length && nextOpening(skates);
-  if (!data.requests.length && !asks) return null;
+  if (!data.requests.length && !more) return null;
   return (
     <Group
       name="Requested"
@@ -267,15 +281,9 @@ function Requested() {
               <Button
                 aria-label={`Withdraw ${hollowWords(hollow)}`}
                 blocked={noSignal}
-                disabled={isBusy(`withdraw:${hollowId}`)}
-                onClick={async () => {
-                  const outcome = await write(
-                    `withdraw:${hollowId}`,
-                    "withdraw-request",
-                    { hollow: hollowId },
-                  );
-                  if (outcome.ok)
-                    outcome.notify(`Withdrew ${hollowWords(hollow)}`);
+                onClick={() => {
+                  setError(undefined);
+                  setAsked(hollowId);
                 }}
               >
                 Withdraw
@@ -283,6 +291,37 @@ function Requested() {
             </li>
           ))}
         </ul>
+      )}
+      {leaving && (
+        <ConfirmDialog
+          title="Withdraw request?"
+          confirm="Withdraw"
+          cancel="Keep request"
+          tone="danger"
+          busy={isBusy("withdraw")}
+          error={error}
+          onClose={() => setAsked(undefined)}
+          onConfirm={async () => {
+            setError(undefined);
+            const outcome = await write(
+              "withdraw",
+              "withdraw-request",
+              { hollow: leaving.hollowId },
+              { inlineFailure: true },
+            );
+            if (outcome.ok) {
+              setAsked(undefined);
+              outcome.notify(`Withdrew ${hollowWords(leaving.hollow)}`);
+            } else if (outcome.kind === "failed" || outcome.kind === "changed")
+              setError(new Error(outcome.message));
+          }}
+        >
+          <p>
+            {[hollowWords(leaving.hollow), leaving.note]
+              .filter(Boolean)
+              .join(", ")}
+          </p>
+        </ConfirmDialog>
       )}
     </Group>
   );
@@ -294,7 +333,7 @@ function Sharpened() {
   if (!data.history.length) return null;
   return (
     <Group
-      name="Sharpened"
+      name="Sharpenings"
       action={
         !!log.log?.pairs.length && (
           <Button onClick={() => open({ is: "log" })}>Skate log</Button>
@@ -355,12 +394,12 @@ export function EverythingElse() {
 function EmptyStall() {
   return (
     <div
-      {...paintProps("snow")}
+      {...paintProps("black")}
       className="stride-skates-rest__stall layer-fill"
       role="img"
       aria-label="No skates here yet"
     >
-      <SkateArt bare />
+      <NoSkateArt />
     </div>
   );
 }

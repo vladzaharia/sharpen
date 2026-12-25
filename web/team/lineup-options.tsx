@@ -41,6 +41,7 @@ export function LineupOptions({
         <ConfirmDialog
           title="Turn off lineups for all upcoming games?"
           confirm="Turn off lineups"
+          tone="danger"
           cancel="Keep lineups"
           busy={disabled}
           onClose={() => setConfirm(false)}

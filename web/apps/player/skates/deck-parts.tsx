@@ -83,6 +83,7 @@ export function Curves({
   onChange: (id: string) => void;
 }) {
   const row = useRef<HTMLDivElement>(null);
+  const several = options.length > 1;
   useEffect(() => {
     const on = row.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (long && on && row.current) row.current.scrollLeft = on.offsetLeft - 90;
@@ -93,12 +94,16 @@ export function Curves({
       (long ? 0 : +isFire(a.label) - +isFire(b.label)) ||
       byDepth(a.label, b.label),
   );
+  // The blade above says a single one already, and the button names it.
+  if (long && !several) return null;
   return (
     <>
-      <p className="stride-skates__scale is-wide" aria-hidden>
-        <span>More bite</span>
-        <span>More glide</span>
-      </p>
+      {several && (
+        <p className="stride-skates__scale is-wide" aria-hidden>
+          <span>More bite</span>
+          <span>More glide</span>
+        </p>
+      )}
       {/* biome-ignore lint/a11y/useSemanticElements: a row of buttons, not form fields */}
       <div
         ref={row}
