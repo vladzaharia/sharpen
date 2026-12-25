@@ -49,6 +49,7 @@ import {
 import { checkedScreening } from "./screening";
 import { clipStillBytes, clipStillLimit, validStills } from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
+import { handWeights } from "./weights";
 
 type Debits = {
   openaiMicros: number;
@@ -91,6 +92,8 @@ type Run = {
   started?: number;
   launched?: boolean;
   staged: number;
+  // How far through the model files the handover has come.
+  weighed?: number;
   received: number;
   stored: string[];
   // Clips whose stills were written, and whether to stop trying for them.
@@ -431,6 +434,13 @@ export class HoneRunner extends DurableObject<Env> {
         }
         if (r.status !== 204) return this.finish(run, preflight(run, "input"));
         run.staged++;
+        return this.next(run, 1);
+      }
+      const weighed = job.quote.upgrade
+        ? undefined
+        : await handWeights(this.env.HONE_WEIGHTS, fetch, run.weighed);
+      if (weighed !== undefined) {
+        run.weighed = weighed;
         return this.next(run, 1);
       }
       const check = await this.call(run, { action: "check" });
