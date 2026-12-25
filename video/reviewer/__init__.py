@@ -30,6 +30,16 @@ def _candidate(
     )
 
 
+def _outcome(answers: tuple[Record | None, Record | None], agreed: bool, event: bool) -> str:
+    if agreed:
+        return "agreed"
+    if event:
+        return "event-only"
+    if answers[0] is None:
+        return "no-answer"
+    return "nothing-found" if answers[1] is None else "disagreed"
+
+
 def review(
     clips: list[Record],
     output_dir: str | os.PathLike[str],
@@ -40,7 +50,8 @@ def review(
     """Review the funded prefix of vision.process output in its original order.
 
     reviewed counts primary reviews including abstentions. crossChecks, if
-    different, counts paid independent reviews. A ReviewError with
+    different, counts paid independent reviews. With keepAnswers, answers holds
+    what both readers said about every reviewed clip, rejected or not. A ReviewError with
     uncertain=True must retain the reservation, even if one meter is known.
     Transport receives (url, headers, JSON object) and returns a JSON object.
     """
@@ -54,6 +65,7 @@ def review(
     meters = Meters()
     result: list[Record] = []
     highlights: list[Record] = []
+    kept: list[Record] = []
     reviewed = 0
     offered = 0
     measurements: list[tuple[str, int]] = []
@@ -110,6 +122,15 @@ def review(
             agreed = consensus(scope, clip, registry, question.frames, actors, *answers)
             if agreed:
                 result.append(agreed)
+            kept.append(
+                {
+                    "clip": clip["id"],
+                    "times": [frame.at for frame in question.frames],
+                    "first": answers[0],
+                    "second": answers[1],
+                    "outcome": _outcome(answers, bool(agreed), bool(event)),
+                }
+            )
     except ReviewError as failure:
         failure.openaiMicros = meters.openai
         failure.verificationMicros = meters.verification
@@ -125,6 +146,7 @@ def review(
         "reviewed": reviewed,
         # Only when time ended before every offered play was reviewed.
         **({"offered": offered} if offered else {}),
+        **({"answers": kept} if options.get("keepAnswers") is True else {}),
         **({"crossChecks": meters.checks} if meters.checks != reviewed else {}),
         **({"measurements": measurements} if options.get("measureReview") is True else {}),
         "openaiMicros": meters.openai,

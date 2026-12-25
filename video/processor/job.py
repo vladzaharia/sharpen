@@ -16,7 +16,7 @@ from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
 
-from . import cache, stills
+from . import cache, evidence, stills
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -178,6 +178,7 @@ def _run(
     limit = job["maxClips"]
     offered = candidates[:limit]
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
+    options["keepAnswers"] = True
     if receipt is not None:
         offered = review_order(offered)
         options["measureReview"] = True
@@ -228,6 +229,7 @@ def _run(
     pictured = stills.cut(
         out, clips, offered, moments, replay, sources, pano, job["upgrade"], deadline
     )
+    kept = evidence.record(out, job, result, offered, candidates, clips, observations)
     return {
         "state": "complete",
         "coverage": report,
@@ -243,6 +245,7 @@ def _run(
         **({"cachedClips": cached} if cached else {}),
         **({"replay": replay} if replay else {}),
         **({"stills": pictured} if pictured else {}),
+        **kept,
         **usage.counters(),
     }
 

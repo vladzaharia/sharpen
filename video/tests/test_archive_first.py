@@ -392,7 +392,7 @@ class ArchiveFirstTests(Offline):
         ):
             result = self.upload(api, job, self.pano)
             # Known, so nothing is held, and the recording is kept.
-            self.assert_failed(api, result, "timeout", committed=False)
+            self.assert_failed(api, result, "timeout")
             self.assertEqual(seen, [1249])
         self.review.assert_not_called()
 
