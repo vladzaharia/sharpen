@@ -3,7 +3,7 @@
 import { quietTimes } from "../../src/team/posts";
 import { startAsk, stopAsk } from "../../src/team/sub-asks";
 import { type Bench, type Out, stored } from "./bench";
-import { club, game, type Person, TEAM } from "./club";
+import { answers, club, game, type Person, TEAM } from "./club";
 import type { Scene } from "./scene";
 
 const captain = { personId: "Hollander", rank: () => "captain" as const };
@@ -33,7 +33,26 @@ const ask = async (bench: Bench, who: Person, kind: "goalie" | "skater") => {
 const asked =
   (who: Person, kind: "goalie" | "skater", ...also: Person[]) =>
   async (bench: Bench) => {
-    await club("2026-12-17T16:51", game())(bench);
+    await club(
+      "2026-12-17T16:51",
+      // A rink with a guide, and nine skaters in.
+      game({ rink: "Iceplex 2" }),
+      answers(
+        Object.fromEntries(
+          [
+            "Moreau",
+            "Germaine",
+            "Jonesy",
+            "Hollander",
+            "Dolo",
+            "Dunlop",
+            "Mendoza",
+            "Conway",
+            "Goldberg",
+          ].map((name) => [name, "in"]),
+        ),
+      ),
+    )(bench);
     for (const person of [who, ...also]) await ask(bench, person, kind);
   };
 /** The last request: other posts of the day go out around it. */
