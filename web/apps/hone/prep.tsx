@@ -4,6 +4,7 @@ import {
   Film,
   ListChecks,
   Swords,
+  TrafficCone,
 } from "lucide-react";
 import {
   Action,
@@ -38,6 +39,7 @@ import {
   result,
   verdicts,
 } from "./prep-words";
+import { toWorkOn, workOn } from "./prep-work";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
 import { matchup, type Surface, scout } from "./review/model";
@@ -144,6 +146,8 @@ function Sheet({
   const played = after ? verdicts(data, side, game, items) : [];
   const shown = chosen(items, selected);
   const counted = played.find((v) => v.finding.key === shown?.finding.key);
+  const target = after ? toWorkOn(items, selected) : undefined;
+  const job = target && workOn(surface, target);
   return (
     <Board
       surface={surface}
@@ -198,11 +202,22 @@ function Sheet({
       }
       empty={["No team", "cues yet"]}
       main={
-        !after &&
-        items.length > 0 && (
-          <Button variant="primary" size="big" onClick={() => go(1)}>
-            <ListChecks aria-hidden /> Bench cues
+        job ? (
+          <Button
+            variant="primary"
+            size="big"
+            disabled={job.disabled}
+            onClick={job.press}
+          >
+            <TrafficCone aria-hidden /> {job.words}
           </Button>
+        ) : (
+          !after &&
+          items.length > 0 && (
+            <Button variant="primary" size="big" onClick={() => go(1)}>
+              <ListChecks aria-hidden /> Bench cues
+            </Button>
+          )
         )
       }
     >

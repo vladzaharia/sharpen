@@ -8,19 +8,14 @@ import {
   Film,
   Users,
 } from "lucide-react";
-import {
-  type ReactNode,
-  type Ref,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   Action,
   Actions,
   type BlockProps,
   Button,
   CheckboxGroup,
+  Crest,
   DayBlock,
   Empty,
   InFlight,
@@ -42,6 +37,7 @@ import type {
   ScoutSchedule,
 } from "../../../../src/team/coaching/scout";
 import { outcome } from "../../../../src/team/coaching/video-status";
+import { clubCrest } from "../../../brand/crest";
 import { get } from "../../../client";
 import { Task } from "../../../shell/side";
 import { plural, stamp } from "../../../team/format";
@@ -113,66 +109,78 @@ function useRecent(desk: Desk, opponent: string, active: boolean) {
   return { query, again };
 }
 
+/** Their games, or what stands in their place until they are known. */
 function Recent({
   desk,
+  team,
   recent: { query, again },
+  games,
   picked,
   pick,
-  review,
-  action,
 }: {
   desk: Desk;
+  /** The opponent, whose own crest would say the same on every line. */
+  team?: string;
   recent: ReturnType<typeof useRecent>;
+  games?: ScoutGame[];
   picked: string[];
   pick: (keys: string[]) => void;
-  review: (games: ScoutGame[]) => void;
-  action: Ref<HTMLButtonElement>;
 }) {
   const { busy, options } = desk;
   if (query.error)
     return (
       <Failure
-        error={failure(query.error, "Couldn’t find recent games.")}
+        error={failure(query.error, "Couldn’t load games")}
         retry={again}
       />
     );
-  if (!query.data || query.data.pending) {
+  if (!games)
     return query.data && query.data.attempt >= polls && !query.isFetching ? (
       <Empty action={<Button onClick={again}>Check again</Button>}>
-        Recent games are still unavailable.
+        Recent games are still unavailable
       </Empty>
     ) : (
-      <InFlight>Finding games</InFlight>
+      <div className="hone-scout__wait">
+        <InFlight>Finding games</InFlight>
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="hv-ghost" aria-hidden />
+        ))}
+      </div>
     );
-  }
-  const games = query.data.games;
-  if (!games.length) return <Empty>No recent games.</Empty>;
-  const chosen = games.filter((g) => picked.includes(g.key));
-  const total = chosen.reduce((sum, game) => sum + game.minutes, 0);
+  if (!games.length) return <Empty>No recent games</Empty>;
   const choices = games.map((g) => {
     const match = `${g.homeName} vs ${g.awayName}`;
-    const when = `${stamp(g.startsAt, Date.now() / 1000)} PT`;
-    const where = [g.rink, g.surface].filter(Boolean).join(" · ");
+    const facts = [
+      `${stamp(g.startsAt, Date.now() / 1000)} PT`,
+      [g.rink, g.surface].filter(Boolean).join("\u00a0· "),
+      `${g.minutes} min`,
+    ]
+      .filter(Boolean)
+      .join(", ");
     return {
       value: g.key,
-      label: [match, when, where, `${g.minutes} min`]
-        .filter(Boolean)
-        .join(", "),
+      label: `${match}, ${facts}`,
       content: (
-        <span className="hv-game">
-          <strong>{match}</strong>
+        <span className="hone-scout__game">
+          <Crest
+            team={clubCrest({
+              name: g.homeName === team ? g.awayName : g.homeName,
+            })}
+            size={34}
+            decorative
+          />
           <span>
-            {when} · {g.minutes} min
+            <b>{match}</b>
+            <small>{facts}</small>
           </span>
-          {where && <span>{where}</span>}
         </span>
       ),
     };
   });
-  const all = chosen.length === games.length;
+  const all = games.every((g) => picked.includes(g.key));
   return (
-    <section className="hv-stack">
-      <div className="hv-line">
+    <section>
+      <div className="hone-scout__head">
         <h2>Recent games</h2>
         {options.livebarn && games.length > 1 && (
           <Button
@@ -186,7 +194,7 @@ function Recent({
       </div>
       {options.livebarn ? (
         <CheckboxGroup
-          className="hv-games"
+          className="hv-games hone-scout__games"
           label="Games"
           hideLabel
           disabled={busy}
@@ -196,7 +204,7 @@ function Recent({
         />
       ) : (
         <RadioGroup
-          className="hv-games"
+          className="hv-games hone-scout__games"
           label="Games"
           hideLabel
           disabled={busy}
@@ -205,22 +213,6 @@ function Recent({
           onValueChange={(key) => pick([key])}
         />
       )}
-      <div className="hv-line">
-        <span className="hv-meta" role="status">
-          {chosen.length
-            ? `${plural(chosen.length, "game")} · ${total} min`
-            : "No games selected"}
-        </span>
-        <Button
-          ref={action}
-          variant="primary"
-          size="big"
-          disabled={busy || !chosen.length}
-          onClick={() => review(chosen)}
-        >
-          Review {chosen.length ? plural(chosen.length, "game") : "games"}
-        </Button>
-      </div>
     </section>
   );
 }
@@ -262,68 +254,100 @@ function Scout({
     opponent,
     ready && !quick && !typed && !!opponent && !selected.length,
   );
+  const games =
+    recent.query.error || recent.query.data?.pending
+      ? undefined
+      : recent.query.data?.games;
+  const chosen = selected.length
+    ? selected
+    : (games?.filter((g) => picked.includes(g.key)) ?? []);
+  const minutes = chosen.reduce((sum, game) => sum + game.minutes, 0);
   const block: BlockProps = {
     id: "scout",
     paint: "plus",
     shut: { sign: <Eye />, name: "Scouting", fact: team },
     opened: { sign: <PlusMark tag />, name: change("Scouting"), fact: team },
     children: (
-      <div className="hv-form">
-        <ScoutDepth
-          desk={desk}
-          value={quick ? "quick" : depth}
-          change={chooseDepth}
-        />
-        {!ready && (
-          <p className="hv-meta">New video analysis is unavailable.</p>
-        )}
-        {quick && <SavedReports desk={desk} choose={chooseDepth} />}
-        {ready && !quick && (
-          <>
-            {!!options.teams.length && (
-              <div className="hv-opponent">
-                {!manual && (
-                  <SelectField
-                    label="Opponent"
-                    value={opponent}
-                    empty="Choose an opponent"
-                    disabled={busy}
-                    onValueChange={(id) => {
-                      choose(id);
-                      pick([]);
-                      review([]);
-                    }}
-                    options={options.teams.map((t) => ({
-                      value: t.id,
-                      label: t.name,
-                    }))}
-                  />
-                )}
-                <Button disabled={busy} onClick={() => enter(!manual)}>
-                  {manual ? "Use recent games" : "Enter a game"}
-                </Button>
-              </div>
-            )}
-            {!typed &&
-              opponent &&
-              (selected.length ? (
-                <Button disabled={busy} onClick={() => review([])}>
-                  Change games
-                </Button>
-              ) : (
+      <>
+        <div className="hv-form hone-scout">
+          <ScoutDepth
+            desk={desk}
+            value={quick ? "quick" : depth}
+            change={chooseDepth}
+          />
+          {!ready && (
+            <p className="hv-meta">New video analysis is unavailable.</p>
+          )}
+          {ready && !quick && (
+            <>
+              {!typed && (
+                <SelectField
+                  label="Opponent"
+                  value={opponent}
+                  empty="Choose an opponent"
+                  disabled={busy}
+                  onValueChange={(id) => {
+                    choose(id);
+                    pick([]);
+                    review([]);
+                  }}
+                  options={options.teams.map((t) => ({
+                    value: t.id,
+                    label: t.name,
+                  }))}
+                />
+              )}
+              {!typed && opponent && !selected.length && (
                 <Recent
                   key={opponent}
                   desk={desk}
+                  team={team}
                   recent={recent}
-                  action={action}
+                  games={games}
                   picked={picked}
                   pick={pick}
-                  review={review}
                 />
-              ))}
-          </>
+              )}
+              {!!options.teams.length && (
+                <Button
+                  className="hone-scout__other"
+                  disabled={busy}
+                  onClick={() => enter(!manual)}
+                >
+                  {manual ? "Use recent games" : "Enter a game"}
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+        {quick && <SavedReports desk={desk} choose={chooseDepth} />}
+        {ready && !quick && !typed && (
+          <div className="hv-go">
+            {(!!games?.length || !!selected.length) && (
+              <p className="hone-scout__count" role="status">
+                {chosen.length
+                  ? `${plural(chosen.length, "game")} · ${minutes} min`
+                  : "No games selected"}
+              </p>
+            )}
+            {selected.length ? (
+              <Button size="big" disabled={busy} onClick={() => review([])}>
+                Change games
+              </Button>
+            ) : (
+              <Button
+                ref={action}
+                variant="primary"
+                size="big"
+                disabled={busy || !chosen.length}
+                onClick={() => review(chosen)}
+              >
+                Review {chosen.length ? plural(chosen.length, "game") : "games"}
+              </Button>
+            )}
+          </div>
         )}
-      </div>
+      </>
     ),
   };
   if (!ready || (!typed && !selected.length))

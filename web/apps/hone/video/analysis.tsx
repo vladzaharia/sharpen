@@ -1,28 +1,10 @@
 import { Suspense } from "react";
 import { ConfirmDialog, ListRow, RowList } from "../../../../packages/ui/src";
-import type {
-  RunRequest,
-  VideoCheck,
-} from "../../../../src/team/coaching/video-api";
 import { Styles } from "../../../shell/styles";
-import { plural } from "../../../team/format";
 import { CostSheet, type CostSheetProps } from "../cost-sheet";
 import styles from "../cost-sheet.css?url";
 import { type Analysis, totals } from "./review";
 import { levels } from "./status";
-
-/** What a run is made from, and the clips it can add. */
-function parts({ recording, feeds }: RunRequest, game: VideoCheck) {
-  if (game.duplicate) return undefined;
-  if (game.upgrade) return plural(game.clips, "more clip");
-  return [
-    recording && [recording.venue, recording.surface].join(" · "),
-    feeds.length > 0 && plural(feeds.length, "upload"),
-    `Up to ${plural(game.clips, "clip")}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
 
 export function ReviewAnalysis({
   analysis: { items, review },
@@ -43,9 +25,7 @@ export function ReviewAnalysis({
   const level = active[0]?.level;
   const lines = items.flatMap(({ request, title, name = title }, i) => {
     const game = review.games[i];
-    return game
-      ? [{ id: request.id, title, name, game, made: parts(request, game) }]
-      : [];
+    return game ? [{ id: request.id, title, name, game }] : [];
   });
   if (!level) {
     const [one] = lines;
@@ -86,10 +66,18 @@ export function ReviewAnalysis({
     );
   }
   const own = level === "own";
+  // A second look at one film adds to the first.
+  const again = own && active.every((game) => game.upgrade);
   const [one, ...more] = lines;
   return (
     <CostSheet
-      title={own ? "Start analysis?" : "Start scouting?"}
+      title={
+        again
+          ? "Review more clips?"
+          : own
+            ? "Start analysis?"
+            : "Start scouting?"
+      }
       fact={
         one && !more.length ? `${one.name} · ${levels[level]}` : levels[level]
       }
@@ -101,16 +89,13 @@ export function ReviewAnalysis({
       onClose={close}
       {...account}
     >
-      {one && !more.length ? (
-        <span className="hone-cost-sheet__when">{one.made}</span>
-      ) : (
+      {more.length > 0 && (
         <RowList label="Games" cells={{ fact: true }}>
-          {lines.map(({ id, title, game, made }) => (
+          {lines.map(({ id, title, game }) => (
             <ListRow
               key={id}
               item={id}
               name={title}
-              meta={made}
               fact={game.duplicate ? "Already requested" : game.credits}
             />
           ))}
