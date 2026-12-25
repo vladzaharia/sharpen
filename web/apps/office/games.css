@@ -210,6 +210,10 @@
   .office-games__who small > b {
     white-space: nowrap;
   }
+  /* In the line, or the comma after it could begin the next one. */
+  .office-games .office-games__who a.office-games__change {
+    display: inline;
+  }
   .office-games__who small > b,
   .office-games__score b {
     font-weight: 700;
@@ -312,6 +316,19 @@
       color: var(--muted);
       font-weight: 500;
       content: ", ";
+    }
+    /* The line breaks between two facts, not inside "Ice Owls" or "Rink 2". */
+    .office-games__table
+      .office-games__who
+      small
+      > :is(.office-games__club, .office-games__rink) {
+      display: inline-block;
+    }
+    .office-games__table
+      .office-games__who
+      small
+      > .office-games__club:not(:last-child)::after {
+      content: ",\00a0";
     }
     .office-games__table thead th:first-child {
       inline-size: 96px;
