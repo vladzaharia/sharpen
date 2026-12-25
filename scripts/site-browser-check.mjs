@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { chromium, firefox, webkit } from "./browsers.mjs";
-import { checkHomepageMotion } from "./motion-browser-check.mjs";
 import {
   checkGallery,
   checkGoalie,
@@ -22,44 +21,6 @@ const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
   process.env.SHARPEN_SCREENSHOTS || path.join(os.tmpdir(), "sharpen-site");
 await fs.mkdir(output, { recursive: true });
-
-async function checkNapkinReview(page, reduce) {
-  await page.goto(`${origin}/motion/hone?take=fold#hone`);
-  const review = page.locator(".np-review");
-  const stage = review.locator(".np-stage");
-  const replay = review.getByRole("button", { name: "Replay" });
-  await stage.scrollIntoViewIfNeeded();
-  if (!reduce) await page.locator(".np-review.np-running").waitFor();
-  assert.ok(await review.getByRole("radio", { name: "Fold" }).isChecked());
-  assert.equal(await replay.isDisabled(), reduce);
-  const height = (await stage.boundingBox()).height;
-  for (const cut of ["pencil", "stack", "hone", "original", "revamp"]) {
-    await review.locator(`label:has(input[value="${cut}"])`).click();
-    const active = stage.locator(".np-panel:visible");
-    assert.equal(await active.count(), 1);
-    assert.equal(await active.getAttribute("data-cut"), cut);
-    assert.equal(new URL(page.url()).searchParams.get("take"), cut);
-    assert.equal((await stage.boundingBox()).height, height);
-    const count = await active.evaluate((panel) => {
-      const animations = panel.getAnimations({ subtree: true });
-      for (const animation of animations) animation.finish();
-      return animations.length;
-    });
-    assert.equal(count > 0, !reduce);
-    if (!reduce) {
-      await replay.click();
-      assert.ok(
-        await active.evaluate((panel) =>
-          panel
-            .getAnimations({ subtree: true })
-            .some((animation) => animation.playState === "running"),
-        ),
-      );
-    }
-  }
-  await page.goBack();
-  assert.ok(await review.getByRole("radio", { name: "Original" }).isChecked());
-}
 
 // Every address the page has ever had still leads to its part.
 const ADDRESSES = {
@@ -641,7 +602,6 @@ async function visit(
         if (reduce)
           assert.deepEqual(await page.evaluate(() => window.played), []);
         assert.ok((await page.evaluate(() => window.shifted ?? 0)) < 0.02);
-        await checkNapkinReview(page, reduce);
         if (!reduce) await checkArrivals(page);
       }
     }
@@ -673,7 +633,6 @@ try {
     await visit(width, height, { reduce: true, zoom: true });
     await visit(width, height, { reduce: true, staticPage: true });
   }
-  await checkHomepageMotion(browser, origin, output);
 } finally {
   await browser.close();
 }

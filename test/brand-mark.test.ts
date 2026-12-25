@@ -38,9 +38,7 @@ import {
 } from "../src/web-routes";
 import bot from "../web/generated/bot.html?raw";
 import emojis from "../web/generated/emojis.html?raw";
-import gameSheet from "../web/generated/game-sheet.html?raw";
 import privacy from "../web/generated/privacy.html?raw";
-import rinkside from "../web/generated/rinkside.html?raw";
 import terms from "../web/generated/terms.html?raw";
 
 const GROUND = appGround("launcher");
@@ -58,10 +56,6 @@ describe("brand mark", () => {
     expect(header).toContain(
       `d="${blade}" fill="var(--mark-cut, var(--accent))"`,
     );
-    expect(lockup(gameSheet, 'class="brandmark"')).toContain(
-      `d="${blade}" fill="${APP_ACCENT}"`,
-    );
-    expect(rinkside).toContain(`d="${blade}" fill="${APP_ACCENT}"`);
     // The opening moves both parts, so the page may show one logo only.
     expect(site.match(/class="h-logo"/g)).toHaveLength(1);
     expect(site.match(/<path class="mark__blade"/g)).toHaveLength(2);
@@ -80,10 +74,9 @@ describe("brand mark", () => {
       emojis,
       privacy,
       terms,
-      rinkside,
     };
     // The third bar of the old mark, in none of the apps' own drawings.
-    for (const [name, text] of Object.entries({ ...drawings, gameSheet }))
+    for (const [name, text] of Object.entries(drawings))
       expect(text.includes("M15 10.649A0.351"), name).toBe(false);
   });
   it("static pages use the shared theme and preload the current fonts", () => {

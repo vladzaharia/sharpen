@@ -227,69 +227,6 @@ describe("the marketing page at /", () => {
       expect(html).toContain(`href="${url}"`);
   });
 
-  it.each([
-    ["stack", "stack"],
-    ["hone", "hone"],
-    ["unknown", "hone"],
-  ])(
-    "serves the selected napkin for a direct %s link before scripts run",
-    async (take, selected) => {
-      const response = await SELF.fetch(`${origin}/motion/hone?take=${take}`);
-      const html = await response.text();
-      expect(
-        [...html.matchAll(/name="napkin" value="([a-z]+)" checked/g)].map(
-          (radio) => radio[1],
-        ),
-      ).toEqual([selected]);
-    },
-  );
-
-  it.each([
-    ["/motion", "Homepage motion review", 16],
-    ["/motion/hone", "Unfold the draft", 8],
-    ["/motion/current", "<span>Who’s skating</span><span>Thursday?</span>", 12],
-    ["/motion/rinkside", "Who’s skating this week?", 8],
-    ["/motion/game-sheet", "Thursday’s game sheet", 8],
-  ] as const)(
-    "opens %s for signed-in reviewers with its own policy",
-    async (path, title, scenes) => {
-      const session = await signedIn({ id: userId, name: "Skater" });
-      const response = await SELF.fetch(origin + path, {
-        headers: { Cookie: session.cookie },
-        redirect: "manual",
-      });
-      expect(response.status).toBe(200);
-      expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
-      const html = await response.text();
-      expect(html).toContain(title);
-      expect(html).toContain("/fonts/archivo-latin.woff2");
-      if (path !== "/motion/current")
-        expect(html).toMatch(/--font-jersey:\s*Archivo,/);
-      expect(
-        html.match(
-          path === "/motion/current"
-            ? / data-scene="/g
-            : /<figure [^>]*data-scene="/g,
-        ),
-      ).toHaveLength(scenes);
-      expect(html).not.toContain("{{");
-      if (path === "/motion/rinkside") expect(html).toContain("rinkside-art");
-      const policy = response.headers.get("Content-Security-Policy");
-      for (const [, , body] of html.matchAll(
-        /<(script|style)>([\s\S]*?)<\/\1>/g,
-      )) {
-        const digest = await crypto.subtle.digest(
-          "SHA-256",
-          new TextEncoder().encode(body),
-        );
-        expect(policy).toContain(
-          `'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}'`,
-        );
-      }
-      expect(outbound).not.toHaveBeenCalled();
-    },
-  );
-
   it("shows the homepage and the launcher link to a signed-in person", async () => {
     const session = await signedIn({ id: userId, name: "Skater" });
     const response = await SELF.fetch(`${origin}/`, {
