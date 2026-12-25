@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download } from "lucide-react";
-import { Empty } from "../../../packages/ui/src";
+import { Chips, Empty } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { Plate } from "../../../packages/ui/src/plate";
 import { Slab } from "../../../packages/ui/src/slab";
 import { wearOf } from "../../../packages/ui/src/wear";
 import { CYCLES_LEFT } from "../../../src/copy";
@@ -26,7 +27,8 @@ import css from "./reports.css?url";
 import { StockGate } from "./rings-page";
 import rings from "./rings-page.css?url";
 import { RowsWaiting } from "./rows-waiting";
-import { cutWords, StockPlace } from "./stock-parts";
+import { cutWords, StockPlace, wornWords } from "./stock-parts";
+import { StockScene } from "./stock-scene";
 
 const TITLE = "Reports";
 
@@ -201,9 +203,15 @@ export function ReportBody({
   const report = useReport(all, quiet);
   const { data, people, hollows, persons, nothing, period, month } = report;
   const done = data.stats.completed;
-  const served = persons.filter((person) => person.completed > 0).length;
+  const worn = numbers(all);
   const most = Math.max(1, ...persons.map((person) => person.completed));
   const link = scopedSearch(search, guild);
+  const none =
+    period === "month"
+      ? ["No sharpenings", `in ${month}`]
+      : period === "season"
+        ? ["No sharpenings", "this season"]
+        : ["No sharpenings", "yet"];
   // Front Office with nothing to count offers no views of nothing.
   if (quiet && nothing && !period)
     return (
@@ -225,6 +233,7 @@ export function ReportBody({
     <div className="grind-reports" data-quiet={quiet || undefined}>
       <div className="grind-reports__by">
         <Slab
+          views
           label={quiet ? "Group by" : "Reports"}
           options={[
             { value: "hollow", label: "By hollow" },
@@ -239,19 +248,20 @@ export function ReportBody({
             })
           }
         />
-        <Slab
+        <Chips
+          single
           label="Period"
           options={[
             { value: "month", label: month },
             { value: "season", label: "Season" },
             { value: "all", label: "All" },
           ]}
-          value={period ?? "all"}
-          onChange={(next) =>
+          value={[period ?? "all"]}
+          onChange={([next]) =>
             void navigate({
               to: ".",
               search: (old) =>
-                ({ ...old, period: reportPeriod(next) }) as never,
+                ({ ...old, period: reportPeriod(next ?? "all") }) as never,
               resetScroll: false,
             })
           }
@@ -265,40 +275,46 @@ export function ReportBody({
       ) : report.pending ? (
         <RowsWaiting said="Loading reports" />
       ) : nothing ? (
-        <Empty
-          poster={!quiet}
-          action={
+        quiet ? (
+          <Empty
+            action={
+              <Link
+                className={buttonClass({ variant: "primary" })}
+                to="/sessions"
+                search={link}
+              >
+                Sessions
+              </Link>
+            }
+          >
+            {none.join(" ")}
+          </Empty>
+        ) : (
+          <StockScene lines={none} art="reports">
             <Link
-              className={buttonClass({ variant: "primary" })}
-              to={quiet ? "/sessions" : "/apps/sharpening"}
+              className={buttonClass({
+                variant: "primary",
+                size: "big",
+                wide: true,
+              })}
+              to="/apps/sharpening"
               search={link}
             >
-              {quiet ? "Sessions" : "Open the bench"}
+              Go to bench
             </Link>
-          }
-        >
-          {period === "month"
-            ? `No sharpenings in ${month}`
-            : period === "season"
-              ? "No sharpenings this season"
-              : "No sharpenings yet"}
-        </Empty>
+          </StockScene>
+        )
       ) : (
         <>
           <p className="grind-reports__sum" aria-live="polite">
-            <b>{people ? served : done}</b>{" "}
-            {people
-              ? served === 1
-                ? "person sharpened"
-                : "people sharpened"
-              : "sharpened"}
+            <b>{done}</b> {done === 1 ? "pair sharpened" : "pairs sharpened"}
           </p>
           {!people ? (
             <Hollows hollows={hollows} />
           ) : quiet && !persons.length ? (
-            <Empty>No reservations or sharpenings</Empty>
+            <Empty>No bookings or sharpenings</Empty>
           ) : (
-            <People persons={persons} most={most} />
+            <People persons={persons} most={most} worn={worn} />
           )}
         </>
       )}
@@ -386,12 +402,45 @@ function Left({ hollow }: { hollow: Dashboard["hollows"][number] }) {
   );
 }
 
+/** The numbers already read with the bookings and the requests. */
+const numbers = (data: Dashboard) =>
+  new Map([
+    ...data.requests.map(
+      (r) => [r.user_id, { number: r.number, letter: r.letter }] as const,
+    ),
+    ...data.sessions
+      .flatMap((session) => session.reservations)
+      .map(
+        (r) =>
+          [r.user_id, { number: r.player_number, letter: r.letter }] as const,
+      ),
+  ]);
+
+function Worn({
+  worn,
+}: {
+  worn?: { number?: string | null; letter?: "C" | "A" | null };
+}) {
+  return worn?.number ? (
+    <Plate
+      number={worn.number}
+      letter={worn.letter ?? undefined}
+      size={28}
+      label={wornWords(worn.number, worn.letter ?? undefined)}
+    />
+  ) : (
+    <i className="grind-rings-page__bare" aria-hidden="true" />
+  );
+}
+
 function People({
   persons,
   most,
+  worn,
 }: {
   persons: Dashboard["people"];
   most: number;
+  worn: ReturnType<typeof numbers>;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -418,6 +467,7 @@ function People({
                       player: person.id,
                     }}
                   >
+                    <Worn worn={worn.get(person.id)} />
                     {person.name}
                   </Link>
                 </th>
