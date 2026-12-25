@@ -44,6 +44,9 @@
   @media (min-width: 68.75em) {
     .calendar-schedule[data-board] .calendar-schedule__top {
       inset-block-start: 0;
+      /* Stuck there it keeps air over "Add"; at rest it stands where it did. */
+      margin-block-start: -12px;
+      padding-block-start: 12px;
     }
   }
   .calendar-schedule__head {
@@ -79,6 +82,9 @@
   }
   .calendar-schedule__head-name[data-long] {
     font-size: var(--t-name);
+    /* A range with both years breaks in two before it runs under Today. */
+    white-space: normal;
+    text-wrap: balance;
   }
   .calendar-schedule__head-days > button {
     white-space: nowrap;
