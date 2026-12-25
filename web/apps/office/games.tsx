@@ -114,6 +114,7 @@ type Read = GamesView & { serverClock: ServerClock };
 type Swap = ReturnType<typeof useSwap>["swap"];
 
 function Calendar({ guild, swap }: { guild: string; swap: Swap }) {
+  const { gameId } = useParams({ strict: false });
   const search = useSearch({ strict: false });
   const requested = {
     calendar: 1,
@@ -150,15 +151,21 @@ function Calendar({ guild, swap }: { guild: string; swap: Swap }) {
         <Refused guild={guild} />
       </Frame>
     );
+  // In its place from the first moment, dimmed until the list is there.
+  const add = (
+    <AddButton disabled variant={gameId ? "secondary" : "primary"}>
+      Add game
+    </AddButton>
+  );
   if (query.isPending)
     return (
-      <Frame>
+      <Frame action={add}>
         <LoadingRows what="games" />
       </Frame>
     );
   if (query.isError && query.data === undefined)
     return (
-      <Frame>
+      <Frame action={add}>
         <FailedRead
           what="games"
           error={query.error}

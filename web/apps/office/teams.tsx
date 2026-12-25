@@ -87,7 +87,8 @@ function Frame({
 /** The list of teams, and the open team's pane beside it. */
 export function TeamsPage() {
   const teams = useTeams();
-  const { guild, manager } = useWorkspace();
+  const scope = useWorkspace();
+  const { guild, manager } = scope;
   const { teamId } = useParams({ strict: false });
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
@@ -100,7 +101,17 @@ export function TeamsPage() {
   if (teams.data && (!teams.data.manager || manager))
     return <TeamList data={teams.data} retry={retry} teamId={teamId} />;
   return (
-    <Frame>
+    <Frame
+      // In its place from the first moment, dimmed until the list is there.
+      action={
+        manager &&
+        moduleOn(scope, "team") && (
+          <AddButton disabled variant={teamId ? "secondary" : "primary"}>
+            Add team
+          </AddButton>
+        )
+      }
+    >
       {teams.isPending ? (
         <LoadingRows what="teams" />
       ) : (

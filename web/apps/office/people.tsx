@@ -546,9 +546,11 @@ export function PeoplePage() {
               )}
             </Menu>
           )}
-          {!blank && manager && (record?.teams.length ?? 0) > 0 && (
+          {/* In its place from the first moment, dimmed until the list is there. */}
+          {!blank && manager && (!record || record.teams.length > 0) && (
             <AddButton
               variant={beside ? "secondary" : "primary"}
+              disabled={!data || !record}
               onClick={() => show("add")}
             >
               {PLAYER_ADD}
@@ -758,18 +760,21 @@ export function PeoplePage() {
             />
           </div>
         )}
-        {data && people.length < data.total && (
-          <div className="office-players__more">
-            <Button
-              disabled={query.isPlaceholderData}
-              onClick={() =>
-                to({ offset: String(offset + PEOPLE_PAGE) }, true, false)
-              }
-            >
-              Load more
-            </Button>
-          </div>
-        )}
+        {data &&
+          !query.isError &&
+          !roster.isError &&
+          people.length < data.total && (
+            <div className="office-players__more">
+              <Button
+                disabled={query.isPlaceholderData}
+                onClick={() =>
+                  to({ offset: String(offset + PEOPLE_PAGE) }, true, false)
+                }
+              >
+                Load more
+              </Button>
+            </div>
+          )}
         {pane === "import" && record && (
           <ImportPositions
             guild={guild}

@@ -120,7 +120,7 @@ export function SuspensionsPage() {
   const add = (
     <Button
       variant={beside ? "secondary" : "primary"}
-      disabled={!teams.length}
+      disabled={!data || !teams.length}
       onClick={() => {
         if (detail.value) detail.close();
         setSide("suspend");
@@ -147,7 +147,8 @@ export function SuspensionsPage() {
       low
       sign={<Sign of="suspensions" />}
       fact={suspended.length || undefined}
-      action={scope.manager && data && !bare && add}
+      // In its place from the first moment, dimmed until the list is there.
+      action={scope.manager && !(data && bare) && add}
       wide
     >
       <Styles href={css} />
