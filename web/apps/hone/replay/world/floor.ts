@@ -32,6 +32,7 @@ import type {
 } from "../../../../../src/team/coaching/record/form";
 import type { Camera as Lens } from "../lens";
 import {
+  CORNER,
   camPlace,
   filmView,
   framed,
@@ -47,6 +48,7 @@ import {
   type View,
 } from "./camera";
 import { type PlayerFigure, playerFigure, TEAL } from "./player";
+import { reached } from "./reached";
 import { followed, type Scene, scene as sceneOf, sureEnough } from "./seen";
 import type { ViewProps } from "./view";
 
@@ -118,7 +120,6 @@ const RISE = 620;
 const BACK = 420;
 /** How long the aim takes to come most of the way. */
 const CALM = 600;
-const CORNER = 28;
 /** For the finger that rests on a sweater of no known team. */
 const NO_TEAM = "Team not known";
 const clamp = (n: number, lo: number, hi: number) =>
@@ -650,35 +651,24 @@ export function open3d(
     if (!gone && !queued) queued = env.frame(draw);
   };
 
-  // The players as the record has them, never as moved: the view turns about
-  // these and aims at these, so nothing walks away under a finger.
+  // The view turns about a player as the record has him, never as moved, so
+  // nothing walks away under a finger.
   const recorded = (id: number) => placeAt(props.record, id, props.now)?.at;
-  // The top of the boards, every few feet of them.
-  const rim = edge(rink.length, rink.width).flatMap((a, i, all) => {
-    const b = all[(i + 1) % all.length] as XY;
-    const steps = Math.max(1, Math.ceil(distance(a, b) / 3));
-    return Array.from({ length: steps }, (_, step) => {
-      const t = step / steps;
-      return ofRink(
-        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
-        rink,
-        4,
-      );
-    });
-  });
-  // Aimed at the same people as the view from above follows.
+  // The same people as the view from above holds.
   function wanted(found: Scene, aspect: number): View {
-    const spots = followed(found.skaters).map((one) =>
-      ofRink([one.x, rink.width - one.y], rink),
-    );
+    const spots = [
+      ...followed(found.skaters).map((one): XY => [one.x, one.y]),
+      ...reached(found),
+    ].map(([x, y]) => ofRink([x, rink.width - y], rink));
     if (!spots.length)
       spots.push(ofRink([rink.length / 2, rink.width / 2], rink));
-    return framed(camPlace(props.head), spots, rim, aspect);
+    return framed(camPlace(props.head), spots, rink, aspect);
   }
 
   let goal: View | null = null;
   let held: View | null = null;
   let aimedAt = Number.NaN;
+  let aimedFor: SpaceProps["moved"] | null = null;
   let clock: number | null = null;
   // From the film's own picture to the framed one.
   let lifting: { from: View; start: number | null } | null = null;
@@ -692,9 +682,12 @@ export function open3d(
     const due =
       props.now !== aimedAt &&
       (!calm || !props.playing || Math.abs(props.now - aimedAt) >= 1);
-    if (!goal || resized || due) {
+    // After a move it widens, once the finger has let go.
+    const widened = props.moved !== aimedFor && drag?.as !== "player";
+    if (!goal || resized || due || widened) {
       goal = wanted(found, aspect);
       aimedAt = props.now;
+      aimedFor = props.moved;
       fitted = aspect;
     }
     const dt = clock === null ? 16 : clamp(at - clock, 16, 100);
@@ -715,7 +708,12 @@ export function open3d(
           next.back[0] - goal.back[0],
           next.back[1] - goal.back[1],
           next.back[2] - goal.back[2],
-        ) < 0.002;
+        ) < 0.002 &&
+        Math.hypot(
+          next.pos[0] - goal.pos[0],
+          next.pos[1] - goal.pos[1],
+          next.pos[2] - goal.pos[2],
+        ) < 0.2;
       held = near ? goal : next;
     }
     return held;
@@ -752,19 +750,29 @@ export function open3d(
     return orbit(from, ofRink(pivot, rink, 2), turned);
   };
 
-  // Lying, a sweater grows until its number reads from the whole rink's height.
-  function grown() {
-    const view = top();
-    const perFoot =
-      size.h / (2 * view.pos[1] * Math.tan((view.fov * Math.PI) / 360));
-    // Pixels wide; a sweater is about 4.8 ft across.
-    const across = size.w < 700 ? 24 : 36;
-    return 1 + (clamp(across / (perFoot * 4.8), 1, 4) - 1) * lie;
+  // A sweater grows until its number reads: far off in the hall, and lying
+  // under the whole rink's height. It is about 4.8 ft across.
+  const grownAt = (depth: number, fov: number, across: number) => {
+    const perFoot = size.h / (2 * depth * Math.tan((fov * Math.PI) / 360));
+    return clamp(across / (perFoot * 4.8), 1, 4);
+  };
+
+  function grow() {
+    const phone = size.w < 700;
+    const above = top();
+    const flat = grownAt(above.pos[1], above.fov, phone ? 24 : 36);
+    for (const f of [...figures.values(), ...ghosts.values()]) {
+      const depth = camera.position.distanceTo(
+        f.root.getWorldPosition(new Vector3()),
+      );
+      // Standing, never so much that neighbours hide each other.
+      const up = Math.min(2, grownAt(depth, camera.fov, phone ? 34 : 40));
+      f.root.scale.setScalar(up + (flat - up) * lie);
+    }
   }
 
   function stand(found: Scene) {
     const { record, now } = props;
-    const grow = grown();
     const moving = new Map(props.moved.map((m) => [m.id, m.at]));
     places.clear();
     const figure = (map: Map<number, PlayerFigure>, id: number) => {
@@ -796,7 +804,6 @@ export function open3d(
         moved: one.moved,
       });
       f.lie(lie);
-      f.root.scale.setScalar(grow);
     }
     const ghosted = new Set<number>();
     for (const one of found.ghosts) {
@@ -817,7 +824,6 @@ export function open3d(
         ghost: true,
       });
       ghost.lie(lie);
-      ghost.root.scale.setScalar(grow);
     }
     for (const [map, keep] of [
       [figures, places],
@@ -862,9 +868,14 @@ export function open3d(
     if (lie || rising) return [];
     const taken: [number, number, number, number][] = [];
     const ghostPlaces = found.ghosts.map((g): XY => [g.x, rink.width - g.y]);
-    for (const p of [...places.values(), ...ghostPlaces]) {
+    const big = (id: number) => figures.get(id)?.root.scale.x ?? 1;
+    const all = [
+      ...[...places].map(([id, p]) => [p, big(id)] as const),
+      ...ghostPlaces.map((p) => [p, 1] as const),
+    ];
+    for (const [p, k] of all) {
       const low = screen(p, 0.6);
-      const high = screen(p, 4.5);
+      const high = screen(p, 4.5 * k);
       if (low && high) {
         const h = Math.max(12, low.y - high.y);
         taken.push([low.x - h * 0.62, high.y, low.x + h * 0.62, low.y]);
@@ -882,8 +893,13 @@ export function open3d(
       kind: Tag["kind"],
       text: string,
       up = 2.4,
+      k = 1,
     ) => {
-      const [at, low, high] = [screen(p, up), screen(p, 0.6), screen(p, 4.5)];
+      const [at, low, high] = [
+        screen(p, up * k),
+        screen(p, 0.6),
+        screen(p, 4.5 * k),
+      ];
       if (!at || !low || !high) return;
       // Nobody outside the picture is written about at its edge.
       if (at.x < 0 || at.x > size.w || at.y < 0 || at.y > size.h) return;
@@ -941,10 +957,13 @@ export function open3d(
           p,
           tag.net ? "net" : tag.mine ? "speed" : "feet",
           `${tag.text} ${tag.unit}`,
+          undefined,
+          big(tag.id),
         );
     }
     const asked = told === null ? undefined : places.get(told);
-    if (asked) put("team", asked, "team", NO_TEAM, 3.4);
+    if (asked && told !== null)
+      put("team", asked, "team", NO_TEAM, 3.4, big(told));
     return list;
   }
 
@@ -1005,6 +1024,7 @@ export function open3d(
       const low = turnedAbout(view);
       aim(camera, lie > 0 ? between(low, top(), lie) : low, aspect);
     }
+    grow();
     const eye = camera.position.clone().sub(world.position);
     for (const f of [...figures.values(), ...ghosts.values()]) f.face(eye);
     lay(found);
@@ -1165,6 +1185,8 @@ export function open3d(
       if (id === undefined) props.toggle?.();
       else pick(id);
     }
+    // The view may widen to a player now that he is put down.
+    if (drag?.as === "player") invalidate();
     drag = null;
   };
   listen("pointerup", (e) => lift(e, false));

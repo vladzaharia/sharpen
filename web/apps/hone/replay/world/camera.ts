@@ -105,93 +105,212 @@ export function aimed(pos: V3, at: V3, fov: number): View {
   return { pos, right, up: cross(back, right), back, fov };
 }
 
-/** The most of the picture that may be empty above the boards. */
-const SKY = 0.16;
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/**
- * From the camera's place toward the players, near enough that they fill the
- * picture. `rim` is the top of the boards: where much black would stand above
- * it, the view looks further down.
- */
-export function framed(
-  pos: V3,
-  players: V3[],
-  rim: V3[],
-  aspect: number,
-): View {
-  // In bearings from the camera and not in the picture's own plane, so that
-  // somebody almost underneath cannot throw the whole view off.
-  const range = (all: number[]) => [Math.min(...all), Math.max(...all)];
-  const ways = players
-    .flatMap((p) => [p, [p[0], 4.5, p[2]] as V3])
-    .map((p) => sub(p, pos));
-  const [left, right] = range(ways.map(([x, , z]) => Math.atan2(x, -z))) as [
-    number,
-    number,
-  ];
-  const [low, high] = range(
-    ways.map(([x, y, z]) => Math.atan2(y, Math.hypot(x, z))),
-  ) as [number, number];
-  const across = (left + right) / 2;
-  const down = (low + high) / 2;
-  const far =
-    ways.reduce((sum, way) => sum + Math.hypot(...way), 0) / ways.length;
-  // Never so near that one player alone fills it: 36 ft across at least.
-  const half = clamp(
-    Math.max(
-      Math.tan(Math.min(1.4, ((right - left) / 2) * 1.12)) / aspect,
-      Math.tan(Math.min(1.4, ((high - low) / 2) * 1.25)),
-      18 / far / aspect,
-    ),
-    0.05,
-    0.8,
-  );
-  let view = aimed(
-    pos,
-    add(pos, [
-      Math.sin(across) * Math.cos(down),
-      Math.sin(down),
-      -Math.cos(across) * Math.cos(down),
-    ]),
-    (2 * Math.atan(half)) / RAD,
-  );
-  const seen = (p: V3): [number, number] | null => {
-    const d = sub(p, pos);
-    const depth = -dot(d, view.back);
-    return depth > 0.1
-      ? [dot(d, view.right) / depth, dot(d, view.up) / depth]
-      : null;
-  };
-  for (let i = 0; i < 2; i++) {
-    // Column by column, how far down the boards begin.
-    const top: number[] = [];
-    for (const p of rim) {
-      const at = seen(p);
-      if (!at) continue;
-      const column = Math.floor((at[0] / (half * aspect) / 2 + 0.5) * 12);
-      if (column < 0 || column > 11) continue;
-      const y = 0.5 - at[1] / half / 2;
-      top[column] = Math.min(top[column] ?? 1, y);
-    }
-    const black = Math.max(0, ...top.filter((y) => y !== undefined));
-    if (black <= SKY) break;
-    const way = add(
-      times(view.back, -1),
-      times(view.up, -(black - SKY) * 2 * half),
-    );
-    view = aimed(pos, add(pos, way), view.fov);
+/** Radius of the rink's corners, in feet. */
+export const CORNER = 28;
+/** The boards' height: what stands above them is the hall's black. */
+const BOARDS = 4;
+
+/** Whether the picture shows ice or boards along this way from this place. */
+export function onSheet(pos: V3, way: V3, rink: Sheet): boolean {
+  const half = [rink.length / 2, rink.width / 2] as const;
+  const straight = [half[0] - CORNER, half[1] - CORNER] as const;
+  if (way[1] < 0) {
+    const t = -pos[1] / way[1];
+    const x = Math.abs(pos[0] + way[0] * t);
+    const z = Math.abs(pos[2] + way[2] * t);
+    if (
+      x <= half[0] &&
+      z <= half[1] &&
+      (x <= straight[0] ||
+        z <= straight[1] ||
+        Math.hypot(x - straight[0], z - straight[1]) <= CORNER)
+    )
+      return true;
   }
-  return view;
+  // The boards are seen from inside only: where the way leaves the rink.
+  let out = Number.POSITIVE_INFINITY;
+  for (const [axis, side] of [
+    [0, half[0]],
+    [2, half[1]],
+  ] as const)
+    if (way[axis])
+      out = Math.min(
+        out,
+        (Math.sign(way[axis]) * side - pos[axis]) / way[axis],
+      );
+  if (!Number.isFinite(out)) return false;
+  const [x, z] = [pos[0] + way[0] * out, pos[2] + way[2] * out];
+  if (Math.abs(x) > straight[0] && Math.abs(z) > straight[1]) {
+    const u = pos[0] - Math.sign(x) * straight[0];
+    const v = pos[2] - Math.sign(z) * straight[1];
+    const a = way[0] ** 2 + way[2] ** 2;
+    const b = u * way[0] + v * way[2];
+    const root = b * b - a * (u * u + v * v - CORNER ** 2);
+    if (root < 0) return false;
+    out = (-b + Math.sqrt(root)) / a;
+  }
+  const y = pos[1] + way[1] * out;
+  return out > 0 && y >= 0 && y <= BOARDS;
 }
 
-/** Part of the way from one level view to another from the same place. */
+const GRID = 16;
+/** How much of the picture is ice or boards, and how much of each half is not. */
+export function filled(view: View, aspect: number, rink: Sheet) {
+  const half = Math.tan((view.fov / 2) * RAD);
+  let [top, bottom] = [0, 0];
+  for (let row = 0; row < GRID; row++)
+    for (let column = 0; column < GRID; column++) {
+      const u = (((column + 0.5) / GRID) * 2 - 1) * half * aspect;
+      const v = (1 - ((row + 0.5) / GRID) * 2) * half;
+      const way = add(
+        times(view.back, -1),
+        add(times(view.right, u), times(view.up, v)),
+      );
+      if (!onSheet(view.pos, way, rink)) continue;
+      if (row < GRID / 2) top++;
+      else bottom++;
+    }
+  const each = (GRID * GRID) / 2;
+  return {
+    share: (top + bottom) / (2 * each),
+    emptyTop: 1 - top / each,
+    emptyBottom: 1 - bottom / each,
+  };
+}
+
+/** The share of the picture that is ice or boards, when nearly all of it. */
+const FULL = 0.92;
+/** The widest the picture opens: the tangent of half its height. */
+const WIDEST = 1.6;
+const STEEP = 65 * RAD;
+const OVER = 88 * RAD;
+/** As low and as far off as the view goes, behind the end. */
+const FLAT = 12 * RAD;
+const LONG = 500;
+
+/**
+ * The players near enough that they fill the picture, seen from as near the
+ * film camera's place as the picture's shape allows. Where much of the picture
+ * would be black, the view climbs. If that is not enough it goes on to nearly
+ * overhead (a wide picture), or round behind the end of the rink and far back
+ * with a long lens (a squarish or tall one).
+ */
+export function framed(
+  camera: V3,
+  players: V3[],
+  rink: Sheet,
+  aspect: number,
+): View {
+  const middle = (i: 0 | 2) => {
+    const all = players.map((p) => p[i]);
+    return (Math.min(...all) + Math.max(...all)) / 2;
+  };
+  const target: V3 = [middle(0), 2, middle(2)];
+  const from = sub(camera, target);
+  const far = Math.hypot(...from);
+  const rise = Math.asin(from[1] / far);
+  const round = Math.atan2(from[0], from[2]);
+  // One end for the whole game, so the view never swaps ends.
+  const end = (camera[0] < 0 ? -1 : 1) * (Math.PI / 2);
+  const points = players.flatMap((p) => [p, [p[0], 4.5, p[2]] as V3]);
+
+  /** `s` from 0, the camera's own place, along one of the two ways. */
+  function seenFrom(s: number, overhead: boolean) {
+    const high = Math.max(rise, STEEP);
+    const on = clamp(s * 2 - 1, 0, 1);
+    const back = overhead ? on : Math.max(0, s - 1);
+    const e =
+      rise +
+      (high - rise) * Math.min(1, s * 2) +
+      (overhead ? (OVER - high) * on : (FLAT - high) * back);
+    const a = overhead ? round : round + wrap(end - round) * on;
+    const off = far * Math.max(1, LONG / far) ** back;
+    const pos = add(target, [
+      off * Math.cos(e) * Math.sin(a),
+      off * Math.sin(e),
+      off * Math.cos(e) * Math.cos(a),
+    ]);
+    let view = aimed(pos, target, 40);
+    const spread = () => {
+      const at = points.map((p) => {
+        const d = sub(p, pos);
+        const depth = Math.max(1, -dot(d, view.back));
+        return [dot(d, view.right) / depth, dot(d, view.up) / depth] as const;
+      });
+      const range = (i: 0 | 1) => {
+        const all = at.map((one) => one[i]);
+        return [Math.min(...all), Math.max(...all)] as const;
+      };
+      return [range(0), range(1)] as const;
+    };
+    const tipped = (u: number, v: number) =>
+      aimed(
+        pos,
+        add(
+          pos,
+          add(
+            times(view.back, -1),
+            add(times(view.right, u), times(view.up, v)),
+          ),
+        ),
+        view.fov,
+      );
+    for (let i = 0; i < 2; i++) {
+      const [u, v] = spread();
+      view = tipped((u[0] + u[1]) / 2, (v[0] + v[1]) / 2);
+    }
+    const [u, v] = spread();
+    // Room round them for a sweater, and for what overlaps the edges.
+    const tall = Math.max(-v[0], v[1]) * 1.3;
+    // Never so near that one player alone fills it: 36 ft across at least.
+    const need = Math.max(
+      (Math.max(-u[0], u[1]) * 1.24) / aspect,
+      tall,
+      18 / off / aspect,
+    );
+    const half = Math.min(Math.max(need, 0.05), WIDEST);
+    view.fov = (2 * Math.atan(half)) / RAD;
+    // What height is to spare goes to the side that has something to show.
+    const before = filled(view, aspect, rink);
+    const spare = Math.max(0, half - tall);
+    const tip = (before.emptyBottom - before.emptyTop) * half;
+    view = tipped(0, Math.min(Math.max(tip, -spare), spare));
+    const { share } = filled(view, aspect, rink);
+    return { view, share, good: share >= FULL && need <= WIDEST };
+  }
+
+  let best = seenFrom(0, true);
+  for (const [overhead, steps] of [
+    [true, 8],
+    [false, 16],
+  ] as const) {
+    for (let i = 0; i <= steps && !best.good; i++) {
+      let found = seenFrom(i / 8, overhead);
+      if (found.good && i) {
+        let [low, high] = [(i - 1) / 8, i / 8];
+        for (let step = 0; step < 5; step++) {
+          const s = (low + high) / 2;
+          const next = seenFrom(s, overhead);
+          if (next.good) [high, found] = [s, next];
+          else low = s;
+        }
+      }
+      if (found.good || found.share > best.share) best = found;
+    }
+    // A tall picture goes round rather than overhead.
+    if (best.good) break;
+  }
+  return best.view;
+}
+
+/** Part of the way from one level view to another. */
 export function toward(from: View, to: View, part: number): View {
-  const back = unit(add(times(from.back, 1 - part), times(to.back, part)));
-  return aimed(
-    to.pos,
-    sub(to.pos, back),
-    from.fov + (to.fov - from.fov) * part,
-  );
+  const mix = (a: V3, b: V3) => add(times(a, 1 - part), times(b, part));
+  const pos = mix(from.pos, to.pos);
+  const back = unit(mix(from.back, to.back));
+  return aimed(pos, sub(pos, back), from.fov + (to.fov - from.fov) * part);
 }
 
 /** The whole rink from straight above, the camera's side at the bottom. */
