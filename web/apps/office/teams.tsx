@@ -47,6 +47,7 @@ import { ModuleOffSwitch } from "./module-switch";
 import { GameName } from "./parts/game-name";
 import { useSwap } from "./parts/office-pane";
 import { NameCell, orNone, PersonCellStyles } from "./parts/person-cells";
+import { playsFor } from "./players-list";
 import { playersQuery } from "./players-query";
 import { EmptyPage, FailedRead, LoadingRows } from "./states";
 import { leagueState } from "./sync-words";
@@ -116,9 +117,9 @@ function useCounts(on: boolean) {
   const { guild } = useWorkspace();
   const { data } = useQuery({ ...playersQuery(guild, "", ""), enabled: on });
   const counts = new Map<string, number>();
-  // Those who still play, as the team's own side counts them.
   for (const player of data?.players ?? [])
-    for (const id of player.teams) counts.set(id, (counts.get(id) ?? 0) + 1);
+    for (const id of playsFor(player))
+      counts.set(id, (counts.get(id) ?? 0) + 1);
   if (!data) return undefined;
   /** "Hal 46" for everyone who wears the letter. */
   const wearing = (teamId: string, letter: "C" | "A") =>
