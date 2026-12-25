@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from reviewer.contract import Record, integer, shirt_color
+from vision.record.form import check_head, record_file, unpack
+from vision.record.judge import GameRecord, open_record
 
 from .cache import _micros
 from .contract import JobError
@@ -20,6 +22,7 @@ def _locate(
     frames: list[tuple[int, Spots]],
     centers: dict[int, list[int]],
     number: int,
+    record: GameRecord,
 ) -> int | None:
     """Require the same isolated print, anchored to the reviewed upper body at each stop."""
     local = color = last = 0
@@ -49,8 +52,7 @@ def _locate(
             spot[0] != local
             or not integer(spot[14], 99)
             or spot[7] != 2
-            or spot[5] is None
-            or spot[6] is None
+            or record.judge(spot[0], clock / US, "other") is None
             or (i and spot[12] != 1)
             or (i + 1 < len(frames) and spot[13] != 1)
         ):
@@ -62,6 +64,24 @@ def _locate(
             remaining.discard(clock)
         last = clock
     return color if not remaining else None
+
+
+def _places(folder: Path) -> GameRecord | None:
+    """Where the game's record has everybody, or None without a record."""
+    try:
+        head = check_head(json.loads((folder / "head.json").read_bytes()))
+        part = head["parts"]["places"]
+        minutes = {
+            n: unpack(
+                "places",
+                (folder / record_file("places", part["make"], n, part["files"])).read_bytes(),
+                head,
+            )
+            for n in range(part["files"])
+        }
+        return open_record(head, {"places": minutes})
+    except (OSError, ValueError):
+        return None
 
 
 class ReplayColors:
@@ -76,6 +96,7 @@ class ReplayColors:
             return rows
 
         self.ticks = ticks
+        self.record = _places(root / "record")
 
     def at(self, number: int, points: dict[float, list[int]]) -> int | None:
         # Camera containment has already been established by annotate(). Do not
@@ -94,7 +115,7 @@ class ReplayColors:
                     at = start + (tick[5] if len(tick) == 6 else i * STEP)
                     if first <= at <= last:
                         frames.append((at, tick[4]))
-            return _locate(frames, centers, number)
+            return _locate(frames, centers, number, self.record) if self.record else None
         except (JobError, OSError, TypeError, KeyError, IndexError, ValueError, OverflowError):
             # Missing maps cannot invalidate an otherwise playable coaching clip.
             return None

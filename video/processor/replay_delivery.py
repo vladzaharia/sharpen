@@ -7,9 +7,10 @@ from pathlib import Path
 
 from reviewer.contract import Record
 from vision.media import probe
+from vision.rinkmap import Rink
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
-from .director import Observation, direct_replay
+from .director import Hints, Observation, direct_replay
 from .media import RecordingGate
 from .replay import build_replay
 
@@ -72,7 +73,7 @@ def _direct(
     observations: list[Observation],
     dest: Path,
     scout: list[Record],
-    planes: frozenset[int],
+    hints: Hints,
 ) -> Record:
     if pano.isdisjoint(sources):
         return index
@@ -84,10 +85,7 @@ def _direct(
     ]
     mapped = {**index, "parts": parts}
     samples = _retained(mapped, sources, observations, scout)
-    if planes and not scout:
-        direct_replay(mapped, samples, dest, pano=True, planes=planes)
-    else:
-        direct_replay(mapped, samples, dest, pano=True)
+    hints.update(direct_replay(mapped, samples, dest, pano=True))
     return mapped
 
 
@@ -96,6 +94,10 @@ class OwnArchive:
 
     def __init__(self, dest: Path) -> None:
         self.dest = dest
+        # What the game's record is made from, and the record once made.
+        self.rink: Rink | None = None
+        self.hints: Hints = {}
+        self.record: Record = {}
         self.index: Record | None = None
         self.sources: list[int] = []
         self.planes: frozenset[int] = frozenset()
@@ -126,7 +128,7 @@ class OwnArchive:
     def direct(self, pano: set[int], observations: list[Observation]) -> None:
         if self.index:
             self.index = _direct(
-                self.index, self.sources, pano, observations, self.dest, [], self.planes
+                self.index, self.sources, pano, observations, self.dest, [], self.hints
             )
 
 
@@ -137,7 +139,7 @@ def deliver(
     dest: Path,
     pano: set[int],
     observations: list[Observation],
-    planes: frozenset[int] = frozenset(),
+    hints: Hints | None = None,
 ) -> tuple[Record | None, list[int]]:
     sources: list[int] = []
     index = build_replay(inputs, job, clips, dest, sources=sources)
@@ -150,6 +152,6 @@ def deliver(
             observations,
             dest,
             scout,
-            planes if job["level"] == "own" else frozenset(),
+            {} if hints is None else hints,
         )
     return index, sources
