@@ -1,9 +1,11 @@
 import { Smartphone, Sun, Volume2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Switch } from "../../../packages/ui/src";
+import { feel } from "../../../packages/ui/src/feel";
 import { Styles } from "../../shell/styles";
 import { feels } from "../device/bridge";
 import css from "./runner-options.css?url";
+import { blowWhistle, restWhistle, wakeWhistle } from "./runner-whistle";
 
 export const SOUND_AND_VIBRATION = "Sound and vibration";
 
@@ -33,6 +35,8 @@ export function useSessionOptions() {
     options,
     (part: Partial<SessionOptions>) => {
       const next = { ...options, ...part };
+      // Heard once when it is chosen, so its loudness is known.
+      if (part.whistle) void wakeWhistle().then(blowWhistle);
       set(next);
       try {
         localStorage.setItem(KEY, JSON.stringify(next));
@@ -50,6 +54,12 @@ const shakes = () =>
   matchMedia("(pointer: coarse)").matches;
 
 export const canVibrate = () => feels() || shakes();
+
+/** The time is up: in the app its own way, in a browser a long shake. */
+export function vibrate() {
+  if (feels()) feel("time");
+  else if (shakes()) navigator.vibrate([200, 100, 400]);
+}
 
 const rows = [
   { name: "whistle", label: "Whistle at the end", Sign: Volume2 },
@@ -90,5 +100,6 @@ export function OptionRows({
 /** The same rows where no session runs yet. */
 export function KeptOptions() {
   const [options, change] = useSessionOptions();
+  useEffect(() => restWhistle, []);
   return <OptionRows options={options} change={change} />;
 }

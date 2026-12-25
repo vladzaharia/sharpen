@@ -68,6 +68,12 @@ describe("A running session", () => {
     expect(html).toContain("Drill 1 of 2");
     expect(html).toMatch(/role="timer"[^>]*aria-label="8 minutes"/);
     expect(html).toContain("End session");
+    expect(html).toContain('aria-label="Sound and vibration"');
+    expect(html).toMatch(
+      /disabled=""[^>]*aria-label="Previous drill"|aria-label="Previous drill"[^>]*disabled=""/,
+    );
+    // Two drills and the water between them.
+    expect(html.match(/data-water="true"/g)).toHaveLength(1);
     expect(html).toMatch(/Goalie/);
     expect(html).toContain("Switch roles");
     expect(html).toContain("Steps");
@@ -115,7 +121,7 @@ describe("A logged session", () => {
     );
     const title = (i: number) =>
       previewDrill(i, { count: 3, net: true })?.title ?? "";
-    expect(html).toContain(title(31));
+    expect(html.split(title(31))).toHaveLength(2);
     expect(html).not.toContain(title(7));
   });
 });
