@@ -578,6 +578,14 @@
     .grind-bench [data-job^="pair-"] .ui-strip[data-form="open"] button {
       margin-block-start: 18px;
     }
+    /* Under the signal strip the name takes its whole climb. */
+    .shell-shell[data-strip]
+      .grind-bench
+      [data-job^="pair-"]
+      .ui-strip[data-form="open"]
+      button {
+      margin-block-start: var(--rise);
+    }
     .grind-bench__pair {
       gap: 4px;
     }
