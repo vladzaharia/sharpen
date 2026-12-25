@@ -148,22 +148,22 @@ export function LineIce({
   );
 }
 
-/** Ice with nobody on it. */
+/** Ice with nobody on it: its places open, or bare while lineups are off. */
 export function EmptyIce({ game, bare }: { game: Game; bare?: boolean }) {
   return (
-    <div className="rally-board__ice" style={INKS}>
+    <div
+      className="rally-board__ice"
+      data-bare={bare || undefined}
+      style={INKS}
+    >
       <Iced
         boards
-        label={bare ? "Lineups off" : "No lineup yet"}
+        label="No lineup yet"
         colors={game.team?.jerseyColors?.home}
-        line={
-          bare
-            ? []
-            : (["LW", "C", "RW", "LD", "RD", "G"] as const).map((position) => ({
-                position,
-                name: null,
-              }))
-        }
+        line={(["LW", "C", "RW", "LD", "RD", "G"] as const).map((position) => ({
+          position,
+          name: null,
+        }))}
       />
     </div>
   );

@@ -6,6 +6,7 @@ import {
   movedWords,
   moveFor,
   nextOf,
+  quietOf,
   spotName,
   statusOf,
   swapsOf,
@@ -157,5 +158,13 @@ describe("what the page says", () => {
         slots.map(({ slot, personId }) => ({ slot, personId })),
       ),
     ).toEqual([{ place: "Line 1, right wing", out: "moe", in: "ben" }]);
+  });
+  it("lists a change nobody swaps in or out for", () => {
+    const published = slots.map(({ slot, personId }) => ({ slot, personId }));
+    const now = board([move("S1", "scratch")]);
+    expect(swapsOf(now, published)).toEqual([]);
+    expect(quietOf(now, published, [])).toEqual([
+      { personId: "ben", place: "Scratch" },
+    ]);
   });
 });
