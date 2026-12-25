@@ -47,12 +47,12 @@ describe("a read that failed", () => {
         online,
         retry: () => {},
       }),
-    );
+    ).replace(/<[^>]*>/g, "");
   it("says it couldn’t load while there is a signal", () => {
     expect(gate(true)).toContain("Couldn’t load");
   });
   it("claims no failure without a signal", () => {
-    expect(gate(false)).toContain("Not loaded");
+    expect(gate(false)).toContain("No signal");
     expect(gate(false)).not.toContain("Couldn’t load");
     expect(gate(false)).toContain("Try again");
   });
