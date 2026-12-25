@@ -136,10 +136,7 @@ export function SeasonGoalsPage({
         ) : (
           <div className="stride-season__none">
             {failed ? (
-              <Failure
-                error="Couldn’t load season goals."
-                retry={() => void read.refetch()}
-              />
+              <Failure what="season goals" retry={() => void read.refetch()} />
             ) : (
               <Pending />
             )}

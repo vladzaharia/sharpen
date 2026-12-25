@@ -14,7 +14,7 @@ import {
 import { Stack } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { profileQuery } from "../../client";
+import { isRefusal, profileQuery } from "../../client";
 import { roomRefresh } from "../../rinks/room";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
@@ -197,7 +197,8 @@ function StrideCalendar({ home }: { home: boolean }) {
   const failed = !!types && (query.isError || query.isPaused);
   const notice = failed && (
     <Failure
-      error={query.error ?? new Error("Plans unavailable offline.")}
+      error={query.error ?? undefined}
+      what={isRefusal(query.error) ? undefined : "the calendar"}
       retry={() => void query.refetch()}
     />
   );

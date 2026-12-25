@@ -79,7 +79,7 @@ export function SeasonPage() {
 /** Until it is known who, and what they played: nothing that could turn out wrong. */
 function Waits({ retry }: { retry?: () => void }) {
   return retry ? (
-    <Failure error="Couldn’t load your season." retry={retry} />
+    <Failure what="your season" retry={retry} />
   ) : (
     <span className="sr-only" role="status">
       Loading
@@ -255,7 +255,7 @@ function Ready({
         ) : (
           <>
             {retry ? (
-              <Failure error="Couldn’t load your season." retry={retry} />
+              <Failure what="your season" retry={retry} />
             ) : (
               <SuspendedStrip mine={suspension} />
             )}
