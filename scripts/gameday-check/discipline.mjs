@@ -163,7 +163,7 @@ export async function run(h, size) {
     assert.equal(await appeal.count(), 1);
     await seat(/^Alex Wu/).click();
     await words.getByText("Until the league decides").waitFor();
-    await words.getByText("Appeal sent Nov 25").waitFor();
+    await words.getByText("Appeal sent Wed Nov 25").waitFor();
     assert.equal(await appeal.count(), 0);
     // Only the controls the reader may use answer.
     await seat(/^Riley Fox/).click();
@@ -291,7 +291,7 @@ export async function run(h, size) {
       },
       { action: "susp-appeal", teamId: "t1", id: "s1", expectedVersion: 1 },
     );
-    await t.page.getByText("Appeal sent Dec 9").waitFor();
+    await t.page.getByText("Appeal sent Wed Dec 9").waitFor();
     assert.equal(
       await t.page.getByRole("button", { name: "Record appeal" }).count(),
       0,
@@ -343,7 +343,7 @@ export async function run(h, size) {
     const t = await open(size);
     await serve(t, { open: fresh(), now: midnight });
     await t.page.goto(url("/team/discipline"));
-    await t.page.getByText("Appeal deadline passed Dec 12").waitFor();
+    await t.page.getByText("Appeal deadline passed Sat Dec 12").waitFor();
     assert.equal(await t.page.getByText("Appeal by").count(), 0);
     assert.ok(
       await t.page.getByRole("button", { name: "Record appeal" }).isEnabled(),

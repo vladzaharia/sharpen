@@ -214,6 +214,10 @@
   .parts-rulebook__under {
     padding: 16px var(--pad-r) 32px var(--pad);
   }
+  /* The first heading stands as free of the field's cut as the next one of it. */
+  .parts-rulebook[data-view="list"] .parts-rulebook__under {
+    padding-block-start: 44px;
+  }
   .parts-rulebook__found {
     display: grid;
     gap: 28px;
@@ -438,6 +442,22 @@
     background: var(--ink);
     opacity: 0.3;
   }
+  /* On the app's colour it is ice. */
+  .parts-rulebook[data-view="none"] [data-paint="accent"] .parts-rulebook__ice {
+    background: var(--snow);
+  }
+  .parts-rulebook[data-view="none"]
+    [data-paint="accent"]
+    .parts-rulebook__ice::before {
+    border-color: var(--ice-red);
+    opacity: 0.4;
+  }
+  .parts-rulebook[data-view="none"]
+    [data-paint="accent"]
+    .parts-rulebook__ice::after {
+    background: var(--blue);
+    opacity: 0.5;
+  }
   .parts-rulebook__nothing {
     display: grid;
     justify-items: start;
@@ -457,6 +477,8 @@
   }
   .parts-rulebook__nothing > .ui-poster {
     inline-size: 100%;
+    /* What it says stands under it in the same window. */
+    max-inline-size: 640px;
   }
   .parts-rulebook__nothing > p {
     margin: 0;
@@ -516,7 +538,12 @@
     .parts-rulebook__topics .list-rows .list-row {
       min-block-size: 44px;
     }
+    /* The page begins under the header, and the words end in its window. */
+    .parts-rulebook[data-view="none"] .stride-season__hero {
+      min-block-size: 0;
+    }
     .parts-rulebook[data-view="none"] .parts-rulebook__ice {
+      block-size: 46dvh;
       min-block-size: 180px;
     }
     .parts-rulebook__near a {

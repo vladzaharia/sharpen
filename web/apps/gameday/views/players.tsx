@@ -3,6 +3,7 @@ import { UserPlus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
+import { Gone } from "../../../shell/gone";
 import { Button, Failure, Pending } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
 import { PlayerReport } from "../../hone/player-report";
@@ -11,8 +12,16 @@ import { AddPlayer } from "../add-player";
 import { playersQuery, readFailure, retryRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { JoinAsks } from "../join-asks";
-import { AddFirst, headcount, NoPlayers, Rail, RosterFrame } from "../roster";
+import {
+  AddFirst,
+  BareRail,
+  headcount,
+  NoPlayers,
+  Rail,
+  RosterFrame,
+} from "../roster";
 import { PlayerPage } from "../roster-player";
+import { countsLine } from "../roster-words";
 import { TeamStrip } from "../season-goals";
 import { rallySeasonLinks } from "../season-tabs";
 
@@ -53,13 +62,12 @@ export default function Players({ team, guild, today }: ViewProps) {
   }, [chosen]);
   if (read.error || (!read.data && read.isPaused))
     return (
-      <RosterFrame title={title} paint="steel">
-        <div className="stride-season__none">
-          <Failure
-            error={readFailure(read.error, online, "Couldn’t load players.")}
-            retry={() => void read.refetch()}
-          />
-        </div>
+      <RosterFrame title={title} paint={list.hero}>
+        <Failure
+          error={readFailure(read.error, online, "Couldn’t load players.")}
+          retry={() => void read.refetch()}
+        />
+        <BareRail />
       </RosterFrame>
     );
   // The line says how many asked, and on a phone the page starts below it.
@@ -71,7 +79,22 @@ export default function Players({ team, guild, today }: ViewProps) {
         </div>
       </RosterFrame>
     );
+  // A list still being read may yet name them.
+  if (!adding && detail.value && !selected && !read.isFetching)
+    return (
+      <RosterFrame title={title} paint={list.hero}>
+        <div className="rally-roster__gone">
+          <Gone
+            as="p"
+            lines={["Player", "not found"]}
+            action={title}
+            go={detail.close}
+          />
+        </div>
+      </RosterFrame>
+    );
   const { count, groups, viewer } = read.data;
+  const counts = countsLine(groups);
   const add = () => form.open("add", { player: undefined });
   const open = (id: string) => detail.open(id, { guild, team: team.id });
   return (
@@ -100,9 +123,16 @@ export default function Players({ team, guild, today }: ViewProps) {
       ) : (
         <RosterFrame
           title={title}
-          paint={count ? list.hero : "steel"}
+          paint={list.hero}
           dress={!count}
-          line={count > 0 && <p>{headcount(count)}</p>}
+          line={
+            count > 0 && (
+              <>
+                <p>{headcount(count)}</p>
+                {counts && <p className="rally-roster__counts">{counts}</p>}
+              </>
+            )
+          }
           action={
             (count > 0 || asks.waiting > 0) && (
               <>
@@ -131,7 +161,7 @@ export default function Players({ team, guild, today }: ViewProps) {
               />
             </>
           ) : (
-            <NoPlayers team={team.name} onAdd={add} />
+            <NoPlayers colors={list.dark} onAdd={add} />
           )}
         </RosterFrame>
       )}

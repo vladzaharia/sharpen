@@ -350,12 +350,13 @@ export function Guide({
       shut={rinkName}
       opened={{
         sign: <RinkSign name="door" />,
-        name: `${words.over ? `${words.over}, ` : ""}${door.name}`,
+        // Beside a page the head already names the rink.
+        name: `${words.over && !side ? `${words.over}, ` : ""}${door.name}`,
         fact: sheets(guide),
       }}
     >
       <div className="rinks-guide__goto">
-        <Poster lines={words.poster} cap={0.1} width={0.5} />
+        {!side && <Poster lines={words.poster} cap={0.1} width={0.5} />}
         <Button variant="primary" size="big" onClick={() => open("directions")}>
           Directions
         </Button>
