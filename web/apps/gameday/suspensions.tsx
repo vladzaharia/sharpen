@@ -8,7 +8,6 @@ import {
   TriangleAlert,
   UserRound,
   Users,
-  Utensils,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -185,6 +184,10 @@ export function Suspensions({ team, guild }: ViewProps) {
     params: { view: name },
     search: scopedSearch(search, guild, { team: team.id }),
   });
+  const player = (personId: string) => {
+    const link = view("players");
+    return { ...link, search: { ...link.search, player: personId } };
+  };
 
   const failed = read.error || (!read.data && read.isPaused);
   if (failed) {
@@ -495,20 +498,24 @@ export function Suspensions({ team, guild }: ViewProps) {
           </RowList>
         </Group>
       )}
-      <Group name="Team">
-        <RowList label="Team" cells={{ lead: true, last: true }}>
-          <ListRow
-            name="Players"
-            lead={<Users aria-hidden />}
-            open={<Link {...view("players")} />}
+      {pane && (
+        <Group name="Player">
+          <RowList label="Player" cells={{ lead: true, last: true }}>
+            <ListRow
+              name={shown.name}
+              lead={<UserRound aria-hidden />}
+              open={<Link {...player(shown.personId)} />}
+            />
+          </RowList>
+          <PhoneRow
+            key={shown.personId}
+            guild={guild}
+            csrf={read.data.csrf}
+            team={team.id}
+            personId={shown.personId}
           />
-          <ListRow
-            name="Team events"
-            lead={<Utensils aria-hidden />}
-            open={<Link {...view("events")} />}
-          />
-        </RowList>
-      </Group>
+        </Group>
+      )}
     </div>
   );
 
@@ -625,13 +632,15 @@ export function Suspensions({ team, guild }: ViewProps) {
               {APPEAL_RECORD}
             </Button>
           )}
-          <Reach
-            key={shown.personId}
-            guild={guild}
-            team={team.id}
-            row={shown}
-            onPlayer={() => setPerson(shown)}
-          />
+          {!pane && (
+            <Reach
+              key={shown.personId}
+              guild={guild}
+              team={team.id}
+              row={shown}
+              onPlayer={() => setPerson(shown)}
+            />
+          )}
         </div>
       </div>
       {recording && (
@@ -686,7 +695,10 @@ export function Suspensions({ team, guild }: ViewProps) {
             personId={person.personId}
           />
           <RowList label={person.name} cells={{ last: true }}>
-            <ListRow name="Players" open={<Link {...view("players")} />} />
+            <ListRow
+              name="Player’s page"
+              open={<Link {...player(person.personId)} />}
+            />
           </RowList>
         </Task>
       )}

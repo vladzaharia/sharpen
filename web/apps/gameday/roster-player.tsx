@@ -6,7 +6,7 @@ import { Failure, Group } from "../../../packages/ui/src";
 import { SUSPENDED } from "../../../src/copy";
 import type { GamedayPlayer } from "../../../src/team/gameday-home";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { ApiError } from "../../client";
+import { ApiError, get } from "../../client";
 import { Art, Foot, Scrub, ScrubWaits, Sums } from "../../parts/season/card";
 import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
 import type { Look } from "../../parts/season/look";
@@ -18,16 +18,15 @@ import {
   useArrival,
 } from "../../parts/season/person";
 import { Styles } from "../../shell/styles";
-import { Badge } from "../../ui";
 import { gamesQuery, personQuery } from "../player/api";
 import person from "../player/person.css?url";
 import { AlternateSwitch } from "./alternate";
-import { retryRead } from "./data";
+import { disciplineQuery, retryRead, todayKey } from "./data";
 import { ReliabilityRows } from "./duties";
 import { PhoneRow } from "./phone";
-import { PlayerDiscipline } from "./player-discipline";
 import { RosterFrame, usePlayerLink } from "./roster";
 import { positionWords, rankWord, stripName } from "./roster-words";
+import { SuspensionRows } from "./suspension-row";
 import { RemovePlayer } from "./team-ops";
 
 /** One player: how to reach them first, and what a Captain keeps about them beside it. */
@@ -94,13 +93,49 @@ export function PlayerPage({
     players.some((mate) => mate.personId === me && mate.rank === "captain") &&
     (player.rank === "player" || player.rank === "alternate");
   const positions = positionWords(player);
-  // One word beside the sweater; the rest stand under Record.
+  // One word beside the sweater; the rest stand under Role.
   const first = positionWords({
     ...player,
     positions: player.positions.slice(0, 1),
   });
   // The large word says the position while there are no numbers.
   const beside = line || waits ? first : rank;
+  const role = {
+    // The word by the name says it already.
+    rank: names || beside === rank ? null : rank,
+    // The first one is on the field.
+    positions: player.positions.length > 1 ? positions : null,
+  };
+  const suspensions = useQuery(disciplineQuery(guild, team));
+  const boxed = (suspensions.data?.open ?? []).filter(
+    ({ personId }) => personId === id,
+  );
+  // The same read as the rows below: whether there is anything to say.
+  const answers = useQuery({
+    queryKey: [...todayKey(guild), "reliability", team, id],
+    queryFn: ({ signal }) =>
+      get<{ reliability: { of: number; played: number } }>(
+        "/api/gameday/bench/reliability",
+        { guild, values: { team, person: id }, signal },
+      ),
+    retry: false,
+  });
+  const tally = answers.data?.reliability;
+  const answered = !!tally && (tally.of > 0 || tally.played > 0);
+  const reading = [read, suspensions, answers].some(
+    ({ isPending, isPaused }) => isPending && !isPaused,
+  );
+  const hasRole = names || !!role.rank || !!role.positions;
+  // With nothing to keep about them, nothing stands beside them.
+  const kept =
+    reading ||
+    !!together ||
+    games.length > 0 ||
+    !!children ||
+    answered ||
+    boxed.length > 0 ||
+    hasRole ||
+    player.removable;
   return (
     <>
       <Styles href={person} />
@@ -111,7 +146,11 @@ export function PlayerPage({
         line={
           <>
             {line && season && <p>{season}</p>}
-            {player.suspended && <Badge tone="warning">{SUSPENDED}</Badge>}
+            {player.suspended && (
+              <strong className="rally-roster__tag" data-paint="warning">
+                {SUSPENDED}
+              </strong>
+            )}
           </>
         }
         action={
@@ -121,57 +160,69 @@ export function PlayerPage({
           </button>
         }
         beside={
-          <div className="rally-roster__beside">
-            {profile && together && (
-              <NextRow
-                name={mine ? "Next" : togetherWords(together.game.kind)}
-                game={together.game}
-                answer={together.answer}
-                mine={mine}
-                serverClock={profile.serverClock}
-              />
-            )}
-            <LastGames games={games} clubs={[]} />
-            {children}
-            <Group name="Record">
-              {names && (
-                <AlternateSwitch
+          kept && (
+            <div className="rally-roster__beside">
+              {profile && together && (
+                <NextRow
+                  name={mine ? "Next" : togetherWords(together.game.kind)}
+                  game={together.game}
+                  answer={together.answer}
+                  mine={mine}
+                  serverClock={profile.serverClock}
+                />
+              )}
+              <LastGames games={games} clubs={[]} />
+              {children}
+              {answered && (
+                <Group name="Record">
+                  <dl className="rally-roster__facts">
+                    <ReliabilityRows guild={guild} team={team} personId={id} />
+                  </dl>
+                </Group>
+              )}
+              {boxed.length > 0 && (
+                <SuspensionRows guild={guild} team={team} rows={boxed} />
+              )}
+              {hasRole && (
+                <Group name="Role">
+                  {names && (
+                    <AlternateSwitch
+                      key={id}
+                      guild={guild}
+                      team={team}
+                      player={player}
+                    />
+                  )}
+                  {(role.rank || role.positions) && (
+                    <dl className="rally-roster__facts">
+                      {role.rank && (
+                        <div>
+                          <dt>Rank</dt>
+                          <dd>{role.rank}</dd>
+                        </div>
+                      )}
+                      {role.positions && (
+                        <div>
+                          <dt>Positions</dt>
+                          <dd>{role.positions}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  )}
+                </Group>
+              )}
+              {player.removable && (
+                <RemovePlayer
                   key={id}
                   guild={guild}
                   team={team}
-                  player={player}
+                  personId={id}
+                  name={player.name}
+                  onRemoved={onClose}
                 />
               )}
-              <dl className="rally-roster__facts">
-                {rank && !names && (
-                  <div>
-                    <dt>Rank</dt>
-                    <dd>{rank}</dd>
-                  </div>
-                )}
-                {positions && (
-                  <div>
-                    <dt>
-                      {player.positions.length > 1 ? "Positions" : "Position"}
-                    </dt>
-                    <dd>{positions}</dd>
-                  </div>
-                )}
-                <ReliabilityRows guild={guild} team={team} personId={id} />
-              </dl>
-            </Group>
-            <PlayerDiscipline guild={guild} team={team} personId={id} />
-            {player.removable && (
-              <RemovePlayer
-                key={id}
-                guild={guild}
-                team={team}
-                personId={id}
-                name={player.name}
-                onRemoved={onClose}
-              />
-            )}
-          </div>
+            </div>
+          )
         }
       >
         {failed && (
@@ -202,7 +253,8 @@ export function PlayerPage({
                   className="stride-season__card-named"
                   style={
                     {
-                      "--long": player.name.length + (beside?.length ?? 0) * 0.6,
+                      "--long":
+                        player.name.length + (beside?.length ?? 0) * 0.6,
                     } as CSSProperties
                   }
                   ref={title}

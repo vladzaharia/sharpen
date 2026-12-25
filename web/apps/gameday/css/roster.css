@@ -38,7 +38,9 @@
     inline-size: 15px;
     block-size: 34px;
     margin-block-start: calc(
-      var(--rise) * (1 - (var(--i) + 0.5) / var(--n)) - 5px
+      var(--rise) *
+      (1 - (var(--i) + 0.5) / var(--n)) -
+      5px
     );
     border: 4px solid var(--ink);
     border-block-end: 0;
@@ -47,6 +49,17 @@
   }
   .rally-roster__mark {
     font-weight: 800;
+  }
+  /* In the line's own left edge, as the appeal's day on Suspensions. */
+  .rally-roster__tag {
+    flex: none;
+    margin-inline-start: 8px;
+    padding: 7px 11px;
+    background: var(--paint);
+    color: var(--paint-ink);
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 80%;
+    clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   }
   .rally-roster .stride-season__rail-rack .rally-roster__mark {
     font-weight: 800;
@@ -89,7 +102,11 @@
     font-variant-numeric: tabular-nums;
     text-align: end;
   }
-  /* A Captain's switch is one row of the record. */
+  /* The next game and the appeal, each on its line. */
+  .rally-roster__ruling small > span {
+    display: block;
+  }
+  /* A Captain's switch is one row of the role. */
   .rally-roster__beside .ui-binary--switch {
     align-items: center;
     min-block-size: 48px;
