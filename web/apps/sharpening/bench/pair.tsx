@@ -639,6 +639,7 @@ export function PairBody({
             <Picks
               className="grind-bench__picks"
               fold={false}
+              tour="grind-actual"
               catalog={rings}
               rings={context?.equipment?.rings}
               booked={pair.hollow_id}

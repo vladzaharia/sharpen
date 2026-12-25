@@ -36,17 +36,19 @@
 
   .grind-pair__cut {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 14px;
+    gap: 4px 14px;
   }
   .grind-pair__cut .hollows-ring {
     flex: none;
     inline-size: 64px;
     block-size: 64px;
   }
+  /* The size never breaks: with large text the button goes under it. */
   .grind-pair__cut strong {
     flex: 1;
-    min-inline-size: 0;
+    min-inline-size: max-content;
     font: 900 2.5rem / 0.95 var(--heading);
     font-stretch: 70%;
   }
