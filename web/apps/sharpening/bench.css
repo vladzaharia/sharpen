@@ -552,6 +552,11 @@
     gap: 0 14px;
     min-block-size: 37cqi;
   }
+  /* One height for the question, a number and a name with its words, so the
+     keypad under them never moves while a number is typed. */
+  .grind-bench__typed .ui-poster__text {
+    --most: 150px;
+  }
   .grind-bench__who {
     padding-block-start: 6px;
   }
@@ -643,14 +648,21 @@
     .grind-bench__walkin .grind-bench__match {
       margin-block-start: 2px;
     }
+    .grind-bench__walkin .grind-bench__match p {
+      font-size: 1.375rem;
+      font-stretch: 70%;
+    }
+    .grind-bench__walkin .ui-poster__text {
+      --most: 96px;
+    }
     .grind-bench__walkin .grind-bench__main > * {
       min-block-size: 52px;
     }
     .grind-bench__walkin .grind-bench__typed {
-      min-block-size: 24cqi;
+      min-block-size: 124px;
     }
     .grind-bench__walkin .grind-bench__sweater {
-      max-block-size: 24cqi;
+      max-block-size: 124px;
     }
     .grind-bench__walkin .grind-bench__keys {
       gap: 4px;
@@ -841,6 +853,9 @@
     }
     .grind-bench__spent .grind-ring-life > svg:first-child circle[data-part] {
       stroke: var(--ink);
+    }
+    .grind-bench__typed .ui-poster__text {
+      --most: 230px;
     }
     .grind-bench__typed {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
