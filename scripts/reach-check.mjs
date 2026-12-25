@@ -88,6 +88,7 @@ const rally = [
   "/team/hone?section=scrimmages",
   "/team/hone?section=watch",
   "/team/hone?section=ice",
+  "/team/hone?section=video",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
 const home = ["/apps", "/apps/me", "/apps?side=account"].map((path) => ({
   app: "home",

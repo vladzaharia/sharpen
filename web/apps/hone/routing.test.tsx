@@ -380,7 +380,7 @@ describe("Hone navigation", () => {
     expect(selected).not.toContain("Other rink");
     expect(linked).toHaveBeenCalledWith(
       expect.objectContaining({
-        children: "Import reports",
+        "aria-label": "Import reports",
         to: "/apps/gameday/$gameId",
         params: { gameId: "selected" },
         search: { guild: "server", team: "team", tab: "game" },

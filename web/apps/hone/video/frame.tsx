@@ -11,7 +11,7 @@ import {
   Stack,
 } from "../../../../packages/ui/src";
 import { arrange, openOf } from "../../../../packages/ui/src/stack-state";
-import { useStage, useTop } from "../../../shell/stage";
+import { StageContext, useTop } from "../../../shell/stage";
 import { Failure } from "../../../ui";
 
 /** What stands under the desk where there is no room at its side. */
@@ -34,11 +34,12 @@ export function DeskStack({
   const first = arrange(all, open)[0];
   const lies = first?.id === open ? first : undefined;
   useTop(lies ? lies.paint : "black", lies ? lies.quiet : false);
-  const { setLit } = useStage();
+  // The desk is also drawn where there is no shell.
+  const setLit = useContext(StageContext)?.setLit;
   const quiet = all.find(({ id }) => id === open && !!id)?.quiet;
   useLayoutEffect(() => {
-    setLit(quiet ? { paint: "black", quiet: true } : null);
-    return () => setLit(null);
+    setLit?.(quiet ? { paint: "black", quiet: true } : null);
+    return () => setLit?.(null);
   }, [quiet, setLit]);
   return (
     <Stack label="Game film" open={open} onOpen={onOpen} shuts>
