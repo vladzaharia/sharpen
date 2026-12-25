@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ComponentProps, useState } from "react";
 import { Failure } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { SEASON_GOALS } from "../../../src/copy";
 import type { GoalKind } from "../../../src/team/season-goals";
@@ -132,7 +133,17 @@ export function SeasonGoalsPage({
               choose(kind);
               setOpen(true);
             }}
-          />
+          >
+            {!goals.length && (
+              <Link
+                className={buttonClass({ variant: "primary", size: "big" })}
+                to={playerPaths.schedule}
+                search={clubSearch(guild)}
+              >
+                Calendar
+              </Link>
+            )}
+          </GoalsField>
         ) : (
           <div className="stride-season__none">
             {failed ? (

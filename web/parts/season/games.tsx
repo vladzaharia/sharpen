@@ -11,6 +11,7 @@ import { usePane } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { Leaders } from "./leaders";
+import { Cup, Lamp, Whistle } from "./pictures";
 import { ComingGames, ResultList, SeasonRecord } from "./results";
 import { SeasonNone } from "./season-none";
 import { SeasonSwitch, type SeasonTabsProps } from "./season-switch";
@@ -29,6 +30,7 @@ const NOTHING: Record<Segment, string[]> = {
   leaders: LEADERS_EMPTY.split(/ (?=\S+$)/),
   upcoming: ["No games", "coming up"],
 };
+const PICTURE = { results: Lamp, leaders: Cup, upcoming: Whistle };
 
 /** Whether a view that was read has nothing in it. */
 export const seasonBare = (segment: Segment, data?: PlayerGames | null) =>
@@ -64,6 +66,7 @@ export function SeasonGames<V extends string>({
   ghosts = <PlayerLoading hero={false} />,
   bare = false,
   nothing = NOTHING[segment],
+  art,
   empty,
   lead,
   children,
@@ -91,12 +94,15 @@ export function SeasonGames<V extends string>({
   bare?: boolean;
   /** Says so in its own words. */
   nothing?: string[];
+  /** The drawing with it, in place of the view's own. */
+  art?: ReactNode;
   /** The way on from there. */
   empty?: ReactNode;
   /** What leads the games to come, on the field under the views. */
   lead?: ReactNode;
   children?: ReactNode;
 }) {
+  const Drawn = PICTURE[segment];
   const results = segment === "results";
   const leaders = segment === "leaders";
   const hold = usePaneStood();
@@ -134,7 +140,11 @@ export function SeasonGames<V extends string>({
               data-waiting={waiting || undefined}
             >
               {bare ? (
-                <SeasonNone team={team ?? "All teams"} lines={nothing}>
+                <SeasonNone
+                  team={team ?? "All teams"}
+                  lines={nothing}
+                  art={art ?? <Drawn />}
+                >
                   {empty}
                 </SeasonNone>
               ) : (
