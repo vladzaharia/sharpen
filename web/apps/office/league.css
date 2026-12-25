@@ -49,28 +49,32 @@
     color: var(--warning);
     font-variant-numeric: tabular-nums;
   }
-  .office-league__season {
+  /* What stands in the way, as the Rulebook says it: sign, sentence, button. */
+  .office-league__note {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
-    min-block-size: 64px;
-    border-block: 1px solid var(--rule);
+    gap: 6px 12px;
+    min-block-size: 48px;
+    padding: 6px 8px 6px 14px;
+    border-inline-start: 3px solid var(--warning);
+    background: var(--surface);
+    &[data-tone="error"] {
+      border-inline-start-color: var(--danger);
+    }
     & > svg {
       flex: none;
-      inline-size: 22px;
-      block-size: 22px;
-      color: var(--muted);
+      color: var(--warning);
     }
-    & > span {
-      display: grid;
-      flex: 1 1 8rem;
+    &[data-tone="error"] > svg {
+      color: var(--danger);
+    }
+    & > b {
+      flex: 1 1 12rem;
       min-inline-size: 0;
-      overflow-wrap: anywhere;
     }
-    & small {
-      color: var(--muted);
-      font-size: var(--t-small);
+    & > button {
+      margin-inline-start: auto;
     }
   }
 

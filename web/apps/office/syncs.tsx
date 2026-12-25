@@ -3,8 +3,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Ban, BookOpen, CalendarDays, Trophy, Users } from "lucide-react";
 import { useEffect } from "react";
 import { Button, Empty } from "../../../packages/ui/src";
-import { Slab } from "../../../packages/ui/src/slab";
-import { MANAGERS_ONLY } from "../../../src/copy";
+import { Chips } from "../../../packages/ui/src/chips";
+import { LEAGUE_UPDATE_NOW, MANAGERS_ONLY } from "../../../src/copy";
 import { moment } from "../../../src/core/game-clock";
 import { officeAccess } from "../../../src/core/office";
 import type { SyncSource } from "../../../src/sync-history";
@@ -127,18 +127,26 @@ function History({ history }: { history: SyncSource[] }) {
     >
       <Styles href={css} />
       <div className="office-syncs">
-        <div className="office-syncs__line" data-tour="office-sync-filter">
-          <Slab<"all" | "failed">
-            label="Latest attempt"
-            value={failed ? "failed" : "all"}
-            onChange={(value) => go(undefined, value === "failed")}
-            options={[
-              { value: "all", label: "All" },
-              { value: "failed", label: "Failed" },
-            ]}
-          />
-          {rows.length > 0 && <TraceKey />}
-        </div>
+        {overview.length > 0 && (
+          <div className="office-syncs__line" data-tour="office-sync-filter">
+            <Chips<"all" | "failed">
+              label="Latest attempt"
+              single
+              value={[failed ? "failed" : "all"]}
+              onChange={([value]) => go(undefined, value === "failed")}
+              options={[
+                { value: "all", label: "All", count: overview.length },
+                {
+                  value: "failed",
+                  label: "Failed",
+                  count: overview.filter((row) => row.status === "Failed")
+                    .length,
+                },
+              ]}
+            />
+            {rows.length > 0 && <TraceKey />}
+          </div>
+        )}
         {rows.length ? (
           <ul className="office-syncs__rows" aria-label="Sources">
             {rows.map(({ id, status, latest }) => {
@@ -210,7 +218,21 @@ function History({ history }: { history: SyncSource[] }) {
         ) : failed ? (
           <Empty>Nothing failed</Empty>
         ) : (
-          <EmptyPage sign={<MenuSign of="past" />}>
+          <EmptyPage
+            sign={<MenuSign of="past" />}
+            action={
+              sync.able && (
+                <Button
+                  variant="primary"
+                  aria-busy={sync.checking || undefined}
+                  disabled={sync.checking || !sync.ready}
+                  onClick={() => void sync.every()}
+                >
+                  {LEAGUE_UPDATE_NOW}
+                </Button>
+              )
+            }
+          >
             Nothing has synced yet
           </EmptyPage>
         )}
