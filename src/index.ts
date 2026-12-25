@@ -8,7 +8,6 @@ import botPage from "../web/generated/bot.html?raw";
 import emojiPage from "../web/generated/emojis.html?raw";
 import gameSheet from "../web/generated/game-sheet.html?raw";
 import gameSheetHashes from "../web/generated/game-sheet-csp.json";
-import missingPage from "../web/generated/missing.html?raw";
 import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
 import napkinPage from "../web/generated/napkin-review.html?raw";
@@ -565,7 +564,7 @@ async function route(
         }
       }
       if (/^\/docs\//.test(path) && browserNavigation(request))
-        return supportPage(env, "missing", missingPage, url.origin, 404);
+        return accessPage(request, env, "missing", 404);
     }
   }
   // The rinks host answers every path but the shared ones and files with a rink page.

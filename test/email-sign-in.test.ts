@@ -277,7 +277,7 @@ describe("sign-in by email", () => {
     let last: Response | undefined;
     for (let tried = 0; tried < 25; tried++)
       last = await ask(`probe${tried}@sharpen.here`);
-    expect(await last?.text()).toContain(EMAIL_LIMITED);
+    expect(await last?.text()).toContain('data-scene="limited"');
     const other = await post(
       { step: "email", email: demoName, next: "/apps/player" },
       "",
@@ -717,7 +717,7 @@ describe("sign-in by email", () => {
       if (last.status === 429) break;
     }
     expect(last?.status).toBe(429);
-    expect(await last?.text()).toContain(EMAIL_LIMITED);
+    expect(await last?.text()).toContain('data-scene="limited"');
     await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThan(0));
     const count = mail.sent.length;
     await post({ step: "email", email: address, next: NEXT });
