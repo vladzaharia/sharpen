@@ -149,14 +149,37 @@
     color: var(--warning);
     font-weight: 600;
   }
-  /* Beside the side pane: the same columns, closer. */
-  @container office-sessions (36.875rem <= inline-size < 46.25rem) {
+  /* Beside a side: the post stands under the name, so that no column is pushed out. */
+  @container office-sessions (36.875rem <= inline-size < 53.75rem) {
     .office-sessions__table tr {
-      grid-template-columns:
-        6rem 4.75rem minmax(10rem, 1fr)
-        minmax(0, 8rem) minmax(0, 6.5rem);
+      grid-template-columns: 6rem 4.75rem minmax(0, 1fr) minmax(0, 7.5rem);
       column-gap: 8px;
       padding-inline: 8px;
+    }
+    .office-sessions__table:not([data-past]) thead th:nth-child(4) {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .office-sessions__table:not([data-past]) tbody td {
+      grid-row: 1 / span 2;
+    }
+    .office-sessions__table:not([data-past]) tbody .office-sessions__name {
+      grid-area: 1 / 3;
+      align-self: end;
+    }
+    .office-sessions__table:not([data-past]) tbody .office-sessions__post {
+      grid-area: 2 / 3;
+      align-self: start;
+      font-size: var(--text-sm);
+    }
+    .office-sessions__table:not([data-past])
+      :is(thead th:last-child, .office-sessions__booked),
+    .office-sessions__table[data-past]
+      :is(thead th:last-child, .office-sessions__done) {
+      grid-column: 4;
     }
     .office-sessions__done .office-sessions__note ~ .office-sessions__ticks {
       display: none;
