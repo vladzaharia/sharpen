@@ -17,6 +17,7 @@ import {
 import { awayGame, jerseys } from "./hone-desk-fixture.mjs";
 import { iceCatalog } from "./hone-ice-fixture.mjs";
 import { planRead } from "./hone-plan-read.mjs";
+import { honePrivacy } from "./hone-privacy-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 import { officeReads, operatorReads } from "./office-fixture.mjs";
 import { officePaths, operatorPaths } from "./office-pages.mjs";
@@ -66,6 +67,7 @@ const stride = [
   "/hone?section=scrimmages",
   "/hone?section=watch",
   "/hone?section=ice",
+  "/hone?section=privacy",
   "/players/p1",
   "/me",
   // What opens beside Next.
@@ -92,6 +94,7 @@ const rally = [
   "/team/hone?section=watch",
   "/team/hone?section=ice",
   "/team/hone?section=video",
+  "/team/hone?section=privacy",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
 const home = ["/apps", "/apps/me", "/apps?side=account"].map((path) => ({
   app: "home",
@@ -648,6 +651,9 @@ async function visit(
           },
         }),
     );
+  await page.route(`${origin}/api/*/hone/privacy**`, (route) =>
+    route.fulfill({ json: honePrivacy }),
+  );
   if (ice) {
     const { catalog } = iceCatalog();
     const read = `/api/${app === "rally" ? "gameday" : "player"}/hone/ice`;

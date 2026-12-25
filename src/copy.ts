@@ -442,6 +442,9 @@ export const CANT_ADD = "Can't add";
 /** The last post in a Captains thread that moved. */
 export const CA_MOVED = "Alerts moved";
 export const BLOCKED_PEOPLE = "Blocked people";
+export const PRIVACY = "Privacy";
+export const HONE_PRIVACY = "Hone+ privacy";
+export const HONE_PRIVACY_CHANGED = "Hone+ privacy changed";
 export const OPEN_THREAD = "Open thread";
 export const POSITION_NAMES = {
   C: "Center",

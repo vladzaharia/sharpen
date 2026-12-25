@@ -227,7 +227,8 @@ export class Training {
       | "scouting"
       | "team"
       | "prep"
-      | "matchups",
+      | "matchups"
+      | "privacy",
     game?: string,
   ) {
     const url = new URL(

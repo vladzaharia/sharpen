@@ -6,6 +6,7 @@ import { DetailsPlace } from "../../../shell/place";
 import { Sign } from "../../../shell/sign";
 import type { HomeProps } from "../hub";
 import { desk } from "../places";
+import { PrivacyFoot } from "../privacy-ways";
 import { FILM_PLACE } from "./doors";
 
 export type Room = "film" | "drills" | "steps";
@@ -26,38 +27,47 @@ export function Tools({
   drills?: boolean;
 }) {
   return (
-    <Actions className="hone-home__tools">
-      {plus && (
-        <>
-          {desk(data, staff).map((door) => (
+    <>
+      <Actions className="hone-home__tools">
+        {plus && (
+          <>
+            {desk(data, staff).map((door) => (
+              <Action
+                key={door.name}
+                sign={<Sign of={door.sign} />}
+                onClick={() => go(...door.go)}
+              >
+                {door.name}
+              </Action>
+            ))}
             <Action
-              key={door.name}
-              sign={<Sign of={door.sign} />}
-              onClick={() => go(...door.go)}
+              sign={<Clapperboard aria-hidden />}
+              aria-haspopup="dialog"
+              onClick={() => open("film")}
             >
-              {door.name}
+              {FILM_PLACE}
             </Action>
-          ))}
+          </>
+        )}
+        {drills && (
           <Action
-            sign={<Clapperboard aria-hidden />}
+            sign={<Layers aria-hidden />}
             aria-haspopup="dialog"
-            onClick={() => open("film")}
+            onClick={() => open("drills")}
           >
-            {FILM_PLACE}
+            {DRILLS}
           </Action>
-        </>
+        )}
+        <DetailsPlace />
+      </Actions>
+      {plus && (
+        <PrivacyFoot
+          guild={data.guildId}
+          staff={staff}
+          open={() => go("privacy")}
+        />
       )}
-      {drills && (
-        <Action
-          sign={<Layers aria-hidden />}
-          aria-haspopup="dialog"
-          onClick={() => open("drills")}
-        >
-          {DRILLS}
-        </Action>
-      )}
-      <DetailsPlace />
-    </Actions>
+    </>
   );
 }
 
