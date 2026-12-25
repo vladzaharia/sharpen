@@ -369,4 +369,14 @@
       opacity: 0;
     }
   }
+
+  /* The way back takes its own line of the bar, so the collar hangs that much higher. */
+  .stride-me__hero .home-cloth {
+    --collar-y: 10px;
+  }
+  @media (min-width: 768px) {
+    .stride-me__hero .home-cloth {
+      --collar-y: 14px;
+    }
+  }
 }
