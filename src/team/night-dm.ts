@@ -2,6 +2,7 @@
 
 import { lockerRoomName, runningLateWords } from "../copy";
 import type { Core } from "../core/module";
+import { playerPaths } from "../core/player-paths";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import { type Fact, name, press, type Rows, ticket } from "../discord/parts";
 import { webUrl } from "../discord-layout";
@@ -10,7 +11,6 @@ import { nameOf, numberOf } from "../people/facts";
 import { yoursPicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
 import type { Message } from "../protocol";
-import { playerPaths } from "../core/player-paths";
 import { summaries } from "../training/summary";
 import { type AnswerRow, isLate, leavesEarly } from "./availability";
 import { type DmGame, dmId, remindersButton } from "./dm-messages";
@@ -108,7 +108,10 @@ function practicePlan(core: Core, game: DmGame, personId: string) {
     .toArray()[0];
   if (!row) return undefined;
   const { drills } = JSON.parse(row.plan) as { drills: number[] };
-  const minutes = drills.reduce((sum, i) => sum + (summaries[i]?.minutes ?? 0), 0);
+  const minutes = drills.reduce(
+    (sum, i) => sum + (summaries[i]?.minutes ?? 0),
+    0,
+  );
   return {
     title: `${name(nameOf(core.storage.sql, row.owner_person).split(" ")[0] ?? "")}'s plan`,
     minutes,
@@ -164,7 +167,8 @@ export function nightMessage(
   const duties = gameDuties(sql, game.id)
     .filter((duty) => duty.personId === personId)
     .map(({ duty }): Fact => [`duty_${duty}`, "", DUTY_YOURS[duty]]);
-  const plan = practice && !out ? practicePlan(core, game, personId) : undefined;
+  const plan =
+    practice && !out ? practicePlan(core, game, personId) : undefined;
   const where = [game.rink.trim() && name(game.rink.trim()), room]
     .filter(Boolean)
     .join(", ");

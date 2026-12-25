@@ -15,6 +15,7 @@ import {
 import { REMINDER_LEVELS, RUNNING_LATE_GAME_DAY } from "../src/copy";
 import { enqueueNotice } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
+import type { Message } from "../src/protocol";
 import {
   answeredForMessage,
   type DmGame,
@@ -42,9 +43,8 @@ import {
 } from "../src/team/nudges";
 import { quietTimes } from "../src/team/posts";
 import { levelSends } from "../src/team/reminders";
-import { saveGameSettings } from "../src/team/settings";
 import { refreshRoom } from "../src/team/rink/room";
-import type { Message } from "../src/protocol";
+import { saveGameSettings } from "../src/team/settings";
 import type { Workshop } from "../src/workshop";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
