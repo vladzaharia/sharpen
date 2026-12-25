@@ -3,11 +3,10 @@ import { useRef, useState } from "react";
 import {
   Action,
   Actions,
-  Block,
   Button,
   ConfirmDialog,
-  Empty,
   Foot,
+  Poster,
   toast,
 } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
@@ -27,11 +26,11 @@ import { stamp } from "../../../team/format";
 import { clubDay } from "../club-zone";
 import type { Screen } from "../data";
 import { plusPaint } from "../film";
-import { PlusMark } from "../mark";
-import practice from "../practice/practice.css?url";
+import { iceStyle } from "../lesson/ice";
 import { replayClock } from "../replay/clock";
 import { useWide } from "../replay/use-wide";
 import { useOrigin } from "../return";
+import { Band, Rink } from "../review/band";
 import { Finder, type Scope } from "./chooser";
 import styles from "./focus.css?url";
 import { Evidence, Practice } from "./follow-up";
@@ -176,27 +175,29 @@ function Workspace({
     <div
       ref={root}
       tabIndex={-1}
-      className="app-content hone-practice hone-film-focus"
+      className="hone-frame hone-film-focus"
+      style={iceStyle}
     >
-      {practice && (
-        <link rel="stylesheet" href={practice} precedence="hone-practice" />
-      )}
       {styles && (
         <link rel="stylesheet" href={styles} precedence="hone-film-focus" />
       )}
-      <Block
-        id="focus"
-        paint={plusPaint}
-        shut={{ sign: <PlusMark label="Hone+" />, name, fact: seen }}
-      >
+      <Band head={{ id: "hone.focus", title: name }} paint="plus" fact={seen}>
         {selected && card ? (
           <ChosenPlay
             key={`${card.id}:${filters.recording}`}
             card={card}
             list={moments(data, card, filters.recording)}
+            jump={(source) => jump(source, card.id)}
+            busy={blocked}
           />
         ) : (
-          <Empty>{detail ? "Example unavailable." : "No examples yet."}</Empty>
+          <>
+            <Rink />
+            <Poster
+              lines={[detail ? "Example unavailable." : "No examples yet."]}
+              cap={0.16}
+            />
+          </>
         )}
         <div className="hf-pick">
           {selected && card && (
@@ -287,34 +288,35 @@ function Workspace({
             </Foot>
           </div>
         </div>
-        {selected && card && (
-          <div {...paintProps("black")} className="hf-below">
-            <div className="hf-study">
-              <div className="hf-lead" aria-live="polite" aria-atomic="true">
-                <h3>{card.title}</h3>
-                <span className="hf-meta">
-                  {sources[card.source]} · {positionName(card.role)}
-                </span>
-                <p>{card.lesson.cue}</p>
-              </div>
-              <Evidence
-                key={JSON.stringify([scope, card.id])}
-                selection={selected}
-                busy={blocked}
-                staff={staff}
-                jump={(source) => jump(source, card.id)}
-                recording={filters.recording}
-              />
+      </Band>
+      {selected && card && (
+        <div {...paintProps("black")} className="hf-below">
+          <div className="hf-study">
+            <div className="hf-lead" aria-live="polite" aria-atomic="true">
+              <h2>{card.title}</h2>
+              <span className="hf-meta">
+                {sources[card.source]} · {positionName(card.role)}
+              </span>
+              <p>{card.lesson.cue}</p>
             </div>
-            <Practice
-              staff={staff}
+            <Evidence
+              key={JSON.stringify([scope, card.id])}
               selection={selected}
               busy={blocked}
-              go={go}
+              staff={staff}
+              jump={(source) => jump(source, card.id)}
+              recording={filters.recording}
             />
           </div>
-        )}
-      </Block>
+          <Practice
+            staff={staff}
+            selection={selected}
+            busy={blocked}
+            main={!!change}
+            go={go}
+          />
+        </div>
+      )}
       {wide && finder && (
         <Touches beside of="hone.focus" title="Find a play" paint={plusPaint}>
           {finder}

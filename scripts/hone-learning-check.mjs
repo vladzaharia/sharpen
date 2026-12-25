@@ -283,15 +283,7 @@ export function checkLearning(capture) {
       page.getByRole("button", { name: label, exact: true });
     /** @param {string} title */
     const heading = (title) =>
-      page
-        .getByRole(
-          "heading",
-          // The strip says the page's name, then who sees it.
-          /^(My|Game) focus$/.test(title)
-            ? { name: new RegExp(title) }
-            : { name: title, exact: true },
-        )
-        .waitFor();
+      page.getByRole("heading", { name: title, exact: true }).waitFor();
     const focus = staff ? "Game focus" : "My focus";
     const name = staff ? "outlet" : "entry";
     const screen = page.locator(".hone-film-focus");

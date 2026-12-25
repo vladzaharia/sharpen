@@ -1,8 +1,11 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize } from "lucide-react";
 import { useState } from "react";
 import { IconButton } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
-import type { Opportunity } from "../../../../src/team/coaching/learning-types";
+import type {
+  LearningJump,
+  Opportunity,
+} from "../../../../src/team/coaching/learning-types";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { previewDrill } from "../../../../src/training/practice";
 import {
@@ -21,6 +24,8 @@ import { replayClock } from "../replay/clock";
 export type Moment = {
   film: { id: string; start: number; end: number };
   at: number;
+  /** Opens the whole replay here. */
+  jump: LearningJump;
 };
 
 /** The seconds of film this habit can show, newest recording first. */
@@ -39,8 +44,13 @@ export function moments(
       ].filter((f) => f.key === card.key)
     : [];
   const found = new Map<string, Moment>();
-  const add = (id: string, start: number, end: number, at: number) =>
-    found.set(`${id}:${at}`, { film: { id, start, end }, at });
+  const add = (
+    id: string,
+    start: number,
+    end: number,
+    at: number,
+    jump: LearningJump = { kind: "replay", id, at },
+  ) => found.set(`${id}:${at}`, { film: { id, start, end }, at, jump });
   for (const sample of card.samples) {
     if (recording && sample.game !== recording) continue;
     const jump = sample.jump;
@@ -50,6 +60,7 @@ export function moments(
         jump.start ?? Math.max(0, jump.at - 4),
         jump.at + 4,
         jump.at,
+        jump,
       );
     if (jump?.kind !== "clip") continue;
     const games = findings.flatMap((f) =>
@@ -127,9 +138,13 @@ function Drawn({
 export function ChosenPlay({
   card,
   list,
+  jump,
+  busy,
 }: {
   card: Opportunity;
   list: Moment[];
+  jump: (to: LearningJump) => void;
+  busy: boolean;
 }) {
   const [index, turn] = useState(0);
   const at = Math.min(index, Math.max(0, list.length - 1));
@@ -145,26 +160,39 @@ export function ChosenPlay({
       ) : (
         <Board card={card} />
       )}
-      {list.length > 1 && (
+      {moment && (
         <div className="hf-step">
+          {list.length > 1 && (
+            <div className="hf-clips">
+              <IconButton
+                label="Previous clip"
+                variant="quiet"
+                disabled={at === 0}
+                onClick={() => turn(at - 1)}
+              >
+                <ChevronLeft aria-hidden />
+              </IconButton>
+              <span aria-live="polite" aria-atomic="true">
+                Clip {at + 1} of {list.length}
+              </span>
+              <IconButton
+                label="Next clip"
+                variant="quiet"
+                disabled={at === list.length - 1}
+                onClick={() => turn(at + 1)}
+              >
+                <ChevronRight aria-hidden />
+              </IconButton>
+            </div>
+          )}
           <IconButton
-            label="Previous clip"
+            label="Full screen"
             variant="quiet"
-            disabled={at === 0}
-            onClick={() => turn(at - 1)}
+            className="hf-full"
+            disabled={busy}
+            onClick={() => jump(moment.jump)}
           >
-            <ChevronLeft aria-hidden />
-          </IconButton>
-          <span aria-live="polite" aria-atomic="true">
-            Clip {at + 1} of {list.length}
-          </span>
-          <IconButton
-            label="Next clip"
-            variant="quiet"
-            disabled={at === list.length - 1}
-            onClick={() => turn(at + 1)}
-          >
-            <ChevronRight aria-hidden />
+            <Maximize aria-hidden />
           </IconButton>
         </div>
       )}
