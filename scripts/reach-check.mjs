@@ -298,12 +298,43 @@ function blocked() {
     }
     return false;
   };
-  // A field cut on the slant takes the corner of its line away: what lies above shows there and is
-  // meant to be pressed. A control that is only covered is still listed among what is at the point.
+  /** Whether a point lies in the corner that a rounded box takes away from what it holds. */
+  const outOfRound = (node, x, y) => {
+    const style = getComputedStyle(node);
+    if (style.overflowX === "visible") return false;
+    const box = node.getBoundingClientRect();
+    const [left, top] = [
+      x - box.left < box.right - x,
+      y - box.top < box.bottom - y,
+    ];
+    const corner =
+      style[
+        `border${top ? "Top" : "Bottom"}${left ? "Left" : "Right"}Radius`
+      ].split(" ");
+    const radius = Math.min(
+      Number.parseFloat(corner[0]) || 0,
+      box.width / 2,
+      box.height / 2,
+    );
+    const across = radius - (left ? x - box.left : box.right - x);
+    const down = radius - (top ? y - box.top : box.bottom - y);
+    // The curve that cuts is the inner one, inside the line around the box.
+    const line = Number.parseFloat(style.borderTopWidth) || 0;
+    return (
+      across > 0 && down > 0 && Math.hypot(across, down) > radius - line - 1
+    );
+  };
+  // A field cut on the slant or rounded takes the corner of its line away: what lies above shows
+  // there and is meant to be pressed. A control that is only covered is still listed among what is
+  // at the point.
   const cutAway = (el, x, y) => {
     if (document.elementsFromPoint(x, y).includes(el)) return false;
     for (let node = el.parentElement; node; node = node.parentElement)
-      if (getComputedStyle(node).clipPath.startsWith("polygon")) return true;
+      if (
+        getComputedStyle(node).clipPath.startsWith("polygon") ||
+        outOfRound(node, x, y)
+      )
+        return true;
     return false;
   };
   /** How far a control falls for each pixel to the right, by the skews of all that it stands in. */
@@ -416,8 +447,12 @@ function blocked() {
   // From 1100px the main area scrolls, so the document stays as wide as the window whatever it holds.
   for (const main of document.querySelectorAll("main")) {
     const over = main.scrollWidth - main.clientWidth;
-    if (main.checkVisibility() && main.clientWidth && over > 1)
-      found.push(`main is ${over}px wider than itself`);
+    if (!main.checkVisibility() || !main.clientWidth || over <= 1) continue;
+    const far = (node) => node.getBoundingClientRect().right;
+    const widest = [...main.querySelectorAll("*")]
+      .filter((node) => node.checkVisibility())
+      .reduce((a, b) => (far(b) > far(a) ? b : a));
+    found.push(`main is ${over}px wider than itself, by ${name(widest)}`);
   }
   return { found, untested };
 }
