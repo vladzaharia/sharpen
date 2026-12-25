@@ -60,7 +60,8 @@
     --thumb-ink: var(--hone-ink);
     border: 3px solid var(--film);
   }
-  :is(.hone-workouts__place, .hone-workouts__head) .ui-band__sign {
+  .hone-workouts__place .ui-band__sign,
+  .hone-workouts__head .ui-band__sign {
     display: grid;
     place-items: center;
     align-self: end;
@@ -1247,7 +1248,7 @@
     inline-size: 100%;
     padding: 0;
     border: 0;
-    background: color-mix(in srgb, var(--film-ice), var(--film-empty));
+    background: var(--film-ice);
     color: var(--film-ink);
     text-align: start;
     cursor: pointer;
@@ -1321,7 +1322,7 @@
   }
   @media (hover: hover) {
     .hone-workouts__poster:hover > .hone-workouts__words {
-      background: color-mix(in srgb, var(--film-ink) 12%, var(--film-key));
+      background: var(--film-empty);
     }
   }
   @media (max-width: 767px) {

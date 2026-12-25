@@ -1,5 +1,5 @@
 import { Play, Plus, SquarePen, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Action,
   Actions,
@@ -104,6 +104,7 @@ function Card({
 }: Room & { item: SavedWorkout; remove: () => void }) {
   const { state, busy, open, editRoutine } = room;
   const { refused, begin } = useBegin(room, item.id);
+  const id = useId();
   const { active } = state;
   const start = async () => {
     if (active || (await begin())) open("active");
@@ -114,14 +115,16 @@ function Card({
         <button
           type="button"
           className="hone-workouts__poster"
+          aria-labelledby={`${id}name`}
+          aria-describedby={`${id}time`}
           onClick={() => open(`routine-${item.id}`)}
         >
           <span className="hone-workouts__bodies">
             <StillRow ids={idsOf(item)} />
           </span>
           <span className="hone-workouts__words">
-            <b>{item.name}</b>
-            <small>{ofRoutine(item).minutes} min</small>
+            <b id={`${id}name`}>{item.name}</b>
+            <small id={`${id}time`}>{ofRoutine(item).minutes} min</small>
           </span>
         </button>
         {refused && !active && <Failure error="Not started." retry={start} />}
