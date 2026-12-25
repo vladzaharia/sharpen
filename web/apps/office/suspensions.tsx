@@ -119,7 +119,9 @@ export function SuspensionsPage() {
         setSide("suspend");
       }}
     >
-      Suspend a player
+      <span>
+        Suspend<span className="office-suspensions__more"> a player</span>
+      </span>
     </AddButton>
   );
   return (

@@ -236,7 +236,7 @@ export function RecordPane({
         <div
           className="office-discipline__ticks"
           role="img"
-          aria-label={`${ticks.done} of ${ticks.of} served`}
+          aria-label={`${ticks.done} of ${ticks.of}`}
         >
           {Array.from({ length: ticks.of }, (_, index) => (
             <span

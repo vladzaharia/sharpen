@@ -238,4 +238,15 @@
     font: inherit;
     font-weight: 700;
   }
+  /* The title keeps its line on a phone; the button's whole name is still read out. */
+  @media (width < 30rem) {
+    .office-suspensions__more {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
 }
