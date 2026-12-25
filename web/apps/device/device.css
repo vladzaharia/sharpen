@@ -39,13 +39,11 @@
     border-block-start: 1px solid var(--line);
     pointer-events: none;
   }
-  .preference-links .list-row__lead,
-  .trip-extras .list-row__lead {
+  .preference-links .list-row__lead {
     color: var(--accent);
   }
   .preference-links .list-row__meta,
   .trip-explanation,
-  .trip-options small,
   .trip-dates span,
   .trip-event span,
   .trip-allowance,
@@ -61,14 +59,12 @@
     container: trip / inline-size;
   }
   .trip-stack,
-  .trip-options,
   .trip-place,
   .trip-event,
   .trip-timeline,
   .trip-dates,
   .trip-window,
-  .drive-comparison,
-  .trip-option-action {
+  .drive-comparison {
     display: grid;
     min-inline-size: 0;
     grid-template-columns: minmax(0, 1fr);
@@ -77,8 +73,7 @@
   }
   .trip-row,
   .trip-result-count,
-  .trip-actions,
-  .trip-wakeups li {
+  .trip-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -91,14 +86,6 @@
   .trip-actions > .button {
     flex: 1 1 auto;
     min-inline-size: 0;
-  }
-  .trip-manage {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space-sm);
-  }
-  .trip-manage > .button {
-    flex: 0 1 auto;
-    padding-inline: var(--space-sm);
   }
   .trip-event,
   .trip-dates,
@@ -305,48 +292,21 @@
   .trip-result-count {
     margin-block-start: var(--space-sm);
   }
-  @container trip (inline-size >= 37rem) {
+  /* One choice a line, as Trip settings lists them. */
+  .trip-filters {
+    gap: 22px;
   }
-  .trip-filters fieldset {
+  /* A sheet's rows run from edge to edge. */
+  .phone-rows {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-    gap: 0 var(--space-sm);
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    margin-inline: calc(-1 * var(--layer-start)) calc(-1 * var(--layer-end));
+    /* Its words start where the sheet's title does. */
+    --list-inset: var(--layer-start);
   }
-  .trip-filters fieldset:has(+ fieldset) {
-    border-block-end: 1px solid var(--line);
-    padding-block-end: var(--space-sm);
-  }
-  .trip-filters .ui-binary--switch {
-    border-block-start: 1px solid var(--line);
-  }
-  .trip-options {
-    gap: 0;
-  }
-  .trip-options > * {
-    padding-block: var(--space-sm);
-  }
-  .trip-options > * + * {
-    border-block-start: 1px solid var(--line);
-    margin-block-start: var(--space-sm);
-  }
-  .trip-options :where(.ui-binary) + small {
-    margin-block-start: calc(-1 * var(--space-sm));
-  }
-  .trip-option-action {
-    gap: var(--space-xs);
-    margin-block-start: var(--space-sm);
-  }
-  .trip-option-action small {
-    text-align: center;
-  }
-  .trip-wakeups {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .trip-wakeups time {
-    display: block;
-    font-variant-numeric: tabular-nums;
+  .phone-rows .list-rows + .list-rows {
+    border-block-start: 1px solid var(--rule);
   }
   .trip-timeline {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -390,15 +350,5 @@
       text-align: end;
       text-wrap: balance;
     }
-  }
-  .trip-tag {
-    display: grid;
-    justify-items: center;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    margin: var(--space-sm) 0 0;
-  }
-  .trip-tag .trip-actions {
-    inline-size: 100%;
   }
 }

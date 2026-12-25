@@ -340,7 +340,7 @@ export async function run(h, size) {
       .getByRole("link", { name: "Calendar sync" })
       .click();
     await button(local, "Calendar choices").click();
-    await button(local, "Save calendar choices").waitFor();
+    await button(local, "Save choices").waitFor();
     for (const kind of ["Games", "Practices", "Team events"])
       await local.getByText(kind, { exact: true }).waitFor();
     for (const kind of ["Public ice", "Sharpening", "Confirmed plans only"])

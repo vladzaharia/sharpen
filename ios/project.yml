@@ -175,6 +175,7 @@ targets:
         NSRemindersFullAccessUsageDescription: Keep your assigned hockey duties up to date in a separate Reminders list.
         NSLocationWhenInUseUsageDescription: Estimate the drive from here to the rink you choose with Apple Maps.
         NSHealthUpdateUsageDescription: Save the hockey and strength workouts you choose to Apple Health.
+        NSHealthShareUsageDescription: Stride never reads your Apple Health data. It only saves the workouts you choose.
   Rally:
     templates: [Product]
     templateAttributes: { product: RALLY }

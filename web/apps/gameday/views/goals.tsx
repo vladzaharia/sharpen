@@ -178,6 +178,7 @@ export default function Goals({ team, guild, today }: ViewProps) {
       </RosterFrame>
       {sheet && (
         <GoalSheet
+          addressed
           goal={sheet}
           data={data}
           guild={guild}

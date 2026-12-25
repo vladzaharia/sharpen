@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { studyCards } from "../../../../src/team/coaching/learning-options";
@@ -15,6 +16,7 @@ import {
 import { skatingReview } from "../../../../src/team/coaching/skating-review";
 import type { Finding } from "../../../../src/team/coaching/topics";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
+import { PaneContext } from "../../../shell/frame";
 import { positionMoments, teamMoments } from "../observations";
 import { reviewedRoute } from "../replay/route-open";
 import { ReviewSurface } from "../review";
@@ -23,6 +25,13 @@ import { skatingVisit } from "../skating";
 import { Learn } from "./index";
 import type { Props } from "./types";
 
+// What stands beside the page is read in its place.
+vi.mock("../../../shell/side", async (real) => ({
+  ...(await real<typeof import("../../../shell/side")>()),
+  Touches: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("../focus/focus.css?url", () => ({ default: "/focus.css" }));
+vi.mock("./coaching.css?url", () => ({ default: "/coaching.css" }));
 vi.mock("../../../shell/stage", async (actual) => ({
   ...(await actual<typeof import("../../../shell/stage")>()),
   useTop: vi.fn(),
@@ -198,13 +207,15 @@ function html(p: Props, start: "review" | "team" = "review") {
     />
   );
   return renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
-      {start === "team" ? (
-        review({ data: p.data })
-      ) : (
-        <Learn {...p} review={review} />
-      )}
-    </QueryClientProvider>,
+    <PaneContext value={{ pane: null, quiet: null }}>
+      <QueryClientProvider client={new QueryClient()}>
+        {start === "team" ? (
+          review({ data: p.data })
+        ) : (
+          <Learn {...p} review={review} />
+        )}
+      </QueryClientProvider>
+    </PaneContext>,
   );
 }
 
@@ -429,16 +440,16 @@ describe("Findings and coaching from team film", () => {
     };
     const screen = html(p);
     expect(screen).toContain("The wingers turn");
-    expect(screen).not.toContain(" · Visitors</option>");
+    expect(screen).not.toMatch(/ · Visitors</);
     b.opponent = "Wings";
-    expect(html(p)).toContain(" · Wings</option>");
+    expect(html(p)).toMatch(/ · Wings</);
     expect(screen).toContain("Watch 0:05");
     expect(screen).toContain("Three-stride launch");
     expect(screen).not.toMatch(
       /Opponents skate|TrainAway|Matching speed|Your positioning/,
     );
     p.filters.game = "missing";
-    expect(html(p)).toContain("Recording unavailable.");
+    expect(words(html(p))).toContain("Recording unavailable");
   });
 
   it("compares authored plays once per date, only for the same focus and drill", () => {
@@ -661,7 +672,7 @@ describe("Findings and coaching from team film", () => {
     p.filters = {};
     p.detail = "goalie";
     p.page = "coaching";
-    expect(html(p)).toContain("No goalie footage reviewed.");
+    expect(html(p)).toContain("No goalie footage reviewed");
     p.page = "goalies";
     expect(html(p)).toContain(">Reviews</h1>");
     expect(html(p)).not.toMatch(/>Watch|Team film|video estimates/i);
@@ -731,7 +742,7 @@ describe("Findings and coaching from team film", () => {
     guide.cards = [card];
     const screen = html(p);
     expect(screen).toContain("Reviews");
-    expect(screen).toContain("Open drill");
+    expect(screen).toMatch(/Start [A-Z][^<]*</);
     expect(screen).not.toMatch(
       /Outlet on 2030-01-06|Practice from film|Watch 0:12/,
     );
@@ -827,7 +838,13 @@ describe("Findings and coaching from team film", () => {
         const controls = screen.match(/<(?:button|select)\b[^>]*>/g) ?? [];
         expect(controls.length).toBeGreaterThan(0);
         if (page === "coaching") {
-          for (const control of controls) expect(control).toContain("disabled");
+          // A disabled group holds what is in it; playing a drawing saves nothing.
+          const open = screen
+            .replace(/<fieldset[^>]*disabled=""[^>]*>.*?<\/fieldset>/gs, "")
+            .match(/<(?:button|select)\b[^>]*>/g);
+          for (const control of open ?? [])
+            if (!/aria-label="Play|hone-reel|hone-ruler/.test(control))
+              expect(control).toContain("disabled");
           continue;
         }
         expect(screen).toContain(`<h1 class="sr-only">Reviews</h1>`);
@@ -871,7 +888,47 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("1 finding");
     expect(html(p)).not.toContain("7 teaching plays");
     p.page = "coaching";
-    expect(html(p)).toContain("Open drill");
+    expect(html(p)).toMatch(/Start [A-Z][^<]*</);
     expect(html(p)).not.toContain("Look inside first.");
+  });
+
+  it("gives each habit and each time the drill board where there is no film of it", () => {
+    const s = scrimmage(6, 0);
+    const p = props([s]);
+    const finding = (key: Finding["key"]): Finding => ({
+      key,
+      hits: 2,
+      seen: 3,
+      unclear: 0,
+      games: [
+        {
+          id: "game",
+          title: "Match",
+          at: s.startsAt,
+          hits: 2,
+          seen: 3,
+          unclear: 0,
+          clips: [],
+        },
+      ],
+    });
+    p.data.learning = { cards: [] };
+    p.data.evidence = {
+      personal: [],
+      team: [finding("press1"), finding("offside")],
+      players: [],
+      scouts: [],
+      matchups: [],
+    };
+    p.page = "coaching";
+    const screen = html(p);
+    const board = '<span class="hone-drills__still"';
+    // Two habits, and the one time the chosen habit came up.
+    expect(screen.split(`<span class="hf-still">${board}`)).toHaveLength(4);
+    expect(screen).toMatch(/class="list-row__fact"[^>]*>[^<]*\d+ of \d+/);
+    expect(screen).toMatch(
+      /class="list-row__lead"><span class="hf-still"><span class="hone-drills__still"/,
+    );
+    expect(screen).not.toContain('<span class="hf-still"></span>');
   });
 });

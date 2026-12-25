@@ -33,6 +33,8 @@
 	<string>Set a wake-up alarm for the early ice times you choose.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Keep hockey plans up to date on your chosen calendar and check for conflicts on this device.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Stride never reads your Apple Health data. It only saves the workouts you choose.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Save the hockey and strength workouts you choose to Apple Health.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

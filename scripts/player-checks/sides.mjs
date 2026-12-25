@@ -173,12 +173,13 @@ async function trips(browser, origin, width) {
     await stands("settings");
     await press("Trips and alarms");
     await stands("trips");
-    await press(/^Travel times/);
-    await stands("trips/times");
+    // A trip's settings are a place of the Trip page, not a part of the side.
+    await press(/^Trip settings/);
+    await page.waitForFunction(() =>
+      /preference=trips\.times/.test(location.search),
+    );
     await page.goBack();
-    await stands("trips");
-    await press("Back to Settings");
-    await stands("settings");
+    await page.waitForFunction(() => /side=trips/.test(location.search));
   } finally {
     await page.close();
   }

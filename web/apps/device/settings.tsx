@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
-import { driveKey, type Preferences } from "../../../src/mobile/planner";
+import type { Preferences } from "../../../src/mobile/planner";
 import {
   Button,
   Empty,
@@ -16,11 +16,9 @@ import { PageSheet } from "../page-actions";
 import { failureText } from "./bridge";
 import type { Phone } from "./context";
 import styles from "./device.css?url";
-import { Drive } from "./drive";
-import { Tags } from "./kit";
 import { menu, type PreferencePage, useCommand } from "./phone";
 import { PhoneOptions } from "./phone-options";
-import { canEstimate, namedPlan, savedDrive, upcoming } from "./plans";
+import { namedPlan, upcoming } from "./plans";
 import { usePreference } from "./preference";
 import { Filters, TravelForm } from "./preferences";
 import { PlanPicker } from "./timeline";
@@ -47,11 +45,9 @@ export default function PhoneSettings({
   const { trip: selected = chosen } = detail;
   const subpage = detail.value?.split(".")[1];
   const page =
-    (subpage === "times" && initial === "trips") ||
-    (subpage === "drive" && initial === "trips") ||
-    (subpage === "filters" &&
-      initial === "calendar" &&
-      phone.supports("calendar"))
+    subpage === "filters" &&
+    initial === "calendar" &&
+    phone.supports("calendar")
       ? subpage
       : initial;
   const command = useCommand(phone);
@@ -78,12 +74,8 @@ export default function PhoneSettings({
     else detail.open(`${initial}.${to}`);
   };
   const loaded = !!snapshot && !!agenda;
-  const ahead = snapshot ? upcoming(snapshot, phone.supports("gameDay")) : [];
-  const options = ahead.filter(
-    (p) => page !== "drive" || canEstimate(p, snapshot?.at ?? 0),
-  );
-  // A plan with no drive left to time is still there: only a gone one changed.
-  const { lost, missed, plan } = namedPlan(ahead, options, selected);
+  const options = snapshot ? upcoming(snapshot, phone.supports("gameDay")) : [];
+  const { lost, plan } = namedPlan(options, options, selected);
   const said = useChangedWords(
     lost ? selected : undefined,
     lost ? snapshot?.plans.find((p) => p.id === selected) : undefined,
@@ -94,10 +86,7 @@ export default function PhoneSettings({
   const was = lost ? keptName(agenda?.scope ?? "", selected) : undefined;
   usePageDefaults({
     trip:
-      !detail.beside &&
-      loaded &&
-      !phone.failed &&
-      (initial === "trips" || initial === "schedule" || initial === "drive")
+      !detail.beside && loaded && !phone.failed && initial === "schedule"
         ? plan?.id
         : undefined,
   });
@@ -112,17 +101,11 @@ export default function PhoneSettings({
       return false;
     }
     setProblem("");
-    if (page === "times" || page === "filters" || page === "drive") {
+    if (page === "times" || page === "filters") {
       if (page !== initial) move(initial);
-      else if (page !== "drive") close();
+      else close();
       toast(
-        page === "times"
-          ? "Travel times saved."
-          : page === "filters"
-            ? "Calendar choices saved."
-            : plan && savedDrive(value, plan)
-              ? "Drive time saved for this trip."
-              : "Usual drive time restored.",
+        page === "times" ? "Travel times saved." : "Calendar choices saved.",
         "neutral",
       );
     }
@@ -132,7 +115,7 @@ export default function PhoneSettings({
     page === "times"
       ? "Save times"
       : page === "filters" && loaded && !phone.failed
-        ? "Save calendar choices"
+        ? "Save choices"
         : undefined;
   return (
     <PageSheet
@@ -169,9 +152,7 @@ export default function PhoneSettings({
     >
       <link rel="stylesheet" href={styles} precedence="trip" />
       <div className="trip-stack" key={page} ref={body}>
-        {page === "kit" ? (
-          <Tags />
-        ) : phone.unavailable ? (
+        {phone.unavailable ? (
           <Empty>{phone.unavailable}</Empty>
         ) : page === "times" ? (
           <TravelForm
@@ -179,19 +160,12 @@ export default function PhoneSettings({
             formId={formId}
             save={save}
             agenda={agenda}
-            plan={initial === "trips" ? plan : undefined}
           />
         ) : !loaded && phone.loading ? (
           <Pending />
         ) : !loaded || phone.failed ? (
           <Failure
-            error={
-              new Error(
-                initial === "trips" || initial === "drive"
-                  ? "Couldn’t refresh trips."
-                  : "Couldn’t refresh schedule.",
-              )
-            }
+            error={new Error("Couldn’t refresh schedule.")}
             retry={phone.refresh}
           />
         ) : page === "filters" ? (
@@ -213,81 +187,53 @@ export default function PhoneSettings({
                 retry={phone.refresh}
               />
             )}
-            {snapshot.incomplete?.length &&
-            (page === "trips" || page === "schedule" || page === "drive") ? (
+            {snapshot.incomplete?.length && page === "schedule" ? (
               <Notice tone="warning">Some plans couldn’t be refreshed.</Notice>
             ) : null}
-            {page === "trips" || page === "schedule" || page === "drive" ? (
+            {page === "schedule" ? (
               <>
-                {(changed || missed || (lost && options.length > 0)) && (
+                {(changed || (lost && options.length > 0)) && (
                   <Empty>
                     {changed
                       ? changedLine(changed)
-                      : missed
-                        ? "No drive left to time for this trip."
-                        : `${was ? `${was} changed` : "That plan changed"}. Choose another.`}
+                      : `${was ? `${was} changed` : "That plan changed"}. Choose another.`}
                   </Empty>
                 )}
                 {options.length > 0 ? (
-                  <>
-                    <PlanPicker
-                      label={page === "schedule" ? "Team schedule" : undefined}
-                      options={options}
-                      plan={plan}
-                      disabled={!!pending}
-                      select={(id) => {
-                        detail.open(detail.value ?? initial, { trip: id });
-                        setProblem("");
-                      }}
-                    />
-                  </>
-                ) : changed || missed ? null : (
-                  <Empty>
-                    {page === "drive"
-                      ? "No upcoming trips with a rink."
-                      : "No upcoming plans."}
-                  </Empty>
-                )}
-                {page === "drive" ? (
-                  plan && (
-                    <Drive
-                      key={
-                        driveKey(plan) +
-                        JSON.stringify(savedDrive(settings, plan))
-                      }
-                      plan={plan}
-                      agenda={agenda}
-                      phone={phone}
-                      blocked={blocked}
-                      save={save}
-                      command={command}
-                    />
-                  )
-                ) : (
-                  <Trips
-                    phone={phone}
+                  <PlanPicker
+                    label="Team schedule"
+                    options={options}
                     plan={plan}
-                    agenda={agenda}
-                    snapshot={snapshot}
-                    blocked={blocked}
-                    command={command}
-                    travel={() => move("times")}
-                    estimate={() => move("drive")}
+                    disabled={!!pending}
+                    select={(id) => {
+                      detail.open(detail.value ?? initial, { trip: id });
+                      setProblem("");
+                    }}
                   />
+                ) : changed ? null : (
+                  <Empty>No upcoming plans.</Empty>
                 )}
+                <Trips
+                  phone={phone}
+                  plan={plan}
+                  agenda={agenda}
+                  snapshot={snapshot}
+                  blocked={blocked}
+                  command={command}
+                />
               </>
-            ) : page === "ice" ? null : (
+            ) : page === "calendar" ||
+              page === "alerts" ||
+              page === "device" ? (
               <PhoneOptions
                 phone={phone}
                 agenda={agenda}
-                plan={plan}
                 page={page}
                 command={command}
                 blocked={blocked}
-                save={save}
                 filters={() => move("filters")}
               />
-            )}
+            ) : null}
           </>
         )}
         {problem && (!optionPage || !command.failedAction) && (

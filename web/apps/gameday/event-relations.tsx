@@ -12,6 +12,7 @@ import { dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Notice } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
+import { SHARED } from "../page-actions";
 import { teamPaint, timeParts } from "../player/next/words";
 import type { Fixture } from "./event-form";
 import type { EventRow, ListedEvent, Saved } from "./event-model";
@@ -168,6 +169,7 @@ export function EventReplies({
   const team = event.teamId;
   return (
     <Task
+      {...SHARED}
       title="Replies"
       paint="snow"
       className="rally-event-sheets"

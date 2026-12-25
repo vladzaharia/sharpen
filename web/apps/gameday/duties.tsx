@@ -22,6 +22,7 @@ import type {
 import { get } from "../../client";
 import { Task } from "../../shell/side";
 import { Button, toast } from "../../ui";
+import { SHARED } from "../page-actions";
 import { useOfflineQueue } from "../queue";
 import { retryRead } from "./data";
 import { firstName, markLetter } from "./day/words";
@@ -398,6 +399,7 @@ export function GiveDuty({
   );
   return (
     <Task
+      {...SHARED}
       title={`Who has ${dutyWord(duty.duty)}?`}
       fact={day}
       onClose={onClose}
