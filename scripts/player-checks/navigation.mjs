@@ -557,7 +557,7 @@ async function deadEnds(browser, origin) {
     await page.waitForURL((url) => url.pathname === "/apps/player");
   }
   await page.goto(`${playerUrl(origin, "/hone")}&team=gone`);
-  await main.getByRole("heading", { name: /No team\s*selected/i }).waitFor();
+  await main.getByRole("heading", { name: "Pick a team" }).waitFor();
   await page.context().close();
 }
 
@@ -571,7 +571,7 @@ export default async function ({ browser, origin, output }) {
   await accountCard(browser, origin);
   for (const width of [320, 390, 820, 1440]) {
     const context = await browser.newContext({
-      viewport: { width, height: width === 320 ? 568 : 844 },
+      viewport: { width, height: { 320: 568, 820: 1180 }[width] ?? 844 },
       // The tablet shows the extra local time for a travelling player.
       timezoneId: width === 820 ? "UTC" : "America/Los_Angeles",
       reducedMotion: "reduce",

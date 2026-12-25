@@ -33,19 +33,17 @@
     min-block-size: 27rem;
   }
   .player-lead__says {
+    position: relative;
     margin-block-start: 76px;
   }
+  /* The whole of what it says opens the game. The leaning lines keep a layer of
+     their own, so the link lies over them. */
   .player-lead__open {
-    color: inherit;
-    text-decoration: none;
-  }
-  /* The whole of what it says opens the game. */
-  .player-lead__open::after {
-    content: "";
     position: absolute;
     inset: 0;
   }
   .player-lead__plate {
+    pointer-events: none;
     position: absolute;
     inset-block-start: 4px;
     inset-inline-end: calc(var(--pad-r) * -1);
@@ -71,7 +69,8 @@
     pointer-events: auto;
   }
   @media (hover: hover) {
-    :is(.player-lead__open, .player-game__open):hover {
+    .player-lead__says:has(.player-lead__open:hover) .ui-poster__lede,
+    .player-game__open:hover {
       text-decoration: underline;
       text-decoration-thickness: 2px;
       text-underline-offset: 4px;

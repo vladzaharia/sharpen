@@ -1378,7 +1378,7 @@ async function assertOthers(browser, origin) {
     "Vic asks",
     /^Answer by /,
     "Light jersey",
-    "15 skaters, 1 goalie",
+    "Full bench, 1 goalie",
   ])
     await sub.main.getByText(said).first().waitFor();
   const subbed = actionDone(sub.page, (a) => a.action === "sub-reply");

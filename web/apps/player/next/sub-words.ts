@@ -1,4 +1,4 @@
-import { calendarTime } from "../../calendar/dates";
+import { awayZone, calendarTime } from "../../calendar/dates";
 import { clock, dayKey, weekday } from "../shared";
 
 /** The question at poster size, and what is left of it when it is over. */
@@ -24,18 +24,17 @@ export function hereTimes(
   };
 }
 
-/** Until when an answer counts: the end of my turn, else of the invitation. */
+/** Until when an answer counts: the end of my turn, else of the invitation,
+ * with the rink's zone when it is not the reader's. */
 export function subDeadline(
   ask: { until: number; closesAt: number },
   now: number,
   zone: string,
-  zoned = false,
+  reader?: string,
 ) {
   const { until } = ask;
   const day =
     dayKey(until, zone) === dayKey(now, zone) ? "" : `${weekday(until, zone)} `;
-  const at = zoned
-    ? calendarTime({ startsAt: until, timeZone: zone, deviceZone: zone }).local
-    : clock(until, zone);
-  return `Answer by ${day}${at}`;
+  const away = awayZone(until, zone, reader);
+  return `Answer by ${day}${clock(until, zone)}${away ? ` ${away}` : ""}`;
 }

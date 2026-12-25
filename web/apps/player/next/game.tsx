@@ -277,7 +277,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
     duties,
     row.waitlist && seat?.max
       ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
-      : whoFact(job, noGoalie),
+      : whoFact(job),
   );
   return (
     <>

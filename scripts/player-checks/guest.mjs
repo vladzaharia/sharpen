@@ -342,7 +342,7 @@ export default async function ({ browser, origin, output }) {
             .waitFor();
         } else
           for (const words of [
-            /^Answer by 9:03\sPM$/,
+            /^Answer by 9:03\sPM\sPT$/,
             // Next says both on one line; the calendar writes the puck drop its
             // way, as it does for any game.
             ...(path === ""

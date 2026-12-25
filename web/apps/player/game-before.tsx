@@ -183,7 +183,7 @@ export function Unread({
       <div
         className="stride-game-before__unread"
         data-failed={error ? "" : undefined}
-        {...paintProps(error ? "steel" : "black")}
+        {...(error && paintProps("steel"))}
       >
         <Styles href={styles} />
         {error ? <Unreadable said={said} retry={retry} /> : <Pending page />}
