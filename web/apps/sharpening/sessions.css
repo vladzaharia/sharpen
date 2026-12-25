@@ -434,6 +434,9 @@
   .grind-sessions__field {
     min-inline-size: 0;
   }
+  .grind-sessions__edit .grind-sessions__field input {
+    padding-inline: 10px;
+  }
   .grind-sessions__field[data-blank] input:not(:focus) {
     color: var(--muted);
   }
@@ -449,7 +452,7 @@
   /* A whole date and its sign need more room than a time. */
   .grind-sessions__edit {
     display: grid;
-    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    grid-template-columns: minmax(0, 13fr) minmax(0, 12fr);
     gap: 16px 12px;
   }
   .grind-sessions__edit > :is([data-wide], .grind-sessions__wide) {

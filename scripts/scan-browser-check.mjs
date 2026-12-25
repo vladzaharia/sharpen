@@ -766,7 +766,9 @@ try {
   await page.goto(grind);
   await click("Everything", places);
   await by("link", /^Sessions( \d+ ahead)?$/, everything).click();
-  await by("heading", /^Sessions/).first().waitFor();
+  await by("heading", /^Sessions/)
+    .first()
+    .waitFor();
 
   // A refused Undo says so.
   for (const skater of skaters)
