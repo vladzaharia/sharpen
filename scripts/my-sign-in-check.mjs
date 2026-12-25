@@ -175,7 +175,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
 
     // Address step, with a refused address and a rate limit shown in place.
     await add.click();
-    const dialog = page.getByRole("dialog", { name: "Add email" });
+    const dialog = page
+      .getByRole("dialog", { name: "Add email" })
+      .or(page.getByRole("region", { name: "Add email" }));
     await dialog.waitFor();
     const address = dialog.getByRole("textbox", { name: "Email" });
     const send = dialog.getByRole("button", { name: "Send code", exact: true });
@@ -337,12 +339,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     state.hold = pending();
     const sent = state.writes.length;
     await submit.click();
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll("[role=dialog] button")].some(
-        (button) => button.textContent === "Add" && button.disabled,
-      ),
-    );
-    assert.ok(await submit.isDisabled());
+    await submit.and(page.locator(":disabled")).waitFor();
     assert.ok(
       await dialog.getByRole("button", { name: "Cancel" }).isDisabled(),
     );

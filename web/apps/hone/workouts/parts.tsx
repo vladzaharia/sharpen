@@ -81,6 +81,7 @@ export function Place({
   field,
   waiting,
   bare,
+  paint = "plus",
   children,
 }: Pick<Room, "back" | "busy" | "browse"> & {
   title: string;
@@ -95,9 +96,11 @@ export function Place({
   waiting?: boolean;
   /** No name over the field: the chosen tab says it. */
   bare?: boolean;
+  /** Another paint says another state, as a stopped clock does. */
+  paint?: "plus" | "steel";
   children?: ReactNode;
 }) {
-  useTop("plus");
+  useTop(paint);
   const stale = useContext(Stale);
   const running = useContext(Running);
   return (
@@ -134,7 +137,7 @@ export function Place({
         </button>
       </PageBack>
       <Band
-        paint="plus"
+        paint={paint}
         className="hone-workouts__place"
         sign={bare ? undefined : <HoneMark plus />}
         name={bare ? undefined : title}

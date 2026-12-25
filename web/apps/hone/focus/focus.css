@@ -1,77 +1,196 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hone-film-focus :is(h2, h3, p) {
+  .hone-film-focus :is(h2:not(.ui-poster *), h3, p) {
     margin: 0;
   }
-  .hf-bar,
-  .hf-browse,
-  .hf-pager,
-  .hf-line,
-  .hf-links,
-  .hf-media {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--control-gap);
-  }
-  .hf-bar,
-  .hf-browse,
-  .hf-line {
-    justify-content: space-between;
-  }
-  .hf-bar > *,
-  .hf-line > * {
-    min-inline-size: 0;
-  }
-  .hf-pager {
-    justify-content: space-between;
-    flex-wrap: nowrap;
-    gap: 0;
-    font-size: var(--text-sm);
-  }
-  .hf-pager span {
-    min-inline-size: 5.75em;
-    text-align: center;
-  }
-  .hf-links .button[aria-pressed="true"] {
-    color: var(--accent);
-    background: var(--selected);
-    border-color: currentColor;
-  }
-  .hf-grid,
+  .hf-film,
+  .hf-pick,
+  .hf-habits,
+  .hf-stand,
+  .hf-below,
+  .hf-study,
+  .hf-training,
   .hf-stack,
-  .hf-task,
   .hf-lead,
   .hf-sample,
   .hf-reading,
-  .hf-progress {
+  .hf-progress,
+  .hf-finder {
     display: grid;
     min-inline-size: 0;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: var(--space-sm);
   }
-  .hf-grid,
-  .hf-stack {
-    gap: var(--space);
-    align-items: start;
+  .hf-line,
+  .hf-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+  }
+  .hf-line {
+    justify-content: space-between;
+  }
+  .hf-line > * {
+    min-inline-size: 0;
+  }
+  .hf-film {
+    --reel: clamp(188px, 26dvh, 380px);
+    gap: 0;
+  }
+  /* A drawn play is as tall as its width makes it: held to the film's height */
+  .hf-film .hone-reel--drill .hone-rink {
+    inline-size: 100%;
+    max-block-size: var(--reel);
+  }
+  @media (min-width: 48em) {
+    .hf-film {
+      --reel: clamp(188px, 100dvh - 610px, 380px);
+      --reel-least: 0px;
+    }
+  }
+  .hf-film .hone-drills__still {
+    display: block;
+    inline-size: 100%;
+  }
+  /* The clip and the way to the whole replay stand on black that ends on the slant */
+  .hf-step {
+    display: flex;
+    align-items: center;
+    gap: var(--control-gap);
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding: 2px var(--pad-r) calc(100cqi * var(--tan) * 0.6) var(--pad);
+    background: var(--black);
+    color: var(--white);
+    font-variant-numeric: tabular-nums;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan) * 0.6),
+      0 100%
+    );
+  }
+  .hf-clips {
+    display: flex;
+    align-items: center;
+    gap: var(--control-gap);
+  }
+  .hf-clips span {
+    min-inline-size: 6.5em;
+    text-align: center;
+  }
+  .hf-full {
+    margin-inline-start: auto;
+  }
+  .hf-pick {
+    --muted: var(--dim);
+    gap: var(--space-xs);
+  }
+  /* What was seen and what to do about it stand on the page's own ground */
+  .hf-below {
+    --muted: var(--dim);
+    gap: calc(var(--space) * 1.5);
+    padding: var(--space) var(--pad) calc(var(--pad) * 1.5);
+  }
+  .hf-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    inline-size: 100%;
+    min-block-size: 54px;
+    padding: 0;
+    border: 0;
+    border-block-start: 1px solid var(--rule);
+    background: none;
+    color: inherit;
+    font: 700 1rem / 1.2 var(--body);
+    text-align: start;
+    cursor: pointer;
+  }
+  .hf-row:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .hf-rows {
+    display: grid;
+  }
+  .hf-habits {
+    gap: 0;
+  }
+  .hf-habit {
+    position: relative;
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr) auto auto;
+    grid-template-areas: "still words fact dot";
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: 56px;
+    padding-block: 3px;
+    border-block-end: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .hf-habit:has(input:disabled) {
+    cursor: default;
+    opacity: 0.6;
+  }
+  .hf-habit input {
+    grid-area: dot;
+    appearance: none;
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 0;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    cursor: inherit;
+  }
+  .hf-habit input:checked {
+    border-width: 7px;
+  }
+  .hf-habit:has(input:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  .hf-still {
+    display: block;
+    grid-area: still;
+    inline-size: 92px;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+  }
+  .hf-still > * {
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hf-habit__words {
+    grid-area: words;
+    display: grid;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .hf-habit__words small,
+  .hf-meta,
+  .hf-history {
+    color: var(--dim, var(--muted));
+    font-size: var(--text-sm);
+  }
+  .hf-habit em {
+    grid-area: fact;
+    font: 850 1.25rem / 1 var(--heading);
+    font-style: normal;
+    font-stretch: 76%;
+    white-space: nowrap;
+  }
+  .hf-stand > .button {
+    inline-size: 100%;
+    min-block-size: 56px;
+    white-space: normal;
   }
   .hf-lead p {
     font-size: var(--text-lg);
   }
-  .hf-lead > .hf-line > div {
-    flex: 1 1 9rem;
-  }
-  .hf-lead .button {
-    padding-inline: var(--space-sm);
-  }
-  .hf-meta,
-  .hf-history {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .hf-count {
-    color: var(--accent);
     font-size: var(--text-lg);
     font-weight: var(--weight-strong);
     white-space: nowrap;
@@ -86,17 +205,15 @@
     gap: var(--space-xs);
   }
   .hf-sample,
-  :where(.hf-task) + .hf-task {
+  .hf-task,
+  .hf-progress {
     border-block-start: 1px solid var(--line);
     padding-block-start: var(--space);
   }
-  .hf-media {
-    margin-block-start: var(--space-xs);
-  }
   .hf-history > summary {
-    color: var(--accent);
     font-weight: var(--weight-strong);
     min-block-size: var(--control-height);
+    cursor: pointer;
   }
   .hf-history .hf-sample {
     color: var(--ink);
@@ -104,9 +221,10 @@
     padding-block: var(--space-sm);
   }
   .hf-task {
+    display: grid;
     grid-template-columns: min(31%, 8rem) minmax(0, 1fr);
     align-items: center;
-    column-gap: var(--space);
+    gap: var(--space-sm) var(--space);
   }
   .hf-task > svg {
     display: block;
@@ -114,13 +232,8 @@
     inline-size: 100%;
     border-radius: var(--radius);
   }
-  .hf-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--control-gap);
-  }
   .hf-actions > .button {
-    flex: 1 1 max-content;
+    flex: 1 1 100%;
     max-inline-size: 100%;
     white-space: normal;
   }
@@ -133,14 +246,8 @@
     display: block;
     margin-block-start: var(--space-xs);
   }
-  .hf-progress {
-    padding-inline: clamp(12px, 3.6dvw, 20px);
-  }
-  .hf-browser {
-    block-size: min(100%, 45rem);
-  }
-  .hf-browser .layer-body {
-    gap: var(--space-sm);
+  .hf-finder .hf-still {
+    inline-size: 72px;
   }
   .hf-filters {
     display: grid;
@@ -149,62 +256,76 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
     gap: var(--space-sm);
   }
-  .hf-filters > :first-child {
-    grid-column: 1 / -1;
-  }
-  .hf-browser .list-row {
-    padding-inline: var(--space-sm) 0;
-  }
-  .hf-browser .list-row:has([aria-current="true"]) {
-    color: var(--accent);
-    background: var(--selected);
-  }
-  @container practice (inline-size >= 45rem) {
-    .hf-grid {
+  @container (inline-size >= 45rem) {
+    .hf-pick {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: center;
+    }
+    .hf-habit {
+      grid-template-columns: 78px minmax(0, 1fr) auto auto;
+      min-block-size: 56px;
+    }
+    .hf-habits .hf-still {
+      inline-size: 78px;
+    }
+    .hf-below {
       grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
       gap: calc(var(--space) * 1.5);
     }
   }
-  @container practice (inline-size < 40rem) {
-    .hf-browse,
-    .hf-links {
-      flex: 1 1 100%;
+  @container (inline-size < 21rem) {
+    .hf-habit {
+      grid-template-columns: 64px minmax(0, 1fr) auto;
+      grid-template-areas: "still words dot" "still fact dot";
     }
-    .hf-browse > .button,
-    .hf-links > .button,
-    .hf-media > .button {
-      flex: 1 1 auto;
-      padding-inline: var(--space-sm);
+    .hf-habits .hf-still {
+      inline-size: 64px;
     }
   }
-  @container practice (inline-size < 21rem) {
-    .hf-browse:has(.hf-pager) .hf-extended {
-      display: none;
+  @media (prefers-reduced-motion: no-preference) {
+    .hf-habit {
+      animation: hf-in 260ms ease-out backwards;
     }
-    .hf-links > .button {
-      font-size: var(--text-sm);
+    .hf-habit:nth-child(2) {
+      animation-delay: 60ms;
     }
-  }
-  @container (inline-size < 22rem) {
-    .hf-task {
-      column-gap: var(--space-sm);
+    .hf-habit:nth-child(3) {
+      animation-delay: 120ms;
     }
-  }
-  @container (inline-size < 16rem) {
-    .hf-lead > .hf-line > .button {
-      flex: 1 1 100%;
+    .hf-habit:nth-child(n + 4) {
+      animation-delay: 180ms;
     }
-  }
-  @container (inline-size < 14rem) {
-    .hf-task {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hf-task > svg {
-      max-inline-size: 8rem;
-      justify-self: center;
-    }
-    .hf-pager {
-      margin-inline: auto;
+    .hf-habit input {
+      transition: border-width 140ms ease-out;
     }
   }
+  @keyframes hf-in {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+}
+
+@layer features {
+  /* The page takes the focus on arrival; the whole of it needs no ring. */
+  .hone-film-focus:focus-visible {
+    outline: 0;
+  }
+  /* In Hone+ what is chosen is its own teal, as on Reviews */
+  .hf-finder {
+    --on: var(--hone);
+    --accent: var(--hone);
+    --accent-tint: color-mix(in srgb, var(--hone) 18%, transparent);
+  }
+  .hf-finder .list-row:has([aria-current="true"]) {
+    background: var(--accent-tint);
+  }
+}
+
+/* Outside the layers: the bar on paint sets its thumb in a later layer. */
+.hf-finder .ui-slab {
+  --thumb-fill: var(--hone);
+  --thumb-ink: var(--black);
 }

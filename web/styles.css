@@ -2,6 +2,7 @@
 @import "./apps/native.css";
 @import "./settings/controls.css";
 @import "./settings/style.css";
+@import "./sharpening-off.css";
 @layer components {
   .button--discord {
     background: #5865f2;

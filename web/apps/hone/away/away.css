@@ -25,17 +25,24 @@
     justify-self: start;
     color: var(--accent);
   }
-  .hone-away .hp-heading .icon-button[aria-pressed] {
-    margin-inline: 0 calc(-1 * var(--space-sm));
-  }
-  .hone-away .hp-heading .icon-button[aria-pressed="true"],
-  .hone-away .ui-disclosure > summary,
-  .hone-away [role="timer"] {
-    color: var(--accent);
-  }
   .hone-away .hone-board {
     padding: 0;
     margin: 0;
     border: none;
+  }
+  /* Beside its controls the workout's paint reaches the foot of the page. */
+  @media (min-width: 68.75em) {
+    .old-page.old-page--own:has(
+      .hone-workout__open,
+      .hone-workout--done,
+      .hone-workout__deck--empty
+    ) {
+      padding-block-end: 0;
+    }
+  }
+  @container shell-main (min-width: 780px) {
+    .old-page.old-page--own:has(.hone-workout--routine) {
+      padding-block-end: 0;
+    }
   }
 }

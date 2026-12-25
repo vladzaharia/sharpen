@@ -8,12 +8,12 @@ import {
   Empty,
   Field,
   Group,
-  Sheet,
 } from "../../../packages/ui/src";
 import { Slab, type SlabOption } from "../../../packages/ui/src/slab";
 import { CALENDAR_ICE_NAMES } from "../../../src/copy";
 import { rinkGuideFor, scheduleRinkGuide } from "../../../src/core/rink-guides";
 import { useRinkBrowser } from "../../rinks/browse";
+import { Task } from "../../shell/side";
 import { menu } from "../device/phone";
 import { calendarDay, calendarWindow } from "./dates";
 import type { IceFinder, IceRole } from "./ice-finder";
@@ -141,7 +141,7 @@ export function CalendarFilter({
     });
   }
   return (
-    <Sheet
+    <Task
       title="Filter"
       fact={filterWords(filters, choices, teamId, finder && menu.ice)}
       paint="snow"
@@ -252,7 +252,7 @@ export function CalendarFilter({
           />
         )}
       </div>
-    </Sheet>
+    </Task>
   );
 }
 

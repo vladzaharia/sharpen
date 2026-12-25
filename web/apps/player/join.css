@@ -94,6 +94,15 @@
     flex: none;
     inline-size: 20px;
   }
+  .stride-join__asks > li > .button {
+    flex: none;
+    min-inline-size: 122px;
+  }
+  .stride-join__asks > li > .stride-join__back {
+    background: none;
+    box-shadow: inset 0 0 0 2px currentColor;
+    color: inherit;
+  }
   .stride-join__asks > li > .button:disabled {
     background: none;
     box-shadow: inset 0 0 0 1.5px

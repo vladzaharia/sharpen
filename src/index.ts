@@ -132,6 +132,7 @@ import {
   ownerOf,
   publicUrl,
 } from "./hosts";
+import { joinRequestRoute } from "./join-request-routes";
 import { agendaRoute } from "./mobile/route";
 import { InputError } from "./model";
 import { selectNapkin } from "./napkin-preview";
@@ -764,6 +765,8 @@ async function route(
   if (agenda) return agenda;
   const playerResponse = await playerRoute(request, env);
   if (playerResponse) return playerResponse;
+  const joinResponse = await joinRequestRoute(request, env);
+  if (joinResponse) return joinResponse;
   const playerActionResponse = await playerActionRoute(request, env);
   if (playerActionResponse) return playerActionResponse;
   const benchResponse = await gamedayBenchRoute(request, env);

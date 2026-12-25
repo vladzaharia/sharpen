@@ -2262,6 +2262,21 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    name: "team-0085-join-requests",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS join_requests (
+          id TEXT PRIMARY KEY, person_id TEXT NOT NULL, team_id TEXT NOT NULL,
+          asked_at INTEGER NOT NULL,
+          state TEXT NOT NULL DEFAULT 'asked' CHECK (state IN ('asked','taken-back','accepted','not-accepted','run-out','on-team')),
+          answered_by TEXT, answered_at INTEGER, version INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE INDEX IF NOT EXISTS join_requests_person ON join_requests (person_id, asked_at);
+        CREATE INDEX IF NOT EXISTS join_requests_state ON join_requests (state);
+      `);
+    },
+  },
+  {
     // Every message sent to one person that is edited later, by what it is about: `night` (which replaces the game-day DM
     // records) and `answer` (games to answer, one row for each game of the one message). `place` is what a `night` row
     // shows, or the answer an `answer` row was last drawn with; `asked` is the answer a game had when it was asked about.

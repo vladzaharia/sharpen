@@ -5,6 +5,7 @@ import { type ReactNode, useMemo } from "react";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { RULEBOOK } from "../../../src/copy";
 import { RulebookPage } from "../../parts/rulebook/page";
+import { useTop } from "../../shell/stage";
 import { useRuleLink } from "../../team/rule-link";
 import { useWorkspace } from "../../workspace";
 import { useRulebookBack } from "../rulebook-link";
@@ -13,6 +14,7 @@ import { PlayerPage } from "./app";
 
 function Frame({ paint, children }: { paint: Paint; children: ReactNode }) {
   const back = useRulebookBack(true);
+  useTop(paint);
   return (
     <PlayerPage
       title={RULEBOOK}

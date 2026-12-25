@@ -45,7 +45,10 @@ const SIDES = {
   },
   "add game": async (p) => {
     await p.getByRole("button", { name: "Add game" }).click();
-    await p.getByRole("dialog", { name: "Add game" }).waitFor();
+    await p
+      .getByRole("dialog", { name: "Add game" })
+      .or(p.getByRole("region", { name: "Add game" }))
+      .waitFor();
   },
   account: openAccount,
 };
