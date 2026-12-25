@@ -617,7 +617,7 @@ function Directory({
                     key="problems"
                     server={server}
                     csrf={csrf}
-                    first={server.id === lead}
+                    first={!opened && server.id === lead}
                   />,
                   summary?.teams ?? "",
                   summary?.sessions ?? "",
