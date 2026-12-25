@@ -8,6 +8,7 @@ import {
 import {
   Block,
   type BlockProps,
+  Button,
   Poster,
   Stack,
 } from "../../../../packages/ui/src";
@@ -17,6 +18,9 @@ import { Failure } from "../../../ui";
 
 /** What stands under the desk where there is no room at its side. */
 export const Under = createContext<BlockProps | undefined>(undefined);
+
+/** Opens what stands under the desk. */
+const Below = createContext<(() => void) | undefined>(undefined);
 
 /** The desk: one job open, the rest one line each. */
 export function DeskStack({
@@ -54,11 +58,13 @@ export function DeskStack({
     return () => setLit?.(null);
   }, [quiet, setLit]);
   return (
-    <Stack label="Game film" open={open} onOpen={press} shuts>
-      {all.map((block) => (
-        <Block key={block.id} {...block} />
-      ))}
-    </Stack>
+    <Below value={under && (() => press(under.id))}>
+      <Stack label="Game film" open={open} onOpen={press} shuts>
+        {all.map((block) => (
+          <Block key={block.id} {...block} />
+        ))}
+      </Stack>
+    </Below>
   );
 }
 
@@ -94,9 +100,15 @@ export function Trouble({
   error: Error | string;
   action?: ReactNode;
 }) {
+  const below = useContext(Below);
+  const said = typeof error === "string" ? error : error.message;
+  // Beside the desk the history is in sight already.
+  const history = below && /analysis history/i.test(said) && (
+    <Button onClick={below}>Analysis history</Button>
+  );
   return (
     <div className="hv-trouble">
-      <Failure error={error} action={action} />
+      <Failure error={error} action={history || action} />
     </div>
   );
 }
