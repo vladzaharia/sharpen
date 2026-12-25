@@ -57,6 +57,7 @@ import { opportunityFor } from "../learning";
 import { PlayerSpacing } from "../observations";
 import { coachingSetup, drillFor } from "../training-choice";
 import { MINE } from "./band";
+import { Cues, SendClip } from "./clip-send";
 import { Control } from "./control";
 import { Drill, Examples, Findings, FindingTitle } from "./findings";
 import { GameCues } from "./focus";
@@ -445,6 +446,33 @@ export function PlayerReview({
       </Quiet>
     </>
   );
+  /** Above the clips: a Captain's way to send one, or what was sent to the reader. */
+  const lead = (focus?: Finding, of?: string) =>
+    staff ? (
+      id &&
+      self && (
+        <SendClip
+          surface={surface}
+          subject={subject}
+          player={id}
+          name={self.name}
+          focus={
+            of && focus
+              ? { ...focus, games: focus.games.filter((g) => g.id === of) }
+              : focus
+          }
+        />
+      )
+    ) : (
+      <Cues
+        surface={surface}
+        findings={all}
+        game={of}
+        watch={(cue) =>
+          frame.watch(cue.habit as Finding["key"], cue.game, cue.clip)
+        }
+      />
+    );
   const present = (rows: (Also | null | undefined | false)[]) =>
     rows.filter((row): row is Also => !!row);
 
@@ -498,6 +526,7 @@ export function PlayerReview({
           empty={["No clear", "observations"]}
           act={act}
           also={also}
+          lead={lead}
         />
       </>
     );
@@ -733,6 +762,7 @@ export function PlayerReview({
       <PersonalStyles />
       <ReviewFrame
         {...frame}
+        lead={(focus) => lead(focus, date.id)}
         fact={clubDay(date.at)}
         findings={reads}
         empty={["No clear", "observations"]}

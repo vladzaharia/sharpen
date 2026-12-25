@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
 import { initBudget } from "./coaching/budget";
+import { initClipSends } from "./coaching/clip-sends";
 import { initPractice } from "./coaching/practice";
 import {
   chartNumber,
@@ -2335,4 +2336,8 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   { name: "team-0089-night-goals", run: nightGoalsSchema },
+  {
+    name: "team-0091-clip-sends",
+    run: initClipSends,
+  },
 ];

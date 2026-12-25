@@ -2921,6 +2921,8 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
+      // A sent clip queues a message.
+      if (body?.action === "clip-send") await this.schedule();
       if (!body && game && result.plus && "practice" in result) {
         const action = eventAction(this.ctx.storage.sql, who, this.env, game);
         if (action) result.eventAction = action;
@@ -7014,6 +7016,7 @@ export class Workshop extends DurableObject<Env> {
           (drawnLate ||
             notice.id.startsWith("sub:") ||
             notice.id.startsWith("ca:") ||
+            notice.id.startsWith("clip:") ||
             notice.id.includes(":answered:") ||
             notice.id.includes(":moved:") ||
             notice.id.includes(":cancelled:") ||

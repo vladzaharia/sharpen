@@ -88,6 +88,8 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
   guide: "rink",
   session: "blade",
   askhollow: "request",
+  openclip: "film",
+  report: false,
 };
 /** The presses whose emoji their custom id does not tell, or that carry none:
  * "Open the game" says neither word of the manage emoji, and the question before a drop is words alone. */
@@ -243,6 +245,8 @@ export const ACTIONS = {
   timer: ["Session timer", "plain"],
   openplan: ["Open plan", "plain"],
   openapp: ["Open in app", "plain"],
+  openclip: ["Open clip", "plain"],
+  report: ["Report", "plain"],
   person: ["Player", "plain"],
   logmore: ["Log a drill", "main"],
   routine: ["Save as a routine", "plain"],

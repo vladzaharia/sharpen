@@ -1,8 +1,8 @@
 import {
   ChevronDown,
+  ClipboardList,
   Film,
   Layers,
-  ListChecks,
   type LucideIcon,
   Play,
   Upload,
@@ -43,7 +43,7 @@ import { Slats } from "./slats";
 import { Beside, firstDrills, type Unit, Units } from "./units";
 
 const HEAD: Head = { id: MINE.id, title: "Player coaching" };
-/** Drills that stand beside the players. */
+/** Shared drills that stand beside the players. */
 const DRILLS = 3;
 
 type Row = {
@@ -104,32 +104,24 @@ function bench(data: Surface["data"], game?: string) {
   };
 }
 
-/** The drills most of them share, or else the first one of each. */
-function together(rows: Row[]): { shared: boolean; units: Unit[] } {
+/** The drills that are the main drill of two or more of them. */
+function together(rows: Row[]): Unit[] {
   const units = new Map<string, Unit>();
-  const add = (row: Row, read: Finding) => {
+  for (const row of rows) {
+    const [read] = row.reads;
+    if (!read) continue;
     const goalie = counter(read.key, { kind: "player", id: row.id });
     const drill = drillFor(read.key, !!goalie);
-    if (!drill) return;
+    if (!drill) continue;
     const key = `${drill.i}-${drill.detail}`;
     const unit = units.get(key) ?? { drill, who: [] };
-    if (!unit.who.some((p) => p.id === row.id)) unit.who.push(row);
+    unit.who.push(row);
     units.set(key, unit);
-  };
-  const [only] = rows;
-  if (rows.length === 1 && only) {
-    for (const read of only.reads) add(only, read);
-    // One player's page still has a row of drills beside it.
-    for (const unit of firstDrills()) {
-      const key = `${unit.drill.i}-${unit.drill.detail}`;
-      if (!units.has(key)) units.set(key, unit);
-    }
-  } else for (const row of rows) if (row.reads[0]) add(row, row.reads[0]);
-  const all = [...units.values()].sort((a, b) => b.who.length - a.who.length);
-  const shared = all.filter((u) => u.who.length > 1);
-  return shared.length
-    ? { shared: true, units: shared.slice(0, DRILLS) }
-    : { shared: false, units: all.slice(0, DRILLS) };
+  }
+  return [...units.values()]
+    .filter((u) => u.who.length > 1)
+    .sort((a, b) => b.who.length - a.who.length)
+    .slice(0, DRILLS);
 }
 
 export function Range({
@@ -322,7 +314,7 @@ export function Players({
       />
     );
   const me = data.practice.self?.id;
-  const { shared, units } = together(rows);
+  const shared = together(rows);
   const well = rows.every((p) => !p.reads[0] || !isRisk(p.reads[0].key));
   return (
     <div className="hone-frame hone-bench" style={iceStyle}>
@@ -372,26 +364,20 @@ export function Players({
         </ul>
       </Band>
       <Beside of={HEAD}>
-        <Units
-          title={shared ? "Work on it together" : "Drills"}
-          units={
-            units.length
-              ? units.map((u) => (rows.length > 1 ? u : { ...u, who: [] }))
-              : firstDrills()
-          }
-          practice={practice}
-        >
-          {visit && (
-            <Button
-              variant="quiet"
-              className="hone-bench__units-plan"
-              onClick={() => visit({ page: "plan" })}
-            >
-              <ListChecks size={20} aria-hidden />
-              Group plan
-            </Button>
-          )}
-        </Units>
+        {shared.length > 0 && (
+          <Units title="Work on it together" units={shared} practice={practice}>
+            {visit && (
+              <Button
+                variant="quiet"
+                className="hone-bench__units-plan"
+                onClick={() => visit({ page: "plan" })}
+              >
+                <ClipboardList size={20} aria-hidden />
+                Practice plan
+              </Button>
+            )}
+          </Units>
+        )}
       </Beside>
     </div>
   );

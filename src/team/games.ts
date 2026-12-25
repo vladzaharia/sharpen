@@ -795,6 +795,7 @@ const GAME_DEPENDENTS = [
   "discipline_events",
   "penalties",
   "person_messages",
+  "clip_sends",
   "game_rink_events",
   "game_duties",
 ];

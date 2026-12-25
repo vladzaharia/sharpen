@@ -378,6 +378,8 @@ function Workspace({ guild, team, staff, name, color, logo }: Props) {
         navigate({ page, detail, fromReview })
       }
       dispute={write}
+      tell={write}
+      guild={data.guildId}
     />
   );
   const club =

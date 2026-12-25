@@ -8,6 +8,7 @@ import {
   dispatchAlerts,
 } from "./alerts";
 import { autoPublish, autoPublishWakes } from "./auto-publish";
+import { clipNoticeReady } from "./coaching/clip-sends";
 import { deliverReserved, reservedWake } from "./coaching/jobs";
 import { scoutResponse } from "./coaching/scout";
 import {
@@ -242,17 +243,19 @@ export const teamModule: Module = {
   noticeReady: (core, noticeId) =>
     noticeId.startsWith("final:")
       ? finalReady(core, noticeId)
-      : noticeId.startsWith("ca:")
-        ? alertNoticeReady(core, noticeId)
-        : noticeId.startsWith("sub:")
-          ? subNoticeReady(core, noticeId)
-          : noticeId.startsWith(askEditPrefix)
-            ? askEditReady(core, noticeId)
-            : noticeId.startsWith(captainPrefix)
-              ? captainReady(core, noticeId)
-              : isDisciplineNotice(noticeId)
-                ? disciplineNoticeReady(core, noticeId)
-                : noticeReady(core, noticeId),
+      : noticeId.startsWith("clip:")
+        ? clipNoticeReady(core.storage.sql, noticeId)
+        : noticeId.startsWith("ca:")
+          ? alertNoticeReady(core, noticeId)
+          : noticeId.startsWith("sub:")
+            ? subNoticeReady(core, noticeId)
+            : noticeId.startsWith(askEditPrefix)
+              ? askEditReady(core, noticeId)
+              : noticeId.startsWith(captainPrefix)
+                ? captainReady(core, noticeId)
+                : isDisciplineNotice(noticeId)
+                  ? disciplineNoticeReady(core, noticeId)
+                  : noticeReady(core, noticeId),
   noticeDone: (core, noticeId) => {
     movedManyDone(core, noticeId);
     answeredForDone(core, noticeId);
