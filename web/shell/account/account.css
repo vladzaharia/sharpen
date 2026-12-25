@@ -37,7 +37,8 @@
     min-width: 44px;
     min-height: 44px;
     border: 0;
-    background: none;
+    /* A long rack scrolls under it. */
+    background: var(--paint);
     color: inherit;
   }
   .shell-account > .layer-heading svg {
@@ -228,19 +229,6 @@
     flex: none;
     place-items: center;
     width: 28px;
-  }
-  .shell-account__letter {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 30px;
-    padding-bottom: 5px;
-    clip-path: polygon(0 0, 100% 0, 100% 66%, 50% 100%, 0 66%);
-    background: var(--frost);
-    color: var(--ground);
-    font-size: 18px;
-    font-weight: 900;
-    text-transform: uppercase;
   }
 
   /* From a tablet up it hangs from the top corner, as tall as its content. What is taller
