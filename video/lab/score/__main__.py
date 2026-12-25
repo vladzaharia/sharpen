@@ -43,6 +43,9 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add")
     add.add_argument("--part", choices=tuple(PARTS), required=True)
+    learned = add.add_mutually_exclusive_group(required=True)
+    learned.add_argument("--trained", metavar="SET", action="append")
+    learned.add_argument("--untrained", action="store_true")
     add.add_argument("name")
     add.add_argument("answers", type=Path)
     test = commands.add_parser("compare")
@@ -53,11 +56,11 @@ def main() -> None:
     commands.add_parser("try")
     given = parser.parse_args()
     if given.command == "try":
-        for gain, wrong, few, many in made.CASES:
+        for gain, wrong, uneven, few, many in made.CASES:
             for each, design in ((1, few), (4, many)):
-                share = made.let_through(each, gain, wrong)
+                share = made.let_through(each, gain, wrong, uneven=uneven)
                 print(
-                    f"{gain:+.0%}, {wrong:.0%} wrong, {each * made.MOMENTS} numbers: {share:.0%} let through, design {design}"
+                    f"{gain:+.0%}, {wrong:.0%} wrong, {uneven:.0%} from game to game, {each * made.MOMENTS} numbers: {share:.0%} let through, design {design}"
                 )
         return
     store = Store(given.folder)
@@ -70,7 +73,7 @@ def main() -> None:
         said = json.loads(given.answers.read_bytes())
         if not isinstance(said, dict):
             raise Refused("answers")
-        store.add_version(given.name, given.part, said)
+        store.add_version(given.name, given.part, said, given.trained or ())
         print(f"{given.name}: {len(said)} answers")
     except (Refused, OSError, ValueError) as error:
         sys.exit(f"Refused: {error}")

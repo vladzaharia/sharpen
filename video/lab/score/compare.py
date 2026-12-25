@@ -15,7 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from label import tasks
-from label.store import Store
+from label.store import USES, Store
 from label.tasks import Record, Refused
 
 # What each part must answer. The first task is its main score.
@@ -30,9 +30,11 @@ WRONG_MORE = 3 / 120
 COVERAGE_DROP = 2.0
 LINE_SMALL, LINE_LARGE = 40, 150
 LINE_BLOCKS_SMALL, LINE_BLOCKS_LARGE, LINE_ASKS, DOTS_BLOCK = 15.0, 5.0, 5.0, 2.0
-USES = 10
+# A 10-point gain wins 78% of the time at 120. Fewer say nothing either way.
+SMALLEST = 120
 WINDOW = 5
 ONLY_REPORTED = "class-archive"
+OWN = "division-10"
 UNSEEN = ("unseen-teams", "unseen-rink")
 KEEP, OWNER, READY, SCORES = (
     "keep the old one",
@@ -51,7 +53,7 @@ Counts = NDArray[np.int64]
 class Tally:
     """One row an item, `right`, `wrong` and `covered` with a column for old and one for new."""
 
-    moment: Counts
+    game: Counts
     of: Counts  # How many answers can be right: people for dots, windows for follows.
     right: Counts
     wrong: Counts
@@ -74,15 +76,15 @@ class Tally:
 
 
 @cache
-def _signs(moments: int) -> NDArray[np.float32]:
-    rng = np.random.default_rng(20_000 + moments)
-    return rng.choice(np.array([-1, 1], np.float32), (SWAPS, moments))
+def _signs(games: int) -> NDArray[np.float32]:
+    rng = np.random.default_rng(20_000 + games)
+    return rng.choice(np.array([-1, 1], np.float32), (SWAPS, games))
 
 
 def chance(tally: Tally) -> float:
-    """How often swapping old and new by whole moments does at least as well as the new one did."""
+    """How often swapping old and new by whole games does at least as well as the new one did."""
     better = tally.right[:, 1] - tally.right[:, 0]
-    _, place = np.unique(tally.moment, return_inverse=True)
+    _, place = np.unique(tally.game, return_inverse=True)
     each = np.bincount(place, weights=better).astype(np.float32)
     return float((_signs(len(each)) @ each >= each.sum() - 1e-3).mean())
 
@@ -145,13 +147,24 @@ def decide(part: str, role: str, tallies: dict[str, Tally]) -> Record:
         good.append("a tie on follow, and clearly more people found with no more false ones")
     else:
         against.append(f"{main} is not better by more than chance")
-    old_wrong, new_wrong = tally.wrong.sum(0)
-    if new_wrong - old_wrong > WRONG_MORE * tally.of.sum() + _CLOSE:
-        against.append(f"wrong answers went from {old_wrong} to {new_wrong}")
-    cover_old, cover_new = tally.percent(tally.covered)
-    if cover_old - cover_new > COVERAGE_DROP + _CLOSE:
-        against.append(f"coverage fell from {cover_old:.1f} to {cover_new:.1f}")
-    for task in (main, *(t for t in others if t == tasks.DOTS and t in scores)):
+    # A finder that follows better may still see people who are not there, so dots limit it too.
+    for task in (main, *(t for t in others if t == tasks.DOTS)):
+        if task not in tallies:
+            against.append(f"no {task} to check it on")
+            continue
+        tally = tallies[task]
+        count, least = int((tally.of > 0).sum()), SMALLEST if task == main else LINE_SMALL
+        if count < least:
+            against.append(f"{task}: {count} to go on, {least} needed")
+        old_wrong, new_wrong = tally.wrong.sum(0)
+        if new_wrong - old_wrong > WRONG_MORE * tally.of.sum() + _CLOSE:
+            against.append(f"{task}: wrong answers went from {old_wrong} to {new_wrong}")
+        cover_old, cover_new = tally.percent(tally.covered)
+        if cover_old - cover_new > COVERAGE_DROP + _CLOSE:
+            against.append(f"{task}: coverage fell from {cover_old:.1f} to {cover_new:.1f}")
+        own = tally.size(tally.lines[OWN]) if OWN in tally.lines else 0
+        if own < LINE_SMALL:
+            against.append(f"{task}, {OWN}: {own} to go on, {LINE_SMALL} needed")
         for line in scores[task]["lines"]:
             text = f"{task}, {line['line']}: {line['old']} to {line['new']} on {line['size']}"
             if line["says"] == "blocks":
@@ -171,7 +184,7 @@ def decide(part: str, role: str, tallies: dict[str, Tally]) -> Record:
 
 def _tied(tally: Tally) -> bool:
     """Not clearly worse either."""
-    turned = Tally(tally.moment, tally.of, tally.right[:, ::-1], tally.wrong, tally.covered, {})
+    turned = Tally(tally.game, tally.of, tally.right[:, ::-1], tally.wrong, tally.covered, {})
     return not _wins(turned)
 
 
@@ -212,6 +225,8 @@ def _number(item: Record, said: object) -> tuple[int, int, int, int]:
 def _dots(item: Record, said: object) -> tuple[int, int, int, int]:
     boxes = [_box(b) for b in _list(tasks.exact(said, {"boxes"})["boxes"], _MOST_BOXES)]
     dots = item["truth"]["dots"]
+    if dots is None:
+        return 0, 0, 0, 0
     people = [d["at"] for d in dots if d["who"] != "referee"]
     referees = [d["at"] for d in dots if d["who"] == "referee"]
     held = tasks.pairs(len(people), len(boxes), lambda i, j: _holds(boxes[j], people[i]))
@@ -314,7 +329,6 @@ def _notes(task: str, items: list[Record], both: list[dict[str, Any]]) -> Record
 
 def tally(task: str, items: list[Record], old: dict[str, Any], new: dict[str, Any]) -> Tally:
     rows = np.array([[_SCORES[task](i, v[i["id"]]) for v in (old, new)] for i in items], np.int64)
-    moments = {m: n for n, m in enumerate(sorted({i["moment"] for i in items}))}
     lines = {
         name: np.array([name in i["lines"] for i in items])
         for name in {name for i in items for name in i["lines"]}
@@ -322,7 +336,7 @@ def tally(task: str, items: list[Record], old: dict[str, Any], new: dict[str, An
     if task == tasks.NUMBER:
         lines["single-digits"] = np.array([len(i["truth"]["number"] or "") == 1 for i in items])
     return Tally(
-        moment=np.array([moments[i["moment"]] for i in items]),
+        game=np.array([i["game"] for i in items]),
         of=rows[:, 0, 3],
         right=rows[:, :, 0],
         wrong=rows[:, :, 1],
@@ -343,16 +357,24 @@ def compare(store: Store, set_id: str, old: str, new: str) -> Record:
     if part != new_part or part not in PARTS:
         raise Refused("the versions do different jobs")
     if role == "final" and store.uses(set_id, part) >= USES:
-        raise Refused("this set is used up for this part")
+        raise Refused("the games of this set are used up for this part")
+    games = store.games({i["film"] for i in manifest["items"]})
     tallies = {}
     for task in PARTS[part]:
-        items = [i for i in manifest["items"] if i["task"] == task]
+        items = [{**i, "game": games[i["film"]]} for i in manifest["items"] if i["task"] == task]
         for name, said in ((old, old_said), (new, new_said)):
             missing = sum(i["id"] not in said for i in items)
             if missing:
                 raise Refused(f"{name} has not answered {missing} of {task}")
         if items:
             tallies[task] = tally(task, items, old_said, new_said)
-    result = {"role": role, "old": old, "new": new, **decide(part, role, tallies)}
+    trained = {name: store.trained(name) for name in (old, new)}
+    result = {
+        "role": role,
+        "old": old,
+        "new": new,
+        "trained": trained,
+        **decide(part, role, tallies),
+    }
     store.add_comparison(set_id, part, old, new, result)
     return result

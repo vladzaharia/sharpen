@@ -11,20 +11,21 @@ from typing import Any
 import numpy as np
 
 from label import sample, tasks
-from label.store import Store
+from label.store import USES, Store
 from label.tasks import Record, Refused
 from score import made
-from score.compare import KEEP, OWNER, READY, SCORES, USES, Tally, compare, decide, tally
+from score.compare import KEEP, OWNER, READY, SCORES, Tally, chance, compare, decide, tally
 
 
 def numbers(
     old: Any, new: Any, wrong: tuple[int, int] = (0, 0), each: int = 4, **lines: Any
 ) -> Tally:
-    """One row a number, right or not, in moments of `each`."""
+    """One row a number, right or not, in games of `each`. All Division 10 unless said."""
     right = np.stack([old, new], 1).astype(np.int64)
     n = len(right)
     bad = np.zeros((n, 2), np.int64)
     bad[: wrong[0], 0] = bad[: wrong[1], 1] = 1
+    lines.setdefault("division_10", np.ones(n, bool))
     known = {name.replace("_", "-"): np.asarray(rows) for name, rows in lines.items()}
     return Tally(
         np.arange(n) // each, np.ones(n, np.int64), right, bad, np.ones((n, 2), np.int64), known
@@ -70,7 +71,7 @@ class RuleTest(unittest.TestCase):
 
     def test_each_line_has_the_limit_of_its_size(self) -> None:
         for size, lost, decision in (
-            (39, 39, READY),
+            (39, 0, KEEP),
             (40, 1, READY),
             (40, 2, OWNER),
             (40, 6, OWNER),
@@ -87,6 +88,48 @@ class RuleTest(unittest.TestCase):
                 self.assertEqual(ruled(numbers(old, new, division_10=line))["decision"], decision)
                 archive = ruled(numbers(old, new, class_archive=line))
                 self.assertEqual(archive["decision"], READY)
+
+    def test_too_few_numbers_decide_nothing(self) -> None:
+        for n, decision in ((5, KEEP), (119, KEEP), (120, READY)):
+            got = ruled(numbers(upto(0, n), upto(n, n), each=1))
+            self.assertEqual((n, got["decision"]), (n, decision))
+
+    def test_division_10_must_be_measured(self) -> None:
+        for size, decision in ((0, KEEP), (39, KEEP), (40, READY)):
+            got = ruled(numbers(upto(240, 480), upto(300, 480), division_10=upto(size, 480)))
+            self.assertEqual((size, got["decision"]), (size, decision))
+        missing = numbers(upto(240, 480), upto(300, 480))
+        missing.lines.clear()
+        self.assertEqual(ruled(missing)["decision"], KEEP)
+
+    def test_a_gain_in_a_few_games_is_no_win(self) -> None:
+        """Each game gains or loses as a whole: 14 up, 10 down. By moment it looks certain."""
+        up = np.repeat(np.arange(24) < 14, 20)
+        made_up = numbers(~up, up, each=4)
+        self.assertLess(chance(made_up), 0.05)
+        by_game = numbers(~up, up, each=20)
+        self.assertGreater(chance(by_game), 0.2)
+        self.assertEqual(ruled(by_game)["decision"], KEEP)
+
+    def test_a_finder_is_held_to_its_dots(self) -> None:
+        follow = numbers(upto(100, 240), upto(200, 240))
+
+        def said(dots: Tally | None) -> str:
+            both = {tasks.FOLLOW: follow} | ({} if dots is None else {tasks.DOTS: dots})
+            return str(decide("finder", "final", both)["decision"])
+
+        def dots(n: int = 480) -> Tally:
+            return numbers(upto(n, n), upto(n, n))
+
+        self.assertEqual(said(dots()), READY)
+        self.assertEqual(said(None), KEEP)
+        self.assertEqual(said(dots(39)), KEEP)
+        nobody = dots()
+        nobody.of[:] = nobody.right[:] = nobody.covered[:] = 0
+        self.assertEqual(said(nobody), KEEP)
+        false = dots()
+        false.wrong[0, 1] = 1000
+        self.assertEqual(said(false), KEEP)
 
     def test_only_a_final_set_decides(self) -> None:
         got = ruled(numbers(upto(0, 480), upto(480, 480)), "tuning")
@@ -120,10 +163,11 @@ class RuleTest(unittest.TestCase):
             with self.subTest(each=each, gain=gain, wrong=wrong):
                 share = made.let_through(each, gain, wrong, tries=200)
                 self.assertTrue(low <= share <= high, share)
+        self.assertLessEqual(made.let_through(4, 0.0, 0.04, tries=400, uneven=0.1), 0.07)
 
 
 def item(task: str, truth: Record, **ask: Any) -> Record:
-    return {"id": "i", "moment": "m", "task": task, "lines": [], "truth": truth, "ask": ask}
+    return {"id": "i", "game": 0, "task": task, "lines": [], "truth": truth, "ask": ask}
 
 
 def row(task: str, one: Record, said: Record) -> tuple[int, int, int, int]:
@@ -152,6 +196,8 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(row(tasks.DOTS, one, {"boxes": [big]}), (1, 0, 1, 2))
         self.assertEqual(row(tasks.DOTS, one, {"boxes": [big, big, referee]}), (2, 0, 2, 2))
         self.assertEqual(row(tasks.DOTS, one, {"boxes": [big, big, big, empty]}), (2, 2, 2, 2))
+        unclear = item(tasks.DOTS, {"dots": None})
+        self.assertEqual(row(tasks.DOTS, unclear, {"boxes": [big]}), (0, 0, 0, 0))
 
     def test_follow_counts_a_track_that_moves_to_somebody_else(self) -> None:
         one = item(tasks.FOLLOW, {"points": [[50, 50]] * 20}, start=[50, 50])
@@ -191,7 +237,7 @@ class StoreTest(unittest.TestCase):
     def setUp(self) -> None:
         place = tempfile.TemporaryDirectory()
         self.addCleanup(place.cleanup)
-        self.store = Store(Path(place.name) / "lab")
+        self.store = Store(Path(place.name) / "lab", lambda folder, new: True)
         self.addCleanup(self.store.close)
         self.truth = sample.sample(self.store, (320, 134), 1)
         for one, value in self.truth.items():
@@ -204,7 +250,7 @@ class StoreTest(unittest.TestCase):
             for one, value in self.truth.items()
             if set(value) == {"number", "color"}
         }
-        self.store.add_version(name, "numbers", said)
+        self.store.add_version(name, "numbers", said, ())
 
     def test_a_broken_version_is_caught_and_the_set_wears_out(self) -> None:
         self.version("good")
@@ -214,19 +260,22 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(compare(self.store, self.set_id, "good", "twin")["decision"], KEEP)
         broken = compare(self.store, self.set_id, "good", "broken")
         self.assertEqual(broken["decision"], KEEP)
-        self.assertTrue(any(r.startswith("wrong answers") for r in broken["reasons"]))
+        self.assertTrue(any("wrong answers" in r for r in broken["reasons"]))
         silent = compare(self.store, self.set_id, "good", "silent")
-        self.assertTrue(any(r.startswith("coverage") for r in silent["reasons"]))
+        self.assertTrue(any("coverage" in r for r in silent["reasons"]))
         for _ in range(USES - 3):
             compare(self.store, self.set_id, "good", "twin")
         with self.assertRaises(Refused):
             compare(self.store, self.set_id, "good", "twin")
+        again = self.store.freeze("final", ["drawn-2", "drawn-1"])["id"]
+        with self.assertRaises(Refused):
+            compare(self.store, again, "good", "twin")
 
     def test_every_item_must_be_answered_by_the_same_kind_of_version(self) -> None:
         self.version("good")
         first = next(i for i, v in self.truth.items() if set(v) == {"number", "color"})
-        self.store.add_version("part", "numbers", {first: self.truth[first]})
-        self.store.add_version("other", "joiner", {first: self.truth[first]})
+        self.store.add_version("part", "numbers", {first: self.truth[first]}, ())
+        self.store.add_version("other", "joiner", {first: self.truth[first]}, ())
         for name in ("part", "other", "nobody"):
             with self.assertRaises(Refused):
                 compare(self.store, self.set_id, "good", name)
