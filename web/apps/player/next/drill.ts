@@ -1,5 +1,7 @@
 import { development } from "../../../../src/team/coaching/development";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
+import { stepCard } from "../../../../src/team/coaching/step-card";
+import type { Position } from "../../../../src/training/platform";
 import { groupLabel, previewDrill } from "../../../../src/training/practice";
 import type { HubData } from "../../hone/data";
 import { DrillPreview } from "../../hone/lesson/preview";
@@ -15,12 +17,9 @@ export function leadDrill(data: HubData, goalie: boolean) {
   const selection = choices(data, false, position);
   const planned = !!practice.plan?.drills.length;
   // Before there is film, somebody's own goal says what comes first.
-  const step =
-    !planned && !selection.paired && !data.scrimmages?.sessions.length
-      ? development(practice, position)?.step
-      : undefined;
-  const x = step && previewDrill(step.i, step);
-  const lead = step && x ? { i: step.i, x } : selection.lead;
+  const own =
+    !planned && !selection.paired && !data.scrimmages?.sessions.length;
+  const lead = (own && firstOf(data, position)) || selection.lead;
   return (
     lead && {
       ...lead,
@@ -31,5 +30,15 @@ export function leadDrill(data: HubData, goalie: boolean) {
       Picture: DrillPreview,
     }
   );
+}
+
+function firstOf(data: HubData, position: Position) {
+  if (data.plus && data.hone) {
+    const card = stepCard(data, position);
+    return card && { i: card.drill.i, x: card.x };
+  }
+  const step = development(data.practice, position)?.step;
+  const x = step && previewDrill(step.i, step);
+  return x && { i: step.i, x };
 }
 export type LeadDrill = NonNullable<ReturnType<typeof leadDrill>>;

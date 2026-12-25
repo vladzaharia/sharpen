@@ -29,6 +29,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useSearch: () => ({}),
   Link: () => null,
 }));
+vi.mock("./privacy-ways", () => ({ PrivacyFoot: () => null }));
 vi.mock("./hub/home.css?url", () => ({ default: "/home.css" }));
 vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("./film/gap.css?url", () => ({ default: "/gap.css" }));
@@ -49,6 +50,7 @@ vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("../../shell/side.css?url", () => ({ default: "/side.css" }));
+vi.mock("./learn/step.css?url", () => ({ default: "/step.css" }));
 vi.mock("./learn/clips.css?url", () => ({ default: "/clips.css" }));
 vi.mock("./review/frame.css?url", () => ({ default: "/frame.css" }));
 
@@ -257,7 +259,8 @@ describe("Training home", () => {
       kind: "scout",
       id: game.opponent,
     });
-    expect(render(data)).toContain("Examples");
+    expect(render(data)).toContain("Next step");
+    expect(render(data, true)).not.toContain("Next step");
     expect(render(data, true)).not.toContain("On-time entries");
     const team = { ...data, evidence: { ...data.evidence, personal: [] } };
     expect(choices(team, false)).toMatchObject({
@@ -346,9 +349,10 @@ describe("Training home", () => {
     expect(selected.paired).toBe(false);
     expect(selected.lead?.x.title).toBe("Carry over the blue line");
     const html = render(data);
-    expect(html).toContain("Start session");
+    expect(html).toContain("Next step");
     expect(html).toContain("Game prep");
     expect(html).not.toContain("Examples");
+    expect(render({ ...data, plus: false })).toContain("Start session");
     const running = exercise(data, "", "skate");
     expect(running).toContain("Drill 1 of 2");
     expect(running).toContain("Carry over the blue line");
@@ -357,7 +361,7 @@ describe("Training home", () => {
     data.practice.plan.people = 2;
     expect(choices(data, false).paired).toBe(true);
     data.practice.plan.small = true;
-    expect(render(data)).not.toContain("Start session");
+    expect(render({ ...data, plus: false })).not.toContain("Start session");
   });
   it("keeps a session bookmark separate from the saved plan and supports every named setup", () => {
     const data: HoneData = state();

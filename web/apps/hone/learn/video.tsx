@@ -42,13 +42,13 @@ import {
   TEAM_FINDINGS,
   WATCH_REPLAY,
 } from "../../../../src/copy";
-import { development } from "../../../../src/team/coaching/development";
 import {
   clipSources,
   lessons,
   trainingPosition,
 } from "../../../../src/team/coaching/practice-reads";
 import { forGame } from "../../../../src/team/coaching/reads";
+import { stepCard, stepDrills } from "../../../../src/team/coaching/step-card";
 import {
   type ClipMarker,
   type EvidenceGame,
@@ -58,7 +58,6 @@ import {
 } from "../../../../src/team/coaching/topics";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { previewDrill } from "../../../../src/training/practice";
-import { stages } from "../../../../src/training/skills";
 import { goaliePace } from "../../../../src/training/summary";
 import { PageBack } from "../../../shell/back";
 import { PaneContext } from "../../../shell/frame";
@@ -94,7 +93,7 @@ import { replayClock } from "../replay/timeline";
 import { CLIPS, Rink } from "../review/band";
 import frame from "../review/frame.css?url";
 import { observationTime } from "../review/model";
-import { drillFor } from "../training-choice";
+import { drillFor, setupCode } from "../training-choice";
 import { ChooseClips } from "./choose-clips";
 import style from "./clips.css?url";
 import type { Props } from "./types";
@@ -415,9 +414,19 @@ function Suggested({
 }) {
   const setups = picks.length
     ? picks.map(({ setup }) => setup)
-    : (
-        development(data.practice, trainingPosition(data, staff))?.options ?? []
-      ).flatMap(({ skill }) => stages(skill).slice(0, 1));
+    : (stepCard(data, trainingPosition(data, staff))?.groups ?? []).flatMap(
+        ({ steps }) =>
+          steps.slice(0, 1).flatMap((step) =>
+            stepDrills(step)
+              .slice(0, 1)
+              .map(({ i, x }) => ({
+                i,
+                count: x.selectedCount,
+                net: x.selectedGoalie,
+                detail: setupCode(x),
+              })),
+          ),
+      );
   const rows = [...new Map(setups.map((setup) => [setup.i, setup])).values()]
     .flatMap((setup) => {
       const x = previewDrill(setup.i, setup);

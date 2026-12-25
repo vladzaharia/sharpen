@@ -2350,4 +2350,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     name: "team-0091-clip-sends",
     run: initClipSends,
   },
+  {
+    // The newest Hone+ addendum each person has seen.
+    name: "team-0093-hone-privacy",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS hone_privacy_seen (person_id TEXT PRIMARY KEY, version INTEGER NOT NULL)",
+      );
+    },
+  },
 ];

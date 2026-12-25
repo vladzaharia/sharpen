@@ -5,6 +5,7 @@ const all: Has = {
   plus: true,
   staff: false,
   clips: true,
+  step: true,
   drill: true,
   next: true,
   plan: true,
@@ -17,7 +18,9 @@ const ids = (has: Partial<Has>) =>
 
 describe("Hone's home", () => {
   it("puts film before training", () => {
-    expect(ids({}).slice(0, 2)).toEqual(["clips", "drill"]);
+    expect(ids({}).slice(0, 3)).toEqual(["clips", "step", "drill"]);
+    expect(ids({ clips: false })[0]).toBe("step");
+    expect(ids({ staff: true })).not.toContain("step");
   });
   it("shows no film, prep or workouts without Hone+", () => {
     expect(ids({ plus: false })).toEqual([
@@ -29,6 +32,7 @@ describe("Hone's home", () => {
   });
   it("leaves out what is not there", () => {
     expect(ids({ clips: false, next: false, scrimmages: false })).toEqual([
+      "step",
       "drill",
       "plan",
       "work",

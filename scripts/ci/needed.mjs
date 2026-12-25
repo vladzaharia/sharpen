@@ -69,13 +69,16 @@ export function inputs(files, read) {
       !aside(file) &&
       !notes.test(file) &&
       !tests.test(file) &&
-      !/^(scripts|video)\//.test(file),
+      !/^(scripts|video|lab)\//.test(file),
   );
   const how = [
     ".github/workflows/check.yml",
     ".github/actions/setup/action.yml",
   ].filter((file) => files.includes(file));
-  const film = files.filter((file) => /^video\/|^\.dockerignore$/.test(file));
+  // The film image holds nothing of video/lab.
+  const film = files.filter((file) =>
+    /^video\/(?!lab\/)|^\.dockerignore$/.test(file),
+  );
   const built = reached([...site, "scripts/build-client.mjs"], files, read);
   const jobs = {
     static: files,
@@ -86,6 +89,14 @@ export function inputs(files, read) {
       "cloudflare.config.ts",
       "scripts/ci/film-image.sh",
       "src/team/coaching/topics.json",
+    ],
+    lab: [
+      ...how,
+      ...files.filter((file) =>
+        /^(lab|video)\/|^(package(-lock)?|tsconfig)\.json$|^\.nvmrc$/.test(
+          file,
+        ),
+      ),
     ],
     tests: [
       ...how,

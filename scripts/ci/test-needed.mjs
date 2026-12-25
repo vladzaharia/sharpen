@@ -18,6 +18,8 @@ const repo = {
   "test/helpers.ts": "",
   "test/fixtures/player.json": "{}",
   "video/Dockerfile": "",
+  "video/lab/films/folder.py": "",
+  "lab/src/lab.ts": "",
   "ios/Stride/App.swift": "",
   "android/app/Main.java": "",
   "scripts/build-client.mjs": 'import "./build-themes.mjs";',
@@ -59,11 +61,13 @@ test("a phone app starts its own build and nothing of the website", () => {
 });
 
 test("the website and its workflow start no phone build", () => {
-  for (const file of ["src/index.ts", "package.json", "web/new-folder/a.ts"])
-    assert.deepEqual(
-      after(file),
-      web.filter((job) => job !== "video"),
-    );
+  const site = web.filter((job) => job !== "video" && job !== "lab");
+  for (const file of ["src/index.ts", "web/new-folder/a.ts"])
+    assert.deepEqual(after(file), site);
+  assert.deepEqual(
+    after("package.json").filter((job) => job !== "lab"),
+    site,
+  );
   assert.deepEqual(after(".github/workflows/check.yml"), web);
   assert.deepEqual(after("scripts/mobile/products.mjs"), ["static"]);
 });
@@ -94,9 +98,20 @@ test("a check's own files start only the groups that use them", () => {
 test("tests, build scripts and the film processor reach their readers", () => {
   assert.deepEqual(after("src/index.test.ts"), ["static", "tests"]);
   assert.deepEqual(after("scripts/build-themes.mjs"), [
-    ...web.filter((job) => job !== "video"),
+    ...web.filter((job) => job !== "video" && job !== "lab"),
   ]);
-  assert.deepEqual(after("video/Dockerfile"), ["static", "build", "video"]);
+  assert.deepEqual(after("video/Dockerfile"), [
+    "static",
+    "build",
+    "video",
+    "lab",
+  ]);
+});
+
+test("the film store starts its own job and no build of the app", () => {
+  assert.deepEqual(after("lab/src/lab.ts"), ["static", "lab"]);
+  assert.deepEqual(after("video/lab/films/folder.py"), ["static", "lab"]);
+  assert.ok(after("package-lock.json").includes("lab"));
 });
 
 test("a removed or renamed file counts as a change", () => {

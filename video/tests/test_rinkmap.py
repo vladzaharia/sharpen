@@ -17,11 +17,9 @@ from vision.rinkmap import (
     Mark,
     Rink,
     Sheet,
-    check_camera,
     check_faceoffs,
     clear_picture,
     moments,
-    patches,
     read,
     survey,
 )
@@ -168,52 +166,6 @@ class SurveyTests(unittest.TestCase):
         self.assertTrue(check_faceoffs(rink, [(0, 1.0)] * 5 + [(69, 2.5)] * 5).go)
         self.assertEqual(check_faceoffs(rink, [(69, 3.5)] * 5).refused, "faceoffs ends off")
         self.assertTrue(check_faceoffs(rink, [(69, 3.5)] * 4).go)
-
-
-class CameraTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.size = SIZES[0]
-        self.camera = _camera(self.size)
-        self.image = _draw(self.camera, self.size)
-        self.rink = survey("sheet", _clicks(self.camera), self.size)
-        self.known = patches(self.rink, self.image)
-
-    def _turned(self, pixels: float, roll: float = 0) -> Camera:
-        turn = pixels * self.camera.pixel
-        return replace(
-            self.camera,
-            yaw=self.camera.yaw + turn,
-            pitch=self.camera.pitch + turn / 2,
-            roll=self.camera.roll + roll,
-        )
-
-    def test_the_same_view_keeps_its_record(self) -> None:
-        moved = check_camera(self.rink, self.known, self.image)
-        self.assertIs(moved.rink, self.rink)
-        self.assertIsNone(moved.reason)
-
-    def test_a_small_turn_is_corrected(self) -> None:
-        for pixels, roll in ((5, 0), (-9, 0.001)):
-            with self.subTest(pixels=pixels):
-                camera = self._turned(pixels, roll)
-                image = cv.convertScaleAbs(_draw(camera, self.size), alpha=0.8)
-                moved = check_camera(self.rink, self.known, np.asarray(image, np.uint8))
-                assert moved.rink is not None, moved.reason
-                self.assertGreater(max(_miss(self.rink, camera)), 1)
-                self.assertLess(max(_miss(moved.rink, camera)), 0.35)
-
-    def test_a_large_turn_another_place_or_another_picture_gives_no_positions(self) -> None:
-        hung = replace(self.camera, x=self.camera.x + 1.5, height=self.camera.height + 1)
-        for name, image in (
-            ("turned", _draw(self._turned(30), self.size)),
-            ("hung elsewhere", _draw(hung, self.size)),
-            ("dark", np.zeros_like(self.image)),
-            ("small", self.image[::2, ::2]),
-        ):
-            with self.subTest(name):
-                moved = check_camera(self.rink, self.known, np.asarray(image, np.uint8))
-                self.assertIsNone(moved.rink)
-                self.assertIsNotNone(moved.reason)
 
 
 class PictureTests(unittest.TestCase):

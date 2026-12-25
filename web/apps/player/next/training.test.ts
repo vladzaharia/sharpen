@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { stepCard } from "../../../../src/team/coaching/step-card";
 import { scrimmageFixture } from "../../../../test/scrimmage-fixture";
 import type { HubData } from "../../hone/data";
 import { leadDrill } from "./drill";
@@ -13,6 +14,7 @@ const hub = (more: object = {}) =>
     team: "ours",
     hone: true,
     plus: true,
+    now: 1_797_000_000,
     scrimmages: { sessions: [latest, earlier] },
     ...more,
   }) as unknown as HubData;
@@ -76,11 +78,27 @@ describe("the latest film", () => {
 describe("the drill", () => {
   const data = (more: object = {}) =>
     hub({ practice: practice(more), scrimmages: null });
-  it("is the one that training opens with, on its own setup", () => {
-    expect(leadDrill(data(), false)).toMatchObject({ i: 16, planned: false });
-    expect(leadDrill(data(), true)).toMatchObject({ i: 52, detail: "1g" });
+  it("is the one of the next step, on its own setup", () => {
+    const at = (goalie: boolean, more = {}) => {
+      const lead = leadDrill(data(more), goalie);
+      const card = stepCard(data(more), goalie ? "goalie" : "skater");
+      expect(lead).toMatchObject({
+        i: card?.drill.i,
+        detail: card?.detail,
+        planned: false,
+      });
+      return card?.step.id;
+    };
+    expect(at(false)).toBe("keep-spacing");
+    expect(at(true)).toBe("g-stance");
+    expect(at(true, { goals: { goalie: "posts" } })).toBe("posts");
+  });
+  it("starts the skills in order without Hone+", () => {
+    const basic = (more: object = {}) => ({ ...data(more), plus: false });
+    expect(leadDrill(basic(), false)).toMatchObject({ i: 16, planned: false });
+    expect(leadDrill(basic(), true)).toMatchObject({ i: 52, detail: "1g" });
     expect(
-      leadDrill(data({ goals: { goalie: "g-depth" } }), true),
+      leadDrill(basic({ goals: { goalie: "g-depth" } }), true),
     ).toMatchObject({ i: 53, detail: "1g" });
   });
   it("comes from a saved plan first", () => {

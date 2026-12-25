@@ -10,6 +10,7 @@ import time
 from base64 import urlsafe_b64encode
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from email.message import Message
 from typing import BinaryIO
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
@@ -24,8 +25,6 @@ from .planning import LiveBarnError
 API_HOST = "prod-watch-oktaapi.livebarn.com"
 API_BASE = "/api/v2.0.0"
 RETURN = "https://watch.livebarn.com/authorize"
-MAX_FILE = 2 * 1024**3
-MAX_TOTAL = 8 * 1024**3
 _HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 _CREDENTIALS = {
     "accesstoken",
@@ -40,6 +39,18 @@ _CREDENTIALS = {
 _TOKEN = re.compile(r"[a-zA-Z0-9._~+/-]{16,16384}={0,2}")
 _NONCE = re.compile(r"[!#-\[\]-~]{1,512}")
 _COOKIE = re.compile(r"([A-Za-z0-9_-]{1,64})=([!#-+\--:<-\[\]-~]{1,4096})(?:;|$)")
+
+
+@dataclass(frozen=True, slots=True)
+class Limits:
+    """What one caller may fetch. These are the review's; another caller states its own."""
+
+    file_bytes: int = 2 * 1024**3
+    total_bytes: int = 8 * 1024**3
+    # The whole time for one file. Without it, only 20 seconds without a byte end the transfer.
+    file_seconds: int | None = 600
+    # Seconds before each further read of a file that is paid for. A charge is never repeated.
+    waits: tuple[int, ...] = ()
 
 
 class _NonceAsked(LiveBarnError):
@@ -61,14 +72,16 @@ def _length(response: http.client.HTTPResponse, limit: int) -> int | None:
     return int(value)
 
 
-def _chunks(response: http.client.HTTPResponse, limit: int, seconds: int) -> Iterator[bytes]:
-    deadline = time.monotonic() + seconds
+def _chunks(
+    response: http.client.HTTPResponse, limit: int, seconds: int | None
+) -> Iterator[bytes]:
+    deadline = None if seconds is None else time.monotonic() + seconds
     size = 0
     while chunk := response.read1(min(256 * 1024, limit - size + 1)):
         size += len(chunk)
         if size > limit:
             raise LiveBarnError("too_large")
-        if time.monotonic() > deadline:
+        if deadline is not None and time.monotonic() > deadline:
             raise LiveBarnError("unavailable")
         yield chunk
 
@@ -311,8 +324,10 @@ class Transport:
         return host, parsed.path + ("?" + parsed.query if parsed.query else "")
 
     @staticmethod
-    def save(link: tuple[str, str], target: BinaryIO, remaining: int) -> tuple[int, str]:
-        limit = min(remaining, MAX_FILE)
+    def save(
+        link: tuple[str, str], target: BinaryIO, remaining: int, limits: Limits
+    ) -> tuple[int, str]:
+        limit = min(remaining, limits.file_bytes)
         digest = hashlib.sha256()
         size = 0
         prefix = bytearray()
@@ -326,7 +341,7 @@ class Transport:
             length = _length(response, limit)
             if not length or response.getheader("Content-Range"):
                 raise LiveBarnError("incomplete")
-            for chunk in _chunks(response, limit, 600):
+            for chunk in _chunks(response, limit, limits.file_seconds):
                 if len(prefix) < 8:
                     prefix.extend(chunk[: 8 - len(prefix)])
                     if len(prefix) == 8 and prefix[4:] != b"ftyp":

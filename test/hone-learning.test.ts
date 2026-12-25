@@ -748,7 +748,18 @@ describe("Two-position players", () => {
     ).rejects.toThrow("changed");
     await expect(
       mutate({ op: "goal", position: "goalie", skill: "turns" }),
-    ).rejects.toThrow("skill");
+    ).rejects.toThrow("step");
+    await expect(
+      mutate({ op: "goal", position: "goalie", skill: "keep-spacing" }),
+    ).rejects.toThrow("step");
+    for (const [skill, goals] of [
+      ["g-stance", { goalie: "g-stance" }],
+      ["", {}],
+    ] as const)
+      expect(
+        (await mutate({ op: "goal", position: "goalie", skill })).practice
+          .goals,
+      ).toEqual(goals);
     const logged = await mutate({
       op: "complete",
       drills: [52],
