@@ -19,9 +19,11 @@ MAX_ORDERED_PIXELS = 7552 * 3776
 # Listed panoramas run from 3840x2160 (1.78) to 4080x1360 (3.0). The margins
 # allow for cropped rows. A narrower picture is one camera, a wider one a strip.
 _ORDERED = 1.75, 3.25
-# A person's word is not enough at 16:9, which every phone films. Ask for more
-# than 4096x2160 (1.9) before believing that an upload holds the whole rink.
-_MARKED = 1.95, 3.25
+# A person's word is not enough for an upload: phones film 16:9 and their screens
+# record 2.17, and cinema film runs to 2.39. Believe exactly 2:1, or the two other
+# wide shapes a rink is listed with, 2256x864 and 4080x1360. One percent covers a
+# smaller copy whose height was rounded, and stays far from 2.39.
+_MARKED = 2256 / 864, 4080 / 1360
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,9 +53,12 @@ class Shape:
 
 def whole_rink(native: Size, *, ordered: bool) -> Shape | None:
     """Accept a wide picture that was ordered as a panorama or marked as one."""
-    low, high = _ORDERED if ordered else _MARKED
     w, h = native
-    return Shape(native) if low <= w / h <= high else None
+    if ordered:
+        low, high = _ORDERED
+        return Shape(native) if low <= w / h <= high else None
+    listed = any(abs(w / h - ratio) <= ratio / 100 for ratio in _MARKED)
+    return Shape(native) if w == 2 * h or listed else None
 
 
 def tiles(size: Size, ice: int) -> tuple[int, int, tuple[int, int, int]]:

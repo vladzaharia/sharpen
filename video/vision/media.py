@@ -789,7 +789,9 @@ def render(
     raw = folder / "detail.yuv"
     try:
         _render(src, folder, start_pts, end_pts, pts, raw)
-        return closeups.stills(raw, src.panorama.size, pts, layout)
+        return closeups.stills(
+            raw, src.panorama.size, (src.width, src.height), pts, layout
+        )
     except (cv.error, OSError, ValueError):
         raise VisionError("render_failed", src.index) from None
     finally:

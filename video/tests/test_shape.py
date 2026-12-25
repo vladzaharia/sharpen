@@ -3,26 +3,31 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
+from typing import Any
 from unittest.mock import Mock, patch
 
 import cv2 as cv
 import numpy as np
 import vision
 from livebarn import Block
+from processor.director import direct_replay
 from processor.job import execute
-from processor.media import _trim
+from processor.media import _encoded_ms, _trim
 from processor.replay_delivery import cameras
 from reviewer.contract import Record
 from test_camera_director import manifest
 from test_master import recording
 from test_panorama import _movie
 from test_processor import FEED, START, Offline, request
+from vision import contacts
 from vision.detection import Detector
-from vision.media import MAX_BYTES, Source, VisionError, decode, probe
+from vision.media import MAX_BYTES, Source, VisionError, _run, decode, probe
 from vision.panorama import players
 from vision.shape import CANVAS, MAX_ORDERED_PIXELS, MAX_PIXELS, Shape, tiles, whole_rink
 
@@ -42,6 +47,15 @@ HOME_BOXES = [
     ((2431, 1110, 120, 300), (2431, 1110, 120, 300), (810, 370, 40, 100)),
     ((1231, 970, 120, 300), (1231, 970, 120, 300), (410, 323, 40, 100)),
 ]
+HOME_POSES = [
+    *([-17.0, 30.17, 86.06, 5], [-17.13, 30.11, 85.89, 8], [-17.2, 30.07, 85.68, 8]),
+    *([-17.14, 30.07, 85.46, 8], [-16.91, 30.13, 85.26, 9], [-16.54, 30.24, 85.08, 9]),
+    *([-16.07, 30.39, 84.93, 9], [-15.53, 30.57, 84.81, 9], [-14.98, 30.76, 84.7, 9]),
+    *([-14.45, 30.94, 84.61, 10], [-13.97, 31.11, 84.53, 10], [-13.55, 31.26, 84.46, 10]),
+    *([-13.21, 31.39, 84.4, 10], [-12.96, 31.49, 84.35, 10], [-12.79, 31.56, 84.32, 10]),
+]
+# Where the red and the blue skater stand, and how low the faint one is.
+SKATERS = [(1150 + 24 * i, 2100 - 16 * i, 850 + 10 * i) for i in range(15)]
 LISTED = (LARGEST, (4080, 1360), (3840, 2160), (2256, 864), (3840, 1920))
 
 
@@ -59,9 +73,61 @@ def film(path: Path, size: str, *extra: str, count: int = 3, rate: int = 5) -> P
     return path
 
 
+def drawn_game(path: Path) -> None:
+    """Three skaters in a lossless film, so that every FFmpeg reads the same picture."""
+    frames = []
+    for red, blue, low in SKATERS:
+        image = np.full((1920, 3840, 3), 222, np.uint8)
+        image[:720] = 45
+        # Red across the left seam, blue through the middle, a faint one at the right.
+        for x, y, ink in (
+            (red, 980, (19, 43, 162)),
+            (blue, 1200, (150, 60, 20)),
+            (3300, low, (60, 120, 60)),
+        ):
+            image[y : y + 240, x : x + 100] = ink
+        frames.append(image.tobytes())
+    subprocess.run(
+        [
+            *("ffmpeg", "-nostdin", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24"),
+            *("-video_size", "3840x1920", "-framerate", "5", "-i", "pipe:0"),
+            *("-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-threads:v", "2"),
+            *("-pix_fmt", "yuv420p", str(path)),
+        ],
+        input=b"".join(frames),
+        check=True,
+    )
+
+
+def drawn_boxes(
+    _: Detector,
+    image: np.ndarray,
+    gray: object = None,
+    *,
+    proposals: list[Any] | None = None,
+) -> list[tuple[int, int, int, int]]:
+    """Find the drawn skaters where the net would, in whatever view it is shown."""
+    found = []
+    for channel, score in ((2, 0.9), (0, 0.8), (1, 0.1)):
+        other = np.delete(image, channel, axis=2).max(axis=2).astype(int)
+        mask = (image[:, :, channel].astype(int) - other > 35).astype(np.uint8)
+        for x, y, w, h, area in cv.connectedComponentsWithStats(mask)[2][1:].tolist():
+            if area > 1000:
+                found.append(((x, y, w, h), score))
+    if proposals is not None:
+        proposals.extend(found)
+    return [box for box, score in found if score > 0.3]
+
+
 def read(path: Path, *, ordered: bool = False, angle: str = "rink") -> Source:
     raw = {"path": str(path), "angle": angle, "offset": 0}
     return probe(0, raw, panorama=True, ordered=ordered)
+
+
+def unlimited(command: list[str], *rest: Any) -> bytes:
+    command = list(command)
+    command[command.index("-max_pixels") + 1] = str(2**31 - 1)
+    return _run(command, *rest)
 
 
 class ShapeTests(unittest.TestCase):
@@ -70,17 +136,28 @@ class ShapeTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def refuse(self, code: str, path: Path, *, ordered: bool = False) -> None:
-        with self.assertRaises(VisionError) as raised:
-            for _ in decode(read(path, ordered=ordered)):
-                pass
-        # FFprobe may stop at the pixel limit before our own check does.
-        allowed = {code, "invalid_video"} if code == "input_limit" else {code}
-        self.assertIn(raised.exception.code, allowed)
+        def open_film() -> str:
+            with self.assertRaises(VisionError) as raised:
+                for _ in decode(read(path, ordered=ordered)):
+                    pass
+            return raised.exception.code
+
+        if code == "input_limit":
+            # FFprobe holds the same limit and may stop first, with an error of its
+            # own. Lift it there, so that this can only be our check of the size.
+            self.assertIn(open_film(), {code, "invalid_video"})
+            self.enterContext(patch("vision.media._run", side_effect=unlimited))
+        self.assertEqual(open_film(), code)
 
     def test_every_listed_panorama_is_whole_rink_only_when_ordered(self) -> None:
         for size in LISTED:
             self.assertEqual(whole_rink(size, ordered=True), Shape(size))
-        for size in ((1920, 1080), (3840, 2160), (4096, 2160), (1080, 1920)):
+        for size in (LARGEST, CANVAS, (4080, 1360), (2256, 864), (1920, 734), (1280, 426)):
+            self.assertEqual(whole_rink(size, ordered=False), Shape(size))
+        phones = (1920, 1080), (3840, 2160), (4096, 2160), (1080, 1920)
+        screens = (2556, 1179), (2532, 1170), (2340, 1080)
+        cinema = (2560, 1080), (1920, 800)
+        for size in (*phones, *screens, *cinema, (1920, 962), (1920, 600)):
             self.assertIsNone(whole_rink(size, ordered=False), size)
         for size in ((640, 480), (1080, 1920), (3840, 1000)):
             self.assertIsNone(whole_rink(size, ordered=True), size)
@@ -122,6 +199,76 @@ class ShapeTests(unittest.TestCase):
             found = players(detector, image, view, None)
         self.assertEqual(seen, HOME_VIEWS)
         self.assertEqual([(p.native_box, p.pano_box, p.box) for p in found], HOME_BOXES)
+
+    def test_home_film_is_decoded_tracked_and_followed_as_before(self) -> None:
+        path, out = self.root / "home.mp4", self.root / "out"
+        drawn_game(path)
+        plain = subprocess.run(
+            [
+                *("ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-threads:v", "2"),
+                *("-pix_fmt", "yuv420p", "-f", "rawvideo", "pipe:1"),
+            ],
+            capture_output=True,
+            check=True,
+        ).stdout
+        planes = np.frombuffer(plain, np.uint8).reshape(15, 1920 * 3 // 2, 3840)
+        pictures = [image for _, image in decode(read(path, ordered=True))]
+        self.assertEqual(len(pictures), 15)
+        for picture, drawn in zip(pictures, planes, strict=True):
+            expected = cv.cvtColor(drawn, cv.COLOR_YUV2BGR_I420)
+            self.assertTrue(np.array_equal(picture, expected), "The decoded picture changed.")
+
+        marks: list[list[tuple[object, ...]]] = []
+        rows: list[tuple[object, ...]] = []
+        collect = contacts.collect
+
+        def note(*args: Any) -> Any:
+            result = collect(*args)
+            marks.append([(c.box, c.score, c.ice, c.primary) for c in result[2]])
+            return result
+
+        out.mkdir()
+        job = {"level": "own", "kind": "game", "gameSeconds": 3, "maxClips": 1}
+        with (
+            patch.object(Detector, "__init__", lambda self: setattr(self, "net", Mock())),
+            patch.object(Detector, "boxes", drawn_boxes),
+            patch.object(contacts, "collect", side_effect=note),
+        ):
+            vision.process(
+                [{"path": str(path), "angle": "rink", "offset": 0}],
+                str(out),
+                {**job, "panorama": True},
+                observe=lambda *row: rows.append(row),
+            )
+        index: Record = {"version": 1, "seconds": 3, "parts": [{"start": 0, "seconds": 3}]}
+        direct_replay(index, rows, self.root / "maps", pano=True)
+        poses = json.loads((self.root / "maps" / "0.json").read_text())
+
+        # All of this was recorded with the code that knew 3840x1920 only.
+        self.assertEqual(index["lens"], [0, 20, 0])
+        self.assertEqual([len(found) for found in (marks, rows, poses)], [15] * 3)
+        for i, (x, u, y) in enumerate(SKATERS):
+            red, blue = (x, 980, 100, 240), (u, 1200, 100, 240)
+            faint = (3300, y, 100, 240)
+            self.assertEqual(
+                marks[i],
+                [(red, 0.9, True, True), (blue, 0.8, True, True), (faint, 0.1, True, False)],
+            )
+            seen, on = int(i > 0), int(i < 14)
+            self.assertEqual(
+                rows[i],
+                (
+                    *(0, i / 5),
+                    [[1, *red, seen, on, -1, 2, 0], [2, *blue, seen, on, -1, 2, 0]],
+                    False,
+                ),
+            )
+            tail = [None, None, 2, 0, seen, 0, 0, seen, on, None]
+            *pose, people = poses[i]
+            np.testing.assert_allclose(pose, HOME_POSES[i], atol=0.011)
+            self.assertEqual(
+                people, [[1, x + 50, 1220, 100, 240, *tail], [2, u + 50, 1440, 100, 240, *tail]]
+            )
 
     def test_large_panorama_is_shrunk_and_the_same_upload_refused(self) -> None:
         path = film(self.root / "large.mp4", "7552:3776")
@@ -229,16 +376,21 @@ class ShapeTests(unittest.TestCase):
                         for _ in decode(read(path)):
                             pass
 
-    def test_large_master_is_copied_whole_and_a_partial_cut_is_shrunk(self) -> None:
-        for name, start, size in (("whole", 0, LARGEST), ("part", 1000, CANVAS)):
+    def test_large_master_is_shrunk_once_however_it_is_cut(self) -> None:
+        for name, start in (("whole", 0), ("part", 1000)):
             path = film(self.root / f"{name}.mp4", "7552:3776", "-g", "60", count=15)
             block, target = Block(0, 3000, start, 3000), self.root / f"{name}-cut.mp4"
             with self.subTest(name=name):
-                result = _trim(recording(path, block), target, 0, MAX_BYTES, pano=True)
+                item = recording(path, block)
+                # A whole block shares the spare bytes too, since it is encoded.
+                self.assertEqual(_encoded_ms(item, True), 3000 - start)
+                result = _trim(item, target, 0, MAX_BYTES, pano=True)
                 source = read(Path(result["path"]), ordered=True)
                 assert source.panorama is not None
-                self.assertEqual(source.panorama.native, size)
+                self.assertEqual(source.panorama.native, CANVAS)
                 self.assertEqual(len(list(decode(source))), (3000 - start) // 200)
+        home = film(self.root / "home.mp4", "3840:1920", count=15)
+        self.assertEqual(_encoded_ms(recording(home, Block(0, 3000, 0, 3000)), True), 0)
         path = film(self.root / "other.mp4", "7552:3776", count=15)
         with self.assertRaises(VisionError):
             # The same file from a view that is not the panorama.
@@ -264,15 +416,31 @@ class ShapeDeliveryTests(Offline):
             self.assertEqual(cameras(ordered, [phone, wide, half]), expected)
 
     def test_another_shape_is_reviewed_with_a_flat_replay(self) -> None:
-        raw = self.root / "raw"
-        raw.mkdir()
-        _movie(raw / "wide.mp4", size="960:320", count=40)
-        (raw / "wide.mp4").rename(raw / "0")
-        feeds = [{**FEED, "seconds": 4, "panorama": True}]
-        work = request(archiveFirst=True, feeds=feeds, endsAt=START + 4, jerseyColors=None)
-        with patch("vision.process", wraps=vision.process) as scan:
-            result = execute(self.root, work, Mock())
-        self.assertEqual(result["state"], "complete", result)
-        self.assertIs(scan.call_args.args[2]["panorama"], True)
-        self.assertEqual(result["replay"], manifest((0, 4)))
-        self.assertEqual([p.name for p in (self.root / "out" / "replay").iterdir()], ["0.mp4"])
+        pano = {"view": "pano", "venue": "rink", "surface": "ice"}
+        for name, size, fields in (
+            ("upload", "960:320", {"feeds": [{**FEED, "panorama": True}]}),
+            ("recording", "960:320", {"feeds": [], "downloads": 1, "recording": pano}),
+            ("high", "1280:720", {"feeds": [], "downloads": 1, "recording": pano}),
+        ):
+            root = self.root / name
+            raw = root / "raw"
+            raw.mkdir(parents=True)
+            movie = root / "wide.mp4"
+            _movie(movie, size=size, count=40)
+            ordered = [{"path": str(movie), "angle": "rink", "offset": 0}]
+            if fields["feeds"]:
+                movie.rename(raw / "0")
+            work = request(archiveFirst=True, endsAt=START + 4, jerseyColors=None, **fields)
+            with (
+                self.subTest(name=name),
+                # An ordered block arrives already trimmed, without an upload.
+                patch("processor.job.acquire", return_value=ordered)
+                if "recording" in fields
+                else nullcontext(),
+                patch("vision.process", wraps=vision.process) as scan,
+            ):
+                result = execute(root, work, Mock())
+                self.assertEqual(result["state"], "complete", result)
+                self.assertIs(scan.call_args.args[2]["panorama"], True)
+                self.assertEqual(result["replay"], manifest((0, 4)))
+                self.assertEqual([p.name for p in (root / "out/replay").iterdir()], ["0.mp4"])

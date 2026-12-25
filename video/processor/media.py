@@ -242,6 +242,10 @@ def _video(source: Source) -> _Video:
     return _Video(pts, packets, dts, duration, pixels, clean)
 
 
+def _shrinks(source: Source) -> bool:
+    return bool(source.panorama and source.panorama.size != source.panorama.native)
+
+
 def _encode_cut(
     source: Source,
     pts: list[int],
@@ -251,13 +255,16 @@ def _encode_cut(
     *,
     edge: bool = False,
 ) -> list[str]:
-    # Encoding a panorama above the common limit would outlast the job. It is
-    # shrunk at decode anyway, so shrink this cut now. A join keeps its size.
-    scale = ""
-    if source.panorama and source.panorama.size != source.panorama.native and not edge:
+    # Shrink a panorama above the common limit once, here, so that the scan, the
+    # archive and the clips never read it at full size. Measured on two
+    # processors with 7552x3776 film: 1.8 s for each second here, then 0.9 s for
+    # the archive, which took 2.5 s at full size and would outlast its limit. A
+    # slower preset would outlast this cut's own limit.
+    scale, preset = "", "veryfast"
+    if source.panorama and _shrinks(source):
         w, h = source.panorama.size
         pixels = w * h
-        scale = f",scale={w}:{h}"
+        scale, preset = f",scale={w}:{h}:flags=area", "ultrafast"
     # A short cut can fit even as lossless H.264. For long Pano cuts constrain
     # CRF by this block's byte budget, including a VBV burst and mux space.
     if edge:
@@ -298,8 +305,10 @@ def _encode_cut(
         ]
     return [
         "-vf",
-        f"settb={source.time_base},trim=start_pts={pts[0]}:end_pts={stop},"
-        f"setpts=PTS-STARTPTS{scale}",
+        (
+            f"settb={source.time_base},trim=start_pts={pts[0]}:end_pts={stop},"
+            f"setpts=PTS-STARTPTS{scale}"
+        ),
         "-fps_mode",
         "passthrough",
         "-enc_time_base",
@@ -307,7 +316,7 @@ def _encode_cut(
         "-c:v",
         "libx264",
         "-preset",
-        "veryfast",
+        preset,
         *quality,
         "-threads:v",
         "2",
@@ -371,7 +380,7 @@ def _mux(
             str(available),
             str(path),
         ],
-        60 + ceil(2 * (stop - pts[0]) * source.time_base),
+        60 + ceil((3 if _shrinks(source) else 2) * (stop - pts[0]) * source.time_base),
     )
     require(0 < path.stat().st_size <= available, "input_limit")
     actual = probe(
@@ -547,7 +556,8 @@ def _trim(
     # timeline can shorten the muxed track across a pause even when every
     # requested PTS is present, so explicitly encode those partial cuts.
     entire = len(pts) == len(video.pts)
-    prefix = video.prefix(pts) if entire or _steady(pts, stop, source.frame_ticks) else 0
+    copied = not _shrinks(source) and (entire or _steady(pts, stop, source.frame_ticks))
+    prefix = video.prefix(pts) if copied else 0
     if prefix == len(pts):
         _mux(source, path, pts, stop, available, _input(source), ["-c:v", "copy"])
     elif not prefix or not _join_edge(source, video, path, pts, stop, available, prefix):
@@ -572,9 +582,14 @@ def _validate_blocks(blocks: tuple[Block, ...], start: int, end: int) -> None:
     require(cursor == end, "incomplete")
 
 
-def _partial_ms(block: Block) -> int:
+def _encoded_ms(item: Recording, pano: bool) -> int:
+    """How much of this recording may be encoded. A whole one is copied unless it shrinks."""
+    block = item.block
     length = block.trim_end_ms - block.trim_start_ms
-    return length if length < block.end_ms - block.start_ms else 0
+    if length < block.end_ms - block.start_ms:
+        return length
+    raw = {"path": str(item.path), "angle": "rink", "offset": 0}
+    return length if pano and _shrinks(probe(0, raw, ordered=True)) else 0
 
 
 def _download(
@@ -648,16 +663,17 @@ def acquire(job: Record, raw: Path, usage: Usage, gate: RecordingGate | None) ->
         pano = job["recording"]["view"] == "pano"
         files = _download(job, raw, available, usage, gate)
         # Reserve the later originals before sizing each output. Share spare
-        # bytes between partial cuts so the first cannot starve the last.
+        # bytes between encoded cuts so the first cannot starve the last.
         pending = sum(f.path.stat().st_size for f in files)
-        partial = sum(_partial_ms(f.block) for f in files)
-        for i, item in enumerate(files):
+        lengths = [_encoded_ms(f, pano) for f in files]
+        encoded = sum(lengths)
+        for i, (item, length) in enumerate(zip(files, lengths, strict=True)):
             target = raw / f"rink-{i}.mp4"
             size = item.path.stat().st_size
             spare = available - pending
-            if length := _partial_ms(item.block):
-                spare = spare * length // partial
-                partial -= length
+            if length:
+                spare = spare * length // encoded
+                encoded -= length
             inputs.append(
                 _trim(item, target, job["startsAt"] * 1000, size + spare, pano=pano)
             )

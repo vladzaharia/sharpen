@@ -210,6 +210,35 @@ class CloseupRenderTests(unittest.TestCase):
         self.assertGreater(int(np.ptp(strip)), 210)
         self.assertEqual(np.count_nonzero(np.diff(strip > 127)), 27)
 
+    def test_other_shapes_keep_the_whole_view_and_gain_the_strip(self) -> None:
+        # The listed shapes, with the size of the full view and the still.
+        for size, view, high in (
+            ((3840, 2160), (1138, 640), 720),
+            ((4080, 1360), (1280, 427), 507),
+            ((2256, 864), (1280, 490), 570),
+        ):
+            w, h = size
+            picture = np.full((h, w, 3), 225, np.uint8)
+            box = (w // 4, h // 2, h // 24, h // 9)
+            x, y, bw, bh = box
+            picture[y : y + bh, x : x + bw] = (22, 32, 182)
+            still = closeups.compose(picture, [box], {box})
+            assert still is not None
+            with self.subTest(size=size):
+                self.assertEqual(still.shape, (high, 1280, 3))
+                left, scale = (1280 - view[0]) // 2, view[0] / w
+                center = left + round((x + bw / 2) * scale)
+                row = still[round((y + bh / 2) * scale)].astype(np.int16)
+                red = np.flatnonzero(row[:, 2] - row[:, 0] > 100)
+                self.assertAlmostEqual(int(red[0]), left + x * scale, delta=2)
+                self.assertAlmostEqual(int(red[-1]) + 1, left + (x + bw) * scale, delta=2)
+                # The enlarged sweater stands under its skater, below the view.
+                strip = still[view[1] + 42].astype(np.int16)
+                red = np.flatnonzero(strip[:, 2] - strip[:, 0] > 100)
+                self.assertAlmostEqual(int(red[0] + red[-1] + 1) / 2, center, delta=2)
+                self.assertGreater(red.size, bw * scale * 1.5)
+            self.assertIsNone(closeups.compose(picture, [box], set()))
+
     def test_ambiguous_column_omits_the_strip_and_flag(self) -> None:
         p = self.item
         for sample in p.frames:
