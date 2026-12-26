@@ -76,7 +76,7 @@ class Rates(unittest.TestCase):
         p, clock = pace()
         self.assertEqual(p.clips(40), 40)
         clock.now = 1000
-        self.assertEqual(p.clips(40), 10)
+        self.assertEqual(p.clips(40), 4)
         clock.now = 5000
         self.assertEqual(p.clips(40), 1)
         self.assertEqual(last(1090, 40), 1090 - 12 * 9)
@@ -86,7 +86,7 @@ class Rates(unittest.TestCase):
         p = Pace(1090, 10, 100, clock, ranked=960, overtime=320)
         self.assertEqual((p.full, p.last), (1000, 1000))  # The search has none of it.
         clock.now = 1090
-        self.assertEqual(p.clips(40), 35)
+        self.assertEqual(p.clips(40), 15)
 
     def test_what_is_decoded(self) -> None:
         p, _ = pace()
@@ -112,7 +112,7 @@ class Rates(unittest.TestCase):
         next(looks)
         self.assertIsNone(next(looks, None))
         self.assertTrue(p.cut)
-        self.assertEqual(p.clips(40), 26)
+        self.assertEqual(p.clips(40), 11)
         # It slows the search too: without the ranking the film would fit at 5.
         for ranked, rate in ((0, 5), (960, 3.75)):
             with self.subTest(ranked=ranked):

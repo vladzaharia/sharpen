@@ -15,6 +15,7 @@ STEPS_US = tuple(round(1_000_000 / rate) for rate in RATES)  # From one look to 
 # one is there to look at when a picture is missing.
 _FILL = 2 * RATES[-1]
 CLIP_SECONDS = 9.0  # One clip rendered: 7.4 on two processors, and room.
+_READ_SECONDS = 12.0  # One clip read, one after another. A guess: `times` tells it.
 FEWEST_CLIPS = 12  # The search ends while this many can still be rendered.
 # The rest of the search beside the looks, as a share of them, until a film minute is timed.
 _BESIDE = 0.65
@@ -113,8 +114,9 @@ class Pace:
             self.rate = RATES[-1]
 
     def clips(self, chosen: int) -> int:
-        """How many of the chosen clips there is still time to render."""
-        return max(1, min(chosen, int((self.render_by - self.clock()) // CLIP_SECONDS)))
+        """How many of the chosen clips there is still time to render and to read."""
+        each = CLIP_SECONDS + _READ_SECONDS
+        return max(1, min(chosen, int((self.render_by - self.clock()) // each)))
 
     def rates(self, fps: float) -> tuple[float, ...]:
         """What a source must be decoded for: the rate in use and any it may drop to."""
