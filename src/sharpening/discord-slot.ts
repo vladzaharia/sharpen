@@ -12,7 +12,6 @@ import {
   sheet,
   ticket,
 } from "../discord/parts";
-import { playerSharpeningLink } from "../discord-layout";
 import { hollowSize, textEmoji } from "../emojis";
 import {
   bookable,
@@ -334,30 +333,35 @@ const shelfNone = () =>
       press("sessions", "sharpen:upcoming"),
     ],
   });
+/** Hollows on the shelves a player thinks in: from the most bite to the most glide, then FIRE. */
+const shelved = (hollows: readonly (typeof HOLLOW_CATALOG)[number][]) => {
+  const middle = HOLLOW_CATALOG.findIndex((one) => one.id === "radius-1_2");
+  const radii = hollows
+    .filter((one) => one.kind === "Radius")
+    .sort((a, b) => a.guide.position - b.guide.position);
+  return (
+    [
+      ["More bite", radii.filter((one) => one.guide.position < middle)],
+      ["In the middle", radii.filter((one) => one.guide.position === middle)],
+      ["More glide", radii.filter((one) => one.guide.position > middle)],
+      ["FIRE", hollows.filter((one) => one.kind === "FIRE")],
+    ] as const
+  ).filter(([, ones]) => ones.length);
+};
 /** The hollows that can be reserved, from the most bite to the most glide. */
 export function renderPanel(stock: readonly HollowStock[]): Message {
   const here = HOLLOW_CATALOG.filter((one) =>
     stock.some((ring) => ring.id === one.id && bookable(ring)),
   );
   if (!here.length) return shelfNone();
-  const middle = HOLLOW_CATALOG.findIndex((one) => one.id === "radius-1_2");
-  const radii = here.filter((one) => one.kind === "Radius");
-  const groups = [
-    ["More bite", radii.filter((one) => one.guide.position < middle)],
-    ["In the middle", radii.filter((one) => one.guide.position === middle)],
-    ["More glide", radii.filter((one) => one.guide.position > middle)],
-    ["FIRE", here.filter((one) => one.kind === "FIRE")],
-  ] as const;
   return sheet({
     say: `${here.length} ${here.length === 1 ? "hollow" : "hollows"} to pick from`,
-    groups: groups
-      .filter(([, ones]) => ones.length)
-      .map(([say, ones]) => ({
-        say,
-        facts: [
-          `${hollowMark(ones[0]?.id ?? "")} ${sizes(ones.map((one) => one.id))}`,
-        ],
-      })),
+    groups: shelved(here).map(([say, ones]) => ({
+      say,
+      facts: [
+        `${hollowMark(ones[0]?.id ?? "")} ${sizes(ones.map((one) => one.id))}`,
+      ],
+    })),
     buttons: [
       press("browse", "hollows:browse"),
       press("askhollow", "hollows:request"),
@@ -366,6 +370,7 @@ export function renderPanel(stock: readonly HollowStock[]): Message {
   });
 }
 
+/** The last two are the pages "Other radius" once had; their buttons open the shelf as it is now. */
 export type Shelf =
   "common" | "radius" | "fire" | "radius-more" | "radius-last";
 /** The whole catalogue, a shelf at a time. `mine`: the hollow on the reader's skates. */
@@ -382,35 +387,41 @@ export function catalogueMessage(
     shelf === "common"
       ? common.includes(one.id)
       : !common.includes(one.id) && one.kind === (radius ? "Radius" : "FIRE"),
-  ).sort(
-    (a, b) =>
-      Number(a.kind === "FIRE") - Number(b.kind === "FIRE") ||
-      a.guide.position - b.guide.position,
   );
-  const pages = Math.max(1, Math.ceil(hollows.length / 6));
-  const page = Math.min(
-    pages - 1,
-    shelf === "radius-last" ? 2 : shelf === "radius-more" ? 1 : 0,
-  );
-  const radii = HOLLOW_CATALOG.filter((one) => one.kind === "Radius");
-  const card = ({ id }: (typeof HOLLOW_CATALOG)[number]) => {
-    const ring = stock.find((one) => one.id === id && one.enabled);
-    const skates =
-      id === radii[0]?.id
-        ? "The most bite"
-        : id === radii.at(-1)?.id
-          ? "The most glide"
-          : (besideHollow(id) ?? "Most common starting hollow");
-    const what =
-      id === mine
-        ? "You skate on this one"
-        : ring && !bookable(ring)
-          ? "Ring empty"
-          : `${skates}${ring ? "" : ", by request"}`;
-    return `${hollowMark(id)} **${hollowSize(id)}** ${what}`;
+  const ringFor = (id: string) =>
+    stock.find((one) => one.id === id && one.enabled);
+  type Hollow = (typeof HOLLOW_CATALOG)[number];
+  /** One line for the hollows a group has in the same state; what a FIRE ring skates like is said for each. */
+  const lines = (kind: string, ones: readonly Hollow[]) => {
+    const own = ones.filter((one) => one.id === mine);
+    const rest = ones.filter((one) => one.id !== mine);
+    const ready = rest.filter((one) => {
+      const ring = ringFor(one.id);
+      return ring && bookable(ring);
+    });
+    const empty = rest.filter((one) => {
+      const ring = ringFor(one.id);
+      return ring && !bookable(ring);
+    });
+    const asked = rest.filter((one) => !ringFor(one.id));
+    const said = (some: readonly Hollow[], after: string) =>
+      !some.length
+        ? []
+        : kind === "FIRE"
+          ? some.map(
+              ({ id }) =>
+                `${hollowMark(id)} **${sizes([id])}** ${besideHollow(id)}${after}`,
+            )
+          : [
+              `${hollowMark(some[0]?.id ?? "")} **${sizes(some.map((one) => one.id))}**${after}`,
+            ];
+    return [
+      ...said(own, kind === "FIRE" ? ", on your skates" : " on your skates"),
+      ...said(ready, ""),
+      ...said(empty, ", ring empty"),
+      ...said(asked, ", by request"),
+    ];
   };
-  // Every id in a message is its own, so a page button that leads nowhere holds the page left over.
-  const shelves = ["radius", "radius-more", "radius-last"] as const;
   const to = (one: string) =>
     dm ? `sharpen:dm:${dm}:${one}:browse` : `hollows:catalog:${one}`;
   const tab = (one: Shelf, label: string, on: boolean) =>
@@ -420,48 +431,34 @@ export function catalogueMessage(
       label,
       custom_id: to(one),
     }) as const;
-  const web = dm ? playerSharpeningLink(dm) : undefined;
   const ask = press(
     "askhollow",
-    web && "url" in web ? web.url : "hollows:request",
+    dm ? `sharpen:dm:${dm}:-:request` : "hollows:request",
   );
-  return only(
-    ticket({
-      say:
-        shelf === "common"
-          ? "Common hollows"
-          : `${radius ? "Other radius" : "Other FIRE"}${pages > 1 ? `, page ${page + 1} of ${pages}` : ""}`,
-      facts: hollows.slice(page * 6, (page + 1) * 6).map(card),
-      buttons: [
-        [
-          tab("common", "Common", shelf === "common"),
-          tab(
-            radius ? (shelves[page] ?? "radius") : "radius",
-            "Other radius",
-            radius,
-          ),
-          tab("fire", "Other FIRE", shelf === "fire"),
-        ],
-        radius && pages > 1
-          ? [
-              {
-                ...press("newer", to(shelves[(page + 2) % 3] ?? "")),
-                disabled: page === 0,
-              },
-              {
-                ...press("older", to(shelves[(page + 1) % 3] ?? "")),
-                disabled: page === pages - 1,
-              },
-              ask,
-            ]
-          : dm
-            ? [press("sessions", `sharpen:dm:${dm}:-:sessions`), ask]
-            : [
-                press("sessions", "sharpen:upcoming"),
-                ask,
-                press("requests", "hollows:mine"),
-              ],
+  return sheet({
+    say:
+      shelf === "common"
+        ? "Common hollows"
+        : radius
+          ? "Other radius"
+          : "Other FIRE",
+    groups: shelved(hollows).map(([say, ones]) => ({
+      ...((radius || shelf === "common") && { say }),
+      facts: lines(say, ones),
+    })),
+    buttons: [
+      [
+        tab("common", "Common", shelf === "common"),
+        tab("radius", "Other radius", radius),
+        tab("fire", "Other FIRE", shelf === "fire"),
       ],
-    }),
-  );
+      dm
+        ? [press("sessions", `sharpen:dm:${dm}:-:sessions`), ask]
+        : [
+            press("sessions", "sharpen:upcoming"),
+            ask,
+            press("requests", "hollows:mine"),
+          ],
+    ],
+  });
 }

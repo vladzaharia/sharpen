@@ -67,8 +67,6 @@ function playerLink(path: string, guildId = web.guildId) {
 }
 // Read when a link is built: the registry and this file import each other.
 const playerRoute = () => APPS.find((app) => app.id === "player")?.route ?? "";
-export const playerSharpeningLink = (guildId?: string) =>
-  playerLink(`${playerRoute()}/sharpening`, guildId);
 export const playerGameLink = (gameId: string, guildId?: string) =>
   playerLink(`${playerRoute()}/games/${encodeURIComponent(gameId)}`, guildId);
 declare global {

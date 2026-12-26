@@ -84,7 +84,7 @@ export const REASONS = {
   },
   book_first: {
     say: (f: { role: string; from: string }) =>
-      `<@&${f.role}> book first. You have no slot yet`,
+      `<@&${f.role}> reserve first. You have no slot yet`,
     note: (f: { role: string; from: string }) =>
       `Everyone can reserve from ${f.from}`,
     next: "back",
