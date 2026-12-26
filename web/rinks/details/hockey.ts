@@ -70,18 +70,18 @@ const leagueArrival = {
   everett:
     "Use the Community Ice Rink entrance on Broadway. Check your team’s room with the skate counter.",
   angel:
-    "Confirm the player door with your captain before unloading. The Oakes lobby is the public arena entrance.",
+    "Confirm the player door with your Captain before unloading. The Oakes lobby is the public arena entrance.",
   "kent-valley":
     "Look for your team on the lobby TV. Ask staff which hallway leads to your room.",
   showare:
-    "Confirm the player door and entry time with your captain. Ask your organizer for your room before heading to the visitor corridor.",
+    "Confirm the player door and entry time with your Captain. Ask your organizer for your room before heading to the visitor corridor.",
 };
 
 function league(id: keyof typeof leagueArrival): Activity {
   const details: Detail[] = [
     [
       "Before you play",
-      "Confirm your roster spot with your captain. Keep your USA Hockey membership and annual Player Pass current. Bring photo ID.",
+      "Confirm your roster spot with your Captain. Keep your USA Hockey membership and annual Player Pass current. Bring photo ID.",
       link("Player registration", ice.league),
     ],
     [
@@ -156,7 +156,7 @@ const iceplex: Activities = [
   league("iceplex"),
   {
     kind: "drop-in",
-    title: "Drop-in hockey",
+    title: "Drop-in",
     summary: "18+ · No checking",
     action: iceBook,
     bag: drop,
@@ -182,7 +182,7 @@ const iceplex: Activities = [
   },
   {
     kind: "stick-puck",
-    title: "Stick & Puck",
+    title: "Stick and Puck",
     summary: "Individual practice",
     action: iceBook,
     bag: practice,
@@ -279,7 +279,7 @@ function snoHockey(id: SnoLocation): Activities {
     },
     {
       kind: "drop-in",
-      title: "Adult drop-in",
+      title: "Drop-in",
       summary: "Reserve in DaySmart",
       action: link("Find a drop-in", `${sno.calendar}?event_type=9`),
       bag: drop,
@@ -299,7 +299,7 @@ function snoHockey(id: SnoLocation): Activities {
     },
     {
       kind: "stick-puck",
-      title: "Stick & Puck",
+      title: "Stick and Puck",
       summary: "Individual practice · Ages 3+",
       action: link("Find a practice", `${sno.calendar}?event_type=13`),
       bag: practice,
@@ -384,7 +384,7 @@ const olympicview: Activities = [
   },
   {
     kind: "stick-puck",
-    title: "Stick & Puck",
+    title: "Stick and Puck",
     summary: "Check the Olympicview calendar",
     action: link("Ice schedule", olympic.calendar),
     bag: practice,
@@ -438,7 +438,7 @@ const lynnwood: Activities = [
   },
   {
     kind: "stick-puck",
-    title: "Stick & Puck",
+    title: "Stick and Puck",
     summary: "Full gear required",
     action: link("Book practice", lynn.stick),
     bag: practice,
@@ -474,7 +474,7 @@ const lynnwood: Activities = [
 const counter = "Check in and pay at the front desk before taking the ice.";
 const everettPractice: Activity = {
   kind: "stick-puck",
-  title: "Stick & Puck",
+  title: "Stick and Puck",
   summary: "Individual practice",
   action: link("Ice calendar", everett.calendar),
   bag: [...practiceGear, "Payment or punch card"],
@@ -504,7 +504,7 @@ const everettIce: Activities = [
     details: [
       [
         "Scrimmage only",
-        "Look for a designated morning scrimmage. Regular Stick & Puck is for skills.",
+        "Look for a designated morning scrimmage. Regular Stick and Puck is for skills.",
         link("Adult hockey", everett.adult),
       ],
       [
@@ -550,7 +550,7 @@ const kentValley: Activities = [
   league("kent-valley"),
   {
     kind: "stick-puck",
-    title: "Stick & Puck",
+    title: "Stick and Puck",
     summary: "All ages · Full gear",
     action: link("Book practice", kent.tickets),
     bag: [...practiceGear, "Receipt with order number"],

@@ -162,7 +162,7 @@ export default async function inView({ browser, origin, output }) {
     // From Next to the last of the twelve.
     await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
     const link = page.getByRole("link", { name: /Stick and Puck/ });
-    const details = page.getByRole("button", { name: /Coming up|Details/ });
+    const details = page.getByRole("button", { name: /Upcoming|Details/ });
     await link.or(details).first().waitFor();
     if (!(await link.isVisible())) await details.first().click();
     await link.click();

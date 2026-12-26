@@ -298,16 +298,14 @@
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
+  /* The whole line presses; the word looks like the button it is. */
   .stride-me__row em {
     flex: none;
-    color: var(--accent);
     font-style: normal;
-    font-weight: 700;
   }
   @media (hover: hover) {
     .stride-me__row > button:hover em {
-      text-decoration: underline;
-      text-underline-offset: 4px;
+      background: var(--button-hover);
     }
   }
   /* Open, it is the band of a task, from edge to edge of its column. */

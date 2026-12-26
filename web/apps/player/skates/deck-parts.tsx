@@ -1,6 +1,5 @@
-import { CircleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { SelectField } from "../../../../packages/ui/src";
+import { Refusal as Line, SelectField } from "../../../../packages/ui/src";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
 import { Ring } from "../../../hollows/ring";
 import { calendarTime } from "../../calendar/dates";
@@ -9,7 +8,7 @@ import { type Refusal, useSkates } from "./context";
 
 /** The shop's own words over the button they are about. */
 export function Refused({ refusal }: { refusal: Refusal | null }) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const next = refusal && box.current?.nextElementSibling;
     if (!(next instanceof HTMLElement)) return;
@@ -20,26 +19,16 @@ export function Refused({ refusal }: { refusal: Refusal | null }) {
   }, [refusal]);
   if (!refusal) return null;
   return (
-    <div ref={box} className="stride-skates__refused is-wide" role="alert">
-      <CircleAlert aria-hidden />
-      <p>
-        {refusal.about && <b>{refusal.about} </b>}
-        {refusal.words}
-      </p>
-    </div>
+    <Line ref={box}>
+      {refusal.about && <b>{refusal.about} </b>}
+      {refusal.words}
+    </Line>
   );
 }
 
 /** What a form of the log could not save, at its foot. */
 export function FormRefused({ error }: { error?: Error }) {
-  return (
-    error && (
-      <div className="stride-skates__refused" role="alert">
-        <CircleAlert aria-hidden />
-        <p>{error.message}</p>
-      </div>
-    )
-  );
+  return error && <Line>{error.message}</Line>;
 }
 
 /** Asked only while the shop does not know it. */

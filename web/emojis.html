@@ -1,13 +1,20 @@
 <div class="gallery">
-<noscript><div class="nohits"><p>Turn on JavaScript to see the emojis</p></div></noscript>
+<noscript><div class="nohits">{{cone}}<p>Turn on JavaScript to see the emojis</p></div></noscript>
 <search class="gallery__bar" aria-label="Filter emojis">
-<span class="find__box">{{icon:search}}<input class="input" id="emoji-search" type="search" name="q" aria-label="Search emojis" placeholder="Search emojis" autocomplete="off" spellcheck="false"></span>
+<div class="find__box">{{icon:search}}<input class="input" id="emoji-search" type="search" name="q" aria-label="Find an emoji" placeholder="Find an emoji" autocomplete="off" spellcheck="false" enterkeyhint="search"><button class="find__clear" id="emoji-clear" type="button" aria-label="Clear" hidden>{{icon:x}}</button></div>
 <select class="input" id="emoji-group" aria-label="Group"><option value="all">All</option><option value="service">Service</option><option value="hollows">Hollow sizes</option><option value="rings">Rings</option><option value="teams">Teams</option><option value="numbers">Numbers</option><option value="jerseys">Jerseys</option><option value="animated">Animated</option></select>
 <button class="btn" id="emoji-refresh" type="button">{{icon:refresh-cw}}Refresh</button>
 </search>
-<p class="find__count" id="emoji-count" role="status"></p>
+<p class="vh" id="emoji-status" role="status"></p>
 <div id="emoji-state"></div>
-<ul class="emos" id="emoji-grid" aria-label="Emojis"></ul>
+<div id="emoji-grid">
+<section data-group="service" aria-labelledby="emos-service"><h2 id="emos-service" class="emos__head" data-paint="snow"><span>Service</span></h2><ul class="emos"></ul></section>
+<section data-group="hollows" aria-labelledby="emos-hollows" hidden><h2 id="emos-hollows" class="emos__head" data-paint="ice-owls"><span>Hollow sizes</span></h2><ul class="emos"></ul></section>
+<section data-group="rings" aria-labelledby="emos-rings" hidden><h2 id="emos-rings" class="emos__head" data-paint="accent"><span>Rings</span></h2><ul class="emos"></ul></section>
+<section data-group="teams" aria-labelledby="emos-teams" hidden><h2 id="emos-teams" class="emos__head" data-paint="northshore"><span>Teams</span></h2><ul class="emos"></ul></section>
+<section data-group="numbers" aria-labelledby="emos-numbers" hidden><h2 id="emos-numbers" class="emos__head" data-paint="ice-owls-dark"><span>Numbers</span></h2><ul class="emos"></ul></section>
+<section data-group="jerseys" aria-labelledby="emos-jerseys" hidden><h2 id="emos-jerseys" class="emos__head" data-paint="snow"><span>Jerseys</span></h2><ul class="emos"></ul></section>
 </div>
-<div class="toast" id="emoji-toast" popover="manual" role="status"><div><i></i><span></span></div></div>
-<template id="emoji-parts"><div class="nohits"><p></p><button class="btn" type="button"></button></div><span class="emos__art"></span><i data-icon="copy">{{icon:copy}}</i><i data-icon="circle-alert">{{icon:circle-alert}}</i><i data-icon="image">{{icon:image}}</i></template>
+</div>
+<div class="toast" id="emoji-toast" popover="manual" role="alert"><div><i></i><span></span></div></div>
+<template id="emoji-parts"><div class="nohits">{{cone}}<p></p><button class="btn" type="button"></button></div><span class="emos__art"></span><button class="btn emos__copy" type="button"><span>Copy</span><span>{{icon:check}}Copied</span></button><i data-icon="circle-alert">{{icon:circle-alert}}</i><i data-icon="image">{{icon:image}}</i></template>

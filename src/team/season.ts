@@ -1,3 +1,4 @@
+import { editionWords } from "../copy";
 import type { Access } from "../core/access";
 import { dayLabel } from "../core/game-clock";
 import type { Core } from "../core/module";
@@ -723,7 +724,7 @@ export function seasonView(
     rules: {
       options: rules.map((set) => ({
         id: set.id,
-        name: `${set.title} ${set.revision_label}`.trim(),
+        name: `${set.title} ${editionWords(set.revision_label)}`.trim(),
       })),
       value: bound ?? null,
       /** What the server plays by, where the season has no rules of its own. */

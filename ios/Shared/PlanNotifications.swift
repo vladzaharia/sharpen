@@ -24,9 +24,11 @@ struct PlanNotice: Sendable {
     var cancellation = false
 
     #if STRIDE
-        static func packing(key: String, time: Int64?, duty: String) -> Self {
+        /// A duty's own words are the Captain's and may name a person, so only the jersey is said.
+        static func packing(key: String, time: Int64?, duty: String, jersey: String? = nil) -> Self {
             Self(
-                key: key, kind: .pack, title: "Team duties", body: "Review your packing list.", time: time, duty: duty)
+                key: key, kind: .pack, title: "Time to pack",
+                body: HockeyJersey(jersey)?.label ?? "Review your packing list.", time: time, duty: duty)
         }
 
         static func sharpening(key: String, revision: String) -> Self {
@@ -133,7 +135,7 @@ extension PhoneSchedule {
                     notices.append(
                         PlanNotice(
                             key: id, kind: .leave, title: "Time to leave",
-                            body: leave < expires ? plan.whenAndWhere : "Open the schedule for directions.",
+                            body: leave < expires ? plan.leaveBy(leave) : "Open the schedule for directions.",
                             time: leave, directions: leave < expires && !plan.place.isEmpty))
                 }
                 if let check = plan.reply, !plan.confirmed, plan.kind == .game || plan.kind == .practice {
@@ -157,7 +159,8 @@ extension PhoneSchedule {
                     if due > now
                         || (earlierDuty != fingerprint && due == pack && choice?.fingerprint != fingerprint)
                     {
-                        notices.append(.packing(key: id, time: due > now ? due : nil, duty: fingerprint))
+                        notices.append(
+                            .packing(key: id, time: due > now ? due : nil, duty: fingerprint, jersey: plan.jersey))
                     }
                 }
             #endif
@@ -168,23 +171,105 @@ extension PhoneSchedule {
     }
 }
 
+extension PhoneSchedule {
+    /// What a wake-up's reminder says under its name.
+    func wakeWords(_ id: String) -> String { plans.first { $0.id == id }?.whenAndWhere ?? "" }
+}
+
 extension PhonePlan {
-    private var noticeVenue: String {
-        guard kind == .game || kind == .practice || kind == .ice else { return "" }
-        let venue = place.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return venue.isEmpty ? "" : " · \(venue.prefix(80))"
+    private func noticeRink(_ place: String) -> String? {
+        guard kind == .game || kind == .practice || kind == .ice else { return nil }
+        let words = RinkWords.place(place)
+        return words.isEmpty ? nil : String(words.prefix(80))
     }
 
-    var whenAndWhere: String { time(start, day: true) + noticeVenue }
+    private func said(_ instant: Int64, as format: String) -> String {
+        let words = DateFormatter()
+        words.locale = Locale(identifier: "en_US_POSIX")
+        words.timeZone = timeZone
+        words.dateFormat = format
+        return words.string(from: instant.date)
+    }
+
+    /// The zone is said only when the rink's clock differs from the phone's.
+    private func noticeZone(_ instant: Int64, phone: TimeZone) -> String {
+        guard timeZone.secondsFromGMT(for: instant.date) != phone.secondsFromGMT(for: instant.date),
+            let zone = timeZone.abbreviation(for: instant.date)
+        else { return "" }
+        return " \(zone)"
+    }
+
+    func noticeDay(_ instant: Int64) -> String { said(instant, as: "EEE MMM d") }
+
+    func noticeClock(_ instant: Int64, phone: TimeZone = .current) -> String {
+        said(instant, as: "h:mm a") + noticeZone(instant, phone: phone)
+    }
+
+    /// "Fri Jan 15, 1:40 AM", the one form of a day and a time.
+    func noticeWhen(_ instant: Int64, phone: TimeZone = .current) -> String {
+        "\(noticeDay(instant)), \(noticeClock(instant, phone: phone))"
+    }
+
+    /// A time on the day of the game needs no day.
+    func noticeStep(_ instant: Int64) -> String {
+        noticeDay(instant) == noticeDay(start) ? noticeClock(instant) : noticeWhen(instant)
+    }
+
+    var whenAndWhere: String { [noticeWhen(start), noticeRink(place)].compactMap { $0 }.joined(separator: ", ") }
+
+    #if STRIDE
+        func leaveBy(_ leave: Int64) -> String {
+            "Leave by \(noticeStep(leave))" + (noticeRink(place).map { " for \($0)" } ?? "")
+        }
+    #endif
 
     private var intervalAndPlace: String {
-        "\(time(start, day: true)) – \(tripTime(end))\(noticeVenue)"
+        var from = noticeClock(start)
+        let to = noticeStep(end)
+        // "8:15 to 9:15 PM" says the half of the day once.
+        for half in [" AM", " PM"] where from.hasSuffix(half) && to.hasSuffix(half) && noticeDay(end) == noticeDay(start) {
+            from.removeLast(half.count)
+        }
+        return ["\(noticeDay(start)), \(from) to \(to)", noticeRink(place)].compactMap { $0 }.joined(separator: ", ")
     }
 
     private func revision(_ label: String, _ time: Int64, previous: Int64?) -> String {
-        let value = "\(label) \(tripTime(time))"
+        let value = "\(label) \(noticeStep(time))"
         guard let previous, previous != time else { return value }
-        return "\(value) (was \(tripTime(previous)))"
+        return "\(value)\nWas \(noticeStep(previous))"
+    }
+
+    /// What holds now, then only what it was, on its own line.
+    private func movedWords(from old: PhonePlan) -> [String] {
+        let ends = start == old.start && zone == old.zone && end != old.end
+        var words = [ends ? "\(noticeDay(start)), ends \(noticeStep(end))" : noticeWhen(start)]
+        let rink = noticeRink(place)
+        if let rink { words.append(rink) }
+        var was: [String] = []
+        if ends {
+            was.append(noticeStep(old.end))
+        } else if start != old.start || zone != old.zone {
+            was.append(old.noticeDay(old.start) == noticeDay(start) ? old.noticeClock(old.start) : old.noticeWhen(old.start))
+        }
+        if old.noticeRink(old.place) != nil, old.noticeRink(old.place) != rink {
+            was.append(RinkWords.former(old.place, now: place))
+        }
+        let now = words.joined(separator: ", ")
+        return was.isEmpty ? [now] : [now, "Was \(was.joined(separator: ", "))"]
+    }
+
+    /// The title names what it is, never who it is against.
+    private func titled(_ what: String) -> String {
+        let noun: String? =
+            switch kind {
+            case .game: "Game"
+            case .practice: "Practice"
+            case .ice: "Ice"
+            case .event: "Event"
+            case .sharpening, .busy: nil
+            }
+        guard let noun else { return what.prefix(1).uppercased() + what.dropFirst() }
+        return "\(noun) \(what)"
     }
 
     fileprivate func changeNotice(from old: PhonePlan, key: String, now: Int64, samePreferences: Bool)
@@ -194,27 +279,27 @@ extension PhonePlan {
         if old.cancelled {
             guard !cancelled, confirmed || include || reply != nil else { return nil }
             return PlanNotice(
-                key: key, kind: .change, title: "\(kind.genericTitle) back on",
+                key: key, kind: .change, title: titled("back on"),
                 body: intervalAndPlace, directions: !place.isEmpty)
         }
         guard old.end > now, old.confirmed || old.include || old.reply != nil else { return nil }
         if cancelled {
             return PlanNotice(
-                key: key, kind: .change, title: "\(old.kind.genericTitle) cancelled",
+                key: key, kind: .change, title: titled("cancelled"),
                 body: old.whenAndWhere, cancellation: true)
         }
         // In a collapsed banner the player may see only the first line.
-        let moved = start != old.start || place != old.place || zone != old.zone
-        if moved || end != old.end {
-            var lines = ["Now \(intervalAndPlace)"]
+        let moved = start != old.start || zone != old.zone
+        if moved || place != old.place || end != old.end {
+            var lines = movedWords(from: old)
             #if STRIDE
-                if let leave { lines.append("Leave \(tripTime(leave))") }
+                if let leave { lines.append("Leave \(noticeStep(leave))") }
             #else
-                if let dress { lines.append("Dressed by \(tripTime(dress))") }
+                if let dress { lines.append("Dressed by \(noticeStep(dress))") }
             #endif
-            lines.append("Was \(old.intervalAndPlace)")
             return PlanNotice(
-                key: key, kind: .change, title: "\(kind.genericTitle) \(moved ? "moved" : "end changed")",
+                key: key, kind: .change,
+                title: moved ? titled("moved") : place != old.place ? "Rink changed" : titled("end changed"),
                 body: lines.joined(separator: "\n"), directions: !place.isEmpty)
         }
         guard confirmed, old.confirmed, start > now, kind == .game || kind == .practice,
@@ -233,7 +318,7 @@ extension PhonePlan {
         #if STRIDE
             if let leave { steps.insert(revision("Leave", leave, previous: old.leave), at: 0) }
         #endif
-        steps.append(whenAndWhere)
+        steps.append([noticeDay(start), noticeRink(place)].compactMap { $0 }.joined(separator: ", "))
         return PlanNotice(
             key: key, kind: .change, title: title, body: steps.joined(separator: "\n"),
             directions: !place.isEmpty)

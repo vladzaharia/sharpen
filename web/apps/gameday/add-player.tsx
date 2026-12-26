@@ -17,7 +17,7 @@ import {
 } from "../../../src/copy";
 import { ApiError, post } from "../../client";
 import { Task } from "../../shell/side";
-import { Button, Form, Notice, TextField, toast } from "../../ui";
+import { Button, Form, Notice, Refusal, TextField, toast } from "../../ui";
 import { SHARED } from "../page-actions";
 import { useTeamText } from "../team-text";
 import { todayKey } from "./game-actions";
@@ -109,12 +109,7 @@ export function AddPlayer({
       className="rally-roster__add"
       footer={
         <>
-          {other && (
-            <p className="rally-roster__add-refused" role="alert">
-              <CircleAlert size={20} strokeWidth={2.6} aria-hidden />
-              <span>{failure.message}</span>
-            </p>
-          )}
+          {other && <Refusal>{failure.message}</Refusal>}
           <Button
             type="submit"
             form="gd-add-player"

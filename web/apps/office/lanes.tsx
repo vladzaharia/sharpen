@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { WasNow } from "../../../packages/ui/src";
+import { DayBlock, WasNow } from "../../../packages/ui/src";
 import { AWAY } from "../../../src/copy";
 import {
   clock,
@@ -10,6 +10,7 @@ import {
 import { addCalendarDays } from "../../../src/recurrence";
 import { ListRow, RowList } from "../../list";
 import { calendarDay } from "../calendar/dates";
+import { dayNumberOn } from "../calendar/words";
 
 export type LaneItem = {
   id: string;
@@ -137,13 +138,12 @@ export function Lanes({
                 key={`${lane.id} ${item.id}`}
                 item={`${lane.id} ${item.id}`}
                 lead={
-                  <span className="office-week__row-lead">
-                    <span
-                      className="office-week__row-day"
-                      data-today={day === today || undefined}
-                    >
-                      <b>{dayNumber(day)}</b> <small>{weekday(day)}</small>
-                    </span>
+                  <span className="nr-day-lead">
+                    <DayBlock
+                      weekday={weekday(day)}
+                      date={dayNumberOn(day, today)}
+                      today={day === today}
+                    />
                     <span className="office-week__row-mark" aria-hidden="true">
                       {item.mark ?? lane.mark}
                     </span>

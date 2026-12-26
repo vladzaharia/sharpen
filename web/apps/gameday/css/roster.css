@@ -241,17 +241,6 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .rally-roster__add-refused {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 0 0 12px;
-    font-weight: 700;
-  }
-  .rally-roster__add-refused > svg {
-    flex: none;
-    color: var(--ice-red);
-  }
 }
 
 @layer screens {

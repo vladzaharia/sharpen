@@ -4,12 +4,12 @@ import {
   CalendarClock,
   CircleSlash,
   Clock3,
+  DoorOpen,
   ExternalLink,
   History,
   Shirt,
   UserCheck,
   UserMinus,
-  UserPlus,
   UserRound,
 } from "lucide-react";
 import { type Ref, useState } from "react";
@@ -20,6 +20,7 @@ import {
   Crest,
   Facts,
   ListRow,
+  Refusal,
   RowList,
 } from "../../../packages/ui/src";
 import { passes as passesWord, WALK_IN } from "../../../src/copy";
@@ -35,13 +36,7 @@ import { Jot } from "./bench/jot";
 import { Way } from "./bench/sessions";
 import { dayOf, Holes, recent } from "./holes";
 import type { Attempt, PairSet } from "./jobs";
-import {
-  HollowTiles,
-  MainButton,
-  NoteField,
-  PassStep,
-  Said,
-} from "./pair-parts";
+import { HollowTiles, MainButton, NoteField, PassStep } from "./pair-parts";
 import { type Trouble, usePairWork, type WorkRead } from "./pair-work";
 import { SelectedTours, WorkTours } from "./work-tours";
 
@@ -152,7 +147,7 @@ export function PairPage({
   return (
     <Task
       title={name}
-      className={`grind-pair${quiet ? " grind-pair--quiet" : ""}${behind && asked ? " grind-pair--behind" : ""}${trouble ? " grind-pair--said" : ""}`}
+      className={`grind-pair${quiet ? " grind-pair--quiet" : ""}${behind && asked ? " grind-pair--behind" : ""}${busy ? " grind-pair--busy" : ""}`}
       fact={<WorkTours />}
       busy={busy}
       unsaved={
@@ -165,7 +160,7 @@ export function PairPage({
       onClose={onClose}
       footer={
         <>
-          {trouble && <Said>{trouble.said}</Said>}
+          {trouble && <Refusal>{trouble.said}</Refusal>}
           <MainButton
             trouble={trouble}
             busy={busy}
@@ -201,7 +196,7 @@ export function PairPage({
                   text: `Slot ${booking.slot + 1}, ${time(at.slot)}`,
                 }
               : {
-                  icon: UserPlus,
+                  icon: DoorOpen,
                   text: event ? WALK_IN : `${WALK_IN}, no session`,
                 },
             {

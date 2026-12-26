@@ -1,0 +1,52 @@
+@layer features {
+  .field > .field-label {
+    color: var(--ink);
+  }
+  .note {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .button--quiet.is-danger {
+    color: var(--danger);
+  }
+  .form-grid--two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .form-grid--two > .field:only-child {
+    grid-column: 1 / -1;
+  }
+  /* Controls share a row while one field shows an error under it. */
+  .form-grid--top {
+    align-items: start;
+  }
+  .fieldset-plain {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-inline-size: 0;
+  }
+  .fieldset-plain > legend {
+    padding: 0;
+    margin-block-end: 0.35rem;
+  }
+  .notice:has(.button) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  @media (max-width: 460px) {
+    .form-grid--two {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  fieldset.form-grid--two {
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .form-grid--two > .field--wide {
+    grid-column: 1 / -1;
+  }
+}

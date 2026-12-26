@@ -4,7 +4,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { CalendarClock, CheckCheck, UserPlus } from "lucide-react";
+import { CalendarClock, CheckCheck, DoorOpen } from "lucide-react";
 import {
   type ReactElement,
   type ReactNode,
@@ -277,7 +277,7 @@ export function BenchView({
                 id={job.id}
                 paint="snow"
                 heading="h2"
-                shut={{ sign: <UserPlus aria-hidden />, name: WALK_IN }}
+                shut={{ sign: <DoorOpen aria-hidden />, name: WALK_IN }}
               >
                 <WalkInBody
                   event={event}

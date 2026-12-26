@@ -17,6 +17,7 @@ import {
   ListRow,
   RowList,
 } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { moduleOn } from "../../../src/core/module-registry";
 import { playerPaths } from "../../../src/core/player-paths";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
@@ -71,7 +72,7 @@ function Discard({
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
-      confirm="Discard"
+      confirm="Discard changes"
       onConfirm={onConfirm}
       onClose={onClose}
     />
@@ -146,7 +147,6 @@ export function Register({
             {form.hollow}
             <p className="field-hint">{form.seen}</p>
           </div>
-          {form.failure}
           <div className="stride-register__foot">
             <RegistrationFoot form={form} label="Register" />
           </div>
@@ -208,7 +208,6 @@ function Identity({
           </div>
         )}
         {form.discordMessages}
-        {form.failure}
       </Form>
     </Task>
   );
@@ -306,7 +305,7 @@ function Part({
           <b>{name}</b>
           {value && <small>{value}</small>}
         </span>
-        <em>{value ? "Edit" : "Add"}</em>
+        <em className={buttonClass({})}>{value ? "Edit" : "Add"}</em>
       </button>
     </section>
   );
@@ -495,7 +494,7 @@ export function Groups({
         </RowList>
       )}
       {record && (
-        <Group name="Suspensions">
+        <Group name="Record">
           <RecordFacts person={me} suspension={suspension} />
         </Group>
       )}

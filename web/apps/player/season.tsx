@@ -21,6 +21,7 @@ import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
 import { SeasonNone } from "../../parts/season/season-none";
 import { playerPaths } from "../../routes";
+import { Failed, useFailedPaint } from "../../shell/failed";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { dayWord } from "./next/words";
 import { ALL_TEAMS } from "./preferred-team";
@@ -35,7 +36,7 @@ import {
 import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
 import { ShareSeason } from "./season-share";
 import { PickTask, RecordTask } from "./season-tasks";
-import { TeamRail, useMates } from "./season-team";
+import { TeamFailed, TeamRail, useMates } from "./season-team";
 import { clubSearch, useNow } from "./shared";
 import { SuspendedStrip, useSuspension } from "./suspension";
 
@@ -45,6 +46,7 @@ const refused = (error: unknown) =>
 export function SeasonPage() {
   const { guild, view } = useSeasonPlace();
   const me = useQuery(meQuery(guild));
+  const lost = useFailedPaint();
   if (me.data)
     return (
       <Ready
@@ -58,13 +60,14 @@ export function SeasonPage() {
       of="me"
       title={MY_SEASON}
       view={view === "team" ? "team" : "me"}
-      paint={me.isError || me.isPaused ? "steel" : undefined}
-      waits={!(me.isError && refused(me.error))}
+      paint={me.isError || me.isPaused ? lost : undefined}
+      waits={!me.isError && !me.isPaused}
     >
       {me.isError && refused(me.error) ? (
-        <Failure error={me.error} retry={() => void me.refetch()} />
+        <SeasonFailed error={me.error} retry={() => void me.refetch()} />
       ) : (
         <Waits
+          error={me.error}
           // Without a signal the read waits rather than fails.
           retry={
             me.isError || me.isPaused ? () => void me.refetch() : undefined
@@ -75,10 +78,14 @@ export function SeasonPage() {
   );
 }
 
+const SeasonFailed = (read: { error: unknown; retry: () => void }) => (
+  <Failed under scene="unread" what="your season" {...read} />
+);
+
 /** Until it is known who, and what they played: nothing that could turn out wrong. */
-function Waits({ retry }: { retry?: () => void }) {
+function Waits({ error, retry }: { error?: Error | null; retry?: () => void }) {
   return retry ? (
-    <Failure what="your season" retry={retry} />
+    <SeasonFailed error={error} retry={retry} />
   ) : (
     <span className="sr-only" role="status">
       Loading
@@ -103,6 +110,7 @@ function Ready({
 }) {
   const place = useSeasonPlace();
   const { guild } = place;
+  const lost = useFailedPaint();
   const season = useMySeason(person, place);
   const suspension = useSuspension(person);
   const navigate = useNavigate();
@@ -129,6 +137,8 @@ function Ready({
   const bare = inTeam
     ? !!mates.read.data && !mates.read.isError && !mates.mates.length
     : none;
+  const teamLost =
+    inTeam && !goals.waiting && mates.read.isError && !mates.read.data;
   const several = teams.length > 1 || season.seasons.length > 1;
   const best = season.season ? undefined : games[bestAt(games)];
   const numeral =
@@ -149,8 +159,8 @@ function Ready({
         of="me"
         title={MY_SEASON}
         view="me"
-        paint={retry ? "steel" : undefined}
-        waits
+        paint={retry ? lost : undefined}
+        waits={!retry}
       >
         <Waits retry={retry} />
       </SeasonFrame>
@@ -197,7 +207,7 @@ function Ready({
         of="me"
         title={MY_SEASON}
         view={inTeam ? "team" : "me"}
-        paint={bare ? "steel" : look.hero}
+        paint={teamLost ? lost : bare ? "steel" : look.hero}
         dress={bare}
         picked={season.team ?? (inTeam ? team.id : undefined)}
         team={team}
@@ -254,7 +264,11 @@ function Ready({
           ) : goals.waiting ? null : (
             <>
               <SeasonGoalsLink goals={goals.goals} team={team.id} over="team" />
-              <TeamRail team={team} mates={mates} />
+              {teamLost ? (
+                <TeamFailed read={mates.read} />
+              ) : (
+                <TeamRail team={team} mates={mates} />
+              )}
             </>
           )
         ) : (

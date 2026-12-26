@@ -22,12 +22,18 @@
     gap: 8px 14px;
   }
   /* The head of a page is one line: the fact goes under the name before the
-     action leaves it. */
+     action leaves it, and the action leaves it before a word breaks. Laid out
+     as a block, since a grid does not count its words as its smallest width. */
   .ui-band__line > .ui-climb,
   .ui-band--low > .ui-band__field > .ui-climb {
-    flex: 1 1 0;
-    min-inline-size: min-content;
+    display: flow-root;
+    flex: 1 1 min-content;
+    min-inline-size: 0;
     max-inline-size: max-content;
+  }
+  .ui-band__line > .ui-climb::before,
+  .ui-band--low > .ui-band__field > .ui-climb::before {
+    display: block;
   }
   .ui-band__line {
     min-block-size: 44px;
@@ -44,7 +50,7 @@
     margin: 0;
     min-inline-size: 0;
     overflow-wrap: break-word;
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-stretch: 78%;
     font-weight: 800;
     font-size: var(--t-title, 1.75rem);
@@ -52,10 +58,16 @@
   }
   .ui-band__fact {
     overflow-wrap: break-word;
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-stretch: 82%;
     font-weight: 800;
     font-size: var(--t-lead, 1.25rem);
+  }
+  /* Where the bar of a phone holds the way back, the page's own arrow goes. */
+  @media (max-width: 47.99em) {
+    .ui-band__way:is(:root:has(.shell-header__back[data-own]) *) {
+      display: none;
+    }
   }
   .ui-band__way {
     display: flex;

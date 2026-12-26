@@ -9,6 +9,7 @@ import {
   DUTY_NO_ONE_IN,
   DUTY_NOBODY,
   DUTY_UNSKIP,
+  dutyQuestion,
   dutyTold,
   dutyTurnsOf,
   gamesOf,
@@ -269,14 +270,13 @@ export function useDuties({
 type Duties = ReturnType<typeof useDuties>;
 type Shown = NonNullable<Duties["duties"]>[number];
 
-/** The duty inside a sentence: "water", "the score". */
-export const dutyWord = (duty: string) =>
-  duty === "scorekeeper" ? "the score" : dutyName(duty).toLowerCase();
+/** The duty inside a sentence: "water", "scorekeeper". */
+export const dutyWord = (duty: string) => dutyName(duty).toLowerCase();
 /** Who has it now, as a sentence. */
 export const heldWords = (duty: string, holder: string) =>
   holder
-    ? `${firstName(holder)} has ${dutyWord(duty)}`
-    : `${duty === "scorekeeper" ? "The score" : dutyName(duty)} is open`;
+    ? `${firstName(holder)} ${duty === "scorekeeper" ? "is" : "has"} ${dutyWord(duty)}`
+    : `${dutyName(duty)} is open`;
 
 /**
  * Gives a duty away and says so once the server has: with Undo, which goes by the duty as it stands when it is
@@ -400,7 +400,7 @@ export function GiveDuty({
   return (
     <Task
       {...SHARED}
-      title={`Who has ${dutyWord(duty.duty)}?`}
+      title={dutyQuestion(duty.duty)}
       fact={day}
       onClose={onClose}
       footer={

@@ -45,7 +45,7 @@ function Sub({ name = "Available to sub", on = false, ...look }: Look) {
       sign={<Hand />}
       value={value}
       onChange={setValue}
-      note="For captains and alternates who list you as a sub"
+      note="For Captains and Alternates who list you as a sub"
       {...look}
     >
       <SwitchBlockValue

@@ -56,7 +56,7 @@ const faces: Record<string, Face> = {
   },
   "/sessions": {
     group: "sharpening",
-    sign: signFor("sessions"),
+    sign: signFor("calendar"),
     words: "schedule import",
   },
   "/hollows": {

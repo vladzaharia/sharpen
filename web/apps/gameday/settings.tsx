@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
 import { Failure } from "../../../packages/ui/src";
-import { RULEBOOK, SUB_REQUESTS } from "../../../src/copy";
+import { REPORT_LABEL, RULEBOOK, SUB_REQUESTS } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { appHref, embedded, isRefusal } from "../../client";
@@ -153,12 +153,6 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
                     />
                   </>
                 )}
-                {inTeam && (
-                  <SettingsRow
-                    panel="blocked"
-                    value={blocked ? String(blocked) : undefined}
-                  />
-                )}
               </SettingsGroup>
             )}
             {(trips || team || open) && (
@@ -180,9 +174,15 @@ export function SettingsSide({ name: asked, rest, onClose }: SideProps) {
               </SettingsGroup>
             )}
             <SettingsGroup label="Account">
+              {inTeam && (
+                <SettingsRow
+                  panel="blocked"
+                  value={blocked ? String(blocked) : undefined}
+                />
+              )}
               <PrivacyRow guild={guild} staff />
               <SettingsRow
-                name="Report abuse"
+                name={REPORT_LABEL}
                 sign="complaints"
                 open={<a href={appHref(REPORT_ABUSE)} />}
               />

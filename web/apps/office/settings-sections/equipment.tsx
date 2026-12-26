@@ -126,9 +126,9 @@ export function ConnectedServers({
       </div>
       {removing && (
         <ConfirmDialog
-          title="Remove server?"
+          title={`Remove ${removing.name}?`}
           tone="danger"
-          confirm="Remove"
+          confirm="Remove server"
           busy={write.isPending}
           error={write.error}
           onClose={close}
@@ -139,7 +139,7 @@ export function ConnectedServers({
             )
           }
         >
-          <p>{removing.name} moves to its own equipment.</p>
+          <p>It moves to its own equipment.</p>
         </ConfirmDialog>
       )}
     </>

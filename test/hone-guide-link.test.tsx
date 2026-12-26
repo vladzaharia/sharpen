@@ -96,7 +96,7 @@ const page = (plus: { honePlusEnabled?: boolean }) => {
 it("links an invited team's administrator to the Hone+ guide, on or off", () => {
   for (const honePlusEnabled of [true, false]) {
     const out = page({ honePlusEnabled });
-    expect(out).toMatch(/href="[^"]*\/hone\+\/manager"/);
+    expect(out).toMatch(/href="[^"]*\/hone\+#turn-it-on"/);
     expect(out).toContain("Hone+ guide");
   }
 });

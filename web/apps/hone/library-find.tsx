@@ -48,9 +48,9 @@ export function Find({
       <search aria-label={`Find a ${item}`}>
         <div className="hone-library__seek">
           <SearchField
-            label={`Search ${item}s`}
+            label={`Find a ${item}`}
             hideLabel
-            placeholder={`Search ${item}s`}
+            placeholder={`Find a ${item}`}
             autoCorrect="off"
             autoCapitalize="none"
             spellCheck={false}

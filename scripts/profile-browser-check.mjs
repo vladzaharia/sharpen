@@ -2466,7 +2466,7 @@ try {
         await page.goto(suspensions("p1"));
         await page.getByText("No suspensions", { exact: true }).waitFor();
         await page
-          .getByRole("button", { name: "Suspend", exact: true })
+          .getByRole("button", { name: "Add suspension", exact: true })
           .waitFor();
         // The pane says she sits out while games are owed, with the change to decide.
         await page.goto(suspensions("p4"));
@@ -2703,7 +2703,7 @@ try {
         await page.getByRole("button", { name: action, exact: true }).waitFor();
       await page.getByRole("button", { name: "Clear selection" }).click();
       const playerSearch = page.getByRole("searchbox", {
-        name: "Search people",
+        name: "Find a person",
       });
       // Beside the list, the add form is not left without asking about what was typed.
       if (device === "desktop") {
@@ -2720,7 +2720,7 @@ try {
           .getByRole("button", { name: "Jane Doe", exact: true })
           .click();
         await asked
-          .getByRole("button", { name: "Discard", exact: true })
+          .getByRole("button", { name: "Discard changes", exact: true })
           .click();
         await typed.waitFor({ state: "detached" });
         await page.getByRole("button", { name: "Close" }).click();
@@ -2959,8 +2959,14 @@ try {
       };
       const linkPane = task("Link account");
       const pickAccount = async (name) => {
-        await linkPane.getByRole("combobox", { name: "Account" }).click();
-        await page.getByRole("option", { name, exact: true }).click();
+        await linkPane.getByRole("button", { name: /^Account / }).click();
+        await page
+          .getByRole(device === "desktop" ? "region" : "dialog", {
+            name: "Account",
+            exact: true,
+          })
+          .getByRole("button", { name, exact: true })
+          .click();
         await linkPane
           .getByRole("button", { name: "Link account", exact: true })
           .click();
@@ -3057,12 +3063,12 @@ try {
       const addDialog = task("Add player");
       await addDialog.waitFor();
       await screenshot("players-add");
-      assert.equal(
-        await addDialog
-          .getByRole("button", { name: "Add player", exact: true })
-          .isDisabled(),
-        true,
-      );
+      // With no team chosen the button says what is missing.
+      await addDialog
+        .getByRole("button", { name: "Add player", exact: true })
+        .click();
+      await addDialog.getByText("Required.", { exact: true }).waitFor();
+      await screenshot("players-add-missing");
       await addDialog.getByRole("combobox", { name: "Team" }).click();
       await page.getByRole("option", { name: "Blue Team" }).click();
       await written(() =>
@@ -4118,7 +4124,7 @@ try {
       await extraEditor.waitFor({ state: "hidden" });
       await status("Assigned");
       const labelSearch = page.getByRole("searchbox", {
-        name: "Search labels",
+        name: "Find a label",
       });
       await labelSearch.fill("Alex");
       await page.waitForURL(
@@ -4784,7 +4790,7 @@ try {
         await page.keyboard.press("Escape");
         await page
           .getByRole("dialog", { name: "Discard changes?" })
-          .getByRole("button", { name: "Discard", exact: true })
+          .getByRole("button", { name: "Discard changes", exact: true })
           .click();
         await draft.waitFor({ state: "hidden" });
         assert.equal(await search.inputValue(), "Fog");

@@ -162,9 +162,9 @@ const sidePhoto = (_, kind) => ({ selector: side(kind), pad: 0 });
 const schedule = async (p) => {
   const field = (name) => p.getByRole("textbox", { name, exact: true });
   await field("Name players see").fill("Winter skills");
-  await field("Day").fill("2026-12-22");
-  await field("Time PT").fill("18:00");
-  await field("Time PT").blur();
+  await field("Date").fill("2026-12-22");
+  await field("Time").fill("18:00");
+  await field("Time").blur();
 };
 const settings = [
   ["roles", "roles", "Roles"],
@@ -196,7 +196,24 @@ const settings = [
     if (section === "messages")
       await p.getByRole("region", { name: "Before a game" }).first().waitFor();
   },
-  photo: (_, kind) => {
+  photo: async (p, kind) => {
+    // The phone picture of Bookings ends at the fields, as the desktop one does.
+    if (section === "sharpening" && kind === "phone") {
+      const form = await p.locator(".office-form").first().boundingBox();
+      const last = await p
+        .getByText("Every member can create sessions")
+        .first()
+        .boundingBox();
+      const y = form.y - 12;
+      return {
+        clip: {
+          x: form.x - 12,
+          y,
+          width: form.width + 24,
+          height: last.y + last.height + 24 - y,
+        },
+      };
+    }
     if (
       ["time", "teams", "sharpening", "posts", "equipment", "offers"].includes(
         section,
@@ -390,6 +407,12 @@ const screens = [
           : { width: 1440, height: 1330 },
       ),
     ready: (p) => p.getByRole("region", { name: "Messages" }).waitFor(),
+    // On a phone the sheet ends below the fold: show its last rows.
+    act: (p, kind) =>
+      kind === "phone" &&
+      button(p, "Use defaults").evaluate((el) =>
+        el.scrollIntoView({ block: "end" }),
+      ),
     photo: panel,
   },
   {
@@ -438,6 +461,14 @@ const screens = [
     act: async (p, kind) => {
       await p.getByRole("link", { name: "Schedule", exact: true }).click();
       await schedule(p);
+      // The phone sheet opens at its top, with the name players see.
+      if (kind === "phone")
+        await p
+          .getByRole("textbox", { name: "Name players see" })
+          .evaluate((el) => {
+            el.scrollIntoView({ block: "end" });
+            document.activeElement.blur();
+          });
       if (kind === "desktop") {
         await p
           .getByRole("radio", { name: "Weekly", exact: true })

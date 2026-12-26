@@ -103,7 +103,7 @@ export function checkPlan(capture) {
     await page.getByText("Press a muscle", { exact: true }).waitFor();
     await counted(page, "Exercises", 84);
     await page
-      .getByRole("searchbox", { name: "Search exercises" })
+      .getByRole("searchbox", { name: "Find an exercise" })
       .fill("wall sit");
     await button("Add to plan: Wall sit").click();
     await button("Remove from plan: Wall sit").waitFor();
@@ -897,7 +897,7 @@ export function checkAway(capture) {
     assert.equal(await button("Goalie").count(), 0);
     await sift(t, [["Equipment", "No equipment"]], "48 exercises");
     await counted(page, "Exercises", 48);
-    const search = page.getByRole("searchbox", { name: "Search exercises" });
+    const search = page.getByRole("searchbox", { name: "Find an exercise" });
     await search.fill("bird");
     await counted(page, "Exercises", 1);
     const tile = (/** @type {string} */ title) =>
@@ -996,7 +996,9 @@ export function checkAway(capture) {
     const dialog = page.getByRole("dialog", {
       name: "Remove this workout?",
     });
-    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Remove workout", exact: true })
+      .click();
     await button("Browse workouts").waitFor();
     await radio("Workouts").click();
     await counted(page, "Pick your own", 34);

@@ -1,0 +1,7 @@
+@layer features {
+  .icon-unlock {
+    display: block;
+    margin-inline: auto;
+    border-radius: 25px;
+  }
+}

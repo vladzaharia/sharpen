@@ -13,13 +13,13 @@ order: 3
 <figure class="shot"><img src="/docs/img/admin-settings-messages-desktop.webp" alt="Server message choices for game cards, reminders, lineup posts and defensive pairs."></figure>
 <h3>Change one team’s schedule</h3>
 <ol class="steps">
-<li><p id="choose-edit" tabindex="-1">As an administrator, go to the team’s <strong>Messages</strong> panel and choose <strong>Edit</strong>.</p></li>
-<li><p id="change-the-options" tabindex="-1">Change just the rows the team needs. For example, choose <strong>5 days before</strong> to give the Ice Owls five days to answer.</p></li>
-<li><p id="save" tabindex="-1">Choose <strong>Save</strong>. Check the card time under the next game. A changed row shows the server’s value beside <strong>Default</strong>.</p></li>
+<li><h3 id="open-the-teams-messages">Open the team’s messages</h3><p id="choose-edit" tabindex="-1">As an administrator, go to the team’s <strong>Messages</strong> panel and choose <strong>Edit</strong>.</p></li>
+<li><h3 id="change-what-differs">Change what differs</h3><p id="change-the-options" tabindex="-1">Change just the rows the team needs. For example, choose <strong>5 days before</strong> to give the Ice Owls five days to answer.</p></li>
+<li><h3 id="save-and-check">Save and check</h3><p id="save" tabindex="-1">Choose <strong>Save</strong>. Check the card time under the next game. A changed row shows the server’s value beside <strong>Default</strong>.</p></li>
 </ol>
 <div class="pair">
-<figure class="shot"><img src="/docs/img/admin-team-messages-desktop.webp" alt="Messages for the Ice Owls. The card opens five days before the game, nudges are off and reminders go out at noon. The lineup has three forward lines, three defense pairs and an eight-player minimum."></figure>
-<figure class="shot phone"><img src="/docs/img/admin-team-messages-phone.webp" alt="The Ice Owls’ card opens five days before the game. Mention team roles is Yes, nudges are off and the game-day reminder is at noon. A Captain or Alternate sends the lineup."></figure>
+<figure class="shot"><img src="/docs/img/admin-team-messages-desktop.webp" alt="Messages for the Ice Owls. The card opens five days before the game, nudges are off and reminders go out 90 minutes before the game. The lineup has three forward lines, three defense pairs and an eight-player minimum."></figure>
+<figure class="shot phone"><img src="/docs/img/admin-team-messages-phone.webp" alt="The Ice Owls’ card opens five days before the game. Mention team roles is Yes, nudges are off and the game-day reminder goes 90 minutes before the game. A Captain or Alternate sends the lineup."></figure>
 </div>
 <p>Other rows still follow the server. Choose <strong>Use defaults</strong> and confirm to reset this team’s message times, line counts and player minimum together.</p>
 <p>The <a href="/docs/admin/teams#lineup-method">team’s lineup choices</a> change what you see. With <strong>Match positions</strong> off, set <strong>Skater lines</strong> instead of forward lines and defense pairs. With <strong>Team lineups</strong> off, the player minimum is under <strong>Attendance</strong> and the lineup controls disappear.</p>
@@ -27,43 +27,22 @@ order: 3
 <caption>Options for a new server</caption>
 <thead><tr><th scope="col">Setting</th><th scope="col">Choices</th><th scope="col">Starts at</th></tr></thead>
 <tbody>
-<tr><td><strong>Players get the Who’s in card</strong></td><td>3, 5, 6 or 7 days before</td><td>7 days</td></tr>
-<tr><td><strong>Mention team roles in the game post</strong></td><td>Yes or No</td><td>Yes</td></tr>
-<tr><td><strong>Nudge players who haven’t answered</strong></td><td>1, 2 or 3 days before, or Off</td><td>2 days</td></tr>
-<tr><td><strong>Players who are in get their ticket</strong></td><td>90 minutes before or Off</td><td>90 minutes before</td></tr>
-<tr><td><strong>Players get the lineup</strong></td><td>By Captain or Alternate, 1 to 3 hours before or 1 day before</td><td>By Captain or Alternate</td></tr>
-<tr><td><strong>Forward lines</strong></td><td>1 to 4</td><td>3</td></tr>
-<tr><td><strong>Defense pairs</strong></td><td>2 or 3</td><td>3</td></tr>
-<tr><td><strong>Players needed to play</strong></td><td>1 to 40, up to the team’s maximum</td><td>10</td></tr>
+<tr><td>Players get the Who’s in card</td><td>3, 5, 6 or 7 days before</td><td>7 days</td></tr>
+<tr><td>Mention team roles in the game post</td><td>Yes or No</td><td>Yes</td></tr>
+<tr><td>Nudge players who haven’t answered</td><td>1, 2 or 3 days before, or Off</td><td>2 days</td></tr>
+<tr><td>Players who are in get their ticket</td><td>90 minutes before or Off</td><td>90 minutes before</td></tr>
+<tr><td>Players get the lineup</td><td>By Captain or Alternate, 1 to 3 hours before or 1 day before</td><td>By Captain or Alternate</td></tr>
+<tr><td>Forward lines</td><td>1 to 4</td><td>3</td></tr>
+<tr><td>Defense pairs</td><td>2 or 3</td><td>3</td></tr>
+<tr><td>Players needed to play</td><td>1 to 40, up to the team’s maximum</td><td>10</td></tr>
 </tbody>
 </table>
 
 <h2>The game card</h2>
-<p>The Ice Owls play Thursday at 9:30 PM. Five days puts the first post on Saturday at 9:30 PM. If the team is still playing its previous game, the card waits until that game ends.</p>
-<figure class="dc">
-<figcaption class="sr">Sharpen mentions the Ice Owls in their channel. The game against Northshore starts at 9:30 PM on December 17 at Iceplex, Rink 2. It’s a home game with locker room 3 and dark jerseys. No answers yet. The card offers In, Maybe, Out, Note, Positions, My games and Announcements &amp; events.</figcaption>
-<div class="dc-head" aria-hidden="true"><span class="hash">#</span>ice-owls</div>
-<div class="dc-body" aria-hidden="true">
-<div class="msg">
-<svg class="av" viewBox="0 0 64 64" aria-hidden="true"><use href="#bot" width="64" height="64"/></svg>
-<div class="mb">
-<p class="meta"><span class="name">Sharpen</span><span class="app">APP</span><span class="when">12/12/2026 9:30 PM</span></p>
-<p>@Ice Owls</p>
-<div class="card">
-<p class="title">Ice Owls vs Northshore</p>
-<p>{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 5 days</p>
-<p><span class="nw">{{e:rink}} Iceplex, Rink 2</span> · <span class="nw">{{e:locker}} Locker room 3</span> · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys</p>
-<p>No answers yet</p>
-<div class="btns"><span class="btn green">{{e:answer_in}}In</span><span class="btn">{{e:answer_maybe}}Maybe</span><span class="btn">{{e:answer_out}}Out</span><span class="btn">{{e:note}}Note</span></div>
-<div class="btns"><span class="btn">{{e:positions}}Positions</span><span class="btn">{{e:game}}My games</span></div>
-<div class="btns"><span class="btn">{{e:game_day}}Announcements &amp; events</span></div>
-</div>
-</div>
-</div>
-</div>
-</figure>
+<p>The Ice Owls play Thursday at 9:30 PM. Five days puts the first post on Saturday at 9:30 PM. If the team is still playing its previous game, the card waits until that game ends.</p>
+{{post:card:ice-owls}}
 <p>The card goes to the team’s channel. Without one, Sharpen tries <a href="/docs/admin/settings#channels">Game posts, then Announcements</a>. Only the first post can notify the team roles.</p>
-<p><strong>Announcements &amp; events</strong> opens privately for team members. Every card has this button, even when answers close or the game is called off. A sub without team membership sees <strong>Game unavailable</strong>. A reply to a gathering affects only that gathering, which can stay open after the game.</p>
+<p><strong>Announcements &amp; events</strong> opens privately for team members, under <strong>More</strong> on a card that has any, even when answers close or the game is called off. A sub without team membership sees <strong>Game unavailable</strong>. A reply to a gathering affects only that gathering, which can stay open after the game.</p>
 <p>The <a href="/docs/discord#lineup">first published lineup</a> appears on the shared card.</p>
 
 <h2>Nudges and game-day messages</h2>
@@ -78,7 +57,7 @@ order: 3
 <div class="note"><p>Until you <a href="/docs/admin/games#seasons">start the season</a>, there are no cards, nudges or alerts. Start after a game’s nudge time and the card opens without a catch-up nudge.</p></div>
 
 <h2>Quiet hours</h2>
-<p>Open <a href="/docs/admin/settings#time">Time zone</a> under <strong>Server</strong>. Managers and administrators can set <strong>Quiet hours from</strong> and <strong>Quiet hours until</strong>. They start at 10 PM and end at 8 AM in the server’s time zone by default.</p>
+<p>Open <a href="/docs/admin/settings#time">Time zone</a> under <strong>Server</strong>. Managers and administrators can set <strong>Quiet hours from</strong> and <strong>Quiet hours until</strong>. They start at 10:00 PM and end at 8:00 AM in the server’s time zone by default.</p>
 <p>Scheduled cards, nudges and game-day reminders due during quiet hours wait until quiet hours end. If that leaves less than an hour before the game, the send time moves to 30 minutes before quiet hours begin. A manual nudge can’t go out if that time has passed. Change alerts wait until quiet hours end unless the game starts sooner. In that case they go immediately.</p>
 <p>For <a href="/docs/discord#result">results</a>, allow up to three hours for the first game sheet check. Quiet hours can delay the post further.</p>
 

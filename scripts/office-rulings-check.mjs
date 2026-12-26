@@ -127,6 +127,12 @@ export async function checkRulings({
     await choice.click();
     await choice.waitFor({ state: "hidden" });
   };
+  const choosePerson = async (root, name) => {
+    await root.getByRole("button", { name: /^Player / }).click();
+    const people = page.getByRole("dialog", { name: "Player", exact: true });
+    await people.getByRole("button", { name }).click();
+    await people.waitFor({ state: "hidden" });
+  };
   const closed = (modal) => modal.waitFor({ state: "hidden" });
   const submit = async (modal, label) => {
     const before = writes.length;
@@ -147,7 +153,7 @@ export async function checkRulings({
     const choose = dialog("Which player is Liu, Grace?");
     await choose.waitFor();
     assert.ok(await button(choose, "Choose").isDisabled());
-    await select(choose, "Player", /Grace Liu/);
+    await choosePerson(choose, /Grace Liu/);
     await screenshot("discipline-choose");
     const matched = await submit(choose, "Choose");
     assert.equal(matched.target, "p4");
@@ -155,18 +161,18 @@ export async function checkRulings({
     assert.equal(matched.version, disciplineFixture.reviews[0].version);
     await button(changes, "Close").click();
     await closed(changes);
-    await button(page, "Suspend a player").click();
-    const add = dialog("Suspend a player");
+    await button(page, "Add suspension").click();
+    const add = dialog("Add suspension");
     await add.waitFor();
     await assertLayerFits(add, "Add suspension");
     // Nothing is saved without a player.
-    await button(add, "Suspend").click();
+    await button(add, "Add suspension").click();
     await add.getByText("Choose a player", { exact: true }).last().waitFor();
     assert.equal(writes.length, 1);
-    await select(add, "Player", /Grace Liu/);
+    await choosePerson(add, /Grace Liu/);
     const games = add.getByRole("spinbutton", { name: "Games" });
     await games.fill("0");
-    await button(add, "Suspend Grace Liu").click();
+    await button(add, "Add suspension").click();
     await games.and(page.locator('[aria-invalid="true"]')).waitFor();
     assert.equal(writes.length, 1);
     await games.fill("3");
@@ -184,7 +190,7 @@ export async function checkRulings({
     assert.equal(await games.inputValue(), "3");
     await length(add, "Until the league decides");
     await screenshot("discipline-open");
-    const created = await submit(add, "Suspend Grace Liu");
+    const created = await submit(add, "Add suspension");
     assert.equal(created.action, "susp-add");
     assert.equal(created.openEnded, true);
     assert.equal("games" in created, false);
@@ -206,16 +212,16 @@ export async function checkRulings({
     // From a record the player is already chosen, and focus comes back to the button.
     const nadia = record("Nadia Okafor");
     await person("Nadia Okafor").click();
-    await button(nadia, "Suspend").click();
-    await button(add, "Suspend Nadia Okafor").waitFor();
+    await button(nadia, "Add suspension").click();
+    await button(add, "Add suspension").waitFor();
     assert.equal(
-      await add.getByRole("combobox", { name: "Player" }).count(),
+      await add.getByRole("button", { name: /^Player / }).count(),
       0,
     );
     await page.keyboard.press("Escape");
     await closed(add);
-    await button(nadia, "Suspend").and(page.locator(":focus")).waitFor();
-    await button(nadia, "Suspend").click();
+    await button(nadia, "Add suspension").and(page.locator(":focus")).waitFor();
+    await button(nadia, "Add suspension").click();
     await back(add);
     assert.equal(writes.length, 2);
     await back(nadia);

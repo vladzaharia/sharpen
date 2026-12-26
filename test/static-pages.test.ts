@@ -9,7 +9,7 @@ import bot from "../web/generated/bot.html?raw";
 import emojis from "../web/generated/emojis.html?raw";
 import privacy from "../web/generated/privacy.html?raw";
 import terms from "../web/generated/terms.html?raw";
-import styles from "../web/styles.css?raw";
+import styles from "../web/static-pages.css?raw";
 import { expectLogs, outbound } from "./setup";
 
 const origin = "https://sharpen.example";
@@ -27,7 +27,7 @@ describe("static and access pages", () => {
     expect(day(privacy)).toBe(day(terms));
     expect(teamText.match(/`terms\.([\d-]+)\./)?.[1]).toBe(day(terms));
   });
-  it("serves the not-found page in the brand with one link home", async () => {
+  it("serves the not-found page in the brand with its ways on", async () => {
     const response = await SELF.fetch(`${origin}/no-such-page`, {
       headers: { Accept: "text/html" },
     });
@@ -35,8 +35,9 @@ describe("static and access pages", () => {
     const html = await response.text();
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     expect(main).toContain("<b>Page</b> <b>not</b>");
-    expect(main.match(/<a /g)).toHaveLength(1);
+    expect(main.match(/<a /g)).toHaveLength(2);
     expect(main).toContain('<a class="er__btn" href="/">');
+    expect(main).toContain('href="/apps"');
   });
   it("gives the app without scripts the same sign-in page with one way on", () => {
     const tags = (html: string) => html.replace(/\s+|\//g, "");
@@ -131,7 +132,7 @@ describe("static and access pages", () => {
     expect(signIn).toContain("button--discord");
   });
   it("adds no colour or font of its own to the shared styles", () => {
-    const block = styles.slice(styles.indexOf("/* Static and access pages"));
+    const block = styles.slice(styles.indexOf(".site-top"));
     expect(block).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect(block).not.toMatch(/font-family:(?!\s*var\()/);
   });

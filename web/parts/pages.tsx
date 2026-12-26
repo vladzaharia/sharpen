@@ -5,6 +5,7 @@ import {
   Clock3,
   DoorOpen,
   Ellipsis,
+  List,
   MapPin,
   Navigation,
   Phone,
@@ -206,7 +207,7 @@ const home: Jobs = {
             [<AlarmClock key="s" />, "Running late"],
             [<SquarePen key="s" />, "Add note"],
             [<Navigation key="s" />, "Directions"],
-            [<Ellipsis key="s" />, "Details"],
+            [<List key="s" />, "Details"],
           ]}
         />
       </Foot>
@@ -334,7 +335,7 @@ const gameday: Jobs = {
             [<Rows3 key="s" />, "Lineup"],
             [<ClipboardCheck key="s" />, "Roll call"],
             [<Phone key="s" />, "Call Goldberg"],
-            [<Ellipsis key="s" />, "Details"],
+            [<List key="s" />, "Details"],
           ]}
         />
       </Foot>

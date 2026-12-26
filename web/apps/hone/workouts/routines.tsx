@@ -60,7 +60,7 @@ function useDelete({ send, busy }: Room, gone?: () => void) {
       <ConfirmDialog
         title="Delete routine?"
         tone="danger"
-        confirm="Delete"
+        confirm="Delete routine"
         busy={busy}
         error={failed ? new Error("Not deleted.") : undefined}
         onClose={close}

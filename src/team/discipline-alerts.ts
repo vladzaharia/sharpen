@@ -18,7 +18,6 @@ import {
   DISC_REASONS,
   DISC_SUSP_GONE,
   DISC_WARNING_CHANGED_HERE,
-  SUSP_APPEAL,
   SUSP_APPEAL_BY,
   SUSP_AWAY,
   SUSP_BACK_ON,
@@ -50,7 +49,6 @@ import {
   suspStands,
   suspTeamLead,
   suspToCheck,
-  suspUntil,
   suspWhyPlays,
   suspYouAre,
   suspYoursLifted,
@@ -534,7 +532,7 @@ export function detectDiscipline(core: Core, now: number) {
             : []),
           ...(forWhat ? [fact("pen_match", SUSP_FOR, forWhat)] : []),
           ...(deadline && !row.appeal_sent_on && today <= deadline
-            ? [fact("appeal", SUSP_APPEAL, suspUntil(calendarDay(deadline)))]
+            ? [fact("appeal", SUSP_APPEAL_BY, calendarDay(deadline))]
             : []),
         ],
         // Its "Take out of the lines" stands only while there is somebody to take out.

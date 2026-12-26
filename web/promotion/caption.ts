@@ -24,12 +24,12 @@ export function caption(
         : `Dark or light? Open ${game} in Stride to check your jersey and locker room.`,
     gameday:
       kind === "story"
-        ? `Who’s in? Captains and alternates, open ${game} in the Rally app and tap Follow team. Check replies and goalie coverage. At the rink, mark arrivals in Roll call.`
-        : `Need a goalie? Captains and alternates, open ${game} in Rally. Tap Find goalie on the Goalie out alert. Check the names and tap Start asking. Requests close 30 minutes before puck drop.`,
+        ? `Who’s in? Captains and Alternates, open ${game} in the Rally app and tap Follow team. Check replies and goalie coverage. At the rink, mark arrivals in Roll call.`
+        : `Need a goalie? Captains and Alternates, open ${game} in Rally. Tap Find goalie on the Goalie out alert. Check the names and tap Start asking. Requests close 30 minutes before puck drop.`,
     sharpen:
       kind === "story"
         ? `Playing and captaining? Stride for your trip. Rally for your team.\n\nOpen ${game} in both apps. Tap Follow trip in Stride to see when to leave and Follow team in Rally to check replies and arrivals.`
-        : `When’s puck drop? Check the time, rink and jersey for ${game} in Stride. Captains and alternates can check replies and goalie coverage in Rally.`,
+        : `When’s puck drop? Check the time, rink and jersey for ${game} in Stride. Captains and Alternates can check replies and goalie coverage in Rally.`,
   };
   const selected = app === "sharpen" ? apps : [app];
   const links = selected.flatMap((product) => channels[product]);

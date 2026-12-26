@@ -7,13 +7,14 @@ import {
   type RinkGuideId,
 } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
+import { SCENE_ART } from "../../src/scene-art";
 import { Styles } from "../shell/styles";
 import styles from "./all.css?url";
 import { PhotoCredit } from "./credits";
 import { media } from "./maps/model";
 import { surveys } from "./maps/surveys";
 import type { Reader } from "./reader";
-import { foundRinks, shortAddress } from "./words";
+import { foundRinks, rinkCount, shortAddress } from "./words";
 
 function Row({
   guide,
@@ -62,8 +63,7 @@ function Row({
             <em>{fact.what}</em>
           </span>
         ) : (
-          !reader?.reading &&
-          guide.sheets.length > 1 && <em>{guide.sheets.length} rinks</em>
+          !reader?.reading && <em>{rinkCount(guide)}</em>
         )}
       </a>
     </li>
@@ -101,14 +101,42 @@ export function RinkList({
   return (
     <>
       <Styles href={styles} />
-      <search className="rinks-all__list">
+      <search
+        className="rinks-all__list"
+        data-asked={wanted ? "" : undefined}
+        onFocus={({ target, currentTarget }) => {
+          // Below its map the answers would lie out of sight.
+          if (
+            target instanceof HTMLInputElement &&
+            matchMedia("(max-width: 68.74em)").matches
+          )
+            currentTarget.scrollIntoView();
+        }}
+      >
         <SearchField
-          label="Search rinks"
+          label="Find a rink"
           hideLabel
-          placeholder="Search rinks"
+          placeholder="Find a rink"
           value={wanted}
           onChange={(event) => want(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || !wanted || !rinks.length) return;
+            event.preventDefault();
+            event.currentTarget
+              .closest("search")
+              ?.querySelector<HTMLAnchorElement>("li a")
+              ?.click();
+          }}
         />
+        <p className="sr-only" role="status">
+          {!wanted
+            ? ""
+            : rinks.length === 1
+              ? "1 rink"
+              : rinks.length
+                ? `${rinks.length} rinks`
+                : "No rinks found"}
+        </p>
         {rinks.length ? (
           <ul aria-label="Rinks">
             {rinks.map((guide) => (
@@ -125,7 +153,12 @@ export function RinkList({
           </ul>
         ) : (
           <div className="rinks-all__none">
-            <p>No rinks found.</p>
+            <div
+              className="rinks-all__scene"
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: the still picture, fixed in this repository
+              dangerouslySetInnerHTML={{ __html: SCENE_ART.missing }}
+            />
+            <p>No rinks found</p>
             <Button onClick={() => want("")}>Clear search</Button>
           </div>
         )}

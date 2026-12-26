@@ -103,12 +103,14 @@ export async function run(h, size) {
       .getByRole("button", { name: "Remove", exact: true })
       .first()
       .click();
-    await t.page.getByRole("dialog", { name: "Remove penalty" }).waitFor();
+    await t.page
+      .getByRole("dialog", { name: /^Remove .+ penalty\?$/ })
+      .waitFor();
     await shot(t, "penalties-remove");
     const gone = await t.written(() =>
       t.page
-        .getByRole("dialog", { name: "Remove penalty" })
-        .getByRole("button", { name: "Remove", exact: true })
+        .getByRole("dialog", { name: /^Remove .+ penalty\?$/ })
+        .getByRole("button", { name: "Remove penalty" })
         .click(),
     );
     assert.equal(gone.action, "penalty-remove");

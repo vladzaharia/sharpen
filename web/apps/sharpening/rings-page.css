@@ -383,25 +383,6 @@
   .grind-rings-page__save {
     inline-size: 100%;
   }
-  .grind-rings-page__refusal {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    /* Edge to edge of the layer it is said in, which pads itself. */
-    margin: 0 calc(var(--layer-end, var(--pad-r)) * -1) 20px
-      calc(var(--layer-start, var(--pad)) * -1);
-    padding: 10px var(--layer-end, var(--pad-r)) 10px
-      var(--layer-start, var(--pad));
-    border-block-start: 4px solid var(--danger);
-    background: var(--ground);
-    color: var(--snow);
-    font: 800 var(--t-body) / 1.2 var(--heading);
-    transform: skewY(var(--cut));
-  }
-  .grind-rings-page__refusal svg {
-    flex: none;
-    color: var(--danger);
-  }
   .grind-rings-page__one {
     display: flex;
     align-items: center;

@@ -159,7 +159,7 @@ export async function run(h, size) {
     await more.click();
     await t.page.getByRole("menuitem", { name: "Cancel game" }).click();
     const confirm = t.page.getByRole("dialog", {
-      name: "Cancel this game?",
+      name: /^Cancel .+\?$/,
     });
     await shot(t, "cancel-confirm");
     const cancelled = await t.written(() =>
@@ -295,7 +295,7 @@ export async function run(h, size) {
       .getByRole("button", { name: "More", exact: true })
       .click();
     await t.page.getByRole("menuitem", { name: "Cancel game" }).click();
-    const confirm = t.page.getByRole("dialog", { name: "Cancel this game?" });
+    const confirm = t.page.getByRole("dialog", { name: /^Cancel .+\?$/ });
     await shot(t, "cancel-game-row");
     const cancelled = await t.written(() =>
       confirm.getByRole("button", { name: "Cancel game" }).click(),

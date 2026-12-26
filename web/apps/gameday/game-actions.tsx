@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { Menu, MenuItem } from "../../../packages/ui/src";
+import { Menu, MenuItem, Refusal } from "../../../packages/ui/src";
 import { SAVE } from "../../../src/copy";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
@@ -12,9 +12,17 @@ import { clock, dayLabel, plural } from "../../team/format";
 import {
   AddGameForm,
   EditGameForm,
+  refusalOf,
   type ScheduleError,
 } from "../../team/game-form";
-import { Button, ConfirmDialog, Failure, Pending, toast } from "../../ui";
+import {
+  Button,
+  ConfirmDialog,
+  Failure,
+  Notice,
+  Pending,
+  toast,
+} from "../../ui";
 import { useAddGame } from "./add-game";
 import { gameKey, readFailure, retryRead, todayKey } from "./data";
 import { gameTitle } from "./gameday";
@@ -108,6 +116,7 @@ export function AddGameSheet({
 }) {
   const { list, write } = useAddGame({ guild, stay, onSaved, onClose });
   const teams = list.data?.teams ?? [];
+  const refusal = refusalOf(write.error as ScheduleError, true);
   return (
     <Task
       title="Add game"
@@ -115,14 +124,18 @@ export function AddGameSheet({
       onClose={onClose}
       busy={write.isPending}
       footer={
-        <Button
-          type="submit"
-          form="add-game"
-          variant="primary"
-          disabled={write.isPending || !list.data || !!list.error}
-        >
-          Add game
-        </Button>
+        <>
+          {refusal && <Refusal>{refusal}</Refusal>}
+          <Button
+            type="submit"
+            form="add-game"
+            variant="primary"
+            working={write.isPending}
+            disabled={!list.data || !!list.error}
+          >
+            Add game
+          </Button>
+        </>
       }
     >
       {list.data && !list.error ? (
@@ -144,7 +157,7 @@ export function AddGameSheet({
           error={readFailure(
             list.error,
             navigator.onLine,
-            "Couldn’t load the game.",
+            "Couldn’t load the game",
           )}
           retry={() => void list.refetch()}
         />
@@ -220,6 +233,7 @@ export function EditGameSheet({
   const [moved, setMoved] = useState(false);
   const [date, setDate] = useState(game.date);
   const [rink, setRink] = useState(game.rink ?? "");
+  const refusal = refusalOf(op.error as ScheduleError);
   return (
     <Task
       title="Edit game"
@@ -227,11 +241,12 @@ export function EditGameSheet({
       busy={op.pending}
       footer={
         <>
+          {refusal && <Refusal>{refusal}</Refusal>}
           <Button
             type="submit"
             form="edit-game"
             variant="primary"
-            disabled={op.pending}
+            working={op.pending}
           >
             {SAVE}
           </Button>
@@ -315,7 +330,7 @@ export function CancelGameDialog({
   ).toZonedDateTimeISO(game.timeZone);
   return (
     <ConfirmDialog
-      title="Cancel this game?"
+      title={`Cancel ${gameTitle(game)}?`}
       confirm="Cancel game"
       cancel="Keep game"
       tone="danger"
@@ -400,7 +415,7 @@ export function GameLayer({
             error={readFailure(
               read.error,
               navigator.onLine,
-              "Couldn’t load the game.",
+              "Couldn’t load the game",
             )}
             retry={() => void read.refetch()}
           />

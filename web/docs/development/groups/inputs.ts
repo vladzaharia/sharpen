@@ -15,6 +15,8 @@ export const examples = [
         "Pass the pending action as children. Keep its controls in place.",
       Failure:
         "Pass the name of the thing as what, such as settings, and it says that it couldn’t load. Pass an Error as error when it has words of its own. Supply a retry callback or a custom action that replaces Try again, and since for when the content was read. Place it above that content. Without a signal it says so.",
+      Refusal:
+        "Pass why the server refused a save. It stands in the foot of the form, over the button, on two lines at most, and no banner repeats it.",
       Notice:
         "Pass the message as children. The optional tone accepts any Tone (neutral, success, warning or error). Errors interrupt as alerts.",
     },

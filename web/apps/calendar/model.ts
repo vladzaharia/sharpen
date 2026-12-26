@@ -88,6 +88,8 @@ export type CalendarIce = {
   busy?: boolean;
   unavailable?: boolean | ((filter: CalendarIceFilter) => boolean);
   notice?: ReactNode | ((filter: CalendarIceFilter) => ReactNode);
+  /** Asks again, after it could not be read. */
+  retry?: () => void;
   timeZone?: string;
   now?: number;
   serverClock?: ServerClock;

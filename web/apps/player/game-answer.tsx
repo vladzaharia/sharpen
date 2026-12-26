@@ -43,6 +43,12 @@ function useStaysPut() {
 }
 
 /** In, Maybe or Out; after a moved time none is chosen until one is said again. Leaving a published lineup is asked about first, also without a signal. */
+/** What giving up a spot frees: "Your spot on Line 1 opens up." */
+const spotOpens = (spot: string | null) => {
+  const line = spot?.match(/(?:Line|Pair) \d+/)?.[0];
+  return `Your spot${line ? ` on ${line}` : ""} opens up.`;
+};
+
 export function GameAnswer({
   row,
   now,
@@ -103,7 +109,7 @@ export function GameAnswer({
             void answer(leaving, true);
           }}
         >
-          <p>Your spot opens up: {row.spot}.</p>
+          <p>{spotOpens(row.spot)}</p>
         </ConfirmDialog>
       )}
       {dialog}

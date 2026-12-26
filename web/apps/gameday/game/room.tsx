@@ -1,3 +1,4 @@
+import { lockerRoomName } from "../../../../src/copy";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { sideOfRink } from "../../../rinks/browse";
 import { EventRink } from "../../../rinks/event";
@@ -18,7 +19,7 @@ export function roomWords(
   context: RoomContext,
 ) {
   const label = displayRoom(context)?.label || lockerRoom;
-  if (label) return /^\d/.test(label) ? `Room ${label}` : label;
+  if (label) return lockerRoomName(label);
   return displayRoom(context) || rinkGuideFor(rink) ? "Locker room" : undefined;
 }
 

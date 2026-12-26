@@ -85,11 +85,12 @@
     background: var(--surface);
   }
   .calendar-week-board__plan {
+    --least: 26px;
     position: absolute;
     inset-block: 3px;
     display: grid;
     place-items: center;
-    min-inline-size: 26px;
+    min-inline-size: var(--least);
     box-shadow: inset 0 0 0 1.5px var(--line-strong);
     color: var(--frost);
   }
@@ -98,10 +99,11 @@
     block-size: 18px;
   }
   .calendar-week-board__mark {
+    --least: 24px;
     position: absolute;
     inset-block: 2px;
     z-index: 2;
-    min-inline-size: 24px;
+    min-inline-size: var(--least);
     border: 0;
     padding: 0;
     background: none;
@@ -110,15 +112,16 @@
     cursor: pointer;
   }
   .calendar-week-board__mark i {
+    --least: 20px;
     position: absolute;
     inset-block: 0;
     display: grid;
     place-items: center;
-    min-inline-size: 20px;
+    min-inline-size: var(--least);
     background: var(--paint);
     clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
   }
-  .calendar-week-board__mark svg {
+  .calendar-week-board__mark :is(svg, img) {
     inline-size: 17px;
     block-size: 17px;
   }
@@ -297,7 +300,7 @@
       inline-size: 34px;
     }
     .calendar-week-board__plan > *,
-    .calendar-week-board__mark svg {
+    .calendar-week-board__mark :is(svg, img) {
       inline-size: 21px;
       block-size: 21px;
     }

@@ -25,6 +25,7 @@ import { type Message, noMentions } from "../../protocol";
 import type { CardGame } from "../card";
 import type { TeamContext, TeamHandler } from "../discord";
 import { playingSeat } from "../game-discord";
+import { settingsOf } from "../posts";
 import { allowedTeam, kept } from "./games";
 import { allowed, gid, namesIn, nowSeconds, show } from "./part";
 import {
@@ -88,7 +89,10 @@ function channelMessage(core: Core, question: Question): Message {
     .join("\n");
   const title = escapeMarkdown(question.text);
   if (asking) {
-    const about = [asker && `${asker} asks`, openUntil(question)]
+    const about = [
+      asker && `${asker} asks`,
+      openUntil(question, settingsOf(core)?.timeZone),
+    ]
       .filter(Boolean)
       .join(". ");
     return {
@@ -356,7 +360,7 @@ const about = (context: TeamContext, question: Question, done?: string) => {
   const open = isAsking(question, nowSeconds());
   const body: Part[] = [
     text(
-      `### ${escapeMarkdown(question.text)}\n${open ? openUntil(question) || "Open until you close it" : "Closed"}`,
+      `### ${escapeMarkdown(question.text)}\n${open ? openUntil(question, settingsOf(context.core)?.timeZone) || "Open until you close it" : "Closed"}`,
     ),
     row([
       ...(open ? [press("closeask", gid(question.id, "question-close"))] : []),

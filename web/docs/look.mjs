@@ -46,9 +46,16 @@ function lines(title, most) {
   return best;
 }
 
-/** A title fills its slab: one break of the lines for a phone, one for wider. */
-export function poster(title, cap) {
-  const cuts = [lines(title, 16), lines(title, 26)];
+// The sizes that a guide's title may take: two of nearly one length get the same.
+const STEPS = Array.from({ length: 40 }, (_, at) => 90 / 1.16 ** at);
+const step = (size) => STEPS.find((one) => one <= size);
+
+/**
+ * A title fills its slab: one break of the lines for a phone, one for wider.
+ * A guide's title is `even`: it keeps room for the gear and takes one of the steps.
+ */
+export function poster(title, cap, even = false) {
+  const cuts = [lines(title, even ? 14 : 16), lines(title, even ? 16 : 26)];
   const breaks = cuts.map((set) => {
     let at = 0;
     return new Set(
@@ -68,7 +75,10 @@ export function poster(title, cap) {
             : "";
     return `${at ? " " : ""}${cut}${word.replaceAll("&", "&amp;")}`;
   });
-  const fills = (set) => (99 / Math.max(...set.map(width))).toFixed(2);
+  const fills = (set) => {
+    const size = 99 / Math.max(...set.map(width));
+    return (even ? step(size) : size).toFixed(2);
+  };
   // The lines share the height that the title may take of the window.
   const tall = (set) =>
     ((cap ?? (set.length > 2 ? 11.5 : 13)) / (0.8 * set.length)).toFixed(2);

@@ -295,7 +295,7 @@ function Requested() {
       {leaving && (
         <ConfirmDialog
           title="Withdraw request?"
-          confirm="Withdraw"
+          confirm="Withdraw request"
           cancel="Keep request"
           tone="danger"
           busy={isBusy("withdraw")}

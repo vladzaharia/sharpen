@@ -30,6 +30,7 @@ export const searchTerms = new Map<string, string>(
     Disclosure: "collapsible,details",
     Empty: "blank slate,empty state,no results",
     Failure: "error,retry",
+    Refusal: "error,refused,save,form",
     Fault: "problem,to fix",
     Field: "label,error message",
     FileInput: "file picker,dropzone,drag and drop,file upload",

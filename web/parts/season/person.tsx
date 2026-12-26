@@ -1,3 +1,4 @@
+import { Check, X } from "lucide-react";
 import {
   type ReactElement,
   type ReactNode,
@@ -16,8 +17,11 @@ import {
 import { move } from "../../../packages/ui/src/motion";
 import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
 import { wearOf } from "../../../packages/ui/src/wear";
-import { NO_REPLY, POSITION_NAMES } from "../../../src/copy";
+import { NO_REPLY, positionsSaid } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { calendarDay } from "../../apps/calendar/dates";
+import { ComingRow } from "../../apps/calendar/pane";
+import { Cone } from "../../apps/calendar/signs";
 import { AheadList, AheadRow } from "../../apps/player/ahead-row";
 import type { PlayerGameRow, PlayerProfile, Read } from "../../apps/player/api";
 import { isPractice, opponentOf } from "../../apps/player/next/words";
@@ -40,11 +44,7 @@ export function positionWords({
   positions,
 }: Pick<PlayerProfile, "kind" | "positions">) {
   if (kind === "goalie") return "Goalie";
-  const words = positions
-    .map((position) => POSITION_NAMES[position])
-    .join(", ")
-    .toLowerCase();
-  return words && words[0]?.toUpperCase() + words.slice(1);
+  return positionsSaid(positions);
 }
 
 /** The next game with my answer, or with theirs when it is one we share. */
@@ -64,6 +64,44 @@ export function NextRow({
   const { Game } = useSeasonLinks();
   const now = useNow(serverClock);
   const zone = game.timeZone ?? DEFAULT_TIMEZONE;
+  if (!mine) {
+    // With somebody else it reads as the calendar's short rows do.
+    const practice = isPractice(game);
+    return (
+      <Group name={name}>
+        <RowList label={name} cells={{ lead: true, fact: true }}>
+          <ComingRow
+            item={game.id}
+            look={{
+              paint: "steel",
+              name: practice ? `${game.teamName} practice` : opponentOf(game),
+              versus: !practice,
+              sign: practice ? (
+                <Cone />
+              ) : (
+                <Crest team={opponentTeam(game)} size={32} decorative />
+              ),
+              states: [
+                {
+                  sign:
+                    answer === "out" ? (
+                      <X aria-hidden />
+                    ) : (
+                      <Check aria-hidden />
+                    ),
+                  text: answer ? ANSWER_WORDS[answer] : NO_REPLY,
+                },
+              ],
+            }}
+            startsAt={game.startsAt}
+            zone={zone}
+            on={calendarDay(now, zone)}
+            open={<Game origin="profile" gameId={game.id} />}
+          />
+        </RowList>
+      </Group>
+    );
+  }
   return (
     <Group name={name}>
       <AheadList label={name}>

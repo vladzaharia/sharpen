@@ -173,14 +173,34 @@
     inset: calc(var(--safe-top) + var(--head-own)) 8px auto auto;
     margin: 0;
     padding: 4px;
-    border: 1px solid var(--rule);
+    border: 0;
     border-radius: var(--radius);
+    box-shadow: var(--shadow-overlay);
     background: var(--raised);
     color: var(--snow);
     min-inline-size: 12rem;
   }
   .shell-door__actions:popover-open {
     display: grid;
+  }
+  .shell-door__back {
+    display: none;
+  }
+  @media (max-width: 47.99em) {
+    .shell-door__back {
+      display: block;
+    }
+    .shell-door__back > a {
+      display: grid;
+      place-items: center;
+      inline-size: 44px;
+      block-size: 44px;
+      color: inherit;
+    }
+  }
+  /* A menu of actions has words only. */
+  .shell-door__actions:popover-open svg {
+    display: none;
   }
   .shell-door__actions > :is(a, button) {
     display: flex;

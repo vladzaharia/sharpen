@@ -14,7 +14,7 @@
   .ui-metric > strong {
     line-height: var(--leading-tight);
     color: var(--ink);
-    font-family: var(--font-display);
+    font-family: var(--heading);
     font-size: var(--text-display);
     font-weight: var(--display-weight);
     font-stretch: var(--display-width);

@@ -229,7 +229,7 @@ const screens = [
       await pick(p, "For", "Captains");
       await p
         .getByRole("img", {
-          name: /Ice Owls.*Rally.*Captains and alternates.*guide/i,
+          name: /Ice Owls.*Rally.*Captains and Alternates.*guide/i,
         })
         .waitFor();
     },

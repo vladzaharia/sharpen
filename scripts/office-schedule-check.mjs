@@ -48,7 +48,7 @@ export async function checkGameDates({
     await page.getByRole("combobox", { name, exact: true }).click();
     await page.getByRole("option", { name: option }).click();
   };
-  const upcoming = page.getByRole("radio", { name: "Coming up" });
+  const upcoming = page.getByRole("radio", { name: "Upcoming" });
   const past = page.getByRole("radio", { name: "Played" });
   const rows = page.locator(".office-games__list tbody tr");
   // The page's head says how many games the chosen view holds.
@@ -435,7 +435,7 @@ export async function checkGameRights({
     await edit.getByRole("button", { name: "Close", exact: true }).click();
     await page
       .getByRole("dialog", { name: "Discard changes?" })
-      .getByRole("button", { name: "Discard", exact: true })
+      .getByRole("button", { name: "Discard changes", exact: true })
       .click();
     await edit.waitFor({ state: "hidden" });
     await button("Restore game").click();
@@ -454,7 +454,9 @@ export async function checkGameRights({
       .check({ force: true });
     await edit.getByRole("button", { name: "Close", exact: true }).click();
     const discard = page.getByRole("dialog", { name: "Discard changes?" });
-    await discard.getByRole("button", { name: "Discard", exact: true }).click();
+    await discard
+      .getByRole("button", { name: "Discard changes", exact: true })
+      .click();
     await edit.waitFor({ state: "hidden" });
     await page.goto(`${origin}/games?guild=${guildId}`);
     await button("Add game").click();
@@ -463,7 +465,9 @@ export async function checkGameRights({
       .getByRole("radio", { name: "Practice", exact: true })
       .check({ force: true });
     await add.getByRole("button", { name: "Close", exact: true }).click();
-    await discard.getByRole("button", { name: "Discard", exact: true }).click();
+    await discard
+      .getByRole("button", { name: "Discard changes", exact: true })
+      .click();
     await add.waitFor({ state: "hidden" });
 
     await page.goto(game("g-next"));

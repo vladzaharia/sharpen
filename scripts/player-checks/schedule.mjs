@@ -232,7 +232,11 @@ async function agenda(browser, origin, output, width) {
     assert.equal(query(page).get("mode"), "asks");
     await line(page, /Team dinner/).waitFor();
     await button(page, "Today").click();
-    await mode(page, "My plans");
+    // Those that wait are a filter over my plans, and leave with it.
+    const pane = await filters(page);
+    await button(pane, "No reply").click();
+    await apply(page);
+    assert.equal(query(page).get("mode"), "mine");
     await expectDay(page, "2026-12-10");
     await line(page, /Skills night/).waitFor();
   }
@@ -371,7 +375,7 @@ async function agenda(browser, origin, output, width) {
     "South Sound",
     "North Sound",
   ]);
-  const search = dialog.getByLabel("Search rinks");
+  const search = dialog.getByRole("searchbox", { name: "Find a rink" });
   assert.equal(
     await search.evaluate((el) => el === document.activeElement),
     false,
@@ -380,7 +384,7 @@ async function agenda(browser, origin, output, width) {
   await dialog.getByLabel(/^Iceplex/).check();
   await search.fill("Kraken");
   await dialog.getByText("No rink by that name.").waitFor();
-  const guides = button(dialog, "Seattle rink guides");
+  const guides = button(dialog, "Rink guides");
   await assertTouchLink(guides);
   await guides.click();
   // At a wide width the list stands in the pane beside the map.
@@ -741,21 +745,15 @@ async function publicIce(browser, origin, output) {
   await plan.locator('[data-pin="r1"]').click();
   await picked.waitFor();
   // The block has the way there, and so do the facts under it.
-  await button(guide, "Getting here").first().click();
+  await button(guide, "Directions").first().click();
   const drive = guide.getByRole("radio", { name: "Drive", checked: true });
   await drive.waitFor();
-  assert.match(query(page).get("side"), /^rink\/renton\/2\/arrival/);
+  assert.match(query(page).get("side"), /^rink\/renton\/2\/getting-here/);
   await guide.getByRole("radio", { name: "Transit" }).check();
-  await button(guide, "Directions").click();
-  const directions = page.getByRole("dialog", { name: "Directions" });
   assert.match(
-    await directions
-      .getByRole("link", { name: "Google Maps" })
-      .getAttribute("href"),
+    await guide.getByRole("link", { name: "Google Maps" }).getAttribute("href"),
     /12620.*Renton.*travelmode=transit/,
   );
-  await page.keyboard.press("Escape");
-  await directions.waitFor({ state: "hidden" });
   // The way there is another look at the guide, so one step back closes it.
   await closeGuide();
   await button(opened(page), "I’m going").waitFor();
@@ -1086,17 +1084,18 @@ async function back(browser, origin) {
         .and(page.locator(":focus"))
         .waitFor();
       // The focus can come back a frame before the router puts the place back.
+      // A page that stands at its end and is left moves by up to three pixels.
       await page.waitForFunction(
         (top) =>
           Math.abs(
             (innerWidth < 1100
               ? scrollY
               : document.querySelector("main").scrollTop) - top,
-          ) < 2,
+          ) < 4,
         top,
       );
       assert.ok(
-        Math.abs((await scrollTop()) - top) < 2,
+        Math.abs((await scrollTop()) - top) < 4,
         `Calendar position on ${from}: ${await scrollTop()} was ${top}`,
       );
     }

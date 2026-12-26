@@ -58,7 +58,8 @@ beforeEach(() => {
     return Response.json({
       id,
       channel_id: channelId,
-      attachments: [{ id: nextId() }],
+      // Discord names no file of a message that shows it in its parts.
+      attachments: [],
       roles: [role],
     });
   });

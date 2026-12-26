@@ -3,6 +3,7 @@ import { UserPlus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
+import { Failed, useFailedPaint } from "../../../shell/failed";
 import { Gone } from "../../../shell/gone";
 import { Button, Failure, Pending } from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
@@ -12,14 +13,7 @@ import { AddPlayer } from "../add-player";
 import { playersQuery, readFailure, retryRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { JoinAsks } from "../join-asks";
-import {
-  AddFirst,
-  BareRail,
-  headcount,
-  NoPlayers,
-  Rail,
-  RosterFrame,
-} from "../roster";
+import { AddFirst, headcount, NoPlayers, Rail, RosterFrame } from "../roster";
 import { PlayerPage } from "../roster-player";
 import { countsLine } from "../roster-words";
 import { TeamStrip } from "../season-goals";
@@ -30,6 +24,7 @@ export const title = "Players";
 /** Who the team has, by position. The marks are the exceptions: no way to reach them, a suspension. */
 export default function Players({ team, guild, today }: ViewProps) {
   const online = useOnline();
+  const lost = useFailedPaint();
   const read = useQuery({
     ...playersQuery(guild, team.id),
     refetchOnMount: "always",
@@ -62,12 +57,14 @@ export default function Players({ team, guild, today }: ViewProps) {
   }, [chosen]);
   if (read.error || (!read.data && read.isPaused))
     return (
-      <RosterFrame title={title} paint={list.hero}>
-        <Failure
-          error={readFailure(read.error, online, "Couldn’t load players.")}
+      <RosterFrame title={title} paint={lost}>
+        <Failed
+          under
+          scene="broke"
+          what="players"
+          error={read.error}
           retry={() => void read.refetch()}
         />
-        <BareRail />
       </RosterFrame>
     );
   // The line says how many asked, and on a phone the page starts below it.

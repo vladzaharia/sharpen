@@ -1,11 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ellipsis, Megaphone, Plus, Repeat2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
-import { Empty, Fault, Menu, MenuLink } from "../../../../packages/ui/src";
+import { useState } from "react";
+import {
+  AddButton,
+  Empty,
+  Fault,
+  Menu,
+  MenuLink,
+} from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { Chips } from "../../../../packages/ui/src/chips";
-import { ADD_SESSIONS_FROM_FILE, postFailedIn } from "../../../../src/copy";
+import {
+  ADD_SESSIONS_FROM_FILE,
+  postFailedIn,
+  UPCOMING,
+} from "../../../../src/copy";
 import { clock, gameDay } from "../../../../src/core/game-clock";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../../../../src/session-state";
@@ -47,7 +57,7 @@ function Ticks({ places, on }: { places: number; on: number }) {
 type Range = "upcoming" | "past" | "cancelled";
 
 const RANGES: readonly { value: Range; label: string }[] = [
-  { value: "upcoming", label: "Coming up" },
+  { value: "upcoming", label: UPCOMING },
   { value: "past", label: "Past" },
   { value: "cancelled", label: "Cancelled" },
 ];
@@ -280,7 +290,8 @@ export function SessionList({ data }: { data: Dashboard }) {
         search={scopedSearch(search, guild, { view: "schedule" })}
         data-tour={primary || !whole ? "sessions-schedule" : undefined}
       >
-        <Plus size={18} aria-hidden /> Schedule
+        <Plus size={18} aria-hidden />
+        <span className="ui-add__word">Schedule</span>
       </Link>
     );
   const tools = (
@@ -325,7 +336,7 @@ export function SessionList({ data }: { data: Dashboard }) {
       paint="snow"
       low
       wide
-      sign={<Sign of="sessions" />}
+      sign={<Sign of="calendar" />}
       action={
         on && (
           <div className="office-sessions__head">
@@ -340,7 +351,7 @@ export function SessionList({ data }: { data: Dashboard }) {
       <Styles href={css} />
       <Styles href={dayCellCss} />
       {!on ? (
-        <EmptyPage sign={<Sign of="sessions" />}>
+        <EmptyPage sign={<Sign of="calendar" />}>
           Sharpening access required
         </EmptyPage>
       ) : (
@@ -390,7 +401,7 @@ export function SessionList({ data }: { data: Dashboard }) {
           )}
           {whole ? (
             <EmptyPage
-              sign={<Sign of="sessions" />}
+              sign={<Sign of="calendar" />}
               action={schedule(true) || undefined}
             >
               No sessions yet
@@ -514,7 +525,7 @@ export function ListPage() {
       paint="snow"
       low
       wide
-      sign={<Sign of="sessions" />}
+      sign={<Sign of="calendar" />}
       // The head's buttons stand where they will, so nothing jumps when the list arrives.
       action={
         query.isPending &&
@@ -524,9 +535,9 @@ export function ListPage() {
               <Ellipsis size={20} aria-hidden />
             </IconButton>
             {scheduler && (
-              <Button variant="primary" disabled>
-                <Plus size={18} aria-hidden /> Schedule
-              </Button>
+              <AddButton variant="primary" disabled>
+                Schedule
+              </AddButton>
             )}
           </div>
         )

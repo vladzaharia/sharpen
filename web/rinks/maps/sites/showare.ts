@@ -13,7 +13,7 @@ export const showare: Survey = {
   photo: "showare.svg",
   alt: "South public plaza with glass entry, wide metal fascia and green lines on the pavement.",
   landmark:
-    "The ground-level public doors face W James St. Confirm the player entrance with your captain before unloading gear.",
+    "The ground-level public doors face W James St. Confirm the player entrance with your Captain before unloading gear.",
   evidence:
     "The architect shows two pairs of visitor rooms. Only the corridor is marked. Confirm the door order and player entry with the organizer.",
   rooms:
@@ -133,7 +133,7 @@ export const showare: Survey = {
         steps: [
           [
             "Public plaza",
-            "The ground-level public doors face W James St. Confirm the player entrance with your captain before unloading gear.",
+            "The ground-level public doors face W James St. Confirm the player entrance with your Captain before unloading gear.",
           ],
         ],
         path: [73, 361],

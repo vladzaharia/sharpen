@@ -85,7 +85,9 @@ describe("shelves of the rink panel", () => {
   });
 
   it("closes the store earlier on a Sunday", () => {
-    expect(row("iceplex", "Kraken Team Store").end).toBe("to 8 PM");
-    expect(row("iceplex", "Kraken Team Store", sunday).end).toBe("to 6 PM");
+    expect(row("iceplex", "Kraken Team Store").end).toBe("to 8:00\u00a0PM");
+    expect(row("iceplex", "Kraken Team Store", sunday).end).toBe(
+      "to 6:00\u00a0PM",
+    );
   });
 });

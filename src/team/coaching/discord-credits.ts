@@ -45,7 +45,7 @@ export function usagePage(c: Training, monthPicker: boolean) {
   if (!shown.length) lines.push("No credit activity.");
   for (const entry of shown)
     lines.push(
-      `<t:${entry.at}:d> · ${entryName(entry)} · ${entryAmount(entry)}`,
+      `${c.day(entry.at)} · ${entryName(entry)} · ${entryAmount(entry)}`,
     );
   const rows: MessageRows = [];
   if (months.length > 1) {

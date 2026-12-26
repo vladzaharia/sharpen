@@ -331,13 +331,6 @@ export function rhythm(form: RepeatForm) {
   return `Every ${every} weeks on ${days}`;
 }
 
-/** The weeks of the calendar from the Sunday of the week that holds `from`. */
-export function weeks(from: string, count: number) {
-  const sunday = weekStart(from);
-  return Array.from({ length: count * 7 }, (_, index) =>
-    sunday.add({ days: index }).toString(),
-  );
-}
 export const localDay = (at: number, zone: string) =>
   gameDateTime(at, zone).toPlainDate().toString();
 export const moved = (date: string, days: number) =>

@@ -416,7 +416,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
                     guard self.generation == generation, let current = store.card(),
                         current.schedule.scope == schedule.scope, current.time(at: Date().milliseconds) < time
                     else { throw DeviceFailure.stale }
-                    try await alarm.schedule(key: schedule.key(planID))
+                    try await alarm.schedule(key: schedule.key(planID), words: plan.whenAndWhere)
                     guard self.generation == generation else {
                         try? alarm.cancel()
                         throw DeviceFailure.stale

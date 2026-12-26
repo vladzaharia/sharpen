@@ -374,8 +374,8 @@ const screens = [
     only: "desktop",
     act: async (p) => {
       await p.getByLabel("Name players see").fill("Before the Winter Classic");
-      await p.getByLabel("Day", { exact: true }).fill("2026-12-27");
-      await p.getByLabel("Time PT", { exact: true }).fill("18:30");
+      await p.getByLabel("Date", { exact: true }).fill("2026-12-27");
+      await p.getByLabel("Time", { exact: true }).fill("18:30");
       const slots = p.getByRole("textbox", { name: "Slots" });
       await slots.fill("6");
       await slots.blur();

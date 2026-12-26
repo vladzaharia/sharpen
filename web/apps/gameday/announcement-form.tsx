@@ -205,7 +205,7 @@ export function Composer({
     return (
       <ConfirmDialog
         title="Remove announcement?"
-        confirm="Remove"
+        confirm="Remove announcement"
         tone="danger"
         busy={busy}
         disabled={Boolean(warning)}

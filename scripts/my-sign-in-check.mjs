@@ -369,7 +369,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
       .waitFor();
     const buttons = await confirm.getByRole("button").allTextContents();
     assert.ok(
-      buttons.indexOf("Cancel") < buttons.indexOf("Remove"),
+      buttons.indexOf("Cancel") < buttons.indexOf("Remove email"),
       buttons.join(),
     );
     await confirm.getByRole("button", { name: "Cancel" }).waitFor();
@@ -381,13 +381,16 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await shot("remove-confirm");
     state.hold = pending();
     const removing = state.writes.length;
-    const go = confirm.getByRole("button", { name: "Remove", exact: true });
+    const go = confirm.getByRole("button", {
+      name: "Remove email",
+      exact: true,
+    });
     // By key: Safari gives a clicked button no focus, and busy must not lose a held one.
     await go.press("Enter");
     await page.waitForFunction(() =>
       [...document.querySelectorAll("[role=dialog] button")].some(
         (button) =>
-          button.textContent === "Remove" &&
+          button.textContent === "Remove email" &&
           button.getAttribute("aria-disabled") === "true" &&
           button === document.activeElement,
       ),
@@ -452,7 +455,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await gone.waitFor();
     await shot("providers-remove-confirm");
     const providerWrites = state.writes.length;
-    await gone.getByRole("button", { name: "Remove", exact: true }).click();
+    await gone
+      .getByRole("button", { name: "Remove Apple", exact: true })
+      .click();
     await page.getByText("Apple removed.", { exact: true }).waitFor();
     assert.deepEqual(state.writes.slice(providerWrites), [
       { path: "/api/account/methods/remove", body: { method: "apple" } },

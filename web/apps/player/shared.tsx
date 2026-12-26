@@ -27,7 +27,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Facts } from "../../../packages/ui/src";
+import { Facts, Refusal } from "../../../packages/ui/src";
 import {
   DUTY_NAMES,
   HOLLOW_CHANGE_PASSES,
@@ -1289,6 +1289,7 @@ export function ReserveLayer({
   );
   const [current, setCurrent] = useState(onSkates ?? "");
   const form = "player-reserve";
+  const [failed, setFailed] = useState<string | null>(null);
   const editing = target.at != null;
   const title = editing ? "Change reservation" : "Reserve slot";
   const from = HOLLOW_CATALOG.find((entry) => entry.id === current);
@@ -1297,6 +1298,7 @@ export function ReserveLayer({
   const working = busy !== null;
   const footer = (
     <>
+      {failed && <Refusal>{failed}</Refusal>}
       <Button onClick={onClose} disabled={working}>
         Go back
       </Button>
@@ -1311,12 +1313,20 @@ export function ReserveLayer({
       className="player-form"
       onSubmit={async (event) => {
         event.preventDefault();
-        const outcome = await write("reserve", "reserve", {
-          sessionId: target.sessionId,
-          hollow,
-          ...(onSkates ? {} : { currentHollow: current }),
-          changeConfirmed: change,
-        });
+        setFailed(null);
+        const outcome = await write(
+          "reserve",
+          "reserve",
+          {
+            sessionId: target.sessionId,
+            hollow,
+            ...(onSkates ? {} : { currentHollow: current }),
+            changeConfirmed: change,
+          },
+          { inlineFailure: true },
+        );
+        if (!outcome.ok && outcome.kind === "failed")
+          setFailed(outcome.message);
         if (!outcome.ok) return;
         // Older replay receipts predate the slot timestamp. Never substitute
         // the session start for a confirmed arrival.

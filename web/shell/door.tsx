@@ -28,6 +28,7 @@ const name = (title: string) => {
  * From 1100 px what is open stands beside them all, in a pane of its own. */
 export function Door({
   switcher,
+  back,
   server,
   actions,
   footer,
@@ -36,6 +37,8 @@ export function Door({
 }: {
   /** Where the page is not the list of apps: the mark opens the other apps, as in their headers. */
   switcher?: Opener;
+  /** The way back from a second page. A phone shows it in the bar. */
+  back?: ReactNode;
   server?: ReactNode;
   /** Buttons and links with a sign and a word, three at most. On a phone they are under "More". */
   actions?: ReactNode;
@@ -101,6 +104,7 @@ export function Door({
             Skip to page
           </button>
           <header {...field} className="shell-door__head">
+            {back && <div className="shell-door__back">{back}</div>}
             {switcher ? (
               <button
                 ref={switcher.ref}

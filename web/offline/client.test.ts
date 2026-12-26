@@ -401,6 +401,15 @@ describe("what was read", () => {
     });
   });
 
+  it("shows the loss at once when the browser loses its network", async () => {
+    const app = await open();
+    app.offline.lost();
+    expect(app.offline.signal.get().on).toBe(false);
+    app.offline.found();
+    await tick(1);
+    expect(app.offline.signal.get().on).toBe(true);
+  });
+
   it("says that there is still no signal", async () => {
     const app = await open();
     server.reach = "down";

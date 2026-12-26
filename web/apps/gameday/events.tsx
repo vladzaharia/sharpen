@@ -444,7 +444,7 @@ export function useTeamEvents({
   const failure =
     read.error || (!available && read.isPaused) ? (
       <Failure
-        error={(denied && read.error) || new Error("Couldn’t load events.")}
+        error={(denied && read.error) || new Error("Couldn’t load events")}
         retry={() => void read.refetch()}
       />
     ) : null;
@@ -569,6 +569,9 @@ export function useTeamEvents({
     busy,
     denied,
     failure,
+    /** For a page of its own, which the failure takes whole. */
+    error: read.error,
+    retry: () => void read.refetch(),
     pendingLink,
     add: () => setLayer({ kind: game ? "link" : "add" }),
     edit: (id: string) => {

@@ -1,6 +1,6 @@
 import { SearchField, SelectField, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
-import { NO_GOALIE } from "../../../src/copy";
+import { NO_GOALIE, UPCOMING } from "../../../src/copy";
 import type { Search } from "../../router";
 import type { GamesView } from "./games-list";
 
@@ -52,7 +52,7 @@ export function GameFilters({
             label="Game dates"
             views
             options={[
-              { value: "upcoming", label: "Coming up" },
+              { value: "upcoming", label: UPCOMING },
               { value: "past", label: "Played" },
             ]}
             value={upcoming ? "upcoming" : "past"}

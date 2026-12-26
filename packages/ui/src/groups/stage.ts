@@ -16,5 +16,12 @@ export {
   type StackProps,
 } from "../stack.js";
 export type { Leaving } from "../stack-state.js";
-export { Empty, Failure, InFlight, Notice, Pending } from "../states.js";
+export {
+  Empty,
+  Failure,
+  InFlight,
+  Notice,
+  Pending,
+  Refusal,
+} from "../states.js";
 export { type Line, type Sign, Strip } from "../strip.js";

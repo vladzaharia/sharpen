@@ -120,7 +120,7 @@ function Entry({
       {remove && (
         <ConfirmDialog
           title="Remove this session from your log?"
-          confirm="Remove"
+          confirm="Remove session"
           tone="danger"
           busy={editor.busy}
           onClose={() => ask(false)}

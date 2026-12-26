@@ -493,7 +493,7 @@ export function Camera({
     if (query.error)
       return (
         <Failure
-          error={failure(query.error, "Couldn’t load goalie video.")}
+          error={failure(query.error, "Couldn’t load goalie video")}
           retry={reload}
         />
       );

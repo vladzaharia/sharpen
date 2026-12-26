@@ -14,6 +14,23 @@
     font-stretch: 78%;
     letter-spacing: -0.014em;
   }
+  .nr-day b {
+    white-space: nowrap;
+  }
+  /* The day with the sign of its plan beside it, as a short row leads. */
+  .nr-day-lead {
+    display: grid;
+    grid-template-columns: 3.25rem 32px;
+    align-items: center;
+    gap: 8px;
+  }
+  .nr-day-lead > :is(svg, .crest) {
+    --crest: 32px;
+    inline-size: 32px;
+  }
+  .nr-day-lead > svg {
+    padding: 4px;
+  }
   .nr-day--today b {
     color: var(--edge, var(--accent));
   }

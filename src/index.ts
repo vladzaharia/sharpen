@@ -346,8 +346,21 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     const target = publicUrl(`${playerPaths.hone}?section=library`, url.origin);
     return Response.redirect(new URL(target, url.origin).href, 302);
   }
+  if (/^\/docs\/player\/sharpeners\/*$/.test(path)) {
+    const target = publicUrl(`/docs/sharpeners${url.search}`, url.origin);
+    return Response.redirect(new URL(target, url.origin).href, 301);
+  }
   if (/^\/docs\/reference\/words\/*$/.test(path)) {
     const target = publicUrl(`/docs${url.search}`, url.origin);
+    return Response.redirect(new URL(target, url.origin).href, 301);
+  }
+  const merged = /^\/docs\/discord\/hollows\/*$/.test(path)
+    ? "/docs/discord/sharpening"
+    : /^\/docs\/hone(\+|%2B)\/manager\/*$/i.test(path)
+      ? "/docs/hone+"
+      : null;
+  if (merged) {
+    const target = publicUrl(`${merged}${url.search}`, url.origin);
     return Response.redirect(new URL(target, url.origin).href, 301);
   }
   if (hostMode(url.hostname) === "single") return null;
@@ -563,7 +576,13 @@ async function route(
       ? !/^\/(?:api|auth|health)(?:\/|$)|\./.test(url.pathname)
       : role === "apex" && ownerOf(url.pathname) === "rinks")
   )
-    return rinkPage(request, env.ASSETS);
+    return (
+      (await rinkPage(
+        request,
+        env.ASSETS,
+        installUrl(env.DISCORD_APPLICATION_ID),
+      )) ?? accessPage(request, env, "rink", 404)
+    );
   if (request.method === "GET" && role === "apex") {
     // For teams with an invitation: open to anyone with the link, listed nowhere.
     if (url.pathname === "/hone+")

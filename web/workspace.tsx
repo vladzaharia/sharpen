@@ -602,7 +602,7 @@ function NoServers({
         denial?.message ??
         (others
           ? undefined
-          : "Ask your captain or manager for a role in Discord.")
+          : "Ask your Captain or manager for a role in Discord.")
       }
       alert={!!denial}
       servers={available}

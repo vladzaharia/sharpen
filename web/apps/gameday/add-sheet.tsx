@@ -12,7 +12,7 @@ import {
 import { SYNC_NOW } from "../../../src/copy";
 import { OPPONENT_MAX, RINK_MAX } from "../../../src/team/limits";
 import { clubCrest } from "../../brand";
-import { clock } from "../../team/format";
+import { clock, fieldZone, GAME_KINDS } from "../../team/format";
 import { useAddGame } from "./add-game";
 import { readFailure } from "./data";
 import { EventName, EventRest } from "./entry-event";
@@ -20,11 +20,9 @@ import { addFields, gameNear, startOf, twiceOf } from "./entry-model";
 import {
   EntrySheet,
   FoldSlab,
-  GAME_KINDS,
   KindSlab,
   MinutesField,
   Pair,
-  timeLabel,
 } from "./entry-parts";
 import { type EventFormProps, safeDate, useEventForm } from "./event-form";
 import { useOnline } from "./gameday";
@@ -182,14 +180,11 @@ export function AddSheet({
       }
       refusal={own ? (atTime ? null : refused?.message) : event.refusal}
       busy={own ? write.isPending : event.busy}
-      disabled={
-        own
-          ? !online || !list.data || !!list.error || (!!twice && !entry.pick)
-          : event.disabled
-      }
+      disabled={own ? !online || !list.data || !!list.error : event.disabled}
       onClose={onClose}
     >
       <Form
+        inert={own ? write.isPending : event.busy}
         ref={form}
         id={id}
         className="rally-entry__form"
@@ -216,7 +211,7 @@ export function AddSheet({
             error={readFailure(
               failed,
               navigator.onLine,
-              "Couldn’t load players.",
+              "Couldn’t load players",
             )}
             retry={() => void list.refetch()}
           />
@@ -274,7 +269,8 @@ export function AddSheet({
                   onChange={moved("date")}
                 />
                 <TextField
-                  label={timeLabel("Time", zone, safeDate(fields.date))}
+                  label="Time"
+                  suffix={fieldZone(zone, safeDate(fields.date))}
                   type="time"
                   required
                   aria-invalid={near || undefined}

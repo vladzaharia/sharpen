@@ -237,11 +237,6 @@
   .rally-wrap-up__strip-nobody[aria-pressed="true"] {
     border-color: currentcolor;
   }
-  .rally-wrap-up__strip-refused {
-    flex: 1 0 100%;
-    margin: 0;
-    font-weight: 700;
-  }
   /* The rows stand on the block itself. */
   .rally-wrap-up__penalties .player-panel {
     background: none;

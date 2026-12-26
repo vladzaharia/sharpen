@@ -101,7 +101,7 @@ export default function BagPage({ kind }: { kind: KitKind }) {
     );
   if (failed)
     return alone(
-      <Failure error="Couldn’t load your games." retry={phone.refresh} />,
+      <Failure error="Couldn’t load your games" retry={phone.refresh} />,
     );
   if (!agenda || !snapshot) return alone(<Pending page />);
   const games = snapshot.plans.filter(

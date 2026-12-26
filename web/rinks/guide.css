@@ -61,19 +61,15 @@
     --slab-height: 40px;
     flex: 0 0 8.5rem;
   }
-  .rinks-guide__rail[data-bare] {
-    gap: 2px;
-    min-block-size: 52px;
+  /* The word and its two numbers take the room of "Inside" and "Aerial". */
+  .rinks-guide__level {
+    flex: none;
+    margin-inline-end: 2px;
+    font: 700 0.9375rem / 1 var(--heading);
+    font-stretch: 78%;
   }
-  .rinks-guide__rail[data-bare] > .ui-slab {
-    flex-basis: 88px;
-  }
-  /* On the narrowest phones the signs take a line of their own, so none is cut off. */
-  @media (width < 22.5em) {
-    .rinks-guide__rail[data-bare] > .rinks-guide__signs {
-      flex-basis: 100%;
-      gap: 0;
-    }
+  .rinks-guide__level + .ui-slab {
+    flex-basis: 5.75rem;
   }
   .rinks-guide__signs {
     display: flex;
@@ -120,27 +116,27 @@
     white-space: nowrap;
   }
   /* As many places as fit. Find has them all. */
-  .rinks-guide__rail:not([data-bare])
+  .rinks-guide__rail
     .rinks-guide__signs
     > button:nth-child(n + 4):not(:last-child) {
     display: none;
   }
   @container shell-main (max-width: 23.39rem) {
-    .rinks-guide__rail:not([data-bare])
+    .rinks-guide__rail
       .rinks-guide__signs
       > button:nth-child(3):not(:last-child) {
       display: none;
     }
   }
   @container shell-main (min-width: 31rem) {
-    .rinks-guide__rail:not([data-bare])
+    .rinks-guide__rail
       .rinks-guide__signs
       > button:nth-child(4):not(:last-child) {
       display: grid;
     }
   }
   @container shell-main (min-width: 36rem) {
-    .rinks-guide__rail:not([data-bare])
+    .rinks-guide__rail
       .rinks-guide__signs
       > button:nth-child(5):not(:last-child) {
       display: grid;
@@ -150,14 +146,6 @@
     inline-size: 25px;
     block-size: 25px;
   }
-  .rinks-guide__rail[data-bare] .rinks-guide__signs > button {
-    min-inline-size: 44px;
-    min-block-size: 44px;
-  }
-  .rinks-guide__rail[data-bare] .rinks-guide__signs span {
-    display: none;
-  }
-
   .rinks-guide__blocks {
     position: relative;
     z-index: 1;
@@ -178,6 +166,21 @@
     > .ui-stack__block[data-first][data-form="open"]
     .ui-stack__inside {
     padding-block-start: calc(var(--rise) * 0.45);
+  }
+  /* The address and the maps stand on the paint of the place, whatever its
+     colour. */
+  .rinks-guide__blocks .rinks-panels__rows small {
+    color: inherit;
+  }
+  .rinks-guide__blocks .rinks-panels__maps > a {
+    display: grid;
+    place-items: center;
+    min-block-size: 48px;
+    border-radius: var(--radius);
+    border: 2px solid currentcolor;
+    color: inherit;
+    font-weight: 700;
+    text-decoration: none;
   }
   .rinks-guide[data-full] .rinks-guide__blocks {
     display: none;
@@ -231,7 +234,7 @@
     gap: 10px;
     align-items: center;
     justify-self: start;
-    min-block-size: 40px;
+    min-block-size: 44px;
     padding: 0;
     border: 0;
     background: none;
@@ -309,6 +312,14 @@
     margin-block-start: 3px;
     font-size: 0.875rem;
     line-height: 1.35;
+  }
+  /* The door they walked to, read from an arm's length. */
+  .rinks-guide__steps > [data-arrived]::before {
+    inset-block-start: 12px;
+  }
+  .rinks-guide__steps > [data-arrived] b {
+    font: 850 2.25rem / 1 var(--heading);
+    font-stretch: 80%;
   }
   .rinks-guide__steps [data-state="now"] small {
     display: block;
@@ -399,8 +410,8 @@
         flex-basis: 200px;
         margin-inline-end: 10px;
       }
-      .rinks-guide__rail[data-bare] > .ui-slab {
-        flex-basis: 120px;
+      .rinks-guide__level + .ui-slab {
+        flex-basis: 140px;
       }
       .rinks-guide__signs {
         justify-content: flex-start;
@@ -418,6 +429,7 @@
       }
       .rinks-guide__goto > .button {
         max-inline-size: 300px;
+        margin-inline-start: auto;
       }
       .rinks-guide__facts {
         grid-template-columns: 1fr 1fr;
@@ -435,7 +447,7 @@
         --clear: 44px;
         min-block-size: var(--screen);
       }
-      &[data-block="game"] {
+      &:is([data-block="game"], [data-block="car"], [data-block="place"]) {
         --plan: min(500px, 54dvh);
       }
       .rinks-guide__plan {
@@ -447,6 +459,9 @@
       }
       .rinks-guide__rail > .ui-slab {
         flex-basis: 200px;
+      }
+      .rinks-guide__level + .ui-slab {
+        flex-basis: 140px;
       }
       .rinks-guide__way {
         display: grid;
@@ -462,6 +477,8 @@
       .rinks-guide__way .button {
         flex: none;
         inline-size: 100%;
+        max-inline-size: none;
+        margin-inline: 0;
       }
       .rinks-guide__way > .rinks-guide__steps {
         grid-row: 1 / span 3;
@@ -472,26 +489,8 @@
         gap: 14px;
         align-items: center;
       }
-    }
-  }
-  /* A narrow place beside the pane keeps every sign clear of the cut. */
-  @container shell-main (max-width: 27rem) {
-    .rinks-guide:not(.rinks-guide--side) .rinks-guide__rail[data-bare] {
-      padding-inline-end: 52px;
-      gap: 4px;
-
-      & > .ui-slab {
-        flex: 0 0 84px;
-        margin-inline-end: 0;
-      }
-      & > .rinks-guide__signs {
-        flex: 1 1 0;
-        min-inline-size: 0;
-        gap: 0;
-      }
-      & > .rinks-guide__signs > button {
-        flex: 1 1 0;
-        min-inline-size: 0;
+      .rinks-guide__by > .rinks-panels {
+        grid-column: 1 / -1;
       }
     }
   }

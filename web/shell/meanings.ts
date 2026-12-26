@@ -1,11 +1,10 @@
 /** One sign for each thing, the same in every app: the menu, the page's header and its row name what
- * they mean here, never the icon. A new meaning takes an icon that no other one has,
- * except the pairs that meanings.test.ts names. */
+ * they mean here, never the icon. A new meaning takes an icon that no other one has:
+ * meanings.test.ts holds it. */
 export const MEANINGS = {
   account: "key-round",
   announcement: "megaphone",
   appVersions: "smartphone",
-  audit: "history",
   basics: "graduation-cap",
   blocked: "user-x",
   bookings: "user-check",
@@ -34,6 +33,7 @@ export const MEANINGS = {
   hollows: "circle-dot",
   jersey: "shirt",
   labels: "qr-code",
+  leaders: "medal",
   league: "refresh-cw",
   lineup: "rows-3",
   members: "contact-round",
@@ -47,6 +47,7 @@ export const MEANINGS = {
   people: "users",
   plan: "list-checks",
   posts: "send",
+  practice: "traffic-cone",
   privacy: "lock-keyhole",
   profile: "user-round",
   replays: "tv",
@@ -63,7 +64,6 @@ export const MEANINGS = {
   search: "search",
   seasons: "calendar-range",
   servers: "server",
-  sessions: "calendar-days",
   settings: "settings",
   shared: "share-2",
   skates: "ice-skate",
@@ -79,10 +79,11 @@ export const MEANINGS = {
   training: "route",
   trips: "car",
   upload: "upload",
-  walkIn: "user-plus",
+  walkIn: "door-open",
   week: "calendar-check",
   weeklyPosts: "calendar-plus",
   workouts: "dumbbell",
+  wrapUp: "notebook-pen",
 } as const;
 
 export type Meaning = keyof typeof MEANINGS;

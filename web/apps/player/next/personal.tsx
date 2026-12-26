@@ -4,6 +4,7 @@ import type { ReactElement, ReactNode, Ref } from "react";
 import { Actions, Foot, Poster } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { paintProps } from "../../../../packages/ui/src/paint";
+import { UPCOMING } from "../../../../src/copy";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { playerPaths } from "../../../routes";
 import { useArrival } from "../../../shell/place";
@@ -98,7 +99,7 @@ export function PersonalNext({
       {title}
       <div className="stride-personal">
         <section {...paintProps("snow")} className="stride-personal__head">
-          <Poster as="h2" cap={0.17} lines={["Coming up"]} />
+          <Poster as="h2" cap={0.17} lines={[UPCOMING]} />
         </section>
         {trouble && <div className="stride-personal__trouble">{trouble}</div>}
         {plans ? (
