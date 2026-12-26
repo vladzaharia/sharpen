@@ -28,6 +28,7 @@ import {
 } from "../../src/core/tours";
 import { ApiError, get, post, workspaceKey } from "../client";
 import type { Search } from "../router";
+import { useLayer } from "../shell/layers";
 import { interrupted, LAYER, loading, over, shown } from "./anchors";
 import { TourBindings, TourContext, type TourPlan } from "./context";
 import { canEnter, matches, offerFor, planTour, replaced } from "./plan";
@@ -94,7 +95,7 @@ function useTargets(names: string) {
         const node = shown(step);
         return node ? [{ name: step.anchor, node }] : [];
       });
-      const anchors = found.map(({ name }) => name).join(" ");
+      const seen = found.map(({ name }) => name);
       // Behind an open dialog: it may be chosen later, but nothing invites to it now.
       const covered = found
         .filter(({ node }) => over(node))
@@ -104,14 +105,24 @@ function useTargets(names: string) {
         found.find(({ node }) => node.closest(LAYER) && !over(node))?.node,
       );
       const busy = loading();
-      set((old) =>
-        old.anchors === anchors &&
-        old.covered === covered &&
-        old.silent === silent &&
-        old.loading === busy
+      // A modal sheet hides the page from readers, so its controls seem gone. What
+      // stood there before the sheet still does, and the tours that start on it too.
+      const away = !!document
+        .querySelector('[data-tour="shell-main"]')
+        ?.closest("[inert], [aria-hidden=true]");
+      set((old) => {
+        const anchors = away
+          ? [...new Set([...old.anchors.split(" "), ...seen])]
+              .filter(Boolean)
+              .join(" ")
+          : seen.join(" ");
+        return old.anchors === anchors &&
+          old.covered === covered &&
+          old.silent === silent &&
+          old.loading === busy
           ? old
-          : { anchors, covered, silent, loading: busy },
-      );
+          : { anchors, covered, silent, loading: busy };
+      });
     };
     read();
     let frame = 0;
@@ -182,7 +193,9 @@ export function TourProvider({
   children: ReactNode;
 }) {
   const location = useRouterState({ select: (s) => s.location });
-  const chooser = location.state.appChooser;
+  // The app switcher or the sheet of tours: nothing is offered or started under them.
+  const sheet = useLayer("guides").open;
+  const chooser = location.state.appChooser || sheet;
   const client = useQueryClient();
   const [team, setTeam] = useState<string>();
   const [plans, setPlans] = useState<Record<string, TourPlan>>({});
@@ -503,7 +516,11 @@ export function TourProvider({
   return (
     <TourBindings.Provider value={bindings}>
       <TourContext.Provider
-        value={items.length ? { items, start: choose } : null}
+        value={
+          items.length
+            ? { items, progress: data?.progress ?? {}, start: choose }
+            : null
+        }
       >
         {children}
         <Contained>
