@@ -869,28 +869,6 @@ for (const button of $$("[data-pass]"))
 /* ---------- the bar, the menu and the chapters ---------- */
 const menu = $("#h-menu");
 const chapters = $("#chapters");
-menu.addEventListener("beforetoggle", (event) => {
-  if (event.newState !== "open") return;
-  // Only what the bar has no room for, so nothing is there twice. The way in
-  // is in the menu's own markup, so that it is there without scripts too.
-  const account = $("#account");
-  $(".h-menu__account", menu).hidden = !!account.offsetParent;
-  const gone = $$(".h-bar__link, .only-wide", $(".h-bar__in")).filter(
-    (link) => link !== account && !link.offsetParent,
-  );
-  $(".h-menu__out", menu).replaceChildren(
-    ...(gone.length ? [node("<hr>")] : []),
-    ...gone.map((link) => {
-      const row = link.cloneNode();
-      row.className = "menu__row";
-      row.removeAttribute("id");
-      const words = document.createElement("span");
-      words.textContent = link.textContent;
-      row.append(words);
-      return row;
-    }),
-  );
-});
 menu.addEventListener("click", (event) => {
   if (event.target.closest("a")) menu.hidePopover();
 });

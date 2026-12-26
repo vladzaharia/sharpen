@@ -115,8 +115,8 @@
     display: none;
   }
   .rinks-panels__shelf em {
-    color: var(--muted);
-    font-size: var(--t-small);
+    font: 800 1.0625rem / 1.2 var(--heading);
+    font-stretch: 88%;
     font-style: normal;
     text-align: end;
   }
@@ -143,6 +143,43 @@
     margin: 2px 0 0;
     color: var(--muted);
     line-height: 1.4;
+  }
+  /* The price, or when the door shuts: what somebody opened this for. */
+  .rinks-panels__fact > .rinks-panels__lead {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 22px;
+    margin-block: 4px;
+    color: var(--snow);
+    font: 700 var(--t-body) / 1.2 var(--heading);
+    font-stretch: 88%;
+  }
+  .rinks-panels__lead strong {
+    font-weight: 850;
+    font-size: var(--t-title);
+    font-stretch: 80%;
+    line-height: 1.1;
+  }
+  .rinks-panels__warning {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+    margin-block: 6px 10px;
+    padding: 14px 18px 14px 16px;
+    background: var(--warning);
+    color: var(--black);
+    font-weight: 600;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  }
+  .rinks-panels .rinks-panels__warning > p {
+    margin: 0;
+    color: inherit;
+    line-height: 1.4;
+  }
+  .rinks-panels__warning > svg {
+    inline-size: 22px;
+    block-size: 22px;
   }
   .rinks-panels__links {
     display: flex;

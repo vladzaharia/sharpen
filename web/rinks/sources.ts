@@ -80,7 +80,7 @@ const everett: Group[] = [
       ["League rules", `${guidelinesLink}#page=7`],
       ["League listing · Community Rink", arenaLink(18)],
       ["Ice schedule", everettLinks.calendar],
-      ["Stick & Puck check-in", everettLinks.practice],
+      ["Stick and Puck check-in", everettLinks.practice],
       ["League listing · Main Rink", arenaLink(19)],
       [
         "Community calendar",
@@ -190,7 +190,7 @@ export const sources: Record<RinkGuideId, Group[]> = {
         ],
         ["League guidelines", guidelinesLink],
         [
-          "Drop-in and Stick & Puck",
+          "Drop-in and Stick and Puck",
           "https://www.krakencommunityiceplex.com/hockey/drop-in-and-stick-puck/",
         ],
         [
@@ -305,7 +305,7 @@ export const sources: Record<RinkGuideId, Group[]> = {
           "https://www.snokingicearenas.com/program/adult-drop-in-hockey/",
         ],
         [
-          "Stick & Puck",
+          "Stick and Puck",
           "https://www.snokingicearenas.com/program/stick-n-puck/",
         ],
         [
@@ -385,7 +385,7 @@ export const sources: Record<RinkGuideId, Group[]> = {
           "https://www.snokingicearenas.com/program/adult-drop-in-hockey/",
         ],
         [
-          "Stick & Puck",
+          "Stick and Puck",
           "https://www.snokingicearenas.com/program/stick-n-puck/",
         ],
         [
@@ -462,7 +462,7 @@ export const sources: Record<RinkGuideId, Group[]> = {
           "https://www.snokingicearenas.com/program/adult-drop-in-hockey/",
         ],
         [
-          "Stick & Puck",
+          "Stick and Puck",
           "https://www.snokingicearenas.com/program/stick-n-puck/",
         ],
         [
@@ -616,7 +616,7 @@ export const sources: Record<RinkGuideId, Group[]> = {
           "https://www.lynnwoodicecenter.com/page/show/4036088-contact-us",
         ],
         [
-          "Stick & Puck",
+          "Stick and Puck",
           "https://www.lynnwoodicecenter.com/page/show/4036093-stick-and-puck",
         ],
         [
@@ -646,7 +646,7 @@ export const sources: Record<RinkGuideId, Group[]> = {
           "https://cdn1.sportngin.com/attachments/document/0153/8073/2022_-_KVHA_Locker_Room_and_Hallway_Access_Policy.pdf",
         ],
         [
-          "Stick & Puck check-in",
+          "Stick and Puck check-in",
           "https://kentvalleyicecentre.net/product/2026-07-17-fri-1200pm-115pm-stick-and-puck/",
         ],
         [
@@ -701,7 +701,7 @@ export const sources: Record<RinkGuideId, Group[]> = {
         ],
         ["League rules, pp. 4, 7, 9 and 16", `${guidelinesLink}#page=4`],
         ["Kent Valley pro shop", "https://kentvalleyicecentre.net/pro-shop/"],
-        ["Stick & Puck", "https://kentvalleyicecentre.net/hockey/"],
+        ["Stick and Puck", "https://kentvalleyicecentre.net/hockey/"],
         [
           "Practice tickets",
           "https://kentvalleyicecentre.net/product-category/stick-and-puck-sessions/sub-stick-and-puck-sessions/",

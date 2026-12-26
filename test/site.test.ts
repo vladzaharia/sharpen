@@ -64,7 +64,7 @@ describe("the marketing page at /", () => {
       `rel="canonical" href="${publicUrl("/", CANONICAL_ORIGIN)}"`,
     );
     const install = installUrl("100000000000000001").replaceAll("&", "&amp;");
-    expect(html.split(`href="${install}"`).length - 1).toBe(5);
+    expect(html.split(`href="${install}"`).length - 1).toBe(6);
     expect(html).not.toContain('href="#"');
     expect(html).not.toContain("{{");
     expect(html).toContain('href="/signin"');
@@ -252,8 +252,8 @@ describe("the marketing page at /", () => {
     });
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain('href="/apps?from=app">My apps</a>');
-    expect(html).toContain('href="/apps?from=app"><span>My apps</span></a>');
+    // Once in the bar and once in its menu.
+    expect(html.split('href="/apps?from=app">My apps</a>')).toHaveLength(3);
     expect(html).not.toContain("{{");
     expect(html).toContain('id="rally"');
   });

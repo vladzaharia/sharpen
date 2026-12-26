@@ -1,7 +1,19 @@
+import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Detail, GuideLink } from "./details/guide";
 import { RinkSign, type SignName } from "./plan/signs";
-import type { Row } from "./shelf";
+import { closes, type Row } from "./shelf";
+
+/** What goes wrong when it is not read. */
+export const Warning = ({ children }: { children: ReactNode }) => (
+  <div className="rinks-panels__warning" role="note">
+    <TriangleAlert aria-hidden="true" />
+    <p>
+      <span className="sr-only">Warning: </span>
+      {children}
+    </p>
+  </div>
+);
 
 export const away = (href: string) =>
   href.startsWith("https:")
@@ -20,12 +32,49 @@ export function Links({ items }: { items: readonly GuideLink[] }) {
     </span>
   );
 }
-export function Facts({ items }: { items: readonly Detail[] }) {
+/** What a sentence costs: "$21.80", "for skaters". */
+const costs = (text: string) =>
+  [
+    ...text.matchAll(
+      /(\$\d+(?:\.\d\d)?)(?: ((?:for|per|at the) (?:two |Large |Small )?\w+(?: minutes)?|online))?/g,
+    ),
+  ].map(([, price = "", what]) => ({ price, what }));
+
+/** Facts with their price first, or today's closing time where a day is given. */
+export function Facts({
+  items,
+  day,
+}: {
+  items: readonly Detail[];
+  day?: number;
+}) {
+  const rows = items.map(([title, text, ...links]) => ({
+    title,
+    text,
+    links,
+    lead: day
+      ? [closes(text, day)].flatMap((price) =>
+          price ? [{ price, what: "today" }] : [],
+        )
+      : costs(text),
+  }));
+  if (day) rows.sort((a, b) => b.lead.length - a.lead.length);
   return (
     <ul className="rinks-panels__rows">
-      {items.map(([title, text, ...links]) => (
+      {rows.map(({ title, text, links, lead }) => (
         <li key={title} className="rinks-panels__fact">
           <b>{title}</b>
+          {lead.length > 0 && (
+            <p className="rinks-panels__lead">
+              {lead.map(({ price, what }) => (
+                <span key={`${price} ${what}`}>
+                  {day && "Until "}
+                  <strong>{price}</strong>
+                  {what && ` ${what}`}
+                </span>
+              ))}
+            </p>
+          )}
           <p>{text}</p>
           <Links items={links} />
         </li>
@@ -38,13 +87,13 @@ export function Facts({ items }: { items: readonly Detail[] }) {
 export function Shelf({ rows }: { rows: readonly Row[] }) {
   return (
     <ul className="rinks-panels__rows">
-      {rows.map(({ title, text, links, sign, short, end }) => {
+      {rows.map(({ title, text, links, sign, short, end, warning }) => {
         const head = (
           <>
             <RinkSign name={sign} />
             <span>
               <b>{title}</b>
-              <small>{short ?? text}</small>
+              {!warning && <small>{short ?? text}</small>}
             </span>
             {end && <em>{end}</em>}
           </>
@@ -60,6 +109,7 @@ export function Shelf({ rows }: { rows: readonly Row[] }) {
             ) : (
               <>
                 <div>{head}</div>
+                {warning && <Warning>{text}</Warning>}
                 <Links items={links} />
               </>
             )}

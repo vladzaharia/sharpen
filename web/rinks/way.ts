@@ -146,7 +146,8 @@ export function useWay({
 }) {
   const { id } = guide;
   const { section, topic, show } = navigation;
-  const arrival = section === "arrival";
+  // Links from before 2027 say "arrival".
+  const arrival = section === "getting-here" || section === "arrival";
   const [selected, setSelected] = useState<string>();
   const [layer, setLayer] = useState<Layer>();
   const [door, setDoor] = useState<string>(survey.doors[0]);
@@ -173,7 +174,7 @@ export function useWay({
     const to = stopAt(survey.trips, next);
     setKept({ mode: by, site: next });
     setDoor(to.entrance);
-    show("arrival", `${by}.${next}`);
+    show("getting-here", `${by}.${next}`);
   }
   function inside(at?: string) {
     if (arrival) {

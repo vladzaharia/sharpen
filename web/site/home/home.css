@@ -2000,25 +2000,57 @@ html:has(.site) {
   --icon-stroke: 2.5;
   --icon-size: 24px;
 }
-@container h-bar (max-width: 33.99rem) {
-  .h-bar .only-wide {
+/* The menu holds only what the bar has no room for, so nothing is there twice. */
+.h-menu :is(.h-menu__place, .h-menu__account, .h-menu__add, hr) {
+  display: none;
+}
+@container h-bar (max-width: 83.99rem) {
+  .h-bar__in:has(.chapters) :is(.h-bar__place, .h-bar__more) {
+    display: none;
+  }
+  .h-bar__in:has(.chapters) .h-bar__more {
+    display: grid;
+  }
+  .h-bar__in:has(.chapters) ~ .h-menu .h-menu__place {
+    display: flex;
+  }
+}
+@container h-bar (min-width: 48rem) {
+  .h-bar__in:has(.chapters) ~ .h-menu [href^="#"]:not([data-setup]) {
     display: none;
   }
 }
 @container h-bar (max-width: 47.99rem) {
-  .h-bar__in:has(.chapters) .h-bar__more {
-    display: grid;
-  }
-  .h-bar__in:has(.chapters) {
-    padding-inline-end: calc(var(--side) - 10px);
-  }
-}
-@container h-bar (max-width: 16.99rem) {
-  .h-bar__link {
+  .h-bar .h-bar__place {
     display: none;
   }
   .h-bar .h-bar__more {
     display: grid;
+  }
+  .h-bar__in {
+    padding-inline-end: calc(var(--side) - 10px);
+  }
+  .h-menu .h-menu__place {
+    display: flex;
+  }
+  .h-menu hr {
+    display: block;
+  }
+}
+@container h-bar (max-width: 33.99rem) {
+  .h-bar .only-wide {
+    display: none;
+  }
+  .h-menu .h-menu__add {
+    display: flex;
+  }
+}
+@container h-bar (max-width: 16.99rem) {
+  .h-bar .h-bar__link {
+    display: none;
+  }
+  .h-menu .h-menu__account {
+    display: flex;
   }
 }
 .h-menu {
@@ -2031,7 +2063,50 @@ html:has(.site) {
   overflow-y: auto;
 }
 .h-menu .menu__row {
-  font-size: 1.0625rem;
+  font: 750 1.125rem / 1.2 var(--heading);
+  font-stretch: 88%;
+  word-spacing: 0.1em;
+}
+.h-menu .h-menu__add {
+  justify-content: center;
+  min-height: 56px;
+  margin: 10px 0 0;
+  font-size: 1.1875rem;
+}
+/* On a phone the menu is a sheet of the bar itself, cut along the slant. */
+@media (max-width: 543.98px) {
+  .h-menu {
+    inset: calc(var(--bar) + var(--safe-top)) 0 auto;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - var(--bar) - var(--safe-top));
+    padding: 4px calc(var(--side) - 10px) calc(20px + 100vw * var(--tan));
+    border-radius: 0;
+    background: #000;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - 100vw * var(--tan)),
+      0 100%
+    );
+  }
+  .h-menu .menu__row {
+    min-height: 52px;
+    font-size: 1.25rem;
+  }
+  .h-menu .h-menu__add {
+    margin: 12px 10px 0;
+  }
+}
+@media (max-width: 543.98px) and (prefers-reduced-motion: no-preference) {
+  .h-menu:popover-open {
+    animation: menu-drops 260ms var(--ease);
+  }
+}
+@keyframes menu-drops {
+  from {
+    clip-path: polygon(0 0, 100% 0, 100% 0, 0 0);
+  }
 }
 .h-menu [data-app] .mark {
   --mark-cut: var(--accent);

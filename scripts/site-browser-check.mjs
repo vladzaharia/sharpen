@@ -89,18 +89,22 @@ async function checkOpening(page, width) {
     [],
   );
   // What the bar has no room for stands in the menu, and nothing twice.
-  const header = page.getByRole("banner");
+  const header = page.locator(".h-bar__in");
   const more = header.getByRole("button", { name: "Menu", exact: true });
   const menu = page.locator("#h-menu");
   const open = await more.isVisible();
   if (open) await more.click();
   for (const [name, to] of [
     ["Guides", "/docs"],
+    ["Rinks", "/rinks"],
+    ["Get the app", "/docs/start/apps"],
     ["Sign in", "/signin"],
     ["Add to Discord", "https://discord.com/oauth2/authorize"],
   ]) {
     const both = [header, menu].map((place) =>
-      place.locator("a:visible").filter({ hasText: name }),
+      place
+        .locator("a:visible")
+        .filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }),
     );
     const counts = await Promise.all(both.map((links) => links.count()));
     assert.equal(counts[0] + counts[1], 1, `${width} ${name}`);

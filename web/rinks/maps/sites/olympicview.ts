@@ -211,7 +211,7 @@ export const olympicview: Survey = {
           coveredEntrance,
           [
             "Breakaway Hockey",
-            "Look for the gear display by the viewing windows. Weekday hours start at 3 pm.",
+            "Look for the gear display by the viewing windows. Weekday hours start at 3:00\u00a0PM.",
           ],
         ],
       },

@@ -1,7 +1,9 @@
 @layer screens {
   .rinks-alone {
     --nav: 0px;
-    --screen: 100dvh;
+    --side: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --bar: calc(56px + var(--safe-top));
+    --screen: calc(100dvh - var(--bar));
     position: relative;
     min-block-size: 100dvh;
     background: var(--ground);
@@ -9,52 +11,216 @@
     font-family: var(--body);
   }
   .rinks-alone__bar {
-    position: absolute;
-    z-index: 5;
-    inset: 0 0 auto;
+    container: rinks-bar / inline-size;
+    position: sticky;
+    z-index: 12;
+    inset-block-start: 0;
     display: flex;
-    gap: 12px;
+    gap: 4px;
     align-items: center;
     justify-content: space-between;
-    block-size: var(--head);
-    margin-block-start: var(--safe-top);
-    padding-inline: max(var(--pad), env(safe-area-inset-left))
-      max(var(--pad), env(safe-area-inset-right));
+    box-sizing: border-box;
+    block-size: var(--bar);
+    padding-block-start: var(--safe-top);
+    padding-inline: var(--side) calc(var(--side) - 8px);
+    background: var(--black);
+    color: var(--rink-ice);
   }
   .rinks-alone__main {
+    /* The bar has its own row, so nothing under it keeps room for one. */
+    --head: 0px;
+    --safe-top: 0px;
     container: shell-main / inline-size;
     min-inline-size: 0;
   }
+  .rinks-alone__main > .rinks-guide {
+    min-block-size: calc(var(--screen) - var(--safe-bottom));
+  }
   .rinks-alone__logo {
+    --name: 1.25rem;
     display: inline-flex;
-    gap: 10px;
+    gap: calc(var(--name) * 0.375);
     align-items: center;
     min-block-size: 44px;
-    color: var(--snow);
-    font: 850 1.25rem / 1 var(--heading);
+    margin-inline-end: auto;
+    color: inherit;
+    font: 850 var(--name) / 1 var(--heading);
+    font-stretch: 84%;
+    letter-spacing: -0.02em;
     text-decoration: none;
   }
   .rinks-alone__logo > img {
-    inline-size: 32px;
-    block-size: 32px;
+    inline-size: calc(var(--name) * 1.625);
+    block-size: calc(var(--name) * 1.625);
   }
   .rinks-alone__nav {
     display: flex;
-    gap: 6px 22px;
+    gap: 4px;
     align-items: center;
   }
-  .rinks-alone__nav > a {
+  .rinks-alone__nav > :is(.rinks-alone__place, .rinks-alone__account) {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    min-inline-size: 44px;
     min-block-size: 44px;
-    color: var(--snow);
-    font: 700 1rem / 1 var(--heading);
+    padding-inline: 8px;
+    color: inherit;
+    font: 750 1rem / 1 var(--heading);
+    font-stretch: 88%;
+    word-spacing: 0.12em;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .rinks-alone__nav > .rinks-alone__add {
+    min-block-size: 44px;
+    margin-inline-start: 6px;
+    padding-inline: 16px;
+    font: 800 1rem / 1 var(--heading);
+    font-stretch: 88%;
+    word-spacing: 0.12em;
+    white-space: nowrap;
+  }
+  /* The mark's own colour, as on the home page: the bar is black in every theme. */
+  .rinks-alone__bar .rinks-alone__add,
+  .rinks-alone__bar .rinks-alone__row--add {
+    background: var(--lime);
+    color: var(--black);
+  }
+  .rinks-alone__more {
+    display: none;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .rinks-alone__more > svg {
+    inline-size: 24px;
+    block-size: 24px;
+    stroke-width: 2.5;
+  }
+  .rinks-alone__menu {
+    position: fixed;
+    inset: calc(var(--bar) + 4px) 8px auto auto;
+    box-sizing: border-box;
+    min-inline-size: min(280px, calc(100vw - 16px));
+    max-block-size: calc(100dvh - var(--bar) - 16px);
+    margin: 0;
+    padding: 8px;
+    overflow-y: auto;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--black);
+    color: var(--rink-ice);
+  }
+  .rinks-alone__row {
+    display: flex;
+    align-items: center;
+    min-block-size: 48px;
+    padding-inline: 10px;
+    border-radius: var(--radius);
+    color: inherit;
+    font: 750 1.125rem / 1.2 var(--heading);
+    font-stretch: 88%;
+    word-spacing: 0.1em;
     text-decoration: none;
   }
-  /* The drawing under the header is dark in every theme, light ones too. */
-  .rinks-alone:is([data-scheme="light"] *)
-    :is(.rinks-alone__logo, .rinks-alone__nav > a) {
-    color: var(--ground);
+  .rinks-alone__row[aria-current] {
+    background: var(--paint-off);
+  }
+  .rinks-alone__menu > .rinks-alone__row--account,
+  .rinks-alone__menu > .rinks-alone__row--add {
+    display: none;
+  }
+  .rinks-alone__menu > .rinks-alone__row--add {
+    justify-content: center;
+    min-block-size: 56px;
+    margin: 10px 0 0;
+    font: 800 1.1875rem / 1 var(--heading);
+    font-stretch: 88%;
+  }
+  @container rinks-bar (max-width: 47.99rem) {
+    .rinks-alone__nav > .rinks-alone__place {
+      display: none;
+    }
+    .rinks-alone__more {
+      display: grid;
+    }
+  }
+  @container rinks-bar (max-width: 33.99rem) {
+    .rinks-alone__nav > .rinks-alone__add {
+      display: none;
+    }
+    .rinks-alone__menu > .rinks-alone__row--add {
+      display: flex;
+    }
+  }
+  @container rinks-bar (max-width: 16.99rem) {
+    .rinks-alone__nav > .rinks-alone__account {
+      display: none;
+    }
+    .rinks-alone__menu > .rinks-alone__row--account {
+      display: flex;
+    }
+  }
+  /* On a phone the menu is a sheet of the bar itself, cut along the slant. */
+  @media (max-width: 543.98px) {
+    .rinks-alone__menu {
+      inset: var(--bar) 0 auto;
+      inline-size: 100%;
+      max-inline-size: none;
+      max-block-size: calc(100dvh - var(--bar));
+      padding: 4px calc(var(--side) - 10px) calc(20px + 100vw * var(--tan));
+      border-radius: 0;
+      background: var(--black);
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - 100vw * var(--tan)),
+        0 100%
+      );
+    }
+    .rinks-alone__row {
+      min-block-size: 52px;
+      font-size: 1.25rem;
+    }
+    .rinks-alone__menu > .rinks-alone__row--add {
+      margin: 12px 10px 0;
+    }
+  }
+  @media (max-width: 543.98px) and (prefers-reduced-motion: no-preference) {
+    .rinks-alone__menu:popover-open {
+      animation: rinks-menu 260ms var(--ease);
+    }
+  }
+  @keyframes rinks-menu {
+    from {
+      clip-path: polygon(0 0, 100% 0, 100% 0, 0 0);
+    }
+  }
+  @media (hover: hover) {
+    .rinks-alone__nav > a:not(.button):hover,
+    .rinks-alone__foot > :hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    .rinks-alone__more:hover {
+      background: var(--paint-off);
+    }
+  }
+  @media (min-width: 48em) {
+    .rinks-alone {
+      --side: max(28px, env(safe-area-inset-left), env(safe-area-inset-right));
+      --bar: calc(64px + var(--safe-top));
+    }
+    .rinks-alone__logo {
+      --name: 1.375rem;
+    }
   }
   .rinks-alone__foot {
     display: flex;
@@ -62,18 +228,25 @@
     gap: 0 24px;
     padding-block: 18px var(--safe-bottom);
   }
-  .rinks-alone__foot > a {
+  .rinks-alone__foot > :is(a, button:not([hidden])) {
     display: inline-flex;
+    gap: 6px;
     align-items: center;
     min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
     color: var(--muted);
     font: 700 var(--t-body) / 1 var(--heading);
     text-decoration: none;
   }
-  .rinks-alone__nav svg {
-    inline-size: 20px;
-    block-size: 20px;
-    margin-inline-end: 8px;
+  .rinks-alone__foot > button {
+    margin-inline-start: auto;
+  }
+  .rinks-alone__foot svg {
+    inline-size: 18px;
+    block-size: 18px;
   }
   @media (min-width: 68.75em) {
     .rinks-alone:has(.rinks-all) {
@@ -101,12 +274,20 @@
     }
     .rinks-alone {
       --wing: clamp(400px, 31vw, 560px);
-      --screen: max(100dvh, 640px);
+      --side: max(48px, env(safe-area-inset-left), env(safe-area-inset-right));
+      --screen: calc(max(100dvh, 640px) - var(--bar));
       --lean: calc(var(--screen) * var(--tan));
       display: grid;
-      grid-template-columns: minmax(0, 1fr) var(--wing);
-      block-size: var(--screen);
+      grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) var(--wing);
+      block-size: calc(var(--screen) + var(--bar));
       overflow: clip;
+    }
+    .rinks-alone__bar {
+      grid-column: 1 / -1;
+      padding-inline: var(--side);
+    }
+    .rinks-alone__nav {
+      gap: 6px;
     }
     .rinks-alone__main {
       block-size: 100%;
@@ -124,17 +305,6 @@
         100% 100%,
         6px 100%
       );
-    }
-    /* Beside the drawing the links stand on the page's own ground. */
-    .rinks-alone:is([data-scheme="light"] *) .rinks-alone__nav > a {
-      color: var(--snow);
-    }
-    .rinks-alone__bar > .rinks-alone__nav {
-      padding: 0 20px 0 34px;
-      margin-inline-end: calc(var(--pad) * -1);
-      block-size: 100%;
-      background: var(--ground);
-      clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%);
     }
   }
 }

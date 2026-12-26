@@ -11,10 +11,12 @@
       <a href="#front-office" data-app="office"><s-mark name="front-office"/><span>Front Office</span></a>
       <i class="chapters__thumb" aria-hidden="true"></i>
     </nav>
-    <a class="h-bar__link" href="/docs">Guides</a>
-    <a class="h-bar__link" id="account" href="{{account-path}}">{{account-label}}</a>
+    <s-places/>
+    <a class="h-bar__link h-bar__account" id="account" href="{{account-path}}">{{account-label}}</a>
     <a class="btn btn--main only-wide" href="{{install}}" data-out="Discord" data-needs="signal" data-why="Discord needs a signal">Add to Discord</a>
-  <button class="h-bar__more" type="button" popovertarget="h-menu" aria-label="Menu"><s-icon name="menu"/></button></div></header>
+    <s-more/></div>
+    <nav class="menu h-menu" id="h-menu" popover aria-label="Menu"><a class="menu__row" href="#week"><s-icon name="hash"/><span>Discord</span><em>Game cards</em></a><a class="menu__row" href="#stride" data-app="stride"><s-mark name="stride"/><span>Stride</span><em>Players</em></a><a class="menu__row" href="#rally" data-app="rally"><s-mark name="rally"/><span>Rally</span><em>Captains and Alternates</em></a><a class="menu__row" href="#grind" data-app="grind"><s-mark name="grind"/><span>Grind</span><em>Sharpeners</em></a><a class="menu__row" href="#front-office" data-app="office"><s-mark name="front-office"/><span>Front Office</span><em>Managers</em></a><a class="menu__row" data-setup href="#start"><s-icon name="plus"/><span>Setup</span></a><hr/><s-placerows/><a class="menu__row h-menu__account" href="{{account-path}}">{{account-label}}</a><a class="btn btn--main h-menu__add" href="{{install}}" data-out="Discord" data-needs="signal" data-why="Discord needs a signal">Add to Discord</a></nav>
+  </header>
 
   <main id="main" tabindex="-1">
     <section class="slice hero" data-paint="accent" data-scene="bench" aria-labelledby="hero-h">
@@ -284,10 +286,8 @@
     
   </main>
 
-  <footer class="h-foot">
-    <a href="/docs">Guides</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a><a href="#top">Back to top<s-icon name="arrow-up"/></a>
-  </footer>
-<div class="menu h-menu" id="h-menu" popover aria-label="Menu"><a class="menu__row" href="#week"><s-icon name="hash"/><span>Discord</span><em>Game cards</em></a><a class="menu__row" href="#stride" data-app="stride"><s-mark name="stride"/><span>Stride</span><em>Players</em></a><a class="menu__row" href="#rally" data-app="rally"><s-mark name="rally"/><span>Rally</span><em>Captains and Alternates</em></a><a class="menu__row" href="#grind" data-app="grind"><s-mark name="grind"/><span>Grind</span><em>Sharpeners</em></a><a class="menu__row" href="#front-office" data-app="office"><s-mark name="front-office"/><span>Front Office</span><em>Managers</em></a><a class="menu__row" href="#start"><s-icon name="plus"/><span>Setup</span></a><div class="h-menu__out"></div><a class="menu__row h-menu__account" href="{{account-path}}"><span>{{account-label}}</span></a></div></div>
+  <s-foot/>
+</div>
 
 <template id="rank" data-title="Rank Conway’s positions" data-paint="snow">
   <div class="form h-rank">
