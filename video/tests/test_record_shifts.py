@@ -56,7 +56,7 @@ class Drawn:
                 if 0 <= m - first < len(way):
                     x, y = way[m - first]
                     spots.append([id, round(x * 10), round(y * 10), 30, 60])
-            looks.append((m / 10, spots))
+            looks.append((m / 10, record_made_up.map_spots(spots)))
         return looks, places, paths
 
     def solve(self, closed=(), broken=(0, 0)):
@@ -545,10 +545,31 @@ class ShiftsTest(unittest.TestCase):
         drawn = Drawn()
         drawn.path(1, "a", 0, line((60, 0), (150, 60), 200))
         looks, places, paths = drawn.record()
-        looks = [(at, [[*s, 0, 0, 17, None, 3] for s in spots]) for at, spots in looks]
-        made, rows = solver.shifts(looks, places, paths, {}, LENGTH, WIDTH)
-        self.assertEqual([(r.path, r.number, r.color) for r in rows], [(1, 17, 3)])
-        self.assertEqual(len(made), 1)
+        # What the tracker adds to a box: the joins, the number, its quality and the color.
+        for tail, told in (
+            ([0, 0, 17, 0, 7], [(1, 17, 7)]),
+            ([0, 0, -1, 0, 7], []),  # No number read.
+            ([0, 0, 17, 0], [(1, 17, None)]),  # No color.
+            ([], []),  # A row of 12 on the map tells neither.
+        ):
+            worn = [
+                (
+                    at,
+                    record_made_up.map_spots(
+                        [[1, s[1] - 15, s[2] - 60, 30, 60, *tail] for s in spots]
+                    ),
+                )
+                for at, spots in looks
+            ]
+            made, rows = solver.shifts(worn, places, paths, {}, LENGTH, WIDTH)
+            self.assertEqual([(r.path, r.number, r.color) for r in rows], told, tail)
+            self.assertEqual(len(made), 1)
+
+    def test_boxes_of_two_sizes_meet_where_they_lie_over_each_other(self):
+        # One small box inside a large one, and one beside it.
+        for x, met in ((110, True), (160, False)):
+            spots = record_made_up.map_spots([[1, 100, 100, 60, 200], [2, x, 110, 30, 40]])
+            self.assertEqual(bool(solver.meetings([(0.0, spots)], {1, 2})), met, x)
 
 
 if __name__ == "__main__":

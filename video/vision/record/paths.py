@@ -16,7 +16,7 @@ from numpy.typing import NDArray
 
 from ..roles import GEAR, PLAIN, STRIPED
 from ..sweater import Color
-from .form import MINUTE, RATE, Kind, Look, PathMinute, PathRow, Side
+from .form import MINUTE, RATE, Kind, Look, PathMinute, PathRow, Side, number_and_color
 
 Hints = dict[int, list[int]]  # Path to the counts of the four hints.
 
@@ -184,8 +184,9 @@ def _colors(looks: list[Look]) -> dict[int, dict[int, Counter[int]]]:
     out: dict[int, dict[int, Counter[int]]] = defaultdict(lambda: defaultdict(Counter))
     for seconds, spots in looks:
         for spot in spots or ():
-            if len(spot) > 9 and spot[9]:
-                out[spot[0]][int(seconds * RATE) // _STRETCH][spot[9]] += 1
+            color = number_and_color(spot)[1]
+            if color is not None:
+                out[spot[0]][int(seconds * RATE) // _STRETCH][color] += 1
     return out
 
 

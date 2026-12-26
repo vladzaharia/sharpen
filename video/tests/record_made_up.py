@@ -94,6 +94,14 @@ NUMBERS = [
 ]
 
 
+def map_spots(tracks: list[list[int]]) -> list[list[int | None]]:
+    """A tracker's rows as the director writes them on a map."""
+    from processor.director import _Frame, _Mark
+
+    marks = [_Mark(row[0], 0) for row in tracks]
+    return _Frame(0, 0.0, tracks, False, marks).spots()
+
+
 def followed(way: Way, first: int, last: int, gaps: list[tuple[int, int]]) -> list[tuple]:
     """x, y, how, off, speed, speedOff, accel, accelOff of every moment.
 

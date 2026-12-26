@@ -51,7 +51,7 @@ _until = math.inf
 
 Said = tuple[int, float]  # Number, and the chance that it is right.
 Tell = Callable[[Box, Said | None], None]
-_Waiting = tuple[Image, Box, list[Tell]]
+_Waiting = tuple[Image, Box, list[Tell], float]  # The last: its film second.
 
 
 class Numbers:
@@ -71,11 +71,11 @@ class Numbers:
         self._queue: list[_Waiting] = []
         self._spent = 0.0
         self._ran = False
+        self._answered = False  # The large network has said something.
         self.failed = False  # A file could not say: today's reader goes on.
         self.stopped = False  # Past the time for reading: no more numbers are read.
         self.at = 0.0  # Film seconds of the look that is asked about.
         self.upto = math.inf  # The first film second that was left unread.
-        self._since = math.inf  # The film second of the oldest crop that waits.
         self._began: tuple[float, float] | None = None
 
     def ask(self, picture: Image, boxes: Sequence[Box], others: Iterable[Box], tell: Tell) -> None:
@@ -105,8 +105,7 @@ class Numbers:
                 return
             for (box, cut), ink in zip(new, 1 - chances[:, 100], strict=True):
                 if ink >= _INK:
-                    self._asked[box] = cut, box, [self._said.__setitem__, tell]
-                    self._since = min(self._since, self.at)
+                    self._asked[box] = cut, box, [self._said.__setitem__, tell], self.at
                     self._queue.append(self._asked[box])
                 else:
                     self._said[box] = None
@@ -152,8 +151,10 @@ class Numbers:
         return self._ran
 
     def read_upto(self) -> float | None:
-        """The film second from which numbers are missing. None: nothing was left out."""
-        if self.upto == math.inf or not (self.stopped or self._ran):
+        """The film second from which numbers are missing. None: nothing was left out,
+        or the files failed before they read any, and today's reader went on.
+        """
+        if self.upto == math.inf or not (self.stopped or self._answered):
             return None
         return self.upto
 
@@ -175,7 +176,7 @@ class Numbers:
         self.stopped = True
 
     def _miss(self) -> None:
-        self.upto = min(self.upto, self.at, self._since)
+        self.upto = min(self.upto, self.at, *(waiting[3] for waiting in self._queue))
 
     def _turn(self, picture: Image) -> None:
         if self._picture is None or self._picture() is not picture:
@@ -184,13 +185,12 @@ class Numbers:
     def _drain(self, least: int) -> None:
         while not (self.failed or self.stopped) and len(self._queue) >= least:
             part = self._queue[:_BATCH]
-            chances = self._chances(self._second, [cut for cut, _, _ in part])
+            chances = self._chances(self._second, [waiting[0] for waiting in part])
             if chances is None:
                 return
+            self._answered = True
             self._queue = self._queue[_BATCH:]
-            if not self._queue:
-                self._since = math.inf
-            for (_, box, tells), chance in zip(part, chances, strict=True):
+            for (_, box, tells, _), chance in zip(part, chances, strict=True):
                 said = _one(chance)
                 for tell in tells:
                     tell(box, said)
@@ -378,8 +378,8 @@ def _open(folder: str) -> Numbers | None:
             # The classic engine cannot load the reader.
             net = cv.dnn.readNetFromONNX(np.frombuffer(model.data, np.uint8), cv.dnn.ENGINE_NEW)
             # Some files open and fail only at their first look. Let that one be blank.
-            _chances(net, [np.zeros((112, 128, 3), np.uint8)])
-        except (cv.error, ValueError):
+            _timed(net, [np.zeros((112, 128, 3), np.uint8)])
+        except (cv.error, ValueError, TimeoutError):
             return None
         nets.append(net)
         shas.append((name, model.sha))

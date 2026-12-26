@@ -6,6 +6,7 @@ import itertools
 import unittest
 from typing import Any
 
+from record_made_up import map_spots
 from vision.record.form import PARTS
 from vision.record.paths import paths
 from vision.sweater import Color
@@ -29,7 +30,7 @@ def _path(ident: int, x: tuple[float, float], y: float = 42.0, moments: int = MO
 
 
 def _looks(colors: dict[int, int]) -> list[Any]:
-    spots = [[i, 0, 0, 40, 90, 0, 0, -1, 0, color] for i, color in colors.items()]
+    spots = map_spots([[i, 0, 0, 40, 90, 0, 0, -1, 0, color] for i, color in colors.items()])
     return [(n / 5, spots) for n in range(20)]
 
 
@@ -194,7 +195,7 @@ class Changes(unittest.TestCase):
 
     def test_a_shirt_that_changes_color_is_not_told(self) -> None:
         drawn, colors, hints = _teams(RED, WHITE)
-        later = [(40 + n / 5, [[1, 0, 0, 40, 90, 0, 0, -1, 0, WHITE]]) for n in range(6)]
+        later = [(40 + n / 5, map_spots([[1, 0, 0, 40, 90, 0, 0, -1, 0, WHITE]])) for n in range(6)]
         rows, _ = paths([*_looks(colors), *later], [drawn], hints, LENGTH, WIDTH)
         self.assertEqual((rows[0][1], rows[0][3]), ("unknown", None))
 
@@ -220,7 +221,9 @@ class Colors(unittest.TestCase):
     def test_few_or_mixed_looks_give_a_path_no_color(self) -> None:
         drawn, colors, hints = _teams(RED, WHITE)
         for seen in ([RED, RED], [RED] * 12 + [WHITE] * 8):
-            looks = [(n / 5, [[1, 0, 0, 40, 90, 0, 0, -1, 0, c]]) for n, c in enumerate(seen)]
+            looks = [
+                (n / 5, map_spots([[1, 0, 0, 40, 90, 0, 0, -1, 0, c]])) for n, c in enumerate(seen)
+            ]
             rest = _looks({i: c for i, c in colors.items() if i != 1})
             rows, _ = paths([*looks, *rest], [drawn], hints, LENGTH, WIDTH)
             self.assertIsNone(rows[0][3], seen)

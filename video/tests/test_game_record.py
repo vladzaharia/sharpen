@@ -125,8 +125,8 @@ class JobRecordTests(Offline):
             result = self.reviewed(api)
             self.assertEqual(result["state"], "complete", result)
             head = check_head(result["record"])
-            # The shifts number the one drawn skater: path 1, number 2, the home color.
-            self.assertEqual([row[:3] for row in result["numbers"]], [[1, 2, 1]])
+            # The drawn sweater has no number, so no row says one.
+            self.assertEqual(result["numbers"], [])
             self.assertLessEqual({"places", "movement", "paths", "clock"}, head["parts"].keys())
             self.served(api, head)
             self.assertIsNotNone(_places(api.server.root / "out" / "replay" / "record"))

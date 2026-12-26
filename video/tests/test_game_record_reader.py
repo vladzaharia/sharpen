@@ -121,6 +121,20 @@ class ReaderTests(Offline):
         self.assertEqual(parts["shifts"]["of"]["read"], "0")
         self.assertNotIn("read", parts["places"]["of"])
 
+    def test_where_the_files_fail_a_looks_quality_is_no_number(self) -> None:
+        said = tiny(chance(37, 0.999))
+
+        def failed(_: object, cuts: list[Image]) -> np.ndarray:
+            if cuts[0].any():
+                raise ValueError("No answer")
+            return chance(37, 0.999)[None]
+
+        # Today's reader makes out nothing on the drawn 17. Its rows once gave a 2.
+        with patch.object(numbers, "_chances", failed):
+            result = self.written(_film(4), {"numbers-first": said, "numbers": said})
+        self.assertEqual(json.loads(str(result["numbers"])), [])
+        self.assertNotIn('"read"', str(result["record"]))
+
     def test_two_who_cross_each_keep_their_own_number(self) -> None:
         def said(_: object, cuts: list[Image]) -> np.ndarray:
             worn = [17 if cut[..., 2].mean() > cut[..., 0].mean() else 58 for cut in cuts]

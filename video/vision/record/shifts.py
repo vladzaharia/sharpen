@@ -26,7 +26,18 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .carry import HIM, NumberRow, enough, together
-from .form import MINUTE, RATE, Fill, Kind, Look, PathMinute, PathRow, Shift, Side
+from .form import (
+    MINUTE,
+    RATE,
+    Fill,
+    Kind,
+    Look,
+    PathMinute,
+    PathRow,
+    Shift,
+    Side,
+    number_and_color,
+)
 
 type Floats = NDArray[np.float64]
 # Path to its readings: film seconds, the number, and how sure the reader is, 0 to 1.
@@ -1317,6 +1328,7 @@ def meetings(looks: list[Look], alive: Collection[int]) -> list[Meeting]:
         if len(some) < 2:
             continue
         id, x, y, w, h = np.array(some, float).T
+        x, y = x - w / 2, y - h  # A spot stands at the middle of its box's foot.
         wide = np.minimum.outer(x + w, x + w) - np.maximum.outer(x, x)
         high = np.minimum.outer(y + h, y + h) - np.maximum.outer(y, y)
         share = np.maximum(0, wide) * np.maximum(0, high) / np.minimum.outer(w * h, w * h)
@@ -1362,8 +1374,9 @@ def _of_maps(looks: list[Look]) -> dict[int, list[tuple[float, int, float]]]:
     shown: dict[tuple[int, int], list[float]] = defaultdict(list)
     for at, spots in looks:
         for s in spots or ():
-            if s[0] is not None and len(s) > 7 and s[7] is not None and s[7] >= 0:
-                shown[s[0], s[7]].append(at)
+            number = number_and_color(s)[0]
+            if s[0] is not None and number is not None:
+                shown[s[0], number].append(at)
     out: dict[int, list[tuple[float, int, float]]] = defaultdict(list)
     for (id, number), times in shown.items():
         half = len(times) // 2
@@ -1382,8 +1395,9 @@ def _rows(
     colors: dict[int, Counter[int]] = defaultdict(Counter)
     for _, spots in looks:
         for s in spots or ():
-            if s[0] is not None and len(s) > 9 and s[9]:
-                colors[s[0]][s[9]] += 1
+            color = number_and_color(s)[1]
+            if s[0] is not None and color is not None:
+                colors[s[0]][color] += 1
     out: list[NumberRow] = []
     for shift, number in zip(shifts, numbers, strict=True):
         if number is None:
