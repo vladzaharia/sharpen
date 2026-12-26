@@ -167,8 +167,8 @@
     align-items: start;
     margin-block: 6px 10px;
     padding: 14px 18px 14px 16px;
-    background: #ffbd60;
-    color: #1d1200;
+    background: var(--warning);
+    color: var(--black);
     font-weight: 600;
     clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
   }

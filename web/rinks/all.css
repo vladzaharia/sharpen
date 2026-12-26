@@ -110,53 +110,53 @@
     transform: translate(128px, 0);
   }
   .rinks-all__scene .k {
-    fill: #000;
-    stroke: #f3f7f8;
+    fill: var(--black);
+    stroke: var(--rink-ice);
     stroke-width: 9;
     stroke-linejoin: round;
     paint-order: stroke;
   }
   .rinks-all__scene .s {
-    fill: #f3f7f8;
+    fill: var(--rink-ice);
   }
   .rinks-all__scene .lg {
     fill: none;
-    stroke: #5d6a72;
+    stroke: var(--rink-boards);
     stroke-width: 3;
   }
   .rinks-all__scene .post-w {
     fill: none;
-    stroke: #f3f7f8;
+    stroke: var(--rink-ice);
     stroke-width: 19;
     stroke-linejoin: round;
   }
   .rinks-all__scene .post {
     fill: none;
-    stroke: #cf1f32;
+    stroke: var(--ice-red);
     stroke-width: 10;
     stroke-linejoin: round;
   }
   .rinks-all__scene .mesh {
     fill: url("#er-mesh");
-    stroke: #f3f7f8;
+    stroke: var(--rink-ice);
     stroke-width: 4;
     stroke-linejoin: round;
   }
   .rinks-all__scene .mesh-bg {
-    fill: #04182e;
+    fill: var(--black);
     opacity: 0.32;
   }
   .rinks-all__scene .meshline {
     fill: none;
-    stroke: #f3f7f8;
+    stroke: var(--rink-ice);
     stroke-width: 1.8;
   }
   .rinks-all__scene text {
-    fill: #f3f7f8;
+    fill: var(--rink-ice);
     font: 700 15px var(--heading);
   }
   .rinks-all__scene .num {
-    fill: #c9f24d;
+    fill: var(--lime);
     font-size: 30px;
   }
   .rinks-all__scene :is(.off, .day) {

@@ -26,9 +26,7 @@ describe("a posted room without a numbered door", () => {
     expect(gamePoster("roomArea", "Room assignments", null)).toEqual([
       "Screens",
     ]);
-    expect(gamePoster("l5", "Locker room 5", "5")).toEqual([
-      "Room 5",
-    ]);
+    expect(gamePoster("l5", "Locker room 5", "5")).toEqual(["Room 5"]);
   });
 });
 
