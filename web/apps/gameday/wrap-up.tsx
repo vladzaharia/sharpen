@@ -661,7 +661,8 @@ function FinalBody({
               {resultAction(true)}
             </Action>
           )}
-          {(next || enter || (score && !practice)) && (
+          {/* The next game is a step nearer than the whole calendar: a row holds one of the two. */}
+          {(enter || (score && !practice) ? !onward : onward) && (
             <Link
               className={ACTION}
               {...calendarLink(scope, guild, game.teamId)}

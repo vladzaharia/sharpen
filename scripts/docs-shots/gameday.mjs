@@ -408,7 +408,8 @@ export async function run(kinds) {
   });
   await scene(kinds, ["wrap-up"], finished, async ({ page, go, shot }) => {
     await go("/g1", "after");
-    await button(page, "Save MVP").waitFor();
+    // It opens on the score, with what is left to do under it.
+    await page.locator(".rally-wrap-up").getByText("MVP").first().waitFor();
     await shot("wrap-up");
   });
 }
