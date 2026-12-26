@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 import { Button, IconButton, InFlight } from "../../../../packages/ui/src";
 import { RinkLines } from "../../../../packages/ui/src/rink-lines";
 import { Slab } from "../../../../packages/ui/src/slab";
+import { PICK_JERSEY } from "../../../../src/copy";
 import type {
   LocatedPoint,
   MotionPoint,
@@ -854,33 +855,63 @@ export function IceMap({
     hint === undefined ? [] : options.filter((k) => printNumber(k) === hint);
   const who = (mapped?: string) => (
     <div className="hone-rink__who">
-      <button
-        type="button"
-        className="hone-rink__skater"
-        aria-haspopup="dialog"
-        aria-label={
-          shirt === undefined
-            ? "Choose jersey"
-            : `Choose jersey, now ${printLabel(shirt)}`
-        }
-        disabled={!options.length}
-        onClick={() => setChoosing(true)}
-      >
-        {shirt !== undefined && <i>{printNumber(shirt)}</i>}
-        <b>
-          {shirt === undefined
-            ? "Choose jersey"
-            : viewerPrint(shirt, viewer)
-              ? "You"
-              : jerseyName(shirt)}
-        </b>
-        <ChevronDown aria-hidden />
-      </button>
-      {shirt !== undefined && (iceTime ?? mapped) && (
-        <p>
-          <b>{iceTime ?? mapped}</b> {iceTime ? "on the ice" : "in view"}
-        </p>
+      {shirt !== undefined && (
+        <>
+          <button
+            type="button"
+            className="hone-rink__skater"
+            aria-haspopup="dialog"
+            aria-label={`${PICK_JERSEY}, now ${printLabel(shirt)}`}
+            disabled={!options.length}
+            onClick={() => setChoosing(true)}
+          >
+            <i>{printNumber(shirt)}</i>
+            <b>{viewerPrint(shirt, viewer) ? "You" : jerseyName(shirt)}</b>
+            <ChevronDown aria-hidden />
+          </button>
+          {(iceTime ?? mapped) && (
+            <p>
+              <b>{iceTime ?? mapped}</b> {iceTime ? "on the ice" : "in view"}
+            </p>
+          )}
+        </>
       )}
+    </div>
+  );
+  /** Nothing to draw yet: the ice, what is so, and the way on. */
+  const bare = () => (
+    <div className="hone-rink__bare">
+      <svg viewBox="0 0 200 85" aria-hidden="true">
+        <Ice />
+      </svg>
+      {missed ? (
+        <Missed what="Jerseys" retry={missed} />
+      ) : loading ? (
+        <InFlight>Loading jerseys</InFlight>
+      ) : !options.length ? (
+        <p>No jersey colors in view</p>
+      ) : (
+        hint !== undefined && !matches.length && <p>No positions for #{hint}</p>
+      )}
+      <div className="hone-rink__skips">
+        {matches.length > 0 && matches.length <= 3 && (
+          <fieldset aria-label="Matching jerseys">
+            {matches.map((key) => (
+              <Button key={key} variant="secondary" onClick={() => choose(key)}>
+                {printLabel(key)}
+              </Button>
+            ))}
+          </fieldset>
+        )}
+        <Button
+          variant="primary"
+          aria-haspopup="dialog"
+          disabled={!options.length}
+          onClick={() => setChoosing(true)}
+        >
+          {PICK_JERSEY}
+        </Button>
+      </div>
     </div>
   );
   return (
@@ -912,42 +943,28 @@ export function IceMap({
         </RoutePanel>
       ) : (
         <>
-          {who()}
-          {missed ? (
-            <Missed
-              what={shirt !== undefined ? "Positions" : "Jerseys"}
-              retry={missed}
-            />
-          ) : shirt !== undefined ? (
-            <InFlight>Loading positions</InFlight>
-          ) : loading ? (
-            <InFlight>Loading jerseys</InFlight>
-          ) : !options.length ? (
-            <p className="hone-room__meta">No jersey colors in view.</p>
-          ) : matches.length > 0 && matches.length <= 3 ? (
-            <fieldset
-              className="hone-rink__skips"
-              aria-label="Matching jerseys"
-            >
-              {matches.map((key) => (
-                <Button
-                  key={key}
-                  variant="secondary"
-                  onClick={() => choose(key)}
-                >
-                  {printLabel(key)}
-                </Button>
-              ))}
-            </fieldset>
-          ) : hint !== undefined && !matches.length ? (
-            <p className="hone-room__meta">No positions for #{hint}.</p>
-          ) : null}
+          {shirt === undefined ? (
+            bare()
+          ) : (
+            <>
+              {who()}
+              {missed ? (
+                <Missed what="Positions" retry={missed} />
+              ) : (
+                <InFlight>Loading positions</InFlight>
+              )}
+            </>
+          )}
           {shifts}
           {into(children, slots?.rest)}
         </>
       )}
       {choosing && (
-        <Task title="Follow" paint="plus" onClose={() => setChoosing(false)}>
+        <Task
+          title={PICK_JERSEY}
+          paint="plus"
+          onClose={() => setChoosing(false)}
+        >
           <Jerseys
             options={options}
             catalog={catalog}

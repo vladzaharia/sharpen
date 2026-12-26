@@ -208,6 +208,30 @@ function chart(
 }
 
 describe("Comparing jerseys in Player view", () => {
+  it("states an empty map in one line and offers one way on", () => {
+    const map = renderToStaticMarkup(
+      <IceMap
+        findPuck={async () => null}
+        showPuck={false}
+        paths={[]}
+        log={both}
+        seconds={10}
+        catalog={new Map([[purple, [2]]])}
+        loading={false}
+        mode="trail"
+        now={0}
+        seek={vi.fn()}
+        pick={vi.fn()}
+        choose={vi.fn()}
+        hint={19}
+      />,
+    );
+    expect(map).toContain("<p>No positions for #19</p>");
+    expect(map.match(/<button/g)).toHaveLength(1);
+    expect(map).toContain("Pick a jersey");
+    expect(map).not.toMatch(/Choose jersey|Follow/);
+  });
+
   it.each([purple, otherKit])(
     "keeps personal events off the map of shirt %i",
     (key) => {
@@ -217,7 +241,7 @@ describe("Comparing jerseys in Player view", () => {
       expect(lanes).not.toContain('data-mark="player"');
       expect(lanes.match(/data-mark="cue"/g)).toHaveLength(1);
       expect(lanes).toContain('data-mark="ours"');
-      expect(map).toContain(`Choose jersey, now ${printLabel(key)}`);
+      expect(map).toContain(`Pick a jersey, now ${printLabel(key)}`);
       expect(map).not.toContain("Video estimates");
       expect(main).toContain("My reception");
       expect(events).toContain("Puck, 2");
@@ -229,7 +253,7 @@ describe("Comparing jerseys in Player view", () => {
     for (const selected of [undefined, blue]) {
       const { map, main } = player(selected);
       expect(main).toContain("Video estimates · #19 · Blue");
-      expect(map).toContain("Choose jersey, now #19 · Blue");
+      expect(map).toContain("Pick a jersey, now #19 · Blue");
     }
     const view = mapReview(both, seen, blue, false);
     const lanes = chart(view.log, view.points ?? [], blue, 2);

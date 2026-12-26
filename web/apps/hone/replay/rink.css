@@ -310,6 +310,33 @@
   .hone-rink__scale span:last-child {
     margin-left: 6px;
   }
+  .hone-rink__bare {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    text-align: center;
+    color: var(--hone);
+  }
+  .hone-rink__bare > svg {
+    width: 100%;
+    max-width: 420px;
+  }
+  .hone-rink__bare > p {
+    margin: 0;
+    color: var(--ink);
+    font: 800 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-rink__bare > .hone-rink__skips {
+    justify-content: center;
+  }
+  .hone-rink__bare fieldset {
+    display: contents;
+  }
+  .hone-rink__bare .hone-rink__skips .button {
+    flex: 0 1 auto;
+    min-height: 44px;
+  }
   .hone-rink__skips {
     display: flex;
     flex-wrap: wrap;

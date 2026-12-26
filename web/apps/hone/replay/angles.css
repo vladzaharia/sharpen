@@ -1,36 +1,32 @@
 @layer screens {
-  @media (min-width: 68.75em) {
-    .hone-angles {
-      padding-right: calc(var(--from-cut) + 6px + var(--edge));
-    }
-    .hone-angles:is(.hone-room[data-full] *) {
-      padding-right: var(--edge);
-    }
+  /* A line of no height above the keys: what stands on it moves nothing. */
+  .hone-angles__slot {
+    position: relative;
+    z-index: 3;
+    height: 0;
   }
   .hone-angles {
-    position: absolute;
-    z-index: 2;
-    inset: 100% 0 auto;
+    --between: 12px;
     display: flex;
     flex-wrap: wrap;
     align-items: end;
-    --between: 8px;
     gap: 10px var(--between);
-    margin-top: -1px;
-    padding: 6px var(--pad) 16px;
+  }
+  .hone-angles__slot > .hone-angles {
+    position: absolute;
+    inset: auto 0 -1px;
+    flex-wrap: nowrap;
+    min-height: 121px;
+    padding: 6px var(--pad) 4px;
     background: var(--film);
   }
-  .hone-angles[hidden] {
-    display: none;
-  }
-  .hone-angles[data-docked] {
-    overflow-y: auto;
-    overscroll-behavior: contain;
+  .hone-angles__slot .hone-angles__cam {
+    align-self: center;
   }
   .hone-angles__angle {
     position: relative;
     width: calc((100% - 2 * var(--between)) / 3);
-    max-width: 172px;
+    max-width: 136px;
     display: grid;
     gap: 7px;
     text-align: left;
@@ -43,15 +39,17 @@
     position: relative;
     display: block;
     aspect-ratio: 16 / 10;
+    min-width: 0;
     overflow: clip;
     background: var(--film-empty);
   }
-  .hone-angles__angle-pic :is(.hone-still, .hone-replay-surface) {
+  .hone-angles__angle-pic :is(.hone-still, .hone-replay-surface, canvas) {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     aspect-ratio: auto;
+    object-fit: cover;
   }
   .hone-angles__angle-pic .hone-still + .hone-still {
     clip-path: polygon(
@@ -97,10 +95,16 @@
     font: inherit;
     color: var(--film-dim);
   }
-  @media (min-width: 48em) {
-    .hone-angles {
-      --between: 12px;
-    }
+  .hone-angles[data-sheet] > .hone-angles__angle {
+    width: calc((100% - var(--between)) / 2);
+    max-width: none;
+    color: inherit;
+  }
+  .hone-angles[data-sheet] > .hone-angles__angle::after {
+    background: currentColor;
+  }
+  .hone-angles[data-sheet] small {
+    color: inherit;
   }
   @media (min-width: 68.75em) {
     .hone-angles__angle-pic .hone-still + .hone-still {
@@ -123,43 +127,6 @@
   @media (prefers-reduced-motion: reduce) {
     .hone-angles__angle::after {
       transition: none;
-    }
-  }
-  @media (max-width: 47.99em) {
-    .hone-angles:not([data-docked] *):has(
-      > .hone-angles__angle:nth-child(4):last-child
-    ) {
-      --between: 6px;
-    }
-    .hone-angles__angle:is(.hone-angles > *):first-child:nth-last-child(4),
-    .hone-angles__angle:is(
-      .hone-angles > .hone-angles__angle:first-child:nth-last-child(4) ~ *
-    ) {
-      width: calc((100% - 3 * var(--between)) / 4);
-      font-size: min(0.875rem, 15px);
-    }
-  }
-  .hone-angles:is(.hone-room[data-full] *) {
-    inset: auto 0 100% auto;
-    padding: 14px var(--pad) 12px;
-    width: 100%;
-  }
-  @media (min-width: 560px) {
-    .hone-angles:is(.hone-room[data-full] *) {
-      flex-wrap: nowrap;
-      align-items: center;
-      width: max-content;
-    }
-    .hone-angles__angle:is(.hone-room[data-full] *) {
-      width: 150px;
-    }
-    .hone-angles__cam:is(.hone-room[data-full] *) {
-      flex-direction: column;
-    }
-  }
-  @media (min-width: 68.75em) {
-    .hone-angles:is(.hone-room[data-full] *) {
-      padding-right: var(--pad);
     }
   }
 }

@@ -846,6 +846,7 @@ export function Room({
               open={key}
             />
           )}
+          {open === "angle" && <Angles desk={desk} close={shut} />}
           <Keys
             desk={desk}
             open={open}
@@ -871,7 +872,6 @@ export function Room({
         {aside && mapped && (
           <div className="hone-rink__stage" data-mode={way} ref={setIce} />
         )}
-        {open === "angle" && <Angles desk={desk} close={shut} />}
       </div>
       <div className="hone-room__block-body">
         {open === "settings" && <Knobs desk={desk} playerView={playerView} />}
