@@ -32,6 +32,7 @@
 		1032D2E5DE7999F92AE36274 /* TeamSilver.icon in Resources */ = {isa = PBXBuildFile; fileRef = 29D8DFF75753758B7E944351 /* TeamSilver.icon */; };
 		10DFB7E5E265F60958757850 /* PhonePlans.swift in Sources */ = {isa = PBXBuildFile; fileRef = 136C9C11C62FC03454932FB5 /* PhonePlans.swift */; };
 		130B813457222644FC747934 /* HockeyCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = E708B6B44727FE7B021C68D9 /* HockeyCalendar.swift */; };
+		14B9BD91DE2D072EE860ACC4 /* EndScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D075E0F977492A6F7F81FBD /* EndScreen.swift */; };
 		15132F81E8B0745BDFE4C050 /* WidgetBoardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FBFBD92AF60D0E037F2FCDF /* WidgetBoardTests.swift */; };
 		151CC6725492B1056813FDC4 /* TeamDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F502D0E6C87724E3BE3991DE /* TeamDay.swift */; };
 		15A76949C19828BB42FA28DE /* SearchShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31EB73449CA8DC630DA99129 /* SearchShortcutTests.swift */; };
@@ -51,6 +52,7 @@
 		1E5D84E92E0E3FEAC0335CDB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5381197AA030D6C73699248E /* Assets.xcassets */; };
 		1FB0844CF7DCDE086B944891 /* LightOrange.icon in Resources */ = {isa = PBXBuildFile; fileRef = ABD1BCC8A390BBDD5E1D6CDD /* LightOrange.icon */; };
 		217C8345C0F33DD568A1B4A9 /* TeamCarbon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 771FC50ADE5F97E855CEDB70 /* TeamCarbon.icon */; };
+		226D0734F6881D597A7665FB /* PlanScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67471CD6DE4905726BE462CB /* PlanScreen.swift */; };
 		22F02E4C1F1E01B79A2BF6E5 /* WidgetLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3EE4E5214B4839E757E823 /* WidgetLinks.swift */; };
 		23BB8403B87BE01C4B8873D2 /* BackgroundPlans.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C43FE517C8F308D5F44F0D5 /* BackgroundPlans.swift */; };
 		245FFFE4DDFF0855247917F9 /* StrideWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 0EE0D982B8606754178B254E /* StrideWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -184,6 +186,7 @@
 		845594656E744E717D4EDE39 /* RinkPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73F8D55A0913004671A5A2E5 /* RinkPlacement.swift */; };
 		850962E330C8E7234EFA4F3E /* Waiting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 559EA2904612999D81E40E4B /* Waiting.swift */; };
 		85508BD4130C8EE35AC5D129 /* LightLime.icon in Resources */ = {isa = PBXBuildFile; fileRef = F4F854B3F4D2D6228C5E8639 /* LightLime.icon */; };
+		8644369B267FF6E50E6C5337 /* WatchParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3667BA53B8CBE22002ED881D /* WatchParts.swift */; };
 		87486CB48F5FBC2368EFC05D /* LightGold.icon in Resources */ = {isa = PBXBuildFile; fileRef = 88498698199B648259C9741B /* LightGold.icon */; };
 		877720E178464139B4EA1905 /* LightTeal.icon in Resources */ = {isa = PBXBuildFile; fileRef = 7C6C43F098BE8EA647748E90 /* LightTeal.icon */; };
 		890F0C7009DDFDC772B80CBE /* Pride.icon in Resources */ = {isa = PBXBuildFile; fileRef = 70D6C206DEE0A85EB3EE9F50 /* Pride.icon */; };
@@ -359,6 +362,7 @@
 		FB1F30FAB06286D21D4552CF /* TrainingBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D84BB15A7A64C321F225CF0 /* TrainingBoard.swift */; };
 		FB32855A7AE7BE391BBDE021 /* TeamDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F502D0E6C87724E3BE3991DE /* TeamDay.swift */; };
 		FB8385E36975C2AD828F4640 /* ActivityUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A627DF7BC7DEC3A0B3FED94A /* ActivityUpdates.swift */; };
+		FF73FDDCB406FF3992447D7B /* RunScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8413CCB191EF870600CFB537 /* RunScreen.swift */; };
 		FF7DA760A6C4DC75A4DDF858 /* LockDeadline.swift in Sources */ = {isa = PBXBuildFile; fileRef = B941654ED4883C7ED2E5D046 /* LockDeadline.swift */; };
 /* End PBXBuildFile section */
 
@@ -448,6 +452,7 @@
 		05497594CEAD2D19312C446A /* TeamRed.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = TeamRed.icon; sourceTree = "<group>"; };
 		062EB96ABAB4B91E07B182EC /* TeamOrange.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = TeamOrange.icon; sourceTree = "<group>"; };
 		07E1D61EAA14CBBA9584AE1B /* DarkCyan.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = DarkCyan.icon; sourceTree = "<group>"; };
+		0D075E0F977492A6F7F81FBD /* EndScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndScreen.swift; sourceTree = "<group>"; };
 		0D7D0E29FD7F1E48A7587170 /* TeamGold.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = TeamGold.icon; sourceTree = "<group>"; };
 		0EE0D982B8606754178B254E /* StrideWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StrideWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0F63F517F64225F0D0F20E34 /* HockeySearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HockeySearch.swift; sourceTree = "<group>"; };
@@ -482,6 +487,7 @@
 		3262FCC089478B1B23E2183B /* drills */ = {isa = PBXFileReference; lastKnownFileType = folder; name = drills; path = "../assets/widget-drills/drills"; sourceTree = SOURCE_ROOT; };
 		332556C9639A741BBF57E6D6 /* AppController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppController.swift; sourceTree = "<group>"; };
 		3351F0F90D5DF64F0FC5F204 /* RallyTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RallyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3667BA53B8CBE22002ED881D /* WatchParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchParts.swift; sourceTree = "<group>"; };
 		366C90DB75104CA43CD2271F /* GameShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameShortcuts.swift; sourceTree = "<group>"; };
 		3959877C592D7311E7A61138 /* Cup.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Cup.icon; sourceTree = "<group>"; };
 		3CE2DD5990A2C42D7EC08CF3 /* TeamNavy.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = TeamNavy.icon; sourceTree = "<group>"; };
@@ -527,6 +533,7 @@
 		63FD1927F5A9FD90CFDC4F1F /* TrainingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingView.swift; sourceTree = "<group>"; };
 		6605100431AD020FC25E4644 /* TeamForest.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = TeamForest.icon; sourceTree = "<group>"; };
 		66455FC07866F9DFAE386DA3 /* WinterClassic.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = WinterClassic.icon; sourceTree = "<group>"; };
+		67471CD6DE4905726BE462CB /* PlanScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanScreen.swift; sourceTree = "<group>"; };
 		682E64D2690EE7E6DA2D2B5C /* NotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationTests.swift; sourceTree = "<group>"; };
 		68D6DECFFE8026E51FFD6359 /* DarkRose.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = DarkRose.icon; sourceTree = "<group>"; };
 		697010B2ACE9019B0CB14D42 /* AllStar.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AllStar.icon; sourceTree = "<group>"; };
@@ -556,6 +563,7 @@
 		7F4FC4AAC49DE3A5268FB370 /* DriveEstimateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveEstimateTests.swift; sourceTree = "<group>"; };
 		804C01A0FA440676E68D8664 /* TeamGreen.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = TeamGreen.icon; sourceTree = "<group>"; };
 		8196D36049DB1932961FF527 /* DarkBlue.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = DarkBlue.icon; sourceTree = "<group>"; };
+		8413CCB191EF870600CFB537 /* RunScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunScreen.swift; sourceTree = "<group>"; };
 		84745AF13E8DFFD2AC791478 /* LightLime.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = LightLime.icon; sourceTree = "<group>"; };
 		8526442670C915A99624ADB6 /* Halloween.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Halloween.icon; sourceTree = "<group>"; };
 		857FA1E30359D3E953EC34E5 /* DarkRose.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = DarkRose.icon; sourceTree = "<group>"; };
@@ -852,8 +860,12 @@
 				93AE32F54C6B9089DF326049 /* Coach.swift */,
 				594B12BF185406A132559853 /* DrillCues.swift */,
 				FB12992CF9917FE62D54C287 /* DrillMap.swift */,
+				0D075E0F977492A6F7F81FBD /* EndScreen.swift */,
 				E21DE68D4CAFC49A4780A817 /* LogSet.swift */,
+				67471CD6DE4905726BE462CB /* PlanScreen.swift */,
+				8413CCB191EF870600CFB537 /* RunScreen.swift */,
 				26026086EA8F7F52C5DE26D1 /* TrainingApp.swift */,
+				3667BA53B8CBE22002ED881D /* WatchParts.swift */,
 			);
 			path = Watch;
 			sourceTree = "<group>";
@@ -1389,12 +1401,16 @@
 				5B3B46AD467C21CAABD8E10F /* Coach.swift in Sources */,
 				C4C1CBADF2EF824F8DDC6810 /* DrillCues.swift in Sources */,
 				52408A869BD46F7F19275D7F /* DrillMap.swift in Sources */,
+				14B9BD91DE2D072EE860ACC4 /* EndScreen.swift in Sources */,
 				3698C7315E0825814E12E278 /* GlanceType.swift in Sources */,
 				EC9C3487F99BD1408ACAA743 /* HoneGlyph.swift in Sources */,
 				B0DC9B205EE7C53FABC015F2 /* LogSet.swift in Sources */,
+				226D0734F6881D597A7665FB /* PlanScreen.swift in Sources */,
 				845594656E744E717D4EDE39 /* RinkPlacement.swift in Sources */,
+				FF73FDDCB406FF3992447D7B /* RunScreen.swift in Sources */,
 				7BD84833853C6D1787AC3EB5 /* TrainingApp.swift in Sources */,
 				9A7754EB6B8DA57FC74A8983 /* TrainingPlan.swift in Sources */,
+				8644369B267FF6E50E6C5337 /* WatchParts.swift in Sources */,
 				5736A0B9130EA95A277FBD96 /* WristSession.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -6,20 +6,28 @@ struct SetTarget: View {
     @ObservedObject var coach: Coach
     @State private var editing = false
 
+    /// The target names a set that is not one of the usual kind.
+    private var load: String {
+        let weight = set.grams == 0
+            ? "No weight" : "\(set.weight.formatted(.number.precision(.fractionLength(0...2)))) \(set.unit.rawValue)"
+        let kind = ["Warm-up", "Drop"].first { run.interval.target.contains(" · \($0) · ") }
+        return kind.map { "\($0), \(set.grams == 0 ? "no weight" : weight)" } ?? weight
+    }
+
     var body: some View {
         Button { editing = true } label: {
-            HStack(spacing: 3) {
-                Text(run.interval.target)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "pencil")
+            HStack(spacing: 6 * Wrist.unit) {
+                Text(load).wrist(17).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                Image(systemName: "pencil").font(.system(size: 17 * Wrist.unit, weight: .semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 29, alignment: .leading)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.team)
+            .foregroundStyle(FaceStyle.words)
+            .padding(.horizontal, 12 * Wrist.unit)
+            .frame(maxWidth: .infinity, minHeight: 44 * Wrist.unit, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.top, -14 * Wrist.unit)
         .accessibilityLabel("Edit set, \(run.interval.target)")
         .sheet(isPresented: $editing) {
             SetEditor(set: set, eachSide: run.card.eachSide == true, last: run.last) { value, grams in
@@ -31,6 +39,7 @@ struct SetTarget: View {
                     try session.advance(now, actual: (value, grams))
                 }
             }
+            .presentationBackground(.black)
         }
     }
 }
@@ -42,7 +51,8 @@ private struct SetEditor: View {
     let submit: (Int, Int) -> Void
     @State private var value: Double
     @State private var weight: Double
-    @FocusState private var selected: Field?
+    @State private var selected = Field.count
+    @FocusState private var crown: Bool
 
     private enum Field { case count, load }
 
@@ -60,59 +70,74 @@ private struct SetEditor: View {
             fields
             ScrollView { fields }
         }
-        .defaultFocus($selected, .count)
+        // One place takes the crown, and hands it to the number that was touched last.
+        .focusable()
+        .focused($crown)
+        .digitalCrownRotation(turned, from: selected == .count ? 1 : 0, through: selected == .count ? most : heaviest,
+                              by: selected == .count ? 1 : notch, sensitivity: .low, isContinuous: false,
+                              isHapticFeedbackEnabled: true)
+        .digitalCrownAccessory(.hidden)
+        .onAppear { crown = true }
     }
 
+    private var most: Double { self.set.timed ? 3600 : 999 }
+    private var heaviest: Double { 1_000_000 / self.set.unit.scale }
+    private var notch: Double { self.set.unit == .kg ? 0.5 : 1 }
+    private var turned: Binding<Double> { selected == .count ? $value : $weight }
+
     private var fields: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 15 * Wrist.unit) {
             let name = set.timed ? "sec" : (value == 1 ? "rep" : "reps")
-            counter(.count, name + (eachSide ? "/side" : ""), $value, 1, set.timed ? 3600 : 999, 1)
-            counter(.load, set.unit.rawValue, $weight, 0, 1_000_000 / set.unit.scale, set.unit == .kg ? 0.5 : 1)
-            PrimaryAction(label: last ? "Finish" : "Log set") { submit(Int(value.rounded()), set.load(weight)) }
+            counter(.count, name + (eachSide ? "/side" : ""), $value, 1, most, 1)
+            counter(.load, set.unit.rawValue, $weight, 0, heaviest, notch)
+            Button(last ? "Finish" : "Log set") { submit(Int(value.rounded()), set.load(weight)) }
+                .buttonStyle(WristButton())
+                .padding(.top, -6 * Wrist.unit)
         }
-        .padding(.horizontal, 5)
+        .padding(.horizontal, 13 * Wrist.unit)
     }
 
     private func counter(_ field: Field, _ label: String, _ amount: Binding<Double>,
                          _ low: Double, _ high: Double, _ step: Double) -> some View {
         let current = amount.wrappedValue
         let text = current.formatted(.number.precision(.fractionLength(0...2)))
-        return HStack(spacing: 2) {
-            Button {
+        let less = { amount.wrappedValue = max(low, current - step) }
+        let more = { amount.wrappedValue = min(high, current + step) }
+        return HStack(spacing: 8 * Wrist.unit) {
+            RoundButton(symbol: "minus", name: "Decrease \(label)") {
                 selected = field
-                amount.wrappedValue = max(low, current - step)
-            } label: {
-                Image(systemName: "minus")
+                less()
             }
             .disabled(current <= low)
-            .opacity(current <= low ? 0.45 : 1)
-            .accessibilityLabel("Decrease \(label)")
-            VStack(spacing: 0) {
-                Text(text).font(.body.bold()).monospacedDigit()
-                Text(label).font(.caption2)
+            VStack(spacing: 5 * Wrist.unit) {
+                Lettering(text, size: 40 * Wrist.unit, width: 64)
+                    .foregroundStyle(selected == field ? FacePaint.workout.color : FaceStyle.words)
+                Text(label).wrist(13).foregroundStyle(Wrist.quiet).lineLimit(1).minimumScaleFactor(0.5)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.65)
-            .foregroundStyle(selected == field ? Color.team : Color.primary)
-            .frame(maxWidth: .infinity, minHeight: 39)
+            .frame(maxWidth: .infinity, minHeight: 44 * Wrist.unit)
             .contentShape(Rectangle())
             .onTapGesture { selected = field }
-            .focusable()
-            .focused($selected, equals: field)
-            .digitalCrownRotation(amount, from: low, through: high, by: step,
-                                  sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
-            .accessibilityElement(children: .combine)
-            Button {
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(text)
+            .accessibilityAdjustableAction { direction in
                 selected = field
-                amount.wrappedValue = min(high, current + step)
-            } label: {
-                Image(systemName: "plus")
+                if direction == .increment { more() } else { less() }
+            }
+            RoundButton(symbol: "plus", name: "Increase \(label)") {
+                selected = field
+                more()
             }
             .disabled(current >= high)
-            .opacity(current >= high ? 0.45 : 1)
-            .accessibilityLabel("Increase \(label)")
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
+        // The line stands by the crown, beside the number that it turns.
+        .overlay(alignment: .trailing) {
+            if selected == field {
+                Capsule().fill(FacePaint.workout.color)
+                    .frame(width: 4 * Wrist.unit, height: 44 * Wrist.unit)
+                    .offset(x: 9 * Wrist.unit)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }
