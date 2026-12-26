@@ -16,8 +16,8 @@ const HOLD = 120;
 const DAY = 86_400;
 const ASK_NOTICE = /^sub:[0-9a-f-]{36}:\d{17,20}(?::\d+)?$/;
 
-/** The ledger's answer, or undefined when there is none in time. */
-async function within<T>(call: () => Promise<T>): Promise<T | undefined> {
+/** The ledger's answer, or undefined when there is none in time. A ledger that fails throws. */
+async function inTime<T>(call: () => Promise<T>): Promise<T | undefined> {
   let timer: number | undefined;
   try {
     return await Promise.race([
@@ -26,11 +26,18 @@ async function within<T>(call: () => Promise<T>): Promise<T | undefined> {
         timer = setTimeout(done, WAIT);
       }),
     ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The same for a caller that goes on without the ledger. */
+async function within<T>(call: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await inTime(call);
   } catch {
     console.warn(JSON.stringify({ event: "ask_ledger_unavailable" }));
     return undefined;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -315,6 +322,30 @@ export async function releasePersonClaims(
       "DELETE FROM sub_ask_counts WHERE discord_id = ?",
       discordId,
     );
+}
+
+export type NotedClaim = { id: string; discordId: string };
+
+/** The hours this server holds for these people, noted before their rows go. */
+export const notedClaims = (sql: SqlStorage, discordIds: readonly string[]) =>
+  tableExists(sql, "sub_ask_claims")
+    ? sql
+        .exec<NotedClaim>(
+          `SELECT id, discord_id AS discordId FROM sub_ask_claims
+           WHERE state <> 'clash' AND discord_id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(discordIds),
+        )
+        .toArray()
+    : [];
+
+/** Releases each noted hour by its name and nothing else of theirs. Without an answer it fails. */
+export async function releaseNoted(
+  env: NonNullable<Ledgers>,
+  claims: readonly NotedClaim[],
+) {
+  for (const { id, discordId } of claims)
+    if (!(await inTime(() => ledger(env, discordId).release(id))))
+      throw new Error("A ledger did not answer.");
 }
 
 /** A deleted account: their ledgers are emptied. */

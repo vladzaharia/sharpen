@@ -220,13 +220,13 @@ public class LockWidgetTest {
             if (stride) assertEquals(START - 75 * MINUTE, first.transition());
             var across = display(full, START - (stride ? 75 : 100) * MINUTE);
             across.views().reapply(context, card);
-            assertTrue(text(card, R.id.widget_name).contains("Thu"));
+            assertTrue(date(card).contains("Thu"));
             assertTrue(text(card, R.id.widget_subline).contains("Fri"));
             assertEquals(START - (stride ? 60 : 90) * MINUTE, across.transition());
             assertTrue(text(card, R.id.widget_focus).startsWith(stride ? "Arrive by " : "Puck drop "));
             display(full, START - 60 * MINUTE).views().reapply(context, card);
             assertEquals(stride ? "Arrive by" : "Puck drop", text(card, R.id.widget_label));
-            assertTrue(text(card, R.id.widget_name).contains("Fri"));
+            assertTrue(date(card).contains("Fri"));
             display(full, START).views().reapply(context, card);
             assertEquals("Scheduled end", text(card, R.id.widget_label));
             assertFalse(safe(card).contains("Puck drop"));
@@ -237,6 +237,11 @@ public class LockWidgetTest {
             LockWidget.view(context, ID, full, options(56, 56)).reapply(context, card);
             assertTrue(text(card, R.id.widget_note).contains("Fri"));
         });
+    }
+
+    /** The next deadline's date stands in the drawn foot under its time. */
+    private static String date(View card) {
+        return String.valueOf(card.findViewById(R.id.widget_foot).getContentDescription());
     }
 
     @Test public void kitTargetsAndStampedRollCallFollowTheCurrentTeamTask() throws Exception {

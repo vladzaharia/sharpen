@@ -149,11 +149,10 @@
     <string name="widget_sample_team">Sample team</string>
     <string name="widget_sample_practice">Sample practice</string>
     <string name="widget_sample_training">Sample plan</string>
-    <string name="widget_ice">OnIce</string>
-    <string name="widget_plan">OnIce plan</string>
+    <string name="widget_ice">On ice</string>
+    <string name="widget_plan">On ice plan</string>
     <string name="widget_drill_list">Browse drills</string>
     <string name="widget_equipment">Equipment</string>
-    <string name="widget_example">Example · %1$s</string>
     <string name="widget_open_plan">Open plan</string>
     <string name="widget_favorite">Favorite drill</string>
     <string name="widget_open_drill">Open drill</string>
@@ -171,6 +170,7 @@
     </plurals>
     <string name="widget_here">Here</string>
     <string name="widget_expected">Expected</string>
+    <string name="widget_of">%1$d of %2$d</string>
     <string name="widget_replies">To reply</string>
     <string name="widget_short">Short to start</string>
     <string name="widget_dark">Dark</string>

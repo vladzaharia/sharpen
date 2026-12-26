@@ -29,6 +29,7 @@ import {
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
 import { warningFacts } from "./discipline-record";
+import { hiddenRow } from "./league/hidden";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
@@ -2472,6 +2473,33 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         sql.exec(
           "ALTER TABLE sub_asks ADD COLUMN places INTEGER NOT NULL DEFAULT 1",
         );
+    },
+  },
+  {
+    // Who is left out everywhere, not only of the division tables.
+    name: "team-0101-hidden-league-players",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS hidden_league_players (
+        provider TEXT NOT NULL, league_ref TEXT NOT NULL, player_ref TEXT NOT NULL,
+        PRIMARY KEY (provider, league_ref, player_ref)
+      )`);
+      // Film rosters take their numbers from this view: a hidden league player has none.
+      sql.exec(`
+        DROP VIEW IF EXISTS hone_roster_numbers;
+        CREATE VIEW hone_roster_numbers AS
+          SELECT l.team_id,CAST(r.roster_number AS INTEGER) number,
+            json_array(r.provider,r.league_ref,r.season_ref,r.league_team_ref,r.player_ref) slot,
+            pl.person_id
+          FROM available_league_links l JOIN teams t ON t.id=l.team_id AND t.archived_at IS NULL
+          JOIN league_roster r ON r.provider=l.provider AND r.league_ref=l.league_ref
+            AND r.season_ref=l.season_ref AND r.league_team_ref=l.league_team_ref AND r.removed_at IS NULL
+          LEFT JOIN player_league_links pl ON pl.provider=r.provider AND pl.league_ref=r.league_ref
+            AND pl.player_ref=r.player_ref AND pl.conflict IS NULL
+          WHERE l.conflict IS NULL AND l.confirmed_at=(
+            SELECT max(confirmed_at) FROM available_league_links WHERE team_id=l.team_id AND conflict IS NULL
+          ) AND (r.roster_number GLOB '[0-9]' OR r.roster_number GLOB '[0-9][0-9]')
+          AND NOT ${hiddenRow("r.provider", "r.league_ref", "r.player_ref")};
+      `);
     },
   },
   {

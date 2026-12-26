@@ -609,12 +609,14 @@ describe("who calls the ledger", () => {
       .filter((path) => text.test(sources[path] ?? ""))
       .sort();
 
-  it("is one file, used by Workshop alone, through the binding", () => {
+  it("is one file, used by Workshop and the removal of a person, through the binding", () => {
     expect(naming(/ASK_LEDGERS/)).toEqual([
       "../src/env.ts",
       "../src/team/ask-claims.ts",
     ]);
     expect(naming(/from "[./]+(team\/)?ask-claims"/)).toEqual([
+      "../src/person-removal/outside.ts",
+      "../src/person-removal/store.ts",
       "../src/workshop.ts",
     ]);
     expect(sources["../src/ask-ledger.ts"]).not.toContain("fetch");

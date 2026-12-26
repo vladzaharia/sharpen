@@ -16,7 +16,13 @@ import {
   USE_LEAGUE,
   USE_RINK_SCHEDULE,
 } from "../copy";
-import { clock, dayOfDate, gameDateTime, monthOf } from "../core/game-clock";
+import {
+  clock,
+  clockOfDay,
+  dayOfDate,
+  gameDateTime,
+  monthOf,
+} from "../core/game-clock";
 import type { Core } from "../core/module";
 import { gameRinkPath } from "../core/rink-guides";
 import { alert, jobs, name, press } from "../discord/parts";
@@ -256,6 +262,31 @@ function values(sql: Sql, question: ScheduleQuestion, game: GameRow) {
   return { theirs: words(row.at), ours: words(game.starts_at) };
 }
 
+/** A stored wall time ("2027-01-02 19:00") as a person says it; anything else as it is. */
+export const wallWords = (value: string) => {
+  const [, date, hour, minute, offset] =
+    value.match(/^(\d{4}-\d\d-\d\d) (\d\d):(\d\d)([+-]\d\d:\d\d)?$/) ?? [];
+  if (!date) return value;
+  const time = clockOfDay(Number(hour) * 60 + Number(minute));
+  return `${dayOfDate(date, null)}, ${time}${offset ? ` (${offset})` : ""}`;
+};
+
+/** The team's own practice that the league's new time would run into. */
+function practiceThen(sql: Sql, question: ScheduleQuestion, zone: string) {
+  if (question.field !== "time") return;
+  const practice = sql
+    .exec<{ starts_at: number }>(
+      `SELECT p.starts_at FROM league_review r JOIN games g ON g.id = r.game_id
+       JOIN games p ON p.team_id = g.team_id AND p.source = 'manual' AND p.kind = 'practice' AND p.status = 'scheduled' AND p.archived_at IS NULL
+         AND p.starts_at < CAST(json_extract(r.detail, '$.key') AS INTEGER) + g.ends_at - g.starts_at
+         AND p.ends_at > CAST(json_extract(r.detail, '$.key') AS INTEGER)
+       WHERE r.id = ? ORDER BY p.starts_at LIMIT 1`,
+      question.id,
+    )
+    .toArray()[0];
+  return practice && `Practice is at ${clock(practice.starts_at, zone)}`;
+}
+
 /** The first line with the team in front, or without it where that runs past a phone's title. */
 const titled = (team: string, line: string, short?: string) => {
   const full = `${name(team)}: ${line}`;
@@ -327,7 +358,12 @@ export function scheduleMessage(
     const day = `${monthOf(date)} ${date.day}`;
     return {
       say: `${dayOf(game)}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
-      note: leagueWas(name(theirs), name(ours), question.past),
+      note: [
+        leagueWas(name(theirs), name(ours), question.past),
+        practiceThen(sql, question, game.time_zone),
+      ]
+        .filter(Boolean)
+        .join(". "),
       button: press(
         "keep",
         dm

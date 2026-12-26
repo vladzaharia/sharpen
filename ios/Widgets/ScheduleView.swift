@@ -13,141 +13,148 @@ extension GameActivity.Trip {
 
 struct ScheduleView: View {
     let entry: NextGameEntry
-    let layout: BoardLayout
-    let color: Bool
+    let layout: FaceLayout
+
+    private var unit: CGFloat { layout.unit }
 
     var body: some View {
         let games = entry.schedule
-        if let first = games.first, layout.square || games.count == 1 {
-            opener(first)
-        } else if layout.landscape && games.count > 4 {
-            let split = (games.count + 1) / 2
-            HStack(spacing: 18) {
-                column(Array(games.prefix(split)))
-                column(Array(games.dropFirst(split)))
+        if let first = games.first, layout.form == .small || games.count == 1 {
+            GlanceFace(glance: glance(first), layout: layout) { times(first) }
+        } else if layout.form == .medium {
+            HStack(spacing: 0) {
+                ScheduleList(entry: entry, games: Array(games.prefix(3)), layout: layout)
+                    .padding(.leading, 16 * unit).padding(.trailing, 10 * unit).padding(.vertical, 5 * unit)
+                calendar(tall: true)
             }
-            .padding(16)
         } else {
-            let count = layout.portrait ? 8 : layout.expanded ? 4 : 2
-            column(Array(games.prefix(count))).padding(layout.expanded ? 15 : 11)
-        }
-    }
-
-    @ViewBuilder
-    private func opener(_ game: GlanceGame) -> some View {
-        let state = game.state
-        let square = layout.square
-        let layout = square ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        layout {
-            if square {
-                HStack {
-                    Text(state.localized(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                        .font(.headline.bold())
+            VStack(spacing: 0) {
+                Group {
+                    if layout.form == .wide && games.count > 4 {
+                        let split = (min(games.count, 12) + 1) / 2
+                        HStack(spacing: 36 * unit) {
+                            ScheduleList(entry: entry, games: Array(games.prefix(split)), layout: layout, rows: split)
+                            ScheduleList(
+                                entry: entry, games: Array(games.dropFirst(split).prefix(split)), layout: layout, rows: split)
+                        }
+                    } else {
+                        ScheduleList(entry: entry, games: games, layout: layout)
+                    }
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: self.layout.size.height * 0.29)
-                .foregroundStyle(color ? BoardStyle.ink : Color.primary)
-                .background(color ? BoardStyle.accent : .clear)
-                .widgetAccentable()
-            } else {
-                CalendarDate(state: state, color: color, big: self.layout.expanded)
-                    .frame(width: self.layout.size.width * 0.34)
+                .padding(.horizontal, 16 * unit).padding(.vertical, 5 * unit)
+                calendar(tall: false)
             }
-            VStack(spacing: square ? 0 : 6) {
-                Text(game.opponent.map { "vs \($0)" } ?? state.event).font(.subheadline.bold())
-                ScoreTime(state: state, time: state.start, size: square ? 43 : self.layout.expanded ? 76 : 56)
-                if let team = game.team { BoardIdentity(team: team, color: color, compact: square) }
-            }
-            .padding(square ? 9 : 14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .accessibilityElement(children: .combine)
     }
 
-    private func column(_ games: [GlanceGame]) -> some View {
-        ScheduleRows(entry: entry, games: games, color: color)
+    private func calendar(tall: Bool) -> some View {
+        let grid = tall
+            ? AnyLayout(VStackLayout(spacing: 7 * unit)) : AnyLayout(HStackLayout(spacing: 8 * unit))
+        return BoardLink(url: entry.door(.calendar)) {
+            grid {
+                SignView(sign: .calendar, side: 19 * unit)
+                Text("Calendar").font(layout.scale.body(tall ? 12.5 : 15, .bold)).minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 3 * unit)
+            .frame(maxWidth: tall ? 64 * unit : .infinity, maxHeight: tall ? .infinity : 48 * unit)
+            .background(layout.mode == .tinted ? Color.white.opacity(0.15) : FaceStyle.button)
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(FaceStyle.words)
+    }
+
+    /// The day is the fact here. The hour qualifies it.
+    private func glance(_ game: GlanceGame) -> Glance {
+        let state = game.state
+        let name = Fact(sign: state.practice ? .cone : .puck, text: game.opponent ?? state.event)
+        var glance = Glance(paint: .accent, lede: state.time(state.start), word: Phrase(day(state)))
+        glance.word.spoken = state.widgetDate(state.start)
+        glance.facts = [name, game.team.map { Fact(sign: .people, text: $0) }].compactMap { $0 }
+        glance.foot = .fact(name)
+        glance.doors = [
+            GlanceDoor(title: state.practice ? "Open practice" : "Open game", url: entry.url(.game, game: game)),
+            GlanceDoor(title: "Open calendar", url: entry.door(.calendar)),
+        ]
+        return glance
+    }
+
+    /// A game more than four weeks off needs its month.
+    private func day(_ state: GameActivity.Trip) -> String {
+        let far = state.start.timeIntervalSince(entry.displayDate) > 27 * 86_400
+        let first = state.localized(far ? .dateTime.month(.abbreviated) : .dateTime.weekday(.abbreviated))
+        return "\(first) \(state.localized(.dateTime.day()))"
+    }
+
+    private func times(_ game: GlanceGame) -> some View {
+        let state = game.state
+        return ClockRow(clocks: [
+            Clock(label: state.practice ? "Practice" : "Puck drop", value: Phrase(state, state.start, period: false)),
+            Clock(label: "Ends", value: Phrase(state, state.end, period: false)),
+        ], scale: layout.scale)
+        .padding(.top, 6 * unit)
     }
 }
 
-private struct CalendarDate: View {
-    let state: GameActivity.Trip
-    let color: Bool
-    let big: Bool
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text(state.localized(.dateTime.weekday(.abbreviated))).font(big ? .title.bold() : .headline.bold())
-            Text(state.localized(.dateTime.day()))
-                .font(.system(size: big ? 94 : 58, weight: .black).width(.condensed))
-            Text(state.localized(.dateTime.month(.abbreviated))).font(big ? .title2.bold() : .headline.bold())
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .foregroundStyle(color ? BoardStyle.ink : Color.primary)
-        .background(color ? BoardStyle.accent : .clear)
-        .widgetAccentable()
-        .accessibilityElement(children: .ignore).accessibilityLabel(state.widgetDate(state.start))
-    }
-}
-
-struct ScheduleRows: View {
+/// Games and practices by day. A day with two of them is written once.
+struct ScheduleList: View {
     let entry: NextGameEntry
     let games: [GlanceGame]
-    let color: Bool
+    let layout: FaceLayout
+    /// Two columns of different length keep one row height.
+    var rows: Int?
+    var first = true
+
+    private var unit: CGFloat { layout.unit }
 
     var body: some View {
         GeometryReader { proxy in
-            let row = proxy.size.height / CGFloat(max(1, games.count))
-            let tall = row > 88
+            let room = max(1, Int(proxy.size.height / (40 * unit)))
+            let shown = Array(games.prefix(min(room, layout.form == .tall ? 12 : 6)))
+            let height = min(proxy.size.height / CGFloat(max(1, rows ?? shown.count)), 64 * unit)
+            // One team's name says nothing on its own schedule.
+            let teams = Set(entry.schedule.compactMap(\.team)).count > 1
             VStack(spacing: 0) {
-                ForEach(Array(games.enumerated()), id: \.offset) { index, game in
+                ForEach(Array(shown.enumerated()), id: \.offset) { index, game in
                     let state = game.state
-                    let sameDate: (GlanceGame) -> Bool = {
-                        $0.state.zone == state.zone && state.sameDay($0.state.start, state.start)
-                    }
-                    let continued = index > 0 && sameDate(games[index - 1])
-                    let together = games.dropFirst(index).prefix(while: sameDate).count
-                    let first = entry.schedule.first?.state.start == state.start
+                    let again = index > 0 && shown[index - 1].state.zone == state.zone
+                        && state.sameDay(shown[index - 1].state.start, state.start)
                     BoardLink(url: entry.url(.game, game: game)) {
-                        HStack(spacing: 10) {
-                            VStack(spacing: 0) {
-                                Text(state.localized(.dateTime.month(.abbreviated)))
-                                    .font(tall ? .headline.bold() : .caption.bold())
-                                Text(state.localized(.dateTime.day()))
-                                    .font(.system(size: tall ? 40 : 29, weight: .black).width(.condensed))
-                            }
-                            .frame(width: tall ? 59 : 46, height: min(row - 7, tall ? 77 : 59))
-                            .foregroundStyle(color && first ? BoardStyle.ink : color ? BoardStyle.action : .primary)
-                            .background {
-                                if color {
-                                    RoundedRectangle(cornerRadius: 11)
-                                        .fill(BoardStyle.accent.opacity(first ? 1 : 0.14))
-                                }
-                            }
-                            .widgetAccentable()
-                            .allowsHitTesting(false)
-                            .opacity(continued ? 0 : 1)
-                            .offset(y: CGFloat(together - 1) * row / 2)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(game.opponent.map { "vs \($0)" } ?? state.event)
-                                    .font(tall ? .title3.bold() : .headline.bold())
-                                let day = state.localized(.dateTime.weekday(.abbreviated))
-                                Text([day, game.team].compactMap { $0 }.joined(separator: " · "))
-                                    .font(tall ? .subheadline : .footnote).opacity(0.85)
-                            }
-                            Spacer(minLength: 0)
-                            ScoreTime(state: state, time: state.start, size: tall ? 35 : 29)
-                                .frame(maxWidth: proxy.size.width * 0.36, alignment: .trailing)
-                                .layoutPriority(1)
-                        }
-                        .frame(height: row)
-                        .contentShape(Rectangle())
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel([game.team, game.opponent.map { "vs \($0)" } ?? state.event, state.widgetDate(state.start), state.time(state.start)]
-                            .compactMap { $0 }.joined(separator: ", "))
+                        row(game, again: again, teams: teams).frame(height: height).contentShape(Rectangle())
                     }
+                    .overlay(alignment: .top) {
+                        if index > 0 || !first {
+                            Rectangle().fill(.white.opacity(0.16)).frame(height: 1)
+                                .padding(.leading, again ? 40 * unit : 0)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel([game.team, game.opponent.map { "vs \($0)" } ?? state.event, state.widgetDate(state.start), state.time(state.start)]
+                        .compactMap { $0 }.joined(separator: ", "))
                 }
             }
+        }
+        .foregroundStyle(FaceStyle.words)
+    }
+
+    private func row(_ game: GlanceGame, again: Bool, teams: Bool) -> some View {
+        let state = game.state
+        let scale = layout.scale
+        return HStack(spacing: 10 * unit) {
+            VStack(spacing: 3 * unit) {
+                Lettering(state.localized(.dateTime.day()), size: 23 * scale.text, weight: 850)
+                Text(state.localized(.dateTime.weekday(.abbreviated))).font(scale.body(12.5))
+                    .foregroundStyle(layout.mode == .tinted ? FaceStyle.words : FaceStyle.weekday)
+                    .widgetAccentable()
+            }
+            .frame(width: 30 * scale.text).opacity(again ? 0 : 1)
+            SignView(sign: state.practice ? .cone : .puck, side: 24 * unit).frame(width: 30 * unit)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(game.opponent ?? state.event).font(scale.body(15)).minimumScaleFactor(0.8)
+                if teams, let team = game.team { Text(team).font(scale.body(12, .medium)).opacity(0.8) }
+            }
+            Spacer(minLength: 0)
+            Lettering(Phrase(state, state.start), size: 20 * scale.text, weight: 800)
+                .fixedSize()
         }
     }
 }

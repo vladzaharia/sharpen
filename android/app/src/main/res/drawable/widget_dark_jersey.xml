@@ -1,8 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The sweater to pack, as the iPhone widget draws it (ios/Widgets/Sweater.swift). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:height="16dp" android:width="16dp" android:viewportHeight="24" android:viewportWidth="24">
-    <path android:fillColor="#333a3c" android:strokeColor="@color/snow" android:strokeWidth="1.5"
-        android:strokeLineJoin="round"
-        android:pathData="M9,3L4,5L1,15L5,16.5L6,13V21H18V13L19,16.5L23,15L20,5L15,3L12,6Z" />
-    <path android:fillColor="@color/snow" android:pathData="M6,16H18V18H6Z M2.6,10L6.3,11.3L5.7,13.3L2,12Z M21.4,10L17.7,11.3L18.3,13.3L22,12Z" />
+    android:width="100dp" android:height="100dp" android:viewportWidth="200" android:viewportHeight="200">
+    <group android:pivotX="100" android:scaleX="1">
+        <path android:fillColor="#14222F" android:pathData="M144,24Q160,28 165,45L190,143L165,151L146,82Z" />
+        <group>
+            <clip-path android:pathData="M144,24Q160,28 165,45L190,143L165,151L146,82Z" />
+            <path android:fillColor="#283B4B" android:pathData="M136,10L180,10L180,54L146,62Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M140,66L178,56L179,61L141,71Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M148,100L190,89L191.5,95L149.5,106Z" />
+            <path android:fillColor="#8998A2" android:pathData="M151,110L193,99L197,114L155,125Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M156,129L198,118L199.5,124L157.5,135Z" />
+            <path android:fillColor="#283B4B" android:pathData="M160,145L196,135.5L200,150L164,158Z" />
+        </group>
+        <path android:strokeColor="#14222F" android:strokeWidth="2.5" android:strokeLineJoin="round"
+            android:pathData="M144,24Q160,28 165,45L190,143L165,151L146,82Z" />
+    </group>
+    <group android:pivotX="100" android:scaleX="-1">
+        <path android:fillColor="#14222F" android:pathData="M144,24Q160,28 165,45L190,143L165,151L146,82Z" />
+        <group>
+            <clip-path android:pathData="M144,24Q160,28 165,45L190,143L165,151L146,82Z" />
+            <path android:fillColor="#283B4B" android:pathData="M136,10L180,10L180,54L146,62Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M140,66L178,56L179,61L141,71Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M148,100L190,89L191.5,95L149.5,106Z" />
+            <path android:fillColor="#8998A2" android:pathData="M151,110L193,99L197,114L155,125Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M156,129L198,118L199.5,124L157.5,135Z" />
+            <path android:fillColor="#283B4B" android:pathData="M160,145L196,135.5L200,150L164,158Z" />
+        </group>
+        <path android:strokeColor="#14222F" android:strokeWidth="2.5" android:strokeLineJoin="round"
+            android:pathData="M144,24Q160,28 165,45L190,143L165,151L146,82Z" />
+    </group>
+    <path android:fillColor="#14222F" android:pathData="M75,17Q100,23 125,17L146,25Q144,52 148,76Q153,120 154,184Q100,197 46,184Q47,120 52,76Q56,52 54,25Z" />
+    <group>
+        <clip-path android:pathData="M75,17Q100,23 125,17L146,25Q144,52 148,76Q153,120 154,184Q100,197 46,184Q47,120 52,76Q56,52 54,25Z" />
+        <path android:fillColor="#283B4B" android:pathData="M40,0L160,0L160,32Q130,41 100,41Q70,41 40,32Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M40,32Q70,41 100,41Q130,41 160,32L160,37Q130,46 100,46Q70,46 40,37Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M40,146Q100,160 160,146L160,151Q100,165 40,151Z" />
+        <path android:fillColor="#8998A2" android:pathData="M40,154.5Q100,168.5 160,154.5L160,167Q100,181 40,167Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M40,170.5Q100,184.5 160,170.5L160,175.5Q100,189.5 40,175.5Z" />
+    </group>
+    <path android:fillColor="#8998A2" android:pathData="M75,17Q100,23 125,17Q119,29 100,29.5Q81,29 75,17Z" />
+    <path android:fillColor="@color/widget_ground" android:pathData="M80,19Q100,24 120,19Q115,25.5 100,26Q85,25.5 80,19Z" />
+    <path android:strokeColor="#14222F" android:strokeWidth="2.5" android:strokeLineJoin="round"
+        android:pathData="M75,17Q100,23 125,17L146,25Q144,52 148,76Q153,120 154,184Q100,197 46,184Q47,120 52,76Q56,52 54,25Z" />
 </vector>

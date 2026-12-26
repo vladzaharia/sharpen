@@ -33,7 +33,12 @@ final class WidgetSurface {
     record Bar(int[] parts, int from, int to, int[] icons, boolean progress) {}
 
     /** The paint and the signs of a face. A board shows its drill's diagram in place of the paint. */
-    record Look(int paint, int[] icons, Bar bar, Row foot, boolean mark, boolean board, PendingIntent open) {}
+    record Look(int paint, int[] icons, Bar bar, Row foot, boolean mark, boolean board, PendingIntent open) {
+        /** The mark on the app's own colour loses the part drawn in it, so it is drawn whole in ink there. */
+        boolean wholeMark() {
+            return mark && paint == R.color.accent;
+        }
+    }
 
     record Action(int label, PendingIntent tap) {}
     record Page(Figure figure, Summary summary, List<Row> rows, Action primary, Action secondary) {}
@@ -140,15 +145,21 @@ final class WidgetSurface {
         else if (card.action() == R.string.roll_call) action = link(WidgetLink.ROLL, game);
         boolean stride = BuildConfig.PRODUCT.equals("stride");
         look = paint(R.color.accent, stride ? evening() : null, null, open, kindSign(game),
-                stride ? R.drawable.widget_sign_shirt : R.drawable.widget_sign_goalie, R.drawable.widget_sign_date,
-                R.drawable.widget_sign_place,
+                stride ? R.drawable.widget_sign_shirt : R.drawable.widget_sign_goalie, R.drawable.widget_sign_duty,
+                R.drawable.widget_sign_date,
                 card.hint().equals(game.place()) ? R.drawable.widget_sign_place : R.drawable.widget_sign_clock);
         Figure figure = card.phase().isEmpty() ? new Figure("", card.displayValue(true), card.hint())
                 : new Figure(card.phase(), card.value(), card.hint());
         Action bag = stride && card.action() != 0 && game.arrive() > feed.now()
                 ? new Action(R.string.pack_bag, link(WidgetLink.BAG, game)) : null;
-        return new Page(figure, new Summary(game.title(), card.detail(), when(), ""), stride ? times(true) : coverage(),
-                new Action(card.action(), action), bag);
+        Summary summary = new Summary(game.title(), stride ? sweaterName() : card.detail(),
+                stride ? String.join(", ", game.duties()) : "", when());
+        return new Page(figure, summary, stride ? times(true) : coverage(), new Action(card.action(), action), bag);
+    }
+
+    /** The sweater in words. A custom one goes by its name; the sign beside it already says what it is. */
+    private String sweaterName() {
+        return WidgetBoard.sweater(context, game) == 0 ? game.jersey().trim() : GameLabels.jersey(context, game.jersey());
     }
 
     /** The drive, the room, the ice and the way home, with the part that is next or now lit. */
@@ -176,7 +187,7 @@ final class WidgetSurface {
         return new Bar(parts, 0, lit, new int[0], true);
     }
 
-    private String when() { return GameTime.widgetDate(game, true, false, use24); }
+    private String when() { return GameTime.day(game, game.start()); }
 
     private String time(long at) { return GameTime.timeline(game, at, use24); }
 
@@ -206,11 +217,11 @@ final class WidgetSurface {
             Plan item = feed.games().get(i);
             String title = item.title();
             if (!game.group().equals(item.group()) && !item.team().isEmpty() && !title.contains(item.team())) {
-                title = item.team() + " · " + title;
+                title = item.team() + ", " + title;
             }
             String clock = GameTime.timeline(item, item.start(), use24);
             if (!item.zone().equals(game.zone())) clock += " " + GameTime.format(item, item.start(), "z");
-            rows.add(new Row(GameTime.format(item, item.start(), "EEE\nMMM d"), title, clock,
+            rows.add(new Row(GameTime.format(item, item.start(), "EEE\nd"), title, clock,
                     link(WidgetLink.GAME, item), kindSign(item)));
         }
         String team = game.title().contains(game.team()) ? "" : game.team();
@@ -229,7 +240,7 @@ final class WidgetSurface {
         int shirt = WidgetBoard.sweater(context, game);
         String label = shirt == R.drawable.widget_dark_jersey ? word(R.string.widget_dark)
                 : shirt == R.drawable.widget_light_jersey ? word(R.string.widget_light) : game.jersey().trim();
-        String duty = GameLabels.duties(context, game.duties());
+        String duty = String.join(", ", game.duties());
         String note = game.pack() > feed.now() ? word(R.string.game_pack, time(game.pack())) : "";
         Figure figure = label.isEmpty() ? new Figure("", word(R.string.widget_team), note)
                 : new Figure(word(R.string.widget_jersey), label, note, shirt, 0, 0);
@@ -283,7 +294,8 @@ final class WidgetSurface {
             boolean here = day.phase() == TeamDay.Phase.ROLL;
             figure = here ? new Figure(word(R.string.widget_here), suffix(roll.arrived(), " / " + roll.expected()),
                     status.asOf(), 0, roll.arrived(), roll.expected())
-                    : new Figure(word(R.string.widget_expected), String.valueOf(roll.expected()), status.asOf());
+                    : new Figure(word(R.string.widget_expected), context.getString(R.string.widget_of,
+                            roll.expected(), roll.expected() + roll.missing()), status.asOf());
             focus = goalies(roll, here);
             if (here) arrivals = count(roll.arrived(), roll.expected());
             trouble = day.shortfall() > 0 || roll.goalies() == 0 && game.kind().equals("game");
@@ -345,7 +357,7 @@ final class WidgetSurface {
         if (personal != null) {
             Figure sets = personal.figure();
             look = paint(R.color.widget_plus, count(sets.progress(), sets.total()), null, personal.primary().tap(),
-                    R.drawable.widget_sign_duty, R.drawable.widget_sign_cone, R.drawable.widget_sign_reply,
+                    R.drawable.widget_sign_duty, R.drawable.widget_hone_plus, R.drawable.widget_sign_blank,
                     R.drawable.widget_sign_people, R.drawable.widget_sign_clock);
             return personal;
         }
@@ -390,7 +402,7 @@ final class WidgetSurface {
         int count = catalog.length();
         JSONObject sample = catalog.optJSONObject(0);
         if (sample != null) drawing = sample.optString("image");
-        String hint = sample == null ? word(R.string.widget_library) : word(R.string.widget_example, sample.optString("title"));
+        String hint = sample == null ? word(R.string.widget_library) : sample.optString("title");
         Figure librarySize = count > 0 ? new Figure("", word(R.string.widget_ice), plural(R.plurals.widget_drills, count))
                 : new Figure("", word(R.string.widget_ice), "");
         Action drills = trainingAction(R.string.widget_drill_list, WidgetLink.ON_ICE);

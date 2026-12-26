@@ -96,11 +96,11 @@ record LockCard(Context context, PendingIntent tap, Figure figure, Summary summa
                                   Plan other, int next, long then) {
         boolean use24 = DateFormat.is24HourFormat(context);
         String pattern = use24 ? "H:mm" : "h:mm a";
-        String date = GameTime.format(game, at, "EEE, MMM d · z");
+        String date = GameTime.day(game, at);
         CharSequence value = WidgetCard.styledTime(game, at, use24, GameTime.format(game, at, pattern));
         String second = "", day = "";
         if (other != null) {
-            String otherDate = GameTime.format(other, then, "EEE, MMM d · z");
+            String otherDate = GameTime.day(other, then);
             if (!otherDate.equals(date)) day = otherDate;
             second = context.getString(next) + " " + GameTime.format(other, then, pattern);
         }

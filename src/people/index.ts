@@ -7,6 +7,7 @@ import { openWarningPeople } from "../team/discipline-record";
 import {
   currentRoster,
   isStrongMatch,
+  numbersToPick,
   playerTarget,
   type RosterRow,
 } from "../team/league/matching";
@@ -434,16 +435,18 @@ function managerEntries(context: PeopleContext): Entry[] {
     });
   }
   // Current league players nobody holds, unless a suggestion already shows them on a person's row.
+  const numberOf = numbersToPick(sql);
   for (const [target, rows] of onRoster) {
     if (holderOf.has(target) || suggestedFor.has(target)) continue;
     const first = rows[0] as RosterRow;
     const teams = [...new Set(rows.map((row) => row.team_id))];
     const hidden = flags.get(`league:${target}`) === "ignore";
+    const number = numberOf(first);
     entries.push({
       ref: leagueRowRef(`league:${target}`),
       personId: null,
       name: first.name,
-      number: first.roster_number,
+      number,
       discord: null,
       teams,
       team: "",
@@ -451,7 +454,7 @@ function managerEntries(context: PeopleContext): Entry[] {
       registeredAt: null,
       known: {
         discord: null,
-        league: leagueSign(first.provider, first.roster_number),
+        league: leagueSign(first.provider, number),
         missing: "discord",
       },
       search: [first.name, ...rows.map((row) => row.league_team ?? "")].concat(

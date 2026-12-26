@@ -76,7 +76,7 @@ const doAll = async (bench: Bench) => {
 };
 const takenBack = async (bench: Bench) => {
   await doAll(bench);
-  await pressFrom(bench, "Stop asking Gaf");
+  await pressFrom(bench, "Stop asking");
 };
 
 export default [

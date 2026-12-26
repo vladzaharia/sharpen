@@ -206,13 +206,13 @@ public class WidgetIntegrationTest {
                 assertFalse(all(workout).contains("TrainAway"));
                 assertFalse(GameWidget.teams(context).contains("training:" + WORKOUT));
                 training(WORKOUT, library).reapply(context, workout);
-                assertEquals("OnIce", text(workout, R.id.widget_number));
+                assertEquals("On ice", text(workout, R.id.widget_number));
                 assertEquals("Browse drills", text(workout, R.id.widget_primary));
                 assertFalse(workout.findViewById(R.id.widget_secondary).hasOnClickListeners());
                 assertFalse(all(workout).contains("TrainAway"));
             }
             training(WORKOUT, standard).reapply(context, workout);
-            assertEquals(stride ? "OnIce" : "17 min", text(workout, R.id.widget_number));
+            assertEquals(stride ? "On ice" : "17 min", text(workout, R.id.widget_number));
             assertFalse(all(workout).contains("My private workout"));
             assertFalse(all(workout).contains("Hone"));
             assertNull(((TextView) workout.findViewById(R.id.widget_name)).getCompoundDrawablesRelative()[2]);
@@ -411,7 +411,7 @@ public class WidgetIntegrationTest {
             View role = show(widget(DRILL, WidgetKind.TEAM, fresh, 368, 310, WIDGET_CATEGORY_HOME_SCREEN));
             if (stride) {
                 assertEquals("Dark", text(role, R.id.widget_number));
-                assertEquals("Duty · Pucks", text(role, R.id.widget_focus));
+                assertEquals("Pucks", text(role, R.id.widget_focus));
                 assertEquals("Pack my bag", text(role, R.id.widget_primary));
                 assertEquals("Rink details", text(role, R.id.widget_secondary));
             } else {

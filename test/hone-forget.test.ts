@@ -1,7 +1,13 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { JOIN_LEFT_OUT } from "../src/copy";
+import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
+import { keepAway } from "../src/people/removed";
+import { personOf } from "../src/person-removal/ids";
+import { lookAt } from "../src/person-removal/look";
+import { proofOf } from "../src/person-removal/proof";
+import { removePerson } from "../src/person-removal/store";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import {
   clipLocation,
@@ -38,6 +44,11 @@ afterEach(() => expect(outbound).not.toHaveBeenCalled());
 const now = Date.UTC(2030, 0, 15, 20) / 1000;
 const OTHER = "100000000000000502";
 const rival = JSON.stringify(["name", "wolves"]);
+const roles = {
+  captainRoleId: "role-c",
+  alternateRoleId: "role-a",
+  administratorRoleIds: [admin.id],
+};
 const film = () => (env as Env).HONE_FILM;
 const db = <T>(fn: (sql: SqlStorage, ctx: DurableObjectState) => T) =>
   runInDurableObject(workshop(), (_, ctx) => fn(ctx.storage.sql, ctx));
@@ -434,6 +445,40 @@ it("takes a player out of the film and leaves the team's clips and everybody els
   expect(await files("first")).toEqual(filesOf("play-1").sort());
   expect(await files("second")).toHaveLength(6);
   expect(await all("SELECT * FROM hone_replay_cleanup")).toEqual([]);
+});
+
+it("takes them off the numbers of every film when an operator removes the person", async () => {
+  await seed();
+  await db((sql, { storage }) => {
+    // A made-up id like "t-a" also stands inside other made-up names, which the search would find.
+    sql.exec("DELETE FROM _migrations");
+    sql.exec("UPDATE hone_uploads SET id='upload-'||rowid");
+    const person = personOf(sql, "t-a");
+    const look = lookAt(storage, "t-a", { now, roles });
+    if (!person || !look) throw new Error("Nobody");
+    expect(
+      removePerson({ storage } as Core, "t-a", {
+        operatorId: "operator",
+        now,
+        shown: { name: look.name, counts: look.counts, film: true },
+        roles,
+        keepAway,
+      }),
+    ).toMatchObject({ removed: true });
+    expect(
+      proofOf(storage, person, { except: ["person_removals"] }).left,
+    ).toEqual([]);
+  });
+  expect(
+    await all(
+      'SELECT film,path,number,corrected_by "by",corrected_at at FROM hone_paths ORDER BY film,path',
+    ),
+  ).toEqual([
+    { film: "game-first", path: 1, number: null, by: null, at: null },
+    { film: "game-first", path: 2, number: 71, by: "gone", at: 1 },
+    { film: "game-second", path: 1, number: 85, by: null, at: null },
+    { film: "game-second", path: 2, number: 71, by: null, at: null },
+  ]);
 });
 
 it("changes nothing the second time", async () => {
