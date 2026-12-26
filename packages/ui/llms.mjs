@@ -109,6 +109,7 @@ export const parts = {
     "a running line for a first load, or a named slab with page and name; never over content",
   InFlight: "work that is under way",
   Failure: "a read or write failed; above the content, never in its place",
+  Refusal: "a save was refused; in the foot, over the button that was pressed",
   Notice: "a message that stays with the content",
   Fault: "a row of what needs fixing, with the fix beside it",
   Badge: "an exception or an outcome, never a default state",

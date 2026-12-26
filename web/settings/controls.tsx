@@ -2,8 +2,6 @@ import { ChevronRight, Radius, Shield, Snowflake } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import {
   CHANNEL_FOLLOWS,
-  FIND_CHANNEL,
-  FIND_ROLE,
   FORUM_KIND,
   FORUM_POSTS,
   MODULE_NAMES,
@@ -20,8 +18,7 @@ import {
   type SlotId,
 } from "../../src/core/module-registry";
 import { ServerPick } from "../shell/pick-server";
-import { Task } from "../shell/side";
-import { Button, Empty, Field, Switch } from "../ui";
+import { Switch } from "../ui";
 import type { ControlProps } from "./fields";
 
 const symbols = { team: Shield, sharpening: Radius, "stick-puck": Snowflake };
