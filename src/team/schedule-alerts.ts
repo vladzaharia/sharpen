@@ -30,10 +30,10 @@ import {
   openOfTeam,
   questionById,
   SCHEDULE_ALL,
-  SCHEDULE_KEEP,
-  SCHEDULE_MANY,
   SCHEDULE_FIELDS,
+  SCHEDULE_KEEP,
   SCHEDULE_KIND,
+  SCHEDULE_MANY,
   SCHEDULE_USE,
   type ScheduleQuestion,
   whoWords,
@@ -318,12 +318,7 @@ function takeEvery(
     answerAt(core, who, now, question.id, "apply", question.seenAt);
 }
 
-const fresh = (
-  core: Core,
-  alertId: string,
-  dm: boolean,
-  now: number,
-): object =>
+const fresh = (core: Core, alertId: string, dm: boolean, now: number): object =>
   privateMessage(
     alertMessage(
       core,
@@ -392,8 +387,7 @@ const direct: TeamHandler = (context) => {
       ? target.subject
       : questionById(core.storage.sql, target.subject, now)?.teamId;
     const who = teamId ? leadOf(context, teamId) : null;
-    if (!teamId || !who)
-      return privateReply(CA_ONLY, refusalRows(context.dm));
+    if (!teamId || !who) return privateReply(CA_ONLY, refusalRows(context.dm));
     if (all) takeEvery(core, who, now, teamId, target.arg);
     else
       answerAt(

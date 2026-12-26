@@ -10,7 +10,9 @@ export const moved =
     bench.inServer((core, sql) => {
       const now = Math.floor(Date.now() / 1000);
       // Without a place for the Captains' thread the question goes to each of them.
-      sql.exec("UPDATE teams SET channel_id = NULL, channel_confirmed_at = NULL");
+      sql.exec(
+        "UPDATE teams SET channel_id = NULL, channel_confirmed_at = NULL",
+      );
       for (const { game, time, rink } of changes) {
         const row = sql
           .exec<{ team_id: string; rink: string }>(

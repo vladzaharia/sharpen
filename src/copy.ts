@@ -2528,9 +2528,13 @@ export const SUSP_NOT_ON_LINES = "Not on the lines any more";
 export const SUSP_LINES_UNSENT = "The new lines are not sent yet";
 
 /** The league's news to a Captain. */
-export const leagueSays = (source: "league" | "rink", theirs: string, ours: string) =>
+export const leagueSays = (
+  source: "league" | "rink",
+  theirs: string,
+  ours: string,
+) =>
   `the ${source === "rink" ? "rink" : "league"} has ${theirs}, we have ${ours}. Which one?`;
-export const useValue = (value: string) => `Use ${value}`;
+export const takeValue = (value: string) => `Use ${value}`;
 export const keepValue = (value: string) => `Keep ${value}`;
 export const leagueMoved = (
   source: "league" | "rink",

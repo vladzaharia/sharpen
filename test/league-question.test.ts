@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { Bench, type Out } from "./scenes/bench";
+import moved from "./scenes/01-moved";
 import { threeGames, threeMoved } from "./scenes/03-league";
+import { Bench, type Out } from "./scenes/bench";
 import { saying } from "./scenes/league-moves";
 
 const ids = (out: Out) =>
@@ -41,5 +42,12 @@ describe("The league moves games", () => {
         "barn apply,ducks apply,wolves apply",
       ]).toContain(decided.join());
     });
+  });
+
+  it("asks the Captain about subs once a move leaves some out", async () => {
+    const [scene] = moved;
+    const built = await scene?.build();
+    expect(JSON.stringify(built)).toContain("can't make");
+    expect(JSON.stringify(built)).toContain("Ask all 3");
   });
 });

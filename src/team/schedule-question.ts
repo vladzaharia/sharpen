@@ -2,21 +2,21 @@ import {
   answeredBy,
   GAME_DAY,
   KEEP_OURS,
-  type ScheduleField,
-  type ScheduleSource,
-  USE_LEAGUE,
-  USE_RINK_SCHEDULE,
+  keepOursOn,
+  keepValue,
   leagueMoved,
   leagueSays,
   leagueWas,
-  keepOursOn,
-  takeAll,
-  useValue,
-  keepValue,
   SCHEDULE_PAST_SHORT,
+  type ScheduleField,
+  type ScheduleSource,
+  takeAll,
+  takeValue,
+  USE_LEAGUE,
+  USE_RINK_SCHEDULE,
 } from "../copy";
+import { clock, gameDateTime, monthOf, weekdayOf } from "../core/game-clock";
 import type { Core } from "../core/module";
-import { gameDateTime } from "../core/game-clock";
 import { gameRinkPath } from "../core/rink-guides";
 import { alert, jobs, name, press } from "../discord/parts";
 import { webUrl } from "../discord-layout";
@@ -229,19 +229,11 @@ function values(sql: Sql, question: ScheduleQuestion, game: GameRow) {
     )
     .one();
   const at = (seconds: number) => gameDateTime(seconds, game.time_zone);
-  const same = at(row.at).toPlainDate().equals(at(game.starts_at).toPlainDate());
+  const same = at(row.at)
+    .toPlainDate()
+    .equals(at(game.starts_at).toPlainDate());
   const words = (seconds: number) =>
-    at(seconds).toLocaleString("en-US", {
-      ...(same
-        ? {}
-        : {
-            weekday: "short" as const,
-            month: "short" as const,
-            day: "numeric" as const,
-          }),
-      hour: "numeric",
-      minute: "2-digit",
-    });
+    `${same ? "" : `${dayName(at(seconds))}, `}${clock(seconds, game.time_zone)}`;
   return { theirs: words(row.at), ours: words(game.starts_at) };
 }
 
@@ -253,12 +245,10 @@ const titled = (team: string, line: string, short?: string) => {
   return bare.length <= 60 || !short ? bare : short;
 };
 
+const dayName = (date: ReturnType<typeof gameDateTime>) =>
+  `${weekdayOf(date)}, ${monthOf(date)} ${date.day}`;
 const dayOf = (game: GameRow) =>
-  gameDateTime(game.starts_at, game.time_zone).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  dayName(gameDateTime(game.starts_at, game.time_zone));
 
 /**
  * The open question, or all of them, as the Captain reads it: in the Captains thread with the
@@ -281,8 +271,7 @@ export function scheduleMessage(
     if (question?.outcome !== "open") return;
     const game = gameOfQuestion(sql, question.gameId);
     const { theirs, ours } = values(sql, question, game);
-    const press_ = (action: string) =>
-      to(question.id, action, question.seenAt);
+    const press_ = (action: string) => to(question.id, action, question.seenAt);
     return alert({
       say: titled(
         game.team,
@@ -302,7 +291,7 @@ export function scheduleMessage(
           ? []
           : [
               press("use", press_(SCHEDULE_USE), {
-                label: useValue(theirs),
+                label: takeValue(theirs),
               }),
             ]),
         press("keep", press_(SCHEDULE_KEEP), { label: keepValue(ours) }),
@@ -315,10 +304,8 @@ export function scheduleMessage(
   const items = questions.slice(0, 8).map((question) => {
     const game = gameOfQuestion(sql, question.gameId);
     const { theirs, ours } = values(sql, question, game);
-    const day = gameDateTime(game.starts_at, game.time_zone).toLocaleString(
-      "en-US",
-      { month: "short", day: "numeric" },
-    );
+    const date = gameDateTime(game.starts_at, game.time_zone);
+    const day = `${monthOf(date)} ${date.day}`;
     return {
       say: `${dayOf(game)}${game.opponent ? ` vs ${name(game.opponent)}` : ""}`,
       note: leagueWas(name(theirs), name(ours), question.past),
@@ -326,7 +313,11 @@ export function scheduleMessage(
         "keep",
         dm
           ? to(question.id, SCHEDULE_KEEP, question.seenAt)
-          : to("", SCHEDULE_KEEP, `${question.seenAt}.${question.id.slice(0, 8)}`),
+          : to(
+              "",
+              SCHEDULE_KEEP,
+              `${question.seenAt}.${question.id.slice(0, 8)}`,
+            ),
         { label: keepOursOn(day) },
       ),
     };
@@ -345,11 +336,9 @@ export function scheduleMessage(
     buttons: [
       ...(takable.length
         ? [
-            press(
-              "use",
-              to(given.teamId, SCHEDULE_ALL, allMark(takable)),
-              { label: takeAll(takable.length) },
-            ),
+            press("use", to(given.teamId, SCHEDULE_ALL, allMark(takable)), {
+              label: takeAll(takable.length),
+            }),
           ]
         : []),
       press("calendar", webUrl(gameRinkPath(first.gameId), guildId)),

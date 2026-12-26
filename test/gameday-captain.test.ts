@@ -1530,10 +1530,10 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
         field,
         JSON.stringify({
           source,
-          value: "North",
-          league: "North",
+          value: "Rink 3",
+          league: "Rink 3",
           yours: "Rink 2",
-          key: "North",
+          key: "Rink 3",
           seenAt: SEEN,
           ...over,
         }),
@@ -1595,25 +1595,23 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
     await synced();
     expect(await alertRows()).toHaveLength(1);
     const open = JSON.stringify(await render());
-    expect(open).toContain("Game has Rink 2");
-    expect(open).toContain("Rink schedule says North");
-    expect(open).toContain("Use rink schedule");
-    expect(open).toContain("Keep ours");
+    expect(open).toContain("we have Rink 2");
+    expect(open).toContain("the rink has Rink 3");
+    expect(open).toContain("Use Rink 3");
+    expect(open).toContain("Keep Rink 2");
     expect(open).not.toContain("dashboard");
     expect(await clean()).toEqual([]);
     // The source changes its value again: the same alert, edited in place, with the new marker on its buttons.
     await ask(gameId, {
-      value: "South",
-      league: "South",
-      key: "South",
+      value: "Rink 4",
+      league: "Rink 4",
+      key: "Rink 4",
       seenAt: SEEN + 1,
     });
     await synced();
     expect(await alertRows()).toHaveLength(1);
     expect(JSON.stringify(await render())).toContain(`sched-use:${SEEN + 1}`);
-    expect(JSON.stringify(await render())).toContain(
-      "Rink schedule says South",
-    );
+    expect(JSON.stringify(await render())).toContain("the rink has Rink 4");
     expect(await clean()).toEqual([]);
     // A Captain answers in Game Day: the alert says who and which way.
     await saved(
@@ -1625,10 +1623,10 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
         seenAt: SEEN + 1,
       }),
     );
-    expect(await rinkNow(gameId)).toBe("South");
+    expect(await rinkNow(gameId)).toBe("Rink 4");
     expect((await alertRows())[0]?.resolved_at).not.toBeNull();
     const done = JSON.stringify(await render());
-    expect(done).toContain("Skater used the rink schedule: South");
+    expect(done).toContain("Skater used the rink schedule: Rink 4");
     expect(await clean()).toEqual([]);
     expect((await snapshot(skater, gameId)).leagueChanges).toEqual([]);
   });
@@ -1691,8 +1689,8 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
     await synced();
     const text = JSON.stringify(await render());
     expect(text).toContain("That time has passed");
-    expect(text).not.toContain("Use league");
-    expect(text).toContain("Keep ours");
+    expect(text).not.toContain("sched-use");
+    expect(text).toContain("Keep Thu, Jan 12");
     expect(await clean()).toEqual([]);
     const [change] = (await snapshot(skater, gameId)).leagueChanges;
     expect(change?.choices.map((choice) => choice.label)).toEqual([
@@ -1762,12 +1760,12 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
     const first = await press(skater, ref, "sched-use", String(SEEN), "i-1");
     const again = await press(skater, ref, "sched-use", String(SEEN), "i-1");
     expect(again).toEqual(first);
-    expect(await rinkNow(gameId)).toBe("North");
+    expect(await rinkNow(gameId)).toBe("Rink 3");
     // A second Captain pressing the other answer afterwards sees who decided and changes nothing.
     const second = JSON.stringify(
       await press(alt, ref, "sched-keep", String(SEEN)),
     );
-    expect(second).toContain("Skater used the rink schedule: North");
+    expect(second).toContain("Skater used the rink schedule: Rink 3");
     expect(await decision("q1")).toBe("apply");
     const snap = await snapshot(alt, gameId);
     expect(snap.leagueChanges).toEqual([]);
@@ -1947,15 +1945,15 @@ describe("a changed time, rink or locker room, asked of Captains", () => {
     expect(await alertRows()).toHaveLength(1);
   });
 
-  it("states the same facts in a direct message, with no answers", async () => {
+  it("states the same facts in a direct message, with its answers", async () => {
     const gameId = await setup();
     await ask(gameId);
     await synced();
     const dm = JSON.stringify(await render(true));
-    expect(dm).toContain("Game has Rink 2");
-    expect(dm).toContain("Rink schedule says North");
-    expect(dm).not.toContain("sched-use");
-    expect(dm).not.toContain("sched-keep");
+    expect(dm).toContain("we have Rink 2");
+    expect(dm).toContain("the rink has Rink 3");
+    expect(dm).toContain("sched-use");
+    expect(dm).toContain("sched-keep");
   });
 
   it("answers a press when the source rewrote the same value after the message was posted", async () => {

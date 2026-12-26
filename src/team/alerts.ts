@@ -2553,7 +2553,8 @@ function sendAlertDms(
   at: number,
 ) {
   // Asked as a question by `captain-day.ts`; one cause rings a Captain once.
-  if (alert.kind === "goalie-out") return;
+  // These reach the Captain as a question with its buttons (captain-day.ts).
+  if (alert.kind === "goalie-out" || alert.kind === "below-start") return;
   sendDms(
     core,
     alert.id,
