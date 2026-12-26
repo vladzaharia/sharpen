@@ -12,6 +12,7 @@ import {
 } from "../player-checks/fixture.mjs";
 import { payload as gamePayload } from "../player-checks/game.mjs";
 import {
+  allTours,
   button,
   checkCue,
   chooseTour,
@@ -82,11 +83,12 @@ export async function stride({
     await setTextScale(page, scale);
     await target(page, "player-settings-link").waitFor();
     await appSwitch(page).click();
-    await button(page, "Tours").waitFor();
+    await button(page, "Guides and tours").waitFor();
     await shot("entry");
-    await button(page, "Tours").click();
-    const picker = page.getByRole("dialog", { name: "Tours", exact: true });
+    await button(page, "Guides and tours").click();
+    const picker = page.locator(".tour-guides");
     await picker.waitFor();
+    await allTours(picker);
     for (const label of [
       "Set reminders",
       "Reserve sharpening",
@@ -131,8 +133,8 @@ export async function stride({
     await done;
     await coach(page).waitFor({ state: "detached" });
     assert.equal(
-      await target(page, "player-sub-requests").evaluate((el) =>
-        el.closest("label").contains(document.activeElement),
+      await target(page, "player-sub-requests").evaluate(
+        (el) => el.querySelector("input:checked") === document.activeElement,
       ),
       true,
     );
@@ -183,7 +185,7 @@ export async function stride({
       await appSwitch(page).click();
       await page.getByRole("dialog", { name: "Switch apps" }).waitFor();
       await again;
-      assert.equal(await button(page, "Tours").count(), 0);
+      assert.equal(await button(page, "Guides and tours").count(), 0);
       await page.keyboard.press("Escape");
       await page
         .getByRole("dialog", { name: "Switch apps" })

@@ -74,23 +74,16 @@ export function SubRequests({ data }: { data: Mine }) {
       <span className="sr-only" role="status">
         {said}
       </span>
-      <Slab
-        label="Sub requests"
-        options={(
-          Object.keys(SUB_REQUESTS) as (keyof typeof SUB_REQUESTS)[]
-        ).map((value) => ({
-          value,
-          label: (
-            <span
-              data-tour={value === asks ? "player-sub-requests" : undefined}
-            >
-              {SUB_REQUESTS[value]}
-            </span>
-          ),
-        }))}
-        value={asks}
-        onChange={(value) => void setAsks(value)}
-      />
+      <div data-tour="player-sub-requests">
+        <Slab
+          label="Sub requests"
+          options={(
+            Object.keys(SUB_REQUESTS) as (keyof typeof SUB_REQUESTS)[]
+          ).map((value) => ({ value, label: SUB_REQUESTS[value] }))}
+          value={asks}
+          onChange={(value) => void setAsks(value)}
+        />
+      </div>
       <p className="stride-settings__says">{SUB_REQUEST_WORDS[asks]}</p>
       <Reveal when={asks !== "off"} className="stride-settings__more">
         <h3>Sub positions</h3>

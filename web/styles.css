@@ -1550,8 +1550,7 @@
   .tour-app-row .tour-entry.button:is(:hover, :focus-visible) {
     background: var(--well);
   }
-  .tour-app-row :is(svg, img),
-  .tour-product img {
+  .tour-app-row :is(svg, img) {
     flex: none;
   }
   @container chooser (width < 18rem) {
@@ -1584,62 +1583,6 @@
     }
     .tour-app-row .tour-entry.button svg {
       display: block;
-    }
-  }
-  .tour-product {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-  }
-  .choice-dialog:has(.tour-product) {
-    --size: min(24rem, calc(100% - 24px));
-  }
-  .choice-dialog:has(.tour-product) > .choice-heading {
-    margin-block-end: 6px;
-    padding-inline-start: 10px;
-  }
-  .tour-product h1 {
-    font-size: var(--text-xl);
-    margin: 0;
-  }
-  .tour-list {
-    padding: 0;
-    margin: 0;
-    list-style: none;
-  }
-  .tour-list li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .tour-list button {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    min-block-size: max(var(--control-height), 58px);
-    inline-size: 100%;
-    padding: 10px 12px;
-    font: inherit;
-    text-align: start;
-    background: transparent;
-    color: var(--ink);
-    border: none;
-    cursor: pointer;
-    overflow-wrap: anywhere;
-  }
-  .tour-list svg {
-    color: var(--muted);
-    flex: none;
-  }
-  .tour-list button:is(:hover, :focus-visible) :is(strong, svg) {
-    color: var(--accent);
-  }
-  .tour-list button:focus-visible {
-    outline-offset: -2px;
-    border-radius: var(--radius-control);
-  }
-  @container chooser (width < 15rem) {
-    .tour-list button {
-      gap: 8px;
-      padding: 14px 8px;
     }
   }
 }

@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect } from "react";
-import type { TourDescriptor } from "../../src/core/tours";
+import type { TourDescriptor, TourProgress } from "../../src/core/tours";
 
 /** A page can trim a job to the steps its data supports. An empty list hides
  * this job. A changed subject ends a running tour rather than following a
@@ -18,6 +18,7 @@ export type TourPlan = {
 
 type Controls = {
   items: readonly TourDescriptor[];
+  progress: Readonly<Record<string, TourProgress | undefined>>;
   start: (tour: TourDescriptor) => void;
 };
 export const TourContext = createContext<Controls | null>(null);

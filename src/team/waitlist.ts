@@ -329,7 +329,7 @@ export function droppedSkater(
 
 /**
  * While answers are open, each seat under its maximum (or with none) moves its first waiting
- * player up, goalies first. A team without a Captain or Alternate has `nobodyToAsk`. In the caller's transaction; a second run changes nothing.
+ * player up, goalies first. A team whose Captain and Alternates are missing or cannot be written to has `nobodyToAsk`. In the caller's transaction; a second run changes nothing.
  */
 export function settleSeats(
   sql: Sql,

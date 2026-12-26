@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { full } from "./scenes/01-trouble";
 import { Bench, type Out } from "./scenes/bench";
-import { answers, club, game, TEAM } from "./scenes/club";
+import { answers, closed, club, game, TEAM } from "./scenes/club";
+import { allowNoControl, expectLogs } from "./setup";
 
 let bench: Bench | undefined;
 afterEach(() => {
@@ -146,32 +147,57 @@ describe("the Captain's list of what is open", () => {
     expect(await waits()).toBeNull();
   });
 
-  it("fills the place where the team has nobody to ask", async () => {
+  /** Moreau says Out on the day, on a team led by `captain` or by nobody. */
+  async function lost(
+    captain: string,
+    before?: (made: Bench) => Promise<unknown>,
+  ) {
     const made = new Bench();
     bench = made;
     await made.hold();
     await full(made);
     await made.inServer((_, sql) => {
-      sql.exec("UPDATE team_rank_overrides SET rank = 'player'");
       sql.exec(
-        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) SELECT ?, person_id, 'player', 'test', 0 FROM profiles WHERE true ON CONFLICT DO UPDATE SET rank = 'player'",
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) SELECT ?, person_id, CASE person_id WHEN ? THEN 'captain' ELSE 'player' END, 'test', 0 FROM profiles WHERE true ON CONFLICT DO UPDATE SET rank = excluded.rank",
         TEAM,
+        captain,
       );
     });
+    await before?.(made);
     made.at("2026-12-17T17:20");
     await made.press("tm:game:northshore:out", "Moreau");
     await made.press("tm:game:northshore:drop:out", "Moreau");
     await made.alarm();
+    return made.inServer(
+      (_, sql) =>
+        sql
+          .exec<{ wait_seq: number | null }>(
+            "SELECT wait_seq FROM availability WHERE person_id = 'Braden'",
+          )
+          .one().wait_seq,
+    );
+  }
+
+  it("fills the place where the team has nobody to ask", async () => {
+    expect(await lost("")).toBeNull();
+  });
+
+  it("fills the place where the only Captain cannot be written to", async () => {
+    expect(await lost("Hollander", closed("Hollander"))).toBeNull();
+  });
+
+  it("leaves the first one waiting in place when the move fails halfway", async () => {
+    allowNoControl();
+    expectLogs("module_tick_failed");
     expect(
-      await made.inServer(
-        (_, sql) =>
-          sql
-            .exec<{ wait_seq: number | null }>(
-              "SELECT wait_seq FROM availability WHERE person_id = 'Braden'",
-            )
-            .one().wait_seq,
+      await lost("", (made) =>
+        made.inServer((_, sql) => {
+          sql.exec(
+            "CREATE TRIGGER stuck BEFORE INSERT ON notices WHEN NEW.id LIKE '%:movedup:%' BEGIN SELECT RAISE(ABORT, 'stuck'); END",
+          );
+        }),
       ),
-    ).toBeNull();
+    ).toBe(1);
   });
 
   it("changes nothing for another person", async () => {

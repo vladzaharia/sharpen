@@ -5,6 +5,7 @@ import { fixtureMedia } from "../browser-media.mjs";
 import { PINNED_NOW as now, setTextScale } from "../player-checks/fixture.mjs";
 import { staffProfile } from "../staff-fixture.mjs";
 import {
+  allTours,
   button,
   checkCue,
   chooseTour,
@@ -314,9 +315,10 @@ export async function grind({
   };
   const work = page.locator(".shell-side--sheet, .shell-side--task");
   const chooseWork = async (name) => {
-    await button(work, "Tours").click();
-    const picker = page.getByRole("dialog", { name: "Tours", exact: true });
+    await button(work, "Guides and tours").click();
+    const picker = page.locator(".tour-guides");
     await picker.waitFor();
+    await allTours(picker);
     await shot("work-menu");
     await button(picker, name).click();
   };
@@ -350,9 +352,9 @@ export async function grind({
   const cameraCount = () => page.evaluate(() => window.cameraRequests);
   const noHelp = async () => {
     assert.equal(await page.locator(".coach").count(), 0);
-    assert.equal(await button(work, "Tours").count(), 0);
+    assert.equal(await button(work, "Guides and tours").count(), 0);
   };
-  const menu = page.getByRole("dialog", { name: "Tours", exact: true });
+  const menu = page.locator(".tour-guides");
   const next = target(page, "grind-up-next");
   const latest = target(page, "grind-open-receipt");
   const event = { event: session.id };
@@ -387,7 +389,7 @@ export async function grind({
     await noHelp();
     await page.keyboard.press("Escape");
     await blocked.waitFor({ state: "detached" });
-    await button(editor, "Tours").waitFor();
+    await button(editor, "Guides and tours").waitFor();
     assert.equal(await passes.inputValue(), "5");
     // Back on the draft, the same task is taken up where it was left.
     await step("identity", "1 of 3", null);
@@ -417,7 +419,7 @@ export async function grind({
     await editor.getByText("Sharpening access required").waitFor();
     await appSwitch(page).click();
     await page.getByRole("link", { name: /Stride/ }).waitFor();
-    assert.equal(await button(page, "Tours").count(), 0);
+    assert.equal(await button(page, "Guides and tours").count(), 0);
     await noHelp();
   }
 
@@ -435,11 +437,11 @@ export async function grind({
       () => page.keyboard.press("Escape"),
       () => page.goBack(),
     ]) {
-      await button(work, "Tours").click();
+      await button(work, "Guides and tours").click();
       await menu.waitFor();
       await dismiss();
       await menu.waitFor({ state: "detached" });
-      await button(work, "Tours").waitFor();
+      await button(work, "Guides and tours").waitFor();
       assert.equal(await passes.inputValue(), "5");
     }
     await closeKeeping("Sam Chen", "5");
@@ -598,7 +600,7 @@ export async function grind({
     await show("", event);
     await target(page, "grind-empty-walk").waitFor();
     const empty = await chooseTour(page);
-    assert.equal(await empty.locator("li").count(), 1);
+    assert.equal(await empty.locator(".tour-list li").count(), 1);
     await button(empty, "Find a pair").click();
     await step("scan", "1 of 5", null);
     await step("empty-walk", "2 of 5");
@@ -746,9 +748,10 @@ export async function grind({
     if (await page.locator(".shell-side--task").count()) {
       // The pair in the pane has its own two tours. Finding one is taught on
       // the bench, so it is not offered over an open form.
-      await button(page, "Tours").click();
-      const picker = page.getByRole("dialog", { name: "Tours", exact: true });
+      await button(page, "Guides and tours").click();
+      const picker = page.locator(".tour-guides");
       await picker.waitFor();
+      await allTours(picker);
       await button(picker, "Check the hollow").waitFor();
       await button(picker, "Finish a pair").waitFor();
       assert.equal(await button(picker, "Find a pair").count(), 0);
