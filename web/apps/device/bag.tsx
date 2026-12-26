@@ -93,6 +93,7 @@ export function BagSide({
     <Task
       title={choosing ? "Game or practice" : kitLabels[kind]}
       paint={kind === "bag" ? "snow" : "accent"}
+      className="device-bag--side"
       back={
         choosing
           ? { to: kitLabels[kind], onClick: () => setChoosing(false) }
@@ -105,7 +106,7 @@ export function BagSide({
       <div
         key={`${kind} ${choosing}`}
         ref={toHead}
-        className="device-bag-side"
+        className="device-bag__side"
         tabIndex={-1}
         data-landing=""
       >

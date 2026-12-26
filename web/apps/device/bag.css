@@ -316,32 +316,32 @@
 
   /* Beside a page the block is the side itself: cut by the head, out to both
      edges and down to the foot. */
-  .layer-body:has(.device-bag-side > .shell-next__jobs) {
+  .device-bag--side > .layer-body:has(.device-bag__side > .shell-next__jobs) {
     display: flex;
     flex-direction: column;
     padding: 0;
   }
-  .sheet:has(.device-bag-side) {
+  .device-bag--side.sheet {
     padding-block-end: 0;
   }
-  .device-bag-side {
+  .device-bag__side {
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
     outline: 0;
   }
-  .device-bag-side > .shell-next__jobs > .ui-stack {
+  .device-bag__side > .shell-next__jobs > .ui-stack {
     /* The side's own margins: beside a page its left edge leans. */
     --pad: var(--layer-start);
     --pad-r: var(--layer-end);
     flex: 1 0 auto;
     min-block-size: 0;
   }
-  .device-bag-side .ui-stack__block[data-last] > .ui-stack__field {
+  .device-bag__side .ui-stack__block[data-last] > .ui-stack__field {
     padding-block-end: env(safe-area-inset-bottom);
   }
   /* Nothing stands over it, so it starts under its own edge. */
-  .device-bag-side
+  .device-bag__side
     .ui-stack__block[data-first]:not([data-cover])
     > .ui-stack__field
     > .ui-stack__inside {
