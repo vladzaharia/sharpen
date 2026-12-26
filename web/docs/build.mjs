@@ -39,7 +39,7 @@ import { downloadLinks, platformMark } from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import { icon as lineIcon } from "../site/home/parts.mjs";
 import { buildDevelopment } from "./development/build.mjs";
-import { frame, marks, paint, plain, start } from "./frame.mjs";
+import { frame, guideCard, marks, paint, plain, start } from "./frame.mjs";
 import { homeStyles, prune } from "./look.mjs";
 import { PLUS_MARK } from "./plus-mark.mjs";
 
@@ -787,7 +787,11 @@ for (const page of pages) {
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
     theme: appGround("launcher"),
     shareImage: publicUrl(
-      hidden ? "/brand/hone-plus-og.png" : "/brand/sharpen-og.png",
+      hidden
+        ? "/brand/hone-plus-og.png"
+        : home
+          ? "/brand/sharpen-og.png"
+          : guideCard(page.path),
       CANONICAL_ORIGIN,
     ),
     alternate: page.markdown
