@@ -93,34 +93,41 @@ export async function checkRail(page, destinations, invitation) {
         });
       }
     }
-    const targets = await nav
-      .locator(":scope > a, :scope > button")
-      .evaluateAll((elements) =>
+    // The page may still be settling after the type grew: what counts is where it comes to rest.
+    const measure = () =>
+      nav.locator(":scope > a, :scope > button").evaluateAll((elements) =>
         elements.map((element) => {
           const rail = element.parentElement.getBoundingClientRect();
           const rect = element.getBoundingClientRect();
           const label = element.querySelector(":scope > span:not([class])");
-          return (
-            label.getBoundingClientRect().height <=
-              parseFloat(getComputedStyle(label).lineHeight) + 0.5 &&
-            rect.left >= rail.left &&
-            rect.right <= rail.right &&
-            rect.width >= 44 &&
-            rect.height >= 44 &&
-            rect.top >= rail.top &&
-            rect.bottom <= rail.bottom &&
-            element.contains(
-              document.elementFromPoint(
-                rect.x + rect.width / 2,
-                rect.y + rect.height / 2,
-              ),
-            )
+          const top = document.elementFromPoint(
+            rect.x + rect.width / 2,
+            rect.y + rect.height / 2,
           );
+          const faults = [
+            label.getBoundingClientRect().height >
+              parseFloat(getComputedStyle(label).lineHeight) + 0.5 &&
+              "its label takes two lines",
+            (rect.left < rail.left ||
+              rect.right > rail.right ||
+              rect.top < rail.top ||
+              rect.bottom > rail.bottom) &&
+              "it leaves the rail",
+            (rect.width < 44 || rect.height < 44) && "it is too small",
+            !element.contains(top) && `${top?.className || top} covers it`,
+          ].filter(Boolean);
+          return faults.length && `${label.textContent}: ${faults.join(", ")}`;
         }),
       );
+    let targets = await measure();
+    for (let tries = 0; targets.some(Boolean) && tries < 50; tries++) {
+      await page.waitForTimeout(100);
+      targets = await measure();
+    }
     assert.equal(targets.length, destinations, "All destinations are present");
-    assert.ok(
-      targets.every(Boolean),
+    assert.deepEqual(
+      targets.filter(Boolean),
+      [],
       `${side} ${width}×${644 - top} at ${enlarged ? 200 : 100}%: every link and label fits`,
     );
   }

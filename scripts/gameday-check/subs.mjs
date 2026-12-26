@@ -1019,6 +1019,12 @@ export async function run(h, size) {
     await t.page.goto(url("/team/subs"));
     await asked;
     await until(() => held.length > 0, "the game's read was held");
+    // React reports a style that is cut off on its way as an error of the page.
+    await t.page.waitForFunction(() =>
+      [...document.querySelectorAll('link[rel="stylesheet"]')].every(
+        (link) => link.sheet,
+      ),
+    );
     await t.context.setOffline(true);
     for (const route of held) await route.abort("internetdisconnected");
     await t.page
