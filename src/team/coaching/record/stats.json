@@ -1,0 +1,524 @@
+{
+  "version": 1,
+  "sums": [
+    {
+      "key": "live",
+      "top": "moments of live play",
+      "bottom": "moments of the film"
+    },
+    {
+      "key": "spread",
+      "top": "counts only: feet, one value a look",
+      "bottom": "counts only"
+    },
+    {
+      "key": "length",
+      "top": "counts only: feet, one value a look",
+      "bottom": "counts only"
+    },
+    {
+      "key": "width",
+      "top": "counts only: feet, one value a look",
+      "bottom": "counts only"
+    },
+    {
+      "key": "gap",
+      "top": "counts only: feet, one value a look",
+      "bottom": "counts only"
+    },
+    {
+      "key": "short",
+      "top": "live moments with fewer of our skaters on the ice than the limit",
+      "bottom": "live moments"
+    },
+    {
+      "key": "dot0",
+      "top": "faceoffs at rink.dots[0]",
+      "bottom": "faceoffs at a known dot"
+    },
+    {
+      "key": "dot1",
+      "top": "faceoffs at rink.dots[1]",
+      "bottom": "faceoffs at a known dot"
+    },
+    {
+      "key": "dot2",
+      "top": "faceoffs at rink.dots[2]",
+      "bottom": "faceoffs at a known dot"
+    },
+    {
+      "key": "dot3",
+      "top": "faceoffs at rink.dots[3]",
+      "bottom": "faceoffs at a known dot"
+    },
+    {
+      "key": "dot4",
+      "top": "faceoffs at rink.dots[4]",
+      "bottom": "faceoffs at a known dot"
+    },
+    {
+      "key": "dot5",
+      "top": "faceoffs at rink.dots[5]",
+      "bottom": "faceoffs at a known dot"
+    },
+    {
+      "key": "dot6",
+      "top": "faceoffs at rink.dots[6]",
+      "bottom": "faceoffs at a known dot"
+    },
+    {
+      "key": "dot7",
+      "top": "faceoffs at rink.dots[7]",
+      "bottom": "faceoffs at a known dot"
+    },
+    {
+      "key": "dot8",
+      "top": "faceoffs at rink.dots[8]",
+      "bottom": "faceoffs at a known dot"
+    },
+    {
+      "key": "ready",
+      "top": "our skaters under the limit before a drop",
+      "bottom": "our skaters whose speed was known then"
+    },
+    {
+      "key": "shift",
+      "top": "counts only: seconds of a whole shift",
+      "bottom": "counts only"
+    },
+    {
+      "key": "shifts",
+      "top": "1 for a shift",
+      "bottom": "1"
+    },
+    {
+      "key": "ice",
+      "top": "moments on the ice",
+      "bottom": "1"
+    },
+    {
+      "key": "apart",
+      "top": "live judged moments with the nearest teammate over the limit",
+      "bottom": "live judged moments in which that could be told"
+    },
+    {
+      "key": "still",
+      "top": "live judged moments under the first speed of pace",
+      "bottom": "live judged moments with a speed"
+    },
+    {
+      "key": "late",
+      "top": "as speed, after 40 s of the shift",
+      "bottom": "as speed"
+    },
+    {
+      "key": "early",
+      "top": "as speed, up to first_s of the shift",
+      "bottom": "as speed"
+    },
+    {
+      "key": "speed",
+      "top": "tenths of a foot a second, added over live judged moments",
+      "bottom": "live judged moments with a speed"
+    },
+    {
+      "key": "top",
+      "top": "tenths of a foot a second, the best held second with its error taken off",
+      "bottom": "1"
+    },
+    {
+      "key": "sprints",
+      "top": "sprints",
+      "bottom": "judged moments with a speed"
+    },
+    {
+      "key": "slow",
+      "top": "live judged moments from the first to the second speed of pace",
+      "bottom": "live judged moments with a speed"
+    },
+    {
+      "key": "middle",
+      "top": "live judged moments from the second to the third speed of pace",
+      "bottom": "live judged moments with a speed"
+    },
+    {
+      "key": "fast",
+      "top": "live judged moments over the third speed of pace",
+      "bottom": "live judged moments with a speed"
+    },
+    {
+      "key": "long",
+      "top": "as speed, after 60 s of the shift",
+      "bottom": "as speed"
+    },
+    {
+      "key": "goalie",
+      "top": "as speed, for a goalie",
+      "bottom": "as speed"
+    }
+  ],
+  "stats": [
+    {
+      "id": "live",
+      "name": "Live time",
+      "row": 204,
+      "kind": "count",
+      "sums": ["live"],
+      "unit": "moments",
+      "about": "team",
+      "least": 600,
+      "needs": ["clock"],
+      "limits": {},
+      "spread": 0.3
+    },
+    {
+      "id": "spread",
+      "name": "Five together",
+      "row": 189,
+      "kind": "middle",
+      "sums": ["spread"],
+      "unit": "feet",
+      "about": "team",
+      "least": 300,
+      "needs": ["places"],
+      "limits": {
+        "fewest": 4,
+        "most": 5
+      },
+      "spread": 0.3,
+      "steps": [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60]
+    },
+    {
+      "id": "long_wide",
+      "name": "Length and width",
+      "row": 190,
+      "kind": "middle",
+      "sums": ["length", "width"],
+      "unit": "feet",
+      "about": "team",
+      "least": 300,
+      "needs": ["places"],
+      "limits": {
+        "fewest": 4,
+        "most": 5
+      },
+      "spread": 0.3,
+      "steps": [
+        0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 135, 150, 170
+      ]
+    },
+    {
+      "id": "lines",
+      "name": "Three lines",
+      "row": 194,
+      "kind": "middle",
+      "sums": ["gap"],
+      "unit": "feet",
+      "about": "team",
+      "least": 300,
+      "needs": ["places"],
+      "limits": {
+        "fewest": 5,
+        "most": 5
+      },
+      "spread": 0.3,
+      "steps": [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75]
+    },
+    {
+      "id": "change",
+      "name": "Change length",
+      "row": 157,
+      "kind": "count",
+      "sums": ["short"],
+      "unit": "moments",
+      "about": "team",
+      "least": 600,
+      "needs": ["places", "shifts", "clock"],
+      "limits": {
+        "skaters": 5
+      },
+      "spread": 0.3
+    },
+    {
+      "id": "faceoffs",
+      "name": "Faceoffs by dot",
+      "row": 141,
+      "kind": "count",
+      "sums": [
+        "dot0",
+        "dot1",
+        "dot2",
+        "dot3",
+        "dot4",
+        "dot5",
+        "dot6",
+        "dot7",
+        "dot8"
+      ],
+      "unit": "faceoffs",
+      "about": "team",
+      "least": 1,
+      "needs": ["clock"],
+      "limits": {},
+      "spread": 0.3
+    },
+    {
+      "id": "ready",
+      "name": "Ready in time",
+      "row": 148,
+      "kind": "share",
+      "sums": ["ready"],
+      "unit": "share",
+      "about": "team",
+      "least": 25,
+      "needs": ["movement", "shifts", "clock"],
+      "limits": {
+        "speed_ft_s": 3,
+        "before_s": 1,
+        "skaters": 5
+      },
+      "spread": 0.12
+    },
+    {
+      "id": "shift",
+      "name": "Shift length",
+      "row": 152,
+      "kind": "middle",
+      "sums": ["shift"],
+      "unit": "seconds",
+      "about": "player",
+      "least": 5,
+      "needs": ["shifts"],
+      "limits": {},
+      "spread": 0.3,
+      "steps": [
+        0, 10, 20, 30, 40, 45, 50, 55, 60, 70, 80, 90, 105, 120, 150, 180
+      ]
+    },
+    {
+      "id": "shifts",
+      "name": "Shifts",
+      "row": 153,
+      "kind": "count",
+      "sums": ["shifts"],
+      "unit": "shifts",
+      "about": "player",
+      "least": 1,
+      "needs": ["shifts"],
+      "limits": {},
+      "spread": 0.3
+    },
+    {
+      "id": "ice",
+      "name": "Ice time",
+      "row": 153,
+      "kind": "count",
+      "sums": ["ice"],
+      "unit": "moments",
+      "about": "player",
+      "least": 1,
+      "needs": ["shifts"],
+      "limits": {},
+      "spread": 0.3
+    },
+    {
+      "id": "rest",
+      "name": "Rest",
+      "row": 155,
+      "kind": "middle",
+      "sums": [],
+      "unit": "seconds",
+      "about": "player",
+      "least": 5,
+      "needs": ["shifts"],
+      "limits": {},
+      "spread": 0.3,
+      "steps": [
+        0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 210, 240, 270, 300, 360, 420
+      ]
+    },
+    {
+      "id": "double",
+      "name": "Double shifts",
+      "row": 171,
+      "kind": "count",
+      "sums": [],
+      "unit": "shifts",
+      "about": "player",
+      "least": 5,
+      "needs": ["shifts"],
+      "limits": {
+        "rest_s": 20
+      },
+      "spread": 0.3
+    },
+    {
+      "id": "together",
+      "name": "Time together",
+      "row": 70,
+      "kind": "count",
+      "sums": [],
+      "unit": "seconds",
+      "about": "pair",
+      "least": 1,
+      "needs": ["shifts"],
+      "limits": {},
+      "spread": 0.3
+    },
+    {
+      "id": "crowd",
+      "name": "Out of the crowd",
+      "row": 2,
+      "kind": "share",
+      "sums": ["apart"],
+      "unit": "share",
+      "about": "player",
+      "least": 300,
+      "needs": ["places", "shifts", "clock"],
+      "limits": {
+        "apart_ft": 10
+      },
+      "spread": 0.12
+    },
+    {
+      "id": "still",
+      "name": "Standing still",
+      "row": 3,
+      "kind": "share",
+      "sums": ["still"],
+      "unit": "share",
+      "about": "player",
+      "least": 300,
+      "needs": ["movement", "shifts", "clock"],
+      "limits": {
+        "speed_ft_s": 3
+      },
+      "spread": 0.12
+    },
+    {
+      "id": "late",
+      "name": "Late in the shift",
+      "row": 154,
+      "kind": "ratio",
+      "sums": ["late", "early"],
+      "unit": "ratio",
+      "about": "player",
+      "least": 300,
+      "needs": ["movement", "shifts", "clock"],
+      "limits": {
+        "after_s": 40,
+        "first_s": 30
+      },
+      "spread": 0.12
+    },
+    {
+      "id": "distance",
+      "name": "Distance",
+      "row": 161,
+      "kind": "mean",
+      "sums": ["speed"],
+      "unit": "feet a minute",
+      "about": "player",
+      "least": 600,
+      "needs": ["movement", "shifts", "clock"],
+      "limits": {},
+      "spread": 0.3
+    },
+    {
+      "id": "top",
+      "name": "Top speed",
+      "row": 162,
+      "kind": "best",
+      "sums": ["top"],
+      "unit": "feet a second",
+      "about": "player",
+      "least": 3,
+      "needs": ["movement", "shifts"],
+      "limits": {
+        "held_s": 1,
+        "best": 3
+      },
+      "spread": 0.3
+    },
+    {
+      "id": "sprints",
+      "name": "Sprints",
+      "row": 163,
+      "kind": "count",
+      "sums": ["sprints"],
+      "unit": "for 10 minutes",
+      "about": "player",
+      "least": 3000,
+      "needs": ["movement", "shifts"],
+      "limits": {
+        "speed_ft_s": 18,
+        "held_s": 1,
+        "per_s": 600
+      },
+      "spread": 0.3
+    },
+    {
+      "id": "pace",
+      "name": "Fast, middle, slow",
+      "row": 164,
+      "kind": "share",
+      "sums": ["still", "slow", "middle", "fast"],
+      "unit": "share",
+      "about": "player",
+      "least": 300,
+      "needs": ["movement", "shifts", "clock"],
+      "limits": {
+        "slow_ft_s": 3,
+        "middle_ft_s": 10,
+        "fast_ft_s": 18
+      },
+      "spread": 0.12
+    },
+    {
+      "id": "long",
+      "name": "One shift too many",
+      "row": 168,
+      "kind": "ratio",
+      "sums": ["long", "early"],
+      "unit": "ratio",
+      "about": "player",
+      "least": 300,
+      "needs": ["movement", "shifts", "clock"],
+      "limits": {
+        "after_s": 60,
+        "first_s": 30,
+        "shifts": 5
+      },
+      "spread": 0.12
+    },
+    {
+      "id": "third",
+      "name": "Third period legs",
+      "row": 169,
+      "kind": "ratio",
+      "sums": ["speed", "speed"],
+      "unit": "ratio",
+      "about": "player",
+      "least": 600,
+      "needs": ["movement", "shifts", "clock"],
+      "limits": {
+        "period": 3,
+        "against": 1
+      },
+      "spread": 0.12
+    },
+    {
+      "id": "goalie",
+      "name": "Distance in net",
+      "row": 138,
+      "kind": "mean",
+      "sums": ["goalie"],
+      "unit": "feet a minute",
+      "about": "goalie",
+      "least": 3000,
+      "needs": ["movement", "shifts", "clock"],
+      "limits": {},
+      "spread": 0.3
+    }
+  ]
+}
