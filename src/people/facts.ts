@@ -276,7 +276,7 @@ function leagueSpellings(sql: Sql, only: 1 | null, ids: string) {
       name: string;
     }>(
       `SELECT l.person_id, l.provider, l.league_ref, l.player_ref,
-             CASE WHEN ${hiddenSql("l.provider", "l.league_ref", "l.player_ref")} THEN '${HIDDEN_PLAYER}' ELSE p.name END AS name FROM player_league_links l
+             CASE WHEN ${hiddenSql(sql, "l.provider", "l.league_ref", "l.player_ref")} THEN '${HIDDEN_PLAYER}' ELSE p.name END AS name FROM player_league_links l
            JOIN league_players p ON p.provider = l.provider AND p.league_ref = l.league_ref AND p.player_ref = l.player_ref
            WHERE l.conflict IS NULL AND (? IS NULL OR l.person_id IN (SELECT value FROM json_each(?)))
            ORDER BY l.confirmed_at DESC, l.player_ref`,

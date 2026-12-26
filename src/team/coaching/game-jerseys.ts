@@ -61,7 +61,7 @@ export function jerseyRecords(sql: Sql, teamId: string, games: string) {
     JOIN hone_scrimmage_links l ON l.team_id=s.team_id AND l.local_date=s.local_date
     UNION ALL
     SELECT g.id,coalesce(s.person_id,p.person_id),
-      CASE WHEN s.sheet_number='' OR ${hiddenSql("s.provider", "s.league_ref", "s.player_ref")} THEN NULL
+      CASE WHEN s.sheet_number='' OR ${hiddenSql(sql, "s.provider", "s.league_ref", "s.player_ref")} THEN NULL
         WHEN s.sheet_number GLOB '[0-9]' OR s.sheet_number GLOB '[0-9][0-9]' THEN CAST(s.sheet_number AS INTEGER)
         ELSE -1 END,
       CASE WHEN p.conflict IS NOT NULL OR (p.person_id IS NOT NULL AND s.person_id IS NOT NULL AND p.person_id<>s.person_id)

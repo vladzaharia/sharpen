@@ -1,7 +1,7 @@
 import { type Candidate, suggest } from "../../core/links";
 import { numbersOf, sameNumber, spellingsOf } from "../../people/facts";
 import type { LeagueRoster } from "../ranks";
-import { HIDDEN_PLAYER, hiddenSql, leaguePrint } from "./hidden";
+import { HIDDEN_PLAYER, hiddenReady, hiddenSql, leaguePrint } from "./hidden";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -289,7 +289,7 @@ export type RosterRow = {
 };
 /** The rows on the current league rosters of linked teams; a removal held for review still counts (6.2). */
 export function currentRoster(sql: Sql, personId?: string): RosterRow[] {
-  const hidden = hiddenSql("r.provider", "r.league_ref", "r.player_ref");
+  const hidden = hiddenSql(sql, "r.provider", "r.league_ref", "r.player_ref");
   return sql
     .exec<RosterRow>(
       `SELECT l.team_id, r.provider, r.league_ref, r.season_ref, r.league_team_ref, r.player_ref,
@@ -313,6 +313,7 @@ export function currentRoster(sql: Sql, personId?: string): RosterRow[] {
  * tell which "Player" it is. Used by those lists and nowhere else.
  */
 export function numbersToPick(sql: Sql) {
+  if (!hiddenReady(sql)) return (row: RosterRow) => row.roster_number;
   const key = (row: Omit<RosterRow, "team_id" | "name" | "league_team">) =>
     JSON.stringify([
       row.provider,
@@ -325,8 +326,7 @@ export function numbersToPick(sql: Sql) {
     sql
       .exec<Omit<RosterRow, "team_id" | "name" | "league_team">>(
         `SELECT r.provider, r.league_ref, r.season_ref, r.league_team_ref, r.player_ref, r.roster_number
-         FROM forgotten_league_players f JOIN league_roster r ON r.provider = f.provider AND r.league_ref = f.league_ref AND r.player_ref = f.player_ref
-         WHERE f.hidden = 1`,
+         FROM hidden_league_players h JOIN league_roster r ON r.provider = h.provider AND r.league_ref = h.league_ref AND r.player_ref = h.player_ref`,
       )
       .toArray()
       .map((row) => [key(row), row.roster_number]),

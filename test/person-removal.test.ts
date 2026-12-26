@@ -232,6 +232,8 @@ const ASKED: Record<string, Record<string, unknown>> = {
   },
   lineup_pairs: { person_id: "other" },
   penalties: { source: "upload" },
+  // A number as people have one: a made-up "104" also stands in random ids.
+  person_phones: { phone: "+14155550123" },
   rule_overrides: { state: "unset" },
   rule_sets: { authority: "usah", provider: null },
   sp_settings: { id: 1 },

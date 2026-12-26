@@ -670,7 +670,7 @@ export function detectDiscipline(core: Core, now: number) {
       hidden: number;
     }>(
       `SELECT p.id, p.team_id, p.game_id, p.person_id, p.sheet_name, p.period, p.clock, p.infraction, p.class, p.seconds,
-              ${hiddenSql("g.provider", "g.league_ref", "p.player_ref")} AS hidden
+              ${hiddenSql(sql, "g.provider", "g.league_ref", "p.player_ref")} AS hidden
          FROM penalties p JOIN games g ON g.id = p.game_id
         WHERE p.superseded_at IS NULL AND (p.class = 'unknown' OR p.person_id IS NULL)
           AND g.archived_at IS NULL AND p.created_at > ?`,

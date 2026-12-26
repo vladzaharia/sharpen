@@ -508,7 +508,12 @@ export const PLACES: Record<string, Place> = {
   forgotten_league_players: {
     kind: "other",
     league: "player_ref",
-    plain: "provider league_ref hidden",
+    plain: "provider league_ref",
+  },
+  hidden_league_players: {
+    kind: "other",
+    league: "player_ref",
+    plain: "provider league_ref",
   },
   league_review: {
     kind: "other",

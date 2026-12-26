@@ -1,5 +1,5 @@
 /**
- * League players an operator left out everywhere (`forgotten_league_players.hidden`). The league's rows stay, since the
+ * League players an operator left out everywhere (`hidden_league_players`). The league's rows stay, since the
  * next import would bring them back, so every reader of what the league published asks here: "Player" and no number.
  */
 import { normalizeName } from "./util";
@@ -8,17 +8,26 @@ type Sql = Pick<SqlStorage, "exec">;
 
 export const HIDDEN_PLAYER = "Player";
 
+/** Older steps and a wake before the steps read rosters too: nobody is hidden while the table is not there. */
+export const hiddenReady = (sql: Sql) =>
+  sql
+    .exec(
+      "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'hidden_league_players'",
+    )
+    .toArray().length > 0;
+
 export function hideLeaguePlayer(
   sql: Sql,
   key: { provider: string; leagueRef: string; playerRef: string },
 ) {
-  sql.exec(
-    `INSERT INTO forgotten_league_players (provider, league_ref, player_ref, hidden) VALUES (?, ?, ?, 1)
-     ON CONFLICT (provider, league_ref, player_ref) DO UPDATE SET hidden = 1`,
-    key.provider,
-    key.leagueRef,
-    key.playerRef,
-  );
+  // The first table keeps them out of the division tables, also after they are shown again.
+  for (const table of ["forgotten_league_players", "hidden_league_players"])
+    sql.exec(
+      `INSERT OR IGNORE INTO ${table} (provider, league_ref, player_ref) VALUES (?, ?, ?)`,
+      key.provider,
+      key.leagueRef,
+      key.playerRef,
+    );
 }
 
 /** A Captain or a manager linked this player to somebody. Shown again only for a person with their own Discord account. */
@@ -28,7 +37,7 @@ export function showLinkedPlayer(
   key: { provider: string; league: string; player: string },
 ) {
   sql.exec(
-    `UPDATE forgotten_league_players SET hidden = 0 WHERE provider = ? AND league_ref = ? AND player_ref = ?
+    `DELETE FROM hidden_league_players WHERE provider = ? AND league_ref = ? AND player_ref = ?
        AND EXISTS (SELECT 1 FROM profiles WHERE person_id = ?)`,
     key.provider,
     key.league,
@@ -37,25 +46,50 @@ export function showLinkedPlayer(
   );
 }
 
-/** The same question inside a query: each argument is a column or a parameter, always qualified. */
+/** One player, asked by reference. */
+export const isHiddenPlayer = (
+  sql: Sql,
+  key: { provider: string; league: string; player: string },
+) =>
+  hiddenReady(sql) &&
+  sql
+    .exec(
+      "SELECT 1 FROM hidden_league_players WHERE provider = ? AND league_ref = ? AND player_ref = ?",
+      key.provider,
+      key.league,
+      key.player,
+    )
+    .toArray().length > 0;
+
+/** The same question inside a query: each argument is a qualified column. */
 export const hiddenSql = (
+  sql: Sql,
+  provider: string,
+  leagueRef: string,
+  playerRef: string,
+) => (hiddenReady(sql) ? hiddenRow(provider, leagueRef, playerRef) : "0");
+
+/** For the step that makes the table, and for `hiddenSql`. */
+export const hiddenRow = (
   provider: string,
   leagueRef: string,
   playerRef: string,
 ) =>
-  `EXISTS (SELECT 1 FROM forgotten_league_players hid WHERE hid.hidden = 1 AND hid.provider = ${provider} AND hid.league_ref = ${leagueRef} AND hid.player_ref = ${playerRef})`;
+  `EXISTS (SELECT 1 FROM hidden_league_players hid WHERE hid.provider = ${provider} AND hid.league_ref = ${leagueRef} AND hid.player_ref = ${playerRef})`;
 
 /** Asked once, then answers for a whole list: what to show for a league player. */
 export function leaguePrint(sql: Sql) {
   const hidden = new Set(
-    sql
-      .exec<{ provider: string; league_ref: string; player_ref: string }>(
-        "SELECT provider, league_ref, player_ref FROM forgotten_league_players WHERE hidden = 1",
-      )
-      .toArray()
-      .map((row) =>
-        JSON.stringify([row.provider, row.league_ref, row.player_ref]),
-      ),
+    hiddenReady(sql)
+      ? sql
+          .exec<{ provider: string; league_ref: string; player_ref: string }>(
+            "SELECT provider, league_ref, player_ref FROM hidden_league_players",
+          )
+          .toArray()
+          .map((row) =>
+            JSON.stringify([row.provider, row.league_ref, row.player_ref]),
+          )
+      : [],
   );
   return (
     provider: string | null,
@@ -73,7 +107,7 @@ export function leaguePrint(sql: Sql) {
 export function hiddenText(sql: Sql) {
   const names = sql
     .exec<{ name: string }>(
-      `SELECT p.name FROM league_players p WHERE ${hiddenSql("p.provider", "p.league_ref", "p.player_ref")}`,
+      `SELECT p.name FROM league_players p WHERE ${hiddenSql(sql, "p.provider", "p.league_ref", "p.player_ref")}`,
     )
     .toArray()
     .flatMap((row) => [row.name.trim(), normalizeName(row.name)])

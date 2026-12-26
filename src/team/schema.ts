@@ -28,7 +28,7 @@ import {
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
 import { warningFacts } from "./discipline-record";
-import { hiddenSql } from "./league/hidden";
+import { hiddenRow } from "./league/hidden";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
@@ -2475,25 +2475,13 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
-    // Who is left out everywhere, not only of the division tables. The older triggers named no columns.
+    // Who is left out everywhere, not only of the division tables.
     name: "team-0101-hidden-league-players",
     run(sql) {
-      sql.exec(
-        "ALTER TABLE forgotten_league_players ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0",
-      );
-      for (const event of ["INSERT", "UPDATE"])
-        sql.exec(`
-          DROP TRIGGER IF EXISTS forget_league_player_on_link_${event};
-          CREATE TRIGGER forget_league_player_on_link_${event} AFTER ${event} ON player_league_links
-          WHEN EXISTS (SELECT 1 FROM lineup_excluded WHERE person_id = NEW.person_id AND inherited = 0)
-          BEGIN INSERT OR IGNORE INTO forgotten_league_players (provider, league_ref, player_ref)
-            VALUES (NEW.provider, NEW.league_ref, NEW.player_ref); END;
-          DROP TRIGGER IF EXISTS forget_league_player_on_request_${event};
-          CREATE TRIGGER forget_league_player_on_request_${event} AFTER ${event} ON lineup_excluded
-          WHEN NEW.inherited = 0
-          BEGIN INSERT OR IGNORE INTO forgotten_league_players (provider, league_ref, player_ref)
-            SELECT provider, league_ref, player_ref FROM player_league_links WHERE person_id = NEW.person_id; END;
-        `);
+      sql.exec(`CREATE TABLE IF NOT EXISTS hidden_league_players (
+        provider TEXT NOT NULL, league_ref TEXT NOT NULL, player_ref TEXT NOT NULL,
+        PRIMARY KEY (provider, league_ref, player_ref)
+      )`);
       // Film rosters take their numbers from this view: a hidden league player has none.
       sql.exec(`
         DROP VIEW IF EXISTS hone_roster_numbers;
@@ -2509,7 +2497,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           WHERE l.conflict IS NULL AND l.confirmed_at=(
             SELECT max(confirmed_at) FROM available_league_links WHERE team_id=l.team_id AND conflict IS NULL
           ) AND (r.roster_number GLOB '[0-9]' OR r.roster_number GLOB '[0-9][0-9]')
-          AND NOT ${hiddenSql("r.provider", "r.league_ref", "r.player_ref")};
+          AND NOT ${hiddenRow("r.provider", "r.league_ref", "r.player_ref")};
       `);
     },
   },

@@ -7,6 +7,7 @@ import { teamNumbers } from "../src/team/coaching/team-numbers";
 import {
   hiddenText,
   hideLeaguePlayer,
+  isHiddenPlayer,
   leaguePrint,
 } from "../src/team/league/hidden";
 import { currentRoster } from "../src/team/league/matching";
@@ -20,6 +21,7 @@ import { gameStats, leaders } from "../src/team/stats";
 import { namespace } from "./helpers";
 
 const NAME = "Zelda Quimby";
+const KEY = { provider: "khl", league: "L1", player: "9" };
 
 describe("a league record left out", () => {
   it("shows Player and no number to every reader, and keeps the totals", () =>
@@ -122,6 +124,17 @@ describe("a league record left out", () => {
 
         const today = read();
         expect(today.shown).toContain(NAME);
+        // Older steps and a wake read the rosters before the step has run.
+        const table = sql
+          .exec<{ sql: string }>(
+            "SELECT sql FROM sqlite_schema WHERE name = 'hidden_league_players'",
+          )
+          .one().sql;
+        sql.exec("DROP TABLE hidden_league_players");
+        expect(leaguePrint(sql)("khl", "L1", "9", NAME, "47").name).toBe(NAME);
+        expect(isHiddenPlayer(sql, KEY)).toBe(false);
+        expect(currentRoster(sql)[0]?.name).toBe(NAME);
+        sql.exec(table);
         expect(today.shown).toContain("47");
         // Step 1's row hides only the division tables.
         sql.exec(
@@ -134,6 +147,8 @@ describe("a league record left out", () => {
           leagueRef: "L1",
           playerRef: "9",
         });
+        // Hidden at once, in the object that answered a moment ago without the table.
+        expect(isHiddenPlayer(sql, KEY)).toBe(true);
         const after = read();
         expect(after.totals).toEqual(today.totals);
         expect(after.shown.toLowerCase()).not.toContain("zelda");

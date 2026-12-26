@@ -215,6 +215,7 @@ export function withNightGoals(
     }
   const counted = points(goals);
   const names = spellingsOf(sql, [...counted.keys()]);
+  const hidden = hiddenSql(sql, "s.provider", "s.league_ref", "s.player_ref");
   for (const [personId, line] of counted) {
     const ref = refs.get(personId) ?? `night:${personId}`;
     refs.set(personId, ref);
@@ -227,7 +228,7 @@ export function withNightGoals(
             `SELECT s.sheet_number AS number FROM game_player_stats s LEFT JOIN player_league_links k
                ON k.provider = s.provider AND k.league_ref = s.league_ref AND k.player_ref = s.player_ref AND k.conflict IS NULL
              WHERE COALESCE(k.person_id, s.person_id) = ? AND s.sheet_number <> ''
-               AND NOT ${hiddenSql("s.provider", "s.league_ref", "s.player_ref")} ORDER BY s.fetched_at DESC LIMIT 1`,
+               AND NOT ${hidden} ORDER BY s.fetched_at DESC LIMIT 1`,
             personId,
           )
           .toArray()[0]?.number ?? "",

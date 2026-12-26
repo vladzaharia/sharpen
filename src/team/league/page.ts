@@ -42,7 +42,7 @@ function decidedRows(sql: Pick<SqlStorage, "exec">) {
       player: string | null;
     }>(
       `SELECT r.id, r.kind, r.field, r.detail, r.decision, r.decided_by, r.decided_at, t.name AS team, g.opponent, g.starts_at,
-         (SELECT CASE WHEN ${hiddenSql("p.provider", "p.league_ref", "p.player_ref")} THEN '${HIDDEN_PLAYER}' ELSE p.name END
+         (SELECT CASE WHEN ${hiddenSql(sql, "p.provider", "p.league_ref", "p.player_ref")} THEN '${HIDDEN_PLAYER}' ELSE p.name END
             FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
        FROM league_review r LEFT JOIN games g ON g.id = r.game_id LEFT JOIN teams t ON t.id = r.team_id
        WHERE r.decision IN ('apply','keep') AND r.decided_by IS NOT NULL AND r.kind IN (${HELD_KINDS.map(() => "?").join(",")})
@@ -213,7 +213,7 @@ export function leagueView(
       game_id: string | null;
     }>(
       `SELECT r.id, r.kind, r.team_id, r.field, r.detail, r.created_at, g.id AS game_id, g.opponent, g.starts_at, g.provider,
-         (SELECT CASE WHEN ${hiddenSql("p.provider", "p.league_ref", "p.player_ref")} THEN '${HIDDEN_PLAYER}' ELSE p.name END
+         (SELECT CASE WHEN ${hiddenSql(sql, "p.provider", "p.league_ref", "p.player_ref")} THEN '${HIDDEN_PLAYER}' ELSE p.name END
             FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
        FROM league_review r LEFT JOIN games g ON g.id = r.game_id
        WHERE ${heldWhere}

@@ -30,7 +30,7 @@ import { removable, removeManualPlayer } from "../src/team/manual-player";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
-import { expectLogs, outbound } from "./setup";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -499,9 +499,9 @@ describe("answering", () => {
     ).toEqual([{ player_ref: "11" }]);
     expect(
       await inServer((sql) =>
-        sql.exec("SELECT hidden FROM forgotten_league_players").toArray(),
+        sql.exec("SELECT player_ref FROM hidden_league_players").toArray(),
       ),
-    ).toEqual([{ hidden: 0 }]);
+    ).toEqual([]);
   });
 
   it("holds a blocked person's request, in either direction, while it looks sent", async () => {
