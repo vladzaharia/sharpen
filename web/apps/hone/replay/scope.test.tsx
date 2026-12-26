@@ -5,6 +5,7 @@ import type { MotionPoint } from "../../../../src/team/coaching/replay-motion";
 import {
   printKey,
   printLabel,
+  printNumber,
 } from "../../../../src/team/coaching/replay-print";
 import type { Film } from "../../../../src/team/film-types";
 import { nextMoment, reviewEvents } from "./event-filter";
@@ -208,6 +209,56 @@ function chart(
 }
 
 describe("Comparing jerseys in Player view", () => {
+  const empty = (
+    catalog: Map<number, number[]>,
+    extra: { hint?: number; shirt?: number; points?: [] } = {},
+  ) =>
+    renderToStaticMarkup(
+      <IceMap
+        findPuck={async () => null}
+        showPuck={false}
+        paths={[]}
+        log={both}
+        seconds={10}
+        catalog={catalog}
+        loading={false}
+        mode="trail"
+        now={0}
+        seek={vi.fn()}
+        pick={vi.fn()}
+        choose={vi.fn()}
+        {...extra}
+      />,
+    );
+  const buttons = (map: string) => map.match(/<button/g)?.length ?? 0;
+
+  it("says a film without positions has none yet, with nothing to press", () => {
+    const map = empty(new Map(), { hint: 19 });
+    expect(map).toContain("<p>No positions yet</p>");
+    expect(buttons(map)).toBe(0);
+  });
+
+  it("says nobody is picked and offers the pick", () => {
+    const map = empty(new Map([[purple, [2]]]), { hint: printNumber(purple) });
+    expect(map).toContain("<p>No jersey picked</p>");
+    expect(map).toContain(printLabel(purple));
+    expect(map).toContain("Pick a jersey");
+    expect(buttons(map)).toBe(2);
+  });
+
+  it("names the number that has no positions and offers one way on", () => {
+    const map = empty(new Map([[purple, [2]]]), { hint: 19 });
+    expect(map).toContain("<p>No positions for #19</p>");
+    expect(buttons(map)).toBe(1);
+    expect(map).not.toMatch(/Choose jersey|Follow/);
+  });
+
+  it("says the same on the ice for a picked jersey with none", () => {
+    const map = empty(new Map([[purple, [2]]]), { shirt: purple, points: [] });
+    expect(map).toContain('class="hone-rink__sheet"');
+    expect(map).toContain(`<p>No positions for #${printNumber(purple)}</p>`);
+  });
+
   it.each([purple, otherKit])(
     "keeps personal events off the map of shirt %i",
     (key) => {
@@ -217,7 +268,7 @@ describe("Comparing jerseys in Player view", () => {
       expect(lanes).not.toContain('data-mark="player"');
       expect(lanes.match(/data-mark="cue"/g)).toHaveLength(1);
       expect(lanes).toContain('data-mark="ours"');
-      expect(map).toContain(`Choose jersey, now ${printLabel(key)}`);
+      expect(map).toContain(`Pick a jersey, now ${printLabel(key)}`);
       expect(map).not.toContain("Video estimates");
       expect(main).toContain("My reception");
       expect(events).toContain("Puck, 2");
@@ -229,7 +280,7 @@ describe("Comparing jerseys in Player view", () => {
     for (const selected of [undefined, blue]) {
       const { map, main } = player(selected);
       expect(main).toContain("Video estimates · #19 · Blue");
-      expect(map).toContain("Choose jersey, now #19 · Blue");
+      expect(map).toContain("Pick a jersey, now #19 · Blue");
     }
     const view = mapReview(both, seen, blue, false);
     const lanes = chart(view.log, view.points ?? [], blue, 2);

@@ -1,7 +1,7 @@
 import { ChevronRight, LocateFixed, Minus, Plus, X } from "lucide-react";
 import { Options, Switch } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
-import { PUCK_UNSEEN } from "../../../../src/copy";
+import { PICK_JERSEY, PUCK_UNSEEN } from "../../../../src/copy";
 import { stamp } from "./clock";
 import { controlLabels } from "./game-log";
 import { speedNames } from "./keys";
@@ -183,9 +183,9 @@ export function Follow({ desk }: { desk: Desk }) {
           // The choices belong to one paused picture.
           key={desk.state.seconds}
           ref={desk.picker}
-          aria-label="Follow a jersey"
+          aria-label={PICK_JERSEY}
           title="Estimated jersey numbers and colors"
-          empty={choices.length ? "Pick a jersey" : "No jersey seen"}
+          empty={choices.length ? PICK_JERSEY : "No jersey seen"}
           value=""
           disabled={net?.netOnly || !choices.length}
           options={choices}
@@ -208,7 +208,7 @@ export function Follow({ desk }: { desk: Desk }) {
             desk.preparePick();
           }}
         >
-          Pick a jersey
+          {PICK_JERSEY}
           <ChevronRight aria-hidden />
         </button>
       )}

@@ -822,12 +822,6 @@
     pointer-events: none;
     outline-offset: -4px;
   }
-  @media (max-width: 68.74em) {
-    .hone-room__block-body:is(.hone-room:has(.hone-angles:not([hidden])) > *)
-      > :not(.hone-knobs) {
-      opacity: 0;
-    }
-  }
   .hone-room__panel--moment {
     display: grid;
     gap: 12px;
