@@ -650,3 +650,22 @@
     scale: 0.96;
   }
 }
+
+/* What can be pressed answers the pointer and the finger. */
+@layer screens {
+  .grind-labels-page__rows button {
+    border-radius: var(--radius);
+  }
+  .grind-labels-page__rows button:focus-visible {
+    outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    .grind-labels-page__papers > button:hover b {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+  }
+  .grind-labels-page__papers > button:active {
+    opacity: 0.7;
+  }
+}
