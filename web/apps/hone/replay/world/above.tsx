@@ -18,7 +18,7 @@ import type {
   XY,
 } from "../../../../../src/team/coaching/record/form";
 import type { Camera as Lens } from "../lens";
-import { filmView, ofRink, project } from "./camera";
+import { filmView, ofRink, onIce, project } from "./camera";
 import { crease, Spots } from "./markings";
 import { fingers, step } from "./move";
 import { netOf, reached } from "./reached";
@@ -309,6 +309,8 @@ function Tags({
 }
 
 export type AboveProps = ViewProps & {
+  /** A phone held upright. Read from the window where it is not said. */
+  upright?: boolean;
   /** The reader's own side: speed tags are kept to it. */
   ours?: "a" | "b" | null;
   /** The reader's own path: his speed is in teal. */
@@ -481,12 +483,19 @@ export function Above(props: AboveProps) {
   const holding = useRef(false);
   const [, setLetGo] = useState(0);
   const had = followed.current;
+  // An upright phone rests near: the whole rink is too small on it.
+  const upright =
+    props.upright ??
+    (typeof window !== "undefined" &&
+      window.innerWidth < 700 &&
+      window.innerHeight > window.innerWidth);
   // Who has to be in the picture: whoever a line goes to, and whoever the film
   // shows of those playing. Without the film's own camera, everybody playing.
   const lens = props.lens?.();
   const film = lens ? filmView(head, lens, FILM) : null;
+  const sent = new Set(found.lanes.map((lane) => lane.to));
   const must = new Set([
-    ...found.lanes.map((lane) => lane.to),
+    ...sent,
     ...skating(found.skaters)
       .filter((one) => {
         if (!film) return true;
@@ -499,7 +508,7 @@ export function Above(props: AboveProps) {
       })
       .map((one) => one.id),
   ]);
-  const key = `${w} ${h} ${safe.x} ${safe.y} ${[...must]}`;
+  const key = `${w} ${h} ${safe.x} ${safe.y} ${upright} ${[...must]}`;
   if (
     !had ||
     (!holding.current &&
@@ -599,6 +608,9 @@ export function Above(props: AboveProps) {
           y: hold(part.y, him.y, Math.max(0, h / reach / 2 - 6)),
         };
       };
+      // An upright phone cannot hold everybody: there the lines alone may
+      // ask for the whole rink.
+      const needed = upright ? asked.filter((one) => sent.has(one.id)) : asked;
       /** Whether this view holds all who must be there, and every line from
        * one end to the other. */
       const holds = (part: Part) => {
@@ -608,7 +620,7 @@ export function Above(props: AboveProps) {
         const y = centre(part.y, ppf, h, width, under.y);
         const spots = apart(found.skaters, sizeAt(ppf) / ppf);
         return (
-          asked.every((one) =>
+          needed.every((one) =>
             clearly(worn(x, y, ppf, spots.get(one.id) ?? [one.x, one.y])),
           ) &&
           found.lanes.every((lane) =>
@@ -627,6 +639,49 @@ export function Above(props: AboveProps) {
           )
         );
       };
+      /** The same view, gone to where as many as fit are in it: the lines
+       * first, then the film's skaters, then everybody playing, then as near
+       * as can be to `from`. */
+      const fitted = (part: Part, [fx, fy]: XY): Part => {
+        const ppf = closeness(part);
+        const under = measured ? safe : { x: 0, y: 0 };
+        const spots = apart(found.skaters, sizeAt(ppf) / ppf);
+        const bx = centre(fx, ppf, w, length, under.x);
+        const by = centre(fy, ppf, h, width, under.y);
+        const playing = found.skaters.filter((o) => o.look.kind !== "official");
+        let best = part;
+        let most: number[] = [];
+        for (let dx = -100; dx <= 100; dx += 2)
+          for (let dy = -40; dy <= 40; dy += 2) {
+            const next = kept({ ...part, x: bx + dx, y: by + dy });
+            const x = centre(next.x, ppf, w, length, under.x);
+            const y = centre(next.y, ppf, h, width, under.y);
+            const inside = (all: Skater[]) =>
+              all.filter((one) =>
+                clearly(worn(x, y, ppf, spots.get(one.id) ?? [one.x, one.y])),
+              ).length;
+            const score = [
+              Number(!found.lanes.length || holds(next)),
+              inside(asked),
+              inside(playing),
+              -Math.hypot(x - bx, y - by),
+            ];
+            const first = score.findIndex((n, i) => n !== most[i]);
+            if (
+              first >= 0 &&
+              (score[first] ?? 0) > (most[first] ?? -Infinity)
+            ) {
+              best = next;
+              most = score;
+            }
+          }
+        return best;
+      };
+      if (upright) {
+        // At rest it looks where the film does.
+        const on = film && !measured ? onIce(film, head.rink) : undefined;
+        aim = fitted(aim, on ? [on[0], width - on[1]] : [aim.x, aim.y]);
+      }
       const lost = !holds(kept(aim));
       const step = had ? Math.abs(now - had.now) : 0;
       const going = !!had && playing && step < 2;
