@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import list from "../../../../src/team/coaching/record/stats.json";
+import list from "../../../src/team/coaching/record/stats.json";
 import { pickSix, readFigures, type Shown } from "./figures";
 
 // As the server answers: each row with its name and unit.

@@ -11,6 +11,7 @@ import { flushSync } from "react-dom";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { filmClock } from "../../../../src/team/film-facts";
+import tileStyles from "../../../parts/season/figures.css?url";
 import { PageBack } from "../../../shell/back";
 import { Task } from "../../../shell/side";
 import { useTop } from "../../../shell/stage";
@@ -90,6 +91,7 @@ const sheets = [
   standStyles,
   roomStyles,
   figuresStyles,
+  tileStyles,
   glassStyles,
   keysStyles,
   gameLineStyles,

@@ -70,6 +70,7 @@ export function SeasonGames<V extends string>({
   art,
   empty,
   lead,
+  under,
   children,
 }: {
   segment: Segment;
@@ -103,6 +104,8 @@ export function SeasonGames<V extends string>({
   empty?: ReactNode;
   /** What leads the games to come, on the field under the views. */
   lead?: ReactNode;
+  /** Between the record and the results. */
+  under?: ReactNode;
   children?: ReactNode;
 }) {
   const Drawn = PICTURE[segment];
@@ -166,6 +169,7 @@ export function SeasonGames<V extends string>({
             </div>
           )}
         </div>
+        {results && !lost && under}
         {results &&
           (shown
             ? shown.games.length > 0 && (

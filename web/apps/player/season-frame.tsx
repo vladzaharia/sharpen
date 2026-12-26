@@ -56,6 +56,7 @@ export function SeasonFrame({
   action,
   beside,
   under,
+  after,
   waits,
   of,
   children,
@@ -80,6 +81,8 @@ export function SeasonFrame({
   action?: ReactNode;
   /** Beside the page from 1100 px, under it below. */
   beside?: ReactNode;
+  /** Right under the page, ahead of what stands beside it. */
+  after?: ReactNode;
   /** Under the page at every width. */
   under?: ReactNode;
   /** It is on its way: the pane keeps its place. */
@@ -133,6 +136,7 @@ export function SeasonFrame({
         >
           {children}
         </div>
+        {after}
         {beside && !pane && <div className="stride-season__rest">{beside}</div>}
         {under && <div className="stride-season__rest">{under}</div>}
       </div>

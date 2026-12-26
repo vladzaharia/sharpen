@@ -17,6 +17,7 @@ import {
   TurnButton,
   useTurn,
 } from "../../parts/season/card";
+import { FilmSeason } from "../../parts/season/film";
 import { bestAt, figureOf } from "../../parts/season/log";
 import { type Look, lookOf } from "../../parts/season/look";
 import { SeasonNone } from "../../parts/season/season-none";
@@ -125,6 +126,8 @@ function Ready({
     inTeam || teams.length === 1 ? team?.id : (season.team ?? undefined);
   const older = inTeam ? undefined : season.season;
   const goals = useSeasonGoals(inGoals ? undefined : goalsOf, older);
+  // Of one team, never of all of them together.
+  const filmed = teams.find(({ id }) => id === goalsOf)?.hone === "plus";
   const mates = useMates(inTeam ? team.id : undefined);
   const look = lookOf(team, true);
   const { line, games } = season;
@@ -217,6 +220,20 @@ function Ready({
         )}
         beside={inTeam || none ? undefined : beside}
         under={none && !inTeam ? beside : undefined}
+        after={
+          !inTeam &&
+          filmed &&
+          goalsOf && (
+            <FilmSeason
+              key={`${goalsOf}/${older}`}
+              app="player"
+              about="player"
+              guild={guild}
+              team={goalsOf}
+              season={older}
+            />
+          )
+        }
         line={
           inTeam ||
           (fresh && (!person.personId || !line)) ||

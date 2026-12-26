@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Button } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { SEASON } from "../../../../src/copy";
+import { FilmSeason } from "../../../parts/season/film";
 import { NextPane, SeasonGames, seasonBare } from "../../../parts/season/games";
 import { SeasonLinksProvider } from "../../../parts/season/links";
 import { lookOf } from "../../../parts/season/look";
@@ -157,6 +158,22 @@ export default function Season({ team, guild }: ViewProps) {
         team={team.name}
         colors={team.jerseyColors?.home}
         bare={bare}
+        under={
+          // Captains and Alternates with Hone+, of one season.
+          team.hone === "plus" &&
+          !naming &&
+          !missing &&
+          chosen !== ALL_SEASONS && (
+            <FilmSeason
+              key={`${team.id}/${season}`}
+              app="gameday"
+              about="team"
+              guild={guild}
+              team={team.id}
+              season={season}
+            />
+          )
+        }
         nothing={past && !leaders ? ["No games", "that season"] : undefined}
         empty={
           past ? (
