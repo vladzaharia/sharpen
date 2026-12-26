@@ -107,12 +107,12 @@ class Rates(unittest.TestCase):
         p = Pace(10_000, 10, 960, clock, ranked=960)
         p.start(None)
         p.searched(480)
-        clock.now = 9_761
+        clock.now = 9_711
         looks = p.looks(iter(film(1)), TICK, (5, 3.75))
         next(looks)
         self.assertIsNone(next(looks, None))
         self.assertTrue(p.cut)
-        self.assertEqual(p.clips(40), 11)
+        self.assertEqual(p.clips(40), 13)
         # It slows the search too: without the ranking the film would fit at 5.
         for ranked, rate in ((0, 5), (960, 3.75)):
             with self.subTest(ranked=ranked):
@@ -124,7 +124,7 @@ class Rates(unittest.TestCase):
         wave = screening._PARALLEL * 4 * screen._SECONDS
         self.assertEqual(rules._WAVE_FILM, wave)
         # 28, 45 and 75 minutes: 18, 29 and 47 waves.
-        for minutes, seconds in ((28, 540), (45, 870), (75, 1410)):
+        for minutes, seconds in ((28, 720), (45, 1160), (75, 1880)):
             with self.subTest(minutes=minutes):
                 self.assertEqual(ranking(minutes * 60), seconds)
         # Ten waves leave room for five looks a second; 600 s for them would not.

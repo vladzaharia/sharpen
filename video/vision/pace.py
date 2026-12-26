@@ -16,14 +16,15 @@ STEPS_US = tuple(round(1_000_000 / rate) for rate in RATES)  # From one look to 
 _FILL = 2 * RATES[-1]
 CLIP_SECONDS = 9.0  # One clip rendered: 7.4 on two processors, and room.
 _READ_SECONDS = 12.0  # One clip read, one after another. A guess: `times` tells it.
-FEWEST_CLIPS = 12  # The search ends while this many can still be rendered.
+FEWEST_CLIPS = 12  # The search ends while this many could still be rendered.
 # The rest of the search beside the looks, as a share of them, until a film minute is timed.
 _BESIDE = 0.65
 _MINUTES = 10  # The last film minutes tell the speed.
 # Ranking, as processor/screening.py does it: three calls of four windows of 8 s go at once.
 _WAVE_FILM = 3 * 4 * 8
-# One wave. None is ranked before the search ends, so there is none to measure.
-_WAVE = 30
+# One wave. None is ranked before the search ends, so there is none to measure. With 40,
+# waves of 45 s on average still leave every job its result, with 30 they do not.
+_WAVE = 40
 # Seconds a film minute that the recording beside it costs the search: on two processors,
 # on more.
 _RECORDING_TWO, _RECORDING_MORE = 101, 40
@@ -63,7 +64,7 @@ class Pace:
     ) -> None:
         self.clock, self.film, self.rate = clock, film, RATES[0]
         self.render_by = export_by + overtime
-        self.full = export_by - clips * CLIP_SECONDS  # Later than this costs clips.
+        self.full = export_by - clips * CLIP_SECONDS  # Later than this, the search slows down.
         self.last = last(export_by, clips)
         self.ranked, self.done = ranked, 0.0  # `done`: film seconds searched.
         self.seen = self.cut = False  # Some film was looked at; some was left out.

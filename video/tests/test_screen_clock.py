@@ -223,7 +223,7 @@ class ScreenClockTests(TestCase):
             self.searched_beside(order, "awaited")
         # Off the window: delivery, the record, a pair, the room the last wave needs, 12
         # clips of 9 s and the 18 waves of 28 minutes.
-        after = 150 + 120 + 195 + 330 + 12 * 9 + 18 * 30
+        after = 150 + 120 + 195 + 330 + 12 * 9 + 18 * 40
         until.assert_any_call(ORIGIN + 10800 - after)
 
     def test_the_clips_can_use_the_room_of_the_last_wave(self) -> None:
@@ -246,7 +246,7 @@ class ScreenClockTests(TestCase):
         self.assertEqual(seen, ["timed", "started", True, True])
 
     def test_a_recording_that_would_cost_clips_is_awaited_after_the_ranking(self) -> None:
-        # 40 clips and four waves need 480 s; the window leaves the search 450 s.
+        # 40 clips and four waves need 520 s; the window leaves the search 450 s.
         order = {**screened("own", 40, seconds=304), "windowSeconds": 600}
         seen, end = self.searched_beside(order, "ranked")
         self.assertEqual(seen, ["timed", "started", True, True])
