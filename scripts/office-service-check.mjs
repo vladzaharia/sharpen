@@ -371,7 +371,7 @@ async function checkStock({
   );
   await page.goto(`${origin}/requests?guild=${north}`);
   await page.getByText("Latest 200 requests").waitFor();
-  const search = by("searchbox", "Search requests");
+  const search = by("searchbox", "Find a request");
   await search.fill("Player 153");
   await page
     .getByRole("button", { name: /^Actions for / })
@@ -432,7 +432,7 @@ async function checkLabels(page, origin, by, button) {
   await page.getByText("101 of 101").waitFor();
   await by("link", "Previous").tap();
   await by("link", `Unassigned, ${inventory[0].code}`).waitFor();
-  const search = by("searchbox", "Search labels");
+  const search = by("searchbox", "Find a label");
   await search.fill("no such code");
   await page.getByText("No labels match", { exact: true }).waitFor();
   await button("Clear filters").tap();

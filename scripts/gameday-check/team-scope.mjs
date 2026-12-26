@@ -202,7 +202,7 @@ export async function run(h, size) {
     await days(page)
       .getByRole("heading", { level: 2, name: /Wolves/ })
       .waitFor();
-    await failurePanel.getByText("Couldn’t load events.").waitFor();
+    await failurePanel.getByText("Couldn’t load events").waitFor();
     await noOverflow(t, "events unavailable");
     await shot(t, "scope-events-unavailable");
     failure = "";

@@ -535,7 +535,7 @@ async function practice(t, traffic) {
   await drillRow(page, "Three-point handles").waitFor();
   await button(page, "Clear").click();
   await heading(page, "36 drills");
-  await page.getByLabel("Search drills").fill("Staggered entry");
+  await page.getByLabel("Find a drill").fill("Staggered entry");
   await drillRow(page, "Staggered entry").click();
   await heading(page, "Staggered entry");
   await radio(page, "Solo").click();
@@ -1567,7 +1567,7 @@ async function trainingLinks(t, traffic, options) {
   const sessions = page.url();
   await radio(page, "Drills").click();
   const search = page.getByRole("searchbox", {
-    name: "Search drills",
+    name: "Find a drill",
     exact: true,
   });
   await search.fill("Staggered entry");
@@ -1716,7 +1716,7 @@ async function checkHealth(platform, staff) {
     await page.goto(staff ? url() : playerUrl(origin));
     await visitHone(page, "OnIce Training");
     await radio(page, "Drills").click();
-    await page.getByLabel("Search drills").fill("Staggered entry");
+    await page.getByLabel("Find a drill").fill("Staggered entry");
     await drillRow(page, "Staggered entry").click();
     assert.equal(await button(page, "Send to Apple Watch").count(), 0);
     if (staff) {
@@ -1875,7 +1875,7 @@ async function checkWatch(staff) {
       });
       await visitHone(page, "OnIce Training");
       await radio(page, "Drills").click();
-      await page.getByLabel("Search drills").fill("Staggered entry");
+      await page.getByLabel("Find a drill").fill("Staggered entry");
       await drillRow(page, "Staggered entry").click();
       await button(page, "Time drill").waitFor();
       assert.equal(await send.count(), 0);
@@ -1988,7 +1988,7 @@ async function checkWatch(staff) {
     }
     await visitHone(page, "OnIce Training");
     await radio(page, "Drills").click();
-    await page.getByLabel("Search drills").fill("Staggered entry");
+    await page.getByLabel("Find a drill").fill("Staggered entry");
     await drillRow(page, "Staggered entry").click();
     await send.waitFor();
     await context.clock.fastForward("00:06");
@@ -2111,7 +2111,7 @@ async function teamPractice(t, traffic) {
   await heading(page, "Give and go");
   await button(page, "Back").click();
   await radio(page, "Drills").click();
-  await page.getByLabel("Search drills").fill("Staggered entry");
+  await page.getByLabel("Find a drill").fill("Staggered entry");
   await drillRow(page, "Staggered entry").click();
   await button(page, "Save").click();
   await button(page, "Saved").waitFor();

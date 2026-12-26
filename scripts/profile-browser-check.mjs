@@ -2466,7 +2466,7 @@ try {
         await page.goto(suspensions("p1"));
         await page.getByText("No suspensions", { exact: true }).waitFor();
         await page
-          .getByRole("button", { name: "Suspend", exact: true })
+          .getByRole("button", { name: "Add suspension", exact: true })
           .waitFor();
         // The pane says she sits out while games are owed, with the change to decide.
         await page.goto(suspensions("p4"));
@@ -2703,7 +2703,7 @@ try {
         await page.getByRole("button", { name: action, exact: true }).waitFor();
       await page.getByRole("button", { name: "Clear selection" }).click();
       const playerSearch = page.getByRole("searchbox", {
-        name: "Search people",
+        name: "Find a person",
       });
       // Beside the list, the add form is not left without asking about what was typed.
       if (device === "desktop") {
@@ -4118,7 +4118,7 @@ try {
       await extraEditor.waitFor({ state: "hidden" });
       await status("Assigned");
       const labelSearch = page.getByRole("searchbox", {
-        name: "Search labels",
+        name: "Find a label",
       });
       await labelSearch.fill("Alex");
       await page.waitForURL(

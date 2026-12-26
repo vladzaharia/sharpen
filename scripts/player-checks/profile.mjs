@@ -536,7 +536,7 @@ export default async function ({ browser, origin, output }) {
   assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
   // My profile is a page of its own and stands in no list of Settings.
   await task(page, "Settings")
-    .getByRole("link", { name: "Report abuse" })
+    .getByRole("link", { name: "Report a person or content" })
     .waitFor();
   await task(page, "Settings")
     .getByRole("link", { name: /^Blocked people/ })

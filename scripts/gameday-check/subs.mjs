@@ -292,7 +292,7 @@ export async function run(h, size) {
     const { x, width } = await add.boundingBox();
     assert.ok(x >= 0 && x + width <= t.page.viewportSize().width);
     const title = t.page.getByRole("heading", {
-      name: "Sub list",
+      name: "Subs",
       exact: true,
     });
     // The poster's slanted letters start a hair off the title's own edge.
@@ -435,7 +435,7 @@ export async function run(h, size) {
     await reader.page
       .getByRole("button", { name: /^Add Nils as/ })
       .waitFor({ state: "detached" });
-    await task(reader, "Sub list").waitFor();
+    await task(reader, "Subs").waitFor();
     const closed = new URL(reader.page.url());
     assert.equal(closed.searchParams.has("person"), false);
     assert.equal(closed.searchParams.has("detail"), false);
@@ -577,7 +577,7 @@ export async function run(h, size) {
           requestAnimationFrame(() => requestAnimationFrame(done)),
         ),
     );
-    assert.equal(await t.page.getByText("Couldn’t load subs.").count(), 0);
+    assert.equal(await t.page.getByText("Couldn’t load subs").count(), 0);
     assert.deepEqual(await names(t, /Goalies/), ["Cole", "Remy", "Ines"]);
     await t.context.close();
   }

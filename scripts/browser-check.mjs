@@ -1036,7 +1036,7 @@ try {
     await screenshot("session-complete");
     await dismissSession();
     await screenshot("sessions");
-    await chip("Coming up");
+    await chip("Upcoming");
     await openSession(
       sessionRows.filter({ hasText: "Sunday team game" }),
       "Sunday team game",

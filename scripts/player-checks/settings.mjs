@@ -171,7 +171,7 @@ async function checkSections(page, payload) {
     /^Duties/,
     /^Credits/,
     /^Blocked people/,
-    "Report abuse",
+    "Report a person or content",
     "Account",
   ])
     await rows.getByRole("link", { name }).waitFor();

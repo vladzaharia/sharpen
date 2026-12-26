@@ -48,7 +48,7 @@ export async function checkGameDates({
     await page.getByRole("combobox", { name, exact: true }).click();
     await page.getByRole("option", { name: option }).click();
   };
-  const upcoming = page.getByRole("radio", { name: "Coming up" });
+  const upcoming = page.getByRole("radio", { name: "Upcoming" });
   const past = page.getByRole("radio", { name: "Played" });
   const rows = page.locator(".office-games__list tbody tr");
   // The page's head says how many games the chosen view holds.

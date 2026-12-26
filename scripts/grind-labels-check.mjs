@@ -177,7 +177,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       await page.getByRole("link", { name: new RegExp(codes[2]) }).count(),
       0,
     );
-    const find = by("searchbox", "Search labels");
+    const find = by("searchbox", "Find a label");
     await find.fill("Sam");
     await page.getByRole("button", { name: /^Assigned/ }).click();
     await page.waitForURL(

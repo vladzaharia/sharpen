@@ -591,7 +591,7 @@ export async function run(h, size) {
       return route.fulfill({ status: 500, json: { error: "No." } });
     });
     await p.goto(`${url("/team/events")}&event=lately`);
-    await p.getByText("Couldn’t load events.").first().waitFor();
+    await p.getByText("Couldn’t load events").first().waitFor();
     assert.ok(failed > 0, "the past read was not refused");
     assert.equal(await p.getByText("Event not found").count(), 0);
     await shot(page, "event-read-failed");

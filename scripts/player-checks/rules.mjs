@@ -201,7 +201,7 @@ export default async function ({ browser, origin, output }) {
   });
   await failed.page
     .getByRole("alert")
-    .getByText("Couldn’t load the rulebook.")
+    .getByText("Couldn’t load the rulebook")
     .waitFor();
   await failed.page.screenshot({
     path: `${output}/rules-failure-390.png`,

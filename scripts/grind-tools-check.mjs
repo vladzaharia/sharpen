@@ -349,7 +349,7 @@ export async function checkGrindTools(browser, origin, fixture) {
       state: "hidden",
     });
     await page.getByRole("button", { name: /^All/ }).click();
-    await by("searchbox", "Search sessions").fill("Missing");
+    await by("searchbox", "Find a session").fill("Missing");
     await by("button", "Clear search").click();
     await upcoming
       .getByRole("button", { name: /Called off/ })

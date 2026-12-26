@@ -267,7 +267,7 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   const stock = structuredClone(dashboard.hollows);
   await page.reload();
 
-  const search = by("searchbox", "Search requests");
+  const search = by("searchbox", "Find a request");
   const actions = page.getByRole("button", { name: /^Actions for / });
   const actionsFor = (request) =>
     page.getByRole("button", {

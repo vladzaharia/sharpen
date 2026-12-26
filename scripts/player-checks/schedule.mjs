@@ -371,7 +371,7 @@ async function agenda(browser, origin, output, width) {
     "South Sound",
     "North Sound",
   ]);
-  const search = dialog.getByLabel("Search rinks");
+  const search = dialog.getByLabel("Find a rink");
   assert.equal(
     await search.evaluate((el) => el === document.activeElement),
     false,

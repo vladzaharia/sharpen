@@ -841,7 +841,7 @@ async function checkPeopleDecisions(browser, origin, output) {
     await page.goto(`${path}&team=gone`);
     await button(list, "Player 100").waitFor();
     await page.waitForURL((url) => !url.searchParams.has("team"));
-    const search = page.getByRole("searchbox", { name: "Search people" });
+    const search = page.getByRole("searchbox", { name: "Find a person" });
     await screenshot("decide-many");
     assert.equal(await rows_.count(), 100);
     await button(page, "Load more").click();
