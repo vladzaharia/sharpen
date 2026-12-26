@@ -3,9 +3,12 @@
   <a class="btn jump" href="#main">Skip to content</a>
   <header class="h-bar"><div class="h-bar__in">
     <a class="h-logo" href="/"><s-mark name="sharpen" opening=""/>Sharpen</a>
-    <a class="h-bar__link only-wide" href="/docs/hone+">Guide</a>
+    <s-places/>
+    <a class="h-bar__link h-bar__place" href="/docs/hone+">Hone+ guide</a>
     <a class="btn btn--main" href="#start">Get started</a>
-  </div></header>
+    <s-more/></div>
+    <nav class="menu h-menu" id="h-menu" popover aria-label="Menu"><s-placerows/><a class="menu__row h-menu__place" href="/docs/hone+">Hone+ guide</a></nav>
+  </header>
   <main id="main" tabindex="-1">
     <section class="p-hero" data-paint="accent" aria-labelledby="hero-h">
       <div class="p-hero__head">
@@ -116,6 +119,6 @@
       <div class="btns"><a class="btn btn--big p-black" href="/go">Open Sharpen</a><a class="btn btn--big p-plain" href="/docs/hone+">Read the guide</a></div>
     </section>
   </main>
-  <footer class="h-foot"><a href="/docs">Guides</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">Support</a><a href="#top">Back to top<s-icon name="arrow-up"/></a></footer>
+  <s-foot/>
 </div>
 </body>
