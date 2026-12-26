@@ -3060,12 +3060,12 @@ try {
       const addDialog = task("Add player");
       await addDialog.waitFor();
       await screenshot("players-add");
-      assert.equal(
-        await addDialog
-          .getByRole("button", { name: "Add player", exact: true })
-          .isDisabled(),
-        true,
-      );
+      // With no team chosen the button says what is missing.
+      await addDialog
+        .getByRole("button", { name: "Add player", exact: true })
+        .click();
+      await addDialog.getByText("Required.", { exact: true }).waitFor();
+      await screenshot("players-add-missing");
       await addDialog.getByRole("combobox", { name: "Team" }).click();
       await page.getByRole("option", { name: "Blue Team" }).click();
       await written(() =>
