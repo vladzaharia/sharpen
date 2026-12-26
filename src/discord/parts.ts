@@ -17,6 +17,7 @@ import {
   JOIN_ACCEPT,
   JOIN_DECLINE,
   JOIN_TAKE_BACK,
+  REVIEWS,
   WORKOUT_LOG,
 } from "../copy";
 import {
@@ -184,7 +185,7 @@ export const ACTIONS = {
   calendar: ["Calendar", "plain"],
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
-  myreview: ["My review", "plain"],
+  myreview: [REVIEWS, "plain"],
   notme: ["That's not me", "plain"],
   practiceit: ["Practice it", "main"],
   mismatch: ["Remove it", "danger"],

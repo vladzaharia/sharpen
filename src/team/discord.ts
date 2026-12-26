@@ -497,7 +497,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
             }),
           ]),
         ],
-        ways: four(context, "next"),
+        ways: four(context),
       }),
     );
   },

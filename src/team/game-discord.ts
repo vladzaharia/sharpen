@@ -412,7 +412,7 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
         ? webUrl(gameRinkPath(game.id), guildId)
         : undefined,
       rows,
-      ways: four(context, "next"),
+      ways: four(context),
       noted: !dropped,
     },
   );

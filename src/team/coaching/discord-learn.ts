@@ -54,7 +54,7 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
           ? "No goalie footage reviewed"
           : "No observations yet"
         : "",
-      `**${NEXT_STEP}** ${line}`,
+      line ? `**${NEXT_STEP}** ${line}` : "",
       step.cue,
       step.question,
       `**${x.title}**, ${counted(x.minutes, "minute")}, ${x.players}${done(drill.done)}`,

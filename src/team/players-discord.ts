@@ -394,7 +394,7 @@ function claim(context: TeamContext, target: string): Reply | Picked {
             body: [
               text(`${textEmoji(asked.mark)} **${asked.say}**\n${asked.note}`),
             ],
-            ways: four(context, "next"),
+            ways: four(context),
           }),
           i,
         ) as Reply;
