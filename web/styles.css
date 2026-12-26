@@ -1266,22 +1266,6 @@
 
 /* admin: hollows, requests, settings, people, teams, labels */
 @layer features {
-  .disclosure > summary {
-    display: flex;
-    min-inline-size: 0;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    list-style: none;
-    cursor: pointer;
-  }
-  .disclosure > summary::-webkit-details-marker {
-    display: none;
-  }
-  .disclosure.panel[open] > summary {
-    border-block-end: 1px solid var(--line);
-  }
   .modal--confirm .record {
     border: 0;
     padding-block: 0;
