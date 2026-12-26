@@ -10,18 +10,10 @@ import { Sign } from "./sign";
 
 const meanings = Object.keys(MEANINGS) as Meaning[];
 
-/** The meanings that may wear one icon, because no menu holds both. */
-const SHARED = ["audit past", "calendar sessions", "subs walkIn"];
-
 describe("signs", () => {
-  it("gives each meaning its own icon, but for the named pairs", () => {
-    const shared = meanings.flatMap((one, at) =>
-      meanings
-        .slice(at + 1)
-        .filter((other) => MEANINGS[other] === MEANINGS[one])
-        .map((other) => [one, other].sort().join(" ")),
-    );
-    expect(shared.sort()).toEqual(SHARED);
+  it("gives each meaning its own icon", () => {
+    const icons = meanings.map((meaning) => MEANINGS[meaning]);
+    expect(icons).toEqual([...new Set(icons)]);
   });
 
   it("never shows the same sign twice in one menu", () => {

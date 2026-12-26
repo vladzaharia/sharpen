@@ -29,6 +29,8 @@ export type RallySnapshot = {
     when: string;
     /** It has an opponent, so a crest. */
     opponent: boolean;
+    /** It wears the cone. */
+    practice: boolean;
     lineup: boolean;
     openGoal: boolean;
     roll?: { here: number; total: number };
@@ -87,7 +89,9 @@ export function rallyPlaces(
       link(`/apps/gameday/${encodeURIComponent(game.id)}`, { tab });
     add(
       "games",
-      game.opponent ? `crest:${game.id}` : signFor("games"),
+      game.opponent
+        ? `crest:${game.id}`
+        : signFor(game.practice ? "practice" : "games"),
       game.name,
       page("game"),
       "game rink time",
@@ -111,7 +115,7 @@ export function rallyPlaces(
       "attendance here",
       game.roll && `${game.roll.here} of ${game.roll.total}`,
     );
-    add("games", signFor("result"), "Wrap-up", page("after"), "score result");
+    add("games", signFor("wrapUp"), "Wrap-up", page("after"), "score result");
   }
   add(
     "games",
@@ -124,7 +128,7 @@ export function rallyPlaces(
   if (!now.team) return entries;
   add(
     "games",
-    signFor("numbers"),
+    signFor("mySeason"),
     SEASON,
     link(view("season")),
     "results leaders record standings",

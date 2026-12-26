@@ -4,7 +4,7 @@ import {
   Disc3,
   Hourglass,
   Info,
-  Layers,
+  IceSkate,
   MapPin,
   PartyPopper,
   Ticket,
@@ -171,7 +171,7 @@ type Slot = {
 
 export const sharpeningLook = (slot: Slot, now: number): DayLook => ({
   name: "Sharpening",
-  sign: <Layers aria-hidden />,
+  sign: <IceSkate aria-hidden />,
   paint: slot.startsAt < now ? "steel" : "accent",
   states: [{ sign: <Check aria-hidden />, text: `Slot ${slot.slot}` }],
   place: slot.hollow,
@@ -193,7 +193,7 @@ export function SharpeningDay({
     <Opened
       lede={dayWord(slot.startsAt, now, timeZone)}
       lines={[clock(slot.startsAt, timeZone)]}
-      place={[{ icon: Layers, text: slot.hollow }]}
+      place={[{ icon: IceSkate, text: slot.hollow }]}
       facts={[
         { icon: Ticket, text: `Slot ${slot.slot}` },
         ...(slot.description ? [{ icon: Info, text: slot.description }] : []),

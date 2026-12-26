@@ -11,7 +11,7 @@ import {
   Minus,
   Plus,
   ScanLine,
-  UserPlus,
+  DoorOpen,
 } from "lucide-react";
 import {
   type ReactElement,
@@ -684,7 +684,7 @@ export function PairBody({
             >
               Hollow
             </Action>
-            <Action sign={<UserPlus aria-hidden />} onClick={bench.add}>
+            <Action sign={<DoorOpen aria-hidden />} onClick={bench.add}>
               {WALK_IN}
             </Action>
             <Action

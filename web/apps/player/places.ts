@@ -100,7 +100,8 @@ export function stridePlaces(
     entries.push({
       id: `game ${row.id}`,
       group: "games",
-      sign: `crest:${row.id}`,
+      sign:
+        row.kind === "practice" ? signFor("practice") : `crest:${row.id}`,
       name:
         row.kind === "practice"
           ? "Practice"
@@ -145,7 +146,7 @@ export function stridePlaces(
     );
     add(
       "games",
-      signFor("numbers"),
+      signFor("leaders"),
       "Leaders",
       games("leaders"),
       "stats goals points assists goalies",

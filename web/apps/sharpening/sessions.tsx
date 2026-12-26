@@ -101,7 +101,7 @@ export function Sessions() {
   return (
     <StockGate
       title="Sessions"
-      sign={<Sign of="sessions" />}
+      sign={<Sign of="calendar" />}
       unread="Couldn’t load sessions"
     >
       {(data) => <Directory key={guild} data={data} />}
@@ -488,7 +488,7 @@ function Directory({ data }: { data: Dashboard }) {
       <StockPlace
         id="Sessions"
         title={next ? next.description : "Sessions"}
-        sign={<Sign of="sessions" />}
+        sign={<Sign of="calendar" />}
         fact={next && gameDay(next.startsAt, now, zone)}
         poster={
           next ? (

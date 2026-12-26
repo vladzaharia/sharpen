@@ -325,7 +325,7 @@ export function SessionList({ data }: { data: Dashboard }) {
       paint="snow"
       low
       wide
-      sign={<Sign of="sessions" />}
+      sign={<Sign of="calendar" />}
       action={
         on && (
           <div className="office-sessions__head">
@@ -340,7 +340,7 @@ export function SessionList({ data }: { data: Dashboard }) {
       <Styles href={css} />
       <Styles href={dayCellCss} />
       {!on ? (
-        <EmptyPage sign={<Sign of="sessions" />}>
+        <EmptyPage sign={<Sign of="calendar" />}>
           Sharpening access required
         </EmptyPage>
       ) : (
@@ -390,7 +390,7 @@ export function SessionList({ data }: { data: Dashboard }) {
           )}
           {whole ? (
             <EmptyPage
-              sign={<Sign of="sessions" />}
+              sign={<Sign of="calendar" />}
               action={schedule(true) || undefined}
             >
               No sessions yet
@@ -514,7 +514,7 @@ export function ListPage() {
       paint="snow"
       low
       wide
-      sign={<Sign of="sessions" />}
+      sign={<Sign of="calendar" />}
       // The head's buttons stand where they will, so nothing jumps when the list arrives.
       action={
         query.isPending &&
