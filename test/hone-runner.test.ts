@@ -48,6 +48,7 @@ import {
   withdraw,
 } from "../src/team/coaching/jobs";
 import type { Head } from "../src/team/coaching/record/form";
+import type { RecordGrant } from "../src/team/coaching/record/grant";
 import { drainReplayCleanup } from "../src/team/coaching/replay-cleanup";
 import type {
   ReplayManifest,
@@ -6317,12 +6318,20 @@ describe("Open ice runner", () => {
     );
 
   async function playback(h: Harness, who: typeof player, query = "") {
+    const id = `game-${h.ticket.id}`;
     const { result } = await workshop().honeMedia(who, surface(who), teamId, {
       kind: "replay",
-      id: `game-${h.ticket.id}`,
+      id,
     });
     const loc = result && "replay" in result ? result.replay : undefined;
-    return replayResponse(film, loc, new URLSearchParams(query));
+    const record = await workshop().honeRecord(who, surface(who), teamId, id);
+    return replayResponse(
+      film,
+      loc,
+      new URLSearchParams(query),
+      null,
+      record.result as RecordGrant,
+    );
   }
 
   // One predecessor plus three reciprocal links produces a jump 285 ms

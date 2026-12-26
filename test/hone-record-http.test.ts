@@ -2,6 +2,8 @@ import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
 import { replayResponse } from "../src/replay-route";
+import { REVIEW_USER } from "../src/review/club";
+import { forgetFilm } from "../src/team/coaching/forget";
 import { markForgotten } from "../src/team/coaching/forgotten";
 import {
   type Head,
@@ -502,6 +504,192 @@ describe("Who gets nothing of a record", () => {
       [],
     );
     await missing(ask("record=shifts"));
+  });
+});
+
+// The conditions security gave for this address.
+describe("A record at its public address", () => {
+  const parts = [
+    "head",
+    "numbers",
+    "paths",
+    "clock",
+    "shifts",
+    "plays",
+    "places&minute=0",
+    "places&minute=1",
+    "movement&minute=0",
+    "movement&minute=1",
+  ];
+
+  it("cuts movement, figures and today on the server, for this reader and anew at each request", async () => {
+    const { ask, wear, as } = await setup();
+    const top = async (app?: string) => {
+      const { figures, today } = await json<SentHead>(
+        ask("record=head", full, "t", app),
+      );
+      return { figures, today };
+    };
+    const text = async (app?: string) => {
+      const rows = await unpacked<MoveMinute[]>(
+        "movement",
+        ask("record=movement&minute=0", full, "t", app),
+      );
+      return Object.keys(moving(rows)).map(Number);
+    };
+    const all = (await part<MoveMinute[]>("movement")).map((r) => r.id);
+    expect(all).toEqual(expect.arrayContaining([1, 2, 3, 4, 9, 11]));
+    // One session, one address: only what the sheet says changes.
+    await wear(22);
+    expect(await top()).toEqual({ figures: [8, 9], today: "all" });
+    expect(await text()).toEqual([9]);
+    await wear(10);
+    const { figures } = await top();
+    const mine = await text();
+    expect(mine).toContain(2);
+    expect(figures).toEqual(expect.arrayContaining(mine));
+    for (const id of [8, 9, 11]) expect(figures).not.toContain(id);
+    await db((sql) => sql.exec("DELETE FROM hone_numbers"));
+    expect(await top()).toEqual({ figures: [], today: "all" });
+    expect(await text()).toEqual([]);
+    // The Captain's seat, and the next request after it is taken away.
+    as(member, alternate);
+    expect((await text("gameday")).length).toBeGreaterThan(1);
+    as(member);
+    await missing(ask("record=movement&minute=0", full, "t", "gameday"));
+    await missing(ask("record=head", full, "t", "gameday"));
+  });
+
+  it.each([
+    [
+      "left out",
+      (sql: SqlStorage) =>
+        sql.exec("INSERT INTO lineup_excluded(person_id,at) VALUES ('p',1)"),
+    ],
+    ["forgotten", (sql: SqlStorage) => forgetFilm(sql, "p", 1)],
+  ])(
+    "holds no row of somebody %s, and no chance for a shift without a number",
+    async (_, close) => {
+      const { ask, as, wear } = await setup();
+      await wear(22);
+      const numbers = () => json<number[][]>(ask("record=numbers"));
+      const chances = async () =>
+        new Map(
+          (await unpacked<Shift[]>("shifts", ask("record=shifts"))).map((s) => [
+            s.id,
+            s.sure.length,
+          ]),
+        );
+      expect((await numbers()).map((r) => r[0])).toEqual(
+        expect.arrayContaining([8, 9]),
+      );
+      expect((await chances()).get(8)).toBeGreaterThan(0);
+      await db((sql) => {
+        close(sql);
+      });
+      for (const roles of [[member], [member, alternate]]) {
+        as(...roles);
+        const left = await numbers();
+        expect(left.length).toBeGreaterThan(0);
+        expect(left.some(([id, n]) => n === 22 || id === 8 || id === 9)).toBe(
+          false,
+        );
+        expect((await chances()).get(8)).toBe(0);
+      }
+      // Nor do they get their own figures of it.
+      as(member);
+      expect((await json<SentHead>(ask("record=head"))).figures).toEqual([]);
+    },
+  );
+
+  it("asks for team and film before every part, and for the minute before a place in the storage", async () => {
+    const { ask, as } = await setup();
+    for (const what of parts) {
+      await good(ask(`record=${what}`));
+      await missing(ask(`record=${what}`, full, "u"), `other team ${what}`);
+      await missing(ask(`record=${what}`, full, ""), `no team ${what}`);
+      const unknown = "game-20000000-0000-4000-8000-000000000004";
+      await missing(ask(`record=${what}`, unknown), `other film ${what}`);
+      await missing(ask(`record=${what}`, "../../t/x"), `no film ${what}`);
+    }
+    for (const name of ["places", "movement"])
+      for (const minute of ["", "-1", "1e1", "0/../0", "../head", "2", "999"])
+        await missing(
+          ask(`record=${name}&minute=${encodeURIComponent(minute)}`),
+          `${name} ${minute}`,
+        );
+    as(other);
+    for (const what of parts) await missing(ask(`record=${what}`), what);
+  });
+
+  it("says of every answer that it is not to be stored, refusals too", async () => {
+    const { ask } = await setup();
+    const at = (
+      query: string,
+      { app = "player", method = "GET", cookie = "" } = {},
+    ) =>
+      SELF.fetch(
+        `https://sharpen.example/api/${app}/hone/replay?guild=${guildId}&team=t&id=${full}&${query}`,
+        { method, headers: cookie ? { Cookie: cookie } : {} },
+      );
+    const { cookie } = await signedIn({ id: userId });
+    const review = await signedIn({ id: REVIEW_USER }, { audience: "review" });
+    for (const what of parts) {
+      const query = `record=${what}`;
+      const answers: [number, Response][] = [
+        [200, await ask(query)],
+        [404, await ask(query, "game-")],
+        [404, await ask(`${query}&part=0`)],
+        [401, await at(query)],
+        [401, await at(query, { cookie: review.cookie })],
+        [404, await at(query, { app: "team", cookie })],
+        [405, await at(query, { method: "POST", cookie })],
+      ];
+      for (const [status, response] of answers) {
+        expect(response.status, query).toBe(status);
+        const kept = response.headers.get("Cache-Control");
+        expect(kept, `${status} ${query}`).toContain("no-store");
+        for (const name of ["ETag", "Last-Modified", "Expires", "Age"])
+          expect(response.headers.has(name), name).toBe(false);
+        await response.body?.cancel();
+      }
+    }
+  });
+
+  it("names no place in the storage and nothing of how a part was made", async () => {
+    const { ask, as, wear } = await setup();
+    await wear(22);
+    const secret = [
+      ...Object.values(head.parts).map((p) => p.make),
+      ...["replays/", "/record/", "head.json", "made-up-1", prefix],
+    ];
+    const plain = async (response: Response) => {
+      const data = await response.arrayBuffer();
+      const packed = response.headers
+        .get("Content-Type")
+        ?.includes("octet-stream");
+      return new Response(
+        packed
+          ? new Blob([data])
+              .stream()
+              .pipeThrough(new DecompressionStream("gzip"))
+          : data,
+      ).text();
+    };
+    for (const [app, roles] of [
+      ["player", [member]],
+      ["gameday", [member, alternate]],
+    ] as const) {
+      as(...roles);
+      for (const what of [...parts, "places&minute=9", "nothing"]) {
+        const response = await ask(`record=${what}`, full, "t", app);
+        const said = `${JSON.stringify([...response.headers])}${await plain(response)}`;
+        for (const word of secret) expect(said, what).not.toContain(word);
+        expect(said, what).not.toMatch(
+          /"(?:make|of|from|prior|key|prefix)":\s*["{]/,
+        );
+      }
+    }
   });
 });
 
