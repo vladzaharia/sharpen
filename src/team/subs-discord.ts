@@ -11,8 +11,8 @@ import {
   REQUEST_OUT_OF_DATE,
   SUB_ASK_ENDED,
   SUB_ASK_GONE,
-  SUB_LIST,
   SUB_REQUESTS,
+  SUBS,
   subUntil,
   TEAMS_UNAVAILABLE,
   WAITLIST,
@@ -166,7 +166,7 @@ const gameId = (id: string, action: string, arg?: string) =>
 
 const SOURCES = {
   waitlist: WAITLIST,
-  team: SUB_LIST,
+  team: SUBS,
   server: SUB_REQUESTS.any,
 } as const;
 const ENDED = { asking: "", ...SUB_ASK_ENDED } as const;
@@ -270,7 +270,7 @@ function findPanel(
             open.length === 1 ? "Cancel ask" : `Cancel ${ask.word} ask`,
           ),
         ),
-      button(gameId(game.id, "sub-list"), SUB_LIST),
+      button(gameId(game.id, "sub-list"), SUBS),
     ],
   });
   return richMessage(code === "g" ? "Find goalie" : "Find sub", lines, rows);
@@ -303,7 +303,7 @@ const subsRow = (id: string) => ({
   components: [
     button(gameId(id, "find-sub"), "Find sub"),
     button(gameId(id, "find-goalie"), "Find goalie"),
-    button(gameId(id, "sub-list"), SUB_LIST),
+    button(gameId(id, "sub-list"), SUBS),
   ],
 });
 
@@ -469,7 +469,7 @@ function listPanel(
       button(gameId(game.id, "find-sub"), "Find sub"),
     ],
   });
-  return richMessage(SUB_LIST, lines, rows);
+  return richMessage(SUBS, lines, rows);
 }
 
 type Edit = { list: Entry[]; pos?: string; picked?: string };

@@ -1153,11 +1153,11 @@ export const dutyWords = {
   head: (when: string) => `Duties ${when}`,
   nobody: (duty: string, when: string) => `Nobody has the ${duty} ${when}`,
   who: {
-    beer: "Who brings the beer?",
-    pucks: "Who brings the pucks?",
-    water: "Who brings the water?",
-    snacks: "Who brings the snacks?",
-    laundry: "Who does the laundry?",
+    beer: "Who has beer?",
+    pucks: "Who has pucks?",
+    water: "Who has water?",
+    snacks: "Who has snacks?",
+    laundry: "Who has laundry?",
     scorekeeper: "Who keeps score?",
   },
   change: (duties: string[]) =>
@@ -1168,10 +1168,27 @@ export const dutyWords = {
   set: (duty: string) => `${duty} set`,
   left: (duty: string) => `${duty} left open`,
 };
+/** A rulebook's stored "rev 9/15/2026" as every other date is written. */
+export const editionWords = (label: string) =>
+  label.replace(
+    /\brev (\d{1,2})\/(\d{1,2})\/(\d{4})\b/,
+    (_, month, day, year) =>
+      `${dateLabel(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`, null)}, ${year}`,
+  );
+/** The question an open duty asks, the same in Rally and Discord. */
+export const dutyQuestion = (duty: string) =>
+  dutyWords.who[duty as keyof typeof dutyWords.who] ?? `Who has ${duty}?`;
+/** "Wing, center": positions as a sentence says them. */
+export const positionsSaid = (positions: (keyof typeof POSITION_NAMES)[]) => {
+  const words = positions
+    .map((position) => POSITION_NAMES[position])
+    .join(", ")
+    .toLowerCase();
+  return words && words[0]?.toUpperCase() + words.slice(1);
+};
 export const WAITLIST = "Waitlist";
 export const GOALIE_WAITLIST = "Goalie waitlist";
 export const SUB = "Sub";
-export const SUB_LIST = "Sub list";
 export const NO_PUBLISHED_SPOT = "No published spot";
 /** A second goalie, asked while the first has not answered. */
 export const askToo = (name: string) => `Ask ${name} too`;
@@ -2513,7 +2530,7 @@ export const suspTeamLead = (team: string | undefined, said: string) =>
     : `${said.slice(0, 1).toUpperCase()}${said.slice(1)}`;
 const suspFor = (games: number | null) =>
   games === null
-    ? "until the league rules"
+    ? "until the league decides"
     : `for ${games} ${games === 1 ? "game" : "games"}`;
 export const suspYouAre = (games: number | null) =>
   `you are suspended ${suspFor(games)}`;
@@ -2528,8 +2545,6 @@ export const suspPractice = (day: string) => `practice ${day}`;
 export const SUSP_BACK_ON = "Back on";
 export const SUSP_OUT = "Out";
 export const SUSP_FOR = "For";
-export const SUSP_APPEAL = "Appeal";
-export const suspUntil = (day: string) => `until ${day}`;
 export const suspAppealNoted = "your appeal is noted";
 export const suspStands = (seen: string, many: boolean) =>
   `The suspension stands until the league decides${seen ? `. ${seen} ${many ? "see" : "sees"} that you sent one` : ""}`;
@@ -2558,7 +2573,7 @@ export const suspPenaltyAt = (
 ) => [what, period, clock, game].filter(Boolean).join(", ");
 export const suspIsOut = (who: string) => `${who} is out`;
 export const SUSP_BY_GAMES = "For a number of games";
-export const SUSP_BY_LEAGUE = "Until the league rules";
+export const SUSP_BY_LEAGUE = "Until the league decides";
 export const SUSP_DECIDED_ON = "Decided on";
 export const suspPutAway = (who: string) => `Put it away: ${who}'s suspension`;
 export const suspWhyPlays = (who: string) => `Why does ${who} play?`;
