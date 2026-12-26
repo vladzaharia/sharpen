@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { clear, confirm, leagueRef, PASSED_OVER } from "../core/links";
 import { namesOf, numbersOf, spellingsOf } from "../people/facts";
+import { hiddenSql, leaguePrint } from "./league/hidden";
 import type { PersonFacts } from "./list-people";
 
 /** The team_audit subject of a declined claim: before = the league player, actor = who declined it. */
@@ -197,6 +198,7 @@ export function playersView(
     const target = playerTarget(row.provider, row.league_ref, row.player_ref);
     onRoster.set(target, [...(onRoster.get(target) ?? []), row]);
   }
+  const print = leaguePrint(sql);
   const leaguePlayer = (target: string): LeaguePlayer => {
     // A player on two rosters carries the caller's own team.
     const rows = onRoster.get(target) ?? [];
@@ -236,8 +238,13 @@ export function playersView(
       .toArray()[0];
     return {
       ref: target,
-      name: last?.name ?? "",
-      number: last?.roster_number ?? "",
+      ...print(
+        ref.provider,
+        ref.league,
+        ref.player,
+        last?.name ?? "",
+        last?.roster_number ?? "",
+      ),
       teamId: null,
       leagueTeam: last?.league_team ?? null,
       url:
@@ -1066,7 +1073,17 @@ export function applyPlayerAction(
     const row = currentRoster(sql).find(
       (r) => playerTarget(r.provider, r.league_ref, r.player_ref) === target,
     );
-    if (!row) throw new InputError("That league player is not on a roster.");
+    // A league record left out is nobody to make a player of.
+    const hidden = sql
+      .exec(
+        `SELECT 1 WHERE ${hiddenSql("?1", "?2", "?3")}`,
+        ref.provider,
+        ref.league,
+        ref.player,
+      )
+      .toArray().length;
+    if (!row || hidden)
+      throw new InputError("That league player is not on a roster.");
     const id = crypto.randomUUID();
     sql.exec(
       "INSERT INTO people (id, name, number, origin) VALUES (?, ?, ?, 'league')",

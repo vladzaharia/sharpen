@@ -1,4 +1,5 @@
 /** A fact about a person has one answer, worked out here for every screen and message. */
+import { leaguePrint } from "../team/league/hidden";
 import { currentRoster } from "../team/league/matching";
 import { sourceOf } from "../team/league/sources";
 
@@ -283,6 +284,14 @@ function leagueSpellings(sql: Sql, only: 1 | null, ids: string) {
     )
     .toArray();
   if (!links.length) return links;
+  const print = leaguePrint(sql);
+  for (const row of links)
+    row.name = print(
+      row.provider,
+      row.league_ref,
+      row.player_ref,
+      row.name,
+    ).name;
   const current = new Set(
     currentRoster(sql).map((row) =>
       JSON.stringify([row.provider, row.league_ref, row.player_ref]),

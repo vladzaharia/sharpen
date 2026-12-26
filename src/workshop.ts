@@ -362,7 +362,16 @@ import {
 } from "./people/facts";
 import type { PeopleContext } from "./people/index";
 import { peopleList, peoplePerson } from "./people/read";
-import { isKeptAway } from "./people/removed";
+import { isKeptAway, keepAway } from "./people/removed";
+import type { Remove, Removal as Removing } from "./person-removal/api";
+import { personOf as identityOf } from "./person-removal/ids";
+import { findAnyone, lookAt } from "./person-removal/look";
+import {
+  continueRemovals,
+  removalOf,
+  removalWake,
+} from "./person-removal/outside";
+import { refusalOf, removePerson } from "./person-removal/store";
 import {
   type Drawn,
   NOTICES,
@@ -1143,7 +1152,8 @@ export class Workshop extends DurableObject<Env> {
       else if (
         scrubWake(ctx.storage) !== undefined ||
         replayCleanupWake(ctx.storage.sql) !== undefined ||
-        studyAlarm(ctx.storage.sql) !== undefined
+        studyAlarm(ctx.storage.sql) !== undefined ||
+        removalWake(ctx.storage) !== undefined
       )
         await this.schedule();
       await this.afterMigrations();
@@ -1731,6 +1741,45 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Choose a Discord server.");
     recordOperatorAdmin(this.ctx.storage, { operatorId, guildId }, Date.now());
   }
+  /** Directory side: the rows that kept a removed person's id keep nothing. */
+  platformForgetAudit(guildId: string, ids: string[]) {
+    this.directoryOnly();
+    this.ctx.storage.sql.exec(
+      "UPDATE platform_audit SET detail=NULL WHERE action='forget' AND guild_id=? AND detail IN (SELECT value FROM json_each(?))",
+      guildId,
+      JSON.stringify(ids),
+    );
+  }
+  /** Directory side: one audit row for each removal, however often it is told. */
+  platformRemovedPerson({
+    operatorId,
+    guildId,
+    removal,
+    records,
+    at,
+  }: {
+    operatorId: string;
+    guildId: string;
+    removal: string;
+    records: number;
+    at: number;
+  }) {
+    this.directoryOnly();
+    const detail = JSON.stringify({ removal, records });
+    const told = this.ctx.storage.sql
+      .exec(
+        "SELECT 1 FROM platform_audit WHERE action='person-removed' AND guild_id=? AND detail=?",
+        guildId,
+        detail,
+      )
+      .toArray().length;
+    if (!told)
+      recordOperatorAction(
+        this.ctx.storage,
+        { operatorId, action: "person-removed", guildId, detail },
+        at,
+      );
+  }
   /** Directory side: the servers an operator lists. */
   platformServers(after: string | null) {
     this.directoryOnly();
@@ -2170,7 +2219,7 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("Player not found.");
     const guildId = this.serverId();
-    // The deletion runs first; the audit row records only one that happened, naming the person by id.
+    // The deletion runs first; the audit row records only one that happened.
     const outcome = this.ctx.storage.transactionSync(() => {
       // Compared and cleared in one turn: nothing can change in between.
       const look = personLook(sql, personId);
@@ -2191,7 +2240,7 @@ export class Workshop extends DurableObject<Env> {
     // Their files leave in the alarm, even when the audit row fails.
     await this.schedule();
     await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
-      { operatorId, action: "forget", guildId, detail: personId },
+      { operatorId, action: "forget", guildId },
     );
     console.log(
       JSON.stringify({
@@ -2202,6 +2251,89 @@ export class Workshop extends DurableObject<Env> {
       }),
     );
     return { forgotten: true, person: this.platformForgetLook(personId) };
+  }
+  /**
+   * An operator's removal of one person's records. These calls answer a paused or departed server and one whose
+   * team part did not start. The search is recorded first, without what was typed.
+   */
+  async platformRemoveFind(word: string, operatorId: string) {
+    this.leaveOutRefusal();
+    await this.env.WORKSHOPS.getByName("member-directory").recordPlatformAction(
+      { operatorId, action: "find-player", guildId: this.serverId() },
+    );
+    return findAnyone(this.ctx.storage, String(word));
+  }
+  /** What a removal would clear now, and what stands in the way of the press. Changes nothing. */
+  platformRemoveLook(personId: string) {
+    this.leaveOutRefusal();
+    const id = String(personId);
+    const now = Math.floor(Date.now() / 1000);
+    const person = lookAt(this.ctx.storage, id, {
+      now,
+      roles: this.settings(),
+    });
+    if (!person) throw new InputError("Player not found.");
+    return { person, refusal: refusalOf(this.ctx.storage, id, now) };
+  }
+  /** How far the steps after a removal are. */
+  platformRemoval(removalId: string) {
+    this.leaveOutRefusal();
+    const removal = removalOf(this.ctx.storage.sql, String(removalId));
+    if (!removal) throw new InputError("Player not found.");
+    return removal;
+  }
+  async platformRemovePerson(body: Remove, operatorId: string) {
+    this.leaveOutRefusal();
+    const id = body?.personId;
+    if (typeof id !== "string" || !id) throw new InputError("Choose a player.");
+    // A sharpening that waits goes to its pool first.
+    await this.flushEquipment();
+    const userNames = await this.userNamesOf(id);
+    // The server's own deletion may have begun meanwhile, and it wins.
+    this.leaveOutRefusal();
+    const outcome = removePerson(this.leagueCore(), id, {
+      operatorId,
+      now: Math.floor(Date.now() / 1000),
+      shown: body,
+      roles: this.settings(),
+      userNames,
+      keepAway,
+      league: body.league === true,
+    });
+    if ("refused" in outcome) return outcome;
+    await this.schedule();
+    console.log(
+      JSON.stringify({
+        event: "platform_action",
+        operator: operatorId,
+        action: "person-removed",
+        guild: this.serverId(),
+        records: outcome.records,
+      }),
+    );
+    const removal = removalOf(this.ctx.storage.sql, outcome.id) as Removing;
+    return { removal, texts: outcome.texts };
+  }
+  /** Their Discord user names, which no table keeps apart. Without an answer the proof goes without. */
+  private async userNamesOf(personId: string) {
+    const accounts =
+      identityOf(this.ctx.storage.sql, personId)?.accounts.filter(
+        isSnowflake,
+      ) ?? [];
+    const names = await Promise.all(
+      accounts.map((id) =>
+        discordRequest<{ username?: string }>(
+          "GET",
+          `/users/${id}`,
+          undefined,
+          this.env.DISCORD_BOT_TOKEN,
+        ).then(
+          (user) => user?.username,
+          () => undefined,
+        ),
+      ),
+    );
+    return names.filter((name): name is string => !!name);
   }
   /** A write of a paused server is refused before it reads or stores anything. */
   private pauseRefusal() {
@@ -12407,6 +12539,14 @@ export class Workshop extends DurableObject<Env> {
     if (!teamBroken({ storage: this.ctx.storage }))
       forgetOldMessages(this.ctx.storage.sql, Date.now());
     if (await this.deleteDeparted()) return;
+    // A removal goes on whether the server is paused, left or without its team part.
+    const serverId = this.serverIdOrNull();
+    if (serverId)
+      await continueRemovals({
+        storage: this.ctx.storage,
+        env: this.env,
+        serverId,
+      });
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -14007,6 +14147,8 @@ export class Workshop extends DurableObject<Env> {
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];
       if (cleanup !== undefined) wake.push(cleanup);
+      const removal = removalWake(this.ctx.storage);
+      if (removal !== undefined) wake.push(removal);
       wake.push(
         ...this.absenceWake(Date.now()),
         ...this.heldWake(Date.now()),
@@ -14031,6 +14173,8 @@ export class Workshop extends DurableObject<Env> {
       ...claimsWake(this.ctx.storage, this.ledgers, now),
     ];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
+    const removal = removalWake(this.ctx.storage);
+    if (removal !== undefined) times.push(Math.max(now + 100, removal));
     if (this.serverIdOrNull() && !this.teamOff()) {
       const study = studyAlarm(this.ctx.storage.sql);
       if (study !== undefined) times.push(Math.max(now + 250, study));

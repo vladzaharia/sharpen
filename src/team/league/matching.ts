@@ -1,6 +1,7 @@
 import { type Candidate, suggest } from "../../core/links";
 import { numbersOf, sameNumber, spellingsOf } from "../../people/facts";
 import type { LeagueRoster } from "../ranks";
+import { leaguePrint } from "./hidden";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -288,6 +289,7 @@ export type RosterRow = {
 };
 /** The rows on the current league rosters of linked teams; a removal held for review still counts (6.2). */
 export function currentRoster(sql: Sql, personId?: string): RosterRow[] {
+  const print = leaguePrint(sql);
   return sql
     .exec<RosterRow>(
       `SELECT l.team_id, r.provider, r.league_ref, r.season_ref, r.league_team_ref, r.player_ref, r.roster_number,
@@ -302,7 +304,17 @@ export function currentRoster(sql: Sql, personId?: string): RosterRow[] {
        ORDER BY t.name, r.roster_number, r.player_ref`,
       ...(personId === undefined ? [] : [personId]),
     )
-    .toArray();
+    .toArray()
+    .map((row) => {
+      const shown = print(
+        row.provider,
+        row.league_ref,
+        row.player_ref,
+        row.name,
+        row.roster_number,
+      );
+      return { ...row, name: shown.name, roster_number: shown.number };
+    });
 }
 
 /** Whether the person's confirmed league player is on the team's current league roster (design 6.4, D17). */
@@ -417,7 +429,14 @@ export function refreshPlayerSuggestions(sql: Sql): {
   `,
     )
     .toArray();
-  const roster = [...currentRoster(sql), ...sheetPlayers];
+  const print = leaguePrint(sql);
+  const roster = [
+    ...currentRoster(sql),
+    ...sheetPlayers.map((row) => ({
+      ...row,
+      name: print(row.provider, row.league_ref, row.player_ref, row.name).name,
+    })),
+  ];
   const ignored = new Set(
     sql
       .exec<{ subject: string }>(
