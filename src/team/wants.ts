@@ -83,7 +83,11 @@ function open(core: Core, who: Who, teamId: string, now: number): Want[] {
       },
     };
   });
-  const claims = openClaims(sql, teamId).map((row): Want => {
+  // Claims name people: only this team's Captain or Alternate reads them.
+  const rank = who.rank(teamId);
+  const leads =
+    who.access.manager || rank === "captain" || rank === "alternate";
+  const claims = (leads ? openClaims(sql, teamId) : []).map((row): Want => {
     const person = name(nameOf(sql, row.personId).split(" ")[0] ?? "");
     const player = name(row.player);
     return {
