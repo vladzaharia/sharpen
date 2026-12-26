@@ -143,7 +143,7 @@ export function AddPenalty({
     >
       <Form
         id={FORM}
-        className="rally-penalty-form"
+        className="rally-penalties__form"
         onSubmit={(event) => {
           event.preventDefault();
           if (step === "who" && !personId) return setMissing(true);
@@ -164,7 +164,7 @@ export function AddPenalty({
           });
         }}
       >
-        <ol className="rally-penalty-form__steps" aria-label="New penalty">
+        <ol className="rally-penalties__steps" aria-label="New penalty">
           {STEPS.map((one) => (
             <li key={one}>
               <button
@@ -193,13 +193,13 @@ export function AddPenalty({
           tabIndex={-1}
           // Opened on the question, not in its field: a phone keeps its keyboard down.
           data-landing=""
-          className="rally-penalty-form__ask"
+          className="rally-penalties__ask"
           role="group"
           aria-label={ASKS[step]}
         >
           {step === "when" && (
             <>
-              <div className="rally-penalty-form__tiles" data-wide>
+              <div className="rally-penalties__tiles" data-wide>
                 {Object.entries(PERIOD_WORDS).map(([value, words]) => (
                   <button
                     key={value}
@@ -251,7 +251,7 @@ export function AddPenalty({
           )}
           {step === "what" && (
             <>
-              <div className="rally-penalty-form__tiles">
+              <div className="rally-penalties__tiles">
                 {CALLS.map((name) => (
                   <button
                     key={name}
@@ -277,7 +277,7 @@ export function AddPenalty({
           )}
           {step === "long" && (
             <>
-              <div className="rally-penalty-form__tiles" data-minutes>
+              <div className="rally-penalties__tiles" data-minutes>
                 {CLASSES.map(({ value, label }) => (
                   <button
                     key={value}

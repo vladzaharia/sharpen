@@ -246,7 +246,7 @@
   .rally-wrap-up__penalties .player-panel small {
     color: inherit;
   }
-  .rally-wrap-up__penalties .penalty-section {
+  .rally-wrap-up__penalties .rally-penalties__section {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
@@ -379,7 +379,8 @@
     }
   }
   /* With a warning under them, the penalties end where their words do. */
-  .rally-wrap-up__penalties:has(> .gd-after-suspensions) > .penalty-section {
+  .rally-wrap-up__penalties:has(> .gd-after-suspensions)
+    > .rally-penalties__section {
     flex: none;
   }
 }

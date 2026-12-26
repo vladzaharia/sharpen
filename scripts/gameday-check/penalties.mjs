@@ -46,7 +46,7 @@ export async function run(h, size) {
     await penaltiesPage(empty, url);
     await empty.page.getByRole("heading", { name: "No penalties" }).waitFor();
     await empty.page
-      .locator(".penalty-section")
+      .locator(".rally-penalties__section")
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(empty, "penalties-empty");
     await empty.page.getByRole("button", { name: "Add penalty" }).click();
@@ -112,7 +112,7 @@ export async function run(h, size) {
     await t.page.getByText("Tripping").waitFor();
     await t.page.getByText("Class unknown").waitFor();
     await t.page
-      .locator(".penalty-section")
+      .locator(".rally-penalties__section")
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(t, "penalties-rows");
     await t.page
@@ -167,7 +167,7 @@ export async function run(h, size) {
     await penaltiesPage(held, url);
     await held.page.getByRole("button", { name: "Use league" }).waitFor();
     await held.page
-      .locator(".penalty-section")
+      .locator(".rally-penalties__section")
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(held, "penalties-held");
     const decided = await held.written(() =>

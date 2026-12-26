@@ -418,35 +418,36 @@
     }
   }
   /* A few players fill the field they stand in. */
-  .rally-few {
+  .rally-day__few {
     container: rally-few / inline-size;
     flex: 1 1 auto;
     display: grid;
     align-items: center;
   }
-  .rally-few > .ui-board {
+  .rally-day__few > .ui-board {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 14px;
   }
-  .rally-few[data-few] > .ui-board {
+  .rally-day__few[data-few] > .ui-board {
     display: grid;
   }
-  .rally-few .rally-few__slot {
+  .rally-day__few .rally-day__few-slot {
     --sweater: 100%;
     inline-size: min(calc((100cqi - 14px) / 2), 20rem);
     padding: 10px;
   }
-  .rally-few:is([data-count="3"], [data-count="4"]) .rally-few__slot {
+  .rally-day__few:is([data-count="3"], [data-count="4"]) .rally-day__few-slot {
     inline-size: min(calc((100cqi - 14px) / 2), 14rem);
   }
   @container rally-few (min-width: 48rem) {
-    .rally-few:is([data-count="3"], [data-count="4"]) .rally-few__slot {
+    .rally-day__few:is([data-count="3"], [data-count="4"])
+      .rally-day__few-slot {
       inline-size: calc((100cqi - 42px) / 4);
     }
   }
-  .rally-few__goalie {
+  .rally-day__few-goalie {
     position: absolute;
     inset: 8px 8px auto auto;
     display: grid;
@@ -458,28 +459,28 @@
     color: var(--block, var(--ground));
     font: 850 1.375rem / 1 var(--heading);
   }
-  .rally-few__slot[aria-pressed="true"] {
+  .rally-day__few-slot[aria-pressed="true"] {
     outline: 3px solid var(--ink, currentColor);
     outline-offset: -3px;
   }
-  [data-few] > .ui-board {
+  .rally-day__grown[data-few] > .ui-board {
     --plate: 4.75rem;
     --tick: 26px;
   }
-  [data-few="4"] > .ui-board {
+  .rally-day__grown[data-few="4"] > .ui-board {
     --plate: 6rem;
     --tick: 30px;
   }
-  [data-few] > .ui-board .ui-board__line,
-  [data-few] > .ui-board .ui-board__places {
+  .rally-day__grown[data-few] > .ui-board .ui-board__line,
+  .rally-day__grown[data-few] > .ui-board .ui-board__places {
     grid-template-columns: repeat(auto-fit, minmax(max(6rem, 30%), 1fr));
   }
   @media (min-width: 48em) {
-    [data-few] > .ui-board {
+    .rally-day__grown[data-few] > .ui-board {
       --plate: 6.5rem;
       --tick: 32px;
     }
-    [data-few="4"] > .ui-board {
+    .rally-day__grown[data-few="4"] > .ui-board {
       --plate: 8rem;
     }
   }

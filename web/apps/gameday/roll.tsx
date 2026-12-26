@@ -336,7 +336,7 @@ export function RollMarks({
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears the focus of the sweaters inside. */}
       <div
-        className="rally-day__board rally-day__board--fill rally-roll__board"
+        className="rally-day__board rally-day__board--fill rally-day__grown rally-roll__board"
         data-few={fewOn(mark.places.length)}
         ref={mark.board}
         // A focus does not scroll a sweater that is only partly in sight.

@@ -17,7 +17,7 @@ const isFinal = (status: string) => status === "final" || status === "forfeit";
 /** The penalty's own sign: its minutes, large, on the only red of the page. */
 const Minutes = ({ row }: { row: Called }) =>
   row.minutes !== null && (
-    <span className="rally-penalty__minutes">
+    <span className="rally-penalties__minutes">
       <b>{row.minutes}</b> <small>min</small>
     </span>
   );
@@ -39,7 +39,7 @@ function PenaltyParts({
   return (
     <>
       <Plate number={number ?? undefined} letter={letter} />
-      <div className="rally-penalty__who">
+      <div className="rally-penalties__who">
         <strong>{name}</strong>
         {call && <span>{call}</span>}
         {rest && <small>{rest}</small>}
@@ -120,7 +120,10 @@ export function Penalties({
   const empty = shown.length === 0 && queued.length === 0 && !held;
 
   return (
-    <section className="penalty-section" aria-labelledby="penalties-heading">
+    <section
+      className="rally-penalties__section"
+      aria-labelledby="penalties-heading"
+    >
       <Styles href={styles} />
       <h2 id="penalties-heading" className="sr-only">
         {empty ? "No penalties" : "Penalties"}
@@ -131,7 +134,7 @@ export function Penalties({
         </div>
       )}
       {held && !decided && (
-        <div className="penalty-compare">
+        <div className="rally-penalties__compare">
           {(
             [
               ["League", held.league, "apply", USE_LEAGUE],
@@ -145,7 +148,11 @@ export function Penalties({
               ) : (
                 <ul>
                   {lines.map((row) => (
-                    <li key={row.id} className="rally-penalty" data-small>
+                    <li
+                      key={row.id}
+                      className="rally-penalties__line"
+                      data-small
+                    >
                       <PenaltyParts
                         row={row}
                         name={row.name}
@@ -175,7 +182,7 @@ export function Penalties({
       {shown.length + queued.length > 0 && (
         <ul className="rally-penalties">
           {shown.map((row) => (
-            <li key={row.id} className="rally-penalty">
+            <li key={row.id} className="rally-penalties__line">
               <PenaltyParts
                 row={row}
                 name={row.name}
@@ -183,7 +190,7 @@ export function Penalties({
                 letter={markLetter(person(row.personId ?? "")?.mark)}
               />
               {(row.class === "unknown" || row.removable) && (
-                <div className="rally-penalty__acts">
+                <div className="rally-penalties__acts">
                   {row.class === "unknown" && (
                     <Button onClick={() => setPicking(row)}>Pick class</Button>
                   )}
@@ -202,7 +209,7 @@ export function Penalties({
               <li
                 // biome-ignore lint/suspicious/noArrayIndexKey: a queued row has no id until it is saved.
                 key={`queued-${index}`}
-                className="rally-penalty is-queued"
+                className="rally-penalties__line is-queued"
               >
                 <PenaltyParts
                   row={{

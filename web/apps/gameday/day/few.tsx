@@ -15,7 +15,7 @@ function SweaterSlot(place: BoardPlace) {
   return (
     <button
       {...slot}
-      className="ui-board__slot rally-few__slot"
+      className="ui-board__slot rally-day__few-slot"
       aria-label={placeWords(place)}
     >
       <Sweater
@@ -26,7 +26,7 @@ function SweaterSlot(place: BoardPlace) {
         colors={home.team.jerseyColors?.home}
       />
       {place.letter === "G" && (
-        <span className="rally-few__goalie" aria-hidden="true">
+        <span className="rally-day__few-goalie" aria-hidden="true">
           G
         </span>
       )}
@@ -43,7 +43,7 @@ export function FewBoard({
 }) {
   const few = fewOn(places.length);
   return few === "4" ? (
-    <div className="rally-few" data-count={places.length}>
+    <div className="rally-day__few" data-count={places.length}>
       <Board size="big" {...props}>
         {places.map((place) => (
           <SweaterSlot key={place.id} {...place} />
@@ -51,7 +51,7 @@ export function FewBoard({
       </Board>
     </div>
   ) : (
-    <div className="rally-few" data-few={few}>
+    <div className="rally-day__few rally-day__grown" data-few={few}>
       <Board size="big" {...props} lines={[{ places }]} />
     </div>
   );

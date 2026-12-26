@@ -42,7 +42,7 @@
   }
 }
 @layer screens {
-  .penalty-section {
+  .rally-penalties__section {
     display: grid;
     align-content: start;
     gap: 20px;
@@ -54,7 +54,7 @@
     padding: 0;
     list-style: none;
   }
-  .rally-penalty {
+  .rally-penalties__line {
     --plate: 4rem;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -65,10 +65,10 @@
   .rally-penalties > li + li {
     border-block-start: 1px solid var(--line);
   }
-  .rally-penalty.is-queued {
+  .rally-penalties__line.is-queued {
     opacity: 0.7;
   }
-  .rally-penalty__who {
+  .rally-penalties__who {
     display: grid;
     justify-items: start;
     gap: 3px;
@@ -87,7 +87,7 @@
     }
   }
   /* The one red of the page, cut as the blocks are. */
-  .rally-penalty__minutes {
+  .rally-penalties__minutes {
     display: grid;
     justify-items: center;
     min-inline-size: 5rem;
@@ -106,14 +106,14 @@
       line-height: 1;
     }
   }
-  .rally-penalty__acts {
+  .rally-penalties__acts {
     grid-column: 2 / -1;
     display: flex;
     justify-content: end;
     gap: 8px;
   }
   /* The league's sheet and ours, each over its own answer. */
-  .penalty-compare {
+  .rally-penalties__compare {
     display: grid;
     grid-template: auto 1fr auto / repeat(2, minmax(0, 1fr));
     gap: 4px 20px;
@@ -148,14 +148,14 @@
       margin-block-start: 8px;
     }
   }
-  .rally-penalty[data-small] {
+  .rally-penalties__line[data-small] {
     --plate: 3rem;
     grid-template-columns: auto minmax(0, 1fr);
-    > .rally-penalty__who {
+    > .rally-penalties__who {
       grid-row: 2;
       grid-column: 1 / -1;
     }
-    > .rally-penalty__minutes {
+    > .rally-penalties__minutes {
       justify-self: end;
       min-inline-size: 4rem;
       padding: 4px 10px 5px;
@@ -165,18 +165,18 @@
     }
   }
 
-  .rally-penalty-form,
-  .rally-penalty-form__ask {
+  .rally-penalties__form,
+  .rally-penalties__ask {
     display: grid;
     align-content: start;
     gap: 14px;
     min-inline-size: 0;
   }
-  .rally-penalty-form__ask {
+  .rally-penalties__ask {
     outline: none;
   }
   /* What is said so far, one place for each question. */
-  .rally-penalty-form__steps {
+  .rally-penalties__steps {
     display: grid;
     grid-template-columns: 1.25fr 0.9fr 1.35fr 0.9fr;
     gap: 6px;
@@ -220,7 +220,7 @@
     }
   }
   /* Answers large enough for a glove. */
-  .rally-penalty-form__tiles {
+  .rally-penalties__tiles {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
@@ -256,31 +256,31 @@
       outline-offset: 2px;
     }
   }
-  .rally-penalty-form__tiles[data-wide] button {
+  .rally-penalties__tiles[data-wide] button {
     min-block-size: 72px;
     font-size: 1.25rem;
   }
-  .rally-penalty-form__ask [aria-pressed="true"] .ui-plate {
+  .rally-penalties__ask [aria-pressed="true"] .ui-plate {
     --plate-face: var(--snow);
     --plate-ink: var(--ground);
   }
-  .rally-penalty-form__ask .rally-wrap-up__picks .ui-board__places {
+  .rally-penalties__ask .rally-wrap-up__picks .ui-board__places {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
   }
-  .rally-penalty-form__ask .rally-wrap-up__picks .ui-board__places > * {
+  .rally-penalties__ask .rally-wrap-up__picks .ui-board__places > * {
     min-inline-size: 0;
   }
-  .rally-penalty-form__ask .rally-wrap-up__strip-nobody {
+  .rally-penalties__ask .rally-wrap-up__strip-nobody {
     margin-block-start: 0;
   }
   @media (min-width: 48em) {
-    .rally-penalty:not([data-small]) {
+    .rally-penalties__line:not([data-small]) {
       --plate: 5.5rem;
       column-gap: 22px;
       padding-block: 18px;
       grid-template-columns: auto minmax(0, 1fr) auto auto;
-      > .rally-penalty__who {
+      > .rally-penalties__who {
         font-size: 1.375rem;
         > strong {
           font-size: 2.125rem;
@@ -289,7 +289,7 @@
           font-size: 1.125rem;
         }
       }
-      > .rally-penalty__minutes {
+      > .rally-penalties__minutes {
         grid-column: 4;
         min-inline-size: 7rem;
         > b {
@@ -299,7 +299,7 @@
           font-size: 1rem;
         }
       }
-      > .rally-penalty__acts {
+      > .rally-penalties__acts {
         grid-area: 1 / 3;
       }
     }

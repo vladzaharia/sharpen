@@ -132,7 +132,7 @@ export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
       <GameFacts game={game} />
       <div
         ref={board}
-        className="rally-day__board rally-day__board--fill rally-roll__board"
+        className="rally-day__board rally-day__board--fill rally-day__grown rally-roll__board"
         data-few={fewOn(places.length)}
       >
         <Board
