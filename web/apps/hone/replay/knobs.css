@@ -40,8 +40,9 @@
     --off-ink: var(--film-ink);
     background: var(--film);
     color: var(--film-ink);
-    margin: calc(-10px - 100cqi * var(--tan)) calc(var(--pad) * -1) 0;
-    padding: calc(100cqi * var(--tan) + 8px) var(--pad) 18px;
+    /* Far enough under the keys' slanted edge that nothing shows between. */
+    margin: calc(-26px - 100cqi * var(--tan)) calc(var(--pad) * -1) 0;
+    padding: calc(100cqi * var(--tan) + 24px) var(--pad) 18px;
   }
   .hone-knobs[hidden] {
     display: none;
@@ -169,7 +170,7 @@
   }
   @media (min-width: 48em) {
     .hone-knobs {
-      margin-top: calc(-14px - 100cqi * var(--tan));
+      margin-top: calc(-30px - 100cqi * var(--tan));
     }
     .hone-knobs__set {
       grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));

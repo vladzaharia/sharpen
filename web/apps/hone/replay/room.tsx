@@ -269,7 +269,7 @@ export function NoFilm({
   children: ReactNode;
 }) {
   const others = heading?.games.filter((game) => game.id !== heading.game);
-  // A game without film has no tools to show, only the one way on.
+  // A game without film has no tools and no ways to watch to show.
   const bare = view === "empty";
   return (
     <Frame view={view} heading={heading}>
@@ -281,7 +281,7 @@ export function NoFilm({
       </div>
       <div className="hone-room__block-body">
         {heading && !bare && <RestingWays />}
-        {heading && !bare && (
+        {heading && (!bare || !!others?.length) && (
           <div className="hone-room__panel hone-room__panel--games">
             {view !== "loading" && !!others?.length && (
               <section aria-labelledby="hone-other-games">

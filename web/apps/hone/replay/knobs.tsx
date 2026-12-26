@@ -76,6 +76,8 @@ export function Knobs({
               >
                 <Minus aria-hidden />
               </button>
+              {/* Keeps the signs under those of Step. */}
+              <span />
               <button
                 type="button"
                 aria-label="Zoom in"
