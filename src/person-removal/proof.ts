@@ -52,10 +52,10 @@ const quoted = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 /** One spelling for a name wherever it stands: in plain text, or in JSON however deep. */
 const loose = (text: string) =>
   text
-    .replace(/\\+u([0-9a-f]{4})/gi, (_, code: string) =>
+    .replace(/(?<!\\)\\+u([0-9a-f]{4})/gi, (_, code: string) =>
       String.fromCharCode(Number.parseInt(code, 16)),
     )
-    .replace(/\\+[nrt]/g, " ")
+    .replace(/(?<!\\)\\+[nrt]/g, " ")
     .replace(/\\/g, "")
     .replace(/\p{Cf}/gu, "")
     .normalize("NFKC")
@@ -95,12 +95,12 @@ function mapped(text: string) {
     keep(spelled.length);
     [spelled, from, to] = [next, starts, ends];
   };
-  step(/\\+u[0-9a-f]{4}/gi, (found) =>
+  step(/(?<!\\)\\+u[0-9a-f]{4}/gi, (found) =>
     String.fromCharCode(Number.parseInt(found.slice(-4), 16)),
   );
-  step(/\\+[nrt]/g, () => " ");
+  step(/(?<!\\)\\+[nrt]/g, () => " ");
   // An escape sign belongs to the sign after it.
-  step(/\\+[^\\\p{L}\p{N}\s]/gu, (found) => found.replace(/\\/g, ""));
+  step(/(?<!\\)\\+[^\\\p{L}\p{N}\s]/gu, (found) => found.replace(/\\/g, ""));
   step(/\\/g, () => "");
   step(/\p{Cf}/gu, () => "");
   step(LETTER, (found) => found.normalize("NFKC"));

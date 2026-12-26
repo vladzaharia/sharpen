@@ -388,6 +388,23 @@ it("takes a name out of a text and leaves every other letter of it", async () =>
   });
 });
 
+it("reads a name beside a long run of escape signs as beside one", async () => {
+  await store((storage) => {
+    club(storage);
+    const person = known(storage.sql);
+    const search = searchStore(storage, { ...person, names: ["Zoé Roy"] });
+    const run = "\\".repeat(2000);
+    for (const [text, left] of [
+      [`${run} Zoé Roy`, `${run} Someone who left`],
+      [`½${run}nZoé Roy${run}`, `½${run}nSomeone who left${run}`],
+      [`${run}Zo${run}u00e9 Roy, ½`, `${run}Someone who left, ½`],
+    ] as const) {
+      expect(search.says(text)).toEqual(["name"]);
+      expect(search.without(text, { whose: "unknown" })).toBe(left);
+    }
+  });
+});
+
 it("tells what others wrote from what was written about them", async () => {
   await store((storage) => {
     club(storage);

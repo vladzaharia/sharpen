@@ -141,7 +141,7 @@ function giveUp(core: Core, people: string, now: number) {
       // Their rows go all the same; a place that could not be settled is left for the sweep.
       console.error(
         JSON.stringify({
-          event: "person_removal_aroundfailed",
+          event: "person_removal_place_failed",
           error: error instanceof Error ? error.name : "unknown",
         }),
       );
