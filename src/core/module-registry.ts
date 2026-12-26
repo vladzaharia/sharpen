@@ -534,6 +534,7 @@ const CALLS: Record<string, Owner> = {
     "platformHoldDeletion",
     "forgetLabels",
     "forgetAsks",
+    "sharpenAdded",
   ]),
   ...owned("team", [
     "teamRefusal",
@@ -642,6 +643,7 @@ const POSTS: Record<string, Owner> = {
     "join-ask",
     "word",
     "question",
+    "ca-seat",
   ]),
 };
 

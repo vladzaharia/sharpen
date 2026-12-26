@@ -54,7 +54,6 @@
     block-size: 100%;
     transform: none;
   }
-  .hone-log__quick .ui-list-row__lead,
   .hone-log__quick [class*="lead"] {
     inline-size: auto;
     block-size: auto;

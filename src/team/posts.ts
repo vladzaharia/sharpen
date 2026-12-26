@@ -459,8 +459,9 @@ export function gameTicket(
     ),
     first: !sql
       .exec(
-        "SELECT 1 FROM posts WHERE kind = ? AND id <> ? AND rowid < COALESCE((SELECT rowid FROM posts WHERE id = ?), 9e18) LIMIT 1",
+        "SELECT 1 FROM posts p JOIN games g ON p.id = 'game:' || g.id || ':card' WHERE p.kind = ? AND g.team_id = ? AND p.id <> ? AND p.rowid < COALESCE((SELECT rowid FROM posts WHERE id = ?), 9e18) LIMIT 1",
         KIND,
+        game.team_id,
         cardPostId(game.id),
         cardPostId(game.id),
       )

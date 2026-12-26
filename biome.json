@@ -8,7 +8,6 @@
       "!**/.claude",
       "!**/.delta",
       "!test/fixtures",
-      "!web/site/page.html",
       "!web/site/home/page.html",
       "!web/docs/**/*.html",
       "!src/pictures/glyphs.json",

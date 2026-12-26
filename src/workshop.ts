@@ -23,6 +23,7 @@ import {
   knownSlotHealth,
   memberMayPost,
   readGuildList,
+  rightsOn,
   slotHealth,
   validateSlotChannel,
 } from "./channel-permissions";
@@ -116,6 +117,7 @@ import {
   runModuleStep,
 } from "./core/delivery";
 import {
+  clock,
   dayAndTime,
   daysAway,
   gameDateTime,
@@ -168,6 +170,7 @@ import {
   moduleOffered,
   readInit,
   readOnboarding,
+  type SetupPlace,
   type SetupView,
   setupView,
   stepEntries,
@@ -254,6 +257,7 @@ import {
   tourById,
   toursFor,
 } from "./core/tours";
+import { CORE_NOTICES, welcomeMessage, welcomeOffered } from "./core/welcome";
 import type { CreditGrant } from "./credits/catalog";
 import { checkGrant, type GrantResult, giveCredits } from "./credits/grants";
 import { type CreditPage, creditStatement } from "./credits/ledger";
@@ -763,6 +767,8 @@ import {
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import {
+  candidates,
+  cardOpensAt,
   followChannels,
   forumFace,
   forumHome,
@@ -2439,9 +2445,17 @@ export class Workshop extends DurableObject<Env> {
     );
     const on = this.enabledModules().has("team");
     const core = { storage: this.ctx.storage };
+    // What the address with more rights is worked out from; managers only.
+    const rights = access.manager
+      ? rightsOn(
+          this.slotCore(),
+          result.links.map((link) => link.id),
+        )
+      : null;
     // Why a team has no Captains thread, and who it could not add, for the badges; none while Teams is off.
     return {
       ...result,
+      rights,
       links: result.links.map((link) => ({
         ...link,
         thread: on ? (caThreadNote(core, link.id) ?? null) : null,
@@ -7179,15 +7193,22 @@ export class Workshop extends DurableObject<Env> {
           held,
         )
         .toArray();
-    const batch = this.modules
-      .filter((module) => enabled.has(module.id))
-      .flatMap((module) =>
-        due(module.id).map((notice) => ({
-          ...notice,
-          module,
-          team: module.id === "team",
-        })),
-      );
+    const batch = [
+      ...this.modules
+        .filter((module) => enabled.has(module.id))
+        .flatMap((module) =>
+          due(module.id).map((notice) => ({
+            ...notice,
+            module,
+            team: module.id === "team",
+          })),
+        ),
+      ...due("core").map((notice) => ({
+        ...notice,
+        module: CORE_NOTICES,
+        team: false,
+      })),
+    ];
     for (const notice of batch) {
       if (this.discordHold() > Date.now()) return;
       const drop = () =>
@@ -7384,7 +7405,7 @@ export class Workshop extends DurableObject<Env> {
             this.env.DISCORD_BOT_TOKEN,
           );
           channelId = channel?.id;
-          if (notice.team && channelId)
+          if ((notice.team || notice.module === CORE_NOTICES) && channelId)
             sql.exec(
               "INSERT INTO dm_channels (user_id, channel_id, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET channel_id = excluded.channel_id, checked_at = excluded.checked_at",
               notice.user_id,
@@ -10785,10 +10806,64 @@ export class Workshop extends DurableObject<Env> {
     throw new InputError(EDITOR_REFUSED.manager);
   }
   /** `GET /api/setup`: each step's state, derived from the data, and the initialise steps. */
-  async setupRead(actor: Actor): Promise<SetupView> {
+  async setupRead(actor: Actor) {
     // Like the settings read, a paused server is still read.
     this.requireManager(actor);
-    return this.setupState();
+    const places = this.setupPlaces();
+    return {
+      ...this.setupState(),
+      places,
+      rights: rightsOn(
+        this.slotCore(),
+        places.map((place) => place.teamId),
+      ),
+    };
+  }
+  private setupPlaces(): SetupPlace[] {
+    const storage = this.ctx.storage;
+    if (teamBroken({ storage })) return [];
+    const core = this.leagueCore();
+    const time = quietTimes(core);
+    if (!time) return [];
+    const now = Math.floor(Date.now() / 1000);
+    const games = candidates(core, now).sort(
+      (a, b) => a.starts_at - b.starts_at,
+    );
+    const local = (at: number) =>
+      Temporal.Instant.fromEpochMilliseconds(at * 1000).toZonedDateTimeISO(
+        time.timeZone,
+      );
+    return storage.sql
+      .exec<{ id: string; name: string }>(
+        "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name",
+      )
+      .toArray()
+      .map((team) => {
+        const game = games.find((next) => next.team_id === team.id);
+        const opens = game && cardOpensAt(storage.sql, game, time);
+        return {
+          teamId: team.id,
+          name: team.name,
+          channelId: teamPostChannel(core, team.id)?.channelId ?? null,
+          roleIds: storage.sql
+            .exec<{ role_id: string }>(
+              "SELECT role_id FROM team_roles WHERE team_id = ?",
+              team.id,
+            )
+            .toArray()
+            .map((row) => row.role_id),
+          rings: !!gameSettings(storage.sql, team.id).ping_role,
+          first:
+            game && opens && opens > now
+              ? {
+                  days: local(opens)
+                    .toPlainDate()
+                    .until(local(game.starts_at).toPlainDate()).days,
+                  at: clock(opens, time.timeZone),
+                }
+              : null,
+        };
+      });
   }
   private setupState(): SetupView {
     const storage = this.ctx.storage;
@@ -12579,10 +12654,12 @@ export class Workshop extends DurableObject<Env> {
           this.ctx.storage.transactionSync(() => this.fulfilRequests()),
       );
     // Before delivery, so a sub ask's DM queued now goes out in this pass.
-    if (enabled.has("team"))
+    if (enabled.has("team")) {
       await runModuleStep(this.ctx.storage, "team", "sweeps", async () =>
         runTeamSweeps(this.leagueCore(), Math.floor(Date.now() / 1000)),
       );
+      await joins.readUnsentAnswers(this.leagueCore());
+    }
     await this.deliverNotices();
     // Module ticks come after every sharpening step; a throwing one is isolated and backed off.
     for (const module of this.modules)
@@ -14048,10 +14125,11 @@ export class Workshop extends DurableObject<Env> {
       }
       for (const time of film) times.push(Math.max(now + 100, time, held));
     }
+    const sends = [...enabled, "core"];
     const notices = this.ctx.storage.sql
       .exec<{ next: number | null }>(
-        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${[...enabled].map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
-        ...enabled,
+        `SELECT MIN(next_attempt) AS next FROM notices WHERE module IN (${sends.map(() => "?").join(",")}) AND NOT (? AND id LIKE 'offer:%')`,
+        ...sends,
         offersOn(this.ctx.storage) ? 0 : 1,
       )
       .one();
@@ -14070,6 +14148,32 @@ export class Workshop extends DurableObject<Env> {
       times.push(Math.max(now + 100, replies.expires_at));
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
     else await this.ctx.storage.deleteAlarm();
+  }
+
+  /** Discord's signed event says somebody added Sharpen here: one message to them, and nothing else. */
+  async sharpenAdded(
+    guildId: string,
+    userId: string,
+    server: string | null,
+    origin: string,
+  ) {
+    const { storage } = this.ctx;
+    if (this.review || isReviewGuild(guildId) || this.suspended()) return null;
+    storage.kv.put("guild-id", guildId);
+    runMutation(storage, "mutations", "installed", () => {
+      if (welcomeOffered(storage))
+        enqueueNotice(storage, {
+          id: `welcome:${guildId}`,
+          userId,
+          message: welcomeMessage(server, guildId, origin),
+          ring: "setup.welcome",
+          startsAt: null,
+          module: "core",
+        });
+      return null;
+    });
+    await this.schedule();
+    return null;
   }
 }
 

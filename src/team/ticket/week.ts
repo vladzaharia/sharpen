@@ -130,14 +130,7 @@ export function weekTicket({
       ],
     ],
     buttons: first
-      ? [
-          answers(to),
-          [
-            press("reminders", "tm:me:-:reminders", {
-              label: "Change reminders",
-            }),
-          ],
-        ]
+      ? [answers(to), [press("reminders", "tm:me:-:reminders")]]
       : answers(to),
     above: roles.length
       ? [text(roles.map((id) => `<@&${id}>`).join(" "))]

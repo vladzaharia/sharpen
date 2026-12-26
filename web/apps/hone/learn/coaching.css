@@ -104,22 +104,6 @@
   .hl-ground > .hone-practice {
     padding: 0;
   }
-  .hl-pair {
-    display: grid;
-    grid-area: still;
-    grid-template-columns: 1fr 1.4fr;
-    block-size: 56px;
-    overflow: hidden;
-  }
-  .hl-pair > * {
-    inline-size: 100%;
-    block-size: 100%;
-    min-inline-size: 0;
-  }
-  .hf-habit.hl-skill-row {
-    grid-template-columns: 124px minmax(0, 1fr) auto;
-    grid-template-areas: "still words dot";
-  }
   /* What is chosen is the page's own teal on black */
   /* No picture, no place kept for one */
   .hf-habit.hl-habit--bare {

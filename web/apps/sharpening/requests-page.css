@@ -65,7 +65,6 @@
     font: 800 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 82%;
   }
-  .grind-requests-page__want .ui-button,
   .grind-requests-page__want button {
     min-block-size: var(--thumb);
     margin-block-start: 18px;
