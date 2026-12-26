@@ -114,7 +114,10 @@ class ReaderTests(Offline):
 
     def test_past_the_time_for_reading_the_record_says_up_to_when(self) -> None:
         said = tiny(chance(37, 0.999))
-        with patch.object(numbers, "LIMIT", 0.0):
+        with (
+            patch.object(numbers, "finish_by"),
+            patch.object(numbers, "_until", 0.0),
+        ):
             result = self.reviewed(_film(4), 4, {"numbers-first": said, "numbers": said})
         self.assertIn(37, [row[1] for row in result["numbers"]])
         parts = result["record"]["parts"]

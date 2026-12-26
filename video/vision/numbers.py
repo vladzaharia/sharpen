@@ -39,8 +39,6 @@ _APART = 0.3
 _SAME = 0.3
 # A review looks up numbers this often. In between, crops wait for a full batch.
 REVIEW = 1.0
-# All reading of one job together. Past it no more numbers are read.
-LIMIT = 45 * 60.0
 # One call of a network. It cannot be interrupted, so past this it is left to its
 # thread and no more is read with these files.
 CALL = 60.0
@@ -69,7 +67,6 @@ class Numbers:
         self._said: dict[Box, Said | None] = {}
         self._asked: dict[Box, _Waiting] = {}
         self._queue: list[_Waiting] = []
-        self._spent = 0.0
         self._ran = False
         self._answered = False  # The large network has said something.
         self.failed = False  # A file could not say: today's reader goes on.
@@ -85,7 +82,6 @@ class Numbers:
         everybody in the look: a skater hidden behind one of them is not read. A box
         asked about again for the same picture is not read again.
         """
-        self._limit()
         if self.failed or self.stopped:
             self._miss()
             return
@@ -111,12 +107,10 @@ class Numbers:
                     self._said[box] = None
                     tell(box, None)
         self._drain(_BATCH)
-        self._limit()
 
     def flush(self) -> None:
         """Read whatever waits."""
         self._drain(1)
-        self._limit()
 
     def look(
         self, picture: Image, boxes: Sequence[Box], others: Iterable[Box]
@@ -166,12 +160,8 @@ class Numbers:
                 if self.stopped and name == "numbers":
                     weights.opened("numbers-stopped", sha)
 
-    def _limit(self) -> None:
-        """Past the time for all reading, what waits is read out and reading stops."""
-        if self._spent > LIMIT and not (self.failed or self.stopped):
-            self._stop()
-
     def _stop(self) -> None:
+        """What waits is read out, and reading stops."""
         self._drain(1)
         self.stopped = True
 
@@ -198,7 +188,6 @@ class Numbers:
     def _chances(self, net: cv.dnn.Net, cuts: list[Image]) -> NDArray[np.float32] | None:
         if self.failed:
             return None
-        began = time.monotonic()
         try:
             out = _timed(net, cuts)
         except (cv.error, ValueError, TimeoutError):
@@ -206,7 +195,6 @@ class Numbers:
             self._miss()
             self.failed, self._queue = True, []
             return None
-        self._spent += time.monotonic() - began
         self._ran = True
         return out
 

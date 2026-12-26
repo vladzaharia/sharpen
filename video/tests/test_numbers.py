@@ -225,11 +225,13 @@ class NumberTests(unittest.TestCase):
         both = numbers.Numbers(first, second, [("numbers", "a" * 64)])
         told: list[object] = []
         both.ask(PICTURE, [BOX], [BOX], lambda box, said: told.append(box))
-        with patch.object(numbers, "LIMIT", -1.0):
-            both.ask(PICTURE.copy(), [BOX], [BOX], lambda box, said: told.append(box))
-            p = player()
-            with patch.object(numbers, "reader", return_value=both):
-                impressions.attach(PICTURE.copy(), [p], {}, [BOX])
+        self.addCleanup(numbers.finish_by, numbers.math.inf)
+        numbers.finish_by(0)
+        both.searched(0, 60)
+        both.ask(PICTURE.copy(), [BOX], [BOX], lambda box, said: told.append(box))
+        p = player()
+        with patch.object(numbers, "reader", return_value=both):
+            impressions.attach(PICTURE.copy(), [p], {}, [BOX])
         self.assertEqual((told, second.forward.call_count, p.number), ([BOX], 1, None))
         self.assertEqual((both.stopped, both.failed, first.forward.call_count), (True, False, 1))
         both.named()
