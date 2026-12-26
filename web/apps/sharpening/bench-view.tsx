@@ -24,6 +24,7 @@ import { useSessionClock } from "../../session-clock";
 import { onNewPerson } from "../../shell/memory";
 import { Next } from "../../shell/next";
 import { useTourRest } from "../../tour/context";
+import { News } from "../../tour/news";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { type BenchActions, BenchProvider } from "./bench/context";
 import { DoneBody, EmptyBody } from "./bench/done";
@@ -343,6 +344,7 @@ export function BenchView({
           }}
         />
       </div>
+      {!error && !walkIn && <News app="grind" guild={guild} />}
       {event && search.reservation && !walkIn && !resting && (
         <PairOver
           key={`${event.id}:${search.reservation}`}

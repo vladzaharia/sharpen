@@ -1,5 +1,6 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { newsDue, newsFor } from "../src/core/news";
 import { writeTourProgress } from "../src/core/tour-progress";
 import {
   DEMO_TOUR,
@@ -686,6 +687,8 @@ describe("/api/tours", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       progress: {},
+      news: {},
+      ranks: expect.any(Array),
       available: expect.arrayContaining(["sharpening-manage"]),
       csrf: session.csrf,
     });
@@ -750,6 +753,8 @@ describe("/api/tours", () => {
       headers: { Cookie: session.cookie },
     });
     expect(await response.json()).toEqual({
+      news: {},
+      ranks: ["member"],
       progress: {},
       available: [],
       csrf: session.csrf,
@@ -944,5 +949,79 @@ describe("the files a tour page lists", () => {
     );
     const listed = [...Object.values(TOUR_PAGES).flat(), ...TOUR_SHELL];
     expect(listed.filter((file) => !here.has(file))).toEqual([]);
+  });
+});
+
+describe("what is new", () => {
+  const read = async (cookie: string) =>
+    (await SELF.fetch(url, { headers: { Cookie: cookie } })).json() as Promise<{
+      news: Record<string, { status: string; version: number }>;
+      progress: Record<string, unknown>;
+    }>;
+  const gotIt = (version: number) =>
+    save({ tour: "news-stride", status: "done", version });
+
+  it("is put away once for every client, and an older one cannot bring it back", async () => {
+    discord();
+    expect((await read(session.cookie)).news).toEqual({});
+    expect((await gotIt(1)).status).toBe(200);
+    const other = await signedIn({ id: userId, name: "Member" });
+    const there = await read(other.cookie);
+    expect(there.news).toMatchObject({
+      "news-stride": { status: "done", version: 1 },
+    });
+    expect(there.progress).toEqual({});
+    // A newer number put away elsewhere outlasts a client still on the older one.
+    await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql.exec(
+        "UPDATE tour_progress SET version = 2 WHERE tour_id = 'news-stride'",
+      ),
+    );
+    expect((await gotIt(1)).status).toBe(200);
+    expect((await read(other.cookie)).news["news-stride"]?.version).toBe(2);
+  });
+
+  it("gives no tour and no role to somebody who puts another app's news away", async () => {
+    discord();
+    const grind = async () => {
+      const answer = await SELF.fetch(`${url}&surface=sharpening`, {
+        headers: { Cookie: session.cookie },
+      });
+      const {
+        news,
+        csrf: _,
+        ...rest
+      } = (await answer.json()) as {
+        news: object;
+        csrf: string;
+      } & Record<string, unknown>;
+      return { news, rest };
+    };
+    const before = await grind();
+    expect(before.rest.ranks).not.toContain("sharpener");
+    expect(
+      (await save({ tour: "news-grind", status: "done", version: 1 })).status,
+    ).toBe(200);
+    const after = await grind();
+    expect(after.news).toMatchObject({ "news-grind": { status: "done" } });
+    expect(after.rest).toEqual(before.rest);
+  });
+
+  it("shows again for a newer number only", () => {
+    expect(newsDue("stride")).toBe(true);
+    expect(newsDue("stride", { version: 0 })).toBe(true);
+    expect(newsDue("stride", { version: 1 })).toBe(false);
+  });
+
+  it("keeps Hone+ and rank rows from those who cannot use them", () => {
+    const names = (plus: boolean, ranks: Parameters<typeof newsFor>[2]) =>
+      newsFor("rally", plus, ranks).map(({ name }) => name);
+    expect(names(true, ["captain"])).toEqual([
+      "Name an Alternate",
+      "Send a clip",
+    ]);
+    expect(names(false, ["captain"])).toEqual(["Name an Alternate"]);
+    expect(names(true, ["alternate"])).toEqual(["Send a clip"]);
+    expect(names(true, ["member"])).toEqual([]);
   });
 });

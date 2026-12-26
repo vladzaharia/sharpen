@@ -13,7 +13,7 @@ import {
   playerUrl,
   teams,
 } from "../player-checks/fixture.mjs";
-import { button, capturePages, pageTitle } from "./admin.mjs";
+import { button, capturePages } from "./admin.mjs";
 import { team } from "./admin-mock.mjs";
 import {
   capture,
@@ -111,16 +111,13 @@ export async function run(browser) {
   // A game with this player's shifts beside the film, stopped on the second.
   await scene(browser, "desktop", "replay", { archive: true }, async (page) => {
     await visitHone(page, "Overview");
-    await page
-      .getByRole("list", { name: /scrimmages$/ })
-      .getByRole("button")
-      .first()
-      .click();
-    await button(page, "Watch shift 2").click();
+    const address = new URL(page.url());
+    address.searchParams.set("section", "scrimmages");
+    await page.goto(address.href);
     await button(page, "Watch replay").click();
     await watch(page, "Events");
     await page.getByRole("radio", { name: "My shifts" }).check({ force: true });
-    await button(page, /^Watch shift · /).waitFor();
+    await page.getByText(/^Shift 1 ·/).waitFor();
     // The sample film has no marks of its own, so rings would lie on empty ice.
     await page.keyboard.press("m");
     await page.evaluate(() => document.activeElement?.blur());
@@ -197,7 +194,7 @@ export async function run(browser) {
         .getByRole("button", { name: /Northshore/ })
         .first()
         .click();
-      await heading(page, "How to counter");
+      await heading(page, "Inside pressure");
     },
   );
   await credits(browser);
@@ -252,6 +249,16 @@ const frontOffice = {
             plus: true,
             revision: 0,
             disabled: [],
+            usage: {
+              teamId: team.id,
+              month: "2026-12",
+              enabled: true,
+              livebarn: false,
+              upload: true,
+              remaining: null,
+              used: { footageMinutes: 94, downloadMinutes: 0, downloads: 0 },
+            },
+            jobs: [],
           },
         }),
     );
@@ -273,7 +280,8 @@ const frontOffice = {
     });
   },
   ready: async (page) => {
-    await pageTitle(page, team.name).waitFor();
-    await page.getByRole("link", { name: "Hone+ guide" }).waitFor();
+    const details = page.getByRole("complementary", { name: "Details" });
+    await details.getByRole("radio", { name: "Hone+" }).check({ force: true });
+    await details.getByRole("link", { name: "Hone+ guide" }).waitFor();
   },
 };

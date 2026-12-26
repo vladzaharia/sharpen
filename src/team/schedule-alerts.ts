@@ -39,6 +39,7 @@ import {
   SCHEDULE_MANY,
   SCHEDULE_USE,
   type ScheduleQuestion,
+  wallWords,
   whoWords,
 } from "./schedule-question";
 
@@ -69,10 +70,15 @@ const titleOf = (core: Core, question: ScheduleQuestion) => {
   return `${scheduleTitle(question.field)}${opponent ? ` · vs ${escapeMarkdown(opponent)}` : ""}`;
 };
 
+const said = (value: string) => {
+  const words = wallWords(value);
+  return words === value ? escapeMarkdown(value) : words;
+};
+
 /** The facts of an open question, in words: what the game has, what the source says, and that a passed time can only be kept. */
 const openLines = (question: ScheduleQuestion) => [
-  `${textEmoji("game")} ${scheduleOurs(escapeMarkdown(question.oursText))}`,
-  `${sourceEmoji(question.source)} ${scheduleSays(question.source, escapeMarkdown(question.sourceText))}`,
+  `${textEmoji("game")} ${scheduleOurs(said(question.oursText))}`,
+  `${sourceEmoji(question.source)} ${scheduleSays(question.source, said(question.sourceText))}`,
   ...(question.past ? [`${textEmoji("warning")} ${SCHEDULE_PAST_SHORT}`] : []),
 ];
 
@@ -87,8 +93,8 @@ function doneLines(core: Core, question: ScheduleQuestion): string[] {
   const name = escapeMarkdown(
     whoWords(nameOfDiscord(core, question.decidedBy), question.answeredAs),
   );
-  const ours = escapeMarkdown(question.oursText);
-  const theirs = escapeMarkdown(question.sourceText);
+  const ours = said(question.oursText);
+  const theirs = said(question.sourceText);
   switch (question.outcome) {
     case "use":
       return [

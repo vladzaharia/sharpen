@@ -337,7 +337,8 @@ describe("the people index", () => {
     const large = await cost(2800);
     expect(large.total).toBe(2800);
     expect(large.statements).toBe(small.statements);
-    expect(large.statements).toBeLessThanOrEqual(40);
+    // Six of them ask whether the mark for a hidden league player is there yet: a no may not be remembered.
+    expect(large.statements).toBeLessThanOrEqual(46);
     expect(large.rowsRead).toBeLessThan(120_000);
   }, 60_000);
 });

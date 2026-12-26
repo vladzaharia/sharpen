@@ -53,6 +53,8 @@ vi.mock("../web/apps/office/week.css?url", () => ({ default: "/week.css" }));
 vi.mock("../web/apps/office/states.css?url", () => ({
   default: "/states.css",
 }));
+// What's new has its own tests.
+vi.mock("../web/tour/news", () => ({ News: () => null }));
 vi.mock("../web/shell/place", () => ({
   Place: ({
     title,

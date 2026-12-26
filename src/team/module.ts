@@ -88,7 +88,13 @@ import {
   finalReady,
   finalSent,
 } from "./ticket/captain";
-import { sweepWants, wantsPrefix, wantsReady, wantsWake } from "./wants";
+import {
+  sweepWants,
+  wantsPrefix,
+  wantsReady,
+  wantsSent,
+  wantsWake,
+} from "./wants";
 import "./merge-owners";
 import { matchTick } from "./players-discord";
 import {
@@ -339,6 +345,7 @@ export const teamModule: Module = {
   },
   noticeSent: (core, noticeId, userId, sent) => {
     if (sent && noticeId.includes(":gone:")) goneSent(core, noticeId);
+    if (sent && noticeId.startsWith(wantsPrefix)) wantsSent(core, noticeId);
     return noticeId.startsWith(handoverPrefix)
       ? handoverSent(core, noticeId, sent)
       : noticeId.startsWith(captainDayPrefix)

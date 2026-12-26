@@ -1,5 +1,6 @@
 import { namesOf, numbersOf } from "../people/facts";
 import type { PenaltyClass, PenaltySource } from "./evaluate";
+import { leaguePrint } from "./league/hidden";
 import type { LeagueSheetRecord, Side } from "./league/provider";
 import { reviveSheet } from "./league/source";
 import {
@@ -49,6 +50,7 @@ export function penaltyView(sql: Sql, gameId: string): PenaltyView {
   const who = identifier(sql, game);
   const numbers = numbersOf(sql, undefined, game.team_id);
   const names = namesOf(sql);
+  const print = leaguePrint(sql);
   const line = (
     row: Omit<Stored, "source" | "superseded_at"> & { source: PenaltySource },
   ): PenaltyLine => {
@@ -58,7 +60,10 @@ export function penaltyView(sql: Sql, gameId: string): PenaltyView {
       id: row.id,
       personId,
       number: (personId && numbers.get(personId)) || "",
-      name: (personId && names.get(personId)) || row.sheet_name,
+      name:
+        (personId && names.get(personId)) ||
+        print(game.provider, game.league_ref, row.player_ref, row.sheet_name)
+          .name,
       period: row.period,
       clock: row.clock,
       infraction: row.infraction,

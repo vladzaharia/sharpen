@@ -38,6 +38,10 @@ chromium.launch = async (...args) => {
   const make = browser.newContext.bind(browser);
   browser.newContext = async (options) => {
     const context = await make(options);
+    // Guide pictures are in the ordinary theme: the holiday of the pinned day is turned off.
+    await context.addCookies([
+      { name: "sharpen_holiday", value: "holidays.20261127.off", url: origin },
+    ]);
     await context.route("**/*", (route) =>
       new URL(route.request().url()).origin === origin
         ? route.fallback()

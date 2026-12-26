@@ -1,4 +1,5 @@
 import { spellingsOf } from "../people/facts";
+import { leaguePrint } from "./league/hidden";
 import { teamMembership } from "./league/matching";
 import { sheetRowOf } from "./league/sheet-key";
 import { countedLines, nightAssists } from "./night-goals";
@@ -248,6 +249,9 @@ export function playerStats(
 }
 
 type SheetRow = {
+  provider: string;
+  league_ref: string;
+  player_ref: string;
   person_id: string | null;
   name: string;
   in_goal: number;
@@ -272,6 +276,18 @@ function personNamed<T extends { person_id: string | null; name: string }>(
   return rows;
 }
 
+/** The sheet's own names, as far as they may be shown. */
+function published(sql: Sql, rows: SheetRow[]) {
+  const print = leaguePrint(sql);
+  for (const row of rows)
+    row.name = print(
+      row.provider,
+      row.league_ref,
+      row.player_ref,
+      row.name,
+    ).name;
+}
+
 /** Our side of one game's sheet. Penalty minutes come back for everyone with `pim`, and for `ownPim` (a person) on their own line only. A name on the sheet with no linked person comes back with a null person. */
 export function gameStats(
   sql: Sql,
@@ -280,7 +296,7 @@ export function gameStats(
 ): GameStats {
   const rows = sql
     .exec<SheetRow>(
-      `SELECT COALESCE(pl.person_id, gps.person_id) AS person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
+      `SELECT COALESCE(pl.person_id, gps.person_id) AS person_id, gps.sheet_name AS name, gps.provider, gps.league_ref, gps.player_ref, ${IN_GOAL} AS in_goal,
          gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against
        ${linesOf(sql)}
        WHERE g.id = ?
@@ -288,6 +304,7 @@ export function gameStats(
       gameId,
     )
     .toArray();
+  published(sql, rows);
   personNamed(sql, rows);
   const stats: GameStats = { goalies: [], skaters: [] };
   for (const row of rows) {
@@ -362,7 +379,7 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
         starts_at: number;
       }
     >(
-      `SELECT COALESCE(pl.person_id, gps.person_id) AS person_id, gps.sheet_name AS name, ${IN_GOAL} AS in_goal,
+      `SELECT COALESCE(pl.person_id, gps.person_id) AS person_id, gps.sheet_name AS name, gps.provider, gps.league_ref, gps.player_ref, ${IN_GOAL} AS in_goal,
          gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.game_ref, gps.goals_against, g.starts_at,
          (SELECT COUNT(*) FROM game_player_stats o WHERE o.provider = gps.provider AND o.league_ref = gps.league_ref
             AND o.game_ref = gps.game_ref AND o.league_team_ref = gps.league_team_ref AND o.goalie = 1
@@ -374,6 +391,7 @@ export function leaders(sql: Sql, teamId: string, seasonId: string): Leaders {
       ...seasonArgs,
     )
     .toArray();
+  published(sql, rows);
   personNamed(sql, rows);
   const skaters = new Map<string, Leaders["points"][number]>();
   const goalies = new Map<

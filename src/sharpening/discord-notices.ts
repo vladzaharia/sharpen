@@ -5,6 +5,7 @@ import { escapeMarkdown, playerSharpeningLink } from "../discord-layout";
 import { hollowSize } from "../emojis";
 import type { SessionConfig } from "../model";
 import type { Message } from "../protocol";
+import { LEFT } from "../team/coaching/forget";
 import { myGamesId } from "../team/my-games";
 import {
   beforeNote,
@@ -79,7 +80,7 @@ export const settledNotice = (
       club,
       work.done
         ? "your skates are done. Come and get them"
-        : `your skates were not sharpened${work.by ? `. Ask <@${work.by}> why` : ""}`,
+        : `your skates were not sharpened${work.by && work.by !== LEFT ? `. Ask <@${work.by}> why` : ""}`,
     ),
     facts: work.done
       ? [

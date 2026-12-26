@@ -1,0 +1,68 @@
+@layer features {
+  .sweater-rack {
+    display: grid;
+    place-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1;
+    padding-block: 10px 17px;
+  }
+  .sweater {
+    --sweater-fabric: #252a30;
+    --accent: var(--team-color);
+    --yoke: var(--team-color);
+    display: block;
+    block-size: clamp(158px, 28dvh, 350px);
+    inline-size: auto;
+    max-inline-size: 96%;
+    aspect-ratio: 448 / 480;
+    color: var(--snow);
+    forced-color-adjust: none;
+  }
+  .sweater[data-kit="alternate"] {
+    --sweater-fabric: #2b3039;
+    --yoke: var(--frost);
+  }
+  .sweater[data-kit="light"] {
+    --sweater-fabric: var(--frost);
+    --yoke: #20252a;
+    color: var(--inverse);
+  }
+  .sweater-body {
+    fill: var(--sweater-fabric);
+    stroke: #060a0e;
+    stroke-width: 2;
+  }
+  .sweater-stitches {
+    transform-box: fill-box;
+    transform-origin: center;
+    font-size: 50px;
+  }
+  .sweater-stitches text {
+    font-family: var(--heading);
+    font-weight: 900;
+    font-stretch: 72%;
+    font-size: 38px;
+    letter-spacing: 4px;
+    fill: currentColor;
+    text-anchor: middle;
+  }
+  .sweater-stitches text[textLength] {
+    font-size: 34px;
+    letter-spacing: 3px;
+  }
+  @media (max-width: 23rem) and (max-height: 43rem) {
+    .sweater {
+      block-size: clamp(130px, 23dvh, 158px);
+    }
+  }
+  @media (min-width: 34rem) and (height > 32rem) {
+    .sweater {
+      block-size: clamp(225px, 33dvh, 440px);
+    }
+  }
+  @media (min-width: 56rem) and (height > 32rem) {
+    .sweater-rack {
+      padding-block: 30px clamp(55px, 8dvh, 100px);
+    }
+  }
+}

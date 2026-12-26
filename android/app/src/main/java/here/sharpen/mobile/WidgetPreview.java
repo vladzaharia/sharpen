@@ -95,7 +95,8 @@ final class WidgetPreview {
         ZoneId zone = ZoneId.of("America/Los_Angeles");
         LocalDate date = LocalDate.of(2026, 12, 17);
         long start = date.atTime(21, 30).atZone(zone).toInstant().toEpochMilli();
-        long checked = start - (captain ? 40 : 120) * MINUTE;
+        // Rally's Next game is the afternoon before roll call opens, so it is not taken for Roll call.
+        long checked = start - (!captain ? 120 : kind == WidgetKind.NEXT ? 390 : 40) * MINUTE;
         if (kind == WidgetKind.TRAINING) {
             Ice ice = new Ice(22, 2, false, List.of("Staggered entry", "Low outlet", "Catch in stride"),
                     List.of(8, 8, 6), "");
