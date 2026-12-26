@@ -1,7 +1,7 @@
 """Check a fixed native panorama against the archive's measured camera geometry.
 
-No pose estimation or nearest-rink fallback. Projected box feet are drawing
-coordinates only. A successful check cannot establish presence on the ice.
+No pose estimation or nearest-rink fallback. A successful check cannot establish
+presence on the ice.
 """
 
 from __future__ import annotations
@@ -231,30 +231,3 @@ def plane(u: float, v: float) -> tuple[float, float]:
     x = (437.26059557216445 * a - 23.9128501208272 * b - 13.773772164704306 * c) / d
     y = (-8.83336091130657 * a - 1469.7875494469326 * b - 66.19290539370937 * c) / d
     return x, y
-
-
-def _project(u: float, v: float) -> tuple[int | None, int | None]:
-    # Native foot support [234, 3654] x [729, 1872] plus half a pixel for
-    # rounding. No guiding or tracking state expands the calibrated area.
-    if not (233.5 <= u <= 3654.5 and 728.5 <= v <= 1872.5):
-        return None, None
-
-    x, y = plane(u, v)
-
-    # Rounded archive envelope. For corner centers (+/-720, +/-145),
-    # the largest development radius was 311.595, nearest y was -420.16.
-    # This includes the historical board margin. Never snap to the boards.
-    dx, dy = max(0.0, abs(x) - 720), max(0.0, abs(y) - 145)
-    if y < -421 or dx * dx + dy * dy > 312 * 312:
-        return None, None
-    return round(x), round(y)
-
-
-def reproject_box(x: int, y: int, w: int, h: int) -> tuple[int | None, int | None]:
-    """Use only after IcePlane.calibrated. Keep fractional feet before rounding.
-
-    Do not apply the 2.1% inset twice to an already placed foot.
-    """
-    if not (0 <= x < x + w <= 3840 and 0 <= y < y + h <= 1920):
-        return None, None
-    return _project(x + 0.5 * w, y + 0.979 * h)
