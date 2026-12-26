@@ -52,6 +52,7 @@ export async function run(h, size) {
     const p = t.page;
     await p.clock.install({ time: now * 1000 });
     await p.goto(`${url("/g1")}&tab=${tab}`);
+    if (tab === "after") await button(p, /^Who played\?/).click();
     const kim = await h.findPlayer(t, "Kim Lee");
     const clear = t.answered((body) => body.action === "attendance-mark");
     await button(kim, "Here").click();
@@ -106,7 +107,7 @@ export async function run(h, size) {
     const late = t.answered((body) => body.action === "attendance-mark");
     await button(warning, "Mark late").click();
     assert.equal((await late).request().postDataJSON().status, "late");
-    await p.getByText("#7 Sam Ortiz Jr · Late").waitFor();
+    await p.getByText("Jr late").waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
@@ -127,11 +128,12 @@ export async function run(h, size) {
     await filters(h, t, "All 2", "Here 1", "Not marked 1");
     await button(p, FINISH).click();
     const all = dialog(p, /here and finish\?$/);
-    await all.getByText("Alex Wu").waitFor();
+    await all.getByText("Kim Lee").waitFor();
     await button(all, "Cancel").click();
     await h.closeList(t);
     await shot(t, "attendance-recovered");
     await button(p, "Wrap-up").click();
+    await button(p, "Who played?").click();
     await filters(h, t, "Not marked 1");
     await button(p, "Here 1").click();
     const rows = p.getByRole("list", { name: "Players" }).getByRole("listitem");
@@ -158,6 +160,7 @@ export async function run(h, size) {
     await filters(h, t, "All 1", "Here 1");
     await h.closeList(t);
     await button(p, "Wrap-up").click();
+    await button(p, "Who played?").click();
     await filters(h, t, "Here 1");
     await p
       .getByRole("list", { name: "Players" })
@@ -186,6 +189,7 @@ export async function run(h, size) {
     });
     const p = t.page;
     await p.goto(`${url("/g1")}&tab=${tab}`);
+    if (tab === "after") await button(p, /^Who played\?/).click();
     const kim = await h.findPlayer(t, "Kim Lee");
     const result = t.answered((body) => body.action === "attendance-mark");
     await button(kim, "Here").click();
@@ -221,7 +225,7 @@ export async function run(h, size) {
     // A refused Undo leaves the acknowledged mark in place without offering a second Undo.
     const late = await h.findPlayer(t, "Kim Lee");
     await button(late, "Late").click();
-    await p.getByText("#19 Kim Lee · Late").waitFor();
+    await p.getByText("Lee late").waitFor();
     t.server.action = refuse;
     const refused = t.answered(
       (body) => body.action === "attendance-mark" && body.status === null,
@@ -303,6 +307,7 @@ export async function run(h, size) {
     await p.goto(`${url("/g1")}&tab=after`);
     const next = p.getByRole("link", { name: "Next game" });
     if (!award) {
+      await button(p, /^MVP/).click();
       // Everybody was a no-show: there is nobody to pick, and the night still ends.
       await p.getByText("Mark who played, then pick").waitFor();
       assert.equal(await button(p, "Save MVP").count(), 0);

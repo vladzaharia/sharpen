@@ -1,50 +1,55 @@
 import { useId, useState } from "react";
-import { Board, Poster } from "../../../packages/ui/src";
-import { sweaterNameAmong } from "../../../packages/ui/src/sweater-name";
+import { Plate, Poster } from "../../../packages/ui/src";
 import { KEEP_OURS, PENALTY_CLASS_NAMES, USE_LEAGUE } from "../../../src/copy";
 import type { PenaltyLine } from "../../../src/team/penalty-view";
-import { PersonField } from "../../shell/pick-person";
 import { Task } from "../../shell/side";
-import {
-  Badge,
-  Button,
-  ConfirmDialog,
-  Field,
-  Form,
-  SelectField,
-} from "../../ui";
+import { Styles } from "../../shell/styles";
+import { Badge, Button, ConfirmDialog } from "../../ui";
+import { markLetter } from "./day/words";
 import type { ScreenProps } from "./frame";
 import type { Game, Payload, PenaltyPayload } from "./ops";
-import { Jersey } from "./parts";
-import "./penalties.css";
+import { AddPenalty, CLASSES } from "./penalty-form";
+import { type Called, callOf, penaltyWords, restOf } from "./penalty-words";
+import styles from "./penalties.css?url";
 
 const isFinal = (status: string) => status === "final" || status === "forfeit";
-const CLASSES = Object.entries(PENALTY_CLASS_NAMES)
-  .filter(([id]) => id !== "unknown")
-  .map(([value, label]) => ({ value, label }));
-const PERIODS = ["1", "2", "3", "OT"].map((value) => ({
-  value,
-  label: value === "OT" ? "Overtime" : `Period ${value}`,
-}));
 
-/** Where in the game a penalty was called, when the row says. */
-const when = (row: Pick<PenaltyLine, "period" | "clock">) =>
-  [row.period && `P${row.period}`, row.clock].filter(Boolean).join(" ");
+/** The penalty's own sign: its minutes, large, on the only red of the page. */
+const Minutes = ({ row }: { row: Called }) =>
+  row.minutes !== null && (
+    <span className="rally-penalty__minutes">
+      <b>{row.minutes}</b> <small>min</small>
+    </span>
+  );
 
-const call = (row: PenaltyLine) =>
-  [
-    row.infraction,
-    row.class === "unknown" ? null : PENALTY_CLASS_NAMES[row.class],
-    row.minutes === null ? null : `${row.minutes} min`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-const detail = (row: PenaltyLine) =>
-  [call(row), when(row)].filter(Boolean).join(" · ");
-
-function Who({ row }: { row: PenaltyLine }) {
-  return <Jersey number={row.number} />;
+/** Number, name, what it was for, and the minutes: read from the far end of the bench. */
+function PenaltyParts({
+  row,
+  name,
+  number,
+  letter,
+}: {
+  row: Called;
+  name?: string;
+  number?: string | null;
+  letter?: "C" | "A";
+}) {
+  const call = callOf(row);
+  const rest = restOf(row);
+  return (
+    <>
+      <Plate number={number ?? undefined} letter={letter} />
+      <div className="rally-penalty__who">
+        <strong>{name}</strong>
+        {call && <span>{call}</span>}
+        {rest && <small>{rest}</small>}
+        {row.class === "unknown" && (
+          <Badge tone="warning">{PENALTY_CLASS_NAMES.unknown}</Badge>
+        )}
+      </div>
+      <Minutes row={row} />
+    </>
+  );
 }
 
 const waitingDecide = (ops: ScreenProps["ops"], gameId: string) =>
@@ -73,7 +78,7 @@ export const canAddPenalty = (
         return op.action === "result-enter" && op.gameId === game.id;
       })));
 
-/** The game's penalties, a held difference to decide, and the numbers to start a new one from. */
+/** The game's penalties, a held difference to decide, and the questions of a new one. */
 export function Penalties({
   game,
   ops,
@@ -83,9 +88,9 @@ export function Penalties({
   onAdd,
 }: Pick<ScreenProps, "game" | "ops" | "send"> & {
   played: readonly string[];
-  /** Whom a new penalty starts with, "" for nobody yet, null for no new one. */
-  adding: string | null;
-  onAdd: (personId: string | null) => void;
+  /** Whether a new one is being asked for. */
+  adding: boolean;
+  onAdd: (adding: boolean) => void;
 }) {
   const [picking, setPicking] = useState<PenaltyLine | null>(null);
   const [removing, setRemoving] = useState<PenaltyLine | null>(null);
@@ -113,176 +118,114 @@ export function Penalties({
   const shown = rows.filter((row) => !gone.has(row.id) && !heldIds.has(row.id));
   const person = (id: string) => game.people.find((item) => item.id === id);
   const empty = shown.length === 0 && queued.length === 0 && !held;
-  const bench = played.flatMap((id) => person(id) ?? []);
 
   return (
     <section className="penalty-section" aria-labelledby="penalties-heading">
-      {empty ? (
-        <>
-          <h2 id="penalties-heading" className="sr-only">
-            No penalties
-          </h2>
-          <div className="penalty-clean" aria-hidden>
-            <Poster cap={0.2} lines={["No", "penalties"]} />
-          </div>
-        </>
-      ) : (
-        <h2 id="penalties-heading" className="sr-only">
-          Penalties
-        </h2>
+      <Styles href={styles} />
+      <h2 id="penalties-heading" className="sr-only">
+        {empty ? "No penalties" : "Penalties"}
+      </h2>
+      {empty && (
+        <div aria-hidden>
+          <Poster cap={0.2} lines={["No", "penalties"]} />
+        </div>
       )}
-      {!empty && (
-        <div className="player-panel">
-          {held && !decided && (
-            <div className="penalty-held">
-              <div className="penalty-compare">
-                {(
-                  [
-                    ["League", held.league],
-                    ["Ours", held.mine],
-                  ] as const
-                ).map(([title, lines]) => (
-                  <div key={title}>
-                    <h3>{title}</h3>
-                    {lines.length === 0 ? (
-                      <p className="penalty-none">None</p>
-                    ) : (
-                      <ul>
-                        {lines.map((row) => (
-                          <li key={row.id} className="penalty-item">
-                            <strong>
-                              {row.number ? `#${row.number} ` : ""}
-                              {row.name}
-                            </strong>
-                            {[call(row), when(row)]
-                              .filter(Boolean)
-                              .map((line) => (
-                                <small className="penalty-detail" key={line}>
-                                  {line}
-                                </small>
-                              ))}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <div className="penalty-decision">
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    void send({
-                      action: "penalty-decide",
-                      gameId: game.id,
-                      id: held.id,
-                      decision: "apply",
-                    })
-                  }
-                >
-                  {USE_LEAGUE}
-                </Button>
-                <Button
-                  onClick={() =>
-                    void send({
-                      action: "penalty-decide",
-                      gameId: game.id,
-                      id: held.id,
-                      decision: "keep",
-                    })
-                  }
-                >
-                  {KEEP_OURS}
-                </Button>
-              </div>
+      {held && !decided && (
+        <div className="penalty-compare">
+          {(
+            [
+              ["League", held.league, "apply", USE_LEAGUE],
+              ["Ours", held.mine, "keep", KEEP_OURS],
+            ] as const
+          ).map(([title, lines, decision, words]) => (
+            <div key={title}>
+              <h3>{title}</h3>
+              {lines.length === 0 ? (
+                <p>None</p>
+              ) : (
+                <ul>
+                  {lines.map((row) => (
+                    <li key={row.id} className="rally-penalty" data-small>
+                      <PenaltyParts
+                        row={row}
+                        name={row.name}
+                        number={row.number}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Button
+                variant={decision === "apply" ? "primary" : undefined}
+                onClick={() =>
+                  void send({
+                    action: "penalty-decide",
+                    gameId: game.id,
+                    id: held.id,
+                    decision,
+                  })
+                }
+              >
+                {words}
+              </Button>
             </div>
-          )}
-          <ul className="player-rows">
-            {shown.map((row) => (
-              <li key={row.id} className="player-row penalty-row">
-                <div className="player-row-label penalty-label">
-                  <Who row={row} />
-                  <span className="player-name">
-                    <span className="penalty-title">
-                      <strong>{row.name}</strong>
-                      {row.class === "unknown" && (
-                        <Badge tone="warning">
-                          {PENALTY_CLASS_NAMES.unknown}
-                        </Badge>
-                      )}
-                    </span>
-                    {detail(row) && <small>{detail(row)}</small>}
-                  </span>
+          ))}
+        </div>
+      )}
+      {shown.length + queued.length > 0 && (
+        <ul className="rally-penalties">
+          {shown.map((row) => (
+            <li key={row.id} className="rally-penalty">
+              <PenaltyParts
+                row={row}
+                name={row.name}
+                number={row.number}
+                letter={markLetter(person(row.personId ?? "")?.mark)}
+              />
+              {(row.class === "unknown" || row.removable) && (
+                <div className="rally-penalty__acts">
+                  {row.class === "unknown" && (
+                    <Button onClick={() => setPicking(row)}>Pick class</Button>
+                  )}
+                  {row.removable && (
+                    <Button variant="quiet" onClick={() => setRemoving(row)}>
+                      Remove
+                    </Button>
+                  )}
                 </div>
-                {row.class === "unknown" && (
-                  <Button onClick={() => setPicking(row)}>Pick class</Button>
-                )}
-                {row.removable && (
-                  <Button variant="quiet" onClick={() => setRemoving(row)}>
-                    Remove
-                  </Button>
-                )}
+              )}
+            </li>
+          ))}
+          {queued.map((payload, index) => {
+            const who = person(payload.personId);
+            return (
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: a queued row has no id until it is saved.
+                key={`queued-${index}`}
+                className="rally-penalty is-queued"
+              >
+                <PenaltyParts
+                  row={{
+                    ...payload,
+                    period: payload.period ?? "",
+                    clock: payload.clock ?? "",
+                  }}
+                  name={who?.name}
+                  number={who?.number}
+                  letter={markLetter(who?.mark)}
+                />
               </li>
-            ))}
-            {queued.map((payload, index) => {
-              const who = person(payload.personId);
-              return (
-                <li
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a queued row has no id until it is saved.
-                  key={`queued-${index}`}
-                  className="player-row penalty-row is-queued"
-                >
-                  <div className="player-row-label penalty-label">
-                    <Jersey number={who?.number} />
-                    <span className="player-name">
-                      <strong>{who?.name}</strong>
-                      <small>
-                        {[
-                          payload.infraction,
-                          PENALTY_CLASS_NAMES[
-                            payload.class as keyof typeof PENALTY_CLASS_NAMES
-                          ] ?? payload.class,
-                          `${payload.minutes} min`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </small>
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+            );
+          })}
+        </ul>
       )}
-      {canAddPenalty(game, ops) && bench.length > 0 && (
-        <div className="rally-wrap-up__picks">
-          <Board
-            label="New penalty"
-            lines={[
-              {
-                places: bench.map(({ id, name, number }) => ({
-                  id,
-                  name: sweaterNameAmong(
-                    name,
-                    bench.map((one) => one.name),
-                  ),
-                  number,
-                })),
-              },
-            ]}
-            onPress={onAdd}
-          />
-        </div>
-      )}
-      {adding !== null && (
+      {adding && (
         <AddPenalty
-          key={adding}
           game={game}
-          from={adding}
-          onClose={() => onAdd(null)}
+          played={played}
+          onClose={() => onAdd(false)}
           onSave={(payload) => {
-            onAdd(null);
+            onAdd(false);
             void send(payload);
           }}
         />
@@ -319,127 +262,10 @@ export function Penalties({
             });
           }}
         >
-          <p>{detail(removing)}</p>
+          <p>{penaltyWords(removing)}</p>
         </ConfirmDialog>
       )}
     </section>
-  );
-}
-
-const MINUTES_BY_CLASS: Record<string, string> = {
-  minor: "2",
-  double: "4",
-  major: "5",
-  misconduct: "10",
-  game: "10",
-  match: "5",
-  shot: "0",
-  bench: "2",
-};
-
-function AddPenalty({
-  game,
-  from,
-  onClose,
-  onSave,
-}: {
-  game: Game;
-  from: string;
-  onClose: () => void;
-  onSave: (payload: Extract<PenaltyPayload, { action: "penalty-add" }>) => void;
-}) {
-  const [personId, setPersonId] = useState(from);
-  const [klass, setKlass] = useState("minor");
-  const [period, setPeriod] = useState("");
-  const [minutes, setMinutes] = useState("2");
-  const [missing, setMissing] = useState(false);
-  const people = game.people.map((item) => ({
-    id: item.id,
-    name: item.name,
-    number: item.number,
-  }));
-  return (
-    <Task
-      title="New penalty"
-      onClose={onClose}
-      footer={
-        <Button type="submit" form="add-penalty" variant="primary">
-          Add penalty
-        </Button>
-      }
-    >
-      <Form
-        id="add-penalty"
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!personId) return setMissing(true);
-          const form = new FormData(event.currentTarget);
-          const clock = String(form.get("clock") ?? "").trim();
-          onSave({
-            action: "penalty-add",
-            gameId: game.id,
-            personId,
-            infraction: String(form.get("infraction") ?? "").trim(),
-            minutes: Number(minutes),
-            class: klass,
-            ...(period ? { period } : {}),
-            ...(clock ? { clock } : {}),
-          });
-        }}
-      >
-        <PersonField
-          label="Player"
-          value={personId}
-          onChange={setPersonId}
-          people={people}
-          empty="Choose a player"
-          error={missing && !personId ? "Choose a player" : null}
-        />
-        <Field label="Infraction">
-          <input name="infraction" maxLength={40} />
-        </Field>
-        <SelectField
-          label="Class"
-          required
-          value={klass}
-          onValueChange={(next) => {
-            setKlass(next);
-            setMinutes(MINUTES_BY_CLASS[next] ?? minutes);
-          }}
-          options={CLASSES}
-        />
-        <div className="form-grid form-grid--two form-grid--top">
-          <Field label="Minutes" suffix="min">
-            <input
-              name="minutes"
-              type="number"
-              inputMode="numeric"
-              required
-              min={klass === "shot" ? 0 : 1}
-              max={klass === "shot" ? 0 : 99}
-              value={minutes}
-              onChange={(event) => setMinutes(event.target.value)}
-            />
-          </Field>
-          <SelectField
-            label="Period"
-            value={period}
-            onValueChange={setPeriod}
-            options={PERIODS}
-            empty="No period"
-          />
-        </div>
-        <Field label="Time">
-          <input
-            name="clock"
-            inputMode="numeric"
-            placeholder="5:18"
-            pattern="[0-9]{1,2}:[0-5][0-9]"
-          />
-        </Field>
-      </Form>
-    </Task>
   );
 }
 
@@ -466,7 +292,7 @@ function PickClass({
     >
       <p>
         {row.name}
-        {row.infraction ? ` · ${row.infraction}` : ""}
+        {row.infraction ? `, ${row.infraction}` : ""}
       </p>
       <form
         id={form}

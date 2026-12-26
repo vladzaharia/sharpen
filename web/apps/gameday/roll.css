@@ -151,14 +151,15 @@
     inline-size: var(--tick);
     block-size: var(--tick);
     border-radius: 50%;
-    background: var(--ink, currentColor);
+    /* Two hands on a plain disc. */
+    background:
+      linear-gradient(var(--block, var(--ground)) 0 0) 50% 33% / 12% 40%
+        no-repeat,
+      linear-gradient(var(--block, var(--ground)) 0 0) 66% 53% / 30% 12%
+        no-repeat,
+      var(--ink, currentColor);
     box-shadow: 0 0 0 2px var(--block, var(--ground));
     content: "";
-    mask:
-      radial-gradient(circle, #000 72%, #000 100%),
-      linear-gradient(#000 0 0) 50% 32% / 12% 40% no-repeat,
-      linear-gradient(#000 0 0) 64% 50% / 34% 12% no-repeat;
-    mask-composite: exclude;
   }
   .rally-roll__foot {
     display: grid;

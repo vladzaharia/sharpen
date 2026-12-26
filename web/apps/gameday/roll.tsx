@@ -6,7 +6,6 @@ import {
   type BoardPlace,
   Chips,
   Climb,
-  Clock,
   ListRow,
   move,
   Plate,
@@ -26,6 +25,7 @@ import { useTourPlan } from "../../tour/context";
 import { Button, ConfirmDialog, IconButton } from "../../ui";
 import { usePageChange } from "../../use-page-search";
 import { RallyActions } from "../device/phone";
+import { clock } from "../player/shared";
 import { allHereWords, useAttendance } from "./attendance";
 import {
   BenchPage,
@@ -37,7 +37,7 @@ import {
   Unsent,
   Ways,
 } from "./bench";
-import { markLetter, timeParts } from "./day/words";
+import { markLetter } from "./day/words";
 import type { ScreenProps } from "./frame";
 import { GameChanges } from "./game-changes";
 import { goalieMissing } from "./jobs";
@@ -307,7 +307,7 @@ export function RollMarks({
               {game.rollCall.at && (
                 <>
                   {", "}
-                  <Clock {...timeParts(game.rollCall.at, game.timeZone)} />
+                  {clock(game.rollCall.at, game.timeZone)}
                 </>
               )}
             </span>

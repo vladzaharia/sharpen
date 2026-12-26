@@ -399,9 +399,7 @@ export async function run(h, size) {
     await p.getByText("in 30 min", { exact: true }).waitFor();
     // The score is not offered before the puck drops.
     const score = p.getByRole("button", { name: "Save score" });
-    const final = p.getByRole("button", { name: /^Final score/ });
     await goTo(p, "Wrap-up");
-    await final.click();
     await p.getByText("No score yet").first().waitFor();
     assert.equal(await score.count(), 0);
     await p.goBack();
@@ -416,7 +414,6 @@ export async function run(h, size) {
     assert.equal((await (await refresh).json()).unchanged, true);
     await p.getByText("in 29 min", { exact: true }).waitFor();
     await goTo(p, "Wrap-up");
-    await final.click();
     assert.equal(await score.count(), 0);
     await p.goBack();
     // The lineup has been seen once, so the phone holds it without a signal.

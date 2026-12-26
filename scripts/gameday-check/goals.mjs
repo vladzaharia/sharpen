@@ -225,7 +225,7 @@ export async function run(h, size) {
   {
     const t = await start(night(0, 4));
     await wrap(t)
-      .getByRole("button", { name: /Final score/ })
+      .getByRole("button", { name: "Share the recap" })
       .waitFor();
     assert.equal(await block(t).count(), 0, "no goal of ours, no list");
     await end(t);

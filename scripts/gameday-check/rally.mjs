@@ -130,9 +130,7 @@ export async function run(h, size) {
     await closeAccount(p);
 
     await p.goto(url());
-    if (size[0] !== "desktop")
-      await p.getByRole("button", { name: "Details", exact: true }).click();
-    await rollRow.click();
+    await h.toPlace(p, "Roll call");
     await p.waitForURL(/gameday\/g1\?.*tab=roll/);
     const board = p.locator(".rally-roll__page");
     await board.getByText("0 of 6 here").waitFor();

@@ -53,13 +53,29 @@ export async function run(h, size) {
     // At desktop width the form stands in the side pane.
     const sheet = empty.page.getByRole(
       size[0] === "desktop" ? "region" : "dialog",
-      { name: "New penalty" },
+      // Each step is named by what it asks.
+      { name: /^(When was it|Who was it|What for|How long)\?$/ },
     );
+    const press = (name) =>
+      sheet.getByRole("button", { name, exact: true }).click();
     await sheet.waitFor();
-    await sheet
-      .getByRole("button", { name: "Add penalty", exact: true })
-      .click();
+    await shot(empty, "penalties-when");
+    await press("2nd period");
+    await press("Next");
+    await sheet.getByRole("button", { name: /^Park, 12/ }).waitFor();
+    await press("Next");
+    await sheet.getByText("Choose a player").waitFor();
     await shot(empty, "penalties-add-error");
+    await sheet.getByRole("button", { name: /^Park, 12/ }).click();
+    await shot(empty, "penalties-what");
+    await press("Tripping");
+    await sheet.getByRole("button", { name: /Minor/ }).first().waitFor();
+    await shot(empty, "penalties-long");
+    const added = await empty.written(() => press("Add penalty"));
+    assert.deepEqual(
+      [added.action, added.personId, added.infraction, added.minutes],
+      ["penalty-add", "p3", "Tripping", 2],
+    );
     await empty.context.close();
 
     const early = await open(size, (s) => {

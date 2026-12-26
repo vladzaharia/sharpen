@@ -81,7 +81,7 @@ export async function run(h, size) {
     // Who is on the way wears a clock, and is still to be marked.
     assert.equal(
       await disc(t, "Jo Park").getAttribute("aria-label"),
-      "Park, 9, 15 min late, not marked",
+      "Park, 12, running late, not marked",
     );
     if (size[0] === "phone") {
       const plate = kim.locator(".ui-plate");

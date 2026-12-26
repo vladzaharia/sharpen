@@ -15,6 +15,7 @@ export async function run(h, size) {
   {
     const t = await open(size);
     await t.page.goto(`${url("/g1")}&tab=after`);
+    await t.page.getByRole("button", { name: /^Who played\?/ }).click();
     await h.sweater(t, "Kim Lee").waitFor();
     await t.context.setOffline(true);
     await (await h.findPlayer(t, "Kim Lee"))
@@ -134,6 +135,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
     // The wrap-up's own block: a sweater is chosen, then saved.
+    await t.page.getByRole("button", { name: /^MVP/ }).click();
     await t.page
       .getByRole("group", { name: "MVP" })
       .getByRole("button", { name: /^Lee, 19/ })
