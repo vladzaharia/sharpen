@@ -268,6 +268,9 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
     loseAck: false,
     // The Workshop takes the call, and its reply never arrives.
     broken: undefined as ((update: Update) => boolean) | undefined,
+    // The call never comes back by itself: what would end it late is kept here.
+    hung: undefined as ((update: Update) => boolean) | undefined,
+    unanswered: [] as ((error: Error) => void)[],
     postStatus: 202,
     unavailable: false,
     runtime: { ...policy },
@@ -317,6 +320,12 @@ function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
   const getByName = vi.fn((guild: string) => ({
     async honeLifecycle(t: Ticket, update: Update) {
       updates.push(update);
+      if (host.hung?.(update))
+        return new Promise<never>((_, reject) => {
+          host.unanswered.push(reject);
+          // Once the runner waits, its limit passes. Not a wall-clock wait.
+          queueMicrotask(() => vi.advanceTimersByTime(12_000));
+        });
       const reply = await (env as Env).WORKSHOPS.getByName(guild).honeLifecycle(
         t,
         update,
@@ -3125,6 +3134,52 @@ describe("One failed call to the Workshop", () => {
     await waits(h, 10000);
     await h.step();
     expect((await h.snapshot()).run).not.toHaveProperty("unanswered");
+  });
+
+  async function late(h: Harness) {
+    await runInDurableObject(h.stub, () => {
+      for (const reject of h.host.unanswered) reject(new Error("Too late"));
+    });
+  }
+
+  it("asks again after a call that never answers, and ends well", async () => {
+    const { h } = await launchedUpload(request("medium"));
+    h.host.status = complete();
+    let left = 1;
+    h.host.hung = (update) => update.action === "meter" && left-- > 0;
+    await h.step();
+    await waits(h);
+    await h.step();
+    await late(h);
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it("holds no container or place for a server that hangs past the deadline", async () => {
+    const h = await setup();
+    await launch(h);
+    const leases = () =>
+      runInDurableObject(
+        (env as Env).HONE_COORDINATOR.getByName("installation"),
+        (_, { storage }) => Object.keys(storage.kv.get("leases") ?? {}),
+      );
+    h.host.status = { state: "running", downloads: h.quote.downloads };
+    h.host.hung = () => true;
+    await h.step();
+    await waits(h);
+    expect(await leases()).toContain(h.stub.id.toString());
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<{ deadline: number }>("run");
+      storage.kv.put("run", { ...run, deadline: Date.now() - 1 });
+    });
+    await h.step().catch(() => {});
+    expect(h.container.running).toBe(false);
+    expect(await leases()).not.toContain(h.stub.id.toString());
+    expect((await h.snapshot()).alarm).not.toBeNull();
+    h.host.hung = undefined;
+    await h.step();
+    await late(h);
+    await closed(h);
   });
 
   it("never waits past the job's time", async () => {
