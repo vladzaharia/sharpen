@@ -441,6 +441,7 @@ export class HoneRunner extends DurableObject<Env> {
       }
     }
     let held = false;
+    let numbered: { prefix: string; parts: number } | undefined;
     if (run.job && (run.master || run.replay)) {
       const j = run.job;
       const prefix = archivePrefix(
@@ -465,9 +466,7 @@ export class HoneRunner extends DurableObject<Env> {
         ),
       );
       held = recorded && !!kept?.record;
-      // Only now is the record known to be kept. The review is already out.
-      if (held && kept?.mapped)
-        await stripNumbers(this.env.HONE_FILM, prefix, kept.parts);
+      if (held && kept?.mapped) numbered = { prefix, parts: kept.parts };
       if (reply.state !== "complete") {
         keep.delete(`${prefix}highlights.json`);
         keep.delete(`${prefix}stills.json`);
@@ -487,6 +486,10 @@ export class HoneRunner extends DurableObject<Env> {
         cachePath(run.ticket.guildId, run.ticket.teamId, run.job.previous),
       );
     if (paths.length) await clearFilm(this.env.HONE_FILM, paths);
+    // Only now is the record known to be kept. The review is already out, and
+    // the film is cleared first, so a failure here never leaves it behind.
+    if (numbered)
+      await stripNumbers(this.env.HONE_FILM, numbered.prefix, numbered.parts);
     const record = this.ctx.storage.kv.get<string>("record");
     if (record && !held) await clearRecord(this.env.HONE_FILM, record);
     this.ctx.storage.kv.put("closed", true);

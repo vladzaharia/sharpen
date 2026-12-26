@@ -4544,13 +4544,26 @@ describe("Hone+ replay transfer", () => {
       },
     );
 
-    it("takes the numbers out on the next try when the bucket fails", async () => {
+    it("takes the numbers out on the next try when the bucket fails, with the film already cleared", async () => {
       const h = await reviewed();
-      const fail = vi
-        .spyOn(film, "delete")
-        .mockRejectedValueOnce(new Error("Bucket"));
+      // The film somebody uploaded for this review.
+      const source = uploadPath(guildId, teamId, "uploaded");
+      await film.put(source, "film");
+      await runInDurableObject(h.stub, (_, { storage }) => {
+        const run = storage.kv.get("run") as {
+          job: { request: { feeds: { id: string }[] } };
+        };
+        run.job.request.feeds.push({ id: "uploaded" });
+        storage.kv.put("run", run);
+      });
+      const remove = film.delete.bind(film);
+      const fail = vi.spyOn(film, "delete").mockImplementation(async (keys) => {
+        if (String(keys).endsWith("/sightings.json")) throw new Error("Bucket");
+        await remove(keys);
+      });
       await expect(h.step()).rejects.toThrow("Bucket");
       fail.mockRestore();
+      expect(await film.head(source)).toBeNull();
       expect(await digits(h)).toMatchObject({ file: [18] });
       await evictDurableObject(h.stub);
       await h.step();
