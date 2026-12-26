@@ -18,7 +18,7 @@ import {
 } from "../src/discord-layout";
 import type { Interaction, Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
-import { type CardGame, cardMessage, GAME_SQL } from "../src/team/card";
+import { type CardGame, GAME_SQL } from "../src/team/card";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import {
@@ -28,6 +28,7 @@ import {
   queueGameDayEdits,
   recordGameDayDm,
 } from "../src/team/nudges";
+import { gameTicket } from "../src/team/posts";
 import { teamRoom } from "../src/team/rink/room";
 import { expectRich } from "./discord-expect";
 import { inServer, now, people, seedGameExtras } from "./game-extras-fixture";
@@ -146,7 +147,7 @@ const current = () => inServer((sql) => teamRoom(sql, "g1", now));
 const card = () =>
   inServer((sql, storage) => {
     const game = sql.exec<CardGame>(`${GAME_SQL} WHERE games.id='g1'`).one();
-    return cardMessage({ storage }, game, now);
+    return gameTicket({ storage }, game, now);
   });
 const post = (room: string) =>
   inServer((sql) => {
@@ -158,7 +159,7 @@ const post = (room: string) =>
   });
 
 describe("Locker room access in Discord", () => {
-  it("opens a private game from the shared card and from /team or My games with DMs blocked", async () => {
+  it("opens a private game from a standing card button and from /team or My games with DMs blocked", async () => {
     await inServer((sql) => {
       sql.exec(
         "INSERT INTO dm_channels (user_id,channel_id,blocked_at,checked_at) VALUES (?,NULL,1,1)",
@@ -168,11 +169,6 @@ describe("Locker room access in Discord", () => {
     // Two games that night: Next asks which he plays before it shows either.
     await workshop().handle(press(both, "tm:me:g1:one-of"));
     await workshop().handle(press(both, "tm:me:g3:next-out"));
-    const before = await card();
-    const open = enter().data?.custom_id;
-    expect(partsOf(before).controls).toContainEqual(
-      expect.objectContaining({ label: "Rink & room", custom_id: open }),
-    );
     const view = await show();
     expect(view.text).toContain("Check the screens outside Rinks 2 and 3.");
     expect(view.text).toContain("Light jerseys");
@@ -192,7 +188,8 @@ describe("Locker room access in Discord", () => {
     ]);
     expect(panel(one).text).toContain("Locker room 12");
     expect(panel(two).text).toContain("Shared by Bo");
-    expect(await card()).toEqual(before);
+    // The ticket takes the room for its face and names nobody.
+    expect(JSON.stringify(await card())).not.toContain("Shared by");
     expect((await show(both, "g2")).text).not.toMatch(/room 12|Shared by/);
     const team = panel(await drawn(await workshop().handle(command(both))), 4);
     expect(team.text).toContain("Shared by Bo");
@@ -214,7 +211,7 @@ describe("Locker room access in Discord", () => {
     const again = panel(await workshop().handle(request));
     expect(again.text).toContain("Visitors A");
     expect(again.text).not.toContain("Shared by Bo");
-    expect(await card()).toEqual(before);
+    expect(JSON.stringify(await card())).not.toContain("Shared by");
     expect(outbound).not.toHaveBeenCalled();
   });
 

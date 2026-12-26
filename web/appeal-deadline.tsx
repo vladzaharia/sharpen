@@ -1,4 +1,5 @@
 import { appealDeadlineStatus } from "../src/copy";
+import "./appeal-deadline.css";
 
 export function AppealDeadline({
   deadline,

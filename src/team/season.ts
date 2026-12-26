@@ -1,9 +1,12 @@
 import type { Access } from "../core/access";
+import { dayLabel } from "../core/game-clock";
 import type { Core } from "../core/module";
 import { teamLogoPath } from "../core/team-logos";
-import { richMessage, webUrl } from "../discord-layout";
+import { cut, rowsOfFour, sentence } from "../discord/parts";
+import { webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
+import { escapeMarkdown } from "../markdown";
 import type { Message } from "../protocol";
 import { serverDefault } from "./defaults";
 import { recountAll } from "./discipline";
@@ -13,6 +16,7 @@ import { legacyLeagueRefs, sourceOf } from "./league/sources";
 import { expireWarnings } from "./penalties";
 import { seasonLinksFull } from "./players";
 import { playoffAlerts, playoffView } from "./playoff";
+import { quietTimes } from "./posts";
 import { BOOK_REGISTRY } from "./rules/books/books";
 import { selectedBooks } from "./rules/books/team";
 import { seasonKey, seasonName, seasonPath } from "./season-label";
@@ -792,25 +796,31 @@ export function seasonAlertMessage(
       ? [
           `${textEmoji("league")} New season found`,
           ...(row.first_game_at
-            ? [`${textEmoji("calendar")} First game <t:${row.first_game_at}:D>`]
+            ? [
+                `${textEmoji("calendar")} First game ${dayLabel(row.first_game_at, Math.floor(Date.now() / 1000), quietTimes(core)?.timeZone)}`,
+              ]
             : []),
         ]
       : [
           `${textEmoji("league")} ${row.started_by === AUTO ? "Started automatically" : "Season started"}`,
         ];
-  return richMessage(seasonName(row), lines, [
-    {
-      type: 1,
-      components: [
-        {
-          type: 2,
-          style: 5,
-          label: row.started_at === null ? "Set up season" : "Open season",
-          url,
-        },
-      ],
-    },
-  ]);
+  return sentence({
+    say: escapeMarkdown(cut(seasonName(row), 60)),
+    note: lines.join("\n"),
+    more: rowsOfFour([
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 5,
+            label: row.started_at === null ? "Set up season" : "Open season",
+            url,
+          },
+        ],
+      },
+    ]),
+  });
 }
 
 export function seasonAlertPhase(core: Core, subject: string): string {

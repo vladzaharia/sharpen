@@ -1608,7 +1608,7 @@ describe("league alerts", () => {
       const text = JSON.stringify(leagueAlert.render(ctx.core, refused));
       expect(text).toContain("krakenhockeyleague.com");
       expect(text).toContain("Can't read league games today");
-      expect(text).toContain("Stopped <t:");
+      expect(text).toContain("Stopped Tue Jan 1, 12:00\u00a0PM");
       expect(text).toContain("Open league");
       expect(text).not.toContain("Open dashboard");
       expect(text).toContain(`"label":"${GAME_DAY}"`);

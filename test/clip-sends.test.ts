@@ -296,7 +296,7 @@ describe("delivery of a sent clip", () => {
     await send(await clipOf("t-a"));
     const [notice] = await notices();
     const buttons = JSON.parse(notice?.message ?? "{}")
-      .components[0].components.flatMap(
+      .components.flatMap(
         (part: { components?: unknown[] }) => part.components ?? [],
       )
       .map((b: { label: string; custom_id?: string }) => [
@@ -493,8 +493,8 @@ describe("a clip sent to a player", () => {
     await send({ ...(await clipOf("t-a")), words: "Wide\nFrom Coach Real" });
     const [notice] = await notices();
     const message = JSON.parse(notice?.message ?? "{}");
-    expect(message.components[0].components[0].content).toContain(
-      "> Wide\n> From Coach Real\nFrom Player t-d",
+    expect(message.components[1].content).toMatch(
+      /> Wide\n> From Coach Real\n<:\S+> From Player t-d/,
     );
   });
 

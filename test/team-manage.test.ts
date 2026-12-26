@@ -455,7 +455,7 @@ describe("Dressed by", () => {
           type: 5,
           message: { id: "100000000000000050", flags: 64 },
           data: {
-            custom_id: `${open}-submit`,
+            custom_id: `tm:game:${id}:change-submit`,
             components: [
               {
                 type: 18,

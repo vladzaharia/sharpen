@@ -71,7 +71,13 @@ async function practice(page, staff, self, state = {}) {
   };
   const api = staff ? "gameday" : "player";
   await page.route(`${origin}/api/${api}/hone?*`, (route) => {
-    assert.equal(route.request().method(), "GET");
+    // A changed plan is saved; the answer holds the new order.
+    if (route.request().method() === "POST") {
+      const { change } = route.request().postDataJSON();
+      assert.equal(change.op, "edit");
+      data.practice.revision += 1;
+      data.practice.plan = { ...data.practice.plan, drills: change.drills };
+    }
     return route.fulfill({ json: data });
   });
 }
@@ -79,7 +85,10 @@ async function practice(page, staff, self, state = {}) {
 async function open(page, staff) {
   if (staff) {
     // A team without Hone+ has no practice of its own in the menu.
-    await visitHone(page, "Overview");
+    await page
+      .getByRole("navigation", { name: "Places" })
+      .getByRole("link", { name: "Training", exact: true })
+      .click();
     await openDoor(page, "OnIce Training");
   } else {
     // A goalie finds their own training under the same name.
@@ -208,11 +217,10 @@ export async function playerTraining(browser) {
     async (page, shot, tap) => {
       await tap("Drills");
       await tap("My plan");
-      await tap("Reorder");
+      // A drill's handle moves it with the arrow keys.
       await page
-        .getByRole("button", { name: /^Move .* up$/ })
-        .last()
-        .click();
+        .getByRole("button", { name: "Move Pass and cut, arrow keys" })
+        .press("ArrowUp");
       await shot("ice-order");
     },
     { plan: planned },

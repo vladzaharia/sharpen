@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import { discordRequest } from "../src/discord";
+import { sentence } from "../src/discord/parts";
 import {
   ACTION_EMOJI,
   actionEmoji,
   COMPONENTS_V2,
   messageRows,
-  richMessage,
 } from "../src/discord-layout";
 import { requestsMessage } from "../src/discord-requests";
 import { componentEmoji } from "../src/emojis";
@@ -295,8 +295,8 @@ describe("emoji carry meaning", () => {
       "Statistics",
       "Warning",
     ]) {
-      const text = JSON.stringify(richMessage(title, ["Line"]));
-      expect(text).toContain(`"## ${title}\\nLine"`);
+      const text = JSON.stringify(sentence({ say: title, note: "Line" }));
+      expect(text).toContain(`"**${title}**\\nLine"`);
     }
     const [row] = messageRows([
       {
@@ -344,23 +344,13 @@ describe("emoji carry meaning", () => {
 });
 
 it("sends once when a rate listener throws after Discord has accepted the message", async () => {
-  const payload = richMessage(
-    "Kraken",
-    ["Game at noon"],
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 5,
-            label: "Arena site",
-            url: "https://example.com/arena",
-          },
-        ],
-      },
+  const payload = sentence({
+    say: "Kraken",
+    note: "Game at noon",
+    buttons: [
+      { type: 2, style: 2, label: "View notice", custom_id: "notice:view" },
     ],
-  );
+  });
   globalThis.__messageRung?.(payload);
   outbound.mockResolvedValue(
     Response.json(

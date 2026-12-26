@@ -153,6 +153,7 @@ import {
   stepOf,
   switchesModules,
 } from "./core/module-registry";
+import { newsApp } from "./core/news";
 import {
   offerCounts,
   offersOn,
@@ -248,7 +249,11 @@ import {
   TeamLogos,
 } from "./core/team-logos";
 import { checkTeamText } from "./core/team-text";
-import { readTourProgress, writeTourProgress } from "./core/tour-progress";
+import {
+  NEWS_RECORDS,
+  readTourProgress,
+  writeTourProgress,
+} from "./core/tour-progress";
 import {
   DEMO_TOUR,
   KNOWN_TOURS,
@@ -283,6 +288,7 @@ import {
   only,
   press,
   row,
+  rowsOfFour,
   sentence,
   name as shownName,
 } from "./discord/parts";
@@ -316,7 +322,6 @@ import {
   postWhen,
   privateMessage,
   privateReply,
-  richMessage,
   sessionModal,
 } from "./discord-ui";
 import { hollowSize } from "./emojis";
@@ -8446,10 +8451,10 @@ export class Workshop extends DurableObject<Env> {
         });
       if (finishAction[1] === "cancel")
         return privateMessage(
-          richMessage(
-            "Confirmation cancelled",
-            [this.escape(config.description)].filter(Boolean),
-            [
+          sentence({
+            say: "Confirmation cancelled",
+            note: this.escape(config.description) || undefined,
+            more: rowsOfFour([
               {
                 type: 1,
                 components: [
@@ -8461,8 +8466,8 @@ export class Workshop extends DurableObject<Env> {
                   },
                 ],
               },
-            ],
-          ),
+            ]),
+          }),
         );
       return this.queue(
         i,
@@ -10256,7 +10261,7 @@ export class Workshop extends DurableObject<Env> {
         return !tour.surface || (tour.surface === "gameday" && tour.overview);
       return (tour.surface ?? "dashboard") === surface;
     });
-    return { eligible, scope, gameScope };
+    return { eligible, scope, gameScope, ranks };
   }
   /** The caller's progress on just the tours they can still open. */
   async tours(
@@ -10264,12 +10269,15 @@ export class Workshop extends DurableObject<Env> {
     list: readonly TourDescriptor[] = KNOWN_TOURS,
     context: { surface?: string; team?: string; game?: string } = {},
   ) {
-    const { eligible, scope, gameScope } = this.tourAccess(
+    const { eligible, scope, gameScope, ranks } = this.tourAccess(
       actor,
       list,
       context,
     );
     return {
+      news: readTourProgress(this.ctx.storage.sql, actor.id, NEWS_RECORDS),
+      // What the reader may use in this app, for the rows of What's new.
+      ranks: [...ranks],
       progress: readTourProgress(
         this.ctx.storage.sql,
         actor.id,
@@ -10294,6 +10302,15 @@ export class Workshop extends DurableObject<Env> {
     try {
       return {
         result: this.ctx.storage.transactionSync(() => {
+          // What's new put away: the caller's own row, in any app.
+          if (newsApp(payload.tour))
+            return writeTourProgress(
+              this.ctx.storage.sql,
+              actor.id,
+              payload,
+              Date.now(),
+              NEWS_RECORDS,
+            );
           const tour = tourById(payload.tour);
           if (!tour) throw new InputError("That tour isn’t available.");
           const access = this.tourAccess(actor, [tour], payload);

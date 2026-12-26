@@ -788,7 +788,13 @@ function PlanForm({
         wide
         action={
           quiet && (
-            <Link className={buttonClass({ variant: "secondary" })} {...other}>
+            <Link
+              className={buttonClass(
+                { variant: "secondary" },
+                importing ? "" : "grind-plan__from-file",
+              )}
+              {...other}
+            >
               {importing ? (
                 <CalendarPlus size={18} aria-hidden />
               ) : (

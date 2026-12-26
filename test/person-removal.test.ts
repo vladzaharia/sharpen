@@ -747,6 +747,39 @@ it("draws every message again and takes back an alert that named them", async ()
   });
 });
 
+it("takes back a review's messages that still wait, and leaves a teammate's", async () => {
+  await store((storage) => {
+    club(storage);
+    const { sql } = storage;
+    game(sql, "g", NOW - 12 * HOUR);
+    for (const [person, account] of [
+      ["them", ACCOUNT],
+      ["other", OTHER],
+    ] as const) {
+      sql.exec(
+        "INSERT INTO review_told (person_id,game_id,team_id,told_at,again_at) VALUES (?,'g','blue',?,?)",
+        person,
+        NOW,
+        NOW + HOUR,
+      );
+      for (const kind of ["review", "review-again"])
+        sql.exec(
+          "INSERT INTO notices (id,user_id,message,next_attempt,attempts,module) VALUES (?,?,'{}',1,0,'team')",
+          `${kind}:g:${account}`,
+          account,
+        );
+    }
+    expect(remove(storage)).toMatchObject({ removed: true });
+    expect(sql.exec("SELECT person_id FROM review_told").toArray()).toEqual([
+      { person_id: "other" },
+    ]);
+    expect(sql.exec("SELECT id FROM notices ORDER BY id").toArray()).toEqual([
+      { id: `review-again:g:${OTHER}` },
+      { id: `review:g:${OTHER}` },
+    ]);
+  });
+});
+
 it("works in a server without the team part", async () => {
   await store((storage) => {
     runMigrations(storage, CORE_MIGRATIONS);

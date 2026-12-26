@@ -36,9 +36,37 @@ export const saidTrip = <T extends { role: IceSession["defaultAs"] }>(fit: {
 }) =>
   fit.trips.find(({ role }) => role === fit.session.defaultAs) ?? fit.trips[0];
 
+export type SkateTrip = {
+  leave: number;
+  back?: number;
+  /** The other role that still fits, where its way there and back differs. */
+  other?: { role: IceSession["defaultAs"]; leave: number; back: number };
+};
+
+/** The said trip in epoch seconds, with the other role's beside it. */
+export function skateTrip(
+  fit: NonNullable<ReturnType<typeof fittingRoles<IceSession>>>,
+): SkateTrip | undefined {
+  const said = saidTrip(fit);
+  if (!said) return;
+  const { start, end } = said.range;
+  const other = fit.trips.find(
+    ({ range }) => range.start !== start || range.end !== end,
+  );
+  return {
+    leave: start / 1000,
+    back: end / 1000,
+    other: other && {
+      role: other.role,
+      leave: other.range.start / 1000,
+      back: other.range.end / 1000,
+    },
+  };
+}
+
 /** When to leave and be home for one skate, in epoch seconds, worked out as Find ice does.
  * Only the phone app plans trips. */
-export function useSkateTrip(session: IceSession) {
+export function useSkateTrip(session: IceSession): SkateTrip | undefined {
   const planned = useIceTrip(session);
   const phone = usePhone();
   const { guild } = useWorkspace();
@@ -56,10 +84,7 @@ export function useSkateTrip(session: IceSession) {
     session.mine ? { at: snapshot.at, plans: [] } : snapshot,
   );
   const fit = fittingRoles(session, options);
-  const said = fit && saidTrip(fit);
-  return (
-    said && { leave: said.range.start / 1000, back: said.range.end / 1000 }
-  );
+  return fit && skateTrip(fit);
 }
 
 /** The skates of the days (none without a phone to plan for) that leave time for the way there and back, and what the phone's

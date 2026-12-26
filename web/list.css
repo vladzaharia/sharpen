@@ -1,0 +1,70 @@
+@layer features {
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-block-end: var(--space);
+  }
+  .filter-bar__search {
+    position: relative;
+    display: block;
+    flex: 2 1 14rem;
+    min-inline-size: 0;
+  }
+  .filter-bar__search > svg {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 12px;
+    block-size: 100%;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .filter-bar__search > input {
+    inline-size: 100%;
+    padding-inline-start: 36px;
+  }
+  .filter-bar__search > input::placeholder {
+    font-size: var(--text-action);
+  }
+  .filter-bar__select {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+  }
+  .filter-bar__value {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px var(--space-sm);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .filter-bar__label {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+    color: var(--dim);
+  }
+  .filter-bar > .field:has(.segmented) {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+  /* Wide enough for "Season Fall 2026"; the segmented control then shares a row with a select. */
+  @media (min-width: 34.01rem) {
+    .filter-bar__select {
+      flex-basis: 13rem;
+    }
+  }
+  @media (max-width: 34rem) {
+    .filter-bar__search,
+    .filter-bar > .field:has(.segmented) {
+      flex: 1 0 100%;
+    }
+    .filter-bar .segmented {
+      display: flex;
+      inline-size: 100%;
+    }
+    .filter-bar .segmented > .button {
+      flex: 1 1 max-content;
+    }
+  }
+}

@@ -164,6 +164,7 @@ export const leagueBase = {
     },
   ],
   held: [],
+  decided: [],
   runs: [
     {
       at: pinned - 3600,
@@ -571,15 +572,6 @@ export const gameDetail = (id) => {
         messageId: null,
         error: null,
       },
-      {
-        key: "result",
-        label: "Result",
-        at: row.status === "final" ? at + 10.5 * 3600 : null,
-        state: row.status === "final" ? "posted" : "planned",
-        channelId: row.status === "final" ? "100000000000000601" : null,
-        messageId: row.status === "final" ? "100000000000000702" : null,
-        error: null,
-      },
     ].filter((post) => post.key !== "game-day" || row.status === "scheduled"),
   };
 };
@@ -670,7 +662,7 @@ const messagesFixture = {
     id: nextGame.id,
     opponent: nextGame.opponent,
     starts_at: nextGame.starts_at,
-    times: nextGame.posts.filter((post) => post.key !== "result"),
+    times: nextGame.posts,
   },
 };
 
@@ -1181,6 +1173,13 @@ const peopleRows = [
   ),
   ...listed.filter((row) => !row.discord),
 ];
+// A team's own list marks where each of its people is known from.
+for (const member of teamMembers)
+  member.known = peopleRows.find((row) => row.name === member.name)?.known ?? {
+    discord: member.name.toLowerCase(),
+    league: null,
+    missing: "league",
+  };
 function peopleList(query) {
   const term = (query.get("q") ?? "").toLowerCase();
   const found = peopleRows.filter((row) =>

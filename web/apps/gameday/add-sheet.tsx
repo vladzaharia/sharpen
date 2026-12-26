@@ -1,5 +1,7 @@
+import { RefreshCw } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import {
+  Button,
   Crest,
   Failure,
   Form,
@@ -7,6 +9,7 @@ import {
   SelectField,
   TextField,
 } from "../../../packages/ui/src";
+import { SYNC_NOW } from "../../../src/copy";
 import { OPPONENT_MAX, RINK_MAX } from "../../../src/team/limits";
 import { clubCrest } from "../../brand";
 import { clock } from "../../team/format";
@@ -25,6 +28,7 @@ import {
 } from "./entry-parts";
 import { type EventFormProps, safeDate, useEventForm } from "./event-form";
 import { useOnline } from "./gameday";
+import { useSyncNow } from "./team-ops";
 
 type Team = { id: string; name: string; logo: string | null; color?: string };
 type Kind = "game" | "scrimmage" | "practice" | "event";
@@ -84,6 +88,7 @@ function NearGame({
 export function AddSheet({
   guild,
   teamId,
+  linked,
   zone,
   today,
   day,
@@ -93,6 +98,8 @@ export function AddSheet({
 }: {
   guild: string;
   teamId: string;
+  /** The team has a league, so its schedule can be checked from here. */
+  linked: boolean;
   onSaved: (day: string, team: string) => void;
 } & Pick<EventFormProps, "zone" | "today" | "day" | "save" | "onClose">) {
   const id = useId();
@@ -103,6 +110,7 @@ export function AddSheet({
   const { fields } = event;
   const { list, write } = useAddGame({ guild, stay: true, onSaved, onClose });
   const [team, setTeam] = useState(teamId);
+  const sync = useSyncNow(guild, teamId);
   const [entry, setEntry] = useState({
     opponentTeam: "",
     opponent: "",
@@ -310,6 +318,17 @@ export function AddSheet({
           </>
         )}
       </Form>
+      {linked && (
+        <Button
+          variant="quiet"
+          className="rally-entry__sync"
+          disabled={sync.disabled}
+          onClick={sync.run}
+        >
+          <RefreshCw size={16} aria-hidden />
+          {SYNC_NOW}
+        </Button>
+      )}
       {event.dialog}
     </EntrySheet>
   );

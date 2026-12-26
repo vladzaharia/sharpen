@@ -36,6 +36,7 @@ import {
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
 import { nightGoalsSchema } from "./night-goals";
+import { initReviewMessages } from "./review-told";
 import { checkValue, keysOf } from "./rules/values";
 import { timeAwaySchema } from "./time-away";
 
@@ -2500,6 +2501,12 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
           ) AND (r.roster_number GLOB '[0-9]' OR r.roster_number GLOB '[0-9][0-9]')
           AND NOT ${hiddenRow("r.provider", "r.league_ref", "r.player_ref")};
       `);
+    },
+  },
+  {
+    name: "team-0102-review-messages",
+    run(sql) {
+      initReviewMessages(sql);
     },
   },
   {

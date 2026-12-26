@@ -1,6 +1,3 @@
-import { DUTY_NAMES } from "../copy";
-import { escapeMarkdown } from "../discord-layout";
-import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Answerer } from "./availability";
 import {
@@ -11,24 +8,10 @@ import {
   passedBy,
   setDuty,
 } from "./duties";
-import type { WhosIn } from "./whos-in";
 
 type Sql = Pick<SqlStorage, "exec">;
 
 export const DUTY_CHANGED = "Duty changed";
-
-/** A duty's word, with its emoji beside it once the emoji has a registered id. */
-export const dutyWord = (duty: Duty) =>
-  [textEmoji(`duty_${duty}`), DUTY_NAMES[duty]].filter(Boolean).join(" ");
-
-/** The card's duty line, "Pucks Kim · Water Bo", in the fixed duty order; null while nobody holds one. */
-export function dutyLine(who: WhosIn): string | null {
-  return who.duties.length
-    ? who.duties
-        .map((h) => `${dutyWord(h.duty as Duty)} ${escapeMarkdown(h.name)}`)
-        .join(" · ")
-    : null;
-}
 
 /** The version of a duty's row; 0 while it has none. */
 export const dutyVersion = (sql: Sql, gameId: string, duty: string): number =>

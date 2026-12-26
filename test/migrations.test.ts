@@ -142,6 +142,7 @@ describe("migrations", () => {
         "hone_jobs",
         "hone_uploads",
         "hone_options",
+        "review_told",
         "team_players",
         "player_merges",
         "link_suggestions",
