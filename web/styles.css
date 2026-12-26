@@ -1487,10 +1487,6 @@
     margin: 0;
     padding: 0;
   }
-  .message-group-heading {
-    margin-block: var(--space) 0.5rem;
-    font-size: var(--text-lg);
-  }
   .form-grid--two > .field--wide {
     grid-column: 1 / -1;
   }
