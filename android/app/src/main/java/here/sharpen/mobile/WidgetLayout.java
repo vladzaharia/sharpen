@@ -435,6 +435,8 @@ final class WidgetLayout {
         int least = Math.round(Math.max(49 * Math.min(scale, 1.35f), stack((width - rail) / scale < 200) + 8));
         int count = Math.max(1, Math.min(page.rows().size(), space / least));
         int line = Math.max(Math.min(least, space), Math.min(Math.round(least * 1.2f), space / count));
+        // A launcher may report up to 16 dp more height than it gives, and the last row stands lowest.
+        line = Math.min(line, Math.max(Math.round(stack((width - rail) / scale < 200)) + 4, (space - 16) / count));
         root.setInt(R.id.widget_lines, "setGravity", Gravity.TOP);
         root.setViewPadding(R.id.widget_lines, 0, px(4), px(rail), 0);
         for (int i = 0; i < count; ++i) root.addView(R.id.widget_lines, appointment(page.rows().get(i), line, width - rail));
