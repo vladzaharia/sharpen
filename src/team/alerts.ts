@@ -27,7 +27,15 @@ import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
 import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
-import { fact, press, row, rowsFrom, sentence, sheet } from "../discord/parts";
+import {
+  fact,
+  fitted,
+  press,
+  row,
+  rowsFrom,
+  sentence,
+  sheet,
+} from "../discord/parts";
 import { refuse, says } from "../discord/refusals";
 import type { NoticeRing, PostRing } from "../discord/rings";
 import {
@@ -925,8 +933,8 @@ export function alertMessage(
                       ];
   // The roster and forfeit alerts carry Game Day and the rule they cite; no dashboard link.
   const message = sheet({
-    say: title,
-    groups: [{ facts: lines }],
+    say: fitted(title, ": ").say,
+    groups: [{ facts: [...fitted(title, ": ").under, ...lines] }],
     picks: rowsFrom([
       {
         type: 1,
@@ -1028,8 +1036,8 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
   ].filter(Boolean);
   const manage = `tm:game:${game.id}:manage`;
   return sheet({
-    say: title,
-    groups: [{ facts: lines }],
+    say: fitted(title, " · ").say,
+    groups: [{ facts: [...fitted(title, " · ").under, ...lines] }],
     picks: rowsFrom([
       {
         type: 1,

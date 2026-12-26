@@ -423,6 +423,14 @@ const isRows = (rows: Rows): rows is readonly Buttons[] =>
   Array.isArray(rows[0]);
 const rows = (buttons?: Rows): Row[] =>
   !buttons?.length ? [] : isRows(buttons) ? buttons.map(row) : [row(buttons)];
+/** A title longer than a phone's first line goes on below from its last `at`. */
+export const fitted = (title: string, at: string) => {
+  const seen = [...title.replace(/<a?:\w+:\d+>\s*/g, "")].length;
+  const end = seen > 60 ? title.lastIndexOf(at) : -1;
+  return end > 0
+    ? { say: title.slice(0, end), under: [title.slice(end + at.length)] }
+    : { say: title, under: [] };
+};
 /** Rows written elsewhere, each button with the emoji its id gives it, four to a row. */
 export const rowsFrom = (given: MessageRows): Row[] =>
   messageRows(given).flatMap((one) => {
