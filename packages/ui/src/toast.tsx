@@ -357,7 +357,11 @@ function seat(viewport: HTMLElement) {
       const corner = phone()
         ? Math.max(0, layer.offsetWidth * (slope || 0) - 5)
         : 0;
-      const above = top + corner - rest.height >= 0;
+      // Never up under the clock: its Undo could not be read or pressed there.
+      const clock =
+        Number.parseFloat(getComputedStyle(viewport).scrollMarginBlockStart) ||
+        0;
+      const above = top + corner - rest.height >= clock;
       const foot = layer.querySelector<HTMLElement>(".layer-footer");
       bottom = above
         ? Math.max(rest.height, top + corner - (corner ? 0 : 6))
