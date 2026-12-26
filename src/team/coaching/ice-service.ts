@@ -2,7 +2,6 @@ import { isMutationId } from "../../core/ledger";
 import type { Core } from "../../core/module";
 import { sha256Hex } from "../../sha256";
 import { iceEvents } from "../../stick-puck/film-calendar";
-import { teamMembership } from "../league/matching";
 import { personOf } from "../positions";
 import { rinkFilmMinutes } from "./budget-pricing";
 import { expectVideo } from "./evidence";
@@ -22,6 +21,7 @@ import { iceRink } from "./ice-rinks";
 import { iceAccess, iceRequest } from "./ice-source";
 import { iceCameraSql, iceFixtureSql, iceReviewSql } from "./ice-sql";
 import { assignIceJersey, claimIceJersey, releaseIceJersey } from "./people";
+import { available } from "./practice";
 import { publishedReplay } from "./replay-parent";
 import { printKey, validColor } from "./replay-print";
 import { allowances } from "./resources";
@@ -162,21 +162,21 @@ function detail(a: CoachingActor, j: Job, links: Link[]): IceSession {
       });
   }
   event.prints = prints;
-  if (
-    a.personId &&
-    !links.some((l) => l.person_id === a.personId && l.disputed)
-  )
-    event.version = digest([
-      a.guildId,
-      a.teamId,
-      a.staff,
-      a.userId,
-      a.personId,
-      j.id,
-      j.revision,
-      j.request,
-      links,
-    ]).slice(0, 32);
+  if (!a.personId) return event;
+  const version = digest([
+    a.guildId,
+    a.teamId,
+    a.staff,
+    a.userId,
+    a.personId,
+    j.id,
+    j.revision,
+    j.request,
+    links,
+  ]).slice(0, 32);
+  if (a.staff) event.assign = version;
+  if (!links.some((l) => l.person_id === a.personId && l.disputed))
+    event.version = version;
   return event;
 }
 
@@ -364,14 +364,14 @@ function match(
   const print = event.prints?.find(
     (p) => p.number === number && p.color === color,
   );
-  expectVideo(event.version === version && print, changed);
+  const current = input.action === "assign" ? event.assign : event.version;
+  expectVideo(current === version && print, changed);
   if (input.action === "assign") {
     const { person } = input;
     if (person === null) expectVideo(print.taken || print.mine, changed);
     else {
       expectVideo(
-        typeof person === "string" &&
-          teamMembership(sql, a.teamId).some((m) => m.personId === person),
+        typeof person === "string" && available(sql, a).has(person),
         "Choose a player on this team.",
       );
       checkForgotten(sql, a.userId, [{ personId: person, number }]);

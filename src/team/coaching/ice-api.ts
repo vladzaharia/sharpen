@@ -57,6 +57,8 @@ export type IceSession = IceEvent & {
   paid?: Payer;
   replay?: string;
   version?: string;
+  /** The version for a Captain or Alternate who says whose a print is, also while their own match is disputed. */
+  assign?: string;
   prints?: IcePrint[];
   reviewed?: number;
   reviewedSeconds?: number;

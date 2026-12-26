@@ -83,7 +83,7 @@ function choice(c: Training, s: IceSession, p: IcePrint, action: string) {
     staff,
     s.id,
     s.replay,
-    s.version,
+    s.version ?? s.assign,
     p.number,
     p.color,
     p.at,
@@ -124,25 +124,27 @@ const wornBy = (c: Training, p: IcePrint) => {
   ];
 };
 
-// Captains and Alternates only: they say who wore a jersey, or that nobody did.
+// Captains and Alternates only: they say who wore a jersey, or that nobody did. Nobody has two in one session.
 function wearers(c: Training, s: IceSession, p: IcePrint, page: number) {
-  const prints = jerseys(s);
+  const self = c.actor.personId;
+  const others = new Set(
+    jerseys(s)
+      .filter((q) => q !== p)
+      .map((q) => (q.mine ? self : q.wearer)),
+  );
   const options = [
     ...(p.taken || p.mine ? [{ label: "Nobody", value: nobody }] : []),
-    ...c.practice.roster.map((person) => {
-      const has = prints.find((q) => q.wearer === person.id);
-      const note = [person.id === c.actor.personId && "You", has && jersey(has)]
-        .filter(Boolean)
-        .join(" · ");
-      return {
+    ...c.practice.roster
+      .filter((person) => !others.has(person.id))
+      .map((person) => ({
         label: label(person),
         value: person.id,
-        ...(note && { description: note }),
-      };
-    }),
+        ...(person.id === self && { description: "You" }),
+      })),
   ];
   const shown = options.slice(page * pageSize, (page + 1) * pageSize);
-  check(shown.length, changed);
+  check(shown.length || !page, changed);
+  if (!shown.length) return [];
   const turn = (name: string, to: number) =>
     c.button("ice-people", name, `${choice(c, s, p, "people")}.${to}`);
   const turns = [
@@ -264,7 +266,7 @@ function session(
           },
         ),
       );
-    const assigns = c.staff && !!s.version;
+    const assigns = c.staff && !!s.assign;
     if (assigns) {
       lines.push(
         "Only the player, Captains and Alternates can see the coaching for this jersey.",
@@ -287,7 +289,7 @@ function session(
           anchor.mine ? 4 : 1,
         ),
       );
-    } else if (!anchor.taken && mine && s.version && !assigns)
+    } else if (!anchor.taken && mine && s.version)
       lines.push("Remove your match before choosing another jersey.");
     actions.push(c.button("ice-back", "Back to session", s.id));
   } else {
@@ -502,13 +504,13 @@ function assign(c: Training, s: IceSession) {
   const p = jerseys(s).find((item) => choice(c, s, item, "assign") === c.arg);
   let updated: IceCatalog | undefined;
   c.once(() => {
-    check(p && s.version && c.value, moved);
+    check(p && s.assign && c.value, moved);
     const result = iceChange(c.context.core, c.actor, {
       action: "assign",
       sessionId: s.id,
       number: p.number,
       color: p.color,
-      version: s.version,
+      version: s.assign,
       person: c.value === nobody ? null : c.value,
     });
     check("events" in result, changed);

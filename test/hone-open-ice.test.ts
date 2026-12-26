@@ -16,6 +16,7 @@ import {
   type Dispatch,
   type Update,
 } from "../src/team/coaching/jobs";
+import { practiceState } from "../src/team/coaching/practice";
 import { gameReplays } from "../src/team/coaching/replays";
 import { challenge, coachingPanel } from "../src/team/coaching/service";
 import { stillAsks } from "../src/team/coaching/stills";
@@ -107,7 +108,9 @@ function driver(storage: DurableObjectStorage) {
   };
   const link = (actor: CoachingActor, print = red, action = "match", i = 0) => {
     const event = list(actor).events[i];
-    return { action, sessionId: event?.id, version: event?.version, ...print };
+    const version =
+      (action === "assign" && event?.assign) || event?.version || "";
+    return { action, sessionId: event?.id, version, ...print };
   };
   const report = (actor = player) =>
     evidence(sql, actor.teamId, iceNow, actor.personId, actor.staff);
@@ -854,6 +857,79 @@ it("settles a disputed sweater when a Captain says whose it is", () =>
     });
     change(staff, { ...link(staff, red, "assign"), person: "t-b" });
     expect(worn(sql)).toEqual([{ person_id: "t-b", disputed: 0 }]);
+  }));
+
+it("lets a Captain whose own sweater is disputed say who wore any of them", () =>
+  inside(({ begin, finish, sql, list, change, link }) => {
+    finish(begin());
+    change(staff, link(staff));
+    sql.exec("UPDATE hone_numbers SET disputed=1 WHERE person_id='t-c'");
+    const put = (person: string | null, print = blue) =>
+      change(staff, { ...link(staff, print, "assign"), person });
+    const { version, assign } = list(staff).events[0] ?? {};
+    expect(version).toBeUndefined();
+    put("t-b");
+    expect(worn(sql, blue)).toEqual([{ person_id: "t-b", disputed: 0 }]);
+    // Their own match waits still: they take and give up nothing for themself.
+    const page = { ...link(staff, blue, "assign"), action: "match" };
+    expect(page.version).not.toBe(assign);
+    put(null);
+    for (const action of ["match", "unmatch"])
+      for (const version of [link(staff, blue, "assign").version, undefined])
+        expect(() =>
+          change(staff, { ...link(staff, blue, action), version }),
+        ).toThrow(/changed/);
+    expect(worn(sql, blue)).toEqual([]);
+    put("t-c", red);
+    expect(worn(sql)).toEqual([{ person_id: "t-c", disputed: 0 }]);
+    expect(list(staff).events[0]?.version).toBeDefined();
+    // A player's disputed one closes the session for them, as before.
+    sql.exec("UPDATE hone_numbers SET disputed=1 WHERE person_id='t-a'");
+    expect(list(player).events[0]).not.toHaveProperty("version");
+    for (const actor of [player, guest])
+      expect(list(actor).events[0]).not.toHaveProperty("assign");
+  }));
+
+it("takes for a sweater whom it offers, and nobody else", () =>
+  inside(({ begin, finish, sql, change, link }) => {
+    finish(begin());
+    // Their role is newer than the last member sync.
+    sql.exec("INSERT INTO people(id,name) VALUES('new','New Captain')");
+    sql.exec(
+      "INSERT INTO profiles(discord_id,person_id) VALUES('account-new','new')",
+    );
+    sql.exec(
+      "INSERT INTO team_roles(team_id,role_id,confirmed_by,confirmed_at) VALUES('t','skaters','test',0)",
+    );
+    const actor = {
+      ...staff,
+      userId: "account-new",
+      personId: "new",
+      roles: ["skaters", "captains"],
+      rankRoles: { captainRoleId: "captains", alternateRoleId: "alternates" },
+    };
+    const offered = () =>
+      practiceState(sql, { ...actor, priorities: [] }).roster.map((p) => p.id);
+    const put = (person: string) =>
+      change(actor, { ...link(actor, red, "assign"), person });
+    expect(offered()).toContain("new");
+    for (const person of offered().filter((p) => p !== "t-a")) {
+      put(person);
+      expect(worn(sql)).toEqual([{ person_id: person, disputed: 0 }]);
+    }
+    put("new");
+    // One has left the server, one is blocked.
+    sql.exec(
+      "INSERT INTO members(id,name,left_at) VALUES('account-t-b','B',2)",
+    );
+    sql.exec(
+      "INSERT INTO person_blocks(id,owner,target,source,blocked_at) VALUES('b','account-t-d','account-new','player',0)",
+    );
+    for (const person of ["t-b", "t-d"]) {
+      expect(offered()).not.toContain(person);
+      expect(() => put(person)).toThrow(/on this team/);
+    }
+    expect(worn(sql)).toEqual([{ person_id: "new", disputed: 0 }]);
   }));
 
 it("lets a Captain put themself on a sweater and take themself off", () =>

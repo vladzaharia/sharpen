@@ -938,12 +938,9 @@ it.each([
     const red = await print(after, "#0 · Red", actor);
     expect(red.has("Match my jersey")).toBe(false);
     expect(red.has("Remove my match")).toBe(false);
-    if (scope === train) expect(red.text).toContain("Remove your match");
-    else
-      expect(red.options("Worn by")[0]).toMatchObject({
-        label: "Player 1",
-        description: "You · #0 · Blue",
-      });
+    expect(red.text).toContain("Remove your match");
+    // Both players of the team have another one.
+    expect(red.has("Worn by")).toBe(false);
     const owned = await print(after, "#0 · Blue", actor);
     expect(owned.has("Match my jersey")).toBe(false);
     const remove = press(owned.id("Remove my match"), actor);
@@ -1003,7 +1000,7 @@ it.each([
     ).toEqual([
       ["Nobody", undefined],
       ["Player 1", "You"],
-      ["Player 2", "#7 · Blue"],
+      ["Player 2", undefined],
       ["Player 3", undefined],
     ]);
 
@@ -1067,6 +1064,12 @@ it("offers and takes who wore a jersey from Captains and Alternates only", async
   }
   const page = await print(await session(captain, group), "#7 · Blue", captain);
   const id = page.id("Worn by");
+  // p1 has the other one already.
+  const red = await print(await session(captain, group), "#0 · Red", captain);
+  expect(red.options("Worn by").map((o) => o.label)).toEqual([
+    "Player 1",
+    "Player 3",
+  ]);
   const refused = [
     await click(id, me, "p2"),
     await click(id, peer, "p2"),
@@ -1075,13 +1078,7 @@ it("offers and takes who wore a jersey from Captains and Alternates only", async
     await click(id, captain),
     await click(id, captain, "stranger"),
     await click(id, captain, "nobody else"),
-    // p1 has the other one already.
-    await pick(
-      await print(await session(captain, group), "#0 · Red", captain),
-      "Worn by",
-      "Player 2",
-      captain,
-    ),
+    await click(red.id("Worn by"), captain, "p1"),
   ];
   expect(refused[5]?.text).toContain("Choose a player on this team");
   expect(refused[7]?.text).toContain("Remove their other jersey first");
@@ -1117,6 +1114,38 @@ it("tells a Captain which match waits for them, and settles it with their word",
   const hidden = await theirs();
   expect(hidden.text).toContain("Already matched");
   expect(hidden.text).not.toContain("Player 2");
+});
+
+it("lets a Captain whose own match waits say who wore any jersey", async () => {
+  await recorded();
+  await skater("p2", "Player 3");
+  await db((sql) =>
+    sql.exec(
+      "INSERT INTO hone_numbers(job,person_id,number,color,goalie,disputed) SELECT id,'p0',0,9,0,1 FROM hone_jobs",
+    ),
+  );
+  const mine = await print(await session(), "#7 · Blue");
+  expect(mine.has("Match my jersey")).toBe(false);
+  const theirs = await print(
+    await session(captain, group),
+    "#7 · Blue",
+    captain,
+  );
+  expect(theirs.options("Worn by").map((o) => o.label)).toEqual([
+    "Nobody",
+    "Player 2",
+    "Player 3",
+  ]);
+  const other = await pick(theirs, "Worn by", "Player 3", captain);
+  expect(other.text).toContain("#7 · Blue** · 0:42 · Player 3");
+  // Theirs waits still, so they take no other one for themself.
+  const red = await print(other, "#0 · Red", captain);
+  expect(red.has("Match my jersey")).toBe(false);
+  const own = await print(red, "#0 · Blue", captain);
+  expect(own.text).toContain("Player 1 · Not confirmed");
+  const settled = await pick(own, "Worn by", "Player 1", captain);
+  expect(settled.text).toContain("Your jersey · #0 · Blue");
+  expect(settled.has("Remove my match")).toBe(true);
 });
 
 it("pages a team of more than 25 players", async () => {
