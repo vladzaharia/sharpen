@@ -587,8 +587,7 @@ export async function grind({
       await chooseTour(page, "Find a pair");
       if (later) await step("upcoming", "1 of 5", null);
       await step("walk", later ? "2 of 5" : "1 of 4", later ? "Next" : null);
-      await button(cue, "Focus").click();
-      await page.keyboard.press("Enter");
+      await cue.locator(".tour-card__act--go").click();
       await step("target", later ? "3 of 5" : "2 of 4", null);
       assert.equal(new URL(page.url()).searchParams.has("event"), false);
       await page.keyboard.press("Escape");
